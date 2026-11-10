@@ -1,12 +1,32 @@
-const tz = 'America/Sao_Paulo';
+/** Fuso de exibição de todo o app (GMT-3). O backend envia ISO 8601 com fuso; datas puras vêm como aaaa-mm-dd. */
+export const TZ = 'America/Sao_Paulo';
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const dateFmt = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' });
+const timeFmt = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const timeSecFmt = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 
+/** dd/mm/aaaa | HH:mm (24 h, GMT-3). Datas puras (vencimentos) não sofrem conversão de fuso. */
 export function formatDate(iso: string | null | undefined, withTime = true): string {
     if (!iso) return '—';
+    if (DATE_ONLY.test(iso)) {
+        const [y, m, d] = iso.split('-');
+        return `${d}/${m}/${y}`;
+    }
     const d = new Date(iso);
-    const date = d.toLocaleDateString('pt-BR', { timeZone: tz });
-    if (!withTime) return date;
-    const time = d.toLocaleTimeString('pt-BR', { timeZone: tz, hour: '2-digit', minute: '2-digit' });
-    return `${date} | ${time}`;
+    if (Number.isNaN(d.getTime())) return '—';
+    const date = dateFmt.format(d);
+    return withTime ? `${date} | ${timeFmt.format(d)}` : date;
+}
+
+/** HH:mm ou HH:mm:ss (24 h, GMT-3) a partir de Date, ISO ou timestamp em ms. */
+export function formatTime(value: Date | string | number, seconds = false): string {
+    const d = value instanceof Date ? value : new Date(value);
+    return (seconds ? timeSecFmt : timeFmt).format(d);
+}
+
+/** Hoje em aaaa-mm-dd no fuso de exibição (padrão de campos type="date"). */
+export function todayISO(): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
 export function relativeTime(iso: string | null | undefined): string {
