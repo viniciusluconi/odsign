@@ -1,0 +1,138 @@
+openapi: 3.1.0
+info:
+  title: OdSign API
+  version: 1.0.0
+  description: API REST própria do OdSign. Autenticação por token pessoal (Configurações › Conta › Tokens da API).
+servers:
+  - url: /api/v1
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  schemas:
+    Error:
+      type: object
+      properties: { message: { type: string }, errors: { type: object, additionalProperties: { type: array, items: { type: string } } } }
+    EnvelopeRow:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        subject: { type: string }
+        status: { type: string, enum: [created, sent, delivered, correct, completed, declined, voided, expired] }
+        recipients: { type: string }
+        progress: { type: integer }
+        updated_at: { type: string, format: date-time }
+    Recipient:
+      type: object
+      properties:
+        id: { type: integer }
+        type: { type: string, enum: [signer, in_person_signer, cc, viewer] }
+        name: { type: string }
+        email: { type: string, format: email }
+        routing_order: { type: integer }
+        status: { type: string, enum: [created, sent, delivered, signed, completed, declined] }
+        signed_at: { type: [string, 'null'], format: date-time }
+    Field:
+      type: object
+      description: Coordenadas em pontos PDF (72 dpi), origem no canto superior esquerdo da página.
+      properties:
+        id: { type: integer }
+        document_id: { type: integer }
+        recipient_id: { type: integer }
+        type: { type: string, enum: [signature, initials, date_signed, name, email, company, title, text, number, checkbox, dropdown, radio, approve, decline, note, attachment] }
+        page: { type: integer }
+        x: { type: number }
+        y: { type: number }
+        width: { type: number }
+        height: { type: number }
+        required: { type: boolean }
+    Envelope:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        subject: { type: string }
+        message: { type: [string, 'null'] }
+        status: { type: string }
+        signing_order_enabled: { type: boolean }
+        expires_at: { type: [string, 'null'], format: date-time }
+        original_sha256: { type: [string, 'null'] }
+        final_sha256: { type: [string, 'null'] }
+        documents: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string }, pages: { type: integer } } } }
+        recipients: { type: array, items: { $ref: '#/components/schemas/Recipient' } }
+        fields: { type: array, items: { $ref: '#/components/schemas/Field' } }
+    AuditEvent:
+      type: object
+      properties:
+        action: { type: string }
+        description: { type: string }
+        actor_name: { type: string }
+        actor_email: { type: [string, 'null'] }
+        source: { type: string }
+        ip: { type: [string, 'null'] }
+        document_sha256: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+paths:
+  /envelopes:
+    get:
+      summary: Listar envelopes
+      parameters:
+        - { name: status, in: query, schema: { type: string }, description: 'Lista separada por vírgula' }
+        - { name: from_date, in: query, schema: { type: string, format: date } }
+        - { name: per_page, in: query, schema: { type: integer, maximum: 100 } }
+        - { name: page, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/EnvelopeRow' } }, meta: { type: object } } } } } }
+        '401': { description: Não autenticado, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    post:
+      summary: Criar (e opcionalmente enviar) envelope
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [subject, 'files[]', recipients]
+              properties:
+                subject: { type: string, maxLength: 100 }
+                message: { type: string }
+                signing_order: { type: boolean }
+                'files[]': { type: array, items: { type: string, format: binary }, description: 'PDF, JPG, PNG, DOC, DOCX (até 25 MB cada)' }
+                recipients: { type: array, items: { type: object, properties: { name: { type: string }, email: { type: string }, type: { type: string }, routing_order: { type: integer } } } }
+                fields: { type: array, items: { type: object, properties: { recipient_index: { type: integer }, document_index: { type: integer }, type: { type: string }, page: { type: integer }, x: { type: number }, y: { type: number }, width: { type: number }, height: { type: number }, required: { type: boolean } } } }
+                send: { type: boolean }
+      responses:
+        '201': { description: Criado, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Envelope' } } } } } }
+        '422': { description: Validação, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /envelopes/{id}:
+    get:
+      summary: Detalhar envelope
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Envelope' } } } } } }, '404': { description: Não encontrado } }
+  /envelopes/{id}/send:
+    post:
+      summary: Enviar rascunho
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK }, '422': { description: Pendências impedem o envio } }
+  /envelopes/{id}/resend:
+    post:
+      summary: Reenviar convite aos destinatários atuais
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK } }
+  /envelopes/{id}/void:
+    post:
+      summary: Anular envelope em curso
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, maxLength: 200 } } } } } }
+      responses: { '200': { description: OK }, '422': { description: Não está em curso } }
+  /envelopes/{id}/audit-events:
+    get:
+      summary: Trilha de auditoria
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } } } } } } } }
+  /envelopes/{id}/documents/{kind}:
+    get:
+      summary: Baixar documento assinado (final) ou certificado
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: kind, in: path, required: true, schema: { type: string, enum: [final, certificate] } }
+      responses: { '200': { description: PDF, content: { application/pdf: {} } }, '404': { description: Ainda não concluído } }

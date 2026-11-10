@@ -1,0 +1,74 @@
+@import 'tailwindcss';
+@import './tokens.css';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import '@fontsource/dancing-script/600.css';
+@import '@fontsource/great-vibes/400.css';
+@import '@fontsource/allura/400.css';
+@import '@fontsource/sacramento/400.css';
+@import '@fontsource/caveat/500.css';
+
+@source '../js/**/*.{vue,ts}';
+@source '../views/**/*.blade.php';
+
+@theme {
+    --font-sans: 'Inter', Helvetica, Arial, sans-serif;
+    --color-ink-900: rgba(19, 0, 50, 0.9);
+    --color-ink-700: rgba(19, 0, 50, 0.7);
+    --color-ink-500: rgba(19, 0, 50, 0.5);
+    --color-ink-300: rgba(19, 0, 50, 0.24);
+    --color-ink-100: rgba(19, 0, 50, 0.1);
+    --color-ink-050: rgba(19, 0, 50, 0.05);
+    --color-brand-950: #130032;
+    --color-brand-900: #260559;
+    --color-brand-800: #3a1180;
+    --color-accent-600: #4c00fb;
+    --color-accent-700: #4200ca;
+    --color-accent-100: #ece7fd;
+    --color-success-600: #00875c;
+    --color-success-100: #e1f5ec;
+    --color-danger-600: #ec004c;
+    --color-danger-100: #fde6ee;
+    --color-warning-600: #b25e00;
+    --color-warning-100: #fff2df;
+    --color-info-600: #2463d1;
+    --color-info-100: #e7eefb;
+    --color-surface-muted: #f7f6f7;
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --shadow-menu: 0 4px 16px rgba(19, 0, 50, 0.16);
+    --shadow-modal: 0 16px 48px rgba(19, 0, 50, 0.24);
+}
+
+html,
+body {
+    color: var(--ink-900);
+    background: var(--surface);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 24px;
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent-600);
+    outline-offset: 2px;
+}
+
+.font-sig-1 { font-family: 'Dancing Script', cursive; font-weight: 600; }
+.font-sig-2 { font-family: 'Great Vibes', cursive; }
+.font-sig-3 { font-family: 'Allura', cursive; }
+.font-sig-4 { font-family: 'Sacramento', cursive; }
+.font-sig-5 { font-family: 'Caveat', cursive; font-weight: 500; }
+
+/* Tabela padrão (medidas observadas: cabeçalho 12/600, células 14/400, linhas ~67px) */
+.ods-table { width: 100%; border-collapse: collapse; }
+.ods-table th { font-size: 12px; font-weight: 600; line-height: 18px; text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--ink-100); white-space: nowrap; }
+.ods-table td { font-size: 14px; line-height: 19.6px; padding: 10px 16px; border-bottom: 1px solid var(--ink-100); vertical-align: middle; }
+.ods-table tbody tr:hover { background: var(--ink-050); }
+
+.ods-label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 4px; }
+.ods-help { font-size: 12px; color: var(--ink-700); }
+.ods-error { font-size: 12px; color: var(--danger-600); margin-top: 4px; }

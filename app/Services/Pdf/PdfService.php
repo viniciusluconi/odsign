@@ -1,0 +1,205 @@
+<?php
+
+namespace App\Services\Pdf;
+
+use App\Models\Envelope;
+use App\Models\Field;
+use App\Services\Storage\DocumentStorage;
+use Barryvdh\DomPDF\Facade\Pdf as DomPdf;
+
+class PdfService
+{
+    public function __construct(protected DocumentStorage $storage) {}
+
+    /** Reescreve o PDF sem object streams/criptografia para que o FPDI consiga importá-lo. */
+    public function normalize(string $path): string
+    {
+        $qpdf = trim((string) @shell_exec('command -v qpdf 2>/dev/null'));
+        if (! $qpdf) {
+            return $path;
+        }
+        $out = tempnam(sys_get_temp_dir(), 'odn').'.pdf';
+        exec(escapeshellcmd($qpdf).' --decrypt --object-streams=disable --compress-streams=y '.escapeshellarg($path).' '.escapeshellarg($out).' 2>&1', $o, $code);
+
+        // qpdf: 0 = ok, 3 = ok com avisos
+        return in_array($code, [0, 3], true) && filesize($out) > 0 ? $out : $path;
+    }
+
+    /** @return array{pages:int, sizes: array<int, array{w: float, h: float}>} */
+    public function inspect(string $path): array
+    {
+        $pdf = $this->newPdf();
+        $count = $pdf->setSourceFile($path);
+        $sizes = [];
+        for ($i = 1; $i <= $count; $i++) {
+            $s = $pdf->getTemplateSize($pdf->importPage($i));
+            $sizes[] = ['w' => round($s['width'], 2), 'h' => round($s['height'], 2)];
+        }
+
+        return ['pages' => $count, 'sizes' => $sizes];
+    }
+
+    public function imageToPdf(string $path): string
+    {
+        [$w, $h] = getimagesize($path) ?: [595, 842];
+        $pageW = 595.28;
+        $pageH = 841.89;
+        $scale = min(($pageW - 72) / $w, ($pageH - 72) / $h, 1);
+        $pdf = $this->newPdf();
+        $pdf->AddPage('P', [$pageW, $pageH]);
+        $pdf->Image($path, ($pageW - $w * $scale) / 2, 36, $w * $scale, $h * $scale);
+        $out = tempnam(sys_get_temp_dir(), 'odi').'.pdf';
+        $pdf->Output($out, 'F');
+
+        return $out;
+    }
+
+    /** Gera o PDF final com campos e assinaturas aplicados e carimbo do envelope. Retorna o conteúdo binário. */
+    public function renderFinal(Envelope $envelope): string
+    {
+        $envelope->loadMissing(['documents', 'fields.recipient']);
+        $pdf = $this->newPdf();
+        $temps = [];
+
+        foreach ($envelope->documents as $doc) {
+            $local = $temps[] = $this->storage->toTemp($doc->pdf_path);
+            $count = $pdf->setSourceFile($local);
+            $byPage = $envelope->fields->where('document_id', $doc->id)->groupBy('page');
+
+            for ($i = 1; $i <= $count; $i++) {
+                $tpl = $pdf->importPage($i);
+                $size = $pdf->getTemplateSize($tpl);
+                $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
+                $pdf->useTemplate($tpl);
+
+                if ($envelope->envelope_id_stamping) {
+                    $pdf->SetFont('helvetica', '', 7);
+                    $pdf->SetTextColor(60, 60, 60);
+                    $pdf->Text(18, 8, 'OdSign Envelope ID: '.strtoupper($envelope->id));
+                }
+
+                foreach ($byPage->get($i, collect()) as $field) {
+                    $this->drawField($pdf, $field);
+                }
+            }
+        }
+
+        $content = $pdf->Output('', 'S');
+        foreach ($temps as $t) {
+            @unlink($t);
+        }
+
+        return $content;
+    }
+
+    protected function drawField(OdsFpdi $pdf, Field $field): void
+    {
+        if (! $field->isFilled()) {
+            return;
+        }
+        $x = (float) $field->x;
+        $y = (float) $field->y;
+        $w = (float) $field->width;
+        $h = (float) $field->height;
+        [$r, $g, $b] = sscanf($field->font_color ?: '#000000', '#%02x%02x%02x') ?: [0, 0, 0];
+
+        switch ($field->type) {
+            case 'signature':
+            case 'initials':
+                $recipient = $field->recipient;
+                $imgPath = $field->type === 'initials' ? ($recipient->initials_path ?: $recipient->signature_path) : $recipient->signature_path;
+                if (! $imgPath) {
+                    return;
+                }
+                $img = $this->storage->toTemp($imgPath, '.png');
+                // Moldura "Assinado por:" (identidade visual própria)
+                $pdf->SetDrawColor(76, 0, 251);
+                $pdf->SetLineWidth(0.6);
+                $pdf->Line($x, $y + 2, $x, $y + $h - 2);
+                $pdf->Line($x, $y + 2, $x + 6, $y + 2);
+                $pdf->Line($x, $y + $h - 2, $x + 6, $y + $h - 2);
+                $pdf->SetFont('helvetica', 'B', 5);
+                $pdf->SetTextColor(40, 40, 40);
+                if ($field->type === 'signature') {
+                    $pdf->Text($x + 7, $y, 'Assinado por:');
+                }
+                $pdf->Image($img, $x + 3, $y + 6, $w - 6, $h - 12, 'PNG', '', '', true, 300, '', false, false, 0, 'CM');
+                if ($field->type === 'signature' && $recipient->signature_hash) {
+                    $pdf->SetFont('helvetica', '', 5);
+                    $pdf->Text($x + 7, $y + $h - 6, strtoupper($recipient->signature_hash).'...');
+                }
+                @unlink($img);
+                break;
+            case 'checkbox':
+            case 'radio':
+                if (in_array($field->value, ['1', 'true', 'on', 'yes'], true)) {
+                    $pdf->SetFont('zapfdingbats', '', min($w, $h));
+                    $pdf->SetTextColor($r, $g, $b);
+                    $pdf->Text($x, $y - 1, '4');
+                }
+                break;
+            case 'approve':
+            case 'decline':
+                break;
+            default:
+                $value = $field->value;
+                $pdf->SetFont($this->font($field->font), '', (int) $field->font_size);
+                $pdf->SetTextColor($r, $g, $b);
+                $pdf->SetXY($x, $y);
+                $pdf->MultiCell($w, $h, $value, 0, 'L', false, 1, $x, $y, true, 0, false, true, $h, 'M', true);
+        }
+    }
+
+    protected function font(?string $font): string
+    {
+        return match ($font) {
+            'times' => 'times',
+            'courier' => 'courier',
+            default => 'helvetica',
+        };
+    }
+
+    /** Certificado de conclusão (HTML → PDF). */
+    public function certificate(Envelope $envelope): string
+    {
+        $envelope->loadMissing(['recipients', 'documents', 'auditEvents', 'sender', 'account']);
+
+        return DomPdf::loadView('pdf.certificate', ['envelope' => $envelope])->setPaper('a4')->output();
+    }
+
+    /** Une vários PDFs (conteúdos binários) em um. */
+    public function merge(array $contents): string
+    {
+        $pdf = $this->newPdf();
+        $temps = [];
+        foreach ($contents as $c) {
+            $t = $temps[] = tempnam(sys_get_temp_dir(), 'odm').'.pdf';
+            file_put_contents($t, $c);
+            $count = $pdf->setSourceFile($this->normalize($t));
+            for ($i = 1; $i <= $count; $i++) {
+                $tpl = $pdf->importPage($i);
+                $s = $pdf->getTemplateSize($tpl);
+                $pdf->AddPage($s['orientation'], [$s['width'], $s['height']]);
+                $pdf->useTemplate($tpl);
+            }
+        }
+        $out = $pdf->Output('', 'S');
+        foreach ($temps as $t) {
+            @unlink($t);
+        }
+
+        return $out;
+    }
+
+    protected function newPdf(): OdsFpdi
+    {
+        $pdf = new OdsFpdi('P', 'pt');
+        $pdf->setPrintHeader(false);
+        $pdf->setPrintFooter(false);
+        $pdf->SetAutoPageBreak(false);
+        $pdf->SetMargins(0, 0, 0);
+        $pdf->SetCreator('OdSign');
+
+        return $pdf;
+    }
+}

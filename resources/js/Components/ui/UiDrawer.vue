@@ -1,0 +1,23 @@
+<script setup lang="ts">
+import { X } from '@lucide/vue';
+
+defineProps<{ title?: string; wide?: boolean }>();
+const open = defineModel<boolean>('open', { default: false });
+</script>
+
+<template>
+    <Teleport to="body">
+        <Transition enter-from-class="opacity-0" leave-to-class="opacity-0" enter-active-class="transition duration-150" leave-active-class="transition duration-150">
+            <div v-if="open" class="fixed inset-0 z-40 bg-brand-950/30" @mousedown.self="open = false" @keydown.esc="open = false">
+                <aside role="dialog" aria-modal="true" :aria-label="title" class="absolute top-0 right-0 flex h-full w-full flex-col bg-white shadow-modal" :class="wide ? 'max-w-[640px]' : 'max-w-[480px]'">
+                    <header class="flex items-center justify-between border-b border-ink-100 px-6 py-4">
+                        <h2 class="text-xl font-medium">{{ title }}</h2>
+                        <button type="button" class="rounded-sm p-1 hover:bg-ink-050" aria-label="Fechar" @click="open = false"><X :size="22" /></button>
+                    </header>
+                    <div class="flex-1 overflow-y-auto px-6 py-5"><slot /></div>
+                    <footer v-if="$slots.footer" class="flex justify-end gap-3 border-t border-ink-100 px-6 py-4"><slot name="footer" /></footer>
+                </aside>
+            </div>
+        </Transition>
+    </Teleport>
+</template>

@@ -1,0 +1,60 @@
+services:
+  app:
+    build: docker/php
+    image: odsign-php:dev
+    working_dir: /var/www/html
+    volumes:
+      - ./:/var/www/html
+    command: php artisan serve --host=0.0.0.0 --port=8000
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      PHP_CLI_SERVER_WORKERS: 4
+    depends_on: [mailpit, gotenberg, s3]
+
+  queue:
+    image: odsign-php:dev
+    working_dir: /var/www/html
+    volumes:
+      - ./:/var/www/html
+    command: php artisan queue:work --tries=3 --sleep=2
+    environment:
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      GOTENBERG_URL: http://gotenberg:3000
+      AWS_ENDPOINT: http://s3:9090
+    depends_on: [app]
+    restart: unless-stopped
+
+  scheduler:
+    image: odsign-php:dev
+    working_dir: /var/www/html
+    volumes:
+      - ./:/var/www/html
+    command: php artisan schedule:work
+    environment:
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+    depends_on: [app]
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    ports:
+      - "3000:3000"
+
+  s3:
+    # S3 compatível para desenvolvimento (aceita qualquer key/secret). Em produção use AWS S3, R2, Wasabi etc.
+    image: adobe/s3mock:latest
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: odsign
+    ports:
+      - "9090:9090"
+

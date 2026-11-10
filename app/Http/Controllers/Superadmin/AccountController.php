@@ -1,0 +1,176 @@
+<?php
+
+namespace App\Http\Controllers\Superadmin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Account;
+use App\Models\Envelope;
+use App\Models\Feature;
+use App\Models\FeatureOverride;
+use App\Models\Plan;
+use App\Models\User;
+use App\Services\FeatureManager;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class AccountController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $q = Account::with('plan')->withCount('users');
+        $view = $request->input('view', 'all');
+        if ($view === 'deleted') {
+            $q->onlyTrashed();
+        } elseif (in_array($view, ['active', 'suspended'], true)) {
+            $q->where('status', $view);
+        }
+        if ($s = trim((string) $request->input('q'))) {
+            $q->where(fn ($w) => $w->where('name', 'like', "%{$s}%")->orWhere('email', 'like', "%{$s}%")->orWhere('document', 'like', "%{$s}%"));
+        }
+        if ($plan = $request->input('plan')) {
+            $q->where('plan_id', $plan);
+        }
+        $page = $q->latest()->paginate(25)->withQueryString();
+
+        return Inertia::render('Superadmin/Accounts/Index', [
+            'accounts' => [
+                'data' => collect($page->items())->map(fn (Account $a) => [
+                    'id' => $a->id, 'name' => $a->name, 'document' => $a->document, 'email' => $a->email, 'status' => $a->status,
+                    'plan' => $a->plan?->name, 'plan_id' => $a->plan_id, 'users_count' => $a->users_count, 'custom_limits' => $a->custom_limits ?? (object) [],
+                    'created_at' => $a->created_at?->toIso8601String(), 'deleted' => (bool) $a->deleted_at,
+                ]),
+                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+            ],
+            'plans' => Plan::orderBy('name')->get(['id', 'name']),
+            'filters' => ['q' => $request->input('q', ''), 'view' => $view, 'plan' => $request->input('plan')],
+        ]);
+    }
+
+    public function show(Account $account, FeatureManager $features): Response
+    {
+        $account->load(['plan', 'subscription', 'payments' => fn ($q) => $q->latest()->limit(10)]);
+        $overrides = FeatureOverride::where('scope', 'account')->where('scope_id', $account->id)->pluck('enabled', 'feature_key');
+        $sentMonth = Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)->whereNotNull('sent_at')->where('sent_at', '>=', now()->startOfMonth())->count();
+        $storageBytes = DB::table('documents')->join('envelopes', 'envelopes.id', '=', 'documents.envelope_id')->where('envelopes.account_id', $account->id)->sum('documents.size');
+
+        return Inertia::render('Superadmin/Accounts/Show', [
+            'account' => [
+                'id' => $account->id, 'name' => $account->name, 'document' => $account->document, 'email' => $account->email, 'status' => $account->status,
+                'plan' => $account->plan?->name, 'plan_id' => $account->plan_id, 'custom_limits' => $account->custom_limits ?? (object) [], 'deleted' => (bool) $account->deleted_at,
+                'subscription' => $account->subscription ? ['status' => $account->subscription->status, 'value' => (float) $account->subscription->effectiveValue(), 'next_due_date' => $account->subscription->next_due_date?->toDateString()] : null,
+            ],
+            'usage' => [
+                'users' => User::where('account_id', $account->id)->count(),
+                'max_users' => $account->limit('max_users'),
+                'envelopes_month' => $sentMonth,
+                'max_envelopes_month' => $account->limit('max_envelopes_month'),
+                'storage_mb' => round($storageBytes / 1048576, 1),
+                'max_storage_mb' => $account->limit('max_storage_mb'),
+            ],
+            'users' => User::withTrashed()->where('account_id', $account->id)->orderBy('name')->get(['id', 'name', 'email', 'role', 'status', 'is_superadmin', 'last_login_at', 'deleted_at']),
+            'payments' => $account->payments->map(fn ($p) => ['id' => $p->id, 'value' => (float) $p->value, 'due_date' => $p->due_date?->toDateString(), 'status' => $p->status]),
+            'features' => Feature::where('area', 'app')->orderBy('name')->get()->map(fn ($f) => ['key' => $f->key, 'name' => $f->name, 'override' => $overrides[$f->key] ?? null, 'effective' => $features->enabled($f->key, User::where('account_id', $account->id)->where('role', 'admin')->first())]),
+            'plans' => Plan::orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    protected function rules(?Account $account = null): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:150'],
+            'document' => ['nullable', 'string', 'max:20'],
+            'email' => ['nullable', 'email', 'max:190'],
+            'plan_id' => ['nullable', 'exists:plans,id'],
+            'status' => ['nullable', 'in:active,suspended'],
+            'custom_limits' => ['nullable', 'array'],
+            'custom_limits.max_users' => ['nullable', 'integer', 'min:0'],
+            'custom_limits.max_envelopes_month' => ['nullable', 'integer', 'min:0'],
+            'custom_limits.max_storage_mb' => ['nullable', 'integer', 'min:0'],
+            'features' => ['nullable', 'array'],
+        ];
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate($this->rules() + [
+            'admin_name' => ['nullable', 'string', 'max:150'],
+            'admin_email' => ['nullable', 'required_with:admin_name', 'email', 'unique:users,email'],
+            'admin_password' => ['nullable', 'required_with:admin_email', Password::defaults()],
+        ]);
+        DB::transaction(function () use ($data) {
+            $account = Account::create(collect($data)->only(['name', 'document', 'email', 'plan_id', 'custom_limits'])->all() + ['status' => 'active']);
+            if (! empty($data['admin_email'])) {
+                User::create(['account_id' => $account->id, 'name' => $data['admin_name'] ?: $data['admin_email'], 'email' => $data['admin_email'], 'password' => $data['admin_password'], 'role' => 'admin', 'status' => 'active', 'email_verified_at' => now()]);
+            }
+        });
+
+        return back()->with('success', 'Conta criada.');
+    }
+
+    public function update(Request $request, Account $account, FeatureManager $features)
+    {
+        $data = $request->validate($this->rules($account));
+        $limits = collect($data['custom_limits'] ?? [])->filter(fn ($v) => $v !== null && $v !== '')->all();
+        $account->update(collect($data)->only(['name', 'document', 'email', 'plan_id'])->all() + ['custom_limits' => $limits ?: null] + (isset($data['status']) ? ['status' => $data['status']] : []));
+
+        if (isset($data['features'])) {
+            foreach ($data['features'] as $key => $value) {
+                if ($value === null || $value === 'inherit') {
+                    FeatureOverride::where(['feature_key' => $key, 'scope' => 'account', 'scope_id' => $account->id])->delete();
+                } else {
+                    FeatureOverride::updateOrCreate(['feature_key' => $key, 'scope' => 'account', 'scope_id' => $account->id], ['enabled' => filter_var($value, FILTER_VALIDATE_BOOLEAN)]);
+                }
+            }
+            $features->flush();
+        }
+
+        return back()->with('success', 'Conta atualizada.');
+    }
+
+    public function toggleStatus(Account $account)
+    {
+        $suspend = $account->status === 'active';
+        $account->update(['status' => $suspend ? 'suspended' : 'active', 'suspended_at' => $suspend ? now() : null]);
+
+        return back()->with('success', $suspend ? 'Conta suspensa.' : 'Conta reativada.');
+    }
+
+    public function destroy(Request $request, Account $account)
+    {
+        abort_if($account->id === $request->user()->account_id, 422, 'Você não pode excluir a sua própria conta.');
+        $account->delete();
+
+        return back()->with('success', 'Conta excluída.')->with('undo', ['url' => route('superadmin.accounts.restore', $account->id), 'label' => 'Desfazer']);
+    }
+
+    public function restore(Account $account)
+    {
+        $account->restore();
+
+        return back()->with('success', 'Conta restaurada.');
+    }
+
+    public function bulk(Request $request)
+    {
+        $data = $request->validate(['action' => ['required', Rule::in(['suspend', 'activate', 'delete', 'restore'])], 'ids' => ['required', 'array']]);
+        $ids = collect($data['ids'])->reject(fn ($id) => (int) $id === $request->user()->account_id);
+        $q = Account::withTrashed()->whereIn('id', $ids);
+        $n = 0;
+        foreach ($q->get() as $a) {
+            match ($data['action']) {
+                'suspend' => $a->update(['status' => 'suspended', 'suspended_at' => now()]),
+                'activate' => $a->update(['status' => 'active', 'suspended_at' => null]),
+                'delete' => $a->delete(),
+                'restore' => $a->restore(),
+            };
+            $n++;
+        }
+
+        return back()->with('success', "{$n} conta(s) atualizada(s).")
+            ->with('undo', $data['action'] === 'delete' ? ['url' => route('superadmin.accounts.bulk'), 'label' => 'Desfazer', 'data' => ['action' => 'restore', 'ids' => $ids->values()]] : null);
+    }
+}

@@ -1,0 +1,160 @@
+<script setup lang="ts">
+import { nextTick, onMounted, ref, watch } from 'vue';
+import { Eraser, Upload } from '@lucide/vue';
+import UiInput from './ui/UiInput.vue';
+import UiTabs from './ui/UiTabs.vue';
+import { SIGNATURE_FONTS, fileToPng, textToPng, trim } from '@/lib/signature';
+import { initials as makeInitials } from '@/lib/format';
+
+export interface AdoptedSignature {
+    type: 'style' | 'draw' | 'upload';
+    full_name: string;
+    initials: string;
+    signature: string;
+    initials_image: string | null;
+    font: string | null;
+}
+
+const props = defineProps<{ name: string; initials?: string; preferred?: { type: string; font: string | null } | null }>();
+const fullName = ref(props.name);
+const ini = ref(props.initials || makeInitials(props.name));
+const tab = ref<'style' | 'draw' | 'upload'>((props.preferred?.type as 'style' | 'draw' | 'upload') ?? 'style');
+const font = ref(props.preferred?.font ?? SIGNATURE_FONTS[0].key);
+const canvas = ref<HTMLCanvasElement | null>(null);
+const drawn = ref(false);
+const uploaded = ref<string | null>(null);
+const error = ref<string | null>(null);
+let drawing = false;
+let lastPt: { x: number; y: number } | null = null;
+
+function setupCanvas() {
+    const c = canvas.value;
+    if (!c) return;
+    const ratio = window.devicePixelRatio || 1;
+    c.width = c.clientWidth * ratio;
+    c.height = c.clientHeight * ratio;
+    const ctx = c.getContext('2d')!;
+    ctx.scale(ratio, ratio);
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#130032';
+    drawn.value = false;
+}
+function pt(e: PointerEvent) {
+    const r = canvas.value!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+function down(e: PointerEvent) {
+    drawing = true;
+    lastPt = pt(e);
+    canvas.value!.setPointerCapture(e.pointerId);
+}
+function move(e: PointerEvent) {
+    if (!drawing || !lastPt) return;
+    const p = pt(e);
+    const ctx = canvas.value!.getContext('2d')!;
+    ctx.beginPath();
+    ctx.moveTo(lastPt.x, lastPt.y);
+    const mid = { x: (lastPt.x + p.x) / 2, y: (lastPt.y + p.y) / 2 };
+    ctx.quadraticCurveTo(lastPt.x, lastPt.y, mid.x, mid.y);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    lastPt = p;
+    drawn.value = true;
+}
+function up() {
+    drawing = false;
+    lastPt = null;
+}
+watch(tab, async (t) => {
+    error.value = null;
+    if (t === 'draw') {
+        await nextTick();
+        setupCanvas();
+    }
+});
+onMounted(() => tab.value === 'draw' && setupCanvas());
+
+async function onFile(e: Event) {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    try {
+        uploaded.value = await fileToPng(f);
+        error.value = null;
+    } catch (err) {
+        error.value = (err as Error).message;
+    }
+}
+
+/** Gera as imagens finais. Retorna null se faltar algo. */
+async function produce(): Promise<AdoptedSignature | null> {
+    error.value = null;
+    if (!fullName.value.trim() || !ini.value.trim()) {
+        error.value = 'Informe nome completo e iniciais.';
+        return null;
+    }
+    const initialsImg = await textToPng(ini.value.trim(), font.value);
+    if (tab.value === 'style') {
+        return { type: 'style', full_name: fullName.value.trim(), initials: ini.value.trim(), signature: await textToPng(fullName.value.trim(), font.value), initials_image: initialsImg, font: font.value };
+    }
+    if (tab.value === 'draw') {
+        const img = canvas.value && drawn.value ? trim(canvas.value) : '';
+        if (!img) {
+            error.value = 'Desenhe sua assinatura no quadro.';
+            return null;
+        }
+        return { type: 'draw', full_name: fullName.value.trim(), initials: ini.value.trim(), signature: img, initials_image: initialsImg, font: null };
+    }
+    if (!uploaded.value) {
+        error.value = 'Escolha uma imagem da sua assinatura.';
+        return null;
+    }
+    return { type: 'upload', full_name: fullName.value.trim(), initials: ini.value.trim(), signature: uploaded.value, initials_image: initialsImg, font: null };
+}
+defineExpose({ produce });
+</script>
+
+<template>
+    <div>
+        <p class="mb-4 text-sm">Confirme seu nome, iniciais e assinatura.</p>
+        <div class="grid gap-4 sm:grid-cols-[1fr_140px]">
+            <UiInput id="sig-name" v-model="fullName" label="Nome completo" required maxlength="150" />
+            <UiInput id="sig-initials" v-model="ini" label="Iniciais" required maxlength="10" />
+        </div>
+        <UiTabs
+            v-model="tab"
+            class="mt-6"
+            :tabs="[
+                { key: 'style', label: 'Selecionar estilo' },
+                { key: 'draw', label: 'Desenhar' },
+                { key: 'upload', label: 'Carregar' },
+            ]"
+        />
+        <div class="mt-4 min-h-[180px]">
+            <div v-if="tab === 'style'" class="grid gap-2" role="radiogroup" aria-label="Estilo da assinatura">
+                <label v-for="f in SIGNATURE_FONTS" :key="f.key" class="flex cursor-pointer items-center gap-4 rounded-sm border px-4 py-2" :class="font === f.key ? 'border-accent-600 bg-accent-100' : 'border-ink-100 hover:border-ink-500'">
+                    <input v-model="font" type="radio" name="sig-font" :value="f.key" class="accent-[#4C00FB]" />
+                    <span class="border-l-2 border-accent-600 pl-3"><span class="block text-[9px] font-semibold">Assinado por:</span><span :class="f.cls" class="text-3xl leading-tight">{{ fullName || 'Seu nome' }}</span></span>
+                    <span :class="f.cls" class="ml-auto text-2xl">{{ ini }}</span>
+                </label>
+            </div>
+            <div v-else-if="tab === 'draw'">
+                <div class="relative rounded-sm border border-ink-300 bg-white">
+                    <canvas ref="canvas" class="h-48 w-full touch-none" aria-label="Desenhe sua assinatura" @pointerdown="down" @pointermove="move" @pointerup="up" @pointerleave="up" />
+                    <span class="pointer-events-none absolute inset-x-8 bottom-10 border-b border-dashed border-ink-300" />
+                    <button type="button" class="absolute top-2 right-2 inline-flex items-center gap-1 rounded-sm px-2 py-1 text-sm hover:bg-ink-050" @click="setupCanvas"><Eraser :size="16" />Limpar</button>
+                </div>
+                <p class="ods-help mt-1">Use o mouse, o dedo ou uma caneta.</p>
+            </div>
+            <div v-else>
+                <label class="flex h-48 cursor-pointer flex-col items-center justify-center gap-2 rounded-sm border-2 border-dashed border-ink-300 bg-ink-050 text-sm">
+                    <img v-if="uploaded" :src="uploaded" alt="Pré-visualização da assinatura" class="max-h-32" />
+                    <template v-else><Upload :size="24" />Carregar a sua assinatura<span class="text-xs text-ink-700">GIF, JPG, PNG ou BMP · até 3 MB</span></template>
+                    <input type="file" class="sr-only" accept="image/png,image/jpeg,image/gif,image/bmp" @change="onFile" />
+                </label>
+            </div>
+        </div>
+        <p v-if="error" class="ods-error">{{ error }}</p>
+    </div>
+</template>

@@ -1,0 +1,292 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from 'vue';
+import { Head, router, useForm } from '@inertiajs/vue3';
+import { PenLine, MoreVertical, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight } from '@lucide/vue';
+import AppLogo from '@/Components/AppLogo.vue';
+import PdfDocument from '@/Components/PdfDocument.vue';
+import SignatureAdopt from '@/Components/SignatureAdopt.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
+import UiModal from '@/Components/ui/UiModal.vue';
+import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
+import UiInput from '@/Components/ui/UiInput.vue';
+import UiTextarea from '@/Components/ui/UiTextarea.vue';
+import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiToaster from '@/Components/ui/UiToaster.vue';
+import UiSpinner from '@/Components/ui/UiSpinner.vue';
+import { http } from '@/lib/http';
+import { toast } from '@/lib/toast';
+import type { DocumentInfo, FieldInfo } from '@/types';
+
+const props = defineProps<{
+    token: string;
+    state: 'sign' | 'signed' | 'completed' | 'declined' | 'voided' | 'expired' | 'waiting' | 'correcting';
+    needsCode: boolean;
+    needsConsent: boolean;
+    envelope: { id: string; subject: string; message: string | null; sender: { name: string; email: string }; status: string; void_reason: string | null; has_final: boolean; expires_at: string | null };
+    recipient: { id: number; name: string; email: string; type: string; initials: string; private_message: string | null; has_signature: boolean; signature_image?: string | null; initials_image?: string | null };
+    documents: DocumentInfo[];
+    fields: FieldInfo[];
+    savedSignature: { full_name: string; initials: string; type: string; font: string | null } | null;
+}>();
+
+const fields = ref<FieldInfo[]>(props.fields.map((f) => ({ ...f })));
+const consentOpen = ref(props.state === 'sign' && props.needsConsent && !props.needsCode);
+const consentChecked = ref(false);
+const adoptOpen = ref(false);
+const declineOpen = ref(false);
+const adopter = ref<InstanceType<typeof SignatureAdopt> | null>(null);
+const adopting = ref(false);
+const finishing = ref(false);
+const started = ref(false);
+const zoom = ref(window.innerWidth < 900 ? Math.max(0.5, (window.innerWidth - 32) / 612) : 1.2);
+const codeForm = useForm({ code: '' });
+const declineForm = useForm({ reason: '' });
+const hasSignature = ref(props.recipient.has_signature);
+
+const isAuto = (t: string) => ['date_signed', 'name', 'email'].includes(t);
+const filled = (f: FieldInfo) => f.value !== null && f.value !== undefined && f.value !== '';
+const pending = computed(() => fields.value.filter((f) => f.required && !f.read_only && !isAuto(f.type) && !filled(f)));
+const ready = computed(() => pending.value.length === 0);
+
+async function save(f: FieldInfo, value: string | null) {
+    f.value = value;
+    try {
+        await http(route('signing.field', [props.token, f.id]), 'PUT', { value });
+    } catch (e) {
+        toast((e as Error).message, 'error');
+    }
+}
+function goNext() {
+    started.value = true;
+    const next = pending.value[0];
+    if (!next) return;
+    const el = document.querySelector<HTMLElement>(`[data-field-id="${next.id}"]`);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    nextTick(() => (el?.querySelector('input,select,textarea,button') as HTMLElement | null)?.focus());
+}
+function clickSignature(f: FieldInfo) {
+    if (filled(f) && !hasSignature.value) return;
+    adoptOpen.value = true; // também permite trocar a assinatura já adotada
+}
+async function adopt() {
+    const sig = await adopter.value?.produce();
+    if (!sig) return;
+    adopting.value = true;
+    try {
+        const res = await http<{ fields: FieldInfo[] }>(route('signing.adopt', props.token), 'POST', { ...sig, remember: true });
+        fields.value = res.fields;
+        hasSignature.value = true;
+        adoptOpen.value = false;
+        signaturePreview.value = sig.signature;
+        initialsPreview.value = sig.initials_image;
+        nextTick(goNext);
+    } catch (e) {
+        toast((e as Error).message, 'error');
+    } finally {
+        adopting.value = false;
+    }
+}
+const signaturePreview = ref<string | null>(props.recipient.signature_image ?? null);
+const initialsPreview = ref<string | null>(props.recipient.initials_image ?? null);
+
+function finish() {
+    if (!ready.value) return goNext();
+    finishing.value = true;
+    router.post(route('signing.finish', props.token), {}, { onFinish: () => (finishing.value = false), onError: (e) => toast(Object.values(e)[0] as string, 'error') });
+}
+function acceptConsent() {
+    router.post(route('signing.consent', props.token), {}, { preserveScroll: true, onSuccess: () => (consentOpen.value = false) });
+}
+const doneInfo = computed(() => {
+    switch (props.state) {
+        case 'signed': return { icon: CircleCheck, tone: 'text-success-600', title: 'Pronto! Você concluiu sua parte.', text: 'Quando todos assinarem, você receberá o documento final por e-mail.' };
+        case 'completed': return { icon: CircleCheck, tone: 'text-success-600', title: 'Documento concluído', text: 'Todos assinaram. Baixe o documento assinado e o certificado de conclusão.' };
+        case 'declined': return { icon: CircleX, tone: 'text-danger-600', title: 'Documento recusado', text: 'Este documento foi recusado e não pode mais ser assinado.' };
+        case 'voided': return { icon: Ban, tone: 'text-ink-900', title: 'Documento anulado', text: `O remetente anulou este documento. Motivo: ${props.envelope.void_reason ?? '—'}` };
+        case 'expired': return { icon: Clock, tone: 'text-warning-600', title: 'Documento expirado', text: 'O prazo para assinatura terminou. Fale com o remetente.' };
+        case 'waiting': return { icon: Clock, tone: 'text-ink-700', title: 'Ainda não é a sua vez', text: 'Você receberá um e-mail quando o documento estiver pronto para você.' };
+        case 'correcting': return { icon: Clock, tone: 'text-ink-700', title: 'Documento em correção', text: 'O remetente está corrigindo o documento. Aguarde um novo e-mail.' };
+        default: return null;
+    }
+});
+const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`, top: `${f.y * scale}px`, width: `${f.width * scale}px`, height: `${f.height * scale}px`, fontSize: `${Math.max(9, f.font_size * scale)}px` });
+</script>
+
+<template>
+    <Head :title="envelope.subject" />
+    <div class="flex min-h-screen flex-col bg-surface-muted">
+        <header class="sticky top-0 z-30 flex h-[70px] items-center gap-4 bg-brand-950 px-5 text-white">
+            <AppLogo dark name="" />
+            <h1 class="truncate text-xl font-medium">{{ state === 'sign' && !needsCode ? 'Revisar e concluir' : envelope.subject }}</h1>
+            <div v-if="state === 'sign' && !needsCode" class="ml-auto flex items-center gap-2">
+                <UiButton variant="secondary" class="!border-white/70 !text-white hover:!bg-white/10" :class="{ '!bg-accent-600 !border-accent-600': ready }" :loading="finishing" @click="finish">Concluir</UiButton>
+                <UiDropdown :items="[{ label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Use o mesmo link do e-mail para continuar.', 'info') }, { label: 'Recusar assinar', action: () => (declineOpen = true), danger: true }]">
+                    <button type="button" class="rounded-sm p-2 hover:bg-white/10" aria-label="Outras ações"><MoreVertical :size="22" /></button>
+                </UiDropdown>
+            </div>
+        </header>
+
+        <!-- Código de acesso -->
+        <main v-if="needsCode" class="flex flex-1 items-center justify-center p-6">
+            <form class="w-full max-w-sm rounded-lg border border-ink-100 bg-white p-8" @submit.prevent="codeForm.post(route('signing.code', token))">
+                <Lock :size="28" class="mb-3 text-accent-600" />
+                <h2 class="text-xl font-medium">Código de acesso</h2>
+                <p class="mt-1 mb-4 text-sm text-ink-700">{{ envelope.sender.name }} protegeu este documento. Digite o código combinado com o remetente.</p>
+                <UiInput id="code" v-model="codeForm.code" label="Código" required autofocus :error="codeForm.errors.code" />
+                <UiButton type="submit" variant="primary" block class="mt-4" :loading="codeForm.processing">Validar</UiButton>
+            </form>
+        </main>
+
+        <!-- Estados finais -->
+        <main v-else-if="doneInfo" class="flex flex-1 items-center justify-center p-6">
+            <div class="w-full max-w-lg rounded-lg border border-ink-100 bg-white p-10 text-center">
+                <component :is="doneInfo.icon" :size="48" class="mx-auto" :class="doneInfo.tone" />
+                <h2 class="mt-4 text-2xl font-normal">{{ doneInfo.title }}</h2>
+                <p class="mt-2 text-ink-700">{{ doneInfo.text }}</p>
+                <p class="mt-4 text-sm text-ink-700">{{ envelope.subject }} · enviado por {{ envelope.sender.name }}</p>
+                <div v-if="state === 'completed' && envelope.has_final" class="mt-6 flex flex-wrap justify-center gap-3">
+                    <UiButton variant="primary" :href="route('signing.download', [token, 'final'])"><Download :size="18" />Documento assinado</UiButton>
+                    <UiButton variant="secondary" :href="route('signing.download', [token, 'certificate'])">Certificado</UiButton>
+                </div>
+            </div>
+        </main>
+
+        <!-- Assinatura -->
+        <main v-else class="relative flex-1 pb-28">
+            <div class="mx-auto max-w-5xl px-4 pt-6">
+                <div class="mb-4 rounded-sm border border-ink-100 bg-white p-4 text-sm">
+                    <p><b>{{ envelope.sender.name }}</b> ({{ envelope.sender.email }}) enviou este documento para você{{ recipient.type === 'viewer' ? ' visualizar' : ' assinar' }}.</p>
+                    <p v-if="envelope.message" class="mt-2 whitespace-pre-line text-ink-700">{{ envelope.message }}</p>
+                    <p v-if="recipient.private_message" class="mt-2 text-ink-700"><b>Mensagem para você:</b> {{ recipient.private_message }}</p>
+                </div>
+            </div>
+            <button
+                v-if="!ready || !started"
+                type="button"
+                class="fixed top-[120px] left-4 z-20 flex h-12 items-center gap-1 bg-brand-900 pr-6 pl-5 font-medium text-white [clip-path:polygon(0_0,85%_0,100%_50%,85%_100%,0_100%)]"
+                @click="goNext"
+            >
+                {{ !started ? 'Iniciar' : pending[0]?.type === 'signature' ? 'Assinar' : 'Próximo' }}<ChevronRight :size="18" />
+            </button>
+            <div v-for="d in documents" :key="d.id" class="mb-8">
+                <PdfDocument :url="d.url" :scale="zoom" :document-id="d.id">
+                    <template #overlay="{ page, scale }">
+                        <div
+                            v-for="f in fields.filter((x) => x.document_id === d.id && x.page === page)"
+                            :key="f.id"
+                            class="absolute"
+                            :style="fieldStyle(f, scale)"
+                            :data-field-id="f.id"
+                            :title="f.tooltip || (f.required ? 'Obrigatório' : 'Opcional')"
+                        >
+                            <!-- assinatura / iniciais -->
+                            <button
+                                v-if="f.type === 'signature' || f.type === 'initials'"
+                                type="button"
+                                class="flex h-full w-full flex-col items-center justify-center rounded-[2px] text-[10px] font-semibold transition"
+                                :class="filled(f) ? 'border-l-2 border-accent-600 bg-transparent' : 'bg-accent-600 text-white hover:bg-accent-700'"
+                                :aria-label="f.type === 'signature' ? 'Assinar aqui' : 'Rubricar aqui'"
+                                @click="clickSignature(f)"
+                            >
+                                <template v-if="filled(f)">
+                                    <img v-if="(f.type === 'signature' ? signaturePreview : initialsPreview)" :src="(f.type === 'signature' ? signaturePreview : initialsPreview)!" alt="Assinatura aplicada" class="max-h-full max-w-full object-contain" />
+                                    <span v-else class="font-sig-1 text-lg text-brand-950">{{ f.type === 'signature' ? recipient.name : recipient.initials }}</span>
+                                </template>
+                                <template v-else><span>{{ f.type === 'signature' ? 'Assinar' : 'Rubricar' }}</span><PenLine :size="16" /></template>
+                            </button>
+                            <!-- automáticos -->
+                            <div v-else-if="isAuto(f.type)" class="flex h-full w-full items-center bg-ink-050/60 px-1 text-ink-700">
+                                {{ f.type === 'name' ? recipient.name : f.type === 'email' ? recipient.email : 'Data da assinatura' }}
+                            </div>
+                            <!-- caixa de seleção -->
+                            <label v-else-if="f.type === 'checkbox'" class="flex h-full w-full items-center justify-center rounded-[2px] border border-accent-600 bg-accent-100/70">
+                                <input type="checkbox" class="h-full w-full accent-[#4C00FB]" :checked="f.value === '1'" :aria-label="f.label || 'Caixa de seleção'" @change="save(f, ($event.target as HTMLInputElement).checked ? '1' : null)" />
+                            </label>
+                            <!-- lista -->
+                            <select
+                                v-else-if="f.type === 'dropdown'"
+                                class="h-full w-full rounded-[2px] border border-accent-600 bg-accent-100/70 px-1"
+                                :value="f.value ?? ''"
+                                :disabled="f.read_only"
+                                :aria-label="f.label || 'Lista'"
+                                @change="save(f, ($event.target as HTMLSelectElement).value || null)"
+                            >
+                                <option value="">Selecione</option>
+                                <option v-for="o in f.options ?? []" :key="o" :value="o">{{ o }}</option>
+                            </select>
+                            <!-- texto / número / nota / empresa / cargo -->
+                            <textarea
+                                v-else-if="f.type === 'note'"
+                                class="h-full w-full resize-none rounded-[2px] border border-accent-600 bg-accent-100/70 px-1"
+                                :value="f.value ?? ''"
+                                :readonly="f.read_only"
+                                :maxlength="f.max_length"
+                                :placeholder="f.label ?? ''"
+                                :aria-label="f.label || 'Nota'"
+                                @change="save(f, ($event.target as HTMLTextAreaElement).value || null)"
+                            />
+                            <input
+                                v-else
+                                class="h-full w-full rounded-[2px] border bg-accent-100/70 px-1"
+                                :class="f.required && !filled(f) ? 'border-accent-600' : 'border-ink-300'"
+                                :value="f.value ?? ''"
+                                :readonly="f.read_only"
+                                :maxlength="f.max_length"
+                                :inputmode="f.type === 'number' ? 'decimal' : undefined"
+                                :placeholder="f.label || (f.type === 'company' ? 'Empresa' : f.type === 'title' ? 'Cargo' : '')"
+                                :aria-label="f.label || f.type"
+                                @change="save(f, ($event.target as HTMLInputElement).value || null)"
+                            />
+                        </div>
+                    </template>
+                </PdfDocument>
+            </div>
+
+            <div v-if="ready && started" class="fixed inset-x-0 bottom-0 z-20 border-t border-ink-100 bg-white px-6 py-5 shadow-modal">
+                <div class="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-4">
+                    <div><p class="text-2xl font-normal">Pronto para terminar?</p><p class="text-ink-700">Você preencheu os campos obrigatórios. Revise e selecione Concluir.</p></div>
+                    <UiButton variant="accent" size="lg" :loading="finishing" @click="finish">Concluir</UiButton>
+                </div>
+            </div>
+        </main>
+
+        <footer class="flex h-12 items-center gap-4 border-t border-ink-100 bg-white px-6 text-xs text-ink-700">
+            <span>Tecnologia OdSign</span><a href="/verificar" class="hover:underline">Verificar documento</a><span class="ml-auto">Assinatura eletrônica · Lei 14.063/2020</span>
+        </footer>
+
+        <!-- Consentimento -->
+        <UiModal v-model:open="consentOpen" title="Antes de começar" :dismissible="false" size="md">
+            <p class="text-sm">{{ envelope.sender.name }} enviou <b>{{ envelope.subject }}</b> para você.</p>
+            <div class="mt-4 max-h-56 overflow-y-auto rounded-sm bg-ink-050 p-4 text-sm text-ink-700">
+                <p class="mb-2 font-semibold text-ink-900">Termo de uso de assinatura eletrônica</p>
+                <p>Ao continuar, você concorda em receber e assinar este documento em formato eletrônico, com o mesmo valor de uma assinatura em papel nos termos da Lei nº 14.063/2020 e da MP nº 2.200-2/2001.</p>
+                <p class="mt-2">Registraremos seu e-mail, endereço IP, navegador, data e hora de cada ação e o resumo criptográfico (SHA-256) do documento, que constarão no certificado de conclusão.</p>
+                <p class="mt-2">Você pode recusar a assinatura a qualquer momento pelo menu "Outras ações" e solicitar uma cópia em papel ao remetente.</p>
+            </div>
+            <UiCheckbox v-model="consentChecked" class="mt-4" label="Concordo em usar registros e assinaturas eletrônicas." />
+            <template #footer><UiButton variant="primary" :disabled="!consentChecked" @click="acceptConsent">Continuar</UiButton></template>
+        </UiModal>
+
+        <!-- Adotar assinatura -->
+        <UiModal v-model:open="adoptOpen" title="Adotar sua assinatura" size="lg">
+            <SignatureAdopt ref="adopter" :name="savedSignature?.full_name || recipient.name" :initials="savedSignature?.initials || recipient.initials" :preferred="savedSignature" />
+            <p class="mt-4 text-xs text-ink-700">Ao selecionar Adotar e assinar, concordo que a assinatura e as iniciais sejam a representação eletrônica da minha assinatura e iniciais para todos os fins em que eu as utilizar em documentos, inclusive contratos juridicamente vinculativos.</p>
+            <template #footer>
+                <UiButton variant="ghost" @click="adoptOpen = false">Cancelar</UiButton>
+                <UiButton variant="primary" :loading="adopting" @click="adopt">Adotar e assinar</UiButton>
+            </template>
+        </UiModal>
+
+        <!-- Recusar -->
+        <UiModal v-model:open="declineOpen" title="Recusar assinatura" size="md">
+            <p class="text-sm text-ink-700">O remetente e os demais destinatários serão avisados e o documento não poderá mais ser assinado.</p>
+            <UiTextarea v-model="declineForm.reason" class="mt-4" label="Motivo" required maxlength="500" :rows="3" :error="declineForm.errors.reason" />
+            <template #footer>
+                <UiButton variant="ghost" @click="declineOpen = false">Cancelar</UiButton>
+                <UiButton variant="danger" :loading="declineForm.processing" :disabled="!declineForm.reason" @click="declineForm.post(route('signing.decline', token))">Recusar</UiButton>
+            </template>
+        </UiModal>
+        <div v-if="finishing" class="fixed inset-0 z-50 flex items-center justify-center bg-white/70"><UiSpinner size="lg" /></div>
+        <UiToaster />
+    </div>
+</template>

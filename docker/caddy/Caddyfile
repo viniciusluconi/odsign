@@ -1,0 +1,21 @@
+app.odsign.com.br {
+	encode zstd gzip
+	request_body {
+		max_size 30MB
+	}
+
+	# Vite dev server (HMR). Só existe no modo desenvolvimento; em produção os assets vêm de public/build.
+	@vite path /@vite/* /@id/* /@fs/* /resources/* /node_modules/* /__vite_hmr*
+	handle @vite {
+		reverse_proxy vite:5173
+	}
+
+	# Mailpit (e-mails capturados em desenvolvimento)
+	handle /mailpit* {
+		reverse_proxy mailpit:8025
+	}
+
+	handle {
+		reverse_proxy app:8000
+	}
+}

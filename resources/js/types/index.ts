@@ -1,0 +1,139 @@
+export interface AuthUser {
+    id: number;
+    name: string;
+    email: string;
+    initials: string;
+    role: 'admin' | 'sender' | 'viewer';
+    is_superadmin: boolean;
+    account: { id: number; name: string } | null;
+}
+
+export interface SharedProps {
+    app: { name: string; env: string };
+    auth: { user: AuthUser | null; impersonating: { by: string | null } | null };
+    features: Record<string, boolean>;
+    flash: {
+        success: string | null;
+        error: string | null;
+        undo: { url: string; label: string; data?: Record<string, unknown> } | null;
+    };
+    errors: Record<string, string>;
+    [key: string]: unknown;
+}
+
+export type RecipientType = 'signer' | 'in_person_signer' | 'cc' | 'viewer';
+
+export interface DocumentInfo {
+    id: number;
+    name: string;
+    order: number;
+    pages: number;
+    page_sizes: { w: number; h: number }[] | null;
+    size: number;
+    url: string;
+}
+
+export interface RecipientInfo {
+    id: number;
+    type: RecipientType;
+    type_label: string;
+    role_name: string | null;
+    name: string | null;
+    email: string | null;
+    routing_order: number;
+    status: string;
+    status_label: string;
+    has_access_code: boolean;
+    private_message: string | null;
+    color_index: number;
+    sent_at: string | null;
+    delivered_at: string | null;
+    signed_at: string | null;
+    declined_at: string | null;
+    decline_reason: string | null;
+}
+
+export interface FieldInfo {
+    id?: number;
+    key?: string;
+    document_id: number;
+    recipient_id: number;
+    type: string;
+    page: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    required: boolean;
+    read_only: boolean;
+    label: string | null;
+    tooltip: string | null;
+    default_value: string | null;
+    options: string[] | null;
+    validation: string;
+    max_length: number;
+    font: string;
+    font_size: number;
+    font_color: string;
+    value?: string | null;
+}
+
+export interface EnvelopeInfo {
+    id: string;
+    is_template: boolean;
+    template_name: string | null;
+    template_description: string | null;
+    subject: string | null;
+    message: string | null;
+    status: string;
+    status_label: string;
+    editable: boolean;
+    signing_order_enabled: boolean;
+    current_routing_order: number;
+    reminder_enabled: boolean;
+    reminder_delay_days: number;
+    reminder_frequency_days: number;
+    expire_enabled: boolean;
+    expire_after_days: number;
+    expire_warn_days: number;
+    allow_reassign: boolean;
+    category: string | null;
+    sender: { name: string | null; email: string | null };
+    folder: string | null;
+    void_reason: string | null;
+    final_sha256: string | null;
+    original_sha256: string | null;
+    has_final: boolean;
+    created_at: string | null;
+    sent_at: string | null;
+    completed_at: string | null;
+    voided_at: string | null;
+    declined_at: string | null;
+    expires_at: string | null;
+    updated_at: string | null;
+    deleted_at: string | null;
+    documents: DocumentInfo[];
+    recipients: RecipientInfo[];
+    fields: FieldInfo[];
+}
+
+export interface EnvelopeRow {
+    id: string;
+    subject: string;
+    status: string;
+    status_label: string;
+    recipients: string;
+    progress: number;
+    waiting_for: string | null;
+    sender: string | null;
+    sender_id: number;
+    folder_id: number | null;
+    updated_at: string | null;
+    expires_at: string | null;
+    deleted: boolean;
+}
+
+export interface Paginated<T> {
+    data: T[];
+    meta: { current_page: number; last_page: number; total: number; per_page?: number; from?: number | null; to?: number | null };
+}

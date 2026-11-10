@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Http\Controllers\Superadmin;
+
+use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
+use App\Models\Feature;
+use App\Models\FeatureOverride;
+use App\Models\User;
+use App\Services\FeatureManager;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class FeatureController extends Controller
+{
+    public function index(FeatureManager $fm): Response
+    {
+        $fm->sync();
+        $counts = FeatureOverride::selectRaw('feature_key, scope, count(*) as c')->groupBy('feature_key', 'scope')->get()->groupBy('feature_key');
+
+        return Inertia::render('Superadmin/Features', [
+            'features' => Feature::orderBy('area')->orderBy('name')->get()->map(fn (Feature $f) => [
+                'key' => $f->key, 'name' => $f->name, 'area' => $f->area, 'enabled' => $f->default_enabled,
+                'overrides' => ($counts[$f->key] ?? collect())->pluck('c', 'scope'),
+            ]),
+            'userOverrides' => FeatureOverride::where('scope', 'user')->get()->map(fn ($o) => ['feature_key' => $o->feature_key, 'user_id' => $o->scope_id, 'user' => User::find($o->scope_id)?->email, 'enabled' => $o->enabled]),
+            'users' => User::orderBy('email')->limit(500)->get(['id', 'name', 'email']),
+        ]);
+    }
+
+    public function update(Request $request, FeatureManager $fm)
+    {
+        $data = $request->validate([
+            'key' => ['required', 'exists:features,key'],
+            'enabled' => ['nullable', 'boolean'],
+            'scope' => ['nullable', 'in:global,user'],
+            'user_id' => ['nullable', 'required_if:scope,user', 'exists:users,id'],
+            'value' => ['nullable', 'in:on,off,inherit'],
+        ]);
+        if (($data['scope'] ?? 'global') === 'user') {
+            if ($data['value'] === 'inherit') {
+                FeatureOverride::where(['feature_key' => $data['key'], 'scope' => 'user', 'scope_id' => $data['user_id']])->delete();
+            } else {
+                FeatureOverride::updateOrCreate(['feature_key' => $data['key'], 'scope' => 'user', 'scope_id' => $data['user_id']], ['enabled' => $data['value'] === 'on']);
+            }
+        } else {
+            Feature::where('key', $data['key'])->update(['default_enabled' => (bool) $data['enabled']]);
+            ActivityLog::record('feature_toggled', null, ['key' => $data['key'], 'enabled' => (bool) $data['enabled']], $data['key']);
+        }
+        $fm->flush();
+
+        return back()->with('success', 'Funcionalidade atualizada.');
+    }
+}

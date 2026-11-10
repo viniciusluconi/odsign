@@ -1,0 +1,165 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\AuditEvent;
+use App\Models\Document;
+use App\Models\Envelope;
+use App\Models\Field;
+use App\Models\Recipient;
+
+/** Converte models em arrays enxutos para as páginas Inertia e a API. */
+class Presenter
+{
+    public static function date($d): ?string
+    {
+        return $d?->toIso8601String();
+    }
+
+    public static function envelopeRow(Envelope $e, ?int $userId = null): array
+    {
+        $actionable = $e->recipients->filter(fn ($r) => $r->needsAction());
+        $done = $actionable->filter(fn ($r) => in_array($r->status, ['signed', 'completed'], true))->count();
+        $waiting = $actionable->first(fn ($r) => ! $r->isDone() && $r->routing_order === $e->current_routing_order);
+        $mine = $waiting && $waiting->email === auth()->user()?->email;
+
+        return [
+            'id' => $e->id,
+            'subject' => $e->subject ?: '(sem assunto)',
+            'status' => $e->status,
+            'status_label' => $e->statusLabel(),
+            'recipients' => $e->recipients->pluck('name')->filter()->implode(', '),
+            'progress' => $actionable->count() ? round($done / $actionable->count() * 100) : 0,
+            'waiting_for' => $e->isInProgress() ? ($mine ? 'me' : $waiting?->name) : null,
+            'sender' => $e->sender?->name,
+            'sender_id' => $e->sender_id,
+            'folder_id' => $e->folder_id,
+            'updated_at' => self::date($e->updated_at),
+            'expires_at' => self::date($e->expires_at),
+            'deleted' => (bool) $e->deleted_at,
+        ];
+    }
+
+    public static function envelope(Envelope $e): array
+    {
+        $e->loadMissing(['documents', 'recipients', 'fields', 'sender', 'folder']);
+
+        return [
+            'id' => $e->id,
+            'is_template' => $e->is_template,
+            'template_name' => $e->template_name,
+            'template_description' => $e->template_description,
+            'subject' => $e->subject,
+            'message' => $e->message,
+            'status' => $e->status,
+            'status_label' => $e->statusLabel(),
+            'editable' => $e->isEditable(),
+            'signing_order_enabled' => $e->signing_order_enabled,
+            'current_routing_order' => $e->current_routing_order,
+            'reminder_enabled' => $e->reminder_enabled,
+            'reminder_delay_days' => $e->reminder_delay_days,
+            'reminder_frequency_days' => $e->reminder_frequency_days,
+            'expire_enabled' => $e->expire_enabled,
+            'expire_after_days' => $e->expire_after_days,
+            'expire_warn_days' => $e->expire_warn_days,
+            'allow_reassign' => $e->allow_reassign,
+            'category' => $e->category,
+            'sender' => ['name' => $e->sender?->name, 'email' => $e->sender?->email],
+            'folder' => $e->folder?->name,
+            'void_reason' => $e->void_reason,
+            'final_sha256' => $e->final_sha256,
+            'original_sha256' => $e->original_sha256,
+            'has_final' => (bool) $e->final_document_path,
+            'created_at' => self::date($e->created_at),
+            'sent_at' => self::date($e->sent_at),
+            'completed_at' => self::date($e->completed_at),
+            'voided_at' => self::date($e->voided_at),
+            'declined_at' => self::date($e->declined_at),
+            'expires_at' => self::date($e->expires_at),
+            'updated_at' => self::date($e->updated_at),
+            'deleted_at' => self::date($e->deleted_at),
+            'documents' => $e->documents->map(fn (Document $d) => self::document($d))->values(),
+            'recipients' => $e->recipients->map(fn (Recipient $r) => self::recipient($r))->values(),
+            'fields' => $e->fields->map(fn (Field $f) => self::field($f))->values(),
+        ];
+    }
+
+    public static function document(Document $d, ?string $url = null): array
+    {
+        return [
+            'id' => $d->id,
+            'name' => $d->name,
+            'order' => $d->order,
+            'pages' => $d->pages,
+            'page_sizes' => $d->page_sizes,
+            'size' => $d->size,
+            'url' => $url ?? route('documents.show', [$d->envelope_id, $d->id]),
+        ];
+    }
+
+    public static function recipient(Recipient $r): array
+    {
+        return [
+            'id' => $r->id,
+            'type' => $r->type,
+            'type_label' => Recipient::TYPES[$r->type] ?? $r->type,
+            'role_name' => $r->role_name,
+            'name' => $r->name,
+            'email' => $r->email,
+            'routing_order' => $r->routing_order,
+            'status' => $r->status,
+            'status_label' => Recipient::STATUS_LABELS[$r->status] ?? $r->status,
+            'has_access_code' => (bool) $r->access_code,
+            'private_message' => $r->private_message,
+            'color_index' => $r->color_index,
+            'sent_at' => self::date($r->sent_at),
+            'delivered_at' => self::date($r->delivered_at),
+            'signed_at' => self::date($r->signed_at),
+            'declined_at' => self::date($r->declined_at),
+            'decline_reason' => $r->decline_reason,
+        ];
+    }
+
+    public static function field(Field $f, bool $withValue = false): array
+    {
+        return [
+            'id' => $f->id,
+            'document_id' => $f->document_id,
+            'recipient_id' => $f->recipient_id,
+            'type' => $f->type,
+            'page' => $f->page,
+            'x' => (float) $f->x,
+            'y' => (float) $f->y,
+            'width' => (float) $f->width,
+            'height' => (float) $f->height,
+            'required' => $f->required,
+            'read_only' => $f->read_only,
+            'label' => $f->label,
+            'tooltip' => $f->tooltip,
+            'default_value' => $f->default_value,
+            'options' => $f->options,
+            'validation' => $f->validation,
+            'max_length' => $f->max_length,
+            'font' => $f->font,
+            'font_size' => $f->font_size,
+            'font_color' => $f->font_color,
+        ] + ($withValue ? ['value' => $f->value] : []);
+    }
+
+    public static function audit(AuditEvent $a): array
+    {
+        return [
+            'id' => $a->id,
+            'action' => $a->action,
+            'action_label' => AuditEvent::ACTION_LABELS[$a->action] ?? $a->action,
+            'description' => $a->description,
+            'actor_name' => $a->actor_name,
+            'actor_email' => $a->actor_email,
+            'source' => $a->source,
+            'ip' => $a->ip,
+            'envelope_status' => $a->envelope_status,
+            'document_sha256' => $a->document_sha256,
+            'created_at' => self::date($a->created_at),
+        ];
+    }
+}

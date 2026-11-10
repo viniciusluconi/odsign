@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToAccount;
+use App\Models\Concerns\LogsActivity;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class Envelope extends Model
+{
+    use BelongsToAccount, HasFactory, HasUuids, LogsActivity, SoftDeletes;
+
+    public const STATUS_LABELS = [
+        'created' => 'Rascunho',
+        'sent' => 'Em curso',
+        'delivered' => 'Em curso',
+        'correct' => 'A corrigir',
+        'completed' => 'Concluído',
+        'declined' => 'Recusado',
+        'voided' => 'Anulado',
+        'expired' => 'Expirado',
+    ];
+
+    public const IN_PROGRESS = ['sent', 'delivered', 'correct'];
+
+    protected $guarded = ['id', 'account_id'];
+
+    protected $casts = [
+        'is_template' => 'boolean',
+        'signing_order_enabled' => 'boolean',
+        'reminder_enabled' => 'boolean',
+        'expire_enabled' => 'boolean',
+        'expire_warned' => 'boolean',
+        'allow_reassign' => 'boolean',
+        'allow_comments' => 'boolean',
+        'envelope_id_stamping' => 'boolean',
+        'sent_at' => 'datetime',
+        'delivered_at' => 'datetime',
+        'completed_at' => 'datetime',
+        'voided_at' => 'datetime',
+        'declined_at' => 'datetime',
+        'status_changed_at' => 'datetime',
+        'expires_at' => 'datetime',
+        'last_reminder_at' => 'datetime',
+        'template_last_used_at' => 'datetime',
+    ];
+
+    public function sender(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sender_id')->withTrashed();
+    }
+
+    public function folder(): BelongsTo
+    {
+        return $this->belongsTo(Folder::class);
+    }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(Document::class)->orderBy('order');
+    }
+
+    public function recipients(): HasMany
+    {
+        return $this->hasMany(Recipient::class)->orderBy('routing_order')->orderBy('id');
+    }
+
+    public function fields(): HasMany
+    {
+        return $this->hasMany(Field::class);
+    }
+
+    public function auditEvents(): HasMany
+    {
+        return $this->hasMany(AuditEvent::class)->orderBy('created_at')->orderBy('id');
+    }
+
+    public function scopeEnvelopes(Builder $q): Builder
+    {
+        return $q->where('is_template', false);
+    }
+
+    public function scopeTemplates(Builder $q): Builder
+    {
+        return $q->where('is_template', true);
+    }
+
+    public function isDraft(): bool
+    {
+        return $this->status === 'created';
+    }
+
+    public function isInProgress(): bool
+    {
+        return in_array($this->status, self::IN_PROGRESS, true);
+    }
+
+    public function isEditable(): bool
+    {
+        return $this->is_template || in_array($this->status, ['created', 'correct'], true);
+    }
+
+    public function statusLabel(): string
+    {
+        return self::STATUS_LABELS[$this->status] ?? $this->status;
+    }
+
+    public function activityLabel(): string
+    {
+        return $this->is_template ? (string) $this->template_name : (string) $this->subject;
+    }
+
+    /** Destinatários que precisam agir (assinar/ver) em ordem de roteamento. */
+    public function actionableRecipients()
+    {
+        return $this->recipients->whereIn('type', ['signer', 'in_person_signer', 'viewer']);
+    }
+}

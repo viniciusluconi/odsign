@@ -1,0 +1,42 @@
+{
+    "$schema": "https://www.schemastore.org/package.json",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "vite build",
+        "dev": "vite"
+    },
+    "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "@tailwindcss/vite": "^4.0.0",
+        "@types/node": "^26.6.6",
+        "@vitejs/plugin-vue": "^6.0.10",
+        "concurrently": "^10.0.3",
+        "eslint": "^10.14.0",
+        "eslint-plugin-vue": "^10.12.1",
+        "globals": "^17.14.0",
+        "laravel-vite-plugin": "^3.1",
+        "tailwindcss": "^4.0.0",
+        "typescript": "^6.0.3",
+        "typescript-eslint": "^8.72.2",
+        "vite": "^8.0.0",
+        "vue-eslint-parser": "^10.4.2",
+        "vue-tsc": "^3.3.14"
+    },
+    "optionalDependencies": {
+        "@laravel/multiplex": "^0.4.1"
+    },
+    "dependencies": {
+        "@fontsource/allura": "^5.3.0",
+        "@fontsource/caveat": "^5.3.0",
+        "@fontsource/dancing-script": "^5.3.0",
+        "@fontsource/great-vibes": "^5.3.0",
+        "@fontsource/inter": "^5.3.0",
+        "@fontsource/sacramento": "^5.3.0",
+        "@inertiajs/vue3": "^3.11.0",
+        "@lucide/vue": "^1.70.0",
+        "pdfjs-dist": "^6.5.438",
+        "vue": "^3.5.45",
+        "ziggy-js": "^2.6.5"
+    }
+}

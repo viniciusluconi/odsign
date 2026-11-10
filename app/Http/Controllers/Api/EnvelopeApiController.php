@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Envelope;
+use App\Models\Field;
+use App\Models\Recipient;
+use App\Services\EnvelopeService;
+use App\Services\Storage\DocumentStorage;
+use App\Support\Presenter;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+/** API REST própria — contrato documentado em docs/openapi.yaml. */
+class EnvelopeApiController extends Controller
+{
+    public function __construct(protected EnvelopeService $service) {}
+
+    protected function own(Envelope $e): void
+    {
+        abort_if($e->is_template, 404);
+        abort_unless($e->sender_id === auth()->id() || auth()->user()->isAdmin(), 403);
+    }
+
+    public function index(Request $request)
+    {
+        $q = Envelope::envelopes()->with(['recipients', 'sender'])->orderByDesc('updated_at');
+        if (! $request->user()->isAdmin()) {
+            $q->where('sender_id', $request->user()->id);
+        }
+        if ($s = $request->input('status')) {
+            $q->whereIn('status', explode(',', $s));
+        }
+        if ($from = $request->input('from_date')) {
+            $q->where('updated_at', '>=', $from);
+        }
+        $page = $q->paginate(min(100, max(1, (int) $request->input('per_page', 25))));
+
+        return response()->json([
+            'data' => collect($page->items())->map(fn ($e) => Presenter::envelopeRow($e)),
+            'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total(), 'last_page' => $page->lastPage()],
+        ]);
+    }
+
+    public function show(Envelope $envelope)
+    {
+        $this->own($envelope);
+
+        return response()->json(['data' => Presenter::envelope($envelope)]);
+    }
+
+    /**
+     * Cria um envelope (multipart): files[], subject, message, recipients[i][name|email|type|routing_order],
+     * fields[i][recipient_index|document_index|type|page|x|y|width|height|required]; send=true envia em seguida.
+     */
+    public function store(Request $request)
+    {
+        abort_unless($request->user()->can('send'), 403);
+        $data = $request->validate([
+            'subject' => ['required', 'string', 'max:100'],
+            'message' => ['nullable', 'string', 'max:10000'],
+            'signing_order' => ['boolean'],
+            'files' => ['required', 'array', 'min:1', 'max:10'],
+            'files.*' => ['file', 'max:25600', 'mimes:pdf,jpg,jpeg,png,doc,docx'],
+            'recipients' => ['required', 'array', 'min:1', 'max:50'],
+            'recipients.*.name' => ['required', 'string', 'max:150'],
+            'recipients.*.email' => ['required', 'email'],
+            'recipients.*.type' => ['nullable', Rule::in(array_keys(Recipient::TYPES))],
+            'recipients.*.routing_order' => ['nullable', 'integer', 'min:1'],
+            'fields' => ['nullable', 'array'],
+            'fields.*.recipient_index' => ['required', 'integer', 'min:0'],
+            'fields.*.document_index' => ['nullable', 'integer', 'min:0'],
+            'fields.*.type' => ['required', Rule::in(array_keys(Field::TYPES))],
+            'fields.*.page' => ['required', 'integer', 'min:1'],
+            'fields.*.x' => ['required', 'numeric', 'min:0'],
+            'fields.*.y' => ['required', 'numeric', 'min:0'],
+            'fields.*.width' => ['nullable', 'numeric', 'min:8'],
+            'fields.*.height' => ['nullable', 'numeric', 'min:8'],
+            'fields.*.required' => ['nullable', 'boolean'],
+            'send' => ['boolean'],
+        ]);
+
+        $e = $this->service->createDraft($request->user());
+        $e->update(['subject' => $data['subject'], 'message' => $data['message'] ?? null]);
+        $docs = collect($request->file('files'))->map(fn ($f) => $this->service->addDocument($e, $f))->values();
+        $this->service->syncRecipients($e, collect($data['recipients'])->map(fn ($r, $i) => ['type' => $r['type'] ?? 'signer', 'name' => $r['name'], 'email' => $r['email'], 'routing_order' => $r['routing_order'] ?? $i + 1])->all(), (bool) ($data['signing_order'] ?? false));
+        $recipients = $e->recipients()->orderBy('id')->get()->values();
+        $fields = collect($data['fields'] ?? [])->map(function ($f) use ($recipients, $docs) {
+            $def = Field::TYPES[$f['type']];
+
+            return [
+                'recipient_id' => $recipients[$f['recipient_index']]->id ?? 0,
+                'document_id' => $docs[$f['document_index'] ?? 0]->id ?? 0,
+                'type' => $f['type'], 'page' => $f['page'], 'x' => $f['x'], 'y' => $f['y'],
+                'width' => $f['width'] ?? $def['w'], 'height' => $f['height'] ?? $def['h'], 'required' => $f['required'] ?? true,
+            ];
+        })->all();
+        $this->service->syncFields($e, $fields);
+        if ($request->boolean('send')) {
+            $this->service->send($e->fresh());
+        }
+
+        return response()->json(['data' => Presenter::envelope($e->fresh())], 201);
+    }
+
+    public function send(Envelope $envelope)
+    {
+        $this->own($envelope);
+        $this->service->send($envelope);
+
+        return response()->json(['data' => Presenter::envelope($envelope->fresh())]);
+    }
+
+    public function resend(Envelope $envelope)
+    {
+        $this->own($envelope);
+        $this->service->resend($envelope);
+
+        return response()->json(['message' => 'Reenviado.']);
+    }
+
+    public function void(Request $request, Envelope $envelope)
+    {
+        $this->own($envelope);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:200']]);
+        $this->service->void($envelope, $data['reason']);
+
+        return response()->json(['data' => Presenter::envelope($envelope->fresh())]);
+    }
+
+    public function audit(Envelope $envelope)
+    {
+        $this->own($envelope);
+
+        return response()->json(['data' => $envelope->auditEvents->map(fn ($a) => Presenter::audit($a))]);
+    }
+
+    public function download(Envelope $envelope, string $kind, DocumentStorage $storage)
+    {
+        $this->own($envelope);
+        abort_unless(in_array($kind, ['final', 'certificate'], true) && $envelope->final_document_path, 404, 'Documento ainda não concluído.');
+
+        return response($storage->get($kind === 'final' ? $envelope->final_document_path : $envelope->certificate_path), 200, ['Content-Type' => 'application/pdf']);
+    }
+}

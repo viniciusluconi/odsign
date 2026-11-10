@@ -1,0 +1,382 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Envelope;
+use App\Models\Field;
+use App\Models\Folder;
+use App\Models\Recipient;
+use App\Services\AuditLogger;
+use App\Services\EnvelopeService;
+use App\Services\Pdf\PdfService;
+use App\Services\Storage\DocumentStorage;
+use App\Support\Presenter;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class EnvelopeController extends Controller
+{
+    public function __construct(protected EnvelopeService $service) {}
+
+    protected function authorizeManage(Envelope $e): void
+    {
+        $u = auth()->user();
+        abort_unless($u->isAdmin() || $e->sender_id === $u->id, 403, 'Você não tem permissão para alterar este envelope.');
+    }
+
+    protected function query(Request $request): Builder
+    {
+        $u = $request->user();
+        $folder = $request->input('folder', 'all');
+        $q = Envelope::envelopes()->with(['recipients', 'sender']);
+
+        if ($folder === 'deleted') {
+            $q->onlyTrashed();
+        }
+        // Visibilidade: o próprio usuário vê o que enviou e o que recebeu; admin/visualizador podem ver toda a conta.
+        $scope = $request->input('sender', $u->role === 'sender' ? 'me' : 'all');
+        if ($scope === 'me' || ! in_array($u->role, ['admin', 'viewer'], true) && ! $u->is_superadmin) {
+            $q->where(fn ($w) => $w->where('sender_id', $u->id)->orWhereHas('recipients', fn ($r) => $r->where('email', $u->email)->where('status', '!=', 'created')));
+        }
+
+        match ($folder) {
+            'drafts' => $q->where('status', 'created'),
+            'inprogress' => $q->whereIn('status', Envelope::IN_PROGRESS),
+            'completed' => $q->where('status', 'completed'),
+            'action' => $q->whereIn('status', ['sent', 'delivered'])->whereHas('recipients', fn ($r) => $r->where('email', $u->email)->whereIn('status', ['sent', 'delivered'])),
+            'expiring' => $q->whereIn('status', ['sent', 'delivered'])->whereNotNull('expires_at')->where('expires_at', '<=', now()->addDays(7)),
+            default => str_starts_with($folder, 'f') && ctype_digit(substr($folder, 1)) ? $q->where('folder_id', (int) substr($folder, 1)) : null,
+        };
+
+        if ($s = trim((string) $request->input('q'))) {
+            $q->where(fn ($w) => $w->where('subject', 'like', "%{$s}%")->orWhere('id', $s)
+                ->orWhereHas('recipients', fn ($r) => $r->where('name', 'like', "%{$s}%")->orWhere('email', 'like', "%{$s}%")));
+        }
+        if ($statuses = array_filter((array) $request->input('status', []))) {
+            $map = ['inprogress' => Envelope::IN_PROGRESS];
+            $q->whereIn('status', collect($statuses)->flatMap(fn ($s) => $map[$s] ?? [$s])->all());
+        }
+        $date = $request->input('date', '6m');
+        $from = match ($date) {
+            '24h' => now()->subDay(), '7d' => now()->subDays(7), '30d' => now()->subDays(30),
+            '6m' => now()->subMonths(6), '12m' => now()->subMonths(12), default => null,
+        };
+        if ($from) {
+            $q->where('updated_at', '>=', $from);
+        }
+
+        $sort = in_array($request->input('sort'), ['subject', 'status', 'updated_at', 'created_at'], true) ? $request->input('sort') : 'updated_at';
+        $dir = $request->input('dir') === 'asc' ? 'asc' : 'desc';
+
+        return $q->orderBy($sort, $dir);
+    }
+
+    public function index(Request $request): Response
+    {
+        $perPage = in_array((int) $request->input('per_page'), [5, 10, 25, 50], true) ? (int) $request->input('per_page') : 25;
+        $page = $this->query($request)->paginate($perPage)->withQueryString();
+        $u = $request->user();
+
+        return Inertia::render('Envelopes/Index', [
+            'envelopes' => [
+                'data' => collect($page->items())->map(fn (Envelope $e) => Presenter::envelopeRow($e))->values(),
+                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $perPage, 'from' => $page->firstItem(), 'to' => $page->lastItem()],
+            ],
+            'filters' => [
+                'folder' => $request->input('folder', 'all'),
+                'q' => $request->input('q', ''),
+                'status' => array_values((array) $request->input('status', [])),
+                'date' => $request->input('date', '6m'),
+                'sender' => $request->input('sender', $u->role === 'sender' ? 'me' : 'all'),
+                'sort' => $request->input('sort', 'updated_at'),
+                'dir' => $request->input('dir', 'desc'),
+                'per_page' => $perPage,
+            ],
+            'folders' => Folder::where('user_id', $u->id)->orderBy('name')->get(['id', 'name']),
+            'counts' => [
+                'drafts' => Envelope::envelopes()->where('sender_id', $u->id)->where('status', 'created')->count(),
+                'action' => Envelope::envelopes()->whereIn('status', ['sent', 'delivered'])->whereHas('recipients', fn ($r) => $r->where('email', $u->email)->whereIn('status', ['sent', 'delivered']))->count(),
+            ],
+        ]);
+    }
+
+    public function export(Request $request): StreamedResponse
+    {
+        $rows = $this->query($request)->limit(5000)->get();
+
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['ID', 'Assunto', 'Estado', 'Remetente', 'Destinatários', 'Enviado em', 'Concluído em', 'Última alteração'], ';');
+            foreach ($rows as $e) {
+                fputcsv($out, [$e->id, $e->subject, $e->statusLabel(), $e->sender?->name, $e->recipients->map(fn ($r) => "{$r->name} <{$r->email}>")->implode(', '),
+                    $e->sent_at?->format('d/m/Y H:i'), $e->completed_at?->format('d/m/Y H:i'), $e->updated_at?->format('d/m/Y H:i')], ';');
+            }
+            fclose($out);
+        }, 'envelopes-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function store(Request $request)
+    {
+        $envelope = $this->service->createDraft($request->user());
+
+        return redirect()->route('envelopes.prepare', $envelope);
+    }
+
+    public function show(Envelope $envelope): Response
+    {
+        $envelope->load(['auditEvents', 'documents', 'recipients', 'sender']);
+        $u = auth()->user();
+        $myRecipient = $envelope->recipients->first(fn (Recipient $r) => $r->email === $u->email && in_array($r->status, ['sent', 'delivered'], true) && $r->routing_order === $envelope->current_routing_order);
+
+        return Inertia::render('Envelopes/Show', [
+            'envelope' => Presenter::envelope($envelope),
+            'audit' => $envelope->auditEvents->map(fn ($a) => Presenter::audit($a))->values(),
+            'can' => [
+                'manage' => $u->isAdmin() || $envelope->sender_id === $u->id,
+                'sign_now' => (bool) $myRecipient,
+            ],
+            'templatesEnabled' => feature('templates'),
+        ]);
+    }
+
+    /** Assinar agora: o destinatário atual é o próprio usuário logado — gera link de sessão. */
+    public function signNow(Envelope $envelope)
+    {
+        $u = auth()->user();
+        $r = $envelope->recipients()->where('email', $u->email)->whereIn('status', ['sent', 'delivered'])
+            ->where('routing_order', $envelope->current_routing_order)->firstOrFail();
+
+        return redirect()->route('signing.show', $r->issueToken(1));
+    }
+
+    public function prepare(Envelope $envelope): Response
+    {
+        $this->authorizeManage($envelope);
+        if (! $envelope->isEditable()) {
+            return Inertia::location(route('envelopes.show', $envelope));
+        }
+
+        return Inertia::render('Envelopes/Prepare', [
+            'envelope' => Presenter::envelope($envelope),
+            'recipientTypes' => Recipient::TYPES,
+            'accessCodeEnabled' => feature('access_code'),
+            'remindersEnabled' => feature('reminders'),
+            'docxEnabled' => feature('docx_conversion'),
+            'categories' => ['Contrato de prestação de serviços', 'Contrato de trabalho', 'Acordo de confidencialidade (NDA)', 'Contrato de compra e venda', 'Locação', 'Procuração', 'Termo de adesão', 'Outro'],
+        ]);
+    }
+
+    public function update(Request $request, Envelope $envelope)
+    {
+        $this->authorizeManage($envelope);
+        $data = $request->validate([
+            'subject' => ['nullable', 'string', 'max:100'],
+            'message' => ['nullable', 'string', 'max:10000'],
+            'template_name' => ['nullable', 'string', 'max:150'],
+            'template_description' => ['nullable', 'string', 'max:1000'],
+            'category' => ['nullable', 'string', 'max:100'],
+            'signing_order_enabled' => ['boolean'],
+            'reminder_enabled' => ['boolean'],
+            'reminder_delay_days' => ['integer', 'min:1', 'max:60'],
+            'reminder_frequency_days' => ['integer', 'min:1', 'max:60'],
+            'expire_enabled' => ['boolean'],
+            'expire_after_days' => ['integer', 'min:1', 'max:365'],
+            'expire_warn_days' => ['integer', 'min:0', 'max:60'],
+            'allow_reassign' => ['boolean'],
+            'recipients' => ['array', 'max:50'],
+            'recipients.*.id' => ['nullable', 'integer'],
+            'recipients.*.type' => ['required', Rule::in(array_keys(Recipient::TYPES))],
+            'recipients.*.name' => ['nullable', 'string', 'max:150'],
+            'recipients.*.email' => ['nullable', 'email', 'max:190'],
+            'recipients.*.role_name' => ['nullable', 'string', 'max:100'],
+            'recipients.*.routing_order' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'recipients.*.access_code' => ['nullable', 'string', 'max:50'],
+            'recipients.*.private_message' => ['nullable', 'string', 'max:1000'],
+        ]);
+        if (! $envelope->isEditable()) {
+            return back()->with('error', 'Envelope enviado não pode ser alterado.');
+        }
+        if (array_key_exists('recipients', $data)) {
+            if (! feature('access_code')) {
+                foreach ($data['recipients'] as &$r) {
+                    unset($r['access_code']);
+                }
+                unset($r);
+            }
+            $this->service->syncRecipients($envelope, $data['recipients'], (bool) ($data['signing_order_enabled'] ?? $envelope->signing_order_enabled));
+        }
+        $envelope->update(collect($data)->except('recipients')->all());
+
+        if ($request->boolean('next')) {
+            return redirect()->route('envelopes.editor', $envelope);
+        }
+        if ($request->boolean('close')) {
+            return redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index', $envelope->is_template ? [] : ['folder' => 'drafts'])->with('success', $envelope->is_template ? 'Modelo salvo.' : 'Rascunho salvo.');
+        }
+
+        return back();
+    }
+
+    public function editor(Envelope $envelope): Response
+    {
+        $this->authorizeManage($envelope);
+        if (! $envelope->isEditable()) {
+            return Inertia::location(route('envelopes.show', $envelope));
+        }
+
+        return Inertia::render('Envelopes/Editor', [
+            'envelope' => Presenter::envelope($envelope),
+            'fieldTypes' => collect(Field::TYPES)->map(fn ($t, $k) => ['type' => $k] + $t)->values(),
+            'sendErrors' => $this->service->sendErrors($envelope),
+        ]);
+    }
+
+    public function saveFields(Request $request, Envelope $envelope)
+    {
+        $this->authorizeManage($envelope);
+        $data = $request->validate([
+            'fields' => ['present', 'array', 'max:2000'],
+            'fields.*.document_id' => ['required', 'integer'],
+            'fields.*.recipient_id' => ['required', 'integer'],
+            'fields.*.type' => ['required', 'string'],
+            'fields.*.page' => ['required', 'integer', 'min:1'],
+            'fields.*.x' => ['required', 'numeric', 'min:0'],
+            'fields.*.y' => ['required', 'numeric', 'min:0'],
+            'fields.*.width' => ['required', 'numeric', 'min:1'],
+            'fields.*.height' => ['required', 'numeric', 'min:1'],
+            'fields.*.options' => ['nullable', 'array'],
+        ]);
+        $this->service->syncFields($envelope, $data['fields']);
+
+        return response()->json(['saved_at' => now()->toIso8601String(), 'send_errors' => $this->service->sendErrors($envelope->fresh())]);
+    }
+
+    public function send(Envelope $envelope)
+    {
+        $this->authorizeManage($envelope);
+        abort_if($envelope->is_template, 422);
+        $this->service->send($envelope);
+
+        return redirect()->route('envelopes.index', ['sender' => 'me'])->with('success', 'Envelope enviado.');
+    }
+
+    public function resend(Envelope $envelope)
+    {
+        $this->authorizeManage($envelope);
+        $this->service->resend($envelope);
+
+        return back()->with('success', "\"{$envelope->subject}\" foi reenviado aos destinatários.");
+    }
+
+    public function void(Request $request, Envelope $envelope)
+    {
+        $this->authorizeManage($envelope);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:200']], ['reason.required' => 'Informe o motivo da anulação.']);
+        $this->service->void($envelope, $data['reason']);
+
+        return back()->with('success', "\"{$envelope->subject}\" foi anulado.");
+    }
+
+    public function correct(Envelope $envelope)
+    {
+        $this->authorizeManage($envelope);
+        $this->service->correct($envelope);
+
+        return redirect()->route('envelopes.prepare', $envelope)->with('success', 'Faça as correções e envie novamente.');
+    }
+
+    public function duplicate(Envelope $envelope)
+    {
+        $copy = $this->service->duplicate($envelope, auth()->user());
+
+        return redirect()->route('envelopes.prepare', $copy)->with('success', 'Cópia criada como rascunho.');
+    }
+
+    public function saveAsTemplate(Envelope $envelope)
+    {
+        $tpl = $this->service->duplicate($envelope, auth()->user(), asTemplate: true);
+
+        return redirect()->route('envelopes.prepare', $tpl)->with('success', 'Modelo criado a partir do envelope.');
+    }
+
+    public function destroy(Envelope $envelope)
+    {
+        $this->authorizeManage($envelope);
+        $this->service->softDelete($envelope);
+
+        return back()->with('success', $envelope->is_template ? 'Modelo eliminado.' : 'Envelope eliminado.')
+            ->with('undo', ['url' => route($envelope->is_template ? 'templates.restore' : 'envelopes.restore', $envelope->id), 'label' => 'Desfazer']);
+    }
+
+    public function restore(Envelope $envelope)
+    {
+        $this->authorizeManage($envelope);
+        $this->service->restore($envelope);
+
+        return back()->with('success', 'Restaurado.');
+    }
+
+    public function bulk(Request $request)
+    {
+        $data = $request->validate([
+            'action' => ['required', Rule::in(['delete', 'restore', 'move'])],
+            'ids' => ['required', 'array', 'max:500'],
+            'folder_id' => ['nullable', 'integer'],
+        ]);
+        $u = $request->user();
+        $q = Envelope::envelopes()->whereIn('id', $data['ids']);
+        if (! $u->isAdmin()) {
+            $q->where('sender_id', $u->id);
+        }
+        $done = 0;
+        $skipped = 0;
+        foreach (($data['action'] === 'restore' ? $q->onlyTrashed() : $q)->get() as $e) {
+            try {
+                match ($data['action']) {
+                    'delete' => $this->service->softDelete($e),
+                    'restore' => $this->service->restore($e),
+                    'move' => $e->update(['folder_id' => $data['folder_id'] && Folder::whereKey($data['folder_id'])->where('user_id', $u->id)->exists() ? $data['folder_id'] : null]),
+                };
+                $done++;
+            } catch (ValidationException) {
+                $skipped++;
+            }
+        }
+        $msg = match ($data['action']) {
+            'delete' => "{$done} envelope(s) eliminado(s).", 'restore' => "{$done} envelope(s) restaurado(s).", 'move' => "{$done} envelope(s) movido(s)."
+        };
+        if ($skipped) {
+            $msg .= " {$skipped} em curso não foram alterados (anule antes).";
+        }
+
+        return back()->with('success', $msg)->with('undo', $data['action'] === 'delete' && $done ? ['url' => route('envelopes.bulk'), 'label' => 'Desfazer', 'data' => ['action' => 'restore', 'ids' => $data['ids']]] : null);
+    }
+
+    public function download(Envelope $envelope, string $kind, DocumentStorage $storage)
+    {
+        abort_unless(in_array($kind, ['final', 'certificate', 'combined', 'original'], true), 404);
+        $name = Str::slug($envelope->subject ?: 'documento');
+
+        if ($kind === 'original' || ! $envelope->final_document_path) {
+            $content = app(PdfService::class)->merge($envelope->documents->map(fn ($d) => $storage->get($d->pdf_path))->all());
+            $file = "{$name}.pdf";
+        } else {
+            $content = match ($kind) {
+                'final' => $storage->get($envelope->final_document_path),
+                'certificate' => $storage->get($envelope->certificate_path),
+                'combined' => app(PdfService::class)->merge([$storage->get($envelope->final_document_path), $storage->get($envelope->certificate_path)]),
+            };
+            $file = $kind === 'certificate' ? "{$name}-certificado.pdf" : "{$name}-assinado.pdf";
+        }
+        app(AuditLogger::class)->log($envelope, 'downloaded', auth()->user()->name.' transferiu o documento ('.$kind.')');
+
+        return response($content, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.$file.'"']);
+    }
+}

@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Feature;
+use App\Models\FeatureOverride;
+use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * Resolve funcionalidades com prioridade: usuário > conta > plano > padrão global.
+ */
+class FeatureManager
+{
+    public const CATALOG = [
+        // área app
+        ['key' => 'envelopes.send', 'name' => 'Enviar envelopes', 'area' => 'app'],
+        ['key' => 'templates', 'name' => 'Modelos', 'area' => 'app'],
+        ['key' => 'contacts', 'name' => 'Contatos', 'area' => 'app'],
+        ['key' => 'reports', 'name' => 'Relatórios', 'area' => 'app'],
+        ['key' => 'webhooks', 'name' => 'Webhooks de saída', 'area' => 'app'],
+        ['key' => 'bulk_actions', 'name' => 'Ações em lote', 'area' => 'app'],
+        ['key' => 'access_code', 'name' => 'Código de acesso (assinatura avançada)', 'area' => 'app'],
+        ['key' => 'reminders', 'name' => 'Lembretes automáticos', 'area' => 'app'],
+        ['key' => 'docx_conversion', 'name' => 'Conversão DOCX → PDF', 'area' => 'app'],
+        ['key' => 'folders', 'name' => 'Pastas', 'area' => 'app'],
+        // área superadmin
+        ['key' => 'superadmin.accounts', 'name' => 'Superadmin: Contas', 'area' => 'superadmin'],
+        ['key' => 'superadmin.users', 'name' => 'Superadmin: Usuários', 'area' => 'superadmin'],
+        ['key' => 'superadmin.plans', 'name' => 'Superadmin: Planos', 'area' => 'superadmin'],
+        ['key' => 'superadmin.billing', 'name' => 'Superadmin: Cobranças', 'area' => 'superadmin'],
+        ['key' => 'superadmin.integrations', 'name' => 'Superadmin: Integrações', 'area' => 'superadmin'],
+        ['key' => 'superadmin.system', 'name' => 'Superadmin: Sistema', 'area' => 'superadmin'],
+    ];
+
+    public function sync(): void
+    {
+        foreach (self::CATALOG as $f) {
+            Feature::firstOrCreate(['key' => $f['key']], $f + ['default_enabled' => true]);
+        }
+        $this->flush();
+    }
+
+    public function enabled(string $key, ?User $user = null): bool
+    {
+        $user ??= auth()->user();
+        $data = $this->data();
+        if (! array_key_exists($key, $data['features'])) {
+            return true; // chave desconhecida não bloqueia
+        }
+
+        $o = $data['overrides'];
+        if ($user) {
+            if (isset($o["user:{$user->id}:{$key}"])) {
+                return $o["user:{$user->id}:{$key}"];
+            }
+            if ($user->account_id && isset($o["account:{$user->account_id}:{$key}"])) {
+                return $o["account:{$user->account_id}:{$key}"];
+            }
+            $planId = $user->account?->plan_id;
+            if ($planId && isset($o["plan:{$planId}:{$key}"])) {
+                return $o["plan:{$planId}:{$key}"];
+            }
+        }
+
+        return $data['features'][$key];
+    }
+
+    /** @return array<string,bool> mapa completo para o frontend */
+    public function all(?User $user = null): array
+    {
+        return collect($this->data()['features'])->keys()->mapWithKeys(fn ($k) => [$k => $this->enabled($k, $user)])->all();
+    }
+
+    public function flush(): void
+    {
+        Cache::forget('features.data');
+    }
+
+    protected function data(): array
+    {
+        try {
+            return Cache::remember('features.data', 300, fn () => [
+                'features' => Feature::pluck('default_enabled', 'key')->map(fn ($v) => (bool) $v)->all(),
+                'overrides' => FeatureOverride::all()->mapWithKeys(fn ($o) => ["{$o->scope}:{$o->scope_id}:{$o->feature_key}" => (bool) $o->enabled])->all(),
+            ]);
+        } catch (\Throwable) {
+            return ['features' => [], 'overrides' => []];
+        }
+    }
+}

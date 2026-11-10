@@ -1,0 +1,41 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue';
+import { useForm } from '@inertiajs/vue3';
+import UiModal from './ui/UiModal.vue';
+import UiButton from './ui/UiButton.vue';
+import UiRadio from './ui/UiRadio.vue';
+import UiTextarea from './ui/UiTextarea.vue';
+
+const props = defineProps<{ envelopeId: string | null }>();
+const open = defineModel<boolean>('open', { default: false });
+const preset = ref<string>('Uma ou mais partes recusaram os termos');
+const form = useForm({ reason: '' });
+const options = [
+    { value: 'Uma ou mais partes recusaram os termos', label: 'Uma ou mais partes recusaram os termos' },
+    { value: 'É necessário atualizar e reenviar o documento', label: 'É necessário atualizar e reenviar o documento' },
+    { value: 'other', label: 'Outro motivo' },
+];
+watch(open, (v) => v && form.reset());
+
+function submit() {
+    form.reason = preset.value === 'other' ? form.reason : preset.value;
+    if (!props.envelopeId) return;
+    form.post(route('envelopes.void', props.envelopeId), { preserveScroll: true, onSuccess: () => (open.value = false) });
+}
+</script>
+
+<template>
+    <UiModal v-model:open="open" title="Anular envelope" size="md">
+        <p class="text-sm text-ink-700">
+            Ao anular, as assinaturas pendentes são canceladas. Quem já assinou recebe um e-mail com o motivo; quem ainda não assinou perde o acesso ao documento.
+        </p>
+        <p class="mt-4 mb-2 text-sm font-medium">Motivo da anulação *</p>
+        <UiRadio v-model="preset" name="void-reason" :options="options" />
+        <UiTextarea v-if="preset === 'other'" v-model="form.reason" class="mt-3" :counter="200" maxlength="200" :rows="3" :error="form.errors.reason" placeholder="Descreva o motivo" />
+        <p v-else-if="form.errors.reason" class="ods-error">{{ form.errors.reason }}</p>
+        <template #footer>
+            <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>
+            <UiButton variant="danger" :loading="form.processing" :disabled="preset === 'other' && !form.reason" @click="submit">Anular</UiButton>
+        </template>
+    </UiModal>
+</template>

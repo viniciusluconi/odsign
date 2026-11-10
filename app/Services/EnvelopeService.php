@@ -1,0 +1,424 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Document;
+use App\Models\Envelope;
+use App\Models\Field;
+use App\Models\Recipient;
+use App\Models\User;
+use App\Services\Pdf\DocumentConverter;
+use App\Services\Pdf\PdfService;
+use App\Services\Storage\DocumentStorage;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class EnvelopeService
+{
+    public function __construct(
+        protected DocumentStorage $storage,
+        protected DocumentConverter $converter,
+        protected PdfService $pdf,
+        protected AuditLogger $audit,
+        protected Notifier $notifier,
+        protected WebhookDispatcher $webhooks,
+    ) {}
+
+    // ---------------------------------------------------------------- rascunho
+
+    public function createDraft(User $user, bool $template = false): Envelope
+    {
+        $acc = $user->account;
+        $envelope = Envelope::create([
+            'account_id' => $user->account_id,
+            'sender_id' => $user->id,
+            'is_template' => $template,
+            'template_name' => $template ? 'Modelo sem título' : null,
+            'status' => 'created',
+            'reminder_enabled' => (bool) $acc?->setting('reminders.enabled', false),
+            'reminder_delay_days' => (int) $acc?->setting('reminders.delay', 1),
+            'reminder_frequency_days' => (int) $acc?->setting('reminders.frequency', 2),
+            'expire_enabled' => (bool) $acc?->setting('expiration.enabled', true),
+            'expire_after_days' => (int) $acc?->setting('expiration.days', 120),
+            'expire_warn_days' => (int) $acc?->setting('expiration.warn', 3),
+        ]);
+        if (! $template) {
+            $this->audit->log($envelope, 'created', "O envelope foi criado por {$user->name}");
+        }
+
+        return $envelope;
+    }
+
+    public function addDocument(Envelope $envelope, UploadedFile $file): Document
+    {
+        $this->assertEditable($envelope);
+        $pdfPath = $this->converter->toPdf($file);
+        $info = $this->pdf->inspect($pdfPath);
+        $base = "envelopes/{$envelope->account_id}/{$envelope->id}/".Str::random(12);
+        $originalExt = strtolower($file->getClientOriginalExtension() ?: 'bin');
+        $this->storage->put("{$base}-original.{$originalExt}", file_get_contents($file->getRealPath()));
+        $pdfBytes = file_get_contents($pdfPath);
+        $this->storage->put("{$base}.pdf", $pdfBytes);
+
+        $name = $file->getClientOriginalName();
+        $doc = $envelope->documents()->create([
+            'order' => ($envelope->documents()->max('order') ?? 0) + 1,
+            'name' => preg_replace('/\.[^.]+$/', '', $name).'.pdf',
+            'original_path' => "{$base}-original.{$originalExt}",
+            'pdf_path' => "{$base}.pdf",
+            'mime' => $file->getMimeType(),
+            'size' => strlen($pdfBytes),
+            'pages' => $info['pages'],
+            'page_sizes' => $info['sizes'],
+            'sha256' => hash('sha256', $pdfBytes),
+        ]);
+
+        if (! $envelope->subject && ! $envelope->is_template) {
+            $envelope->update(['subject' => Str::limit('Assine: '.$doc->name, 100, '')]);
+        }
+
+        return $doc;
+    }
+
+    public function removeDocument(Envelope $envelope, Document $doc): void
+    {
+        $this->assertEditable($envelope);
+        $this->storage->delete($doc->pdf_path);
+        $this->storage->delete($doc->original_path);
+        $doc->delete();
+    }
+
+    public function reorderDocuments(Envelope $envelope, array $ids): void
+    {
+        foreach (array_values($ids) as $i => $id) {
+            $envelope->documents()->whereKey($id)->update(['order' => $i + 1]);
+        }
+    }
+
+    /**
+     * Sincroniza destinatários. Cada item: id?, type, name, email, role_name, routing_order, access_code?, private_message?
+     *
+     * @param  array<int, array<string,mixed>>  $items
+     */
+    public function syncRecipients(Envelope $envelope, array $items, bool $signingOrder): void
+    {
+        $this->assertEditable($envelope);
+        DB::transaction(function () use ($envelope, $items, $signingOrder) {
+            $keep = [];
+            foreach (array_values($items) as $i => $item) {
+                $data = [
+                    'type' => $item['type'] ?? 'signer',
+                    'name' => $item['name'] ?? null,
+                    'email' => isset($item['email']) ? mb_strtolower(trim($item['email'])) : null,
+                    'role_name' => $item['role_name'] ?? null,
+                    'routing_order' => $signingOrder ? max(1, (int) ($item['routing_order'] ?? $i + 1)) : 1,
+                    'private_message' => $item['private_message'] ?? null,
+                    'color_index' => $i % 6,
+                ];
+                if (array_key_exists('access_code', $item)) {
+                    $data['access_code'] = $item['access_code'] ? (str_starts_with($item['access_code'], '$2y$') ? $item['access_code'] : bcrypt($item['access_code'])) : null;
+                }
+                $recipient = ! empty($item['id']) ? $envelope->recipients()->whereKey($item['id'])->first() : null;
+                if ($recipient && $recipient->isDone()) {
+                    $keep[] = $recipient->id; // destinatário que já concluiu não é alterado
+
+                    continue;
+                }
+                if ($recipient) {
+                    $recipient->update($data);
+                } else {
+                    $recipient = $envelope->recipients()->create($data);
+                }
+                $keep[] = $recipient->id;
+            }
+            $envelope->recipients()->whereNotIn('id', $keep)->whereNotIn('status', ['signed', 'completed', 'declined'])->delete();
+            $envelope->update(['signing_order_enabled' => $signingOrder]);
+        });
+    }
+
+    /**
+     * Substitui os campos do envelope (autosave do editor).
+     *
+     * @param  array<int, array<string,mixed>>  $items
+     */
+    public function syncFields(Envelope $envelope, array $items): void
+    {
+        $this->assertEditable($envelope);
+        $recipientIds = $envelope->recipients()->pluck('id')->all();
+        $doneIds = $envelope->recipients()->whereIn('status', ['signed', 'completed', 'declined'])->pluck('id')->all();
+        $documentIds = $envelope->documents()->pluck('id')->all();
+
+        DB::transaction(function () use ($envelope, $items, $recipientIds, $doneIds, $documentIds) {
+            $envelope->fields()->whereNotIn('recipient_id', $doneIds)->delete();
+            foreach ($items as $f) {
+                if (! in_array((int) $f['recipient_id'], $recipientIds, true) || in_array((int) $f['recipient_id'], $doneIds, true) || ! in_array((int) $f['document_id'], $documentIds, true)) {
+                    continue;
+                }
+                if (! array_key_exists($f['type'], Field::TYPES)) {
+                    continue;
+                }
+                $envelope->fields()->create([
+                    'document_id' => $f['document_id'],
+                    'recipient_id' => $f['recipient_id'],
+                    'type' => $f['type'],
+                    'page' => max(1, (int) $f['page']),
+                    'x' => round((float) $f['x'], 2),
+                    'y' => round((float) $f['y'], 2),
+                    'width' => max(8, round((float) $f['width'], 2)),
+                    'height' => max(8, round((float) $f['height'], 2)),
+                    'required' => (bool) ($f['required'] ?? true),
+                    'read_only' => (bool) ($f['read_only'] ?? false),
+                    'label' => $f['label'] ?? null,
+                    'tooltip' => $f['tooltip'] ?? null,
+                    'default_value' => $f['default_value'] ?? null,
+                    'value' => in_array($f['type'], ['text', 'number', 'dropdown', 'note'], true) && ($f['read_only'] ?? false) ? ($f['default_value'] ?? null) : null,
+                    'options' => $f['options'] ?? null,
+                    'validation' => $f['validation'] ?? 'none',
+                    'max_length' => min(4000, max(1, (int) ($f['max_length'] ?? 4000))),
+                    'font' => $f['font'] ?? 'helvetica',
+                    'font_size' => min(72, max(6, (int) ($f['font_size'] ?? 10))),
+                    'font_color' => preg_match('/^#[0-9a-f]{6}$/i', $f['font_color'] ?? '') ? $f['font_color'] : '#000000',
+                ]);
+            }
+            $envelope->touch();
+        });
+    }
+
+    // ---------------------------------------------------------------- envio
+
+    /** @return array<int,string> lista de pendências que impedem o envio */
+    public function sendErrors(Envelope $envelope): array
+    {
+        $envelope->load(['documents', 'recipients.fields']);
+        $errors = [];
+        if (! $envelope->subject) {
+            $errors[] = 'Informe o assunto.';
+        }
+        if ($envelope->documents->isEmpty()) {
+            $errors[] = 'Adicione pelo menos um documento.';
+        }
+        if ($envelope->recipients->isEmpty()) {
+            $errors[] = 'Adicione pelo menos um destinatário.';
+        }
+        foreach ($envelope->recipients as $r) {
+            if (! $r->name || ! filter_var($r->email, FILTER_VALIDATE_EMAIL)) {
+                $errors[] = 'Preencha nome e e-mail válidos de todos os destinatários.';
+                break;
+            }
+        }
+        foreach ($envelope->recipients->whereIn('type', ['signer', 'in_person_signer']) as $r) {
+            if (! $r->isDone() && $r->fields->where('type', 'signature')->isEmpty()) {
+                $errors[] = "Adicione um campo de assinatura para {$r->name}.";
+            }
+        }
+
+        return array_values(array_unique($errors));
+    }
+
+    public function send(Envelope $envelope): void
+    {
+        if (! in_array($envelope->status, ['created', 'correct'], true)) {
+            throw ValidationException::withMessages(['envelope' => 'Este envelope já foi enviado.']);
+        }
+        if ($errors = $this->sendErrors($envelope)) {
+            throw ValidationException::withMessages(['envelope' => $errors]);
+        }
+        $this->assertMonthlyLimit($envelope);
+
+        $corrected = $envelope->status === 'correct';
+        $original = $this->pdf->merge($envelope->documents->map(fn ($d) => $this->storage->get($d->pdf_path))->all());
+        $envelope->forceFill([
+            'status' => 'sent',
+            'sent_at' => $envelope->sent_at ?? now(),
+            'status_changed_at' => now(),
+            'expires_at' => $envelope->expire_enabled ? now()->addDays($envelope->expire_after_days) : null,
+            'original_sha256' => $envelope->original_sha256 ?? hash('sha256', $original),
+        ])->save();
+
+        $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, [], $envelope->original_sha256);
+        $this->webhooks->envelope($envelope, 'envelope.sent');
+        $this->activateRoutingOrder($envelope, corrected: $corrected);
+    }
+
+    /** Ativa (envia) os destinatários da menor ordem pendente; conclui se não houver mais. */
+    public function activateRoutingOrder(Envelope $envelope, bool $corrected = false): void
+    {
+        $envelope->load('recipients');
+        $pending = $envelope->recipients->filter(fn (Recipient $r) => $r->needsAction() && ! $r->isDone());
+
+        if ($pending->isEmpty()) {
+            app(CompletionService::class)->complete($envelope);
+
+            return;
+        }
+
+        $order = $pending->min('routing_order');
+        $envelope->update(['current_routing_order' => $order]);
+
+        foreach ($pending->where('routing_order', $order) as $r) {
+            if ($r->status === 'created' || $corrected) {
+                $token = $r->issueToken(max(1, (int) ($envelope->expire_after_days ?: 30)));
+                $r->update(['status' => $r->status === 'created' ? 'sent' : $r->status, 'sent_at' => now()]);
+                $this->notifier->invitation($envelope, $r, $token, corrected: $corrected);
+                $this->audit->log($envelope, 'sent', "Convite enviado a {$r->name} [{$r->email}]", $r);
+                $this->webhooks->envelope($envelope, 'recipient.sent', $r);
+            }
+        }
+    }
+
+    public function resend(Envelope $envelope): void
+    {
+        if (! $envelope->isInProgress()) {
+            throw ValidationException::withMessages(['envelope' => 'Só é possível reenviar envelopes em curso.']);
+        }
+        $envelope->load('recipients');
+        foreach ($envelope->recipients as $r) {
+            if ($r->needsAction() && ! $r->isDone() && $r->routing_order === $envelope->current_routing_order) {
+                $token = $r->issueToken(max(1, (int) ($envelope->expire_after_days ?: 30)));
+                $this->notifier->invitation($envelope, $r, $token);
+                $this->audit->log($envelope, 'resent', "Convite reenviado a {$r->name} [{$r->email}]", $r);
+            }
+        }
+    }
+
+    public function void(Envelope $envelope, string $reason): void
+    {
+        if (! $envelope->isInProgress()) {
+            throw ValidationException::withMessages(['envelope' => 'Só é possível anular envelopes em curso.']);
+        }
+        $envelope->forceFill(['status' => 'voided', 'voided_at' => now(), 'status_changed_at' => now(), 'void_reason' => mb_substr($reason, 0, 200)])->save();
+        $envelope->load('recipients');
+        foreach ($envelope->recipients as $r) {
+            if (in_array($r->status, ['sent', 'delivered', 'signed'], true)) {
+                $this->notifier->voided($envelope, $r);
+            }
+            $r->update(['token_hash' => null]);
+        }
+        $this->audit->log($envelope, 'voided', 'O envelope foi anulado. Motivo: '.$envelope->void_reason);
+        $this->webhooks->envelope($envelope, 'envelope.voided');
+    }
+
+    /** Volta o envelope para edição (somente enquanto ninguém assinou). */
+    public function correct(Envelope $envelope): void
+    {
+        if (! $envelope->isInProgress() || $envelope->status === 'correct') {
+            throw ValidationException::withMessages(['envelope' => 'Só é possível corrigir envelopes em curso.']);
+        }
+        if ($envelope->recipients()->whereIn('status', ['signed', 'completed'])->exists()) {
+            throw ValidationException::withMessages(['envelope' => 'Já há assinaturas neste envelope. Anule e envie uma cópia corrigida.']);
+        }
+        $envelope->update(['status' => 'correct', 'status_changed_at' => now()]);
+    }
+
+    public function softDelete(Envelope $envelope): void
+    {
+        if ($envelope->isInProgress()) {
+            throw ValidationException::withMessages(['envelope' => 'Anule o envelope antes de eliminá-lo.']);
+        }
+        $envelope->delete();
+        if (! $envelope->is_template) {
+            $this->audit->log($envelope, 'deleted', 'O envelope foi movido para a lixeira');
+        }
+    }
+
+    public function restore(Envelope $envelope): void
+    {
+        $envelope->restore();
+        if (! $envelope->is_template) {
+            $this->audit->log($envelope, 'restored', 'O envelope foi restaurado da lixeira');
+        }
+    }
+
+    // ---------------------------------------------------------------- cópia / modelos
+
+    public function duplicate(Envelope $source, User $user, bool $asTemplate = false, bool $fromTemplate = false): Envelope
+    {
+        return DB::transaction(function () use ($source, $user, $asTemplate, $fromTemplate) {
+            $source->load(['documents', 'recipients', 'fields']);
+            $copy = $this->createDraft($user, $asTemplate);
+            $copy->update([
+                'subject' => $source->subject,
+                'message' => $source->message,
+                'signing_order_enabled' => $source->signing_order_enabled,
+                'reminder_enabled' => $source->reminder_enabled,
+                'reminder_delay_days' => $source->reminder_delay_days,
+                'reminder_frequency_days' => $source->reminder_frequency_days,
+                'expire_enabled' => $source->expire_enabled,
+                'expire_after_days' => $source->expire_after_days,
+                'expire_warn_days' => $source->expire_warn_days,
+                'category' => $source->category,
+                'template_name' => $asTemplate ? ($source->is_template ? $source->template_name.' (cópia)' : ($source->subject ?: 'Modelo')) : null,
+                'template_description' => $asTemplate ? $source->template_description : null,
+                'template_id' => $fromTemplate ? $source->id : null,
+            ]);
+
+            $docMap = [];
+            foreach ($source->documents as $d) {
+                $base = "envelopes/{$copy->account_id}/{$copy->id}/".Str::random(12);
+                $ext = pathinfo($d->original_path, PATHINFO_EXTENSION);
+                $this->storage->put("{$base}.pdf", $this->storage->get($d->pdf_path));
+                $this->storage->put("{$base}-original.{$ext}", $this->storage->get($d->original_path));
+                $docMap[$d->id] = $copy->documents()->create([
+                    'order' => $d->order, 'name' => $d->name, 'original_path' => "{$base}-original.{$ext}", 'pdf_path' => "{$base}.pdf",
+                    'mime' => $d->mime, 'size' => $d->size, 'pages' => $d->pages, 'page_sizes' => $d->page_sizes, 'sha256' => $d->sha256,
+                ])->id;
+            }
+
+            $recMap = [];
+            foreach ($source->recipients as $i => $r) {
+                $recMap[$r->id] = $copy->recipients()->create([
+                    'type' => $r->type,
+                    'role_name' => $asTemplate ? ($r->role_name ?: ($r->name ?: 'Signatário '.($i + 1))) : $r->role_name,
+                    'name' => $r->name,
+                    'email' => $r->email,
+                    'routing_order' => $r->routing_order,
+                    'private_message' => $r->private_message,
+                    'access_code' => $r->access_code,
+                    'color_index' => $r->color_index,
+                ])->id;
+            }
+
+            foreach ($source->fields as $f) {
+                if (! isset($docMap[$f->document_id], $recMap[$f->recipient_id])) {
+                    continue;
+                }
+                $copy->fields()->create(collect($f->getAttributes())->except(['id', 'envelope_id', 'document_id', 'recipient_id', 'value', 'filled_at', 'created_at', 'updated_at'])->all() + [
+                    'document_id' => $docMap[$f->document_id],
+                    'recipient_id' => $recMap[$f->recipient_id],
+                    'value' => $f->read_only ? $f->default_value : null,
+                ]);
+            }
+
+            if ($fromTemplate) {
+                $source->increment('template_use_count');
+                $source->update(['template_last_used_at' => now()]);
+            }
+
+            return $copy->fresh();
+        });
+    }
+
+    // ---------------------------------------------------------------- utilitários
+
+    protected function assertEditable(Envelope $envelope): void
+    {
+        if (! $envelope->isEditable()) {
+            throw ValidationException::withMessages(['envelope' => 'Envelope enviado não pode ser alterado. Use "Corrigir".']);
+        }
+    }
+
+    protected function assertMonthlyLimit(Envelope $envelope): void
+    {
+        $limit = $envelope->account?->limit('max_envelopes_month');
+        if ($limit === null) {
+            return;
+        }
+        $sent = Envelope::withoutGlobalScopes()->where('account_id', $envelope->account_id)->where('is_template', false)
+            ->whereNotNull('sent_at')->where('sent_at', '>=', now()->startOfMonth())->count();
+        if ($sent >= $limit) {
+            throw ValidationException::withMessages(['envelope' => "Limite de {$limit} envelopes por mês do seu plano atingido."]);
+        }
+    }
+}
