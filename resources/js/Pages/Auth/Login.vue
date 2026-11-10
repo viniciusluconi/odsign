@@ -20,7 +20,7 @@ const submit = () => form.post(route('login'), { onFinish: () => form.reset('pas
             <UiInput id="password" v-model="form.password" label="Senha" type="password" autocomplete="current-password" required :error="form.errors.password" />
             <div class="flex items-center justify-between">
                 <UiCheckbox v-model="form.remember" label="Manter conectado" />
-                <Link :href="route('password.request')" class="text-sm text-info-600 hover:underline">Esqueci minha senha</Link>
+                <Link :href="route('password.request')" class="text-sm text-accent-600 hover:underline">Esqueci minha senha</Link>
             </div>
             <UiButton type="submit" variant="primary" block :loading="form.processing">Entrar</UiButton>
         </form>

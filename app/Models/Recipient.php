@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Services\Notifier;
+use App\Support\Phone;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,10 +16,10 @@ class Recipient extends Model
     use HasFactory;
 
     public const TYPES = [
-        'signer' => 'É necessário assinar',
-        'in_person_signer' => 'Signatário presente',
-        'cc' => 'Recebe uma cópia',
-        'viewer' => 'É necessário ver',
+        'signer' => 'Assinatura obrigatória',
+        'in_person_signer' => 'Assinatura presencial',
+        'cc' => 'Apenas cópia',
+        'viewer' => 'Apenas visualização',
     ];
 
     public const STATUS_LABELS = [
@@ -33,6 +36,7 @@ class Recipient extends Model
     protected $hidden = ['token_hash', 'access_code'];
 
     protected $casts = [
+        'whatsapp_auth' => 'boolean',
         'sent_at' => 'datetime',
         'delivered_at' => 'datetime',
         'consent_at' => 'datetime',
@@ -44,6 +48,24 @@ class Recipient extends Model
     public function envelope(): BelongsTo
     {
         return $this->belongsTo(Envelope::class)->withTrashed();
+    }
+
+    /** Celular (WhatsApp) sempre gravado só com dígitos e o código do país; inválido vira vazio. */
+    protected function phone(): Attribute
+    {
+        return Attribute::make(set: fn ($value) => Phone::normalize(is_string($value) ? $value : null));
+    }
+
+    /** Forma de envio: WhatsApp quando só há celular; e-mail nos demais casos. */
+    public function channel(): string
+    {
+        return ! $this->email && $this->phone ? 'whatsapp' : 'email';
+    }
+
+    /** E-mail ou celular (forma de envio) para trilha de auditoria e certificado. */
+    public function contactLabel(): string
+    {
+        return $this->email ?: Phone::format($this->phone);
     }
 
     public function fields(): HasMany
@@ -78,8 +100,9 @@ class Recipient extends Model
         return static::where('token_hash', hash('sha256', $token))->first();
     }
 
+    /** Link de assinatura para e-mails: sempre a partir do APP_URL (nunca do Host da requisição). */
     public function signingUrl(string $token): string
     {
-        return route('signing.show', $token);
+        return Notifier::url('signing.show', $token);
     }
 }

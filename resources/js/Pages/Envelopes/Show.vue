@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, Copy, MoreVertical, Download, FileText, ShieldCheck } from '@lucide/vue';
+import { ArrowLeft, Copy, MoreVertical, Download, FileText, ShieldCheck, MessageCircle } from '@lucide/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
@@ -13,6 +13,7 @@ import UiAlert from '@/Components/ui/UiAlert.vue';
 import VoidDialog from '@/Components/VoidDialog.vue';
 import { envelopeMenu } from '@/Components/EnvelopeActions';
 import { formatDate, bytes } from '@/lib/format';
+import { formatPhone } from '@/lib/phone';
 import { toast } from '@/lib/toast';
 import type { EnvelopeInfo } from '@/types';
 
@@ -71,8 +72,8 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     </p>
                     <h1 class="mt-1 text-2xl font-normal break-words">{{ e.subject }}</h1>
                     <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-700">
-                        De: <a :href="`mailto:${e.sender.email}`" class="text-info-600 hover:underline">{{ e.sender.name }}</a> |
-                        <button type="button" class="inline-flex items-center gap-1 hover:text-ink-900" title="Copiar identificador" @click="copyId">ID {{ e.id.slice(0, 8).toUpperCase() }}… <Copy :size="14" /></button>
+                        De: <a :href="`mailto:${e.sender.email}`" class="text-accent-600 hover:underline">{{ e.sender.name }}</a> |
+                        <button type="button" class="inline-flex items-center gap-1 hover:text-ink-900" v-tooltip="'Copiar identificador'" @click="copyId">ID {{ e.id.slice(0, 8).toUpperCase() }}… <Copy :size="14" /></button>
                     </p>
                 </div>
                 <div class="flex items-center gap-2">
@@ -110,6 +111,10 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                                 <div class="min-w-0 flex-1">
                                     <p class="font-medium">{{ r.name }} <UiBadge v-if="inProgress && r.routing_order === e.current_routing_order && ['sent', 'delivered'].includes(r.status)" tone="accent">Atual</UiBadge></p>
                                     <p class="truncate text-sm text-ink-700">{{ r.email }}</p>
+                                    <p v-if="r.phone" class="flex flex-wrap items-center gap-1.5 text-sm text-ink-700">
+                                        <MessageCircle :size="14" class="shrink-0" aria-hidden="true" /><span class="tabular-nums">{{ formatPhone(r.phone) }}</span>
+                                        <UiBadge v-if="r.whatsapp_auth" tone="accent">Código pelo WhatsApp</UiBadge>
+                                    </p>
                                     <p v-if="r.decline_reason" class="text-sm text-danger-600">Motivo: {{ r.decline_reason }}</p>
                                 </div>
                                 <UiBadge :tone="recipientState(r).tone">{{ recipientState(r).text }}</UiBadge>
@@ -126,7 +131,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         <div class="sm:col-span-2"><dt class="text-sm font-medium">Mensagem</dt><dd class="text-sm whitespace-pre-line">{{ e.message || '—' }}</dd></div>
                         <div v-if="e.final_sha256" class="sm:col-span-2">
                             <dt class="flex items-center gap-1 text-sm font-medium"><ShieldCheck :size="16" class="text-success-600" />Hash SHA-256 do documento assinado</dt>
-                            <dd class="font-mono text-xs break-all">{{ e.final_sha256 }} · <a :href="route('verify.show', e.final_sha256)" class="text-info-600 hover:underline">verificar</a></dd>
+                            <dd class="font-mono text-xs break-all">{{ e.final_sha256 }} · <a :href="route('verify.show', e.final_sha256)" class="text-accent-600 hover:underline">verificar</a></dd>
                         </div>
                     </dl>
                     <div v-else class="mt-4">
@@ -142,7 +147,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         <li v-for="d in e.documents" :key="d.id">
                             <a :href="d.url" target="_blank" class="flex items-center gap-3 rounded-sm border border-ink-100 p-3 hover:bg-ink-050">
                                 <FileText :size="22" class="text-ink-700" />
-                                <span class="min-w-0"><span class="block truncate text-sm text-info-600">{{ d.name }}</span><span class="text-xs text-ink-700">{{ d.pages }} página(s) · {{ bytes(d.size) }}</span></span>
+                                <span class="min-w-0"><span class="block truncate text-sm text-accent-600">{{ d.name }}</span><span class="text-xs text-ink-700">{{ d.pages }} página(s) · {{ bytes(d.size) }}</span></span>
                             </a>
                         </li>
                     </ul>

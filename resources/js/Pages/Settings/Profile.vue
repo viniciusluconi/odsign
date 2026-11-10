@@ -1,24 +1,50 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
+import UiAvatar from '@/Components/ui/UiAvatar.vue';
+import UiSpinner from '@/Components/ui/UiSpinner.vue';
+import { Camera, MessageCircle, X } from '@lucide/vue';
+import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import SignatureAdopt from '@/Components/SignatureAdopt.vue';
 import { passwordError, PASSWORD_MIN } from '@/lib/validation';
 
 const props = defineProps<{
     profile: { name: string; email: string; timezone: string };
+    phone: { number: string | null; formatted: string; verified: boolean; whatsapp: boolean };
     signature: { full_name: string; initials: string; type: string; image: string | null } | null;
     timezones: string[];
 }>();
 const form = useForm({ ...props.profile });
 const pw = useForm({ current_password: '', password: '', password_confirmation: '' });
+// Sem WhatsApp da plataforma para enviar o código, o celular é editado direto (fica "não confirmado").
+const phoneForm = useForm({ phone: props.phone.number ?? '' });
 const pwErr = computed(() => (pw.password ? passwordError(pw.password) : null));
 const sigOpen = ref(false);
+
+// Foto de perfil: enviada assim que escolhida; o servidor recorta em quadrado e devolve a URL nova em auth.user.
+const page = usePage();
+const me = computed(() => page.props.auth.user);
+const photoInput = ref<HTMLInputElement | null>(null);
+const photo = useForm<{ avatar: File | null }>({ avatar: null });
+function pickPhoto(e: Event) {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    (e.target as HTMLInputElement).value = '';
+    if (!file) return;
+    photo.avatar = file;
+    photo.post(route('settings.avatar.store'), { preserveScroll: true, forceFormData: true, onFinish: () => photo.reset() });
+}
+const removingPhoto = ref(false);
+function removePhoto() {
+    removingPhoto.value = true;
+    router.delete(route('settings.avatar.destroy'), { preserveScroll: true, onFinish: () => (removingPhoto.value = false) });
+}
 const adopter = ref<InstanceType<typeof SignatureAdopt> | null>(null);
 const saving = ref(false);
 async function saveSignature() {
@@ -33,12 +59,59 @@ async function saveSignature() {
     <Head title="Perfil" />
     <SettingsLayout title="Perfil e assinatura">
         <div class="grid max-w-4xl gap-6">
+            <UiCard title="Foto de perfil">
+                <div class="flex flex-wrap items-center gap-6">
+                    <div class="relative">
+                        <button type="button" class="group relative block rounded-full" :aria-label="me?.avatar_url ? 'Trocar foto de perfil' : 'Enviar foto de perfil'" :disabled="photo.processing" @click="photoInput?.click()">
+                            <UiAvatar :name="me?.name" :text="me?.initials" :src="me?.avatar_url" :color-index="me?.id" size="xl" />
+                            <span class="absolute inset-0 flex items-center justify-center rounded-full bg-ink-900/50 text-white opacity-0 transition-opacity group-hover:opacity-100" :class="{ 'opacity-100': photo.processing }">
+                                <UiSpinner v-if="photo.processing" size="sm" label="Enviando foto" />
+                                <Camera v-else :size="24" aria-hidden="true" />
+                            </span>
+                        </button>
+                        <button
+                            v-if="me?.avatar_url && !photo.processing"
+                            type="button"
+                            class="absolute right-0 bottom-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-ink-900 text-white hover:bg-danger-600"
+                            aria-label="Remover foto de perfil"
+                            v-tooltip="'Remover foto'"
+                            :disabled="removingPhoto"
+                            @click="removePhoto"
+                        >
+                            <X :size="14" aria-hidden="true" />
+                        </button>
+                    </div>
+                    <div class="space-y-1">
+                        <p class="text-sm">Clique na foto para {{ me?.avatar_url ? 'trocá-la' : 'enviar uma' }}.</p>
+                        <p class="text-xs text-ink-700">JPG, PNG ou WebP, até 5 MB. A imagem é recortada em quadrado.</p>
+                        <p v-if="photo.errors.avatar" class="text-xs text-danger-600" role="alert">{{ photo.errors.avatar }}</p>
+                    </div>
+                    <input ref="photoInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" aria-label="Escolher foto de perfil" @change="pickPhoto" />
+                </div>
+            </UiCard>
             <UiCard title="Dados pessoais">
                 <form class="grid gap-4 md:grid-cols-2" @submit.prevent="form.put(route('settings.profile.update'), { preserveScroll: true })">
                     <UiInput v-model="form.name" label="Nome" required :error="form.errors.name" />
                     <UiInput v-model="form.email" label="E-mail" type="email" required :error="form.errors.email" />
                     <UiSelect v-model="form.timezone" label="Fuso horário" :options="timezones.map((t) => ({ value: t, label: t }))" />
                     <div class="flex items-end"><UiButton type="submit" variant="primary" :loading="form.processing">Salvar</UiButton></div>
+                </form>
+            </UiCard>
+            <UiCard title="Celular (WhatsApp)">
+                <div v-if="phone.whatsapp" class="flex flex-wrap items-center gap-4">
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><MessageCircle :size="20" /></span>
+                    <div class="min-w-0 flex-1">
+                        <p class="flex flex-wrap items-center gap-2 text-sm font-medium tabular-nums">
+                            {{ phone.formatted || 'Nenhum celular cadastrado' }}
+                            <UiBadge v-if="phone.number" :tone="phone.verified ? 'success' : 'warning'">{{ phone.verified ? 'Confirmado' : 'Não confirmado' }}</UiBadge>
+                        </p>
+                        <p class="text-xs text-ink-700">Usado para códigos de verificação e para recuperar a senha pelo WhatsApp. Trocar o número pede um código enviado ao novo número.</p>
+                    </div>
+                    <UiButton variant="secondary" :href="route('phone.show')">{{ !phone.number ? 'Adicionar celular' : phone.verified ? 'Alterar número' : 'Confirmar número' }}</UiButton>
+                </div>
+                <form v-else class="flex flex-wrap items-end gap-3" @submit.prevent="phoneForm.put(route('settings.phone.update'), { preserveScroll: true })">
+                    <UiPhoneInput v-model="phoneForm.phone" label="Celular" class="min-w-[260px] flex-1" :error="phoneForm.errors.phone" help="A confirmação pelo WhatsApp fica disponível quando a plataforma ativar o envio de códigos." />
+                    <UiButton type="submit" variant="primary" :loading="phoneForm.processing">Salvar</UiButton>
                 </form>
             </UiCard>
             <UiCard title="Assinatura">

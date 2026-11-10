@@ -7,25 +7,31 @@ use App\Models\Field;
 use App\Services\AuditLogger;
 use App\Services\SigningService;
 use App\Services\Storage\DocumentStorage;
+use App\Services\WhatsApp\WhatsAppCodes;
+use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
 
 /** Experiência de assinatura pública (link seguro enviado por e-mail, sem login). */
 class SigningController extends Controller
 {
     public function __construct(protected SigningService $signing) {}
 
-    public function show(string $token): Response
+    public function show(string $token, WhatsAppCodes $codes): Response
     {
         $r = $this->signing->resolve($token);
         $e = $this->signing->envelopeFor($r);
         $state = $this->signing->state($r);
-        $needsCode = $r->access_code && ! session("signing.code.{$r->id}");
+        $needsCode = $this->signing->needsAccessCode($r);
+        // Código pelo WhatsApp depois do código de acesso (quando o remetente pediu os dois).
+        $needsWhatsApp = ! $needsCode && $this->signing->needsWhatsApp($r);
+        $locked = $needsCode || $needsWhatsApp;
 
-        if ($state === 'sign' && ! $needsCode) {
+        if ($state === 'sign' && ! $locked) {
             $this->signing->open($r);
         }
 
@@ -36,6 +42,13 @@ class SigningController extends Controller
             'token' => $token,
             'state' => $state,
             'needsCode' => $needsCode,
+            'needsWhatsApp' => $needsWhatsApp,
+            'whatsapp' => $needsWhatsApp ? [
+                'masked' => Phone::mask($r->phone),
+                'sent' => (bool) $codes->pending('signing', $r),
+                'resend_in' => $codes->cooldown('signing', $r),
+                'ttl' => WhatsAppCodes::TTL_MINUTES,
+            ] : null,
             'needsConsent' => ! $r->consent_at,
             'envelope' => [
                 'id' => $e->id,
@@ -58,8 +71,8 @@ class SigningController extends Controller
                 'signature_image' => $state === 'sign' ? $this->dataUri($r->signature_path) : null,
                 'initials_image' => $state === 'sign' ? $this->dataUri($r->initials_path) : null,
             ],
-            'documents' => $needsCode ? [] : $e->documents->map(fn (Document $d) => Presenter::document($d, route('signing.document', [$token, $d->id])))->values(),
-            'fields' => $needsCode || $state !== 'sign' ? [] : $r->fields()->get()->map(fn (Field $f) => Presenter::field($f, true))->values(),
+            'documents' => $locked ? [] : $e->documents->map(fn (Document $d) => Presenter::document($d, route('signing.document', [$token, $d->id])))->values(),
+            'fields' => $locked || $state !== 'sign' ? [] : $r->fields()->get()->map(fn (Field $f) => Presenter::field($f, true))->values(),
             'savedSignature' => $default ? ['full_name' => $default->full_name, 'initials' => $default->initials, 'type' => $default->type, 'font' => $default->font] : null,
         ]);
     }
@@ -85,6 +98,49 @@ class SigningController extends Controller
         return redirect()->route('signing.show', $token);
     }
 
+    /** Envia (ou reenvia) o código de 6 dígitos para o WhatsApp informado pelo remetente. */
+    public function whatsappSend(string $token, WhatsAppCodes $codes, AuditLogger $audit)
+    {
+        $r = $this->signing->resolve($token);
+        abort_unless($r->whatsapp_auth && $r->phone, 404);
+        if ($this->signing->needsAccessCode($r)) {
+            return back()->withErrors(['whatsapp' => 'Informe primeiro o código de acesso.']);
+        }
+        // Assinar ou, depois de concluído, baixar o documento (os downloads também exigem o código).
+        if (! in_array($this->signing->state($r), ['sign', 'completed'], true)) {
+            return back();
+        }
+        try {
+            $e = $r->envelope;
+            $codes->send('signing', $r, $r->phone, ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $r->envelope_id], [
+                'remetente' => $e->sender?->name, 'empresa' => $e->account?->name, 'documento' => $e->subject,
+            ]);
+        } catch (RuntimeException $e) {
+            return back()->withErrors(['whatsapp' => $e->getMessage()]);
+        }
+        $audit->log($r->envelope, 'whatsapp_code_sent', "Código de verificação enviado por WhatsApp a {$r->name} [".Phone::mask($r->phone).']', $r);
+
+        return back();
+    }
+
+    public function whatsappVerify(Request $request, string $token, WhatsAppCodes $codes, AuditLogger $audit)
+    {
+        $r = $this->signing->resolve($token);
+        abort_unless($r->whatsapp_auth && $r->phone, 404);
+        $request->validate(['code' => ['required', 'string', 'max:12']], [], ['code' => 'código']);
+        try {
+            $codes->verify('signing', $r, (string) $request->input('code'));
+        } catch (RuntimeException $e) {
+            $audit->log($r->envelope, 'whatsapp_code_failed', "Código do WhatsApp incorreto ou expirado informado por {$r->name}", $r);
+
+            return back()->withErrors(['code' => $e->getMessage()]);
+        }
+        session(["signing.whatsapp.{$r->id}" => true]);
+        $audit->log($r->envelope, 'whatsapp_verified', "Identidade de {$r->name} confirmada por código enviado ao WhatsApp [".Phone::mask($r->phone).']', $r);
+
+        return redirect()->route('signing.show', $token);
+    }
+
     public function consent(string $token)
     {
         $this->signing->consent($this->signing->resolve($token));
@@ -96,7 +152,7 @@ class SigningController extends Controller
     {
         $r = $this->signing->resolve($token);
         abort_unless($document->envelope_id === $r->envelope_id, 404);
-        abort_if($r->access_code && ! session("signing.code.{$r->id}"), 403);
+        abort_if($this->signing->locked($r), 403);
 
         return response($storage->get($document->pdf_path), 200, ['Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store']);
     }
@@ -161,8 +217,11 @@ class SigningController extends Controller
         $r = $this->signing->resolve($token);
         $e = $r->envelope;
         abort_unless($e->status === 'completed' && $e->final_document_path && in_array($kind, ['final', 'certificate'], true), 404);
-        app(AuditLogger::class)->log($e, 'downloaded', "{$r->name} transferiu o documento ({$kind})", $r);
+        // Mesma barreira do documento e da tela: com código de acesso ou do WhatsApp, o link sozinho não basta.
+        abort_if($this->signing->locked($r), 403);
         $path = $kind === 'final' ? $e->final_document_path : $e->certificate_path;
+        abort_unless($path, 404);
+        app(AuditLogger::class)->log($e, 'downloaded', "{$r->name} transferiu o documento ({$kind})", $r);
         $name = Str::slug($e->subject ?: 'documento').($kind === 'final' ? '-assinado.pdf' : '-certificado.pdf');
 
         return response($storage->get($path), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.$name.'"']);

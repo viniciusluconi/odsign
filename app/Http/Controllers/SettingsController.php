@@ -7,6 +7,9 @@ use App\Models\ApiToken;
 use App\Models\User;
 use App\Models\Webhook;
 use App\Services\Storage\DocumentStorage;
+use App\Services\WhatsApp\WhatsAppService;
+use App\Support\OutboundUrl;
+use App\Support\Phone;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -24,6 +27,8 @@ class SettingsController extends Controller
 
         return Inertia::render('Settings/Profile', [
             'profile' => ['name' => $u->name, 'email' => $u->email, 'timezone' => $u->timezone],
+            // Celular (WhatsApp): trocar pede código no novo número; sem WhatsApp configurado, edita direto (sem confirmação).
+            'phone' => ['number' => $u->phone, 'formatted' => Phone::format($u->phone), 'verified' => (bool) $u->phone_verified_at, 'whatsapp' => app(WhatsAppService::class)->ready('phone_verification')],
             'signature' => $sig ? ['full_name' => $sig->full_name, 'initials' => $sig->initials, 'type' => $sig->type, 'image' => $this->dataUri($sig->signature_path)] : null,
             'timezones' => ['America/Sao_Paulo', 'America/Manaus', 'America/Belem', 'America/Fortaleza', 'America/Recife', 'America/Cuiaba', 'America/Rio_Branco', 'America/Noronha', 'UTC', 'Europe/Lisbon'],
         ]);
@@ -48,6 +53,16 @@ class SettingsController extends Controller
         ]));
 
         return back()->with('success', 'Perfil atualizado.');
+    }
+
+    /** Celular sem confirmação: só quando o WhatsApp da plataforma não envia códigos (com ele, a troca exige o código). */
+    public function updatePhone(Request $request)
+    {
+        abort_if(app(WhatsAppService::class)->ready('phone_verification'), 422, 'Confirme o novo número pelo código enviado no WhatsApp.');
+        $data = $request->validate(['phone' => ['nullable', 'string', 'max:30', Phone::rule()]], [], ['phone' => 'celular']);
+        $request->user()->update(['phone' => $data['phone'] ?? null]);
+
+        return back()->with('success', 'Celular atualizado.');
     }
 
     public function updatePassword(Request $request)
@@ -77,9 +92,12 @@ class SettingsController extends Controller
         $decode = fn ($d) => base64_decode(preg_replace('#^data:image/\w+;base64,#', '', $d), true);
         $sig = $decode($data['signature']);
         abort_if(! $sig || strlen($sig) > 3 * 1024 * 1024 || ! @imagecreatefromstring($sig), 422, 'Imagem inválida.');
+        $raw = ! empty($data['initials_image']) ? $decode($data['initials_image']) : null;
+        // Rubrica também precisa ser imagem válida: vai para o PDF final (TCPDF) e não pode quebrar a conclusão.
+        abort_if($raw && (strlen($raw) > 3 * 1024 * 1024 || ! @imagecreatefromstring($raw)), 422, 'Imagem inválida.');
         $storage->put("{$base}.png", $sig);
         $ini = null;
-        if (! empty($data['initials_image']) && ($raw = $decode($data['initials_image']))) {
+        if ($raw) {
             $storage->put("{$base}-initials.png", $raw);
             $ini = "{$base}-initials.png";
         }
@@ -154,7 +172,8 @@ class SettingsController extends Controller
         }
 
         return Inertia::render('Settings/Users', [
-            'users' => $q->orderBy('name')->get(['id', 'name', 'email', 'role', 'status', 'last_login_at', 'deleted_at']),
+            'users' => $q->orderBy('name')->get(['id', 'name', 'email', 'phone', 'phone_verified_at', 'avatar_path', 'role', 'status', 'last_login_at', 'deleted_at'])
+                ->map(fn (User $u) => $u->only(['id', 'name', 'email', 'phone', 'role', 'status', 'last_login_at', 'deleted_at']) + ['avatar_url' => $u->avatarUrl(), 'phone_verified' => (bool) $u->phone_verified_at]),
             'roles' => User::ROLES,
             'view' => $request->input('view', 'all'),
             'limit' => $request->user()->account->limit('max_users'),
@@ -172,8 +191,10 @@ class SettingsController extends Controller
             'name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', 'max:190', 'unique:users,email'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
+            // Pré-cadastro: o celular é confirmado pela própria pessoa (código no WhatsApp) no primeiro acesso.
+            'phone' => [app(WhatsAppService::class)->phoneVerificationRequired() ? 'required' : 'nullable', 'string', 'max:30', Phone::rule()],
             'password' => ['required', Password::defaults()],
-        ]);
+        ], [], ['phone' => 'celular']);
         User::create($data + ['account_id' => $account->id, 'status' => 'active', 'email_verified_at' => now()]);
 
         return back()->with('success', 'Usuário criado.');
@@ -187,8 +208,9 @@ class SettingsController extends Controller
             'email' => ['required', 'email', Rule::unique('users')->ignore($user->id)],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             'status' => ['required', 'in:active,blocked'],
+            'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
             'password' => ['nullable', Password::defaults()],
-        ]);
+        ], [], ['phone' => 'celular']);
         if ($user->id === $request->user()->id && ($data['role'] !== 'admin' || $data['status'] !== 'active')) {
             return back()->with('error', 'Você não pode remover seu próprio acesso de administrador.');
         }
@@ -218,43 +240,84 @@ class SettingsController extends Controller
     }
 
     // ---------------------------------------------------------------- webhooks
-    public function webhooks(): Response
+    /** Conta dona dos webhooks: sempre a do usuário (sem conta, ex.: Superadmin da plataforma, não há webhooks). */
+    protected function webhookAccountId(Request $request, ?Webhook $webhook = null): int
     {
+        $accountId = (int) $request->user()->account_id;
+        abort_unless($accountId, 403, 'Webhooks pertencem a uma conta.');
+        abort_if($webhook && (int) $webhook->account_id !== $accountId, 404);
+
+        return $accountId;
+    }
+
+    /** @return array<string, mixed> */
+    protected function webhookRules(): array
+    {
+        return [
+            // URL pública http/https (sem localhost, IPs privados, metadados de nuvem nem usuário/senha): proteção contra SSRF.
+            'url' => ['bail', 'required', 'string', 'max:255', 'url:http,https', function (string $attribute, mixed $value, \Closure $fail) {
+                if ($problem = OutboundUrl::problem((string) $value)) {
+                    $fail($problem);
+                }
+            }],
+            'events' => ['required', 'array', 'min:1', 'max:'.count(Webhook::EVENTS)],
+            'events.*' => ['string', 'distinct', Rule::in(Webhook::EVENTS)],
+        ];
+    }
+
+    public function webhooks(Request $request): Response
+    {
+        $accountId = $this->webhookAccountId($request);
+
         return Inertia::render('Settings/Webhooks', [
-            'webhooks' => Webhook::with(['deliveries' => fn ($q) => $q->limit(10)])->latest()->get()->map(fn (Webhook $w) => [
+            'webhooks' => Webhook::where('account_id', $accountId)->with(['deliveries' => fn ($q) => $q->limit(10)])->latest()->get()->map(fn (Webhook $w) => [
                 'id' => $w->id, 'url' => $w->url, 'events' => $w->events, 'active' => $w->active,
-                'secret_hint' => '••••'.substr((string) $w->secret, -4),
-                'deliveries' => $w->deliveries->map(fn ($d) => ['id' => $d->id, 'event' => $d->event, 'status_code' => $d->status_code, 'attempts' => $d->attempts, 'error' => $d->error, 'created_at' => $d->created_at?->toIso8601String()]),
+                'deliveries' => $w->deliveries->map(fn ($d) => ['id' => $d->id, 'event' => $d->event, 'status_code' => $d->status_code, 'attempts' => $d->attempts, 'error' => $d->error, 'delivered_at' => $d->delivered_at?->toIso8601String(), 'created_at' => $d->created_at?->toIso8601String()]),
             ]),
             'events' => Webhook::EVENTS,
+            'newSecret' => session('newWebhookSecret'),
         ]);
     }
 
     public function storeWebhook(Request $request)
     {
-        $data = $request->validate(['url' => ['required', 'url', 'max:500'], 'events' => ['required', 'array', 'min:1'], 'events.*' => [Rule::in(Webhook::EVENTS)]]);
+        $accountId = $this->webhookAccountId($request);
+        $data = $request->validate($this->webhookRules(), [], ['url' => 'URL', 'events' => 'eventos']);
         $secret = 'whsec_'.Str::random(32);
-        Webhook::create($data + ['secret' => $secret, 'active' => true]);
+        Webhook::create(['url' => $data['url'], 'events' => array_values($data['events']), 'account_id' => $accountId, 'secret' => $secret, 'active' => true]);
 
-        return back()->with('success', 'Webhook criado. Segredo: '.$secret.' (copie agora).');
+        // Segredo exibido uma única vez, num aviso fixo da página (não em toast, que some antes de copiar).
+        return back()->with('success', 'Webhook criado. Copie o segredo agora: ele não será exibido de novo.')->with('newWebhookSecret', $secret);
     }
 
     public function updateWebhook(Request $request, Webhook $webhook)
     {
-        $webhook->update($request->validate(['url' => ['required', 'url'], 'events' => ['required', 'array', 'min:1'], 'events.*' => [Rule::in(Webhook::EVENTS)], 'active' => ['boolean']]));
+        $this->webhookAccountId($request, $webhook);
+        $data = $request->validate($this->webhookRules() + ['active' => ['boolean']], [], ['url' => 'URL', 'events' => 'eventos']);
+        $webhook->update(['url' => $data['url'], 'events' => array_values($data['events'])] + (array_key_exists('active', $data) ? ['active' => (bool) $data['active']] : []));
 
         return back()->with('success', 'Webhook atualizado.');
     }
 
-    public function destroyWebhook(Webhook $webhook)
+    public function destroyWebhook(Request $request, Webhook $webhook)
     {
+        $this->webhookAccountId($request, $webhook);
         $webhook->delete();
 
-        return back()->with('success', 'Webhook eliminado.');
+        return back()->with('success', 'Webhook excluído.')->with('undo', ['url' => route('settings.webhooks.restore', $webhook->id), 'label' => 'Desfazer']);
     }
 
-    public function testWebhook(Webhook $webhook)
+    public function restoreWebhook(Request $request, Webhook $webhook)
     {
+        $this->webhookAccountId($request, $webhook);
+        $webhook->restore();
+
+        return back()->with('success', 'Webhook restaurado.');
+    }
+
+    public function testWebhook(Request $request, Webhook $webhook)
+    {
+        $this->webhookAccountId($request, $webhook);
         $d = $webhook->deliveries()->create(['event' => 'test.ping', 'payload' => ['event' => 'test.ping', 'sent_at' => now()->toIso8601String()]]);
         DeliverWebhook::dispatchSync($d->id);
         $d->refresh();

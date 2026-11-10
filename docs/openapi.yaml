@@ -31,6 +31,8 @@ components:
         name: { type: string }
         email: { type: string, format: email }
         routing_order: { type: integer }
+        phone: { type: [string, 'null'], description: 'Celular com DDI, só dígitos (WhatsApp da plataforma)' }
+        whatsapp_auth: { type: boolean, description: 'Exige código pelo WhatsApp antes de abrir o documento' }
         status: { type: string, enum: [created, sent, delivered, signed, completed, declined] }
         signed_at: { type: [string, 'null'], format: date-time }
     Field:
@@ -97,7 +99,7 @@ paths:
                 message: { type: string }
                 signing_order: { type: boolean }
                 'files[]': { type: array, items: { type: string, format: binary }, description: 'PDF, JPG, PNG, DOC, DOCX (até 25 MB cada)' }
-                recipients: { type: array, items: { type: object, properties: { name: { type: string }, email: { type: string }, type: { type: string }, routing_order: { type: integer } } } }
+                recipients: { type: array, items: { type: object, properties: { name: { type: string }, email: { type: string }, type: { type: string }, routing_order: { type: integer }, phone: { type: string, description: 'Celular (WhatsApp): convite e lembretes também pelo WhatsApp da plataforma, conforme a cota do plano. Sem "+", número brasileiro com DDD.' }, whatsapp_auth: { type: boolean, description: 'Exige código pelo WhatsApp para abrir (precisa do celular)' } } } }
                 fields: { type: array, items: { type: object, properties: { recipient_index: { type: integer }, document_index: { type: integer }, type: { type: string }, page: { type: integer }, x: { type: number }, y: { type: number }, width: { type: number }, height: { type: number }, required: { type: boolean } } } }
                 send: { type: boolean }
       responses:

@@ -12,9 +12,10 @@ class Plan extends Model
 {
     use HasFactory, LogsActivity, SoftDeletes;
 
-    protected $fillable = ['name', 'price', 'cycle', 'max_users', 'max_envelopes_month', 'max_storage_mb', 'active'];
+    protected $fillable = ['name', 'price', 'cycle', 'max_users', 'max_envelopes_month', 'max_storage_mb', 'max_whatsapp_month', 'active'];
 
-    protected $casts = ['price' => 'decimal:2', 'active' => 'boolean', 'max_users' => 'integer', 'max_envelopes_month' => 'integer', 'max_storage_mb' => 'integer'];
+    /** max_whatsapp_month: envios pelo WhatsApp da plataforma por mês (vazio = ilimitado, 0 = não incluído). */
+    protected $casts = ['price' => 'decimal:2', 'active' => 'boolean', 'max_users' => 'integer', 'max_envelopes_month' => 'integer', 'max_storage_mb' => 'integer', 'max_whatsapp_month' => 'integer'];
 
     public function accounts(): HasMany
     {

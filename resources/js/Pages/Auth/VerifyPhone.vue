@@ -1,0 +1,98 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { MessageCircle } from '@lucide/vue';
+import AuthLayout from '@/Layouts/AuthLayout.vue';
+import UiAlert from '@/Components/ui/UiAlert.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
+import UiInput from '@/Components/ui/UiInput.vue';
+import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
+import { phoneError } from '@/lib/phone';
+
+/**
+ * Confirmação do celular pelo WhatsApp: obrigatória antes de liberar o app (quando o Superadmin exige) e usada
+ * para trocar o número em Meu perfil. O número só é gravado depois do código certo.
+ */
+const props = defineProps<{ phone: string | null; masked: string | null; step: 'phone' | 'code'; resendIn: number; available: boolean; changing: boolean; current: string | null; ttl: number }>();
+
+const phoneForm = useForm({ phone: props.changing ? '' : (props.phone ?? '') });
+const codeForm = useForm({ code: '' });
+const step = ref(props.step);
+watch(
+    () => props.step,
+    (s) => (step.value = s),
+);
+const wait = ref(props.resendIn);
+let timer: ReturnType<typeof setInterval> | undefined;
+onMounted(() => (timer = setInterval(() => (wait.value = Math.max(0, wait.value - 1)), 1000)));
+onBeforeUnmount(() => clearInterval(timer));
+watch(
+    () => props.resendIn,
+    (v) => (wait.value = v),
+);
+
+const localError = computed(() => phoneError(phoneForm.phone));
+function send() {
+    phoneForm.post(route('phone.send'), { preserveScroll: true, onSuccess: () => codeForm.reset() });
+}
+function resend() {
+    phoneForm.phone = props.phone ?? phoneForm.phone;
+    send();
+}
+function verify() {
+    codeForm.post(route('phone.verify'), { preserveScroll: true });
+}
+const onlyDigits = (v: string | number | null | undefined) => (codeForm.code = String(v ?? '').replace(/\D/g, '').slice(0, 6));
+const title = computed(() => (props.changing ? 'Alterar celular' : 'Confirme seu WhatsApp'));
+const subtitle = computed(() =>
+    props.changing
+        ? `Número atual: ${props.current}. O novo número só vale depois do código enviado a ele pelo WhatsApp.`
+        : 'Para liberar o acesso, confirme o número do seu celular com um código enviado pelo WhatsApp.',
+);
+</script>
+
+<template>
+    <Head :title="title" />
+    <AuthLayout :title="title" :subtitle="subtitle">
+        <UiAlert v-if="!available" tone="warning" class="mb-4">O envio de códigos pelo WhatsApp está indisponível no momento. Tente de novo em alguns minutos.</UiAlert>
+
+        <form v-if="step === 'phone'" class="space-y-4" @submit.prevent="send">
+            <div class="flex items-center gap-3 rounded-sm bg-accent-100 p-3 text-sm">
+                <MessageCircle :size="20" class="shrink-0 text-accent-600" />
+                <span>Você vai receber um código de 6 dígitos no WhatsApp deste número. Ele vale por {{ ttl }} minutos.</span>
+            </div>
+            <UiPhoneInput id="phone" v-model="phoneForm.phone" :label="changing ? 'Novo celular (WhatsApp)' : 'Celular (WhatsApp)'" required autofocus :error="phoneForm.errors.phone || localError" help="Com DDD. Fora do Brasil, comece com + e o código do país." />
+            <UiButton type="submit" variant="primary" block :loading="phoneForm.processing" :disabled="!available || !phoneForm.phone || !!localError">Enviar código pelo WhatsApp</UiButton>
+        </form>
+
+        <form v-else class="space-y-4" @submit.prevent="verify">
+            <p class="text-sm">Enviamos um código para <b class="tabular-nums">{{ masked }}</b> pelo WhatsApp.</p>
+            <UiInput
+                id="code"
+                :model-value="codeForm.code"
+                label="Código de 6 dígitos"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="6"
+                required
+                autofocus
+                class="text-center text-2xl tracking-[0.5em] tabular-nums"
+                :error="codeForm.errors.code"
+                @update:model-value="onlyDigits"
+            />
+            <UiButton type="submit" variant="primary" block :loading="codeForm.processing" :disabled="codeForm.code.length !== 6">Confirmar</UiButton>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <button type="button" class="text-accent-600 hover:underline disabled:text-ink-500 disabled:no-underline" :disabled="wait > 0 || phoneForm.processing" @click="resend">{{ wait > 0 ? `Reenviar em ${wait} s` : 'Reenviar código' }}</button>
+                <button type="button" class="text-accent-600 hover:underline" @click="step = 'phone'">Usar outro número</button>
+            </div>
+            <p v-if="phoneForm.errors.phone" class="ods-error">{{ phoneForm.errors.phone }}</p>
+        </form>
+
+        <template #below>
+            <p class="mt-6 text-center text-sm">
+                <Link v-if="changing" :href="route('settings.profile')" class="text-accent-600 hover:underline">Cancelar e voltar ao perfil</Link>
+                <button v-else type="button" class="text-accent-600 hover:underline" @click="router.post(route('logout'))">Sair</button>
+            </p>
+        </template>
+    </AuthLayout>
+</template>

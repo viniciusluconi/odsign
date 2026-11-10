@@ -3,7 +3,11 @@
 namespace App\Models;
 
 use App\Models\Concerns\LogsActivity;
+use App\Services\Notifier;
+use App\Support\Avatar;
+use App\Support\Phone;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -18,7 +22,7 @@ class User extends Authenticatable
 
     public const ROLES = ['admin' => 'Administrador', 'sender' => 'Remetente', 'viewer' => 'Visualizador'];
 
-    protected $fillable = ['account_id', 'name', 'email', 'password', 'role', 'is_superadmin', 'status', 'timezone', 'last_login_at'];
+    protected $fillable = ['account_id', 'name', 'email', 'phone', 'password', 'role', 'is_superadmin', 'status', 'timezone', 'last_login_at'];
 
     protected $hidden = ['password', 'remember_token'];
 
@@ -28,8 +32,25 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
             'password' => 'hashed',
+            'phone_verified_at' => 'datetime',
             'is_superadmin' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Número trocado por quem não confirmou o código (admin, Superadmin): precisa ser confirmado de novo.
+        static::updating(function (User $u) {
+            if ($u->isDirty('phone') && ! $u->isDirty('phone_verified_at')) {
+                $u->phone_verified_at = null;
+            }
+        });
+    }
+
+    /** Celular (WhatsApp) sempre gravado só com dígitos e o código do país; inválido vira vazio. */
+    protected function phone(): Attribute
+    {
+        return Attribute::make(set: fn ($value) => Phone::normalize(is_string($value) ? $value : null));
     }
 
     public function account(): BelongsTo
@@ -60,6 +81,29 @@ class User extends Authenticatable
     public function isActive(): bool
     {
         return $this->status === 'active' && (! $this->account || $this->account->status === 'active' || $this->is_superadmin);
+    }
+
+    public function avatarUrl(): ?string
+    {
+        return Avatar::url($this);
+    }
+
+    /**
+     * E-mail de redefinição de senha (esqueci a senha e Superadmin › Usuários): em português, com o mesmo layout
+     * dos demais e-mails, link a partir do APP_URL e envio pela fila do Notifier (falha no envio fica no log).
+     */
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        $minutes = (int) config('auth.passwords.'.config('auth.defaults.passwords').'.expire', 60);
+        app(Notifier::class)->plain(
+            $this->email,
+            'Redefinição de senha — '.config('app.name'),
+            'Criar uma nova senha',
+            ["Olá, {$this->name}.", 'Recebemos um pedido para criar uma nova senha para a sua conta.', "O link vale por {$minutes} minutos e só pode ser usado uma vez."],
+            'Criar nova senha',
+            Notifier::url('password.reset', ['token' => $token, 'email' => $this->email]),
+            'Se você não pediu a troca de senha, ignore este e-mail: a senha atual continua valendo. Não encaminhe este e-mail.',
+        );
     }
 
     public function initials(): string

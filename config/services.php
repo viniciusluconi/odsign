@@ -22,6 +22,27 @@ return [
         'key' => env('RESEND_API_KEY'),
     ],
 
+    // Tempo limite (s) das entregas de webhooks de saída; o painel (Integrações › Webhooks) tem prioridade.
+    'webhooks' => [
+        'timeout' => (int) env('WEBHOOK_TIMEOUT', 10),
+    ],
+
+    'github' => [
+        'token' => env('GITHUB_TOKEN'),
+        // Exige commit e push (código igual ao GitHub) antes de trocar a versão pelo painel.
+        'require_sync' => (bool) env('RELEASE_REQUIRE_GIT', true),
+    ],
+
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY'),
+        'model' => env('ANTHROPIC_MODEL', 'claude-opus-5-5'),
+        'effort' => env('ANTHROPIC_EFFORT', 'medium'),
+        // "api" (API key) ou "subscription" (assinatura Claude pelo Claude Code CLI, token do `claude setup-token`).
+        'mode' => env('ANTHROPIC_MODE', 'api'),
+        'oauth_token' => env('CLAUDE_CODE_OAUTH_TOKEN'),
+        'claude_bin' => env('CLAUDE_CODE_BIN', 'claude'),
+    ],
+
     'ses' => [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),
@@ -33,6 +54,17 @@ return [
         'environment' => env('ASAAS_ENVIRONMENT', 'sandbox'),
         'webhook_token' => env('ASAAS_WEBHOOK_TOKEN'),
         'overdue_days' => (int) env('ASAAS_SUSPEND_AFTER_DAYS', 0),
+    ],
+
+    // WhatsApp da plataforma (Cloud API da Meta); as credenciais de Superadmin › Integrações › WhatsApp têm prioridade.
+    'whatsapp' => [
+        'app_id' => env('WHATSAPP_APP_ID'),
+        'app_secret' => env('WHATSAPP_APP_SECRET'),
+        'waba_id' => env('WHATSAPP_WABA_ID'),
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+        'token' => env('WHATSAPP_TOKEN'),
+        'verify_token' => env('WHATSAPP_VERIFY_TOKEN'),
+        'api_version' => env('WHATSAPP_API_VERSION', 'v27.0'),
     ],
 
     'gotenberg' => [

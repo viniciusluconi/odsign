@@ -8,6 +8,7 @@ use App\Models\Field;
 use App\Models\Recipient;
 use App\Services\EnvelopeService;
 use App\Services\Storage\DocumentStorage;
+use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -51,7 +52,7 @@ class EnvelopeApiController extends Controller
     }
 
     /**
-     * Cria um envelope (multipart): files[], subject, message, recipients[i][name|email|type|routing_order],
+     * Cria um envelope (multipart): files[], subject, message, recipients[i][name|email|type|routing_order|phone|whatsapp_auth],
      * fields[i][recipient_index|document_index|type|page|x|y|width|height|required]; send=true envia em seguida.
      */
     public function store(Request $request)
@@ -68,6 +69,8 @@ class EnvelopeApiController extends Controller
             'recipients.*.email' => ['required', 'email'],
             'recipients.*.type' => ['nullable', Rule::in(array_keys(Recipient::TYPES))],
             'recipients.*.routing_order' => ['nullable', 'integer', 'min:1'],
+            'recipients.*.phone' => ['nullable', 'string', 'max:30', Phone::rule()],
+            'recipients.*.whatsapp_auth' => ['nullable', 'boolean'],
             'fields' => ['nullable', 'array'],
             'fields.*.recipient_index' => ['required', 'integer', 'min:0'],
             'fields.*.document_index' => ['nullable', 'integer', 'min:0'],
@@ -84,7 +87,7 @@ class EnvelopeApiController extends Controller
         $e = $this->service->createDraft($request->user());
         $e->update(['subject' => $data['subject'], 'message' => $data['message'] ?? null]);
         $docs = collect($request->file('files'))->map(fn ($f) => $this->service->addDocument($e, $f))->values();
-        $this->service->syncRecipients($e, collect($data['recipients'])->map(fn ($r, $i) => ['type' => $r['type'] ?? 'signer', 'name' => $r['name'], 'email' => $r['email'], 'routing_order' => $r['routing_order'] ?? $i + 1])->all(), (bool) ($data['signing_order'] ?? false));
+        $this->service->syncRecipients($e, collect($data['recipients'])->map(fn ($r, $i) => ['type' => $r['type'] ?? 'signer', 'name' => $r['name'], 'email' => $r['email'], 'routing_order' => $r['routing_order'] ?? $i + 1, 'phone' => $r['phone'] ?? null, 'whatsapp_auth' => (bool) ($r['whatsapp_auth'] ?? false)])->all(), (bool) ($data['signing_order'] ?? false));
         $recipients = $e->recipients()->orderBy('id')->get()->values();
         $fields = collect($data['fields'] ?? [])->map(function ($f) use ($recipients, $docs) {
             $def = Field::TYPES[$f['type']];
@@ -140,7 +143,9 @@ class EnvelopeApiController extends Controller
     {
         $this->own($envelope);
         abort_unless(in_array($kind, ['final', 'certificate'], true) && $envelope->final_document_path, 404, 'Documento ainda não concluído.');
+        $path = $kind === 'final' ? $envelope->final_document_path : $envelope->certificate_path;
+        abort_unless($path, 404, 'Documento ainda não concluído.');
 
-        return response($storage->get($kind === 'final' ? $envelope->final_document_path : $envelope->certificate_path), 200, ['Content-Type' => 'application/pdf']);
+        return response($storage->get($path), 200, ['Content-Type' => 'application/pdf']);
     }
 }

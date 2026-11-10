@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { PenLine, MoreVertical, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight } from '@lucide/vue';
+import { PenLine, MoreVertical, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageCircle } from '@lucide/vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import PdfDocument from '@/Components/PdfDocument.vue';
 import SignatureAdopt from '@/Components/SignatureAdopt.vue';
@@ -16,11 +16,15 @@ import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { http } from '@/lib/http';
 import { toast } from '@/lib/toast';
 import type { DocumentInfo, FieldInfo } from '@/types';
+import UiSelect from '@/Components/ui/UiSelect.vue';
 
 const props = defineProps<{
     token: string;
     state: 'sign' | 'signed' | 'completed' | 'declined' | 'voided' | 'expired' | 'waiting' | 'correcting';
     needsCode: boolean;
+    /** Remetente exigiu código pelo WhatsApp (depois do código de acesso, se houver os dois). */
+    needsWhatsApp?: boolean;
+    whatsapp?: { masked: string; sent: boolean; resend_in: number; ttl: number } | null;
     needsConsent: boolean;
     envelope: { id: string; subject: string; message: string | null; sender: { name: string; email: string }; status: string; void_reason: string | null; has_final: boolean; expires_at: string | null };
     recipient: { id: number; name: string; email: string; type: string; initials: string; private_message: string | null; has_signature: boolean; signature_image?: string | null; initials_image?: string | null };
@@ -30,7 +34,9 @@ const props = defineProps<{
 }>();
 
 const fields = ref<FieldInfo[]>(props.fields.map((f) => ({ ...f })));
-const consentOpen = ref(props.state === 'sign' && props.needsConsent && !props.needsCode);
+/** Documento fechado até informar o código de acesso e/ou o código do WhatsApp. */
+const locked = computed(() => props.needsCode || !!props.needsWhatsApp);
+const consentOpen = ref(props.state === 'sign' && props.needsConsent && !locked.value);
 const consentChecked = ref(false);
 const adoptOpen = ref(false);
 const declineOpen = ref(false);
@@ -40,6 +46,27 @@ const finishing = ref(false);
 const started = ref(false);
 const zoom = ref(window.innerWidth < 900 ? Math.max(0.5, (window.innerWidth - 32) / 612) : 1.2);
 const codeForm = useForm({ code: '' });
+// ---------------------------------------------------------------- código pelo WhatsApp
+const waForm = useForm({ code: '' });
+const waSending = ref(false);
+const waError = ref<string | null>(null);
+const waWait = ref(props.whatsapp?.resend_in ?? 0);
+let waTimer: ReturnType<typeof setInterval> | undefined;
+onMounted(() => (waTimer = setInterval(() => (waWait.value = Math.max(0, waWait.value - 1)), 1000)));
+onBeforeUnmount(() => clearInterval(waTimer));
+watch(
+    () => props.whatsapp?.resend_in,
+    (v) => (waWait.value = v ?? 0),
+);
+function sendWhatsAppCode() {
+    router.post(route('signing.whatsapp.send', props.token), {}, {
+        preserveScroll: true,
+        onStart: () => ((waSending.value = true), (waError.value = null)),
+        onError: (e) => (waError.value = (e.whatsapp as string) ?? 'Não foi possível enviar o código.'),
+        onFinish: () => (waSending.value = false),
+    });
+}
+const onlyDigits = (v: string | number | null | undefined) => (waForm.code = String(v ?? '').replace(/\D/g, '').slice(0, 6));
 const declineForm = useForm({ reason: '' });
 const hasSignature = ref(props.recipient.has_signature);
 
@@ -117,8 +144,8 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
     <div class="flex min-h-screen flex-col bg-surface-muted">
         <header class="sticky top-0 z-30 flex h-[70px] items-center gap-4 bg-brand-950 px-5 text-white">
             <AppLogo dark name="" />
-            <h1 class="truncate text-xl font-medium">{{ state === 'sign' && !needsCode ? 'Revisar e concluir' : envelope.subject }}</h1>
-            <div v-if="state === 'sign' && !needsCode" class="ml-auto flex items-center gap-2">
+            <h1 class="truncate text-xl font-medium">{{ state === 'sign' && !locked ? 'Revisar e concluir' : envelope.subject }}</h1>
+            <div v-if="state === 'sign' && !locked" class="ml-auto flex items-center gap-2">
                 <UiButton variant="secondary" class="!border-white/70 !text-white hover:!bg-white/10" :class="{ '!bg-accent-600 !border-accent-600': ready }" :loading="finishing" @click="finish">Concluir</UiButton>
                 <UiDropdown :items="[{ label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Use o mesmo link do e-mail para continuar.', 'info') }, { label: 'Recusar assinar', action: () => (declineOpen = true), danger: true }]">
                     <button type="button" class="rounded-sm p-2 hover:bg-white/10" aria-label="Outras ações"><MoreVertical :size="22" /></button>
@@ -135,6 +162,24 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
                 <UiInput id="code" v-model="codeForm.code" label="Código" required autofocus :error="codeForm.errors.code" />
                 <UiButton type="submit" variant="primary" block class="mt-4" :loading="codeForm.processing">Validar</UiButton>
             </form>
+        </main>
+
+        <!-- Código pelo WhatsApp -->
+        <main v-else-if="needsWhatsApp && whatsapp && (state === 'sign' || state === 'completed')" class="flex flex-1 items-center justify-center p-6">
+            <div class="w-full max-w-sm rounded-lg border border-ink-100 bg-white p-8">
+                <MessageCircle :size="28" class="mb-3 text-accent-600" />
+                <h2 class="text-xl font-medium">Confirme que é você</h2>
+                <p class="mt-1 mb-4 text-sm text-ink-700">{{ envelope.sender.name }} pediu uma confirmação extra. Enviaremos um código pelo WhatsApp para <b class="tabular-nums">{{ whatsapp.masked }}</b>.</p>
+                <UiButton v-if="!whatsapp.sent" variant="primary" block :loading="waSending" @click="sendWhatsAppCode"><MessageCircle :size="18" />Enviar código pelo WhatsApp</UiButton>
+                <form v-else class="space-y-4" @submit.prevent="waForm.post(route('signing.whatsapp.verify', token))">
+                    <UiInput id="wa-code" :model-value="waForm.code" label="Código de 6 dígitos" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus class="text-center text-2xl tracking-[0.5em] tabular-nums" :error="waForm.errors.code" @update:model-value="onlyDigits" />
+                    <UiButton type="submit" variant="primary" block :loading="waForm.processing" :disabled="waForm.code.length !== 6">Validar</UiButton>
+                    <p class="text-xs text-ink-700">O código vale por {{ whatsapp.ttl }} minutos.</p>
+                    <button type="button" class="text-sm text-accent-600 hover:underline disabled:text-ink-500 disabled:no-underline" :disabled="waWait > 0 || waSending" @click="sendWhatsAppCode">{{ waWait > 0 ? `Reenviar em ${waWait} s` : 'Reenviar código' }}</button>
+                </form>
+                <p v-if="waError" class="ods-error" role="alert">{{ waError }}</p>
+                <p class="mt-4 text-xs text-ink-700">Não reconhece este número? Fale com {{ envelope.sender.name }} ({{ envelope.sender.email }}).</p>
+            </div>
         </main>
 
         <!-- Estados finais -->
@@ -177,7 +222,7 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
                             class="absolute"
                             :style="fieldStyle(f, scale)"
                             :data-field-id="f.id"
-                            :title="f.tooltip || (f.required ? 'Obrigatório' : 'Opcional')"
+                            v-tooltip="f.tooltip || (f.required ? 'Obrigatório' : 'Opcional')"
                         >
                             <!-- assinatura / iniciais -->
                             <button
@@ -200,20 +245,20 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
                             </div>
                             <!-- caixa de seleção -->
                             <label v-else-if="f.type === 'checkbox'" class="flex h-full w-full items-center justify-center rounded-[2px] border border-accent-600 bg-accent-100/70">
-                                <input type="checkbox" class="h-full w-full accent-[#4C00FB]" :checked="f.value === '1'" :aria-label="f.label || 'Caixa de seleção'" @change="save(f, ($event.target as HTMLInputElement).checked ? '1' : null)" />
+                                <input type="checkbox" class="h-full w-full accent-accent-600" :checked="f.value === '1'" :aria-label="f.label || 'Caixa de seleção'" @change="save(f, ($event.target as HTMLInputElement).checked ? '1' : null)" />
                             </label>
                             <!-- lista -->
-                            <select
+                            <UiSelect
                                 v-else-if="f.type === 'dropdown'"
-                                class="h-full w-full rounded-[2px] border border-accent-600 bg-accent-100/70 px-1"
-                                :value="f.value ?? ''"
+                                class="h-full w-full"
+                                trigger-class="h-full w-full rounded-[2px] border border-accent-600 bg-accent-100/70 px-1"
+                                :model-value="f.value ?? null"
                                 :disabled="f.read_only"
                                 :aria-label="f.label || 'Lista'"
-                                @change="save(f, ($event.target as HTMLSelectElement).value || null)"
-                            >
-                                <option value="">Selecione</option>
-                                <option v-for="o in f.options ?? []" :key="o" :value="o">{{ o }}</option>
-                            </select>
+                                placeholder="Selecione"
+                                :options="(f.options ?? []).map((o) => ({ value: o, label: o }))"
+                                @update:model-value="(v) => save(f, v === null ? null : String(v))"
+                            />
                             <!-- texto / número / nota / empresa / cargo -->
                             <textarea
                                 v-else-if="f.type === 'note'"

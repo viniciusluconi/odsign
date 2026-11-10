@@ -6,6 +6,8 @@ use App\Models\Envelope;
 use App\Models\Field;
 use App\Models\Recipient;
 use App\Services\Storage\DocumentStorage;
+use App\Services\Storage\DocumentStorageException;
+use App\Support\Dates;
 use App\Support\Tenant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -57,19 +59,45 @@ class SigningService
     {
         if (in_array($r->status, ['sent', 'created'], true) && $this->state($r) === 'sign') {
             $e = $r->envelope;
-            DB::transaction(function () use ($r, $e) {
+            $envelopeDelivered = DB::transaction(function () use ($r, $e) {
                 $r->update(['status' => 'delivered', 'delivered_at' => now()]);
                 if ($e->status === 'sent') {
                     $e->update(['status' => 'delivered', 'delivered_at' => now(), 'status_changed_at' => now()]);
+
+                    return true;
                 }
+
+                return false;
             });
             $docs = $e->documents->pluck('name')->implode(', ');
             $this->audit->log($e, 'opened', "{$r->name} abriu o envelope [documentos: {$docs}]", $r);
             $this->webhooks->envelope($e, 'recipient.delivered', $r);
+            if ($envelopeDelivered) {
+                // Primeira abertura do envelope (enviado → entregue): evento oferecido em Configurações › Webhooks.
+                $this->webhooks->envelope($e, 'envelope.delivered');
+            }
             if ($e->account?->setting('notify.viewed', true)) {
                 $this->notifier->viewedBySender($e, $r);
             }
         }
+    }
+
+    /** Código de acesso combinado com o remetente ainda não informado nesta sessão. */
+    public function needsAccessCode(Recipient $r): bool
+    {
+        return (bool) $r->access_code && ! session("signing.code.{$r->id}");
+    }
+
+    /** Remetente exigiu código pelo WhatsApp e ele ainda não foi confirmado nesta sessão. */
+    public function needsWhatsApp(Recipient $r): bool
+    {
+        return $r->whatsapp_auth && $r->phone && ! session("signing.whatsapp.{$r->id}");
+    }
+
+    /** Documento ainda fechado: falta o código de acesso ou o código do WhatsApp. */
+    public function locked(Recipient $r): bool
+    {
+        return $this->needsAccessCode($r) || $this->needsWhatsApp($r);
     }
 
     public function checkAccessCode(Recipient $r, string $code): bool
@@ -179,7 +207,7 @@ class SigningService
             throw ValidationException::withMessages(['fields' => 'Preencha os campos obrigatórios: '.implode(', ', array_unique($missing)).'.']);
         }
         $e = $r->envelope;
-        $tz = $e->sender?->timezone ?: 'America/Sao_Paulo';
+        $tz = $e->sender?->timezone ?: Dates::tz();
 
         DB::transaction(function () use ($r, $tz) {
             foreach ($r->fields()->whereIn('type', Field::AUTO)->get() as $f) {
@@ -200,7 +228,16 @@ class SigningService
         $verb = $r->type === 'viewer' ? 'visualizou e concluiu' : 'assinou';
         $this->audit->log($e, 'signed', "{$r->name} {$verb} o envelope", $r, ['signature_type' => $r->signature_type]);
         $this->webhooks->envelope($e, 'recipient.signed', $r);
-        $this->envelopes->activateRoutingOrder($e->fresh());
+        try {
+            $this->envelopes->activateRoutingOrder($e->fresh());
+        } catch (DocumentStorageException) {
+            // A assinatura já está registrada; o PDF final/certificado não pôde ser gravado (armazenamento fora do ar).
+            // O envelope continua em curso, sem caminhos inválidos, e a conclusão é refeita por envelopes:process-schedules.
+        }
+        // Ainda faltam participantes: aviso ao remetente pelo WhatsApp (na conclusão, o aviso é o de envelope concluído).
+        if ($e->fresh()->isInProgress()) {
+            $this->notifier->recipientSigned($e, $r);
+        }
     }
 
     public function decline(Recipient $r, string $reason): void
@@ -211,10 +248,15 @@ class SigningService
         $e->update(['status' => 'declined', 'declined_at' => now(), 'status_changed_at' => now()]);
         $this->audit->log($e, 'declined', "{$r->name} recusou-se a assinar. Motivo: {$reason}", $r);
         $this->notifier->declined($e, $r);
+        // Demais destinatários já notificados recebem um aviso cada (sem repetir para o remetente nem para o mesmo e-mail).
+        $notified = [$e->sender?->email, $r->email];
         foreach ($e->recipients as $other) {
-            if ($other->id !== $r->id && in_array($other->status, ['sent', 'delivered', 'signed'], true)) {
-                $this->notifier->declined($e, $r, $other);
+            if ($other->id === $r->id || ! in_array($other->status, ['sent', 'delivered', 'signed'], true)
+                || collect($notified)->contains(fn ($email) => Notifier::sameEmail($email, $other->email))) {
+                continue;
             }
+            $notified[] = $other->email;
+            $this->notifier->declined($e, $r, $other);
         }
         $this->webhooks->envelope($e, 'recipient.declined', $r);
         $this->webhooks->envelope($e, 'envelope.declined');
@@ -225,8 +267,11 @@ class SigningService
         if ($this->state($r) !== 'sign') {
             throw ValidationException::withMessages(['envelope' => 'Este documento não está disponível para assinatura.']);
         }
-        if ($r->access_code && ! session("signing.code.{$r->id}")) {
+        if ($this->needsAccessCode($r)) {
             throw ValidationException::withMessages(['access_code' => 'Informe o código de acesso.']);
+        }
+        if ($this->needsWhatsApp($r)) {
+            throw ValidationException::withMessages(['whatsapp' => 'Confirme o código enviado pelo WhatsApp.']);
         }
     }
 

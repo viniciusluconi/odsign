@@ -10,6 +10,9 @@ use App\Services\AuditLogger;
 use App\Services\EnvelopeService;
 use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
+use App\Services\WhatsApp\WhatsAppService;
+use App\Support\Dates;
+use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -30,6 +33,12 @@ class EnvelopeController extends Controller
         abort_unless($u->isAdmin() || $e->sender_id === $u->id, 403, 'Você não tem permissão para alterar este envelope.');
     }
 
+    /** Ver, copiar e baixar: só quem enxerga o envelope na listagem (o id na URL não basta). */
+    protected function authorizeView(Envelope $e): void
+    {
+        abort_unless($e->visibleTo(auth()->user()), 403, 'Você não tem acesso a este envelope.');
+    }
+
     protected function query(Request $request): Builder
     {
         $u = $request->user();
@@ -42,7 +51,7 @@ class EnvelopeController extends Controller
         // Visibilidade: o próprio usuário vê o que enviou e o que recebeu; admin/visualizador podem ver toda a conta.
         $scope = $request->input('sender', $u->role === 'sender' ? 'me' : 'all');
         if ($scope === 'me' || ! in_array($u->role, ['admin', 'viewer'], true) && ! $u->is_superadmin) {
-            $q->where(fn ($w) => $w->where('sender_id', $u->id)->orWhereHas('recipients', fn ($r) => $r->where('email', $u->email)->where('status', '!=', 'created')));
+            $q->ownOrReceived($u);
         }
 
         match ($folder) {
@@ -116,10 +125,10 @@ class EnvelopeController extends Controller
             fputcsv($out, ['ID', 'Assunto', 'Estado', 'Remetente', 'Destinatários', 'Enviado em', 'Concluído em', 'Última alteração'], ';');
             foreach ($rows as $e) {
                 fputcsv($out, [$e->id, $e->subject, $e->statusLabel(), $e->sender?->name, $e->recipients->map(fn ($r) => "{$r->name} <{$r->email}>")->implode(', '),
-                    $e->sent_at?->format('d/m/Y H:i'), $e->completed_at?->format('d/m/Y H:i'), $e->updated_at?->format('d/m/Y H:i')], ';');
+                    Dates::dateTime($e->sent_at), Dates::dateTime($e->completed_at), Dates::dateTime($e->updated_at)], ';');
             }
             fclose($out);
-        }, 'envelopes-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }, 'envelopes-'.now(Dates::tz())->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function store(Request $request)
@@ -131,6 +140,7 @@ class EnvelopeController extends Controller
 
     public function show(Envelope $envelope): Response
     {
+        $this->authorizeView($envelope);
         $envelope->load(['auditEvents', 'documents', 'recipients', 'sender']);
         $u = auth()->user();
         $myRecipient = $envelope->recipients->first(fn (Recipient $r) => $r->email === $u->email && in_array($r->status, ['sent', 'delivered'], true) && $r->routing_order === $envelope->current_routing_order);
@@ -167,6 +177,8 @@ class EnvelopeController extends Controller
             'envelope' => Presenter::envelope($envelope),
             'recipientTypes' => Recipient::TYPES,
             'accessCodeEnabled' => feature('access_code'),
+            // WhatsApp da plataforma: o que está disponível para este remetente e a cota do plano da conta.
+            'whatsapp' => app(WhatsAppService::class)->senderOptions($envelope->account),
             'remindersEnabled' => feature('reminders'),
             'docxEnabled' => feature('docx_conversion'),
             'categories' => ['Contrato de prestação de serviços', 'Contrato de trabalho', 'Acordo de confidencialidade (NDA)', 'Contrato de compra e venda', 'Locação', 'Procuração', 'Termo de adesão', 'Outro'],
@@ -199,6 +211,8 @@ class EnvelopeController extends Controller
             'recipients.*.routing_order' => ['nullable', 'integer', 'min:1', 'max:50'],
             'recipients.*.access_code' => ['nullable', 'string', 'max:50'],
             'recipients.*.private_message' => ['nullable', 'string', 'max:1000'],
+            'recipients.*.phone' => ['nullable', 'string', 'max:30', Phone::rule()],
+            'recipients.*.whatsapp_auth' => ['nullable', 'boolean'],
         ]);
         if (! $envelope->isEditable()) {
             return back()->with('error', 'Envelope enviado não pode ser alterado.');
@@ -294,6 +308,7 @@ class EnvelopeController extends Controller
 
     public function duplicate(Envelope $envelope)
     {
+        $this->authorizeView($envelope);
         $copy = $this->service->duplicate($envelope, auth()->user());
 
         return redirect()->route('envelopes.prepare', $copy)->with('success', 'Cópia criada como rascunho.');
@@ -301,6 +316,7 @@ class EnvelopeController extends Controller
 
     public function saveAsTemplate(Envelope $envelope)
     {
+        $this->authorizeView($envelope);
         $tpl = $this->service->duplicate($envelope, auth()->user(), asTemplate: true);
 
         return redirect()->route('envelopes.prepare', $tpl)->with('success', 'Modelo criado a partir do envelope.');
@@ -311,7 +327,12 @@ class EnvelopeController extends Controller
         $this->authorizeManage($envelope);
         $this->service->softDelete($envelope);
 
-        return back()->with('success', $envelope->is_template ? 'Modelo eliminado.' : 'Envelope eliminado.')
+        // Excluído a partir das próprias páginas (preparar, campos, detalhes), "voltar" cairia num 404: vai para a lista.
+        $previous = parse_url(url()->previous(), PHP_URL_PATH) ?: '';
+        $fromOwnPage = preg_match('#/envelopes/'.preg_quote((string) $envelope->getRouteKey(), '#').'(/|$)#', $previous) === 1;
+        $redirect = $fromOwnPage ? redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index') : back();
+
+        return $redirect->with('success', $envelope->is_template ? 'Modelo eliminado.' : 'Envelope eliminado.')
             ->with('undo', ['url' => route($envelope->is_template ? 'templates.restore' : 'envelopes.restore', $envelope->id), 'label' => 'Desfazer']);
     }
 
@@ -362,12 +383,15 @@ class EnvelopeController extends Controller
     public function download(Envelope $envelope, string $kind, DocumentStorage $storage)
     {
         abort_unless(in_array($kind, ['final', 'certificate', 'combined', 'original'], true), 404);
+        $this->authorizeView($envelope);
         $name = Str::slug($envelope->subject ?: 'documento');
 
         if ($kind === 'original' || ! $envelope->final_document_path) {
+            abort_if($envelope->documents->isEmpty(), 404);
             $content = app(PdfService::class)->merge($envelope->documents->map(fn ($d) => $storage->get($d->pdf_path))->all());
             $file = "{$name}.pdf";
         } else {
+            abort_if(in_array($kind, ['certificate', 'combined'], true) && ! $envelope->certificate_path, 404, 'O certificado ainda não está disponível.');
             $content = match ($kind) {
                 'final' => $storage->get($envelope->final_document_path),
                 'certificate' => $storage->get($envelope->certificate_path),

@@ -1,0 +1,419 @@
+<?php
+
+namespace App\Http\Controllers\Superadmin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Integration;
+use App\Models\Setting;
+use App\Models\WhatsappAction;
+use App\Models\WhatsappMessage;
+use App\Models\WhatsappTemplate;
+use App\Services\IntegrationConfigurator;
+use App\Services\WhatsApp\MetaApiException;
+use App\Services\WhatsApp\MetaClient;
+use App\Services\WhatsApp\TemplateBuilder;
+use App\Services\WhatsApp\TemplateSchema;
+use App\Services\WhatsApp\WhatsAppActions;
+use App\Services\WhatsApp\WhatsAppService;
+use App\Support\Phone;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+use RuntimeException;
+
+/**
+ * Superadmin › WhatsApp: números conectados, modelos (criar, ver, editar, excluir, sincronizar), modelo de cada
+ * ação da plataforma e histórico de envios. As credenciais ficam em Integrações › WhatsApp.
+ */
+class WhatsAppController extends Controller
+{
+    public function __construct(protected WhatsAppService $whatsapp) {}
+
+    public function index(Request $request): Response
+    {
+        $integration = Integration::where('type', 'whatsapp')->first();
+        $templates = WhatsappTemplate::with('actions')->orderBy('name')->orderBy('language')->get();
+        $month = now()->startOfMonth();
+        $monthly = WhatsappMessage::where('created_at', '>=', $month)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $credentials = $this->whatsapp->credentials();
+
+        return Inertia::render('Superadmin/WhatsApp/Index', [
+            'tab' => $request->input('tab', 'overview'),
+            'connection' => [
+                'configured' => $this->whatsapp->configured(),
+                'active' => (bool) $integration?->active,
+                'env' => ! $integration?->active && $this->whatsapp->configured(),
+                'last_test_ok' => $integration?->last_test_ok,
+                'last_error' => $integration?->last_error,
+                'tested_at' => $integration?->last_tested_at?->toIso8601String(),
+                'waba_id' => $credentials['waba_id'] ?? null,
+                'phone_number_id' => $credentials['phone_number_id'] ?? null,
+                'app_ready' => ! empty($credentials['app_id']) && ! empty($this->whatsapp->webhookSecrets()['app_secret']),
+                'api_version' => $this->whatsapp->client()->version(),
+                'snapshot' => $this->whatsapp->snapshot(),
+                'templates_synced_at' => Setting::get('whatsapp.templates_synced_at'),
+                'webhook' => [
+                    'url' => route('webhooks.whatsapp'),
+                    'verify_token' => $this->whatsapp->webhookSecrets()['verify_token'] ?: null,
+                    'last_event_at' => Setting::get('whatsapp.webhook_last_at'),
+                    'fields' => MetaClient::WEBHOOK_FIELDS,
+                ],
+            ],
+            'templates' => $templates->map(fn (WhatsappTemplate $t) => $this->templateRow($t))->values(),
+            'actions' => collect(WhatsAppActions::ACTIONS)->map(fn ($def, $key) => $this->actionRow($key, $def, $templates))->values(),
+            'messages' => fn () => $this->messages($request),
+            'filters' => ['status' => $request->input('status', 'all'), 'action' => $request->input('action'), 'q' => (string) $request->input('q', '')],
+            'kpis' => [
+                'month_total' => (int) $monthly->except(['skipped'])->sum(),
+                'delivered' => (int) (($monthly['delivered'] ?? 0) + ($monthly['read'] ?? 0)),
+                'read' => (int) ($monthly['read'] ?? 0),
+                'failed' => (int) ($monthly['failed'] ?? 0),
+                'skipped' => (int) ($monthly['skipped'] ?? 0),
+                'approved' => $templates->where('status', 'APPROVED')->count(),
+                'pending' => $templates->where('status', 'PENDING')->count(),
+                'templates' => $templates->where('status', '!=', 'DELETED')->count(),
+            ],
+            'variables' => collect(WhatsAppActions::VARIABLES)->map(fn ($v, $key) => ['key' => $key] + $v)->values(),
+            'languages' => collect(TemplateBuilder::LANGUAGES)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
+            'recommended' => collect(WhatsAppActions::recommended())->map(fn ($r, $name) => ['name' => $name, 'label' => $r['label'], 'category' => $r['category'], 'exists' => $templates->contains(fn ($t) => $t->name === $name && $t->status !== 'DELETED')])->values(),
+            'linkBase' => WhatsAppActions::linkBase(),
+            'appName' => config('app.name'),
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    protected function templateRow(WhatsappTemplate $t): array
+    {
+        return [
+            'id' => $t->id,
+            'meta_id' => $t->meta_id,
+            'name' => $t->name,
+            'language' => $t->language,
+            'language_label' => TemplateBuilder::LANGUAGES[$t->language] ?? $t->language,
+            'category' => $t->category,
+            'category_label' => WhatsappTemplate::CATEGORY_LABELS[$t->category] ?? $t->category,
+            'status' => $t->status,
+            'status_label' => WhatsappTemplate::STATUS_LABELS[$t->status] ?? $t->status,
+            'quality' => $t->quality,
+            'quality_label' => $t->quality ? (WhatsappTemplate::QUALITY_LABELS[$t->quality] ?? $t->quality) : null,
+            'rejected_reason' => $t->rejected_reason ? (WhatsappTemplate::REJECTION_LABELS[$t->rejected_reason] ?? $t->rejected_reason) : null,
+            'status_detail' => $t->status_detail,
+            'preview' => TemplateSchema::preview($t),
+            'parameters' => TemplateSchema::parameters($t),
+            'form' => TemplateBuilder::form($t),
+            'used_by' => $t->actions->pluck('action')->values(),
+            'updated_at' => ($t->synced_at ?? $t->updated_at)?->toIso8601String(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    protected function actionRow(string $key, array $def, $templates): array
+    {
+        $a = $this->whatsapp->action($key);
+        $status = $this->whatsapp->status($key);
+
+        return [
+            'key' => $key,
+            'group' => $def['group'],
+            'group_label' => WhatsAppActions::GROUPS[$def['group']],
+            'label' => $def['label'],
+            'description' => $def['description'],
+            'category' => $def['category'],
+            'variables' => $def['variables'],
+            'quota' => $def['quota'],
+            'recommended' => $def['recommended'] ?? null,
+            'fallback' => isset($def['fallback']) ? (WhatsAppActions::get($def['fallback'])['label'] ?? null) : null,
+            'template_id' => $a?->whatsapp_template_id,
+            'active' => (bool) $a?->active,
+            'mapping' => (object) ($a?->mapping ?? []),
+            'required' => $key === 'phone_verification' ? (bool) ($a?->option('required', true) ?? true) : null,
+            'ready' => $status['ready'],
+            'issues' => $status['issues'],
+            'warnings' => $a?->template ? TemplateSchema::warnings($a->template, $def['category']) : [],
+            'suggested' => $this->whatsapp->suggest($key)?->id,
+            'sent_month' => WhatsappMessage::where('action', $key)->where('created_at', '>=', now()->startOfMonth())->whereNotIn('status', ['failed', 'skipped'])->count(),
+            // Modelos que podem ser escolhidos: códigos aceitam autenticação e também utilidade (com aviso da regra da
+            // Meta); avisos aceitam utilidade/marketing (modelo de autenticação só envia código).
+            'compatible' => $templates->filter(fn (WhatsappTemplate $t) => $t->status !== 'DELETED' && ($def['category'] === 'AUTHENTICATION' || $t->category !== 'AUTHENTICATION'))
+                ->map(fn (WhatsappTemplate $t) => ['id' => $t->id, 'auto' => (object) TemplateSchema::autoMapping($t, $def['variables'])])->values(),
+        ];
+    }
+
+    protected function messages(Request $request)
+    {
+        $q = WhatsappMessage::with(['account:id,name', 'user:id,name', 'recipient:id,name'])->latest('id');
+        $status = $request->input('status', 'all');
+        match ($status) {
+            'delivered' => $q->whereIn('status', ['delivered', 'read']),
+            'failed' => $q->where('status', 'failed'),
+            'skipped' => $q->where('status', 'skipped'),
+            'pending' => $q->whereIn('status', ['queued', 'accepted', 'sent']),
+            default => null,
+        };
+        if ($action = $request->input('action')) {
+            $q->where('action', $action);
+        }
+        if ($search = trim((string) $request->input('q', ''))) {
+            $digits = preg_replace('/\D+/', '', $search);
+            $q->where(fn ($w) => $w->when($digits !== '', fn ($w) => $w->orWhere('to', 'like', "%{$digits}%"))
+                ->orWhereHas('account', fn ($a) => $a->where('name', 'like', "%{$search}%"))
+                ->orWhere('template_name', 'like', "%{$search}%"));
+        }
+
+        $page = $q->paginate(25)->withQueryString();
+
+        return ['meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()], 'data' => collect($page->items())->map(fn (WhatsappMessage $m) => [
+            'id' => $m->id,
+            'created_at' => $m->created_at?->toIso8601String(),
+            'action' => $m->action,
+            'action_label' => WhatsAppActions::get($m->action)['label'] ?? $m->action,
+            'template' => $m->template_name,
+            'to' => Phone::format($m->to),
+            'who' => $m->recipient?->name ?? $m->user?->name,
+            'account' => $m->account ? ['id' => $m->account->id, 'name' => $m->account->name] : null,
+            'status' => $m->status,
+            'status_label' => WhatsappMessage::STATUS_LABELS[$m->status] ?? $m->status,
+            'error' => $m->error,
+            'counts_quota' => $m->counts_quota,
+            'pricing' => $m->pricing_category,
+            'billable' => $m->billable,
+            'sent_at' => $m->sent_at?->toIso8601String(),
+            'delivered_at' => $m->delivered_at?->toIso8601String(),
+            'read_at' => $m->read_at?->toIso8601String(),
+        ])->values()];
+    }
+
+    // ---------------------------------------------------------------- conexão
+
+    public function sync()
+    {
+        try {
+            $n = $this->whatsapp->syncTemplates();
+            $snapshot = $this->whatsapp->refreshSnapshot();
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with($snapshot['error'] ? 'error' : 'success', $snapshot['error'] ?: "Sincronizado: {$n} modelo(s) e ".count($snapshot['numbers']).' número(s).');
+    }
+
+    /** Webhook automático: endereço e campos no app (com ID e segredo do app) e inscrição do app na conta. */
+    public function subscribe()
+    {
+        $secrets = $this->whatsapp->webhookSecrets();
+        $client = $this->whatsapp->client();
+        try {
+            $done = [];
+            if (! empty($this->whatsapp->credentials()['app_id']) && $secrets['app_secret'] && $secrets['verify_token']) {
+                $client->subscribeAppWebhook(route('webhooks.whatsapp'), $secrets['verify_token']);
+                $done[] = 'endereço e eventos configurados no app';
+            }
+            $client->subscribeApp();
+            $done[] = 'app inscrito na conta WhatsApp Business';
+        } catch (MetaApiException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+        $this->whatsapp->refreshSnapshot($client);
+
+        return back()->with('success', 'Webhook: '.implode(' e ', $done).'.');
+    }
+
+    public function useNumber(string $id)
+    {
+        $numbers = collect($this->whatsapp->snapshot()['numbers'] ?? []);
+        abort_unless($numbers->contains(fn ($n) => (string) ($n['id'] ?? '') === $id), 404, 'Número não encontrado na conta. Clique em Atualizar.');
+        $i = Integration::firstOrNew(['type' => 'whatsapp']);
+        $i->credentials = array_merge($i->credentials ?? [], ['phone_number_id' => $id]);
+        $i->save();
+        app(IntegrationConfigurator::class)->apply();
+        $this->whatsapp->forget();
+
+        return back()->with('success', 'Número escolhido para enviar as mensagens.');
+    }
+
+    public function register(Request $request, string $id)
+    {
+        $data = $request->validate(['pin' => ['required', 'digits:6']], [], ['pin' => 'PIN']);
+        $numbers = collect($this->whatsapp->snapshot()['numbers'] ?? []);
+        abort_unless($numbers->contains(fn ($n) => (string) ($n['id'] ?? '') === $id), 404);
+        try {
+            $this->whatsapp->client()->registerNumber($id, $data['pin']);
+        } catch (MetaApiException $e) {
+            return back()->withErrors(['pin' => $e->getMessage()]);
+        }
+        $this->whatsapp->refreshSnapshot();
+
+        return back()->with('success', 'Número registrado na Cloud API.');
+    }
+
+    // ---------------------------------------------------------------- modelos
+
+    public function storeTemplate(Request $request)
+    {
+        $data = $this->validTemplate($request);
+        if (WhatsappTemplate::where('name', $data['name'])->where('language', $data['language'])->where('status', '!=', 'DELETED')->exists()) {
+            throw ValidationException::withMessages(['name' => 'Já existe um modelo com este nome neste idioma.']);
+        }
+        $built = TemplateBuilder::build($data);
+        try {
+            $t = $this->whatsapp->createTemplate($built['payload'], $request->user(), $built['variables']);
+        } catch (MetaApiException $e) {
+            Log::warning('Meta recusou o modelo do WhatsApp', ['template' => $data['name'], 'category' => $data['category'], 'error' => $e->getMessage()]);
+
+            throw ValidationException::withMessages(['meta' => $e->getMessage()]);
+        }
+
+        return back()->with('success', $t->isApproved() ? "Modelo {$t->name} criado e já aprovado pela Meta." : "Modelo {$t->name} enviado para análise da Meta (costuma levar de minutos a 24 h).");
+    }
+
+    public function updateTemplate(Request $request, WhatsappTemplate $whatsappTemplate)
+    {
+        $template = $whatsappTemplate;
+        abort_unless(in_array($template->status, ['APPROVED', 'REJECTED', 'PAUSED'], true), 422, 'Só modelos aprovados, recusados ou pausados podem ser editados.');
+        $data = $this->validTemplate($request, $template);
+        $built = TemplateBuilder::build($data);
+        $payload = ['components' => $built['payload']['components']] + array_intersect_key($built['payload'], ['message_send_ttl_seconds' => true]);
+        try {
+            $this->whatsapp->editTemplate($template, $payload, $built['variables']);
+        } catch (MetaApiException $e) {
+            throw ValidationException::withMessages(['meta' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'Alterações enviadas para análise da Meta.');
+    }
+
+    /** @return array<string, mixed> */
+    protected function validTemplate(Request $request, ?WhatsappTemplate $editing = null): array
+    {
+        $data = $request->validate(TemplateBuilder::rules((bool) $editing), TemplateBuilder::messages(), TemplateBuilder::attributes());
+        if ($editing) {
+            // Nome, idioma e categoria não mudam na edição.
+            $data = ['name' => $editing->name, 'language' => $editing->language, 'category' => $editing->category === 'AUTHENTICATION' ? 'AUTHENTICATION' : 'UTILITY'] + $data;
+        }
+        if ($errors = TemplateBuilder::problems($data)) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $data;
+    }
+
+    /** Cria os modelos recomendados que faltam e liga cada ação ao seu (vale quando a Meta aprovar). */
+    public function recommended(Request $request)
+    {
+        $created = [];
+        $errors = [];
+        foreach (WhatsAppActions::recommended() as $name => $r) {
+            if (WhatsappTemplate::where('name', $name)->where('language', 'pt_BR')->where('status', '!=', 'DELETED')->exists()) {
+                continue;
+            }
+            $built = TemplateBuilder::build(['name' => $name, 'language' => 'pt_BR'] + $r);
+            try {
+                $this->whatsapp->createTemplate($built['payload'], $request->user(), $built['variables']);
+                $created[] = $name;
+            } catch (MetaApiException $e) {
+                $errors[] = "{$name}: ".$e->getMessage();
+                Log::warning('Meta recusou o modelo recomendado do WhatsApp', ['template' => $name, 'error' => $e->getMessage()]);
+            }
+        }
+        $linked = count($this->whatsapp->autoLink()['linked']);
+        $msg = ($created ? count($created).' modelo(s) enviado(s) para análise' : 'Nenhum modelo novo').($linked ? " · {$linked} ação(ões) configurada(s)" : '').'.';
+
+        return back()->with($errors ? 'error' : 'success', $errors ? $msg.' Falhas: '.Str::limit(implode(' | ', $errors), 600) : $msg);
+    }
+
+    public function destroyTemplate(WhatsappTemplate $whatsappTemplate)
+    {
+        $template = $whatsappTemplate;
+        abort_if($template->status === 'DISABLED', 422, 'A Meta não permite excluir modelos desativados.');
+        try {
+            $this->whatsapp->deleteTemplate($template);
+        } catch (MetaApiException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', "Modelo {$template->name} excluído.");
+    }
+
+    // ---------------------------------------------------------------- ações
+
+    public function updateAction(Request $request, string $action)
+    {
+        $def = WhatsAppActions::get($action);
+        abort_unless($def, 404);
+        $data = $request->validate([
+            'template_id' => ['nullable', 'integer', 'exists:whatsapp_templates,id'],
+            'active' => ['boolean'],
+            'mapping' => ['nullable', 'array'],
+            'mapping.*' => ['nullable', 'string', 'max:40'],
+            'required' => ['nullable', 'boolean'],
+        ]);
+        $a = WhatsappAction::firstOrNew(['action' => $action]);
+        $template = isset($data['template_id']) ? WhatsappTemplate::find($data['template_id']) : null;
+        $mapping = array_filter($data['mapping'] ?? [], fn ($v) => $v !== null && $v !== '');
+        if ($template && ! $mapping) {
+            $mapping = TemplateSchema::autoMapping($template, $def['variables']);
+        }
+        $active = $request->has('active') ? (bool) $data['active'] : $a->active;
+        if ($active && $template) {
+            $problems = TemplateSchema::issues($template, $def['category'], $def['variables'], $mapping);
+            if ($problems) {
+                throw ValidationException::withMessages(['mapping' => $problems[0]]);
+            }
+        }
+        if ($active && ! $template) {
+            throw ValidationException::withMessages(['template_id' => 'Escolha o modelo antes de ligar a ação.']);
+        }
+        $a->fill([
+            'whatsapp_template_id' => $template?->id,
+            'active' => $active,
+            'mapping' => $template ? $mapping : null,
+            'options' => $action === 'phone_verification' ? ['required' => (bool) ($data['required'] ?? $a->option('required', true))] : $a->options,
+        ]);
+        $a->save();
+        $this->whatsapp->forget();
+        $status = $this->whatsapp->status($action);
+
+        return back()->with('success', $status['ready'] ? 'Ação salva e pronta para enviar.' : 'Ação salva. '.($status['issues'][0] ?? ''));
+    }
+
+    /**
+     * Liga cada ação ao modelo correspondente da conta (pelo nome e pelo texto), associando os parâmetros. Ações que
+     * já usam um modelo aprovado e completo ficam como estão.
+     */
+    public function autoLink()
+    {
+        $result = $this->whatsapp->autoLink();
+        $labels = fn (array $keys) => implode(', ', array_map(fn ($k) => WhatsAppActions::get($k)['label'] ?? $k, $keys));
+        $msg = $result['linked'] ? count($result['linked']).' ação(ões) associada(s): '.$labels(array_keys($result['linked'])).'.' : 'Nenhuma ação nova para associar.';
+        if ($result['missing']) {
+            $msg .= ' Sem modelo correspondente: '.$labels($result['missing']).'.';
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    /** Envia a mensagem da ação com dados de exemplo para um celular (não conta em cota nenhuma). */
+    public function testAction(Request $request, string $action)
+    {
+        $def = WhatsAppActions::get($action);
+        abort_unless($def, 404);
+        $data = $request->validate(['phone' => ['required', 'string', 'max:30', Phone::rule()]], [], ['phone' => 'celular']);
+        $values = collect(WhatsAppActions::VARIABLES)->map(fn ($v) => $v['example'])->all();
+        $values['nome'] = $request->user()->name;
+        $values['codigo'] = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        // Detalhe da Meta só do envio deste teste (sem pegar o erro de um teste anterior quando nem chegou a enviar).
+        $before = (int) WhatsappMessage::max('id');
+        try {
+            $this->whatsapp->sendNow($action, (string) Phone::normalize($data['phone']), $values, ['user_id' => $request->user()->id], test: true);
+        } catch (RuntimeException $e) {
+            $detail = WhatsappMessage::where('id', '>', $before)->where('action', $action)->where('user_id', $request->user()->id)->latest('id')->value('error');
+
+            return back()->withErrors(['phone' => $detail ?: $e->getMessage()]);
+        }
+
+        return back()->with('success', 'Mensagem de teste enviada. Confira a entrega em Mensagens.');
+    }
+}

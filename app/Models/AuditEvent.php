@@ -28,6 +28,10 @@ class AuditEvent extends Model
         'downloaded' => 'Transferido',
         'copy_sent' => 'Cópia enviada',
         'access_code_failed' => 'Falha no código de acesso',
+        'whatsapp_sent' => 'WhatsApp enviado',
+        'whatsapp_code_sent' => 'Código enviado (WhatsApp)',
+        'whatsapp_verified' => 'Identidade confirmada (WhatsApp)',
+        'whatsapp_code_failed' => 'Falha no código do WhatsApp',
     ];
 
     protected $guarded = ['id'];

@@ -2,11 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import {
-    PenLine, Type, CalendarDays, User, Mail, Building2, BadgeCheck, Hash, SquareCheck, List, StickyNote, Undo2, Redo2, Copy, Trash2, Settings2, CircleAlert, CircleCheck,
+    PenLine, Type, CalendarDays, User, Mail, Building2, BadgeCheck, Hash, SquareCheck, List, StickyNote, Undo2, Redo2, Copy, Trash2, Settings2, CircleAlert, CircleCheck, ChevronDown,
 } from '@lucide/vue';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
 import PdfDocument from '@/Components/PdfDocument.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
@@ -41,8 +42,8 @@ const saveState = reactive({ status: 'saved' as 'saved' | 'saving' | 'error', at
 const sending = ref(false);
 
 const recipientIndex = (id: number) => Math.max(0, props.envelope.recipients.findIndex((r) => r.id === id));
-const color = (id: number) => tokens.color.recipient[recipientIndex(id) % 6];
-const border = (id: number) => tokens.color.recipientBorder[recipientIndex(id) % 6];
+const color = (id: number) => tokens.color.recipient[recipientIndex(id) % tokens.color.recipient.length];
+const border = (id: number) => tokens.color.recipientBorder[recipientIndex(id) % tokens.color.recipientBorder.length];
 const recipientLabel = (r: RecipientInfo) => r.name || r.role_name || r.email || `Destinatário ${r.routing_order}`;
 
 // ---------------------------------------------------------------- histórico (desfazer/refazer)
@@ -107,7 +108,7 @@ function newField(type: string, documentId: number, page: number, x: number, y: 
         key: `f${++keySeq}`, document_id: documentId, recipient_id: currentRecipient.value, type, page,
         x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)), width: w ?? d.w, height: h ?? d.h,
         required: !['note'].includes(type), read_only: false, label: null, tooltip: null, default_value: null,
-        options: type === 'dropdown' ? ['Opção 1', 'Opção 2'] : null, validation: 'none', max_length: 4000, font: 'helvetica', font_size: 10, font_color: '#000000',
+        options: type === 'dropdown' ? ['Opção 1', 'Opção 2'] : null, validation: 'none', max_length: 4000, font: 'helvetica', font_size: 10, font_color: '#0E132F',
     };
 }
 function pagePoint(ev: { clientX: number; clientY: number }, el: HTMLElement) {
@@ -262,9 +263,15 @@ const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Confi
                     <label class="ods-label" for="recipient-select">Destinatário</label>
                     <div class="flex items-center gap-2 rounded-full p-1 pr-3" :style="{ background: color(currentRecipient) }">
                         <UiAvatar :name="recipients.find((r) => r.id === currentRecipient)?.name ?? '?'" size="sm" :color-index="recipientIndex(currentRecipient)" />
-                        <select id="recipient-select" v-model.number="currentRecipient" class="min-w-0 flex-1 bg-transparent text-sm font-medium focus:outline-none">
-                            <option v-for="r in recipients" :key="r.id" :value="r.id" :disabled="lockedIds.includes(r.id)">{{ recipientLabel(r) }} ({{ countFor(r.id) }})</option>
-                        </select>
+                        <UiSelect
+                            id="recipient-select"
+                            v-model.number="currentRecipient"
+                            class="min-w-0 flex-1"
+                            variant="bare"
+                            trigger-class="w-full rounded-sm bg-transparent text-sm font-medium"
+                            aria-label="Destinatário"
+                            :options="recipients.map((r) => ({ value: r.id, label: `${recipientLabel(r)} (${countFor(r.id)})`, disabled: lockedIds.includes(r.id) }))"
+                        />
                     </div>
                 </div>
                 <div class="flex-1 overflow-y-auto p-4">
@@ -293,11 +300,11 @@ const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Confi
             <!-- Documento -->
             <section class="flex min-w-0 flex-1 flex-col">
                 <div class="flex h-14 shrink-0 items-center gap-2 border-b border-ink-100 bg-white px-4">
-                    <UiButton variant="ghost" icon size="sm" aria-label="Desfazer" title="Desfazer (Ctrl+Z)" @click="undo"><Undo2 :size="18" /></UiButton>
-                    <UiButton variant="ghost" icon size="sm" aria-label="Refazer" title="Refazer (Ctrl+Y)" @click="redo"><Redo2 :size="18" /></UiButton>
+                    <UiButton variant="ghost" icon size="sm" aria-label="Desfazer" v-tooltip="'Desfazer (Ctrl+Z)'" @click="undo"><Undo2 :size="18" /></UiButton>
+                    <UiButton variant="ghost" icon size="sm" aria-label="Refazer" v-tooltip="'Refazer (Ctrl+Y)'" @click="redo"><Redo2 :size="18" /></UiButton>
                     <span class="mx-2 h-6 w-px bg-ink-100" />
-                    <UiButton variant="ghost" icon size="sm" :disabled="!selected" aria-label="Duplicar" title="Duplicar (Ctrl+D)" @click="duplicateSelected"><Copy :size="18" /></UiButton>
-                    <UiButton variant="ghost" icon size="sm" :disabled="!selected" aria-label="Excluir campo" title="Excluir (Delete)" @click="removeSelected"><Trash2 :size="18" /></UiButton>
+                    <UiTooltip text="Duplicar (Ctrl+D)"><UiButton variant="ghost" icon size="sm" :disabled="!selected" aria-label="Duplicar" @click="duplicateSelected"><Copy :size="18" /></UiButton></UiTooltip>
+                    <UiTooltip text="Excluir (Delete)"><UiButton variant="ghost" icon size="sm" :disabled="!selected" aria-label="Excluir campo" @click="removeSelected"><Trash2 :size="18" /></UiButton></UiTooltip>
                     <div class="ml-auto w-28"><UiSelect v-model.number="zoom" size="sm" :options="zoomOptions" aria-label="Zoom" /></div>
                 </div>
                 <div v-if="saveState.errors.length" class="flex items-center gap-2 bg-warning-100 px-4 py-2 text-sm"><CircleAlert :size="16" class="text-warning-600" />{{ saveState.errors.join(' ') }}</div>
@@ -341,7 +348,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Confi
                                         @pointerdown.stop
                                     >
                                         <UiDropdown :items="recipients.filter((r) => !lockedIds.includes(r.id)).map((r) => ({ label: recipientLabel(r), action: () => ((selected!.recipient_id = r.id), commit()) }))" align="left">
-                                            <button type="button" class="flex items-center gap-1 rounded-sm px-1 hover:bg-ink-050" aria-label="Trocar destinatário"><UiAvatar :name="recipients.find((r) => r.id === selected!.recipient_id)?.name" size="sm" :color-index="recipientIndex(selected.recipient_id)" /></button>
+                                            <button type="button" class="flex items-center gap-1 rounded-sm px-1 hover:bg-ink-050" aria-label="Trocar destinatário"><UiAvatar :name="recipients.find((r) => r.id === selected!.recipient_id)?.name" size="sm" :color-index="recipientIndex(selected.recipient_id)" /><ChevronDown :size="14" aria-hidden="true" /></button>
                                         </UiDropdown>
                                         <UiSwitch v-if="!['date_signed', 'name', 'email', 'signature'].includes(selected.type)" v-model="selected.required" label="Obrigatório" />
                                         <button type="button" class="rounded-sm p-1.5 hover:bg-ink-050" aria-label="Duplicar" @click="duplicateSelected"><Copy :size="16" /></button>
@@ -357,7 +364,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Confi
 
             <!-- Propriedades -->
             <aside v-if="selected && showProps" class="w-[300px] shrink-0 overflow-y-auto border-l border-ink-100 bg-white p-4">
-                <div class="mb-4 flex items-center justify-between"><h2 class="text-lg font-medium">{{ typeDef(selected.type).label }}</h2><button type="button" class="text-sm text-info-600" @click="showProps = false">Fechar</button></div>
+                <div class="mb-4 flex items-center justify-between"><h2 class="text-lg font-medium">{{ typeDef(selected.type).label }}</h2><button type="button" class="text-sm text-accent-600" @click="showProps = false">Fechar</button></div>
                 <div class="space-y-4">
                     <UiSwitch v-if="!['date_signed', 'name', 'email', 'signature'].includes(selected.type)" v-model="selected.required" label="Obrigatório" />
                     <UiSwitch v-if="['text', 'number', 'note', 'dropdown'].includes(selected.type)" v-model="selected.read_only" label="Somente leitura" description="Exibe o texto predefinido sem permitir edição" />

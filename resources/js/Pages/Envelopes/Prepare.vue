@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, Settings2, ChevronDown, ChevronUp, X, KeyRound, MessageSquare } from '@lucide/vue';
+import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, Settings2, ChevronDown, X, Info, Mail } from '@lucide/vue';
+import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import UiCollapse from '@/Components/ui/UiCollapse.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
@@ -14,6 +17,8 @@ import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiAutocomplete, { type Suggestion } from '@/Components/ui/UiAutocomplete.vue';
 import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
+import { phoneError } from '@/lib/phone';
 import { http } from '@/lib/http';
 import { toast } from '@/lib/toast';
 import { bytes } from '@/lib/format';
@@ -25,6 +30,8 @@ const props = defineProps<{
     envelope: EnvelopeInfo;
     recipientTypes: Record<RecipientType, string>;
     accessCodeEnabled: boolean;
+    /** WhatsApp da plataforma: o que está pronto (convite, lembrete, código) e a cota do plano da conta. */
+    whatsapp?: { available: boolean; invite: boolean; reminder: boolean; code: boolean; limit: number | null; used: number; remaining: number | null };
     remindersEnabled: boolean;
     docxEnabled: boolean;
     categories: string[];
@@ -52,12 +59,19 @@ interface RecipientForm {
     access_code: string | null;
     has_access_code: boolean;
     private_message: string;
-    showCode: boolean;
+    /** Forma de envio: e-mail ou WhatsApp (só o celular; convite, lembretes e avisos pelo WhatsApp). */
+    channel: 'email' | 'whatsapp';
+    /** Celular (WhatsApp); com whatsapp_auth, código pelo WhatsApp antes de abrir. */
+    phone: string;
+    whatsapp_auth: boolean;
+    /** Apagar o código já salvo (o campo vazio mantém o atual). */
+    clearCode: boolean;
+    /** Mostra o campo "Mensagem privada" (aberto quando já há mensagem). */
     showMessage: boolean;
     locked: boolean;
 }
 let seq = 0;
-const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, private_message: '', showCode: false, showMessage: false, locked: false });
+const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, private_message: '', channel: 'email', phone: '', whatsapp_auth: false, clearCode: false, showMessage: false, locked: false });
 const form = reactive({
     template_name: props.envelope.template_name ?? '',
     template_description: props.envelope.template_description ?? '',
@@ -75,7 +89,8 @@ const form = reactive({
     recipients: props.envelope.recipients.length
         ? props.envelope.recipients.map((r) => ({
               id: r.id, key: `r${r.id}`, type: r.type, name: r.name ?? '', email: r.email ?? '', role_name: r.role_name ?? '', routing_order: r.routing_order,
-              access_code: null, has_access_code: r.has_access_code, private_message: r.private_message ?? '', showCode: r.has_access_code, showMessage: !!r.private_message,
+              access_code: null, has_access_code: r.has_access_code, private_message: r.private_message ?? '',
+              channel: !r.email && r.phone ? ('whatsapp' as const) : ('email' as const), phone: r.phone ?? '', whatsapp_auth: !!r.whatsapp_auth, clearCode: false, showMessage: !!r.private_message,
               locked: ['signed', 'completed', 'declined'].includes(r.status),
           }))
         : [blank(1)],
@@ -153,7 +168,10 @@ function validate(): boolean {
         if (!form.subject.trim()) e.subject = 'Informe o assunto.';
         form.recipients.forEach((r, i) => {
             if (!r.name.trim()) e[`r${i}.name`] = 'Informe o nome.';
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) e[`r${i}.email`] = 'Informe um e-mail válido.';
+            if (r.channel === 'whatsapp') {
+                const phoneErr = r.phone.trim() ? phoneError(r.phone) : 'Informe o celular com DDD.';
+                if (phoneErr) e[`r${i}.phone`] = phoneErr;
+            } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) e[`r${i}.email`] = 'Informe um e-mail válido.';
         });
     }
     if (!form.recipients.length) e.recipients = 'Adicione pelo menos um destinatário.';
@@ -164,9 +182,13 @@ function payload(extra: Record<string, boolean>) {
     return {
         ...form,
         recipients: form.recipients.map((r) => ({
-            id: r.id, type: r.type, name: r.name || null, email: r.email || null, role_name: r.role_name || null, routing_order: r.routing_order,
-            private_message: r.showMessage ? r.private_message || null : null,
-            ...(r.showCode ? (r.access_code ? { access_code: r.access_code } : {}) : { access_code: null }),
+            id: r.id, type: r.type, name: r.name || null, role_name: r.role_name || null, routing_order: r.routing_order,
+            private_message: r.private_message || null,
+            // Uma forma de envio por destinatário: e-mail ou celular (WhatsApp).
+            ...(r.channel === 'whatsapp'
+                ? { email: null, phone: r.phone.trim() || null, whatsapp_auth: !!props.whatsapp?.code && r.whatsapp_auth }
+                : { email: r.email || null, phone: null, whatsapp_auth: false }),
+            ...(r.access_code ? { access_code: r.access_code } : r.clearCode ? { access_code: null } : {}),
         })),
         ...extra,
     };
@@ -186,7 +208,19 @@ function save(next: boolean) {
     });
 }
 function discard() {
-    router.delete(route('envelopes.destroy', props.envelope.id), { onSuccess: () => router.visit(route(isTemplate ? 'templates.index' : 'envelopes.index')) });
+    // O servidor redireciona para a lista (de envelopes ou de modelos) com o toast de "Desfazer".
+    router.delete(route('envelopes.destroy', props.envelope.id));
+}
+// ---------------------------------------------------------------- WhatsApp da plataforma
+const whatsappOn = computed(() => !isTemplate && !!props.whatsapp?.available);
+/** WhatsApp como forma de envio só quando o convite pelo WhatsApp está pronto (o destinatário já salvo assim mantém a opção). */
+const channelOptions = (r: RecipientForm) => [
+    { value: 'email', label: 'E-mail', icon: Mail },
+    ...((whatsappOn.value && props.whatsapp?.invite) || r.channel === 'whatsapp' ? [{ value: 'whatsapp', label: 'WhatsApp', icon: WhatsAppIcon }] : []),
+];
+function setChannel(r: RecipientForm, v?: string | number | null) {
+    r.channel = v === 'whatsapp' ? 'whatsapp' : 'email';
+    if (r.channel === 'email') r.whatsapp_auth = false;
 }
 const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Configurar envelope' }, { label: 'Adicionar campos' }]);
 const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([value, label]) => ({ value, label })));
@@ -197,7 +231,7 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
     <FocusLayout :steps="steps" :current="0" @close="save(false)">
         <template #actions>
             <UiDropdown :items="[{ label: 'Opções avançadas', action: () => (advanced = true) }, { label: isTemplate ? 'Descartar modelo' : 'Descartar rascunho', action: discard, danger: true }]">
-                <button type="button" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Opções" title="Opções"><Settings2 :size="22" /></button>
+                <button type="button" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Opções" v-tooltip="'Opções'"><Settings2 :size="22" /></button>
             </UiDropdown>
             <UiButton variant="accent" :loading="saving" @click="save(true)">Seguinte: Adicionar campos</UiButton>
         </template>
@@ -213,99 +247,171 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
 
                 <!-- Documentos -->
                 <section class="border-b border-ink-300 pb-6">
-                    <button type="button" class="flex w-full items-center justify-between py-4 text-left" @click="sections.docs = !sections.docs">
-                        <h2 class="text-2xl font-normal">Adicionar documentos</h2><component :is="sections.docs ? ChevronUp : ChevronDown" :size="22" />
+                    <button type="button" class="flex w-full items-center justify-between py-4 text-left" :aria-expanded="sections.docs" aria-controls="secao-docs" @click="sections.docs = !sections.docs">
+                        <h2 class="text-2xl font-normal">Adicionar documentos</h2><ChevronDown :size="22" class="transition-transform duration-200" :class="{ 'rotate-180': sections.docs }" />
                     </button>
-                    <div v-show="sections.docs">
-                        <div class="flex flex-wrap gap-4">
-                            <div v-for="(d, i) in documents" :key="d.id" class="flex w-44 flex-col rounded-lg border border-ink-100 bg-white p-3">
-                                <a :href="d.url" target="_blank" class="flex h-40 items-center justify-center rounded-sm bg-ink-050"><FileText :size="44" class="text-ink-500" /></a>
-                                <p class="mt-2 truncate text-sm font-medium" :title="d.name">{{ d.name }}</p>
-                                <p class="text-xs text-ink-700">{{ d.pages }} pág. · {{ bytes(d.size) }}</p>
-                                <div class="mt-2 flex justify-between">
-                                    <div class="flex">
-                                        <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === 0" aria-label="Mover para cima" @click="moveDoc(i, -1)"><ArrowUp :size="16" /></button>
-                                        <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === documents.length - 1" aria-label="Mover para baixo" @click="moveDoc(i, 1)"><ArrowDown :size="16" /></button>
+                    <UiCollapse id="secao-docs" :open="sections.docs">
+                        <div>
+                            <div class="flex flex-wrap gap-4">
+                                <div v-for="(d, i) in documents" :key="d.id" class="flex w-44 flex-col rounded-lg border border-ink-100 bg-white p-3">
+                                    <a :href="d.url" target="_blank" class="flex h-40 items-center justify-center rounded-sm bg-ink-050"><FileText :size="44" class="text-ink-500" /></a>
+                                    <p class="mt-2 truncate text-sm font-medium" v-tooltip.truncated="d.name">{{ d.name }}</p>
+                                    <p class="text-xs text-ink-700">{{ d.pages }} pág. · {{ bytes(d.size) }}</p>
+                                    <div class="mt-2 flex justify-between">
+                                        <div class="flex">
+                                            <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === 0" aria-label="Mover para cima" @click="moveDoc(i, -1)"><ArrowUp :size="16" /></button>
+                                            <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === documents.length - 1" aria-label="Mover para baixo" @click="moveDoc(i, 1)"><ArrowDown :size="16" /></button>
+                                        </div>
+                                        <button type="button" class="rounded-sm p-1 text-danger-600 hover:bg-danger-100" :aria-label="`Eliminar ${d.name}`" @click="removeDoc(d)"><Trash2 :size="16" /></button>
                                     </div>
-                                    <button type="button" class="rounded-sm p-1 text-danger-600 hover:bg-danger-100" :aria-label="`Eliminar ${d.name}`" @click="removeDoc(d)"><Trash2 :size="16" /></button>
                                 </div>
+                                <label
+                                    class="flex min-h-[230px] flex-1 cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed p-6 text-center transition-colors"
+                                    :class="dragOver ? 'border-accent-600 bg-accent-100' : 'border-ink-300 bg-ink-050 hover:border-ink-500'"
+                                    @dragover.prevent="dragOver = true"
+                                    @dragleave.prevent="dragOver = false"
+                                    @drop.prevent="upload($event.dataTransfer?.files ?? null)"
+                                >
+                                    <UiSpinner v-if="uploading" size="lg" />
+                                    <template v-else>
+                                        <span class="flex h-12 w-12 items-center justify-center rounded-sm bg-ink-100"><Upload :size="24" /></span>
+                                        <span>Arraste os arquivos aqui ou</span>
+                                        <span class="inline-flex h-10 items-center rounded-sm bg-accent-600 px-4 font-medium text-white">Carregar</span>
+                                        <span class="text-xs text-ink-700">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB</span>
+                                    </template>
+                                    <input type="file" class="sr-only" multiple :accept="accept" @change="upload(($event.target as HTMLInputElement).files)" />
+                                </label>
                             </div>
-                            <label
-                                class="flex min-h-[230px] flex-1 cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed p-6 text-center transition-colors"
-                                :class="dragOver ? 'border-accent-600 bg-accent-100' : 'border-ink-300 bg-ink-050 hover:border-ink-500'"
-                                @dragover.prevent="dragOver = true"
-                                @dragleave.prevent="dragOver = false"
-                                @drop.prevent="upload($event.dataTransfer?.files ?? null)"
-                            >
-                                <UiSpinner v-if="uploading" size="lg" />
-                                <template v-else>
-                                    <span class="flex h-12 w-12 items-center justify-center rounded-sm bg-ink-100"><Upload :size="24" /></span>
-                                    <span>Arraste os arquivos aqui ou</span>
-                                    <span class="inline-flex h-10 items-center rounded-sm bg-accent-600 px-4 font-medium text-white">Carregar</span>
-                                    <span class="text-xs text-ink-700">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB</span>
-                                </template>
-                                <input type="file" class="sr-only" multiple :accept="accept" @change="upload(($event.target as HTMLInputElement).files)" />
-                            </label>
+                            <p v-if="errors.documents" class="ods-error">{{ errors.documents }}</p>
                         </div>
-                        <p v-if="errors.documents" class="ods-error">{{ errors.documents }}</p>
-                    </div>
+                    </UiCollapse>
                 </section>
 
                 <!-- Destinatários -->
                 <section class="border-b border-ink-300 pb-6">
-                    <button type="button" class="flex w-full items-center justify-between py-4 text-left" @click="sections.recipients = !sections.recipients">
-                        <h2 class="text-2xl font-normal">Adicionar destinatários</h2><component :is="sections.recipients ? ChevronUp : ChevronDown" :size="22" />
+                    <button type="button" class="flex w-full items-center justify-between py-4 text-left" :aria-expanded="sections.recipients" aria-controls="secao-recipients" @click="sections.recipients = !sections.recipients">
+                        <h2 class="text-2xl font-normal">Adicionar destinatários</h2><ChevronDown :size="22" class="transition-transform duration-200" :class="{ 'rotate-180': sections.recipients }" />
                     </button>
-                    <div v-show="sections.recipients" class="space-y-4">
-                        <div class="flex flex-wrap gap-6">
-                            <UiCheckbox v-if="!isTemplate" v-model="onlySigner" label="Sou o único signatário" />
-                            <UiCheckbox v-model="form.signing_order_enabled" label="Definir a ordem de assinatura" @update:model-value="(v?: boolean) => { if (!v) form.recipients.forEach((r) => (r.routing_order = 1)); }" />
-                        </div>
-                        <div v-for="(r, i) in form.recipients" :key="r.key" class="relative flex rounded-lg border border-ink-100 bg-white" :aria-label="r.name || `Destinatário ${i + 1}`" role="group">
-                            <div class="w-2 shrink-0 rounded-l-lg" :style="{ background: tokens.color.recipientBorder[i % 6] }" />
-                            <div class="flex-1 p-5">
-                                <div class="flex flex-wrap items-start gap-4">
-                                    <div v-if="form.signing_order_enabled" class="w-20">
-                                        <UiInput v-model.number="r.routing_order" label="Ordem" type="number" min="1" max="50" :disabled="r.locked" @change="sortRecipients" />
-                                    </div>
-                                    <div class="grid min-w-[280px] flex-1 gap-3">
-                                        <UiInput v-if="isTemplate" v-model="r.role_name" label="Função" required placeholder="Ex.: Cliente, Testemunha" :error="errors[`r${i}.role_name`]" :disabled="r.locked" />
-                                        <UiAutocomplete v-model="r.name" label="Nome" :required="!isTemplate" :fetcher="fetchContacts" :error="errors[`r${i}.name`] || errors[`recipients.${i}.name`]" @select="(s) => ((r.name = s.name), (r.email = s.email))" />
-                                        <UiInput v-model="r.email" label="E-mail" type="email" :required="!isTemplate" :error="errors[`r${i}.email`] || errors[`recipients.${i}.email`]" :disabled="r.locked" />
-                                    </div>
-                                    <div class="flex flex-col gap-2 pt-6">
-                                        <UiSelect v-model="r.type" :options="typeOptions" aria-label="Papel do destinatário" :disabled="r.locked" />
-                                        <div class="flex gap-1">
-                                            <button v-if="accessCodeEnabled" type="button" class="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-sm hover:bg-ink-050" :class="{ 'text-accent-600': r.showCode }" @click="r.showCode = !r.showCode"><KeyRound :size="16" />Código</button>
-                                            <button type="button" class="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-sm hover:bg-ink-050" :class="{ 'text-accent-600': r.showMessage }" @click="r.showMessage = !r.showMessage"><MessageSquare :size="16" />Mensagem</button>
+                    <UiCollapse id="secao-recipients" :open="sections.recipients">
+                        <div class="space-y-4">
+                            <div class="flex flex-wrap gap-6">
+                                <UiCheckbox v-if="!isTemplate" v-model="onlySigner" label="Sou o único signatário" />
+                                <UiCheckbox v-model="form.signing_order_enabled" label="Definir a ordem de assinatura" @update:model-value="(v?: boolean) => { if (!v) form.recipients.forEach((r) => (r.routing_order = 1)); }" />
+                            </div>
+                            <div v-for="(r, i) in form.recipients" :key="r.key" class="relative flex rounded-lg border border-ink-100 bg-white" :aria-label="r.name || `Destinatário ${i + 1}`" role="group">
+                                <div class="w-2 shrink-0 rounded-l-lg" :style="{ background: tokens.color.recipientBorder[i % tokens.color.recipientBorder.length] }" />
+                                <div class="flex-1 p-5">
+                                    <div class="flex items-start gap-4">
+                                        <div v-if="form.signing_order_enabled" class="w-20 shrink-0">
+                                            <UiInput v-model.number="r.routing_order" label="Ordem" type="number" min="1" max="50" :disabled="r.locked" @change="sortRecipients" />
                                         </div>
+                                        <div class="min-w-0 flex-1 space-y-4">
+                                            <!-- Linha 1: nome (ou função, no modelo), código de acesso e papel -->
+                                            <div class="grid gap-x-3 gap-y-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,2fr)_minmax(0,2fr)]">
+                                                <div v-if="isTemplate" :class="['sm:col-span-2 lg:col-span-1', { 'lg:col-span-2': !accessCodeEnabled }]">
+                                                    <UiInput v-model="r.role_name" label="Função" required placeholder="Ex.: Cliente, Testemunha" :error="errors[`r${i}.role_name`]" :disabled="r.locked" />
+                                                </div>
+                                                <UiAutocomplete
+                                                    v-else
+                                                    v-model="r.name"
+                                                    :class="['sm:col-span-2 lg:col-span-1', { 'lg:col-span-2': !accessCodeEnabled }]"
+                                                    label="Nome"
+                                                    required
+                                                    :fetcher="fetchContacts"
+                                                    :error="errors[`r${i}.name`] || errors[`recipients.${i}.name`]"
+                                                    @select="(s) => ((r.name = s.name), (r.email = s.email), setChannel(r, 'email'))"
+                                                />
+                                                <div v-if="accessCodeEnabled">
+                                                    <div class="mb-1 flex items-center gap-1.5">
+                                                        <label :for="`rcode-${r.key}`" class="text-sm leading-6 font-medium">Código de acesso</label>
+                                                        <UiTooltip text="O destinatário precisa digitar este código para abrir o documento. Combine o código com ele."><button type="button" class="text-accent-600" aria-label="Sobre o código de acesso"><Info :size="14" aria-hidden="true" /></button></UiTooltip>
+                                                    </div>
+                                                    <UiInput :id="`rcode-${r.key}`" v-model="r.access_code" autocomplete="off" :placeholder="r.has_access_code && !r.clearCode ? '•••••• (manter atual)' : undefined" />
+                                                    <button v-if="r.has_access_code && !r.clearCode && !r.access_code" type="button" class="mt-1 text-xs text-accent-600 hover:underline" @click="r.clearCode = true">Remover código</button>
+                                                </div>
+                                                <div>
+                                                    <span class="ods-label invisible" aria-hidden="true">Papel</span>
+                                                    <UiSelect v-model="r.type" :options="typeOptions" aria-label="Papel do destinatário" :disabled="r.locked" />
+                                                </div>
+                                            </div>
+
+                                            <!-- Linha 2: forma de envio (e-mail ou WhatsApp) e, no modelo, o nome opcional -->
+                                            <div class="flex flex-wrap items-start gap-x-3 gap-y-4">
+                                                <UiAutocomplete v-if="isTemplate" v-model="r.name" class="w-full sm:w-64" label="Nome" :fetcher="fetchContacts" @select="(s) => ((r.name = s.name), (r.email = s.email))" />
+                                                <div class="w-full sm:w-[460px]" role="group" :aria-labelledby="`rsend-${r.key}`">
+                                                    <span :id="`rsend-${r.key}`" class="ods-label">Forma de envio<span v-if="!isTemplate" class="text-danger-600"> *</span></span>
+                                                    <div class="flex items-start gap-2.5">
+                                                        <UiSelect
+                                                            :model-value="r.channel"
+                                                            class="w-[160px] shrink-0"
+                                                            :options="channelOptions(r)"
+                                                            aria-label="Forma de envio"
+                                                            :disabled="r.locked || channelOptions(r).length < 2"
+                                                            @update:model-value="(v) => setChannel(r, v)"
+                                                        />
+                                                        <div class="min-w-0 flex-1">
+                                                            <UiPhoneInput
+                                                                v-if="r.channel === 'whatsapp'"
+                                                                v-model="r.phone"
+                                                                aria-label="Celular (WhatsApp)"
+                                                                :error="errors[`r${i}.phone`] || errors[`recipients.${i}.phone`]"
+                                                                :disabled="r.locked"
+                                                            />
+                                                            <UiInput
+                                                                v-else
+                                                                v-model="r.email"
+                                                                type="email"
+                                                                aria-label="E-mail"
+                                                                placeholder="nome@empresa.com.br"
+                                                                :error="errors[`r${i}.email`] || errors[`recipients.${i}.email`]"
+                                                                :disabled="r.locked"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                    <UiCheckbox
+                                                        v-if="r.channel === 'whatsapp' && whatsapp?.code"
+                                                        v-model="r.whatsapp_auth"
+                                                        class="mt-2"
+                                                        label="Exigir código pelo WhatsApp para abrir"
+                                                        description="A pessoa recebe um código de 6 dígitos no celular antes de ver o documento."
+                                                        :disabled="r.locked"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <div v-if="r.showMessage" class="max-w-[700px]">
+                                                <UiInput v-model="r.private_message" label="Mensagem privada" maxlength="1000" />
+                                            </div>
+                                            <button v-else type="button" class="text-sm text-accent-600 hover:underline" @click="r.showMessage = true">Adicionar mensagem privada</button>
+                                        </div>
+                                        <button v-if="form.recipients.length > 1 && !r.locked" type="button" class="mt-6 shrink-0 rounded-sm p-1 text-ink-700 hover:bg-ink-050" :aria-label="`Remover destinatário ${i + 1}`" @click="removeRecipient(i)"><X :size="20" /></button>
                                     </div>
-                                    <button v-if="form.recipients.length > 1 && !r.locked" type="button" class="rounded-sm p-1 text-ink-700 hover:bg-ink-050" :aria-label="`Remover destinatário ${i + 1}`" @click="removeRecipient(i)"><X :size="20" /></button>
-                                </div>
-                                <div v-if="r.showCode || r.showMessage" class="mt-4 grid gap-3 md:grid-cols-2">
-                                    <UiInput v-if="r.showCode" v-model="r.access_code" label="Código de acesso" :placeholder="r.has_access_code ? '•••••• (manter atual)' : 'Combine com o destinatário'" help="O destinatário precisa digitar este código para abrir o documento." />
-                                    <UiTextarea v-if="r.showMessage" v-model="r.private_message" label="Mensagem privada" :rows="2" maxlength="1000" />
                                 </div>
                             </div>
+                            <p v-if="errors.recipients" class="ods-error">{{ errors.recipients }}</p>
+                            <p v-if="whatsappOn && whatsapp && whatsapp.limit !== null" class="text-xs text-ink-700">WhatsApp do seu plano: {{ whatsapp.used }} de {{ whatsapp.limit }} mensagens usadas neste mês{{ whatsapp.remaining === 0 ? ' (esgotado: os avisos seguem só por e-mail)' : '' }}.</p>
+                            <div class="flex flex-wrap gap-3">
+                                <UiButton variant="secondary" @click="addRecipient"><UserPlus :size="18" />Adicionar destinatário</UiButton>
+                                <UiButton variant="secondary" @click="advanced = true"><Mail :size="18" />Lembretes e expiração</UiButton>
+                            </div>
                         </div>
-                        <p v-if="errors.recipients" class="ods-error">{{ errors.recipients }}</p>
-                        <UiButton variant="secondary" @click="addRecipient"><UserPlus :size="18" />Adicionar destinatário</UiButton>
-                    </div>
+                    </UiCollapse>
                 </section>
 
                 <!-- Mensagem -->
                 <section class="pb-10">
-                    <button type="button" class="flex w-full items-center justify-between py-4 text-left" @click="sections.message = !sections.message">
-                        <h2 class="text-2xl font-normal">Adicionar mensagem</h2><component :is="sections.message ? ChevronUp : ChevronDown" :size="22" />
+                    <button type="button" class="flex w-full items-center justify-between py-4 text-left" :aria-expanded="sections.message" aria-controls="secao-message" @click="sections.message = !sections.message">
+                        <h2 class="text-2xl font-normal">Adicionar mensagem</h2><ChevronDown :size="22" class="transition-transform duration-200" :class="{ 'rotate-180': sections.message }" />
                     </button>
-                    <div v-show="sections.message" class="max-w-[1120px] space-y-4">
-                        <UiInput id="subject" v-model="form.subject" label="Assunto" :required="!isTemplate" maxlength="100" :counter="100" :error="errors.subject" />
-                        <UiTextarea id="message" v-model="form.message" label="Mensagem" maxlength="10000" :counter="10000" :rows="5" placeholder="Escreva uma mensagem para os destinatários" />
-                        <div class="grid gap-4 md:grid-cols-2">
-                            <UiSelect v-model="form.category" label="Categoria" :options="categories.map((c) => ({ value: c, label: c }))" placeholder="-- Selecione --" />
-                            <div class="pt-7"><UiButton variant="link" @click="advanced = true">Lembretes e expiração</UiButton></div>
+                    <UiCollapse id="secao-message" :open="sections.message">
+                        <div class="max-w-[1120px] space-y-4">
+                            <UiInput id="subject" v-model="form.subject" label="Assunto" :required="!isTemplate" maxlength="100" :counter="100" :error="errors.subject" />
+                            <UiTextarea id="message" v-model="form.message" label="Mensagem" maxlength="10000" :counter="10000" :rows="5" placeholder="Escreva uma mensagem para os destinatários" />
+                            <div class="grid gap-4 md:grid-cols-2">
+                                <UiSelect v-model="form.category" label="Categoria" :options="categories.map((c) => ({ value: c, label: c }))" placeholder="-- Selecione --" />
+                            </div>
                         </div>
-                    </div>
+                    </UiCollapse>
                 </section>
             </div>
         </div>

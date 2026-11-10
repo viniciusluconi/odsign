@@ -10,6 +10,9 @@ use App\Models\User;
 use App\Services\Pdf\DocumentConverter;
 use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
+use App\Services\Storage\DocumentStorageException;
+use App\Services\WhatsApp\WhatsAppService;
+use App\Support\Phone;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -55,12 +58,25 @@ class EnvelopeService
     {
         $this->assertEditable($envelope);
         $pdfPath = $this->converter->toPdf($file);
-        $info = $this->pdf->inspect($pdfPath);
         $base = "envelopes/{$envelope->account_id}/{$envelope->id}/".Str::random(12);
         $originalExt = strtolower($file->getClientOriginalExtension() ?: 'bin');
+        try {
+            $info = $this->pdf->inspect($pdfPath);
+            $pdfBytes = (string) file_get_contents($pdfPath);
+        } finally {
+            // PDF convertido/normalizado é temporário (o upload em si o PHP apaga sozinho).
+            if ($pdfPath !== $file->getRealPath()) {
+                @unlink($pdfPath);
+            }
+        }
         $this->storage->put("{$base}-original.{$originalExt}", file_get_contents($file->getRealPath()));
-        $pdfBytes = file_get_contents($pdfPath);
-        $this->storage->put("{$base}.pdf", $pdfBytes);
+        try {
+            $this->storage->put("{$base}.pdf", $pdfBytes);
+        } catch (DocumentStorageException $e) {
+            $this->storage->delete("{$base}-original.{$originalExt}");
+
+            throw $e;
+        }
 
         $name = $file->getClientOriginalName();
         $doc = $envelope->documents()->create([
@@ -85,9 +101,13 @@ class EnvelopeService
     public function removeDocument(Envelope $envelope, Document $doc): void
     {
         $this->assertEditable($envelope);
-        $this->storage->delete($doc->pdf_path);
-        $this->storage->delete($doc->original_path);
+        // Remoção definitiva (rascunho/correção, sem desfazer): registro primeiro, depois os arquivos.
+        // Se o disco falhar, sobra um arquivo órfão (fica no log), nunca um documento apontando para arquivo apagado.
         $doc->delete();
+        $this->storage->delete($doc->pdf_path);
+        if ($doc->original_path) {
+            $this->storage->delete($doc->original_path);
+        }
     }
 
     public function reorderDocuments(Envelope $envelope, array $ids): void
@@ -120,6 +140,11 @@ class EnvelopeService
                 if (array_key_exists('access_code', $item)) {
                     $data['access_code'] = $item['access_code'] ? (str_starts_with($item['access_code'], '$2y$') ? $item['access_code'] : bcrypt($item['access_code'])) : null;
                 }
+                // Celular (WhatsApp): convite e lembretes também pelo WhatsApp; o código exige o celular.
+                if (array_key_exists('phone', $item)) {
+                    $data['phone'] = Phone::normalize($item['phone'] ?? null);
+                    $data['whatsapp_auth'] = $data['phone'] && filter_var($item['whatsapp_auth'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                }
                 $recipient = ! empty($item['id']) ? $envelope->recipients()->whereKey($item['id'])->first() : null;
                 if ($recipient && $recipient->isDone()) {
                     $keep[] = $recipient->id; // destinatário que já concluiu não é alterado
@@ -127,6 +152,13 @@ class EnvelopeService
                     continue;
                 }
                 if ($recipient) {
+                    // Já convidado (correção) e mudou e-mail (ou o celular, no envio pelo WhatsApp), tipo ou ordem: o link antigo deixa de valer (não fica com o
+                    // endereço anterior) e ele volta a "Aguardando" para receber um novo convite na vez dele.
+                    if ($recipient->status !== 'created' && (! Notifier::sameEmail($recipient->email, $data['email'])
+                        || (! $data['email'] && array_key_exists('phone', $data) && $recipient->phone !== $data['phone'])
+                        || $recipient->type !== $data['type'] || (int) $recipient->routing_order !== $data['routing_order'])) {
+                        $data += ['status' => 'created', 'token_hash' => null, 'token_expires_at' => null];
+                    }
                     $recipient->update($data);
                 } else {
                     $recipient = $envelope->recipients()->create($data);
@@ -179,7 +211,7 @@ class EnvelopeService
                     'max_length' => min(4000, max(1, (int) ($f['max_length'] ?? 4000))),
                     'font' => $f['font'] ?? 'helvetica',
                     'font_size' => min(72, max(6, (int) ($f['font_size'] ?? 10))),
-                    'font_color' => preg_match('/^#[0-9a-f]{6}$/i', $f['font_color'] ?? '') ? $f['font_color'] : '#000000',
+                    'font_color' => preg_match('/^#[0-9a-f]{6}$/i', $f['font_color'] ?? '') ? $f['font_color'] : '#0E132F',
                 ]);
             }
             $envelope->touch();
@@ -203,14 +235,32 @@ class EnvelopeService
             $errors[] = 'Adicione pelo menos um destinatário.';
         }
         foreach ($envelope->recipients as $r) {
-            if (! $r->name || ! filter_var($r->email, FILTER_VALIDATE_EMAIL)) {
-                $errors[] = 'Preencha nome e e-mail válidos de todos os destinatários.';
+            if (! $r->name || ($r->channel() === 'email' && ! filter_var($r->email, FILTER_VALIDATE_EMAIL))) {
+                $errors[] = 'Preencha nome e e-mail (ou celular) válidos de todos os destinatários.';
                 break;
+            }
+        }
+        // Forma de envio WhatsApp (só celular): o convite tem de estar pronto e incluído no plano.
+        if ($envelope->recipients->contains(fn (Recipient $r) => $r->channel() === 'whatsapp' && ! $r->isDone())) {
+            $wa = app(WhatsAppService::class)->senderOptions($envelope->account);
+            if (! $wa['available'] || ! $wa['invite']) {
+                $errors[] = 'O envio pelo WhatsApp não está disponível. Use o e-mail como forma de envio.';
             }
         }
         foreach ($envelope->recipients->whereIn('type', ['signer', 'in_person_signer']) as $r) {
             if (! $r->isDone() && $r->fields->where('type', 'signature')->isEmpty()) {
                 $errors[] = "Adicione um campo de assinatura para {$r->name}.";
+            }
+        }
+        // Código pelo WhatsApp: precisa do envio pronto e de cota no plano (o código sai mesmo se a cota acabar
+        // depois do envio, para a assinatura não travar).
+        $withCode = $envelope->recipients->filter(fn (Recipient $r) => $r->whatsapp_auth && ! $r->isDone());
+        if ($withCode->isNotEmpty()) {
+            $whatsapp = app(WhatsAppService::class);
+            if (! $whatsapp->ready('signing_code')) {
+                $errors[] = 'O código pelo WhatsApp está indisponível no momento: desmarque a opção nos destinatários.';
+            } elseif (! $whatsapp->hasQuota($envelope->account, 1)) {
+                $errors[] = 'O limite mensal de mensagens por WhatsApp do seu plano foi atingido: desmarque o código pelo WhatsApp.';
             }
         }
 
@@ -234,6 +284,8 @@ class EnvelopeService
             'sent_at' => $envelope->sent_at ?? now(),
             'status_changed_at' => now(),
             'expires_at' => $envelope->expire_enabled ? now()->addDays($envelope->expire_after_days) : null,
+            // Novo prazo (envio ou reenvio corrigido): o aviso "expira em breve" vale para ele.
+            'expire_warned' => false,
             'original_sha256' => $envelope->original_sha256 ?? hash('sha256', $original),
         ])->save();
 
@@ -258,11 +310,15 @@ class EnvelopeService
         $envelope->update(['current_routing_order' => $order]);
 
         foreach ($pending->where('routing_order', $order) as $r) {
-            if ($r->status === 'created' || $corrected) {
+            // Convite uma vez só: a troca "created" → "sent" é atômica, então duas assinaturas simultâneas da ordem
+            // anterior não mandam dois convites (o segundo token invalidaria o link do primeiro).
+            $claimed = $corrected || ($r->status === 'created'
+                && Recipient::whereKey($r->id)->where('status', 'created')->update(['status' => 'sent', 'sent_at' => now()]) === 1);
+            if ($claimed) {
                 $token = $r->issueToken(max(1, (int) ($envelope->expire_after_days ?: 30)));
                 $r->update(['status' => $r->status === 'created' ? 'sent' : $r->status, 'sent_at' => now()]);
                 $this->notifier->invitation($envelope, $r, $token, corrected: $corrected);
-                $this->audit->log($envelope, 'sent', "Convite enviado a {$r->name} [{$r->email}]", $r);
+                $this->audit->log($envelope, 'sent', "Convite enviado a {$r->name} [{$r->contactLabel()}]", $r);
                 $this->webhooks->envelope($envelope, 'recipient.sent', $r);
             }
         }
@@ -273,12 +329,16 @@ class EnvelopeService
         if (! $envelope->isInProgress()) {
             throw ValidationException::withMessages(['envelope' => 'Só é possível reenviar envelopes em curso.']);
         }
+        if ($envelope->status === 'correct') {
+            // Em correção o link mostra "em correção": o novo convite ("Corrigido:") sai ao enviar as correções.
+            throw ValidationException::withMessages(['envelope' => 'Envie as correções para reenviar o envelope.']);
+        }
         $envelope->load('recipients');
         foreach ($envelope->recipients as $r) {
             if ($r->needsAction() && ! $r->isDone() && $r->routing_order === $envelope->current_routing_order) {
                 $token = $r->issueToken(max(1, (int) ($envelope->expire_after_days ?: 30)));
-                $this->notifier->invitation($envelope, $r, $token);
-                $this->audit->log($envelope, 'resent', "Convite reenviado a {$r->name} [{$r->email}]", $r);
+                $this->notifier->invitation($envelope, $r, $token, resent: true);
+                $this->audit->log($envelope, 'resent', "Convite reenviado a {$r->name} [{$r->contactLabel()}]", $r);
             }
         }
     }
@@ -290,8 +350,12 @@ class EnvelopeService
         }
         $envelope->forceFill(['status' => 'voided', 'voided_at' => now(), 'status_changed_at' => now(), 'void_reason' => mb_substr($reason, 0, 200)])->save();
         $envelope->load('recipients');
+        // Só quem já foi notificado recebe o aviso, uma vez por e-mail (o remetente que anulou não recebe).
+        $notified = [$envelope->sender?->email];
         foreach ($envelope->recipients as $r) {
-            if (in_array($r->status, ['sent', 'delivered', 'signed'], true)) {
+            if (in_array($r->status, ['sent', 'delivered', 'signed'], true)
+                && ! collect($notified)->contains(fn ($email) => Notifier::sameEmail($email, $r->email))) {
+                $notified[] = $r->email;
                 $this->notifier->voided($envelope, $r);
             }
             $r->update(['token_hash' => null]);
@@ -335,7 +399,23 @@ class EnvelopeService
 
     public function duplicate(Envelope $source, User $user, bool $asTemplate = false, bool $fromTemplate = false): Envelope
     {
-        return DB::transaction(function () use ($source, $user, $asTemplate, $fromTemplate) {
+        $written = [];
+        try {
+            return $this->duplicateInTransaction($source, $user, $asTemplate, $fromTemplate, $written);
+        } catch (\Throwable $e) {
+            // A transação desfaz os registros; os arquivos já copiados no disco também saem (sem órfãos no S3).
+            foreach ($written as $path) {
+                $this->storage->delete($path);
+            }
+
+            throw $e;
+        }
+    }
+
+    /** @param  array<int, string>  $written  caminhos gravados no disco (para limpeza em caso de falha) */
+    protected function duplicateInTransaction(Envelope $source, User $user, bool $asTemplate, bool $fromTemplate, array &$written): Envelope
+    {
+        return DB::transaction(function () use ($source, $user, $asTemplate, $fromTemplate, &$written) {
             $source->load(['documents', 'recipients', 'fields']);
             $copy = $this->createDraft($user, $asTemplate);
             $copy->update([
@@ -358,8 +438,8 @@ class EnvelopeService
             foreach ($source->documents as $d) {
                 $base = "envelopes/{$copy->account_id}/{$copy->id}/".Str::random(12);
                 $ext = pathinfo($d->original_path, PATHINFO_EXTENSION);
-                $this->storage->put("{$base}.pdf", $this->storage->get($d->pdf_path));
-                $this->storage->put("{$base}-original.{$ext}", $this->storage->get($d->original_path));
+                $written[] = $this->storage->put("{$base}.pdf", $this->storage->get($d->pdf_path));
+                $written[] = $this->storage->put("{$base}-original.{$ext}", $this->storage->get($d->original_path));
                 $docMap[$d->id] = $copy->documents()->create([
                     'order' => $d->order, 'name' => $d->name, 'original_path' => "{$base}-original.{$ext}", 'pdf_path' => "{$base}.pdf",
                     'mime' => $d->mime, 'size' => $d->size, 'pages' => $d->pages, 'page_sizes' => $d->page_sizes, 'sha256' => $d->sha256,
@@ -376,6 +456,8 @@ class EnvelopeService
                     'routing_order' => $r->routing_order,
                     'private_message' => $r->private_message,
                     'access_code' => $r->access_code,
+                    'phone' => $r->phone,
+                    'whatsapp_auth' => $r->whatsapp_auth,
                     'color_index' => $r->color_index,
                 ])->id;
             }

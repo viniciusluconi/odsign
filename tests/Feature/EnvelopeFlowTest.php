@@ -188,6 +188,24 @@ class EnvelopeFlowTest extends TestCase
         $this->assertNotSoftDeleted($env);
     }
 
+    public function test_discarding_from_own_page_redirects_to_list_instead_of_404(): void
+    {
+        $sender = User::factory()->create();
+        $this->actingAs($sender)->post(route('envelopes.store'));
+        $env = Envelope::latest()->first();
+
+        $this->from(route('envelopes.prepare', $env))->delete(route('envelopes.destroy', $env))
+            ->assertRedirect(route('envelopes.index'))->assertSessionHas('undo');
+        $this->post(route('envelopes.restore', $env->id));
+        $this->from(route('envelopes.editor', $env))->delete(route('envelopes.destroy', $env))->assertRedirect(route('envelopes.index'));
+        $this->post(route('envelopes.restore', $env->id));
+        $this->from(route('envelopes.index'))->delete(route('envelopes.destroy', $env))->assertRedirect(route('envelopes.index'));
+
+        $this->post(route('templates.store'));
+        $tpl = Envelope::where('is_template', true)->latest()->first();
+        $this->from(route('envelopes.prepare', $tpl))->delete(route('envelopes.destroy', $tpl))->assertRedirect(route('templates.index'));
+    }
+
     public function test_template_create_and_use(): void
     {
         $sender = User::factory()->create();
