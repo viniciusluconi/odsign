@@ -5,7 +5,10 @@ namespace App\Providers;
 use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\User;
+use App\Services\Ai\AnthropicService;
+use App\Services\Billing\AsaasClient;
 use App\Services\FeatureManager;
+use App\Services\Git\GitRepository;
 use App\Services\IntegrationConfigurator;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -23,6 +26,10 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(FeatureManager::class);
+        $this->app->bind(AnthropicService::class, fn () => AnthropicService::fromIntegration());
+        $this->app->bind(GitRepository::class, fn () => GitRepository::fromIntegration());
+        // Sem este binding o container montaria AsaasClient sem chave (BillingService injetado nunca falaria com o Asaas).
+        $this->app->bind(AsaasClient::class, fn () => AsaasClient::fromConfig());
     }
 
     public function boot(): void

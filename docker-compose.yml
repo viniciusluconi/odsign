@@ -1,11 +1,26 @@
+# Versão (arquivo VERSION + APP_VERSION no .env) definida pelo painel Superadmin > Sistema;
+# o agente scripts/deploy-agent.sh recria todos os containers com a tag/rótulo da versão.
 services:
   app:
+    labels:
+      com.odsign.version: "${APP_VERSION:-dev}"
     build: docker/php
-    image: odsign-php:dev
+    image: odsign-php:${APP_VERSION:-dev}
     working_dir: /var/www/html
     volumes:
       - ./:/var/www/html
-    command: php artisan serve --host=0.0.0.0 --port=8000
+      # rede do host (somente leitura) para o painel medir o tráfego da VPS, não só do container
+      - /proc/1/net:/host/proc-net:ro
+      # identificação do host (somente leitura) para "Detalhes da VPS" no painel
+      - /etc/hostname:/host/etc/hostname:ro
+      - /etc/hosts:/host/etc/hosts:ro
+      - /etc/os-release:/host/etc/os-release:ro
+      # DNS real do host (diretório, pois o systemd-resolved regrava o arquivo por rename)
+      - /run/systemd/resolve:/host/resolve:ro
+    # Servidor embutido do PHP direto (o mesmo do `artisan serve`): o artisan serve ignora PHP_CLI_SERVER_WORKERS
+    # sem --no-reload e, com ele, congela o .env no ambiente do processo. Assim o .env segue lido a cada requisição
+    # e há 4 workers (com um só, uma chamada do app a ele mesmo, como o teste de webhooks, trava até o tempo limite).
+    command: sh -c "cd public && exec php -S 0.0.0.0:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php"
     restart: unless-stopped
     ports:
       - "8000:8000"
@@ -14,7 +29,9 @@ services:
     depends_on: [mailpit, gotenberg, s3]
 
   queue:
-    image: odsign-php:dev
+    labels:
+      com.odsign.version: "${APP_VERSION:-dev}"
+    image: odsign-php:${APP_VERSION:-dev}
     working_dir: /var/www/html
     volumes:
       - ./:/var/www/html
@@ -28,7 +45,9 @@ services:
     restart: unless-stopped
 
   scheduler:
-    image: odsign-php:dev
+    labels:
+      com.odsign.version: "${APP_VERSION:-dev}"
+    image: odsign-php:${APP_VERSION:-dev}
     working_dir: /var/www/html
     volumes:
       - ./:/var/www/html
@@ -40,17 +59,23 @@ services:
     restart: unless-stopped
 
   mailpit:
+    labels:
+      com.odsign.version: "${APP_VERSION:-dev}"
     image: axllent/mailpit:latest
     ports:
       - "8025:8025"
       - "1025:1025"
 
   gotenberg:
+    labels:
+      com.odsign.version: "${APP_VERSION:-dev}"
     image: gotenberg/gotenberg:8
     ports:
       - "3000:3000"
 
   s3:
+    labels:
+      com.odsign.version: "${APP_VERSION:-dev}"
     # S3 compatível para desenvolvimento (aceita qualquer key/secret). Em produção use AWS S3, R2, Wasabi etc.
     image: adobe/s3mock:latest
     environment:

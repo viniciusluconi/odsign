@@ -1,0 +1,305 @@
+<?php
+
+namespace App\Services\Git;
+
+use App\Models\User;
+use App\Services\Ai\AnthropicService;
+use Illuminate\Support\Facades\Process;
+use RuntimeException;
+
+/**
+ * Commit e sincronização com o GitHub conduzidos pela IA (integração Anthropic):
+ * - commit(): agrupa as alterações pendentes em um ou mais commits com mensagens adequadas;
+ * - sync(): busca o GitHub, integra o que estiver no remoto (merge, sem reescrever histórico), resolve
+ *   conflitos arquivo a arquivo com a IA e faz push. Nunca usa force push; em qualquer falha o merge é abortado.
+ */
+class GitAssistant
+{
+    /** Contexto máximo enviado para planejar os commits (caracteres). */
+    public const CONTEXT_LIMIT = 150_000;
+
+    public const FILE_DIFF_LIMIT = 4_000;
+
+    /** Arquivo em conflito maior que isso não é resolvido pela IA. */
+    public const CONFLICT_FILE_LIMIT = 200_000;
+
+    /** Conteúdo que não sai do servidor (só o nome do arquivo vai para a IA). */
+    public const PRIVATE_PATHS = ['docs/engenharia-reversa/', '.env'];
+
+    public function __construct(protected GitRepository $git, protected AnthropicService $ai) {}
+
+    /**
+     * @return array{commits: list<array{sha: string, message: string, files: int}>}
+     */
+    public function commit(User $user): array
+    {
+        $pending = $this->git->pending();
+        if (! $pending) {
+            throw new RuntimeException('Não há alterações pendentes para commitar.');
+        }
+        // Com merge/rebase interrompido ou conflito, o "reset" abaixo desfaria o estado da operação e os marcadores
+        // de conflito seriam commitados; em HEAD destacado os commits ficariam fora de qualquer branch.
+        if ($problem = $this->git->localProblem()) {
+            throw new RuntimeException($problem);
+        }
+        if (! $this->git->validBranch($this->git->branch())) {
+            throw new RuntimeException('O repositório não está em um branch (HEAD destacado). Faça checkout do branch no servidor antes de commitar.');
+        }
+        if (! $this->ai->configured()) {
+            throw new RuntimeException('Configure a integração com a Anthropic em Integrações para gerar os commits.');
+        }
+
+        $plan = $this->plan($pending);
+
+        // Índice limpo: cada commit leva só os arquivos do seu grupo, mesmo que algo já estivesse em stage.
+        $this->git->run(['reset', '--quiet']);
+        $created = [];
+        foreach ($plan as $c) {
+            $paths = [];
+            foreach ($c['files'] as $f) {
+                $paths[] = $f['path'];
+                if ($f['from']) {
+                    $paths[] = $f['from'];
+                }
+            }
+            $this->git->run(['add', '--all', '--', ...array_values(array_unique($paths))]);
+            if ($this->git->run(['diff', '--cached', '--quiet'], check: false)->successful()) {
+                continue; // nada em stage para este grupo
+            }
+            $args = ['-c', 'user.name='.$user->name, '-c', 'user.email='.$user->email, 'commit', '--quiet', '-m', $c['subject']];
+            if ($c['body'] !== '') {
+                $args = [...$args, '-m', $c['body']];
+            }
+            $this->git->run($args);
+            $created[] = ['sha' => $this->git->out(['rev-parse', '--short', 'HEAD']), 'message' => $c['subject'], 'files' => count($c['files'])];
+        }
+        if (! $created) {
+            throw new RuntimeException('Nenhum commit foi criado.');
+        }
+
+        return ['commits' => $created];
+    }
+
+    /**
+     * Pede à IA o agrupamento. Garante que cada arquivo pendente entra em exatamente um commit.
+     *
+     * @param  list<array{status: string, path: string, from: string|null}>  $pending
+     * @return list<array{subject: string, body: string, files: list<array{status: string, path: string, from: string|null}>}>
+     */
+    public function plan(array $pending): array
+    {
+        $byPath = collect($pending)->keyBy('path');
+        $schema = [
+            'type' => 'object',
+            'properties' => [
+                'commits' => [
+                    'type' => 'array',
+                    'items' => [
+                        'type' => 'object',
+                        'properties' => [
+                            'subject' => ['type' => 'string'],
+                            'body' => ['type' => 'string'],
+                            'files' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        ],
+                        'required' => ['subject', 'body', 'files'],
+                        'additionalProperties' => false,
+                    ],
+                ],
+            ],
+            'required' => ['commits'],
+            'additionalProperties' => false,
+        ];
+        $system = 'Você organiza alterações de código em commits git para o OdSign (Laravel 13 + Inertia + Vue 3/TypeScript, SaaS brasileiro de '
+            .'assinatura eletrônica). Agrupe os arquivos por assunto: cada commit deve representar uma mudança coerente (uma funcionalidade, uma '
+            .'correção, um ajuste de layout, documentação, dependências). Separe assuntos independentes em commits diferentes; mantenha juntos '
+            .'arquivos que só fazem sentido juntos (backend + frontend + teste da mesma funcionalidade). Use quantos commits forem necessários, sem '
+            .'fragmentar demais (em geral de 1 a 12). Cada arquivo listado deve aparecer em exatamente um commit, com o caminho exatamente como '
+            .'informado. Mensagens em português do Brasil: "subject" no imperativo, até 72 caracteres, sem ponto final (ex.: "Adiciona integração '
+            .'com a Anthropic"); "body" opcional (string vazia se desnecessário) com 1 a 4 linhas explicando o porquê. Ordene os commits de forma '
+            .'que dependências venham antes.';
+        $data = $this->ai->json($system, $this->planContext($pending), $schema);
+
+        $used = [];
+        $commits = [];
+        foreach ($data['commits'] ?? [] as $c) {
+            $files = [];
+            foreach ((array) ($c['files'] ?? []) as $path) {
+                $path = trim((string) $path);
+                if ($byPath->has($path) && ! isset($used[$path])) {
+                    $used[$path] = true;
+                    $files[] = $byPath[$path];
+                }
+            }
+            $subject = mb_substr(trim(preg_replace('/\s+/', ' ', (string) ($c['subject'] ?? ''))), 0, 100);
+            if ($files && $subject !== '') {
+                $commits[] = ['subject' => $subject, 'body' => trim((string) ($c['body'] ?? '')), 'files' => $files];
+            }
+        }
+        $left = $byPath->reject(fn ($f, $p) => isset($used[$p]))->values()->all();
+        if ($left) {
+            $commits[] = ['subject' => 'Inclui demais ajustes pendentes', 'body' => '', 'files' => $left];
+        }
+
+        return $commits;
+    }
+
+    /** @param  list<array{status: string, path: string, from: string|null}>  $pending */
+    protected function planContext(array $pending): string
+    {
+        $list = implode("\n", array_map(fn ($f) => $f['status'].' '.$f['path'].($f['from'] ? " (de {$f['from']})" : ''), $pending));
+        $out = "<arquivos_pendentes>\n{$list}\n</arquivos_pendentes>\n\n";
+        $budget = self::CONTEXT_LIMIT - strlen($out);
+        foreach ($pending as $f) {
+            if ($budget <= 0) {
+                $out .= "<!-- demais diffs omitidos por tamanho -->\n";
+                break;
+            }
+            $chunk = "<arquivo caminho=\"{$f['path']}\" status=\"{$f['status']}\">\n".$this->fileSummary($f)."\n</arquivo>\n";
+            $out .= $chunk;
+            $budget -= strlen($chunk);
+        }
+
+        return $out."\nOrganize esses arquivos em commits.";
+    }
+
+    /** @param  array{status: string, path: string, from: string|null}  $f */
+    protected function fileSummary(array $f): string
+    {
+        foreach (self::PRIVATE_PATHS as $p) {
+            if (str_starts_with($f['path'], $p)) {
+                return '(conteúdo não enviado)';
+            }
+        }
+        if ($f['status'] === '??') {
+            $full = $this->git->path().'/'.$f['path'];
+            if (! is_file($full) || filesize($full) > 200_000) {
+                return '(arquivo novo grande ou binário)';
+            }
+            $content = (string) file_get_contents($full);
+
+            return str_contains($content, "\0") ? '(arquivo novo binário)' : "(arquivo novo)\n".mb_strcut($content, 0, self::FILE_DIFF_LIMIT);
+        }
+        $diff = $this->git->run(['diff', '--no-color', '-U1', 'HEAD', '--', $f['path']], check: false)->output();
+
+        return strlen($diff) > self::FILE_DIFF_LIMIT ? mb_strcut($diff, 0, self::FILE_DIFF_LIMIT)."\n(diff cortado)" : $diff;
+    }
+
+    /**
+     * Busca o GitHub, integra o remoto se estiver à frente (com conflitos resolvidos pela IA) e faz push.
+     *
+     * @return array{merged: int, resolved: list<array{path: string, summary: string}>, pushed: int, message: string}
+     */
+    public function sync(): array
+    {
+        if (! $this->git->hasToken()) {
+            throw new RuntimeException('Configure o token do GitHub em Integrações › GitHub para fazer push.');
+        }
+        // Sem origin, HEAD destacado/branch inválido, operação interrompida ou conflito: nada é integrado nem enviado.
+        if ($problem = $this->git->problem()) {
+            throw new RuntimeException($problem);
+        }
+        if ($this->git->pending()) {
+            throw new RuntimeException('Há alterações sem commit. Use "Fazer commit" antes do push.');
+        }
+        $branch = $this->git->branch();
+        $this->git->fetch();
+        $ab = $this->git->aheadBehind();
+        $merged = 0;
+        $resolved = [];
+
+        if ($ab['behind'] > 0) {
+            $merged = $ab['behind'];
+            $res = $this->git->run(['-c', 'user.name=OdSign', '-c', 'user.email=deploy@odsign.local', 'merge', '--no-edit', "origin/{$branch}"], check: false);
+            if (! $res->successful()) {
+                $conflicts = array_filter(explode("\n", $this->git->out(['diff', '--name-only', '--diff-filter=U'])));
+                if (! $conflicts) {
+                    $this->abortMerge();
+                    throw new RuntimeException('Falha ao integrar o GitHub: '.$this->git->clean($res->errorOutput() ?: $res->output()));
+                }
+                try {
+                    foreach ($conflicts as $path) {
+                        $resolved[] = $this->resolveConflict($path, $branch);
+                    }
+                    $this->git->run(['-c', 'user.name=OdSign', '-c', 'user.email=deploy@odsign.local', 'commit', '--no-edit', '--quiet']);
+                } catch (\Throwable $e) {
+                    $this->abortMerge();
+                    throw new RuntimeException('Conflitos não resolvidos; o merge foi desfeito e nada foi alterado. '.$e->getMessage());
+                }
+            }
+            $ab = $this->git->aheadBehind();
+        }
+
+        $pushed = 0;
+        if ($ab['ahead'] > 0 || ! $ab['remote']) {
+            $pushed = $ab['ahead'];
+            $this->git->run(['push', '--quiet', 'origin', "HEAD:refs/heads/{$branch}"], auth: true, timeout: 180);
+            $this->git->fetch();
+        }
+
+        $parts = [];
+        if ($merged) {
+            $parts[] = "{$merged} commit(s) do GitHub integrado(s)".($resolved ? ' ('.count($resolved).' conflito(s) resolvido(s) pela IA)' : '');
+        }
+        if ($pushed) {
+            $parts[] = "{$pushed} commit(s) enviado(s) para origin/{$branch}";
+        }
+        $message = $parts ? ucfirst(implode('; ', $parts)).'.' : 'Já estava sincronizado com o GitHub.';
+        if ($merged) {
+            $message .= ' Vieram alterações do GitHub: confira dependências (composer/npm) e migrações no deploy.';
+        }
+
+        return ['merged' => $merged, 'resolved' => $resolved, 'pushed' => $pushed, 'message' => $message];
+    }
+
+    /** @return array{path: string, summary: string} */
+    protected function resolveConflict(string $path, string $branch): array
+    {
+        $full = $this->git->path().'/'.$path;
+        if (! is_file($full)) {
+            throw new RuntimeException("{$path}: conflito de exclusão/renomeação precisa de resolução manual.");
+        }
+        $content = (string) file_get_contents($full);
+        if (strlen($content) > self::CONFLICT_FILE_LIMIT || str_contains($content, "\0")) {
+            throw new RuntimeException("{$path}: arquivo grande ou binário precisa de resolução manual.");
+        }
+        $ours = $this->git->out(['log', '-5', '--pretty=format:- %s', 'HEAD', '--', $path]);
+        $theirs = $this->git->out(['log', '-5', '--pretty=format:- %s', "origin/{$branch}", '--', $path]);
+
+        $data = $this->ai->json(
+            'Você resolve conflitos de merge git no código do OdSign (Laravel + Vue/TypeScript). Combine as duas versões preservando a intenção '
+            .'de ambas; quando forem incompatíveis, prefira a versão local (HEAD) e mantenha o que o remoto acrescentou sem quebrar. Devolva o '
+            .'arquivo completo resolvido, sem nenhum marcador de conflito (<<<<<<<, =======, >>>>>>>), mantendo a formatação original, e um resumo '
+            .'curto em português do que foi decidido.',
+            "<arquivo caminho=\"{$path}\">\n{$content}\n</arquivo>\n\n<commits_locais>\n{$ours}\n</commits_locais>\n\n<commits_remotos>\n{$theirs}\n</commits_remotos>",
+            [
+                'type' => 'object',
+                'properties' => ['content' => ['type' => 'string'], 'summary' => ['type' => 'string']],
+                'required' => ['content', 'summary'],
+                'additionalProperties' => false,
+            ],
+            64000,
+        );
+        $resolved = (string) ($data['content'] ?? '');
+        if (trim($resolved) === '' || preg_match('/^(<{7}|={7}|>{7})( |$)/m', $resolved)) {
+            throw new RuntimeException("{$path}: a IA não conseguiu remover os marcadores de conflito.");
+        }
+        file_put_contents($full, $resolved);
+        if (str_ends_with($path, '.php')) {
+            $lint = Process::timeout(30)->run(['php', '-l', $full]);
+            if (! $lint->successful()) {
+                throw new RuntimeException("{$path}: o arquivo resolvido tem erro de sintaxe PHP.");
+            }
+        }
+        if (str_ends_with($path, '.json') && json_decode($resolved) === null) {
+            throw new RuntimeException("{$path}: o arquivo resolvido não é um JSON válido.");
+        }
+        $this->git->run(['add', '--', $path]);
+
+        return ['path' => $path, 'summary' => trim((string) ($data['summary'] ?? ''))];
+    }
+
+    protected function abortMerge(): void
+    {
+        $this->git->run(['merge', '--abort'], check: false);
+    }
+}

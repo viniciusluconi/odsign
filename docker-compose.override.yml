@@ -9,6 +9,8 @@ services:
     # listen recarrega o código a cada job (worker não fica com código antigo em memória)
     command: php artisan queue:listen --tries=3 --sleep=2
   vite:
+    labels:
+      com.odsign.version: "${APP_VERSION:-dev}"
     image: node:22-alpine
     working_dir: /var/www/html
     volumes:
@@ -35,6 +37,8 @@ services:
       - "127.0.0.1:9090:9090"
     restart: unless-stopped
   caddy:
+    labels:
+      com.odsign.version: "${APP_VERSION:-dev}"
     image: caddy:2
     restart: unless-stopped
     ports:

@@ -33,6 +33,9 @@ docker compose exec app php artisan db:seed --class=DemoSeeder   # contas, usuá
 ```
 Logins do DemoSeeder (senha `password`): `superadmin@odsign.test`, `admin@demo.test` (admin), `remetente@demo.test` (remetente),
 `leitor@demo.test` (visualizador), `admin@acme.test`. Envelope "Procuração para representação" usa código de acesso `1234`.
+Troca de versão pelo painel (Superadmin > Painel > Sistema): instale o agente de redeploy uma vez, como root, com `scripts/install-deploy-agent.sh` (detalhes em `docs/superadmin.md`).
+Nome do host e DNS pelo painel (Superadmin > Configurações > Detalhes da VPS): instale o agente de host uma vez, como root, com `scripts/install-host-agent.sh`.
+Revisão de módulo pela IA (Superadmin > Funcionalidades > Revisar módulo): instale o agente de verificações uma vez, como root, com `scripts/install-check-agent.sh`.
 Para voltar a produção: remova o serviço `vite`, apague `public/hot`, rode `npm run build` e use `APP_ENV=production`, `APP_DEBUG=false`.
 
 ## Opção B — Produção (Nginx + PHP-FPM + MySQL)
@@ -45,6 +48,13 @@ Para voltar a produção: remova o serviço `vite`, apague `public/hot`, rode `n
 7. Abra `/instalar`.
 
 Credenciais de S3, e-mail e Asaas podem ser cadastradas pelo Superadmin › Integrações (ficam cifradas no banco e têm prioridade sobre o `.env`). Webhook do Asaas: `https://seu-dominio/webhooks/asaas` com o token definido na integração.
+
+### Anthropic pela assinatura Claude (opcional)
+A integração Anthropic aceita a API key e/ou a assinatura Claude (Pro/Max) do operador, com um seletor de qual conexão usar. A assinatura roda pelo **Claude Code CLI** no servidor: a imagem Docker (`docker/php/Dockerfile`) já o instala; fora do Docker, instale com `curl -fsSL https://claude.ai/install.sh | bash` e deixe o `claude` no PATH do usuário do PHP (ou informe o caminho em `CLAUDE_CODE_BIN`).
+1. Em qualquer máquina com o Claude Code, rode `claude setup-token`: o navegador abre o login da conta Claude e o terminal mostra um token (válido por 1 ano).
+2. Cole o token em Superadmin › Integrações › Anthropic, escolha **Assinatura Claude** e clique em Testar conexão. Pelo `.env`: `ANTHROPIC_MODE=subscription` e `CLAUDE_CODE_OAUTH_TOKEN=...`.
+
+É para uso próprio do operador (funções do Superadmin): a política da Anthropic não permite rotear pedidos de outros usuários pela assinatura. A assinatura serve para tudo, inclusive a revisão de módulos: o Claude Code roda só com as ferramentas do servidor MCP do próprio OdSign (`php artisan odsign:review-mcp`), iniciado por ele mesmo.
 
 ## Verificação
 ```bash
