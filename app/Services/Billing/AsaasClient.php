@@ -2,11 +2,14 @@
 
 namespace App\Services\Billing;
 
+use App\Support\Dates;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
-/** Cliente mínimo da API v3 do Asaas (sandbox ou produção). */
+/** Cliente mínimo da API v3 do Asaas (sandbox ou produção). Valores em reais (decimal), datas aaaa-mm-dd. */
 class AsaasClient
 {
     public function __construct(protected ?string $key = null, protected ?string $environment = null) {}
@@ -32,19 +35,48 @@ class AsaasClient
             throw new RuntimeException('Integração Asaas não configurada.');
         }
 
-        return Http::baseUrl($this->baseUrl())->acceptJson()->asJson()->timeout(20)
+        return Http::baseUrl($this->baseUrl())->acceptJson()->asJson()->connectTimeout(10)->timeout(20)
             ->withHeaders(['access_token' => $this->key, 'User-Agent' => 'OdSign']);
     }
 
+    /** Toda falha vira RuntimeException com mensagem clara (exibida no painel), sem a API key. */
     protected function call(string $method, string $uri, array $data = []): array
     {
-        $res = $this->http()->{$method}($uri, $data);
-        if (! $res->successful()) {
-            $msg = collect($res->json('errors', []))->pluck('description')->implode(' ') ?: 'HTTP '.$res->status();
-            throw new RuntimeException('Asaas: '.$msg);
+        try {
+            $res = $this->http()->{$method}($uri, $data);
+        } catch (ConnectionException) {
+            throw new RuntimeException('Asaas: sem resposta do servidor (tempo esgotado ou rede indisponível). Tente novamente.');
         }
+        if (! $res->successful()) {
+            throw new RuntimeException('Asaas: '.$this->hideKey($this->errorMessage($res)));
+        }
+        $json = $res->json();
 
-        return $res->json() ?? [];
+        return is_array($json) ? $json : [];
+    }
+
+    protected function errorMessage(Response $res): string
+    {
+        $errors = $res->json('errors');
+        $msg = is_array($errors) ? collect($errors)->map(fn ($e) => is_array($e) ? ($e['description'] ?? null) : null)->filter()->implode(' ') : '';
+        if ($msg !== '') {
+            return $msg;
+        }
+        $status = $res->status();
+
+        return match (true) {
+            $status === 401 => 'API key inválida ou de outro ambiente (sandbox/produção) (HTTP 401).',
+            $status === 403 => 'acesso negado para esta API key (HTTP 403).',
+            $status === 404 => 'registro não encontrado no Asaas (HTTP 404).',
+            $status === 429 => 'limite de requisições atingido; tente novamente em instantes (HTTP 429).',
+            $status >= 500 => 'serviço indisponível no momento (HTTP '.$status.').',
+            default => 'HTTP '.$status,
+        };
+    }
+
+    protected function hideKey(string $message): string
+    {
+        return $this->key ? str_replace($this->key, '••••', $message) : $message;
     }
 
     public function testConnection(): array
@@ -84,7 +116,7 @@ class AsaasClient
 
     public function receiveInCash(string $id, float $value): array
     {
-        return $this->call('post', "/payments/{$id}/receiveInCash", ['paymentDate' => now()->toDateString(), 'value' => $value]);
+        return $this->call('post', "/payments/{$id}/receiveInCash", ['paymentDate' => Dates::today(), 'value' => round($value, 2)]);
     }
 
     public function subscriptionPayments(string $id): array

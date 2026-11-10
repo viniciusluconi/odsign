@@ -8,8 +8,11 @@ use App\Models\Integration;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Services\Billing\AsaasClient;
 use App\Services\Billing\BillingService;
+use App\Services\IntegrationConfigurator;
 use App\Services\Notifier;
+use App\Support\Dates;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -27,7 +30,8 @@ class BillingController extends Controller
             $pq->where('account_id', $acc);
         }
         $payments = $pq->paginate(25, ['*'], 'page')->withQueryString();
-        $asaas = Integration::where('type', 'asaas')->first();
+        $mrr = Subscription::with('plan')->whereIn('status', ['active', 'overdue'])->get()
+            ->sum(fn (Subscription $s) => $s->plan?->cycle === 'yearly' ? $s->effectiveValue() / 12 : $s->effectiveValue());
 
         return Inertia::render('Superadmin/Billing/Index', [
             'tab' => $tab,
@@ -46,9 +50,22 @@ class BillingController extends Controller
             ]),
             'accounts' => Account::orderBy('name')->get(['id', 'name']),
             'plans' => Plan::where('active', true)->orderBy('price')->get(['id', 'name', 'price', 'cycle']),
-            'asaasActive' => (bool) $asaas?->active,
-            'overdueDays' => (int) ($asaas?->credential('overdue_days', 0) ?? 0),
+            // Situação efetiva (painel ou .env), a mesma que o BillingService e o agendador usam.
+            'asaasActive' => AsaasClient::fromConfig()->configured(),
+            'overdueDays' => (int) config('services.asaas.overdue_days', 0),
             'filters' => ['status' => $request->input('status'), 'account' => $request->input('account')],
+            'stats' => [
+                'mrr' => round($mrr, 2),
+                'overdue_count' => Payment::where('status', 'overdue')->count(),
+                'overdue_value' => (float) Payment::where('status', 'overdue')->sum('value'),
+                'received_month' => (float) Payment::where('status', 'received')->where('paid_at', '>=', now()->startOfMonth())->sum('value'),
+                'received_month_count' => Payment::where('status', 'received')->where('paid_at', '>=', now()->startOfMonth())->count(),
+                'pending_value' => (float) Payment::where('status', 'pending')->sum('value'),
+                'subscriptions' => Subscription::whereIn('status', ['active', 'overdue'])->count(),
+                'courtesy' => Subscription::where('status', 'courtesy')->count(),
+            ],
+            'counts' => Payment::when($request->input('account'), fn ($q, $acc) => $q->where('account_id', $acc))
+                ->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status'),
         ]);
     }
 
@@ -60,7 +77,7 @@ class BillingController extends Controller
             'discount' => ['nullable', 'numeric', 'min:0'],
             'courtesy' => ['boolean'],
             'billing_type' => ['required', 'in:UNDEFINED,PIX,BOLETO,CREDIT_CARD'],
-            'next_due_date' => ['required', 'date', 'after_or_equal:today'],
+            'next_due_date' => ['required', 'date', 'after_or_equal:'.Dates::today()],
         ]);
         try {
             $billing->subscribe(Account::findOrFail($data['account_id']), Plan::findOrFail($data['plan_id']), $data);
@@ -76,7 +93,7 @@ class BillingController extends Controller
         $data = $request->validate([
             'account_id' => ['required', 'exists:accounts,id'],
             'value' => ['required', 'numeric', 'min:1'],
-            'due_date' => ['required', 'date', 'after_or_equal:today'],
+            'due_date' => ['required', 'date', 'after_or_equal:'.Dates::today()],
             'description' => ['required', 'string', 'max:200'],
             'billing_type' => ['required', 'in:UNDEFINED,PIX,BOLETO,CREDIT_CARD'],
         ]);
@@ -119,7 +136,7 @@ class BillingController extends Controller
         }
         $notifier->plain($to, 'Sua cobrança '.config('app.name'), 'Cobrança disponível', [
             'Valor: R$ '.number_format((float) $payment->value, 2, ',', '.'),
-            'Vencimento: '.$payment->due_date?->format('d/m/Y'),
+            'Vencimento: '.Dates::date($payment->due_date?->toDateString()),
         ], 'Pagar agora', $payment->invoice_url);
 
         return back()->with('success', "Link reenviado para {$to}.");
@@ -131,6 +148,7 @@ class BillingController extends Controller
         $i = Integration::firstOrNew(['type' => 'asaas']);
         $i->credentials = array_merge($i->credentials ?? [], ['overdue_days' => $data['overdue_days']]);
         $i->save();
+        app(IntegrationConfigurator::class)->apply();
 
         return back()->with('success', $data['overdue_days'] ? "Suspensão automática após {$data['overdue_days']} dias de atraso." : 'Suspensão automática desligada.');
     }

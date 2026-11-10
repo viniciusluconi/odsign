@@ -7,6 +7,10 @@ use App\Models\ActivityLog;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Support\Dates;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use RuntimeException;
 
 /**
  * Assinaturas e cobranças. Quando o Asaas está configurado, espelha as operações lá;
@@ -14,6 +18,33 @@ use App\Models\Subscription;
  */
 class BillingService
 {
+    /** Evento do webhook → status local (eventos fora da lista usam o status da cobrança no Asaas). */
+    public const EVENT_STATUS = [
+        'PAYMENT_RECEIVED' => 'received',
+        'PAYMENT_CONFIRMED' => 'received',
+        'PAYMENT_OVERDUE' => 'overdue',
+        'PAYMENT_DELETED' => 'canceled',
+        'PAYMENT_REFUNDED' => 'refunded',
+        'PAYMENT_RECEIVED_IN_CASH_UNDONE' => 'pending',
+    ];
+
+    /** Status da cobrança no Asaas → status local (os demais, como estorno em andamento ou chargeback, não mudam o local). */
+    public const REMOTE_STATUS = [
+        'PENDING' => 'pending',
+        'AWAITING_RISK_ANALYSIS' => 'pending',
+        'RECEIVED' => 'received',
+        'CONFIRMED' => 'received',
+        'RECEIVED_IN_CASH' => 'received',
+        'DUNNING_RECEIVED' => 'received',
+        'OVERDUE' => 'overdue',
+        'DUNNING_REQUESTED' => 'overdue',
+        'REFUNDED' => 'refunded',
+        'DELETED' => 'canceled',
+    ];
+
+    /** Chave em accounts.settings que marca a suspensão automática (só ela é desfeita sozinha ao quitar). */
+    public const SUSPENSION_MARK = 'billing_suspended_at';
+
     public function __construct(protected ?AsaasClient $asaas = null)
     {
         $this->asaas ??= AsaasClient::fromConfig();
@@ -33,27 +64,26 @@ class BillingService
             'email' => $account->email,
             'externalReference' => (string) $account->id,
         ]));
-        $account->update(['asaas_customer_id' => $customer['id']]);
+        $id = $this->remoteId($customer);
+        $account->update(['asaas_customer_id' => $id]);
 
-        return $customer['id'];
+        return $id;
     }
 
-    /** Cria ou troca a assinatura da conta para o plano informado. */
+    /** Cria ou troca a assinatura da conta para o plano informado. Se o Asaas recusar, nada muda localmente. */
     public function subscribe(Account $account, Plan $plan, array $opts = []): Subscription
     {
         $courtesy = (bool) ($opts['courtesy'] ?? false);
         $discount = (float) ($opts['discount'] ?? 0);
         $billingType = $opts['billing_type'] ?? 'UNDEFINED';
-        $nextDue = $opts['next_due_date'] ?? now()->addDays(7)->toDateString();
+        $nextDue = $opts['next_due_date'] ?? Carbon::parse(Dates::today())->addDays(7)->toDateString();
         $value = (float) $plan->price;
+        $charge = ! $courtesy && $value - $discount > 0 && $this->asaas->configured();
+        // Cliente antes de mexer no banco: se falhar, nada local foi alterado.
+        $customer = $charge ? $this->ensureCustomer($account) : null;
 
         $current = $account->subscription;
-        if ($current && $current->asaas_subscription_id && $this->asaas->configured()) {
-            try {
-                $this->asaas->cancelSubscription($current->asaas_subscription_id);
-            } catch (\Throwable) {
-            }
-        }
+        $previous = ['status' => $current?->status, 'plan_id' => $account->plan_id];
         $current?->update(['status' => 'canceled']);
 
         $sub = $account->subscription()->create([
@@ -67,25 +97,43 @@ class BillingService
         ]);
         $account->update(['plan_id' => $plan->id]);
 
-        if (! $courtesy && $value - $discount > 0 && $this->asaas->configured()) {
-            $customer = $this->ensureCustomer($account);
-            $remote = $this->asaas->createSubscription([
-                'customer' => $customer,
-                'billingType' => $billingType,
-                'value' => round($value - $discount, 2),
-                'nextDueDate' => $nextDue,
-                'cycle' => $plan->cycle === 'yearly' ? 'YEARLY' : 'MONTHLY',
-                'description' => "Plano {$plan->name}",
-                'externalReference' => 'sub:'.$sub->id,
-            ]);
-            $sub->update(['asaas_subscription_id' => $remote['id']]);
+        if ($charge) {
+            try {
+                $remote = $this->asaas->createSubscription([
+                    'customer' => $customer,
+                    'billingType' => $billingType,
+                    'value' => round($value - $discount, 2),
+                    'nextDueDate' => $nextDue,
+                    'cycle' => $plan->cycle === 'yearly' ? 'YEARLY' : 'MONTHLY',
+                    'description' => "Plano {$plan->name}",
+                    'externalReference' => 'sub:'.$sub->id,
+                ]);
+                $sub->update(['asaas_subscription_id' => $this->remoteId($remote)]);
+            } catch (\Throwable $e) {
+                // Desfaz a troca: a assinatura anterior continua valendo (inclusive no Asaas).
+                $sub->delete();
+                $current?->update(['status' => $previous['status']]);
+                $account->update(['plan_id' => $previous['plan_id']]);
+                throw $e;
+            }
+        }
+
+        // A assinatura anterior só é cancelada no Asaas depois que a nova foi aceita.
+        if ($current?->asaas_subscription_id && $this->asaas->configured()) {
+            try {
+                $this->asaas->cancelSubscription($current->asaas_subscription_id);
+            } catch (\Throwable) {
+                // já cancelada/removida lá: segue com a troca
+            }
         }
 
         return $sub;
     }
 
+    /** Cobrança avulsa. Se o Asaas recusar, a cobrança local não é criada. */
     public function oneOff(Account $account, float $value, string $dueDate, string $description, string $billingType = 'UNDEFINED'): Payment
     {
+        $customer = $this->asaas->configured() ? $this->ensureCustomer($account) : null;
         $payment = $account->payments()->create([
             'subscription_id' => $account->subscription?->id,
             'value' => $value,
@@ -94,16 +142,21 @@ class BillingService
             'billing_type' => $billingType,
             'description' => $description,
         ]);
-        if ($this->asaas->configured()) {
-            $remote = $this->asaas->createPayment([
-                'customer' => $this->ensureCustomer($account),
-                'billingType' => $billingType,
-                'value' => $value,
-                'dueDate' => $dueDate,
-                'description' => $description,
-                'externalReference' => 'pay:'.$payment->id,
-            ]);
-            $payment->update(['asaas_payment_id' => $remote['id'], 'invoice_url' => $remote['invoiceUrl'] ?? null]);
+        if ($customer) {
+            try {
+                $remote = $this->asaas->createPayment([
+                    'customer' => $customer,
+                    'billingType' => $billingType,
+                    'value' => round($value, 2),
+                    'dueDate' => $dueDate,
+                    'description' => $description,
+                    'externalReference' => 'pay:'.$payment->id,
+                ]);
+                $payment->update(['asaas_payment_id' => $this->remoteId($remote), 'invoice_url' => $remote['invoiceUrl'] ?? null]);
+            } catch (\Throwable $e) {
+                $payment->delete();
+                throw $e;
+            }
         }
 
         return $payment;
@@ -111,98 +164,243 @@ class BillingService
 
     public function cancelPayment(Payment $payment): void
     {
+        if (! in_array($payment->status, ['pending', 'overdue'], true)) {
+            throw new RuntimeException('Só cobranças pendentes ou vencidas podem ser canceladas.');
+        }
         if ($payment->asaas_payment_id && $this->asaas->configured()) {
             $this->asaas->cancelPayment($payment->asaas_payment_id);
         }
+        $from = $payment->status;
         $payment->update(['status' => 'canceled']);
+        if ($from === 'overdue') {
+            $this->settle($payment);
+        }
     }
 
     public function markPaid(Payment $payment): void
     {
+        if (! in_array($payment->status, ['pending', 'overdue'], true)) {
+            throw new RuntimeException('Só cobranças pendentes ou vencidas podem ser marcadas como pagas.');
+        }
         if ($payment->asaas_payment_id && $this->asaas->configured()) {
             $this->asaas->receiveInCash($payment->asaas_payment_id, (float) $payment->value);
         }
         $payment->update(['status' => 'received', 'paid_at' => now()]);
-        $this->reactivateIfClear($payment->account);
+        $this->settle($payment);
     }
 
-    /** Processa o webhook do Asaas (eventos PAYMENT_*). */
+    /**
+     * Processa o webhook do Asaas (eventos PAYMENT_*). Idempotente: o mesmo evento entregue de novo, ou fora
+     * de ordem, não duplica a cobrança nem faz o status voltar (ex.: paga → vencida). Eventos desconhecidos
+     * ou incompletos são ignorados sem erro (o Asaas pausa a fila quando recebe erros).
+     */
     public function handleWebhook(array $payload): void
     {
-        $event = $payload['event'] ?? '';
+        $event = is_string($payload['event'] ?? null) ? $payload['event'] : '';
         $data = $payload['payment'] ?? null;
-        if (! $data || ! str_starts_with($event, 'PAYMENT_')) {
+        if (! str_starts_with($event, 'PAYMENT_') || ! is_array($data) || ! is_string($data['id'] ?? null) || $data['id'] === '') {
             return;
         }
 
-        $payment = Payment::where('asaas_payment_id', $data['id'])->first();
+        // Entregas simultâneas da mesma cobrança não criam duas cópias.
+        Cache::lock('asaas-webhook:'.$data['id'], 30)->block(15, fn () => $this->applyPaymentEvent($event, $data));
+    }
+
+    protected function applyPaymentEvent(string $event, array $data): void
+    {
+        $remoteStatus = is_string($data['status'] ?? null) ? $data['status'] : '';
+        $target = ($data['deleted'] ?? false) === true ? 'canceled' : (self::EVENT_STATUS[$event] ?? self::REMOTE_STATUS[$remoteStatus] ?? null);
+
+        $payment = Payment::where('asaas_payment_id', $data['id'])->first() ?? $this->linkLocalPayment($data) ?? $this->mirrorPayment($data);
         if (! $payment) {
-            $sub = isset($data['subscription']) ? Subscription::where('asaas_subscription_id', $data['subscription'])->first() : null;
-            $accountId = $sub?->account_id ?? Account::where('asaas_customer_id', $data['customer'] ?? '')->value('id');
-            if (! $accountId) {
-                return;
-            }
-            $payment = Payment::create([
-                'account_id' => $accountId,
-                'subscription_id' => $sub?->id,
-                'value' => $data['value'],
-                'due_date' => $data['dueDate'],
-                'billing_type' => $data['billingType'] ?? 'UNDEFINED',
-                'description' => $data['description'] ?? null,
-                'invoice_url' => $data['invoiceUrl'] ?? null,
-                'asaas_payment_id' => $data['id'],
-            ]);
+            return;
         }
 
-        $status = match ($event) {
-            'PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED' => 'received',
-            'PAYMENT_OVERDUE' => 'overdue',
-            'PAYMENT_DELETED' => 'canceled',
-            'PAYMENT_REFUNDED' => 'refunded',
-            default => $payment->status,
-        };
-        $payment->update([
-            'status' => $status,
-            'paid_at' => $status === 'received' ? ($data['paymentDate'] ?? now()) : $payment->paid_at,
-            'invoice_url' => $data['invoiceUrl'] ?? $payment->invoice_url,
-            'value' => $data['value'] ?? $payment->value,
-        ]);
-
-        if ($status === 'overdue') {
-            $payment->subscription?->update(['status' => 'overdue']);
+        $from = $payment->status;
+        $to = $target && $this->canTransition($from, $target, $event) ? $target : $from;
+        $changes = [];
+        if (is_numeric($data['value'] ?? null)) {
+            $changes['value'] = round((float) $data['value'], 2);
         }
-        if ($status === 'received') {
-            if ($payment->subscription && $payment->subscription->status === 'overdue') {
-                $payment->subscription->update(['status' => 'active']);
+        if ($due = $this->date($data['dueDate'] ?? null)) {
+            $changes['due_date'] = $due;
+        }
+        if (is_string($data['invoiceUrl'] ?? null) && $data['invoiceUrl'] !== '') {
+            $changes['invoice_url'] = $data['invoiceUrl'];
+        }
+        if (! $payment->subscription_id && ($sub = $this->findSubscription($data)) && (int) $sub->account_id === (int) $payment->account_id) {
+            $changes['subscription_id'] = $sub->id;
+        }
+        if ($to !== $from) {
+            $changes['status'] = $to;
+            if ($to === 'received') {
+                $changes['paid_at'] = $this->date($data['paymentDate'] ?? null) ?? $this->date($data['clientPaymentDate'] ?? null) ?? now();
+            } elseif (in_array($to, ['pending', 'overdue'], true)) {
+                $changes['paid_at'] = null;
             }
-            $this->reactivateIfClear($payment->account);
+        }
+        $payment->update($changes);
+
+        if ($to === $from) {
+            return;
+        }
+        if ($to === 'overdue') {
+            $sub = $payment->subscription;
+            if ($sub?->status === 'active') {
+                $sub->update(['status' => 'overdue']);
+            }
+        } elseif ($from === 'overdue' || $to === 'received') {
+            $this->settle($payment);
         }
     }
 
-    /** Suspende contas com cobrança vencida há mais de N dias (0 = desligado). */
+    /**
+     * Pago tem precedência: paga só muda para estornada (ou volta a pendente se a baixa em dinheiro foi desfeita);
+     * estornada é final; cancelada só volta com PAYMENT_RESTORED.
+     */
+    protected function canTransition(string $from, string $to, string $event): bool
+    {
+        return match ($from) {
+            'received' => $to === 'refunded' || ($to === 'pending' && $event === 'PAYMENT_RECEIVED_IN_CASH_UNDONE'),
+            'refunded' => false,
+            'canceled' => $event === 'PAYMENT_RESTORED' && in_array($to, ['pending', 'overdue'], true),
+            default => true,
+        };
+    }
+
+    /** Cobrança criada aqui (externalReference "pay:ID") cujo webhook chegou antes de gravarmos o id do Asaas. */
+    protected function linkLocalPayment(array $data): ?Payment
+    {
+        $ref = is_string($data['externalReference'] ?? null) ? $data['externalReference'] : '';
+        if (! preg_match('/^pay:(\d+)$/', $ref, $m)) {
+            return null;
+        }
+        $payment = Payment::whereKey((int) $m[1])->whereNull('asaas_payment_id')->first();
+        if (! $payment || ! $this->sameCustomer($payment->account, $data)) {
+            return null;
+        }
+        $payment->update(['asaas_payment_id' => $data['id']]);
+
+        return $payment;
+    }
+
+    /** Cobrança gerada pelo Asaas (ex.: mensalidade da assinatura) que ainda não existe aqui. */
+    protected function mirrorPayment(array $data): ?Payment
+    {
+        $due = $this->date($data['dueDate'] ?? null);
+        if (! $due || ! is_numeric($data['value'] ?? null)) {
+            return null;
+        }
+        $sub = $this->findSubscription($data);
+        $customer = is_string($data['customer'] ?? null) && $data['customer'] !== '' ? $data['customer'] : null;
+        $accountId = $sub?->account_id ?? ($customer ? Account::where('asaas_customer_id', $customer)->value('id') : null);
+        if (! $accountId) {
+            return null;
+        }
+
+        return Payment::create([
+            'account_id' => $accountId,
+            'subscription_id' => $sub?->id,
+            'value' => round((float) $data['value'], 2),
+            'due_date' => $due,
+            'status' => 'pending',
+            'billing_type' => is_string($data['billingType'] ?? null) ? $data['billingType'] : 'UNDEFINED',
+            'description' => is_string($data['description'] ?? null) ? mb_substr($data['description'], 0, 255) : null,
+            'invoice_url' => is_string($data['invoiceUrl'] ?? null) ? $data['invoiceUrl'] : null,
+            'asaas_payment_id' => $data['id'],
+        ]);
+    }
+
+    protected function findSubscription(array $data): ?Subscription
+    {
+        $remote = is_string($data['subscription'] ?? null) && $data['subscription'] !== '' ? $data['subscription'] : null;
+        if ($remote && ($sub = Subscription::where('asaas_subscription_id', $remote)->first())) {
+            return $sub;
+        }
+        // Assinatura criada aqui (externalReference "sub:ID") antes de gravarmos o id do Asaas.
+        $ref = is_string($data['externalReference'] ?? null) ? $data['externalReference'] : '';
+        if ($remote && preg_match('/^sub:(\d+)$/', $ref, $m)) {
+            $sub = Subscription::whereKey((int) $m[1])->whereNull('asaas_subscription_id')->first();
+            if ($sub && $this->sameCustomer($sub->account, $data)) {
+                return $sub;
+            }
+        }
+
+        return null;
+    }
+
+    /** O cliente do evento precisa ser o da conta local (nada de vincular cobrança de uma conta a outra). */
+    protected function sameCustomer(?Account $account, array $data): bool
+    {
+        return $account && $account->asaas_customer_id && ($data['customer'] ?? null) === $account->asaas_customer_id;
+    }
+
+    protected function date(mixed $value): ?string
+    {
+        return is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}/', $value) ? substr($value, 0, 10) : null;
+    }
+
+    protected function remoteId(array $remote): string
+    {
+        $id = $remote['id'] ?? null;
+        if (! is_string($id) || $id === '') {
+            throw new RuntimeException('Asaas: resposta sem identificador do registro.');
+        }
+
+        return $id;
+    }
+
+    /** Suspende contas com cobrança vencida há mais de N dias (0 = desligado). Nunca suspende a conta da equipe do Superadmin. */
     public function suspendOverdue(int $days): int
     {
         if ($days <= 0) {
             return 0;
         }
+        $limit = Carbon::parse(Dates::today())->subDays($days)->toDateString();
+        $ids = Payment::where('status', 'overdue')->whereDate('due_date', '<', $limit)->distinct()->pluck('account_id');
         $count = 0;
-        Payment::where('status', 'overdue')->whereDate('due_date', '<=', now()->subDays($days))->with('account')->get()
-            ->pluck('account')->filter()->unique('id')
+        Account::whereIn('id', $ids)->where('status', 'active')
+            ->whereDoesntHave('users', fn ($q) => $q->where('is_superadmin', true))
+            ->get()
             ->each(function (Account $a) use (&$count) {
-                if ($a->status === 'active') {
-                    $a->update(['status' => 'suspended', 'suspended_at' => now()]);
-                    ActivityLog::record('suspended_overdue', $a, [], 'Suspensa automaticamente por inadimplência');
-                    $count++;
-                }
+                $at = now()->startOfSecond();
+                $a->update([
+                    'status' => 'suspended',
+                    'suspended_at' => $at,
+                    'settings' => array_merge($a->settings ?? [], [self::SUSPENSION_MARK => $at->toIso8601String()]),
+                ]);
+                ActivityLog::record('suspended_overdue', $a, [], 'Suspensa automaticamente por inadimplência');
+                $count++;
             });
 
         return $count;
     }
 
+    /** Depois de uma cobrança vencida deixar de estar em aberto: assinatura volta a ativa e a conta é reativada se quitou tudo. */
+    protected function settle(Payment $payment): void
+    {
+        $sub = $payment->subscription;
+        if ($sub?->status === 'overdue' && ! $sub->payments()->where('status', 'overdue')->exists()) {
+            $sub->update(['status' => 'active']);
+        }
+        $this->reactivateIfClear($payment->account);
+    }
+
+    /** Só desfaz a suspensão automática; conta suspensa manualmente pelo Superadmin continua suspensa. */
     protected function reactivateIfClear(?Account $account): void
     {
-        if ($account && $account->status === 'suspended' && ! $account->payments()->where('status', 'overdue')->exists()) {
-            $account->update(['status' => 'active', 'suspended_at' => null]);
+        if (! $account || $account->trashed() || $account->status !== 'suspended' || ! $account->suspended_at) {
+            return;
         }
+        if ($account->setting(self::SUSPENSION_MARK) !== $account->suspended_at->toIso8601String()) {
+            return;
+        }
+        if ($account->payments()->where('status', 'overdue')->exists()) {
+            return;
+        }
+        $settings = $account->settings ?? [];
+        unset($settings[self::SUSPENSION_MARK]);
+        $account->update(['status' => 'active', 'suspended_at' => null, 'settings' => $settings]);
+        ActivityLog::record('reactivated_paid', $account, [], 'Reativada automaticamente após quitar as cobranças vencidas');
     }
 }

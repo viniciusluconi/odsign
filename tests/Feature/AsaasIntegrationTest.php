@@ -1,0 +1,380 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Account;
+use App\Models\Integration;
+use App\Models\Payment;
+use App\Models\Plan;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Services\Billing\AsaasClient;
+use App\Services\Billing\BillingService;
+use App\Support\Tenant;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/** Integração com o Asaas: cliente HTTP, cobranças pelo painel, webhook e suspensão. Nunca chama a API real. */
+class AsaasIntegrationTest extends TestCase
+{
+    protected User $sa;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Http::preventStrayRequests();
+        config(['services.asaas.key' => null, 'services.asaas.environment' => 'sandbox', 'services.asaas.webhook_token' => 'tok-123', 'services.asaas.overdue_days' => 0]);
+        $this->sa = User::factory()->superadmin()->create();
+        $this->actingAs($this->sa);
+    }
+
+    protected function asaasOn(): void
+    {
+        config(['services.asaas.key' => '$aact_SEGREDO_TESTE']);
+    }
+
+    protected function hook(string $event, array $payment, string $token = 'tok-123')
+    {
+        return $this->postJson(route('webhooks.asaas'), ['event' => $event, 'payment' => $payment], $token === '' ? [] : ['asaas-access-token' => $token]);
+    }
+
+    // ---------------------------------------------------------------- cliente
+
+    public function test_client_uses_sandbox_or_production_and_container_uses_config(): void
+    {
+        $this->assertSame('https://api-sandbox.asaas.com/v3', (new AsaasClient('k', 'sandbox'))->baseUrl());
+        $this->assertSame('https://api-sandbox.asaas.com/v3', (new AsaasClient('k', 'qualquer'))->baseUrl());
+        $this->assertSame('https://api.asaas.com/v3', (new AsaasClient('k', 'production'))->baseUrl());
+        $this->assertFalse((new AsaasClient)->configured());
+
+        // Injetado pelo container (controllers e agendador): usa a configuração, não um cliente vazio.
+        $this->asaasOn();
+        $this->assertTrue(app(AsaasClient::class)->configured());
+    }
+
+    public function test_client_errors_are_clear_and_never_expose_the_key(): void
+    {
+        $key = '$aact_SEGREDO_TESTE';
+        Http::fake([
+            '*/customers' => Http::response(['errors' => [['code' => 'invalid_cpfCnpj', 'description' => 'O CPF/CNPJ informado é inválido.']]], 400),
+            '*/myAccount' => Http::response('', 401),
+            '*/payments' => Http::response('<html>Bad gateway</html>', 502),
+            '*/subscriptions' => fn () => throw new ConnectionException("cURL error 28: Operation timed out access_token: {$key}"),
+        ]);
+        $client = new AsaasClient($key, 'sandbox');
+        $messages = [];
+        foreach ([fn () => $client->createCustomer(['name' => 'X']), fn () => $client->testConnection(), fn () => $client->createPayment([]), fn () => $client->createSubscription([])] as $call) {
+            try {
+                $call();
+                $this->fail('Deveria lançar RuntimeException');
+            } catch (\RuntimeException $e) {
+                $messages[] = $e->getMessage();
+            }
+        }
+        $this->assertSame('Asaas: O CPF/CNPJ informado é inválido.', $messages[0]);
+        $this->assertStringContainsString('API key inválida', $messages[1]);
+        $this->assertStringContainsString('indisponível', $messages[2]);
+        $this->assertStringContainsString('sem resposta', $messages[3]);
+        foreach ($messages as $m) {
+            $this->assertStringNotContainsString('SEGREDO', $m);
+        }
+        Http::assertSent(fn (HttpRequest $r) => $r->hasHeader('access_token', $key) && str_starts_with($r->url(), 'https://api-sandbox.asaas.com/v3/'));
+    }
+
+    public function test_connection_test_from_panel_masks_failure_and_reports_success(): void
+    {
+        Integration::create(['type' => 'asaas', 'active' => true, 'credentials' => ['api_key' => '$aact_SEGREDO_TESTE', 'environment' => 'production']]);
+        Http::fake(['api.asaas.com/v3/myAccount' => Http::sequence()->push('', 401)->push(['name' => 'Empresa X'], 200)]);
+
+        $this->post(route('superadmin.integrations.test', 'asaas'))->assertSessionHas('error', fn ($m) => str_contains($m, 'API key inválida') && ! str_contains($m, 'SEGREDO'));
+        $this->assertFalse(Integration::where('type', 'asaas')->value('last_test_ok'));
+        $this->post(route('superadmin.integrations.test', 'asaas'))->assertSessionHas('success', 'Conectado: Empresa X');
+    }
+
+    public function test_integration_validates_environment_and_overdue_days(): void
+    {
+        $this->put(route('superadmin.integrations.update', 'asaas'), ['active' => true, 'credentials' => ['environment' => 'producao']])->assertSessionHasErrors('credentials.environment');
+        $this->put(route('superadmin.integrations.update', 'asaas'), ['active' => true, 'credentials' => ['overdue_days' => -1]])->assertSessionHasErrors('credentials.overdue_days');
+        $this->put(route('superadmin.integrations.update', 'asaas'), ['active' => true, 'credentials' => ['api_key' => ' $aact_ abc ', 'environment' => 'production', 'overdue_days' => 7, 'webhook_token' => 'w']])->assertSessionHas('success');
+        $this->assertSame('$aact_abc', Integration::where('type', 'asaas')->first()->credential('api_key'));
+        $this->assertSame('production', config('services.asaas.environment'));
+        $this->assertSame(7, config('services.asaas.overdue_days'));
+        // A chave aparece mascarada na tela.
+        $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p->where('integrations.asaas.credentials.api_key', '••••_abc'));
+    }
+
+    // ---------------------------------------------------------------- cobranças pelo painel
+
+    public function test_panel_subscribe_and_one_off_talk_to_asaas_with_values_in_reais(): void
+    {
+        $this->asaasOn();
+        Http::fake([
+            '*/customers' => Http::response(['id' => 'cus_1'], 200),
+            '*/subscriptions' => Http::response(['id' => 'sub_1'], 200),
+            '*/payments' => Http::response(['id' => 'pay_1', 'invoiceUrl' => 'https://asaas.test/i/pay_1'], 200),
+        ]);
+        $acc = Account::factory()->create(['document' => '12.345.678/0001-95']);
+        $plan = Plan::factory()->create(['price' => 99.9, 'cycle' => 'yearly']);
+        $due = now()->addDays(3)->toDateString();
+
+        $this->post(route('superadmin.billing.subscribe'), ['account_id' => $acc->id, 'plan_id' => $plan->id, 'discount' => 9.9, 'courtesy' => false, 'billing_type' => 'PIX', 'next_due_date' => $due])->assertSessionHas('success');
+        $this->assertSame('sub_1', Subscription::where('account_id', $acc->id)->value('asaas_subscription_id'));
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/subscriptions') && $r['value'] == 90.0 && $r['cycle'] === 'YEARLY' && $r['nextDueDate'] === $due && $r['customer'] === 'cus_1');
+
+        $this->post(route('superadmin.billing.one-off'), ['account_id' => $acc->id, 'value' => 25.5, 'due_date' => $due, 'description' => 'Avulsa', 'billing_type' => 'BOLETO'])->assertSessionHas('success');
+        $p = Payment::where('account_id', $acc->id)->sole();
+        $this->assertSame(['pay_1', 'https://asaas.test/i/pay_1', '25.50'], [$p->asaas_payment_id, $p->invoice_url, $p->value]);
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/payments') && $r['value'] == 25.5 && $r['dueDate'] === $due && $r['externalReference'] === 'pay:'.$p->id);
+        Http::assertSentCount(3); // cliente criado uma vez só
+    }
+
+    public function test_asaas_refusal_leaves_nothing_half_done(): void
+    {
+        $this->asaasOn();
+        $acc = Account::factory()->create(['asaas_customer_id' => 'cus_1']);
+        $old = Plan::factory()->create(['price' => 30]);
+        $new = Plan::factory()->create(['price' => 60]);
+        $acc->update(['plan_id' => $old->id]);
+        $current = $acc->subscription()->create(['plan_id' => $old->id, 'status' => 'active', 'value' => 30, 'asaas_subscription_id' => 'sub_old']);
+        Http::fake([
+            '*/subscriptions' => Http::response(['errors' => [['description' => 'Cliente sem CPF/CNPJ.']]], 400),
+            '*/payments' => Http::response(['errors' => [['description' => 'Data de vencimento inválida.']]], 400),
+            '*' => Http::response([], 200),
+        ]);
+
+        $this->post(route('superadmin.billing.subscribe'), ['account_id' => $acc->id, 'plan_id' => $new->id, 'billing_type' => 'PIX', 'next_due_date' => now()->addDay()->toDateString()])
+            ->assertSessionHas('error', 'Asaas: Cliente sem CPF/CNPJ.');
+        $this->assertSame(1, Subscription::where('account_id', $acc->id)->count());
+        $this->assertSame('active', $current->fresh()->status);
+        $this->assertSame($old->id, $acc->fresh()->plan_id);
+        Http::assertNotSent(fn (HttpRequest $r) => $r->method() === 'DELETE');
+
+        $this->post(route('superadmin.billing.one-off'), ['account_id' => $acc->id, 'value' => 10, 'due_date' => now()->toDateString(), 'description' => 'X', 'billing_type' => 'PIX'])
+            ->assertSessionHas('error', 'Asaas: Data de vencimento inválida.');
+        $this->assertSame(0, Payment::count());
+    }
+
+    public function test_plan_change_cancels_previous_subscription_only_after_new_one(): void
+    {
+        $this->asaasOn();
+        $acc = Account::factory()->create(['asaas_customer_id' => 'cus_1']);
+        $acc->subscription()->create(['plan_id' => Plan::factory()->create()->id, 'status' => 'active', 'value' => 30, 'asaas_subscription_id' => 'sub_old']);
+        Http::fake(['*/subscriptions' => Http::response(['id' => 'sub_new'], 200), '*/subscriptions/sub_old' => Http::response(['deleted' => true], 200)]);
+
+        (new BillingService)->subscribe($acc, Plan::factory()->create(['price' => 50]), ['next_due_date' => now()->toDateString()]);
+        $this->assertSame(['canceled', 'active'], Subscription::where('account_id', $acc->id)->orderBy('id')->pluck('status')->all());
+        $sent = Http::recorded()->map(fn ($pair) => $pair[0]->method().' '.parse_url($pair[0]->url(), PHP_URL_PATH))->all();
+        $this->assertSame(['POST /v3/subscriptions', 'DELETE /v3/subscriptions/sub_old'], $sent);
+    }
+
+    public function test_mark_paid_and_cancel_only_for_open_charges(): void
+    {
+        $this->asaasOn();
+        Http::fake(['*/payments/pay_1/receiveInCash' => Http::response(['id' => 'pay_1', 'status' => 'RECEIVED_IN_CASH'], 200)]);
+        $acc = Account::factory()->create();
+        $p = Payment::create(['account_id' => $acc->id, 'value' => 40, 'due_date' => now(), 'status' => 'pending', 'asaas_payment_id' => 'pay_1']);
+
+        $this->post(route('superadmin.billing.paid', $p))->assertSessionHas('success');
+        $this->assertSame('received', $p->fresh()->status);
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/payments/pay_1/receiveInCash') && $r['value'] == 40.0 && $r['paymentDate'] === now('America/Sao_Paulo')->toDateString());
+
+        // Paga não pode ser cancelada nem paga de novo (nada é enviado ao Asaas).
+        $this->post(route('superadmin.billing.cancel', $p))->assertSessionHas('error');
+        $this->post(route('superadmin.billing.paid', $p))->assertSessionHas('error');
+        $this->assertSame('received', $p->fresh()->status);
+        Http::assertSentCount(1);
+    }
+
+    public function test_billing_page_reflects_effective_config_and_local_overdue_days(): void
+    {
+        $this->get(route('superadmin.billing.index'))->assertInertia(fn ($p) => $p->where('asaasActive', false)->where('overdueDays', 0));
+        // Dias salvos em Cobranças valem mesmo com o Asaas desligado (cobrança só local).
+        $this->put(route('superadmin.billing.settings'), ['overdue_days' => 4])->assertSessionHas('success');
+        $this->assertFalse((bool) Integration::where('type', 'asaas')->value('active'));
+        $this->assertSame(4, config('services.asaas.overdue_days'));
+        $this->asaasOn();
+        $this->get(route('superadmin.billing.index'))->assertInertia(fn ($p) => $p->where('asaasActive', true)->where('overdueDays', 4));
+        $this->put(route('superadmin.billing.settings'), ['overdue_days' => 500])->assertSessionHasErrors('overdue_days');
+    }
+
+    // ---------------------------------------------------------------- webhook
+
+    public function test_webhook_rejects_without_configured_or_matching_token(): void
+    {
+        $acc = Account::factory()->create();
+        $p = Payment::create(['account_id' => $acc->id, 'value' => 10, 'due_date' => now(), 'status' => 'pending', 'asaas_payment_id' => 'pay_1']);
+        $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_1'], '')->assertUnauthorized();
+        $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_1'], 'tok-errado')->assertUnauthorized();
+        config(['services.asaas.webhook_token' => null]);
+        $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_1'], '')->assertUnauthorized();
+        $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_1'])->assertUnauthorized();
+        $this->assertSame('pending', $p->fresh()->status);
+    }
+
+    public function test_webhook_ignores_unknown_and_malformed_events(): void
+    {
+        $acc = Account::factory()->create(['asaas_customer_id' => 'cus_1']);
+        $this->hook('SUBSCRIPTION_CREATED', ['id' => 'pay_x', 'customer' => 'cus_1', 'value' => 10, 'dueDate' => '2026-12-01'])->assertOk();
+        $this->postJson(route('webhooks.asaas'), ['event' => 'PAYMENT_RECEIVED', 'payment' => 'texto'], ['asaas-access-token' => 'tok-123'])->assertOk();
+        $this->postJson(route('webhooks.asaas'), ['event' => ['x'], 'payment' => []], ['asaas-access-token' => 'tok-123'])->assertOk();
+        $this->hook('PAYMENT_RECEIVED', ['value' => 10])->assertOk();
+        $this->hook('PAYMENT_CREATED', ['id' => 'pay_y', 'customer' => 'cus_1'])->assertOk(); // sem valor/vencimento
+        $this->hook('PAYMENT_CREATED', ['id' => 'pay_z', 'customer' => 'cus_desconhecido', 'value' => 10, 'dueDate' => '2026-12-01'])->assertOk();
+        $this->assertSame(0, Payment::count());
+        $this->assertSame('active', $acc->fresh()->status);
+    }
+
+    public function test_webhook_mirrors_subscription_charge_once_and_is_idempotent(): void
+    {
+        $acc = Account::factory()->create(['asaas_customer_id' => 'cus_1']);
+        $sub = $acc->subscription()->create(['plan_id' => Plan::factory()->create()->id, 'status' => 'active', 'value' => 50, 'asaas_subscription_id' => 'sub_1']);
+        $data = ['id' => 'pay_1', 'customer' => 'cus_1', 'subscription' => 'sub_1', 'value' => 49.9, 'dueDate' => '2026-12-10', 'status' => 'PENDING', 'billingType' => 'PIX', 'invoiceUrl' => 'https://asaas.test/i/1', 'description' => 'Plano X'];
+
+        // PAYMENT_CREATED (evento sem status fixo) cria a cobrança pendente — antes gravava status nulo e dava erro 500.
+        $this->hook('PAYMENT_CREATED', $data)->assertOk()->assertJson(['received' => true]);
+        $this->hook('PAYMENT_CREATED', $data)->assertOk();
+        $p = Payment::sole();
+        $this->assertSame(['pending', $sub->id, '49.90', '2026-12-10', 'PIX'], [$p->status, $p->subscription_id, $p->value, $p->due_date->toDateString(), $p->billing_type]);
+
+        $this->hook('PAYMENT_OVERDUE', ['status' => 'OVERDUE'] + $data)->assertOk();
+        $this->assertSame('overdue', $p->fresh()->status);
+        $this->assertSame('overdue', $sub->fresh()->status);
+
+        $paid = ['status' => 'RECEIVED', 'paymentDate' => '2026-12-12'] + $data;
+        $this->hook('PAYMENT_RECEIVED', $paid)->assertOk();
+        $this->hook('PAYMENT_RECEIVED', $paid)->assertOk();
+        $this->hook('PAYMENT_CONFIRMED', ['status' => 'CONFIRMED'] + $data)->assertOk();
+        $this->assertSame(1, Payment::count());
+        $this->assertSame(['received', '2026-12-12'], [$p->fresh()->status, $p->fresh()->paid_at->toDateString()]);
+        $this->assertSame('active', $sub->fresh()->status);
+
+        // Entrega atrasada/fora de ordem não faz a cobrança paga voltar a vencida, nem a assinatura.
+        $this->hook('PAYMENT_OVERDUE', ['status' => 'OVERDUE'] + $data)->assertOk();
+        $this->hook('PAYMENT_UPDATED', ['status' => 'PENDING'] + $data)->assertOk();
+        $this->assertSame('received', $p->fresh()->status);
+        $this->assertSame('active', $sub->fresh()->status);
+
+        // Estorno é final.
+        $this->hook('PAYMENT_REFUNDED', ['status' => 'REFUNDED'] + $data)->assertOk();
+        $this->hook('PAYMENT_RECEIVED', $paid)->assertOk();
+        $this->assertSame('refunded', $p->fresh()->status);
+    }
+
+    public function test_webhook_status_mapping_and_deleted_charge(): void
+    {
+        $acc = Account::factory()->create(['asaas_customer_id' => 'cus_1']);
+        $base = ['customer' => 'cus_1', 'value' => 10, 'dueDate' => '2026-12-01'];
+        $cases = [
+            ['PAYMENT_UPDATED', ['status' => 'OVERDUE'], 'overdue'],
+            ['PAYMENT_UPDATED', ['status' => 'RECEIVED_IN_CASH'], 'received'],
+            ['PAYMENT_UPDATED', ['status' => 'REFUND_IN_PROGRESS'], 'pending'],
+            ['PAYMENT_DELETED', ['status' => 'PENDING', 'deleted' => true], 'canceled'],
+            ['PAYMENT_BANK_SLIP_VIEWED', ['status' => 'CONFIRMED'], 'received'],
+            ['PAYMENT_AWAITING_RISK_ANALYSIS', ['status' => 'AWAITING_RISK_ANALYSIS'], 'pending'],
+        ];
+        foreach ($cases as $i => [$event, $extra, $expected]) {
+            $this->hook($event, ['id' => "pay_{$i}"] + $extra + $base)->assertOk();
+            $this->assertSame($expected, Payment::where('asaas_payment_id', "pay_{$i}")->value('status'), $event);
+        }
+
+        // Cancelada não volta com evento comum; volta com PAYMENT_RESTORED.
+        $this->hook('PAYMENT_OVERDUE', ['id' => 'pay_3', 'status' => 'OVERDUE'] + $base)->assertOk();
+        $this->assertSame('canceled', Payment::where('asaas_payment_id', 'pay_3')->value('status'));
+        $this->hook('PAYMENT_RESTORED', ['id' => 'pay_3', 'status' => 'PENDING'] + $base)->assertOk();
+        $this->assertSame('pending', Payment::where('asaas_payment_id', 'pay_3')->value('status'));
+    }
+
+    public function test_webhook_links_local_charge_by_external_reference_without_crossing_accounts(): void
+    {
+        $a = Account::factory()->create(['asaas_customer_id' => 'cus_a']);
+        $b = Account::factory()->create(['asaas_customer_id' => 'cus_b']);
+        $local = Payment::create(['account_id' => $a->id, 'value' => 25, 'due_date' => '2026-12-01', 'status' => 'pending']);
+
+        // Evento com a referência de A, mas do cliente de B: não vincula à cobrança de A.
+        $this->hook('PAYMENT_CREATED', ['id' => 'pay_b', 'customer' => 'cus_b', 'externalReference' => 'pay:'.$local->id, 'value' => 25, 'dueDate' => '2026-12-01', 'status' => 'PENDING'])->assertOk();
+        $this->assertNull($local->fresh()->asaas_payment_id);
+        $this->assertSame($b->id, Payment::where('asaas_payment_id', 'pay_b')->value('account_id'));
+
+        // Webhook que chega antes de gravarmos o id (corrida na criação) reaproveita a cobrança local.
+        $this->hook('PAYMENT_CREATED', ['id' => 'pay_a', 'customer' => 'cus_a', 'externalReference' => 'pay:'.$local->id, 'value' => 25, 'dueDate' => '2026-12-01', 'status' => 'PENDING'])->assertOk();
+        $this->assertSame('pay_a', $local->fresh()->asaas_payment_id);
+        $this->assertSame(1, Payment::where('account_id', $a->id)->count());
+    }
+
+    public function test_webhook_runs_without_tenant_even_with_a_logged_user(): void
+    {
+        $other = User::factory()->create();
+        $acc = Account::factory()->create(['asaas_customer_id' => 'cus_1']);
+        $p = Payment::create(['account_id' => $acc->id, 'value' => 10, 'due_date' => now(), 'status' => 'pending', 'asaas_payment_id' => 'pay_1']);
+        $this->actingAs($other)->hook('PAYMENT_RECEIVED', ['id' => 'pay_1', 'customer' => 'cus_1', 'status' => 'RECEIVED'])->assertOk();
+        $this->assertNull(Tenant::id());
+        $this->assertSame('received', $p->fresh()->status);
+        $this->assertSame($acc->id, $p->fresh()->account_id);
+    }
+
+    // ---------------------------------------------------------------- suspensão por inadimplência
+
+    public function test_suspension_respects_days_paid_accounts_and_superadmin_account(): void
+    {
+        $late = Account::factory()->create();
+        $edge = Account::factory()->create();
+        $paid = Account::factory()->create();
+        $saAccount = $this->sa->account;
+        Payment::create(['account_id' => $late->id, 'value' => 10, 'due_date' => now()->subDays(6), 'status' => 'overdue']);
+        Payment::create(['account_id' => $edge->id, 'value' => 10, 'due_date' => now('America/Sao_Paulo')->subDays(5)->toDateString(), 'status' => 'overdue']);
+        Payment::create(['account_id' => $paid->id, 'value' => 10, 'due_date' => now()->subDays(30), 'status' => 'received', 'paid_at' => now()]);
+        Payment::create(['account_id' => $saAccount->id, 'value' => 10, 'due_date' => now()->subDays(30), 'status' => 'overdue']);
+
+        config(['services.asaas.overdue_days' => 0]);
+        $this->artisan('billing:suspend-overdue')->expectsOutput('Contas suspensas: 0')->assertSuccessful();
+        $this->assertSame('active', $late->fresh()->status);
+
+        config(['services.asaas.overdue_days' => 5]);
+        $this->artisan('billing:suspend-overdue')->expectsOutput('Contas suspensas: 1')->assertSuccessful();
+        $this->assertSame('suspended', $late->fresh()->status);
+        $this->assertSame('active', $edge->fresh()->status); // vencida há exatamente 5 dias: ainda não é "mais de 5"
+        $this->assertSame('active', $paid->fresh()->status);
+        $this->assertSame('active', $saAccount->fresh()->status);
+        $this->assertDatabaseHas('activity_log', ['action' => 'suspended_overdue', 'target_type' => 'Account', 'target_id' => $late->id]);
+
+        // Rodar de novo não suspende de novo.
+        $this->artisan('billing:suspend-overdue')->expectsOutput('Contas suspensas: 0');
+    }
+
+    public function test_reactivates_only_automatic_suspension_after_all_overdue_are_settled(): void
+    {
+        config(['services.asaas.overdue_days' => 1]);
+        $acc = Account::factory()->create(['asaas_customer_id' => 'cus_1']);
+        $p1 = Payment::create(['account_id' => $acc->id, 'value' => 10, 'due_date' => now()->subDays(10), 'status' => 'overdue', 'asaas_payment_id' => 'pay_1']);
+        $p2 = Payment::create(['account_id' => $acc->id, 'value' => 10, 'due_date' => now()->subDays(9), 'status' => 'overdue']);
+        (new BillingService)->suspendOverdue(1);
+        $this->assertSame('suspended', $acc->fresh()->status);
+
+        $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_1', 'customer' => 'cus_1', 'status' => 'RECEIVED'])->assertOk();
+        $this->assertSame('suspended', $acc->fresh()->status); // ainda há outra vencida
+        $this->post(route('superadmin.billing.paid', $p2))->assertSessionHas('success');
+        $this->assertSame('active', $acc->fresh()->status);
+        $this->assertNull($acc->fresh()->suspended_at);
+        $this->assertNull($acc->fresh()->setting(BillingService::SUSPENSION_MARK));
+
+        // Suspensa manualmente pelo Superadmin: pagamento não reativa.
+        $manual = Account::factory()->create(['asaas_customer_id' => 'cus_2']);
+        Payment::create(['account_id' => $manual->id, 'value' => 10, 'due_date' => now()->subDays(10), 'status' => 'overdue', 'asaas_payment_id' => 'pay_3']);
+        $this->post(route('superadmin.accounts.status', $manual));
+        $this->assertSame('suspended', $manual->fresh()->status);
+        $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_3', 'customer' => 'cus_2', 'status' => 'RECEIVED'])->assertOk();
+        $this->assertSame('suspended', $manual->fresh()->status);
+    }
+
+    public function test_suspension_command_is_scheduled_daily(): void
+    {
+        // O agendamento (bootstrap/app.php, withSchedule) é registrado quando o Artisan inicia.
+        $this->artisan('schedule:list')->assertSuccessful();
+        $event = collect(app(Schedule::class)->events())->first(fn ($e) => str_contains((string) $e->command, 'billing:suspend-overdue'));
+        $this->assertNotNull($event);
+        $this->assertSame('0 3 * * *', $event->expression);
+    }
+}
