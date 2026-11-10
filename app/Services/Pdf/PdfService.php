@@ -18,11 +18,25 @@ class PdfService
         if (! $qpdf) {
             return $path;
         }
-        $out = tempnam(sys_get_temp_dir(), 'odn').'.pdf';
+        $out = $this->tempFile('odn');
         exec(escapeshellcmd($qpdf).' --decrypt --object-streams=disable --compress-streams=y '.escapeshellarg($path).' '.escapeshellarg($out).' 2>&1', $o, $code);
 
         // qpdf: 0 = ok, 3 = ok com avisos
-        return in_array($code, [0, 3], true) && filesize($out) > 0 ? $out : $path;
+        if (in_array($code, [0, 3], true) && is_file($out) && filesize($out) > 0) {
+            return $out;
+        }
+        @unlink($out);
+
+        return $path;
+    }
+
+    /** Arquivo temporário local com sufixo (tempnam() cria o arquivo sem sufixo; renomeado para não sobrar lixo em /tmp). */
+    public function tempFile(string $prefix, string $suffix = '.pdf'): string
+    {
+        $base = tempnam(sys_get_temp_dir(), $prefix);
+        rename($base, $base.$suffix);
+
+        return $base.$suffix;
     }
 
     /** @return array{pages:int, sizes: array<int, array{w: float, h: float}>} */
@@ -48,7 +62,7 @@ class PdfService
         $pdf = $this->newPdf();
         $pdf->AddPage('P', [$pageW, $pageH]);
         $pdf->Image($path, ($pageW - $w * $scale) / 2, 36, $w * $scale, $h * $scale);
-        $out = tempnam(sys_get_temp_dir(), 'odi').'.pdf';
+        $out = $this->tempFile('odi');
         $pdf->Output($out, 'F');
 
         return $out;
@@ -61,35 +75,37 @@ class PdfService
         $pdf = $this->newPdf();
         $temps = [];
 
-        foreach ($envelope->documents as $doc) {
-            $local = $temps[] = $this->storage->toTemp($doc->pdf_path);
-            $count = $pdf->setSourceFile($local);
-            $byPage = $envelope->fields->where('document_id', $doc->id)->groupBy('page');
+        try {
+            foreach ($envelope->documents as $doc) {
+                $local = $temps[] = $this->storage->toTemp($doc->pdf_path);
+                $count = $pdf->setSourceFile($local);
+                $byPage = $envelope->fields->where('document_id', $doc->id)->groupBy('page');
 
-            for ($i = 1; $i <= $count; $i++) {
-                $tpl = $pdf->importPage($i);
-                $size = $pdf->getTemplateSize($tpl);
-                $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
-                $pdf->useTemplate($tpl);
+                for ($i = 1; $i <= $count; $i++) {
+                    $tpl = $pdf->importPage($i);
+                    $size = $pdf->getTemplateSize($tpl);
+                    $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
+                    $pdf->useTemplate($tpl);
 
-                if ($envelope->envelope_id_stamping) {
-                    $pdf->SetFont('helvetica', '', 7);
-                    $pdf->SetTextColor(60, 60, 60);
-                    $pdf->Text(18, 8, 'OdSign Envelope ID: '.strtoupper($envelope->id));
-                }
+                    if ($envelope->envelope_id_stamping) {
+                        $pdf->SetFont('helvetica', '', 7);
+                        $pdf->SetTextColor(87, 93, 111); // grafite
+                        $pdf->Text(18, 8, 'OdSign Envelope ID: '.strtoupper($envelope->id));
+                    }
 
-                foreach ($byPage->get($i, collect()) as $field) {
-                    $this->drawField($pdf, $field);
+                    foreach ($byPage->get($i, collect()) as $field) {
+                        $this->drawField($pdf, $field);
+                    }
                 }
             }
-        }
 
-        $content = $pdf->Output('', 'S');
-        foreach ($temps as $t) {
-            @unlink($t);
+            return $pdf->Output('', 'S');
+        } finally {
+            // Temporários apagados também quando a leitura do disco ou o FPDI falham no meio.
+            foreach ($temps as $t) {
+                @unlink($t);
+            }
         }
-
-        return $content;
     }
 
     protected function drawField(OdsFpdi $pdf, Field $field): void
@@ -101,7 +117,7 @@ class PdfService
         $y = (float) $field->y;
         $w = (float) $field->width;
         $h = (float) $field->height;
-        [$r, $g, $b] = sscanf($field->font_color ?: '#000000', '#%02x%02x%02x') ?: [0, 0, 0];
+        [$r, $g, $b] = sscanf($field->font_color ?: '#0E132F', '#%02x%02x%02x') ?: [14, 19, 47];
 
         switch ($field->type) {
             case 'signature':
@@ -112,23 +128,26 @@ class PdfService
                     return;
                 }
                 $img = $this->storage->toTemp($imgPath, '.png');
-                // Moldura "Assinado por:" (identidade visual própria)
-                $pdf->SetDrawColor(76, 0, 251);
-                $pdf->SetLineWidth(0.6);
-                $pdf->Line($x, $y + 2, $x, $y + $h - 2);
-                $pdf->Line($x, $y + 2, $x + 6, $y + 2);
-                $pdf->Line($x, $y + $h - 2, $x + 6, $y + $h - 2);
-                $pdf->SetFont('helvetica', 'B', 5);
-                $pdf->SetTextColor(40, 40, 40);
-                if ($field->type === 'signature') {
-                    $pdf->Text($x + 7, $y, 'Assinado por:');
+                try {
+                    // Moldura "Assinado por:" (identidade visual própria)
+                    $pdf->SetDrawColor(47, 75, 227); // ultramar
+                    $pdf->SetLineWidth(0.6);
+                    $pdf->Line($x, $y + 2, $x, $y + $h - 2);
+                    $pdf->Line($x, $y + 2, $x + 6, $y + 2);
+                    $pdf->Line($x, $y + $h - 2, $x + 6, $y + $h - 2);
+                    $pdf->SetFont('helvetica', 'B', 5);
+                    $pdf->SetTextColor(14, 19, 47); // nanquim
+                    if ($field->type === 'signature') {
+                        $pdf->Text($x + 7, $y, 'Assinado por:');
+                    }
+                    $pdf->Image($img, $x + 3, $y + 6, $w - 6, $h - 12, 'PNG', '', '', true, 300, '', false, false, 0, 'CM');
+                    if ($field->type === 'signature' && $recipient->signature_hash) {
+                        $pdf->SetFont('helvetica', '', 5);
+                        $pdf->Text($x + 7, $y + $h - 6, strtoupper($recipient->signature_hash).'...');
+                    }
+                } finally {
+                    @unlink($img);
                 }
-                $pdf->Image($img, $x + 3, $y + 6, $w - 6, $h - 12, 'PNG', '', '', true, 300, '', false, false, 0, 'CM');
-                if ($field->type === 'signature' && $recipient->signature_hash) {
-                    $pdf->SetFont('helvetica', '', 5);
-                    $pdf->Text($x + 7, $y + $h - 6, strtoupper($recipient->signature_hash).'...');
-                }
-                @unlink($img);
                 break;
             case 'checkbox':
             case 'radio':
@@ -172,23 +191,29 @@ class PdfService
     {
         $pdf = $this->newPdf();
         $temps = [];
-        foreach ($contents as $c) {
-            $t = $temps[] = tempnam(sys_get_temp_dir(), 'odm').'.pdf';
-            file_put_contents($t, $c);
-            $count = $pdf->setSourceFile($this->normalize($t));
-            for ($i = 1; $i <= $count; $i++) {
-                $tpl = $pdf->importPage($i);
-                $s = $pdf->getTemplateSize($tpl);
-                $pdf->AddPage($s['orientation'], [$s['width'], $s['height']]);
-                $pdf->useTemplate($tpl);
+        try {
+            foreach ($contents as $c) {
+                $t = $temps[] = $this->tempFile('odm');
+                file_put_contents($t, $c);
+                $normalized = $this->normalize($t);
+                if ($normalized !== $t) {
+                    $temps[] = $normalized;
+                }
+                $count = $pdf->setSourceFile($normalized);
+                for ($i = 1; $i <= $count; $i++) {
+                    $tpl = $pdf->importPage($i);
+                    $s = $pdf->getTemplateSize($tpl);
+                    $pdf->AddPage($s['orientation'], [$s['width'], $s['height']]);
+                    $pdf->useTemplate($tpl);
+                }
+            }
+
+            return $pdf->Output('', 'S');
+        } finally {
+            foreach ($temps as $t) {
+                @unlink($t);
             }
         }
-        $out = $pdf->Output('', 'S');
-        foreach ($temps as $t) {
-            @unlink($t);
-        }
-
-        return $out;
     }
 
     protected function newPdf(): OdsFpdi

@@ -30,7 +30,13 @@ class DocumentConverter
             return $this->pdf->imageToPdf($src);
         }
         if (in_array($ext, self::OFFICE, true)) {
-            return $this->pdf->normalize($this->office($src, $file->getClientOriginalName()));
+            $converted = $this->office($src, $file->getClientOriginalName());
+            $normalized = $this->pdf->normalize($converted);
+            if ($normalized !== $converted) {
+                @unlink($converted); // intermediário temporário
+            }
+
+            return $normalized;
         }
 
         throw new RuntimeException('Formato não suportado. Envie PDF, DOCX ou imagem.');
@@ -46,7 +52,7 @@ class DocumentConverter
             if (! $res->successful()) {
                 throw new RuntimeException('Falha ao converter o documento (Gotenberg '.$res->status().').');
             }
-            $out = tempnam(sys_get_temp_dir(), 'odc').'.pdf';
+            $out = $this->pdf->tempFile('odc');
             file_put_contents($out, $res->body());
 
             return $out;

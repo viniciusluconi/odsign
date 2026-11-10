@@ -4,28 +4,43 @@ namespace App\Console\Commands;
 
 use App\Models\Envelope;
 use App\Services\AuditLogger;
+use App\Services\CompletionService;
 use App\Services\Notifier;
+use App\Services\Storage\DocumentStorageException;
 use App\Support\Tenant;
 use Illuminate\Console\Command;
 
-/** Executado a cada hora: envia lembretes, avisos de expiração e expira envelopes vencidos. */
+/** Executado a cada hora: conclui envelopes já assinados cuja conclusão falhou, envia lembretes, avisos de expiração e expira envelopes vencidos. */
 class ProcessEnvelopeSchedules extends Command
 {
     protected $signature = 'envelopes:process-schedules';
 
     protected $description = 'Lembretes, avisos de expiração e expiração de envelopes';
 
-    public function handle(Notifier $notifier, AuditLogger $audit): int
+    public function handle(Notifier $notifier, AuditLogger $audit, CompletionService $completion): int
     {
         Tenant::clear();
-        $reminded = $expired = $warned = 0;
+        $reminded = $expired = $warned = $completed = 0;
 
-        Envelope::envelopes()->whereIn('status', ['sent', 'delivered'])->with(['recipients', 'sender', 'account'])->chunkById(100, function ($envelopes) use ($notifier, $audit, &$reminded, &$expired, &$warned) {
+        Envelope::envelopes()->whereIn('status', ['sent', 'delivered'])->with(['recipients', 'sender', 'account'])->chunkById(100, function ($envelopes) use ($notifier, $audit, $completion, &$reminded, &$expired, &$warned, &$completed) {
             foreach ($envelopes as $e) {
+                // Todos já assinaram, mas a conclusão falhou (ex.: S3 fora do ar ao gravar o PDF final): tenta de novo.
+                if ($e->recipients->filter(fn ($r) => $r->needsAction() && ! $r->isDone())->isEmpty()) {
+                    try {
+                        $completion->complete($e);
+                        $completed++;
+                    } catch (DocumentStorageException) {
+                        // Detalhe já registrado no log pelo DocumentStorage; nova tentativa na próxima execução.
+                    }
+
+                    continue;
+                }
+
                 if ($e->expire_enabled && $e->expires_at && $e->expires_at->isPast()) {
                     $e->update(['status' => 'expired', 'status_changed_at' => now()]);
                     $e->recipients->each->update(['token_hash' => null]);
                     $audit->log($e, 'expired', 'O envelope expirou sem ser concluído');
+                    $notifier->expired($e); // só WhatsApp (pendentes já avisados e remetente), quando configurado
                     $expired++;
 
                     continue;
@@ -38,8 +53,12 @@ class ProcessEnvelopeSchedules extends Command
                     foreach ($current as $r) {
                         $notifier->expiring($e, $r, $r->issueToken(max(1, $e->expire_warn_days + 1)));
                     }
-                    $e->update(['expire_warned' => true]);
+                    // O aviso vale como lembrete deste ciclo: um lembrete agora mandaria um 2º e-mail e
+                    // reemitiria o token, invalidando o link do aviso que acabou de sair.
+                    $e->update(['expire_warned' => true] + ($e->reminder_enabled ? ['last_reminder_at' => now()] : []));
                     $warned++;
+
+                    continue;
                 }
 
                 if (! $e->reminder_enabled || ! feature('reminders', $e->sender) || $e->reminders_sent >= $e->reminder_max) {
@@ -51,15 +70,16 @@ class ProcessEnvelopeSchedules extends Command
                     continue;
                 }
                 foreach ($current as $r) {
-                    $notifier->invitation($e, $r, $r->issueToken(max(1, (int) $e->expire_after_days)), reminder: true);
-                    $audit->log($e, 'reminder_sent', "Lembrete enviado a {$r->name} [{$r->email}]", $r);
+                    // Mesma validade do convite (EnvelopeService::activateRoutingOrder); o novo link substitui o anterior.
+                    $notifier->invitation($e, $r, $r->issueToken(max(1, (int) ($e->expire_after_days ?: 30))), reminder: true);
+                    $audit->log($e, 'reminder_sent', "Lembrete enviado a {$r->name} [{$r->contactLabel()}]", $r);
                 }
                 $e->update(['reminders_sent' => $e->reminders_sent + 1, 'last_reminder_at' => now()]);
                 $reminded++;
             }
         });
 
-        $this->info("Lembretes: {$reminded} · Avisos: {$warned} · Expirados: {$expired}");
+        $this->info("Lembretes: {$reminded} · Avisos: {$warned} · Expirados: {$expired} · Concluídos: {$completed}");
 
         return self::SUCCESS;
     }
