@@ -80,7 +80,8 @@ class SecurityAndFeaturesTest extends TestCase
         $this->assertStringNotContainsString('super-secreto-xyz', $raw);
         $this->assertSame('super-secreto-xyz', Integration::where('type', 's3')->first()->credential('secret'));
 
-        $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p->where('integrations.s3.credentials.secret', '••••-xyz'));
+        $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p->where('integrations.s3.credentials.secret', '••••-xyz')->where('tab', 'overview'));
+        $this->get(route('superadmin.integrations.index', ['tab' => 's3']))->assertInertia(fn ($p) => $p->where('tab', 's3'));
         // reenviar o valor mascarado mantém o segredo
         $this->put(route('superadmin.integrations.update', 's3'), ['active' => false, 'credentials' => ['secret' => '••••-xyz', 'bucket' => 'novo']]);
         $this->assertSame('super-secreto-xyz', Integration::where('type', 's3')->first()->credential('secret'));

@@ -13,6 +13,7 @@ class ImpersonationController extends Controller
     {
         $admin = $request->user();
         abort_if($user->id === $admin->id, 422);
+        abort_if($user->is_superadmin, 422, 'Não é possível acessar como outro Superadmin.');
         ActivityLog::record('impersonate_start', $user, [], "{$admin->name} acessou como {$user->name}");
         Auth::login($user);
         $request->session()->put('impersonator_id', $admin->id);

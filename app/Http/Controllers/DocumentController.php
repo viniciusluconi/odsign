@@ -36,9 +36,10 @@ class DocumentController extends Controller
         return $request->wantsJson() ? response()->json(['documents' => $docs, 'subject' => $envelope->fresh()->subject]) : back();
     }
 
-    public function show(Envelope $envelope, Document $document, DocumentStorage $storage)
+    public function show(Request $request, Envelope $envelope, Document $document, DocumentStorage $storage)
     {
         abort_unless($document->envelope_id === $envelope->id, 404);
+        abort_unless($envelope->visibleTo($request->user()), 403, 'Você não tem acesso a este envelope.');
 
         return response($storage->get($document->pdf_path), 200, [
             'Content-Type' => 'application/pdf',
@@ -49,6 +50,7 @@ class DocumentController extends Controller
 
     public function reorder(Request $request, Envelope $envelope)
     {
+        abort_unless($request->user()->isAdmin() || $envelope->sender_id === $request->user()->id, 403);
         $data = $request->validate(['ids' => ['required', 'array']]);
         $this->service->reorderDocuments($envelope, $data['ids']);
 

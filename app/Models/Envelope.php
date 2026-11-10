@@ -91,6 +91,19 @@ class Envelope extends Model
         return $q->where('is_template', true);
     }
 
+    /** Envelopes que o usuário enviou ou recebeu (rascunhos alheios não contam como recebidos). */
+    public function scopeOwnOrReceived(Builder $q, User $user): Builder
+    {
+        return $q->where(fn ($w) => $w->where('sender_id', $user->id)
+            ->orWhereHas('recipients', fn ($r) => $r->where('email', $user->email)->where('status', '!=', 'created')));
+    }
+
+    /** Mesma regra de `visibleTo()`, como filtro de consulta. */
+    public function scopeVisibleFor(Builder $q, User $user): Builder
+    {
+        return $user->is_superadmin || in_array($user->role, ['admin', 'viewer'], true) ? $q : $q->ownOrReceived($user);
+    }
+
     public function isDraft(): bool
     {
         return $this->status === 'created';
@@ -99,6 +112,19 @@ class Envelope extends Model
     public function isInProgress(): bool
     {
         return in_array($this->status, self::IN_PROGRESS, true);
+    }
+
+    /**
+     * Mesma regra de visibilidade da listagem (EnvelopeController::query): admin, visualizador e superadmin veem a conta toda;
+     * os demais, o que enviaram e o que receberam. Modelos são compartilhados na conta. O isolamento entre contas vem do tenant.
+     */
+    public function visibleTo(User $user): bool
+    {
+        if ($this->is_template || $user->is_superadmin || in_array($user->role, ['admin', 'viewer'], true) || $this->sender_id === $user->id) {
+            return true;
+        }
+
+        return $this->recipients()->where('email', $user->email)->where('status', '!=', 'created')->exists();
     }
 
     public function isEditable(): bool
