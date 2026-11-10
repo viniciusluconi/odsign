@@ -24,7 +24,19 @@ class EnvelopeNotification extends Mailable
         public ?string $actionUrl = null,
         public ?string $note = null,
         public ?string $replyToEmail = null,
-    ) {}
+    ) {
+        // Textos do layout do Laravel (rodapé) em português, independentemente do APP_LOCALE (lang/pt_BR.json).
+        $this->locale = 'pt_BR';
+    }
+
+    /**
+     * Linha como HTML seguro, numa linha só: o texto vem de usuários (mensagem do remetente, motivo da recusa, nomes)
+     * e dentro de um bloco HTML não é interpretado como Markdown (sem links ou formatação injetados).
+     */
+    public static function htmlLine(string $line): string
+    {
+        return str_replace(["\r\n", "\r", "\n"], '', nl2br(e($line), false));
+    }
 
     public function envelope(): MailEnvelope
     {
@@ -36,6 +48,6 @@ class EnvelopeNotification extends Mailable
 
     public function content(): Content
     {
-        return new Content(markdown: 'mail.envelope');
+        return new Content(markdown: 'mail.envelope', text: 'mail.envelope-text');
     }
 }

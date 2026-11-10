@@ -1,0 +1,497 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mail\EnvelopeNotification;
+use App\Models\AuditEvent;
+use App\Models\Envelope;
+use App\Models\Integration;
+use App\Models\Recipient;
+use App\Models\Setting;
+use App\Models\User;
+use App\Services\CompletionService;
+use App\Services\EnvelopeService;
+use App\Services\IntegrationConfigurator;
+use App\Support\Branding;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/** Integração de e-mail (SMTP/SES): sempre com Mail::fake ou mock, nunca um servidor real. */
+class MailNotificationTest extends TestCase
+{
+    /** 1x1 PNG transparente */
+    protected const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+    protected const APP_URL = 'https://odsign.exemplo';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Os links dos e-mails vêm do APP_URL; as requisições abaixo chegam com um X-Forwarded-Host forjado.
+        config(['app.url' => self::APP_URL]);
+    }
+
+    /** @param  array<int, array<string, mixed>>  $recipients */
+    protected function sentEnvelope(User $sender, array $recipients, bool $order = true, array $settings = []): Envelope
+    {
+        $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
+        $env = Envelope::latest()->first();
+        $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
+        $this->put(route('envelopes.update', $env), [
+            'subject' => 'Contrato de e-mail',
+            'message' => 'Por favor, assine.',
+            'signing_order_enabled' => $order,
+            'recipients' => $recipients,
+        ])->assertSessionHasNoErrors();
+        $env->refresh()->load(['documents', 'recipients']);
+        $fields = $env->recipients->whereIn('type', ['signer', 'in_person_signer'])->map(fn (Recipient $r) => [
+            'document_id' => $env->documents[0]->id, 'recipient_id' => $r->id, 'type' => 'signature', 'page' => 1, 'x' => 72, 'y' => 560, 'width' => 140, 'height' => 44,
+        ])->values()->all();
+        $this->putJson(route('envelopes.fields', $env), ['fields' => $fields])->assertOk()->assertJsonPath('send_errors', []);
+        if ($settings) {
+            $env->update($settings);
+        }
+        $this->withHeaders(['X-Forwarded-Host' => 'malicioso.test'])->post(route('envelopes.send', $env))->assertRedirect();
+
+        return $env->fresh(['recipients']);
+    }
+
+    /** @return Collection<int, EnvelopeNotification> */
+    protected function mailsTo(string $email, ?string $subjectPrefix = null): Collection
+    {
+        return Mail::queued(EnvelopeNotification::class, fn (EnvelopeNotification $m) => collect($m->to)->contains(fn ($to) => strcasecmp($to['address'], $email) === 0)
+            && ($subjectPrefix === null || str_starts_with($m->mailSubject, $subjectPrefix)))->values();
+    }
+
+    protected function tokenFrom(EnvelopeNotification $m): string
+    {
+        $this->assertStringStartsWith(self::APP_URL.'/assinar/', (string) $m->actionUrl, 'link a partir do APP_URL, nunca do host da requisição');
+
+        return Str::afterLast((string) $m->actionUrl, '/');
+    }
+
+    protected function sign(string $token, string $name): void
+    {
+        $this->post(route('signing.consent', $token));
+        $this->postJson(route('signing.adopt', $token), ['type' => 'draw', 'full_name' => $name, 'initials' => 'XX', 'signature' => self::PNG, 'initials_image' => self::PNG])->assertOk();
+        $this->post(route('signing.finish', $token))->assertRedirect();
+    }
+
+    public function test_invitation_goes_once_to_current_routing_order_with_own_token_from_app_url(): void
+    {
+        $sender = User::factory()->create(['name' => 'Rita Remetente']);
+        $env = $this->sentEnvelope($sender, [
+            ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1, 'private_message' => 'Só para você'],
+            ['type' => 'signer', 'name' => 'Dois', 'email' => 'dois@teste.test', 'routing_order' => 2],
+            ['type' => 'cc', 'name' => 'Cópia', 'email' => 'copia@teste.test', 'routing_order' => 3],
+        ]);
+
+        $mails = $this->mailsTo('um@teste.test');
+        $this->assertCount(1, $mails);
+        $m = $mails[0];
+        $this->assertSame('Contrato de e-mail', $m->mailSubject);
+        $this->assertSame('Você tem um documento para assinar', $m->heading);
+        $this->assertContains('Rita Remetente enviou um documento para você assinar.', $m->lines);
+        $this->assertContains('Mensagem para você: Só para você', $m->lines);
+        $this->assertSame('Revisar documento', $m->actionText);
+        $this->assertTrue($m->hasReplyTo($sender->email));
+        $this->assertStringNotContainsString('malicioso', (string) $m->actionUrl);
+        $this->assertSame($env->recipients->firstWhere('email', 'um@teste.test')->id, Recipient::findByToken($this->tokenFrom($m))?->id);
+        $this->assertCount(0, $this->mailsTo('dois@teste.test'), 'o segundo só recebe na vez dele');
+        $this->assertCount(0, $this->mailsTo('copia@teste.test'), 'a cópia só recebe na conclusão');
+        $this->assertCount(0, $this->mailsTo($sender->email));
+
+        // Primeiro assina pelo link do e-mail → convite do segundo, com o token dele (sem a mensagem privada do primeiro).
+        auth()->logout();
+        $this->sign($this->tokenFrom($m), 'Um');
+        $second = $this->mailsTo('dois@teste.test');
+        $this->assertCount(1, $second);
+        $this->assertSame($env->recipients->firstWhere('email', 'dois@teste.test')->id, Recipient::findByToken($this->tokenFrom($second[0]))?->id);
+        $this->assertNotContains('Mensagem para você: Só para você', $second[0]->lines);
+        $this->assertCount(1, $this->mailsTo('um@teste.test', 'Contrato'), 'quem já assinou não recebe outro convite');
+    }
+
+    public function test_resend_and_correction_send_new_links_only_to_pending_recipients(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sentEnvelope($sender, [
+            ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
+            ['type' => 'signer', 'name' => 'Dois', 'email' => 'dois@teste.test', 'routing_order' => 2],
+        ]);
+        $first = $this->tokenFrom($this->mailsTo('um@teste.test')[0]);
+
+        $this->post(route('envelopes.resend', $env))->assertSessionHas('success');
+        $mails = $this->mailsTo('um@teste.test');
+        $this->assertCount(2, $mails);
+        $new = $this->tokenFrom($mails[1]);
+        $this->assertNotSame($first, $new);
+        $this->assertNotNull(Recipient::findByToken($new), 'o novo link funciona');
+        $this->assertNull(Recipient::findByToken($first), 'o novo link substitui o anterior');
+        $this->assertCount(0, $this->mailsTo('dois@teste.test'));
+
+        $env->forceFill(['expire_warned' => true])->save();
+        $this->post(route('envelopes.correct', $env))->assertSessionHasNoErrors();
+        $this->post(route('envelopes.send', $env))->assertRedirect();
+        $this->assertFalse((bool) $env->fresh()->expire_warned, 'novo prazo após a correção ganha novo aviso de expiração');
+        $corrected = $this->mailsTo('um@teste.test', 'Corrigido: ');
+        $this->assertCount(1, $corrected);
+        $this->assertSame('Corrigido: Contrato de e-mail', $corrected[0]->mailSubject);
+        $this->assertCount(0, $this->mailsTo('dois@teste.test'));
+    }
+
+    public function test_resend_is_blocked_while_correcting(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sentEnvelope($sender, [['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1]]);
+        $this->post(route('envelopes.correct', $env))->assertSessionHasNoErrors();
+
+        $this->post(route('envelopes.resend', $env))->assertSessionHasErrors('envelope');
+        $this->assertCount(1, $this->mailsTo('um@teste.test'), 'em correção o convite só sai ao enviar as correções');
+    }
+
+    public function test_correction_changing_email_or_order_invalidates_old_link_and_invites_on_their_turn(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sentEnvelope($sender, [
+            ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
+            ['type' => 'signer', 'name' => 'Dois', 'email' => 'dois@teste.test', 'routing_order' => 1],
+            ['type' => 'signer', 'name' => 'Três', 'email' => 'tres@teste.test', 'routing_order' => 2],
+        ]);
+        $oldUm = $this->tokenFrom($this->mailsTo('um@teste.test')[0]);
+        $oldDois = $this->tokenFrom($this->mailsTo('dois@teste.test')[0]);
+        [$um, $dois, $tres] = [$env->recipients->firstWhere('email', 'um@teste.test'), $env->recipients->firstWhere('email', 'dois@teste.test'), $env->recipients->firstWhere('email', 'tres@teste.test')];
+
+        // Correção: o e-mail do Um estava errado e o Dois passa a assinar por último.
+        $this->post(route('envelopes.correct', $env))->assertSessionHasNoErrors();
+        $this->put(route('envelopes.update', $env), ['signing_order_enabled' => true, 'recipients' => [
+            ['id' => $um->id, 'type' => 'signer', 'name' => 'Um', 'email' => 'novo@teste.test', 'routing_order' => 1],
+            ['id' => $dois->id, 'type' => 'signer', 'name' => 'Dois', 'email' => 'dois@teste.test', 'routing_order' => 3],
+            ['id' => $tres->id, 'type' => 'signer', 'name' => 'Três', 'email' => 'tres@teste.test', 'routing_order' => 2],
+        ]])->assertSessionHasNoErrors();
+        $this->post(route('envelopes.send', $env))->assertRedirect();
+
+        $this->assertNull(Recipient::findByToken($oldUm), 'o endereço antigo perde o acesso');
+        $this->assertNull(Recipient::findByToken($oldDois), 'quem mudou de ordem não assina antes da vez dele');
+        $novo = $this->mailsTo('novo@teste.test');
+        $this->assertCount(1, $novo);
+        $this->assertSame('Corrigido: Contrato de e-mail', $novo[0]->mailSubject);
+        $this->assertSame($um->id, Recipient::findByToken($this->tokenFrom($novo[0]))?->id);
+        $this->assertCount(1, $this->mailsTo('dois@teste.test'), 'Dois ainda não é chamado');
+
+        auth()->logout();
+        $this->sign($this->tokenFrom($novo[0]), 'Um');
+        $this->sign($this->tokenFrom($this->mailsTo('tres@teste.test')[0]), 'Três');
+        $again = $this->mailsTo('dois@teste.test');
+        $this->assertCount(2, $again, 'na vez dele, Dois recebe um novo convite');
+        $this->assertSame($dois->id, Recipient::findByToken($this->tokenFrom($again[1]))?->id);
+    }
+
+    public function test_concurrent_activation_does_not_send_the_invitation_twice(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sentEnvelope($sender, [
+            ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
+            ['type' => 'signer', 'name' => 'Dois', 'email' => 'dois@teste.test', 'routing_order' => 2],
+        ]);
+        auth()->logout();
+        $this->sign($this->tokenFrom($this->mailsTo('um@teste.test')[0]), 'Um');
+        $first = $this->mailsTo('dois@teste.test');
+        $this->assertCount(1, $first);
+
+        // Outra requisição (assinatura simultânea) leu o Dois ainda como "Aguardando".
+        $stale = true;
+        Recipient::retrieved(function (Recipient $r) use (&$stale) {
+            if ($stale && $r->email === 'dois@teste.test') {
+                $r->status = 'created';
+            }
+        });
+        app(EnvelopeService::class)->activateRoutingOrder($env->fresh());
+        $stale = false;
+
+        $this->assertCount(1, $this->mailsTo('dois@teste.test'), 'um convite só');
+        $this->assertNotNull(Recipient::findByToken($this->tokenFrom($first[0])), 'o link do primeiro convite continua valendo');
+    }
+
+    public function test_completion_is_notified_once_even_if_run_again(): void
+    {
+        $sender = User::factory()->create(['email' => 'remetente@teste.test']);
+        $env = $this->sentEnvelope($sender, [
+            ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
+            ['type' => 'cc', 'name' => 'Cópia', 'email' => 'copia@teste.test', 'routing_order' => 2],
+        ]);
+        auth()->logout();
+        $this->sign($this->tokenFrom($this->mailsTo('um@teste.test')[0]), 'Um');
+        $env->refresh();
+        $this->assertSame('completed', $env->status);
+        $sha = $env->final_sha256;
+        $signerLink = $this->tokenFrom($this->mailsTo('um@teste.test', 'Concluído: ')[0]);
+
+        app(CompletionService::class)->complete($env);
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+
+        $this->assertCount(1, $this->mailsTo('remetente@teste.test', 'Concluído: '));
+        $this->assertCount(1, $this->mailsTo('um@teste.test', 'Concluído: '));
+        $this->assertCount(1, $this->mailsTo('copia@teste.test', 'Cópia: '));
+        $this->assertSame($sha, $env->fresh()->final_sha256);
+        $this->assertNotNull(Recipient::findByToken($signerLink), 'o link de conclusão já enviado continua valendo');
+        $this->assertSame(2, AuditEvent::where('envelope_id', $env->id)->where('action', 'copy_sent')->count());
+    }
+
+    public function test_reminders_and_expiration_warning_are_sent_once_to_current_signers(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sentEnvelope($sender, [
+            ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
+            ['type' => 'signer', 'name' => 'Dois', 'email' => 'dois@teste.test', 'routing_order' => 2],
+        ], settings: ['reminder_enabled' => true, 'reminder_delay_days' => 1, 'reminder_frequency_days' => 3, 'reminder_max' => 5, 'expire_enabled' => true, 'expire_after_days' => 10, 'expire_warn_days' => 2]);
+        $this->assertFalse((bool) $env->expire_warned);
+
+        $this->travel(2)->days();
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $reminders = $this->mailsTo('um@teste.test', 'Lembrete: ');
+        $this->assertCount(1, $reminders, 'a segunda execução não repete o lembrete');
+        $this->assertSame('Lembrete: documento aguardando você', $reminders[0]->heading);
+        $this->assertSame('um@teste.test', Recipient::findByToken($this->tokenFrom($reminders[0]))?->email);
+        $this->assertCount(0, $this->mailsTo('dois@teste.test'), 'lembrete respeita a ordem de assinatura');
+        $this->assertCount(0, $this->mailsTo('um@teste.test', 'Expira em breve: '));
+
+        $this->travel(7)->days();
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $warnings = $this->mailsTo('um@teste.test', 'Expira em breve: ');
+        $this->assertCount(1, $warnings);
+        $this->assertSame('O documento expira em breve', $warnings[0]->heading);
+        $this->assertSame('um@teste.test', Recipient::findByToken($this->tokenFrom($warnings[0]))?->email);
+        $this->assertCount(0, $this->mailsTo('dois@teste.test'));
+        $this->assertCount(1, $this->mailsTo('um@teste.test', 'Lembrete: '), 'o aviso de expiração vale como lembrete do ciclo (sem 2º e-mail que invalidaria o link)');
+    }
+
+    public function test_viewed_notice_goes_once_to_sender_and_not_when_sender_opens_own_envelope(): void
+    {
+        $sender = User::factory()->create(['email' => 'remetente@teste.test']);
+        $env = $this->sentEnvelope($sender, [
+            ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
+            ['type' => 'signer', 'name' => 'Eu Mesmo', 'email' => 'Remetente@Teste.test', 'routing_order' => 1],
+        ], order: false);
+        auth()->logout();
+
+        $t = $this->tokenFrom($this->mailsTo('um@teste.test')[0]);
+        $this->get(route('signing.show', $t))->assertOk();
+        $this->get(route('signing.show', $t))->assertOk();
+        $viewed = $this->mailsTo('remetente@teste.test', 'Um visualizou');
+        $this->assertCount(1, $viewed);
+        $this->assertSame(self::APP_URL.'/envelopes/'.$env->id, $viewed[0]->actionUrl);
+
+        $own = $this->tokenFrom($this->mailsTo('Remetente@Teste.test', 'Contrato')[0]);
+        $this->get(route('signing.show', $own))->assertOk();
+        $this->assertCount(0, $this->mailsTo('remetente@teste.test', 'Eu Mesmo visualizou'));
+    }
+
+    public function test_decline_notifies_sender_and_other_notified_recipients_once_without_exposing_email(): void
+    {
+        $sender = User::factory()->create(['email' => 'remetente@teste.test']);
+        $env = $this->sentEnvelope($sender, [
+            ['type' => 'signer', 'name' => 'Eu Mesmo', 'email' => 'REMETENTE@teste.test', 'routing_order' => 1],
+            ['type' => 'signer', 'name' => 'Outro', 'email' => 'outro@teste.test', 'routing_order' => 1],
+            ['type' => 'signer', 'name' => 'Recusa', 'email' => 'recusa@teste.test', 'routing_order' => 1],
+            ['type' => 'cc', 'name' => 'Cópia', 'email' => 'copia@teste.test', 'routing_order' => 2],
+        ], order: false);
+        auth()->logout();
+
+        $t = $this->tokenFrom($this->mailsTo('recusa@teste.test')[0]);
+        $this->post(route('signing.decline', $t), ['reason' => 'Valor errado'])->assertRedirect();
+
+        $toSender = $this->mailsTo('remetente@teste.test', 'Recusa recusou');
+        $this->assertCount(1, $toSender, 'remetente que também assina recebe um aviso só');
+        $this->assertSame('Recusa recusou: Contrato de e-mail', $toSender[0]->mailSubject);
+        $this->assertStringContainsString('recusa@teste.test', implode(' ', $toSender[0]->lines));
+        $this->assertContains('Motivo: Valor errado', $toSender[0]->lines);
+        $this->assertSame(self::APP_URL.'/envelopes/'.$env->id, $toSender[0]->actionUrl);
+
+        $toOther = $this->mailsTo('outro@teste.test', 'Recusa recusou');
+        $this->assertCount(1, $toOther);
+        $this->assertStringNotContainsString('recusa@teste.test', implode(' ', $toOther[0]->lines), 'e-mail de quem recusou só vai ao remetente');
+        $this->assertNull($toOther[0]->actionUrl);
+        $this->assertCount(0, $this->mailsTo('recusa@teste.test', 'Recusa recusou'));
+        $this->assertCount(0, $this->mailsTo('copia@teste.test'), 'cópia ainda não notificada não recebe a recusa');
+    }
+
+    public function test_void_notifies_only_already_notified_recipients(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sentEnvelope($sender, [
+            ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
+            ['type' => 'signer', 'name' => 'Dois', 'email' => 'dois@teste.test', 'routing_order' => 2],
+        ]);
+        $this->post(route('envelopes.void', $env), ['reason' => 'Erro no contrato'])->assertSessionHas('success');
+
+        $voided = $this->mailsTo('um@teste.test', 'Anulado: ');
+        $this->assertCount(1, $voided);
+        $this->assertContains('Motivo: Erro no contrato', $voided[0]->lines);
+        $this->assertNull($voided[0]->actionUrl);
+        $this->assertCount(0, $this->mailsTo('dois@teste.test'));
+        $this->assertCount(0, $this->mailsTo($sender->email));
+    }
+
+    public function test_completion_notifies_sender_signers_and_cc_once_each_with_own_links(): void
+    {
+        $sender = User::factory()->create(['email' => 'remetente@teste.test']);
+        $env = $this->sentEnvelope($sender, [
+            ['type' => 'signer', 'name' => 'Eu Mesmo', 'email' => 'Remetente@teste.test', 'routing_order' => 1],
+            ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 2],
+            ['type' => 'cc', 'name' => 'Cópia', 'email' => 'copia@teste.test', 'routing_order' => 3],
+        ]);
+        auth()->logout();
+        $this->sign($this->tokenFrom($this->mailsTo('Remetente@teste.test', 'Contrato')[0]), 'Eu Mesmo');
+        $this->sign($this->tokenFrom($this->mailsTo('um@teste.test', 'Contrato')[0]), 'Um');
+        $this->assertSame('completed', $env->fresh()->status);
+
+        $toSender = $this->mailsTo('remetente@teste.test', 'Concluído: ');
+        $this->assertCount(1, $toSender, 'remetente que também assinou recebe um aviso só');
+        $this->assertSame(self::APP_URL.'/envelopes/'.$env->id, $toSender[0]->actionUrl);
+
+        $toSigner = $this->mailsTo('um@teste.test', 'Concluído: ');
+        $this->assertCount(1, $toSigner);
+        $this->assertSame('um@teste.test', Recipient::findByToken($this->tokenFrom($toSigner[0]))?->email);
+
+        $cc = $this->mailsTo('copia@teste.test');
+        $this->assertCount(1, $cc);
+        $this->assertSame('Cópia: Contrato de e-mail', $cc[0]->mailSubject);
+        $this->assertSame('copia@teste.test', Recipient::findByToken($this->tokenFrom($cc[0]))?->email);
+        $this->assertSame('completed', $env->recipients->firstWhere('type', 'cc')->fresh()->status);
+        $this->get(route('signing.show', $this->tokenFrom($cc[0])))->assertInertia(fn ($p) => $p->where('state', 'completed'));
+        $this->assertSame(2, AuditEvent::where('envelope_id', $env->id)->where('action', 'copy_sent')->count());
+    }
+
+    public function test_mail_failure_does_not_break_the_flow_and_log_hides_credentials(): void
+    {
+        config(['mail.mailers.smtp.username' => 'usuario-smtp', 'mail.mailers.smtp.password' => 'senha-secreta-smtp']);
+        Log::spy();
+        $sender = User::factory()->create();
+        $this->actingAs($sender);
+        Mail::shouldReceive('to')->andThrow(new \RuntimeException('Failed to authenticate on SMTP server with username "usuario-smtp" and password "senha-secreta-smtp".'));
+
+        $env = $this->sentEnvelope($sender, [['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1]]);
+
+        $this->assertSame('sent', $env->status);
+        $this->assertSame('sent', $env->recipients[0]->status);
+        Log::shouldHaveReceived('warning')->withArgs(fn ($msg, $ctx) => $msg === 'Falha ao enviar e-mail'
+            && $ctx['to'] === 'um@teste.test'
+            && ! str_contains($ctx['error'], 'senha-secreta-smtp')
+            && ! str_contains($ctx['error'], 'usuario-smtp'));
+    }
+
+    public function test_rendered_mail_is_portuguese_escapes_user_text_and_uses_logo_from_app_url(): void
+    {
+        Setting::put('app.logo_path', 'branding/logo-abc123.png');
+        $this->assertSame(self::APP_URL.'/marca/logo?v=logo-abc123', Branding::emailLogoUrl());
+
+        $mail = new EnvelopeNotification('Assunto', 'Título', ["Linha 1\nLinha 2", 'Clique [aqui](https://malicioso.test) <b>agora</b>'], 'Revisar documento', self::APP_URL.'/assinar/abc', 'Nota final');
+        $mail->assertSeeInHtml('Todos os direitos reservados.');
+        $mail->assertDontSeeInHtml('All rights reserved', false);
+        $mail->assertSeeInHtml('Linha 1<br>Linha 2', false);
+        $mail->assertSeeInHtml('[aqui](https://malicioso.test)', false);
+        $mail->assertDontSeeInHtml('href="https://malicioso.test"', false);
+        $mail->assertSeeInHtml('&lt;b&gt;agora&lt;/b&gt;', false);
+        $mail->assertSeeInHtml(self::APP_URL.'/marca/logo?v=logo-abc123', false);
+        $mail->assertSeeInText('Revisar documento: '.self::APP_URL.'/assinar/abc');
+        $mail->assertDontSeeInText('<img', false);
+    }
+
+    public function test_password_reset_mail_is_portuguese_with_app_url_link_and_does_not_reveal_accounts(): void
+    {
+        $user = User::factory()->create(['email' => 'ana@teste.test', 'name' => 'Ana']);
+        $this->withHeaders(['X-Forwarded-Host' => 'malicioso.test'])->post(route('password.email'), ['email' => 'ana@teste.test'])->assertSessionHas('status');
+
+        $mails = $this->mailsTo('ana@teste.test');
+        $this->assertCount(1, $mails);
+        $m = $mails[0];
+        $this->assertStringStartsWith('Redefinição de senha', $m->mailSubject);
+        $this->assertSame('Criar nova senha', $m->actionText);
+        $this->assertStringStartsWith(self::APP_URL.'/redefinir-senha/', (string) $m->actionUrl);
+        $token = Str::before(Str::afterLast((string) $m->actionUrl, '/'), '?');
+        $this->assertTrue(Password::broker()->tokenExists($user, $token));
+
+        $this->post(route('password.email'), ['email' => 'ninguem@teste.test'])->assertSessionHas('status');
+        $this->assertCount(0, $this->mailsTo('ninguem@teste.test'));
+    }
+
+    public function test_superadmin_reset_link_reports_throttle(): void
+    {
+        $sa = User::factory()->superadmin()->create();
+        $user = User::factory()->create();
+        $this->actingAs($sa)->post(route('superadmin.users.reset-link', $user))->assertSessionHas('success');
+        $this->post(route('superadmin.users.reset-link', $user))->assertSessionHas('error');
+        $this->assertCount(1, $this->mailsTo($user->email));
+    }
+
+    public function test_sender_settings_precedence_and_validation(): void
+    {
+        Setting::put('app.name', 'Marca Painel');
+        Integration::create(['type' => 'mail', 'active' => true, 'credentials' => ['driver' => 'smtp', 'host' => 'smtp.exemplo.test', 'port' => '', 'from_address' => 'integracao@exemplo.test']]);
+        app(IntegrationConfigurator::class)->apply();
+        $this->assertSame('smtp', config('mail.default'));
+        $this->assertSame(587, config('mail.mailers.smtp.port'), 'porta vazia vira 587');
+        $this->assertSame('integracao@exemplo.test', config('mail.from.address'));
+        $this->assertSame('Marca Painel', config('mail.from.name'), 'nome padrão é o do painel, não o do .env');
+
+        Setting::put('mail.from_address', 'geral@exemplo.test');
+        Setting::put('mail.from_name', 'Nome Geral');
+        app(IntegrationConfigurator::class)->apply();
+        $this->assertSame('geral@exemplo.test', config('mail.from.address'));
+        $this->assertSame('Nome Geral', config('mail.from.name'), 'nome de Configurações gerais é aplicado');
+
+        $ses = IntegrationConfigurator::mailConfig(['driver' => 'ses', 'key' => 'k', 'secret' => 's', 'region' => '']);
+        $this->assertSame(['ses', 'us-east-1'], [$ses['mail.default'], $ses['services.ses.region']]);
+
+        // Segurança: TLS exige STARTTLS; Nenhuma desliga; SSL usa smtps; vazio mantém o STARTTLS oportunista.
+        $smtp = fn (?string $enc) => collect(IntegrationConfigurator::mailConfig(['host' => 'smtp.exemplo.test', 'encryption' => $enc]))
+            ->only(['mail.mailers.smtp.scheme', 'mail.mailers.smtp.require_tls', 'mail.mailers.smtp.auto_tls'])->values()->all();
+        $this->assertSame([null, true, true], $smtp('tls'));
+        $this->assertSame([null, false, false], $smtp('none'));
+        $this->assertSame(['smtps', false, true], $smtp('ssl'));
+        $this->assertSame([null, false, true], $smtp(null));
+
+        $sa = User::factory()->superadmin()->create();
+        $this->actingAs($sa)->put(route('superadmin.integrations.update', 'mail'), ['credentials' => ['driver' => 'log', 'port' => '99999', 'encryption' => 'xyz', 'from_address' => 'não é e-mail']])
+            ->assertSessionHasErrors(['credentials.driver', 'credentials.port', 'credentials.encryption', 'credentials.from_address']);
+        $this->assertSame('integracao@exemplo.test', Integration::where('type', 'mail')->first()->credential('from_address'));
+    }
+
+    public function test_panel_test_uses_saved_credentials_even_when_disabled(): void
+    {
+        $sa = User::factory()->superadmin()->create();
+        Integration::create(['type' => 'mail', 'active' => false, 'credentials' => ['driver' => 'smtp', 'host' => 'smtp.painel.test', 'port' => '2525', 'username' => 'u', 'password' => 'p', 'from_address' => 'painel@exemplo.test']]);
+
+        $this->actingAs($sa)->post(route('superadmin.integrations.test', 'mail'), ['to' => 'invalido'])->assertSessionHasErrors('to');
+        $this->post(route('superadmin.integrations.test', 'mail'), ['to' => 'teste@exemplo.test'])->assertSessionHas('success', 'E-mail de teste enviado para teste@exemplo.test.');
+        $this->assertSame('smtp.painel.test', config('mail.mailers.smtp.host'));
+        $this->assertSame(2525, config('mail.mailers.smtp.port'));
+        $this->assertSame('painel@exemplo.test', config('mail.from.address'));
+        $this->assertTrue(Integration::where('type', 'mail')->first()->last_test_ok);
+
+        Integration::where('type', 'mail')->first()->update(['credentials' => ['driver' => 'smtp', 'host' => '']]);
+        $this->post(route('superadmin.integrations.test', 'mail'))->assertSessionHas('error', 'Falha: Informe o servidor SMTP antes de testar.');
+    }
+
+    public function test_panel_test_error_hides_credentials(): void
+    {
+        $sa = User::factory()->superadmin()->create();
+        Integration::create(['type' => 'mail', 'active' => true, 'credentials' => ['driver' => 'smtp', 'host' => 'smtp.painel.test', 'username' => 'usuario-smtp', 'password' => 'senha-secreta-smtp']]);
+        Mail::shouldReceive('purge');
+        Mail::shouldReceive('raw')->andThrow(new \RuntimeException('Failed to authenticate on SMTP server with username "usuario-smtp" using password "senha-secreta-smtp": 535 Authentication failed'));
+
+        $this->actingAs($sa)->post(route('superadmin.integrations.test', 'mail'))->assertSessionHas('error');
+        $error = (string) session('error');
+        $this->assertStringContainsString('535 Authentication failed', $error);
+        $this->assertStringNotContainsString('senha-secreta-smtp', $error);
+        $i = Integration::where('type', 'mail')->first();
+        $this->assertFalse($i->last_test_ok);
+        $this->assertStringNotContainsString('senha-secreta-smtp', (string) $i->last_error);
+    }
+}

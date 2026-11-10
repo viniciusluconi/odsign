@@ -1,8 +1,12 @@
 <x-mail::message>
+@if ($logo = \App\Support\Branding::emailLogoUrl())
+<img src="{{ $logo }}" alt="{{ config('app.name') }}" style="max-height:40px; max-width:200px; margin-bottom:16px">
+
+@endif
 # {{ $heading }}
 
 @foreach ($lines as $line)
-{{ $line }}
+<p>{!! \App\Mail\EnvelopeNotification::htmlLine($line) !!}</p>
 
 @endforeach
 @if ($actionUrl)
