@@ -35,6 +35,8 @@ class TemplateController extends Controller
                     'name' => $t->template_name ?: 'Modelo sem título',
                     'description' => $t->template_description,
                     'owner' => $t->sender?->name,
+                    'owner_id' => $t->sender_id,
+                    'owner_avatar_url' => $t->sender?->avatarUrl(),
                     'roles' => $t->recipients->map(fn ($r) => $r->role_name ?: $r->name)->filter()->values(),
                     'documents' => $t->documents->count(),
                     'uses' => $t->template_use_count,

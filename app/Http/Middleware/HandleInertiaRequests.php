@@ -2,8 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Folder;
 use App\Models\User;
+use App\Services\Deploy\ReleaseService;
 use App\Services\FeatureManager;
+use App\Services\WhatsApp\WhatsAppService;
+use App\Support\Branding;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -19,20 +23,29 @@ class HandleInertiaRequests extends Middleware
 
         return [
             ...parent::share($request),
-            'app' => ['name' => config('app.name'), 'env' => app()->environment()],
+            'app' => ['name' => config('app.name'), 'env' => app()->environment(), 'logo_url' => Branding::logoUrl(), 'favicon_url' => Branding::faviconUrl(), 'version' => app(ReleaseService::class)->currentVersion()]
+                // logotipo e favicon do Superadmin (próprios ou, sem eles, os do app); só para quem acessa o painel
+                + ($user?->is_superadmin ? ['superadmin_logo_url' => Branding::superadminLogoUrl(), 'superadmin_favicon_url' => Branding::superadminFaviconUrl()] : []),
             'auth' => [
                 'user' => $user ? [
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
                     'initials' => $user->initials(),
+                    'avatar_url' => $user->avatarUrl(),
                     'role' => $user->role,
                     'is_superadmin' => (bool) $user->is_superadmin,
                     'account' => $user->account ? ['id' => $user->account->id, 'name' => $user->account->name] : null,
                 ] : null,
                 'impersonating' => $impersonatorId ? ['by' => User::find($impersonatorId)?->name] : null,
             ],
+            // Pastas do usuário para a navegação lateral (subitens de Envelopes).
+            'nav' => fn () => $user ? [
+                'folders' => feature('folders') ? Folder::where('user_id', $user->id)->orderBy('name')->get(['id', 'name']) : [],
+            ] : null,
             'features' => fn () => $user ? app(FeatureManager::class)->all($user) : [],
+            // WhatsApp da plataforma: com a confirmação do celular obrigatória, os formulários de usuário pedem o celular.
+            'platform' => fn () => $user ? ['phone_required' => app(WhatsAppService::class)->phoneVerificationRequired()] : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

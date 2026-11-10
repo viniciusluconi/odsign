@@ -1,50 +1,73 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { CircleCheck, CircleAlert, CircleMinus } from '@lucide/vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { Head } from '@inertiajs/vue3';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
-import UiCard from '@/Components/ui/UiCard.vue';
-import { money, formatDate } from '@/lib/format';
+import ResourceCard from '@/Components/ResourceCard.vue';
+import SystemPanel, { type SystemData } from '@/Components/Superadmin/SystemPanel.vue';
+import { http } from '@/lib/http';
 
-interface Check { ok: boolean | null; error?: string | null; driver?: string; disk?: string; pending?: number | null; failed?: number | null }
-defineProps<{
-    stats: { accounts_active: number; accounts_suspended: number; users: number; mrr: number; overdue_count: number; overdue_value: number; envelopes_month: number };
-    integrations: { type: string; active: boolean; ok: boolean | null; last_error: string | null; tested_at: string | null }[];
-    system: Record<string, Check>;
-    activity: { id: number; user: string; action: string; target: string; created_at: string }[];
+interface Resources {
+    cpu: { percent: number | null; cores: number | null; load: number[] | null };
+    memory: { percent: number | null; used_mb: number | null; total_mb: number | null };
+    disk: { percent: number | null; used_gb: number | null; total_gb: number | null };
+    network: { rx_bps: number | null; tx_bps: number | null; rx_total: number | null; tx_total: number | null; interface: string | null; host: boolean };
+    history: { t: number; cpu: number | null; mem: number | null; disk: number | null; rx: number | null; tx: number | null }[];
+}
+const props = defineProps<{
+    resources: Resources;
+    system: SystemData | null;
 }>();
-const names: Record<string, string> = { asaas: 'Asaas', s3: 'Armazenamento S3', mail: 'E-mail', webhooks: 'Webhooks', database: 'Banco de dados', cache: 'Cache', redis: 'Redis', storage: 'Armazenamento', queue: 'Filas' };
+
+const res = ref<Resources>(props.resources);
+let timer: ReturnType<typeof setInterval> | undefined;
+async function refresh() {
+    if (document.hidden) return;
+    try {
+        res.value = await http<Resources>(route('superadmin.resources'));
+    } catch {
+        // mantém a última amostra; tenta de novo no próximo ciclo
+    }
+}
+onMounted(() => (timer = setInterval(refresh, 5000)));
+onBeforeUnmount(() => clearInterval(timer));
+
+const series = (k: 'cpu' | 'mem' | 'disk' | 'rx' | 'tx') => res.value.history.map((h) => ({ t: h.t, v: h[k] }));
+const gb = (mb: number | null) => (mb === null ? '—' : (mb / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 }));
+const num = (v: number | null) => (v === null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }));
+const cpuDetail = computed(() => {
+    const c = res.value.cpu;
+    const cores = c.cores ? `${c.cores} vCPU${c.cores > 1 ? 's' : ''}` : 'vCPUs';
+    return c.load?.length ? `${cores} · carga ${c.load.map((l) => l.toLocaleString('pt-BR')).join(' / ')}` : cores;
+});
+const memDetail = computed(() => `${gb(res.value.memory.used_mb)} de ${gb(res.value.memory.total_mb)} GB`);
+function bytes(v: number, suffix = ''): string {
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let i = 0;
+    while (v >= 1024 && i < units.length - 1) {
+        v /= 1024;
+        i++;
+    }
+    return `${v.toLocaleString('pt-BR', { maximumFractionDigits: v < 10 && i ? 1 : 0 })} ${units[i]}${suffix}`;
+}
+const rate = (v: number) => bytes(v, '/s');
+const netDetail = (total: number | null) => {
+    const n = res.value.network;
+    const parts = [total === null ? null : `${bytes(total)} desde o boot`, n.interface ? (n.host ? n.interface : `${n.interface} (container)`) : null];
+    return parts.filter(Boolean).join(' · ');
+};
+const diskDetail = computed(() => `${num(res.value.disk.used_gb)} de ${num(res.value.disk.total_gb)} GB`);
 </script>
 
 <template>
     <Head title="Superadmin" />
     <SuperadminLayout title="Painel">
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Link :href="route('superadmin.accounts.index', { view: 'active' })" class="rounded-lg border border-ink-100 bg-white p-5 hover:border-ink-300"><p class="text-sm text-ink-700">Contas ativas</p><p class="mt-1 text-3xl font-semibold">{{ stats.accounts_active }}</p><p class="text-xs text-ink-700">{{ stats.accounts_suspended }} suspensa(s)</p></Link>
-            <Link :href="route('superadmin.users.index')" class="rounded-lg border border-ink-100 bg-white p-5 hover:border-ink-300"><p class="text-sm text-ink-700">Usuários</p><p class="mt-1 text-3xl font-semibold">{{ stats.users }}</p><p class="text-xs text-ink-700">{{ stats.envelopes_month }} envelope(s) enviados no mês</p></Link>
-            <Link :href="route('superadmin.billing.index', { tab: 'subscriptions' })" class="rounded-lg border border-ink-100 bg-white p-5 hover:border-ink-300"><p class="text-sm text-ink-700">Receita mensal recorrente</p><p class="mt-1 text-3xl font-semibold">{{ money(stats.mrr) }}</p></Link>
-            <Link :href="route('superadmin.billing.index', { status: 'overdue' })" class="rounded-lg border border-ink-100 bg-white p-5 hover:border-ink-300"><p class="text-sm text-ink-700">Cobranças vencidas</p><p class="mt-1 text-3xl font-semibold" :class="{ 'text-danger-600': stats.overdue_count }">{{ stats.overdue_count }}</p><p class="text-xs text-ink-700">{{ money(stats.overdue_value) }}</p></Link>
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            <ResourceCard label="vCPUs" :value="res.cpu.percent" :detail="cpuDetail" :points="series('cpu')" />
+            <ResourceCard label="Memória RAM" :value="res.memory.percent" :detail="memDetail" :points="series('mem')" />
+            <ResourceCard label="Armazenamento" :value="res.disk.percent" :detail="diskDetail" :points="series('disk')" />
+            <ResourceCard label="Tráfego de entrada" :value="res.network.rx_bps" :detail="netDetail(res.network.rx_total)" :points="series('rx')" :format="rate" />
+            <ResourceCard label="Tráfego de saída" :value="res.network.tx_bps" :detail="netDetail(res.network.tx_total)" :points="series('tx')" :format="rate" />
         </div>
-        <div class="mt-6 grid gap-6 lg:grid-cols-2">
-            <UiCard title="Integrações">
-                <ul class="space-y-3">
-                    <li v-for="i in integrations" :key="i.type" class="flex items-start gap-3">
-                        <CircleCheck v-if="i.active && i.ok" :size="20" class="text-success-600" /><CircleAlert v-else-if="i.active && i.ok === false" :size="20" class="text-danger-600" /><CircleMinus v-else :size="20" class="text-ink-500" />
-                        <div class="text-sm"><p class="font-medium">{{ names[i.type] }}</p><p class="text-ink-700">{{ !i.active ? 'Desligada (usa .env, se configurado)' : i.ok ? `Testada em ${formatDate(i.tested_at)}` : i.last_error || 'Ainda não testada' }}</p></div>
-                    </li>
-                </ul>
-            </UiCard>
-            <UiCard title="Sistema">
-                <ul class="space-y-3">
-                    <li v-for="(c, k) in system" :key="k" class="flex items-start gap-3">
-                        <CircleCheck v-if="c.ok" :size="20" class="text-success-600" /><CircleAlert v-else-if="c.ok === false" :size="20" class="text-danger-600" /><CircleMinus v-else :size="20" class="text-ink-500" />
-                        <div class="text-sm"><p class="font-medium">{{ names[k] }} <span class="text-ink-700">{{ c.driver ?? c.disk ?? '' }}</span></p><p v-if="c.error" class="text-ink-700">{{ c.error }}</p><p v-if="k === 'queue'" class="text-ink-700">{{ c.pending ?? 0 }} pendente(s) · {{ c.failed ?? 0 }} falho(s)</p></div>
-                    </li>
-                </ul>
-            </UiCard>
-        </div>
-        <UiCard title="Atividade recente" class="mt-6" :padded="false">
-            <template #actions><Link :href="route('superadmin.activity')" class="text-sm text-info-600 hover:underline">Ver tudo</Link></template>
-            <table class="ods-table"><tbody><tr v-for="a in activity" :key="a.id"><td class="w-48 whitespace-nowrap">{{ formatDate(a.created_at) }}</td><td class="w-48">{{ a.user }}</td><td>{{ a.action }}</td><td>{{ a.target }}</td></tr></tbody></table>
-        </UiCard>
+        <SystemPanel v-if="system" :data="system" />
     </SuperadminLayout>
 </template>

@@ -1,0 +1,128 @@
+<script setup lang="ts">
+import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
+import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
+import UiDataTable from '@/Components/ui/UiDataTable.vue';
+import { computed, ref, watch } from 'vue';
+import { Link, router, usePage } from '@inertiajs/vue3';
+import { MoreVertical, Plus, X } from '@lucide/vue';
+import UiAvatar from '@/Components/ui/UiAvatar.vue';
+import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
+import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
+import UiModal from '@/Components/ui/UiModal.vue';
+import UiPagination from '@/Components/ui/UiPagination.vue';
+import UiSelect from '@/Components/ui/UiSelect.vue';
+import { formatDate, relativeTime } from '@/lib/format';
+import type { Paginated } from '@/types';
+import UserFormDrawer from './UserFormDrawer.vue';
+import SearchInput from './SearchInput.vue';
+import ViewPills from './ViewPills.vue';
+import { userMenu, userStatus } from './userActions';
+import type { Option, UserRow } from './types';
+
+const props = defineProps<{
+    users: Paginated<UserRow>;
+    accounts: Option[];
+    roles: Record<string, string>;
+    filters: { q: string; view: string; account: string | null; role: string | null; sort: string };
+    counts: Record<string, number>;
+    canAccounts: boolean;
+}>();
+const me = computed(() => usePage().props.auth.user?.id);
+const q = ref(props.filters.q);
+const selected = ref<number[]>([]);
+const drawer = ref(false);
+const editing = ref<UserRow | null>(null);
+const moveOpen = ref(false);
+const moveTo = ref<number | null>(null);
+const apply = (p: Record<string, unknown>) => router.get(route('superadmin.users.index'), { ...props.filters, ...p } as Record<string, any>, { preserveState: true, replace: true, onSuccess: () => (selected.value = []) });
+let t: ReturnType<typeof setTimeout> | undefined;
+watch(q, (v) => {
+    clearTimeout(t);
+    t = setTimeout(() => apply({ q: v, page: 1 }), 350);
+});
+const view = computed({ get: () => props.filters.view, set: (v: string) => apply({ view: v, page: 1 }) });
+function open(u?: UserRow) {
+    editing.value = u ?? null;
+    drawer.value = true;
+}
+defineExpose({ create: () => open() });
+function bulk(action: string, extra: Record<string, unknown> = {}) {
+    router.post(route('superadmin.users.bulk'), { action, ids: selected.value, ...extra } as Record<string, any>, { preserveScroll: true, onSuccess: () => ((selected.value = []), (moveOpen.value = false)) });
+}
+const allChecked = computed({ get: () => !!props.users.data.length && selected.value.length === props.users.data.length, set: (v: boolean) => (selected.value = v ? props.users.data.map((u) => u.id) : []) });
+const filteredAccount = computed(() => props.accounts.find((a) => a.id === Number(props.filters.account)));
+const views = computed(() => [
+    { key: 'all', label: 'Todos', count: props.counts.all },
+    { key: 'active', label: 'Ativos', count: props.counts.active },
+    { key: 'blocked', label: 'Bloqueados', count: props.counts.blocked },
+    { key: 'never', label: 'Nunca acessaram', count: props.counts.never },
+    { key: 'deleted', label: 'Lixeira', count: props.counts.deleted },
+]);
+const sorts = [
+    { value: 'recent', label: 'Mais recentes' },
+    { value: 'name', label: 'Nome (A–Z)' },
+    { value: 'login', label: 'Último acesso' },
+];
+</script>
+
+<template>
+    <UiFilterBar class="mb-4">
+        <SearchInput v-model="q" placeholder="Nome ou e-mail" width="w-72" />
+        <ViewPills v-model="view" :views="views" />
+        <UiFilterMenu label="Conta" placeholder="Todas" :model-value="filters.account ? Number(filters.account) : null" :options="[{ value: null, label: 'Todas as contas' }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]" @update:model-value="(v) => apply({ account: v, page: 1 })" />
+        <UiFilterMenu label="Papel" :model-value="filters.role" :options="[{ value: null, label: 'Todos os papéis' }, ...Object.entries(roles).map(([value, label]) => ({ value, label }))]" @update:model-value="(v) => apply({ role: v, page: 1 })" />
+        <UiFilterMenu label="Ordenar" :model-value="filters.sort" :options="sorts" @update:model-value="(v) => apply({ sort: v, page: 1 })" />
+    </UiFilterBar>
+    <p v-if="filteredAccount" class="mb-3 inline-flex items-center gap-2 rounded-full bg-info-100 px-3 py-1 text-sm text-info-600">
+        Conta: <b>{{ filteredAccount.name }}</b>
+        <button type="button" aria-label="Remover filtro de conta" @click="apply({ account: null, page: 1 })"><X :size="14" /></button>
+    </p>
+    <div v-if="selected.length" class="mb-3 flex flex-wrap items-center gap-2 rounded-sm bg-accent-100 px-4 py-2 text-sm">
+        <b>{{ selected.length }} selecionado(s)</b>
+        <template v-if="filters.view === 'deleted'"><UiButton size="sm" @click="bulk('restore')">Restaurar</UiButton></template>
+        <template v-else>
+            <UiButton size="sm" @click="bulk('block')">Bloquear</UiButton><UiButton size="sm" @click="bulk('unblock')">Desbloquear</UiButton>
+            <UiButton size="sm" @click="moveOpen = true">Mover de conta</UiButton><UiButton size="sm" @click="bulk('logout')">Encerrar sessões</UiButton><UiButton size="sm" @click="bulk('delete')">Excluir</UiButton>
+        </template>
+        <button type="button" class="ml-auto text-ink-700 hover:underline" @click="selected = []">Limpar seleção</button>
+    </div>
+    <UiDataTable>
+        <table v-if="users.data.length" class="ods-table">
+            <thead><tr><th class="w-10"><input v-model="allChecked" type="checkbox" class="accent-accent-600" aria-label="Selecionar tudo" /></th><th>Usuário</th><th>Conta</th><th>Papel</th><th>Situação</th><th>Último acesso</th><th class="w-12"></th></tr></thead>
+            <tbody>
+                <tr v-for="u in users.data" :key="u.id" :class="{ 'opacity-60': u.deleted }">
+                    <td><input v-model="selected" type="checkbox" :value="u.id" class="accent-accent-600" :aria-label="`Selecionar ${u.name}`" /></td>
+                    <td>
+                        <div class="flex items-center gap-3">
+                            <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
+                            <div class="min-w-0">
+                                <Link :href="route('superadmin.users.show', u.id)" class="font-medium hover:underline">{{ u.name }}</Link>
+                                <p class="truncate text-xs text-ink-700">{{ u.email }}</p>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        <Link v-if="u.account && canAccounts" :href="route('superadmin.accounts.show', u.account_id!)" class="hover:underline">{{ u.account }}</Link>
+                        <span v-else>{{ u.account ?? '—' }}</span>
+                    </td>
+                    <td>{{ roles[u.role] }}</td>
+                    <td><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
+                    <td class="whitespace-nowrap text-ink-700" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
+                    <td><UiDropdown :items="userMenu(u, me, { edit: () => open(u), detail: true })"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreVertical :size="20" /></button></UiDropdown></td>
+                </tr>
+            </tbody>
+        </table>
+        <UiEmptyState v-else title="Nenhum usuário encontrado" :description="filters.q ? 'Ajuste a busca ou os filtros.' : 'Superadmins ficam em Equipe, não nesta lista.'">
+            <UiButton v-if="!filters.q && filters.view !== 'deleted'" variant="primary" @click="open()"><Plus :size="16" />Novo usuário</UiButton>
+        </UiEmptyState>
+    </UiDataTable>
+    <UiPagination :meta="users.meta" @page="(n) => apply({ page: n })" />
+
+    <UserFormDrawer v-model:open="drawer" :user="editing" :accounts="accounts" :roles="roles" :account-id="filters.account ? Number(filters.account) : null" />
+    <UiModal v-model:open="moveOpen" title="Mover para a conta" size="sm">
+        <UiSelect v-model="moveTo" label="Conta de destino" :options="accounts.map((a) => ({ value: a.id, label: a.name }))" placeholder="Selecione" />
+        <template #footer><UiButton variant="primary" :disabled="!moveTo" @click="bulk('move', { account_id: moveTo })">Mover</UiButton></template>
+    </UiModal>
+</template>

@@ -3,9 +3,22 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\WebhookTestController;
 use App\Models\Integration;
+use App\Models\ModuleReview;
+use App\Models\Setting;
+use App\Models\WhatsappTemplate;
+use App\Services\Ai\AnthropicService;
 use App\Services\Billing\AsaasClient;
+use App\Services\Git\GitRepository;
 use App\Services\IntegrationConfigurator;
+use App\Services\Notifier;
+use App\Services\Review\IntegrationReviewCatalog;
+use App\Services\Review\ModuleReviewService;
+use App\Services\Review\ReviewTarget;
+use App\Services\Storage\StorageError;
+use App\Services\WhatsApp\MetaClient;
+use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -13,6 +26,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class IntegrationController extends Controller
 {
@@ -22,16 +36,29 @@ class IntegrationController extends Controller
         's3' => ['key', 'secret', 'region', 'bucket', 'endpoint'],
         'mail' => ['driver', 'host', 'port', 'username', 'password', 'encryption', 'key', 'secret', 'region', 'from_address', 'from_name'],
         'webhooks' => ['timeout'],
+        'anthropic' => ['mode', 'api_key', 'oauth_token', 'model', 'effort'],
+        'github' => ['token'],
+        // WhatsApp da plataforma (Cloud API da Meta): exclusivo do Superadmin; contas e usuários não conectam o próprio.
+        'whatsapp' => ['app_id', 'app_secret', 'waba_id', 'phone_number_id', 'token', 'verify_token', 'api_version'],
     ];
 
-    public const SECRETS = ['api_key', 'webhook_token', 'secret', 'password', 'key'];
+    public const SECRETS = ['api_key', 'webhook_token', 'secret', 'password', 'key', 'token', 'oauth_token', 'app_secret'];
 
-    public function index(): Response
+    /**
+     * Chaves e tokens nunca têm espaços: ao colar um token que quebrou de linha no terminal, os espaços e
+     * quebras no meio são removidos (senão a credencial é recusada como inválida). Senhas ficam como vieram.
+     */
+    public const COMPACT = ['api_key', 'webhook_token', 'secret', 'key', 'token', 'oauth_token', 'app_secret', 'app_id', 'waba_id', 'phone_number_id', 'verify_token'];
+
+    public function index(Request $request): Response
     {
         return Inertia::render('Superadmin/Integrations', [
             'integrations' => collect(array_keys(self::FIELDS))->mapWithKeys(function ($type) {
                 $i = Integration::where('type', $type)->first();
                 $creds = $i?->credentials ?? [];
+                if ($type === 'anthropic') {
+                    $creds['mode'] = ($creds['mode'] ?? null) ?: AnthropicService::DEFAULT_MODE;
+                }
                 $masked = collect(self::FIELDS[$type])->mapWithKeys(fn ($f) => [$f => in_array($f, self::SECRETS, true) && ! empty($creds[$f]) ? '••••'.substr((string) $creds[$f], -4) : ($creds[$f] ?? null)]);
 
                 return [$type => [
@@ -40,16 +67,95 @@ class IntegrationController extends Controller
                 ]];
             }),
             'webhookUrl' => route('webhooks.asaas'),
-            'envFallback' => [
-                's3' => (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'),
-            ],
+            'whatsappWebhookUrl' => route('webhooks.whatsapp'),
+            'webhookTestUrl' => route('webhooks.test-receiver'),
+            'gitRemote' => (function () {
+                $git = app(GitRepository::class);
+
+                return $git->isRepo() ? ['url' => $git->remoteUrl(), 'branch' => $git->branch()] : null;
+            })(),
+            'envFallback' => self::envFallback(),
+            'anthropicModels' => collect(AnthropicService::MODELS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
+            'anthropicModes' => collect(AnthropicService::MODES)->map(fn ($m, $value) => ['value' => $value] + $m)->values(),
+            'anthropicEfforts' => collect(AnthropicService::EFFORTS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
+            'tab' => $request->input('tab', 'overview'),
+            // Revisão pela IA (mesma execução da revisão de módulos); só com o módulo Sistema, pois altera o código local.
+            'reviews' => fn () => feature('superadmin.system', $request->user()) ? [
+                'items' => collect(app(ModuleReviewService::class)->overview())
+                    ->filter(fn ($r, $key) => str_starts_with($key, ReviewTarget::INTEGRATION_PREFIX))
+                    ->mapWithKeys(fn ($r, $key) => [substr($key, strlen(ReviewTarget::INTEGRATION_PREFIX)) => $r])
+                    ->all(),
+                'running' => ModuleReview::where('status', 'running')->value('feature_key'),
+                'types' => array_keys(IntegrationReviewCatalog::TARGETS),
+                'blockers' => app(ModuleReviewService::class)->blockers(),
+            ] : null,
         ]);
+    }
+
+    /** Integrações que, desligadas no painel, ainda funcionam pelo .env. */
+    public static function envFallback(): array
+    {
+        // S3 pelo .env só vale para documentos com DOCUMENTS_DISK=s3 (só AWS_BUCKET não muda o disco).
+        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'anthropic' => (bool) (config('services.anthropic.mode') === 'subscription' ? config('services.anthropic.oauth_token') : config('services.anthropic.key')), 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID'))];
+    }
+
+    /** Servidor embutido do PHP atendendo uma requisição por vez (o processo `php -S` só recebe a variável com mais de um worker). */
+    public static function singleWorkerServer(): bool
+    {
+        return PHP_SAPI === 'cli-server' && (int) (getenv('PHP_CLI_SERVER_WORKERS') ?: 1) <= 1;
+    }
+
+    /** Estado atual de cada integração (bloco "Integrações" do Painel). */
+    public static function statuses(): array
+    {
+        $env = self::envFallback();
+
+        return collect(array_keys(self::FIELDS))->map(function ($type) use ($env) {
+            $i = Integration::where('type', $type)->first();
+
+            return [
+                'type' => $type,
+                'active' => (bool) $i?->active,
+                'ok' => $i?->last_test_ok,
+                'last_error' => $i?->last_error,
+                'tested_at' => $i?->last_tested_at?->toIso8601String(),
+                'env' => $env[$type] ?? false,
+            ];
+        })->all();
     }
 
     public function update(Request $request, string $type)
     {
         abort_unless(isset(self::FIELDS[$type]), 404);
-        $request->validate(['active' => ['boolean'], 'credentials' => ['array']]);
+        $request->validate(['active' => ['boolean'], 'credentials' => ['array']] + match ($type) {
+            'anthropic' => [
+                'credentials.mode' => ['nullable', 'in:'.implode(',', array_keys(AnthropicService::MODES))],
+                'credentials.model' => ['nullable', 'in:'.implode(',', array_keys(AnthropicService::MODELS))],
+                'credentials.effort' => ['nullable', 'in:'.implode(',', array_keys(AnthropicService::EFFORTS))],
+            ],
+            'asaas' => [
+                'credentials.environment' => ['nullable', 'in:sandbox,production'],
+                'credentials.overdue_days' => ['nullable', 'integer', 'min:0', 'max:120'],
+            ],
+            // Remetente inválido ou porta fora da faixa derrubariam todos os envios (convites, lembretes, senha).
+            'mail' => [
+                'credentials.driver' => ['nullable', 'in:smtp,ses'],
+                'credentials.port' => ['nullable', 'integer', 'min:1', 'max:65535'],
+                'credentials.encryption' => ['nullable', 'in:tls,ssl,none'],
+                'credentials.from_address' => ['nullable', 'email'],
+                'credentials.from_name' => ['nullable', 'string', 'max:100'],
+            ],
+            // Tempo limite das entregas: também prende a requisição do botão "Testar" em Configurações › Webhooks.
+            'webhooks' => ['credentials.timeout' => ['nullable', 'integer', 'min:1', 'max:60']],
+            'whatsapp' => [
+                'credentials.app_id' => ['nullable', 'string', 'max:40', 'regex:/^\d*$/'],
+                'credentials.waba_id' => ['nullable', 'string', 'max:40', 'regex:/^\d*$/'],
+                'credentials.phone_number_id' => ['nullable', 'string', 'max:40', 'regex:/^\d*$/'],
+                'credentials.verify_token' => ['nullable', 'string', 'max:100'],
+                'credentials.api_version' => ['nullable', 'regex:/^v\d{2,3}\.0$/'],
+            ],
+            default => [],
+        }, ['credentials.app_id.regex' => 'Use só os números do ID.', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.'], ['credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.timeout' => 'tempo limite', 'credentials.mode' => 'conexão', 'credentials.model' => 'modelo', 'credentials.effort' => 'esforço', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)']);
         $i = Integration::firstOrNew(['type' => $type]);
         $current = $i->credentials ?? [];
         foreach (self::FIELDS[$type] as $f) {
@@ -60,10 +166,20 @@ class IntegrationController extends Controller
             if (in_array($f, self::SECRETS, true) && (is_string($v) && str_starts_with($v, '••••'))) {
                 continue; // valor mascarado: manter o atual
             }
-            $current[$f] = $v;
+            $current[$f] = in_array($f, self::COMPACT, true) && is_string($v) ? preg_replace('/\s+/u', '', $v) : $v;
         }
         if ($type === 'webhooks' && empty($current['timeout'])) {
             $current['timeout'] = 10;
+        }
+        if ($type === 'whatsapp') {
+            // Token de verificação do webhook gerado aqui (a Meta pede o mesmo valor na configuração do webhook).
+            $current['verify_token'] = ($current['verify_token'] ?? null) ?: Str::random(40);
+            $current['api_version'] = ($current['api_version'] ?? null) ?: MetaClient::DEFAULT_VERSION;
+        }
+        if ($type === 'anthropic') {
+            $current['mode'] = ($current['mode'] ?? null) ?: AnthropicService::DEFAULT_MODE;
+            $current['model'] = ($current['model'] ?? null) ?: AnthropicService::DEFAULT_MODEL;
+            $current['effort'] = ($current['effort'] ?? null) ?: AnthropicService::DEFAULT_EFFORT;
         }
         $i->credentials = $current;
         $i->active = $request->boolean('active', $i->active ?? false);
@@ -73,9 +189,76 @@ class IntegrationController extends Controller
         return back()->with('success', 'Integração salva.');
     }
 
+    /**
+     * Confere token, conta WhatsApp Business e número escolhido com as credenciais salvas (mesmo com a integração
+     * desligada), guarda o retrato da conta para Superadmin › WhatsApp e traz os modelos na primeira vez.
+     */
+    public static function testWhatsApp(array $c): string
+    {
+        $client = MetaClient::fromCredentials($c);
+        if (! $client->configured()) {
+            throw new \RuntimeException('Informe o token, o ID da conta WhatsApp Business e o ID do número antes de testar.');
+        }
+        $whatsapp = app(WhatsAppService::class);
+        $snapshot = $whatsapp->refreshSnapshot($client);
+        if ($snapshot['error']) {
+            throw new \RuntimeException($snapshot['error']);
+        }
+        $number = collect($snapshot['numbers'])->first(fn ($n) => (string) ($n['id'] ?? '') === (string) $client->phoneNumberId());
+        if (! $number) {
+            throw new \RuntimeException('O ID do número não pertence a esta conta WhatsApp Business. Escolha um dos números em Superadmin › WhatsApp.');
+        }
+        if (($snapshot['token']['valid'] ?? true) === false && empty($snapshot['token']['error'])) {
+            throw new \RuntimeException('Token inválido ou revogado (debug_token). Gere um novo token do usuário do sistema.');
+        }
+        if (! WhatsappTemplate::exists()) {
+            try {
+                $whatsapp->syncTemplates($client);
+            } catch (\Throwable) {
+                // Sem permissão de leitura dos modelos: o teste da conexão continua válido.
+            }
+        }
+        $status = (string) ($number['status'] ?? '');
+
+        return 'Conectado: '.($snapshot['waba']['name'] ?? 'conta WhatsApp Business').' · '.($number['verified_name'] ?? '').' '.($number['display_phone_number'] ?? '')
+            .($status && $status !== 'CONNECTED' ? " (situação do número: {$status})" : '').'.';
+    }
+
+    /**
+     * Grava, lê e apaga um arquivo no bucket com as credenciais salvas (mesma configuração do disco de documentos).
+     * Erros viram mensagens claras (credencial, bucket, região, rede) sem a access key, o secret ou o corpo XML da resposta.
+     */
+    public static function testS3(array $c): string
+    {
+        $disk = IntegrationConfigurator::s3Disk($c);
+        if (! $disk['bucket']) {
+            throw new \RuntimeException('Informe o bucket antes de testar.');
+        }
+        $path = 'odsign-teste/'.Str::random(8).'.txt';
+        try {
+            $s3 = Storage::build($disk + ['throw' => true]);
+            $s3->put($path, 'ok');
+            try {
+                $read = $s3->get($path);
+            } finally {
+                $s3->delete($path); // o arquivo de teste não fica no bucket nem quando a leitura falha
+            }
+        } catch (\Throwable $e) {
+            throw new \RuntimeException(StorageError::describe($e, [$disk['key'], $disk['secret']]));
+        }
+        if ($read !== 'ok') {
+            throw new \RuntimeException('O arquivo de teste foi gravado, mas a leitura devolveu outro conteúdo.');
+        }
+
+        return "Gravação, leitura e exclusão no bucket {$disk['bucket']} funcionando.";
+    }
+
     public function test(Request $request, string $type)
     {
         abort_unless(isset(self::FIELDS[$type]), 404);
+        if ($type === 'mail') {
+            $request->validate(['to' => ['nullable', 'email']], [], ['to' => 'enviar teste para']);
+        }
         $i = Integration::firstOrNew(['type' => $type]);
         $c = $i->credentials ?? [];
         $ok = false;
@@ -88,27 +271,87 @@ class IntegrationController extends Controller
                     $msg = 'Conectado: '.($info['name'] ?? $info['email'] ?? 'conta Asaas');
                     break;
                 case 's3':
-                    $disk = Storage::build(['driver' => 's3', 'key' => $c['key'] ?? null, 'secret' => $c['secret'] ?? null, 'region' => $c['region'] ?? 'us-east-1',
-                        'bucket' => $c['bucket'] ?? null, 'endpoint' => ($c['endpoint'] ?? null) ?: null, 'use_path_style_endpoint' => ! empty($c['endpoint']), 'throw' => true]);
-                    $path = 'odsign-teste/'.Str::random(8).'.txt';
-                    $disk->put($path, 'ok');
-                    $ok = $disk->get($path) === 'ok';
-                    $disk->delete($path);
-                    $msg = 'Gravação e leitura no bucket funcionando.';
+                    $msg = self::testS3($c);
+                    $ok = true;
                     break;
                 case 'mail':
-                    app(IntegrationConfigurator::class)->apply();
+                    // Testa as credenciais salvas no painel (mesmo com a integração desligada), não o .env; o remetente
+                    // de Configurações gerais continua valendo. O mailer já resolvido é descartado para usar a nova configuração.
+                    if (($c['driver'] ?? 'smtp') !== 'ses' && ! trim((string) ($c['host'] ?? ''))) {
+                        throw new \RuntimeException('Informe o servidor SMTP antes de testar.');
+                    }
+                    config(IntegrationConfigurator::mailConfig($c));
+                    if ($from = Setting::get('mail.from_address')) {
+                        config(['mail.from.address' => $from]);
+                    }
+                    if ($fromName = Setting::get('mail.from_name')) {
+                        config(['mail.from.name' => $fromName]);
+                    }
+                    Mail::purge(config('mail.default'));
                     $to = $request->input('to') ?: $request->user()->email;
-                    Mail::raw('Teste de e-mail do '.config('app.name').' — se você recebeu, a configuração está correta.', fn ($m) => $m->to($to)->subject('Teste de e-mail'));
+                    try {
+                        Mail::raw('Teste de e-mail do '.config('app.name').' — se você recebeu, a configuração está correta.', fn ($m) => $m->to($to)->subject('Teste de e-mail — '.config('app.name')));
+                    } catch (\Throwable $e) {
+                        throw new \RuntimeException(Notifier::safeError($e));
+                    }
                     $ok = true;
                     $msg = "E-mail de teste enviado para {$to}.";
                     break;
                 case 'webhooks':
-                    $url = $request->input('url');
-                    abort_unless($url && filter_var($url, FILTER_VALIDATE_URL), 422, 'Informe a URL para teste.');
-                    $res = Http::timeout((int) ($c['timeout'] ?? 10))->post($url, ['event' => 'test.ping', 'sent_at' => now()->toIso8601String()]);
-                    $ok = $res->successful();
-                    $msg = 'Resposta HTTP '.$res->status();
+                    // Sem URL informada, usa o receptor de teste do próprio sistema (confere a assinatura e responde 200).
+                    $receiver = route('webhooks.test-receiver');
+                    $url = $request->input('url') ?: $receiver;
+                    abort_unless(filter_var($url, FILTER_VALIDATE_URL), 422, 'Informe uma URL válida para teste.');
+                    $internal = rtrim($url, '/') === $receiver;
+                    // Mesmo formato das entregas reais (DeliverWebhook): corpo JSON e o evento em X-Event; no receptor interno, assinado em X-Signature.
+                    $body = json_encode(['event' => 'test.ping', 'sent_at' => now()->toIso8601String()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    $headers = ['X-Event' => 'test.ping'] + ($internal ? ['X-Signature' => hash_hmac('sha256', $body, WebhookTestController::secret())] : []);
+                    if ($internal && self::singleWorkerServer()) {
+                        // Servidor embutido com um só worker (php artisan serve sem --no-reload): uma chamada HTTP a ele mesmo
+                        // ficaria na fila atrás desta requisição até estourar o tempo limite. Valida o receptor no próprio processo.
+                        $sub = Request::create($receiver, 'POST', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_EVENT' => $headers['X-Event'], 'HTTP_X_SIGNATURE' => $headers['X-Signature']], content: $body);
+                        try {
+                            $sent = (new WebhookTestController)($sub);
+                        } catch (HttpException $e) {
+                            $sent = response()->json(['ok' => false], $e->getStatusCode());
+                        }
+                        $status = $sent->getStatusCode();
+                        $confirmed = ($sent->getData(true)['ok'] ?? false) === true;
+                    } else {
+                        $res = Http::timeout(max(1, (int) ($c['timeout'] ?? 10)))->withHeaders($headers)->withBody($body, 'application/json')->post($url);
+                        $status = $res->status();
+                        $confirmed = $res->json('ok') === true;
+                    }
+                    // No receptor interno exige a confirmação no corpo (uma página de login ou erro com 200 não conta).
+                    $ok = $status >= 200 && $status < 300 && (! $internal || $confirmed);
+                    $msg = $internal
+                        ? ($ok ? 'Receptor de teste respondeu HTTP '.$status.' e confirmou a assinatura.' : 'Receptor de teste respondeu HTTP '.$status.'.')
+                        : 'Resposta HTTP '.$status;
+                    if ($ok) {
+                        // Webhooks só guardam o tempo limite global: com o teste aprovado, a integração fica ativa (verde).
+                        $c['timeout'] = ($c['timeout'] ?? null) ?: 10;
+                        $i->credentials = $c;
+                        $i->active = true;
+                    }
+                    break;
+                case 'github':
+                    // Testa o token salvo (mesmo com a integração desligada), no repositório do aplicativo.
+                    $git = app(GitRepository::class)->withToken($c['token'] ?? null);
+                    abort_unless($git->hasToken(), 422, 'Informe o token.');
+                    abort_unless($git->isRepo(), 422, 'O diretório do aplicativo não é um repositório git.');
+                    abort_unless($git->remoteUrl(), 422, 'O repositório não tem remote "origin".');
+                    $git->run(['ls-remote', '--heads', 'origin'], auth: true, timeout: 30);
+                    $ok = true;
+                    $msg = 'Acesso confirmado a '.$git->remoteUrl().'.';
+                    break;
+                case 'whatsapp':
+                    $msg = self::testWhatsApp($c);
+                    $ok = true;
+                    break;
+                case 'anthropic':
+                    $ai = new AnthropicService($c['api_key'] ?? null, $c['model'] ?? null, $c['effort'] ?? null, $c['mode'] ?? null, $c['oauth_token'] ?? null);
+                    $ok = true;
+                    $msg = 'Conectado: '.$ai->test().' disponível'.($ai->mode() === 'subscription' ? ' pela assinatura (Claude Code)' : ' pela API').'.';
                     break;
             }
         } catch (\Throwable $e) {

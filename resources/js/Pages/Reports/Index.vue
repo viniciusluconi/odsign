@@ -41,7 +41,7 @@ const csv = computed(() => route('envelopes.export', { date: props.days <= 30 ? 
             </div>
             <UiCard title="Utilização de envelopes" class="mt-6">
                 <div class="flex h-56 items-end gap-[2px]" role="img" :aria-label="`Envelopes enviados por dia nos últimos ${days} dias`">
-                    <div v-for="s in series" :key="s.date" class="group relative flex flex-1 flex-col justify-end" :title="`${s.date}: ${s.sent} enviados, ${s.completed} concluídos`">
+                    <div v-for="s in series" :key="s.date" class="group relative flex flex-1 flex-col justify-end" v-tooltip="`${s.date}: ${s.sent} enviados, ${s.completed} concluídos`">
                         <div class="w-full rounded-t-sm bg-accent-100" :style="{ height: `${(s.sent / max) * 100}%` }">
                             <div class="w-full rounded-t-sm bg-accent-600" :style="{ height: s.sent ? `${(s.completed / s.sent) * 100}%` : '0' }" />
                         </div>

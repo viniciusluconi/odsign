@@ -1,53 +1,91 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { LayoutDashboard, Building2, Users, Package, Receipt, ToggleRight, Plug, Server, ArrowLeft, History } from '@lucide/vue';
+import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, MessageCircle } from '@lucide/vue';
 import AppLogo from '@/Components/AppLogo.vue';
+import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
+import UserMenu from '@/Components/UserMenu.vue';
 import { useFeature } from '@/composables/useFeature';
 
 defineProps<{ title: string }>();
 const page = usePage();
+const user = computed(() => page.props.auth.user);
+const menu = [
+    { label: 'Meu perfil', action: () => router.visit(route('settings.profile')) },
+    { label: 'Voltar ao app', action: () => router.visit(route('home')) },
+    { divider: true, label: '' },
+    { label: 'Sair', action: () => router.post(route('logout')) },
+];
 const { has } = useFeature();
-const items = computed(() =>
+interface NavItem { label: string; route: string; prefix: string | string[]; exact?: boolean; icon: unknown; show?: boolean }
+// Grupos sem título nem espaçamento entre si. "Contas e usuários" une as duas telas (abas).
+const groups = computed(() =>
     [
-        { label: 'Painel', route: 'superadmin.dashboard', prefix: '/superadmin', exact: true, icon: LayoutDashboard },
-        { label: 'Contas', route: 'superadmin.accounts.index', prefix: '/superadmin/contas', icon: Building2, key: 'superadmin.accounts' },
-        { label: 'Usuários', route: 'superadmin.users.index', prefix: '/superadmin/usuarios', icon: Users, key: 'superadmin.users' },
-        { label: 'Planos', route: 'superadmin.plans.index', prefix: '/superadmin/planos', icon: Package, key: 'superadmin.plans' },
-        { label: 'Cobranças', route: 'superadmin.billing.index', prefix: '/superadmin/cobrancas', icon: Receipt, key: 'superadmin.billing' },
-        { label: 'Funcionalidades', route: 'superadmin.features.index', prefix: '/superadmin/funcionalidades', icon: ToggleRight },
-        { label: 'Integrações', route: 'superadmin.integrations.index', prefix: '/superadmin/integracoes', icon: Plug, key: 'superadmin.integrations' },
-        { label: 'Sistema', route: 'superadmin.system.index', prefix: '/superadmin/sistema', icon: Server, key: 'superadmin.system' },
-    ].filter((i) => !i.key || has(i.key)),
+        { items: [{ label: 'Painel', route: 'superadmin.dashboard', prefix: '/superadmin', exact: true, icon: LayoutDashboard }] },
+        {
+            items: [
+                { label: 'Contas e usuários', route: has('superadmin.accounts') ? 'superadmin.accounts.index' : 'superadmin.users.index', prefix: ['/superadmin/contas', '/superadmin/usuarios'], icon: Building2, show: has('superadmin.accounts') || has('superadmin.users') },
+            ],
+        },
+        {
+            items: [
+                { label: 'Planos', route: 'superadmin.plans.index', prefix: '/superadmin/planos', icon: Package, show: has('superadmin.plans') },
+                { label: 'Cobranças', route: 'superadmin.billing.index', prefix: '/superadmin/cobrancas', icon: Receipt, show: has('superadmin.billing') },
+            ],
+        },
+        {
+            items: [
+                { label: 'Funcionalidades', route: 'superadmin.features.index', prefix: '/superadmin/funcionalidades', icon: ToggleRight },
+                { label: 'Integrações', route: 'superadmin.integrations.index', prefix: '/superadmin/integracoes', icon: Plug, show: has('superadmin.integrations') },
+                { label: 'WhatsApp', route: 'superadmin.whatsapp.index', prefix: '/superadmin/whatsapp', icon: MessageCircle, show: has('superadmin.integrations') },
+            ],
+        },
+        {
+            items: [
+                { label: 'Equipe Superadmin', route: 'superadmin.team.index', prefix: '/superadmin/equipe', icon: ShieldCheck, show: has('superadmin.team') },
+                { label: 'Log de atividades', route: 'superadmin.activity', prefix: '/superadmin/atividades', icon: History },
+            ],
+        },
+        { items: [{ label: 'Configurações', route: 'superadmin.settings.general', prefix: '/superadmin/configuracoes', icon: Settings, show: has('superadmin.system') }] },
+    ]
+        .map((g) => ({ ...g, items: (g.items as NavItem[]).filter((i) => i.show !== false) }))
+        .filter((g) => g.items.length),
 );
-const isActive = (i: { prefix: string; exact?: boolean }) => (i.exact ? page.url.split('?')[0] === i.prefix : page.url.startsWith(i.prefix));
+const path = computed(() => page.url.split('?')[0]);
+const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as string[]).concat(i.prefix).some((p) => path.value.startsWith(p)));
 </script>
 
 <template>
     <div class="flex min-h-screen">
         <aside class="sticky top-0 flex h-screen w-64 shrink-0 flex-col bg-brand-950 text-white">
-            <div class="flex h-16 items-center px-5"><AppLogo dark :name="page.props.app.name" /></div>
-            <p class="px-5 pb-2 text-xs font-semibold tracking-wider text-white/50 uppercase">Superadmin</p>
-            <nav class="flex-1 space-y-0.5 px-2" aria-label="Superadmin">
-                <Link
-                    v-for="i in items"
-                    :key="i.route"
-                    :href="route(i.route)"
-                    class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm transition-colors"
-                    :class="isActive(i) ? 'bg-white/15 font-semibold' : 'text-white/80 hover:bg-white/10'"
-                    ><component :is="i.icon" :size="18" />{{ i.label }}</Link
-                >
-                <Link :href="route('superadmin.activity')" class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm text-white/60 hover:bg-white/10" :class="{ 'bg-white/15 text-white': page.url.startsWith('/superadmin/atividades') }"><History :size="18" />Log de atividades</Link>
+            <div class="flex h-16 items-center px-5"><AppLogo dark superadmin :name="page.props.app.name" /></div>
+            <nav class="flex-1 space-y-0.5 overflow-y-auto px-2" aria-label="Superadmin">
+                <div v-for="(g, gi) in groups" :key="gi">
+                    <div class="space-y-0.5">
+                        <Link
+                            v-for="i in g.items"
+                            :key="i.route"
+                            :href="route(i.route)"
+                            class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm transition-colors"
+                            :class="isActive(i) ? 'bg-white/10 font-semibold text-accent-300' : 'text-white/80 hover:bg-white/10'"
+                            ><component :is="i.icon" :size="18" />{{ i.label }}</Link
+                        >
+                    </div>
+                </div>
             </nav>
             <button type="button" class="m-3 flex items-center gap-2 rounded-sm px-3 py-2 text-sm text-white/80 hover:bg-white/10" @click="router.visit(route('home'))"><ArrowLeft :size="18" />Voltar ao app</button>
+            <p class="px-6 pb-3 text-[11px] text-white/40">Versão {{ page.props.app.version }}</p>
         </aside>
-        <div class="flex min-w-0 flex-1 flex-col bg-surface-muted">
-            <header class="flex h-16 items-center justify-between border-b border-ink-100 bg-white px-8">
-                <h1 class="text-xl font-medium">{{ title }}</h1>
-                <div class="flex items-center gap-3"><slot name="actions" /><span class="text-sm text-ink-700">{{ page.props.auth.user?.name }}</span></div>
+        <div class="flex min-w-0 flex-1 flex-col bg-white">
+            <header class="flex h-16 items-center justify-end border-b border-ink-100 bg-white px-8">
+                <UserMenu v-if="user" :user="user" :items="menu" />
             </header>
-            <main class="flex-1 p-8"><slot /></main>
+            <main class="flex-1 p-8">
+                <!-- Título e botões da página no conteúdo, como no app (o cabeçalho fica só com o menu do usuário). -->
+                <UiPageHeader :title="title" class="mb-6"><slot name="actions" /></UiPageHeader>
+                <slot />
+            </main>
         </div>
         <UiToaster />
     </div>

@@ -1,0 +1,76 @@
+/** Tipos compartilhados da área Clientes / Equipe do Superadmin. */
+export interface Option {
+    id: number;
+    name: string;
+}
+
+export interface CustomerKpis {
+    accounts_active: number;
+    accounts_suspended: number;
+    accounts_new: number;
+    users: number;
+    users_active_7d: number;
+    users_blocked: number;
+    envelopes_month: number;
+}
+
+export interface CustomerCan {
+    accounts: boolean;
+    users: boolean;
+    team: boolean;
+}
+
+export interface AccountRow {
+    id: number;
+    name: string;
+    document: string | null;
+    email: string | null;
+    status: string;
+    plan: string | null;
+    plan_id: number | null;
+    users_count: number;
+    envelopes_month: number;
+    last_activity_at: string | null;
+    custom_limits: Record<string, number | null>;
+    created_at: string;
+    deleted: boolean;
+}
+
+export interface UserRow {
+    id: number;
+    name: string;
+    email: string;
+    phone?: string | null;
+    phone_verified?: boolean;
+    avatar_url: string | null;
+    role: string;
+    status: string;
+    is_superadmin: boolean;
+    account_id: number | null;
+    account?: string | null;
+    account_suspended?: boolean;
+    last_login_at: string | null;
+    created_at?: string | null;
+    deleted: boolean;
+}
+
+export interface ActivityItem {
+    id: number;
+    user: string;
+    user_id: number | null;
+    avatar_url: string | null;
+    action: string;
+    target_type: string | null;
+    description: string | null;
+    changes: Record<string, unknown> | null;
+    ip: string | null;
+    impersonated: boolean;
+    created_at: string;
+}
+
+export interface FeatureRow {
+    key: string;
+    name: string;
+    override: boolean | null;
+    effective: boolean;
+}

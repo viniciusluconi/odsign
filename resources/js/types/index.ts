@@ -3,15 +3,19 @@ export interface AuthUser {
     name: string;
     email: string;
     initials: string;
+    avatar_url: string | null;
     role: 'admin' | 'sender' | 'viewer';
     is_superadmin: boolean;
     account: { id: number; name: string } | null;
 }
 
 export interface SharedProps {
-    app: { name: string; env: string };
+    app: { name: string; env: string; logo_url: string | null; superadmin_logo_url?: string | null; favicon_url: string; superadmin_favicon_url?: string; version: string };
     auth: { user: AuthUser | null; impersonating: { by: string | null } | null };
+    nav: { folders: { id: number; name: string }[] } | null;
     features: Record<string, boolean>;
+    /** WhatsApp da plataforma: celular obrigatório nos cadastros quando a confirmação pelo WhatsApp é exigida. */
+    platform: { phone_required: boolean } | null;
     flash: {
         success: string | null;
         error: string | null;
@@ -44,6 +48,8 @@ export interface RecipientInfo {
     status: string;
     status_label: string;
     has_access_code: boolean;
+    phone: string | null;
+    whatsapp_auth: boolean;
     private_message: string | null;
     color_index: number;
     sent_at: string | null;
@@ -127,6 +133,7 @@ export interface EnvelopeRow {
     waiting_for: string | null;
     sender: string | null;
     sender_id: number;
+    sender_avatar_url: string | null;
     folder_id: number | null;
     updated_at: string | null;
     expires_at: string | null;

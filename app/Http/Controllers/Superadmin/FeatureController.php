@@ -6,15 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Feature;
 use App\Models\FeatureOverride;
-use App\Models\User;
 use App\Services\FeatureManager;
+use App\Services\Review\ModuleReviewService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class FeatureController extends Controller
 {
-    public function index(FeatureManager $fm): Response
+    public function index(Request $request, FeatureManager $fm): Response
     {
         $fm->sync();
         $counts = FeatureOverride::selectRaw('feature_key, scope, count(*) as c')->groupBy('feature_key', 'scope')->get()->groupBy('feature_key');
@@ -24,8 +24,12 @@ class FeatureController extends Controller
                 'key' => $f->key, 'name' => $f->name, 'area' => $f->area, 'enabled' => $f->default_enabled,
                 'overrides' => ($counts[$f->key] ?? collect())->pluck('c', 'scope'),
             ]),
-            'userOverrides' => FeatureOverride::where('scope', 'user')->get()->map(fn ($o) => ['feature_key' => $o->feature_key, 'user_id' => $o->scope_id, 'user' => User::find($o->scope_id)?->email, 'enabled' => $o->enabled]),
-            'users' => User::orderBy('email')->limit(500)->get(['id', 'name', 'email']),
+            'tab' => $request->input('tab', 'app'),
+            // Revisão de módulo pela IA: só para quem tem o módulo Sistema (altera o código local).
+            'reviews' => fn () => feature('superadmin.system', $request->user()) ? [
+                'modules' => app(ModuleReviewService::class)->overview(),
+                'blockers' => app(ModuleReviewService::class)->blockers(),
+            ] : null,
         ]);
     }
 

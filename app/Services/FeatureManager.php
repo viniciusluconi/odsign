@@ -31,6 +31,7 @@ class FeatureManager
         ['key' => 'superadmin.billing', 'name' => 'Superadmin: Cobranças', 'area' => 'superadmin'],
         ['key' => 'superadmin.integrations', 'name' => 'Superadmin: Integrações', 'area' => 'superadmin'],
         ['key' => 'superadmin.system', 'name' => 'Superadmin: Sistema', 'area' => 'superadmin'],
+        ['key' => 'superadmin.team', 'name' => 'Superadmin: Equipe', 'area' => 'superadmin'],
     ];
 
     public function sync(): void

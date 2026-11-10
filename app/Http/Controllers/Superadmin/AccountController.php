@@ -3,14 +3,20 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Superadmin\Concerns\CustomersShell;
 use App\Models\Account;
+use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Models\Plan;
 use App\Models\User;
+use App\Models\WhatsappMessage;
 use App\Services\FeatureManager;
+use App\Services\WhatsApp\WhatsAppService;
+use App\Support\Phone;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -19,9 +25,14 @@ use Inertia\Response;
 
 class AccountController extends Controller
 {
+    use CustomersShell;
+
     public function index(Request $request): Response
     {
-        $q = Account::with('plan')->withCount('users');
+        $monthStart = now()->startOfMonth();
+        $q = Account::with('plan')->withCount('users')
+            ->withMax('users as last_activity_at', 'last_login_at')
+            ->withCount(['envelopes as envelopes_month' => fn ($e) => $e->withoutGlobalScopes()->where('is_template', false)->where('sent_at', '>=', $monthStart)]);
         $view = $request->input('view', 'all');
         if ($view === 'deleted') {
             $q->onlyTrashed();
@@ -34,47 +45,76 @@ class AccountController extends Controller
         if ($plan = $request->input('plan')) {
             $q->where('plan_id', $plan);
         }
-        $page = $q->latest()->paginate(25)->withQueryString();
+        $sort = $request->input('sort', 'recent');
+        match ($sort) {
+            'name' => $q->orderBy('name'),
+            'users' => $q->orderByDesc('users_count'),
+            'activity' => $q->orderByDesc('last_activity_at'),
+            default => $q->latest(),
+        };
+        $page = $q->paginate(25)->withQueryString();
 
-        return Inertia::render('Superadmin/Accounts/Index', [
+        return Inertia::render('Superadmin/Customers/Index', $this->shell($request) + [
+            'tab' => 'accounts',
             'accounts' => [
                 'data' => collect($page->items())->map(fn (Account $a) => [
                     'id' => $a->id, 'name' => $a->name, 'document' => $a->document, 'email' => $a->email, 'status' => $a->status,
-                    'plan' => $a->plan?->name, 'plan_id' => $a->plan_id, 'users_count' => $a->users_count, 'custom_limits' => $a->custom_limits ?? (object) [],
-                    'created_at' => $a->created_at?->toIso8601String(), 'deleted' => (bool) $a->deleted_at,
+                    'plan' => $a->plan?->name, 'plan_id' => $a->plan_id, 'users_count' => $a->users_count, 'envelopes_month' => (int) $a->envelopes_month,
+                    'last_activity_at' => $a->last_activity_at ? Carbon::parse($a->last_activity_at)->toIso8601String() : null,
+                    'custom_limits' => $a->custom_limits ?? (object) [], 'created_at' => $a->created_at?->toIso8601String(), 'deleted' => (bool) $a->deleted_at,
                 ]),
                 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
             ],
             'plans' => Plan::orderBy('name')->get(['id', 'name']),
-            'filters' => ['q' => $request->input('q', ''), 'view' => $view, 'plan' => $request->input('plan')],
+            'filters' => ['q' => $request->input('q', ''), 'view' => $view, 'plan' => $request->input('plan'), 'sort' => $sort],
+            'counts' => [
+                'all' => Account::count(),
+                'active' => Account::where('status', 'active')->count(),
+                'suspended' => Account::where('status', 'suspended')->count(),
+                'deleted' => Account::onlyTrashed()->count(),
+            ],
         ]);
     }
 
-    public function show(Account $account, FeatureManager $features): Response
+    public function show(Request $request, Account $account, FeatureManager $features): Response
     {
-        $account->load(['plan', 'subscription', 'payments' => fn ($q) => $q->latest()->limit(10)]);
+        $account->load(['plan', 'subscription', 'payments' => fn ($q) => $q->latest('due_date')->limit(12)]);
         $overrides = FeatureOverride::where('scope', 'account')->where('scope_id', $account->id)->pluck('enabled', 'feature_key');
         $sentMonth = Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)->whereNotNull('sent_at')->where('sent_at', '>=', now()->startOfMonth())->count();
+        $sentTotal = Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)->whereNotNull('sent_at')->count();
         $storageBytes = DB::table('documents')->join('envelopes', 'envelopes.id', '=', 'documents.envelope_id')->where('envelopes.account_id', $account->id)->sum('documents.size');
+        $users = User::withTrashed()->where('account_id', $account->id)->orderByDesc('role')->orderBy('name')->get();
+        $admin = $users->first(fn ($u) => $u->role === 'admin' && ! $u->deleted_at && ! $u->is_superadmin);
 
-        return Inertia::render('Superadmin/Accounts/Show', [
+        return Inertia::render('Superadmin/Accounts/Show', $this->shell($request) + [
             'account' => [
                 'id' => $account->id, 'name' => $account->name, 'document' => $account->document, 'email' => $account->email, 'status' => $account->status,
                 'plan' => $account->plan?->name, 'plan_id' => $account->plan_id, 'custom_limits' => $account->custom_limits ?? (object) [], 'deleted' => (bool) $account->deleted_at,
+                'created_at' => $account->created_at?->toIso8601String(), 'suspended_at' => $account->suspended_at?->toIso8601String(),
                 'subscription' => $account->subscription ? ['status' => $account->subscription->status, 'value' => (float) $account->subscription->effectiveValue(), 'next_due_date' => $account->subscription->next_due_date?->toDateString()] : null,
+                'admin_id' => $admin?->id,
             ],
             'usage' => [
-                'users' => User::where('account_id', $account->id)->count(),
+                'users' => $users->whereNull('deleted_at')->count(),
                 'max_users' => $account->limit('max_users'),
                 'envelopes_month' => $sentMonth,
+                'envelopes_total' => $sentTotal,
                 'max_envelopes_month' => $account->limit('max_envelopes_month'),
                 'storage_mb' => round($storageBytes / 1048576, 1),
                 'max_storage_mb' => $account->limit('max_storage_mb'),
+                'whatsapp_month' => WhatsappMessage::countingQuota($account->id)->count(),
+                'max_whatsapp_month' => $account->limit('max_whatsapp_month'),
             ],
-            'users' => User::withTrashed()->where('account_id', $account->id)->orderBy('name')->get(['id', 'name', 'email', 'role', 'status', 'is_superadmin', 'last_login_at', 'deleted_at']),
+            'users' => $users->map(fn (User $u) => [
+                'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'phone_verified' => (bool) $u->phone_verified_at, 'avatar_url' => $u->avatarUrl(), 'role' => $u->role, 'status' => $u->status, 'is_superadmin' => $u->is_superadmin,
+                'account_id' => $u->account_id, 'last_login_at' => $u->last_login_at?->toIso8601String(), 'deleted' => (bool) $u->deleted_at,
+            ]),
             'payments' => $account->payments->map(fn ($p) => ['id' => $p->id, 'value' => (float) $p->value, 'due_date' => $p->due_date?->toDateString(), 'status' => $p->status]),
-            'features' => Feature::where('area', 'app')->orderBy('name')->get()->map(fn ($f) => ['key' => $f->key, 'name' => $f->name, 'override' => $overrides[$f->key] ?? null, 'effective' => $features->enabled($f->key, User::where('account_id', $account->id)->where('role', 'admin')->first())]),
+            'features' => Feature::where('area', 'app')->orderBy('name')->get()->map(fn ($f) => ['key' => $f->key, 'name' => $f->name, 'override' => $overrides[$f->key] ?? null, 'effective' => $features->enabled($f->key, $admin ?? $users->first())]),
+            'activity' => ActivityLog::with('user:id,name,avatar_path')->where('account_id', $account->id)->latest('created_at')->limit(30)->get()->map(fn ($l) => $this->activityRow($l)),
             'plans' => Plan::orderBy('name')->get(['id', 'name']),
+            'roles' => User::ROLES,
+            'tab' => $request->input('tab', 'overview'),
         ]);
     }
 
@@ -90,6 +130,7 @@ class AccountController extends Controller
             'custom_limits.max_users' => ['nullable', 'integer', 'min:0'],
             'custom_limits.max_envelopes_month' => ['nullable', 'integer', 'min:0'],
             'custom_limits.max_storage_mb' => ['nullable', 'integer', 'min:0'],
+            'custom_limits.max_whatsapp_month' => ['nullable', 'integer', 'min:0'],
             'features' => ['nullable', 'array'],
         ];
     }
@@ -100,11 +141,13 @@ class AccountController extends Controller
             'admin_name' => ['nullable', 'string', 'max:150'],
             'admin_email' => ['nullable', 'required_with:admin_name', 'email', 'unique:users,email'],
             'admin_password' => ['nullable', 'required_with:admin_email', Password::defaults()],
-        ]);
+            // Celular do administrador: exigido quando a confirmação pelo WhatsApp é obrigatória para usar o app.
+            'admin_phone' => ['nullable', app(WhatsAppService::class)->phoneVerificationRequired() ? 'required_with:admin_email' : 'nullable', 'string', 'max:30', Phone::rule()],
+        ], [], ['admin_phone' => 'celular do administrador']);
         DB::transaction(function () use ($data) {
             $account = Account::create(collect($data)->only(['name', 'document', 'email', 'plan_id', 'custom_limits'])->all() + ['status' => 'active']);
             if (! empty($data['admin_email'])) {
-                User::create(['account_id' => $account->id, 'name' => $data['admin_name'] ?: $data['admin_email'], 'email' => $data['admin_email'], 'password' => $data['admin_password'], 'role' => 'admin', 'status' => 'active', 'email_verified_at' => now()]);
+                User::create(['account_id' => $account->id, 'name' => $data['admin_name'] ?: $data['admin_email'], 'email' => $data['admin_email'], 'phone' => $data['admin_phone'] ?? null, 'password' => $data['admin_password'], 'role' => 'admin', 'status' => 'active', 'email_verified_at' => now()]);
             }
         });
 

@@ -1,52 +1,199 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
+import UiDataTable from '@/Components/ui/UiDataTable.vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
+import { LayoutGrid, ShieldCheck, Sparkles, ToggleRight } from '@lucide/vue';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
-import UiCard from '@/Components/ui/UiCard.vue';
-import UiSwitch from '@/Components/ui/UiSwitch.vue';
-import UiSelect from '@/Components/ui/UiSelect.vue';
-import UiButton from '@/Components/ui/UiButton.vue';
+import StatCard from '@/Components/StatCard.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
+import UiAlert from '@/Components/ui/UiAlert.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
+import UiModal from '@/Components/ui/UiModal.vue';
+import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import ModuleReviewDrawer from '@/Components/Superadmin/ModuleReviewDrawer.vue';
+import PageTabs from '@/Components/Superadmin/PageTabs.vue';
+import SearchInput from '@/Components/Superadmin/SearchInput.vue';
+import ViewPills from '@/Components/Superadmin/ViewPills.vue';
+import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 
-defineProps<{
-    features: { key: string; name: string; area: string; enabled: boolean; overrides: Record<string, number> }[];
-    userOverrides: { feature_key: string; user_id: number; user: string | null; enabled: boolean }[];
-    users: { id: number; name: string; email: string }[];
-}>();
-const toggle = (key: string, enabled?: boolean) => router.put(route('superadmin.features.update'), { key, enabled: !!enabled, scope: 'global' }, { preserveScroll: true });
-const uKey = ref<string | null>(null);
-const uId = ref<number | null>(null);
-const uVal = ref<string>('on');
-const saveUser = () => router.put(route('superadmin.features.update'), { key: uKey.value, scope: 'user', user_id: uId.value, value: uVal.value }, { preserveScroll: true });
+interface F { key: string; name: string; area: string; enabled: boolean; overrides: Record<string, number> }
+interface ReviewInfo { id: number; status: string; status_label: string; last_review_at: string | null; available_at: string | null; available_at_label: string | null }
+const props = defineProps<{ features: F[]; tab: string; reviews: { modules: Record<string, ReviewInfo>; blockers: string[] } | null }>();
+const tab = useTabUrl(props.tab, ['app', 'superadmin']);
+const q = ref('');
+const state = ref('all');
+watch(tab, () => ((q.value = ''), (state.value = 'all')));
+
+const update = (data: Record<string, unknown>) => router.put(route('superadmin.features.update'), data as Record<string, any>, { preserveScroll: true, preserveState: true });
+const toggle = (key: string, enabled?: boolean) => update({ key, enabled: !!enabled, scope: 'global' });
+
+const byArea = (a: string) => props.features.filter((f) => f.area === a);
+const sumOverrides = (scopes: string[]) => props.features.reduce((n, f) => n + scopes.reduce((m, s) => m + Number(f.overrides?.[s] ?? 0), 0), 0);
+const kpis = computed(() => ({
+    app: byArea('app').filter((f) => f.enabled).length,
+    appTotal: byArea('app').length,
+    sa: byArea('superadmin').filter((f) => f.enabled).length,
+    saTotal: byArea('superadmin').length,
+    planAccount: sumOverrides(['plan', 'account']),
+    plan: sumOverrides(['plan']),
+    account: sumOverrides(['account']),
+}));
+const tabs = computed(() => [
+    { key: 'app', label: 'App', icon: LayoutGrid, count: kpis.value.appTotal },
+    { key: 'superadmin', label: 'Módulos do Superadmin', icon: ShieldCheck, count: kpis.value.saTotal },
+]);
+const norm = (s: string | null | undefined) => (s ?? '').toLocaleLowerCase('pt-BR');
+const rows = computed(() =>
+    byArea(tab.value === 'superadmin' ? 'superadmin' : 'app')
+        .filter((f) => state.value === 'all' || (state.value === 'on') === f.enabled)
+        .filter((f) => !q.value || norm(f.name).includes(norm(q.value)) || f.key.includes(norm(q.value))),
+);
+const pillViews = computed(() => {
+    const list = byArea(tab.value === 'superadmin' ? 'superadmin' : 'app');
+    return [
+        { key: 'all', label: 'Todas', count: list.length },
+        { key: 'on', label: 'Ligadas', count: list.filter((f) => f.enabled).length },
+        { key: 'off', label: 'Desligadas', count: list.filter((f) => !f.enabled).length },
+    ];
+});
+const SCOPE: Record<string, string> = { plan: 'plano', account: 'conta', user: 'usuário' };
+const label = (f: F) => f.name.replace('Superadmin: ', '');
+
+// ---------------------------------------------------------------- revisão de módulo pela IA
+const reviewOf = (key: string) => props.reviews?.modules[key] ?? null;
+const running = computed(() => Object.entries(props.reviews?.modules ?? {}).find(([, r]) => r.status === 'running')?.[0] ?? null);
+// "Últ. revisão" aparece depois da primeira revisão de qualquer módulo.
+const showLastReview = computed(() => Object.keys(props.reviews?.modules ?? {}).length > 0);
+const now = ref(Date.now());
+let clock: ReturnType<typeof setInterval> | undefined;
+let poll: ReturnType<typeof setInterval> | undefined;
+onMounted(() => (clock = setInterval(() => (now.value = Date.now()), 15000)));
+onBeforeUnmount(() => (clearInterval(clock), clearInterval(poll)));
+// Enquanto houver revisão em andamento, recarrega a situação das linhas.
+watch(
+    running,
+    (key) => {
+        clearInterval(poll);
+        if (key) poll = setInterval(() => router.reload({ only: ['reviews'] }), 10000);
+    },
+    { immediate: true },
+);
+const blockedReason = (f: F): string | null => {
+    const r = reviewOf(f.key);
+    if (props.reviews?.blockers.length) return `Indisponível: ${props.reviews.blockers.length > 1 ? 'há pré-requisitos pendentes' : 'há um pré-requisito pendente'}. Veja o aviso "Revisão de módulo indisponível" acima da tabela.`;
+    if (running.value === f.key) return 'Revisão em andamento';
+    if (running.value) return 'Outra revisão em andamento';
+    if (r?.available_at && Date.parse(r.available_at) > now.value) return `Disponível a partir de ${r.available_at_label}`;
+    return null;
+};
+const confirming = ref<F | null>(null);
+const confirmOpen = computed({ get: () => !!confirming.value, set: (v) => !v && (confirming.value = null) });
+const starting = ref(false);
+function startReview() {
+    const f = confirming.value;
+    if (!f) return;
+    starting.value = true;
+    router.post(route('superadmin.reviews.store'), { key: f.key }, {
+        preserveScroll: true,
+        onSuccess: () => {
+            confirming.value = null;
+            openReview(f);
+        },
+        onFinish: () => (starting.value = false),
+    });
+}
+const drawer = ref<{ id: number; name: string } | null>(null);
+const drawerOpen = computed({ get: () => !!drawer.value, set: (v) => !v && (drawer.value = null) });
+const openReview = (f: F) => {
+    const r = reviewOf(f.key);
+    if (r) drawer.value = { id: r.id, name: label(f) };
+};
+const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integro: 'success', nao_integro: 'danger', error: 'danger', running: 'info', canceled: 'neutral' };
 </script>
 
 <template>
     <Head title="Funcionalidades" />
     <SuperadminLayout title="Funcionalidades">
-        <p class="mb-4 text-sm text-ink-700">Prioridade: <b>usuário › conta › plano › padrão global</b>. O bloqueio vale no backend (rotas e ações) e no frontend (menus e botões).</p>
-        <div class="grid gap-6 lg:grid-cols-2">
-            <UiCard v-for="area in ['app', 'superadmin']" :key="area" :title="area === 'app' ? 'App' : 'Módulos do Superadmin'">
-                <ul class="space-y-3">
-                    <li v-for="f in features.filter((x) => x.area === area)" :key="f.key" class="flex items-center justify-between gap-3">
-                        <div><p class="text-sm font-medium">{{ f.name }}</p><p class="font-mono text-xs text-ink-700">{{ f.key }}</p>
-                            <div class="mt-1 flex gap-1"><UiBadge v-for="(n, s) in f.overrides" :key="s" tone="info">{{ n }} ajuste(s) por {{ s === 'plan' ? 'plano' : s === 'account' ? 'conta' : 'usuário' }}</UiBadge></div>
-                        </div>
-                        <UiSwitch :model-value="f.enabled" :aria-label="f.name" @update:model-value="(v) => toggle(f.key, v)" />
-                    </li>
-                </ul>
-            </UiCard>
+        <div class="mb-6 grid gap-4 sm:grid-cols-3">
+            <StatCard label="Funcionalidades do app" :value="`${kpis.app} de ${kpis.appTotal}`" detail="ligadas no padrão global" tone="accent" />
+            <StatCard label="Módulos do Superadmin" :value="`${kpis.sa} de ${kpis.saTotal}`" detail="ligados no padrão global" />
+            <StatCard label="Ajustes por plano e conta" :value="kpis.planAccount" :detail="`${kpis.plan} por plano · ${kpis.account} por conta`" />
         </div>
-        <UiCard title="Ajuste por usuário" class="mt-6">
-            <div class="grid items-end gap-3 md:grid-cols-4">
-                <UiSelect v-model="uKey" label="Funcionalidade" placeholder="Selecione" :options="features.map((f) => ({ value: f.key, label: f.name }))" />
-                <UiSelect v-model="uId" label="Usuário" placeholder="Selecione" :options="users.map((u) => ({ value: u.id, label: `${u.name} (${u.email})` }))" />
-                <UiSelect v-model="uVal" label="Valor" :options="[{ value: 'on', label: 'Ligar' }, { value: 'off', label: 'Desligar' }, { value: 'inherit', label: 'Remover ajuste' }]" />
-                <UiButton variant="primary" :disabled="!uKey || !uId" @click="saveUser">Aplicar</UiButton>
-            </div>
-            <table v-if="userOverrides.length" class="ods-table mt-4">
-                <thead><tr><th>Funcionalidade</th><th>Usuário</th><th>Valor</th></tr></thead>
-                <tbody><tr v-for="o in userOverrides" :key="`${o.feature_key}-${o.user_id}`"><td>{{ o.feature_key }}</td><td>{{ o.user }}</td><td><UiBadge :tone="o.enabled ? 'success' : 'danger'">{{ o.enabled ? 'Ligada' : 'Desligada' }}</UiBadge></td></tr></tbody>
+
+        <PageTabs v-model="tab" :tabs="tabs" label="Funcionalidades" />
+
+        <UiFilterBar class="mb-4">
+            <SearchInput v-model="q" placeholder="Nome ou chave" width="w-72" />
+            <ViewPills v-model="state" :views="pillViews" />
+        </UiFilterBar>
+
+        <UiAlert v-if="reviews?.blockers.length" tone="warning" title="Revisão de módulo indisponível" class="mb-4">
+            <ul class="list-disc pl-4">
+                <li v-for="b in reviews.blockers" :key="b">{{ b }}</li>
+            </ul>
+        </UiAlert>
+
+        <!-- App / Superadmin -->
+        <UiDataTable>
+            <table v-if="rows.length" class="ods-table">
+                <thead>
+                    <tr>
+                        <th>Funcionalidade</th>
+                        <th>Ajustes específicos</th>
+                        <th class="w-48">Padrão global</th>
+                        <th v-if="reviews && showLastReview" class="w-44">Últ. revisão</th>
+                        <th v-if="reviews" class="w-44"><span class="sr-only">Ações</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="f in rows" :key="f.key">
+                        <td>
+                            <div class="flex items-center gap-3">
+                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" :class="f.enabled ? 'bg-accent-100 text-accent-600' : 'bg-ink-050 text-ink-500'"><component :is="f.area === 'superadmin' ? ShieldCheck : ToggleRight" :size="18" /></span>
+                                <div class="min-w-0"><p class="font-medium">{{ label(f) }}</p><p class="font-mono text-xs text-ink-700">{{ f.key }}</p></div>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="flex flex-wrap gap-1">
+                                <UiBadge v-for="(n, s) in f.overrides" :key="s" tone="info">{{ n }} por {{ SCOPE[s] ?? s }}</UiBadge>
+                                <span v-if="!Object.keys(f.overrides ?? {}).length" class="text-xs text-ink-500">nenhum</span>
+                            </div>
+                        </td>
+                        <td><UiSwitch :model-value="f.enabled" :label="f.enabled ? 'Ligada' : 'Desligada'" :aria-label="f.name" @update:model-value="(v) => toggle(f.key, v)" /></td>
+                        <td v-if="reviews && showLastReview">
+                            <button v-if="reviewOf(f.key)" type="button" class="flex flex-col items-start gap-1 text-left" :aria-label="`Ver revisão de ${label(f)}`" @click="openReview(f)">
+                                <UiBadge :tone="TONE[reviewOf(f.key)!.status] ?? 'neutral'">{{ reviewOf(f.key)!.status_label }}</UiBadge>
+                                <span v-if="reviewOf(f.key)!.last_review_at" class="text-xs text-ink-700">{{ reviewOf(f.key)!.last_review_at }}</span>
+                            </button>
+                            <span v-else class="text-xs text-ink-500">nunca</span>
+                        </td>
+                        <td v-if="reviews">
+                            <UiTooltip v-if="blockedReason(f)" :text="blockedReason(f)!">
+                                <UiButton size="sm" disabled><Sparkles :size="16" />Revisar módulo</UiButton>
+                            </UiTooltip>
+                            <UiButton v-else size="sm" @click="confirming = f"><Sparkles :size="16" />Revisar módulo</UiButton>
+                        </td>
+                    </tr>
+                </tbody>
             </table>
-        </UiCard>
+            <UiEmptyState v-else title="Nenhuma funcionalidade encontrada" description="Ajuste a busca ou o filtro." />
+        </UiDataTable>
+        <p v-if="tab === 'superadmin'" class="mt-3 text-xs text-ink-700">Para dar ou tirar módulos de um membro específico, use Equipe Superadmin › Permissões.</p>
+
+        <UiModal v-model:open="confirmOpen" :title="`Revisar módulo · ${confirming ? label(confirming) : ''}`">
+            <div class="space-y-3 text-sm">
+                <p>A IA (Claude, pela conexão escolhida em Integrações › Anthropic: API key ou assinatura) vai revisar este módulo direto no código local, na branch main: procurar problemas, corrigir o que encontrar, rodar testes, lint, tipos e build, e registrar a integridade na documentação (docs/modulos).</p>
+                <p>Nada é commitado, enviado ao GitHub nem publicado: as alterações ficam no código local para você revisar. A revisão pode levar de minutos a mais de uma hora e consome créditos da API ou os limites de uso da assinatura.</p>
+                <p class="text-ink-700">Só uma revisão roda por vez. Depois de concluir, o módulo só pode ser revisado de novo após 1 hora.</p>
+            </div>
+            <template #footer>
+                <UiButton variant="ghost" @click="confirming = null">Cancelar</UiButton>
+                <UiButton variant="primary" :loading="starting" @click="startReview">Iniciar revisão</UiButton>
+            </template>
+        </UiModal>
+        <ModuleReviewDrawer v-model:open="drawerOpen" :review-id="drawer?.id ?? null" :module-name="drawer?.name ?? ''" @finished="router.reload({ only: ['reviews'] })" />
     </SuperadminLayout>
 </template>

@@ -1,73 +1,404 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
-import { CircleCheck, CircleAlert } from '@lucide/vue';
+import UiDataTable from '@/Components/ui/UiDataTable.vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue';
+import { Head, router, usePage } from '@inertiajs/vue3';
+import { ArrowRight, CircleAlert, CircleCheck, CircleMinus, Copy, CreditCard, GitBranch, HardDrive, LayoutGrid, Mail, MessageCircle, MoreVertical, Sparkles, Webhook } from '@lucide/vue';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
-import UiCard from '@/Components/ui/UiCard.vue';
-import UiInput from '@/Components/ui/UiInput.vue';
-import UiSelect from '@/Components/ui/UiSelect.vue';
-import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import StatCard from '@/Components/StatCard.vue';
+import ModuleReviewDrawer from '@/Components/Superadmin/ModuleReviewDrawer.vue';
+import PageTabs from '@/Components/Superadmin/PageTabs.vue';
+import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
-import { formatDate } from '@/lib/format';
+import UiCard from '@/Components/ui/UiCard.vue';
+import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiField from '@/Components/ui/UiField.vue';
+import UiInput from '@/Components/ui/UiInput.vue';
+import UiModal from '@/Components/ui/UiModal.vue';
+import UiRadio from '@/Components/ui/UiRadio.vue';
+import UiSelect from '@/Components/ui/UiSelect.vue';
+import UiSpinner from '@/Components/ui/UiSpinner.vue';
+import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import { formatDate, relativeTime } from '@/lib/format';
 
 interface I { type: string; active: boolean; credentials: Record<string, string | null>; last_tested_at: string | null; last_test_ok: boolean | null; last_error: string | null }
-const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; envFallback: Record<string, boolean> }>();
-type Form = { active: boolean; credentials: Record<string, string | null> };
-const forms = reactive<Record<string, Form>>(Object.fromEntries(Object.entries(props.integrations).map(([k, v]) => [k, { active: v.active, credentials: { ...v.credentials } }])));
-const testTo = ref('');
-const testUrl = ref('');
-const save = (t: string) => router.put(route('superadmin.integrations.update', t), forms[t] as any, { preserveScroll: true });
-const test = (t: string) => router.post(route('superadmin.integrations.test', t), { to: testTo.value, url: testUrl.value }, { preserveScroll: true });
-const cards = [
-    { type: 'asaas', title: 'Asaas (cobranças)' },
-    { type: 's3', title: 'Armazenamento S3 / compatível' },
-    { type: 'mail', title: 'E-mail (SMTP ou SES)' },
-    { type: 'webhooks', title: 'Webhooks de saída' },
+type Tone = 'success' | 'danger' | 'warning' | 'neutral';
+interface ReviewInfo { id: number; status: string; status_label: string; last_review_at: string | null; available_at: string | null; available_at_label: string | null }
+interface Reviews { items: Record<string, ReviewInfo>; running: string | null; types: string[]; blockers: string[] }
+const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; whatsappWebhookUrl: string; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; reviews: Reviews | null }>();
+
+/** Catálogo exibido: nome, descrição e ícone de cada integração. */
+const CATALOG: { type: string; name: string; title: string; description: string; icon: Component }[] = [
+    { type: 'asaas', name: 'Asaas', title: 'Asaas (cobranças)', description: 'Assinaturas, cobranças avulsas, boleto/PIX e suspensão automática por inadimplência.', icon: CreditCard },
+    { type: 's3', name: 'Armazenamento S3', title: 'Armazenamento S3 / compatível', description: 'Documentos e PDFs assinados em AWS S3, MinIO, Cloudflare R2, Wasabi e similares.', icon: HardDrive },
+    { type: 'mail', name: 'E-mail', title: 'E-mail (SMTP ou SES)', description: 'Convites de assinatura, lembretes, redefinição de senha e notificações.', icon: Mail },
+    { type: 'webhooks', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
+    { type: 'github', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Push do código pelo painel antes da troca de versão, com sincronização do remoto.', icon: GitBranch },
+    { type: 'anthropic', name: 'Anthropic', title: 'Anthropic (Claude)', description: 'IA no Superadmin (textos e commits da troca de versão, revisão de módulos), pela API key ou pela sua assinatura Claude.', icon: Sparkles },
+    { type: 'whatsapp', name: 'WhatsApp', title: 'WhatsApp (Cloud API da Meta)', description: 'WhatsApp da plataforma: códigos de verificação, convites com link pessoal, lembretes e recuperação de senha.', icon: MessageCircle },
 ];
+
+const forms = reactive<Record<string, { active: boolean; credentials: Record<string, string | null> }>>(Object.fromEntries(Object.entries(props.integrations).map(([k, v]) => [k, { active: v.active, credentials: { ...v.credentials } }])));
+watch(
+    () => props.integrations,
+    (list) => Object.entries(list).forEach(([k, v]) => (forms[k] = { active: v.active, credentials: { ...v.credentials } })),
+);
+
+const page = usePage();
+/** Erro de validação de um campo das credenciais (ex.: ambiente ou dias do Asaas). */
+const credError = (f: string) => ((page.props.errors ?? {}) as Record<string, string>)[`credentials.${f}`];
+/** Erro do destinatário do e-mail de teste. */
+const testToError = computed(() => ((page.props.errors ?? {}) as Record<string, string>).to);
+
+const anthropicMode = computed(() => forms.anthropic?.credentials.mode || 'api');
+
+const tab = useTabUrl(props.tab, ['overview', ...CATALOG.map((c) => c.type)]);
+
+const testTo = ref('');
+// Pré-preenchida com o receptor de teste do próprio sistema; troque pela URL do cliente para testar outro endpoint.
+const testUrl = ref(props.webhookTestUrl);
+const saving = ref(false);
+const testing = ref(false);
+const save = (t: string) => {
+    saving.value = true;
+    router.put(route('superadmin.integrations.update', t), forms[t] as Record<string, any>, { preserveScroll: true, preserveState: true, onFinish: () => (saving.value = false) });
+};
+const test = (t: string) => {
+    testing.value = true;
+    router.post(route('superadmin.integrations.test', t), { to: testTo.value, url: testUrl.value }, { preserveScroll: true, preserveState: true, onFinish: () => (testing.value = false) });
+};
+const toggle = (t: string) => {
+    forms[t].active = !forms[t].active;
+    save(t);
+};
+
+/** Situação resumida (badge, cor e detalhe). */
+function status(i: I): { label: string; tone: Tone; detail: string; icon: Component } {
+    if (!i.active) return props.envFallback[i.type] ? { label: 'Via .env', tone: 'neutral', detail: 'Desligada no painel; usando o .env', icon: CircleMinus } : { label: 'Desligada', tone: 'neutral', detail: 'Sem configuração ativa', icon: CircleMinus };
+    if (i.last_test_ok) return { label: 'Ativa', tone: 'success', detail: `Testada ${relativeTime(i.last_tested_at)}`, icon: CircleCheck };
+    if (i.last_test_ok === false) return { label: 'Com erro', tone: 'danger', detail: i.last_error || 'Falha no último teste', icon: CircleAlert };
+    return { label: 'Não testada', tone: 'warning', detail: 'Ativa, mas ainda sem teste', icon: CircleMinus };
+}
+const source = (i: I) => (i.active ? 'Painel (banco)' : props.envFallback[i.type] ? 'Arquivo .env' : '—');
+
+const list = computed(() => CATALOG.map((c) => ({ ...c, i: props.integrations[c.type], s: status(props.integrations[c.type]) })));
+const kpis = computed(() => {
+    const all = list.value;
+    const tested = all.map((x) => x.i.last_tested_at).filter(Boolean).sort().reverse()[0] ?? null;
+    return {
+        active: all.filter((x) => x.i.active).length,
+        errors: all.filter((x) => x.i.active && x.i.last_test_ok === false).length,
+        env: all.filter((x) => !x.i.active && props.envFallback[x.type]).length,
+        untested: all.filter((x) => x.i.active && x.i.last_test_ok === null).length,
+        tested,
+    };
+});
+const tabs = computed(() => [{ key: 'overview', label: 'Visão geral', icon: LayoutGrid }, ...list.value.map((x) => ({ key: x.type, label: x.name, icon: x.icon, tone: x.s.tone }))]);
+const current = computed(() => (tab.value === 'overview' ? null : list.value.find((x) => x.type === tab.value)!));
+const rowMenu = (t: string) => [
+    { label: 'Configurar', action: () => (tab.value = t) },
+    { label: 'Testar conexão', action: () => test(t) },
+    { divider: true, label: '' },
+    { label: forms[t].active ? 'Desligar' : 'Ligar', action: () => toggle(t) },
+    ...(canReview(t)
+        ? [
+              { divider: true, label: '' },
+              { label: 'Revisar integração', disabled: !!blockedReason(t), action: () => (confirming.value = t) },
+              ...(reviewOf(t) ? [{ label: 'Ver última revisão', action: () => openReview(t) }] : []),
+          ]
+        : []),
+];
+
+// ---------------------------------------------------------------- revisão da integração pela IA (mesma execução da revisão de módulos)
+const canReview = (t: string) => !!props.reviews?.types.includes(t);
+const reviewOf = (t: string) => props.reviews?.items[t] ?? null;
+const running = computed(() => props.reviews?.running ?? null);
+const nameOf = (t: string) => CATALOG.find((c) => c.type === t)?.name ?? t;
+const now = ref(Date.now());
+let clock: ReturnType<typeof setInterval> | undefined;
+let poll: ReturnType<typeof setInterval> | undefined;
+onMounted(() => (clock = setInterval(() => (now.value = Date.now()), 15000)));
+onBeforeUnmount(() => (clearInterval(clock), clearInterval(poll)));
+// Enquanto houver revisão em andamento (de integração ou de módulo), recarrega a situação.
+watch(
+    running,
+    (key) => {
+        clearInterval(poll);
+        if (key) poll = setInterval(() => router.reload({ only: ['reviews'] }), 10000);
+    },
+    { immediate: true },
+);
+const blockedReason = (t: string): string | null => {
+    const r = reviewOf(t);
+    if (props.reviews?.blockers.length) return `Indisponível: ${props.reviews.blockers.length > 1 ? 'há pré-requisitos pendentes' : 'há um pré-requisito pendente'} (veja o aviso na aba da integração).`;
+    if (running.value === `integration.${t}`) return 'Revisão em andamento';
+    if (running.value) return 'Outra revisão em andamento';
+    if (r?.available_at && Date.parse(r.available_at) > now.value) return `Disponível a partir de ${r.available_at_label}`;
+    return null;
+};
+const confirming = ref<string | null>(null);
+const confirmOpen = computed({ get: () => !!confirming.value, set: (v) => !v && (confirming.value = null) });
+const starting = ref(false);
+function startReview() {
+    const t = confirming.value;
+    if (!t) return;
+    starting.value = true;
+    router.post(route('superadmin.reviews.store'), { key: `integration.${t}` }, {
+        preserveScroll: true,
+        onSuccess: () => {
+            confirming.value = null;
+            openReview(t);
+        },
+        onFinish: () => (starting.value = false),
+    });
+}
+const drawer = ref<{ id: number; name: string } | null>(null);
+const drawerOpen = computed({ get: () => !!drawer.value, set: (v) => !v && (drawer.value = null) });
+const openReview = (t: string) => {
+    const r = reviewOf(t);
+    if (r) drawer.value = { id: r.id, name: nameOf(t) };
+};
+const REVIEW_TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integro: 'success', nao_integro: 'danger', error: 'danger', running: 'info', canceled: 'neutral' };
+const copied = ref(false);
+function copyText(text: string) {
+    navigator.clipboard?.writeText(text);
+    copied.value = true;
+    setTimeout(() => (copied.value = false), 1500);
+}
+function copyWebhook() {
+    navigator.clipboard?.writeText(props.webhookUrl);
+    copied.value = true;
+    setTimeout(() => (copied.value = false), 1500);
+}
 </script>
 
 <template>
     <Head title="Integrações" />
     <SuperadminLayout title="Integrações">
-        <p class="mb-4 text-sm text-ink-700">Credenciais ficam cifradas no banco e aparecem mascaradas. Quando ativas, têm prioridade sobre o <code>.env</code>. Para manter um segredo, deixe o valor mascarado.</p>
-        <div class="grid gap-6 xl:grid-cols-2">
-            <UiCard v-for="c in cards" :key="c.type" :title="c.title">
-                <template #actions><UiSwitch v-model="forms[c.type].active" label="Ativa" /></template>
-                <div class="space-y-3">
-                    <div v-if="c.type === 'asaas'" class="space-y-3">
-                        <UiInput v-model="forms.asaas.credentials.api_key" label="API key" autocomplete="off" />
-                        <UiSelect v-model="forms.asaas.credentials.environment" label="Ambiente" :options="[{ value: 'sandbox', label: 'Sandbox' }, { value: 'production', label: 'Produção' }]" />
-                        <UiInput v-model="forms.asaas.credentials.webhook_token" label="Token do webhook" help="Configure o mesmo token no painel do Asaas." autocomplete="off" />
-                        <UiInput :model-value="webhookUrl" label="URL do webhook (cole no Asaas)" readonly />
-                    </div>
-                    <div v-else-if="c.type === 's3'" class="space-y-3">
-                        <div class="grid grid-cols-2 gap-3"><UiInput v-model="forms.s3.credentials.key" label="Access key" autocomplete="off" /><UiInput v-model="forms.s3.credentials.secret" label="Secret" autocomplete="off" /></div>
-                        <div class="grid grid-cols-2 gap-3"><UiInput v-model="forms.s3.credentials.region" label="Região" placeholder="us-east-1" /><UiInput v-model="forms.s3.credentials.bucket" label="Bucket" /></div>
-                        <UiInput v-model="forms.s3.credentials.endpoint" label="Endpoint (opcional)" placeholder="Para MinIO, R2, Wasabi etc." />
-                    </div>
-                    <div v-else-if="c.type === 'mail'" class="space-y-3">
-                        <UiSelect v-model="forms.mail.credentials.driver" label="Envio por" :options="[{ value: 'smtp', label: 'SMTP' }, { value: 'ses', label: 'Amazon SES' }]" />
-                        <div v-if="(forms.mail.credentials.driver ?? 'smtp') === 'smtp'" class="space-y-3">
-                            <div class="grid grid-cols-3 gap-3"><UiInput v-model="forms.mail.credentials.host" label="Servidor" class="col-span-2" /><UiInput v-model="forms.mail.credentials.port" label="Porta" /></div>
-                            <div class="grid grid-cols-3 gap-3"><UiInput v-model="forms.mail.credentials.username" label="Usuário" /><UiInput v-model="forms.mail.credentials.password" label="Senha" autocomplete="off" /><UiSelect v-model="forms.mail.credentials.encryption" label="Segurança" :options="[{ value: 'tls', label: 'TLS' }, { value: 'ssl', label: 'SSL' }, { value: 'none', label: 'Nenhuma' }]" /></div>
-                        </div>
-                        <div v-else class="grid grid-cols-3 gap-3"><UiInput v-model="forms.mail.credentials.key" label="Key" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" /><UiInput v-model="forms.mail.credentials.region" label="Região" /></div>
-                        <div class="grid grid-cols-2 gap-3"><UiInput v-model="forms.mail.credentials.from_address" label="Remetente (e-mail)" /><UiInput v-model="forms.mail.credentials.from_name" label="Remetente (nome)" /></div>
-                        <UiInput v-model="testTo" label="Enviar teste para" type="email" placeholder="seu e-mail (padrão)" />
-                    </div>
-                    <div v-else class="space-y-3">
-                        <p class="text-sm text-ink-700">Os webhooks de cada conta são cadastrados em Configurações › Webhooks. Aqui fica o tempo limite global e um teste rápido de URL.</p>
-                        <UiInput v-model="forms.webhooks.credentials.timeout" type="number" label="Tempo limite (s)" />
-                        <UiInput v-model="testUrl" label="URL para teste" type="url" />
-                    </div>
-                    <p class="flex items-center gap-1 text-sm" :class="integrations[c.type].last_test_ok ? 'text-success-600' : integrations[c.type].last_test_ok === false ? 'text-danger-600' : 'text-ink-700'">
-                        <CircleCheck v-if="integrations[c.type].last_test_ok" :size="16" /><CircleAlert v-else-if="integrations[c.type].last_test_ok === false" :size="16" />
-                        {{ integrations[c.type].last_tested_at ? `Último teste: ${formatDate(integrations[c.type].last_tested_at)}` : 'Nunca testada' }}{{ integrations[c.type].last_error ? ` — ${integrations[c.type].last_error}` : '' }}
-                    </p>
-                    <p v-if="!forms[c.type].active && envFallback[c.type]" class="text-xs text-ink-700">Desligada: usando configuração do .env.</p>
-                    <div class="flex gap-2"><UiButton variant="primary" @click="save(c.type)">Salvar</UiButton><UiButton variant="secondary" @click="test(c.type)">Testar conexão</UiButton></div>
-                </div>
-            </UiCard>
+        <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard label="Integrações ativas" :value="`${kpis.active} de ${list.length}`" :detail="`${kpis.untested} ainda sem teste`" tone="accent" />
+            <StatCard label="Com erro" :value="kpis.errors" :detail="kpis.errors ? 'falharam no último teste' : 'nenhuma falha no último teste'" :tone="kpis.errors ? 'danger' : 'success'" :icon="kpis.errors ? CircleAlert : CircleCheck" />
+            <StatCard label="Usando .env" :value="kpis.env" detail="desligadas no painel, configuradas no servidor" />
+            <StatCard label="Último teste" :value="kpis.tested ? relativeTime(kpis.tested) : 'nunca'" :detail="kpis.tested ? formatDate(kpis.tested) : 'teste cada integração após configurar'" />
         </div>
+
+        <PageTabs v-model="tab" :tabs="tabs" label="Integrações" />
+
+        <!-- Visão geral -->
+        <template v-if="!current">
+            <UiDataTable>
+                <table class="ods-table">
+                    <thead><tr><th>Integração</th><th>Situação</th><th>Fonte</th><th>Último teste</th><th v-if="reviews">Últ. revisão</th><th class="w-12"></th></tr></thead>
+                    <tbody>
+                        <tr v-for="x in list" :key="x.type">
+                            <td>
+                                <button type="button" class="flex items-center gap-3 text-left" @click="tab = x.type">
+                                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="x.icon" :size="18" /></span>
+                                    <span class="min-w-0">
+                                        <span class="block font-medium hover:underline">{{ x.name }}</span>
+                                        <span class="block max-w-md truncate text-xs text-ink-700">{{ x.description }}</span>
+                                    </span>
+                                </button>
+                            </td>
+                            <td><UiBadge :tone="x.s.tone">{{ x.s.label }}</UiBadge></td>
+                            <td class="text-ink-700">{{ source(x.i) }}</td>
+                            <td class="whitespace-nowrap text-ink-700" v-tooltip="formatDate(x.i.last_tested_at)">{{ x.i.last_tested_at ? relativeTime(x.i.last_tested_at) : 'nunca' }}</td>
+                            <td v-if="reviews">
+                                <button v-if="reviewOf(x.type)" type="button" class="flex flex-col items-start gap-1 text-left" :aria-label="`Ver revisão de ${x.name}`" @click="openReview(x.type)">
+                                    <UiBadge :tone="REVIEW_TONE[reviewOf(x.type)!.status] ?? 'neutral'">{{ reviewOf(x.type)!.status_label }}</UiBadge>
+                                    <span v-if="reviewOf(x.type)!.last_review_at" class="text-xs text-ink-700">{{ reviewOf(x.type)!.last_review_at }}</span>
+                                </button>
+                                <span v-else class="text-xs text-ink-500">{{ canReview(x.type) ? 'nunca' : '—' }}</span>
+                            </td>
+                            <td><UiDropdown :items="rowMenu(x.type)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${x.name}`"><MoreVertical :size="20" /></button></UiDropdown></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </UiDataTable>
+            <p class="mt-3 text-xs text-ink-700">Credenciais ficam cifradas no banco e aparecem mascaradas. Quando ativas no painel, têm prioridade sobre o <code>.env</code>.</p>
+        </template>
+
+        <!-- Detalhe de uma integração -->
+        <template v-else>
+            <section class="mb-6 flex flex-wrap items-start gap-5 rounded-lg border border-ink-100 bg-white p-6">
+                <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="current.icon" :size="26" /></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="text-2xl font-semibold">{{ current.title }}</h2>
+                        <UiBadge :tone="current.s.tone">{{ current.s.label }}</UiBadge>
+                    </div>
+                    <p class="mt-1 text-sm text-ink-700">{{ current.description }}</p>
+                    <p class="mt-1 text-sm text-ink-700">Fonte: {{ source(current.i) }} · último teste {{ current.i.last_tested_at ? relativeTime(current.i.last_tested_at) : 'nunca' }}</p>
+                </div>
+                <div class="flex flex-col items-end gap-3">
+                    <UiSwitch :model-value="forms[current.type].active" label="Ativa no painel" @update:model-value="toggle(current.type)" />
+                    <div v-if="canReview(current.type)" class="flex flex-wrap items-center justify-end gap-2">
+                        <template v-if="reviewOf(current.type)">
+                            <UiBadge :tone="REVIEW_TONE[reviewOf(current.type)!.status] ?? 'neutral'">{{ reviewOf(current.type)!.status_label }}</UiBadge>
+                            <span v-if="reviewOf(current.type)!.last_review_at" class="text-xs text-ink-700">{{ reviewOf(current.type)!.last_review_at }}</span>
+                            <UiButton size="sm" :aria-label="`Ver revisão de ${current.name}`" @click="openReview(current.type)"><UiSpinner v-if="reviewOf(current.type)!.status === 'running'" size="sm" label="Revisão em andamento" />Ver revisão</UiButton>
+                        </template>
+                        <UiTooltip v-if="blockedReason(current.type)" :text="blockedReason(current.type)!">
+                            <UiButton size="sm" disabled><Sparkles :size="16" />Revisar integração</UiButton>
+                        </UiTooltip>
+                        <UiButton v-else size="sm" @click="confirming = current.type"><Sparkles :size="16" />Revisar integração</UiButton>
+                    </div>
+                </div>
+            </section>
+
+            <UiAlert v-if="canReview(current.type) && reviews?.blockers.length" tone="warning" title="Revisão da integração indisponível" class="mb-6">
+                <ul class="list-disc space-y-1 pl-4">
+                    <li v-for="b in reviews.blockers" :key="b">{{ b }}</li>
+                </ul>
+            </UiAlert>
+
+            <div class="grid gap-6 lg:grid-cols-3">
+                <UiCard title="Credenciais" class="lg:col-span-2">
+                    <form class="space-y-4" @submit.prevent="save(current.type)">
+                        <template v-if="current.type === 'asaas'">
+                            <UiInput v-model="forms.asaas.credentials.api_key" label="API key" autocomplete="off" />
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <UiSelect v-model="forms.asaas.credentials.environment" label="Ambiente" :options="[{ value: 'sandbox', label: 'Sandbox' }, { value: 'production', label: 'Produção' }]" :error="credError('environment')" />
+                                <UiInput v-model="forms.asaas.credentials.overdue_days" type="number" min="0" max="120" label="Suspender após (dias vencidos)" help="0 desliga a suspensão automática." :error="credError('overdue_days')" />
+                            </div>
+                            <UiInput v-model="forms.asaas.credentials.webhook_token" label="Token do webhook" help="Configure o mesmo token no painel do Asaas." autocomplete="off" />
+                        </template>
+                        <template v-else-if="current.type === 's3'">
+                            <div class="grid gap-3 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.key" label="Access key" autocomplete="off" /><UiInput v-model="forms.s3.credentials.secret" label="Secret" autocomplete="off" /></div>
+                            <div class="grid gap-3 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.region" label="Região" placeholder="us-east-1" /><UiInput v-model="forms.s3.credentials.bucket" label="Bucket" /></div>
+                            <UiInput v-model="forms.s3.credentials.endpoint" label="Endpoint (opcional)" placeholder="Para MinIO, R2, Wasabi etc." />
+                        </template>
+                        <template v-else-if="current.type === 'mail'">
+                            <UiSelect v-model="forms.mail.credentials.driver" label="Envio por" :options="[{ value: 'smtp', label: 'SMTP' }, { value: 'ses', label: 'Amazon SES' }]" :error="credError('driver')" />
+                            <template v-if="(forms.mail.credentials.driver ?? 'smtp') === 'smtp'">
+                                <div class="grid grid-cols-3 gap-3"><UiInput v-model="forms.mail.credentials.host" label="Servidor" class="col-span-2" /><UiInput v-model="forms.mail.credentials.port" label="Porta" placeholder="587" :error="credError('port')" /></div>
+                                <div class="grid gap-3 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.username" label="Usuário" /><UiInput v-model="forms.mail.credentials.password" label="Senha" autocomplete="off" /><UiSelect v-model="forms.mail.credentials.encryption" label="Segurança" :options="[{ value: 'tls', label: 'TLS' }, { value: 'ssl', label: 'SSL' }, { value: 'none', label: 'Nenhuma' }]" :error="credError('encryption')" /></div>
+                            </template>
+                            <div v-else class="grid gap-3 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.key" label="Key" autocomplete="off" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" autocomplete="off" /><UiInput v-model="forms.mail.credentials.region" label="Região" placeholder="us-east-1" /></div>
+                            <div class="grid gap-3 border-t border-ink-100 pt-4 sm:grid-cols-2"><UiInput v-model="forms.mail.credentials.from_address" label="Remetente (e-mail)" type="email" :error="credError('from_address')" /><UiInput v-model="forms.mail.credentials.from_name" label="Remetente (nome)" :error="credError('from_name')" /></div>
+                            <p class="text-xs text-ink-700">O remetente definido em Configurações gerais › E-mail, quando preenchido, tem prioridade sobre este.</p>
+                        </template>
+                        <template v-else-if="current.type === 'github'">
+                            <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read and write no repositório." />
+                            <dl class="grid gap-3 rounded-sm border border-ink-100 bg-surface-muted p-3 text-sm sm:grid-cols-2">
+                                <div><dt class="text-xs text-ink-700">Repositório (origin)</dt><dd class="font-mono text-xs break-all">{{ gitRemote?.url ?? 'sem remote origin' }}</dd></div>
+                                <div><dt class="text-xs text-ink-700">Branch atual</dt><dd class="font-mono text-xs">{{ gitRemote?.branch ?? '—' }}</dd></div>
+                            </dl>
+                        </template>
+                        <template v-else-if="current.type === 'whatsapp'">
+                            <p class="text-sm text-ink-700">Um único WhatsApp da plataforma, usado por todas as contas (ninguém conecta o próprio). Use um token permanente de usuário do sistema do Gerenciador de Negócios da Meta.</p>
+                            <UiInput v-model="forms.whatsapp.credentials.token" label="Token de acesso (usuário do sistema)" placeholder="EAAG..." autocomplete="off" help="Permissões: whatsapp_business_management e whatsapp_business_messaging (e business_management)." :error="credError('token')" />
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <UiInput v-model="forms.whatsapp.credentials.waba_id" label="ID da conta WhatsApp Business" inputmode="numeric" autocomplete="off" :error="credError('waba_id')" />
+                                <UiInput v-model="forms.whatsapp.credentials.phone_number_id" label="ID do número que envia" inputmode="numeric" autocomplete="off" help="Depois do teste, troque o número em Superadmin › WhatsApp." :error="credError('phone_number_id')" />
+                            </div>
+                            <div class="grid gap-3 border-t border-ink-100 pt-4 sm:grid-cols-2">
+                                <UiInput v-model="forms.whatsapp.credentials.app_id" label="ID do app (Meta for Developers)" inputmode="numeric" autocomplete="off" :error="credError('app_id')" />
+                                <UiInput v-model="forms.whatsapp.credentials.app_secret" label="Segredo do app" autocomplete="off" help="Confere a assinatura dos webhooks (X-Hub-Signature-256)." :error="credError('app_secret')" />
+                            </div>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <UiInput v-model="forms.whatsapp.credentials.verify_token" label="Token de verificação do webhook" autocomplete="off" help="Vazio: gerado ao salvar." :error="credError('verify_token')" />
+                                <UiInput v-model="forms.whatsapp.credentials.api_version" label="Versão da Graph API" placeholder="v27.0" :error="credError('api_version')" />
+                            </div>
+                        </template>
+                        <template v-else-if="current.type === 'anthropic'">
+                            <UiField label="Conexão usada">
+                                <UiRadio v-model="forms.anthropic.credentials.mode" name="anthropic-mode" :options="anthropicModes" />
+                            </UiField>
+                            <div class="space-y-3 rounded-sm border border-ink-100 p-3" :class="{ 'bg-surface-muted': anthropicMode !== 'api' }">
+                                <p class="text-sm font-medium">API key</p>
+                                <UiInput v-model="forms.anthropic.credentials.api_key" label="API key" placeholder="sk-ant-..." autocomplete="off" help="Crie a chave em console.anthropic.com › API keys. Cobrança por uso, na conta da API." />
+                            </div>
+                            <div class="space-y-3 rounded-sm border border-ink-100 p-3" :class="{ 'bg-surface-muted': anthropicMode !== 'subscription' }">
+                                <p class="text-sm font-medium">Assinatura Claude (Pro ou Max)</p>
+                                <ol class="list-decimal space-y-1 pl-4 text-xs text-ink-700">
+                                    <li>No seu computador (ou no servidor), com o Claude Code instalado, rode <code>claude setup-token</code>.</li>
+                                    <li>O navegador abre o login da sua conta Claude; autorize o acesso.</li>
+                                    <li>Copie o token exibido no terminal (começa com <code>sk-ant-oat</code>) e cole abaixo.</li>
+                                </ol>
+                                <UiInput v-model="forms.anthropic.credentials.oauth_token" label="Token da assinatura" placeholder="sk-ant-oat..." autocomplete="off" help="As chamadas rodam pelo Claude Code instalado no servidor e usam os limites da sua assinatura." />
+                            </div>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <UiSelect v-model="forms.anthropic.credentials.model" label="Modelo" :options="anthropicModels" placeholder="Claude Opus 5.5 (recomendado)" />
+                                <UiSelect v-model="forms.anthropic.credentials.effort" label="Esforço (effort)" :options="anthropicEfforts" placeholder="Médio (recomendado)" />
+                            </div>
+                            <p class="text-xs text-ink-700">Usados para gerar as Notas da revisão, as Alterações realizadas e os commits da troca de versão, e na revisão de módulos (que usa no mínimo o esforço alto). Mais esforço = textos mais cuidadosos, porém mais lentos e caros.</p>
+                        </template>
+                        <template v-else>
+                            <p class="text-sm text-ink-700">Os webhooks de cada conta são cadastrados pelo cliente em Configurações › Webhooks. Aqui fica apenas o tempo limite global.</p>
+                            <UiInput v-model="forms.webhooks.credentials.timeout" type="number" min="1" max="60" label="Tempo limite (s)" help="De 1 a 60 segundos." :error="credError('timeout')" class="max-w-xs" />
+                        </template>
+                        <p class="text-xs text-ink-700">Segredos aparecem mascarados; para mantê-los, deixe o valor como está.</p>
+                        <div class="flex gap-2 border-t border-ink-100 pt-4"><UiButton variant="primary" type="submit" :loading="saving">Salvar</UiButton></div>
+                    </form>
+                </UiCard>
+
+                <div class="space-y-6">
+                    <UiCard title="Saúde da conexão">
+                        <div class="flex items-start gap-3">
+                            <component :is="current.s.icon" :size="22" class="mt-0.5 shrink-0" :class="{ success: 'text-success-600', danger: 'text-danger-600', warning: 'text-warning-600', neutral: 'text-ink-500' }[current.s.tone]" />
+                            <div class="min-w-0">
+                                <p class="text-sm font-medium">{{ current.s.label }}</p>
+                                <p class="text-sm break-words text-ink-700">{{ current.s.detail }}</p>
+                                <p v-if="current.i.last_tested_at" class="mt-1 text-xs text-ink-500">{{ formatDate(current.i.last_tested_at) }}</p>
+                            </div>
+                        </div>
+                        <div class="mt-4 space-y-3 border-t border-ink-100 pt-4">
+                            <UiInput v-if="current.type === 'mail'" v-model="testTo" label="Enviar teste para" type="email" placeholder="seu e-mail (padrão)" size="sm" :error="testToError" />
+                            <template v-if="current.type === 'webhooks'">
+                                <UiInput v-model="testUrl" label="URL para teste" type="url" size="sm" :help="testUrl === webhookTestUrl ? 'Receptor de teste do OdSign: confere a assinatura e responde 200.' : 'Envia um evento test.ping para esta URL.'" />
+                                <button v-if="testUrl !== webhookTestUrl" type="button" class="text-xs text-accent-600 hover:underline" @click="testUrl = webhookTestUrl">Usar o receptor de teste do OdSign</button>
+                            </template>
+                            <UiButton variant="secondary" class="w-full" :loading="testing" @click="test(current.type)">Testar conexão</UiButton>
+                        </div>
+                    </UiCard>
+
+                    <template v-if="current.type === 'whatsapp'">
+                        <UiCard title="Webhook do WhatsApp">
+                            <p class="mb-2 text-sm text-ink-700">No app da Meta (WhatsApp › Configuração), use esta URL de retorno e o token de verificação salvo ao lado, ou configure automaticamente em Superadmin › WhatsApp.</p>
+                            <div class="flex items-center gap-2 rounded-sm border border-ink-100 bg-surface-muted px-3 py-2">
+                                <code class="min-w-0 flex-1 truncate text-xs">{{ whatsappWebhookUrl }}</code>
+                                <button type="button" class="shrink-0 rounded-sm p-1 hover:bg-ink-050" aria-label="Copiar URL do webhook do WhatsApp" @click="copyText(whatsappWebhookUrl)"><Copy :size="16" /></button>
+                            </div>
+                            <p v-if="copied" class="mt-1 text-xs text-success-600">Copiada.</p>
+                        </UiCard>
+                        <UiCard title="Modelos, ações e números">
+                            <p class="text-sm text-ink-700">Crie e acompanhe os modelos de mensagem, escolha o modelo de cada ação e veja os números conectados e o histórico de envios.</p>
+                            <UiButton class="mt-3 w-full" variant="secondary" :href="route('superadmin.whatsapp.index')">Abrir WhatsApp<ArrowRight :size="16" /></UiButton>
+                        </UiCard>
+                    </template>
+                    <UiCard v-if="current.type === 'asaas'" title="Webhook do Asaas">
+                        <p class="mb-2 text-sm text-ink-700">Cole esta URL no painel do Asaas, com o mesmo token configurado ao lado.</p>
+                        <div class="flex items-center gap-2 rounded-sm border border-ink-100 bg-surface-muted px-3 py-2">
+                            <code class="min-w-0 flex-1 truncate text-xs">{{ webhookUrl }}</code>
+                            <button type="button" class="shrink-0 rounded-sm p-1 hover:bg-ink-050" aria-label="Copiar URL" @click="copyWebhook"><Copy :size="16" /></button>
+                        </div>
+                        <p v-if="copied" class="mt-1 text-xs text-success-600">Copiada.</p>
+                    </UiCard>
+
+                    <UiCard title="Como funciona">
+                        <ul class="list-disc space-y-1.5 pl-4 text-sm text-ink-700">
+                            <li>Ativa no painel: usa as credenciais acima e ignora o <code>.env</code>.</li>
+                            <li>Desligada: volta ao <code>.env</code>{{ envFallback[current.type] ? ' (configurado neste servidor)' : ' — não há configuração lá' }}.</li>
+                            <li>Credenciais ficam cifradas no banco.</li>
+                        </ul>
+                    </UiCard>
+                </div>
+            </div>
+        </template>
+
+        <UiModal v-model:open="confirmOpen" :title="`Revisar integração · ${confirming ? nameOf(confirming) : ''}`">
+            <div class="space-y-3 text-sm">
+                <p>A IA (Claude, pela conexão escolhida em Integrações › Anthropic: API key ou assinatura) vai revisar esta integração direto no código local, na branch main: o cliente do serviço externo, os métodos e todos os pontos do sistema que a usam. Procura problemas, corrige o que encontrar, roda testes, lint, tipos e build, e registra a integridade na documentação (docs/integracoes).</p>
+                <p>O serviço externo não é chamado: os testes usam simulações. Nada é commitado, enviado ao GitHub nem publicado: as alterações ficam no código local para você revisar. A revisão pode levar de minutos a mais de uma hora e consome créditos da API ou os limites de uso da assinatura.</p>
+                <p class="text-ink-700">Só uma revisão roda por vez (módulos e integrações). Depois de concluir, a integração só pode ser revisada de novo após 1 hora.</p>
+            </div>
+            <template #footer>
+                <UiButton variant="ghost" @click="confirming = null">Cancelar</UiButton>
+                <UiButton variant="primary" :loading="starting" @click="startReview">Iniciar revisão</UiButton>
+            </template>
+        </UiModal>
+        <ModuleReviewDrawer v-model:open="drawerOpen" :review-id="drawer?.id ?? null" :module-name="drawer?.name ?? ''" noun="a integração" @finished="router.reload({ only: ['reviews'] })" />
     </SuperadminLayout>
 </template>

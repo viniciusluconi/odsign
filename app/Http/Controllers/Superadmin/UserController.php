@@ -3,9 +3,19 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Superadmin\Concerns\CustomersShell;
 use App\Models\Account;
+use App\Models\ActivityLog;
+use App\Models\Envelope;
+use App\Models\Feature;
+use App\Models\FeatureOverride;
 use App\Models\User;
+use App\Services\FeatureManager;
+use App\Services\WhatsApp\WhatsAppService;
+use App\Support\Phone;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Str;
@@ -16,14 +26,19 @@ use Inertia\Response;
 
 class UserController extends Controller
 {
+    use CustomersShell;
+
     public function index(Request $request): Response
     {
-        $q = User::with('account:id,name');
+        // A aba Usuários lista só clientes; a equipe interna fica em Superadmin › Equipe.
+        $base = fn () => User::where('is_superadmin', false);
+        $q = $base()->with('account:id,name,status');
         $view = $request->input('view', 'all');
         match ($view) {
             'deleted' => $q->onlyTrashed(),
+            'active' => $q->where('status', 'active'),
             'blocked' => $q->where('status', 'blocked'),
-            'superadmins' => $q->where('is_superadmin', true),
+            'never' => $q->whereNull('last_login_at'),
             default => null,
         };
         if ($s = trim((string) $request->input('q'))) {
@@ -32,20 +47,95 @@ class UserController extends Controller
         if ($acc = $request->input('account')) {
             $q->where('account_id', $acc);
         }
-        $page = $q->latest()->paginate(25)->withQueryString();
+        if (($role = $request->input('role')) && isset(User::ROLES[$role])) {
+            $q->where('role', $role);
+        }
+        $sort = $request->input('sort', 'recent');
+        match ($sort) {
+            'name' => $q->orderBy('name'),
+            'login' => $q->orderByRaw('last_login_at is null')->orderByDesc('last_login_at'),
+            default => $q->latest(),
+        };
+        $page = $q->paginate(25)->withQueryString();
 
-        return Inertia::render('Superadmin/Users/Index', [
+        return Inertia::render('Superadmin/Customers/Index', $this->shell($request) + [
+            'tab' => 'users',
             'users' => [
-                'data' => collect($page->items())->map(fn (User $u) => [
-                    'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'status' => $u->status, 'is_superadmin' => $u->is_superadmin,
-                    'account_id' => $u->account_id, 'account' => $u->account?->name, 'last_login_at' => $u->last_login_at?->toIso8601String(), 'deleted' => (bool) $u->deleted_at,
-                ]),
+                'data' => collect($page->items())->map(fn (User $u) => $this->row($u)),
                 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
             ],
             'accounts' => Account::orderBy('name')->get(['id', 'name']),
             'roles' => User::ROLES,
-            'filters' => ['q' => $request->input('q', ''), 'view' => $view, 'account' => $request->input('account')],
+            'filters' => ['q' => $request->input('q', ''), 'view' => $view, 'account' => $request->input('account'), 'role' => $request->input('role'), 'sort' => $sort],
+            'counts' => [
+                'all' => $base()->count(),
+                'active' => $base()->where('status', 'active')->count(),
+                'blocked' => $base()->where('status', 'blocked')->count(),
+                'never' => $base()->whereNull('last_login_at')->count(),
+                'deleted' => $base()->onlyTrashed()->count(),
+            ],
         ]);
+    }
+
+    public function show(Request $request, User $user): Response|RedirectResponse
+    {
+        if ($user->is_superadmin && feature('superadmin.team', $request->user())) {
+            return redirect()->route('superadmin.team.index', ['user' => $user->id]);
+        }
+        $user->load('account:id,name,status,plan_id', 'account.plan:id,name');
+        $overrides = FeatureOverride::where('scope', 'user')->where('scope_id', $user->id)->pluck('enabled', 'feature_key');
+        $activity = ActivityLog::with('user:id,name,avatar_path')
+            ->where(fn ($w) => $w->where('user_id', $user->id)->orWhere(fn ($t) => $t->where('target_type', 'User')->where('target_id', $user->id)))
+            ->latest('created_at')->limit(40)->get();
+
+        return Inertia::render('Superadmin/Users/Show', $this->shell($request) + [
+            'user' => $this->row($user) + [
+                'created_at' => $user->created_at?->toIso8601String(),
+                'email_verified_at' => $user->email_verified_at?->toIso8601String(),
+                'timezone' => $user->timezone,
+                'plan' => $user->account?->plan?->name,
+                'account_status' => $user->account?->status,
+            ],
+            'stats' => [
+                'sessions' => DB::table('sessions')->where('user_id', $user->id)->count(),
+                'envelopes_sent' => Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->where('is_template', false)->whereNotNull('sent_at')->count(),
+                'envelopes_month' => Envelope::withoutGlobalScopes()->where('sender_id', $user->id)->where('is_template', false)->where('sent_at', '>=', now()->startOfMonth())->count(),
+            ],
+            'sessions' => DB::table('sessions')->where('user_id', $user->id)->orderByDesc('last_activity')->limit(10)->get(['id', 'ip_address', 'user_agent', 'last_activity'])
+                ->map(fn ($s) => ['id' => substr($s->id, 0, 8), 'ip' => $s->ip_address, 'agent' => Str::limit((string) $s->user_agent, 90), 'last_activity' => Carbon::createFromTimestamp($s->last_activity)->toIso8601String()]),
+            'features' => Feature::where('area', 'app')->orderBy('name')->get()->map(fn ($f) => ['key' => $f->key, 'name' => $f->name, 'override' => $overrides[$f->key] ?? null, 'effective' => feature($f->key, $user)]),
+            'activity' => $activity->map(fn ($l) => $this->activityRow($l)),
+            'accounts' => Account::orderBy('name')->get(['id', 'name']),
+            'roles' => User::ROLES,
+        ]);
+    }
+
+    public function features(Request $request, User $user, FeatureManager $fm)
+    {
+        $data = $request->validate(['features' => ['required', 'array'], 'features.*' => ['nullable', 'in:on,off,inherit']]);
+        $valid = Feature::where('area', 'app')->pluck('key')->all();
+        foreach ($data['features'] as $key => $value) {
+            if (! in_array($key, $valid, true)) {
+                continue;
+            }
+            if ($value === null || $value === 'inherit') {
+                FeatureOverride::where(['feature_key' => $key, 'scope' => 'user', 'scope_id' => $user->id])->delete();
+            } else {
+                FeatureOverride::updateOrCreate(['feature_key' => $key, 'scope' => 'user', 'scope_id' => $user->id], ['enabled' => $value === 'on']);
+            }
+        }
+        $fm->flush();
+
+        return back()->with('success', 'Funcionalidades do usuário atualizadas.');
+    }
+
+    protected function row(User $u): array
+    {
+        return [
+            'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'phone_verified' => (bool) $u->phone_verified_at, 'avatar_url' => $u->avatarUrl(), 'role' => $u->role, 'status' => $u->status, 'is_superadmin' => $u->is_superadmin,
+            'account_id' => $u->account_id, 'account' => $u->account?->name, 'account_suspended' => $u->account?->status === 'suspended',
+            'last_login_at' => $u->last_login_at?->toIso8601String(), 'created_at' => $u->created_at?->toIso8601String(), 'deleted' => (bool) $u->deleted_at,
+        ];
     }
 
     public function store(Request $request)
@@ -55,10 +145,10 @@ class UserController extends Controller
             'email' => ['required', 'email', 'max:190', 'unique:users,email'],
             'account_id' => ['required', 'exists:accounts,id'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
+            'phone' => [app(WhatsAppService::class)->phoneVerificationRequired() ? 'required' : 'nullable', 'string', 'max:30', Phone::rule()],
             'password' => ['required', Password::defaults()],
-            'is_superadmin' => ['boolean'],
-        ]);
-        User::create($data + ['status' => 'active', 'email_verified_at' => now()]);
+        ], [], ['phone' => 'celular']);
+        User::create($data + ['status' => 'active', 'email_verified_at' => now(), 'is_superadmin' => false]);
 
         return back()->with('success', 'Usuário criado.');
     }
@@ -71,11 +161,16 @@ class UserController extends Controller
             'account_id' => ['required', 'exists:accounts,id'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             'status' => ['required', 'in:active,blocked'],
-            'is_superadmin' => ['boolean'],
+            'is_superadmin' => ['sometimes', 'boolean'],
+            'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
             'password' => ['nullable', Password::defaults()],
-        ]);
+        ], [], ['phone' => 'celular']);
         if ($user->id === $request->user()->id && (! ($data['is_superadmin'] ?? true) || $data['status'] !== 'active')) {
             return back()->with('error', 'Você não pode remover seu próprio acesso de Superadmin.');
+        }
+        // Conceder/revogar Superadmin é assunto da Equipe (módulo próprio).
+        if (array_key_exists('is_superadmin', $data) && (bool) $data['is_superadmin'] !== $user->is_superadmin && ! feature('superadmin.team', $request->user())) {
+            unset($data['is_superadmin']);
         }
         if (empty($data['password'])) {
             unset($data['password']);
@@ -90,7 +185,13 @@ class UserController extends Controller
 
     public function sendReset(User $user)
     {
-        PasswordBroker::sendResetLink(['email' => $user->email]);
+        $status = PasswordBroker::sendResetLink(['email' => $user->email]);
+        if ($status === PasswordBroker::RESET_THROTTLED) {
+            return back()->with('error', 'Um link acabou de ser enviado para este usuário. Aguarde um minuto para reenviar.');
+        }
+        if ($status !== PasswordBroker::RESET_LINK_SENT) {
+            return back()->with('error', 'Não foi possível enviar o link de redefinição.');
+        }
 
         return back()->with('success', "Link de redefinição enviado para {$user->email}.");
     }
@@ -117,6 +218,7 @@ class UserController extends Controller
     public function destroy(Request $request, User $user)
     {
         abort_if($user->id === $request->user()->id, 422, 'Você não pode excluir a si mesmo.');
+        abort_if($user->is_superadmin && ! feature('superadmin.team', $request->user()), 403, 'Superadmins são gerenciados em Equipe.');
         $this->killSessions($user);
         $user->delete();
 
@@ -139,7 +241,7 @@ class UserController extends Controller
         ]);
         $ids = collect($data['ids'])->reject(fn ($id) => (int) $id === $request->user()->id);
         $n = 0;
-        foreach (User::withTrashed()->whereIn('id', $ids)->get() as $u) {
+        foreach (User::withTrashed()->where('is_superadmin', false)->whereIn('id', $ids)->get() as $u) {
             match ($data['action']) {
                 'block' => $this->block($u),
                 'unblock' => $u->update(['status' => 'active']),

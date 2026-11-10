@@ -1,0 +1,539 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { Link, router, useForm } from '@inertiajs/vue3';
+import { ChevronDown, CloudUpload, GitCommitHorizontal, RefreshCw, Rocket, Settings, Sparkles } from '@lucide/vue';
+import UiButton from '@/Components/ui/UiButton.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import UiCard from '@/Components/ui/UiCard.vue';
+import UiInput from '@/Components/ui/UiInput.vue';
+import UiAlert from '@/Components/ui/UiAlert.vue';
+import UiModal from '@/Components/ui/UiModal.vue';
+import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiTextarea from '@/Components/ui/UiTextarea.vue';
+import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiCollapse from '@/Components/ui/UiCollapse.vue';
+import { formatDate } from '@/lib/format';
+import { useFeature } from '@/composables/useFeature';
+import { http, HttpError } from '@/lib/http';
+
+/**
+ * Blocos do Painel vindos da antiga página Sistema: card "Sistema" (versão, status dos serviços em linha,
+ * ações no cabeçalho, configurações em gaveta) com "Integrações" ao lado (nome, marca e VPS ficam em Superadmin > Configurações), e cards "Últimos erros"
+ * e "Histórico de versões".
+ */
+type ReleaseStatus = 'pending' | 'running' | 'success' | 'failed' | 'canceled';
+export interface Release {
+    id: number;
+    version: string;
+    previous_version: string | null;
+    notes: string;
+    changes: string[];
+    status: ReleaseStatus;
+    status_label: string;
+    log: string | null;
+    requested_by: string | null;
+    created_at: string | null;
+    finished_at: string | null;
+}
+type Check = {
+    ok: boolean | null;
+    error?: string | null;
+    driver?: string;
+    disk?: string;
+    pending?: number | null;
+    failed?: number | null;
+};
+export interface SystemData {
+    health: Record<string, Check>;
+    details: {
+        app_version: string;
+        laravel: string;
+        php: string;
+        environment: string;
+        debug: boolean;
+        maintenance: boolean;
+        qpdf: boolean;
+        gotenberg: boolean;
+    };
+    errors: { at: string; level: string; message: string }[];
+    integrations: { type: string; active: boolean; ok: boolean | null; last_error: string | null; tested_at: string | null; env: boolean }[];
+    actions: Record<string, string>;
+    maintenanceSecret: string | null;
+    deployAgent: boolean;
+    ai: { configured: boolean; model: string; effort: string };
+    releases: Release[];
+}
+const props = defineProps<{ data: SystemData }>();
+const d = computed(() => props.data);
+
+// ---------------------------------------------------------------- status dos serviços
+const names: Record<string, string> = {
+    database: 'Banco de dados',
+    cache: 'Cache',
+    redis: 'Redis',
+    storage: 'Armazenamento',
+    queue: 'Filas',
+};
+type Dot = 'ok' | 'warn' | 'fail' | 'off';
+const dotClass: Record<Dot, string> = {
+    ok: 'bg-success-600',
+    warn: 'bg-warning-600',
+    fail: 'bg-danger-600',
+    off: 'bg-ink-300',
+};
+const services = computed(() => {
+    const list = Object.entries(d.value.health).map(([k, c]) => {
+        const queue = k === 'queue' ? `${c.pending ?? 0} pendente(s), ${c.failed ?? 0} falho(s)` : '';
+        const state: Dot = c.ok === null ? 'off' : !c.ok ? 'fail' : k === 'queue' && c.failed ? 'warn' : 'ok';
+        return {
+            key: k,
+            label: names[k] ?? k,
+            note: [c.driver ?? c.disk, queue].filter(Boolean).join(' · ') || (c.ok === null ? c.error : ''),
+            error: c.ok === false ? c.error : null,
+            state,
+        };
+    });
+    list.push({
+        key: 'qpdf',
+        label: 'qpdf',
+        note: d.value.details.qpdf ? 'disponível' : 'ausente',
+        error: null,
+        state: d.value.details.qpdf ? 'ok' : 'off',
+    });
+    list.push({
+        key: 'gotenberg',
+        label: 'Conversão DOCX',
+        note: d.value.details.gotenberg ? 'Gotenberg' : 'não configurada',
+        error: null,
+        state: d.value.details.gotenberg ? 'ok' : 'off',
+    });
+    return list;
+});
+
+/** Versão e ambiente da aplicação (rótulo à esquerda, valor à direita). */
+const infoRows = computed(() => [
+    { label: 'Versão do app', value: d.value.details.app_version, warn: false },
+    { label: 'Laravel', value: d.value.details.laravel, warn: false },
+    { label: 'PHP', value: d.value.details.php, warn: false },
+    { label: 'Ambiente', value: d.value.details.environment + (d.value.details.debug ? ' (debug ligado)' : ''), warn: d.value.details.debug },
+]);
+
+// ---------------------------------------------------------------- integrações
+const { has } = useFeature();
+const integrationNames: Record<string, string> = { asaas: 'Asaas', s3: 'Armazenamento S3', mail: 'E-mail', webhooks: 'Webhooks', github: 'GitHub', anthropic: 'Anthropic', whatsapp: 'WhatsApp' };
+const integrations = computed(() =>
+    d.value.integrations.map((i) => {
+        let note: string;
+        let state: Dot;
+        if (!i.active) [note, state] = [i.env ? 'Desligada · usando .env' : 'Desligada', 'off'];
+        else if (i.ok) [note, state] = [`Ativa · testada em ${formatDate(i.tested_at, false)}`, 'ok'];
+        else if (i.ok === false) [note, state] = ['Com erro', 'fail'];
+        else [note, state] = ['Ativa · não testada', 'warn'];
+        return { key: i.type, label: integrationNames[i.type] ?? i.type, note, state, error: i.ok === false && i.active ? i.last_error || 'Falha no último teste' : null };
+    }),
+);
+
+// ---------------------------------------------------------------- ações predefinidas
+const run = (a: string) => router.post(route('superadmin.system.action', a), {}, { preserveScroll: true });
+function clearErrors() {
+    if (window.confirm('Limpar o log de erros da aplicação? Esta ação não pode ser desfeita.')) {
+        router.delete(route('superadmin.system.errors.clear'), { preserveScroll: true });
+    }
+}
+const actionItems = computed(() =>
+    Object.entries(d.value.actions).map(([key, label]) => ({
+        label,
+        action: () => run(key),
+        disabled: (key === 'maintenance-on' && d.value.details.maintenance) || (key === 'maintenance-off' && !d.value.details.maintenance),
+    })),
+);
+
+// ---------------------------------------------------------------- troca de versão + redeploy
+function nextPatch(v: string): string {
+    const p = v.split('.').map((n) => parseInt(n, 10) || 0);
+    return `${p[0] ?? 1}.${p[1] ?? 0}.${(p[2] ?? 0) + 1}`;
+}
+const releaseOpen = ref(false);
+const releaseForm = useForm({
+    version: nextPatch(props.data.details.app_version),
+    notes: '',
+    changes: '',
+});
+function openRelease() {
+    releaseForm.reset();
+    releaseForm.clearErrors();
+    generateError.value = null;
+    releaseForm.version = nextPatch(d.value.details.app_version);
+    gitMessage.value = null;
+    releaseOpen.value = true;
+    loadGit();
+}
+/** Código-fonte: commit e push obrigatórios antes da troca de versão (feitos pela IA). */
+interface GitStatus {
+    repo: boolean;
+    branch?: string;
+    remote_url?: string | null;
+    head?: string;
+    pending?: number;
+    files?: string[];
+    ahead?: number;
+    behind?: number;
+    remote?: boolean;
+    fetched?: boolean;
+    error?: string | null;
+    token?: boolean;
+    required: boolean;
+    ai: boolean;
+}
+const git = ref<GitStatus | null>(null);
+const gitLoading = ref(false);
+const gitBusy = ref<'commit' | 'push' | null>(null);
+const gitMessage = ref<{ tone: 'success' | 'danger'; text: string; items?: string[] } | null>(null);
+async function loadGit() {
+    gitLoading.value = true;
+    try {
+        git.value = await http<GitStatus>(route('superadmin.system.git'));
+    } catch (e) {
+        gitMessage.value = { tone: 'danger', text: e instanceof HttpError ? e.message : 'Não foi possível ler o repositório.' };
+    } finally {
+        gitLoading.value = false;
+    }
+}
+const gitSynced = computed(() => !!git.value?.repo && !git.value.error && git.value.pending === 0 && git.value.ahead === 0 && git.value.behind === 0 && !!git.value.remote);
+const gitReady = computed(() => !!git.value && (!git.value.required || gitSynced.value));
+const canCommit = computed(() => !!git.value?.repo && (git.value.pending ?? 0) > 0 && git.value.ai);
+const canPush = computed(() => !!git.value?.repo && git.value.pending === 0 && !!git.value.token && !gitSynced.value);
+async function gitAction(kind: 'commit' | 'push') {
+    if (kind === 'push') {
+        const g = git.value!;
+        const text = g.behind
+            ? `O GitHub tem ${g.behind} commit(s) que não estão aqui. Eles serão integrados (conflitos resolvidos pela IA) e o resultado enviado para origin/${g.branch}. Continuar?`
+            : `Enviar ${g.ahead || 'os'} commit(s) para origin/${g.branch}?`;
+        if (!window.confirm(text)) return;
+    }
+    gitBusy.value = kind;
+    gitMessage.value = null;
+    try {
+        if (kind === 'commit') {
+            const res = await http<{ message: string; commits: { sha: string; message: string; files: number }[] }>(route('superadmin.system.git.commit'), 'POST');
+            gitMessage.value = { tone: 'success', text: res.message, items: res.commits.map((c) => `${c.sha} ${c.message} (${c.files} arquivo(s))`) };
+        } else {
+            const res = await http<{ message: string; resolved: { path: string; summary: string }[] }>(route('superadmin.system.git.push'), 'POST');
+            gitMessage.value = { tone: 'success', text: res.message, items: res.resolved.map((r) => `${r.path}: ${r.summary}`) };
+        }
+    } catch (e) {
+        gitMessage.value = { tone: 'danger', text: e instanceof HttpError ? e.message : 'A operação falhou.' };
+    } finally {
+        gitBusy.value = null;
+        await loadGit();
+    }
+}
+
+/** Textos do modal gerados pela integração Anthropic, a partir do que mudou desde a última versão. */
+const generating = ref<'notes' | 'changes' | null>(null);
+const generateError = ref<string | null>(null);
+async function generate(kind: 'notes' | 'changes') {
+    if (releaseForm[kind].trim() && !window.confirm('Substituir o texto atual pelo texto gerado?')) return;
+    generating.value = kind;
+    generateError.value = null;
+    try {
+        const res = await http<{ text: string }>(route('superadmin.system.releases.generate'), 'POST', {
+            kind,
+            version: releaseForm.version,
+            notes: releaseForm.notes,
+            changes: releaseForm.changes,
+        });
+        releaseForm[kind] = res.text;
+        releaseForm.clearErrors(kind);
+    } catch (e) {
+        generateError.value = e instanceof HttpError ? e.message : 'Não foi possível gerar o texto.';
+    } finally {
+        generating.value = null;
+    }
+}
+function submitRelease() {
+    releaseForm.post(route('superadmin.system.releases.store'), {
+        preserveScroll: true,
+        onSuccess: () => (releaseOpen.value = false),
+    });
+}
+const cancelRelease = (r: Release) => router.post(route('superadmin.system.releases.cancel', r.id), {}, { preserveScroll: true });
+const statusTone: Record<ReleaseStatus, 'neutral' | 'success' | 'danger' | 'warning' | 'info'> = {
+    pending: 'warning',
+    running: 'info',
+    success: 'success',
+    failed: 'danger',
+    canceled: 'neutral',
+};
+
+// Durante o redeploy o app reinicia: consulta JSON leve e ignora falhas de rede até voltar.
+const active = computed(() => d.value.releases.find((r) => r.status === 'pending' || r.status === 'running') ?? null);
+const liveLog = ref<string | null>(null);
+const offline = ref(false);
+let timer: ReturnType<typeof setInterval> | null = null;
+async function poll() {
+    try {
+        const s = await http<{
+            version: string;
+            active: {
+                id: number;
+                status: ReleaseStatus;
+                log: string | null;
+            } | null;
+        }>(route('superadmin.system.releases.status'));
+        offline.value = false;
+        liveLog.value = s.active?.log ?? null;
+        if (!s.active || s.active.status !== active.value?.status) router.reload({ only: ['system'] });
+    } catch {
+        offline.value = true;
+    }
+}
+watch(
+    active,
+    (a) => {
+        if (a && !timer) {
+            liveLog.value = a.log;
+            timer = setInterval(poll, 3000);
+        } else if (!a && timer) {
+            clearInterval(timer);
+            timer = null;
+        }
+    },
+    { immediate: true },
+);
+onBeforeUnmount(() => timer && clearInterval(timer));
+
+// ---------------------------------------------------------------- listas (5 itens, expansível)
+const LIMIT = 5;
+const allErrors = ref(false);
+const allReleases = ref(false);
+const errors = computed(() => (allErrors.value ? d.value.errors : d.value.errors.slice(0, LIMIT)));
+const releases = computed(() => (allReleases.value ? d.value.releases : d.value.releases.slice(0, LIMIT)));
+const expanded = ref<number | null>(null);
+const showGitFiles = ref(false);
+</script>
+
+<template>
+    <section class="mt-6 space-y-6" aria-label="Sistema">
+        <div class="grid items-start gap-6 lg:grid-cols-2">
+            <UiCard title="Sistema" :padded="false">
+                <template #actions>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <Link :href="route('superadmin.settings.general')" class="inline-flex h-8 items-center gap-1.5 rounded-sm px-3 text-sm font-medium hover:bg-ink-050"><Settings :size="16" /> Configurações</Link>
+                        <UiDropdown :items="actionItems" label="Ações do sistema">
+                            <UiButton size="sm" variant="secondary">Ações <ChevronDown :size="14" /></UiButton>
+                        </UiDropdown>
+                        <UiButton size="sm" variant="primary" :disabled="!!active" @click="openRelease"><Rocket :size="14" /> Alterar versão</UiButton>
+                    </div>
+                </template>
+                <div v-if="d.details.maintenance || !d.deployAgent || active" class="space-y-3 border-b border-ink-100 p-5">
+                    <UiAlert v-if="d.details.maintenance" tone="warning" title="Modo manutenção ativo"
+                        >Usuários veem a página de manutenção. <span v-if="d.maintenanceSecret">Acesso: /{{ d.maintenanceSecret }}</span></UiAlert
+                    >
+                    <UiAlert v-if="!d.deployAgent" tone="warning" title="Agente de redeploy não instalado"
+                        >No servidor, rode uma vez como root: scripts/install-deploy-agent.sh. Sem ele, os pedidos de versão ficam aguardando.</UiAlert
+                    >
+                    <div v-if="active" class="rounded-sm border border-info-600/30 bg-info-100 px-4 py-3">
+                        <p class="text-sm">
+                            <b>{{ active.previous_version }} → {{ active.version }}</b>
+                            · {{ active.status_label }}
+                            <span v-if="offline" class="text-warning-600"> · app reiniciando, aguardando voltar…</span>
+                            <button v-if="active.status === 'pending'" type="button" class="ml-2 text-accent-600 hover:underline" @click="cancelRelease(active)">Cancelar pedido</button>
+                        </p>
+                        <pre v-if="liveLog" class="mt-2 max-h-64 overflow-auto rounded-sm bg-brand-950 p-3 text-[11px] leading-relaxed text-white/90">{{ liveLog }}</pre>
+                    </div>
+                </div>
+
+                <!-- rótulo à esquerda, valor à direita -->
+                <dl class="divide-y divide-ink-100 text-sm">
+                    <div v-for="r in infoRows" :key="r.label" class="flex items-center justify-between gap-4 px-5 py-2.5">
+                        <dt class="shrink-0 text-ink-700">{{ r.label }}</dt>
+                        <dd class="min-w-0 truncate" :class="r.warn ? 'text-warning-600' : ''" v-tooltip.truncated="r.value">{{ r.value }}</dd>
+                    </div>
+                    <div v-for="s in services" :key="s.key" class="flex items-center justify-between gap-4 px-5 py-2.5" v-tooltip="s.error ?? undefined">
+                        <dt class="shrink-0 text-ink-700">{{ s.label }}</dt>
+                        <dd class="flex min-w-0 items-center gap-2">
+                            <span class="truncate" :class="s.error ? 'text-danger-600' : s.state === 'off' ? 'text-ink-500' : ''">{{ s.error || s.note || '—' }}</span>
+                            <span class="h-2 w-2 shrink-0 rounded-full" :class="dotClass[s.state]" aria-hidden="true" />
+                        </dd>
+                    </div>
+                </dl>
+            </UiCard>
+
+            <UiCard title="Integrações" :padded="false">
+                <template v-if="has('superadmin.integrations')" #actions>
+                    <Link :href="route('superadmin.integrations.index')" class="text-sm text-accent-600 hover:underline">Gerenciar</Link>
+                </template>
+                <dl class="divide-y divide-ink-100 text-sm">
+                    <div v-for="i in integrations" :key="i.key" class="flex items-center justify-between gap-4 px-5 py-2.5" v-tooltip="i.error ?? undefined">
+                        <dt class="shrink-0 text-ink-700">{{ i.label }}</dt>
+                        <dd class="flex min-w-0 items-center gap-2">
+                            <span class="truncate" :class="i.error ? 'text-danger-600' : i.state === 'off' ? 'text-ink-500' : ''">{{ i.note }}</span>
+                            <span class="h-2 w-2 shrink-0 rounded-full" :class="dotClass[i.state]" aria-hidden="true" />
+                        </dd>
+                    </div>
+                </dl>
+            </UiCard>
+        </div>
+
+        <div class="grid items-start gap-6 lg:grid-cols-2">
+            <UiCard title="Últimos erros" :padded="false">
+                <template v-if="d.errors.length" #actions>
+                    <div class="flex items-center gap-4">
+                        <button v-if="d.errors.length > LIMIT" type="button" class="text-sm text-accent-600 hover:underline" @click="allErrors = !allErrors">
+                            {{ allErrors ? 'Mostrar menos' : `Ver todos (${d.errors.length})` }}
+                        </button>
+                        <button type="button" class="text-sm text-danger-600 hover:underline" @click="clearErrors">Limpar</button>
+                    </div>
+                </template>
+                <ul v-if="d.errors.length" class="divide-y divide-ink-100 text-xs">
+                    <li v-for="(e, i) in errors" :key="i" class="px-5 py-2.5">
+                        <span class="text-ink-500">{{ e.at }}</span>
+                        <b class="text-danger-600">{{ e.level }}</b>
+                        <span class="break-words">{{ e.message }}</span>
+                    </li>
+                </ul>
+                <p v-else class="p-5 text-sm text-ink-700">Nenhum erro registrado no log.</p>
+            </UiCard>
+
+            <UiCard title="Histórico de versões" :padded="false">
+                <template v-if="d.releases.length > LIMIT" #actions>
+                    <button type="button" class="text-sm text-accent-600 hover:underline" @click="allReleases = !allReleases">
+                        {{ allReleases ? 'Mostrar menos' : `Ver todas (${d.releases.length})` }}
+                    </button>
+                </template>
+                <ul v-if="d.releases.length" class="divide-y divide-ink-100 text-sm">
+                    <li v-for="r in releases" :key="r.id">
+                        <button
+                            type="button"
+                            class="flex w-full items-center gap-2 px-5 py-2.5 text-left hover:bg-ink-050"
+                            :aria-expanded="expanded === r.id"
+                            @click="expanded = expanded === r.id ? null : r.id"
+                        >
+                            <b>{{ r.version }}</b>
+                            <span class="text-xs text-ink-500">antes {{ r.previous_version ?? '—' }}</span>
+                            <UiBadge :tone="statusTone[r.status]">{{ r.status_label }}</UiBadge>
+                            <span class="ml-auto text-xs text-ink-700"
+                                >{{ formatDate(r.created_at) }}<span v-if="r.requested_by"> · {{ r.requested_by }}</span></span
+                            >
+                            <ChevronDown :size="14" class="shrink-0 text-ink-500 transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" />
+                        </button>
+                        <UiCollapse :open="expanded === r.id">
+                            <div class="px-5 pb-3">
+                                <p class="whitespace-pre-line">{{ r.notes }}</p>
+                                <ul class="mt-1 list-disc pl-5">
+                                    <li v-for="(c, i) in r.changes" :key="i">
+                                        {{ c }}
+                                    </li>
+                                </ul>
+                                <pre v-if="r.log && !(active && active.id === r.id)" class="mt-2 max-h-80 overflow-auto rounded-sm bg-brand-950 p-3 text-[11px] leading-relaxed text-white/90">{{
+                                    r.log
+                                }}</pre>
+                            </div>
+                        </UiCollapse>
+                    </li>
+                </ul>
+                <p v-else class="p-5 text-sm text-ink-700">Nenhuma troca de versão registrada.</p>
+            </UiCard>
+        </div>
+
+
+        <UiModal v-model:open="releaseOpen" title="Alterar versão do aplicativo" size="lg">
+            <form id="release-form" class="space-y-4" @submit.prevent="submitRelease">
+                <UiAlert tone="warning" title="Redeploy automático"
+                    >Ao confirmar, todos os containers (app, filas, agendador, Vite, Caddy, Mailpit, S3, Gotenberg) são atualizados e recriados com a nova versão. O sistema fica indisponível por
+                    alguns instantes. Em caso de falha, volta para {{ d.details.app_version }}.</UiAlert
+                >
+                <section class="rounded-sm border border-ink-100 p-4" aria-label="Código-fonte">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="font-medium">Código-fonte</h3>
+                        <UiBadge v-if="git?.branch" tone="neutral">{{ git.branch }}</UiBadge>
+                        <UiBadge v-if="git?.required" :tone="gitSynced ? 'success' : 'warning'">{{ gitSynced ? 'Sincronizado com o GitHub' : 'Commit e push obrigatórios' }}</UiBadge>
+                        <UiButton size="sm" variant="ghost" icon class="ml-auto" :loading="gitLoading" :disabled="!!gitBusy" aria-label="Atualizar situação" @click="loadGit"><RefreshCw :size="14" /></UiButton>
+                    </div>
+                    <p v-if="!git && gitLoading" class="mt-2 text-sm text-ink-700">Consultando o repositório e o GitHub…</p>
+                    <template v-else-if="git">
+                        <p v-if="!git.repo || git.error" class="mt-2 text-sm text-danger-600">{{ git.error }}</p>
+                        <template v-if="git.repo">
+                            <ul class="mt-2 space-y-1 text-sm text-ink-700">
+                                <li>Último commit: <span class="font-mono text-xs text-ink-900">{{ git.head }}</span></li>
+                                <li>
+                                    <span :class="git.pending ? 'font-medium text-warning-600' : ''">{{ git.pending ? `${git.pending} alteração(ões) sem commit` : 'Nenhuma alteração sem commit' }}</span>
+                                    · {{ git.remote ? `${git.ahead} commit(s) a enviar` : 'branch ainda não existe no GitHub' }}
+                                    <template v-if="git.behind"> · <span class="font-medium text-warning-600">{{ git.behind }} commit(s) do GitHub a integrar</span></template>
+                                </li>
+                            </ul>
+                            <div v-if="git.files?.length" class="mt-2 text-xs">
+                                <button type="button" class="inline-flex items-center gap-1 text-accent-600" :aria-expanded="showGitFiles" aria-controls="git-arquivos" @click="showGitFiles = !showGitFiles">
+                                    Ver arquivos pendentes<ChevronDown :size="14" class="transition-transform duration-200" :class="{ 'rotate-180': showGitFiles }" />
+                                </button>
+                                <UiCollapse id="git-arquivos" :open="showGitFiles">
+                                    <ul class="mt-1 max-h-32 overflow-y-auto rounded-sm bg-surface-muted p-2 font-mono">
+                                        <li v-for="f in git.files" :key="f">{{ f }}</li>
+                                        <li v-if="(git.pending ?? 0) > git.files.length">… e mais {{ (git.pending ?? 0) - git.files.length }}</li>
+                                    </ul>
+                                </UiCollapse>
+                            </div>
+                            <div class="mt-3 flex flex-wrap gap-2">
+                                <UiButton size="sm" :disabled="!canCommit || !!gitBusy" :loading="gitBusy === 'commit'" @click="gitAction('commit')"><GitCommitHorizontal :size="14" /> Fazer commit</UiButton>
+                                <UiButton size="sm" :disabled="!canPush || !!gitBusy" :loading="gitBusy === 'push'" @click="gitAction('push')"><CloudUpload :size="14" /> Push GitHub</UiButton>
+                            </div>
+                            <p v-if="gitBusy" class="mt-2 text-xs text-ink-700">{{ gitBusy === 'commit' ? 'A IA está organizando as alterações em commits…' : 'Sincronizando com o GitHub…' }} Isso pode levar alguns minutos.</p>
+                            <p v-if="!git.ai || !git.token" class="mt-2 text-xs text-ink-700">
+                                Configure em
+                                <Link v-if="has('superadmin.integrations')" :href="route('superadmin.integrations.index', { tab: !git.ai ? 'anthropic' : 'github' })" class="text-accent-600 hover:underline">Integrações</Link
+                                ><template v-else>Integrações</template>: {{ [!git.ai ? 'Anthropic (commits pela IA)' : '', !git.token ? 'GitHub (push)' : ''].filter(Boolean).join(' e ') }}.
+                            </p>
+                        </template>
+                    </template>
+                    <UiAlert v-if="gitMessage" :tone="gitMessage.tone" class="mt-3">
+                        {{ gitMessage.text }}
+                        <ul v-if="gitMessage.items?.length" class="mt-1 list-disc pl-4 text-xs">
+                            <li v-for="i in gitMessage.items" :key="i">{{ i }}</li>
+                        </ul>
+                    </UiAlert>
+                </section>
+                <div class="grid grid-cols-2 gap-3">
+                    <UiInput :model-value="d.details.app_version" label="Versão atual" disabled />
+                    <UiInput v-model="releaseForm.version" label="Nova versão" required placeholder="1.0.1" :error="releaseForm.errors.version" help="Formato MAIOR.MENOR.CORREÇÃO" />
+                </div>
+                <UiAlert v-if="generateError" tone="danger">{{ generateError }}</UiAlert>
+                <UiTextarea
+                    v-model="releaseForm.notes"
+                    label="Notas da revisão"
+                    required
+                    :rows="4"
+                    :error="releaseForm.errors.notes"
+                    placeholder="Resumo da versão: objetivo, impacto para os usuários, observações."
+                />
+                <div class="-mt-2 flex flex-wrap items-center gap-2">
+                    <UiButton size="sm" :disabled="!d.ai.configured || !!generating" :loading="generating === 'notes'" @click="generate('notes')"><Sparkles :size="14" /> Gerar Notas da revisão</UiButton>
+                </div>
+                <UiTextarea
+                    v-model="releaseForm.changes"
+                    label="Alterações realizadas"
+                    required
+                    :rows="6"
+                    :error="releaseForm.errors.changes"
+                    help="Uma alteração por linha. Vai para o CHANGELOG.md e o histórico."
+                    placeholder="Logotipo do sistema por upload (PNG/SVG)&#10;Correção no envio de e-mails"
+                />
+                <div class="-mt-2 flex flex-wrap items-center gap-2">
+                    <UiButton size="sm" :disabled="!d.ai.configured || !!generating" :loading="generating === 'changes'" @click="generate('changes')"><Sparkles :size="14" /> Gerar Alterações realizadas</UiButton>
+                </div>
+                <p class="text-xs text-ink-700">
+                    <template v-if="d.ai.configured">Textos gerados com {{ d.ai.model }} (esforço {{ d.ai.effort }}) a partir dos commits e alterações desde a última versão. Revise antes de confirmar.</template>
+                    <template v-else
+                        >Para gerar os textos com IA, configure a integração com a Anthropic em
+                        <Link v-if="has('superadmin.integrations')" :href="route('superadmin.integrations.index', { tab: 'anthropic' })" class="text-accent-600 hover:underline">Integrações</Link
+                        ><template v-else>Integrações</template>.</template
+                    >
+                </p>
+            </form>
+            <template #footer>
+                <UiButton variant="secondary" @click="releaseOpen = false">Cancelar</UiButton>
+                <UiTooltip :text="gitReady ? null : 'Faça commit e push antes de alterar a versão'"><UiButton type="submit" form="release-form" variant="primary" :loading="releaseForm.processing" :disabled="!gitReady || !!gitBusy"><Rocket :size="16" /> Alterar versão e fazer redeploy</UiButton></UiTooltip>
+            </template>
+        </UiModal>
+    </section>
+</template>

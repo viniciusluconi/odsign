@@ -1,35 +1,147 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
+import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
+import UiDataTable from '@/Components/ui/UiDataTable.vue';
+import { computed, ref, watch } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { History } from '@lucide/vue';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
+import StatCard from '@/Components/StatCard.vue';
+import UiAvatar from '@/Components/ui/UiAvatar.vue';
+import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiDrawer from '@/Components/ui/UiDrawer.vue';
+import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiPagination from '@/Components/ui/UiPagination.vue';
-import { formatDate } from '@/lib/format';
+import SearchInput from '@/Components/Superadmin/SearchInput.vue';
+import ViewPills from '@/Components/Superadmin/ViewPills.vue';
+import { ACTION_LABELS, TARGET_LABELS, actionTone } from '@/Components/Superadmin/activityLabels';
+import { useFeature } from '@/composables/useFeature';
+import { formatDate, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 
-const props = defineProps<{ logs: Paginated<{ id: number; user: string; action: string; target: string; ip: string | null; created_at: string; changes: Record<string, unknown> | null }>; filters: { q: string } }>();
+interface Log { id: number; user: string; user_id: number | null; email: string | null; avatar_url: string | null; action: string; target_type: string | null; target_id: number | null; description: string | null; account_id: number | null; impersonated: boolean; ip: string | null; created_at: string; changes: Record<string, unknown> | null }
+const props = defineProps<{
+    logs: Paginated<Log>;
+    filters: { q: string; type: string; period: string; user: string | null };
+    counts: Record<string, number>;
+    kpis: { today: number; week: number; deletes_week: number; impersonations_30d: number; actors_30d: number };
+    users: { id: number; name: string; email: string }[];
+}>();
+const { has } = useFeature();
 const q = ref(props.filters.q);
+const apply = (p: Record<string, unknown>) => router.get(route('superadmin.activity'), { ...props.filters, ...p } as Record<string, any>, { preserveState: true, replace: true });
 let t: ReturnType<typeof setTimeout> | undefined;
 watch(q, (v) => {
     clearTimeout(t);
-    t = setTimeout(() => router.get(route('superadmin.activity'), { q: v }, { preserveState: true, replace: true }), 350);
+    t = setTimeout(() => apply({ q: v, page: 1 }), 350);
 });
+const type = computed({ get: () => props.filters.type, set: (v: string) => apply({ type: v, page: 1 }) });
+const views = computed(() => [
+    { key: 'all', label: 'Todas', count: props.counts.all },
+    { key: 'changes', label: 'Alterações', count: props.counts.changes },
+    { key: 'deletes', label: 'Exclusões', count: props.counts.deletes },
+    { key: 'access', label: 'Acessos', count: props.counts.access },
+    { key: 'impersonated', label: 'Via “acessar como”', count: props.counts.impersonated },
+]);
+const periods = [
+    { value: 'today', label: 'Hoje' },
+    { value: '7d', label: 'Últimos 7 dias' },
+    { value: '30d', label: 'Últimos 30 dias' },
+    { value: 'all', label: 'Todo o período' },
+];
+const detail = ref<Log | null>(null);
+const open = ref(false);
+function show(l: Log) {
+    detail.value = l;
+    open.value = true;
+}
+/** Link para o alvo, quando existe página para ele. */
+function targetHref(l: Log): string | null {
+    if (!l.target_id || l.action === 'deleted') return null;
+    if (l.target_type === 'Account' && has('superadmin.accounts')) return route('superadmin.accounts.show', l.target_id);
+    if (l.target_type === 'User' && has('superadmin.users')) return route('superadmin.users.show', l.target_id);
+    return null;
+}
+const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 </script>
 
 <template>
     <Head title="Log de atividades" />
     <SuperadminLayout title="Log de atividades">
-        <input v-model="q" type="search" placeholder="Filtrar por ação, alvo ou descrição" class="mb-4 h-10 w-96 rounded-sm border border-ink-500 bg-white px-3" aria-label="Filtrar" />
-        <div class="rounded-lg border border-ink-100 bg-white">
-            <table class="ods-table">
-                <thead><tr><th>Data</th><th>Usuário</th><th>Ação</th><th>Alvo</th><th>Alterações</th><th>IP</th></tr></thead>
+        <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard label="Eventos hoje" :value="kpis.today" :detail="`${kpis.week} nos últimos 7 dias`" tone="accent" :href="route('superadmin.activity', { period: 'today' })" />
+            <StatCard label="Pessoas ativas" :value="kpis.actors_30d" detail="autores de eventos em 30 dias" />
+            <StatCard label="Exclusões em 7 dias" :value="kpis.deletes_week" :tone="kpis.deletes_week ? 'danger' : 'default'" :href="route('superadmin.activity', { type: 'deletes', period: '7d' })" />
+            <StatCard label="“Acessar como” em 30 dias" :value="kpis.impersonations_30d" detail="sessões abertas em nome de clientes" :tone="kpis.impersonations_30d ? 'warning' : 'default'" :href="route('superadmin.activity', { q: 'impersonate_start', period: '30d' })" />
+        </div>
+
+        <UiFilterBar class="mb-4">
+            <SearchInput v-model="q" placeholder="Ação, alvo, descrição ou IP" width="w-72" />
+            <ViewPills v-model="type" :views="views" label="Tipo" />
+            <UiFilterMenu label="Pessoa" placeholder="Todas" :model-value="filters.user ? Number(filters.user) : null" :options="[{ value: null, label: 'Todas as pessoas' }, ...users.map((u) => ({ value: u.id, label: u.name }))]" @update:model-value="(v) => apply({ user: v, page: 1 })" />
+            <UiFilterMenu label="Período" :model-value="filters.period" :options="periods" @update:model-value="(v) => apply({ period: v, page: 1 })" />
+        </UiFilterBar>
+
+        <UiDataTable>
+            <table v-if="logs.data.length" class="ods-table">
+                <thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Alvo</th><th>Campos</th><th>IP</th></tr></thead>
                 <tbody>
-                    <tr v-for="l in logs.data" :key="l.id">
-                        <td class="whitespace-nowrap">{{ formatDate(l.created_at) }}</td><td>{{ l.user }}</td><td>{{ l.action }}</td><td>{{ l.target }}</td>
-                        <td class="max-w-xs truncate font-mono text-xs" :title="l.changes ? JSON.stringify(l.changes) : ''">{{ l.changes ? Object.keys(l.changes).join(', ') : '' }}</td><td>{{ l.ip }}</td>
+                    <tr v-for="l in logs.data" :key="l.id" class="cursor-pointer" @click="show(l)">
+                        <td class="whitespace-nowrap" v-tooltip="formatDate(l.created_at)">{{ relativeTime(l.created_at) }}<span class="block text-xs text-ink-500">{{ formatDate(l.created_at) }}</span></td>
+                        <td>
+                            <div class="flex items-center gap-3">
+                                <UiAvatar :name="l.user" :src="l.avatar_url" :color-index="l.user_id ?? 0" size="md" />
+                                <div class="min-w-0"><p class="font-medium">{{ l.user }}</p><p v-if="l.email" class="truncate text-xs text-ink-700">{{ l.email }}</p></div>
+                            </div>
+                        </td>
+                        <td>
+                            <UiBadge :tone="actionTone(l.action)">{{ ACTION_LABELS[l.action] ?? l.action }}</UiBadge>
+                            <UiBadge v-if="l.impersonated" tone="warning" class="ml-1">acessar como</UiBadge>
+                        </td>
+                        <td class="max-w-xs">
+                            <template v-if="l.action !== 'login'">
+                                <span class="text-ink-700">{{ l.target_type ? (TARGET_LABELS[l.target_type] ?? l.target_type) : '' }}</span>
+                                <Link v-if="targetHref(l)" :href="targetHref(l)!" class="ml-1 font-medium hover:underline" @click.stop>{{ l.description }}</Link>
+                                <span v-else class="ml-1 font-medium">{{ l.description }}</span>
+                            </template>
+                        </td>
+                        <td class="max-w-[14rem] truncate font-mono text-xs text-ink-700">{{ l.changes ? Object.keys(l.changes).join(', ') : '' }}</td>
+                        <td class="font-mono text-xs text-ink-700">{{ l.ip }}</td>
                     </tr>
                 </tbody>
             </table>
-        </div>
-        <UiPagination :meta="logs.meta" @page="(n) => router.get(route('superadmin.activity'), { ...filters, page: n }, { preserveState: true })" />
+            <UiEmptyState v-else title="Nenhum evento encontrado" description="Ajuste o período, a busca ou os filtros."><template #icon><History :size="28" /></template></UiEmptyState>
+        </UiDataTable>
+        <UiPagination :meta="logs.meta" @page="(n) => apply({ page: n })" />
+
+        <UiDrawer v-model:open="open" title="Detalhes do evento">
+            <template v-if="detail">
+                <div class="mb-5 flex items-center gap-3">
+                    <UiAvatar :name="detail.user" :src="detail.avatar_url" :color-index="detail.user_id ?? 0" />
+                    <div>
+                        <p class="text-sm"><b class="font-medium">{{ detail.user }}</b> {{ ACTION_LABELS[detail.action] ?? detail.action }} {{ detail.target_type ? (TARGET_LABELS[detail.target_type] ?? detail.target_type) : '' }} <b v-if="detail.action !== 'login'" class="font-medium">{{ detail.description }}</b></p>
+                        <p class="text-xs text-ink-700">{{ formatDate(detail.created_at) }} · {{ relativeTime(detail.created_at) }}</p>
+                    </div>
+                </div>
+                <dl class="space-y-2.5 text-sm">
+                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Ação</dt><dd class="font-mono text-xs">{{ detail.action }}</dd></div>
+                    <div v-if="detail.target_type" class="flex justify-between gap-3"><dt class="text-ink-700">Alvo</dt><dd>{{ detail.target_type }} #{{ detail.target_id }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-ink-700">IP</dt><dd class="font-mono text-xs">{{ detail.ip ?? '—' }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Via “acessar como”</dt><dd>{{ detail.impersonated ? 'sim' : 'não' }}</dd></div>
+                </dl>
+                <div v-if="detail.changes" class="mt-5">
+                    <p class="ods-label">Alterações</p>
+                    <table class="w-full overflow-hidden rounded-sm border border-ink-100 text-sm">
+                        <tbody>
+                            <tr v-for="(v, k) in detail.changes" :key="k" class="border-b border-ink-100 last:border-0">
+                                <td class="w-1/3 bg-surface-muted px-3 py-2 align-top font-mono text-xs">{{ k }}</td>
+                                <td class="px-3 py-2 break-all">{{ fmt(v) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <Link v-if="targetHref(detail)" :href="targetHref(detail)!" class="mt-5 inline-block text-sm font-medium text-accent-600 hover:underline">Abrir {{ TARGET_LABELS[detail.target_type ?? ''] ?? 'alvo' }}</Link>
+            </template>
+        </UiDrawer>
     </SuperadminLayout>
 </template>
