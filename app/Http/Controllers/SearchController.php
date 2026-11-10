@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Contact;
+use App\Models\Envelope;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/** Busca global do cabeçalho: envelopes (todos os estados), modelos e contatos. */
+class SearchController extends Controller
+{
+    protected const LIMIT = 5;
+
+    public function __invoke(Request $request): JsonResponse
+    {
+        $s = trim((string) $request->input('q'));
+        if (mb_strlen($s) < 2) {
+            return response()->json(['envelopes' => [], 'templates' => [], 'contacts' => []]);
+        }
+        $u = $request->user();
+        $like = '%'.addcslashes($s, '%_\\').'%';
+
+        $envelopes = Envelope::envelopes()->visibleFor($u)->with('recipients')
+            ->where(fn ($w) => $w->where('subject', 'like', $like)->orWhere('id', $s)
+                ->orWhereHas('recipients', fn ($r) => $r->where('name', 'like', $like)->orWhere('email', 'like', $like)))
+            ->latest('updated_at')->limit(self::LIMIT)->get()
+            ->map(fn (Envelope $e) => [
+                'id' => $e->id,
+                'title' => $e->subject ?: '(sem assunto)',
+                'subtitle' => $e->recipients->pluck('name')->filter()->implode(', '),
+                'status' => $e->status,
+                'status_label' => $e->statusLabel(),
+                'url' => route('envelopes.show', $e),
+            ]);
+
+        $templates = ! feature('templates') ? collect() : Envelope::templates()
+            ->where(fn ($w) => $w->where('template_name', 'like', $like)->orWhere('template_description', 'like', $like))
+            ->latest('updated_at')->limit(self::LIMIT)->get()
+            ->map(fn (Envelope $t) => [
+                'id' => $t->id,
+                'title' => $t->template_name ?: 'Modelo sem título',
+                'subtitle' => $t->template_description,
+                'url' => route('envelopes.prepare', $t),
+            ]);
+
+        $contacts = ! feature('contacts') ? collect() : Contact::query()->visibleFor($u)
+            ->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('email', 'like', $like)->orWhere('company', 'like', $like))
+            ->orderBy('name')->limit(self::LIMIT)->get()
+            ->map(fn (Contact $c) => [
+                'id' => $c->id,
+                'title' => $c->name,
+                'subtitle' => collect([$c->email, $c->company])->filter()->implode(' · '),
+                'url' => route('contacts.index', ['q' => $c->email]),
+            ]);
+
+        return response()->json(['envelopes' => $envelopes, 'templates' => $templates, 'contacts' => $contacts]);
+    }
+}
