@@ -1,6 +1,8 @@
 import '../css/app.css';
 import { createApp, h, type DefineComponent } from 'vue';
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
+import type { SharedProps } from '@/types';
+import { vTooltip } from '@/lib/tooltip';
 
 const appName = document.title || 'OdSign';
 
@@ -15,7 +17,18 @@ createInertiaApp({
     setup({ el, App, props, plugin }) {
         const app = createApp({ render: () => h(App, props) });
         app.config.globalProperties.route = window.route;
+        app.directive('tooltip', vTooltip);
         app.use(plugin).mount(el);
     },
-    progress: { color: '#4C00FB' },
+    progress: { color: '#2F4BE3' },
+});
+
+// Favicon configurável: o do Superadmin dentro do painel (próprio ou o do app), o do app no resto.
+router.on('navigate', (event) => {
+    const page = event.detail.page;
+    const app = (page.props as unknown as SharedProps).app;
+    const inSuperadmin = /^\/superadmin(\/|\?|$)/.test(page.url);
+    const href = (inSuperadmin ? app?.superadmin_favicon_url : null) ?? app?.favicon_url ?? '/favicon.svg';
+    const link = document.getElementById('favicon') as HTMLLinkElement | null;
+    if (link && link.getAttribute('href') !== href) link.setAttribute('href', href);
 });

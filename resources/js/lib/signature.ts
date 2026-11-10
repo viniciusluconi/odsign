@@ -17,7 +17,7 @@ export async function textToPng(text: string, fontKey: string): Promise<string> 
     canvas.width = Math.max(w, 120);
     canvas.height = 110;
     ctx.font = f.css;
-    ctx.fillStyle = '#130032';
+    ctx.fillStyle = '#0E132F';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 20, 58);
     return trim(canvas);

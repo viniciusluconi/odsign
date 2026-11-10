@@ -38,7 +38,7 @@ function setupCanvas() {
     ctx.lineWidth = 2.6;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#130032';
+    ctx.strokeStyle = '#0E132F';
     drawn.value = false;
 }
 function pt(e: PointerEvent) {
@@ -134,7 +134,7 @@ defineExpose({ produce });
         <div class="mt-4 min-h-[180px]">
             <div v-if="tab === 'style'" class="grid gap-2" role="radiogroup" aria-label="Estilo da assinatura">
                 <label v-for="f in SIGNATURE_FONTS" :key="f.key" class="flex cursor-pointer items-center gap-4 rounded-sm border px-4 py-2" :class="font === f.key ? 'border-accent-600 bg-accent-100' : 'border-ink-100 hover:border-ink-500'">
-                    <input v-model="font" type="radio" name="sig-font" :value="f.key" class="accent-[#4C00FB]" />
+                    <input v-model="font" type="radio" name="sig-font" :value="f.key" class="accent-accent-600" />
                     <span class="border-l-2 border-accent-600 pl-3"><span class="block text-[9px] font-semibold">Assinado por:</span><span :class="f.cls" class="text-3xl leading-tight">{{ fullName || 'Seu nome' }}</span></span>
                     <span :class="f.cls" class="ml-auto text-2xl">{{ ini }}</span>
                 </label>

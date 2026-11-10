@@ -11,7 +11,7 @@ const model = defineModel<string>();
             role="tab"
             type="button"
             :aria-selected="model === t.key"
-            class="-mb-px border-b-2 px-1 pb-3 text-sm font-medium transition-colors"
+            class="-mb-px border-b-3 px-1 pb-3 text-sm font-medium transition-colors"
             :class="model === t.key ? 'border-brand-900 text-ink-900' : 'border-transparent text-ink-700 hover:text-ink-900'"
             @click="model = t.key"
         >

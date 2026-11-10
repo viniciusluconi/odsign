@@ -73,7 +73,7 @@ onBeforeUnmount(() => void doc.value?.cleanup());
         <div
             v-for="(s, i) in sizes"
             :key="i"
-            class="relative bg-white shadow-[0_1px_4px_rgba(19,0,50,0.2)]"
+            class="relative bg-white shadow-[0_1px_4px_rgba(14,19,47,0.2)]"
             :style="{ width: `${s.w * scale}px`, height: `${s.h * scale}px` }"
             :data-page="i + 1"
             :data-document="documentId"

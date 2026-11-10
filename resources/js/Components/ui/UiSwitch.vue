@@ -14,7 +14,7 @@ const model = defineModel<boolean>();
             :class="model ? 'bg-accent-600' : 'bg-ink-300'"
             @click="model = !model"
         >
-            <span class="absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform duration-200" :class="model ? 'translate-x-4' : ''" />
+            <span class="absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200" :class="model ? 'translate-x-4' : ''" />
         </button>
         <span v-if="label || $slots.default">
             <slot>{{ label }}</slot>

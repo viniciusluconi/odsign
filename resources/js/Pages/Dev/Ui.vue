@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
+import { ChevronDown } from '@lucide/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -44,7 +45,7 @@ const drawer = ref(false);
             <h1 class="text-[32px] font-normal">Catálogo de componentes (somente local)</h1>
             <UiCard title="Cores (tokens)">
                 <div class="flex flex-wrap gap-3">
-                    <div v-for="(v, k) in { ...tokens.color.brand, ...tokens.color.accent }" :key="k" class="w-28 text-xs"><div class="h-12 rounded-sm border border-ink-100" :style="{ background: v }" />{{ k }} {{ v }}</div>
+                    <div v-for="(v, k) in tokens.color.palette" :key="k" class="w-28 text-xs"><div class="h-12 rounded-sm border border-ink-100" :style="{ background: v }" />{{ k }} {{ v }}</div>
                     <div v-for="(c, i) in tokens.color.recipient" :key="c" class="w-28 text-xs"><div class="h-12 rounded-sm border" :style="{ background: c, borderColor: tokens.color.recipientBorder[i] }" />destinatário {{ i + 1 }}</div>
                 </div>
             </UiCard>
@@ -79,7 +80,7 @@ const drawer = ref(false);
                 <div class="mt-4 flex gap-3">
                     <UiButton @click="modal = true">Modal</UiButton><UiButton @click="drawer = true">Drawer</UiButton>
                     <UiButton @click="toast('Envelope eliminado.', 'success', { label: 'Desfazer', run: () => toast('Restaurado.') })">Toast com Desfazer</UiButton>
-                    <UiDropdown :items="[{ label: 'Editar' }, { label: 'Copiar' }, { divider: true, label: '' }, { label: 'Eliminar', danger: true }]"><UiButton>Menu ⋯</UiButton></UiDropdown>
+                    <UiDropdown :items="[{ label: 'Editar' }, { label: 'Copiar' }, { divider: true, label: '' }, { label: 'Eliminar', danger: true }]"><UiButton>Menu <ChevronDown :size="16" aria-hidden="true" /></UiButton></UiDropdown>
                 </div>
                 <UiPagination :meta="{ current_page: 1, last_page: 3, total: 60, per_page: 25 }" :per-page-options="[5, 10, 25, 50]" />
                 <UiEmptyState title="Estado vazio" description="Nada por aqui ainda." />

@@ -1,0 +1,17 @@
+<script setup lang="ts">
+import UiPagination from './UiPagination.vue';
+
+/**
+ * Área de tabela das listagens (mesmo visual de Envelopes): sem moldura, `table.ods-table` com rolagem horizontal
+ * e paginação embaixo. O slot recebe a tabela e o estado vazio da página; com `meta`, mostra a paginação.
+ */
+const props = defineProps<{ meta?: { current_page: number; last_page: number; total: number; per_page?: number } | null; perPageOptions?: number[] }>();
+const emit = defineEmits<{ page: [n: number]; perPage: [n: number] }>();
+</script>
+
+<template>
+    <div class="mt-4">
+        <div class="overflow-x-auto"><slot /></div>
+        <UiPagination v-if="props.meta" :meta="props.meta" :per-page-options="perPageOptions" @page="(n) => emit('page', n)" @per-page="(n) => emit('perPage', n)" />
+    </div>
+</template>

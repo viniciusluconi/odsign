@@ -6,8 +6,16 @@ withDefaults(defineProps<{ tone?: 'info' | 'success' | 'warning' | 'danger' | 'a
 
 <template>
     <div
-        class="flex items-start gap-3 rounded-sm px-4 py-3 text-sm"
-        :class="{ info: 'bg-info-100', success: 'bg-success-100', warning: 'bg-warning-100', danger: 'bg-danger-100', accent: 'bg-accent-100' }[tone]"
+        class="flex items-start gap-3 rounded-lg border px-4 py-3 text-sm"
+        :class="
+            {
+                info: 'border-info-600 bg-info-100',
+                success: 'border-success-600 bg-success-100',
+                warning: 'border-warning-600 bg-warning-100',
+                danger: 'border-danger-600 bg-danger-100',
+                accent: 'border-accent-600 bg-accent-100',
+            }[tone]
+        "
         role="alert"
     >
         <component

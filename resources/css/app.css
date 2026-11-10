@@ -13,34 +13,51 @@
 @source '../js/**/*.{vue,ts}';
 @source '../views/**/*.blade.php';
 
+/*
+ * Só existem as cores da paleta oficial (resources/css/tokens.css), mais as cores de feedback (success/danger/warning/info): a paleta padrão do Tailwind
+ * é removida, então classes como bg-red-500 ou text-gray-600 não geram CSS.
+ */
 @theme {
     --font-sans: 'Inter', Helvetica, Arial, sans-serif;
-    --color-ink-900: rgba(19, 0, 50, 0.9);
-    --color-ink-700: rgba(19, 0, 50, 0.7);
-    --color-ink-500: rgba(19, 0, 50, 0.5);
-    --color-ink-300: rgba(19, 0, 50, 0.24);
-    --color-ink-100: rgba(19, 0, 50, 0.1);
-    --color-ink-050: rgba(19, 0, 50, 0.05);
-    --color-brand-950: #130032;
-    --color-brand-900: #260559;
-    --color-brand-800: #3a1180;
-    --color-accent-600: #4c00fb;
-    --color-accent-700: #4200ca;
-    --color-accent-100: #ece7fd;
-    --color-success-600: #00875c;
-    --color-success-100: #e1f5ec;
-    --color-danger-600: #ec004c;
-    --color-danger-100: #fde6ee;
-    --color-warning-600: #b25e00;
-    --color-warning-100: #fff2df;
-    --color-info-600: #2463d1;
-    --color-info-100: #e7eefb;
-    --color-surface-muted: #f7f6f7;
+    --color-*: initial;
+    --color-white: var(--branco);
+    --color-branco: var(--branco);
+    --color-nanquim: var(--nanquim);
+    --color-ultramar: var(--ultramar);
+    --color-luz: var(--luz);
+    --color-nevoa: var(--nevoa);
+    --color-grafite: var(--grafite);
+    --color-selo: var(--selo);
+    --color-linha: var(--linha);
+    --color-ink-900: var(--ink-900);
+    --color-ink-700: var(--ink-700);
+    --color-ink-500: var(--ink-500);
+    --color-ink-300: var(--ink-300);
+    --color-ink-100: var(--ink-100);
+    --color-ink-050: var(--ink-050);
+    --color-brand-950: var(--brand-950);
+    --color-brand-900: var(--brand-900);
+    --color-brand-800: var(--brand-800);
+    --color-accent-600: var(--accent-600);
+    --color-accent-700: var(--accent-700);
+    --color-accent-300: var(--accent-300);
+    --color-accent-100: var(--accent-100);
+    --color-success-600: var(--success-600);
+    --color-success-100: var(--success-100);
+    --color-danger-600: var(--danger-600);
+    --color-danger-100: var(--danger-100);
+    --color-warning-600: var(--warning-600);
+    --color-warning-100: var(--warning-100);
+    --color-info-600: var(--info-600);
+    --color-info-100: var(--info-100);
+    --color-surface-muted: var(--surface-muted);
     --radius-sm: 4px;
     --radius-md: 8px;
     --radius-lg: 12px;
-    --shadow-menu: 0 4px 16px rgba(19, 0, 50, 0.16);
-    --shadow-modal: 0 16px 48px rgba(19, 0, 50, 0.24);
+    --shadow-*: initial;
+    --shadow-sm: 0 1px 3px 0 rgba(14, 19, 47, 0.1), 0 1px 2px -1px rgba(14, 19, 47, 0.1);
+    --shadow-menu: 0 4px 16px rgba(14, 19, 47, 0.16);
+    --shadow-modal: 0 16px 48px rgba(14, 19, 47, 0.24);
 }
 
 html,
@@ -52,9 +69,62 @@ body {
     line-height: 24px;
 }
 
-:focus-visible {
-    outline: 2px solid var(--accent-600);
-    outline-offset: 2px;
+/* Barra de rolagem: fina, sem setas, trilho transparente e polegar na cor "linha" da paleta.
+   No Chromium as propriedades padrão (scrollbar-width/color) anulam os pseudo-elementos
+   ::-webkit-scrollbar e trazem as setas de volta, então só as usamos onde eles não existem (Firefox). */
+@supports not selector(::-webkit-scrollbar) {
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--linha) transparent;
+    }
+}
+::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-track-piece,
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--linha); border-radius: 9999px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--ink-300); }
+
+/* Rola sem mostrar a barra (ex.: abas que só rolam quando não cabem na largura). */
+@utility scrollbar-none {
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+/*
+ * Foco ÚNICO do sistema: a borda do elemento não muda e aparece só um halo claro de 2px
+ * (accent-100) acompanhando o arredondamento. Vale para campos, selects, botões, links, abas,
+ * switches e checkboxes. Componentes não devem declarar focus:/focus-visible: próprios.
+ * Campos de texto e combobox mostram o halo em qualquer foco (inclusive clique); os demais
+ * só no foco por teclado (:focus-visible).
+ */
+/*
+ * Cursor ÚNICO do sistema: mãozinha (pointer) em tudo que é clicável — botões, links, filtros, itens de menu,
+ * cabeçalhos ordenáveis, abas, switches, checkboxes, radios e selects — e "não permitido" quando desabilitado.
+ * O Tailwind 4 deixa botões com o cursor padrão; componentes não precisam declarar cursor-pointer.
+ */
+@layer base {
+    :where(button, [role='button'], [role='menuitem'], [role='tab'], [role='switch'], [role='radio'], [role='option'], a[href], summary, label[for], select, input[type='checkbox'], input[type='radio'], input[type='file'], input[type='submit'], input[type='button']):not(:disabled, [aria-disabled='true']) {
+        cursor: pointer;
+    }
+    :where(button, [role='button'], [role='menuitem'], [role='tab'], [role='switch'], select, input):disabled,
+    :where([role='button'], [role='menuitem'], [role='tab'])[aria-disabled='true'] {
+        cursor: not-allowed;
+    }
+}
+
+@layer base {
+    :focus,
+    :focus-visible {
+        outline: none;
+    }
+    :focus-visible,
+    :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']), textarea, select, [role='combobox']):focus {
+        box-shadow: 0 0 0 2px var(--accent-100);
+    }
 }
 
 .font-sig-1 { font-family: 'Dancing Script', cursive; font-weight: 600; }

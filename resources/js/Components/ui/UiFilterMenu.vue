@@ -1,0 +1,48 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import { ChevronDown } from '@lucide/vue';
+import UiDropdown from './UiDropdown.vue';
+
+export interface FilterOption {
+    value: string | number | null;
+    label: string;
+    count?: number;
+}
+
+/**
+ * Filtro das listagens em "chip" com menu; mostra só a opção escolhida, sem prefixo (ex.: "Últimos 6 meses"). `label` vira o
+ * nome acessível do menu. `variant="outline"` é o filtro de várias
+ * escolhas com borda (ex.: "Estado (2)"); com `multiple`, o v-model é uma lista e cada opção liga/desliga.
+ */
+const props = withDefaults(defineProps<{ label: string; options: FilterOption[]; variant?: 'chip' | 'outline'; multiple?: boolean; placeholder?: string }>(), { variant: 'chip', multiple: false, placeholder: 'Todos' });
+const model = defineModel<string | number | null | (string | number)[] | undefined>();
+
+const selected = computed(() => (props.multiple ? (Array.isArray(model.value) ? model.value : []) : []));
+const current = computed(() => props.options.find((o) => o.value === model.value) ?? null);
+const text = computed(() => {
+    if (props.multiple) return `${props.label}${selected.value.length ? ` (${selected.value.length})` : ''}`;
+    return props.variant === 'outline' && !current.value ? props.label : (current.value?.label ?? props.placeholder);
+});
+const isActive = (o: FilterOption) => (props.multiple ? selected.value.includes(o.value as string | number) : o.value === model.value);
+function choose(o: FilterOption) {
+    if (!props.multiple) {
+        model.value = o.value;
+        return;
+    }
+    const v = o.value as string | number;
+    model.value = selected.value.includes(v) ? selected.value.filter((x) => x !== v) : [...selected.value, v];
+}
+const items = computed(() => props.options.map((o) => ({ label: `${isActive(o) ? '✓ ' : ''}${o.label}${o.count !== undefined ? ` (${o.count})` : ''}`, action: () => choose(o) })));
+</script>
+
+<template>
+    <UiDropdown :items="items" align="left" :label="label">
+        <button
+            type="button"
+            class="inline-flex h-10 items-center gap-1 rounded-sm pr-2 pl-3 text-sm whitespace-nowrap"
+            :class="variant === 'outline' ? 'border border-ink-500 hover:bg-ink-050' : 'bg-ink-050 hover:bg-ink-100'"
+        >
+            {{ text }}<ChevronDown :size="16" aria-hidden="true" />
+        </button>
+    </UiDropdown>
+</template>

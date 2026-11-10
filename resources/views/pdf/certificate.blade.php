@@ -1,5 +1,5 @@
 @php
-    $tz = $envelope->sender?->timezone ?: 'America/Sao_Paulo';
+    $tz = $envelope->sender?->timezone ?: \App\Support\Dates::tz();
     $fmt = fn ($d) => $d ? $d->copy()->timezone($tz)->format('d/m/Y H:i:s') : '—';
     $storage = app(\App\Services\Storage\DocumentStorage::class);
     $img = function ($path) use ($storage) {
@@ -17,25 +17,25 @@
 <meta charset="utf-8">
 <style>
     * { font-family: DejaVu Sans, sans-serif; }
-    body { font-size: 9px; color: #1d1530; margin: 0; }
+    body { font-size: 9px; color: #0E132F; margin: 0; }
     h1 { font-size: 15px; margin: 0 0 2px; }
-    .brand { color: #4C00FB; font-weight: bold; font-size: 13px; }
-    .bar { background: #ece9f2; font-weight: bold; padding: 4px 6px; font-size: 10px; margin-top: 10px; }
+    .brand { color: #2F4BE3; font-weight: bold; font-size: 13px; }
+    .bar { background: #E9EEFF; font-weight: bold; padding: 4px 6px; font-size: 10px; margin-top: 10px; }
     table { width: 100%; border-collapse: collapse; }
     td, th { vertical-align: top; padding: 3px 6px; text-align: left; }
     th { font-size: 9px; }
-    .muted { color: #6b6378; }
-    .sig { border-left: 2px solid #4C00FB; padding-left: 4px; }
+    .muted { color: #575D6F; }
+    .sig { border-left: 2px solid #2F4BE3; padding-left: 4px; }
     .sig img { max-height: 34px; max-width: 150px; }
     .hash { font-family: DejaVu Sans Mono, monospace; font-size: 8px; word-break: break-all; }
-    .legal { margin-top: 14px; font-size: 8px; color: #6b6378; }
+    .legal { margin-top: 14px; font-size: 8px; color: #575D6F; }
 </style>
 </head>
 <body>
 <table>
     <tr>
         <td><h1>Certificado de conclusão</h1><span class="muted">Gerado em {{ $fmt(now()) }} ({{ $tz }})</span></td>
-        <td style="text-align:right"><span class="brand">{{ config('app.name') }}</span></td>
+        <td style="text-align:right">@if ($logo = \App\Support\Branding::logoDataUri())<img src="{{ $logo }}" alt="{{ config('app.name') }}" style="max-height:30px; max-width:160px">@else<span class="brand">{{ config('app.name') }}</span>@endif</td>
     </tr>
 </table>
 
@@ -56,7 +56,7 @@
     @foreach ($envelope->recipients as $r)
         <tr>
             <td>
-                <b>{{ $r->name }}</b><br>{{ $r->email }}<br>
+                <b>{{ $r->name }}</b><br>{{ $r->contactLabel() }}<br>
                 <span class="muted">{{ $types[$r->type] ?? $r->type }} · ordem {{ $r->routing_order }}</span><br>
                 <span class="muted">Autenticação: e-mail{{ $r->access_code ? ' + código de acesso' : '' }}</span>
             </td>

@@ -1,10 +1,23 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ dark?: boolean; name?: string }>(), { name: 'OdSign' });
+import { computed } from 'vue';
+import { usePage } from '@inertiajs/vue3';
+
+// superadmin: menu do painel Superadmin, que pode ter logotipo próprio (cai no do app quando não há).
+// size lg: cabeçalho do app (AppLayout); os demais lugares usam md.
+const props = withDefaults(defineProps<{ dark?: boolean; name?: string; superadmin?: boolean; size?: 'md' | 'lg' }>(), { name: 'OdSign', size: 'md' });
+const page = usePage();
+// Símbolo: ultramar sobre fundo claro e luz sobre nanquim (paleta oficial).
+// Logotipo enviado no superadmin (Sistema > Configurações gerais) substitui o símbolo + nome.
+const logoUrl = computed(() => (props.superadmin ? page.props.app?.superadmin_logo_url : null) ?? page.props.app?.logo_url ?? null);
+const alt = computed(() => props.name || page.props.app?.name || 'OdSign');
 </script>
 
 <template>
-    <span class="inline-flex items-center gap-2 font-semibold" :class="dark ? 'text-white' : 'text-ink-900'">
-        <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" :fill="dark ? '#4C00FB' : '#260559'" /><path d="M8 21c3-1 4-9 7-9s1 7 4 7 3-4 5-4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" /><circle cx="24" cy="10" r="2.4" :fill="dark ? '#fff' : '#4C00FB'" /></svg>
-        <span class="text-lg tracking-tight">{{ name }}</span>
+    <span v-if="logoUrl" class="inline-flex items-center">
+        <img :src="logoUrl" :alt="alt" :class="size === 'lg' ? 'h-10 max-w-[208px]' : 'h-7 max-w-[180px]'" class="w-auto object-contain" />
+    </span>
+    <span v-else class="inline-flex items-center gap-2 font-semibold" :class="dark ? 'text-white' : 'text-ink-900'">
+        <svg :width="size === 'lg' ? 36 : 28" :height="size === 'lg' ? 36 : 28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" :fill="dark ? '#8EA5FD' : '#2F4BE3'" /><path d="M8 21c3-1 4-9 7-9s1 7 4 7 3-4 5-4" fill="none" :stroke="dark ? '#0E132F' : '#FFFFFF'" stroke-width="2.4" stroke-linecap="round" /><circle cx="24" cy="10" r="2.4" :fill="dark ? '#0E132F' : '#FFFFFF'" /></svg>
+        <span class="tracking-tight" :class="size === 'lg' ? 'text-xl' : 'text-lg'">{{ name }}</span>
     </span>
 </template>

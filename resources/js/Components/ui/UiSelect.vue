@@ -1,8 +1,18 @@
 <script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, ref, useAttrs, useId, watch, type Component } from 'vue';
+import { ChevronDown } from '@lucide/vue';
 import UiField from './UiField.vue';
 
+export interface SelectOption {
+    value: string | number | null;
+    label: string;
+    disabled?: boolean;
+    /** Ícone (lucide) à esquerda do rótulo, na lista e no campo. */
+    icon?: Component;
+}
+
 defineOptions({ inheritAttrs: false });
-withDefaults(
+const props = withDefaults(
     defineProps<{
         label?: string;
         error?: string | null;
@@ -10,26 +20,239 @@ withDefaults(
         required?: boolean;
         id?: string;
         size?: 'sm' | 'md';
-        options: { value: string | number | null; label: string }[];
+        options: SelectOption[];
         placeholder?: string;
+        disabled?: boolean;
+        /** "bare" remove borda/fundo para uso embutido (ex.: chips, campos sobre o PDF). */
+        variant?: 'default' | 'bare';
+        triggerClass?: string;
     }>(),
-    { size: 'md' },
+    { size: 'md', variant: 'default' },
 );
 const model = defineModel<string | number | null>();
+const emit = defineEmits<{ change: [value: string | number | null] }>();
+
+const attrs = useAttrs();
+const rootAttrs = computed(() => ({ class: attrs.class, style: attrs.style }));
+const triggerAttrs = computed(() => {
+    const rest: Record<string, unknown> = { ...attrs };
+    delete rest.class;
+    delete rest.style;
+    return rest;
+});
+
+const uid = useId();
+const triggerId = computed(() => props.id ?? `sel-${uid}`);
+const listId = computed(() => `${triggerId.value}-list`);
+
+const allOptions = computed<SelectOption[]>(() => (props.placeholder ? [{ value: null, label: props.placeholder }, ...props.options] : props.options));
+const current = computed(() => props.options.find((o) => o.value === model.value) ?? null);
+const display = computed(() => current.value?.label ?? props.placeholder ?? '');
+const isPlaceholder = computed(() => !current.value);
+
+const open = ref(false);
+const active = ref(-1);
+const trigger = ref<HTMLButtonElement | null>(null);
+const list = ref<HTMLUListElement | null>(null);
+const pos = ref<Record<string, string>>({});
+
+function place() {
+    const el = trigger.value;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - r.bottom;
+    const spaceAbove = r.top;
+    const up = spaceBelow < 240 && spaceAbove > spaceBelow;
+    const maxH = Math.max(120, Math.min(320, (up ? spaceAbove : spaceBelow) - 12));
+    pos.value = {
+        left: `${r.left}px`,
+        minWidth: `${r.width}px`,
+        maxHeight: `${maxH}px`,
+        ...(up ? { bottom: `${window.innerHeight - r.top + 4}px` } : { top: `${r.bottom + 4}px` }),
+    };
+}
+
+function scrollActive() {
+    nextTick(() => list.value?.querySelector<HTMLElement>(`[data-idx="${active.value}"]`)?.scrollIntoView({ block: 'nearest' }));
+}
+
+function show() {
+    if (props.disabled || open.value) return;
+    place();
+    open.value = true;
+    const idx = allOptions.value.findIndex((o) => o.value === (model.value ?? null));
+    active.value = idx >= 0 ? idx : firstEnabled(0, 1);
+    scrollActive();
+}
+function hide(focus = false) {
+    open.value = false;
+    if (focus) trigger.value?.focus();
+}
+function toggle() {
+    if (open.value) hide();
+    else show();
+}
+function choose(o: SelectOption) {
+    if (o.disabled) return;
+    hide(true);
+    if (o.value !== model.value) {
+        model.value = o.value;
+        emit('change', o.value);
+    }
+}
+function firstEnabled(from: number, step: 1 | -1): number {
+    const opts = allOptions.value;
+    for (let i = from; i >= 0 && i < opts.length; i += step) if (!opts[i].disabled) return i;
+    return active.value;
+}
+
+let typed = '';
+let typedTimer: ReturnType<typeof setTimeout> | undefined;
+function typeAhead(ch: string) {
+    typed += ch.toLowerCase();
+    clearTimeout(typedTimer);
+    typedTimer = setTimeout(() => (typed = ''), 600);
+    const idx = allOptions.value.findIndex((o) => !o.disabled && o.label.toLowerCase().startsWith(typed));
+    if (idx < 0) return;
+    if (open.value) {
+        active.value = idx;
+        scrollActive();
+    } else choose(allOptions.value[idx]);
+}
+
+function onKey(e: KeyboardEvent) {
+    if (props.disabled) return;
+    const last = allOptions.value.length - 1;
+    switch (e.key) {
+        case 'ArrowDown':
+        case 'ArrowUp':
+            e.preventDefault();
+            if (!open.value) return show();
+            active.value = e.key === 'ArrowDown' ? firstEnabled(active.value + 1, 1) : firstEnabled(active.value - 1, -1);
+            scrollActive();
+            return;
+        case 'Home':
+        case 'End':
+            if (!open.value) return;
+            e.preventDefault();
+            active.value = e.key === 'Home' ? firstEnabled(0, 1) : firstEnabled(last, -1);
+            scrollActive();
+            return;
+        case 'Enter':
+        case ' ':
+            e.preventDefault();
+            if (open.value && active.value >= 0) choose(allOptions.value[active.value]);
+            else show();
+            return;
+        case 'Escape':
+            if (open.value) {
+                e.preventDefault();
+                e.stopPropagation();
+                hide(true);
+            }
+            return;
+        case 'Tab':
+            hide();
+            return;
+        default:
+            if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) typeAhead(e.key);
+    }
+}
+
+function onDocDown(e: MouseEvent) {
+    const t = e.target as Node;
+    if (trigger.value?.contains(t) || list.value?.contains(t)) return;
+    hide();
+}
+function onScroll(e: Event) {
+    if (list.value && list.value.contains(e.target as Node)) return;
+    place();
+}
+watch(open, (v) => {
+    if (v) {
+        document.addEventListener('mousedown', onDocDown);
+        window.addEventListener('scroll', onScroll, true);
+        window.addEventListener('resize', place);
+    } else {
+        document.removeEventListener('mousedown', onDocDown);
+        window.removeEventListener('scroll', onScroll, true);
+        window.removeEventListener('resize', place);
+    }
+});
+onBeforeUnmount(() => {
+    open.value = false;
+    clearTimeout(typedTimer);
+    document.removeEventListener('mousedown', onDocDown);
+    window.removeEventListener('scroll', onScroll, true);
+    window.removeEventListener('resize', place);
+});
+
+const triggerClasses = computed(() => {
+    if (props.triggerClass) return props.triggerClass;
+    if (props.variant === 'bare') return 'w-full rounded-sm bg-transparent text-sm';
+    return [
+        'w-full rounded-sm border bg-white pl-3 pr-2',
+        props.error ? 'border-danger-600' : 'border-ink-500',
+        props.size === 'sm' ? 'h-8 text-sm' : 'h-10',
+    ];
+});
 </script>
 
 <template>
-    <UiField :label="label" :error="error" :help="help" :required="required" :for="id">
-        <select
-            :id="id"
-            v-model="model"
-            v-bind="$attrs"
-            class="w-full appearance-none rounded-sm border bg-white bg-[length:16px] bg-[right_12px_center] bg-no-repeat pr-10 pl-3 text-ink-900 focus:border-accent-600 focus:outline-none focus:ring-2 focus:ring-accent-100"
-            :class="[error ? 'border-danger-600' : 'border-ink-500', size === 'sm' ? 'h-8 text-sm' : 'h-10']"
-            style="background-image: url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23130032'%3E%3Cpath d='M5.3 7.3 10 12l4.7-4.7 1 1L10 14 4.3 8.3z'/%3E%3C/svg%3E&quot;)"
+    <UiField :label="label" :error="error" :help="help" :required="required" :for="triggerId" v-bind="rootAttrs">
+        <button
+            :id="triggerId"
+            ref="trigger"
+            type="button"
+            role="combobox"
+            aria-haspopup="listbox"
+            :aria-expanded="open"
+            :aria-controls="listId"
+            :aria-activedescendant="open && active >= 0 ? `${listId}-${active}` : undefined"
+            :aria-invalid="error ? true : undefined"
+            :disabled="disabled"
+            v-bind="triggerAttrs"
+            class="flex min-w-0 items-center gap-2 text-left text-ink-900 disabled:cursor-not-allowed disabled:opacity-50"
+            :class="triggerClasses"
+            @click="toggle"
+            @keydown="onKey"
         >
-            <option v-if="placeholder" :value="null">{{ placeholder }}</option>
-            <option v-for="o in options" :key="String(o.value)" :value="o.value">{{ o.label }}</option>
-        </select>
+            <component :is="current.icon" v-if="current?.icon" :size="16" aria-hidden="true" class="shrink-0" />
+            <span class="min-w-0 flex-1 truncate" :class="{ 'text-ink-700': isPlaceholder }">{{ display }}</span>
+            <ChevronDown :size="16" aria-hidden="true" class="shrink-0 transition-transform" :class="{ 'rotate-180': open }" />
+        </button>
+        <Teleport to="body">
+            <ul
+                v-if="open"
+                :id="listId"
+                ref="list"
+                role="listbox"
+                :aria-label="label ?? (attrs['aria-label'] as string | undefined)"
+                class="fixed z-[60] overflow-y-auto rounded-sm border border-ink-100 bg-white py-1 shadow-menu"
+                :style="pos"
+            >
+                <li
+                    v-for="(o, i) in allOptions"
+                    :id="`${listId}-${i}`"
+                    :key="String(o.value)"
+                    :data-idx="i"
+                    role="option"
+                    :aria-selected="o.value === (model ?? null)"
+                    :aria-disabled="o.disabled || undefined"
+                    class="flex items-center gap-2 px-4 py-2 text-left text-sm whitespace-nowrap"
+                    :class="[
+                        o.disabled ? 'cursor-not-allowed opacity-40' : 'text-ink-900',
+                        i === active && !o.disabled ? 'bg-ink-050' : '',
+                        o.value === (model ?? null) ? 'font-medium text-accent-600' : '',
+                    ]"
+                    @mouseenter="!o.disabled && (active = i)"
+                    @mousedown.prevent
+                    @click="choose(o)"
+                >
+                    <component :is="o.icon" v-if="o.icon" :size="16" aria-hidden="true" class="shrink-0" />
+                    {{ o.label }}
+                </li>
+            </ul>
+        </Teleport>
     </UiField>
 </template>

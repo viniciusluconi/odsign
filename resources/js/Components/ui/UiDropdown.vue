@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
 export interface MenuItem {
     label: string;
@@ -11,49 +11,95 @@ export interface MenuItem {
     hidden?: boolean;
 }
 
-withDefaults(defineProps<{ items: MenuItem[]; align?: 'left' | 'right'; label?: string }>(), { align: 'right' });
+const props = withDefaults(defineProps<{ items: MenuItem[]; align?: 'left' | 'right'; label?: string }>(), { align: 'right' });
 const open = ref(false);
 const root = ref<HTMLElement | null>(null);
+const menu = ref<HTMLElement | null>(null);
+/** Posição fixa calculada a partir do gatilho: o menu vai para o <body> e não é cortado por containers com overflow (tabelas). */
+const pos = ref<Record<string, string>>({});
 
+const GAP = 4;
+const MARGIN = 8;
+function place() {
+    const trigger = root.value?.getBoundingClientRect();
+    const el = menu.value;
+    if (!trigger || !el) return;
+    const { width, height } = el.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let left = props.align === 'right' ? trigger.right - width : trigger.left;
+    left = Math.min(Math.max(left, MARGIN), vw - width - MARGIN);
+    const below = trigger.bottom + GAP;
+    const fitsBelow = below + height <= vh - MARGIN;
+    const top = fitsBelow || trigger.top - GAP - height < MARGIN ? below : trigger.top - GAP - height;
+    pos.value = { top: `${top}px`, left: `${left}px` };
+}
+async function toggle() {
+    open.value = !open.value;
+    if (!open.value) return;
+    pos.value = { top: '-9999px', left: '-9999px' };
+    await nextTick();
+    place();
+}
+function close() {
+    open.value = false;
+}
 function onDoc(e: MouseEvent) {
-    if (root.value && !root.value.contains(e.target as Node)) open.value = false;
+    const t = e.target as Node;
+    if (root.value?.contains(t) || menu.value?.contains(t)) return;
+    close();
+}
+function onScroll(e: Event) {
+    if (open.value && !menu.value?.contains(e.target as Node)) close();
 }
 function run(i: MenuItem) {
-    open.value = false;
+    close();
     if (i.disabled) return;
     if (i.href) window.location.href = i.href;
     else i.action?.();
 }
-onMounted(() => document.addEventListener('mousedown', onDoc));
-onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc));
+onMounted(() => {
+    document.addEventListener('mousedown', onDoc);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', close);
+});
+onBeforeUnmount(() => {
+    document.removeEventListener('mousedown', onDoc);
+    window.removeEventListener('scroll', onScroll, true);
+    window.removeEventListener('resize', close);
+});
 </script>
 
 <template>
     <div ref="root" class="relative inline-block">
-        <div @click="open = !open" @keydown.esc="open = false">
+        <div @click="toggle" @keydown.esc="close">
             <slot :open="open" />
         </div>
-        <div
-            v-if="open"
-            role="menu"
-            :aria-label="label"
-            class="absolute z-30 mt-1 min-w-[220px] overflow-hidden rounded-sm border border-ink-100 bg-white py-1 shadow-menu"
-            :class="align === 'right' ? 'right-0' : 'left-0'"
-        >
-            <template v-for="(i, idx) in items" :key="idx">
-                <div v-if="i.divider && !i.hidden" class="my-1 border-t border-ink-100" />
-                <button
-                    v-else-if="!i.hidden"
-                    type="button"
-                    role="menuitem"
-                    :disabled="i.disabled"
-                    class="block w-full px-4 py-2 text-left text-sm hover:bg-ink-050 disabled:opacity-40"
-                    :class="i.danger ? 'text-danger-600' : 'text-ink-900'"
-                    @click="run(i)"
-                >
-                    {{ i.label }}
-                </button>
-            </template>
-        </div>
+        <Teleport to="body">
+            <div
+                v-if="open"
+                ref="menu"
+                role="menu"
+                :aria-label="label"
+                class="fixed z-[60] min-w-[220px] overflow-hidden rounded-sm border border-ink-100 bg-white py-1 shadow-menu"
+                :style="pos"
+                @keydown.esc="close"
+            >
+                <template v-for="(i, idx) in items" :key="idx">
+                    <div v-if="i.divider && !i.hidden" class="my-1 border-t border-ink-100" />
+                    <button
+                        v-else-if="!i.hidden"
+                        type="button"
+                        role="menuitem"
+                        :disabled="i.disabled"
+                        class="block w-full px-4 py-2 text-left text-sm hover:bg-ink-050 disabled:opacity-40"
+                        :class="i.danger ? 'text-danger-600' : 'text-ink-900'"
+                        @click="run(i)"
+                    >
+                        {{ i.label }}
+                    </button>
+                </template>
+            </div>
+        </Teleport>
     </div>
 </template>

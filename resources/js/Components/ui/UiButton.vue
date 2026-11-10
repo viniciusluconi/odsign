@@ -27,7 +27,7 @@ const classes = computed(() => [
         secondary: 'bg-transparent text-ink-900 border border-ink-500 hover:bg-ink-050',
         ghost: 'bg-transparent text-ink-900 border border-transparent hover:bg-ink-050',
         danger: 'bg-danger-600 text-white hover:opacity-90 border border-transparent',
-        link: 'bg-transparent text-info-600 underline-offset-2 hover:underline px-0 h-auto',
+        link: 'bg-transparent text-accent-600 underline-offset-2 hover:underline px-0 h-auto',
     }[props.variant],
     props.block ? 'w-full' : '',
 ]);
