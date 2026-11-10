@@ -90,7 +90,7 @@ class DemoSeeder extends Seeder
         foreach ($this->people() as $i => [$name, $email, $company]) {
             Contact::create(['account_id' => $demo->id, 'user_id' => $i % 3 ? $admin->id : $sender->id, 'name' => $name, 'email' => $email, 'company' => $company, 'shared' => $i % 2 === 0]);
         }
-        Webhook::create(['account_id' => $demo->id, 'url' => 'https://webhook.demo.test/odsign', 'events' => array_keys(Webhook::EVENTS), 'secret' => 'demo-secret', 'active' => false]);
+        Webhook::create(['account_id' => $demo->id, 'url' => 'https://webhook.demo.test/odsign', 'events' => Webhook::EVENTS, 'secret' => 'demo-secret', 'active' => false]);
 
         // ------------------------------------------------------------ envelopes (conta Demo)
         $p = $this->people();
