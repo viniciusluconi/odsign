@@ -1,30 +1,12 @@
-# Desenvolvimento em app.odsign.com.br: Caddy (80/443) é o único exposto; demais serviços só em localhost.
-# Vite roda com HMR atrás do Caddy (mesmo domínio, wss em /__vite_hmr). Mailpit em /mailpit/.
-# Para voltar a produção: remova o serviço vite, apague public/hot, rode `npm run build` e ajuste o .env.
+# Produção em app.odsign.com.br: Caddy (80/443) é o único exposto; demais serviços só em localhost.
+# Assets compilados em public/build (npm run build); sem Vite/HMR. Mailpit segue só em localhost (não usado:
+# o e-mail sai pela integração de e-mail do Superadmin).
+# Banco: serviço mysql (docker-compose.yml). Documentos: integração S3 (bucket odsign-s3-storage).
 services:
   app:
     ports: !override
       - "127.0.0.1:8000:8000"
-  queue:
-    # listen recarrega o código a cada job (worker não fica com código antigo em memória)
-    command: php artisan queue:listen --tries=3 --sleep=2
-  vite:
-    labels:
-      com.odsign.version: "${APP_VERSION:-dev}"
-    image: node:22-alpine
-    working_dir: /var/www/html
-    volumes:
-      - ./:/var/www/html
-    environment:
-      VITE_PUBLIC_ORIGIN: https://app.odsign.com.br
-    # npm ci só quando o lock mudou; o hot file (public/hot) é criado pelo laravel-vite-plugin e removido ao parar.
-    command: sh -c "[ -f node_modules/.package-lock.json ] && cmp -s package-lock.json node_modules/.lock-snapshot || (npm ci --no-audit --no-fund && cp package-lock.json node_modules/.lock-snapshot); exec npm run dev"
-    ports:
-      - "127.0.0.1:5173:5173"
-    restart: unless-stopped
   mailpit:
-    environment:
-      MP_WEBROOT: mailpit
     ports: !override
       - "127.0.0.1:8025:8025"
     restart: unless-stopped
@@ -49,7 +31,7 @@ services:
       - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    depends_on: [app, vite, mailpit]
+    depends_on: [app]
 volumes:
   caddy_data:
   caddy_config:

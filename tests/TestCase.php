@@ -19,6 +19,21 @@ abstract class TestCase extends BaseTestCase
     /** Marca a instalação como concluída (os testes de /instalar desligam isto). */
     protected bool $installed = true;
 
+    /**
+     * Trava de segurança: com o cache de configuração de produção (config:cache) ou as variáveis do container,
+     * o Laravel ignora o phpunit.xml e o RefreshDatabase rodaria no banco real. Para antes de qualquer migração.
+     */
+    public function createApplication()
+    {
+        $app = parent::createApplication();
+        $db = $app['config']->get('database.default');
+        if ($app->configurationIsCached() || ! $app->environment('testing') || $db !== 'sqlite') {
+            throw new \RuntimeException("Testes recusados: ambiente \"{$app->environment()}\", banco \"{$db}\"".($app->configurationIsCached() ? ', configuração em cache' : '').'. Os testes só rodam no SQLite em memória do phpunit.xml.');
+        }
+
+        return $app;
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

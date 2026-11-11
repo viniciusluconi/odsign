@@ -26,7 +26,37 @@ services:
       - "8000:8000"
     environment:
       PHP_CLI_SERVER_WORKERS: 4
-    depends_on: [mailpit, gotenberg, s3]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+      gotenberg:
+        condition: service_started
+      s3:
+        condition: service_started
+
+  # Banco de produção. Credenciais em .env (DB_DATABASE, DB_USERNAME, DB_PASSWORD, DB_ROOT_PASSWORD); sem porta pública.
+  mysql:
+    labels:
+      com.odsign.version: "${APP_VERSION:-dev}"
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: "${DB_DATABASE:-odsign}"
+      MYSQL_USER: "${DB_USERNAME:-odsign}"
+      MYSQL_PASSWORD: "${DB_PASSWORD:?defina DB_PASSWORD no .env}"
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?defina DB_ROOT_PASSWORD no .env}"
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql_data:/var/lib/mysql
+    ports:
+      - "127.0.0.1:3306:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
   queue:
     labels:
@@ -82,4 +112,7 @@ services:
       COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: odsign
     ports:
       - "9090:9090"
+
+volumes:
+  mysql_data:
 
