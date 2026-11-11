@@ -27,7 +27,7 @@ import { formatDate, relativeTime } from '@/lib/format';
 interface I { type: string; active: boolean; credentials: Record<string, string | null>; last_tested_at: string | null; last_test_ok: boolean | null; last_error: string | null }
 type Tone = 'success' | 'danger' | 'warning' | 'neutral';
 interface ReviewInfo { id: number; status: string; status_label: string; last_review_at: string | null; available_at: string | null; available_at_label: string | null }
-interface Reviews { items: Record<string, ReviewInfo>; running: string | null; types: string[]; blockers: string[] }
+interface Reviews { items: Record<string, ReviewInfo>; running: string | null; types: string[]; aliases: Record<string, string>; blockers: string[] }
 interface FreeTsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
 const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; whatsappWebhookUrl: string; smsWebhookUrl: string | null; smsMaisWebhookUrl: string | null; smsApis: { value: string; label: string }[]; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; reviews: Reviews | null; freetsa: FreeTsaInfo; seal: SealInfo }>();
 
@@ -43,7 +43,7 @@ const CATALOG: { type: string; name: string; title: string; description: string;
     { type: 'smsmais', name: 'SMS Mais', title: 'SMS Mais (SMS)', description: 'Provedor principal do SMS da plataforma: código do cadastro público, códigos de acesso, convites e avisos (forma de envio SMS) e lembretes de cobrança.', icon: MessageSquareText },
     { type: 'sms', name: 'Comtele', title: 'Comtele (SMS)', description: 'Reserva automática do SMS da plataforma quando o principal recusa ou está fora do ar (ordem e liga/desliga em Superadmin › SMS).', icon: MessagesSquare },
     { type: 'freetsa', name: 'FreeTSA', title: 'Carimbo do tempo — FreeTSA (RFC 3161)', description: 'Carimbo do tempo independente sobre o PDF final de cada envelope concluído (só o SHA-256 sai do servidor).', icon: Clock },
-    { type: 'icp_seal', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Selo eletrônico (SE-S) da empresa operadora sobre o comprovante de conclusão, em assinatura PAdES.', icon: Stamp },
+    { type: 'icp_seal', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Selo eletrônico da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o comprovante de conclusão, em assinatura PAdES.', icon: Stamp },
 ];
 
 /** Valores iniciais de campos com padrão (SMS: Painel Novo da Comtele). */
@@ -126,8 +126,10 @@ const rowMenu = (t: string) => [
 ];
 
 // ---------------------------------------------------------------- revisão da integração pela IA (mesma execução da revisão de módulos)
-const canReview = (t: string) => !!props.reviews?.types.includes(t);
-const reviewOf = (t: string) => props.reviews?.items[t] ?? null;
+// Abas que usam a revisão de outra integração (SMS Mais e Comtele são revisadas juntas, como "sms").
+const reviewType = (t: string) => props.reviews?.aliases?.[t] ?? t;
+const canReview = (t: string) => !!props.reviews?.types.includes(reviewType(t));
+const reviewOf = (t: string) => props.reviews?.items[reviewType(t)] ?? null;
 const running = computed(() => props.reviews?.running ?? null);
 const nameOf = (t: string) => CATALOG.find((c) => c.type === t)?.name ?? t;
 const now = ref(Date.now());
@@ -159,7 +161,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
 const blockedReason = (t: string): string | null => {
     const r = reviewOf(t);
     if (props.reviews?.blockers.length) return `Indisponível: ${props.reviews.blockers.length > 1 ? 'há pré-requisitos pendentes' : 'há um pré-requisito pendente'} (veja o aviso na aba da integração).`;
-    if (running.value === `integration.${t}`) return 'Revisão em andamento';
+    if (running.value === `integration.${reviewType(t)}`) return 'Revisão em andamento';
     if (running.value) return 'Outra revisão em andamento';
     if (r?.available_at && Date.parse(r.available_at) > now.value) return `Disponível a partir de ${r.available_at_label}`;
     return null;
@@ -171,7 +173,7 @@ function startReview() {
     const t = confirming.value;
     if (!t) return;
     starting.value = true;
-    router.post(route('superadmin.reviews.store'), { key: `integration.${t}` }, {
+    router.post(route('superadmin.reviews.store'), { key: `integration.${reviewType(t)}` }, {
         preserveScroll: true,
         onSuccess: () => {
             confirming.value = null;
@@ -466,6 +468,7 @@ function copyWebhook() {
             <div class="space-y-3 text-sm">
                 <p>A IA (Claude, pela conexão escolhida em Integrações › Anthropic: API key ou assinatura) vai revisar esta integração direto no código local, na branch main: o cliente do serviço externo, os métodos e todos os pontos do sistema que a usam. Procura problemas, corrige o que encontrar, roda testes, lint, tipos e build, e registra a integridade na documentação (docs/integracoes).</p>
                 <p>O serviço externo não é chamado: os testes usam simulações. Nada é commitado, enviado ao GitHub nem publicado: as alterações ficam no código local para você revisar. A revisão pode levar de minutos a mais de uma hora e consome créditos da API ou os limites de uso da assinatura.</p>
+                <p v-if="confirming && reviewType(confirming) !== confirming">{{ nameOf(confirming) }} é revisada junto com {{ nameOf(reviewType(confirming)) }}: a mesma revisão cobre os dois provedores e a reserva automática entre eles.</p>
                 <p class="text-ink-700">Só uma revisão roda por vez (módulos e integrações). Depois de concluir, a integração só pode ser revisada de novo após 1 hora.</p>
             </div>
             <template #footer>

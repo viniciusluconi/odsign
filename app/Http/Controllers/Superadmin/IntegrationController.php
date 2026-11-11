@@ -131,6 +131,7 @@ class IntegrationController extends Controller
                     ->all(),
                 'running' => ModuleReview::where('status', 'running')->value('feature_key'),
                 'types' => array_keys(IntegrationReviewCatalog::TARGETS),
+                'aliases' => IntegrationReviewCatalog::ALIASES,
                 'blockers' => app(ModuleReviewService::class)->blockers(),
             ] : null,
         ]);

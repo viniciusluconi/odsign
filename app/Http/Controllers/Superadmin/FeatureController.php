@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Services\FeatureManager;
+use App\Services\Review\AppModuleReviewCatalog;
 use App\Services\Review\ModuleReviewService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -28,6 +29,8 @@ class FeatureController extends Controller
             // Revisão de módulo pela IA: só para quem tem o módulo Sistema (altera o código local).
             'reviews' => fn () => feature('superadmin.system', $request->user()) ? [
                 'modules' => app(ModuleReviewService::class)->overview(),
+                // Módulos do app sem chave de funcionalidade (aba Outros módulos): só revisão, sem liga/desliga.
+                'others' => AppModuleReviewCatalog::list(),
                 'blockers' => app(ModuleReviewService::class)->blockers(),
             ] : null,
         ]);

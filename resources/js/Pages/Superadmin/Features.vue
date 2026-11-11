@@ -3,7 +3,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { LayoutGrid, ShieldCheck, Sparkles, ToggleRight } from '@lucide/vue';
+import { Blocks, LayoutGrid, ShieldCheck, Sparkles, ToggleRight } from '@lucide/vue';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
@@ -21,8 +21,12 @@ import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 
 interface F { key: string; name: string; area: string; enabled: boolean; overrides: Record<string, number> }
 interface ReviewInfo { id: number; status: string; status_label: string; last_review_at: string | null; available_at: string | null; available_at_label: string | null }
-const props = defineProps<{ features: F[]; tab: string; reviews: { modules: Record<string, ReviewInfo>; blockers: string[] } | null }>();
-const tab = useTabUrl(props.tab, ['app', 'superadmin']);
+/** Módulo do app sem chave de funcionalidade (aba Outros módulos): só revisão pela IA, sem liga/desliga. */
+interface Other { key: string; name: string; description: string }
+/** O que a revisão precisa de uma linha (funcionalidade ou outro módulo). */
+type Reviewable = { key: string; name: string };
+const props = defineProps<{ features: F[]; tab: string; reviews: { modules: Record<string, ReviewInfo>; others: Other[]; blockers: string[] } | null }>();
+const tab = useTabUrl(props.tab, ['app', 'superadmin', 'others']);
 const q = ref('');
 const state = ref('all');
 watch(tab, () => ((q.value = ''), (state.value = 'all')));
@@ -41,10 +45,14 @@ const kpis = computed(() => ({
     plan: sumOverrides(['plan']),
     account: sumOverrides(['account']),
 }));
+const others = computed(() => props.reviews?.others ?? []);
 const tabs = computed(() => [
     { key: 'app', label: 'App', icon: LayoutGrid, count: kpis.value.appTotal },
     { key: 'superadmin', label: 'Módulos do Superadmin', icon: ShieldCheck, count: kpis.value.saTotal },
+    // Só para quem pode revisar (módulo Sistema): a aba não tem liga/desliga.
+    ...(props.reviews ? [{ key: 'others', label: 'Outros módulos', icon: Blocks, count: others.value.length }] : []),
 ]);
+const otherRows = computed(() => others.value.filter((o) => !q.value || norm(o.name).includes(norm(q.value)) || o.key.includes(norm(q.value)) || norm(o.description).includes(norm(q.value))));
 const norm = (s: string | null | undefined) => (s ?? '').toLocaleLowerCase('pt-BR');
 const rows = computed(() =>
     byArea(tab.value === 'superadmin' ? 'superadmin' : 'app')
@@ -60,12 +68,12 @@ const pillViews = computed(() => {
     ];
 });
 const SCOPE: Record<string, string> = { plan: 'plano', account: 'conta', user: 'usuário' };
-const label = (f: F) => f.name.replace('Superadmin: ', '');
+const label = (f: Reviewable) => f.name.replace('Superadmin: ', '');
 
 // ---------------------------------------------------------------- revisão de módulo pela IA
 const reviewOf = (key: string) => props.reviews?.modules[key] ?? null;
 const running = computed(() => Object.entries(props.reviews?.modules ?? {}).find(([, r]) => r.status === 'running')?.[0] ?? null);
-// "Últ. revisão" aparece depois da primeira revisão de qualquer módulo.
+// "Últ. revisão" aparece depois da primeira revisão de qualquer módulo (na aba Outros módulos, sempre).
 const showLastReview = computed(() => Object.keys(props.reviews?.modules ?? {}).length > 0);
 const now = ref(Date.now());
 let clock: ReturnType<typeof setInterval> | undefined;
@@ -81,7 +89,7 @@ watch(
     },
     { immediate: true },
 );
-const blockedReason = (f: F): string | null => {
+const blockedReason = (f: Reviewable): string | null => {
     const r = reviewOf(f.key);
     if (props.reviews?.blockers.length) return `Indisponível: ${props.reviews.blockers.length > 1 ? 'há pré-requisitos pendentes' : 'há um pré-requisito pendente'}. Veja o aviso "Revisão de módulo indisponível" acima da tabela.`;
     if (running.value === f.key) return 'Revisão em andamento';
@@ -89,7 +97,7 @@ const blockedReason = (f: F): string | null => {
     if (r?.available_at && Date.parse(r.available_at) > now.value) return `Disponível a partir de ${r.available_at_label}`;
     return null;
 };
-const confirming = ref<F | null>(null);
+const confirming = ref<Reviewable | null>(null);
 const confirmOpen = computed({ get: () => !!confirming.value, set: (v) => !v && (confirming.value = null) });
 const starting = ref(false);
 function startReview() {
@@ -107,7 +115,7 @@ function startReview() {
 }
 const drawer = ref<{ id: number; name: string } | null>(null);
 const drawerOpen = computed({ get: () => !!drawer.value, set: (v) => !v && (drawer.value = null) });
-const openReview = (f: F) => {
+const openReview = (f: Reviewable) => {
     const r = reviewOf(f.key);
     if (r) drawer.value = { id: r.id, name: label(f) };
 };
@@ -127,7 +135,7 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
 
         <UiFilterBar class="mb-4">
             <SearchInput v-model="q" placeholder="Nome ou chave" width="w-72" />
-            <ViewPills v-model="state" :views="pillViews" />
+            <ViewPills v-if="tab !== 'others'" v-model="state" :views="pillViews" />
         </UiFilterBar>
 
         <UiAlert v-if="reviews?.blockers.length" tone="warning" title="Revisão de módulo indisponível" class="mb-4">
@@ -136,8 +144,49 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
             </ul>
         </UiAlert>
 
+        <!-- Outros módulos: partes do app sem chave de funcionalidade, só com a revisão pela IA -->
+        <UiDataTable v-if="tab === 'others' && reviews">
+            <table v-if="otherRows.length" class="ods-table">
+                <thead>
+                    <tr>
+                        <th>Módulo</th>
+                        <th class="w-44">Últ. revisão</th>
+                        <th class="w-44"><span class="sr-only">Ações</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="o in otherRows" :key="o.key">
+                        <td>
+                            <div class="flex items-center gap-3">
+                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><Blocks :size="18" /></span>
+                                <div class="min-w-0">
+                                    <p class="font-medium">{{ o.name }}</p>
+                                    <p class="text-xs text-ink-700">{{ o.description }}</p>
+                                    <p class="font-mono text-xs text-ink-500">{{ o.key }}</p>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <button v-if="reviewOf(o.key)" type="button" class="flex flex-col items-start gap-1 text-left" :aria-label="`Ver revisão de ${o.name}`" @click="openReview(o)">
+                                <UiBadge :tone="TONE[reviewOf(o.key)!.status] ?? 'neutral'">{{ reviewOf(o.key)!.status_label }}</UiBadge>
+                                <span v-if="reviewOf(o.key)!.last_review_at" class="text-xs text-ink-700">{{ reviewOf(o.key)!.last_review_at }}</span>
+                            </button>
+                            <span v-else class="text-xs text-ink-500">nunca</span>
+                        </td>
+                        <td>
+                            <UiTooltip v-if="blockedReason(o)" :text="blockedReason(o)!">
+                                <UiButton size="sm" disabled><Sparkles :size="16" />Revisar módulo</UiButton>
+                            </UiTooltip>
+                            <UiButton v-else size="sm" @click="confirming = o"><Sparkles :size="16" />Revisar módulo</UiButton>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            <UiEmptyState v-else title="Nenhum módulo encontrado" description="Ajuste a busca." />
+        </UiDataTable>
+
         <!-- App / Superadmin -->
-        <UiDataTable>
+        <UiDataTable v-else>
             <table v-if="rows.length" class="ods-table">
                 <thead>
                     <tr>
@@ -182,6 +231,7 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
             <UiEmptyState v-else title="Nenhuma funcionalidade encontrada" description="Ajuste a busca ou o filtro." />
         </UiDataTable>
         <p v-if="tab === 'superadmin'" class="mt-3 text-xs text-ink-700">Para dar ou tirar módulos de um membro específico, use Equipe Superadmin › Permissões.</p>
+        <p v-if="tab === 'others'" class="mt-3 text-xs text-ink-700">Partes do app que não se ligam por plano (site, central de ajuda, cadastro, contratação, provas). Integrações externas são revisadas em Integrações.</p>
 
         <UiModal v-model:open="confirmOpen" :title="`Revisar módulo · ${confirming ? label(confirming) : ''}`">
             <div class="space-y-3 text-sm">

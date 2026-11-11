@@ -9,7 +9,19 @@ namespace App\Services\Review;
  */
 final class IntegrationReviewCatalog
 {
-    /** @var array<string, array{name: string, terms: list<string>, guidance: string}> */
+    /**
+     * Abas de Integrações que usam a revisão de outra integração: SMS Mais e Comtele são revisadas juntas ("sms"),
+     * porque a reserva automática só faz sentido vista com o provedor principal.
+     *
+     * @var array<string, string>
+     */
+    public const ALIASES = ['smsmais' => 'sms'];
+
+    /**
+     * doc: arquivo de registro da integridade quando não é docs/integracoes/<tipo>.md.
+     *
+     * @var array<string, array{name: string, terms: list<string>, guidance: string, doc?: string}>
+     */
     public const TARGETS = [
         'asaas' => [
             'name' => 'Asaas (cobranças)',
@@ -104,7 +116,7 @@ final class IntegrationReviewCatalog
             'guidance' => <<<'TXT'
             Métodos e arquivos:
             - App\Services\WhatsApp\MetaClient: fromCredentials, configured, account, phoneNumbers, subscribedApps, subscribeApp, subscribeAppWebhook, debugToken, registerNumber, templates, template, createTemplate, editTemplate, deleteTemplate, sendTemplate, validSignature (Graph API v27.0, appsecret_proof, "+" no número).
-            - App\Services\WhatsApp\WhatsAppService: status/ready (ação pronta), phoneVerificationRequired, quota/hasQuota/senderOptions (cota mensal por plano), sendNow (códigos), queue/notifyRecipient (avisos de envelope), deliver, refreshSnapshot, syncTemplates, createTemplate, editTemplate, deleteTemplate, handleWebhook.
+            - App\Services\WhatsApp\WhatsAppService: status/ready (ação pronta), phoneVerificationRequired, quota/hasQuota/senderOptions (cota mensal por plano), sendNow (códigos), queue/notifyRecipient (convite, lembrete e concluído, só forma de envio WhatsApp), deliver, refreshSnapshot, syncTemplates, createTemplate, editTemplate, deleteTemplate, handleWebhook.
             - TemplateBuilder (formulário → corpo da Meta, variáveis nomeadas viram {{1}}…), TemplateSchema (parâmetros, associação automática, components do envio), WhatsAppActions (catálogo de ações e modelos recomendados), WhatsAppCodes (códigos de 6 dígitos com HMAC, validade, tentativas e intervalo).
             - Controllers: Superadmin\WhatsAppController, WhatsAppWebhookController (GET hub.challenge, POST com X-Hub-Signature-256), Auth\PhoneVerificationController, PasswordController (recuperação pelo WhatsApp), SigningController (código do signatário); middleware EnsurePhoneVerified; job SendWhatsAppMessage; IntegrationController (salvar/testar) e IntegrationConfigurator.
             Aplicações: confirmação obrigatória do celular antes de liberar o app, recuperação de senha por código, código para o signatário abrir o documento, convite com link pessoal, lembretes, avisos de expiração e conclusão, cota de mensagens por plano, telas Superadmin › WhatsApp (números, modelos, ações, mensagens).
@@ -125,10 +137,10 @@ final class IntegrationReviewCatalog
             - App\Services\Sms\SmsMaisClient (principal): fromCredentials, configured, sandbox, maxChars (160 sem SMS longo), send (https://smsmais.com, Authorization: Bearer, POST /send com messages[{id: ext_id, destinations[{to}], msg}] e Idempotency-Key), account (GET /saldo), lookup (GET /status?ext_id=, 404 = não recebeu), replies (GET /buscar_respostas), events (webhook de entrega).
             - App\Services\Sms\ComteleClient (reserva): fromCredentials, configured, balance, routes, account, send, cancel (Painel Novo: https://api.comtele.com.br, x-api-key, POST /messages/sms/send com receivers/message/route/tag/custom; Painel Antigo: https://sms.comtele.com.br/api/v2, auth-key, POST /send e GET /credits).
             - App\Services\Sms\SmsException (rejected, unavailable, uncertain; pausa) e SmsProviders (ordem, liga/desliga, credenciais lidas na hora, pausa em cache).
-            - App\Services\Sms\SmsService: status/ready/resolve (ação pronta ou reserva), quota/hasQuota/senderOptions (cota mensal por plano), compose (texto enviado e texto do histórico com código e token mascarados), sendNow (códigos), queue/notifyRecipient/notifySender (avisos), deliver (ordem, reserva, pausa, tentativas), reconcile/check/syncStatuses (sem confirmação e consulta da situação), syncReplies, refreshSnapshot (saldo e rotas por provedor), handleWebhook (Comtele: Status e Replies), handleSmsMaisWebhook, applyProviderStatus.
+            - App\Services\Sms\SmsService: status/ready/resolve (ação pronta ou reserva), quota/hasQuota/senderOptions (cota mensal por plano), compose (texto enviado e texto do histórico com código e token mascarados), sendNow (códigos), queue/notifyRecipient (convite, lembrete e concluído, só forma de envio SMS), deliver (ordem, reserva, pausa, tentativas), reconcile/check/syncStatuses (sem confirmação e consulta da situação), syncReplies, refreshSnapshot (saldo e rotas por provedor), handleWebhook (Comtele: Status e Replies), handleSmsMaisWebhook, applyProviderStatus.
             - SmsActions (catálogo de ações e textos padrão), SmsText (variáveis, remoção de acentos, partes GSM-7/Unicode), SmsCodes e VerificationCodes (códigos de 6 dígitos com HMAC, validade, tentativas e intervalo, compartilhados com o WhatsApp).
             - Controllers: Superadmin\SmsController, SmsWebhookController (POST /webhooks/sms/{token} da Comtele e POST /webhooks/smsmais/{token} da SMS Mais), SignupController (cadastro público), Auth\PhoneVerificationController e PasswordController (canal SMS), SigningController (código do signatário por SMS); BillingReminders e o comando billing:sms-reminders; job SendSmsMessage; IntegrationController (salvar/testar) e IntegrationConfigurator.
-            Aplicações: código do cadastro público (a conta só nasce depois dele), confirmação do celular e recuperação de senha por SMS, forma de envio SMS do destinatário (convite, lembretes, avisos), código do signatário por SMS, avisos ao remetente quando o WhatsApp não está pronto, lembretes de cobrança antes do vencimento (exceto cartão) e em atraso, cota de SMS por plano, telas Superadmin › SMS (rotas, mensagens, histórico).
+            Aplicações: código do cadastro público (a conta só nasce depois dele), confirmação do celular e recuperação de senha por SMS, forma de envio SMS do destinatário (convite, lembretes e documento concluído sem e-mail), código do signatário por SMS, lembretes de cobrança antes do vencimento (exceto cartão) e em atraso, cota de SMS por plano, telas Superadmin › SMS (rotas, mensagens, histórico).
             O que conferir:
             - Integração exclusiva do Superadmin; rotas do Superadmin protegidas por superadmin:integrations.
             - Reserva: a Comtele só envia quando a SMS Mais com certeza não aceitou; "uncertain" (tempo esgotado depois do envio) nunca é reenviado por outro provedor; reenvio só pela SMS Mais com o mesmo externalId depois da consulta mostrar que ela não recebeu; nada em dobro.
@@ -138,6 +150,45 @@ final class IntegrationReviewCatalog
             - Cota: só ações de envelope contam; falhas, não enviados e cancelados não contam; o código do signatário nunca trava a assinatura; plano com 0 esconde a opção SMS.
             - Testes com Http::fake (tests/Feature/SmsIntegrationTest.php e SmsProvidersTest.php). Não chame as APIs reais da SMS Mais nem da Comtele.
             TXT,
+        ],
+        'freetsa' => [
+            'name' => 'Carimbo do tempo (FreeTSA)',
+            'terms' => ['TimestampService', 'FreeTsa', 'TimestampToken', 'EgressThrottle', 'IssueTimestamp', 'proofs.timestamp', "'freetsa'"],
+            'guidance' => <<<'TXT'
+            Métodos e arquivos:
+            - App\Services\Proofs\Timestamp\FreeTsa: url, buildRequest (TimeStampReq RFC 3161 com nonce e certReq, só o SHA-256 binário do contrato final), newNonce, stamp (POST application/timestamp-query), verifyResponse (status, nonce, imprint, política, certificado da TSA), verifyFile, publicInfo; TimestampToken (genTime, serial, política, TSA).
+            - App\Services\Proofs\TimestampService: enabled, issue (envelope concluído → envelope_proofs kind timestamp, subject_sha256 = final_sha256), test (teste de Superadmin › Integrações › FreeTSA).
+            - App\Services\Proofs\EgressThrottle::freeTsa/run (1 requisição por segundo por IP, também no teste), OpenSsl (chamadas ao binário openssl), ProofException.
+            - Job App\Jobs\IssueTimestamp (fila, tentativas e backoff), ProofManager (register, dispatch, queue, retry, sweep) e o comando proofs:sweep; IntegrationController (aba freetsa, testar) e IntegrationConfigurator.
+            - Quem usa: CompletionService (registra as provas na conclusão), EnvelopeController (download do carimbo .tsr e reprocessar), SigningController e Api\EnvelopeApiController (downloads), VerifyController (verificação pública do carimbo), resources/views/pdf/certificate.blade.php.
+            Aplicações: carimbo do tempo independente sobre o contrato final de cada envelope concluído, conferido na verificação pública e incluído no pacote ZIP do download completo.
+            O que conferir:
+            - Só o SHA-256 sai do servidor (nunca o PDF, nomes ou dados do envelope); o pedido e a resposta batem (nonce, imprint, algoritmo) e o token é guardado como emitido só depois de verificado.
+            - O carimbo vale para o arquivo final exato (caminho endereçado pelo conteúdo final-{sha16}.pdf; subject_sha256 = final_sha256); uma prova de cada tipo por envelope, sem duplicar em reentrega ou reprocessamento simultâneo.
+            - Limite de 1 requisição/s por IP respeitado em todos os caminhos; FreeTSA fora do ar deixa a prova pendente ou com falha e o proofs:sweep tenta de novo, sem travar a conclusão do envelope.
+            - Isolamento: downloads e reprocessamento só para quem tem acesso ao envelope; tenant correto nos jobs (fila sem sessão).
+            - Testes com Http::fake e a TSA de desenvolvimento (tests/Feature/Proofs/*). Não chame a FreeTSA real (FreeTsaLiveTest só roda com FREETSA_LIVE=1).
+            TXT,
+        ],
+        'icp_seal' => [
+            'name' => 'Selo eletrônico ICP-Brasil',
+            'terms' => ['SealService', 'SealVault', 'SealCredential', 'SealCredentialValidator', 'PadesSigner', 'PadesVerifier', 'ChainValidator', 'SealCompletionCertificate', 'SealCertificateController', 'DevPki', 'proofs.seal'],
+            'guidance' => <<<'TXT'
+            Métodos e arquivos:
+            - App\Services\Proofs\SealService: enabled, operatorCnpj, install (envio do .pfx/.p12), remove, test (PDF de teste), sealEnvelope (selo PAdES no comprovante de conclusão).
+            - App\Services\Proofs\Seal: SealVault (protect/open: PFX e senha cifrados, únicos que os leem), Pkcs12Reader, SealCredential, SealCredentialValidator (SE-S ou e-CNPJ A1 da operadora, validade, uso de chave, CNPJ), CertificateInspector, ChainValidator (cadeia ICP-Brasil, LCR, raiz de desenvolvimento só fora de produção), SealPolicies (PA_PAdES_AD_RB v1.3), PdfStructure, PadesSigner (sign, cms), PadesVerifier (verify), DevPki (PKI fictícia dos testes), SealValidationException.
+            - Superadmin\SealCertificateController (store, destroy, sample) e as telas Superadmin › Integrações › Selo ICP-Brasil (SealCertificatePanel.vue); job App\Jobs\SealCompletionCertificate; ProofManager e proofs:sweep.
+            - Quem usa: CompletionService (registra a prova), EnvelopeController/SigningController/Api\EnvelopeApiController (download do comprovante selado e do pacote ZIP), VerifyController (verificação pública do selo), resources/views/pdf/certificate.blade.php.
+            Aplicações: selo eletrônico da empresa operadora sobre o comprovante de conclusão de cada envelope concluído, conferido na verificação pública.
+            O que conferir:
+            - O PFX e a senha só passam pelo SealVault: nunca em tela, log, auditoria, mensagem de erro, payload de fila ou resposta JSON; o arquivo enviado é descartado depois de cifrado; erro de senha não revela nada do certificado.
+            - Validação do certificado antes de aceitar: tipo (SE-S ou e-CNPJ A1), validade, cadeia ICP-Brasil, revogação, CNPJ da operadora; raiz de desenvolvimento recusada em produção.
+            - Assinatura PAdES correta (ByteRange cobrindo todo o arquivo menos o conteúdo da assinatura, política e atributos assinados), PDF selado continua abrindo e verificável; o comprovante é o mesmo do download (subject_sha256 = final_sha256 do envelope).
+            - Selo removido ou vencido: novas provas ficam pendentes/com falha com motivo claro e reprocessáveis; provas já emitidas continuam válidas.
+            - Rotas do Superadmin protegidas (superadmin:integrations), upload com limite e throttle; isolamento de envelopes nos downloads.
+            - Testes com a PKI fictícia DevPki (tests/Feature/Proofs/*). Não use certificado real nem acesse LCRs reais (Http::fake).
+            TXT,
+            'doc' => 'docs/integracoes/selo-icp-brasil.md',
         ],
     ];
 
@@ -153,7 +204,7 @@ final class IntegrationReviewCatalog
             name: $t['name'],
             kind: 'integration',
             scope: 'integração externa "'.$type.'" (Superadmin › Integrações)',
-            docPath: 'docs/integracoes/'.$type.'.md',
+            docPath: $t['doc'] ?? 'docs/integracoes/'.$type.'.md',
             terms: $t['terms'],
             guidance: $t['guidance'],
         );

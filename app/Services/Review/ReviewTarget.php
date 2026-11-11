@@ -5,8 +5,9 @@ namespace App\Services\Review;
 use App\Models\Feature;
 
 /**
- * O que uma revisão pela IA revisa: um módulo (funcionalidade, chave da tabela features) ou uma
- * integração externa (chave "integration.<tipo>", catálogo em {@see IntegrationReviewCatalog}).
+ * O que uma revisão pela IA revisa: um módulo (funcionalidade, chave da tabela features), um módulo do app sem
+ * chave de funcionalidade (chave "module.<nome>", catálogo em {@see AppModuleReviewCatalog}) ou uma integração
+ * externa (chave "integration.<tipo>", catálogo em {@see IntegrationReviewCatalog}).
  * A execução é a mesma (ReviewAgent, ModuleReviewService); muda só o escopo do prompt e o arquivo
  * de registro da integridade.
  */
@@ -31,6 +32,9 @@ final class ReviewTarget
     {
         if (str_starts_with($key, self::INTEGRATION_PREFIX)) {
             return IntegrationReviewCatalog::target(substr($key, strlen(self::INTEGRATION_PREFIX)));
+        }
+        if (str_starts_with($key, AppModuleReviewCatalog::PREFIX)) {
+            return AppModuleReviewCatalog::target(substr($key, strlen(AppModuleReviewCatalog::PREFIX)));
         }
         $feature = Feature::where('key', $key)->first();
 

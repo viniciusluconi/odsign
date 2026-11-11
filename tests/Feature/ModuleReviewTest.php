@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Ai\AnthropicService;
 use App\Services\FeatureManager;
 use App\Services\Git\GitRepository;
+use App\Services\Review\AppModuleReviewCatalog;
 use App\Services\Review\CheckRunner;
 use App\Services\Review\IntegrationReviewCatalog;
 use App\Services\Review\ReviewAgent;
@@ -620,6 +621,42 @@ class ModuleReviewTest extends TestCase
         $this->assertSame(0, ModuleReview::where('status', 'running')->count());
     }
 
+    public function test_other_app_modules_are_listed_and_reviewed_like_features(): void
+    {
+        Process::fake(['*odsign:review-module*' => Process::result()]);
+        $this->bindServices();
+
+        $this->get(route('superadmin.features.index'))->assertInertia(fn ($p) => $p
+            ->has('reviews.others', count(AppModuleReviewCatalog::TARGETS))
+            ->where('reviews.others.0.key', 'module.proofs')
+            ->where('reviews.others.0.name', 'Provas do envelope concluído'));
+
+        $this->post(route('superadmin.reviews.store'), ['key' => 'module.site'])->assertSessionHas('success');
+        $review = ModuleReview::sole();
+        $this->assertSame(['module.site', 'running'], [$review->feature_key, $review->status]);
+        $this->get(route('superadmin.features.index'))->assertInertia(fn ($p) => $p->where('reviews.modules', fn ($m) => ($m['module.site']['status'] ?? null) === 'running'));
+        $this->post(route('superadmin.reviews.store'), ['key' => 'module.inexistente'])->assertSessionHasErrors('key');
+    }
+
+    public function test_agent_reviews_app_module_with_its_scope_and_integrity_doc(): void
+    {
+        $finish = ['finish', ['status' => 'integro', 'summary' => 'Cadastro conferido.', 'findings' => []]];
+        $agent = $this->agent([
+            [$finish], // recusado: falta docs/modulos/cadastro-publico.md
+            [['write_file', ['path' => 'docs/modulos/cadastro-publico.md', 'content' => "# Cadastro público\n\n## Integridade\n- Íntegro\n"]]],
+            [$finish],
+        ], $this->checks());
+
+        $review = $agent->run($this->review('module.signup'))->fresh();
+
+        $this->assertSame('integro', $review->status);
+        $this->assertSame(['docs/modulos/cadastro-publico.md'], $review->changed_files);
+        $prompt = json_encode($agent->sent[0], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $this->assertStringContainsString('Revise o módulo \"Cadastro público\"', $prompt);
+        $this->assertStringContainsString('SignupService', $prompt);
+        $this->assertStringContainsString('Outros módulos', $prompt);
+    }
+
     public function test_review_requires_system_module(): void
     {
         $member = User::factory()->superadmin()->create();
@@ -636,7 +673,8 @@ class ModuleReviewTest extends TestCase
         $this->bindServices();
 
         $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p
-            ->where('reviews.types', ['asaas', 's3', 'mail', 'webhooks', 'github', 'whatsapp', 'sms'])
+            ->where('reviews.types', ['asaas', 's3', 'mail', 'webhooks', 'github', 'whatsapp', 'sms', 'freetsa', 'icp_seal'])
+            ->where('reviews.aliases', ['smsmais' => 'sms'])
             ->where('reviews.items', [])
             ->where('reviews.running', null)
             ->where('reviews.blockers', []));
@@ -692,11 +730,26 @@ class ModuleReviewTest extends TestCase
         foreach (IntegrationReviewCatalog::TARGETS as $type => $t) {
             $target = ReviewTarget::find("integration.{$type}");
             $this->assertTrue($target->isIntegration());
-            $this->assertSame("docs/integracoes/{$type}.md", $target->docPath);
+            $this->assertSame($t['doc'] ?? "docs/integracoes/{$type}.md", $target->docPath);
+            $this->assertFileExists(base_path($target->docPath), 'o registro de integridade da integração já existe');
             $this->assertStringContainsString('Métodos e arquivos', $target->guidance);
             $this->assertStringContainsString('Aplicações', $target->guidance);
             $this->assertStringContainsString('O que conferir', $target->guidance);
         }
+        $this->assertSame('docs/integracoes/selo-icp-brasil.md', ReviewTarget::find('integration.icp_seal')->docPath);
+
+        // Módulos do app sem chave de funcionalidade (aba Outros módulos).
+        foreach (AppModuleReviewCatalog::TARGETS as $name => $t) {
+            $target = ReviewTarget::find("module.{$name}");
+            $this->assertSame(['module', "module.{$name}", "docs/modulos/{$t['doc']}.md"], [$target->kind, $target->key, $target->docPath]);
+            $this->assertFalse($target->isIntegration());
+            $this->assertStringContainsString('Métodos e arquivos', $target->guidance);
+            $this->assertStringContainsString('Aplicações', $target->guidance);
+            $this->assertStringContainsString('O que conferir', $target->guidance);
+            $this->assertNotSame('', $t['description']);
+        }
+        $this->assertSame(['module.proofs', 'module.site', 'module.signup', 'module.checkout'], array_column(AppModuleReviewCatalog::list(), 'key'));
+        $this->assertNull(ReviewTarget::find('module.nao-existe'));
         $this->assertNull(ReviewTarget::find('integration.anthropic'));
         $this->assertNull(ReviewTarget::find('nao-existe'));
     }
