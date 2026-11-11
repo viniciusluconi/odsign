@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\EnvelopeNotification;
 use App\Models\ActivityLog;
 use App\Models\AppRelease;
 use App\Models\Setting;
@@ -15,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /** Painel de sistema: apenas ações predefinidas, sem terminal. */
@@ -110,6 +112,11 @@ class SystemController extends Controller
 
     public function settings(Request $request)
     {
+        $footerLink = function (string $attribute, mixed $value, \Closure $fail) {
+            if (! EnvelopeNotification::link($value)) {
+                $fail('Informe um endereço completo (com https) ou um e-mail.');
+            }
+        };
         $data = $request->validate([
             'app_name' => ['required', 'string', 'max:60'],
             'mail_from_address' => ['nullable', 'email'],
@@ -122,7 +129,16 @@ class SystemController extends Controller
             'remove_favicon' => ['boolean'],
             'superadmin_favicon' => ['nullable', 'file', 'max:1024', 'extensions:png,svg,ico'],
             'remove_superadmin_favicon' => ['boolean'],
-        ], [], ['logo' => 'logotipo', 'superadmin_logo' => 'logotipo do Superadmin', 'favicon' => 'favicon', 'superadmin_favicon' => 'favicon do Superadmin']);
+            // Cadastro público (Experimente grátis): ligado, plano das novas contas e links dos termos.
+            'signup_enabled' => ['sometimes', 'boolean'],
+            'signup_plan_id' => ['nullable', 'integer', Rule::exists('plans', 'id')->whereNull('deleted_at')],
+            'signup_terms_url' => ['nullable', 'url:https,http', 'max:255'],
+            'signup_privacy_url' => ['nullable', 'url:https,http', 'max:255'],
+            // Links do rodapé dos e-mails: endereço da página ou e-mail (vira mailto:).
+            'mail_contact_url' => ['nullable', 'string', 'max:255', $footerLink],
+            'mail_support_url' => ['nullable', 'string', 'max:255', $footerLink],
+            'mail_report_url' => ['nullable', 'string', 'max:255', $footerLink],
+        ], [], ['mail_contact_url' => 'link do Fale conosco', 'mail_support_url' => 'link do Suporte', 'mail_report_url' => 'link do Denunciar e-mail', 'logo' => 'logotipo', 'superadmin_logo' => 'logotipo do Superadmin', 'favicon' => 'favicon', 'superadmin_favicon' => 'favicon do Superadmin', 'signup_plan_id' => 'plano do cadastro', 'signup_terms_url' => 'link dos Termos de Uso', 'signup_privacy_url' => 'link da Política de Privacidade']);
 
         // campo do formulário => [slot, campo de remoção]
         $fields = [
@@ -151,6 +167,15 @@ class SystemController extends Controller
         Setting::put('app.name', $data['app_name']);
         Setting::put('mail.from_address', $data['mail_from_address'] ?? null);
         Setting::put('mail.from_name', $data['mail_from_name'] ?? null);
+        foreach (['contact', 'support', 'report'] as $link) {
+            Setting::put("mail.{$link}_url", isset($data["mail_{$link}_url"]) ? trim($data["mail_{$link}_url"]) : null);
+        }
+        if ($request->has('signup_enabled')) {
+            Setting::put('signup.enabled', $request->boolean('signup_enabled') ? '1' : '0');
+            Setting::put('signup.plan_id', $data['signup_plan_id'] ?? null);
+            Setting::put('signup.terms_url', $data['signup_terms_url'] ?? null);
+            Setting::put('signup.privacy_url', $data['signup_privacy_url'] ?? null);
+        }
         foreach ($fields as $field => [$slot, $remove]) {
             if (isset($uploads[$slot])) {
                 try {

@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Account;
+use App\Models\ActivityLog;
+use App\Models\Plan;
+use App\Models\Setting;
+use App\Models\Signup;
+use App\Models\SmsMessage;
+use App\Models\User;
+use App\Services\Sms\SmsService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use RuntimeException;
+
+/**
+ * Cadastro público ("Experimente grátis", no padrão do trial do DocuSign): e-mail → dados → código por SMS.
+ * A conta (no plano do cadastro, por padrão o plano gratuito à venda) e o usuário administrador só são criados
+ * depois do código certo, com o celular já confirmado: o acesso ao app só é liberado após a confirmação.
+ *
+ * Configuração em Superadmin › Configurações gerais › Cadastro público (signup.*); o código sai pela ação
+ * "Código do cadastro" de Superadmin › SMS.
+ */
+class SignupService
+{
+    /** Proteção contra disparo de SMS em massa pelo formulário público (SMS pumping). */
+    public const MAX_SMS_PER_IP_HOUR = 6;
+
+    public const MAX_SMS_PER_PHONE_DAY = 6;
+
+    public function __construct(protected SmsService $sms) {}
+
+    public function enabled(): bool
+    {
+        return Setting::get('signup.enabled', '0') === '1';
+    }
+
+    /** Plano das contas criadas pelo cadastro: o escolhido ou, sem escolha, o plano gratuito à venda. */
+    public function plan(): ?Plan
+    {
+        $id = Setting::get('signup.plan_id');
+        $plan = $id ? Plan::where('active', true)->find((int) $id) : null;
+
+        return $plan ?? Plan::where('active', true)->where('price', 0)->orderBy('id')->first();
+    }
+
+    /** Link configurado em Configurações gerais ou, sem ele, a página do site (odsign.com.br/termos-de-uso). */
+    public function termsUrl(): ?string
+    {
+        return Setting::get('signup.terms_url') ?: (config('site.enabled') ? 'https://'.config('site.domain').'/termos-de-uso' : null);
+    }
+
+    public function privacyUrl(): ?string
+    {
+        return Setting::get('signup.privacy_url') ?: (config('site.enabled') ? 'https://'.config('site.domain').'/privacidade' : null);
+    }
+
+    /** O que impede o cadastro agora (vazio = disponível). @return list<string> */
+    public function issues(): array
+    {
+        $issues = [];
+        if (! $this->enabled()) {
+            $issues[] = 'O cadastro público está desligado (Superadmin › Configurações gerais › Cadastro público).';
+        }
+        if (! $this->plan()) {
+            $issues[] = 'Nenhum plano à venda para as novas contas: escolha o plano do cadastro em Configurações gerais.';
+        }
+        foreach ($this->sms->status('signup_verification')['issues'] as $issue) {
+            $issues[] = 'SMS › Código do cadastro: '.$issue;
+        }
+
+        return $issues;
+    }
+
+    public function available(): bool
+    {
+        return $this->issues() === [];
+    }
+
+    /** Só celular brasileiro (DDD + 9 dígitos começando com 9): a Comtele envia para o Brasil e isso barra números caros. */
+    public static function brazilianMobile(?string $digits): bool
+    {
+        return (bool) preg_match('/^55[1-9][1-9]9\d{8}$/', (string) $digits);
+    }
+
+    /** Limites por IP e por número antes de cada envio de código. Lança RuntimeException com a mensagem da tela. */
+    public function guardSms(string $phone, ?string $ip): void
+    {
+        $key = 'signup-sms:'.($ip ?: 'sem-ip');
+        if (RateLimiter::tooManyAttempts($key, self::MAX_SMS_PER_IP_HOUR)) {
+            throw new RuntimeException('Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora.');
+        }
+        $today = SmsMessage::where('action', 'signup_verification')->where('to', $phone)->where('created_at', '>=', now()->subDay())->count();
+        if ($today >= self::MAX_SMS_PER_PHONE_DAY) {
+            throw new RuntimeException('Muitos códigos pedidos para este celular. Tente de novo amanhã ou use outro número.');
+        }
+        RateLimiter::hit($key, 3600);
+    }
+
+    /**
+     * Cria a conta e o usuário administrador (celular confirmado) a partir do cadastro concluído.
+     * E-mail e celular são conferidos de novo aqui: dois cadastros simultâneos com o mesmo e-mail ou o mesmo
+     * celular (os dois recebem o código) não criam duas contas. Cadastro desligado no meio do caminho não cria conta.
+     */
+    public function complete(Signup $signup): User
+    {
+        $plan = ($this->enabled() ? $this->plan() : null) ?? throw new RuntimeException('O cadastro está indisponível no momento. Tente mais tarde.');
+
+        return DB::transaction(function () use ($signup, $plan) {
+            if (User::withTrashed()->where('email', $signup->email)->exists()) {
+                throw new RuntimeException('Este e-mail já tem uma conta. Entre com ele ou recupere a senha.');
+            }
+            if (! $signup->phone || User::where('phone', $signup->phone)->whereNotNull('phone_verified_at')->exists()) {
+                throw new RuntimeException('Este celular já está confirmado em outra conta. Entre com ela ou use outro número.');
+            }
+            $name = trim($signup->first_name.' '.$signup->last_name);
+            $account = Account::create([
+                'name' => trim((string) $signup->company) ?: $name,
+                'email' => $signup->email,
+                'plan_id' => $plan->id,
+                'status' => 'active',
+                'settings' => ['signup' => ['at' => now()->toIso8601String(), 'marketing_opt_in' => $signup->marketing_opt_in, 'ip' => $signup->ip]],
+            ]);
+            $user = new User(['account_id' => $account->id, 'name' => $name, 'email' => $signup->email, 'phone' => $signup->phone, 'role' => 'admin', 'status' => 'active']);
+            // A senha já está em hash no cadastro (o cast "hashed" não refaz o hash).
+            $user->forceFill(['password' => $signup->getAttributes()['password'], 'phone_verified_at' => now()])->save();
+            $signup->forceFill(['user_id' => $user->id, 'completed_at' => now(), 'phone_verified_at' => now()])->save();
+            ActivityLog::record('signup', $account, ['plan' => $plan->name], 'Cadastro público: '.$account->name);
+
+            return $user;
+        });
+    }
+
+    /** Remove cadastros não concluídos com mais de 7 dias (dados pessoais não ficam guardados sem motivo). */
+    public function prune(): int
+    {
+        return Signup::whereNull('completed_at')->where('created_at', '<', now()->subDays(7))->delete();
+    }
+}

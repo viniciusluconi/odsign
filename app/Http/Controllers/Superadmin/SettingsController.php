@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\Plan;
 use App\Models\Setting;
 use App\Services\Host\HostAgent;
+use App\Services\SignupService;
 use App\Services\SystemInfo;
 use App\Support\Branding;
 use Illuminate\Http\JsonResponse;
@@ -22,18 +24,55 @@ class SettingsController extends Controller
         return redirect()->route('superadmin.settings.general');
     }
 
-    public function general(): Response
+    public function general(SignupService $signup): Response
     {
         return Inertia::render('Superadmin/Settings/General', [
             'settings' => [
                 'app_name' => Setting::get('app.name', config('app.name')),
                 'mail_from_address' => Setting::get('mail.from_address', config('mail.from.address')),
                 'mail_from_name' => Setting::get('mail.from_name', config('mail.from.name')),
+                'mail_contact_url' => Setting::get('mail.contact_url'),
+                'mail_support_url' => Setting::get('mail.support_url'),
+                'mail_report_url' => Setting::get('mail.report_url'),
                 'logo_url' => Branding::logoUrl(),
                 'superadmin_logo_url' => Branding::logoUrl('superadmin'),
                 'favicon_url' => Branding::logoUrl('favicon'),
                 'superadmin_favicon_url' => Branding::logoUrl('superadmin_favicon'),
+                'signup_enabled' => $signup->enabled(),
+                'signup_plan_id' => ($id = Setting::get('signup.plan_id')) ? (int) $id : null,
+                'signup_terms_url' => Setting::get('signup.terms_url'),
+                'signup_privacy_url' => Setting::get('signup.privacy_url'),
             ],
+            'signup' => [
+                'url' => route('signup'),
+                'plans' => Plan::where('active', true)->orderBy('price')->orderBy('name')->get(['id', 'name', 'price', 'cycle']),
+                'default_plan' => $signup->plan()?->name,
+                'issues' => $signup->issues(),
+            ],
+        ]);
+    }
+
+    /**
+     * Pré-visualização do cadastro público (etapas 1, 2 e 3) com dados de exemplo, para o Superadmin conferir antes
+     * de abrir ao público. Nada é enviado nem gravado: a página recebe preview = true e não envia os formulários.
+     */
+    public function signupPreview(Request $request, SignupService $signup): Response
+    {
+        $step = in_array($request->query('etapa'), ['email', 'details', 'code', 'existing'], true) ? $request->query('etapa') : 'email';
+
+        return Inertia::render('Auth/Signup', [
+            'step' => $step === 'existing' ? 'email' : $step,
+            'available' => true,
+            'existing' => $step === 'existing' ? 'maria@empresa.com.br' : null,
+            'email' => 'maria@empresa.com.br',
+            'details' => ['first_name' => 'Maria', 'last_name' => 'Silva', 'company' => 'Imobiliária Exemplo', 'phone' => '5511987654321'],
+            'masked' => '+55 11 •••••-4321',
+            'resendIn' => 42,
+            'ttl' => 10,
+            'plan' => $signup->plan()?->only(['name', 'max_users', 'max_envelopes_month']),
+            'termsUrl' => $signup->termsUrl(),
+            'privacyUrl' => $signup->privacyUrl(),
+            'preview' => true,
         ]);
     }
 

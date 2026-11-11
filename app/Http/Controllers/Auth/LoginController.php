@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Services\SignupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -11,9 +12,16 @@ use Inertia\Response;
 
 class LoginController extends Controller
 {
-    public function show(): Response
+    public function show(Request $request): Response
     {
-        return Inertia::render('Auth/Login', ['status' => session('status')]);
+        $email = $request->query('email');
+
+        return Inertia::render('Auth/Login', [
+            'status' => session('status'),
+            'email' => is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null,
+            // Cadastro público disponível: o login mostra o "Experimente grátis".
+            'signup' => app(SignupService::class)->available(),
+        ]);
     }
 
     public function store(Request $request)
