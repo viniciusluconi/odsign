@@ -1,5 +1,45 @@
 # Histórico de versões
 
+## [1.0.2] — 11/11/2026
+
+### Notas da revisão
+
+A versão 1.0.2 adiciona o SMS da plataforma (SMS Mais, com Comtele de reserva) para códigos de verificação, envio ao destinatário e lembretes de cobrança. Também traz o cadastro público "Experimente grátis" com confirmação por SMS. A contratação de planos passa a ser online em Plano e cobrança, e o plano só muda após o pagamento.
+
+Envelopes concluídos ganham carimbo do tempo FreeTSA e selo eletrônico ICP-Brasil, conferidos na verificação pública. Com provas emitidas, o download completo vira ZIP. Chegam ainda o site público, a central de ajuda, o novo layout dos e-mails e o catálogo de planos, sem limite de armazenamento e com cota de SMS.
+
+No deploy, rode as migrações, configure os domínios do site e da ajuda, mantenha o agendador ativo e use o MySQL com backup.
+
+### Alterações realizadas
+
+- SMS da plataforma com SMS Mais como provedor principal e Comtele como reserva automática, usada só quando o principal com certeza não aceitou o envio
+- Painel Superadmin › SMS com ordem e ativação dos provedores, pausa automática com "Retomar agora", saldos, credenciais, webhooks, textos de cada ação e histórico de envios
+- Códigos por SMS na confirmação do celular, na recuperação de senha e na assinatura, com escolha do canal quando WhatsApp e SMS estão disponíveis
+- SMS como forma de envio ao destinatário, também pela API, com cota mensal de SMS por plano e por conta
+- Cadastro público "Experimente grátis" em três etapas, com a conta criada só após a confirmação do celular por código SMS e acesso pelo login
+- Configuração e prévia das etapas do cadastro em Superadmin › Configurações gerais, junto com os links do rodapé dos e-mails
+- Contratação online em Configurações › Plano e cobrança, com pedido pendente e plano alterado somente após a confirmação do pagamento
+- Lembretes de cobrança por SMS antes do vencimento e em atraso, configuráveis em Superadmin › Cobranças
+- Carimbo do tempo FreeTSA (RFC 3161) no contrato final e selo eletrônico ICP-Brasil (PAdES) no certificado de conclusão dos envelopes concluídos
+- Envio, validação, substituição e remoção do certificado de selo (.pfx/.p12, selo eletrônico SE-S ou e-CNPJ A1) e teste da FreeTSA em Superadmin › Integrações
+- Download combinado em ZIP quando há provas emitidas, com download do carimbo e do pacote também na API e na assinatura pública
+- Reprocessamento do carimbo do tempo ou do selo quando a emissão falhar ou ficar pendente
+- Verificação pública passa a conferir o carimbo do tempo e o selo eletrônico
+- Correção da sobrescrita do PDF final em conclusões simultâneas, com o SHA-256 no caminho do arquivo
+- Site público em odsign.com.br com recursos, soluções, preços de Superadmin › Planos, segurança, integrações, perguntas frequentes, Fale conosco e páginas legais
+- Central de ajuda em docs.odsign.com.br com artigos por categoria, capturas de tela e busca instantânea
+- Catálogo de planos de lançamento, sem limite de armazenamento e com nova cota de SMS
+- Campos do site nos planos (exibição pública, ordem, selo, descrição, destaques e texto do botão) e vínculo do plano anual ao mensal correspondente
+- Novo layout único dos e-mails conforme a identidade visual, com ícones, detalhes e rodapé com links configuráveis
+- Mensagens de WhatsApp e SMS reduzidas ao essencial: códigos, convite (também no reenvio e na correção), até 3 lembretes (o aviso de expiração sai como lembrete) e documento concluído só para quem não tem e-mail; recusa, anulação, expiração, cópia e os avisos ao remetente ficam só no e-mail, e quem recebe por e-mail não recebe mais o convite também no WhatsApp
+- Revisão pela IA para as funções novas: FreeTSA e Selo ICP-Brasil em Integrações (a aba SMS Mais usa a revisão do SMS) e a aba Outros módulos em Funcionalidades, com Provas do envelope, Site e central de ajuda, Cadastro público e Contratação online
+- Webhook do WhatsApp mais robusto, sem que campos inesperados derrubem os demais status do lote
+- Correção da contagem da cota de WhatsApp e aviso na escolha do número quando a integração está desligada
+- Sitemap e robots.txt próprios para o site, a central de ajuda e o app, sem indexação das telas logadas
+- Stack de produção com MySQL, healthcheck e scripts de backup do banco
+- Testes executados sempre em SQLite em memória
+- Atualização da documentação de integrações, site e ajuda, backup e estratégia comercial
+
 ## [Não lançado]
 
 ### Alterações realizadas
