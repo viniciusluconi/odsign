@@ -11,7 +11,7 @@ class Subscription extends Model
 {
     use LogsActivity;
 
-    public const STATUS_LABELS = ['active' => 'Ativa', 'overdue' => 'Inadimplente', 'canceled' => 'Cancelada', 'courtesy' => 'Cortesia'];
+    public const STATUS_LABELS = ['active' => 'Ativa', 'overdue' => 'Inadimplente', 'canceled' => 'Cancelada', 'courtesy' => 'Cortesia', 'pending' => 'Aguardando pagamento'];
 
     protected $fillable = ['account_id', 'plan_id', 'status', 'value', 'discount', 'courtesy', 'billing_type', 'next_due_date', 'asaas_subscription_id'];
 

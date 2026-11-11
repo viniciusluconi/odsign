@@ -33,9 +33,16 @@ class Account extends Model
         return $this->hasMany(Envelope::class);
     }
 
+    /** Assinatura em vigor: a mais recente que não está aguardando o 1º pagamento da contratação online. */
     public function subscription(): HasOne
     {
-        return $this->hasOne(Subscription::class)->latestOfMany();
+        return $this->hasOne(Subscription::class)->ofMany(['id' => 'max'], fn ($q) => $q->where('status', '<>', 'pending'));
+    }
+
+    /** Pedido da contratação online aguardando o 1º pagamento (BillingService::checkout); o plano só muda ao pagar. */
+    public function pendingSubscription(): HasOne
+    {
+        return $this->hasOne(Subscription::class)->ofMany(['id' => 'max'], fn ($q) => $q->where('status', 'pending'));
     }
 
     public function payments(): HasMany

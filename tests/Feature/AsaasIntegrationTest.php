@@ -323,7 +323,8 @@ class AsaasIntegrationTest extends TestCase
         $edge = Account::factory()->create();
         $paid = Account::factory()->create();
         $saAccount = $this->sa->account;
-        Payment::create(['account_id' => $late->id, 'value' => 10, 'due_date' => now()->subDays(6), 'status' => 'overdue']);
+        // Datas no dia de Brasília (entre 00:00 e 03:00 UTC o "hoje" em UTC já é o dia seguinte).
+        Payment::create(['account_id' => $late->id, 'value' => 10, 'due_date' => now('America/Sao_Paulo')->subDays(6)->toDateString(), 'status' => 'overdue']);
         Payment::create(['account_id' => $edge->id, 'value' => 10, 'due_date' => now('America/Sao_Paulo')->subDays(5)->toDateString(), 'status' => 'overdue']);
         Payment::create(['account_id' => $paid->id, 'value' => 10, 'due_date' => now()->subDays(30), 'status' => 'received', 'paid_at' => now()]);
         Payment::create(['account_id' => $saAccount->id, 'value' => 10, 'due_date' => now()->subDays(30), 'status' => 'overdue']);

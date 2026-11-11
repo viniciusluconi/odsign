@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -28,7 +28,10 @@ const tokenName = ref('');
                     <UiInput v-model="form.document" label="CPF/CNPJ" />
                     <UiInput v-model="form.email" label="E-mail de cobrança" type="email" />
                 </div>
-                <p class="mt-3 text-sm text-ink-700">Plano atual: <b>{{ account.plan ?? '—' }}</b></p>
+                <p class="mt-3 text-sm text-ink-700">
+                    Plano atual: <b>{{ account.plan ?? '—' }}</b> ·
+                    <Link :href="route('settings.plan')" class="text-accent-600 hover:underline">Plano e cobrança</Link>
+                </p>
             </UiCard>
             <UiCard title="Padrões dos envelopes">
                 <div class="grid gap-6 md:grid-cols-2">

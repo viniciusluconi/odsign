@@ -112,7 +112,7 @@ const items = computed<NavItem[]>(() => {
                 active: pathname.value.startsWith('/configuracoes'),
                 children: [
                     settings('settings.profile', 'Perfil e assinatura'),
-                    ...(admin.value ? [settings('settings.account', 'Conta'), settings('settings.users', 'Usuários')] : []),
+                    ...(admin.value ? [settings('settings.account', 'Conta'), settings('settings.plan', 'Plano e cobrança'), settings('settings.users', 'Usuários')] : []),
                     ...(admin.value && has('webhooks') ? [settings('settings.webhooks', 'Webhooks')] : []),
                 ],
             },

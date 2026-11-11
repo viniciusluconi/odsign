@@ -82,6 +82,11 @@ class BillingService
         // Cliente antes de mexer no banco: se falhar, nada local foi alterado.
         $customer = $charge ? $this->ensureCustomer($account) : null;
 
+        // Pedido da contratação online em aberto perde o sentido quando a equipe define a assinatura.
+        if ($pending = $account->pendingSubscription) {
+            $this->cancelPending($pending);
+        }
+
         $current = $account->subscription;
         $previous = ['status' => $current?->status, 'plan_id' => $account->plan_id];
         $current?->update(['status' => 'canceled']);
@@ -128,6 +133,138 @@ class BillingService
         }
 
         return $sub;
+    }
+
+    /**
+     * Contratação online (Configurações › Plano e cobrança): cria a assinatura no Asaas como pedido "pendente", com a
+     * 1ª cobrança vencendo hoje e a forma de pagamento escolhida pelo cliente na página do Asaas (Pix, boleto ou
+     * cartão). O plano da conta só muda quando essa cobrança é paga (activatePending); até lá a assinatura atual
+     * continua valendo. Sem Asaas configurado não há contratação online (não haveria como cobrar).
+     *
+     * @return array{0: Subscription, 1: string|null} o pedido e o link de pagamento da 1ª cobrança (null se o Asaas
+     *                                                ainda não a gerou: chega pelo webhook)
+     */
+    public function checkout(Account $account, Plan $plan): array
+    {
+        if (! $this->asaas->configured()) {
+            throw new RuntimeException('A contratação online está indisponível no momento. Fale com o suporte.');
+        }
+        if (! $plan->selfServiceAvailable()) {
+            throw new RuntimeException('Este plano não está disponível para contratação online.');
+        }
+        $current = $account->subscription;
+        if ((int) $account->plan_id === (int) $plan->id && $current && $current->status !== 'canceled') {
+            throw new RuntimeException('Sua conta já está neste plano.');
+        }
+        if (! preg_replace('/\D/', '', (string) $account->document)) {
+            throw new RuntimeException('Informe o CPF ou CNPJ da conta para gerar a cobrança.');
+        }
+        // Um pedido em aberto por vez: trocar de plano ou de ciclo antes de pagar substitui o anterior.
+        if ($pending = $account->pendingSubscription) {
+            $this->cancelPending($pending);
+        }
+
+        $customer = $this->ensureCustomer($account);
+        $value = round((float) $plan->price, 2);
+        $sub = Subscription::create([
+            'account_id' => $account->id,
+            'plan_id' => $plan->id,
+            'status' => 'pending',
+            'value' => $value,
+            'discount' => 0,
+            'courtesy' => false,
+            'billing_type' => 'UNDEFINED',
+            'next_due_date' => Dates::today(),
+        ]);
+        try {
+            $remote = $this->asaas->createSubscription([
+                'customer' => $customer,
+                'billingType' => 'UNDEFINED',
+                'value' => $value,
+                'nextDueDate' => Dates::today(),
+                'cycle' => $plan->cycle === 'yearly' ? 'YEARLY' : 'MONTHLY',
+                'description' => "Plano {$plan->name}",
+                'externalReference' => 'sub:'.$sub->id,
+            ]);
+            $sub->update(['asaas_subscription_id' => $this->remoteId($remote)]);
+        } catch (\Throwable $e) {
+            $sub->delete();
+            throw $e;
+        }
+        ActivityLog::record('checkout_started', $account, ['plan' => $plan->name, 'value' => $value], 'Contratação online iniciada: '.$plan->name);
+
+        return [$sub, $this->firstInvoiceUrl($sub)];
+    }
+
+    /**
+     * Link de pagamento da cobrança em aberto do pedido. Busca no Asaas e espelha a cobrança aqui (o webhook pode
+     * ainda não ter chegado). Falha de rede não impede a contratação: devolve null.
+     */
+    public function firstInvoiceUrl(Subscription $sub): ?string
+    {
+        $open = fn () => $sub->payments()->whereIn('status', ['pending', 'overdue'])->whereNotNull('invoice_url')->orderBy('due_date')->value('invoice_url');
+        if ($url = $open()) {
+            return $url;
+        }
+        if (! $sub->asaas_subscription_id || ! $this->asaas->configured()) {
+            return null;
+        }
+        try {
+            $list = $this->asaas->subscriptionPayments($sub->asaas_subscription_id)['data'] ?? [];
+            foreach (is_array($list) ? $list : [] as $data) {
+                if (is_array($data) && is_string($data['id'] ?? null) && $data['id'] !== '') {
+                    $this->handleWebhook(['event' => 'PAYMENT_CREATED', 'payment' => $data + ['subscription' => $sub->asaas_subscription_id]]);
+                }
+            }
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $open();
+    }
+
+    /** Desiste do pedido pendente: cancela no Asaas (com as cobranças em aberto) e aqui. */
+    public function cancelPending(Subscription $sub): void
+    {
+        if ($sub->status !== 'pending') {
+            return;
+        }
+        if ($sub->asaas_subscription_id && $this->asaas->configured()) {
+            try {
+                $this->asaas->cancelSubscription($sub->asaas_subscription_id);
+            } catch (\Throwable) {
+                // já removida lá: segue
+            }
+        }
+        $sub->update(['status' => 'canceled']);
+        $sub->payments()->whereIn('status', ['pending', 'overdue'])->update(['status' => 'canceled']);
+    }
+
+    /**
+     * 1ª cobrança do pedido paga: o pedido vira a assinatura em vigor, a anterior é cancelada (aqui e no Asaas) e a
+     * conta passa para o plano contratado.
+     */
+    protected function activatePending(Payment $payment): void
+    {
+        $sub = $payment->subscription()->first();
+        if (! $sub || $sub->status !== 'pending') {
+            return;
+        }
+        $account = $sub->account;
+        $previous = $account->subscription()->first();
+        if ($previous && $previous->id !== $sub->id && $previous->status !== 'canceled') {
+            $previous->update(['status' => 'canceled']);
+            if ($previous->asaas_subscription_id && $this->asaas->configured()) {
+                try {
+                    $this->asaas->cancelSubscription($previous->asaas_subscription_id);
+                } catch (\Throwable) {
+                    // já cancelada/removida lá
+                }
+            }
+        }
+        $sub->update(['status' => 'active']);
+        $account->update(['plan_id' => $sub->plan_id]);
+        ActivityLog::record('checkout_paid', $account, ['plan' => $sub->plan?->name], 'Plano ativado após o pagamento: '.$sub->plan?->name);
     }
 
     /** Cobrança avulsa. Se o Asaas recusar, a cobrança local não é criada. */
@@ -186,6 +323,7 @@ class BillingService
             $this->asaas->receiveInCash($payment->asaas_payment_id, (float) $payment->value);
         }
         $payment->update(['status' => 'received', 'paid_at' => now()]);
+        $this->activatePending($payment);
         $this->settle($payment);
     }
 
@@ -243,6 +381,9 @@ class BillingService
 
         if ($to === $from) {
             return;
+        }
+        if ($to === 'received') {
+            $this->activatePending($payment);
         }
         if ($to === 'overdue') {
             $sub = $payment->subscription;
@@ -357,7 +498,10 @@ class BillingService
             return 0;
         }
         $limit = Carbon::parse(Dates::today())->subDays($days)->toDateString();
-        $ids = Payment::where('status', 'overdue')->whereDate('due_date', '<', $limit)->distinct()->pluck('account_id');
+        // Cobrança de pedido ainda não pago (contratação online abandonada) não suspende: o plano nem mudou.
+        $ids = Payment::where('status', 'overdue')->whereDate('due_date', '<', $limit)
+            ->where(fn ($q) => $q->whereNull('subscription_id')->orWhereHas('subscription', fn ($s) => $s->where('status', '<>', 'pending')))
+            ->distinct()->pluck('account_id');
         $count = 0;
         Account::whereIn('id', $ids)->where('status', 'active')
             ->whereDoesntHave('users', fn ($q) => $q->where('is_superadmin', true))

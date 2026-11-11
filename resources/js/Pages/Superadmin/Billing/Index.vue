@@ -4,7 +4,8 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { AlarmClock, CircleAlert, MoreVertical, Plus, Receipt, Repeat, X, Building2 } from '@lucide/vue';
+import { AlarmClock, CircleAlert, MessageSquareText, MoreVertical, Plus, Receipt, Repeat, X, Building2 } from '@lucide/vue';
+import BillingReminders, { type ReminderSettings } from '@/Components/Superadmin/BillingReminders.vue';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
@@ -36,12 +37,13 @@ const props = defineProps<{
     plans: { id: number; name: string; price: string; cycle: string }[];
     asaasActive: boolean;
     overdueDays: number;
+    reminders: ReminderSettings;
     filters: { status: string | null; account: string | null };
     stats: { mrr: number; overdue_count: number; overdue_value: number; received_month: number; received_month_count: number; pending_value: number; subscriptions: number; courtesy: number };
     counts: Record<string, number>;
 }>();
 const { has } = useFeature();
-const tab = useTabUrl(props.tab, ['payments', 'subscriptions', 'settings']);
+const tab = useTabUrl(props.tab, ['payments', 'subscriptions', 'settings', 'reminders']);
 const subDrawer = ref(false);
 const payDrawer = ref(false);
 const today = todayISO();
@@ -69,6 +71,12 @@ const tabs = computed(() => [
     { key: 'payments', label: 'Faturas', icon: Receipt, count: total.value },
     { key: 'subscriptions', label: 'Assinaturas', icon: Repeat, count: props.subscriptions.length },
     { key: 'settings', label: 'Inadimplência', icon: AlarmClock, tone: props.overdueDays ? ('success' as const) : ('neutral' as const) },
+    {
+        key: 'reminders',
+        label: 'Lembretes por SMS',
+        icon: MessageSquareText,
+        tone: (props.reminders.before_enabled && props.reminders.before_ready.ready) || (props.reminders.overdue_enabled && props.reminders.overdue_ready.ready) ? ('success' as const) : ('neutral' as const),
+    },
 ]);
 const payMenu = (p: Pay) => [
     { label: 'Abrir link de pagamento', action: () => window.open(p.invoice_url!, '_blank'), hidden: !p.invoice_url },
@@ -178,6 +186,9 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
                 <UiButton variant="primary" @click="editSub()"><Repeat :size="16" />Nova assinatura</UiButton>
             </UiEmptyState>
         </UiDataTable>
+
+        <!-- Lembretes por SMS -->
+        <BillingReminders v-else-if="tab === 'reminders'" :reminders="reminders" />
 
         <!-- Inadimplência -->
         <div v-else class="grid gap-6 lg:grid-cols-3">

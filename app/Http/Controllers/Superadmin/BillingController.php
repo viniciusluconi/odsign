@@ -7,11 +7,14 @@ use App\Models\Account;
 use App\Models\Integration;
 use App\Models\Payment;
 use App\Models\Plan;
+use App\Models\SmsMessage;
 use App\Models\Subscription;
 use App\Services\Billing\AsaasClient;
+use App\Services\Billing\BillingReminders;
 use App\Services\Billing\BillingService;
 use App\Services\IntegrationConfigurator;
 use App\Services\Notifier;
+use App\Services\Sms\SmsService;
 use App\Support\Dates;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -43,7 +46,7 @@ class BillingController extends Controller
                 ]),
                 'meta' => ['current_page' => $payments->currentPage(), 'last_page' => $payments->lastPage(), 'total' => $payments->total()],
             ],
-            'subscriptions' => Subscription::with(['account:id,name', 'plan:id,name,cycle'])->whereIn('status', ['active', 'overdue', 'courtesy'])->latest()->get()->map(fn (Subscription $s) => [
+            'subscriptions' => Subscription::with(['account:id,name', 'plan:id,name,cycle'])->whereIn('status', ['active', 'overdue', 'courtesy', 'pending'])->latest()->get()->map(fn (Subscription $s) => [
                 'id' => $s->id, 'account' => $s->account?->name, 'account_id' => $s->account_id, 'plan' => $s->plan?->name, 'status' => $s->status,
                 'status_label' => Subscription::STATUS_LABELS[$s->status] ?? $s->status, 'value' => (float) $s->value, 'discount' => (float) $s->discount,
                 'effective' => $s->effectiveValue(), 'courtesy' => $s->courtesy, 'next_due_date' => $s->next_due_date?->toDateString(), 'asaas' => (bool) $s->asaas_subscription_id,
@@ -53,6 +56,19 @@ class BillingController extends Controller
             // Situação efetiva (painel ou .env), a mesma que o BillingService e o agendador usam.
             'asaasActive' => AsaasClient::fromConfig()->configured(),
             'overdueDays' => (int) config('services.asaas.overdue_days', 0),
+            // Lembretes por SMS (antes do vencimento e em atraso): configuração e situação das ações de SMS.
+            'reminders' => BillingReminders::settings() + (function () {
+                $sms = app(SmsService::class);
+                $month = now()->startOfMonth();
+
+                return [
+                    'sms_configured' => $sms->configured(),
+                    'before_ready' => $sms->status('billing_reminder'),
+                    'overdue_ready' => $sms->status('billing_overdue'),
+                    'sent_month' => SmsMessage::whereIn('action', ['billing_reminder', 'billing_overdue'])->where('created_at', '>=', $month)->whereNotIn('status', ['failed', 'skipped', 'canceled'])->count(),
+                    'skipped_month' => SmsMessage::whereIn('action', ['billing_reminder', 'billing_overdue'])->where('created_at', '>=', $month)->where('status', 'skipped')->count(),
+                ];
+            })(),
             'filters' => ['status' => $request->input('status'), 'account' => $request->input('account')],
             'stats' => [
                 'mrr' => round($mrr, 2),
@@ -134,10 +150,14 @@ class BillingController extends Controller
         if (! $to || ! $payment->invoice_url) {
             return back()->with('error', 'Conta sem e-mail ou cobrança sem link de pagamento.');
         }
-        $notifier->plain($to, 'Sua cobrança '.config('app.name'), 'Cobrança disponível', [
-            'Valor: R$ '.number_format((float) $payment->value, 2, ',', '.'),
-            'Vencimento: '.Dates::date($payment->due_date?->toDateString()),
-        ], 'Pagar agora', $payment->invoice_url);
+        $notifier->plain($to, 'Sua cobrança '.config('app.name'), 'Cobrança disponível', [], 'Pagar agora', $payment->invoice_url, null, [
+            'icon' => 'lembrete',
+            'lead' => 'Sua cobrança do '.config('app.name').' está disponível para pagamento.',
+            'details' => [
+                ['label' => 'Valor', 'value' => 'R$ '.number_format((float) $payment->value, 2, ',', '.')],
+                ['label' => 'Vencimento', 'value' => (string) Dates::date($payment->due_date?->toDateString())],
+            ],
+        ]);
 
         return back()->with('success', "Link reenviado para {$to}.");
     }
@@ -151,5 +171,26 @@ class BillingController extends Controller
         app(IntegrationConfigurator::class)->apply();
 
         return back()->with('success', $data['overdue_days'] ? "Suspensão automática após {$data['overdue_days']} dias de atraso." : 'Suspensão automática desligada.');
+    }
+
+    public function reminders(Request $request)
+    {
+        $data = $request->validate([
+            'before_enabled' => ['required', 'boolean'],
+            'before_days' => ['array', 'max:5'],
+            'before_days.*' => ['integer', 'min:1', 'max:30'],
+            'overdue_enabled' => ['required', 'boolean'],
+            'overdue_days' => ['array', 'max:6'],
+            'overdue_days.*' => ['integer', 'min:1', 'max:60'],
+        ], [], ['before_days.*' => 'dias antes do vencimento', 'overdue_days.*' => 'dias de atraso']);
+        if ($data['before_enabled'] && empty($data['before_days'])) {
+            return back()->withErrors(['before_days' => 'Escolha ao menos um dia antes do vencimento.']);
+        }
+        if ($data['overdue_enabled'] && empty($data['overdue_days'])) {
+            return back()->withErrors(['overdue_days' => 'Escolha ao menos um dia de atraso.']);
+        }
+        BillingReminders::save(['before_enabled' => $data['before_enabled'], 'before_days' => array_map('intval', $data['before_days'] ?? []), 'overdue_enabled' => $data['overdue_enabled'], 'overdue_days' => array_map('intval', $data['overdue_days'] ?? [])]);
+
+        return back()->with('success', 'Lembretes por SMS salvos.');
     }
 }
