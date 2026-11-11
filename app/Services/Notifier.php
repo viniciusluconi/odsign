@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Mail\EnvelopeNotification;
 use App\Models\Envelope;
 use App\Models\Recipient;
+use App\Services\Sms\SmsService;
 use App\Services\Storage\StorageError;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Dates;
@@ -12,12 +13,13 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 /**
- * Envia as notificações por e-mail do ciclo de vida do envelope (e, para quem tem celular, o mesmo aviso pelo
- * WhatsApp da plataforma: convite, lembrete, expiração e conclusão). Falhas de envio não interrompem o fluxo.
+ * Envia as notificações por e-mail do ciclo de vida do envelope e, para quem tem celular, o mesmo aviso pela
+ * forma de envio do destinatário: WhatsApp ou SMS da plataforma (convite, lembrete, expiração, conclusão...).
+ * Falhas de envio não interrompem o fluxo.
  */
 class Notifier
 {
-    public const DO_NOT_FORWARD = 'Não encaminhe este e-mail: o link é pessoal e dá acesso ao documento.';
+    public const DO_NOT_FORWARD = 'Este e-mail contém um link seguro e pessoal para o seu documento. Não encaminhe este e-mail nem o link para outras pessoas.';
 
     /**
      * URL absoluta para e-mails, sempre a partir do APP_URL: nunca do Host/X-Forwarded-Host da requisição
@@ -57,73 +59,112 @@ class Notifier
         ]);
     }
 
+    /** Detalhes do documento no cartão do e-mail: documento, status, linhas extras e o ID. */
+    protected static function details(Envelope $e, string $status, ?string $tone = null, array $extra = []): array
+    {
+        return [
+            ['label' => 'Documento', 'value' => $e->subject],
+            ['label' => 'Status', 'value' => $status, 'tone' => $tone],
+            ...$extra,
+            ['label' => 'ID do documento', 'value' => (string) $e->id, 'tone' => 'mono'],
+        ];
+    }
+
+    /** "dd/mm/aaaa às HH:mm" no fuso de exibição. */
+    protected static function when(mixed $d): string
+    {
+        $local = Dates::local($d ?? now());
+
+        return $local->format('d/m/Y').' às '.$local->format('H:i');
+    }
+
+    /** @return array<int,array{label:string,text:string}> */
+    protected static function message(string $label, ?string $text): array
+    {
+        return $text ? [['label' => $label, 'text' => $text]] : [];
+    }
+
     public function invitation(Envelope $e, Recipient $r, string $token, bool $reminder = false, bool $corrected = false, bool $resent = false): void
     {
         $sender = $e->sender;
-        $verb = $r->type === 'viewer' ? 'visualizar' : 'assinar';
-        $lines = ["{$sender->name} enviou um documento para você {$verb}."];
-        if ($e->message) {
-            $lines[] = $e->message;
-        }
-        if ($r->private_message) {
-            $lines[] = 'Mensagem para você: '.$r->private_message;
-        }
-        if ($e->expires_at) {
-            $lines[] = 'Disponível até '.Dates::date($e->expires_at).'.';
-        }
+        $viewer = $r->type === 'viewer';
+        $verb = $viewer ? 'visualizar' : 'assinar';
         $prefix = $reminder ? 'Lembrete: ' : ($corrected ? 'Corrigido: ' : '');
         $this->send($r->email, new EnvelopeNotification(
             $prefix.$e->subject,
-            $reminder ? 'Lembrete: documento aguardando você' : 'Você tem um documento para '.$verb,
-            $lines,
-            'Revisar documento',
+            match (true) {
+                $reminder => $viewer ? 'Um documento aguarda sua visualização' : 'Um documento aguarda sua assinatura',
+                $corrected => "{$sender->name} corrigiu um documento para você {$verb}",
+                default => "{$sender->name} enviou um documento para você {$verb}",
+            },
+            [($corrected ? "{$sender->name} corrigiu “{$e->subject}”" : "{$sender->name} enviou “{$e->subject}”")." para você {$verb}."],
+            $viewer ? 'Revisar documento' : ($reminder ? 'Assinar agora' : 'Revisar e assinar'),
             $r->signingUrl($token),
             self::DO_NOT_FORWARD,
             $sender->email,
+            icon: $reminder ? 'lembrete' : 'assinar',
+            lead: match (true) {
+                $reminder => "{$sender->name} ainda aguarda você {$verb} “{$e->subject}”.",
+                $corrected => 'O remetente corrigiu o documento. Revise a versão atualizada pelo botão abaixo.',
+                default => $viewer ? 'Abra o documento pelo botão abaixo, sem precisar criar uma conta.' : 'Revise o documento e assine em poucos minutos, sem precisar criar uma conta.',
+            },
+            fromName: $sender->name,
+            fromEmail: $sender->email,
+            messages: [...self::message('Mensagem do remetente', $e->message), ...self::message('Mensagem para você', $r->private_message)],
+            details: self::details($e, $viewer ? 'Aguardando sua visualização' : 'Aguardando sua assinatura', null,
+                $e->expires_at ? [['label' => 'Disponível até', 'value' => Dates::date($e->expires_at)]] : []),
         ));
-        $this->whatsapp($reminder ? 'signing_reminder' : ($resent ? 'signing_resend' : 'signing_invite'), $e, $r, $token);
+        $this->mobile($reminder ? 'signing_reminder' : ($resent ? 'signing_resend' : 'signing_invite'), $e, $r, $token);
     }
 
     /**
-     * Mesmo aviso pelo WhatsApp da plataforma, quando o destinatário tem celular e a ação está configurada.
+     * Mesmo aviso pelo celular, na forma de envio do destinatário: SMS para quem escolheu SMS; WhatsApp para os
+     * demais com celular (quando a ação está configurada).
      *
      * @param  array<string, string|null>  $extra
      */
-    protected function whatsapp(string $action, Envelope $e, Recipient $r, ?string $token, array $extra = []): void
+    protected function mobile(string $action, Envelope $e, Recipient $r, ?string $token, array $extra = []): void
     {
         if (! $r->phone) {
             return;
         }
         try {
-            app(WhatsAppService::class)->notifyRecipient($action, $e, $r, $token, $extra);
+            $r->channel() === 'sms'
+                ? app(SmsService::class)->notifyRecipient($action, $e, $r, $token, $extra)
+                : app(WhatsAppService::class)->notifyRecipient($action, $e, $r, $token, $extra);
         } catch (\Throwable $ex) {
-            Log::warning('Falha ao preparar aviso pelo WhatsApp', ['action' => $action, 'recipient' => $r->id, 'error' => $ex->getMessage()]);
+            Log::warning('Falha ao preparar aviso pelo celular', ['action' => $action, 'recipient' => $r->id, 'error' => $ex->getMessage()]);
         }
     }
 
     /**
-     * Aviso ao remetente pelo WhatsApp (celular confirmado do remetente), quando a ação está configurada.
+     * Aviso ao remetente no celular confirmado: pelo WhatsApp quando a ação está pronta; sem ela, por SMS.
      *
      * @param  array<string, string|null>  $extra
      */
-    protected function whatsappSender(string $action, Envelope $e, array $extra = []): void
+    protected function mobileSender(string $action, Envelope $e, array $extra = []): void
     {
         try {
-            app(WhatsAppService::class)->notifySender($action, $e, $extra);
+            $whatsapp = app(WhatsAppService::class);
+            if ($whatsapp->resolve($action)) {
+                $whatsapp->notifySender($action, $e, $extra);
+            } else {
+                app(SmsService::class)->notifySender($action, $e, $extra);
+            }
         } catch (\Throwable $ex) {
-            Log::warning('Falha ao preparar aviso pelo WhatsApp', ['action' => $action, 'envelope' => $e->id, 'error' => $ex->getMessage()]);
+            Log::warning('Falha ao preparar aviso pelo celular', ['action' => $action, 'envelope' => $e->id, 'error' => $ex->getMessage()]);
         }
     }
 
-    /** Participante concluiu a etapa (envelope ainda em curso): só WhatsApp ao remetente, como antes não havia e-mail. */
+    /** Participante concluiu a etapa (envelope ainda em curso): só aviso no celular do remetente (não há e-mail). */
     public function recipientSigned(Envelope $e, Recipient $r): void
     {
         if (! self::sameEmail($r->email, $e->sender?->email)) {
-            $this->whatsappSender('sender_recipient_signed', $e, ['participante' => $r->name]);
+            $this->mobileSender('sender_recipient_signed', $e, ['participante' => $r->name]);
         }
     }
 
-    /** Envelope expirado: só WhatsApp (aos participantes pendentes já notificados e ao remetente); não havia e-mail. */
+    /** Envelope expirado: só aviso no celular (aos participantes pendentes já notificados e ao remetente); não há e-mail. */
     public function expired(Envelope $e): void
     {
         $notified = [];
@@ -132,9 +173,9 @@ class Notifier
                 continue;
             }
             $notified[] = $r->phone;
-            $this->whatsapp('envelope_expired', $e, $r, null);
+            $this->mobile('envelope_expired', $e, $r, null);
         }
-        $this->whatsappSender('sender_expired', $e);
+        $this->mobileSender('sender_expired', $e);
     }
 
     public function completed(Envelope $e, ?Recipient $r, ?string $url, ?string $token = null): void
@@ -142,13 +183,18 @@ class Notifier
         $to = $r ? $r->email : $e->sender->email;
         $this->send($to, new EnvelopeNotification(
             'Concluído: '.$e->subject,
-            'Todos assinaram',
-            ['O documento "'.$e->subject.'" foi concluído por todos os participantes.', 'Baixe o documento assinado e o certificado de conclusão pelo link abaixo.'],
-            'Ver documento',
+            $r ? 'O documento foi concluído' : 'Seu documento foi concluído',
+            ["Todas as partes concluíram a assinatura de “{$e->subject}”.", 'Baixe o documento assinado e o certificado de conclusão pelo botão acima.'],
+            'Ver documento concluído',
             $url,
             $r ? self::DO_NOT_FORWARD : null,
+            icon: 'concluido',
+            lead: 'Todas as partes assinaram. A versão final do documento já está disponível.',
+            fromName: $r ? $e->sender->name : null,
+            fromEmail: $r ? $e->sender->email : null,
+            details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)]]),
         ));
-        $r ? $this->whatsapp('envelope_completed', $e, $r, $token) : $this->whatsappSender('sender_completed', $e);
+        $r ? $this->mobile('envelope_completed', $e, $r, $token) : $this->mobileSender('sender_completed', $e);
     }
 
     public function carbonCopy(Envelope $e, Recipient $r, string $url, ?string $token = null): void
@@ -156,37 +202,54 @@ class Notifier
         $this->send($r->email, new EnvelopeNotification(
             'Cópia: '.$e->subject,
             'Você recebeu uma cópia',
-            ["{$e->sender->name} incluiu você como destinatário de cópia do documento concluído."],
-            'Ver documento',
+            ["{$e->sender->name} incluiu você como destinatário de cópia de “{$e->subject}”, já assinado por todas as partes."],
+            'Ver documento concluído',
             $url,
             self::DO_NOT_FORWARD,
+            icon: 'concluido',
+            lead: 'O documento foi concluído e a versão final já está disponível.',
+            fromName: $e->sender->name,
+            fromEmail: $e->sender->email,
+            details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)]]),
         ));
-        $this->whatsapp('envelope_copy', $e, $r, $token);
+        $this->mobile('envelope_copy', $e, $r, $token);
     }
 
     /** Sem $to: aviso ao remetente (com o e-mail de quem recusou e link do envelope). Com $to: aviso aos demais destinatários. */
     public function declined(Envelope $e, Recipient $by, ?Recipient $to = null): void
     {
         // O e-mail de quem recusou só vai para o remetente: os demais destinatários não precisam dele.
-        $who = $to ? $by->name : "{$by->name} ({$by->email})";
         $this->send($to ? $to->email : $e->sender->email, new EnvelopeNotification(
             "{$by->name} recusou: {$e->subject}",
-            'Documento recusado',
-            ["{$who} recusou-se a assinar o documento \"{$e->subject}\".", 'Motivo: '.($by->decline_reason ?: 'não informado')],
-            $to ? null : 'Ver envelope',
+            "{$by->name} recusou a assinatura",
+            ["{$by->name} recusou-se a assinar “{$e->subject}”."],
+            $to ? null : 'Ver detalhes',
             $to ? null : self::url('envelopes.show', $e),
+            icon: 'recusado',
+            lead: 'Com a recusa, o documento foi encerrado e não pode mais ser assinado.',
+            fromName: $by->name,
+            fromEmail: $to ? null : $by->email,
+            fromLabel: 'Recusado por',
+            messages: self::message('Motivo da recusa', $by->decline_reason ?: 'Não informado'),
+            details: self::details($e, 'Recusado', 'danger', [['label' => 'Recusado em', 'value' => self::when($by->declined_at)]]),
         ));
-        $to ? $this->whatsapp('envelope_declined', $e, $to, null, ['participante' => $by->name]) : $this->whatsappSender('sender_declined', $e, ['participante' => $by->name]);
+        $to ? $this->mobile('envelope_declined', $e, $to, null, ['participante' => $by->name]) : $this->mobileSender('sender_declined', $e, ['participante' => $by->name]);
     }
 
     public function voided(Envelope $e, Recipient $r): void
     {
         $this->send($r->email, new EnvelopeNotification(
             'Anulado: '.$e->subject,
-            'Documento anulado',
-            ["{$e->sender->name} anulou o documento \"{$e->subject}\".", 'Motivo: '.($e->void_reason ?: 'não informado'), 'O link de assinatura não está mais disponível.'],
+            'O documento foi anulado',
+            ["{$e->sender->name} anulou “{$e->subject}”. Não é mais preciso assinar."],
+            icon: 'cancelado',
+            lead: 'O link de assinatura não está mais disponível.',
+            fromName: $e->sender->name,
+            fromEmail: $e->sender->email,
+            messages: self::message('Motivo da anulação', $e->void_reason ?: 'Não informado'),
+            details: self::details($e, 'Anulado', 'danger', [['label' => 'Anulado em', 'value' => self::when($e->voided_at)]]),
         ));
-        $this->whatsapp('envelope_voided', $e, $r, null);
+        $this->mobile('envelope_voided', $e, $r, null);
     }
 
     public function viewedBySender(Envelope $e, Recipient $r): void
@@ -197,29 +260,47 @@ class Notifier
         }
         $this->send($e->sender->email, new EnvelopeNotification(
             "{$r->name} visualizou: {$e->subject}",
-            'Documento visualizado',
-            ["{$r->name} abriu o documento pela primeira vez."],
-            'Ver envelope',
+            "{$r->name} visualizou o documento",
+            ["{$r->name} abriu “{$e->subject}” pela primeira vez."],
+            'Ver detalhes',
             self::url('envelopes.show', $e),
+            icon: 'assinar',
+            lead: 'Acompanhe o andamento das assinaturas pela plataforma.',
+            fromName: $r->name,
+            fromEmail: $r->email,
+            fromLabel: 'Visualizado por',
+            details: self::details($e, 'Visualizado', null, [['label' => 'Visualizado em', 'value' => self::when(now())]]),
         ));
     }
 
     public function expiring(Envelope $e, Recipient $r, string $token): void
     {
+        $viewer = $r->type === 'viewer';
         $this->send($r->email, new EnvelopeNotification(
             'Expira em breve: '.$e->subject,
             'O documento expira em breve',
-            ['O documento "'.$e->subject.'" expira em '.Dates::date($e->expires_at).'.'],
-            'Revisar documento',
+            ["{$e->sender->name} aguarda você ".($viewer ? 'visualizar' : 'assinar')." “{$e->subject}”."],
+            $viewer ? 'Revisar documento' : 'Assinar agora',
             $r->signingUrl($token),
             self::DO_NOT_FORWARD,
+            icon: 'lembrete',
+            lead: 'O prazo termina em '.Dates::date($e->expires_at).'. Depois disso, o link deixa de funcionar.',
+            fromName: $e->sender->name,
+            fromEmail: $e->sender->email,
+            details: self::details($e, $viewer ? 'Aguardando sua visualização' : 'Aguardando sua assinatura', null, [['label' => 'Expira em', 'value' => Dates::date($e->expires_at)]]),
         ));
-        $this->whatsapp('envelope_expiring', $e, $r, $token);
+        $this->mobile('envelope_expiring', $e, $r, $token);
     }
 
-    /** @param  array<int,string>  $lines */
-    public function plain(string $to, string $subject, string $heading, array $lines, ?string $actionText = null, ?string $url = null, ?string $note = null): void
+    /**
+     * E-mail avulso no mesmo layout (redefinição de senha, cobrança...). $options são os demais parâmetros nomeados de
+     * EnvelopeNotification (icon, lead, details, noteTitle...).
+     *
+     * @param  array<int,string>  $lines
+     * @param  array<string,mixed>  $options
+     */
+    public function plain(string $to, string $subject, string $heading, array $lines, ?string $actionText = null, ?string $url = null, ?string $note = null, array $options = []): void
     {
-        $this->send($to, new EnvelopeNotification($subject, $heading, $lines, $actionText, $url, $note));
+        $this->send($to, new EnvelopeNotification($subject, $heading, $lines, $actionText, $url, $note, ...$options));
     }
 }

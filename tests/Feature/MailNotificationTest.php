@@ -94,10 +94,11 @@ class MailNotificationTest extends TestCase
         $this->assertCount(1, $mails);
         $m = $mails[0];
         $this->assertSame('Contrato de e-mail', $m->mailSubject);
-        $this->assertSame('Você tem um documento para assinar', $m->heading);
-        $this->assertContains('Rita Remetente enviou um documento para você assinar.', $m->lines);
-        $this->assertContains('Mensagem para você: Só para você', $m->lines);
-        $this->assertSame('Revisar documento', $m->actionText);
+        $this->assertSame('Rita Remetente enviou um documento para você assinar', $m->heading);
+        $this->assertContains('Rita Remetente enviou “Contrato de e-mail” para você assinar.', $m->lines);
+        $this->assertContains(['label' => 'Mensagem para você', 'text' => 'Só para você'], $m->messages);
+        $this->assertSame(['Rita Remetente', $sender->email, 'assinar'], [$m->fromName, $m->fromEmail, $m->icon]);
+        $this->assertSame('Revisar e assinar', $m->actionText);
         $this->assertTrue($m->hasReplyTo($sender->email));
         $this->assertStringNotContainsString('malicioso', (string) $m->actionUrl);
         $this->assertSame($env->recipients->firstWhere('email', 'um@teste.test')->id, Recipient::findByToken($this->tokenFrom($m))?->id);
@@ -111,7 +112,7 @@ class MailNotificationTest extends TestCase
         $second = $this->mailsTo('dois@teste.test');
         $this->assertCount(1, $second);
         $this->assertSame($env->recipients->firstWhere('email', 'dois@teste.test')->id, Recipient::findByToken($this->tokenFrom($second[0]))?->id);
-        $this->assertNotContains('Mensagem para você: Só para você', $second[0]->lines);
+        $this->assertSame([], array_filter($second[0]->messages, fn ($msg) => $msg['label'] === 'Mensagem para você'));
         $this->assertCount(1, $this->mailsTo('um@teste.test', 'Contrato'), 'quem já assinou não recebe outro convite');
     }
 
@@ -255,7 +256,8 @@ class MailNotificationTest extends TestCase
         $this->artisan('envelopes:process-schedules')->assertSuccessful();
         $reminders = $this->mailsTo('um@teste.test', 'Lembrete: ');
         $this->assertCount(1, $reminders, 'a segunda execução não repete o lembrete');
-        $this->assertSame('Lembrete: documento aguardando você', $reminders[0]->heading);
+        $this->assertSame('Um documento aguarda sua assinatura', $reminders[0]->heading);
+        $this->assertSame(['lembrete', 'Assinar agora'], [$reminders[0]->icon, $reminders[0]->actionText]);
         $this->assertSame('um@teste.test', Recipient::findByToken($this->tokenFrom($reminders[0]))?->email);
         $this->assertCount(0, $this->mailsTo('dois@teste.test'), 'lembrete respeita a ordem de assinatura');
         $this->assertCount(0, $this->mailsTo('um@teste.test', 'Expira em breve: '));
@@ -309,13 +311,16 @@ class MailNotificationTest extends TestCase
         $toSender = $this->mailsTo('remetente@teste.test', 'Recusa recusou');
         $this->assertCount(1, $toSender, 'remetente que também assina recebe um aviso só');
         $this->assertSame('Recusa recusou: Contrato de e-mail', $toSender[0]->mailSubject);
-        $this->assertStringContainsString('recusa@teste.test', implode(' ', $toSender[0]->lines));
-        $this->assertContains('Motivo: Valor errado', $toSender[0]->lines);
+        $this->assertSame(['Recusa', 'recusa@teste.test', 'Recusado por'], [$toSender[0]->fromName, $toSender[0]->fromEmail, $toSender[0]->fromLabel]);
+        $this->assertContains(['label' => 'Motivo da recusa', 'text' => 'Valor errado'], $toSender[0]->messages);
+        $toSender[0]->assertSeeInHtml('recusa@teste.test');
         $this->assertSame(self::APP_URL.'/envelopes/'.$env->id, $toSender[0]->actionUrl);
 
         $toOther = $this->mailsTo('outro@teste.test', 'Recusa recusou');
         $this->assertCount(1, $toOther);
-        $this->assertStringNotContainsString('recusa@teste.test', implode(' ', $toOther[0]->lines), 'e-mail de quem recusou só vai ao remetente');
+        $this->assertNull($toOther[0]->fromEmail, 'e-mail de quem recusou só vai ao remetente');
+        $toOther[0]->assertDontSeeInHtml('recusa@teste.test');
+        $toOther[0]->assertDontSeeInText('recusa@teste.test');
         $this->assertNull($toOther[0]->actionUrl);
         $this->assertCount(0, $this->mailsTo('recusa@teste.test', 'Recusa recusou'));
         $this->assertCount(0, $this->mailsTo('copia@teste.test'), 'cópia ainda não notificada não recebe a recusa');
@@ -332,7 +337,8 @@ class MailNotificationTest extends TestCase
 
         $voided = $this->mailsTo('um@teste.test', 'Anulado: ');
         $this->assertCount(1, $voided);
-        $this->assertContains('Motivo: Erro no contrato', $voided[0]->lines);
+        $this->assertContains(['label' => 'Motivo da anulação', 'text' => 'Erro no contrato'], $voided[0]->messages);
+        $this->assertSame('cancelado', $voided[0]->icon);
         $this->assertNull($voided[0]->actionUrl);
         $this->assertCount(0, $this->mailsTo('dois@teste.test'));
         $this->assertCount(0, $this->mailsTo($sender->email));
@@ -391,16 +397,55 @@ class MailNotificationTest extends TestCase
         Setting::put('app.logo_path', 'branding/logo-abc123.png');
         $this->assertSame(self::APP_URL.'/marca/logo?v=logo-abc123', Branding::emailLogoUrl());
 
-        $mail = new EnvelopeNotification('Assunto', 'Título', ["Linha 1\nLinha 2", 'Clique [aqui](https://malicioso.test) <b>agora</b>'], 'Revisar documento', self::APP_URL.'/assinar/abc', 'Nota final');
+        $mail = new EnvelopeNotification('Assunto', 'Título', ["Linha 1\nLinha 2", 'Clique [aqui](https://malicioso.test) <b>agora</b>'], 'Revisar documento', self::APP_URL.'/assinar/abc', 'Nota final',
+            icon: 'concluido', lead: 'Frase <i>de apoio</i>', fromName: 'Rita <Remetente>', fromEmail: 'rita@teste.test',
+            messages: [['label' => 'Mensagem do remetente', 'text' => '<script>x</script>']],
+            details: [['label' => 'Status', 'value' => 'Concluído', 'tone' => 'success']]);
         $mail->assertSeeInHtml('Todos os direitos reservados.');
+        $mail->assertSeeInHtml('Orvya Digital Ltda.');
         $mail->assertDontSeeInHtml('All rights reserved', false);
         $mail->assertSeeInHtml('Linha 1<br>Linha 2', false);
         $mail->assertSeeInHtml('[aqui](https://malicioso.test)', false);
         $mail->assertDontSeeInHtml('href="https://malicioso.test"', false);
         $mail->assertSeeInHtml('&lt;b&gt;agora&lt;/b&gt;', false);
+        $mail->assertSeeInHtml('Frase &lt;i&gt;de apoio&lt;/i&gt;', false);
+        $mail->assertSeeInHtml('Rita &lt;Remetente&gt;', false);
+        $mail->assertDontSeeInHtml('<script>x</script>', false);
+        $mail->assertSeeInHtml('Esta mensagem foi enviada por Rita &lt;Remetente&gt; por meio do', false);
+        // Logotipo enviado (PNG) substitui o do cabeçalho; o rodapé é fixo.
         $mail->assertSeeInHtml(self::APP_URL.'/marca/logo?v=logo-abc123', false);
+        $mail->assertDontSeeInHtml('/email/logo.png', false);
+        $mail->assertSeeInHtml(self::APP_URL.'/email/simbolo.png', false);
+        $mail->assertSeeInHtml(self::APP_URL.'/email/icone-concluido.png', false);
+        $mail->assertSeeInHtml('href="'.self::APP_URL.'/assinar/abc"', false);
         $mail->assertSeeInText('Revisar documento: '.self::APP_URL.'/assinar/abc');
+        $mail->assertSeeInText('Mensagem do remetente: <script>x</script>');
         $mail->assertDontSeeInText('<img', false);
+
+        Setting::put('app.logo_path', null);
+        $default = new EnvelopeNotification('Assunto', 'Título', icon: 'inexistente');
+        $default->assertSeeInHtml(self::APP_URL.'/email/logo.png', false);
+        $default->assertSeeInHtml(self::APP_URL.'/email/simbolo.png', false);
+        $default->assertSeeInHtml(self::APP_URL.'/email/icone-assinar.png', false);
+        $default->assertSeeInHtml('Esta mensagem foi enviada automaticamente pelo', false);
+    }
+
+    public function test_footer_links_are_configured_in_superadmin_and_rendered_in_design_order(): void
+    {
+        $sa = User::factory()->superadmin()->create();
+        $base = ['app_name' => 'OdSign'];
+        $this->actingAs($sa)->post(route('superadmin.system.settings'), $base + ['mail_contact_url' => 'javascript:alert(1)', 'mail_report_url' => 'nao-e-link'])
+            ->assertSessionHasErrors(['mail_contact_url', 'mail_report_url']);
+        $this->post(route('superadmin.system.settings'), $base + ['mail_contact_url' => ' contato@odsign.test ', 'mail_support_url' => 'https://ajuda.odsign.test', 'mail_report_url' => null])
+            ->assertSessionHas('success');
+        $this->assertSame('contato@odsign.test', Setting::get('mail.contact_url'));
+        Setting::put('signup.terms_url', 'https://odsign.test/termos');
+
+        $this->assertSame(['Fale conosco' => 'mailto:contato@odsign.test', 'Termos de uso' => 'https://odsign.test/termos', 'Suporte' => 'https://ajuda.odsign.test'], EnvelopeNotification::footerLinks());
+        $mail = new EnvelopeNotification('Assunto', 'Título');
+        $mail->assertSeeInOrderInHtml(['href="mailto:contato@odsign.test"', 'Fale conosco', 'Termos de uso', 'href="https://ajuda.odsign.test"', 'Suporte'], false);
+        $mail->assertDontSeeInHtml('Denunciar e-mail');
+        $mail->assertSeeInText('Suporte: https://ajuda.odsign.test');
     }
 
     public function test_password_reset_mail_is_portuguese_with_app_url_link_and_does_not_reveal_accounts(): void

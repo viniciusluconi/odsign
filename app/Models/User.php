@@ -102,7 +102,8 @@ class User extends Authenticatable
             ["Olá, {$this->name}.", 'Recebemos um pedido para criar uma nova senha para a sua conta.', "O link vale por {$minutes} minutos e só pode ser usado uma vez."],
             'Criar nova senha',
             Notifier::url('password.reset', ['token' => $token, 'email' => $this->email]),
-            'Se você não pediu a troca de senha, ignore este e-mail: a senha atual continua valendo. Não encaminhe este e-mail.',
+            'Se você não pediu a troca de senha, ignore este e-mail: a senha atual continua valendo. Não encaminhe este e-mail nem o link para outras pessoas.',
+            ['icon' => 'codigo', 'lead' => "Use o botão abaixo para escolher uma nova senha. O link vale por {$minutes} minutos.", 'noteTitle' => 'Não foi você?'],
         );
     }
 

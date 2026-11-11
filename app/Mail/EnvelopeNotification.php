@@ -2,19 +2,60 @@
 
 namespace App\Mail;
 
+use App\Models\Setting;
+use App\Support\Branding;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope as MailEnvelope;
 use Illuminate\Queue\SerializesModels;
 
-/** E-mail transacional único, parametrizado por tipo (convite, lembrete, concluído, recusado, anulado…). */
+/**
+ * E-mail transacional único (Identidade visual · 09 — Template de e-mail), parametrizado por modelo: convite, lembrete,
+ * concluído, recusado, anulado, código... Um só layout (resources/views/mail/envelope.blade.php): cabeçalho com logo,
+ * destaque em nanquim (ícone do modelo, título, frase de apoio e botão), cartão da mensagem (remetente, texto, mensagens
+ * opcionais e detalhes do documento), segurança e rodapé fixo. Cada modelo troca só o ícone, os textos e o botão.
+ */
 class EnvelopeNotification extends Mailable
 {
     use Queueable, SerializesModels;
 
+    /** Ícones dos modelos (PNG 2x em public/email): chave => arquivo. */
+    public const ICONS = [
+        'assinar' => 'icone-assinar.png',
+        'lembrete' => 'icone-lembrete.png',
+        'concluido' => 'icone-concluido.png',
+        'recusado' => 'icone-recusado.png',
+        'cancelado' => 'icone-cancelado.png',
+        'codigo' => 'icone-codigo.png',
+    ];
+
+    /** Rodapé fixo (empresa responsável pela plataforma). O ano é o corrente. */
+    public const COMPANY = 'Orvya Digital Ltda. Todos os direitos reservados. R. Cuiabá 4624 Centro, Cascavel - PR, CEP 85805-025';
+
+    public const NOTE_TITLE = 'Não compartilhe este e-mail';
+
+    /** Links do rodapé configuráveis em Superadmin › Configurações gerais: rótulo => chave em settings (ordem do design). */
+    public const FOOTER_LINKS = [
+        'Fale conosco' => 'mail.contact_url',
+        'Termos de uso' => 'signup.terms_url',
+        'Privacidade' => 'signup.privacy_url',
+        'Suporte' => 'mail.support_url',
+        'Denunciar e-mail' => 'mail.report_url',
+    ];
+
+    /** Rótulo do remetente no cartão; só com ele o rodapé diz "enviada por [remetente]". */
+    public const FROM_SENDER = 'Enviado por';
+
     /**
-     * @param  array<int,string>  $lines
+     * @param  array<int,string>  $lines  texto do modelo, um parágrafo por item (no cartão da mensagem)
+     * @param  ?string  $note  aviso de segurança abaixo do cartão (título em $noteTitle)
+     * @param  string  $icon  chave de self::ICONS
+     * @param  ?string  $lead  frase de apoio no destaque, abaixo do título
+     * @param  ?string  $fromName  pessoa em destaque no topo do cartão ("Enviado por", "Recusado por"...)
+     * @param  array<int,array{label:string,text:string}>  $messages  caixas opcionais (mensagem do remetente, mensagem para você, motivo)
+     * @param  array<int,array{label:string,value:string,tone?:?string}>  $details  linhas de detalhes; tone: success|danger|mono
+     * @param  ?string  $code  código em destaque (modelo Código de acesso, sem botão)
      */
     public function __construct(
         public string $mailSubject,
@@ -24,18 +65,54 @@ class EnvelopeNotification extends Mailable
         public ?string $actionUrl = null,
         public ?string $note = null,
         public ?string $replyToEmail = null,
+        public string $icon = 'assinar',
+        public ?string $lead = null,
+        public ?string $fromName = null,
+        public ?string $fromEmail = null,
+        public string $fromLabel = self::FROM_SENDER,
+        public array $messages = [],
+        public array $details = [],
+        public ?string $code = null,
+        public string $noteTitle = self::NOTE_TITLE,
     ) {
-        // Textos do layout do Laravel (rodapé) em português, independentemente do APP_LOCALE (lang/pt_BR.json).
         $this->locale = 'pt_BR';
+        if (! isset(self::ICONS[$this->icon])) {
+            $this->icon = 'assinar';
+        }
     }
 
     /**
-     * Linha como HTML seguro, numa linha só: o texto vem de usuários (mensagem do remetente, motivo da recusa, nomes)
-     * e dentro de um bloco HTML não é interpretado como Markdown (sem links ou formatação injetados).
+     * Texto como HTML seguro, numa linha só: o texto vem de usuários (mensagem do remetente, motivo da recusa, nomes)
+     * e é sempre escapado (sem links ou formatação injetados); quebras de linha viram <br>.
      */
     public static function htmlLine(string $line): string
     {
         return str_replace(["\r\n", "\r", "\n"], '', nl2br(e($line), false));
+    }
+
+    /** URL absoluta de uma imagem do layout (public/email), sempre a partir do APP_URL. */
+    public static function image(string $file): string
+    {
+        return rtrim((string) config('app.url'), '/').'/email/'.$file;
+    }
+
+    /** Link do rodapé: endereço http(s) como está; e-mail vira mailto:. Qualquer outra coisa é ignorada. */
+    public static function link(mixed $url): ?string
+    {
+        if (! is_string($url) || ($url = trim($url)) === '') {
+            return null;
+        }
+        if (preg_match('#^https?://#i', $url)) {
+            return $url;
+        }
+
+        return filter_var($url, FILTER_VALIDATE_EMAIL) ? 'mailto:'.$url : null;
+    }
+
+    /** @return array<string,string> rótulo => href, só os configurados */
+    public static function footerLinks(): array
+    {
+        return array_filter(array_map(fn (string $key) => self::link(Setting::get($key)), self::FOOTER_LINKS));
     }
 
     public function envelope(): MailEnvelope
@@ -48,6 +125,21 @@ class EnvelopeNotification extends Mailable
 
     public function content(): Content
     {
-        return new Content(markdown: 'mail.envelope', text: 'mail.envelope-text');
+        return new Content(
+            view: 'mail.envelope',
+            text: 'mail.envelope-text',
+            with: [
+                'appName' => (string) config('app.name'),
+                'appUrl' => rtrim((string) config('app.url'), '/'),
+                // Logotipo enviado no Superadmin (PNG) substitui o do cabeçalho; o rodapé é fixo (símbolo e copyright).
+                'logoUrl' => Branding::emailLogoUrl() ?? self::image('logo.png'),
+                'symbolUrl' => self::image('simbolo.png'),
+                'iconUrl' => self::image(self::ICONS[$this->icon]),
+                'preheader' => $this->lead ?? ($this->lines[0] ?? $this->heading),
+                'year' => now()->year,
+                'company' => self::COMPANY,
+                'legalLinks' => self::footerLinks(),
+            ],
+        );
     }
 }
