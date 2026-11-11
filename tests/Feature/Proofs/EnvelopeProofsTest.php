@@ -18,7 +18,7 @@ use Tests\TestCase;
 
 /**
  * Carimbo FreeTSA no contrato final e selo ICP-Brasil no comprovante, de ponta a ponta, com a PKI FICTÍCIA de
- * desenvolvimento (a verificação de produção com um SE-S real depende do upload pelo superadmin).
+ * desenvolvimento (a verificação de produção com um SE-S ou e-CNPJ A1 real depende do upload pelo superadmin).
  */
 class EnvelopeProofsTest extends TestCase
 {

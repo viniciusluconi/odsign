@@ -5,9 +5,10 @@ namespace App\Services\Proofs\Seal;
 use App\Support\Cnpj;
 
 /**
- * Confere um certificado de selo eletrônico antes de aceitá-lo: senha, chave privada correspondente, CNPJ da
- * operadora, vigência, política de selo eletrônico em software (SE-S), uso da chave, cadeia até uma raiz oficial
- * da ICP-Brasil e situação de revogação. Devolve o relatório completo (para a tela) e a credencial em memória.
+ * Confere um certificado de selo antes de aceitá-lo: senha, chave privada correspondente, CNPJ da operadora,
+ * vigência, perfil (selo eletrônico em software SE-S ou e-CNPJ A1, os dois com a chave em software), uso da chave,
+ * cadeia até uma raiz oficial da ICP-Brasil e situação de revogação. Devolve o relatório completo (para a tela) e a
+ * credencial em memória.
  */
 class SealCredentialValidator
 {
@@ -16,7 +17,7 @@ class SealCredentialValidator
         'key' => 'Chave privada correspondente',
         'cnpj' => 'CNPJ da operadora',
         'validity' => 'Vigência',
-        'policy' => 'Política de selo eletrônico (SE-S)',
+        'policy' => 'Perfil do certificado (SE-S ou e-CNPJ A1)',
         'key_usage' => 'Uso da chave (assinatura)',
         'chain' => 'Cadeia até raiz oficial da ICP-Brasil',
         'revocation' => 'Situação de revogação (LCR)',
@@ -70,12 +71,15 @@ class SealCredentialValidator
             : ($now < $info['not_before']->getTimestamp() ? 'O certificado só passa a valer em '.$info['not_before']->format('d/m/Y').'.' : 'O certificado expirou em '.$info['not_after']->format('d/m/Y').'.'));
 
         $profile = SealPolicies::classify($info['policy_oids']);
-        $add('policy', in_array($profile, ['SE-S', 'DEV'], true), match ($profile) {
-            'SE-S' => 'Certificado de selo eletrônico em software (SE-S) da ICP-Brasil.',
-            'DEV' => 'Credencial de DESENVOLVIMENTO (fictícia, aceita só fora de produção): o perfil SE-S real será conferido quando o superadmin enviar o certificado de produção.',
-            'SE-H' => 'O certificado é de selo eletrônico em hardware (SE-H), cuja chave não pode ser exportada para o servidor; o perfil exigido é de selo eletrônico em software (SE-S).',
-            'ECNPJ' => 'Este arquivo contém um e-CNPJ comum (certificado de assinatura de pessoa jurídica), não um certificado de selo eletrônico. O perfil exigido é de selo eletrônico em software (SE-S).',
-            default => 'Política do certificado não reconhecida como selo eletrônico SE-S da ICP-Brasil ('.(implode(', ', $info['policy_oids']) ?: 'sem políticas').').',
+        $add('policy', in_array($profile, ['SE-S', 'DEV'], true) || ($profile === 'A1' && $info['cnpj']), match ($profile) {
+            'SE-S' => 'Selo eletrônico em software (SE-S) da ICP-Brasil.',
+            'A1' => $info['cnpj']
+                ? 'e-CNPJ A1 (certificado de pessoa jurídica da ICP-Brasil com a chave em software), aceito para o selo.'
+                : 'Certificado A1 sem CNPJ: o selo exige um certificado de pessoa jurídica (selo eletrônico SE-S ou e-CNPJ A1).',
+            'DEV' => 'Credencial de DESENVOLVIMENTO (fictícia, aceita só fora de produção): o perfil real (SE-S ou e-CNPJ A1) será conferido quando o superadmin enviar o certificado de produção.',
+            'SE-H' => 'O certificado é de selo eletrônico em hardware (SE-H), cuja chave fica no HSM e não pode ser exportada para o servidor. Envie um selo eletrônico em software (SE-S) ou um e-CNPJ A1.',
+            'A2', 'A3', 'A4' => 'O certificado é do tipo '.$profile.', cuja chave fica em token, cartão ou HSM e não pode ser exportada para o servidor. Envie um selo eletrônico em software (SE-S) ou um e-CNPJ A1.',
+            default => 'Política do certificado não reconhecida: o selo aceita selo eletrônico em software (SE-S) ou e-CNPJ A1 da ICP-Brasil ('.(implode(', ', $info['policy_oids']) ?: 'sem políticas').').',
         });
 
         $ku = strtolower((string) $info['key_usage']);
@@ -105,6 +109,6 @@ class SealCredentialValidator
             throw new SealValidationException($failed['key'], $failed['detail'], $report);
         }
 
-        return ['credential' => $credential->withChain($chain['intermediates']), 'info' => $info, 'chain' => $chain, 'profile' => $profile, 'development' => $chain['development'], 'report' => $report];
+        return ['credential' => $credential->withChain($chain['intermediates']), 'info' => $info, 'chain' => $chain, 'profile' => $profile === 'A1' ? 'e-CNPJ A1' : $profile, 'development' => $chain['development'], 'report' => $report];
     }
 }

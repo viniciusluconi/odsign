@@ -87,7 +87,7 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
 
 <template>
     <div class="space-y-6">
-        <UiCard title="Certificado de selo eletrônico (.pfx/.p12)">
+        <UiCard title="Certificado do selo (.pfx/.p12)">
             <template v-if="cert">
                 <div class="flex flex-wrap items-center gap-2">
                     <FileKey :size="20" class="text-accent-600" />
@@ -119,11 +119,11 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                     <UiButton v-if="seal.has_sample" variant="ghost" size="sm" :href="route('superadmin.integrations.seal.sample')"><Download :size="16" />PDF do último teste</UiButton>
                 </div>
             </template>
-            <p v-else class="text-sm text-ink-700">Nenhum certificado enviado. O selo só pode ser ativado depois que um certificado de selo eletrônico em software (SE-S) da ICP-Brasil, do CNPJ da operadora, passar em todas as conferências.</p>
+            <p v-else class="text-sm text-ink-700">Nenhum certificado enviado. O selo só pode ser ativado depois que um certificado ICP-Brasil do CNPJ da operadora, selo eletrônico em software (SE-S) ou e-CNPJ A1, passar em todas as conferências.</p>
 
             <form v-if="showUpload" class="mt-4 space-y-4 border-t border-ink-100 pt-4" @submit.prevent="submit">
                 <p v-if="cert" class="text-sm text-ink-700">O novo certificado é validado por completo (e sela um PDF de teste) antes de substituir o atual. Envelopes já selados não mudam.</p>
-                <UiField label="Arquivo do certificado (.pfx ou .p12)" :error="form.errors.certificate" for="seal-file">
+                <UiField label="Arquivo do certificado (.pfx ou .p12)" :error="form.errors.certificate" help="Selo eletrônico em software (SE-S) ou e-CNPJ A1 da ICP-Brasil, do CNPJ da operadora." for="seal-file">
                     <input id="seal-file" ref="fileInput" type="file" accept=".pfx,.p12,application/x-pkcs12" class="block w-full text-sm file:mr-3 file:rounded-sm file:border file:border-ink-500 file:bg-white file:px-3 file:py-1.5 file:text-sm" @change="pick" />
                 </UiField>
                 <UiInput id="seal-password" v-model="form.password" type="password" label="Senha do arquivo" autocomplete="new-password" :error="form.errors.password" help="Usada só para abrir o arquivo; fica cifrada no cofre do selo e nunca é exibida." />
@@ -144,7 +144,7 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
         </UiCard>
 
         <UiAlert v-if="seal.dev_allowed" tone="warning" title="Ambiente de desenvolvimento">
-            Fora de produção, a raiz fictícia gerada por <code>php artisan seal:dev-credential</code> também é aceita, para testar o mecanismo. Em produção, só as {{ seal.roots }} raízes oficiais da ICP-Brasil valem: o perfil SE-S real, o CNPJ, a cadeia oficial e a LCR da AC só são conferidos quando o superadmin envia o certificado de produção.
+            Fora de produção, a raiz fictícia gerada por <code>php artisan seal:dev-credential</code> também é aceita, para testar o mecanismo. Em produção, só as {{ seal.roots }} raízes oficiais da ICP-Brasil valem: o perfil real (SE-S ou e-CNPJ A1), o CNPJ, a cadeia oficial e a LCR da AC só são conferidos quando o superadmin envia o certificado de produção.
         </UiAlert>
 
         <UiCard v-if="seal.history.length" title="Certificados anteriores">

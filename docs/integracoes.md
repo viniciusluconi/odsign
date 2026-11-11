@@ -13,7 +13,7 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 | Comtele (SMS de reserva; tipo `sms`) | painel (Novo/Antigo), API key, ID da rota, token do webhook (gerado) | lê saldo e rotas; com uma rota só, já a escolhe |
 | GitHub (código-fonte) | token fine-grained (Contents: Read and write), fallback `GITHUB_TOKEN` | `git ls-remote --heads origin` com o token salvo (mesmo com a integração desligada) |
 | FreeTSA (carimbo do tempo RFC 3161) | nenhum (só ativar) | pela fila e pelo limite de 1/s: carimba um resumo de exemplo e confere a resposta |
-| Selo eletrônico ICP-Brasil (tipo `icp_seal`) | CNPJ da operadora; certificado SE-S `.pfx/.p12` + senha no cofre do selo (upload multipart) | sela um PDF de exemplo e verifica (cadeia e LCR conferidas agora) |
+| Selo eletrônico ICP-Brasil (tipo `icp_seal`) | CNPJ da operadora; certificado SE-S ou e-CNPJ A1 `.pfx/.p12` + senha no cofre do selo (upload multipart) | sela um PDF de exemplo e verifica (cadeia e LCR conferidas agora) |
 
 ## Asaas
 - Cliente criado sob demanda (`asaas_customer_id`), assinatura (`/subscriptions`), cobrança avulsa (`/payments`), cancelar, `receiveInCash` para "marcar como paga".

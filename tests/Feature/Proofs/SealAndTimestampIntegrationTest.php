@@ -12,7 +12,10 @@ use App\Services\Proofs\ProofException;
 use App\Services\Proofs\Seal\CertificateInspector;
 use App\Services\Proofs\Seal\ChainValidator;
 use App\Services\Proofs\Seal\DevPki;
+use App\Services\Proofs\Seal\Pkcs12Reader;
+use App\Services\Proofs\Seal\SealCredentialValidator;
 use App\Services\Proofs\Seal\SealPolicies;
+use App\Services\Proofs\Seal\SealValidationException;
 use App\Services\Proofs\Timestamp\FreeTsa;
 use App\Services\Proofs\TimestampService;
 use App\Support\Der;
@@ -43,16 +46,49 @@ class SealAndTimestampIntegrationTest extends TestCase
         $this->assertSame(0, SealCertificate::count());
     }
 
-    public function test_common_ecnpj_is_rejected_with_seal_profile_message(): void
+    public function test_ecnpj_a1_is_accepted_as_seal_certificate(): void
     {
-        $this->uploadSeal($this->admin, 'ecnpj.p12')->assertSessionHasErrors('certificate');
-        $this->assertStringContainsString('e-CNPJ comum', session('errors')->first('certificate'));
-        $this->assertStringContainsString('selo eletrônico em software (SE-S)', session('errors')->first('certificate'));
-        $this->assertSame(0, SealCertificate::count());
+        $this->uploadSeal($this->admin, 'ecnpj.p12')->assertSessionHasNoErrors()->assertSessionHas('success');
+        $cert = SealCertificate::current();
+        $this->assertNotNull($cert);
+        $this->assertTrue($cert->hasSecrets());
+        $this->assertSame('e-CNPJ A1', $cert->profile);
+        $this->assertSame('11222333000181', $cert->cnpj);
+        $this->assertSame('EMPRESA FICTICIA DE TESTES LTDA', $cert->subject_name);
         $report = collect(session('sealReport'))->keyBy('key');
-        $this->assertTrue($report['password']['ok']);
-        $this->assertTrue($report['cnpj']['ok']);
-        $this->assertFalse($report['policy']['ok']);
+        $this->assertTrue($report->every(fn ($r) => $r['ok'] === true));
+        $this->assertStringContainsString('e-CNPJ A1', $report['policy']['detail']);
+    }
+
+    public function test_hardware_keys_and_certificates_without_cnpj_are_rejected(): void
+    {
+        $pfx = (string) file_get_contents($this->pki('ecnpj.p12'));
+        $cases = [
+            'A3' => [['policy_oids' => ['2.16.76.1.2.3.10']], 'policy', 'token, cartão ou HSM'],
+            'SE-H' => [['policy_oids' => ['2.16.76.1.2.202.5']], 'policy', 'hardware (SE-H)'],
+            'A1 sem CNPJ' => [['cnpj' => null], 'cnpj', 'A1 sem CNPJ'],
+            'outra política' => [['policy_oids' => ['1.2.3.4']], 'policy', 'não reconhecida'],
+        ];
+        foreach ($cases as $case => [$override, $check, $detail]) {
+            $inspector = new class($override) extends CertificateInspector
+            {
+                public function __construct(private array $override) {}
+
+                public function inspect(string $certificate): array
+                {
+                    return $this->override + parent::inspect($certificate);
+                }
+            };
+            try {
+                (new SealCredentialValidator(app(Pkcs12Reader::class), $inspector, app(ChainValidator::class)))->validate($pfx, 'senha-dev-123', '11222333000181');
+                $this->fail("{$case}: deveria ser recusado.");
+            } catch (SealValidationException $e) {
+                $this->assertSame($check, $e->check, $case);
+                $policy = collect($e->report)->firstWhere('key', 'policy');
+                $this->assertFalse($policy['ok'], $case);
+                $this->assertStringContainsString($detail, $policy['detail'], $case);
+            }
+        }
     }
 
     public function test_certificate_outside_icp_brasil_roots_and_other_cnpj_are_rejected(): void
@@ -89,7 +125,7 @@ class SealAndTimestampIntegrationTest extends TestCase
         $this->assertTrue($first->hasSecrets());
 
         // Substituição inválida: o atual continua ativo
-        $this->uploadSeal($this->admin, 'ecnpj.p12')->assertSessionHasErrors('certificate');
+        $this->uploadSeal($this->admin, 'foreign.p12')->assertSessionHasErrors('certificate');
         $this->assertSame($first->id, SealCertificate::current()->id);
         $this->assertStringContainsString('O certificado atual continua ativo', session('error'));
 
@@ -198,8 +234,9 @@ class SealAndTimestampIntegrationTest extends TestCase
     {
         $this->assertSame('SE-S', SealPolicies::classify(['2.16.76.1.2.201.18']));
         $this->assertSame('SE-H', SealPolicies::classify(['2.16.76.1.2.202.5']));
-        $this->assertSame('ECNPJ', SealPolicies::classify(['2.16.76.1.2.1.51']));
-        $this->assertSame('ECNPJ', SealPolicies::classify(['2.16.76.1.2.3.10']));
+        $this->assertSame('A1', SealPolicies::classify(['2.16.76.1.2.1.51']));
+        $this->assertSame('A3', SealPolicies::classify(['2.16.76.1.2.3.10']));
+        $this->assertSame('SE-S', SealPolicies::classify(['2.16.76.1.2.1.51', '2.16.76.1.2.201.18']));
         $this->assertSame('OTHER', SealPolicies::classify(['1.2.3.4']));
         $this->assertNotNull(SealPolicies::signaturePolicyAttribute(), 'hash interno da PA_PAdES_AD_RB v1.3 confere com o arquivo oficial');
         // Raízes oficiais da ICP-Brasil presentes; a de desenvolvimento só fora de produção

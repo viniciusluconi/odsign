@@ -23,7 +23,7 @@ return new class extends Migration
             $table->timestamp('not_before')->nullable();
             $table->timestamp('not_after')->nullable();
             $table->json('policy_oids')->nullable();
-            $table->string('profile', 20)->nullable(); // SE-S | DEV
+            $table->string('profile', 20)->nullable(); // SE-S | e-CNPJ A1 | DEV
             $table->boolean('is_development')->default(false);
             $table->string('key_type', 20)->nullable();
             $table->longText('chain_pem')->nullable(); // certificados públicos (folha + cadeia)

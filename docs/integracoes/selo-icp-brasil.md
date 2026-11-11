@@ -4,19 +4,21 @@ Selo eletrônico da **empresa operadora** sobre o comprovante de conclusão. Int
 exclusiva do Superadmin: Superadmin › Integrações › Selo ICP-Brasil.
 
 ## Certificado aceito
-Certificado de **selo eletrônico em software (SE-S)** da ICP-Brasil (Resolução CG ICP-Brasil nº 211/2024, DOC-ICP-04),
-do CNPJ da operadora, em arquivo `.pfx`/`.p12` com senha. Conferências (`SealCredentialValidator`), todas exibidas
-na tela:
+Certificado ICP-Brasil de pessoa jurídica **com a chave em software**, do CNPJ da operadora, em arquivo `.pfx`/`.p12`
+com senha: **selo eletrônico em software (SE-S)** (Resolução CG ICP-Brasil nº 211/2024, DOC-ICP-04) ou **e-CNPJ A1**.
+A Resolução 211 criou o selo eletrônico para substituir o e-CNPJ, mas o A1 segue válido na transição; o perfil aceito
+fica gravado no certificado (`profile` = `SE-S` ou `e-CNPJ A1`) e aparece na tela e no histórico. Conferências
+(`SealCredentialValidator`), todas exibidas na tela:
 
 | Conferência | Regra |
 |---|---|
 | Senha | abre o PKCS#12 (extensão do PHP; arquivos com RC2/3DES pelo `openssl pkcs12 -legacy`, senha por variável de ambiente, nada no disco) |
 | Chave privada | o arquivo contém a chave e ela corresponde ao certificado |
 | CNPJ | `serialNumber` do DN (perfil de selo) ou otherName `2.16.76.1.3.3` = CNPJ salvo em "CNPJ da operadora" |
-| Vigência | `notBefore ≤ agora ≤ notAfter` (SE-S vale no máximo 1 ano: a tela avisa a 30 dias do fim) |
-| Política SE-S | `certificatePolicies` com OID `2.16.76.1.2.201.*`. `2.16.76.1.2.202.*` = SE-H (chave em HSM, recusado). `2.16.76.1.2.1–4.*` = e-CNPJ comum: recusado com "o perfil exigido é de selo eletrônico" |
+| Vigência | `notBefore ≤ agora ≤ notAfter` (SE-S e A1 valem no máximo 1 ano: a tela avisa a 30 dias do fim) |
+| Perfil (SE-S ou e-CNPJ A1) | `certificatePolicies`: `2.16.76.1.2.201.*` = SE-S e `2.16.76.1.2.1.*` = A1 com CNPJ (e-CNPJ A1) são aceitos. `2.16.76.1.2.202.*` = SE-H e `2.16.76.1.2.2–4.*` = A2–A4 guardam a chave em hardware (HSM, token, cartão), que não sai para um `.pfx`: recusados. A1 sem CNPJ e outras políticas: recusados |
 | Uso da chave | digitalSignature ou nonRepudiation |
-| Cadeia | até uma raiz oficial em `resources/certs/icp-brasil` (v4, v5, v6, v7, v10, v11, v12, v13 — os selos atuais encadeiam na v12); intermediárias ausentes do PFX são buscadas pelo AIA |
+| Cadeia | até uma raiz oficial em `resources/certs/icp-brasil` (v4, v5, v6, v7, v10, v11, v12, v13 — os selos atuais encadeiam na v12; o e-CNPJ A1 da RFB, na v5); intermediárias ausentes do PFX são buscadas pelo AIA |
 | Revogação | LCR de cada nível (folha e ACs), `openssl verify -crl_check_all`; LCR inacessível = recusa ("não confirmada") |
 
 Ao **substituir**, o novo certificado passa por todas as conferências e sela um PDF de teste antes de trocar o ativo;
@@ -55,17 +57,20 @@ histórico público) e **só afeta selagens novas**. Remover desliga a integraç
 O botão sela um PDF de exemplo com o certificado ativo (cadeia e LCR conferidas agora), verifica e guarda o arquivo
 para download ("PDF do último teste"), para abrir no leitor de PDF ou no VALIDAR do ITI.
 
-## Credencial de desenvolvimento (sem SE-S real)
+## Credencial de desenvolvimento (sem certificado real)
 `php artisan seal:dev-credential` (recusado em produção) gera uma PKI **fictícia** (`DevPki`: raiz, AC, selo com
-política `2.999.76.1.2.1` do arco "example", e-CNPJ comum, TSA e LCRs) identificada como "DESENVOLVIMENTO — FICTÍCIO".
+política `2.999.76.1.2.1` do arco "example", e-CNPJ A1 com política `2.16.76.1.2.1.999`, TSA e LCRs) identificada
+como "DESENVOLVIMENTO — FICTÍCIO".
 A raiz de desenvolvimento só é âncora com `APP_ENV` diferente de `production`; o comprovante e a verificação mostram
 "credencial de desenvolvimento, sem validade jurídica".
 
-**Depende do upload pelo superadmin em produção:** reconhecimento do perfil SE-S real (OID `2.16.76.1.2.201.n` da AC
-emissora), CNPJ real da operadora, cadeia até a AC Raiz v12 oficial com as intermediárias reais (AIA), consulta às
-LCRs reais da AC e o resultado "Aprovado" no VALIDAR do ITI com a política AD-RB v1.3.
+**Depende do upload pelo superadmin em produção:** reconhecimento do perfil real (SE-S `2.16.76.1.2.201.n` ou e-CNPJ
+A1 `2.16.76.1.2.1.n` da AC emissora), CNPJ real da operadora, cadeia até a AC Raiz oficial (v12 para SE-S, v5 para
+o e-CNPJ da RFB) com as intermediárias reais (AIA), consulta às LCRs reais da AC e o resultado "Aprovado" no VALIDAR
+do ITI com a política AD-RB v1.3.
 
 ## Testes
-`tests/Feature/Proofs/*`: senha incorreta (moderno e legado), e-CNPJ comum, cadeia fora da ICP-Brasil, CNPJ diferente,
+`tests/Feature/Proofs/*`: senha incorreta (moderno e legado), e-CNPJ A1 aceito, SE-H, A3, A1 sem CNPJ e política
+desconhecida recusados, cadeia fora da ICP-Brasil, CNPJ diferente,
 revogado, LCR fora do ar, substituição validada antes da troca, remoção, segredos fora de tela/log/auditoria,
 Testar selo, selo verificado pelo `openssl cms -verify`, alteração e acréscimo detectados.

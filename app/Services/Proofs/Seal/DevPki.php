@@ -6,8 +6,8 @@ use App\Services\Proofs\OpenSsl;
 use App\Support\Der;
 
 /**
- * PKI FICTÍCIA de desenvolvimento, para testar o selo e o carimbo sem um certificado SE-S real: raiz, AC
- * intermediária, certificado de selo (perfil de desenvolvimento, OID no arco 2.999 "example"), e-CNPJ comum,
+ * PKI FICTÍCIA de desenvolvimento, para testar o selo e o carimbo sem um certificado real: raiz, AC
+ * intermediária, certificado de selo (perfil de desenvolvimento, OID no arco 2.999 "example"), e-CNPJ A1,
  * TSA e LCR. Os nomes dizem "DESENVOLVIMENTO — FICTÍCIO". Nunca é confiável em produção (ChainValidator só lê a
  * raiz de desenvolvimento com APP_ENV diferente de production).
  */

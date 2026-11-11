@@ -8,7 +8,9 @@ use App\Support\Der;
  * Políticas da ICP-Brasil usadas pelo selo:
  *  - perfil do certificado pelas OIDs de certificatePolicies (DOC-ICP-04, Tabela 3, com a Resolução CG
  *    ICP-Brasil nº 211/2024): 2.16.76.1.2.201.n = SE-S, 2.16.76.1.2.202.n = SE-H, 2.16.76.1.2.1/2/3/4.n = A1–A4
- *    (e-CNPJ quando trazem CNPJ). O "n" é atribuído a cada AC, por isso o reconhecimento é por prefixo.
+ *    (e-CNPJ quando trazem CNPJ). O "n" é atribuído a cada AC, por isso o reconhecimento é por prefixo. O selo
+ *    aceita SE-S e e-CNPJ A1: a Resolução 211 criou o selo eletrônico para substituir o e-CNPJ, mas o A1 segue
+ *    válido na transição. SE-H e A2–A4 guardam a chave em hardware (HSM, token, cartão), que não sai para um .pfx.
  *  - política de assinatura PAdES PA_PAdES_AD_RB v1.3 (DOC-ICP-15.03; OID 2.16.76.1.7.1.11.1.3), cujo hash
  *    interno (o que vai no atributo id-aa-ets-sigPolicyId) é lido do arquivo .der oficial guardado no repositório.
  */
@@ -26,7 +28,7 @@ final class SealPolicies
 
     public const OID_SPQ_URI = '1.2.840.113549.1.9.16.5.1';
 
-    /** SE-S | SE-H | ECNPJ | DEV | OTHER */
+    /** SE-S | SE-H | A1 | A2 | A3 | A4 | DEV | OTHER */
     public static function classify(array $policyOids): string
     {
         foreach ($policyOids as $oid) {
@@ -38,8 +40,8 @@ final class SealPolicies
             }
         }
         foreach ($policyOids as $oid) {
-            if (preg_match('/^2\.16\.76\.1\.2\.[1-4]\./', $oid)) {
-                return 'ECNPJ';
+            if (preg_match('/^2\.16\.76\.1\.2\.([1-4])\./', $oid, $m)) {
+                return 'A'.$m[1];
             }
         }
         if (ChainValidator::devTrustAllowed() && in_array(DevPki::POLICY_SE_S, $policyOids, true)) {
