@@ -27,7 +27,7 @@ class TeamController extends Controller
         'superadmin.users' => ['Usuários', 'Gerenciar usuários dos clientes, senhas e sessões.'],
         'superadmin.plans' => ['Planos', 'Preços, limites e funcionalidades dos planos.'],
         'superadmin.billing' => ['Cobranças', 'Assinaturas, cobranças avulsas e Asaas.'],
-        'superadmin.integrations' => ['Integrações', 'Credenciais de Asaas, S3, e-mail e webhooks.'],
+        'superadmin.integrations' => ['Integrações', 'Credenciais de Asaas, S3, e-mail e webhooks; WhatsApp e SMS da plataforma.'],
         'superadmin.system' => ['Sistema', 'Saúde da VPS, ações de manutenção e versões.'],
         'superadmin.team' => ['Equipe', 'Conceder e revogar acesso de Superadmin.'],
     ];

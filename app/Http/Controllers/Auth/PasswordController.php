@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use App\Services\WhatsApp\WhatsAppCodes;
-use App\Services\WhatsApp\WhatsAppService;
+use App\Services\PhoneVerification;
+use App\Services\Verification\VerificationCodes;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,24 +18,37 @@ use RuntimeException;
 
 class PasswordController extends Controller
 {
-    public function forgot(WhatsAppService $whatsapp): Response
+    public function forgot(PhoneVerification $verification): Response
     {
-        return Inertia::render('Auth/ForgotPassword', ['status' => session('status'), 'whatsapp' => $whatsapp->ready('password_reset')]);
+        $channels = $verification->channels('password_reset');
+
+        return Inertia::render('Auth/ForgotPassword', ['status' => session('status'), 'whatsapp' => in_array('whatsapp', $channels, true), 'sms' => in_array('sms', $channels, true)]);
     }
 
     /**
-     * Recuperação pelo WhatsApp: código de 6 dígitos no celular confirmado da conta. A resposta é sempre a mesma
-     * (não revela quais e-mails existem nem se têm celular); o código certo leva à tela de nova senha.
+     * Recuperação pelo celular (WhatsApp ou SMS): código de 6 dígitos no celular confirmado da conta. A resposta é
+     * sempre a mesma (não revela quais e-mails existem nem se têm celular); o código certo leva à tela de nova senha.
      */
-    public function sendWhatsApp(Request $request, WhatsAppCodes $codes, WhatsAppService $whatsapp)
+    public function sendWhatsApp(Request $request, PhoneVerification $verification)
+    {
+        return $this->sendCode($request, $verification, 'whatsapp');
+    }
+
+    public function sendSms(Request $request, PhoneVerification $verification)
+    {
+        return $this->sendCode($request, $verification, 'sms');
+    }
+
+    protected function sendCode(Request $request, PhoneVerification $verification, string $channel): RedirectResponse
     {
         $data = $request->validate(['email' => ['required', 'email']]);
         $email = mb_strtolower(trim($data['email']));
         $request->session()->put('password.whatsapp_email', $email);
+        $request->session()->put('password.channel', $channel);
         $user = User::where('email', $email)->where('status', 'active')->first();
-        if ($user && $user->phone && $user->phone_verified_at && $whatsapp->ready('password_reset')) {
+        if ($user && $user->phone && $user->phone_verified_at && in_array($channel, $verification->channels('password_reset'), true)) {
             try {
-                $codes->send('password', $user, $user->phone, ['account_id' => $user->account_id, 'user_id' => $user->id]);
+                $verification->codes($channel)->send('password', $user, $user->phone, ['account_id' => $user->account_id, 'user_id' => $user->id]);
             } catch (RuntimeException) {
                 // Mesma tela de sempre: a falha (intervalo de reenvio, limite ou envio) fica no histórico do Superadmin.
             }
@@ -51,11 +64,12 @@ class PasswordController extends Controller
             return redirect()->route('password.request');
         }
 
-        return Inertia::render('Auth/PasswordCode', ['email' => $email, 'ttl' => WhatsAppCodes::TTL_MINUTES, 'resendIn' => WhatsAppCodes::RESEND_SECONDS]);
+        return Inertia::render('Auth/PasswordCode', ['email' => $email, 'channel' => $request->session()->get('password.channel', 'whatsapp'), 'ttl' => VerificationCodes::TTL_MINUTES, 'resendIn' => VerificationCodes::RESEND_SECONDS]);
     }
 
-    public function verifyCode(Request $request, WhatsAppCodes $codes)
+    public function verifyCode(Request $request, PhoneVerification $verification)
     {
+        $codes = $verification->codes($request->session()->get('password.channel', 'whatsapp'));
         $request->validate(['code' => ['required', 'string', 'max:12']], [], ['code' => 'código']);
         $email = $request->session()->get('password.whatsapp_email');
         $user = $email ? User::where('email', $email)->where('status', 'active')->first() : null;
@@ -67,7 +81,7 @@ class PasswordController extends Controller
         } catch (RuntimeException) {
             return back()->withErrors(['code' => 'Código incorreto ou expirado. Confira o código ou peça um novo.']);
         }
-        $request->session()->forget('password.whatsapp_email');
+        $request->session()->forget(['password.whatsapp_email', 'password.channel']);
 
         return redirect()->route('password.reset', ['token' => Password::broker()->createToken($user), 'email' => $user->email]);
     }

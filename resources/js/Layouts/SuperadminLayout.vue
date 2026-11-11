@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, MessageCircle } from '@lucide/vue';
+import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, MessageCircle, MessageSquareText } from '@lucide/vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
@@ -39,6 +39,7 @@ const groups = computed(() =>
                 { label: 'Funcionalidades', route: 'superadmin.features.index', prefix: '/superadmin/funcionalidades', icon: ToggleRight },
                 { label: 'Integrações', route: 'superadmin.integrations.index', prefix: '/superadmin/integracoes', icon: Plug, show: has('superadmin.integrations') },
                 { label: 'WhatsApp', route: 'superadmin.whatsapp.index', prefix: '/superadmin/whatsapp', icon: MessageCircle, show: has('superadmin.integrations') },
+                { label: 'SMS', route: 'superadmin.sms.index', prefix: '/superadmin/sms', icon: MessageSquareText, show: has('superadmin.integrations') },
             ],
         },
         {

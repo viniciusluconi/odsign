@@ -1,0 +1,303 @@
+<?php
+
+namespace App\Services\Sms;
+
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * Cliente da API da SMS Mais (smsmais.com; especificação OpenAPI em smsmais.com/doc/openapi.yaml, conferida em
+ * 11/11/2026). Base https://smsmais.com e cabeçalho "Authorization: Bearer {token}" (painel da SMS Mais ›
+ * Configurações › API). O token de homologação começa com "sbx_" e usa os mesmos endereços: nada é cobrado e só o
+ * celular verificado da conta recebe SMS de verdade.
+ *
+ * - Envio: POST /send {"messages": [{"id": ext_id, "destinations": [{"to": "5511..."}], "msg": texto}]}. O ext_id
+ *   repetido não duplica a mensagem (reenvio seguro); saldo insuficiente recusa o lote inteiro com HTTP 402 sem
+ *   inserir nada (a reserva pode enviar).
+ * - Situação: GET /status?ext_id= (404 = mensagem desconhecida) e o webhook de entrega cadastrado no painel da SMS
+ *   Mais (lista de {externalid, to, delivery, data_entrega}).
+ * - Saldo: GET /saldo (R$, preço do SMS e SMS equivalentes). Respostas (MO): GET /buscar_respostas.
+ * - Até 160 caracteres por SMS; acima disso só com o SMS longo contratado (sem ele, chars_exceeded).
+ */
+class SmsMaisClient implements SmsProvider
+{
+    public const NAME = 'SMS Mais';
+
+    public const BASE_URL = 'https://smsmais.com';
+
+    public const MAX_CHARS = 160;
+
+    /** Situação de entrega (webhook "delivery", consulta "entrega") → situação local. */
+    public const STATUS_MAP = ['Waiting' => 'accepted', 'Releasing' => 'accepted', 'Sent' => 'sent', 'Delivered' => 'delivered'];
+
+    /** Situações de falha e a explicação. "Duplicate" (reenvio com o mesmo ext_id descartado) não muda a original. */
+    public const FAILURES = [
+        'Undelivered' => 'A operadora não conseguiu entregar (aparelho desligado ou fora de área).',
+        'Expired' => 'O prazo de entrega expirou (celular desligado ou fora de área).',
+        'Invalid' => 'Número de celular inválido.',
+        'Blocked' => 'Número bloqueado para envio.',
+        'Rejected' => 'Mensagem recusada pela operadora.',
+        'Characters Exceeded' => 'Texto acima de 160 caracteres (SMS longo não contratado na SMS Mais).',
+        'Not sent' => 'A SMS Mais não enviou a mensagem.',
+    ];
+
+    /** Situações por mensagem na resposta do envio que significam "não enviado" (as demais: aceito). */
+    protected const NOT_SENT = ['optout', 'chars_exceeded', 'invalid_number', 'fraude', 'busy', 'error'];
+
+    /** Códigos de erro da API → explicação. */
+    protected const ERRORS = [
+        'unauthorized' => 'token inválido ou ausente. Confira o token em Configurações › API no painel da SMS Mais.',
+        'insufficient_balance' => 'saldo insuficiente na conta da SMS Mais.',
+        'held_no_balance' => 'sem saldo: a SMS Mais segurou a mensagem e só envia na próxima recarga.',
+        'chars_exceeded' => 'texto acima de 160 caracteres (SMS longo não contratado).',
+        'invalid_number' => 'número de celular fora do formato.',
+        'optout' => 'o número pediu para não receber SMS (descadastro na SMS Mais).',
+        'fraude' => 'conteúdo bloqueado pela SMS Mais (termo proibido).',
+        'busy' => 'a SMS Mais está ocupada no momento.',
+        'error' => 'a SMS Mais não conseguiu enfileirar a mensagem.',
+        'invalid_json' => 'requisição inválida.',
+        'invalid_payload' => 'requisição inválida.',
+        'empty' => 'requisição sem mensagens.',
+        'insert_error' => 'erro interno da SMS Mais ao registrar a mensagem.',
+        'rate_limited' => 'limite de requisições atingido.',
+    ];
+
+    public function __construct(protected ?string $token, protected bool $longSms = false) {}
+
+    /** @param  array<string, mixed>  $c  credenciais da integração (token, long_sms) */
+    public static function fromCredentials(array $c): self
+    {
+        return new self(($c['token'] ?? null) ?: null, filter_var($c['long_sms'] ?? false, FILTER_VALIDATE_BOOLEAN));
+    }
+
+    public function hasKey(): bool
+    {
+        return (bool) $this->token;
+    }
+
+    public function configured(): bool
+    {
+        return $this->hasKey();
+    }
+
+    /** Token de homologação (sbx_): nada é cobrado e só o celular verificado da conta recebe de verdade. */
+    public function sandbox(): bool
+    {
+        return str_starts_with((string) $this->token, 'sbx_');
+    }
+
+    public function longSms(): bool
+    {
+        return $this->longSms;
+    }
+
+    public function maxChars(): ?int
+    {
+        return $this->longSms ? null : self::MAX_CHARS;
+    }
+
+    public function supportsLookup(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Chama a API e devolve o JSON da resposta (null quando não é JSON). Toda falha vira SmsException com mensagem
+     * clara, sem o token, e com o desfecho certo para a reserva e a fila.
+     */
+    protected function call(string $method, string $uri, array $data = [], array $headers = []): mixed
+    {
+        if (! $this->token) {
+            throw new SmsException('Informe o token da SMS Mais em Integrações › SMS Mais.');
+        }
+        try {
+            $res = Http::baseUrl(self::BASE_URL)->acceptJson()->asJson()->connectTimeout(5)->timeout(20)
+                ->withToken($this->token)->withHeaders($headers + ['User-Agent' => 'OdSign'])
+                ->{$method}($uri, $data);
+        } catch (ConnectionException $e) {
+            throw SmsException::connection(self::NAME, $e);
+        }
+        if (! $res->successful()) {
+            $status = $res->status();
+
+            throw new SmsException(self::NAME.': '.$this->hide($this->errorMessage($res)), $status, SmsException::outcomeFor($status), SmsException::pauseFor($status));
+        }
+
+        return $res->json();
+    }
+
+    /** Primeiro objeto da resposta: a API responde com um objeto ou uma lista de itens. */
+    protected static function first(mixed $json): ?array
+    {
+        if (! is_array($json)) {
+            return null;
+        }
+        $item = array_is_list($json) ? ($json[0] ?? null) : $json;
+
+        return is_array($item) ? $item : null;
+    }
+
+    protected function errorMessage(Response $res): string
+    {
+        $item = self::first($res->json()) ?? [];
+        $code = '';
+        $parts = [];
+        foreach (['error', 'status'] as $k) {
+            if (is_string($item[$k] ?? null) && $item[$k] !== '') {
+                $code = $code ?: strtolower($item[$k]);
+            }
+        }
+        if ($code !== '') {
+            $parts[] = self::ERRORS[$code] ?? $code;
+        }
+        foreach (['detail', 'message'] as $k) {
+            if (is_string($item[$k] ?? null) && trim($item[$k]) !== '' && ! in_array(trim($item[$k]), $parts, true)) {
+                $parts[] = trim($item[$k]);
+            }
+        }
+        if (! $parts && ! $res->json() && trim($res->body()) !== '' && strlen($res->body()) <= 200 && ! str_contains($res->body(), '<')) {
+            $parts[] = trim($res->body()); // texto simples (ex.: "Messages not found")
+        }
+        $status = $res->status();
+        $hint = match (true) {
+            $status === 401 => 'token inválido ou ausente (HTTP 401)',
+            $status === 402 => 'saldo insuficiente (HTTP 402)',
+            $status === 403 => 'acesso negado para este token (HTTP 403)',
+            $status === 404 => 'não encontrado (HTTP 404)',
+            $status === 422 => 'mensagem recusada (HTTP 422)',
+            $status === 429 => 'limite de requisições atingido; tente novamente em instantes (HTTP 429)',
+            $status >= 500 => 'serviço indisponível no momento (HTTP '.$status.')',
+            default => 'HTTP '.$status,
+        };
+        $msg = implode(' ', $parts);
+
+        return $msg !== '' ? rtrim($msg, '.').' ('.$hint.').' : ucfirst($hint).'.';
+    }
+
+    protected function hide(string $message): string
+    {
+        return $this->token ? str_replace($this->token, '••••', $message) : $message;
+    }
+
+    /**
+     * Envia um SMS pelo lote (POST /send) com o identificador do OdSign como ext_id: repetido, a SMS Mais não
+     * duplica (o mesmo identificador vai em Idempotency-Key). Situação "não enviado" na resposta vira recusa; uma
+     * resposta que não dá para interpretar fica em dúvida (pode ter sido aceita).
+     */
+    public function send(string $to, string $text, string $tag, string $reference): array
+    {
+        $json = $this->call('post', '/send', ['messages' => [[
+            'id' => $reference,
+            'destinations' => [['to' => (string) preg_replace('/\D+/', '', $to)]],
+            'msg' => $text,
+        ]]], ['Idempotency-Key' => $reference]);
+        if (is_array($json) && $json === []) {
+            throw new SmsException(self::NAME.': a mensagem não foi registrada (resposta vazia).', 200);
+        }
+        $item = self::first($json);
+        if (is_array($item['messages'] ?? null)) {
+            $item = self::first($item['messages']); // envelope {"messages": [...]}
+        }
+        $status = is_string($item['status'] ?? null) ? strtolower($item['status']) : null;
+        if ($status !== null && in_array($status, self::NOT_SENT, true)) {
+            $why = self::ERRORS[$status].(is_string($item['message'] ?? null) && $item['message'] !== '' ? ' ('.$this->hide($item['message']).')' : '');
+
+            throw new SmsException(self::NAME.': '.$why, 200, in_array($status, ['busy', 'error'], true) ? SmsException::UNAVAILABLE : SmsException::REJECTED);
+        }
+        $id = $item['id'] ?? null;
+        if (! is_array($item) || ($status === null && ! is_scalar($id) && ($item['sucesso'] ?? $item['success'] ?? null) !== true)) {
+            throw new SmsException(self::NAME.': resposta inesperada ao envio; não dá para saber se o SMS foi aceito.', 200, SmsException::UNCERTAIN, SmsProviders::PAUSE_SHORT);
+        }
+        $held = $status === 'held_no_balance';
+
+        return [
+            'request_id' => is_scalar($id) && (string) $id !== '' ? (string) $id : null,
+            'note' => $held ? 'Retido pela SMS Mais por falta de saldo: sai na próxima recarga.' : null,
+            'pause' => $held ? SmsProviders::PAUSE_LONG : null,
+        ];
+    }
+
+    /** @return array{balance: float|null, price: float|null, sms: int|null, sandbox: bool} saldo em R$ */
+    public function account(): array
+    {
+        $data = self::first($this->call('get', '/saldo'));
+        $data = is_array($data['data'] ?? null) ? $data['data'] : ($data ?? []);
+        $sms = $data['sms_equivalente'] ?? $data['saldo_sms'] ?? null;
+
+        return [
+            'balance' => is_numeric($data['saldo'] ?? null) ? (float) $data['saldo'] : null,
+            'price' => is_numeric($data['preco_sms_atual'] ?? null) ? (float) $data['preco_sms_atual'] : null,
+            'sms' => is_numeric($sms) ? (int) $sms : null,
+            'sandbox' => $this->sandbox(),
+        ];
+    }
+
+    public function lookup(string $reference): ?array
+    {
+        try {
+            $row = self::first($this->call('get', '/status', ['ext_id' => $reference]));
+        } catch (SmsException $e) {
+            if ($e->status === 404) {
+                return null;
+            }
+
+            throw $e;
+        }
+        $status = is_string($row['entrega'] ?? null) ? $row['entrega'] : '';
+
+        return $row ? ['status' => $status, 'at' => is_string($row['data'] ?? null) ? $row['data'] : null] : null;
+    }
+
+    /**
+     * Respostas (MO) recebidas depois de $sinceId (cursor: use last_id na próxima chamada).
+     *
+     * @return array{last_id: int, items: list<array{reference: string|null, from: string, text: string, at: string|null}>}
+     */
+    public function replies(int $sinceId, int $limit = 200): array
+    {
+        $json = $this->call('get', '/buscar_respostas', ['desde_id' => $sinceId, 'limit' => $limit]);
+        $items = [];
+        $last = $sinceId;
+        foreach ((array) ($json['respostas'] ?? []) as $r) {
+            if (! is_array($r) || ! is_string($r['resposta'] ?? null)) {
+                continue;
+            }
+            $last = max($last, (int) ($r['id'] ?? 0));
+            $ref = $r['mensagem_respondida']['ext_id'] ?? null;
+            $items[] = ['reference' => is_string($ref) ? $ref : null, 'from' => (string) ($r['destinatario'] ?? ''), 'text' => $r['resposta'], 'at' => is_string($r['recebida_em'] ?? null) ? $r['recebida_em'] : null];
+        }
+
+        return ['last_id' => max($last, (int) ($json['ultimo_id'] ?? 0)), 'items' => $items];
+    }
+
+    /**
+     * Eventos do webhook de entrega (lista de {externalid, delivery, data_entrega}; voz usa "entrega").
+     *
+     * @return list<array{reference: string, status: string, at: string|null}>
+     */
+    public static function events(array $payload): array
+    {
+        $events = [];
+        foreach (array_is_list($payload) ? $payload : [$payload] as $e) {
+            $ref = is_array($e) ? ($e['externalid'] ?? $e['externalId'] ?? $e['ext_id'] ?? null) : null;
+            $status = is_array($e) ? ($e['delivery'] ?? $e['entrega'] ?? $e['status'] ?? null) : null;
+            if (is_scalar($ref) && (string) $ref !== '' && is_string($status) && $status !== '') {
+                $events[] = ['reference' => (string) $ref, 'status' => $status, 'at' => is_string($e['data_entrega'] ?? null) ? $e['data_entrega'] : null];
+            }
+        }
+
+        return $events;
+    }
+
+    /** Data da SMS Mais (America/Sao_Paulo, "Y-m-d H:i:s") em UTC; inválida ou vazia: agora. */
+    public static function time(?string $value): Carbon
+    {
+        try {
+            return $value ? Carbon::parse($value, 'America/Sao_Paulo')->utc() : now();
+        } catch (\Throwable) {
+            return now();
+        }
+    }
+}

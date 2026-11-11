@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, Settings2, ChevronDown, X, Info, Mail } from '@lucide/vue';
+import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, Settings2, ChevronDown, X, Info, Mail, MessageSquareText } from '@lucide/vue';
 import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -32,6 +32,8 @@ const props = defineProps<{
     accessCodeEnabled: boolean;
     /** WhatsApp da plataforma: o que está pronto (convite, lembrete, código) e a cota do plano da conta. */
     whatsapp?: { available: boolean; invite: boolean; reminder: boolean; code: boolean; limit: number | null; used: number; remaining: number | null };
+    /** SMS da plataforma (Comtele): o mesmo, com a cota de SMS do plano. */
+    sms?: { available: boolean; invite: boolean; reminder: boolean; code: boolean; limit: number | null; used: number; remaining: number | null };
     remindersEnabled: boolean;
     docxEnabled: boolean;
     categories: string[];
@@ -59,11 +61,12 @@ interface RecipientForm {
     access_code: string | null;
     has_access_code: boolean;
     private_message: string;
-    /** Forma de envio: e-mail ou WhatsApp (só o celular; convite, lembretes e avisos pelo WhatsApp). */
-    channel: 'email' | 'whatsapp';
-    /** Celular (WhatsApp); com whatsapp_auth, código pelo WhatsApp antes de abrir. */
+    /** Forma de envio: e-mail, WhatsApp ou SMS (os dois últimos só com o celular; convite, lembretes e avisos por ele). */
+    channel: 'email' | 'whatsapp' | 'sms';
+    /** Celular (WhatsApp ou SMS); com whatsapp_auth/sms_auth, código pelo mesmo canal antes de abrir. */
     phone: string;
     whatsapp_auth: boolean;
+    sms_auth: boolean;
     /** Apagar o código já salvo (o campo vazio mantém o atual). */
     clearCode: boolean;
     /** Mostra o campo "Mensagem privada" (aberto quando já há mensagem). */
@@ -71,7 +74,7 @@ interface RecipientForm {
     locked: boolean;
 }
 let seq = 0;
-const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, private_message: '', channel: 'email', phone: '', whatsapp_auth: false, clearCode: false, showMessage: false, locked: false });
+const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, private_message: '', channel: 'email', phone: '', whatsapp_auth: false, sms_auth: false, clearCode: false, showMessage: false, locked: false });
 const form = reactive({
     template_name: props.envelope.template_name ?? '',
     template_description: props.envelope.template_description ?? '',
@@ -90,7 +93,7 @@ const form = reactive({
         ? props.envelope.recipients.map((r) => ({
               id: r.id, key: `r${r.id}`, type: r.type, name: r.name ?? '', email: r.email ?? '', role_name: r.role_name ?? '', routing_order: r.routing_order,
               access_code: null, has_access_code: r.has_access_code, private_message: r.private_message ?? '',
-              channel: !r.email && r.phone ? ('whatsapp' as const) : ('email' as const), phone: r.phone ?? '', whatsapp_auth: !!r.whatsapp_auth, clearCode: false, showMessage: !!r.private_message,
+              channel: r.channel ?? (!r.email && r.phone ? ('whatsapp' as const) : ('email' as const)), phone: r.phone ?? '', whatsapp_auth: !!r.whatsapp_auth, sms_auth: !!r.sms_auth, clearCode: false, showMessage: !!r.private_message,
               locked: ['signed', 'completed', 'declined'].includes(r.status),
           }))
         : [blank(1)],
@@ -168,7 +171,7 @@ function validate(): boolean {
         if (!form.subject.trim()) e.subject = 'Informe o assunto.';
         form.recipients.forEach((r, i) => {
             if (!r.name.trim()) e[`r${i}.name`] = 'Informe o nome.';
-            if (r.channel === 'whatsapp') {
+            if (r.channel === 'whatsapp' || r.channel === 'sms') {
                 const phoneErr = r.phone.trim() ? phoneError(r.phone) : 'Informe o celular com DDD.';
                 if (phoneErr) e[`r${i}.phone`] = phoneErr;
             } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) e[`r${i}.email`] = 'Informe um e-mail válido.';
@@ -184,10 +187,13 @@ function payload(extra: Record<string, boolean>) {
         recipients: form.recipients.map((r) => ({
             id: r.id, type: r.type, name: r.name || null, role_name: r.role_name || null, routing_order: r.routing_order,
             private_message: r.private_message || null,
-            // Uma forma de envio por destinatário: e-mail ou celular (WhatsApp).
+            // Uma forma de envio por destinatário: e-mail ou celular (WhatsApp ou SMS).
+            channel: r.channel,
             ...(r.channel === 'whatsapp'
-                ? { email: null, phone: r.phone.trim() || null, whatsapp_auth: !!props.whatsapp?.code && r.whatsapp_auth }
-                : { email: r.email || null, phone: null, whatsapp_auth: false }),
+                ? { email: null, phone: r.phone.trim() || null, whatsapp_auth: !!props.whatsapp?.code && r.whatsapp_auth, sms_auth: false }
+                : r.channel === 'sms'
+                  ? { email: null, phone: r.phone.trim() || null, whatsapp_auth: false, sms_auth: !!props.sms?.code && r.sms_auth }
+                  : { email: r.email || null, phone: null, whatsapp_auth: false, sms_auth: false }),
             ...(r.access_code ? { access_code: r.access_code } : r.clearCode ? { access_code: null } : {}),
         })),
         ...extra,
@@ -211,16 +217,22 @@ function discard() {
     // O servidor redireciona para a lista (de envelopes ou de modelos) com o toast de "Desfazer".
     router.delete(route('envelopes.destroy', props.envelope.id));
 }
-// ---------------------------------------------------------------- WhatsApp da plataforma
+// ---------------------------------------------------------------- WhatsApp e SMS da plataforma
 const whatsappOn = computed(() => !isTemplate && !!props.whatsapp?.available);
-/** WhatsApp como forma de envio só quando o convite pelo WhatsApp está pronto (o destinatário já salvo assim mantém a opção). */
+const smsOn = computed(() => !isTemplate && !!props.sms?.available);
+/**
+ * WhatsApp ou SMS como forma de envio só quando o convite por esse canal está pronto e incluído no plano (o
+ * destinatário já salvo assim mantém a opção).
+ */
 const channelOptions = (r: RecipientForm) => [
     { value: 'email', label: 'E-mail', icon: Mail },
     ...((whatsappOn.value && props.whatsapp?.invite) || r.channel === 'whatsapp' ? [{ value: 'whatsapp', label: 'WhatsApp', icon: WhatsAppIcon }] : []),
+    ...((smsOn.value && props.sms?.invite) || r.channel === 'sms' ? [{ value: 'sms', label: 'SMS', icon: MessageSquareText }] : []),
 ];
 function setChannel(r: RecipientForm, v?: string | number | null) {
-    r.channel = v === 'whatsapp' ? 'whatsapp' : 'email';
-    if (r.channel === 'email') r.whatsapp_auth = false;
+    r.channel = v === 'whatsapp' || v === 'sms' ? v : 'email';
+    if (r.channel !== 'whatsapp') r.whatsapp_auth = false;
+    if (r.channel !== 'sms') r.sms_auth = false;
 }
 const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Configurar envelope' }, { label: 'Adicionar campos' }]);
 const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([value, label]) => ({ value, label })));
@@ -351,9 +363,9 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                                         />
                                                         <div class="min-w-0 flex-1">
                                                             <UiPhoneInput
-                                                                v-if="r.channel === 'whatsapp'"
+                                                                v-if="r.channel === 'whatsapp' || r.channel === 'sms'"
                                                                 v-model="r.phone"
-                                                                aria-label="Celular (WhatsApp)"
+                                                                :aria-label="r.channel === 'sms' ? 'Celular (SMS)' : 'Celular (WhatsApp)'"
                                                                 :error="errors[`r${i}.phone`] || errors[`recipients.${i}.phone`]"
                                                                 :disabled="r.locked"
                                                             />
@@ -376,6 +388,14 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                                         description="A pessoa recebe um código de 6 dígitos no celular antes de ver o documento."
                                                         :disabled="r.locked"
                                                     />
+                                                    <UiCheckbox
+                                                        v-if="r.channel === 'sms' && sms?.code"
+                                                        v-model="r.sms_auth"
+                                                        class="mt-2"
+                                                        label="Exigir código por SMS para abrir"
+                                                        description="A pessoa recebe um código de 6 dígitos por SMS antes de ver o documento."
+                                                        :disabled="r.locked"
+                                                    />
                                                 </div>
                                             </div>
 
@@ -390,6 +410,7 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                             </div>
                             <p v-if="errors.recipients" class="ods-error">{{ errors.recipients }}</p>
                             <p v-if="whatsappOn && whatsapp && whatsapp.limit !== null" class="text-xs text-ink-700">WhatsApp do seu plano: {{ whatsapp.used }} de {{ whatsapp.limit }} mensagens usadas neste mês{{ whatsapp.remaining === 0 ? ' (esgotado: os avisos seguem só por e-mail)' : '' }}.</p>
+                            <p v-if="smsOn && sms && sms.limit !== null" class="text-xs text-ink-700">SMS do seu plano: {{ sms.used }} de {{ sms.limit }} usados neste mês{{ sms.remaining === 0 ? ' (esgotado: novos envios por SMS ficam indisponíveis até o próximo mês)' : '' }}.</p>
                             <div class="flex flex-wrap gap-3">
                                 <UiButton variant="secondary" @click="addRecipient"><UserPlus :size="18" />Adicionar destinatário</UiButton>
                                 <UiButton variant="secondary" @click="advanced = true"><Mail :size="18" />Lembretes e expiração</UiButton>

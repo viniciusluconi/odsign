@@ -131,5 +131,8 @@ class IntegrationConfigurator
             config(['services.whatsapp' => collect(['app_id', 'app_secret', 'waba_id', 'phone_number_id', 'token', 'verify_token', 'api_version'])
                 ->mapWithKeys(fn ($k) => [$k => $whatsapp->credential($k)])->all()]);
         }
+
+        // SMS (SMS Mais e Comtele): as credenciais são lidas na hora do envio (App\Services\Sms\SmsProviders), com a
+        // integração ativa no lugar do .env inteiro; aqui não entram, para a fila nunca enviar com credenciais antigas.
     }
 }

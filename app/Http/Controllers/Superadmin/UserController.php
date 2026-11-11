@@ -11,7 +11,7 @@ use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Models\User;
 use App\Services\FeatureManager;
-use App\Services\WhatsApp\WhatsAppService;
+use App\Services\PhoneVerification;
 use App\Support\Phone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -145,7 +145,7 @@ class UserController extends Controller
             'email' => ['required', 'email', 'max:190', 'unique:users,email'],
             'account_id' => ['required', 'exists:accounts,id'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
-            'phone' => [app(WhatsAppService::class)->phoneVerificationRequired() ? 'required' : 'nullable', 'string', 'max:30', Phone::rule()],
+            'phone' => [app(PhoneVerification::class)->required() ? 'required' : 'nullable', 'string', 'max:30', Phone::rule()],
             'password' => ['required', Password::defaults()],
         ], [], ['phone' => 'celular']);
         User::create($data + ['status' => 'active', 'email_verified_at' => now(), 'is_superadmin' => false]);

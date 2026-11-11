@@ -117,6 +117,28 @@ final class IntegrationReviewCatalog
             - Testes com Http::fake (tests/Feature/WhatsAppIntegrationTest.php). Não chame a Graph API real.
             TXT,
         ],
+        'sms' => [
+            'name' => 'SMS (SMS Mais e Comtele)',
+            'terms' => ['SmsService', 'SmsProviders', 'SmsProvider', 'SmsMaisClient', 'ComteleClient', 'SmsException', 'SmsCodes', 'SmsActions', 'SmsText', 'BillingReminders', 'SignupService', 'services.sms', 'services.smsmais', 'max_sms_month'],
+            'guidance' => <<<'TXT'
+            Métodos e arquivos:
+            - App\Services\Sms\SmsMaisClient (principal): fromCredentials, configured, sandbox, maxChars (160 sem SMS longo), send (https://smsmais.com, Authorization: Bearer, POST /send com messages[{id: ext_id, destinations[{to}], msg}] e Idempotency-Key), account (GET /saldo), lookup (GET /status?ext_id=, 404 = não recebeu), replies (GET /buscar_respostas), events (webhook de entrega).
+            - App\Services\Sms\ComteleClient (reserva): fromCredentials, configured, balance, routes, account, send, cancel (Painel Novo: https://api.comtele.com.br, x-api-key, POST /messages/sms/send com receivers/message/route/tag/custom; Painel Antigo: https://sms.comtele.com.br/api/v2, auth-key, POST /send e GET /credits).
+            - App\Services\Sms\SmsException (rejected, unavailable, uncertain; pausa) e SmsProviders (ordem, liga/desliga, credenciais lidas na hora, pausa em cache).
+            - App\Services\Sms\SmsService: status/ready/resolve (ação pronta ou reserva), quota/hasQuota/senderOptions (cota mensal por plano), compose (texto enviado e texto do histórico com código e token mascarados), sendNow (códigos), queue/notifyRecipient/notifySender (avisos), deliver (ordem, reserva, pausa, tentativas), reconcile/check/syncStatuses (sem confirmação e consulta da situação), syncReplies, refreshSnapshot (saldo e rotas por provedor), handleWebhook (Comtele: Status e Replies), handleSmsMaisWebhook, applyProviderStatus.
+            - SmsActions (catálogo de ações e textos padrão), SmsText (variáveis, remoção de acentos, partes GSM-7/Unicode), SmsCodes e VerificationCodes (códigos de 6 dígitos com HMAC, validade, tentativas e intervalo, compartilhados com o WhatsApp).
+            - Controllers: Superadmin\SmsController, SmsWebhookController (POST /webhooks/sms/{token} da Comtele e POST /webhooks/smsmais/{token} da SMS Mais), SignupController (cadastro público), Auth\PhoneVerificationController e PasswordController (canal SMS), SigningController (código do signatário por SMS); BillingReminders e o comando billing:sms-reminders; job SendSmsMessage; IntegrationController (salvar/testar) e IntegrationConfigurator.
+            Aplicações: código do cadastro público (a conta só nasce depois dele), confirmação do celular e recuperação de senha por SMS, forma de envio SMS do destinatário (convite, lembretes, avisos), código do signatário por SMS, avisos ao remetente quando o WhatsApp não está pronto, lembretes de cobrança antes do vencimento (exceto cartão) e em atraso, cota de SMS por plano, telas Superadmin › SMS (rotas, mensagens, histórico).
+            O que conferir:
+            - Integração exclusiva do Superadmin; rotas do Superadmin protegidas por superadmin:integrations.
+            - Reserva: a Comtele só envia quando a SMS Mais com certeza não aceitou; "uncertain" (tempo esgotado depois do envio) nunca é reenviado por outro provedor; reenvio só pela SMS Mais com o mesmo externalId depois da consulta mostrar que ela não recebeu; nada em dobro.
+            - Webhooks: os provedores não assinam; o token secreto da URL é comparado em tempo constante (sem token, tudo recusado; na SMS Mais, o Bearer, quando vem, precisa bater); status que só avançam; falhas traduzidas; mensagem achada pelo externalId (e "odsign:{id}" antigo) e só pelo provedor que a enviou.
+            - Cadastro público: só celular brasileiro, limites por IP e por número (SMS pumping), armadilha para robôs, e-mail conferido de novo ao criar a conta, celular confirmado = o que recebeu o código.
+            - Códigos e links pessoais nunca ficam em texto no histórico (sms_messages.body mascarado); a API key não aparece em mensagens, logs ou telas.
+            - Cota: só ações de envelope contam; falhas, não enviados e cancelados não contam; o código do signatário nunca trava a assinatura; plano com 0 esconde a opção SMS.
+            - Testes com Http::fake (tests/Feature/SmsIntegrationTest.php e SmsProvidersTest.php). Não chame as APIs reais da SMS Mais nem da Comtele.
+            TXT,
+        ],
     ];
 
     public static function target(string $type): ?ReviewTarget

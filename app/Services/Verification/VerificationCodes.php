@@ -1,0 +1,170 @@
+<?php
+
+namespace App\Services\Verification;
+
+use App\Models\Recipient;
+use App\Models\Signup;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\RateLimiter;
+use RuntimeException;
+
+/**
+ * Códigos de 6 dígitos enviados ao celular (WhatsApp ou SMS): confirmação do celular, cadastro público,
+ * recuperação de senha e autenticação do signatário. O código só fica guardado como HMAC, vale 10 minutos,
+ * aceita 5 tentativas e pode ser reenviado a cada 60 s (no máximo 5 por hora para a mesma pessoa e finalidade).
+ *
+ * Cada canal define a tabela (modelo), as ações de envio por finalidade e como entregar a mensagem.
+ */
+abstract class VerificationCodes
+{
+    public const TTL_MINUTES = 10;
+
+    public const MAX_ATTEMPTS = 5;
+
+    public const RESEND_SECONDS = 60;
+
+    public const MAX_PER_HOUR = 5;
+
+    /** @return array<string, string> finalidade => ação que envia a mensagem */
+    abstract protected function purposes(): array;
+
+    /** @return class-string<Model> modelo da tabela de códigos do canal */
+    abstract protected function model(): string;
+
+    /** Prefixo do limite por hora (RateLimiter) e do HMAC do canal. */
+    abstract protected function channel(): string;
+
+    /**
+     * Entrega o código (lança RuntimeException com mensagem para a pessoa quando não sai).
+     *
+     * @param  array<string, string|null>  $values
+     * @param  array<string, mixed>  $context
+     */
+    abstract protected function deliver(string $action, string $phone, array $values, array $context): void;
+
+    /** Segundos até poder pedir outro código (0 = já pode). */
+    public function cooldown(string $purpose, Model $subject): int
+    {
+        $last = $this->query($purpose, $subject)->latest('id')->first();
+        if (! $last) {
+            return 0;
+        }
+
+        return max(0, static::RESEND_SECONDS - (int) $last->created_at->diffInSeconds(now()));
+    }
+
+    /** Último código ainda utilizável (para a tela mostrar o passo "digite o código"). */
+    public function pending(string $purpose, Model $subject): ?Model
+    {
+        $code = $this->query($purpose, $subject)->whereNull('consumed_at')->latest('id')->first();
+
+        return $code?->usable() ? $code : null;
+    }
+
+    /**
+     * Gera, guarda e envia um novo código para o celular informado. Os anteriores deixam de valer.
+     * Falhas viram RuntimeException com mensagem para a pessoa (sem detalhes técnicos).
+     *
+     * @param  array<string, mixed>  $context  account_id, user_id, recipient_id, envelope_id, signup_id
+     * @param  array<string, string|null>  $values  outras informações para o texto (nome, documento...)
+     */
+    public function send(string $purpose, Model $subject, string $phone, array $context = [], array $values = []): Model
+    {
+        $action = $this->purposes()[$purpose] ?? throw new RuntimeException('Finalidade de código inválida.');
+        if ($wait = $this->cooldown($purpose, $subject)) {
+            throw new RuntimeException("Aguarde {$wait} s para pedir um novo código.");
+        }
+        $key = $this->channel().'-code:'.$purpose.':'.$this->type($subject).':'.$subject->getKey();
+        $recent = $this->query($purpose, $subject)->where('created_at', '>=', now()->subHour())->count();
+        if ($recent >= static::MAX_PER_HOUR || RateLimiter::tooManyAttempts($key, static::MAX_PER_HOUR * 2)) {
+            throw new RuntimeException('Muitos códigos pedidos em pouco tempo. Tente de novo mais tarde.');
+        }
+        RateLimiter::hit($key, 3600);
+
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $model = $this->model();
+        $row = $model::create([
+            'purpose' => $purpose,
+            'subject_type' => $this->type($subject),
+            'subject_id' => $subject->getKey(),
+            'phone' => $phone,
+            'code_hash' => $this->hash($purpose, $subject, $code),
+            'expires_at' => now()->addMinutes(static::TTL_MINUTES),
+        ]);
+        try {
+            $this->deliver($action, $phone, ['codigo' => $code] + $values + ['nome' => $subject->name], $context);
+        } catch (RuntimeException $e) {
+            // Não enviado: não bloqueia um novo pedido pelo intervalo de reenvio e o código anterior (se ainda
+            // valer) continua utilizável, pois a pessoa pode já tê-lo recebido.
+            $row->delete();
+
+            throw $e;
+        }
+        // Só depois do envio aceito os códigos anteriores deixam de valer.
+        $this->query($purpose, $subject)->whereNull('consumed_at')->whereKeyNot($row->id)->update(['consumed_at' => now()]);
+
+        return $row;
+    }
+
+    /**
+     * Confere o código digitado. Certo: marca como usado e devolve o registro (com o celular confirmado).
+     * Errado, expirado ou com tentativas esgotadas: RuntimeException com a mensagem para a tela.
+     */
+    public function verify(string $purpose, Model $subject, string $code): Model
+    {
+        $row = $this->query($purpose, $subject)->whereNull('consumed_at')->latest('id')->first();
+        if (! $row) {
+            throw new RuntimeException('Peça um código para continuar.');
+        }
+        if ($row->expires_at->isPast()) {
+            throw new RuntimeException('O código expirou. Peça um novo.');
+        }
+        $model = $this->model();
+        // A tentativa é reservada no banco antes de conferir (atômico): pedidos simultâneos não passam do limite.
+        $reserved = $model::whereKey($row->id)->whereNull('consumed_at')->where('attempts', '<', static::MAX_ATTEMPTS)->increment('attempts');
+        if (! $reserved) {
+            throw new RuntimeException('Tentativas esgotadas. Peça um novo código.');
+        }
+        $row->refresh();
+        $digits = (string) preg_replace('/\D+/', '', $code);
+        if (! hash_equals($row->code_hash, $this->hash($purpose, $subject, $digits))) {
+            $left = static::MAX_ATTEMPTS - $row->attempts;
+
+            throw new RuntimeException($left > 0 ? "Código incorreto. Você ainda tem {$left} tentativa(s)." : 'Tentativas esgotadas. Peça um novo código.');
+        }
+        // Uso único: só um pedido consome o código (outro, simultâneo, recebe o pedido de um novo).
+        if (! $model::whereKey($row->id)->whereNull('consumed_at')->update(['consumed_at' => now()])) {
+            throw new RuntimeException('Peça um código para continuar.');
+        }
+
+        return $row->refresh();
+    }
+
+    protected function query(string $purpose, Model $subject): Builder
+    {
+        $model = $this->model();
+
+        return $model::where('purpose', $purpose)->where('subject_type', $this->type($subject))->where('subject_id', $subject->getKey());
+    }
+
+    protected function type(Model $subject): string
+    {
+        return match (true) {
+            $subject instanceof Recipient => 'recipient',
+            $subject instanceof Signup => 'signup',
+            default => 'user',
+        };
+    }
+
+    /** Prefixo do HMAC: o WhatsApp mantém o formato original (códigos já emitidos continuam valendo). */
+    protected function hashPrefix(): string
+    {
+        return '';
+    }
+
+    protected function hash(string $purpose, Model $subject, string $code): string
+    {
+        return hash_hmac('sha256', $this->hashPrefix().$purpose.'|'.$this->type($subject).'|'.$subject->getKey().'|'.$code, (string) config('app.key'));
+    }
+}

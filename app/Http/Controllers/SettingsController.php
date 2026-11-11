@@ -6,8 +6,8 @@ use App\Jobs\DeliverWebhook;
 use App\Models\ApiToken;
 use App\Models\User;
 use App\Models\Webhook;
+use App\Services\PhoneVerification;
 use App\Services\Storage\DocumentStorage;
-use App\Services\WhatsApp\WhatsAppService;
 use App\Support\OutboundUrl;
 use App\Support\Phone;
 use Illuminate\Http\Request;
@@ -27,8 +27,8 @@ class SettingsController extends Controller
 
         return Inertia::render('Settings/Profile', [
             'profile' => ['name' => $u->name, 'email' => $u->email, 'timezone' => $u->timezone],
-            // Celular (WhatsApp): trocar pede código no novo número; sem WhatsApp configurado, edita direto (sem confirmação).
-            'phone' => ['number' => $u->phone, 'formatted' => Phone::format($u->phone), 'verified' => (bool) $u->phone_verified_at, 'whatsapp' => app(WhatsAppService::class)->ready('phone_verification')],
+            // Celular: trocar pede código no novo número (WhatsApp ou SMS); sem canal configurado, edita direto (sem confirmação).
+            'phone' => ['number' => $u->phone, 'formatted' => Phone::format($u->phone), 'verified' => (bool) $u->phone_verified_at, 'whatsapp' => app(PhoneVerification::class)->available()],
             'signature' => $sig ? ['full_name' => $sig->full_name, 'initials' => $sig->initials, 'type' => $sig->type, 'image' => $this->dataUri($sig->signature_path)] : null,
             'timezones' => ['America/Sao_Paulo', 'America/Manaus', 'America/Belem', 'America/Fortaleza', 'America/Recife', 'America/Cuiaba', 'America/Rio_Branco', 'America/Noronha', 'UTC', 'Europe/Lisbon'],
         ]);
@@ -55,10 +55,10 @@ class SettingsController extends Controller
         return back()->with('success', 'Perfil atualizado.');
     }
 
-    /** Celular sem confirmação: só quando o WhatsApp da plataforma não envia códigos (com ele, a troca exige o código). */
+    /** Celular sem confirmação: só quando nem o WhatsApp nem o SMS da plataforma enviam códigos (com eles, a troca exige o código). */
     public function updatePhone(Request $request)
     {
-        abort_if(app(WhatsAppService::class)->ready('phone_verification'), 422, 'Confirme o novo número pelo código enviado no WhatsApp.');
+        abort_if(app(PhoneVerification::class)->available(), 422, 'Confirme o novo número pelo código enviado ao celular.');
         $data = $request->validate(['phone' => ['nullable', 'string', 'max:30', Phone::rule()]], [], ['phone' => 'celular']);
         $request->user()->update(['phone' => $data['phone'] ?? null]);
 
@@ -192,7 +192,7 @@ class SettingsController extends Controller
             'email' => ['required', 'email', 'max:190', 'unique:users,email'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             // Pré-cadastro: o celular é confirmado pela própria pessoa (código no WhatsApp) no primeiro acesso.
-            'phone' => [app(WhatsAppService::class)->phoneVerificationRequired() ? 'required' : 'nullable', 'string', 'max:30', Phone::rule()],
+            'phone' => [app(PhoneVerification::class)->required() ? 'required' : 'nullable', 'string', 'max:30', Phone::rule()],
             'password' => ['required', Password::defaults()],
         ], [], ['phone' => 'celular']);
         User::create($data + ['account_id' => $account->id, 'status' => 'active', 'email_verified_at' => now()]);

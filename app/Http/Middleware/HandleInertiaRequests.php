@@ -6,7 +6,7 @@ use App\Models\Folder;
 use App\Models\User;
 use App\Services\Deploy\ReleaseService;
 use App\Services\FeatureManager;
-use App\Services\WhatsApp\WhatsAppService;
+use App\Services\PhoneVerification;
 use App\Support\Branding;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -44,8 +44,8 @@ class HandleInertiaRequests extends Middleware
                 'folders' => feature('folders') ? Folder::where('user_id', $user->id)->orderBy('name')->get(['id', 'name']) : [],
             ] : null,
             'features' => fn () => $user ? app(FeatureManager::class)->all($user) : [],
-            // WhatsApp da plataforma: com a confirmação do celular obrigatória, os formulários de usuário pedem o celular.
-            'platform' => fn () => $user ? ['phone_required' => app(WhatsAppService::class)->phoneVerificationRequired()] : null,
+            // WhatsApp/SMS da plataforma: com a confirmação do celular obrigatória, os formulários de usuário pedem o celular.
+            'platform' => fn () => $user ? ['phone_required' => app(PhoneVerification::class)->required()] : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

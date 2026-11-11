@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Services;
+
+use App\Services\Sms\SmsCodes;
+use App\Services\Sms\SmsService;
+use App\Services\Verification\VerificationCodes;
+use App\Services\WhatsApp\WhatsAppCodes;
+use App\Services\WhatsApp\WhatsAppService;
+
+/**
+ * Confirmação do celular e códigos da conta (recuperação de senha) pelos canais da plataforma: WhatsApp e SMS.
+ * A pessoa escolhe o canal quando os dois estão prontos; sem nenhum, ninguém fica preso na confirmação.
+ */
+class PhoneVerification
+{
+    public const LABELS = ['whatsapp' => 'WhatsApp', 'sms' => 'SMS'];
+
+    public function __construct(protected WhatsAppService $whatsapp, protected SmsService $sms) {}
+
+    /** Canais prontos para a ação ("phone_verification" ou "password_reset"). @return list<string> */
+    public function channels(string $action = 'phone_verification'): array
+    {
+        return array_values(array_filter([
+            $this->whatsapp->ready($action) ? 'whatsapp' : null,
+            $this->sms->ready($action) ? 'sms' : null,
+        ]));
+    }
+
+    public function available(string $action = 'phone_verification'): bool
+    {
+        return $this->channels($action) !== [];
+    }
+
+    /**
+     * Obrigatória antes de liberar o app: WhatsApp com a ação pronta e marcada como obrigatória, ou SMS com a ação
+     * pronta e a opção "Exigir antes de liberar o app" ligada.
+     */
+    public function required(): bool
+    {
+        return $this->whatsapp->phoneVerificationRequired()
+            || ($this->sms->ready('phone_verification') && (bool) $this->sms->action('phone_verification')?->option('required', false));
+    }
+
+    /** Códigos do canal (WhatsApp ou SMS). */
+    public function codes(string $channel): VerificationCodes
+    {
+        return $channel === 'sms' ? app(SmsCodes::class) : app(WhatsAppCodes::class);
+    }
+
+    /** Canal válido entre os prontos (o pedido ou, sem ele, o primeiro disponível). */
+    public function pick(?string $wanted, string $action = 'phone_verification'): ?string
+    {
+        $channels = $this->channels($action);
+
+        return in_array($wanted, $channels, true) ? $wanted : ($channels[0] ?? null);
+    }
+}

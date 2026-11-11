@@ -94,10 +94,16 @@ class SigningService
         return $r->whatsapp_auth && $r->phone && ! session("signing.whatsapp.{$r->id}");
     }
 
-    /** Documento ainda fechado: falta o código de acesso ou o código do WhatsApp. */
+    /** Remetente exigiu código por SMS e ele ainda não foi confirmado nesta sessão. */
+    public function needsSms(Recipient $r): bool
+    {
+        return (bool) $r->sms_auth && $r->phone && ! session("signing.sms.{$r->id}");
+    }
+
+    /** Documento ainda fechado: falta o código de acesso ou o código pelo celular (WhatsApp ou SMS). */
     public function locked(Recipient $r): bool
     {
-        return $this->needsAccessCode($r) || $this->needsWhatsApp($r);
+        return $this->needsAccessCode($r) || $this->needsWhatsApp($r) || $this->needsSms($r);
     }
 
     public function checkAccessCode(Recipient $r, string $code): bool
@@ -272,6 +278,9 @@ class SigningService
         }
         if ($this->needsWhatsApp($r)) {
             throw ValidationException::withMessages(['whatsapp' => 'Confirme o código enviado pelo WhatsApp.']);
+        }
+        if ($this->needsSms($r)) {
+            throw ValidationException::withMessages(['sms' => 'Confirme o código enviado por SMS.']);
         }
     }
 

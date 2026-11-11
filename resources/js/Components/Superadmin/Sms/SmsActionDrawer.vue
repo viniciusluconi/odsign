@@ -1,0 +1,133 @@
+<script setup lang="ts">
+import { computed, watch } from 'vue';
+import { useForm } from '@inertiajs/vue3';
+import { RotateCcw, Send } from '@lucide/vue';
+import UiAlert from '@/Components/ui/UiAlert.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
+import UiDrawer from '@/Components/ui/UiDrawer.vue';
+import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
+import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTextarea from '@/Components/ui/UiTextarea.vue';
+import { asciiSms, measureSms, renderSms, smsVariables } from '@/lib/sms';
+import type { SmsAction, SmsVariable } from './types';
+
+/**
+ * Configuração de uma ação de SMS: liga/desliga, texto com variáveis (clique para inserir), prévia com os valores
+ * de exemplo, tamanho e partes (como os provedores cobram), aviso do limite do provedor principal (SMS Mais sem
+ * SMS longo: 160 caracteres) e envio de teste para um celular.
+ */
+const props = defineProps<{ action: SmsAction | null; variables: SmsVariable[]; examples: Record<string, string>; stripAccents: boolean; limit?: { label: string; max: number; fallback: string | null } | null }>();
+const open = defineModel<boolean>('open', { default: false });
+
+const form = useForm({ active: false, body: '', required: false });
+const test = useForm({ phone: '' });
+/** {{variavel}} montado aqui: chaves duplas soltas no template conflitam com a interpolação do Vue. */
+const tag = (k: string) => `${'{'.repeat(2)}${k}${'}'.repeat(2)}`;
+watch(
+    () => props.action,
+    (a) => {
+        if (!a) return;
+        form.defaults({ active: a.active, body: a.text, required: !!a.required_option });
+        form.reset();
+        form.clearErrors();
+        test.clearErrors();
+    },
+    { immediate: true },
+);
+
+const offered = computed(() => props.variables.filter((v) => props.action?.variables.includes(v.key)));
+const preview = computed(() => {
+    const text = renderSms(form.body || props.action?.default || '', props.examples);
+    return props.stripAccents ? asciiSms(text) : text;
+});
+const size = computed(() => measureSms(preview.value));
+const overLimit = computed(() => !!props.limit && [...preview.value].length > props.limit.max);
+const used = computed(() => smsVariables(form.body));
+const missing = computed(() => (props.action?.required ?? []).filter((v) => !used.value.includes(v)));
+const unknown = computed(() => used.value.filter((v) => !props.action?.variables.includes(v)));
+const isDefault = computed(() => form.body.trim() === props.action?.default.trim());
+
+function insert(key: string) {
+    const el = document.getElementById('sms-body') as HTMLTextAreaElement | null;
+    const token = tag(key);
+    if (!el) {
+        form.body += token;
+        return;
+    }
+    const start = el.selectionStart ?? form.body.length;
+    const end = el.selectionEnd ?? start;
+    form.body = form.body.slice(0, start) + token + form.body.slice(end);
+    requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(start + token.length, start + token.length);
+    });
+}
+function save() {
+    if (!props.action) return;
+    form.transform((d) => ({ ...d, body: d.body.trim() === props.action!.default.trim() ? null : d.body })).put(route('superadmin.sms.actions.update', props.action.key), { preserveScroll: true, onSuccess: () => (open.value = false) });
+}
+function sendTest() {
+    if (!props.action) return;
+    test.post(route('superadmin.sms.actions.test', props.action.key), { preserveScroll: true });
+}
+</script>
+
+<template>
+    <UiDrawer v-model:open="open" :title="action ? `SMS · ${action.label}` : 'SMS'" wide>
+        <div v-if="action" class="space-y-6">
+            <p class="text-sm text-ink-700">{{ action.description }}</p>
+            <UiAlert v-if="action.issues.filter((i) => i !== 'Ação desligada.').length" tone="warning">
+                <ul class="list-disc space-y-0.5 pl-4">
+                    <li v-for="i in action.issues.filter((x) => x !== 'Ação desligada.')" :key="i">{{ i }}</li>
+                </ul>
+            </UiAlert>
+            <UiSwitch v-model="form.active" label="Ação ligada" :description="action.fallback ? `Desligada, usa o texto de &quot;${action.fallback}&quot;.` : 'Desligada, nada é enviado por SMS nesta ação.'" />
+            <UiSwitch v-if="action.key === 'phone_verification'" v-model="form.required" label="Exigir antes de liberar o app" description="Usuários sem celular confirmado passam pela confirmação (WhatsApp ou SMS) no próximo acesso. Superadmins e o acessar como não são bloqueados." />
+
+            <div>
+                <UiTextarea id="sms-body" v-model="form.body" label="Texto" :rows="5" :counter="640" :error="form.errors.body" />
+                <div class="mt-2 flex flex-wrap gap-1.5">
+                    <button
+                        v-for="v in offered"
+                        :key="v.key"
+                        type="button"
+                        class="rounded-full border px-2.5 py-1 text-xs"
+                        :class="used.includes(v.key) ? 'border-accent-300 bg-accent-100 text-accent-600' : 'border-ink-100 text-ink-700 hover:bg-ink-050'"
+                        v-tooltip="v.label"
+                        @click="insert(v.key)"
+                    >
+                        {{ tag(v.key) }}
+                    </button>
+                </div>
+                <p v-if="missing.length" class="ods-error">O texto precisa ter {{ missing.map(tag).join(', ') }}.</p>
+                <p v-if="unknown.length" class="ods-error">Variável que esta ação não oferece: {{ unknown.map(tag).join(', ') }}.</p>
+                <button v-if="!isDefault" type="button" class="mt-2 inline-flex items-center gap-1 text-xs text-accent-600 hover:underline" @click="form.body = action.default"><RotateCcw :size="12" />Restaurar o texto padrão</button>
+            </div>
+
+            <div>
+                <p class="ods-label">Prévia</p>
+                <div class="rounded-lg rounded-tl-sm bg-accent-100 px-4 py-3 text-sm whitespace-pre-line text-ink-900">{{ preview }}</div>
+                <p class="mt-1.5 text-xs" :class="size.segments > 2 ? 'text-warning-600' : 'text-ink-700'">
+                    {{ size.chars }} caracteres · {{ size.segments }} parte(s) de até {{ size.per_segment }}{{ size.unicode ? ' (com acentos ou símbolos: Unicode)' : '' }}. Cada parte é cobrada como um SMS.
+                </p>
+                <p v-if="overLimit && limit" class="mt-1 text-xs text-warning-600">
+                    Acima de {{ limit.max }} caracteres: a {{ limit.label }} (sem SMS longo contratado) não aceita, então {{ limit.fallback ? `este texto sai pela ${limit.fallback}` : 'ele só sai com um provedor de reserva pronto' }}. Com links e nomes reais o texto pode ficar maior que a prévia.
+                </p>
+            </div>
+
+            <fieldset class="rounded-sm border border-ink-100 p-4">
+                <legend class="ods-label px-1">Enviar teste</legend>
+                <p class="mb-3 text-xs text-ink-700">Envia o texto salvo com os valores de exemplo (e um código aleatório, nas ações de código). Funciona com a ação desligada.</p>
+                <div class="flex flex-wrap items-start gap-3">
+                    <UiPhoneInput v-model="test.phone" aria-label="Celular para o teste" class="min-w-[220px] flex-1" :error="test.errors.phone" />
+                    <UiButton :loading="test.processing" :disabled="!test.phone || form.isDirty" @click="sendTest"><Send :size="16" />Enviar teste</UiButton>
+                </div>
+                <p v-if="form.isDirty" class="mt-2 text-xs text-ink-700">Salve as alterações antes de testar.</p>
+            </fieldset>
+        </div>
+        <template #footer>
+            <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>
+            <UiButton variant="primary" :loading="form.processing" :disabled="!!unknown.length || (form.active && !!missing.length)" @click="save">Salvar</UiButton>
+        </template>
+    </UiDrawer>
+</template>

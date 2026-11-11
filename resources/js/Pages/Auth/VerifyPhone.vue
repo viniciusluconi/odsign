@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { MessageCircle } from '@lucide/vue';
+import { MessageCircle, MessageSquareText } from '@lucide/vue';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -10,12 +10,26 @@ import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import { phoneError } from '@/lib/phone';
 
 /**
- * Confirmação do celular pelo WhatsApp: obrigatória antes de liberar o app (quando o Superadmin exige) e usada
- * para trocar o número em Meu perfil. O número só é gravado depois do código certo.
+ * Confirmação do celular pelo WhatsApp ou por SMS: obrigatória antes de liberar o app (quando o Superadmin exige)
+ * e usada para trocar o número em Meu perfil. O número só é gravado depois do código certo.
  */
-const props = defineProps<{ phone: string | null; masked: string | null; step: 'phone' | 'code'; resendIn: number; available: boolean; changing: boolean; current: string | null; ttl: number }>();
+type Channel = 'whatsapp' | 'sms';
+const props = defineProps<{
+    phone: string | null;
+    masked: string | null;
+    step: 'phone' | 'code';
+    resendIn: number;
+    available: boolean;
+    channel: Channel | null;
+    channels: { value: Channel; label: string }[];
+    changing: boolean;
+    current: string | null;
+    ttl: number;
+}>();
 
-const phoneForm = useForm({ phone: props.changing ? '' : (props.phone ?? '') });
+const phoneForm = useForm({ phone: props.changing ? '' : (props.phone ?? ''), channel: (props.channel ?? 'whatsapp') as Channel });
+const by = computed(() => (phoneForm.channel === 'sms' ? 'por SMS' : 'pelo WhatsApp'));
+const ChannelIcon = computed(() => (phoneForm.channel === 'sms' ? MessageSquareText : MessageCircle));
 const codeForm = useForm({ code: '' });
 const step = ref(props.step);
 watch(
@@ -43,30 +57,44 @@ function verify() {
     codeForm.post(route('phone.verify'), { preserveScroll: true });
 }
 const onlyDigits = (v: string | number | null | undefined) => (codeForm.code = String(v ?? '').replace(/\D/g, '').slice(0, 6));
-const title = computed(() => (props.changing ? 'Alterar celular' : 'Confirme seu WhatsApp'));
+const title = computed(() => (props.changing ? 'Alterar celular' : 'Confirme seu celular'));
 const subtitle = computed(() =>
     props.changing
-        ? `Número atual: ${props.current}. O novo número só vale depois do código enviado a ele pelo WhatsApp.`
-        : 'Para liberar o acesso, confirme o número do seu celular com um código enviado pelo WhatsApp.',
+        ? `Número atual: ${props.current}. O novo número só vale depois do código enviado a ele.`
+        : 'Para liberar o acesso, confirme o número do seu celular com um código de 6 dígitos.',
 );
 </script>
 
 <template>
     <Head :title="title" />
     <AuthLayout :title="title" :subtitle="subtitle">
-        <UiAlert v-if="!available" tone="warning" class="mb-4">O envio de códigos pelo WhatsApp está indisponível no momento. Tente de novo em alguns minutos.</UiAlert>
+        <UiAlert v-if="!available" tone="warning" class="mb-4">O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.</UiAlert>
 
         <form v-if="step === 'phone'" class="space-y-4" @submit.prevent="send">
-            <div class="flex items-center gap-3 rounded-sm bg-accent-100 p-3 text-sm">
-                <MessageCircle :size="20" class="shrink-0 text-accent-600" />
-                <span>Você vai receber um código de 6 dígitos no WhatsApp deste número. Ele vale por {{ ttl }} minutos.</span>
+            <div v-if="channels.length > 1" class="flex rounded-sm bg-ink-050 p-0.5" role="radiogroup" aria-label="Receber o código por">
+                <button
+                    v-for="c in channels"
+                    :key="c.value"
+                    type="button"
+                    role="radio"
+                    :aria-checked="phoneForm.channel === c.value"
+                    class="flex flex-1 items-center justify-center gap-2 rounded-sm px-3 py-2 text-sm"
+                    :class="phoneForm.channel === c.value ? 'bg-white font-medium text-ink-900' : 'text-ink-700 hover:text-ink-900'"
+                    @click="phoneForm.channel = c.value"
+                >
+                    <component :is="c.value === 'sms' ? MessageSquareText : MessageCircle" :size="16" />{{ c.label }}
+                </button>
             </div>
-            <UiPhoneInput id="phone" v-model="phoneForm.phone" :label="changing ? 'Novo celular (WhatsApp)' : 'Celular (WhatsApp)'" required autofocus :error="phoneForm.errors.phone || localError" help="Com DDD. Fora do Brasil, comece com + e o código do país." />
-            <UiButton type="submit" variant="primary" block :loading="phoneForm.processing" :disabled="!available || !phoneForm.phone || !!localError">Enviar código pelo WhatsApp</UiButton>
+            <div class="flex items-center gap-3 rounded-sm bg-accent-100 p-3 text-sm">
+                <component :is="ChannelIcon" :size="20" class="shrink-0 text-accent-600" />
+                <span>Você vai receber um código de 6 dígitos {{ phoneForm.channel === 'sms' ? 'por SMS' : 'no WhatsApp' }} deste número. Ele vale por {{ ttl }} minutos.</span>
+            </div>
+            <UiPhoneInput id="phone" v-model="phoneForm.phone" :label="changing ? 'Novo celular' : 'Celular'" required autofocus :error="phoneForm.errors.phone || localError" help="Com DDD. Fora do Brasil, comece com + e o código do país." />
+            <UiButton type="submit" variant="primary" block :loading="phoneForm.processing" :disabled="!available || !phoneForm.phone || !!localError">Enviar código {{ by }}</UiButton>
         </form>
 
         <form v-else class="space-y-4" @submit.prevent="verify">
-            <p class="text-sm">Enviamos um código para <b class="tabular-nums">{{ masked }}</b> pelo WhatsApp.</p>
+            <p class="text-sm">Enviamos um código para <b class="tabular-nums">{{ masked }}</b> {{ by }}.</p>
             <UiInput
                 id="code"
                 :model-value="codeForm.code"

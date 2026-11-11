@@ -9,6 +9,7 @@ use App\Models\Recipient;
 use App\Models\User;
 use App\Services\Pdf\DocumentConverter;
 use App\Services\Pdf\PdfService;
+use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\WhatsApp\WhatsAppService;
@@ -140,10 +141,21 @@ class EnvelopeService
                 if (array_key_exists('access_code', $item)) {
                     $data['access_code'] = $item['access_code'] ? (str_starts_with($item['access_code'], '$2y$') ? $item['access_code'] : bcrypt($item['access_code'])) : null;
                 }
-                // Celular (WhatsApp): convite e lembretes também pelo WhatsApp; o código exige o celular.
+                // Celular (WhatsApp ou SMS): convite e lembretes também pelo celular; o código exige o celular.
                 if (array_key_exists('phone', $item)) {
                     $data['phone'] = Phone::normalize($item['phone'] ?? null);
                     $data['whatsapp_auth'] = $data['phone'] && filter_var($item['whatsapp_auth'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    $data['sms_auth'] = $data['phone'] && filter_var($item['sms_auth'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                }
+                // Forma de envio escolhida (e-mail, WhatsApp ou SMS). WhatsApp e SMS vão só pelo celular.
+                if (array_key_exists('channel', $item)) {
+                    $channel = in_array($item['channel'], array_keys(Recipient::CHANNELS), true) ? $item['channel'] : 'email';
+                    $data['channel'] = $channel;
+                    if ($channel === 'sms') {
+                        $data['whatsapp_auth'] = false;
+                    } elseif ($channel === 'whatsapp') {
+                        $data['sms_auth'] = false;
+                    }
                 }
                 $recipient = ! empty($item['id']) ? $envelope->recipients()->whereKey($item['id'])->first() : null;
                 if ($recipient && $recipient->isDone()) {
@@ -156,6 +168,7 @@ class EnvelopeService
                     // endereço anterior) e ele volta a "Aguardando" para receber um novo convite na vez dele.
                     if ($recipient->status !== 'created' && (! Notifier::sameEmail($recipient->email, $data['email'])
                         || (! $data['email'] && array_key_exists('phone', $data) && $recipient->phone !== $data['phone'])
+                        || (array_key_exists('channel', $data) && $recipient->channel() !== $data['channel'])
                         || $recipient->type !== $data['type'] || (int) $recipient->routing_order !== $data['routing_order'])) {
                         $data += ['status' => 'created', 'token_hash' => null, 'token_expires_at' => null];
                     }
@@ -240,11 +253,20 @@ class EnvelopeService
                 break;
             }
         }
-        // Forma de envio WhatsApp (só celular): o convite tem de estar pronto e incluído no plano.
+        // Forma de envio WhatsApp ou SMS (só celular): o convite tem de estar pronto e incluído no plano.
         if ($envelope->recipients->contains(fn (Recipient $r) => $r->channel() === 'whatsapp' && ! $r->isDone())) {
             $wa = app(WhatsAppService::class)->senderOptions($envelope->account);
             if (! $wa['available'] || ! $wa['invite']) {
                 $errors[] = 'O envio pelo WhatsApp não está disponível. Use o e-mail como forma de envio.';
+            }
+        }
+        $bySms = $envelope->recipients->filter(fn (Recipient $r) => $r->channel() === 'sms' && ! $r->isDone());
+        if ($bySms->isNotEmpty()) {
+            $sms = app(SmsService::class)->senderOptions($envelope->account);
+            if (! $sms['available'] || ! $sms['invite']) {
+                $errors[] = 'O envio por SMS não está disponível. Use o e-mail como forma de envio.';
+            } elseif ($sms['remaining'] !== null && $sms['remaining'] < $bySms->count()) {
+                $errors[] = 'O limite mensal de SMS do seu plano não comporta os convites deste envelope. Use o e-mail como forma de envio ou fale com o administrador da conta.';
             }
         }
         foreach ($envelope->recipients->whereIn('type', ['signer', 'in_person_signer']) as $r) {
@@ -261,6 +283,16 @@ class EnvelopeService
                 $errors[] = 'O código pelo WhatsApp está indisponível no momento: desmarque a opção nos destinatários.';
             } elseif (! $whatsapp->hasQuota($envelope->account, 1)) {
                 $errors[] = 'O limite mensal de mensagens por WhatsApp do seu plano foi atingido: desmarque o código pelo WhatsApp.';
+            }
+        }
+
+        // Código por SMS: mesma regra do WhatsApp (o código sai mesmo se a cota acabar depois do envio).
+        if ($envelope->recipients->contains(fn (Recipient $r) => $r->sms_auth && ! $r->isDone())) {
+            $sms = app(SmsService::class);
+            if (! $sms->ready('signing_code')) {
+                $errors[] = 'O código por SMS está indisponível no momento: desmarque a opção nos destinatários.';
+            } elseif (! $sms->hasQuota($envelope->account, 1)) {
+                $errors[] = 'O limite mensal de SMS do seu plano foi atingido: desmarque o código por SMS.';
             }
         }
 
@@ -457,7 +489,9 @@ class EnvelopeService
                     'private_message' => $r->private_message,
                     'access_code' => $r->access_code,
                     'phone' => $r->phone,
+                    'channel' => $r->getAttributes()['channel'] ?? null,
                     'whatsapp_auth' => $r->whatsapp_auth,
+                    'sms_auth' => (bool) $r->sms_auth,
                     'color_index' => $r->color_index,
                 ])->id;
             }

@@ -1,0 +1,103 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { Link, router } from '@inertiajs/vue3';
+import { MessageSquareReply, MessageSquareText, SearchCheck } from '@lucide/vue';
+import SearchInput from '@/Components/Superadmin/SearchInput.vue';
+import ViewPills from '@/Components/Superadmin/ViewPills.vue';
+import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
+import UiDataTable from '@/Components/ui/UiDataTable.vue';
+import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
+import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
+import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
+import UiPagination from '@/Components/ui/UiPagination.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import { useFeature } from '@/composables/useFeature';
+import { formatDate, formatTime } from '@/lib/format';
+import type { Paginated } from '@/types';
+import { ATTEMPT_LABELS, SMS_TONE, type SmsAction, type SmsFilters, type SmsKpis, type SmsMessage, type SmsProvider } from './types';
+
+/**
+ * Histórico de SMS (todas as contas): texto enviado (códigos mascarados), partes, provedor (e a reserva, quando
+ * entrou), tentativas, situação de entrega e respostas. SMS da SMS Mais pode ter a situação consultada na hora.
+ */
+const props = defineProps<{ messages: Paginated<SmsMessage>; filters: SmsFilters; actions: SmsAction[]; providers: SmsProvider[]; kpis: SmsKpis }>();
+const { has } = useFeature();
+const q = ref(props.filters.q);
+const apply = (p: Record<string, unknown>) => router.get(route('superadmin.sms.index'), { tab: 'messages', ...props.filters, ...p } as Record<string, any>, { preserveState: true, preserveScroll: true, replace: true, only: ['messages', 'filters'] });
+let timer: ReturnType<typeof setTimeout> | undefined;
+watch(q, (v) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => apply({ q: v, page: 1 }), 350);
+});
+const view = computed({ get: () => props.filters.status || 'all', set: (v: string) => apply({ status: v, page: 1 }) });
+const views = computed(() => [
+    { key: 'all', label: 'Todos' },
+    { key: 'delivered', label: 'Entregues' },
+    { key: 'pending', label: 'A caminho' },
+    { key: 'uncertain', label: 'Sem confirmação', count: props.kpis.uncertain || undefined },
+    { key: 'failed', label: 'Falhas', count: props.kpis.failed || undefined },
+    { key: 'skipped', label: 'Não enviados', count: props.kpis.skipped || undefined },
+    { key: 'replied', label: 'Respostas', count: props.kpis.replies || undefined },
+]);
+const when = (m: SmsMessage) => (m.delivered_at ? `entregue ${formatTime(m.delivered_at)}` : m.sent_at ? `enviado ${formatTime(m.sent_at)}` : '');
+/** Tentativas por provedor, em uma linha cada (tooltip do provedor). */
+const attempts = (m: SmsMessage) => m.attempts.map((a) => `${a.provider} ${ATTEMPT_LABELS[a.outcome ?? ''] ?? a.outcome ?? ''}${a.at ? ` às ${formatTime(a.at)}` : ''}${a.detail ? `: ${a.detail}` : ''}`).join('\n');
+const checking = ref<number | null>(null);
+const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.check', m.id), {}, { preserveScroll: true, onStart: () => (checking.value = m.id), onFinish: () => (checking.value = null) });
+</script>
+
+<template>
+    <div>
+        <UiFilterBar class="mb-4">
+            <SearchInput v-model="q" placeholder="Celular, conta ou texto" width="w-72" />
+            <ViewPills v-model="view" :views="views" />
+            <UiFilterMenu label="Ação" placeholder="Todas" :model-value="filters.action" :options="[{ value: null, label: 'Todas as ações' }, ...actions.map((a) => ({ value: a.key, label: a.label }))]" @update:model-value="(v) => apply({ action: v, page: 1 })" />
+            <UiFilterMenu label="Provedor" placeholder="Todos" :model-value="filters.provider" :options="[{ value: null, label: 'Todos os provedores' }, ...providers.map((p) => ({ value: p.key, label: p.label }))]" @update:model-value="(v) => apply({ provider: v, page: 1 })" />
+        </UiFilterBar>
+        <UiDataTable>
+            <table v-if="messages.data.length" class="ods-table">
+                <thead><tr><th>Data</th><th>Para</th><th>Conta</th><th>Mensagem</th><th>Situação</th></tr></thead>
+                <tbody>
+                    <tr v-for="m in messages.data" :key="m.id">
+                        <td class="whitespace-nowrap text-ink-700">{{ formatDate(m.created_at) }}</td>
+                        <td>
+                            <span class="block tabular-nums">{{ m.to || '—' }}</span>
+                            <span v-if="m.who" class="block text-xs text-ink-700">{{ m.who }}</span>
+                        </td>
+                        <td>
+                            <Link v-if="m.account && has('superadmin.accounts')" :href="route('superadmin.accounts.show', m.account.id)" class="hover:underline">{{ m.account.name }}</Link>
+                            <span v-else-if="m.account">{{ m.account.name }}</span>
+                            <span v-else class="text-xs text-ink-500">Plataforma</span>
+                            <span v-if="m.counts_quota && m.account" class="block text-xs text-ink-500">conta na cota</span>
+                        </td>
+                        <td class="max-w-md">
+                            <span class="block font-medium">{{ m.action_label }}</span>
+                            <span v-if="m.body" class="line-clamp-2 text-xs text-ink-700" v-tooltip.truncated="m.body">{{ m.body }}</span>
+                            <span v-if="m.body" class="block text-xs text-ink-500">{{ m.segments }} parte(s)</span>
+                            <span v-if="m.reply" class="mt-1 flex items-start gap-1 text-xs text-accent-600"><MessageSquareReply :size="14" class="mt-0.5 shrink-0" />Resposta: {{ m.reply }}</span>
+                        </td>
+                        <td>
+                            <UiTooltip v-if="m.error || m.status_detail" :text="m.error || m.status_detail || ''">
+                                <UiBadge :tone="SMS_TONE[m.status] ?? 'neutral'">{{ m.status_label }}</UiBadge>
+                            </UiTooltip>
+                            <UiBadge v-else :tone="SMS_TONE[m.status] ?? 'neutral'">{{ m.status_label }}</UiBadge>
+                            <span v-if="when(m)" class="block text-xs text-ink-700">{{ when(m) }}</span>
+                            <span v-if="m.provider_label" class="block text-xs text-ink-700">
+                                <span v-if="m.attempts.length" v-tooltip="attempts(m)" class="underline decoration-dotted underline-offset-2">via {{ m.provider_label }}</span>
+                                <template v-else>via {{ m.provider_label }}</template>
+                                <UiBadge v-if="m.fallback" tone="info" class="ml-1">reserva</UiBadge>
+                            </span>
+                            <span v-if="m.error && ['failed', 'skipped', 'uncertain'].includes(m.status)" class="block max-w-xs truncate text-xs" :class="m.status === 'uncertain' ? 'text-warning-600' : 'text-danger-600'" v-tooltip.truncated="m.error">{{ m.error }}</span>
+                            <UiButton v-if="m.can_check" size="sm" variant="ghost" class="mt-1" :loading="checking === m.id" @click="check(m)"><SearchCheck :size="14" />Consultar situação</UiButton>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            <UiEmptyState v-else title="Nenhum SMS aqui" description="Os envios por SMS (códigos, convites, lembretes, cobranças...) aparecem aqui com o provedor e a situação de entrega.">
+                <template #icon><MessageSquareText :size="28" /></template>
+            </UiEmptyState>
+        </UiDataTable>
+        <UiPagination :meta="messages.meta" @page="(n) => apply({ page: n })" />
+    </div>
+</template>

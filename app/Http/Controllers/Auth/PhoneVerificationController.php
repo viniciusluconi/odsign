@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Services\WhatsApp\WhatsAppCodes;
-use App\Services\WhatsApp\WhatsAppService;
+use App\Services\PhoneVerification;
+use App\Services\Verification\VerificationCodes;
 use App\Support\Phone;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -12,57 +12,82 @@ use Inertia\Response;
 use RuntimeException;
 
 /**
- * Confirmação do celular pelo WhatsApp: obrigatória no primeiro acesso (quando o Superadmin exige) e usada
- * também para trocar o número em Meu perfil. O número só é gravado depois do código certo.
+ * Confirmação do celular pelo WhatsApp ou por SMS: obrigatória no primeiro acesso (quando o Superadmin exige) e
+ * usada também para trocar o número em Meu perfil. O número só é gravado depois do código certo.
  */
 class PhoneVerificationController extends Controller
 {
-    public function show(Request $request, WhatsAppService $whatsapp, WhatsAppCodes $codes): Response
+    public function __construct(protected PhoneVerification $verification) {}
+
+    /** Canal do código em andamento (o último usado nesta sessão) ou o primeiro disponível. */
+    protected function channel(Request $request): ?string
+    {
+        return $this->verification->pick($request->session()->get('phone.channel'));
+    }
+
+    public function show(Request $request): Response
     {
         $user = $request->user();
-        $pending = $codes->pending('phone', $user);
+        $channel = $this->channel($request);
+        $codes = $channel ? $this->verification->codes($channel) : null;
+        $pending = $codes?->pending('phone', $user);
 
         return Inertia::render('Auth/VerifyPhone', [
             'phone' => $pending?->phone ?? $user->phone,
             'masked' => $pending ? Phone::mask($pending->phone) : null,
             'step' => $pending ? 'code' : 'phone',
-            'resendIn' => $codes->cooldown('phone', $user),
-            'available' => $whatsapp->ready('phone_verification'),
+            'resendIn' => $codes?->cooldown('phone', $user) ?? 0,
+            'available' => (bool) $channel,
+            'channel' => $channel,
+            'channels' => collect($this->verification->channels())->map(fn ($c) => ['value' => $c, 'label' => PhoneVerification::LABELS[$c]])->values(),
             // Troca de número (já confirmado) x confirmação exigida para liberar o app.
             'changing' => (bool) $user->phone_verified_at,
             'current' => $user->phone_verified_at ? Phone::format($user->phone) : null,
-            'ttl' => WhatsAppCodes::TTL_MINUTES,
+            'ttl' => VerificationCodes::TTL_MINUTES,
         ]);
     }
 
-    public function send(Request $request, WhatsAppCodes $codes)
+    public function send(Request $request)
     {
-        $data = $request->validate(['phone' => ['required', 'string', 'max:30', Phone::rule()]], [], ['phone' => 'celular']);
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'max:30', Phone::rule()],
+            'channel' => ['nullable', 'in:whatsapp,sms'],
+        ], [], ['phone' => 'celular']);
         $user = $request->user();
         $phone = (string) Phone::normalize($data['phone']);
         if ($user->phone_verified_at && $user->phone === $phone) {
             return back()->withErrors(['phone' => 'Este número já está confirmado na sua conta.']);
         }
+        $channel = $this->verification->pick($data['channel'] ?? $request->session()->get('phone.channel'));
+        if (! $channel) {
+            return back()->withErrors(['phone' => 'O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.']);
+        }
         try {
-            $codes->send('phone', $user, $phone, ['account_id' => $user->account_id, 'user_id' => $user->id]);
+            $this->verification->codes($channel)->send('phone', $user, $phone, ['account_id' => $user->account_id, 'user_id' => $user->id]);
         } catch (RuntimeException $e) {
             return back()->withErrors(['phone' => $e->getMessage()]);
         }
+        $request->session()->put('phone.channel', $channel);
 
-        return back()->with('success', 'Código enviado pelo WhatsApp para '.Phone::mask($phone).'.');
+        return back()->with('success', 'Código enviado '.($channel === 'sms' ? 'por SMS' : 'pelo WhatsApp').' para '.Phone::mask($phone).'.');
     }
 
-    public function verify(Request $request, WhatsAppCodes $codes)
+    public function verify(Request $request)
     {
         $request->validate(['code' => ['required', 'string', 'max:12']], [], ['code' => 'código']);
         $user = $request->user();
         $changing = (bool) $user->phone_verified_at;
+        $channel = $this->channel($request);
         try {
-            $row = $codes->verify('phone', $user, (string) $request->input('code'));
+            if (! $channel) {
+                throw new RuntimeException('Peça um código para continuar.');
+            }
+            $row = $this->verification->codes($channel)->verify('phone', $user, (string) $request->input('code'));
         } catch (RuntimeException $e) {
             return back()->withErrors(['code' => $e->getMessage()]);
         }
         $user->forceFill(['phone' => $row->phone, 'phone_verified_at' => now()])->save();
+        $request->session()->forget('phone.channel');
 
         return ($changing ? redirect()->route('settings.profile') : redirect()->intended(route('home')))
             ->with('success', $changing ? 'Celular alterado e confirmado.' : 'Celular confirmado. Tudo pronto!');

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { MessageCircle } from '@lucide/vue';
+import { MessageCircle, MessageSquareText } from '@lucide/vue';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 
-/** Recuperação de senha pelo WhatsApp: o código certo leva à tela de nova senha (mesma do link por e-mail). */
-const props = defineProps<{ email: string; ttl: number; resendIn: number }>();
+/** Recuperação de senha pelo WhatsApp ou SMS: o código certo leva à tela de nova senha (mesma do link por e-mail). */
+const props = defineProps<{ email: string; channel?: 'whatsapp' | 'sms'; ttl: number; resendIn: number }>();
+const sms = props.channel === 'sms';
 const form = useForm({ code: '' });
 const wait = ref(props.resendIn);
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -15,17 +16,17 @@ onMounted(() => (timer = setInterval(() => (wait.value = Math.max(0, wait.value 
 onBeforeUnmount(() => clearInterval(timer));
 const resending = ref(false);
 function resend() {
-    router.post(route('password.whatsapp'), { email: props.email }, { onStart: () => (resending.value = true), onFinish: () => ((resending.value = false), (wait.value = props.resendIn)) });
+    router.post(route(sms ? 'password.sms' : 'password.whatsapp'), { email: props.email }, { onStart: () => (resending.value = true), onFinish: () => ((resending.value = false), (wait.value = props.resendIn)) });
 }
 const onlyDigits = (v: string | number | null | undefined) => (form.code = String(v ?? '').replace(/\D/g, '').slice(0, 6));
 </script>
 
 <template>
-    <Head title="Código pelo WhatsApp" />
-    <AuthLayout title="Digite o código" subtitle="Criar uma nova senha com o código enviado pelo WhatsApp.">
+    <Head :title="sms ? 'Código por SMS' : 'Código pelo WhatsApp'" />
+    <AuthLayout title="Digite o código" :subtitle="`Criar uma nova senha com o código enviado ${sms ? 'por SMS' : 'pelo WhatsApp'}.`">
         <div class="mb-4 flex items-start gap-3 rounded-sm bg-accent-100 p-3 text-sm">
-            <MessageCircle :size="20" class="mt-0.5 shrink-0 text-accent-600" />
-            <span>Se <b>{{ email }}</b> estiver cadastrado com um celular confirmado, enviamos um código pelo WhatsApp. Ele vale por {{ ttl }} minutos.</span>
+            <component :is="sms ? MessageSquareText : MessageCircle" :size="20" class="mt-0.5 shrink-0 text-accent-600" />
+            <span>Se <b>{{ email }}</b> estiver cadastrado com um celular confirmado, enviamos um código {{ sms ? 'por SMS' : 'pelo WhatsApp' }}. Ele vale por {{ ttl }} minutos.</span>
         </div>
         <form class="space-y-4" @submit.prevent="form.post(route('password.code.verify'))">
             <UiInput id="code" :model-value="form.code" label="Código de 6 dígitos" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus class="text-center text-2xl tracking-[0.5em] tabular-nums" :error="form.errors.code" @update:model-value="onlyDigits" />
