@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(/root/odsign/scripts/install-backup-agent.sh)",
+      "Bash(systemctl list-timers *)",
+      "Bash(systemctl start *)",
+      "Bash(systemctl is-failed *)",
+      "Bash(journalctl -u odsign-backup-db.service -n 4 --no-pager -o cat)",
+      "Bash(docker compose *)"
+    ]
+  }
+}
