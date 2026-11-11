@@ -177,7 +177,8 @@ class WhatsAppController extends Controller
             'status' => $m->status,
             'status_label' => WhatsappMessage::STATUS_LABELS[$m->status] ?? $m->status,
             'error' => $m->error,
-            'counts_quota' => $m->counts_quota,
+            // Mesma regra de WhatsappMessage::countingQuota: falhas e não enviadas não contam.
+            'counts_quota' => $m->counts_quota && ! in_array($m->status, ['failed', 'skipped'], true),
             'pricing' => $m->pricing_category,
             'billable' => $m->billable,
             'sent_at' => $m->sent_at?->toIso8601String(),
@@ -231,7 +232,10 @@ class WhatsAppController extends Controller
         app(IntegrationConfigurator::class)->apply();
         $this->whatsapp->forget();
 
-        return back()->with('success', 'Número escolhido para enviar as mensagens.');
+        // Integração desligada no painel: o envio segue pelo .env (WHATSAPP_PHONE_NUMBER_ID), não por esta escolha.
+        return $i->active
+            ? back()->with('success', 'Número escolhido para enviar as mensagens.')
+            : back()->with('error', 'Número salvo em Integrações › WhatsApp, mas a integração está desligada'.($this->whatsapp->configured() ? ': as mensagens continuam saindo pelas credenciais do .env' : '').'. Ligue a integração para usar este número.');
     }
 
     public function register(Request $request, string $id)

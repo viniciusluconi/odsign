@@ -584,7 +584,7 @@ class WhatsAppService
             foreach ($entry['changes'] ?? [] as $change) {
                 $value = is_array($change['value'] ?? null) ? $change['value'] : [];
                 match ($change['field'] ?? null) {
-                    'messages' => $this->statuses($value['statuses'] ?? []),
+                    'messages' => $this->statuses(is_array($value['statuses'] ?? null) ? $value['statuses'] : []),
                     'message_template_status_update' => $this->templateStatus($value),
                     'message_template_quality_update' => $this->templateChange($value, ['quality' => strtoupper((string) ($value['new_quality_score'] ?? 'UNKNOWN'))]),
                     'template_category_update' => $this->categoryChange($value),
@@ -599,28 +599,31 @@ class WhatsAppService
     protected function statuses(array $statuses): void
     {
         foreach ($statuses as $s) {
-            $message = isset($s['id']) ? WhatsappMessage::where('wamid', (string) $s['id'])->first() : null;
+            $message = is_array($s) && isset($s['id']) && is_string($s['id']) ? WhatsappMessage::where('wamid', $s['id'])->first() : null;
             if (! $message) {
                 continue;
             }
-            $status = (string) ($s['status'] ?? '');
-            $at = isset($s['timestamp']) ? Carbon::createFromTimestamp((int) $s['timestamp']) : now();
+            $status = is_string($s['status'] ?? null) ? $s['status'] : '';
+            $at = isset($s['timestamp']) && is_scalar($s['timestamp']) ? Carbon::createFromTimestamp((int) $s['timestamp']) : now();
             $data = [];
             // pricing chega no sent ou no delivered/read; "billable" está obsoleto: cobrança = type "regular".
-            if (isset($s['pricing']['category'])) {
-                $data['pricing_category'] = (string) $s['pricing']['category'];
+            if (isset($s['pricing']['category']) && is_string($s['pricing']['category'])) {
+                $data['pricing_category'] = $s['pricing']['category'];
             }
-            if (isset($s['pricing']['type'])) {
+            if (isset($s['pricing']['type']) && is_string($s['pricing']['type'])) {
                 $data['pricing_type'] = (string) $s['pricing']['type'];
                 $data['billable'] = $s['pricing']['type'] === 'regular';
-            } elseif (array_key_exists('billable', $s['pricing'] ?? [])) {
+            } elseif (is_array($s['pricing'] ?? null) && array_key_exists('billable', $s['pricing'])) {
                 $data['billable'] = (bool) $s['pricing']['billable'];
             }
             if ($status === 'failed') {
-                $err = $s['errors'][0] ?? [];
+                $err = is_array($s['errors'][0] ?? null) ? $s['errors'][0] : [];
                 $code = isset($err['code']) ? (int) $err['code'] : null;
+                // Só textos: um campo em outro formato não pode derrubar os demais status do mesmo lote.
+                $title = $err['title'] ?? $err['message'] ?? null;
+                $details = $err['error_data']['details'] ?? null;
                 $data += ['status' => 'failed', 'failed_at' => $at, 'error_code' => $code ? (string) $code : null,
-                    'error' => MetaApiException::describe($code, (string) ($err['title'] ?? $err['message'] ?? 'falha na entrega'), $err['error_data']['details'] ?? null)];
+                    'error' => MetaApiException::describe($code, is_string($title) ? $title : 'falha na entrega', is_string($details) ? $details : null)];
             } elseif (isset(WhatsappMessage::PROGRESS[$status]) && $message->status !== 'failed') {
                 if (WhatsappMessage::PROGRESS[$status] > (WhatsappMessage::PROGRESS[$message->status] ?? -1)) {
                     $data['status'] = $status;

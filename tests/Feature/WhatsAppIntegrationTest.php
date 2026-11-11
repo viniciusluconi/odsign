@@ -670,4 +670,102 @@ class WhatsAppIntegrationTest extends TestCase
         $this->call('POST', route('webhooks.whatsapp'), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, self::SECRET)], str_replace('"delivered"', '"read"', $body))->assertUnauthorized();
         $this->assertSame('delivered', $m->fresh()->status);
     }
+
+    // ---------------------------------------------------------------- revisão de integridade (10/11/2026 18:30)
+
+    public function test_code_allows_at_most_five_attempts_and_is_single_use(): void
+    {
+        $this->whatsappReady();
+        $this->fakeMeta();
+        $user = User::factory()->create(['email' => 'bia@teste.test', 'phone' => '5511987654321', 'phone_verified_at' => now()]);
+        $codes = app(WhatsAppCodes::class);
+
+        // 5 tentativas erradas: nem o código certo vale depois (e o contador não passa do limite).
+        $codes->send('password', $user, $user->phone);
+        $right = $this->lastCode();
+        $wrong = $right === '000000' ? '111111' : '000000';
+        for ($i = 1; $i <= WhatsAppCodes::MAX_ATTEMPTS; $i++) {
+            try {
+                $codes->verify('password', $user, $wrong);
+                $this->fail('Código errado aceito');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString($i < WhatsAppCodes::MAX_ATTEMPTS ? 'Código incorreto' : 'Tentativas esgotadas', $e->getMessage());
+            }
+        }
+        try {
+            $codes->verify('password', $user, $right);
+            $this->fail('Código aceito depois das tentativas esgotadas');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('Tentativas esgotadas', $e->getMessage());
+        }
+        $this->assertSame(WhatsAppCodes::MAX_ATTEMPTS, WhatsappCode::first()->attempts);
+
+        // Código certo: vale uma vez só.
+        $this->travel(WhatsAppCodes::RESEND_SECONDS + 1)->seconds();
+        $codes->send('password', $user, $user->phone);
+        $right = $this->lastCode();
+        $this->assertNotNull($codes->verify('password', $user, $right)->consumed_at);
+        $this->expectExceptionMessage('Peça um código para continuar.');
+        $codes->verify('password', $user, $right);
+    }
+
+    public function test_webhook_template_event_matches_pt_br_by_name_and_language_without_the_meta_id(): void
+    {
+        $this->whatsappReady();
+        $pt = WhatsappTemplate::where('name', 'odsign_convite')->first();
+        $en = WhatsappTemplate::create(['meta_id' => '9003', 'name' => 'odsign_convite', 'language' => 'en_US', 'category' => 'UTILITY', 'status' => 'APPROVED', 'components' => $pt->components]);
+        // ID que o app não conhece: casa pelo nome e pelo idioma do webhook ("pt-BR" = "pt_BR"), sem tocar no en_US.
+        $body = json_encode(['object' => 'whatsapp_business_account', 'entry' => [['changes' => [['field' => 'message_template_status_update', 'value' => [
+            'event' => 'PAUSED', 'message_template_id' => 123456789, 'message_template_name' => 'odsign_convite', 'message_template_language' => 'pt-BR', 'reason' => 'NONE',
+        ]]]]]]);
+        $this->signedPost($body)->assertOk();
+        $this->assertSame(['PAUSED', 'APPROVED'], [$pt->fresh()->status, $en->fresh()->status]);
+        $this->assertFalse(app(WhatsAppService::class)->ready('signing_invite'));
+        Http::assertNothingSent();
+    }
+
+    public function test_webhook_status_with_unexpected_error_format_does_not_drop_the_rest_of_the_batch(): void
+    {
+        $this->whatsappReady();
+        $bad = WhatsappMessage::create(['action' => 'signing_invite', 'to' => '5511987654321', 'wamid' => 'wamid.RUIM', 'status' => 'accepted', 'counts_quota' => true]);
+        $good = WhatsappMessage::create(['action' => 'signing_invite', 'to' => '5511987654322', 'wamid' => 'wamid.BOM', 'status' => 'accepted']);
+        $body = json_encode(['object' => 'whatsapp_business_account', 'entry' => [['changes' => [['field' => 'messages', 'value' => ['statuses' => [
+            ['id' => 'wamid.RUIM', 'status' => 'failed', 'timestamp' => '1800000000', 'errors' => [['code' => 131026, 'title' => ['inesperado'], 'error_data' => ['details' => ['lista']]]], 'pricing' => ['category' => ['x']]],
+            'formato-invalido',
+            ['id' => 'wamid.BOM', 'status' => 'delivered', 'timestamp' => '1800000001'],
+        ]]]]]]]);
+        $this->signedPost($body)->assertOk();
+        $this->assertSame(['failed', '131026'], [$bad->fresh()->status, $bad->fresh()->error_code]);
+        $this->assertStringContainsString('falha na entrega', (string) $bad->fresh()->error);
+        $this->assertNull($bad->fresh()->pricing_category);
+        $this->assertSame('delivered', $good->fresh()->status);
+    }
+
+    public function test_message_history_only_marks_quota_for_messages_that_count(): void
+    {
+        $this->whatsappReady();
+        $account = Account::factory()->create();
+        WhatsappMessage::create(['account_id' => $account->id, 'action' => 'signing_invite', 'to' => '5511987654321', 'wamid' => 'wamid.A', 'status' => 'delivered', 'counts_quota' => true]);
+        WhatsappMessage::create(['account_id' => $account->id, 'action' => 'signing_invite', 'to' => '5511987654321', 'status' => 'failed', 'counts_quota' => true, 'error' => 'Meta (131026): número sem WhatsApp']);
+        $this->assertSame(1, WhatsappMessage::countingQuota($account->id)->count());
+
+        $this->actingAs(User::factory()->superadmin()->create())->get(route('superadmin.whatsapp.index', ['tab' => 'messages']))
+            ->assertInertia(fn ($p) => $p->where('messages.data.0.status', 'failed')->where('messages.data.0.counts_quota', false)->where('messages.data.1.counts_quota', true));
+    }
+
+    public function test_choosing_a_number_with_the_integration_off_warns_that_the_env_still_sends(): void
+    {
+        $this->whatsappReady();
+        Setting::put('whatsapp.snapshot', json_encode(['fetched_at' => now()->toIso8601String(), 'error' => null, 'waba' => null, 'numbers' => [['id' => '222'], ['id' => '444']], 'subscribed' => true]));
+        $sa = User::factory()->superadmin()->create();
+        $this->actingAs($sa)->post(route('superadmin.whatsapp.numbers.use', '444'))->assertSessionHas('success');
+        $this->assertSame('444', config('services.whatsapp.phone_number_id'));
+        $this->post(route('superadmin.whatsapp.numbers.use', '999'))->assertNotFound();
+
+        Integration::where('type', 'whatsapp')->update(['active' => false]);
+        config(['services.whatsapp' => ['token' => 'env-token', 'waba_id' => '111', 'phone_number_id' => '222']]);
+        $this->post(route('superadmin.whatsapp.numbers.use', '444'))->assertSessionHas('error', fn ($m) => str_contains($m, 'credenciais do .env'));
+        $this->assertSame('222', config('services.whatsapp.phone_number_id'));
+        $this->assertSame('444', Integration::where('type', 'whatsapp')->first()->credential('phone_number_id'));
+    }
 }
