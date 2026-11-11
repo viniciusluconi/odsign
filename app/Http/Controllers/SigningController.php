@@ -5,13 +5,15 @@ namespace App\Http\Controllers;
 use App\Models\Document;
 use App\Models\Field;
 use App\Services\AuditLogger;
+use App\Services\Proofs\ProofPackage;
 use App\Services\SigningService;
+use App\Services\Sms\SmsCodes;
+use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\WhatsApp\WhatsAppCodes;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -21,15 +23,16 @@ class SigningController extends Controller
 {
     public function __construct(protected SigningService $signing) {}
 
-    public function show(string $token, WhatsAppCodes $codes): Response
+    public function show(string $token, WhatsAppCodes $codes, SmsCodes $smsCodes): Response
     {
         $r = $this->signing->resolve($token);
         $e = $this->signing->envelopeFor($r);
         $state = $this->signing->state($r);
         $needsCode = $this->signing->needsAccessCode($r);
-        // Código pelo WhatsApp depois do código de acesso (quando o remetente pediu os dois).
+        // Código pelo celular (WhatsApp ou SMS) depois do código de acesso (quando o remetente pediu os dois).
         $needsWhatsApp = ! $needsCode && $this->signing->needsWhatsApp($r);
-        $locked = $needsCode || $needsWhatsApp;
+        $needsSms = ! $needsCode && ! $needsWhatsApp && $this->signing->needsSms($r);
+        $locked = $needsCode || $needsWhatsApp || $needsSms;
 
         if ($state === 'sign' && ! $locked) {
             $this->signing->open($r);
@@ -49,6 +52,13 @@ class SigningController extends Controller
                 'resend_in' => $codes->cooldown('signing', $r),
                 'ttl' => WhatsAppCodes::TTL_MINUTES,
             ] : null,
+            'needsSms' => $needsSms,
+            'sms' => $needsSms ? [
+                'masked' => Phone::mask($r->phone),
+                'sent' => (bool) $smsCodes->pending('signing', $r),
+                'resend_in' => $smsCodes->cooldown('signing', $r),
+                'ttl' => SmsCodes::TTL_MINUTES,
+            ] : null,
             'needsConsent' => ! $r->consent_at,
             'envelope' => [
                 'id' => $e->id,
@@ -58,6 +68,7 @@ class SigningController extends Controller
                 'status' => $e->status,
                 'void_reason' => $e->status === 'voided' ? $e->void_reason : null,
                 'has_final' => (bool) $e->final_document_path,
+                'proofs' => $e->final_document_path ? ['package' => $e->hasIssuedProofs(), 'timestamp_issued' => (bool) $e->proof('timestamp')?->isIssued()] : null,
                 'expires_at' => Presenter::date($e->expires_at),
             ],
             'recipient' => [
@@ -141,6 +152,48 @@ class SigningController extends Controller
         return redirect()->route('signing.show', $token);
     }
 
+    /** Envia (ou reenvia) o código de 6 dígitos por SMS para o celular informado pelo remetente. */
+    public function smsSend(string $token, SmsCodes $codes, AuditLogger $audit)
+    {
+        $r = $this->signing->resolve($token);
+        abort_unless($r->sms_auth && $r->phone, 404);
+        if ($this->signing->needsAccessCode($r)) {
+            return back()->withErrors(['sms' => 'Informe primeiro o código de acesso.']);
+        }
+        if (! in_array($this->signing->state($r), ['sign', 'completed'], true)) {
+            return back();
+        }
+        try {
+            $e = $r->envelope;
+            $codes->send('signing', $r, $r->phone, ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $r->envelope_id], [
+                'nome' => SmsService::firstName($r->name), 'remetente' => $e->sender?->name, 'empresa' => $e->account?->name, 'documento' => $e->subject,
+            ]);
+        } catch (RuntimeException $e) {
+            return back()->withErrors(['sms' => $e->getMessage()]);
+        }
+        $audit->log($r->envelope, 'sms_code_sent', "Código de verificação enviado por SMS a {$r->name} [".Phone::mask($r->phone).']', $r);
+
+        return back();
+    }
+
+    public function smsVerify(Request $request, string $token, SmsCodes $codes, AuditLogger $audit)
+    {
+        $r = $this->signing->resolve($token);
+        abort_unless($r->sms_auth && $r->phone, 404);
+        $request->validate(['code' => ['required', 'string', 'max:12']], [], ['code' => 'código']);
+        try {
+            $codes->verify('signing', $r, (string) $request->input('code'));
+        } catch (RuntimeException $e) {
+            $audit->log($r->envelope, 'sms_code_failed', "Código do SMS incorreto ou expirado informado por {$r->name}", $r);
+
+            return back()->withErrors(['code' => $e->getMessage()]);
+        }
+        session(["signing.sms.{$r->id}" => true]);
+        $audit->log($r->envelope, 'sms_verified', "Identidade de {$r->name} confirmada por código enviado por SMS [".Phone::mask($r->phone).']', $r);
+
+        return redirect()->route('signing.show', $token);
+    }
+
     public function consent(string $token)
     {
         $this->signing->consent($this->signing->resolve($token));
@@ -216,14 +269,14 @@ class SigningController extends Controller
     {
         $r = $this->signing->resolve($token);
         $e = $r->envelope;
-        abort_unless($e->status === 'completed' && $e->final_document_path && in_array($kind, ['final', 'certificate'], true), 404);
-        // Mesma barreira do documento e da tela: com código de acesso ou do WhatsApp, o link sozinho não basta.
+        abort_unless($e->status === 'completed' && $e->final_document_path && in_array($kind, ['final', 'certificate', 'timestamp', 'package'], true), 404);
+        // Mesma barreira do documento e da tela: com código de acesso ou pelo celular, o link sozinho não basta.
         abort_if($this->signing->locked($r), 403);
-        $path = $kind === 'final' ? $e->final_document_path : $e->certificate_path;
-        abort_unless($path, 404);
+        $package = app(ProofPackage::class);
+        $file = $kind === 'package' ? $package->zip($e) : $package->file($e, $kind);
+        abort_unless($file, 404);
         app(AuditLogger::class)->log($e, 'downloaded', "{$r->name} transferiu o documento ({$kind})", $r);
-        $name = Str::slug($e->subject ?: 'documento').($kind === 'final' ? '-assinado.pdf' : '-certificado.pdf');
 
-        return response($storage->get($path), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.$name.'"']);
+        return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => 'attachment; filename="'.$file['name'].'"']);
     }
 }

@@ -1,0 +1,259 @@
+<?php
+
+namespace App\Services\Proofs\Seal;
+
+use App\Services\Proofs\OpenSsl;
+use App\Support\Der;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * Cadeia até uma raiz oficial da ICP-Brasil e situação de revogação (LCR de cada nível), conferidas pelo
+ * `openssl verify`. Intermediárias ausentes do PFX são buscadas pelo AIA (caIssuers). Âncoras: só as raízes
+ * de resources/certs/icp-brasil; a raiz de desenvolvimento entra apenas fora de produção e marca o resultado.
+ */
+class ChainValidator
+{
+    public const ERRORS = [
+        2 => 'não foi possível obter o certificado da AC emissora',
+        3 => 'não foi possível obter a LCR (lista de certificados revogados)',
+        9 => 'certificado ainda não é válido',
+        10 => 'certificado expirado',
+        11 => 'a LCR ainda não é válida',
+        12 => 'a LCR está vencida',
+        18 => 'certificado autoassinado, fora das raízes da ICP-Brasil',
+        19 => 'cadeia termina em uma raiz fora das raízes oficiais da ICP-Brasil',
+        20 => 'não foi possível chegar a uma raiz oficial da ICP-Brasil',
+        21 => 'a cadeia está incompleta',
+        23 => 'certificado revogado',
+        24 => 'certificado de AC inválido na cadeia',
+        26 => 'finalidade do certificado não permitida',
+        28 => 'certificado recusado',
+    ];
+
+    public function __construct(protected OpenSsl $openssl, protected CertificateInspector $inspector) {}
+
+    public static function devTrustAllowed(): bool
+    {
+        return ! app()->environment('production');
+    }
+
+    /** @return array<string, array{der: string, dev: bool}> impressão SHA-256 => raiz */
+    public function anchors(): array
+    {
+        $out = [];
+        $dirs = [[config('proofs.seal.roots_dir'), false]];
+        if (self::devTrustAllowed()) {
+            $dirs[] = [config('proofs.seal.dev_roots_dir'), true];
+        }
+        foreach ($dirs as [$dir, $dev]) {
+            foreach (glob(rtrim((string) $dir, '/').'/*.{crt,cer,pem,der}', GLOB_BRACE) ?: [] as $file) {
+                $raw = (string) file_get_contents($file);
+                foreach (str_contains($raw, '-----BEGIN') ? Der::pemBlocks($raw) : [$raw] as $der) {
+                    if (@openssl_x509_parse(Der::derToPem($der))) {
+                        $out[hash('sha256', $der)] = ['der' => $der, 'dev' => $dev];
+                    }
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  list<string>  $pool  certificados DER disponíveis (cadeia do PFX ou do CMS)
+     * @return array{ok: bool, error: string|null, chain: list<array{subject: string, fingerprint: string}>,
+     *   root: string|null, development: bool, revocation: string, revocation_error: string|null, intermediates: list<string>}
+     */
+    public function validate(string $leaf, array $pool = [], bool $checkRevocation = true, ?int $atTime = null): array
+    {
+        $anchors = $this->anchors();
+        $result = ['ok' => false, 'error' => null, 'chain' => [], 'root' => null, 'development' => false, 'revocation' => 'not_checked', 'revocation_error' => null, 'intermediates' => []];
+        if (! $anchors) {
+            $result['error'] = 'Raízes da ICP-Brasil ausentes no servidor (resources/certs/icp-brasil).';
+
+            return $result;
+        }
+
+        // Monta a cadeia: emissor de cada certificado entre o PFX, as raízes ou o AIA.
+        $chain = [$leaf];
+        $pool = array_values(array_filter($pool, fn ($d) => ! isset($anchors[hash('sha256', $d)])));
+        $root = null;
+        $current = $this->inspector->inspect($leaf);
+        for ($depth = 0; $depth < 8; $depth++) {
+            foreach ($anchors as $fp => $a) {
+                if ($this->issuedBy($current, $a['der'])) {
+                    $root = $a + ['fp' => $fp];
+                    break 2;
+                }
+            }
+            if ($current['self_signed']) {
+                break;
+            }
+            $issuer = null;
+            foreach ($pool as $cand) {
+                if ($this->issuedBy($current, $cand)) {
+                    $issuer = $cand;
+                    break;
+                }
+            }
+            if (! $issuer) {
+                foreach ($current['ca_issuers'] as $url) {
+                    foreach ($this->fetchCertificates($url) as $cand) {
+                        if ($this->issuedBy($current, $cand)) {
+                            $issuer = $cand;
+                            break 2;
+                        }
+                    }
+                }
+            }
+            if (! $issuer || in_array($issuer, $chain, true)) {
+                break;
+            }
+            $chain[] = $issuer;
+            $current = $this->inspector->inspect($issuer);
+        }
+        $intermediates = array_slice($chain, 1);
+        $result['intermediates'] = $intermediates;
+        foreach ($chain as $der) {
+            $i = $this->inspector->inspect($der);
+            $result['chain'][] = ['subject' => (string) ($i['subject']['commonName'] ?? $i['subject_name']), 'fingerprint' => $i['fingerprint']];
+        }
+        if (! $root) {
+            $result['error'] = 'A cadeia do certificado não chega a uma raiz oficial da ICP-Brasil.';
+
+            return $result;
+        }
+        $rootInfo = $this->inspector->inspect($root['der']);
+        $result['chain'][] = ['subject' => (string) ($rootInfo['subject']['commonName'] ?? $rootInfo['subject_name']), 'fingerprint' => $root['fp']];
+        $result['root'] = (string) ($rootInfo['subject']['commonName'] ?? $rootInfo['subject_name']);
+        $result['development'] = $root['dev'];
+
+        // LCR de cada nível abaixo da raiz (folha e intermediárias).
+        $crls = [];
+        if ($checkRevocation) {
+            foreach ($chain as $der) {
+                $i = $this->inspector->inspect($der);
+                $crl = null;
+                foreach ($i['crl_urls'] as $url) {
+                    if ($crl = $this->fetchCrl($url)) {
+                        break;
+                    }
+                }
+                if (! $crl) {
+                    $result['revocation'] = 'unknown';
+                    $result['revocation_error'] = $i['crl_urls']
+                        ? 'Não foi possível baixar a LCR de '.($i['subject']['commonName'] ?? 'um certificado da cadeia').' ('.implode(', ', $i['crl_urls']).').'
+                        : 'O certificado '.($i['subject']['commonName'] ?? '').' não informa onde está a LCR.';
+                    $result['error'] = 'Situação de revogação não confirmada: '.$result['revocation_error'];
+
+                    return $result;
+                }
+                $crls[] = $crl;
+            }
+        }
+
+        $res = $this->openssl->withTempDir(function (string $dir) use ($leaf, $intermediates, $root, $crls, $checkRevocation, $atTime) {
+            file_put_contents("{$dir}/leaf.pem", Der::derToPem($leaf));
+            file_put_contents("{$dir}/anchor.pem", Der::derToPem($root['der']));
+            $args = ['verify', '-CAfile', "{$dir}/anchor.pem", '-purpose', 'any'];
+            if ($intermediates) {
+                file_put_contents("{$dir}/chain.pem", implode('', array_map(fn ($d) => Der::derToPem($d), $intermediates)));
+                array_push($args, '-untrusted', "{$dir}/chain.pem");
+            }
+            if ($checkRevocation) {
+                file_put_contents("{$dir}/crls.pem", implode('', array_map(fn ($d) => Der::derToPem($d, 'X509 CRL'), $crls)));
+                array_push($args, '-crl_check_all', '-CRLfile', "{$dir}/crls.pem");
+            }
+            if ($atTime) {
+                array_push($args, '-attime', (string) $atTime);
+            }
+            $args[] = "{$dir}/leaf.pem";
+
+            return $this->openssl->run($args);
+        });
+        $out = $res['stdout'].$res['stderr'];
+        if ($res['code'] === 0 && str_contains($out, ': OK')) {
+            $result['ok'] = true;
+            $result['revocation'] = $checkRevocation ? 'good' : 'not_checked';
+
+            return $result;
+        }
+        $code = preg_match('/error (\d+) at (\d+) depth/', $out, $m) ? (int) $m[1] : null;
+        if ($code === 23) {
+            $result['revocation'] = 'revoked';
+        }
+        $result['error'] = 'Cadeia recusada: '.(self::ERRORS[$code] ?? OpenSsl::reason($out)).(isset($m[2]) ? ' (nível '.$m[2].')' : '').'.';
+
+        return $result;
+    }
+
+    /** O certificado $child foi emitido por $issuer (nome e assinatura conferidos). */
+    protected function issuedBy(array $child, string $issuer): bool
+    {
+        $i = $this->inspector->inspect($issuer);
+        if ($i['subject_raw'] !== $child['issuer_raw']) {
+            return false;
+        }
+        $key = @openssl_pkey_get_public(Der::derToPem($issuer));
+
+        return $key && openssl_x509_verify(Der::derToPem($child['der']), $key) === 1;
+    }
+
+    /** Certificados de um endereço AIA (DER, PEM ou PKCS#7). @return list<string> */
+    protected function fetchCertificates(string $url): array
+    {
+        $body = $this->fetch($url, 'aia');
+        if ($body === null) {
+            return [];
+        }
+        if (str_contains($body, '-----BEGIN CERTIFICATE-----')) {
+            return Der::pemBlocks($body);
+        }
+        if (@openssl_x509_parse(Der::derToPem($body))) {
+            return [$body];
+        }
+        $res = $this->openssl->run(['pkcs7', '-inform', str_contains($body, '-----BEGIN PKCS7') ? 'PEM' : 'DER', '-print_certs'], $body);
+
+        return $res['code'] === 0 ? Der::pemBlocks($res['stdout']) : [];
+    }
+
+    protected function fetchCrl(string $url): ?string
+    {
+        $body = $this->fetch($url, 'crl');
+        if ($body === null) {
+            return null;
+        }
+        $der = str_contains($body, '-----BEGIN X509 CRL-----') ? (Der::pemBlocks($body, 'X509 CRL')[0] ?? '') : $body;
+        try {
+            Der::parse($der);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $der;
+    }
+
+    protected function fetch(string $url, string $kind): ?string
+    {
+        if (! preg_match('#^https?://#i', $url)) {
+            return null;
+        }
+        $key = "proofs:seal:{$kind}:".hash('sha256', $url);
+        $cached = Cache::get($key);
+        if (is_string($cached)) {
+            return base64_decode($cached);
+        }
+        try {
+            $res = Http::timeout(max(1, (int) config('proofs.seal.http_timeout', 15)))->connectTimeout(5)->get($url);
+        } catch (\Throwable) {
+            return null;
+        }
+        if (! $res->successful() || $res->body() === '' || strlen($res->body()) > 20 * 1024 * 1024) {
+            return null;
+        }
+        Cache::put($key, base64_encode($res->body()), now()->addMinutes($kind === 'crl' ? (int) config('proofs.seal.crl_cache_minutes', 60) : 1440));
+
+        return $res->body();
+    }
+}

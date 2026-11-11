@@ -9,6 +9,9 @@ use App\Models\Recipient;
 use App\Services\AuditLogger;
 use App\Services\EnvelopeService;
 use App\Services\Pdf\PdfService;
+use App\Services\Proofs\ProofManager;
+use App\Services\Proofs\ProofPackage;
+use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Dates;
@@ -179,6 +182,8 @@ class EnvelopeController extends Controller
             'accessCodeEnabled' => feature('access_code'),
             // WhatsApp da plataforma: o que está disponível para este remetente e a cota do plano da conta.
             'whatsapp' => app(WhatsAppService::class)->senderOptions($envelope->account),
+            // SMS da plataforma (Comtele): idem, com a cota de SMS do plano.
+            'sms' => app(SmsService::class)->senderOptions($envelope->account),
             'remindersEnabled' => feature('reminders'),
             'docxEnabled' => feature('docx_conversion'),
             'categories' => ['Contrato de prestação de serviços', 'Contrato de trabalho', 'Acordo de confidencialidade (NDA)', 'Contrato de compra e venda', 'Locação', 'Procuração', 'Termo de adesão', 'Outro'],
@@ -213,6 +218,8 @@ class EnvelopeController extends Controller
             'recipients.*.private_message' => ['nullable', 'string', 'max:1000'],
             'recipients.*.phone' => ['nullable', 'string', 'max:30', Phone::rule()],
             'recipients.*.whatsapp_auth' => ['nullable', 'boolean'],
+            'recipients.*.sms_auth' => ['nullable', 'boolean'],
+            'recipients.*.channel' => ['nullable', Rule::in(array_keys(Recipient::CHANNELS))],
         ]);
         if (! $envelope->isEditable()) {
             return back()->with('error', 'Envelope enviado não pode ser alterado.');
@@ -382,25 +389,41 @@ class EnvelopeController extends Controller
 
     public function download(Envelope $envelope, string $kind, DocumentStorage $storage)
     {
-        abort_unless(in_array($kind, ['final', 'certificate', 'combined', 'original'], true), 404);
+        abort_unless(in_array($kind, ['final', 'certificate', 'combined', 'original', 'timestamp', 'package'], true), 404);
         $this->authorizeView($envelope);
         $name = Str::slug($envelope->subject ?: 'documento');
+        $envelope->load('proofs');
 
         if ($kind === 'original' || ! $envelope->final_document_path) {
-            abort_if($envelope->documents->isEmpty(), 404);
+            abort_if($envelope->documents->isEmpty() || in_array($kind, ['timestamp', 'package'], true), 404);
             $content = app(PdfService::class)->merge($envelope->documents->map(fn ($d) => $storage->get($d->pdf_path))->all());
-            $file = "{$name}.pdf";
+            $file = ['content' => $content, 'name' => "{$name}.pdf", 'type' => 'application/pdf'];
+        } elseif ($kind === 'package' || ($kind === 'combined' && $envelope->hasIssuedProofs())) {
+            // Com carimbo ou selo emitidos, juntar os PDFs destruiria as provas: o "tudo junto" vira ZIP.
+            $file = app(ProofPackage::class)->zip($envelope);
+        } elseif ($kind === 'combined') {
+            abort_if(! $envelope->certificate_path, 404, 'O certificado ainda não está disponível.');
+            $content = app(PdfService::class)->merge([$storage->get($envelope->final_document_path), $storage->get($envelope->certificate_path)]);
+            $file = ['content' => $content, 'name' => "{$name}-assinado.pdf", 'type' => 'application/pdf'];
         } else {
-            abort_if(in_array($kind, ['certificate', 'combined'], true) && ! $envelope->certificate_path, 404, 'O certificado ainda não está disponível.');
-            $content = match ($kind) {
-                'final' => $storage->get($envelope->final_document_path),
-                'certificate' => $storage->get($envelope->certificate_path),
-                'combined' => app(PdfService::class)->merge([$storage->get($envelope->final_document_path), $storage->get($envelope->certificate_path)]),
-            };
-            $file = $kind === 'certificate' ? "{$name}-certificado.pdf" : "{$name}-assinado.pdf";
+            $file = app(ProofPackage::class)->file($envelope, $kind);
+            abort_unless($file, 404, $kind === 'timestamp' ? 'O carimbo do tempo ainda não foi emitido.' : 'O certificado ainda não está disponível.');
         }
         app(AuditLogger::class)->log($envelope, 'downloaded', auth()->user()->name.' transferiu o documento ('.$kind.')');
 
-        return response($content, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.$file.'"']);
+        return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => 'attachment; filename="'.$file['name'].'"']);
+    }
+
+    /** Reprocessar uma prova (carimbo FreeTSA ou selo) que falhou ou ficou pendente. */
+    public function retryProof(Envelope $envelope, string $kind)
+    {
+        abort_unless(in_array($kind, ['timestamp', 'seal'], true), 404);
+        $this->authorizeManage($envelope);
+        $proof = $envelope->proofs()->where('kind', $kind)->firstOrFail();
+        if (! app(ProofManager::class)->retry($proof)) {
+            return back()->with('error', 'Esta prova já foi emitida e é preservada como está.');
+        }
+
+        return back()->with('success', ($kind === 'timestamp' ? 'Carimbo do tempo' : 'Selo eletrônico').' enviado para reprocessamento.');
     }
 }

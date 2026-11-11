@@ -178,12 +178,17 @@ class PdfService
         };
     }
 
-    /** Certificado de conclusão (HTML → PDF). */
-    public function certificate(Envelope $envelope): string
+    /**
+     * Comprovante de conclusão (HTML → PDF). Com $seal (metadados públicos do certificado da operadora), é a
+     * versão que vai receber o selo eletrônico logo em seguida; sem ele, a versão sem selo. O estado do carimbo
+     * FreeTSA é o real no momento da geração (emitido, pendente ou não aplicado).
+     */
+    public function certificate(Envelope $envelope, ?array $seal = null): string
     {
         $envelope->loadMissing(['recipients', 'documents', 'auditEvents', 'sender', 'account']);
+        $envelope->load('proofs');
 
-        return DomPdf::loadView('pdf.certificate', ['envelope' => $envelope])->setPaper('a4')->output();
+        return DomPdf::loadView('pdf.certificate', ['envelope' => $envelope, 'seal' => $seal, 'timestamp' => $envelope->proof('timestamp'), 'sealProof' => $envelope->proof('seal')])->setPaper('a4')->output();
     }
 
     /** Une vários PDFs (conteúdos binários) em um. */

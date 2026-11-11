@@ -2,10 +2,12 @@
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { ArrowRight, CircleAlert, CircleCheck, CircleMinus, Copy, CreditCard, GitBranch, HardDrive, LayoutGrid, Mail, MessageCircle, MoreVertical, Sparkles, Webhook } from '@lucide/vue';
+import { ArrowRight, CircleAlert, CircleCheck, CircleMinus, Clock, Copy, CreditCard, GitBranch, HardDrive, LayoutGrid, Mail, MessageCircle, MessageSquareText, MessagesSquare, MoreVertical, Sparkles, Stamp, Webhook } from '@lucide/vue';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import ModuleReviewDrawer from '@/Components/Superadmin/ModuleReviewDrawer.vue';
+import SmsProviderFields from '@/Components/Superadmin/Sms/SmsProviderFields.vue';
+import SealCertificatePanel, { type SealInfo } from '@/Components/Superadmin/Proofs/SealCertificatePanel.vue';
 import PageTabs from '@/Components/Superadmin/PageTabs.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import UiBadge from '@/Components/ui/UiBadge.vue';
@@ -26,7 +28,8 @@ interface I { type: string; active: boolean; credentials: Record<string, string 
 type Tone = 'success' | 'danger' | 'warning' | 'neutral';
 interface ReviewInfo { id: number; status: string; status_label: string; last_review_at: string | null; available_at: string | null; available_at_label: string | null }
 interface Reviews { items: Record<string, ReviewInfo>; running: string | null; types: string[]; blockers: string[] }
-const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; whatsappWebhookUrl: string; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; reviews: Reviews | null }>();
+interface FreeTsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
+const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; whatsappWebhookUrl: string; smsWebhookUrl: string | null; smsMaisWebhookUrl: string | null; smsApis: { value: string; label: string }[]; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; reviews: Reviews | null; freetsa: FreeTsaInfo; seal: SealInfo }>();
 
 /** Catálogo exibido: nome, descrição e ícone de cada integração. */
 const CATALOG: { type: string; name: string; title: string; description: string; icon: Component }[] = [
@@ -37,17 +40,29 @@ const CATALOG: { type: string; name: string; title: string; description: string;
     { type: 'github', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Push do código pelo painel antes da troca de versão, com sincronização do remoto.', icon: GitBranch },
     { type: 'anthropic', name: 'Anthropic', title: 'Anthropic (Claude)', description: 'IA no Superadmin (textos e commits da troca de versão, revisão de módulos), pela API key ou pela sua assinatura Claude.', icon: Sparkles },
     { type: 'whatsapp', name: 'WhatsApp', title: 'WhatsApp (Cloud API da Meta)', description: 'WhatsApp da plataforma: códigos de verificação, convites com link pessoal, lembretes e recuperação de senha.', icon: MessageCircle },
+    { type: 'smsmais', name: 'SMS Mais', title: 'SMS Mais (SMS)', description: 'Provedor principal do SMS da plataforma: código do cadastro público, códigos de acesso, convites e avisos (forma de envio SMS) e lembretes de cobrança.', icon: MessageSquareText },
+    { type: 'sms', name: 'Comtele', title: 'Comtele (SMS)', description: 'Reserva automática do SMS da plataforma quando o principal recusa ou está fora do ar (ordem e liga/desliga em Superadmin › SMS).', icon: MessagesSquare },
+    { type: 'freetsa', name: 'FreeTSA', title: 'Carimbo do tempo — FreeTSA (RFC 3161)', description: 'Carimbo do tempo independente sobre o PDF final de cada envelope concluído (só o SHA-256 sai do servidor).', icon: Clock },
+    { type: 'icp_seal', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Selo eletrônico (SE-S) da empresa operadora sobre o comprovante de conclusão, em assinatura PAdES.', icon: Stamp },
 ];
 
-const forms = reactive<Record<string, { active: boolean; credentials: Record<string, string | null> }>>(Object.fromEntries(Object.entries(props.integrations).map(([k, v]) => [k, { active: v.active, credentials: { ...v.credentials } }])));
+/** Valores iniciais de campos com padrão (SMS: Painel Novo da Comtele). */
+const withDefaults = (k: string, credentials: Record<string, string | null>) => (k === 'sms' && !credentials.api ? { ...credentials, api: 'v4' } : { ...credentials });
+const forms = reactive<Record<string, { active: boolean; credentials: Record<string, string | null> }>>(Object.fromEntries(Object.entries(props.integrations).map(([k, v]) => [k, { active: v.active, credentials: withDefaults(k, v.credentials) }])));
 watch(
     () => props.integrations,
-    (list) => Object.entries(list).forEach(([k, v]) => (forms[k] = { active: v.active, credentials: { ...v.credentials } })),
+    (list) => Object.entries(list).forEach(([k, v]) => (forms[k] = { active: v.active, credentials: withDefaults(k, v.credentials) })),
 );
 
 const page = usePage();
 /** Erro de validação de um campo das credenciais (ex.: ambiente ou dias do Asaas). */
 const credError = (f: string) => ((page.props.errors ?? {}) as Record<string, string>)[`credentials.${f}`];
+/** Campos do SMS (SMS Mais e Comtele) vêm do componente compartilhado com Superadmin › SMS. */
+function setSmsCredentials(c: Record<string, unknown>) {
+    if (current.value) forms[current.value.type].credentials = c as Record<string, string | null>;
+}
+/** Erros de validação das credenciais (campos do SMS). */
+const credErrors = computed(() => (page.props.errors ?? {}) as Record<string, string>);
 /** Erro do destinatário do e-mail de teste. */
 const testToError = computed(() => ((page.props.errors ?? {}) as Record<string, string>).to);
 
@@ -129,6 +144,18 @@ watch(
     },
     { immediate: true },
 );
+// Teste da FreeTSA pela fila: recarrega até o resultado chegar.
+let tsaPoll: ReturnType<typeof setInterval> | undefined;
+watch(
+    () => props.freetsa.test_pending,
+    (pending) => {
+        clearInterval(tsaPoll);
+        if (pending) tsaPoll = setInterval(() => router.reload({ only: ['freetsa', 'integrations'] }), 2000);
+    },
+    { immediate: true },
+);
+onBeforeUnmount(() => clearInterval(tsaPoll));
+
 const blockedReason = (t: string): string | null => {
     const r = reviewOf(t);
     if (props.reviews?.blockers.length) return `Indisponível: ${props.reviews.blockers.length > 1 ? 'há pré-requisitos pendentes' : 'há um pré-requisito pendente'} (veja o aviso na aba da integração).`;
@@ -302,6 +329,9 @@ function copyWebhook() {
                                 <UiInput v-model="forms.whatsapp.credentials.api_version" label="Versão da Graph API" placeholder="v27.0" :error="credError('api_version')" />
                             </div>
                         </template>
+                        <template v-else-if="current.type === 'sms' || current.type === 'smsmais'">
+                            <SmsProviderFields :credentials="forms[current.type].credentials" :type="current.type" :apis="smsApis" :errors="credErrors" @update:credentials="setSmsCredentials" />
+                        </template>
                         <template v-else-if="current.type === 'anthropic'">
                             <UiField label="Conexão usada">
                                 <UiRadio v-model="forms.anthropic.credentials.mode" name="anthropic-mode" :options="anthropicModes" />
@@ -325,12 +355,26 @@ function copyWebhook() {
                             </div>
                             <p class="text-xs text-ink-700">Usados para gerar as Notas da revisão, as Alterações realizadas e os commits da troca de versão, e na revisão de módulos (que usa no mínimo o esforço alto). Mais esforço = textos mais cuidadosos, porém mais lentos e caros.</p>
                         </template>
+                        <template v-else-if="current.type === 'freetsa'">
+                            <p class="text-sm text-ink-700">Depois que o PDF final de um envelope é gravado, o ODSign envia à FreeTSA uma requisição RFC 3161 só com o SHA-256 dos bytes do arquivo (nunca o documento), confere a resposta (situação, algoritmo, resumo, nonce, assinatura e cadeia da FreeTSA) e guarda o .tsr. Não há credenciais: basta ativar.</p>
+                            <dl class="grid gap-3 rounded-sm border border-ink-100 bg-surface-muted p-3 text-sm sm:grid-cols-2">
+                                <div><dt class="text-xs text-ink-700">Endereço</dt><dd class="font-mono text-xs break-all">{{ freetsa.url }}</dd></div>
+                                <div><dt class="text-xs text-ink-700">Limite</dt><dd>1 requisição a cada {{ freetsa.min_interval_ms / 1000 }} s por IP de saída (fila), até {{ freetsa.tries }} tentativas com espera crescente</dd></div>
+                                <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Raiz da FreeTSA (SHA-256)</dt><dd class="font-mono text-xs break-all">{{ freetsa.ca_fingerprint ?? 'ausente' }}</dd></div>
+                                <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Certificado da TSA (SHA-256)</dt><dd class="font-mono text-xs break-all">{{ freetsa.tsa_fingerprint ?? 'ausente' }}</dd></div>
+                            </dl>
+                            <p class="text-xs text-ink-700">Carimbo independente da ICP-Brasil. Se a FreeTSA estiver fora do ar, o envelope conclui normalmente e o carimbo fica pendente até a emissão (com a hora real informada pela FreeTSA).</p>
+                        </template>
+                        <template v-else-if="current.type === 'icp_seal'">
+                            <UiInput v-model="forms.icp_seal.credentials.operator_cnpj" label="CNPJ da operadora" placeholder="00.000.000/0000-00" inputmode="numeric" :error="credError('operator_cnpj')" help="O certificado de selo precisa ser deste CNPJ." class="max-w-sm" />
+                            <p class="text-xs text-ink-700">Assinatura do comprovante: {{ seal.policy }}. O certificado e a senha ficam no cofre do selo (abaixo), nunca nesta tela.</p>
+                        </template>
                         <template v-else>
                             <p class="text-sm text-ink-700">Os webhooks de cada conta são cadastrados pelo cliente em Configurações › Webhooks. Aqui fica apenas o tempo limite global.</p>
                             <UiInput v-model="forms.webhooks.credentials.timeout" type="number" min="1" max="60" label="Tempo limite (s)" help="De 1 a 60 segundos." :error="credError('timeout')" class="max-w-xs" />
                         </template>
-                        <p class="text-xs text-ink-700">Segredos aparecem mascarados; para mantê-los, deixe o valor como está.</p>
-                        <div class="flex gap-2 border-t border-ink-100 pt-4"><UiButton variant="primary" type="submit" :loading="saving">Salvar</UiButton></div>
+                        <p v-if="current.type !== 'freetsa' && current.type !== 'icp_seal'" class="text-xs text-ink-700">Segredos aparecem mascarados; para mantê-los, deixe o valor como está.</p>
+                        <div v-if="current.type !== 'freetsa'" class="flex gap-2 border-t border-ink-100 pt-4"><UiButton variant="primary" type="submit" :loading="saving">Salvar</UiButton></div>
                     </form>
                 </UiCard>
 
@@ -350,7 +394,10 @@ function copyWebhook() {
                                 <UiInput v-model="testUrl" label="URL para teste" type="url" size="sm" :help="testUrl === webhookTestUrl ? 'Receptor de teste do OdSign: confere a assinatura e responde 200.' : 'Envia um evento test.ping para esta URL.'" />
                                 <button v-if="testUrl !== webhookTestUrl" type="button" class="text-xs text-accent-600 hover:underline" @click="testUrl = webhookTestUrl">Usar o receptor de teste do OdSign</button>
                             </template>
-                            <UiButton variant="secondary" class="w-full" :loading="testing" @click="test(current.type)">Testar conexão</UiButton>
+                            <p v-if="current.type === 'freetsa' && freetsa.test_pending" class="flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" label="Teste em andamento" />Teste na fila (limite de 1 requisição por segundo)…</p>
+                            <p v-else-if="current.type === 'freetsa' && current.i.last_test_ok && freetsa.test_result" class="text-xs text-ink-700">{{ freetsa.test_result }}</p>
+                            <UiButton variant="secondary" class="w-full" :loading="testing || (current.type === 'freetsa' && freetsa.test_pending)" @click="test(current.type)">{{ current.type === 'icp_seal' ? 'Testar selo' : current.type === 'freetsa' ? 'Testar carimbo' : 'Testar conexão' }}</UiButton>
+                            <p v-if="current.type === 'icp_seal'" class="text-xs text-ink-700">Sela um PDF de exemplo com o certificado ativo e verifica o resultado (cadeia e LCR conferidas agora).</p>
                         </div>
                     </UiCard>
 
@@ -368,6 +415,24 @@ function copyWebhook() {
                             <UiButton class="mt-3 w-full" variant="secondary" :href="route('superadmin.whatsapp.index')">Abrir WhatsApp<ArrowRight :size="16" /></UiButton>
                         </UiCard>
                     </template>
+                    <template v-if="current.type === 'sms' || current.type === 'smsmais'">
+                        <UiCard :title="current.type === 'sms' ? 'Webhook da Comtele' : 'Webhook da SMS Mais'">
+                            <template v-if="current.type === 'sms' ? smsWebhookUrl : smsMaisWebhookUrl">
+                                <p v-if="current.type === 'sms'" class="mb-2 text-sm text-ink-700">No portal da Comtele, cadastre esta URL como webhook de status e de respostas. O token secreto vai na própria URL (a Comtele não assina os avisos): não a compartilhe.</p>
+                                <p v-else class="mb-2 text-sm text-ink-700">No painel da SMS Mais, em API &amp; Integrações, cadastre esta URL no webhook de entrega (deixe o token de lá vazio ou use o mesmo do fim da URL). O token secreto vai na própria URL: não a compartilhe.</p>
+                                <div class="flex items-center gap-2 rounded-sm border border-ink-100 bg-surface-muted px-3 py-2">
+                                    <code class="min-w-0 flex-1 truncate text-xs">{{ current.type === 'sms' ? smsWebhookUrl : smsMaisWebhookUrl }}</code>
+                                    <button type="button" class="shrink-0 rounded-sm p-1 hover:bg-ink-050" aria-label="Copiar URL do webhook do SMS" @click="copyText((current.type === 'sms' ? smsWebhookUrl : smsMaisWebhookUrl) ?? '')"><Copy :size="16" /></button>
+                                </div>
+                                <p v-if="copied" class="mt-1 text-xs text-success-600">Copiada.</p>
+                            </template>
+                            <p v-else class="text-sm text-ink-700">Salve a integração para gerar a URL do webhook.</p>
+                        </UiCard>
+                        <UiCard title="Ordem de envio, mensagens e histórico">
+                            <p class="text-sm text-ink-700">Defina o provedor principal e a reserva, {{ current.type === 'sms' ? 'escolha a rota de envio da Comtele, ' : '' }}revise o texto de cada mensagem e acompanhe as entregas.</p>
+                            <UiButton class="mt-3 w-full" variant="secondary" :href="route('superadmin.sms.index')">Abrir SMS<ArrowRight :size="16" /></UiButton>
+                        </UiCard>
+                    </template>
                     <UiCard v-if="current.type === 'asaas'" title="Webhook do Asaas">
                         <p class="mb-2 text-sm text-ink-700">Cole esta URL no painel do Asaas, com o mesmo token configurado ao lado.</p>
                         <div class="flex items-center gap-2 rounded-sm border border-ink-100 bg-surface-muted px-3 py-2">
@@ -377,7 +442,15 @@ function copyWebhook() {
                         <p v-if="copied" class="mt-1 text-xs text-success-600">Copiada.</p>
                     </UiCard>
 
-                    <UiCard title="Como funciona">
+                    <UiCard v-if="current.type === 'freetsa' || current.type === 'icp_seal'" title="Como funciona">
+                        <ul class="list-disc space-y-1.5 pl-4 text-sm text-ink-700">
+                            <li>Global para todas as contas; vale para envelopes concluídos a partir da ativação (os anteriores não mudam).</li>
+                            <li>Carimbo e selo são independentes: um pode sair com o outro pendente, e cada falha mostra o próprio motivo na página do envelope, com Reprocessar.</li>
+                            <li v-if="current.type === 'icp_seal'">Trocar ou remover o certificado só afeta selagens novas.</li>
+                            <li v-else>Os arquivos (.tsr, contrato e comprovante) ficam no pacote ZIP do envelope, com o comando de verificação.</li>
+                        </ul>
+                    </UiCard>
+                    <UiCard v-else title="Como funciona">
                         <ul class="list-disc space-y-1.5 pl-4 text-sm text-ink-700">
                             <li>Ativa no painel: usa as credenciais acima e ignora o <code>.env</code>.</li>
                             <li>Desligada: volta ao <code>.env</code>{{ envFallback[current.type] ? ' (configurado neste servidor)' : ' — não há configuração lá' }}.</li>
@@ -386,6 +459,7 @@ function copyWebhook() {
                     </UiCard>
                 </div>
             </div>
+            <SealCertificatePanel v-if="current.type === 'icp_seal'" :seal="seal" class="mt-6" />
         </template>
 
         <UiModal v-model:open="confirmOpen" :title="`Revisar integração · ${confirming ? nameOf(confirming) : ''}`">

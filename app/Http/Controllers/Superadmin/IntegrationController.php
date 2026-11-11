@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\WebhookTestController;
+use App\Jobs\TestFreeTsa;
 use App\Models\Integration;
 use App\Models\ModuleReview;
+use App\Models\SealCertificate;
 use App\Models\Setting;
 use App\Models\WhatsappTemplate;
 use App\Services\Ai\AnthropicService;
@@ -13,13 +15,24 @@ use App\Services\Billing\AsaasClient;
 use App\Services\Git\GitRepository;
 use App\Services\IntegrationConfigurator;
 use App\Services\Notifier;
+use App\Services\Proofs\Seal\ChainValidator;
+use App\Services\Proofs\Seal\SealPolicies;
+use App\Services\Proofs\SealService;
+use App\Services\Proofs\Timestamp\FreeTsa;
 use App\Services\Review\IntegrationReviewCatalog;
 use App\Services\Review\ModuleReviewService;
 use App\Services\Review\ReviewTarget;
+use App\Services\Sms\ComteleClient;
+use App\Services\Sms\SmsMaisClient;
+use App\Services\Sms\SmsProviders;
+use App\Services\Sms\SmsService;
+use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\StorageError;
 use App\Services\WhatsApp\MetaClient;
 use App\Services\WhatsApp\WhatsAppService;
+use App\Support\Cnpj;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -40,6 +53,14 @@ class IntegrationController extends Controller
         'github' => ['token'],
         // WhatsApp da plataforma (Cloud API da Meta): exclusivo do Superadmin; contas e usuários não conectam o próprio.
         'whatsapp' => ['app_id', 'app_secret', 'waba_id', 'phone_number_id', 'token', 'verify_token', 'api_version'],
+        // SMS da plataforma (exclusivo do Superadmin): SMS Mais (principal) e Comtele ("sms", reserva); ordem e
+        // liga/desliga em Superadmin › SMS. A rota da Comtele é escolhida lá depois do teste.
+        'smsmais' => ['token', 'long_sms', 'webhook_token'],
+        'sms' => ['api_key', 'api', 'route', 'webhook_token'],
+        // Provas do envelope concluído (globais, independentes): carimbo do tempo FreeTSA (sem credenciais) e selo
+        // eletrônico ICP-Brasil da operadora (o certificado .pfx/.p12 e a senha ficam no cofre do selo, não aqui).
+        'freetsa' => [],
+        'icp_seal' => ['operator_cnpj'],
     ];
 
     public const SECRETS = ['api_key', 'webhook_token', 'secret', 'password', 'key', 'token', 'oauth_token', 'app_secret'];
@@ -50,24 +71,36 @@ class IntegrationController extends Controller
      */
     public const COMPACT = ['api_key', 'webhook_token', 'secret', 'key', 'token', 'oauth_token', 'app_secret', 'app_id', 'waba_id', 'phone_number_id', 'verify_token'];
 
+    /**
+     * Integração como vai para as telas: credenciais com os segredos mascarados (•••• + 4 finais) e o último teste.
+     * Usada aqui e em Superadmin › SMS (credenciais dos provedores na própria tela).
+     *
+     * @return array{type: string, active: bool, credentials: array<string, mixed>, last_tested_at: string|null, last_test_ok: bool|null, last_error: string|null}
+     */
+    public static function presented(string $type): array
+    {
+        $i = Integration::where('type', $type)->first();
+        $creds = $i?->credentials ?? [];
+        if ($type === 'anthropic') {
+            $creds['mode'] = ($creds['mode'] ?? null) ?: AnthropicService::DEFAULT_MODE;
+        }
+        $masked = collect(self::FIELDS[$type])->mapWithKeys(fn ($f) => [$f => in_array($f, self::SECRETS, true) && ! empty($creds[$f]) ? '••••'.substr((string) $creds[$f], -4) : ($creds[$f] ?? null)])->all();
+
+        return [
+            'type' => $type, 'active' => (bool) $i?->active, 'credentials' => $masked,
+            'last_tested_at' => $i?->last_tested_at?->toIso8601String(), 'last_test_ok' => $i?->last_test_ok, 'last_error' => $i?->last_error,
+        ];
+    }
+
     public function index(Request $request): Response
     {
         return Inertia::render('Superadmin/Integrations', [
-            'integrations' => collect(array_keys(self::FIELDS))->mapWithKeys(function ($type) {
-                $i = Integration::where('type', $type)->first();
-                $creds = $i?->credentials ?? [];
-                if ($type === 'anthropic') {
-                    $creds['mode'] = ($creds['mode'] ?? null) ?: AnthropicService::DEFAULT_MODE;
-                }
-                $masked = collect(self::FIELDS[$type])->mapWithKeys(fn ($f) => [$f => in_array($f, self::SECRETS, true) && ! empty($creds[$f]) ? '••••'.substr((string) $creds[$f], -4) : ($creds[$f] ?? null)]);
-
-                return [$type => [
-                    'type' => $type, 'active' => (bool) $i?->active, 'credentials' => $masked,
-                    'last_tested_at' => $i?->last_tested_at?->toIso8601String(), 'last_test_ok' => $i?->last_test_ok, 'last_error' => $i?->last_error,
-                ]];
-            }),
+            'integrations' => collect(array_keys(self::FIELDS))->mapWithKeys(fn ($type) => [$type => self::presented($type)]),
             'webhookUrl' => route('webhooks.asaas'),
             'whatsappWebhookUrl' => route('webhooks.whatsapp'),
+            'smsWebhookUrl' => app(SmsService::class)->webhookUrl('comtele'),
+            'smsMaisWebhookUrl' => app(SmsService::class)->webhookUrl('smsmais'),
+            'smsApis' => collect(ComteleClient::APIS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'webhookTestUrl' => route('webhooks.test-receiver'),
             'gitRemote' => (function () {
                 $git = app(GitRepository::class);
@@ -79,6 +112,17 @@ class IntegrationController extends Controller
             'anthropicModes' => collect(AnthropicService::MODES)->map(fn ($m, $value) => ['value' => $value] + $m)->values(),
             'anthropicEfforts' => collect(AnthropicService::EFFORTS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'tab' => $request->input('tab', 'overview'),
+            'freetsa' => FreeTsa::publicInfo() + ['test_pending' => Cache::has(TestFreeTsa::PENDING_KEY), 'test_result' => Cache::get('proofs:freetsa:test-result'), 'tries' => (int) config('proofs.freetsa.tries'), 'min_interval_ms' => (int) config('proofs.freetsa.min_interval_ms')],
+            'seal' => [
+                'certificate' => SealCertificate::current()?->publicData(),
+                'history' => SealCertificate::whereIn('status', ['replaced', 'removed'])->latest('id')->limit(5)->get()->map(fn ($c) => $c->publicData()),
+                'operator_cnpj' => SealService::operatorCnpj(),
+                'report' => session('sealReport'),
+                'dev_allowed' => ChainValidator::devTrustAllowed(),
+                'roots' => count(array_filter(app(ChainValidator::class)->anchors(), fn ($a) => ! $a['dev'])),
+                'policy' => SealPolicies::signaturePolicy()['label'] ?? 'PAdES baseline B-B',
+                'has_sample' => app(DocumentStorage::class)->disk()->exists(SealService::TEST_SAMPLE_PATH),
+            ],
             // Revisão pela IA (mesma execução da revisão de módulos); só com o módulo Sistema, pois altera o código local.
             'reviews' => fn () => feature('superadmin.system', $request->user()) ? [
                 'items' => collect(app(ModuleReviewService::class)->overview())
@@ -96,7 +140,7 @@ class IntegrationController extends Controller
     public static function envFallback(): array
     {
         // S3 pelo .env só vale para documentos com DOCUMENTS_DISK=s3 (só AWS_BUCKET não muda o disco).
-        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'anthropic' => (bool) (config('services.anthropic.mode') === 'subscription' ? config('services.anthropic.oauth_token') : config('services.anthropic.key')), 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID'))];
+        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'anthropic' => (bool) (config('services.anthropic.mode') === 'subscription' ? config('services.anthropic.oauth_token') : config('services.anthropic.key')), 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'sms' => (bool) config('services.sms.api_key'), 'smsmais' => (bool) config('services.smsmais.token'), 'freetsa' => false, 'icp_seal' => false];
     }
 
     /** Servidor embutido do PHP atendendo uma requisição por vez (o processo `php -S` só recebe a variável com mais de um worker). */
@@ -154,8 +198,21 @@ class IntegrationController extends Controller
                 'credentials.verify_token' => ['nullable', 'string', 'max:100'],
                 'credentials.api_version' => ['nullable', 'regex:/^v\d{2,3}\.0$/'],
             ],
+            'sms' => [
+                'credentials.api' => ['nullable', 'in:'.implode(',', array_keys(ComteleClient::APIS))],
+                'credentials.route' => ['nullable', 'integer', 'min:1'],
+            ],
+            'smsmais' => [
+                'credentials.token' => ['nullable', 'string', 'max:255'],
+                'credentials.long_sms' => ['nullable', 'boolean'],
+            ],
+            'icp_seal' => ['credentials.operator_cnpj' => ['nullable', 'string', 'max:20', function ($attr, $value, $fail) {
+                if ($value !== null && $value !== '' && ! Cnpj::valid($value)) {
+                    $fail('Informe um CNPJ válido.');
+                }
+            }]],
             default => [],
-        }, ['credentials.app_id.regex' => 'Use só os números do ID.', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.'], ['credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.timeout' => 'tempo limite', 'credentials.mode' => 'conexão', 'credentials.model' => 'modelo', 'credentials.effort' => 'esforço', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)']);
+        }, ['credentials.app_id.regex' => 'Use só os números do ID.', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.'], ['credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.api' => 'painel da Comtele', 'credentials.route' => 'rota de envio', 'credentials.long_sms' => 'SMS longo', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.mode' => 'conexão', 'credentials.model' => 'modelo', 'credentials.effort' => 'esforço', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)']);
         $i = Integration::firstOrNew(['type' => $type]);
         $current = $i->credentials ?? [];
         foreach (self::FIELDS[$type] as $f) {
@@ -176,15 +233,39 @@ class IntegrationController extends Controller
             $current['verify_token'] = ($current['verify_token'] ?? null) ?: Str::random(40);
             $current['api_version'] = ($current['api_version'] ?? null) ?: MetaClient::DEFAULT_VERSION;
         }
+        if ($type === 'sms' || $type === 'smsmais') {
+            // Os provedores de SMS não assinam os callbacks: o token secreto vai na URL do webhook (gerado uma vez, aqui).
+            $current['webhook_token'] = ($current['webhook_token'] ?? null) ?: Str::random(40);
+        }
+        if ($type === 'sms') {
+            $current['api'] = ($current['api'] ?? null) ?: 'v4';
+        }
+        if ($type === 'smsmais') {
+            $current['long_sms'] = filter_var($current['long_sms'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        }
         if ($type === 'anthropic') {
             $current['mode'] = ($current['mode'] ?? null) ?: AnthropicService::DEFAULT_MODE;
             $current['model'] = ($current['model'] ?? null) ?: AnthropicService::DEFAULT_MODEL;
             $current['effort'] = ($current['effort'] ?? null) ?: AnthropicService::DEFAULT_EFFORT;
         }
+        if ($type === 'icp_seal') {
+            $current['operator_cnpj'] = Cnpj::digits($current['operator_cnpj'] ?? null);
+            $cert = SealCertificate::current();
+            if ($cert && $current['operator_cnpj'] && $cert->cnpj !== $current['operator_cnpj']) {
+                return back()->withErrors(['credentials.operator_cnpj' => 'O certificado ativo é do CNPJ '.Cnpj::format($cert->cnpj).'. Substitua ou remova o certificado antes de trocar o CNPJ.']);
+            }
+            if ($request->boolean('active') && ! $cert?->hasSecrets()) {
+                return back()->with('error', 'Envie e valide o certificado de selo (.pfx/.p12) antes de ativar o selo.');
+            }
+        }
         $i->credentials = $current;
         $i->active = $request->boolean('active', $i->active ?? false);
         $i->save();
         app(IntegrationConfigurator::class)->apply();
+        if ($provider = SmsProviders::forIntegration($type)) {
+            // Credencial nova ou trocada: o provedor sai da pausa (a próxima tentativa confere de verdade).
+            app(SmsProviders::class)->resume($provider);
+        }
 
         return back()->with('success', 'Integração salva.');
     }
@@ -222,6 +303,61 @@ class IntegrationController extends Controller
 
         return 'Conectado: '.($snapshot['waba']['name'] ?? 'conta WhatsApp Business').' · '.($number['verified_name'] ?? '').' '.($number['display_phone_number'] ?? '')
             .($status && $status !== 'CONNECTED' ? " (situação do número: {$status})" : '').'.';
+    }
+
+    /**
+     * Confere a API key (saldo) e, no Painel Novo, as rotas contratadas com as credenciais salvas (mesmo com a
+     * integração desligada); guarda o retrato para Superadmin › SMS. Sem rota escolhida, usa a única disponível.
+     */
+    public static function testSms(Integration $i): string
+    {
+        $c = $i->credentials ?? [];
+        $client = ComteleClient::fromCredentials($c);
+        if (! $client->hasKey()) {
+            throw new \RuntimeException('Informe a API key da Comtele antes de testar.');
+        }
+        $snapshot = app(SmsService::class)->refreshSnapshot('comtele', $client);
+        if ($snapshot['error']) {
+            throw new \RuntimeException($snapshot['error']);
+        }
+        $balance = $snapshot['balance'] !== null ? ' · saldo '.number_format((float) $snapshot['balance'], 2, ',', '.') : '';
+        if ($client->api() === 'legacy') {
+            return 'Conectado ao Painel Antigo da Comtele'.$balance.'. Sem webhook de status nesse painel: o histórico mostra só se o SMS foi aceito.';
+        }
+        $routes = collect($snapshot['routes']);
+        if ($routes->isEmpty()) {
+            throw new \RuntimeException('A chave funciona, mas a conta não tem rotas de envio contratadas. Fale com a Comtele.');
+        }
+        if (! $client->route() && $routes->count() === 1) {
+            $c['route'] = $routes->first()['id'];
+            $i->credentials = $c;
+            $i->save();
+            app(IntegrationConfigurator::class)->apply();
+        } elseif ($client->route() && ! $routes->contains(fn ($r) => $r['id'] === $client->route())) {
+            throw new \RuntimeException('A rota '.$client->route().' não pertence a esta conta. Escolha uma das rotas em Superadmin › SMS.');
+        }
+        $route = $routes->firstWhere('id', (int) ($c['route'] ?? 0));
+
+        return 'Conectado à Comtele'.$balance.' · '.($route ? 'rota '.$route['name'] : $routes->count().' rotas disponíveis: escolha a de envio em Superadmin › SMS').'.';
+    }
+
+    /**
+     * Confere o token da SMS Mais (saldo) com as credenciais salvas, mesmo com a integração desligada, e guarda o
+     * retrato para Superadmin › SMS. Token de homologação (sbx_) funciona, com aviso.
+     */
+    public static function testSmsMais(Integration $i): string
+    {
+        $client = SmsMaisClient::fromCredentials($i->credentials ?? []);
+        if (! $client->hasKey()) {
+            throw new \RuntimeException('Informe o token da SMS Mais antes de testar.');
+        }
+        $snapshot = app(SmsService::class)->refreshSnapshot('smsmais', $client);
+        if ($snapshot['error']) {
+            throw new \RuntimeException($snapshot['error']);
+        }
+        $balance = $snapshot['balance'] !== null ? ' · saldo R$ '.number_format((float) $snapshot['balance'], 2, ',', '.').($snapshot['sms'] !== null ? ' (cerca de '.number_format((int) $snapshot['sms'], 0, ',', '.').' SMS)' : '') : '';
+
+        return 'Conectado à SMS Mais'.$balance.($client->sandbox() ? ' · token de homologação: nada é cobrado e só o celular verificado da conta recebe SMS de verdade' : '').'.';
     }
 
     /**
@@ -346,6 +482,24 @@ class IntegrationController extends Controller
                     break;
                 case 'whatsapp':
                     $msg = self::testWhatsApp($c);
+                    $ok = true;
+                    break;
+                case 'sms':
+                    $msg = self::testSms($i);
+                    $ok = true;
+                    break;
+                case 'smsmais':
+                    $msg = self::testSmsMais($i);
+                    $ok = true;
+                    break;
+                case 'freetsa':
+                    // Pela fila, com o mesmo limite global de 1 requisição por segundo; o resultado aparece na tela.
+                    Cache::put(TestFreeTsa::PENDING_KEY, now()->toIso8601String(), 300);
+                    TestFreeTsa::dispatch();
+
+                    return back()->with('success', 'Teste da FreeTSA enviado para a fila. O resultado aparece aqui em instantes.');
+                case 'icp_seal':
+                    $msg = app(SealService::class)->test();
                     $ok = true;
                     break;
                 case 'anthropic':

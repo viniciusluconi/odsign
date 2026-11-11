@@ -1,0 +1,268 @@
+<?php
+
+namespace Tests\Feature\Proofs;
+
+use App\Jobs\IssueTimestamp;
+use App\Jobs\SealCompletionCertificate;
+use App\Models\ApiToken;
+use App\Models\Envelope;
+use App\Models\EnvelopeProof;
+use App\Models\User;
+use App\Services\CompletionService;
+use App\Services\Proofs\ProofManager;
+use App\Services\Proofs\Seal\PadesVerifier;
+use App\Support\Der;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/**
+ * Carimbo FreeTSA no contrato final e selo ICP-Brasil no comprovante, de ponta a ponta, com a PKI FICTÍCIA de
+ * desenvolvimento (a verificação de produção com um SE-S real depende do upload pelo superadmin).
+ */
+class EnvelopeProofsTest extends TestCase
+{
+    use InteractsWithProofs;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpProofs();
+    }
+
+    public function test_end_to_end_hash_timestamp_seal_tamper_detection_and_zip(): void
+    {
+        $this->enableProofIntegrations();
+        $sender = User::factory()->create();
+        $env = $this->completedEnvelope($sender);
+
+        $this->assertSame('completed', $env->status);
+        $ts = $env->proof('timestamp');
+        $seal = $env->proof('seal');
+        $this->assertSame('issued', $ts->status, (string) $ts->last_error);
+        $this->assertSame('issued', $seal->status, (string) $seal->last_error);
+        $this->assertSame($env->final_sha256, $ts->subject_sha256);
+        $this->assertSame($env->final_sha256, $seal->subject_sha256);
+        $this->assertSame($env->final_sha256, $ts->meta('digest'), 'o digest carimbado é o SHA-256 binário do PDF, não um hash do texto hexadecimal');
+        $this->assertNotNull($ts->issued_at);
+        $this->assertSame($seal->path, $env->certificate_path, 'o comprovante publicado é o selado');
+
+        // 1) PDF baixado = hash do comprovante
+        $final = $this->actingAs($sender)->get(route('envelopes.download', [$env, 'final']))->assertOk()->assertHeader('content-type', 'application/pdf')->getContent();
+        $this->assertSame($env->final_sha256, hash('sha256', $final));
+        $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'seal' => ['subject_name' => 'X', 'cnpj' => '11222333000181', 'issuer_name' => 'Y', 'not_after' => now(), 'development' => true], 'timestamp' => $ts, 'sealProof' => $seal])->render();
+        $this->assertStringContainsString($env->final_sha256, $html);
+        $this->assertStringContainsString('A FreeTSA atesta que esta versão do documento já existia na data e hora indicadas.', $html);
+        $this->assertStringContainsString('Este selo identifica a empresa que emitiu o comprovante e permite verificar sua integridade.', $html);
+        $this->assertStringContainsString('Link pessoal enviado por e-mail', $html);
+        $this->assertStringNotContainsString('assinatura qualificada', mb_strtolower($html));
+
+        // 2) .tsr valida com o PDF original (OpenSSL, independente do app)
+        $tsr = $this->get(route('envelopes.download', [$env, 'timestamp']))->assertOk()->assertHeader('content-type', 'application/timestamp-reply')->getContent();
+        $dir = $this->scratchDir();
+        file_put_contents("{$dir}/final.pdf", $final);
+        file_put_contents("{$dir}/final.tsr", $tsr);
+        $ok = $this->openssl(['ts', '-verify', '-data', "{$dir}/final.pdf", '-in', "{$dir}/final.tsr", '-CAfile', $this->pki('root.crt'), '-untrusted', $this->pki('tsa.crt')]);
+        $this->assertStringContainsString('Verification: OK', $ok['stdout'], $ok['stderr']);
+        // ... e uma alteração de um byte é detectada
+        $tampered = $final;
+        $tampered[200] = $tampered[200] === 'A' ? 'B' : 'A';
+        file_put_contents("{$dir}/tampered.pdf", $tampered);
+        $bad = $this->openssl(['ts', '-verify', '-data', "{$dir}/tampered.pdf", '-in', "{$dir}/final.tsr", '-CAfile', $this->pki('root.crt'), '-untrusted', $this->pki('tsa.crt')]);
+        $this->assertStringNotContainsString('Verification: OK', $bad['stdout']);
+
+        // 3) Selo valida com a cadeia institucional (fictícia) e alterações são detectadas
+        $sealed = $this->get(route('envelopes.download', [$env, 'certificate']))->assertOk()->getContent();
+        $this->assertSame($seal->sha256, hash('sha256', $sealed));
+        $v = app(PadesVerifier::class)->verify($sealed);
+        $this->assertTrue($v['valid'], implode(' ', $v['errors']));
+        $this->assertTrue($v['development']);
+        $this->assertSame('11222333000181', $v['signer']['cnpj']);
+        $this->assertSame('AC Raiz de Desenvolvimento ODSign FICTICIA', end($v['chain_path'])['subject']);
+        $cmsOk = $this->opensslCms($sealed, $dir);
+        $this->assertSame(0, $cmsOk['code'], 'openssl cms -verify independente: '.$cmsOk['stderr']);
+        $changed = $sealed;
+        $pos = strpos($changed, 'Comprovante') ?: 300;
+        $changed[$pos] = 'X';
+        $this->assertFalse(app(PadesVerifier::class)->verify($changed)['integrity']);
+        $appended = app(PadesVerifier::class)->verify($sealed."\n1 0 obj\n<< >>\nendobj\n");
+        $this->assertFalse($appended['covers_whole_file']);
+        $this->assertFalse($appended['valid']);
+
+        // 4) ZIP: o "tudo junto" vira ZIP (extensão e tipo corretos) com os bytes originais
+        $res = $this->get(route('envelopes.download', [$env, 'combined']))->assertOk()->assertHeader('content-type', 'application/zip');
+        $this->assertStringContainsString('.zip"', $res->headers->get('content-disposition'));
+        file_put_contents("{$dir}/p.zip", $res->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open("{$dir}/p.zip"));
+        $names = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $names[] = $zip->getNameIndex($i);
+        }
+        $this->assertContains('contrato-de-teste-das-provas-assinado.pdf', $names);
+        $this->assertContains('contrato-de-teste-das-provas-comprovante-selado.pdf', $names);
+        $this->assertContains('contrato-de-teste-das-provas-assinado.pdf.tsr', $names);
+        $this->assertContains('LEIA-ME.txt', $names);
+        $this->assertSame($final, $zip->getFromName('contrato-de-teste-das-provas-assinado.pdf'));
+        $this->assertSame($sealed, $zip->getFromName('contrato-de-teste-das-provas-comprovante-selado.pdf'));
+        $this->assertSame($tsr, $zip->getFromName('contrato-de-teste-das-provas-assinado.pdf.tsr'));
+        $this->assertStringContainsString('openssl ts -verify', $zip->getFromName('LEIA-ME.txt'));
+        $zip->close();
+
+        // Signatário (link) e API com os mesmos arquivos
+        auth()->logout();
+        $token = $env->recipients->first()->fresh()->issueToken();
+        $this->get(route('signing.download', [$token, 'package']))->assertOk()->assertHeader('content-type', 'application/zip');
+        $this->assertSame($tsr, $this->get(route('signing.download', [$token, 'timestamp']))->assertOk()->getContent());
+        $this->assertSame($final, $this->get(route('signing.download', [$token, 'final']))->assertOk()->getContent());
+        [, $apiToken] = ApiToken::issue($sender, 'teste');
+        $this->withToken($apiToken)->get('/api/v1/envelopes/'.$env->id.'/documents/package')->assertOk()->assertHeader('content-type', 'application/zip');
+        $this->assertSame($tsr, $this->withToken($apiToken)->get('/api/v1/envelopes/'.$env->id.'/documents/timestamp')->assertOk()->getContent());
+        $this->withToken($apiToken)->getJson('/api/v1/envelopes/'.$env->id)->assertOk()->assertJsonPath('data.proofs.timestamp.status', 'issued')->assertJsonPath('data.proofs.seal.status', 'issued');
+
+        // 5) Verificação pública: três respostas separadas
+        $this->get(route('verify.show', $env->final_sha256))->assertInertia(fn ($p) => $p->where('result.valid', true)->where('result.match', 'contract')->where('result.timestamp.status', 'issued')->where('result.seal.status', 'issued'));
+        $this->post(route('verify.check'), ['file' => UploadedFile::fake()->createWithContent('contrato.pdf', $final)])
+            ->assertInertia(fn ($p) => $p->where('result.match', 'contract')->where('result.live.timestamp.ok', true));
+        $this->post(route('verify.check'), ['file' => UploadedFile::fake()->createWithContent('comprovante.pdf', $sealed)])
+            ->assertInertia(fn ($p) => $p->where('result.match', 'certificate')->where('result.live.seal.ok', true)->where('result.live.seal.development', true));
+        $this->post(route('verify.check'), ['file' => UploadedFile::fake()->createWithContent('alterado.pdf', $changed)])
+            ->assertInertia(fn ($p) => $p->where('result.valid', false)->where('result.live.seal.ok', false)->where('result.live.seal.integrity', false));
+        $this->post(route('verify.check'), ['file' => UploadedFile::fake()->createWithContent('alterado.pdf', $tampered)])
+            ->assertInertia(fn ($p) => $p->where('result.valid', false));
+    }
+
+    public function test_freetsa_unavailable_keeps_timestamp_pending_seals_anyway_and_preserves_sealed_bytes(): void
+    {
+        $this->enableProofIntegrations();
+        $this->tsaDown = true;
+        $env = $this->completedEnvelope();
+
+        $this->assertSame('completed', $env->status, 'a conclusão não depende da FreeTSA');
+        $ts = $env->proof('timestamp');
+        $this->assertSame('pending', $ts->status);
+        $this->assertSame(1, $ts->attempts);
+        $this->assertNotNull($ts->next_attempt_at);
+        $this->assertStringContainsString('FreeTSA indisponível', $ts->last_error);
+        $seal = $env->proof('seal');
+        $this->assertSame('issued', $seal->status, 'o selo sai com o carimbo pendente');
+        $this->assertSame('pending', $seal->meta('timestamp_status_at_seal'));
+        $sealedBytes = Storage::disk('local')->get($seal->path);
+        // Sem prova emitida não há .tsr para baixar, mas o ZIP já existe (há selo emitido)
+        $this->actingAs($env->sender)->get(route('envelopes.download', [$env, 'timestamp']))->assertNotFound();
+        $zip = $this->get(route('envelopes.download', [$env, 'package']))->assertOk()->getContent();
+        $this->assertStringNotContainsString('.tsr', $this->zipNames($zip));
+
+        // FreeTSA volta: a retentativa emite com a hora real da emissão e não toca no comprovante selado
+        $this->tsaDown = false;
+        $this->travel(2)->hours();
+        IssueTimestamp::dispatchSync($ts->id);
+        $ts->refresh();
+        $this->assertSame('issued', $ts->status, (string) $ts->last_error);
+        $this->assertSame(2, $ts->attempts);
+        $this->assertTrue($ts->issued_at->greaterThanOrEqualTo($env->completed_at->copy()->subSeconds(5)), 'genTime é a hora da emissão, não a da conclusão');
+        $this->assertNull($ts->last_error);
+        $this->assertSame($sealedBytes, Storage::disk('local')->get($env->fresh()->certificate_path));
+        $this->assertSame($seal->sha256, $seal->fresh()->sha256);
+    }
+
+    public function test_exhausted_retries_fail_with_own_reason_and_can_be_reprocessed(): void
+    {
+        config(['proofs.freetsa.tries' => 1]);
+        $this->enableProofIntegrations(seal: false);
+        $this->tsaDown = true;
+        $env = $this->completedEnvelope();
+        $ts = $env->proof('timestamp');
+        $this->assertSame('failed', $ts->status);
+        $this->assertStringContainsString('Sem sucesso após 1 tentativas', $ts->last_error);
+        $this->assertNull($env->proof('seal'), 'selo desligado: não aplicado');
+        $this->actingAs($env->sender)->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->where('envelope.proofs.timestamp.status', 'failed')->where('envelope.proofs.seal', null));
+        // Sem prova emitida, o "tudo junto" continua sendo o PDF de sempre
+        $this->get(route('envelopes.download', [$env, 'combined']))->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        $this->tsaDown = false;
+        $this->post(route('envelopes.proofs.retry', [$env, 'timestamp']))->assertSessionHas('success');
+        $this->assertSame('issued', $ts->fresh()->status);
+        $this->post(route('envelopes.proofs.retry', [$env, 'timestamp']))->assertSessionHas('error');
+    }
+
+    public function test_repeated_completion_and_retries_keep_the_same_contract_and_proofs(): void
+    {
+        $this->enableProofIntegrations();
+        $env = $this->completedEnvelope();
+        $before = [$env->final_document_path, $env->final_sha256, $env->certificate_path, $env->proof('timestamp')->sha256, $env->proof('seal')->sha256];
+        $calls = $this->tsaCalls;
+
+        app(CompletionService::class)->complete($env);
+        IssueTimestamp::dispatchSync($env->proof('timestamp')->id);
+        SealCompletionCertificate::dispatchSync($env->proof('seal')->id);
+        app(ProofManager::class)->dispatch($env);
+        $this->assertSame(0, app(ProofManager::class)->sweep());
+
+        $env = $env->fresh(['proofs']);
+        $this->assertSame($before, [$env->final_document_path, $env->final_sha256, $env->certificate_path, $env->proof('timestamp')->sha256, $env->proof('seal')->sha256]);
+        $this->assertSame($calls, $this->tsaCalls, 'nenhum carimbo novo para a mesma versão');
+        $this->assertSame(2, EnvelopeProof::where('envelope_id', $env->id)->count());
+        $this->assertSame(hash('sha256', Storage::disk('local')->get($env->final_document_path)), $env->final_sha256);
+    }
+
+    public function test_concurrent_completion_loser_does_not_overwrite_the_winner_contract(): void
+    {
+        $this->enableProofIntegrations(seal: false);
+        $env = $this->completedEnvelope();
+        $winner = Storage::disk('local')->get($env->final_document_path);
+        // Simula a execução que perdeu a disputa: grava a própria versão e desiste no bloqueio.
+        $env->forceFill(['status' => 'sent'])->saveQuietly();
+        Envelope::withoutGlobalScopes()->whereKey($env->id)->update(['status' => 'completed']);
+        app(CompletionService::class)->complete($env->fresh());
+        $this->assertSame($winner, Storage::disk('local')->get($env->fresh()->final_document_path));
+        $this->assertCount(1, collect(Storage::disk('local')->files("envelopes/{$env->account_id}/{$env->id}"))->filter(fn ($f) => preg_match('/final-[0-9a-f]{16}\.pdf$/', $f)));
+    }
+
+    public function test_seal_certificate_change_only_affects_new_seals(): void
+    {
+        $admin = $this->enableProofIntegrations(freetsa: false);
+        $old = $this->completedEnvelope();
+        $oldSealed = Storage::disk('local')->get($old->certificate_path);
+        $oldCert = $old->proof('seal')->seal_certificate_id;
+
+        $this->uploadSeal($admin, 'seal-legacy.p12')->assertSessionHasNoErrors();
+        $this->actingAs($admin)->delete(route('superadmin.integrations.seal.destroy'))->assertSessionHas('success');
+        $this->assertSame($oldSealed, Storage::disk('local')->get($old->fresh()->certificate_path));
+        $this->assertSame($oldCert, $old->proof('seal')->fresh()->seal_certificate_id);
+        $this->assertTrue(app(PadesVerifier::class)->verify($oldSealed)['valid']);
+
+        // Sem certificado ativo o selo fica desligado: envelope novo sem selo (estado real "não aplicado").
+        $new = $this->completedEnvelope();
+        $this->assertNull($new->proof('seal'));
+    }
+
+    protected function opensslCms(string $pdf, string $dir): array
+    {
+        preg_match_all('/\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/', $pdf, $m, PREG_SET_ORDER);
+        [, $a, $b, $c, $d] = array_map('intval', end($m));
+        file_put_contents("{$dir}/signed.bin", substr($pdf, $a, $b).substr($pdf, $c, $d));
+        // Comprimento exato pelo próprio DER (o espaço reservado é completado com zeros).
+        $der = (string) hex2bin(substr($pdf, $b + 1, $c - $b - 2));
+        $node = Der::read($der);
+        file_put_contents("{$dir}/sig.der", $node['raw']);
+        file_put_contents("{$dir}/ca.pem", file_get_contents($this->pki('root.crt')));
+
+        return $this->openssl(['cms', '-verify', '-binary', '-inform', 'DER', '-in', "{$dir}/sig.der", '-content', "{$dir}/signed.bin", '-CAfile', "{$dir}/ca.pem", '-purpose', 'any', '-out', "{$dir}/out.bin"]);
+    }
+
+    protected function zipNames(string $content): string
+    {
+        $f = tempnam(sys_get_temp_dir(), 'z');
+        file_put_contents($f, $content);
+        $zip = new \ZipArchive;
+        $zip->open($f);
+        $names = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $names[] = $zip->getNameIndex($i);
+        }
+        @unlink($f);
+
+        return implode(',', $names);
+    }
+}

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Envelope;
 use App\Services\Pdf\PdfService;
+use App\Services\Proofs\ProofManager;
 use App\Services\Storage\DocumentStorage;
 use Illuminate\Support\Facades\DB;
 
@@ -16,6 +17,7 @@ class CompletionService
         protected AuditLogger $audit,
         protected Notifier $notifier,
         protected WebhookDispatcher $webhooks,
+        protected ProofManager $proofs,
     ) {}
 
     public function complete(Envelope $envelope): void
@@ -29,12 +31,35 @@ class CompletionService
         $base = "envelopes/{$envelope->account_id}/{$envelope->id}";
 
         // PDF final gravado antes de qualquer mudança de estado: se o disco (S3) falhar, o envelope fica como estava
-        // e a conclusão é refeita depois (comando envelopes:process-schedules).
+        // e a conclusão é refeita depois (comando envelopes:process-schedules). O caminho leva o SHA-256: duas
+        // conclusões simultâneas (ou uma retentativa) nunca sobrescrevem o arquivo da outra, e o envelope aponta só
+        // para a versão que venceu o bloqueio — a mesma que o carimbo e o selo usam.
         $final = $this->pdf->renderFinal($envelope);
         $sha = hash('sha256', $final);
-        $this->storage->put("{$base}/final.pdf", $final);
+        $finalPath = "{$base}/final-".substr($sha, 0, 16).'.pdf';
+        $this->storage->put($finalPath, $final);
 
-        $claimed = DB::transaction(function () use ($envelope, $base, $sha) {
+        try {
+            $claimed = $this->claim($envelope, $base, $finalPath, $sha);
+        } catch (\Throwable $e) {
+            $this->storage->delete($finalPath);
+            throw $e;
+        }
+        if (! $claimed) {
+            $winner = Envelope::withoutGlobalScopes()->withTrashed()->whereKey($envelope->id)->value('final_document_path');
+            if ($winner !== $finalPath) {
+                $this->storage->delete($finalPath);
+            }
+
+            return;
+        }
+        $this->proofs->dispatch($envelope);
+        $this->notifyCompleted($envelope);
+    }
+
+    protected function claim(Envelope $envelope, string $base, string $finalPath, string $sha): bool
+    {
+        return DB::transaction(function () use ($envelope, $base, $finalPath, $sha) {
             // Conclusão uma vez só, mesmo com duas execuções simultâneas: a segunda espera o bloqueio e desiste.
             if (Envelope::withoutGlobalScopes()->whereKey($envelope->id)->lockForUpdate()->value('status') === 'completed') {
                 return false;
@@ -43,7 +68,7 @@ class CompletionService
                 'status' => 'completed',
                 'completed_at' => now(),
                 'status_changed_at' => now(),
-                'final_document_path' => "{$base}/final.pdf",
+                'final_document_path' => $finalPath,
                 'final_sha256' => $sha,
             ])->save();
 
@@ -54,6 +79,8 @@ class CompletionService
             }
 
             $this->audit->log($envelope, 'completed', 'O envelope foi concluído por todos os destinatários', null, [], $sha);
+            // Provas das integrações ativas agora (carimbo FreeTSA e selo ICP-Brasil), pendentes até a fila emitir.
+            $this->proofs->register($envelope);
 
             // Certificado depois do evento "completed" para incluí-lo na trilha. Falha ao gravá-lo desfaz a conclusão
             // (nada de envelope concluído sem certificado).
@@ -62,10 +89,10 @@ class CompletionService
 
             return true;
         });
-        if (! $claimed) {
-            return;
-        }
+    }
 
+    protected function notifyCompleted(Envelope $envelope): void
+    {
         // Notificações: remetente, destinatários e cópias recebem link de download, um aviso por e-mail
         // (o remetente que também assina recebe só o dele; destinatários repetidos recebem uma vez).
         $this->notifier->completed($envelope, null, Notifier::url('envelopes.show', $envelope));
@@ -74,7 +101,7 @@ class CompletionService
             if ($r->type === 'cc') {
                 $r->update(['status' => 'completed', 'sent_at' => now()]);
             }
-            // Forma de envio WhatsApp (só celular): a cópia vai pelo WhatsApp, uma vez por número.
+            // Forma de envio WhatsApp ou SMS (só celular): a cópia vai pelo celular, uma vez por número.
             $key = $r->email ?: ($r->phone ? 'tel:'.$r->phone : null);
             if (! $key || collect($notified)->contains(fn ($seen) => $seen === $key || Notifier::sameEmail($seen, $r->email))) {
                 continue;
@@ -83,7 +110,7 @@ class CompletionService
             $token = $r->issueToken(30);
             $url = $r->signingUrl($token);
             $r->type === 'cc' ? $this->notifier->carbonCopy($envelope, $r, $url, $token) : $this->notifier->completed($envelope, $r, $url, $token);
-            $this->audit->log($envelope, 'copy_sent', "{$r->name} recebeu o documento concluído por ".($r->channel() === 'whatsapp' ? 'WhatsApp' : 'e-mail'), $r);
+            $this->audit->log($envelope, 'copy_sent', "{$r->name} recebeu o documento concluído por ".$r->channelLabel(), $r);
         }
 
         $this->webhooks->envelope($envelope, 'envelope.completed');

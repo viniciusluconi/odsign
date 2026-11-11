@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { PenLine, MoreVertical, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageCircle } from '@lucide/vue';
+import { PenLine, MoreVertical, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageCircle, MessageSquareText } from '@lucide/vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import PdfDocument from '@/Components/PdfDocument.vue';
 import SignatureAdopt from '@/Components/SignatureAdopt.vue';
@@ -25,8 +25,11 @@ const props = defineProps<{
     /** Remetente exigiu código pelo WhatsApp (depois do código de acesso, se houver os dois). */
     needsWhatsApp?: boolean;
     whatsapp?: { masked: string; sent: boolean; resend_in: number; ttl: number } | null;
+    /** Remetente exigiu código por SMS (forma de envio SMS). */
+    needsSms?: boolean;
+    sms?: { masked: string; sent: boolean; resend_in: number; ttl: number } | null;
     needsConsent: boolean;
-    envelope: { id: string; subject: string; message: string | null; sender: { name: string; email: string }; status: string; void_reason: string | null; has_final: boolean; expires_at: string | null };
+    envelope: { id: string; subject: string; message: string | null; sender: { name: string; email: string }; status: string; void_reason: string | null; has_final: boolean; expires_at: string | null; proofs?: { package: boolean; timestamp_issued: boolean } | null };
     recipient: { id: number; name: string; email: string; type: string; initials: string; private_message: string | null; has_signature: boolean; signature_image?: string | null; initials_image?: string | null };
     documents: DocumentInfo[];
     fields: FieldInfo[];
@@ -34,8 +37,8 @@ const props = defineProps<{
 }>();
 
 const fields = ref<FieldInfo[]>(props.fields.map((f) => ({ ...f })));
-/** Documento fechado até informar o código de acesso e/ou o código do WhatsApp. */
-const locked = computed(() => props.needsCode || !!props.needsWhatsApp);
+/** Documento fechado até informar o código de acesso e/ou o código pelo celular (WhatsApp ou SMS). */
+const locked = computed(() => props.needsCode || !!props.needsWhatsApp || !!props.needsSms);
 const consentOpen = ref(props.state === 'sign' && props.needsConsent && !locked.value);
 const consentChecked = ref(false);
 const adoptOpen = ref(false);
@@ -67,6 +70,27 @@ function sendWhatsAppCode() {
     });
 }
 const onlyDigits = (v: string | number | null | undefined) => (waForm.code = String(v ?? '').replace(/\D/g, '').slice(0, 6));
+// ---------------------------------------------------------------- código por SMS
+const smsForm = useForm({ code: '' });
+const smsSending = ref(false);
+const smsError = ref<string | null>(null);
+const smsWait = ref(props.sms?.resend_in ?? 0);
+let smsTimer: ReturnType<typeof setInterval> | undefined;
+onMounted(() => (smsTimer = setInterval(() => (smsWait.value = Math.max(0, smsWait.value - 1)), 1000)));
+onBeforeUnmount(() => clearInterval(smsTimer));
+watch(
+    () => props.sms?.resend_in,
+    (v) => (smsWait.value = v ?? 0),
+);
+function sendSmsCode() {
+    router.post(route('signing.sms.send', props.token), {}, {
+        preserveScroll: true,
+        onStart: () => ((smsSending.value = true), (smsError.value = null)),
+        onError: (e) => (smsError.value = (e.sms as string) ?? 'Não foi possível enviar o código.'),
+        onFinish: () => (smsSending.value = false),
+    });
+}
+const smsDigits = (v: string | number | null | undefined) => (smsForm.code = String(v ?? '').replace(/\D/g, '').slice(0, 6));
 const declineForm = useForm({ reason: '' });
 const hasSignature = ref(props.recipient.has_signature);
 
@@ -182,6 +206,24 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
             </div>
         </main>
 
+        <!-- Código por SMS -->
+        <main v-else-if="needsSms && sms && (state === 'sign' || state === 'completed')" class="flex flex-1 items-center justify-center p-6">
+            <div class="w-full max-w-sm rounded-lg border border-ink-100 bg-white p-8">
+                <MessageSquareText :size="28" class="mb-3 text-accent-600" />
+                <h2 class="text-xl font-medium">Confirme que é você</h2>
+                <p class="mt-1 mb-4 text-sm text-ink-700">{{ envelope.sender.name }} pediu uma confirmação extra. Enviaremos um código por SMS para <b class="tabular-nums">{{ sms.masked }}</b>.</p>
+                <UiButton v-if="!sms.sent" variant="primary" block :loading="smsSending" @click="sendSmsCode"><MessageSquareText :size="18" />Enviar código por SMS</UiButton>
+                <form v-else class="space-y-4" @submit.prevent="smsForm.post(route('signing.sms.verify', token))">
+                    <UiInput id="sms-code" :model-value="smsForm.code" label="Código de 6 dígitos" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus class="text-center text-2xl tracking-[0.5em] tabular-nums" :error="smsForm.errors.code" @update:model-value="smsDigits" />
+                    <UiButton type="submit" variant="primary" block :loading="smsForm.processing" :disabled="smsForm.code.length !== 6">Validar</UiButton>
+                    <p class="text-xs text-ink-700">O código vale por {{ sms.ttl }} minutos.</p>
+                    <button type="button" class="text-sm text-accent-600 hover:underline disabled:text-ink-500 disabled:no-underline" :disabled="smsWait > 0 || smsSending" @click="sendSmsCode">{{ smsWait > 0 ? `Reenviar em ${smsWait} s` : 'Reenviar código' }}</button>
+                </form>
+                <p v-if="smsError" class="ods-error" role="alert">{{ smsError }}</p>
+                <p class="mt-4 text-xs text-ink-700">Não reconhece este número? Fale com {{ envelope.sender.name }} ({{ envelope.sender.email }}).</p>
+            </div>
+        </main>
+
         <!-- Estados finais -->
         <main v-else-if="doneInfo" class="flex flex-1 items-center justify-center p-6">
             <div class="w-full max-w-lg rounded-lg border border-ink-100 bg-white p-10 text-center">
@@ -191,7 +233,9 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
                 <p class="mt-4 text-sm text-ink-700">{{ envelope.subject }} · enviado por {{ envelope.sender.name }}</p>
                 <div v-if="state === 'completed' && envelope.has_final" class="mt-6 flex flex-wrap justify-center gap-3">
                     <UiButton variant="primary" :href="route('signing.download', [token, 'final'])"><Download :size="18" />Documento assinado</UiButton>
-                    <UiButton variant="secondary" :href="route('signing.download', [token, 'certificate'])">Certificado</UiButton>
+                    <UiButton variant="secondary" :href="route('signing.download', [token, 'certificate'])">Comprovante</UiButton>
+                    <UiButton v-if="envelope.proofs?.package" variant="secondary" :href="route('signing.download', [token, 'package'])">Tudo em ZIP</UiButton>
+                    <UiButton v-if="envelope.proofs?.timestamp_issued" variant="ghost" :href="route('signing.download', [token, 'timestamp'])">Carimbo (.tsr)</UiButton>
                 </div>
             </div>
         </main>

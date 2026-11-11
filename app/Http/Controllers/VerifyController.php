@@ -3,12 +3,21 @@
 namespace App\Http\Controllers;
 
 use App\Models\Envelope;
+use App\Models\EnvelopeProof;
+use App\Services\Proofs\Seal\PadesVerifier;
+use App\Services\Proofs\Timestamp\FreeTsa;
+use App\Services\Storage\DocumentStorage;
+use App\Support\Presenter;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Verificação pública de integridade: hash SHA-256 ou upload do PDF assinado. */
+/**
+ * Verificação pública: por hash SHA-256 ou envio do arquivo. Separa três respostas: correspondência de hash
+ * (contrato final ou comprovante selado registrados), verificação do carimbo FreeTSA e verificação do selo.
+ * Com o arquivo enviado, carimbo e selo são conferidos de novo, agora, sobre os bytes recebidos.
+ */
 class VerifyController extends Controller
 {
     public function show(?string $hash = null): Response
@@ -18,23 +27,67 @@ class VerifyController extends Controller
 
     public function check(Request $request): Response
     {
-        $request->validate(['file' => ['required', 'file', 'mimes:pdf', 'max:30720']]);
-        $hash = hash_file('sha256', $request->file('file')->getRealPath());
+        $request->validate(['file' => ['required', 'file', 'mimes:pdf', 'max:30720']], [], ['file' => 'arquivo']);
+        $path = $request->file('file')->getRealPath();
+        $hash = hash_file('sha256', $path);
 
-        return Inertia::render('Verify', ['result' => $this->lookup($hash), 'hash' => $hash]);
+        return Inertia::render('Verify', ['result' => $this->lookup($hash, $path), 'hash' => $hash]);
     }
 
-    protected function lookup(string $hash): array
+    protected function lookup(string $hash, ?string $uploaded = null): array
     {
         Tenant::clear();
-        $e = preg_match('/^[a-f0-9]{64}$/i', $hash) ? Envelope::withTrashed()->where('final_sha256', strtolower($hash))->with('recipients')->first() : null;
+        $hash = strtolower($hash);
+        $valid = preg_match('/^[a-f0-9]{64}$/', $hash) === 1;
+        $match = null;
+        $e = $valid ? Envelope::withTrashed()->where('final_sha256', $hash)->where('status', 'completed')->with(['recipients', 'proofs'])->first() : null;
+        if ($e) {
+            $match = 'contract';
+        } elseif ($valid && ($p = EnvelopeProof::where('kind', 'seal')->where('status', 'issued')->where('sha256', $hash)->first())) {
+            $e = Envelope::withTrashed()->with(['recipients', 'proofs'])->find($p->envelope_id);
+            $match = $e ? 'certificate' : null;
+        }
 
-        return $e ? [
+        $live = ['timestamp' => null, 'seal' => null];
+        if ($uploaded) {
+            $bytes = (string) file_get_contents($uploaded);
+            if ($match === 'contract' && ($ts = $e->proof('timestamp')) && $ts->isIssued()) {
+                $r = app(FreeTsa::class)->verifyFile(app(DocumentStorage::class)->get($ts->path), $uploaded);
+                $live['timestamp'] = ['ok' => $r['ok'], 'reason' => $r['reason']];
+            }
+            if ($match !== 'contract' && str_contains($bytes, '/ByteRange')) {
+                $v = app(PadesVerifier::class)->verify($bytes);
+                $live['seal'] = [
+                    'ok' => $v['valid'], 'integrity' => $v['integrity'], 'covers_whole_file' => $v['covers_whole_file'], 'chain' => $v['chain'],
+                    'development' => $v['development'], 'signed_at' => $v['signed_at'], 'errors' => $v['errors'],
+                    'signer' => $v['signer'] ? ['subject_name' => $v['signer']['subject_name'], 'cnpj' => $v['signer']['cnpj'], 'issuer_name' => $v['signer']['issuer_name']] : null,
+                ];
+            }
+        }
+
+        if (! $e) {
+            return ['valid' => false, 'match' => null, 'live' => $live];
+        }
+        $proofs = Presenter::proofs($e);
+        // Página pública: sem motivos técnicos de falha (ficam na página do envelope, para quem tem acesso).
+        foreach (['timestamp', 'seal'] as $k) {
+            if ($proofs[$k]) {
+                unset($proofs[$k]['last_error'], $proofs[$k]['attempts'], $proofs[$k]['last_attempt_at'], $proofs[$k]['sha256']);
+            }
+        }
+
+        return [
             'valid' => true,
+            'match' => $match,
             'envelope_id' => strtoupper($e->id),
             'subject' => $e->subject,
             'completed_at' => $e->completed_at?->toIso8601String(),
-            'signers' => $e->recipients->whereIn('status', ['completed', 'signed'])->map(fn ($r) => ['name' => $r->name, 'signed_at' => $r->signed_at?->toIso8601String()])->values(),
-        ] : ['valid' => false];
+            'final_sha256' => $e->final_sha256,
+            'signers' => $e->recipients->whereIn('status', ['completed', 'signed'])->where('type', '!=', 'cc')
+                ->map(fn ($r) => ['name' => $r->name, 'signed_at' => $r->signed_at?->toIso8601String(), 'method' => $r->methodLabel()])->values(),
+            'timestamp' => $proofs['timestamp'],
+            'seal' => $proofs['seal'],
+            'live' => $live,
+        ];
     }
 }

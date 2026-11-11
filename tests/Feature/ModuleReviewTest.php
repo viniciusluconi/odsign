@@ -588,10 +588,11 @@ class ModuleReviewTest extends TestCase
         $this->travelTo(now()->setTime(10, 0));
         ModuleReview::create(['feature_key' => 'contacts', 'status' => 'integro', 'started_at' => now()->subMinutes(30), 'finished_at' => now()->subMinutes(20)]);
 
+        $day = now('America/Sao_Paulo')->format('d/m/Y'); // 10:00 UTC = 07:00 em Brasília, no mesmo dia
         $this->get(route('superadmin.features.index'))->assertInertia(fn ($p) => $p
             ->where('reviews.modules.contacts.status', 'integro')
-            ->where('reviews.modules.contacts.last_review_at', '10/11/2026 06:40')
-            ->where('reviews.modules.contacts.available_at_label', '10/11/2026 07:40'));
+            ->where('reviews.modules.contacts.last_review_at', "{$day} 06:40")
+            ->where('reviews.modules.contacts.available_at_label', "{$day} 07:40"));
         $this->post(route('superadmin.reviews.store'), ['key' => 'contacts'])->assertSessionHasErrors('review');
 
         $this->travel(41)->minutes();
@@ -635,7 +636,7 @@ class ModuleReviewTest extends TestCase
         $this->bindServices();
 
         $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p
-            ->where('reviews.types', ['asaas', 's3', 'mail', 'webhooks', 'github', 'whatsapp'])
+            ->where('reviews.types', ['asaas', 's3', 'mail', 'webhooks', 'github', 'whatsapp', 'sms'])
             ->where('reviews.items', [])
             ->where('reviews.running', null)
             ->where('reviews.blockers', []));

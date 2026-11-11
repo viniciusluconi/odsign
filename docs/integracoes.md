@@ -9,7 +9,11 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 | E-mail | SMTP (host, porta, usuário, senha, segurança) ou SES (key, secret, região); remetente | envia e-mail de teste com as credenciais salvas (mesmo com a integração desligada) |
 | Webhooks de saída | tempo limite global de 1 a 60 s (`services.webhooks.timeout`, fallback `WEBHOOK_TIMEOUT`); webhooks por conta em Configurações › Webhooks | POST `test.ping` na URL; pré-preenchida com o receptor interno `POST /webhooks/teste` (confere `X-Signature` com segredo derivado da APP_KEY e responde `{ok: true}`); teste aprovado ativa a integração |
 | WhatsApp (Cloud API da Meta) | token permanente de usuário do sistema, ID da conta WhatsApp Business, ID do número, ID e segredo do app, token de verificação do webhook (gerado), versão da Graph API (v27.0) | lê conta, números, token (`debug_token`) e inscrição do app; traz os modelos na primeira vez |
+| SMS Mais (SMS principal) | token da API (`sbx_` = homologação), SMS longo contratado, token do webhook (gerado) | lê o saldo (R$, preço e SMS equivalentes) |
+| Comtele (SMS de reserva; tipo `sms`) | painel (Novo/Antigo), API key, ID da rota, token do webhook (gerado) | lê saldo e rotas; com uma rota só, já a escolhe |
 | GitHub (código-fonte) | token fine-grained (Contents: Read and write), fallback `GITHUB_TOKEN` | `git ls-remote --heads origin` com o token salvo (mesmo com a integração desligada) |
+| FreeTSA (carimbo do tempo RFC 3161) | nenhum (só ativar) | pela fila e pelo limite de 1/s: carimba um resumo de exemplo e confere a resposta |
+| Selo eletrônico ICP-Brasil (tipo `icp_seal`) | CNPJ da operadora; certificado SE-S `.pfx/.p12` + senha no cofre do selo (upload multipart) | sela um PDF de exemplo e verifica (cadeia e LCR conferidas agora) |
 
 ## Asaas
 - Cliente criado sob demanda (`asaas_customer_id`), assinatura (`/subscriptions`), cobrança avulsa (`/payments`), cancelar, `receiveInCash` para "marcar como paga".
@@ -35,6 +39,11 @@ Eventos `envelope.sent|delivered|completed|declined|voided`, `recipient.sent|del
 - Excluir tem Desfazer; o botão Testar envia um `test.ping` assinado (até 10 por minuto).
 - Detalhes, regras e registro de integridade: [integracoes/webhooks.md](integracoes/webhooks.md).
 
+## Provas do envelope (FreeTSA e selo ICP-Brasil)
+- Independentes: o carimbo FreeTSA cobre os bytes exatos do contrato final; o selo PAdES cobre o comprovante. Uma não espera a outra; cada falha tem o próprio motivo e Reprocessar na página do envelope.
+- Com prova emitida, o download combinado vira ZIP (contrato original, comprovante selado, `.tsr`, LEIA-ME); `final`, `certificate` e o PDF combinado de envelopes antigos não mudam.
+- Detalhes: [integracoes/freetsa.md](integracoes/freetsa.md) e [integracoes/selo-icp-brasil.md](integracoes/selo-icp-brasil.md).
+
 ## GitHub (código-fonte)
 Commit (mensagens pela IA) e push pelo painel no modal "Alterar versão"; com `RELEASE_REQUIRE_GIT=true` (padrão) a troca de versão exige o código igual ao `origin`. O token vai só no ambiente da chamada autenticada (nunca na linha de comando, no `.git/config` ou em mensagens).
 - Detalhes, regras e registro de integridade: [integracoes/github.md](integracoes/github.md).
@@ -45,3 +54,13 @@ Commit (mensagens pela IA) e push pelo painel no modal "Alterar versão"; com `R
 - Webhook `GET/POST /webhooks/whatsapp` (verificação `hub.challenge` e assinatura `X-Hub-Signature-256` com o segredo do app); `whatsapp:sync` de hora em hora.
 - Cota mensal por plano (`max_whatsapp_month`: 0 = não incluído, vazio = ilimitado) e limite personalizado por conta.
 - Detalhes, plano, passo a passo na Meta, regras e diagnóstico da conexão real: [integracoes/whatsapp.md](integracoes/whatsapp.md).
+
+## SMS (SMS Mais e Comtele)
+- **Exclusivo do Superadmin**: um único SMS da plataforma para todas as contas, com a **SMS Mais** como principal e a **Comtele** como reserva automática. Tudo em **Superadmin › SMS** (provedores: ordem, liga/desliga, pausa, saldo, credenciais e webhook; rota da Comtele; texto de cada ação; histórico com o provedor e as tentativas); as credenciais também em Integrações › SMS Mais / Comtele.
+- Reserva só quando o principal com certeza não aceitou (fora do ar, sem conexão, credencial recusada, sem saldo, texto acima de 160 sem SMS longo); sem confirmação (tempo esgotado depois do envio), nada é reenviado por outro provedor: a SMS Mais é consultada pelo identificador (`ext_id`, que ela não duplica).
+- SMS Mais: `https://smsmais.com`, `Authorization: Bearer`, `POST /send`, `GET /status`, `GET /saldo`, `GET /buscar_respostas`; webhook `POST /webhooks/smsmais/{token}`.
+- Comtele: Painel Novo (`https://api.comtele.com.br`, `x-api-key`, rota obrigatória, webhook de status e respostas) ou Painel Antigo (`https://sms.comtele.com.br/api/v2`, `auth-key`); webhook `POST /webhooks/sms/{token}` (a Comtele não assina: o token secreto vai na URL).
+- `sms:sync` de hora em hora (saldos, rotas, situações e respostas da SMS Mais).
+- Usos: código do cadastro público, confirmação do celular e recuperação de senha, forma de envio SMS e código do signatário, avisos ao remetente (quando o WhatsApp não está pronto) e lembretes de cobrança.
+- Cota mensal por plano (`max_sms_month`: 0 = não incluído, vazio = ilimitado) e limite personalizado por conta.
+- Detalhes, passo a passo na SMS Mais e na Comtele e regras: [integracoes/sms.md](integracoes/sms.md).

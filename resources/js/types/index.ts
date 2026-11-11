@@ -49,7 +49,9 @@ export interface RecipientInfo {
     status_label: string;
     has_access_code: boolean;
     phone: string | null;
+    channel: 'email' | 'whatsapp' | 'sms';
     whatsapp_auth: boolean;
+    sms_auth: boolean;
     private_message: string | null;
     color_index: number;
     sent_at: string | null;
@@ -110,6 +112,7 @@ export interface EnvelopeInfo {
     final_sha256: string | null;
     original_sha256: string | null;
     has_final: boolean;
+    proofs?: EnvelopeProofs;
     created_at: string | null;
     sent_at: string | null;
     completed_at: string | null;
@@ -121,6 +124,31 @@ export interface EnvelopeInfo {
     documents: DocumentInfo[];
     recipients: RecipientInfo[];
     fields: FieldInfo[];
+}
+
+/** Prova de um envelope concluído (carimbo FreeTSA ou selo ICP-Brasil); null = não aplicado. */
+export interface EnvelopeProofInfo {
+    status: 'pending' | 'issued' | 'failed';
+    issued: boolean;
+    issued_at: string | null;
+    verified_at: string | null;
+    attempts?: number;
+    last_attempt_at?: string | null;
+    next_attempt_at: string | null;
+    last_error?: string | null;
+    sha256?: string | null;
+    serial: string | null;
+    policy: string | null;
+    authority: string | null;
+    cnpj: string | null;
+    issuer_name: string | null;
+    development: boolean;
+}
+
+export interface EnvelopeProofs {
+    timestamp: EnvelopeProofInfo | null;
+    seal: EnvelopeProofInfo | null;
+    package: boolean;
 }
 
 export interface EnvelopeRow {

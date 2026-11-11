@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, Copy, MoreVertical, Download, FileText, ShieldCheck, MessageCircle } from '@lucide/vue';
+import { ArrowLeft, Copy, MoreVertical, Download, FileText, ShieldCheck, MessageCircle, MessageSquareText } from '@lucide/vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
@@ -11,6 +11,7 @@ import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import VoidDialog from '@/Components/VoidDialog.vue';
+import ProofStatus from '@/Components/Proofs/ProofStatus.vue';
 import { envelopeMenu } from '@/Components/EnvelopeActions';
 import { formatDate, bytes } from '@/lib/format';
 import { formatPhone } from '@/lib/phone';
@@ -47,6 +48,13 @@ const headerStatus = computed(() => {
 const menu = computed(() => envelopeMenu({ id: e.value.id, status: e.value.status, deleted: !!e.value.deleted_at }, { canManage: props.can.manage, templates: props.templatesEnabled, onVoid: () => (voidOpen.value = true), onHistory: () => (historyOpen.value = true) }));
 
 const printPage = () => window.print();
+const proofs = computed(() => e.value.proofs ?? null);
+const hasProofs = computed(() => !!proofs.value && (!!proofs.value.timestamp || !!proofs.value.seal));
+const retrying = ref<string | null>(null);
+function retryProof(kind: 'timestamp' | 'seal') {
+    retrying.value = kind;
+    router.post(route('envelopes.proofs.retry', [e.value.id, kind]), {}, { preserveScroll: true, onFinish: () => (retrying.value = null) });
+}
 function copyId() {
     navigator.clipboard?.writeText(e.value.id.toUpperCase());
     toast('Identificador do envelope copiado.');
@@ -112,8 +120,10 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                                     <p class="font-medium">{{ r.name }} <UiBadge v-if="inProgress && r.routing_order === e.current_routing_order && ['sent', 'delivered'].includes(r.status)" tone="accent">Atual</UiBadge></p>
                                     <p class="truncate text-sm text-ink-700">{{ r.email }}</p>
                                     <p v-if="r.phone" class="flex flex-wrap items-center gap-1.5 text-sm text-ink-700">
-                                        <MessageCircle :size="14" class="shrink-0" aria-hidden="true" /><span class="tabular-nums">{{ formatPhone(r.phone) }}</span>
+                                        <component :is="r.channel === 'sms' ? MessageSquareText : MessageCircle" :size="14" class="shrink-0" aria-hidden="true" /><span class="tabular-nums">{{ formatPhone(r.phone) }}</span>
+                                        <span class="text-xs text-ink-500">{{ r.channel === 'sms' ? 'SMS' : 'WhatsApp' }}</span>
                                         <UiBadge v-if="r.whatsapp_auth" tone="accent">Código pelo WhatsApp</UiBadge>
+                                        <UiBadge v-if="r.sms_auth" tone="accent">Código por SMS</UiBadge>
                                     </p>
                                     <p v-if="r.decline_reason" class="text-sm text-danger-600">Motivo: {{ r.decline_reason }}</p>
                                 </div>
@@ -133,6 +143,14 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                             <dt class="flex items-center gap-1 text-sm font-medium"><ShieldCheck :size="16" class="text-success-600" />Hash SHA-256 do documento assinado</dt>
                             <dd class="font-mono text-xs break-all">{{ e.final_sha256 }} · <a :href="route('verify.show', e.final_sha256)" class="text-accent-600 hover:underline">verificar</a></dd>
                         </div>
+                        <div v-if="e.status === 'completed' && proofs && hasProofs" class="space-y-3 sm:col-span-2">
+                            <dt class="text-sm font-medium">Provas do envelope</dt>
+                            <dd class="space-y-3">
+                                <ProofStatus v-for="k in (['timestamp', 'seal'] as const)" :key="k" :kind="k" :proof="proofs[k]" show-reason>
+                                    <UiButton v-if="can.manage && proofs[k] && !proofs[k]!.issued" size="sm" variant="secondary" class="mt-3" :loading="retrying === k" @click="retryProof(k)">Reprocessar</UiButton>
+                                </ProofStatus>
+                            </dd>
+                        </div>
                     </dl>
                     <div v-else class="mt-4">
                         <UiButton variant="secondary" size="sm" @click="historyOpen = true">Abrir histórico completo</UiButton>
@@ -151,6 +169,18 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                             </a>
                         </li>
                     </ul>
+                    <template v-if="e.status === 'completed' && proofs && hasProofs">
+                        <h2 class="mt-6 mb-3 text-lg font-medium">Provas</h2>
+                        <ul class="space-y-2 text-sm">
+                            <li v-for="k in (['timestamp', 'seal'] as const)" :key="k" class="flex items-center justify-between gap-2">
+                                <span>{{ k === 'timestamp' ? 'Carimbo FreeTSA' : 'Selo ICP-Brasil' }}</span>
+                                <UiBadge :tone="!proofs[k] ? 'neutral' : proofs[k]!.issued ? 'success' : proofs[k]!.status === 'failed' ? 'danger' : 'warning'">
+                                    {{ !proofs[k] ? 'Não aplicado' : proofs[k]!.issued ? formatDate(proofs[k]!.issued_at) : proofs[k]!.status === 'failed' ? 'Falhou' : 'Pendente' }}
+                                </UiBadge>
+                            </li>
+                        </ul>
+                        <button type="button" class="mt-2 text-sm text-accent-600 hover:underline" @click="tab = 'details'">Ver detalhes</button>
+                    </template>
                 </aside>
             </div>
         </div>
@@ -184,16 +214,18 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
             </div>
             <template #footer>
                 <UiButton variant="secondary" @click="printPage">Imprimir</UiButton>
-                <UiButton v-if="e.has_final" variant="primary" :href="route('envelopes.download', [e.id, 'certificate'])">Baixar certificado</UiButton>
+                <UiButton v-if="e.has_final" variant="primary" :href="route('envelopes.download', [e.id, 'certificate'])">Baixar comprovante</UiButton>
             </template>
         </UiModal>
 
         <UiModal v-model:open="downloadOpen" title="Baixar arquivos" size="sm">
             <div class="space-y-2">
                 <template v-if="e.has_final">
-                    <a :href="route('envelopes.download', [e.id, 'combined'])" class="block rounded-sm border border-ink-100 p-3 hover:bg-ink-050"><b>Tudo em um PDF</b><span class="block text-sm text-ink-700">Documento assinado + certificado de conclusão</span></a>
-                    <a :href="route('envelopes.download', [e.id, 'final'])" class="block rounded-sm border border-ink-100 p-3 hover:bg-ink-050"><b>Documento assinado</b><span class="block text-sm text-ink-700">PDF com campos e assinaturas aplicados</span></a>
-                    <a :href="route('envelopes.download', [e.id, 'certificate'])" class="block rounded-sm border border-ink-100 p-3 hover:bg-ink-050"><b>Certificado de conclusão</b><span class="block text-sm text-ink-700">Trilha de auditoria com IP, data/hora e hash</span></a>
+                    <a v-if="proofs?.package" :href="route('envelopes.download', [e.id, 'package'])" class="block rounded-sm border border-ink-100 p-3 hover:bg-ink-050"><b>Tudo em um ZIP</b><span class="block text-sm text-ink-700">Contrato original, comprovante{{ proofs.seal?.issued ? ' selado' : '' }}{{ proofs.timestamp?.issued ? ', carimbo .tsr' : '' }} e instruções de verificação</span></a>
+                    <a v-else :href="route('envelopes.download', [e.id, 'combined'])" class="block rounded-sm border border-ink-100 p-3 hover:bg-ink-050"><b>Tudo em um PDF</b><span class="block text-sm text-ink-700">Documento assinado + comprovante de conclusão</span></a>
+                    <a :href="route('envelopes.download', [e.id, 'final'])" class="block rounded-sm border border-ink-100 p-3 hover:bg-ink-050"><b>Documento assinado</b><span class="block text-sm text-ink-700">PDF original concluído, com campos e assinaturas aplicados</span></a>
+                    <a :href="route('envelopes.download', [e.id, 'certificate'])" class="block rounded-sm border border-ink-100 p-3 hover:bg-ink-050"><b>Comprovante de conclusão{{ proofs?.seal?.issued ? ' (selado)' : '' }}</b><span class="block text-sm text-ink-700">Trilha de aceite, IP, data/hora e SHA-256{{ proofs?.seal?.issued ? ', com selo eletrônico ICP-Brasil' : '' }}</span></a>
+                    <a v-if="proofs?.timestamp?.issued" :href="route('envelopes.download', [e.id, 'timestamp'])" class="block rounded-sm border border-ink-100 p-3 hover:bg-ink-050"><b>Carimbo do tempo (.tsr)</b><span class="block text-sm text-ink-700">Resposta RFC 3161 da FreeTSA sobre o documento assinado</span></a>
                 </template>
                 <a v-else :href="route('envelopes.download', [e.id, 'original'])" class="block rounded-sm border border-ink-100 p-3 hover:bg-ink-050"><b>Documento original</b><span class="block text-sm text-ink-700">Ainda não concluído</span></a>
             </div>

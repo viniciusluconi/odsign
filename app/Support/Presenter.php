@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\AuditEvent;
 use App\Models\Document;
 use App\Models\Envelope;
+use App\Models\EnvelopeProof;
 use App\Models\Field;
 use App\Models\Recipient;
 
@@ -71,6 +72,7 @@ class Presenter
             'final_sha256' => $e->final_sha256,
             'original_sha256' => $e->original_sha256,
             'has_final' => (bool) $e->final_document_path,
+            'proofs' => self::proofs($e),
             'created_at' => self::date($e->created_at),
             'sent_at' => self::date($e->sent_at),
             'completed_at' => self::date($e->completed_at),
@@ -83,6 +85,40 @@ class Presenter
             'recipients' => $e->recipients->map(fn (Recipient $r) => self::recipient($r))->values(),
             'fields' => $e->fields->map(fn (Field $f) => self::field($f))->values(),
         ];
+    }
+
+    /**
+     * Provas do envelope concluído (carimbo FreeTSA e selo ICP-Brasil): só dados públicos e o estado real.
+     * null = a integração não estava ativa na conclusão (não aplicado).
+     */
+    public static function proofs(Envelope $e): array
+    {
+        $e->loadMissing('proofs');
+        $one = function (?EnvelopeProof $p) {
+            if (! $p) {
+                return null;
+            }
+
+            return [
+                'status' => $p->status,
+                'issued' => $p->isIssued(),
+                'issued_at' => self::date($p->issued_at),
+                'verified_at' => self::date($p->verified_at),
+                'attempts' => $p->attempts,
+                'last_attempt_at' => self::date($p->last_attempt_at),
+                'next_attempt_at' => self::date($p->next_attempt_at),
+                'last_error' => $p->status === 'issued' ? null : $p->last_error,
+                'sha256' => $p->sha256,
+                'serial' => $p->kind === 'timestamp' ? $p->meta('serial') : $p->meta('serial_hex'),
+                'policy' => $p->kind === 'timestamp' ? $p->meta('policy') : $p->meta('signature_policy'),
+                'authority' => $p->kind === 'timestamp' ? $p->meta('tsa_name') : $p->meta('subject_name'),
+                'cnpj' => $p->kind === 'seal' ? $p->meta('cnpj') : null,
+                'issuer_name' => $p->kind === 'seal' ? $p->meta('issuer_name') : null,
+                'development' => (bool) $p->meta('development'),
+            ];
+        };
+
+        return ['timestamp' => $one($e->proof('timestamp')), 'seal' => $one($e->proof('seal')), 'package' => $e->hasIssuedProofs()];
     }
 
     public static function document(Document $d, ?string $url = null): array
@@ -112,7 +148,10 @@ class Presenter
             'status_label' => Recipient::STATUS_LABELS[$r->status] ?? $r->status,
             'has_access_code' => (bool) $r->access_code,
             'phone' => $r->phone,
+            // Forma de envio (e-mail, WhatsApp ou SMS) e códigos exigidos pelo celular.
+            'channel' => $r->channel(),
             'whatsapp_auth' => (bool) $r->whatsapp_auth,
+            'sms_auth' => (bool) $r->sms_auth,
             'private_message' => $r->private_message,
             'color_index' => $r->color_index,
             'sent_at' => self::date($r->sent_at),

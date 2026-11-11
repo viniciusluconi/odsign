@@ -32,6 +32,12 @@ class AuditEvent extends Model
         'whatsapp_code_sent' => 'Código enviado (WhatsApp)',
         'whatsapp_verified' => 'Identidade confirmada (WhatsApp)',
         'whatsapp_code_failed' => 'Falha no código do WhatsApp',
+        'sms_sent' => 'SMS enviado',
+        'sms_code_sent' => 'Código enviado (SMS)',
+        'sms_verified' => 'Identidade confirmada (SMS)',
+        'sms_code_failed' => 'Falha no código do SMS',
+        'timestamped' => 'Carimbo do tempo (FreeTSA)',
+        'sealed' => 'Selo eletrônico ICP-Brasil',
     ];
 
     protected $guarded = ['id'];
