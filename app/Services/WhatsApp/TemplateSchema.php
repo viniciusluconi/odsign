@@ -100,7 +100,6 @@ final class TemplateSchema
             // ("Seu código de verificação no ODSign é {{2}}").
             $var = match (true) {
                 (bool) preg_match('/(^|[\s.!?,])(ola|oi|prezad[oa]|car[oa]|bom dia|boa tarde|boa noite),?$/', $before) => 'nome',
-                (bool) preg_match('/(participante|signatario)$/', $before) => 'participante',
                 (bool) preg_match('/(remetente|enviado por|enviada por)$/', $before) => 'remetente',
                 (bool) preg_match('/(documento|envelope|contrato|arquivo)$/', $before) => 'documento',
                 (bool) preg_match('/(expira em|expira|ate|prazo|vence em|data)$/', $before) => 'prazo',
@@ -169,7 +168,7 @@ final class TemplateSchema
                         $issues[] = "O botão {$p['label']} copia um código: associe o código de verificação.";
                     }
                 } elseif (! $isButtonVar) {
-                    $issues[] = "O botão {$p['label']} abre um link: associe o link pessoal ou o envelope.";
+                    $issues[] = "O botão {$p['label']} abre um link: associe o link pessoal.";
                 } elseif (WhatsAppActions::buttonVariable($p['url'] ?? '') !== $var) {
                     $bases = WhatsAppActions::buttonBases()[$var] ?? [];
                     $issues[] = 'O botão do modelo precisa apontar para '.implode(' ou ', array_map(fn ($b) => $b.'{{1}}', $bases)).'.';

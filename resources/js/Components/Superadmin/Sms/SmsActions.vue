@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, CircleMinus, KeyRound, MessageSquareText, Power, Receipt, Send } from '@lucide/vue';
+import { CircleAlert, CircleCheck, CircleMinus, KeyRound, MessageSquareText, Power, Receipt } from '@lucide/vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
@@ -9,7 +9,7 @@ import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import type { SmsAction } from './types';
 
-/** Ações da plataforma por grupo (cadastro e acesso, destinatários, remetente, cobranças): texto, situação e liga/desliga. */
+/** Ações da plataforma por grupo (cadastro e acesso, destinatários, cobranças): texto, situação e liga/desliga. */
 const props = defineProps<{ actions: SmsAction[] }>();
 const emit = defineEmits<{ configure: [a: SmsAction] }>();
 
@@ -22,7 +22,7 @@ const groups = computed(() => {
     }
     return out;
 });
-const icon = (a: SmsAction) => (a.variables.includes('codigo') ? KeyRound : a.group === 'billing' ? Receipt : a.group === 'sender' ? Send : MessageSquareText);
+const icon = (a: SmsAction) => (a.variables.includes('codigo') ? KeyRound : a.group === 'billing' ? Receipt : MessageSquareText);
 function state(a: SmsAction): { label: string; tone: 'success' | 'warning' | 'neutral' | 'danger'; icon: typeof CircleCheck; detail: string } {
     if (a.ready) return { label: 'Enviando', tone: 'success', icon: CircleCheck, detail: 'Pronta' };
     if (!a.active) return { label: a.fallback ? `Usa "${a.fallback}"` : 'Desligada', tone: 'neutral', icon: CircleMinus, detail: a.fallback ? 'Desligada: envia com o texto da outra ação, quando ela estiver ligada.' : 'Ligue para enviar' };

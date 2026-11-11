@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Services\Billing\BillingReminders;
 use App\Services\IntegrationConfigurator;
+use App\Services\Notifier;
 use App\Services\SignupService;
 use App\Services\Sms\ComteleClient;
 use App\Services\Sms\SmsActions;
@@ -478,6 +479,29 @@ class SmsIntegrationTest extends TestCase
         $this->assertSame(2, SmsMessage::countingQuota($sender->account_id)->count());
         $this->post(route('envelopes.resend', $env));
         $this->assertSame('skipped', SmsMessage::latest('id')->first()->status, 'cota esgotada: não enviado');
+    }
+
+    public function test_only_the_essential_goes_by_sms(): void
+    {
+        $this->smsReady();
+        $this->fakeComtele();
+        $sender = User::factory()->create(['phone' => '5521999998888', 'phone_verified_at' => now()]);
+        $env = $this->sentEnvelope($sender, ['channel' => 'sms', 'email' => null, 'phone' => '(11) 99234-5678']);
+        $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
+        $this->post(route('envelopes.resend', $env))->assertSessionHasNoErrors();
+        $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('description', 'like', 'Convite reenviado enviado por SMS%')->exists());
+        $env->update(['expires_at' => now()->addDays(2)]);
+        $r = $env->recipients()->first();
+        $notifier = app(Notifier::class);
+        $notifier->expiring($env->fresh(), $r, $r->issueToken());
+        $notifier->voided($env->fresh(), $r);
+        $notifier->completed($env->fresh(), $r, 'https://exemplo.test', $r->issueToken());
+
+        Auth::logout();
+        $this->post(route('signing.decline', $r->issueToken()), ['reason' => 'Valor errado'])->assertRedirect();
+        $this->assertSame(['signing_invite', 'signing_invite', 'signing_reminder', 'envelope_completed'], SmsMessage::orderBy('id')->pluck('action')->all());
+        $this->assertFalse(SmsMessage::where('to', '5521999998888')->exists(), 'remetente não recebe avisos por SMS');
+        $this->assertSame(0, WhatsappMessage::count());
     }
 
     public function test_plan_without_sms_hides_the_option_and_blocks_sending(): void

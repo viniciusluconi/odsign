@@ -3,11 +3,15 @@
 namespace App\Services\Sms;
 
 use App\Services\Verification\VerificationCodes;
+use App\Services\WhatsApp\WhatsAppActions;
 
 /**
  * Ações da plataforma que podem enviar SMS (as mesmas do WhatsApp, mais o cadastro público e as cobranças), as
  * variáveis de cada uma e o texto padrão. No SMS não há modelo aprovado: o Superadmin edita o texto direto
  * (Superadmin › SMS › Mensagens) e o link vai por extenso (APP_URL/s/{token}).
+ *
+ * Só o essencial (cada SMS custa): códigos, convite, lembrete, documento concluído para quem não tem e-mail e as
+ * cobranças da plataforma. Avisos ao remetente, recusa, anulação e expiração vão só por e-mail.
  */
 final class SmsActions
 {
@@ -20,10 +24,8 @@ final class SmsActions
         'remetente' => ['label' => 'Quem enviou', 'example' => 'João Silva'],
         'empresa' => ['label' => 'Empresa (conta)', 'example' => 'Imobiliária Exemplo'],
         'documento' => ['label' => 'Assunto do documento', 'example' => 'Contrato de locação'],
-        'participante' => ['label' => 'Participante (quem assinou ou recusou)', 'example' => 'Carlos Souza'],
         'prazo' => ['label' => 'Data de expiração', 'example' => '30/11/2026'],
         'link' => ['label' => 'Link pessoal do documento', 'example' => 'https://app.odsign.com.br/s/k3J9xQ2mWvR8tY1uI0oP5aS7dF4gH6jK9lZ2xC3v'],
-        'envelope' => ['label' => 'Link do envelope no painel', 'example' => 'https://app.odsign.com.br/envelopes/01a1bf4d-b458-721d-b811-a822d9aaa016'],
         'valor' => ['label' => 'Valor da cobrança', 'example' => 'R$ 29,90'],
         'vencimento' => ['label' => 'Data de vencimento', 'example' => '15/11/2026'],
         'dias' => ['label' => 'Dias para vencer ou de atraso', 'example' => '3'],
@@ -31,7 +33,10 @@ final class SmsActions
         'plano' => ['label' => 'Plano da conta', 'example' => 'Firma'],
     ];
 
-    public const GROUPS = ['account' => 'Cadastro e acesso', 'signing' => 'Destinatários do documento', 'sender' => 'Avisos ao remetente', 'billing' => 'Cobranças da plataforma'];
+    public const GROUPS = ['account' => 'Cadastro e acesso', 'signing' => 'Destinatários do documento', 'billing' => 'Cobranças da plataforma'];
+
+    /** Ações retiradas (as mesmas do WhatsApp): só dão nome às mensagens antigas do histórico. */
+    public const RETIRED = WhatsAppActions::RETIRED;
 
     /** Variáveis com segredo: não ficam no histórico (código inteiro, token do link pela metade). */
     public const SECRET = ['codigo', 'link'];
@@ -45,7 +50,7 @@ final class SmsActions
     /**
      * quota: conta na cota mensal de SMS do plano (códigos de acesso, cadastro e cobranças não contam e nunca são barrados).
      * force: sai mesmo com a cota esgotada (o código do signatário de um envelope já enviado não pode travar a assinatura).
-     * fallback: ação usada quando esta não está pronta (ex.: reenvio usa o texto do convite).
+     * fallback: ação usada quando esta não está pronta (nenhuma usa hoje; o mecanismo fica para ações futuras).
      * required: variáveis que o texto precisa ter (sem o código ou o link a mensagem não serve para nada).
      *
      * @var array<string, array{group: string, label: string, description: string, variables: list<string>, quota: bool, force?: bool, fallback?: string, required?: list<string>, default: string}>
@@ -91,114 +96,29 @@ final class SmsActions
         'signing_invite' => [
             'group' => 'signing',
             'label' => 'Convite com link pessoal',
-            'description' => 'Convite para assinar, com o link pessoal por extenso (forma de envio SMS).',
+            'description' => 'Convite para assinar, com o link pessoal por extenso (forma de envio SMS). Também no reenvio e na correção (o novo link substitui o anterior).',
             'variables' => self::RECIPIENT_VARS,
             'quota' => true,
             'required' => ['link'],
             'default' => '{{app}}: Olá, {{nome}}. {{remetente}} enviou o documento "{{documento}}" para você assinar: {{link}}',
         ],
-        'signing_resend' => [
-            'group' => 'signing',
-            'label' => 'Reenvio do convite',
-            'description' => 'Quando o remetente reenvia o envelope (o novo link substitui o anterior). Desligado, usa o texto do convite.',
-            'variables' => self::RECIPIENT_VARS,
-            'quota' => true,
-            'fallback' => 'signing_invite',
-            'required' => ['link'],
-            'default' => '{{app}}: {{nome}}, {{remetente}} reenviou o documento "{{documento}}". Use o novo link para assinar: {{link}}',
-        ],
         'signing_reminder' => [
             'group' => 'signing',
             'label' => 'Lembrete de assinatura',
-            'description' => 'Lembretes automáticos do envelope, enquanto a pessoa não assina.',
+            'description' => 'Lembretes automáticos do envelope (até 3) e o aviso de que o prazo está acabando, com o novo link pessoal.',
             'variables' => self::RECIPIENT_VARS,
             'quota' => true,
             'required' => ['link'],
             'default' => '{{app}}: lembrete, {{nome}}: o documento "{{documento}}", de {{remetente}}, aguarda sua assinatura: {{link}}',
         ],
-        'envelope_expiring' => [
-            'group' => 'signing',
-            'label' => 'Documento expira em breve',
-            'description' => 'Aviso dias antes da expiração do envelope (opção "Avisar dias antes").',
-            'variables' => self::RECIPIENT_VARS,
-            'quota' => true,
-            'required' => ['link'],
-            'default' => '{{app}}: {{nome}}, o documento "{{documento}}" expira em {{prazo}}. Assine antes do prazo: {{link}}',
-        ],
         'envelope_completed' => [
             'group' => 'signing',
             'label' => 'Documento concluído',
-            'description' => 'Aviso aos participantes quando todos assinaram, com o link para baixar a via assinada.',
+            'description' => 'Só para quem recebe por SMS (sem e-mail), inclusive quem é apenas cópia: link para baixar a via assinada.',
             'variables' => ['app', 'nome', 'remetente', 'empresa', 'documento', 'link'],
             'quota' => true,
             'required' => ['link'],
             'default' => '{{app}}: o documento "{{documento}}" foi assinado por todos. Baixe a via assinada e o certificado: {{link}}',
-        ],
-        'envelope_copy' => [
-            'group' => 'signing',
-            'label' => 'Cópia do documento concluído',
-            'description' => 'Para quem recebe cópia, quando todos assinaram. Desligado, usa o texto de documento concluído.',
-            'variables' => ['app', 'nome', 'remetente', 'empresa', 'documento', 'link'],
-            'quota' => true,
-            'fallback' => 'envelope_completed',
-            'required' => ['link'],
-            'default' => '{{app}}: {{nome}}, você recebeu uma cópia do documento "{{documento}}", concluído por todos: {{link}}',
-        ],
-        'envelope_declined' => [
-            'group' => 'signing',
-            'label' => 'Documento recusado',
-            'description' => 'Aviso aos demais participantes já notificados quando alguém recusa.',
-            'variables' => ['app', 'nome', 'remetente', 'empresa', 'documento', 'participante'],
-            'quota' => true,
-            'default' => '{{app}}: {{participante}} recusou o documento "{{documento}}", enviado por {{remetente}}. Nenhuma ação é necessária.',
-        ],
-        'envelope_voided' => [
-            'group' => 'signing',
-            'label' => 'Documento anulado',
-            'description' => 'Aviso aos participantes já notificados quando o remetente anula o envelope.',
-            'variables' => ['app', 'nome', 'remetente', 'empresa', 'documento'],
-            'quota' => true,
-            'default' => '{{app}}: o documento "{{documento}}", enviado por {{remetente}}, foi anulado. O link de assinatura não vale mais.',
-        ],
-        'envelope_expired' => [
-            'group' => 'signing',
-            'label' => 'Documento expirado',
-            'description' => 'Aviso aos participantes pendentes quando o prazo do envelope termina.',
-            'variables' => ['app', 'nome', 'remetente', 'empresa', 'documento'],
-            'quota' => true,
-            'default' => '{{app}}: o prazo do documento "{{documento}}", enviado por {{remetente}}, terminou. Ele não pode mais ser assinado.',
-        ],
-        'sender_recipient_signed' => [
-            'group' => 'sender',
-            'label' => 'Participante concluiu a etapa',
-            'description' => 'Ao remetente (celular confirmado), quando um participante assina antes de todos concluírem.',
-            'variables' => ['app', 'nome', 'participante', 'empresa', 'documento', 'envelope'],
-            'quota' => true,
-            'default' => '{{app}}: {{participante}} assinou o documento "{{documento}}". Acompanhe: {{envelope}}',
-        ],
-        'sender_completed' => [
-            'group' => 'sender',
-            'label' => 'Envelope concluído',
-            'description' => 'Ao remetente (celular confirmado), quando todos assinaram.',
-            'variables' => ['app', 'nome', 'empresa', 'documento', 'envelope'],
-            'quota' => true,
-            'default' => '{{app}}: o documento "{{documento}}" foi concluído por todos os participantes. Veja: {{envelope}}',
-        ],
-        'sender_declined' => [
-            'group' => 'sender',
-            'label' => 'Envelope recusado',
-            'description' => 'Ao remetente (celular confirmado), quando um participante recusa.',
-            'variables' => ['app', 'nome', 'participante', 'empresa', 'documento', 'envelope'],
-            'quota' => true,
-            'default' => '{{app}}: {{participante}} recusou o documento "{{documento}}". Veja o motivo: {{envelope}}',
-        ],
-        'sender_expired' => [
-            'group' => 'sender',
-            'label' => 'Envelope expirado',
-            'description' => 'Ao remetente (celular confirmado), quando o prazo termina antes de todos concluírem.',
-            'variables' => ['app', 'nome', 'empresa', 'documento', 'envelope'],
-            'quota' => true,
-            'default' => '{{app}}: o documento "{{documento}}" expirou antes de todos concluírem. Veja: {{envelope}}',
         ],
         'billing_reminder' => [
             'group' => 'billing',
@@ -224,6 +144,12 @@ final class SmsActions
         return self::ACTIONS[$action] ?? null;
     }
 
+    /** Nome da ação, inclusive das retiradas (histórico antigo). */
+    public static function label(string $action): string
+    {
+        return self::ACTIONS[$action]['label'] ?? self::RETIRED[$action] ?? $action;
+    }
+
     /** Valores de exemplo para a prévia e o teste do Superadmin. @return array<string, string> */
     public static function examples(): array
     {
@@ -232,7 +158,6 @@ final class SmsActions
         $out['app'] = (string) config('app.name');
         $out['minutos'] = (string) VerificationCodes::TTL_MINUTES;
         $out['link'] = $app.'/s/k3J9xQ2mWvR8tY1uI0oP5aS7dF4gH6jK9lZ2xC3v';
-        $out['envelope'] = $app.'/envelopes/01a1bf4d-b458-721d-b811-a822d9aaa016';
 
         return $out;
     }

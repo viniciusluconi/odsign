@@ -29,7 +29,7 @@ class WhatsappAction extends Model
 
     public function activityLabel(): string
     {
-        return 'Ação WhatsApp: '.(WhatsAppActions::get($this->action)['label'] ?? $this->action);
+        return 'Ação WhatsApp: '.WhatsAppActions::label($this->action);
     }
 
     public function option(string $key, mixed $default = null): mixed

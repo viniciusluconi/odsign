@@ -13,8 +13,10 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 /**
- * Envia as notificações por e-mail do ciclo de vida do envelope e, para quem tem celular, o mesmo aviso pela
- * forma de envio do destinatário: WhatsApp ou SMS da plataforma (convite, lembrete, expiração, conclusão...).
+ * Envia as notificações por e-mail do ciclo de vida do envelope e, para quem tem WhatsApp ou SMS como forma de
+ * envio, só o essencial pelo celular: convite (também no reenvio e na correção), lembrete (também o aviso de que o
+ * prazo está acabando, que troca o link) e documento concluído para quem não tem e-mail. Recusa, anulação,
+ * expiração e os avisos ao remetente vão só por e-mail: cada mensagem custa e enche o celular da pessoa.
  * Falhas de envio não interrompem o fluxo.
  */
 class Notifier
@@ -114,68 +116,36 @@ class Notifier
             details: self::details($e, $viewer ? 'Aguardando sua visualização' : 'Aguardando sua assinatura', null,
                 $e->expires_at ? [['label' => 'Disponível até', 'value' => Dates::date($e->expires_at)]] : []),
         ));
-        $this->mobile($reminder ? 'signing_reminder' : ($resent ? 'signing_resend' : 'signing_invite'), $e, $r, $token);
+        $this->mobile($reminder ? 'signing_reminder' : 'signing_invite', $e, $r, $token,
+            audit: $reminder ? 'Lembrete' : ($resent ? 'Convite reenviado' : 'Convite'));
     }
 
     /**
-     * Mesmo aviso pelo celular, na forma de envio do destinatário: SMS para quem escolheu SMS; WhatsApp para os
-     * demais com celular (quando a ação está configurada).
-     *
-     * @param  array<string, string|null>  $extra
+     * Mesmo aviso pelo celular, só para quem escolheu WhatsApp ou SMS como forma de envio (quem recebe por e-mail e
+     * informou o celular só para o código não recebe convite nem lembrete no celular). $audit: o que registrar na
+     * trilha de auditoria ("Convite", "Lembrete"...); sem ele, nada é registrado.
      */
-    protected function mobile(string $action, Envelope $e, Recipient $r, ?string $token, array $extra = []): void
+    protected function mobile(string $action, Envelope $e, Recipient $r, ?string $token, ?string $audit = null): void
     {
-        if (! $r->phone) {
+        $channel = $r->channel();
+        if (! $r->phone || $channel === 'email') {
             return;
         }
         try {
-            $r->channel() === 'sms'
-                ? app(SmsService::class)->notifyRecipient($action, $e, $r, $token, $extra)
-                : app(WhatsAppService::class)->notifyRecipient($action, $e, $r, $token, $extra);
+            $channel === 'sms'
+                ? app(SmsService::class)->notifyRecipient($action, $e, $r, $token, $audit)
+                : app(WhatsAppService::class)->notifyRecipient($action, $e, $r, $token, $audit);
         } catch (\Throwable $ex) {
             Log::warning('Falha ao preparar aviso pelo celular', ['action' => $action, 'recipient' => $r->id, 'error' => $ex->getMessage()]);
         }
     }
 
-    /**
-     * Aviso ao remetente no celular confirmado: pelo WhatsApp quando a ação está pronta; sem ela, por SMS.
-     *
-     * @param  array<string, string|null>  $extra
-     */
-    protected function mobileSender(string $action, Envelope $e, array $extra = []): void
+    /** Documento concluído pelo celular só para quem não tem e-mail (com e-mail, o aviso por e-mail já leva o link). */
+    protected function mobileCompleted(Envelope $e, Recipient $r, ?string $token): void
     {
-        try {
-            $whatsapp = app(WhatsAppService::class);
-            if ($whatsapp->resolve($action)) {
-                $whatsapp->notifySender($action, $e, $extra);
-            } else {
-                app(SmsService::class)->notifySender($action, $e, $extra);
-            }
-        } catch (\Throwable $ex) {
-            Log::warning('Falha ao preparar aviso pelo celular', ['action' => $action, 'envelope' => $e->id, 'error' => $ex->getMessage()]);
+        if (! $r->email) {
+            $this->mobile('envelope_completed', $e, $r, $token);
         }
-    }
-
-    /** Participante concluiu a etapa (envelope ainda em curso): só aviso no celular do remetente (não há e-mail). */
-    public function recipientSigned(Envelope $e, Recipient $r): void
-    {
-        if (! self::sameEmail($r->email, $e->sender?->email)) {
-            $this->mobileSender('sender_recipient_signed', $e, ['participante' => $r->name]);
-        }
-    }
-
-    /** Envelope expirado: só aviso no celular (aos participantes pendentes já notificados e ao remetente); não há e-mail. */
-    public function expired(Envelope $e): void
-    {
-        $notified = [];
-        foreach ($e->recipients as $r) {
-            if (! in_array($r->status, ['sent', 'delivered'], true) || ! $r->phone || in_array($r->phone, $notified, true)) {
-                continue;
-            }
-            $notified[] = $r->phone;
-            $this->mobile('envelope_expired', $e, $r, null);
-        }
-        $this->mobileSender('sender_expired', $e);
     }
 
     public function completed(Envelope $e, ?Recipient $r, ?string $url, ?string $token = null): void
@@ -194,7 +164,9 @@ class Notifier
             fromEmail: $r ? $e->sender->email : null,
             details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)]]),
         ));
-        $r ? $this->mobile('envelope_completed', $e, $r, $token) : $this->mobileSender('sender_completed', $e);
+        if ($r) {
+            $this->mobileCompleted($e, $r, $token);
+        }
     }
 
     public function carbonCopy(Envelope $e, Recipient $r, string $url, ?string $token = null): void
@@ -212,7 +184,7 @@ class Notifier
             fromEmail: $e->sender->email,
             details: self::details($e, 'Concluído', 'success', [['label' => 'Concluído em', 'value' => self::when($e->completed_at)]]),
         ));
-        $this->mobile('envelope_copy', $e, $r, $token);
+        $this->mobileCompleted($e, $r, $token);
     }
 
     /** Sem $to: aviso ao remetente (com o e-mail de quem recusou e link do envelope). Com $to: aviso aos demais destinatários. */
@@ -233,7 +205,6 @@ class Notifier
             messages: self::message('Motivo da recusa', $by->decline_reason ?: 'Não informado'),
             details: self::details($e, 'Recusado', 'danger', [['label' => 'Recusado em', 'value' => self::when($by->declined_at)]]),
         ));
-        $to ? $this->mobile('envelope_declined', $e, $to, null, ['participante' => $by->name]) : $this->mobileSender('sender_declined', $e, ['participante' => $by->name]);
     }
 
     public function voided(Envelope $e, Recipient $r): void
@@ -249,7 +220,6 @@ class Notifier
             messages: self::message('Motivo da anulação', $e->void_reason ?: 'Não informado'),
             details: self::details($e, 'Anulado', 'danger', [['label' => 'Anulado em', 'value' => self::when($e->voided_at)]]),
         ));
-        $this->mobile('envelope_voided', $e, $r, null);
     }
 
     public function viewedBySender(Envelope $e, Recipient $r): void
@@ -289,7 +259,8 @@ class Notifier
             fromEmail: $e->sender->email,
             details: self::details($e, $viewer ? 'Aguardando sua visualização' : 'Aguardando sua assinatura', null, [['label' => 'Expira em', 'value' => Dates::date($e->expires_at)]]),
         ));
-        $this->mobile('envelope_expiring', $e, $r, $token);
+        // Pelo celular vai como lembrete: o aviso troca o link, e quem não tem e-mail precisa receber o novo.
+        $this->mobile('signing_reminder', $e, $r, $token, audit: 'Lembrete');
     }
 
     /**

@@ -14,6 +14,7 @@ use App\Models\WhatsappCode;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappTemplate;
 use App\Services\IntegrationConfigurator;
+use App\Services\Notifier;
 use App\Services\WhatsApp\MetaApiException;
 use App\Services\WhatsApp\MetaClient;
 use App\Services\WhatsApp\TemplateBuilder;
@@ -185,7 +186,7 @@ class WhatsAppIntegrationTest extends TestCase
         ]);
 
         $this->actingAs($sa)->post(route('superadmin.whatsapp.templates.recommended'))->assertSessionHas('success');
-        $this->assertSame(5, WhatsappTemplate::count());
+        $this->assertSame(4, WhatsappTemplate::count(), 'código, convite, lembrete e concluído');
         $this->assertSame(['body.1' => 'nome', 'body.2' => 'documento', 'body.3' => 'remetente', 'button.0' => 'link'], WhatsappTemplate::where('name', 'odsign_convite')->first()->variables);
         $invite = WhatsappAction::find('signing_invite');
         $this->assertTrue($invite->active);
@@ -196,7 +197,7 @@ class WhatsAppIntegrationTest extends TestCase
         $this->assertFalse($wa->ready('signing_invite'));
         $this->assertStringContainsString('ainda não está aprovado', $wa->status('signing_invite')['issues'][0]);
 
-        $this->get(route('superadmin.whatsapp.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/WhatsApp/Index')->has('templates', 5)->has('actions', count(WhatsAppActions::ACTIONS))->where('kpis.approved', 1));
+        $this->get(route('superadmin.whatsapp.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/WhatsApp/Index')->has('templates', 4)->has('actions', count(WhatsAppActions::ACTIONS))->where('kpis.approved', 1));
     }
 
     public function test_template_form_rejects_meta_rule_violations_and_shows_meta_errors(): void
@@ -372,7 +373,7 @@ class WhatsAppIntegrationTest extends TestCase
         $this->fakeMeta();
         $plan = Plan::factory()->create(['max_whatsapp_month' => 1]);
         $sender = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id]);
-        $env = $this->sentEnvelope($sender, ['phone' => '(11) 98765-4321']);
+        $env = $this->sentEnvelope($sender, ['email' => null, 'phone' => '(11) 98765-4321']);
         $this->assertSame('5511987654321', $env->recipients[0]->phone);
         $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
 
@@ -521,17 +522,12 @@ class WhatsAppIntegrationTest extends TestCase
         $invite = WhatsappAction::with('template')->find('signing_invite');
         $this->assertSame('odsign_envelope_invite', $invite->template->name);
         $this->assertSame(['body.1' => 'nome', 'body.2' => 'remetente', 'body.3' => 'documento', 'button.0' => 'link'], $invite->mapping);
-        $this->assertSame('odsign_envelope_resend', WhatsappAction::find('signing_resend')->template->name);
-        $this->assertSame(['body.1' => 'nome', 'body.2' => 'documento', 'body.3' => 'remetente'], WhatsappAction::find('envelope_declined')->mapping);
-        $signed = WhatsappAction::with('template')->find('sender_recipient_signed');
-        $this->assertSame(['odsign_recipient_signed', ['body.1' => 'nome', 'body.2' => 'participante', 'body.3' => 'documento', 'button.0' => 'envelope']], [$signed->template->name, $signed->mapping]);
-        $this->assertSame('odsign_envelope_declined_sender', WhatsappAction::find('sender_declined')->template->name);
         $this->assertSame('odsign_codigo', WhatsappAction::find('phone_verification')->template->name, 'pronta: não troca');
-        $wa = app(WhatsAppService::class);
-        foreach (['signing_invite', 'signing_resend', 'envelope_declined', 'sender_recipient_signed', 'sender_declined', 'sender_completed'] as $key) {
-            $this->assertTrue($wa->ready($key), "{$key} deveria estar pronta: ".implode(' ', $wa->status($key)['issues']));
+        $this->assertTrue(app(WhatsAppService::class)->ready('signing_invite'));
+        // Modelos de avisos retirados (reenvio próprio, recusa, avisos ao remetente) e de delegação ficam sem ação.
+        foreach (['odsign_envelope_resend', 'odsign_envelope_declined', 'odsign_envelope_declined_sender', 'odsign_recipient_signed', 'odsign_envelope_completed_sender', 'odsign_envelope_delegated'] as $name) {
+            $this->assertNull(WhatsappTemplate::where('name', $name)->first()->actions()->first(), "{$name} não deveria ter ação");
         }
-        $this->assertNull(WhatsappTemplate::where('name', 'odsign_envelope_delegated')->first()->actions()->first(), 'delegação não existe no app');
     }
 
     public function test_code_actions_accept_utility_templates_with_the_code_in_a_parameter(): void
@@ -562,27 +558,35 @@ class WhatsAppIntegrationTest extends TestCase
         $this->actingAs($sa)->put(route('superadmin.whatsapp.actions.update', 'password_reset'), ['template_id' => $plain->id, 'active' => true])->assertSessionHasErrors('mapping');
     }
 
-    public function test_sender_gets_whatsapp_notices_and_resend_falls_back_to_the_invite(): void
+    public function test_only_the_essential_goes_by_whatsapp(): void
     {
         $this->whatsappReady(required: false);
-        $this->existingTemplates();
-        app(WhatsAppService::class)->autoLink();
-        // Reenvio sem modelo próprio: usa o do convite.
-        WhatsappAction::find('signing_resend')->update(['whatsapp_template_id' => null, 'active' => false]);
         $this->fakeMeta();
         $sender = User::factory()->create(['name' => 'Remetente Teste', 'phone' => '5521999998888', 'phone_verified_at' => now()]);
-        $env = $this->sentEnvelope($sender, ['phone' => '(11) 98765-4321']);
+
+        // Forma de envio e-mail (celular informado só para o código): convite e lembretes não vão pelo WhatsApp.
+        $byEmail = $this->sentEnvelope($sender, ['phone' => '(11) 98765-4321']);
+        $this->post(route('envelopes.send', $byEmail))->assertSessionHasNoErrors();
+        $this->assertSame(0, WhatsappMessage::count());
+
+        // Só pelo celular: convite, reenvio (mesmo modelo do convite), aviso de expiração (como lembrete, com o novo
+        // link) e documento concluído. Anulação e recusa não vão pelo WhatsApp, nem ao remetente.
+        $env = $this->sentEnvelope($sender, ['email' => null, 'phone' => '(11) 98765-4321']);
         $this->post(route('envelopes.send', $env))->assertSessionHasNoErrors();
         $this->post(route('envelopes.resend', $env))->assertSessionHasNoErrors();
-        $this->assertSame(['signing_invite', 'signing_invite'], WhatsappMessage::orderBy('id')->pluck('action')->all());
+        $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('description', 'like', 'Convite reenviado enviado por WhatsApp%')->exists());
+        $env->update(['expires_at' => now()->addDays(2)]);
+        $r = $env->recipients()->first();
+        $notifier = app(Notifier::class);
+        $notifier->expiring($env->fresh(), $r, $r->issueToken());
+        $notifier->voided($env->fresh(), $r);
+        $notifier->completed($env->fresh(), $r, 'https://exemplo.test', $r->issueToken());
+        $notifier->carbonCopy($byEmail->fresh(), $byEmail->recipients()->first(), 'https://exemplo.test', 'token');
 
         auth()->logout();
-        $token = $env->recipients()->first()->issueToken();
-        $this->post(route('signing.decline', $token), ['reason' => 'Valor errado'])->assertRedirect();
-        $toSender = WhatsappMessage::where('action', 'sender_declined')->first();
-        $this->assertSame(['5521999998888', $sender->id, true], [$toSender->to, $toSender->user_id, $toSender->counts_quota]);
-        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/messages') && ($r['template']['name'] ?? '') === 'odsign_envelope_declined_sender'
-            && $r['template']['components'][1]['parameters'][0]['text'] === $env->id);
+        $this->post(route('signing.decline', $r->issueToken()), ['reason' => 'Valor errado'])->assertRedirect();
+        $this->assertSame(['signing_invite', 'signing_invite', 'signing_reminder', 'envelope_completed'], WhatsappMessage::orderBy('id')->pluck('action')->all());
+        $this->assertFalse(WhatsappMessage::where('to', '5521999998888')->exists(), 'remetente não recebe avisos pelo WhatsApp');
     }
 
     // ---------------------------------------------------------------- revisão de integridade (10/11/2026)

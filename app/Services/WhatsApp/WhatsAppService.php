@@ -227,17 +227,16 @@ class WhatsAppService
     }
 
     /**
-     * Aviso de envelope para um destinatário com celular (convite, reenvio, lembrete, expiração, conclusão, cópia,
-     * recusa, anulação, expirado). Sem a ação pronta, tenta a ação reserva (ex.: reenvio usa o convite).
-     *
-     * @param  array<string, string|null>  $extra  variáveis a mais (ex.: participante)
+     * Aviso de envelope para um destinatário com a forma de envio WhatsApp (convite, lembrete e documento concluído
+     * para quem não tem e-mail). Sem a ação pronta, tenta a reserva. $audit: o que registrar na trilha ("Convite",
+     * "Lembrete"...); sem ele, nada é registrado.
      */
-    public function notifyRecipient(string $action, Envelope $e, Recipient $r, ?string $token = null, array $extra = []): void
+    public function notifyRecipient(string $action, Envelope $e, Recipient $r, ?string $token = null, ?string $audit = null): void
     {
-        if (! $r->phone || $e->is_template || ! ($use = $this->resolve($action))) {
+        if (! $r->phone || $r->channel() !== 'whatsapp' || $e->is_template || ! ($use = $this->resolve($action))) {
             return;
         }
-        $message = $this->queue($use, $r->phone, $extra + [
+        $message = $this->queue($use, $r->phone, [
             'nome' => $r->name,
             'remetente' => $e->sender?->name ?: (string) config('app.name'),
             'empresa' => $e->account?->name ?: (string) config('app.name'),
@@ -246,30 +245,9 @@ class WhatsAppService
             'link' => $token,
         ], ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $e->id, 'user_id' => $e->sender_id]);
 
-        $what = ['signing_invite' => 'Convite', 'signing_resend' => 'Convite reenviado', 'signing_reminder' => 'Lembrete'][$action] ?? null;
-        if ($message && $message->status !== 'skipped' && $what) {
-            app(AuditLogger::class)->log($e, 'whatsapp_sent', "{$what} enviado por WhatsApp a {$r->name} [".Phone::mask($r->phone).']', $r);
+        if ($message && $message->status !== 'skipped' && $audit) {
+            app(AuditLogger::class)->log($e, 'whatsapp_sent', "{$audit} enviado por WhatsApp a {$r->name} [".Phone::mask($r->phone).']', $r);
         }
-    }
-
-    /**
-     * Aviso ao remetente do envelope (participante assinou, concluído, recusado, expirado), no celular confirmado
-     * do remetente. O botão abre o envelope no painel (APP_URL/envelopes/{id}).
-     *
-     * @param  array<string, string|null>  $extra
-     */
-    public function notifySender(string $action, Envelope $e, array $extra = []): void
-    {
-        $sender = $e->sender;
-        if (! $sender || ! $sender->phone || ! $sender->phone_verified_at || $e->is_template || ! ($use = $this->resolve($action))) {
-            return;
-        }
-        $this->queue($use, $sender->phone, $extra + [
-            'nome' => $sender->name,
-            'empresa' => $e->account?->name ?: (string) config('app.name'),
-            'documento' => $e->subject ?: 'Documento',
-            'envelope' => (string) $e->id,
-        ], ['account_id' => $e->account_id, 'user_id' => $sender->id, 'envelope_id' => $e->id]);
     }
 
     /** Ação pronta para enviar: a própria ou a reserva (null: nenhuma). */

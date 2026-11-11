@@ -40,7 +40,6 @@ class ProcessEnvelopeSchedules extends Command
                     $e->update(['status' => 'expired', 'status_changed_at' => now()]);
                     $e->recipients->each->update(['token_hash' => null]);
                     $audit->log($e, 'expired', 'O envelope expirou sem ser concluído');
-                    $notifier->expired($e); // só WhatsApp (pendentes já avisados e remetente), quando configurado
                     $expired++;
 
                     continue;

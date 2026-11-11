@@ -328,17 +328,16 @@ class SmsService
     }
 
     /**
-     * Aviso de envelope para um destinatário com a forma de envio SMS (convite, reenvio, lembrete, expiração,
-     * conclusão, cópia, recusa, anulação, expirado). Sem a ação pronta, tenta a reserva (ex.: reenvio usa o convite).
-     *
-     * @param  array<string, string|null>  $extra
+     * Aviso de envelope para um destinatário com a forma de envio SMS (convite, lembrete e documento concluído
+     * para quem não tem e-mail). Sem a ação pronta, tenta a reserva. $audit: o que registrar na trilha ("Convite",
+     * "Lembrete"...); sem ele, nada é registrado.
      */
-    public function notifyRecipient(string $action, Envelope $e, Recipient $r, ?string $token = null, array $extra = []): void
+    public function notifyRecipient(string $action, Envelope $e, Recipient $r, ?string $token = null, ?string $audit = null): void
     {
         if (! $r->phone || $r->channel() !== 'sms' || $e->is_template || ! ($use = $this->resolve($action))) {
             return;
         }
-        $message = $this->queue($use, $r->phone, $extra + [
+        $message = $this->queue($use, $r->phone, [
             'nome' => self::firstName($r->name),
             'remetente' => $e->sender?->name ?: (string) config('app.name'),
             'empresa' => $e->account?->name ?: (string) config('app.name'),
@@ -347,30 +346,9 @@ class SmsService
             'link' => $token ? Notifier::url('signing.short', $token) : null,
         ], ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $e->id, 'user_id' => $e->sender_id]);
 
-        $what = ['signing_invite' => 'Convite', 'signing_resend' => 'Convite reenviado', 'signing_reminder' => 'Lembrete'][$action] ?? null;
-        if ($message && $message->status !== 'skipped' && $what) {
-            app(AuditLogger::class)->log($e, 'sms_sent', "{$what} enviado por SMS a {$r->name} [".Phone::mask($r->phone).']', $r);
+        if ($message && $message->status !== 'skipped' && $audit) {
+            app(AuditLogger::class)->log($e, 'sms_sent', "{$audit} enviado por SMS a {$r->name} [".Phone::mask($r->phone).']', $r);
         }
-    }
-
-    /**
-     * Aviso ao remetente do envelope (participante assinou, concluído, recusado, expirado), no celular confirmado
-     * do remetente, com o link do envelope no painel.
-     *
-     * @param  array<string, string|null>  $extra
-     */
-    public function notifySender(string $action, Envelope $e, array $extra = []): void
-    {
-        $sender = $e->sender;
-        if (! $sender || ! $sender->phone || ! $sender->phone_verified_at || $e->is_template || ! ($use = $this->resolve($action))) {
-            return;
-        }
-        $this->queue($use, $sender->phone, $extra + [
-            'nome' => self::firstName($sender->name),
-            'empresa' => $e->account?->name ?: (string) config('app.name'),
-            'documento' => $e->subject ?: 'Documento',
-            'envelope' => Notifier::url('envelopes.show', $e),
-        ], ['account_id' => $e->account_id, 'user_id' => $sender->id, 'envelope_id' => $e->id]);
     }
 
     /**

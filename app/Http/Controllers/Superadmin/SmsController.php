@@ -186,7 +186,7 @@ class SmsController extends Controller
             'id' => $m->id,
             'created_at' => $m->created_at?->toIso8601String(),
             'action' => $m->action,
-            'action_label' => SmsActions::get($m->action)['label'] ?? $m->action,
+            'action_label' => SmsActions::label($m->action),
             'to' => Phone::format($m->to),
             'who' => $m->recipient?->name ?? $m->user?->name,
             'account' => $m->account ? ['id' => $m->account->id, 'name' => $m->account->name] : null,

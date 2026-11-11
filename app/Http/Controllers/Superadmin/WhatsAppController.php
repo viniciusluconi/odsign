@@ -169,7 +169,7 @@ class WhatsAppController extends Controller
             'id' => $m->id,
             'created_at' => $m->created_at?->toIso8601String(),
             'action' => $m->action,
-            'action_label' => WhatsAppActions::get($m->action)['label'] ?? $m->action,
+            'action_label' => WhatsAppActions::label($m->action),
             'template' => $m->template_name,
             'to' => Phone::format($m->to),
             'who' => $m->recipient?->name ?? $m->user?->name,
