@@ -329,7 +329,10 @@ class SystemInfo
         return null;
     }
 
-    /** Últimas linhas de erro do log da aplicação. */
+    /**
+     * Últimas linhas de erro do log da aplicação, só do ambiente atual: o mesmo arquivo pode ter linhas de outro
+     * ambiente (ex.: "testing.ERROR" de uma suíte rodada no checkout de produção), que não são erros desta instalação.
+     */
     public function recentErrors(int $limit = 15): array
     {
         $file = storage_path('logs/laravel.log');
@@ -341,7 +344,8 @@ class SystemInfo
         fseek($fh, max(0, $size - 200_000));
         $chunk = stream_get_contents($fh);
         fclose($fh);
-        preg_match_all('/^\[(\d{4}-\d{2}-\d{2}[^\]]*)\]\s+\w+\.(ERROR|CRITICAL|ALERT|EMERGENCY):\s+(.{0,300})/m', $chunk, $m, PREG_SET_ORDER);
+        $env = preg_quote(app()->environment(), '/');
+        preg_match_all('/^\[(\d{4}-\d{2}-\d{2}[^\]]*)\]\s+'.$env.'\.(ERROR|CRITICAL|ALERT|EMERGENCY):\s+(.{0,300})/m', $chunk, $m, PREG_SET_ORDER);
 
         return collect($m)->reverse()->take($limit)->map(fn ($x) => ['at' => $this->logTime($x[1]), 'level' => $x[2], 'message' => $x[3]])->values()->all();
     }

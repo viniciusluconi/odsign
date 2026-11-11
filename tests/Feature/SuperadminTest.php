@@ -159,9 +159,10 @@ class SuperadminTest extends TestCase
         $dir = sys_get_temp_dir().'/odsign-storage-'.uniqid();
         mkdir($dir.'/logs', 0777, true);
         $this->app->useStoragePath($dir);
-        file_put_contents($dir.'/logs/laravel.log', "[2026-01-01 10:00:00] local.ERROR: Falhou algo\n");
+        // A linha de outro ambiente (como a suíte de testes no log de produção) não entra nos erros deste.
+        file_put_contents($dir.'/logs/laravel.log', "[2026-01-01 10:00:00] testing.ERROR: Falhou algo\n[2026-01-01 10:00:01] local.ERROR: Erro de outro ambiente\n");
 
-        $this->get(route('superadmin.dashboard'))->assertInertia(fn ($p) => $p->has('system.errors', 1));
+        $this->get(route('superadmin.dashboard'))->assertInertia(fn ($p) => $p->has('system.errors', 1)->where('system.errors.0.message', 'Falhou algo'));
         $this->delete(route('superadmin.system.errors.clear'))->assertSessionHas('success');
         $this->assertSame('', file_get_contents($dir.'/logs/laravel.log'));
         $this->get(route('superadmin.dashboard'))->assertInertia(fn ($p) => $p->has('system.errors', 0));

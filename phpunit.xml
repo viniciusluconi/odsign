@@ -26,6 +26,10 @@
         <env name="APP_CONFIG_CACHE" value="bootstrap/cache/testing-config.php" force="true"/>
         <env name="APP_ROUTES_CACHE" value="bootstrap/cache/testing-routes.php" force="true"/>
         <env name="APP_EVENTS_CACHE" value="bootstrap/cache/testing-events.php" force="true"/>
+        <!-- Log descartado: a suíte simula falhas de propósito (disco que recusa gravação, provedor fora do ar...) e
+             roda no mesmo checkout da produção; no storage/logs/laravel.log elas viravam erros falsos em
+             Superadmin › Painel › Últimos erros. Quem testa log usa Log::spy(). -->
+        <env name="LOG_CHANNEL" value="null" force="true"/>
         <env name="RELEASE_REQUIRE_GIT" value="false"/>
         <env name="GITHUB_TOKEN" value=""/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
