@@ -79,8 +79,9 @@ class SigningController extends Controller
                 'initials' => mb_strtoupper(collect(preg_split('/\s+/', trim((string) $r->name)))->filter()->map(fn ($p) => mb_substr($p, 0, 1))->take(3)->implode('')),
                 'private_message' => $r->private_message,
                 'has_signature' => (bool) $r->signature_path,
-                'signature_image' => $state === 'sign' ? $this->dataUri($r->signature_path) : null,
-                'initials_image' => $state === 'sign' ? $this->dataUri($r->initials_path) : null,
+                // Imagens da assinatura só depois de liberar o documento (código de acesso/celular).
+                'signature_image' => $state === 'sign' && ! $locked ? $this->dataUri($r->signature_path) : null,
+                'initials_image' => $state === 'sign' && ! $locked ? $this->dataUri($r->initials_path) : null,
             ],
             'documents' => $locked ? [] : $e->documents->map(fn (Document $d) => Presenter::document($d, route('signing.document', [$token, $d->id])))->values(),
             'fields' => $locked || $state !== 'sign' ? [] : $r->fields()->get()->map(fn (Field $f) => Presenter::field($f, true))->values(),
@@ -100,11 +101,19 @@ class SigningController extends Controller
     public function accessCode(Request $request, string $token)
     {
         $r = $this->signing->resolve($token);
-        $request->validate(['code' => ['required', 'string']]);
-        if (! $this->signing->checkAccessCode($r, $request->input('code'))) {
+        $request->validate(['code' => ['required', 'string', 'max:50']], [], ['code' => 'código']);
+        // Sem código configurado (removido numa correção) não há o que validar: volta para a tela.
+        if (! $r->access_code) {
+            return redirect()->route('signing.show', $token);
+        }
+        // Bloqueio por destinatário (não só por IP): impede descobrir o código por tentativa e erro.
+        if ($wait = $this->signing->accessCodeLockedFor($r)) {
+            return back()->withErrors(['code' => 'Muitas tentativas incorretas. Tente de novo em '.max(1, (int) ceil($wait / 60)).' min.']);
+        }
+        if (! $this->signing->checkAccessCode($r, (string) $request->input('code'))) {
             return back()->withErrors(['code' => 'Código de acesso incorreto.']);
         }
-        session(["signing.code.{$r->id}" => true]);
+        $this->signing->unlockAccessCode($r);
 
         return redirect()->route('signing.show', $token);
     }

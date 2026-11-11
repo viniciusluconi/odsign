@@ -113,8 +113,8 @@
             <td>
                 Enviado: {{ $fmt($r->sent_at) }}<br>
                 Visualizado: {{ $fmt($r->delivered_at) }}<br>
-                @foreach ($envelope->auditEvents->where('recipient_id', $r->id)->whereIn('action', ['whatsapp_verified', 'sms_verified']) as $v)
-                    {{ $v->action === 'sms_verified' ? 'Código por SMS confirmado' : 'Código no WhatsApp confirmado' }}: {{ $fmt($v->created_at) }}<br>
+                @foreach ($envelope->auditEvents->where('recipient_id', $r->id)->whereIn('action', ['access_code_verified', 'whatsapp_verified', 'sms_verified']) as $v)
+                    {{ ['access_code_verified' => 'Código de acesso confirmado', 'sms_verified' => 'Código por SMS confirmado', 'whatsapp_verified' => 'Código no WhatsApp confirmado'][$v->action] }}: {{ $fmt($v->created_at) }}<br>
                 @endforeach
                 Termo aceito: {{ $fmt($r->consent_at) }}<br>
                 @if ($r->status === 'declined') Recusou: {{ $fmt($r->declined_at) }}<br>Motivo: {{ $r->decline_reason }}

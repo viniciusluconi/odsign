@@ -183,7 +183,7 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
                 <Lock :size="28" class="mb-3 text-accent-600" />
                 <h2 class="text-xl font-medium">Código de acesso</h2>
                 <p class="mt-1 mb-4 text-sm text-ink-700">{{ envelope.sender.name }} protegeu este documento. Digite o código combinado com o remetente.</p>
-                <UiInput id="code" v-model="codeForm.code" label="Código" required autofocus :error="codeForm.errors.code" />
+                <UiInput id="code" v-model="codeForm.code" label="Código" required autofocus autocomplete="off" maxlength="50" :error="codeForm.errors.code" />
                 <UiButton type="submit" variant="primary" block class="mt-4" :loading="codeForm.processing">Validar</UiButton>
             </form>
         </main>

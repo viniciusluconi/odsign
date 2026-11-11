@@ -116,6 +116,8 @@ function sortRecipients() {
 function addRecipient() {
     form.recipients.push(blank(form.signing_order_enabled ? Math.max(0, ...form.recipients.map((r) => r.routing_order)) + 1 : 1));
 }
+/** Coluna do código: com a funcionalidade, ou para remover um código já existente (vindo de modelo/cópia ou de outro plano). */
+const showCode = (r: RecipientForm) => props.accessCodeEnabled || r.has_access_code;
 function removeRecipient(i: number) {
     form.recipients.splice(i, 1);
 }
@@ -194,7 +196,8 @@ function payload(extra: Record<string, boolean>) {
                 : r.channel === 'sms'
                   ? { email: null, phone: r.phone.trim() || null, whatsapp_auth: false, sms_auth: !!props.sms?.code && r.sms_auth }
                   : { email: r.email || null, phone: null, whatsapp_auth: false, sms_auth: false }),
-            ...(r.access_code ? { access_code: r.access_code } : r.clearCode ? { access_code: null } : {}),
+            // Código de acesso: só espaços conta como "não digitado" (mantém o atual); "Remover código" envia nulo.
+            ...(r.access_code?.trim() ? { access_code: r.access_code.trim() } : r.clearCode ? { access_code: null } : {}),
         })),
         ...extra,
     };
@@ -320,26 +323,35 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                         <div class="min-w-0 flex-1 space-y-4">
                                             <!-- Linha 1: nome (ou função, no modelo), código de acesso e papel -->
                                             <div class="grid gap-x-3 gap-y-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,2fr)_minmax(0,2fr)]">
-                                                <div v-if="isTemplate" :class="['sm:col-span-2 lg:col-span-1', { 'lg:col-span-2': !accessCodeEnabled }]">
+                                                <div v-if="isTemplate" :class="['sm:col-span-2 lg:col-span-1', { 'lg:col-span-2': !showCode(r) }]">
                                                     <UiInput v-model="r.role_name" label="Função" required placeholder="Ex.: Cliente, Testemunha" :error="errors[`r${i}.role_name`]" :disabled="r.locked" />
                                                 </div>
                                                 <UiAutocomplete
                                                     v-else
                                                     v-model="r.name"
-                                                    :class="['sm:col-span-2 lg:col-span-1', { 'lg:col-span-2': !accessCodeEnabled }]"
+                                                    :class="['sm:col-span-2 lg:col-span-1', { 'lg:col-span-2': !showCode(r) }]"
                                                     label="Nome"
                                                     required
                                                     :fetcher="fetchContacts"
                                                     :error="errors[`r${i}.name`] || errors[`recipients.${i}.name`]"
                                                     @select="(s) => ((r.name = s.name), (r.email = s.email), setChannel(r, 'email'))"
                                                 />
-                                                <div v-if="accessCodeEnabled">
+                                                <div v-if="showCode(r)">
                                                     <div class="mb-1 flex items-center gap-1.5">
                                                         <label :for="`rcode-${r.key}`" class="text-sm leading-6 font-medium">Código de acesso</label>
                                                         <UiTooltip text="O destinatário precisa digitar este código para abrir o documento. Combine o código com ele."><button type="button" class="text-accent-600" aria-label="Sobre o código de acesso"><Info :size="14" aria-hidden="true" /></button></UiTooltip>
                                                     </div>
-                                                    <UiInput :id="`rcode-${r.key}`" v-model="r.access_code" autocomplete="off" :placeholder="r.has_access_code && !r.clearCode ? '•••••• (manter atual)' : undefined" />
-                                                    <button v-if="r.has_access_code && !r.clearCode && !r.access_code" type="button" class="mt-1 text-xs text-accent-600 hover:underline" @click="r.clearCode = true">Remover código</button>
+                                                    <UiInput
+                                                        :id="`rcode-${r.key}`"
+                                                        v-model="r.access_code"
+                                                        autocomplete="off"
+                                                        maxlength="50"
+                                                        :disabled="r.locked || !accessCodeEnabled"
+                                                        :error="errors[`recipients.${i}.access_code`]"
+                                                        :help="accessCodeEnabled ? undefined : r.clearCode ? 'O código será removido ao salvar.' : 'Seu plano não permite definir ou trocar o código; você pode removê-lo.'"
+                                                        :placeholder="r.has_access_code && !r.clearCode ? '•••••• (manter atual)' : undefined"
+                                                    />
+                                                    <button v-if="r.has_access_code && !r.clearCode && !r.access_code && !r.locked" type="button" class="mt-1 text-xs text-accent-600 hover:underline" @click="r.clearCode = true">Remover código</button>
                                                 </div>
                                                 <div>
                                                     <span class="ods-label invisible" aria-hidden="true">Papel</span>

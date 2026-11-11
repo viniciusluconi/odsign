@@ -225,9 +225,13 @@ class EnvelopeController extends Controller
             return back()->with('error', 'Envelope enviado não pode ser alterado.');
         }
         if (array_key_exists('recipients', $data)) {
+            // Sem a funcionalidade não se define nem troca código; remover um já existente (vindo de modelo/cópia ou
+            // de antes de mudar de plano) continua permitido, para o remetente não ficar com uma exigência que não vê.
             if (! feature('access_code')) {
                 foreach ($data['recipients'] as &$r) {
-                    unset($r['access_code']);
+                    if (! array_key_exists('access_code', $r) || $r['access_code'] !== null) {
+                        unset($r['access_code']);
+                    }
                 }
                 unset($r);
             }

@@ -11,6 +11,7 @@ use App\Support\Dates;
 use App\Support\Tenant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -82,10 +83,47 @@ class SigningService
         }
     }
 
-    /** Código de acesso combinado com o remetente ainda não informado nesta sessão. */
+    /** Tentativas erradas de código de acesso por destinatário antes de bloquear por ACCESS_CODE_DECAY segundos. */
+    public const ACCESS_CODE_MAX_ATTEMPTS = 5;
+
+    public const ACCESS_CODE_DECAY = 900;
+
+    /**
+     * Código de acesso combinado com o remetente ainda não informado nesta sessão. A sessão guarda uma impressão do
+     * código vigente: se o remetente trocar o código (correção), quem já tinha liberado precisa informar o novo.
+     */
     public function needsAccessCode(Recipient $r): bool
     {
-        return (bool) $r->access_code && ! session("signing.code.{$r->id}");
+        if (! $r->access_code) {
+            return false;
+        }
+        $unlocked = session("signing.code.{$r->id}");
+
+        return ! is_string($unlocked) || ! hash_equals($this->accessCodeFingerprint($r), $unlocked);
+    }
+
+    /** Marca o código de acesso como informado nesta sessão (vale só enquanto o código não mudar). */
+    public function unlockAccessCode(Recipient $r): void
+    {
+        session(["signing.code.{$r->id}" => $this->accessCodeFingerprint($r)]);
+    }
+
+    protected function accessCodeFingerprint(Recipient $r): string
+    {
+        return hash('sha256', (string) $r->access_code);
+    }
+
+    /** Segundos até poder tentar de novo o código de acesso (0 = liberado). */
+    public function accessCodeLockedFor(Recipient $r): int
+    {
+        $key = $this->accessCodeKey($r);
+
+        return RateLimiter::tooManyAttempts($key, self::ACCESS_CODE_MAX_ATTEMPTS) ? max(1, RateLimiter::availableIn($key)) : 0;
+    }
+
+    protected function accessCodeKey(Recipient $r): string
+    {
+        return "signing-access-code:{$r->id}";
     }
 
     /** Remetente exigiu código pelo WhatsApp e ele ainda não foi confirmado nesta sessão. */
@@ -111,12 +149,22 @@ class SigningService
         if (! $r->access_code) {
             return true;
         }
-        $ok = Hash::check($code, $r->access_code);
-        if (! $ok) {
-            $this->audit->log($r->envelope, 'access_code_failed', "Código de acesso incorreto informado por {$r->name}", $r);
+        // Valor gravado fora do formato bcrypt (registro antigo/corrompido) não derruba a tela: conta como incorreto.
+        try {
+            $ok = Hash::check($code, $r->access_code);
+        } catch (\RuntimeException) {
+            $ok = false;
         }
+        if (! $ok) {
+            RateLimiter::hit($this->accessCodeKey($r), self::ACCESS_CODE_DECAY);
+            $this->audit->log($r->envelope, 'access_code_failed', "Código de acesso incorreto informado por {$r->name}", $r);
 
-        return $ok;
+            return false;
+        }
+        RateLimiter::clear($this->accessCodeKey($r));
+        $this->audit->log($r->envelope, 'access_code_verified', "{$r->name} informou o código de acesso combinado com o remetente", $r);
+
+        return true;
     }
 
     public function consent(Recipient $r): void
@@ -239,10 +287,6 @@ class SigningService
         } catch (DocumentStorageException) {
             // A assinatura já está registrada; o PDF final/certificado não pôde ser gravado (armazenamento fora do ar).
             // O envelope continua em curso, sem caminhos inválidos, e a conclusão é refeita por envelopes:process-schedules.
-        }
-        // Ainda faltam participantes: aviso ao remetente pelo WhatsApp (na conclusão, o aviso é o de envelope concluído).
-        if ($e->fresh()->isInProgress()) {
-            $this->notifier->recipientSigned($e, $r);
         }
     }
 

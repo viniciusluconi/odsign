@@ -16,6 +16,7 @@ use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Phone;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -138,8 +139,11 @@ class EnvelopeService
                     'private_message' => $item['private_message'] ?? null,
                     'color_index' => $i % 6,
                 ];
+                // Código de acesso: sempre o texto digitado (nunca um hash pronto vindo de fora), guardado só como hash.
+                // Ausente = mantém o atual; vazio/nulo = remove. A cópia de modelos copia o hash direto (duplicate).
                 if (array_key_exists('access_code', $item)) {
-                    $data['access_code'] = $item['access_code'] ? (str_starts_with($item['access_code'], '$2y$') ? $item['access_code'] : bcrypt($item['access_code'])) : null;
+                    $code = is_string($item['access_code']) ? trim($item['access_code']) : '';
+                    $data['access_code'] = $code !== '' ? Hash::make($code) : null;
                 }
                 // Celular (WhatsApp ou SMS): convite e lembretes também pelo celular; o código exige o celular.
                 if (array_key_exists('phone', $item)) {
