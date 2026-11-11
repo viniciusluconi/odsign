@@ -10,10 +10,11 @@ use App\Models\Envelope;
 use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Models\Plan;
+use App\Models\SmsMessage;
 use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Services\FeatureManager;
-use App\Services\WhatsApp\WhatsAppService;
+use App\Services\PhoneVerification;
 use App\Support\Phone;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -101,9 +102,10 @@ class AccountController extends Controller
                 'envelopes_total' => $sentTotal,
                 'max_envelopes_month' => $account->limit('max_envelopes_month'),
                 'storage_mb' => round($storageBytes / 1048576, 1),
-                'max_storage_mb' => $account->limit('max_storage_mb'),
                 'whatsapp_month' => WhatsappMessage::countingQuota($account->id)->count(),
                 'max_whatsapp_month' => $account->limit('max_whatsapp_month'),
+                'sms_month' => SmsMessage::countingQuota($account->id)->count(),
+                'max_sms_month' => $account->limit('max_sms_month'),
             ],
             'users' => $users->map(fn (User $u) => [
                 'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'phone_verified' => (bool) $u->phone_verified_at, 'avatar_url' => $u->avatarUrl(), 'role' => $u->role, 'status' => $u->status, 'is_superadmin' => $u->is_superadmin,
@@ -129,8 +131,8 @@ class AccountController extends Controller
             'custom_limits' => ['nullable', 'array'],
             'custom_limits.max_users' => ['nullable', 'integer', 'min:0'],
             'custom_limits.max_envelopes_month' => ['nullable', 'integer', 'min:0'],
-            'custom_limits.max_storage_mb' => ['nullable', 'integer', 'min:0'],
             'custom_limits.max_whatsapp_month' => ['nullable', 'integer', 'min:0'],
+            'custom_limits.max_sms_month' => ['nullable', 'integer', 'min:0'],
             'features' => ['nullable', 'array'],
         ];
     }
@@ -142,7 +144,7 @@ class AccountController extends Controller
             'admin_email' => ['nullable', 'required_with:admin_name', 'email', 'unique:users,email'],
             'admin_password' => ['nullable', 'required_with:admin_email', Password::defaults()],
             // Celular do administrador: exigido quando a confirmação pelo WhatsApp é obrigatória para usar o app.
-            'admin_phone' => ['nullable', app(WhatsAppService::class)->phoneVerificationRequired() ? 'required_with:admin_email' : 'nullable', 'string', 'max:30', Phone::rule()],
+            'admin_phone' => ['nullable', app(PhoneVerification::class)->required() ? 'required_with:admin_email' : 'nullable', 'string', 'max:30', Phone::rule()],
         ], [], ['admin_phone' => 'celular do administrador']);
         DB::transaction(function () use ($data) {
             $account = Account::create(collect($data)->only(['name', 'document', 'email', 'plan_id', 'custom_limits'])->all() + ['status' => 'active']);

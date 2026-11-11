@@ -15,14 +15,39 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { useFeature } from '@/composables/useFeature';
 import { money } from '@/lib/format';
 
-interface P { id: number; name: string; price: string; monthly: number; cycle: string; max_users: number | null; max_envelopes_month: number | null; max_storage_mb: number | null; max_whatsapp_month: number | null; active: boolean; accounts_count: number; features: Record<string, boolean>; deleted: boolean }
+interface P {
+    id: number;
+    name: string;
+    price: string;
+    monthly: number;
+    cycle: string;
+    max_users: number | null;
+    max_envelopes_month: number | null;
+    max_whatsapp_month: number | null;
+    max_sms_month: number | null;
+    active: boolean;
+    accounts_count: number;
+    features: Record<string, boolean>;
+    deleted: boolean;
+    is_public: boolean;
+    purchasable: boolean;
+    sort_order: number;
+    badge: string | null;
+    description: string | null;
+    benefits: string[] | null;
+    cta_label: string | null;
+    monthly_plan_id: number | null;
+}
 const props = defineProps<{
     plans: P[];
     features: { key: string; name: string; default_enabled: boolean }[];
+    monthlyPlans: { id: number; name: string; price: string }[];
+    siteUrl: string | null;
     view: string;
     counts: Record<string, number>;
     kpis: { active: number; accounts: number; without_plan: number; forecast: number; ticket: number };
@@ -30,14 +55,42 @@ const props = defineProps<{
 const { has } = useFeature();
 const drawer = ref(false);
 const editing = ref<P | null>(null);
-const form = useForm({ name: '', price: 0 as number | string, cycle: 'monthly', max_users: null as number | null, max_envelopes_month: null as number | null, max_storage_mb: null as number | null, max_whatsapp_month: 0 as number | null | '', active: true, features: {} as Record<string, string> });
+const form = useForm({
+    name: '',
+    price: 0 as number | string,
+    cycle: 'monthly',
+    max_users: null as number | null,
+    max_envelopes_month: null as number | null,
+    max_whatsapp_month: 0 as number | null | '',
+    max_sms_month: 0 as number | null | '',
+    active: true,
+    features: {} as Record<string, string>,
+    // Site e contratação
+    is_public: false,
+    purchasable: true,
+    sort_order: 0 as number | string,
+    badge: '',
+    description: '',
+    benefits: '',
+    cta_label: '',
+    monthly_plan_id: '' as number | string,
+});
+const BADGES = ['Mais popular', 'Melhor custo-benefício', 'Recomendado'];
 function open(p?: P) {
     editing.value = p ?? null;
     form.defaults({
-        name: p?.name ?? '', price: p ? Number(p.price) : 0, cycle: p?.cycle ?? 'monthly', max_users: p?.max_users ?? null, max_envelopes_month: p?.max_envelopes_month ?? null, max_storage_mb: p?.max_storage_mb ?? null,
-        // Novo plano começa sem WhatsApp (0); vazio = ilimitado, como os demais limites.
-        max_whatsapp_month: p ? p.max_whatsapp_month : 0, active: p?.active ?? true,
+        name: p?.name ?? '', price: p ? Number(p.price) : 0, cycle: p?.cycle ?? 'monthly', max_users: p?.max_users ?? null, max_envelopes_month: p?.max_envelopes_month ?? null,
+        // Novo plano começa sem WhatsApp e sem SMS (0); vazio = ilimitado, como os demais limites.
+        max_whatsapp_month: p ? p.max_whatsapp_month : 0, max_sms_month: p ? p.max_sms_month : 0, active: p?.active ?? true,
         features: Object.fromEntries(props.features.map((f) => [f.key, p && f.key in (p.features ?? {}) ? (p.features[f.key] ? 'on' : 'off') : 'inherit'])),
+        is_public: p?.is_public ?? false,
+        purchasable: p?.purchasable ?? true,
+        sort_order: p?.sort_order ?? 0,
+        badge: p?.badge ?? '',
+        description: p?.description ?? '',
+        benefits: (p?.benefits ?? []).join('\n'),
+        cta_label: p?.cta_label ?? '',
+        monthly_plan_id: p?.monthly_plan_id ?? '',
     });
     form.reset();
     form.clearErrors();
@@ -45,14 +98,25 @@ function open(p?: P) {
 }
 function submit() {
     const o = { preserveScroll: true, onSuccess: () => (drawer.value = false) };
-    form.transform((d) => ({ ...d, max_whatsapp_month: d.max_whatsapp_month === '' ? null : d.max_whatsapp_month, features: Object.fromEntries(Object.entries(d.features).map(([k, v]) => [k, v === 'inherit' ? null : v === 'on'])) }));
+    form.transform((d) => ({
+        ...d,
+        max_whatsapp_month: d.max_whatsapp_month === '' ? null : d.max_whatsapp_month,
+        max_sms_month: d.max_sms_month === '' ? null : d.max_sms_month,
+        features: Object.fromEntries(Object.entries(d.features).map(([k, v]) => [k, v === 'inherit' ? null : v === 'on'])),
+        sort_order: d.sort_order === '' ? 0 : Number(d.sort_order),
+        badge: d.badge.trim() || null,
+        description: d.description.trim() || null,
+        cta_label: d.cta_label.trim() || null,
+        benefits: d.benefits.split('\n').map((l) => l.trim()).filter(Boolean),
+        monthly_plan_id: d.cycle === 'yearly' && d.monthly_plan_id !== '' ? Number(d.monthly_plan_id) : null,
+    }));
     if (editing.value) form.put(route('superadmin.plans.update', editing.value.id), o);
     else form.post(route('superadmin.plans.store'), o);
 }
 /** Liga/desliga a venda do plano sem abrir a gaveta (funcionalidades ficam como estão). */
 function toggleActive(p: P) {
-    const { name, price, cycle, max_users, max_envelopes_month, max_storage_mb, max_whatsapp_month } = p;
-    router.put(route('superadmin.plans.update', p.id), { name, price, cycle, max_users, max_envelopes_month, max_storage_mb, max_whatsapp_month, active: !p.active }, { preserveScroll: true });
+    const { name, price, cycle, max_users, max_envelopes_month, max_whatsapp_month, max_sms_month } = p;
+    router.put(route('superadmin.plans.update', p.id), { name, price, cycle, max_users, max_envelopes_month, max_whatsapp_month, max_sms_month, active: !p.active }, { preserveScroll: true });
 }
 const view = computed({ get: () => props.view, set: (v: string) => router.get(route('superadmin.plans.index'), v === 'all' ? {} : { view: v }, { preserveState: true, replace: true }) });
 const views = computed(() => [
@@ -113,8 +177,8 @@ const FEATURE_OPTS = [
                         <td class="text-xs whitespace-nowrap text-ink-700">
                             <span class="block">{{ lim(p.max_users) }} usuário(s)</span>
                             <span class="block">{{ lim(p.max_envelopes_month) }} envelope(s)/mês</span>
-                            <span class="block">{{ lim(p.max_storage_mb, ' MB') }} de armazenamento</span>
                             <span class="block">{{ p.max_whatsapp_month === 0 ? 'sem WhatsApp' : `${lim(p.max_whatsapp_month)} WhatsApp/mês` }}</span>
+                            <span class="block">{{ p.max_sms_month === 0 ? 'sem SMS' : `${lim(p.max_sms_month)} SMS/mês` }}</span>
                         </td>
                         <td>
                             <div class="flex max-w-xs flex-wrap gap-1">
@@ -127,7 +191,12 @@ const FEATURE_OPTS = [
                             <Link v-if="has('superadmin.accounts') && p.accounts_count" :href="route('superadmin.accounts.index', { plan: p.id })" class="hover:underline">{{ p.accounts_count }}</Link>
                             <span v-else>{{ p.accounts_count }}</span>
                         </td>
-                        <td><UiBadge :tone="p.deleted ? 'neutral' : p.active ? 'success' : 'warning'">{{ p.deleted ? 'Excluído' : p.active ? 'À venda' : 'Fora de venda' }}</UiBadge></td>
+                        <td>
+                            <div class="flex flex-col items-start gap-1">
+                                <UiBadge :tone="p.deleted ? 'neutral' : p.active ? 'success' : 'warning'">{{ p.deleted ? 'Excluído' : p.active ? 'À venda' : 'Fora de venda' }}</UiBadge>
+                                <UiBadge v-if="!p.deleted && p.active && p.is_public" tone="info">No site{{ p.badge ? ` · ${p.badge}` : '' }}</UiBadge>
+                            </div>
+                        </td>
                         <td><UiDropdown :items="menu(p)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${p.name}`"><MoreVertical :size="20" /></button></UiDropdown></td>
                     </tr>
                 </tbody>
@@ -144,7 +213,8 @@ const FEATURE_OPTS = [
                 <div class="grid grid-cols-2 gap-3"><UiInput v-model="form.price" type="number" step="0.01" min="0" label="Preço (R$)" required :error="form.errors.price" /><UiSelect v-model="form.cycle" label="Ciclo" :options="[{ value: 'monthly', label: 'Mensal' }, { value: 'yearly', label: 'Anual' }]" /></div>
                 <fieldset>
                     <legend class="ods-label">Limites (vazio = ilimitado)</legend>
-                    <div class="grid grid-cols-3 gap-2"><UiInput v-model.number="form.max_users" type="number" min="0" label="Usuários" size="sm" /><UiInput v-model.number="form.max_envelopes_month" type="number" min="0" label="Envelopes/mês" size="sm" /><UiInput v-model.number="form.max_storage_mb" type="number" min="0" label="Armaz. (MB)" size="sm" /></div>
+                    <div class="grid grid-cols-2 gap-2"><UiInput v-model.number="form.max_users" type="number" min="0" label="Usuários" size="sm" /><UiInput v-model.number="form.max_envelopes_month" type="number" min="0" label="Envelopes/mês" size="sm" /></div>
+                    <p class="mt-1 text-xs text-ink-700">Armazenamento é ilimitado em todos os planos.</p>
                 </fieldset>
                 <fieldset class="rounded-sm border border-ink-100 p-3">
                     <legend class="ods-label px-1">Envios pelo WhatsApp</legend>
@@ -153,7 +223,41 @@ const FEATURE_OPTS = [
                         <p class="min-w-[220px] flex-1 pt-6 text-xs text-ink-700">0 = não incluído · vazio = ilimitado. Contam convites, lembretes, avisos de expiração e conclusão e o código do signatário, enviados pelo WhatsApp da plataforma. Confirmação do celular e recuperação de senha não contam.</p>
                     </div>
                 </fieldset>
+                <fieldset class="rounded-sm border border-ink-100 p-3">
+                    <legend class="ods-label px-1">Envios por SMS</legend>
+                    <div class="flex flex-wrap items-start gap-4">
+                        <UiInput v-model.number="form.max_sms_month" type="number" min="0" label="SMS por mês" size="sm" class="w-44" :error="form.errors.max_sms_month" />
+                        <p class="min-w-[220px] flex-1 pt-6 text-xs text-ink-700">0 = não incluído (esconde a forma de envio SMS) · vazio = ilimitado. Contam convites, lembretes e avisos de envelope e o código do signatário por SMS. Código do cadastro, confirmação do celular, recuperação de senha e lembretes de cobrança não contam.</p>
+                    </div>
+                </fieldset>
                 <UiSwitch v-model="form.active" label="À venda" description="Disponível para novas assinaturas." />
+                <fieldset class="space-y-4 border-t border-ink-100 pt-4">
+                    <legend class="ods-label">Site e contratação</legend>
+                    <p class="text-xs text-ink-700">
+                        Controla o cartão deste plano em odsign.com.br/planos e em Configurações › Plano e cobrança do app. Preço, limites e funcionalidades vêm dos campos acima; a economia do anual é calculada pelos preços.
+                        <a v-if="siteUrl" :href="siteUrl" target="_blank" rel="noopener" class="text-accent-600 hover:underline">Ver no site</a>
+                    </p>
+                    <UiSwitch v-model="form.is_public" label="Exibir no site" description="Aparece na página de planos e no app (só planos à venda)." />
+                    <UiSwitch v-model="form.purchasable" label="Contratação online" description="Desligado, o botão leva para o contato com a equipe." />
+                    <UiSelect
+                        v-if="form.cycle === 'yearly'"
+                        v-model="form.monthly_plan_id"
+                        label="Mesmo plano no ciclo mensal"
+                        :options="[{ value: '', label: 'Nenhum (só anual)' }, ...monthlyPlans.filter((m) => m.id !== editing?.id).map((m) => ({ value: m.id, label: `${m.name} · ${money(m.price)}/mês` }))]"
+                        :error="form.errors.monthly_plan_id"
+                        help="Mensal e anual viram um cartão só, com o seletor Anual/Mensal. Os textos abaixo valem do plano mensal."
+                    />
+                    <div class="grid grid-cols-2 gap-3">
+                        <UiInput v-model="form.sort_order" type="number" min="0" label="Ordem" size="sm" help="Menor aparece primeiro." :error="form.errors.sort_order" />
+                        <div>
+                            <UiInput v-model="form.badge" label="Selo" size="sm" maxlength="40" list="plan-badges" placeholder="Ex.: Mais popular" :error="form.errors.badge" />
+                            <datalist id="plan-badges"><option v-for="b in BADGES" :key="b" :value="b" /></datalist>
+                        </div>
+                    </div>
+                    <UiInput v-model="form.description" label="Para quem é" maxlength="200" placeholder="Ex.: Para escritórios e pequenas empresas com equipe." :error="form.errors.description" />
+                    <UiTextarea v-model="form.benefits" label="Destaques extras (um por linha)" :rows="3" placeholder="Ex.: Suporte por e-mail" help="Limites e funcionalidades já entram automaticamente no cartão." :error="form.errors.benefits" />
+                    <UiInput v-model="form.cta_label" label="Texto do botão" maxlength="40" placeholder="Padrão: Assinar agora (ou Começar grátis)" :error="form.errors.cta_label" />
+                </fieldset>
                 <fieldset class="border-t border-ink-100 pt-4">
                     <legend class="ods-label">Funcionalidades incluídas</legend>
                     <ul class="divide-y divide-ink-100 rounded-sm border border-ink-100">

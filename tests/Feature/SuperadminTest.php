@@ -148,7 +148,7 @@ class SuperadminTest extends TestCase
     public function test_system_page_and_predefined_actions(): void
     {
         $this->get(route('superadmin.system.index'))->assertRedirect(route('superadmin.dashboard'));
-        $this->get(route('superadmin.dashboard'))->assertInertia(fn ($p) => $p->has('system.health')->has('system.details')->missing('system.vps')->missing('system.settings')->has('system.integrations', 7)->where('system.ai.configured', false)->has('system.releases')->has('system.actions'));
+        $this->get(route('superadmin.dashboard'))->assertInertia(fn ($p) => $p->has('system.health')->has('system.details')->missing('system.vps')->missing('system.settings')->has('system.integrations', 11)->where('system.ai.configured', false)->has('system.releases')->has('system.actions'));
         $this->post(route('superadmin.system.action', 'clear-cache'))->assertSessionHas('success');
         $this->post(route('superadmin.system.action', 'rm-rf'))->assertNotFound();
     }
@@ -432,6 +432,7 @@ class SuperadminTest extends TestCase
 
     public function test_plans_billing_features_and_activity_pages_expose_overview_data(): void
     {
+        Plan::query()->forceDelete(); // sem o catálogo de lançamento, para os KPIs serem só deste plano
         $plan = Plan::factory()->create(['price' => 120, 'cycle' => 'yearly', 'active' => true]);
         Account::factory()->count(2)->create(['plan_id' => $plan->id]);
         $this->get(route('superadmin.plans.index'))->assertInertia(fn ($p) => $p->where('kpis.accounts', 2)->where('kpis.forecast', 20)->where('kpis.ticket', 10)->where('plans.0.monthly', 10)->has('counts.inactive'));

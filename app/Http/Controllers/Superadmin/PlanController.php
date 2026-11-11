@@ -9,6 +9,7 @@ use App\Models\FeatureOverride;
 use App\Models\Plan;
 use App\Services\FeatureManager;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -31,12 +32,15 @@ class PlanController extends Controller
         $forecast = $live->sum(fn (Plan $p) => $monthly($p) * $p->accounts_count);
 
         return Inertia::render('Superadmin/Plans/Index', [
-            'plans' => $q->orderBy('price')->get()->map(fn (Plan $p) => $p->toArray() + [
+            'plans' => $q->orderBy('sort_order')->orderBy('price')->get()->map(fn (Plan $p) => $p->toArray() + [
                 'features' => ($overrides[$p->id] ?? collect())->pluck('enabled', 'feature_key'),
                 'monthly' => round($monthly($p), 2),
                 'deleted' => (bool) $p->deleted_at,
             ]),
             'features' => Feature::where('area', 'app')->orderBy('name')->get(['key', 'name', 'default_enabled']),
+            // Para ligar o anual ao mensal ("Mesmo plano no ciclo mensal").
+            'monthlyPlans' => Plan::where('cycle', 'monthly')->orderBy('sort_order')->orderBy('price')->get(['id', 'name', 'price']),
+            'siteUrl' => config('site.enabled') ? 'https://'.config('site.domain').'/planos' : null,
             'view' => $view,
             'counts' => [
                 'all' => $live->count(),
@@ -62,11 +66,36 @@ class PlanController extends Controller
             'cycle' => ['required', 'in:monthly,yearly'],
             'max_users' => ['nullable', 'integer', 'min:0'],
             'max_envelopes_month' => ['nullable', 'integer', 'min:0'],
-            'max_storage_mb' => ['nullable', 'integer', 'min:0'],
             'max_whatsapp_month' => ['nullable', 'integer', 'min:0'],
+            'max_sms_month' => ['nullable', 'integer', 'min:0'],
             'active' => ['boolean'],
             'features' => ['nullable', 'array'],
-        ]);
+            // Site e contratação (opcionais: quem não manda, como "Tirar de venda", não apaga os textos).
+            'is_public' => ['sometimes', 'boolean'],
+            'purchasable' => ['sometimes', 'boolean'],
+            'sort_order' => ['sometimes', 'integer', 'min:0', 'max:65000'],
+            'badge' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'benefits' => ['sometimes', 'nullable', 'array', 'max:8'],
+            'benefits.*' => ['nullable', 'string', 'max:120'],
+            'cta_label' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'monthly_plan_id' => ['sometimes', 'nullable', 'integer', 'exists:plans,id'],
+        ], [], ['benefits.*' => 'destaque', 'monthly_plan_id' => 'plano mensal correspondente', 'cta_label' => 'texto do botão', 'badge' => 'selo']);
+    }
+
+    /** Normaliza os campos do site: destaques sem linhas vazias e o vínculo mensal só em plano anual. */
+    protected function siteFields(array $data, ?Plan $plan = null): array
+    {
+        if (array_key_exists('benefits', $data)) {
+            $data['benefits'] = array_values(array_filter(array_map(fn ($b) => trim((string) $b), $data['benefits'] ?? []), 'strlen')) ?: null;
+        }
+        if (($data['cycle'] ?? $plan?->cycle) !== 'yearly') {
+            $data['monthly_plan_id'] = null;
+        } elseif (! empty($data['monthly_plan_id']) && ((int) $data['monthly_plan_id'] === $plan?->id || Plan::whereKey($data['monthly_plan_id'])->value('cycle') !== 'monthly')) {
+            throw ValidationException::withMessages(['monthly_plan_id' => 'Escolha um plano mensal.']);
+        }
+
+        return $data;
     }
 
     protected function syncFeatures(Plan $plan, array $features, FeatureManager $fm): void
@@ -83,7 +112,7 @@ class PlanController extends Controller
 
     public function store(Request $request, FeatureManager $fm)
     {
-        $data = $this->validated($request);
+        $data = $this->siteFields($this->validated($request));
         $plan = Plan::create(collect($data)->except('features')->all());
         $this->syncFeatures($plan, $data['features'] ?? [], $fm);
 
@@ -92,7 +121,7 @@ class PlanController extends Controller
 
     public function update(Request $request, Plan $plan, FeatureManager $fm)
     {
-        $data = $this->validated($request);
+        $data = $this->siteFields($this->validated($request), $plan);
         $plan->update(collect($data)->except('features')->all());
         $this->syncFeatures($plan, $data['features'] ?? [], $fm);
 

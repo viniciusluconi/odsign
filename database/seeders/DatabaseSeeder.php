@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Models\Plan;
 use App\Services\FeatureManager;
 use Illuminate\Database\Seeder;
 
@@ -16,8 +15,6 @@ class DatabaseSeeder extends Seeder
     {
         app(FeatureManager::class)->sync();
 
-        Plan::firstOrCreate(['name' => 'Essencial'], ['price' => 39.90, 'cycle' => 'monthly', 'max_users' => 2, 'max_envelopes_month' => 30, 'max_storage_mb' => 1024, 'active' => true]);
-        Plan::firstOrCreate(['name' => 'Profissional'], ['price' => 99.90, 'cycle' => 'monthly', 'max_users' => 10, 'max_envelopes_month' => 300, 'max_storage_mb' => 10240, 'active' => true]);
-        Plan::firstOrCreate(['name' => 'Empresarial'], ['price' => 2990.00, 'cycle' => 'yearly', 'max_users' => null, 'max_envelopes_month' => null, 'max_storage_mb' => null, 'active' => true]);
+        $this->call(PlanCatalogSeeder::class);
     }
 }

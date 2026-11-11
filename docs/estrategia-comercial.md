@@ -1,0 +1,96 @@
+# Estratégia comercial de lançamento (10/11/2026)
+
+Aplicada no Superadmin › Planos (migration `2026_11_10_211000_apply_launch_plan_catalog`, catálogo em `database/seeders/PlanCatalogSeeder.php`). O plano **Interno** não foi alterado.
+
+## 1. O que o mercado cobra (pesquisa de 10/11/2026)
+
+Os valores vêm de páginas oficiais e de comparativos de 2026 e divergem entre fontes; confira antes de usar em material público.
+
+| Concorrente | Entrada | Faixas seguintes | Como diferencia os planos |
+|---|---|---|---|
+| ZapSign | grátis: 3 docs/mês, 1 usuário | Profissional R$ 39,90 (20 docs, até 10 usuários) · R$ 89,90 (80 docs) · R$ 149,90 (ilimitado); doc extra R$ 2,50 | documentos/mês, usuários, recursos |
+| Clicksign | Start R$ 39/mês (20 docs, 5 usuários), trial 14 dias | Avançado sob medida (300+ docs) | documentos/mês, usuários |
+| D4Sign | Basic R$ 39,90 | Advanced R$ 59,90 · Professional R$ 79,90 (usuários ilimitados), Custom sob consulta | documentos/mês, autenticações, automação |
+| Autentique | grátis: até 20 docs/mês | Profissional R$ 99/mês ou R$ 999/ano (API) | documentos, API |
+| DocuSign | Pessoal ~R$ 45 (5 docs) | ~R$ 105/mês; Enterprise sob consulta | usuários, recursos |
+
+Conclusões:
+- A entrada do mercado é **R$ 39–40 por ~20 documentos/mês** (R$ 2,00 por documento).
+- Planos são diferenciados por **documentos/mês, usuários e recursos**. Nenhum concorrente publica limite de armazenamento, por isso o OdSign deixou de limitar armazenamento (ilimitado em todos os planos, coluna `max_storage_mb` removida).
+- Quem tem plano grátis (ZapSign, Autentique) o usa como porta de entrada.
+- O anual costuma sair por ~10 meses (Autentique: R$ 99 → R$ 999).
+
+## 2. Posicionamento
+
+"Assinatura eletrônica brasileira com mais envelopes pelo mesmo preço, armazenamento ilimitado e avisos pelo WhatsApp inclusos." A ideia é ficar **25% abaixo da entrada do mercado com o dobro de envelopes** e incluir no plano o WhatsApp, que os concorrentes cobram à parte ou não oferecem.
+
+## 3. Linha de planos (nomes próprios)
+
+Os nomes seguem o ato de assinar, do traço mais simples à validação oficial:
+
+| Plano | Significado | Para quem |
+|---|---|---|
+| **Rubrica** | o visto, a assinatura abreviada | quem quer experimentar ou assina pouco |
+| **Firma** | "reconhecer firma": a assinatura de quem responde pelo que assina | autônomos, profissionais liberais, MEI |
+| **Selo** | o selo que fecha e autentica o documento | escritórios e PMEs com equipe |
+| **Chancela** | a aprovação oficial da instituição | empresas com volume alto |
+
+## 4. Preços de lançamento
+
+| | Rubrica | Firma | Selo | Chancela |
+|---|---|---|---|---|
+| Mensal | **grátis** | **R$ 29,90** | **R$ 69,90** | **R$ 149,90** |
+| Anual (10× o mensal, 2 meses grátis) | — | R$ 299,00 (≈ R$ 24,92/mês) | R$ 699,00 (≈ R$ 58,25/mês) | R$ 1.499,00 (≈ R$ 124,92/mês) |
+| Usuários | 1 | 3 | 10 | ilimitados |
+| Envelopes/mês | 5 | 40 | 200 | ilimitados (uso justo) |
+| Custo por envelope | — | R$ 0,75 | R$ 0,35 | — |
+| WhatsApp/mês | — | 20 | 100 | 300 |
+| SMS/mês | — | 10 | 50 | 150 |
+| Armazenamento | ilimitado | ilimitado | ilimitado | ilimitado |
+
+Comparação direta:
+- **Firma × entrada do mercado:** R$ 29,90 por 40 envelopes contra R$ 39,90 por 20 documentos (ZapSign, D4Sign e Clicksign). Sai R$ 10 mais barato com o dobro de envelopes.
+- **Selo × ZapSign R$ 89,90 (80 docs) e D4Sign Professional R$ 79,90:** R$ 69,90 por 200 envelopes e 10 usuários.
+- **Chancela × ZapSign ilimitado R$ 149,90:** mesmo preço, mas com usuários ilimitados e 300 WhatsApp.
+
+## 5. Recursos por plano
+
+Os overrides ficam na tela de Planos. "Padrão global" significa que o plano segue o estado global da funcionalidade.
+
+| Funcionalidade | Rubrica | Firma | Selo / Chancela |
+|---|---|---|---|
+| Enviar envelopes, modelos, contatos, pastas, lembretes | ✓ | ✓ | ✓ |
+| Relatórios | — | ✓ | ✓ |
+| Código de acesso (assinatura avançada) | — | ✓ | ✓ |
+| Conversão DOCX → PDF | — | ✓ | ✓ |
+| Ações em lote | — | — | ✓ |
+| Webhooks de saída | — | — | ✓ |
+
+Os degraus de upgrade são: **Rubrica → Firma** quando passa de 5 envelopes ou precisa de código de acesso; **Firma → Selo** quando a equipe cresce, precisa de lote ou integração (webhooks); **Selo → Chancela** quando passa de 200 envelopes ou 10 usuários.
+
+## 6. Táticas de lançamento
+
+1. **Preço fundador:** os preços acima valem como lançamento. A assinatura grava o valor do momento da contratação (`subscriptions.value` e a assinatura no Asaas), então quem assinar agora mantém o preço quando a tabela subir. Tabela sugerida após o lançamento: Firma R$ 39,90 · Selo R$ 89,90 · Chancela R$ 199,90. Para subir, basta editar o preço em Superadmin › Planos.
+2. **Anual em destaque:** a mensagem é "2 meses grátis". O anual melhora o caixa e reduz cancelamento.
+3. **Migração de concorrente:** ofereça o 1º mês do Selo como cortesia (Superadmin › Cobranças, opção cortesia) ou um desconto fixo na assinatura (campo desconto) para quem trouxer uma fatura da ZapSign, Clicksign ou D4Sign.
+4. **Rubrica como porta de entrada:** 5 envelopes/mês sem custo, sem WhatsApp, para gerar uso e upgrade.
+5. **Comunicação:** destacar "armazenamento ilimitado", "avisos e códigos pelo WhatsApp inclusos" e "o dobro de envelopes pelo menor preço".
+
+## 7. Riscos e pendências
+
+- **Cadastro público:** existe desde 10/11/2026 (`/cadastro`, no padrão do trial do DocuSign, com código por SMS antes de criar a conta). Fica desligado até o SMS da plataforma (SMS Mais ou Comtele) estar configurado; as novas contas entram no plano escolhido em Configurações gerais (padrão: o gratuito à venda).
+- **Custo do SMS:** a SMS Mais (principal) cobra por SMS de até 160 caracteres (acima disso só com SMS longo contratado; sem ele, o texto sai pela Comtele) e a Comtele (reserva) cobra por parte de 160 caracteres (153 quando dividido; 70 com acentos, por isso o app remove os acentos por padrão). As cotas de SMS são metade das do WhatsApp porque o SMS custa mais por envio. Código do cadastro, confirmação do celular, recuperação de senha e lembretes de cobrança não contam na cota (custo da plataforma): acompanhe em Superadmin › SMS › Histórico.
+- **Sem envelope avulso/pacote extra:** quem estoura o limite precisa mudar de plano. Um pacote extra (ex.: R$ 1,50/envelope) é uma evolução natural.
+- **Custo do WhatsApp:** a Meta cobra por mensagem de modelo (utilidade e autenticação têm preços diferentes). As cotas acima foram dimensionadas para o custo ficar bem abaixo do preço de cada plano. Revise com o extrato real da Meta após o primeiro mês.
+- **Chancela ilimitado:** monitore contas com volume anormal (Superadmin › Contas › uso) e aplique limite personalizado se preciso.
+- **Assinatura ICP-Brasil:** concorrentes cobram à parte (ex.: ZapSign R$ 0,50 por assinatura). O OdSign ainda não oferece. Quando oferecer, cobre como adicional, não como plano.
+
+## Fontes
+
+- [ZapSign — Planos e diferenças](https://blog.zapsign.com.br/zapsign-planos/) · [Quanto custa uma assinatura digital](https://blog.zapsign.com.br/assinatura-digital-quanto-custa/)
+- [D4Sign — Planos e preços](https://d4sign.com.br/en/planos-e-precos)
+- [Clicksign — Capterra](https://www.capterra.com/p/209270/Clicksign/pricing/) · [GetApp](https://www.getapp.com/collaboration-software/a/clicksign/)
+- [Signatura — Clicksign, ZapSign, D4Sign e Autentique comparados](https://getsignatura.com/resources/e-signature-platforms-in-brazil/)
+- [SignDocs — Comparativo de preços 2026](https://www.signdocs.com.br/assinatura-digital-mais-barata-brasil.html)
+- [SuperSign — Comparativo 2026](https://supersign.com.br/blog/comparativo-supersign-vs-d4sign-zapsign-clicksign/)
+- [DocuSign — Quanto custa assinatura eletrônica](https://www.docusign.com/pt-br/blog/assinatura-eletronica-quanto-custa)

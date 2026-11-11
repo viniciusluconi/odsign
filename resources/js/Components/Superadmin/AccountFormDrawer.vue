@@ -19,7 +19,7 @@ interface Editable {
 }
 const props = defineProps<{ account: Editable | null; plans: Option[] }>();
 const open = defineModel<boolean>('open', { default: false });
-const form = useForm({ name: '', document: '', email: '', plan_id: null as number | null, custom_limits: { max_users: null as number | null, max_envelopes_month: null as number | null, max_storage_mb: null as number | null, max_whatsapp_month: null as number | null }, admin_name: '', admin_email: '', admin_phone: '', admin_password: '' });
+const form = useForm({ name: '', document: '', email: '', plan_id: null as number | null, custom_limits: { max_users: null as number | null, max_envelopes_month: null as number | null, max_whatsapp_month: null as number | null, max_sms_month: null as number | null }, admin_name: '', admin_email: '', admin_phone: '', admin_password: '' });
 const phoneRequired = computed(() => !!usePage().props.platform?.phone_required);
 
 watch(open, (v) => {
@@ -27,7 +27,7 @@ watch(open, (v) => {
     const a = props.account;
     form.defaults({
         name: a?.name ?? '', document: a?.document ?? '', email: a?.email ?? '', plan_id: a?.plan_id ?? null,
-        custom_limits: { max_users: a?.custom_limits?.max_users ?? null, max_envelopes_month: a?.custom_limits?.max_envelopes_month ?? null, max_storage_mb: a?.custom_limits?.max_storage_mb ?? null, max_whatsapp_month: a?.custom_limits?.max_whatsapp_month ?? null },
+        custom_limits: { max_users: a?.custom_limits?.max_users ?? null, max_envelopes_month: a?.custom_limits?.max_envelopes_month ?? null, max_whatsapp_month: a?.custom_limits?.max_whatsapp_month ?? null, max_sms_month: a?.custom_limits?.max_sms_month ?? null },
         admin_name: '', admin_email: '', admin_phone: '', admin_password: '',
     });
     form.reset();
@@ -48,7 +48,7 @@ function submit() {
             <UiSelect v-model="form.plan_id" label="Plano" placeholder="Sem plano" :options="plans.map((p) => ({ value: p.id, label: p.name }))" />
             <fieldset>
                 <legend class="ods-label">Limites personalizados (vazio = do plano)</legend>
-                <div class="grid grid-cols-2 gap-2"><UiInput v-model.number="form.custom_limits.max_users" type="number" min="0" label="Usuários" size="sm" /><UiInput v-model.number="form.custom_limits.max_envelopes_month" type="number" min="0" label="Envelopes/mês" size="sm" /><UiInput v-model.number="form.custom_limits.max_storage_mb" type="number" min="0" label="Armaz. (MB)" size="sm" /><UiInput v-model.number="form.custom_limits.max_whatsapp_month" type="number" min="0" label="WhatsApp/mês" size="sm" :error="form.errors['custom_limits.max_whatsapp_month']" /></div>
+                <div class="grid grid-cols-2 gap-2 sm:grid-cols-4"><UiInput v-model.number="form.custom_limits.max_users" type="number" min="0" label="Usuários" size="sm" /><UiInput v-model.number="form.custom_limits.max_envelopes_month" type="number" min="0" label="Envelopes/mês" size="sm" /><UiInput v-model.number="form.custom_limits.max_whatsapp_month" type="number" min="0" label="WhatsApp/mês" size="sm" :error="form.errors['custom_limits.max_whatsapp_month']" /><UiInput v-model.number="form.custom_limits.max_sms_month" type="number" min="0" label="SMS/mês" size="sm" :error="form.errors['custom_limits.max_sms_month']" /></div>
             </fieldset>
             <fieldset v-if="!account" class="space-y-3 border-t border-ink-100 pt-4">
                 <legend class="ods-label">Administrador da conta (opcional)</legend>

@@ -25,7 +25,7 @@ import { useFeature } from '@/composables/useFeature';
 
 const props = defineProps<{
     account: { id: number; name: string; document: string | null; email: string | null; status: string; plan: string | null; plan_id: number | null; custom_limits: Record<string, number | null>; deleted: boolean; created_at: string; suspended_at: string | null; admin_id: number | null; subscription: { status: string; value: number; next_due_date: string | null } | null };
-    usage: { users: number; max_users: number | null; envelopes_month: number; envelopes_total: number; max_envelopes_month: number | null; storage_mb: number; max_storage_mb: number | null; whatsapp_month: number; max_whatsapp_month: number | null };
+    usage: { users: number; max_users: number | null; envelopes_month: number; envelopes_total: number; max_envelopes_month: number | null; storage_mb: number; whatsapp_month: number; max_whatsapp_month: number | null; sms_month: number; max_sms_month: number | null };
     users: UserRow[];
     payments: { id: number; value: number; due_date: string; status: string }[];
     features: FeatureRow[];
@@ -104,11 +104,12 @@ const PAYMENT: Record<string, string> = { received: 'Paga', confirmed: 'Confirma
         <UiTabs v-model="tab" :tabs="tabs" class="mb-6" />
 
         <template v-if="tab === 'overview'">
-            <div class="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <div class="mb-6 grid gap-4 md:grid-cols-3 xl:grid-cols-5">
                 <UsageMeter label="Usuários" :value="usage.users" :max="usage.max_users" />
                 <UsageMeter label="Envelopes no mês" :value="usage.envelopes_month" :max="usage.max_envelopes_month" />
-                <UsageMeter label="Armazenamento" :value="usage.storage_mb" :max="usage.max_storage_mb" unit="MB" />
+                <UsageMeter label="Armazenamento" :value="usage.storage_mb" :max="null" unit="MB" />
                 <UsageMeter label="WhatsApp no mês" :value="usage.whatsapp_month" :max="usage.max_whatsapp_month" />
+                <UsageMeter label="SMS no mês" :value="usage.sms_month" :max="usage.max_sms_month" />
             </div>
             <div class="grid gap-6 lg:grid-cols-3">
                 <UiCard title="Plano e assinatura">

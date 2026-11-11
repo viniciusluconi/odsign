@@ -73,6 +73,22 @@ class FeatureManager
         return collect($this->data()['features'])->keys()->mapWithKeys(fn ($k) => [$k => $this->enabled($k, $user)])->all();
     }
 
+    /**
+     * Funcionalidades da área app como valem para um plano (override do plano > padrão global), sem olhar conta ou
+     * usuário: é o que o site e a tela Plano e cobrança mostram como "incluído no plano".
+     *
+     * @return array<string,bool>
+     */
+    public function forPlan(int $planId): array
+    {
+        $data = $this->data();
+        $keys = collect(self::CATALOG)->where('area', 'app')->pluck('key');
+
+        return $keys->filter(fn ($k) => array_key_exists($k, $data['features']))
+            ->mapWithKeys(fn ($k) => [$k => $data['overrides']["plan:{$planId}:{$k}"] ?? $data['features'][$k]])
+            ->all();
+    }
+
     public function flush(): void
     {
         Cache::forget('features.data');
