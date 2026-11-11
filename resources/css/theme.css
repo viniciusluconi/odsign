@@ -1,0 +1,47 @@
+/*
+ * Tema do Tailwind compartilhado pelo app (app.css) e pelo site/central de ajuda (site.css).
+ * Só existem as cores da paleta oficial (resources/css/tokens.css), mais as cores de feedback (success/danger/warning/info): a paleta padrão do Tailwind
+ * é removida, então classes como bg-red-500 ou text-gray-600 não geram CSS.
+ */
+@theme {
+    --font-sans: 'Inter', Helvetica, Arial, sans-serif;
+    --color-*: initial;
+    --color-white: var(--branco);
+    --color-branco: var(--branco);
+    --color-nanquim: var(--nanquim);
+    --color-ultramar: var(--ultramar);
+    --color-luz: var(--luz);
+    --color-nevoa: var(--nevoa);
+    --color-grafite: var(--grafite);
+    --color-selo: var(--selo);
+    --color-linha: var(--linha);
+    --color-ink-900: var(--ink-900);
+    --color-ink-700: var(--ink-700);
+    --color-ink-500: var(--ink-500);
+    --color-ink-300: var(--ink-300);
+    --color-ink-100: var(--ink-100);
+    --color-ink-050: var(--ink-050);
+    --color-brand-950: var(--brand-950);
+    --color-brand-900: var(--brand-900);
+    --color-brand-800: var(--brand-800);
+    --color-accent-600: var(--accent-600);
+    --color-accent-700: var(--accent-700);
+    --color-accent-300: var(--accent-300);
+    --color-accent-100: var(--accent-100);
+    --color-success-600: var(--success-600);
+    --color-success-100: var(--success-100);
+    --color-danger-600: var(--danger-600);
+    --color-danger-100: var(--danger-100);
+    --color-warning-600: var(--warning-600);
+    --color-warning-100: var(--warning-100);
+    --color-info-600: var(--info-600);
+    --color-info-100: var(--info-100);
+    --color-surface-muted: var(--surface-muted);
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --shadow-*: initial;
+    --shadow-sm: 0 1px 3px 0 rgba(14, 19, 47, 0.1), 0 1px 2px -1px rgba(14, 19, 47, 0.1);
+    --shadow-menu: 0 4px 16px rgba(14, 19, 47, 0.16);
+    --shadow-modal: 0 16px 48px rgba(14, 19, 47, 0.24);
+}

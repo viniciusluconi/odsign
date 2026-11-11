@@ -4,18 +4,34 @@ app.odsign.com.br {
 		max_size 30MB
 	}
 
-	# Vite dev server (HMR). Só existe no modo desenvolvimento; em produção os assets vêm de public/build.
-	@vite path /@vite/* /@id/* /@fs/* /resources/* /node_modules/* /__vite_hmr*
-	handle @vite {
-		reverse_proxy vite:5173
-	}
-
-	# Mailpit (e-mails capturados em desenvolvimento)
-	handle /mailpit* {
-		reverse_proxy mailpit:8025
-	}
-
+	# Produção: assets vêm de public/build (npm run build). Vite (HMR) e Mailpit não ficam expostos.
 	handle {
 		reverse_proxy app:8000
 	}
+}
+
+# Site público e central de ajuda: o mesmo app Laravel responde pelo domínio (routes/site.php e routes/docs.php).
+# Certificados emitidos e renovados automaticamente pelo Caddy (Let's Encrypt), com os DNS apontando para esta VPS.
+(site_common) {
+	encode zstd gzip
+	request_body {
+		max_size 1MB
+	}
+	header Strict-Transport-Security "max-age=31536000"
+	# Assets versionados (hash no nome ou ?v=): cache longo no navegador.
+	@static path /build/* /media/*
+	header @static Cache-Control "public, max-age=31536000, immutable"
+	reverse_proxy app:8000
+}
+
+odsign.com.br {
+	import site_common
+}
+
+www.odsign.com.br {
+	redir https://odsign.com.br{uri} permanent
+}
+
+docs.odsign.com.br {
+	import site_common
 }

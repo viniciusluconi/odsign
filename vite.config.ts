@@ -11,7 +11,8 @@ const publicOrigin = process.env.VITE_PUBLIC_ORIGIN ? new URL(process.env.VITE_P
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.ts'],
+            // site.css/site.ts: site público e central de ajuda (Blade, sem Vue).
+            input: ['resources/css/app.css', 'resources/js/app.ts', 'resources/css/site.css', 'resources/js/site.ts'],
             refresh: true,
         }),
         vue({

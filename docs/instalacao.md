@@ -56,9 +56,25 @@ A integração Anthropic aceita a API key e/ou a assinatura Claude (Pro/Max) do 
 
 É para uso próprio do operador (funções do Superadmin): a política da Anthropic não permite rotear pedidos de outros usuários pela assinatura. A assinatura serve para tudo, inclusive a revisão de módulos: o Claude Code roda só com as ferramentas do servidor MCP do próprio OdSign (`php artisan odsign:review-mcp`), iniciado por ele mesmo.
 
+## Site público e central de ajuda (odsign.com.br e docs.odsign.com.br)
+
+O site e a central de ajuda são o mesmo app Laravel, com rotas por domínio (`routes/site.php` e `routes/docs.php`,
+registradas antes das do app em `bootstrap/app.php`). Detalhes em `docs/site-e-ajuda.md`.
+
+1. DNS: `odsign.com.br`, `www.odsign.com.br` e `docs.odsign.com.br` apontando (registro A) para a VPS, como o `app`.
+2. `.env`: `SITE_DOMAIN`, `DOCS_DOMAIN` (padrões acima) e `SITE_ENABLED=true`.
+3. Caddy (`docker/caddy/Caddyfile`): blocos dos três domínios; o Caddy emite e renova os certificados sozinho.
+   Depois de editar: `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`.
+4. `docker compose exec -T app php artisan optimize` e confira que as rotas do site entraram no cache:
+   `docker compose exec -T app php artisan route:list | grep -c odsign.com.br` (deve ser maior que zero; se der 0,
+   rode o `optimize` de novo).
+5. `npm run build` (gera `site.css`/`site.ts` junto com o app).
+
+Em desenvolvimento local, use domínios como `site.localhost`/`ajuda.localhost` em `SITE_DOMAIN`/`DOCS_DOMAIN`.
+
 ## Verificação
 ```bash
-php artisan test        # 25 testes de feature (fluxo completo, segurança, superadmin, billing)
+php artisan test        # testes de feature, sempre no SQLite em memória (o phpunit.xml ignora o cache do `php artisan optimize` e as variáveis do container; o TestCase recusa outro banco)
 npx vue-tsc --noEmit    # typecheck
 npx eslint resources/js # lint frontend
 vendor/bin/pint --test  # lint PHP
