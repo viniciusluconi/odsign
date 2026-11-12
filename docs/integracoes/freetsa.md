@@ -27,17 +27,32 @@ Carimbo do tempo **independente da ICP-Brasil** sobre o PDF final de cada envelo
   `timeNotAvailable/systemFailure` são passageiras: a prova fica **pendente** (`next_attempt_at`, `last_error`) e a fila
   tenta de novo com espera crescente (15 s, 1 min, 5 min, 15 min, 30 min, 1 h, 1 h, 2 h, 2 h; 10 tentativas,
   `FREETSA_TRIES`). Depois disso, ou numa recusa definitiva (resposta que não confere), vira `failed` com o motivo.
-- `proofs:sweep` (a cada 10 min) devolve à fila provas pendentes sem tentativa recente. O remetente pode
-  **Reprocessar** na página do envelope (`POST /envelopes/{id}/provas/timestamp/reprocessar`).
+- `proofs:sweep` (a cada 10 min) devolve à fila provas pendentes sem tentativa recente. O remetente (ou admin da
+  conta) pode **Reprocessar** na página do envelope (`POST /envelopes/{id}/provas/timestamp/reprocessar`, 20/min):
+  zera as tentativas e enfileira na hora. Numa prova pendente à espera da próxima tentativa, o job devolvido à fila
+  com atraso segura o bloqueio de job único (`ShouldBeUnique`, até 1 h); o Reprocessar solta esse bloqueio antes de
+  enfileirar. Se o job atrasado rodar depois, encontra a prova emitida (ou a trava `proofs:timestamp:{id}`) e não
+  pede outro carimbo. A varredura não solta o bloqueio (não duplica jobs com a fila atrasada).
+- Botão **Testar carimbo**: job único `TestFreeTsa` com validade de 6 min (`uniqueFor`); um job perdido não bloqueia
+  os testes seguintes.
 - A conclusão do envelope nunca espera a FreeTSA.
 
 ## Downloads e verificação
-- `GET /envelopes/{id}/baixar/timestamp` (remetente), `/assinar/{token}/baixar/timestamp` (signatário) e
-  `GET /api/v1/envelopes/{id}/documents/timestamp` (API) entregam o `.tsr` (`application/timestamp-reply`). O ZIP
-  (`package`, e `combined` quando há prova emitida) leva o `.tsr`, os certificados públicos da FreeTSA e o comando:
-  `openssl ts -verify -data contrato.pdf -in contrato.pdf.tsr -CAfile verificacao/freetsa-cacert.pem -untrusted verificacao/freetsa-tsa.crt`.
-- `/verificar`: com o PDF enviado, o carimbo é conferido de novo sobre os bytes recebidos (`FreeTsa::verifyFile`,
-  `-attime genTime`).
+- O carimbo é sobre o **documento assinado** (o documento com a trilha de assinaturas no fim, bytes do `final_sha256`),
+  o mesmo arquivo do download **Documento assinado** (`signed`) nos envelopes concluídos com a trilha. Com o selo
+  ICP-Brasil ativo, esse arquivo já vem assinado digitalmente com o certificado da operadora (aplicado na conclusão,
+  antes do SHA-256): o carimbo cobre o arquivo assinado.
+- Nas telas, o `.tsr` não tem botão próprio: vai na **Trilha completa (.zip)** (`package`, oferecida em todo envelope
+  concluído; o antigo `combined` também cai nela quando há prova emitida), com os certificados públicos da FreeTSA e o
+  comando: `openssl ts -verify -data contrato.pdf -in contrato.pdf.tsr -CAfile verificacao/freetsa-cacert.pem -untrusted verificacao/freetsa-tsa.crt`.
+  As rotas `GET /envelopes/{id}/baixar/timestamp` (remetente), `/assinar/{token}/baixar/timestamp` (signatário) e
+  `GET /api/v1/envelopes/{id}/documents/timestamp` (API) continuam entregando só o `.tsr` (`application/timestamp-reply`).
+- `/verificar`: com o PDF enviado (`POST /verificar`, 20 por minuto por IP), o carimbo é conferido de novo sobre os bytes recebidos (`FreeTsa::verifyFile`,
+  `-attime genTime`). Se o `.tsr` ou os certificados não puderem ser lidos no servidor, a página responde normalmente
+  com "verificação do carimbo indisponível no momento" (nunca erro 500).
+- Acesso: downloads e Reprocessar passam pelo tenant (outra conta = 404) e por `authorizeView`/`authorizeManage`
+  (colega sem acesso = 403; visualizador baixa, mas não reprocessa); signatário só pelo próprio link (`locked`), API
+  pelo dono do token.
 
 ## Certificados guardados (conferidos em 11/11/2026)
 | Arquivo | SHA-256 do PEM (publicado pela FreeTSA) | SHA-256 do DER | Validade |
@@ -53,3 +68,51 @@ A política no TSTInfo é `1.2.3.4.1` (padrão do OpenSSL, não documentada pela
 `tests/Feature/Proofs/EnvelopeProofsTest.php` e `SealAndTimestampIntegrationTest.php` (TSA de desenvolvimento
 respondendo no lugar da FreeTSA, sob a PKI fictícia); `FreeTsaLiveTest.php` usa a FreeTSA real com `FREETSA_LIVE=1`
 (uma requisição) e grava os arquivos em `FREETSA_LIVE_OUT`.
+
+## Pontos de entrada
+- Serviços: `App\Services\Proofs\Timestamp\FreeTsa` (url, buildRequest, newNonce, stamp, verifyResponse, verifyFile,
+  publicInfo), `TimestampToken`, `TimestampService` (enabled, issue, test), `EgressThrottle::freeTsa()`, `OpenSsl`,
+  `ProofException`, `ProofManager` (register, dispatch, queue, retry, sweep), `ProofPackage`.
+- Filas: `App\Jobs\IssueTimestamp` (único por prova, tentativas contadas na prova, `Concerns\ProcessesProof`),
+  `App\Jobs\TestFreeTsa`; comando `proofs:sweep` (agendado a cada 10 min em `bootstrap/app.php`).
+- Rotas: `GET /envelopes/{envelope}/baixar/{kind}`, `POST /envelopes/{envelope}/provas/{kind}/reprocessar`,
+  `GET /assinar/{token}/baixar/{kind}`, `GET /api/v1/envelopes/{id}/documents/{kind}`, `/verificar` (show/check),
+  `POST /superadmin/integracoes/freetsa/testar`.
+- Telas: Superadmin › Integrações › FreeTSA (`Superadmin/Integrations.vue`), página do envelope (`Envelopes/Show.vue`,
+  `ProofStatus`), assinatura concluída, verificação pública (`Verify.vue`), comprovante (`pdf/certificate.blade.php`).
+
+## Integridade
+
+### Revisão de 11/11/2026 09:41 — status: ÍNTEGRO
+Conferido: só o SHA-256 binário sai (requisição < 100 bytes, sem PDF/nomes/dados do envelope); nonce de 64 bits,
+`certReq`, imprint e algoritmo conferidos contra a requisição e `openssl ts -verify -queryfile` antes de gravar
+`issued`; `subject_sha256 = final_sha256` e bytes relidos de `final-{sha16}.pdf` antes de pedir; uma prova por tipo
+(índice único + `firstOrCreate` na transação da conclusão + trava `proofs:timestamp:{id}` + `ShouldBeUnique`);
+`EgressThrottle` em todos os caminhos (emissão, teste, teste ao vivo); FreeTSA fora do ar = pendente/falha sem travar a
+conclusão; jobs sem sessão usam `withoutGlobalScopes` e o `account_id` da própria prova; nenhuma credencial envolvida
+(mensagens de erro sem dados sensíveis); a página pública oculta motivos técnicos.
+
+Achados e correções:
+1. **Média — Reprocessar não fazia nada numa prova pendente à espera de retentativa** (corrigido). O job devolvido à
+   fila com atraso (`release`, até 2 h) segura o bloqueio de `ShouldBeUnique`; o novo envio do Reprocessar era
+   descartado em silêncio e a tela dizia "enviado para reprocessamento". `ProofManager::retry` agora solta o bloqueio
+   (`Illuminate\Bus\UniqueLock::release`) só nesse caso, antes de enfileirar; o job atrasado, se rodar depois, não
+   carimba de novo. Vale também para o selo ICP-Brasil (mesmo `ProofManager`).
+2. **Baixa — `TestFreeTsa` sem validade no bloqueio de job único** (corrigido): um job perdido (fila limpa, Redis
+   reiniciado) bloqueava os testes seguintes indefinidamente (Redis) ou por 24 h (banco). `uniqueFor = 360`.
+3. **Baixa — `/verificar` com PDF enviado dava erro 500** se o `.tsr` ou os certificados não pudessem ser lidos
+   (armazenamento fora do ar) (corrigido): responde com "verificação do carimbo indisponível no momento".
+4. Observação (sem mudança): disputa pela trava do `EgressThrottle` por mais de 20 s conta uma tentativa
+   (transitória, com espera crescente); com poucos workers não ocorre. `TimestampToken::signerCertificate` usa o
+   primeiro certificado do token (a FreeTSA só inclui o da TSA); só alimenta dados exibidos, a validação é do OpenSSL.
+
+Testes novos: `EnvelopeProofsTest::test_reprocessing_a_pending_timestamp_waiting_for_backoff_runs_now_without_duplicating`
+(falhava antes da correção), `test_timestamp_download_and_reprocessing_respect_envelope_access` (outra conta 404 na web
+e na API, colega 403, visualizador não reprocessa, nenhuma requisição à FreeTSA sem permissão, tipo desconhecido 404),
+`test_public_verification_survives_a_missing_timestamp_file`; `SealAndTimestampIntegrationTest::test_lost_freetsa_test_job_does_not_block_new_tests_forever`
+(falhava antes) e `test_freetsa_test_failure_is_recorded_without_leaving_pending`. Tudo com `Http::fake` e a TSA de
+desenvolvimento; a FreeTSA real não foi chamada.
+
+Verificações: `php artisan test` (294 aprovados, 1 ignorado: `FreeTsaLiveTest` sem `FREETSA_LIVE=1`),
+`vendor/bin/pint --test`, `npx vue-tsc --noEmit`, `npx eslint resources/js`, `vite build`,
+`node scripts/sanitize-evidence.mjs --check` — todas passando.

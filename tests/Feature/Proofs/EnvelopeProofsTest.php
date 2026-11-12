@@ -7,12 +7,15 @@ use App\Jobs\SealCompletionCertificate;
 use App\Models\ApiToken;
 use App\Models\Envelope;
 use App\Models\EnvelopeProof;
+use App\Models\SealCertificate;
 use App\Models\User;
 use App\Services\CompletionService;
 use App\Services\Proofs\ProofManager;
 use App\Services\Proofs\Seal\PadesVerifier;
+use App\Services\Proofs\SealService;
 use App\Support\Der;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -186,6 +189,75 @@ class EnvelopeProofsTest extends TestCase
         $this->post(route('envelopes.proofs.retry', [$env, 'timestamp']))->assertSessionHas('error');
     }
 
+    public function test_reprocessing_a_pending_timestamp_waiting_for_backoff_runs_now_without_duplicating(): void
+    {
+        $this->enableProofIntegrations(seal: false);
+        $this->tsaDown = true;
+        $env = $this->completedEnvelope();
+        $ts = $env->proof('timestamp');
+        $this->assertSame('pending', $ts->status);
+        $this->assertTrue($ts->next_attempt_at->isFuture(), 'à espera da próxima tentativa (job devolvido à fila com atraso)');
+
+        // O job atrasado ainda segura o bloqueio de job único: o Reprocessar precisa rodar agora mesmo assim.
+        $this->tsaDown = false;
+        $this->actingAs($env->sender)->post(route('envelopes.proofs.retry', [$env, 'timestamp']))->assertSessionHas('success');
+        $ts->refresh();
+        $this->assertSame('issued', $ts->status, (string) $ts->last_error);
+        $this->assertSame(1, $ts->attempts);
+        $calls = $this->tsaCalls;
+
+        // O job atrasado que roda depois encontra a prova emitida e não pede outro carimbo.
+        IssueTimestamp::dispatchSync($ts->id);
+        $this->assertSame($calls, $this->tsaCalls);
+        $this->assertSame(1, EnvelopeProof::where('envelope_id', $env->id)->where('kind', 'timestamp')->count());
+    }
+
+    public function test_timestamp_download_and_reprocessing_respect_envelope_access(): void
+    {
+        config(['proofs.freetsa.tries' => 1]);
+        $this->enableProofIntegrations(seal: false);
+        $this->tsaDown = true;
+        $env = $this->completedEnvelope();
+        $this->assertSame('failed', $env->proof('timestamp')->status);
+        $this->tsaDown = false;
+        $calls = $this->tsaCalls;
+
+        // Outra conta: o envelope não existe para ela (tenant), nem para baixar nem para reprocessar.
+        $stranger = User::factory()->create();
+        $this->actingAs($stranger)->get(route('envelopes.download', [$env, 'timestamp']))->assertNotFound();
+        $this->post(route('envelopes.proofs.retry', [$env, 'timestamp']))->assertNotFound();
+        [, $apiToken] = ApiToken::issue($stranger, 'teste');
+        $this->withToken($apiToken)->get('/api/v1/envelopes/'.$env->id.'/documents/timestamp')->assertNotFound();
+
+        // Mesma conta: colega remetente não vê; visualizador vê, mas não reprocessa.
+        $colleague = User::factory()->role('sender')->create(['account_id' => $env->account_id]);
+        $this->actingAs($colleague)->get(route('envelopes.download', [$env, 'timestamp']))->assertForbidden();
+        $this->post(route('envelopes.proofs.retry', [$env, 'timestamp']))->assertForbidden();
+        $viewer = User::factory()->role('viewer')->create(['account_id' => $env->account_id]);
+        $this->actingAs($viewer)->post(route('envelopes.proofs.retry', [$env, 'timestamp']))->assertForbidden();
+        $this->assertSame('failed', $env->proof('timestamp')->fresh()->status);
+        $this->assertSame($calls, $this->tsaCalls, 'nenhuma requisição à FreeTSA sem permissão');
+
+        // Só quem gerencia o envelope reprocessa; tipo de prova desconhecido não existe.
+        $this->actingAs($env->sender)->post(route('envelopes.proofs.retry', [$env, 'outra']))->assertNotFound();
+        $this->post(route('envelopes.proofs.retry', [$env, 'timestamp']))->assertSessionHas('success');
+        $this->assertSame('issued', $env->proof('timestamp')->fresh()->status);
+    }
+
+    public function test_public_verification_survives_a_missing_timestamp_file(): void
+    {
+        $this->enableProofIntegrations(seal: false);
+        $env = $this->completedEnvelope();
+        $ts = $env->proof('timestamp');
+        $final = Storage::disk('local')->get($env->final_document_path);
+        Storage::disk('local')->delete($ts->path);
+        auth()->logout();
+
+        $this->post(route('verify.check'), ['file' => UploadedFile::fake()->createWithContent('contrato.pdf', $final)])->assertOk()
+            ->assertInertia(fn ($p) => $p->where('result.match', 'contract')->where('result.live.timestamp.ok', false)
+                ->where('result.live.timestamp.reason', fn ($r) => str_contains((string) $r, 'indisponível')));
+    }
+
     public function test_repeated_completion_and_retries_keep_the_same_contract_and_proofs(): void
     {
         $this->enableProofIntegrations();
@@ -235,6 +307,56 @@ class EnvelopeProofsTest extends TestCase
         // Sem certificado ativo o selo fica desligado: envelope novo sem selo (estado real "não aplicado").
         $new = $this->completedEnvelope();
         $this->assertNull($new->proof('seal'));
+    }
+
+    public function test_expired_or_removed_seal_fails_with_reason_and_can_be_reprocessed(): void
+    {
+        $admin = $this->enableProofIntegrations(freetsa: false);
+        $issued = $this->completedEnvelope();
+        $issuedBytes = Storage::disk('local')->get($issued->certificate_path);
+        $this->assertSame('issued', $issued->proof('seal')->status);
+
+        // Certificado vencido: a prova nova falha com o motivo e o comprovante publicado é o sem selo.
+        SealCertificate::current()->forceFill(['not_after' => now()->subDay()])->save();
+        $env = $this->completedEnvelope();
+        $seal = $env->proof('seal');
+        $this->assertSame('failed', $seal->status);
+        $this->assertStringContainsString('O certificado de selo expirou em', $seal->last_error);
+        $this->assertNotSame($seal->path, $env->certificate_path);
+        $this->actingAs($env->sender)->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->where('envelope.proofs.seal.status', 'failed'));
+        $this->get(route('envelopes.download', [$env, 'certificate']))->assertOk();
+
+        // Outra conta não reprocessa nem baixa (tenant); a prova não muda.
+        $stranger = User::factory()->create();
+        $this->actingAs($stranger)->post(route('envelopes.proofs.retry', [$env, 'seal']))->assertNotFound();
+        $this->get(route('envelopes.download', [$env, 'certificate']))->assertNotFound();
+        $this->get(route('envelopes.download', [$issued, 'package']))->assertNotFound();
+        [, $apiToken] = ApiToken::issue($stranger, 'teste');
+        $this->withToken($apiToken)->get('/api/v1/envelopes/'.$issued->id.'/documents/certificate')->assertNotFound();
+        $this->assertSame('failed', $seal->fresh()->status);
+
+        // Novo certificado e Reprocessar: sela agora, com o certificado novo, sobre a mesma versão do contrato.
+        $this->uploadSeal($admin, 'seal-legacy.p12')->assertSessionHasNoErrors();
+        $this->actingAs($env->sender)->post(route('envelopes.proofs.retry', [$env, 'seal']))->assertSessionHas('success');
+        $seal->refresh();
+        $env->refresh();
+        $this->assertSame('issued', $seal->status, (string) $seal->last_error);
+        $this->assertSame($env->final_sha256, $seal->subject_sha256);
+        $this->assertSame($seal->path, $env->certificate_path);
+        $this->assertSame(SealCertificate::current()->id, $seal->seal_certificate_id);
+        $this->assertTrue(app(PadesVerifier::class)->verify(Storage::disk('local')->get($seal->path))['valid']);
+
+        // Removido com uma prova pendente na fila: falha com o motivo (integração desligada), sem tocar nas emitidas.
+        Queue::fake();
+        $pending = $this->completedEnvelope()->proof('seal');
+        $this->assertSame('pending', $pending->status);
+        $this->actingAs($admin)->delete(route('superadmin.integrations.seal.destroy'))->assertSessionHas('success');
+        (new SealCompletionCertificate($pending->id))->handle(app(SealService::class));
+        $pending->refresh();
+        $this->assertSame('failed', $pending->status);
+        $this->assertStringContainsString('desligada', $pending->last_error);
+        $this->assertSame($issuedBytes, Storage::disk('local')->get($issued->fresh()->certificate_path));
+        $this->assertTrue(app(PadesVerifier::class)->verify($issuedBytes)['valid']);
     }
 
     protected function opensslCms(string $pdf, string $dir): array

@@ -12,6 +12,9 @@ use App\Support\Der;
  */
 class PadesVerifier
 {
+    /** Certificados do CMS considerados para montar a cadeia (folha à parte). */
+    public const MAX_POOL = 16;
+
     public function __construct(protected OpenSsl $openssl, protected CertificateInspector $inspector, protected ChainValidator $chains) {}
 
     /**
@@ -88,9 +91,12 @@ class PadesVerifier
             $r['errors'][] = 'O selo não segue o perfil PAdES esperado (ETSI.CAdES.detached com signing-certificate-v2).';
         }
 
-        // 3) Cadeia até a raiz oficial na data declarada do selo.
+        // 3) Cadeia até a raiz oficial na data declarada do selo, só com os certificados do próprio CMS (o selo do
+        // ODSign leva as intermediárias): nada de AIA, cujos endereços viriam do arquivo enviado na página pública
+        // (requisições a endereços internos escolhidos por terceiros). Poucos certificados bastam para uma cadeia.
         $at = $r['signed_at'] ? strtotime($r['signed_at']) : null;
-        $chain = $this->chains->validate($signerDer, array_values(array_filter($pool, fn ($d) => $d !== $signerDer)), $checkRevocation, $at ?: null);
+        $others = array_slice(array_values(array_filter($pool, fn ($d) => $d !== $signerDer)), 0, self::MAX_POOL);
+        $chain = $this->chains->validate($signerDer, $others, $checkRevocation, $at ?: null, false);
         $r['chain'] = $chain['ok'];
         $r['development'] = $chain['development'];
         $r['chain_path'] = $chain['chain'];

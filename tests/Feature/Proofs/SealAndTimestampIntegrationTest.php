@@ -12,16 +12,21 @@ use App\Services\Proofs\ProofException;
 use App\Services\Proofs\Seal\CertificateInspector;
 use App\Services\Proofs\Seal\ChainValidator;
 use App\Services\Proofs\Seal\DevPki;
+use App\Services\Proofs\Seal\PadesSigner;
 use App\Services\Proofs\Seal\Pkcs12Reader;
 use App\Services\Proofs\Seal\SealCredentialValidator;
 use App\Services\Proofs\Seal\SealPolicies;
 use App\Services\Proofs\Seal\SealValidationException;
+use App\Services\Proofs\SealService;
 use App\Services\Proofs\Timestamp\FreeTsa;
 use App\Services\Proofs\TimestampService;
 use App\Support\Der;
+use Barryvdh\DomPDF\Facade\Pdf as DomPdf;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -170,6 +175,57 @@ class SealAndTimestampIntegrationTest extends TestCase
         Crypt::decryptString($cert->getRawOriginal('password_ciphertext'));
     }
 
+    public function test_unexpected_failure_on_upload_is_a_clear_error_without_details(): void
+    {
+        $this->mock(SealService::class, fn ($m) => $m->shouldReceive('install')->andThrow(new \RuntimeException('detalhe interno do servidor')));
+        $this->uploadSeal($this->admin)->assertRedirect()->assertSessionHasErrors('certificate')->assertSessionHas('error', 'Certificado não instalado.');
+        $this->assertStringNotContainsString('detalhe interno', session('errors')->first('certificate'));
+        $this->assertSame(0, SealCertificate::count());
+    }
+
+    public function test_upload_message_tells_when_the_seal_integration_is_still_off(): void
+    {
+        $this->uploadSeal($this->admin)->assertSessionHasNoErrors();
+        $this->assertStringContainsString('Ative a integração do selo', session('success'));
+        Integration::where('type', 'icp_seal')->update(['active' => true]);
+        $this->uploadSeal($this->admin, 'seal-legacy.p12')->assertSessionHasNoErrors();
+        $this->assertStringContainsString('ativo para as próximas selagens', session('success'));
+    }
+
+    public function test_operator_cnpj_cannot_be_changed_or_cleared_while_a_certificate_is_active(): void
+    {
+        $this->uploadSeal($this->admin)->assertSessionHasNoErrors();
+        foreach (['11.444.777/0001-61', ''] as $cnpj) {
+            $this->actingAs($this->admin)->put(route('superadmin.integrations.update', 'icp_seal'), ['active' => true, 'credentials' => ['operator_cnpj' => $cnpj]])
+                ->assertSessionHasErrors('credentials.operator_cnpj');
+            $this->assertSame('11222333000181', SealService::operatorCnpj());
+        }
+        // O mesmo CNPJ (com máscara) continua salvando e ativando.
+        $this->put(route('superadmin.integrations.update', 'icp_seal'), ['active' => true, 'credentials' => ['operator_cnpj' => '11.222.333/0001-81']])->assertSessionHas('success');
+        $this->assertTrue(SealService::enabled());
+    }
+
+    public function test_public_verification_never_fetches_issuer_addresses_from_the_uploaded_file(): void
+    {
+        // PDF selado por terceiros sem as intermediárias no CMS: o certificado aponta (AIA) para um endereço externo.
+        $credential = app(Pkcs12Reader::class)->read((string) file_get_contents($this->pki('seal.p12')), 'senha-dev-123')->withChain([]);
+        $pdf = DomPdf::loadHTML('<p>Arquivo de terceiros</p>')->setPaper('a4')->output();
+        $signed = app(PadesSigner::class)->sign($pdf, $credential, ['name' => 'Terceiro']);
+        $this->assertNotEmpty(app(CertificateInspector::class)->inspect($credential->certificate)['ca_issuers']);
+        Cache::flush();
+        $before = count(Http::recorded());
+
+        $this->post(route('verify.check'), ['file' => UploadedFile::fake()->createWithContent('terceiro.pdf', $signed)])->assertOk()
+            ->assertInertia(fn ($p) => $p->where('result.valid', false)->where('result.live.seal.integrity', true)->where('result.live.seal.chain', false)->where('result.live.seal.ok', false));
+        $this->assertSame($before, count(Http::recorded()), 'nenhuma requisição a endereços vindos do arquivo enviado');
+
+        // Envio em massa de arquivos para conferir: limitado por IP.
+        for ($i = 0; $i < 19; $i++) {
+            $this->post(route('verify.check'), ['file' => UploadedFile::fake()->createWithContent('x.pdf', '%PDF-1.4')]);
+        }
+        $this->post(route('verify.check'), ['file' => UploadedFile::fake()->createWithContent('x.pdf', '%PDF-1.4')])->assertStatus(429);
+    }
+
     public function test_seal_test_button_seals_and_verifies_a_sample(): void
     {
         $this->actingAs($this->admin)->post(route('superadmin.integrations.test', 'icp_seal'))->assertSessionHas('error');
@@ -191,6 +247,32 @@ class SealAndTimestampIntegrationTest extends TestCase
         $i = Integration::where('type', 'freetsa')->first();
         $this->assertTrue($i->last_test_ok, (string) $i->last_error);
         $this->actingAs($this->admin)->get(route('superadmin.integrations.index', ['tab' => 'freetsa']))->assertInertia(fn ($p) => $p->where('freetsa.test_pending', false));
+    }
+
+    public function test_lost_freetsa_test_job_does_not_block_new_tests_forever(): void
+    {
+        Queue::fake();
+        $this->actingAs($this->admin)->post(route('superadmin.integrations.test', 'freetsa'))->assertSessionHas('success');
+        // Segundo clique com o primeiro ainda na fila: único (não duplica a requisição à FreeTSA).
+        $this->post(route('superadmin.integrations.test', 'freetsa'))->assertSessionHas('success');
+        Queue::assertPushed(TestFreeTsa::class, 1);
+
+        // O job se perdeu (fila limpa, worker reiniciado): passado o aviso "na fila", um novo teste entra na fila.
+        $this->travel(7)->minutes();
+        $this->post(route('superadmin.integrations.test', 'freetsa'))->assertSessionHas('success');
+        Queue::assertPushed(TestFreeTsa::class, 2);
+    }
+
+    public function test_freetsa_test_failure_is_recorded_without_leaving_pending(): void
+    {
+        $this->tsaDown = true;
+        Cache::put(TestFreeTsa::PENDING_KEY, now()->toIso8601String(), 300);
+        (new TestFreeTsa)->handle(app(TimestampService::class));
+        $i = Integration::where('type', 'freetsa')->first();
+        $this->assertFalse($i->last_test_ok);
+        $this->assertStringContainsString('FreeTSA indisponível', (string) $i->last_error);
+        $this->assertFalse(Cache::has(TestFreeTsa::PENDING_KEY));
+        $this->assertSame(1, $this->tsaCalls, 'o teste faz uma única requisição');
     }
 
     public function test_freetsa_request_carries_only_the_binary_digest_and_response_is_checked_against_it(): void

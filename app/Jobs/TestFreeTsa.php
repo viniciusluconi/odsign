@@ -21,6 +21,10 @@ class TestFreeTsa implements ShouldBeUnique, ShouldQueue
 
     public int $timeout = 90;
 
+    // Bloqueio de job único com validade (um pouco além do aviso "na fila" de 5 min): se o job se perder, o
+    // botão Testar volta a funcionar em vez de ficar descartando os novos testes indefinidamente.
+    public int $uniqueFor = 360;
+
     public function handle(TimestampService $timestamps): void
     {
         $i = Integration::firstOrNew(['type' => 'freetsa']);

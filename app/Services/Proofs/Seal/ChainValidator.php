@@ -62,10 +62,12 @@ class ChainValidator
 
     /**
      * @param  list<string>  $pool  certificados DER disponíveis (cadeia do PFX ou do CMS)
+     * @param  bool  $fetchIssuers  buscar intermediárias ausentes pelo AIA. Desligado na verificação de arquivos de
+     *                              terceiros (página pública): os endereços viriam de um certificado escolhido por quem enviou o arquivo.
      * @return array{ok: bool, error: string|null, chain: list<array{subject: string, fingerprint: string}>,
      *   root: string|null, development: bool, revocation: string, revocation_error: string|null, intermediates: list<string>}
      */
-    public function validate(string $leaf, array $pool = [], bool $checkRevocation = true, ?int $atTime = null): array
+    public function validate(string $leaf, array $pool = [], bool $checkRevocation = true, ?int $atTime = null, bool $fetchIssuers = true): array
     {
         $anchors = $this->anchors();
         $result = ['ok' => false, 'error' => null, 'chain' => [], 'root' => null, 'development' => false, 'revocation' => 'not_checked', 'revocation_error' => null, 'intermediates' => []];
@@ -97,7 +99,7 @@ class ChainValidator
                     break;
                 }
             }
-            if (! $issuer) {
+            if (! $issuer && $fetchIssuers) {
                 foreach ($current['ca_issuers'] as $url) {
                     foreach ($this->fetchCertificates($url) as $cand) {
                         if ($this->issuedBy($current, $cand)) {

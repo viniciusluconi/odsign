@@ -30,7 +30,7 @@ class SealCredentialValidator
      *
      * @throws SealValidationException com o relatório quando alguma conferência falha
      */
-    public function validate(string $pfx, #[\SensitiveParameter] string $password, ?string $operatorCnpj): array
+    public function validate(#[\SensitiveParameter] string $pfx, #[\SensitiveParameter] string $password, ?string $operatorCnpj): array
     {
         $report = [];
         $add = function (string $key, ?bool $ok, string $detail) use (&$report) {

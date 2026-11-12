@@ -15,7 +15,7 @@ class Pkcs12Reader
 {
     public function __construct(protected OpenSsl $openssl) {}
 
-    public function read(string $pfx, #[\SensitiveParameter] string $password): SealCredential
+    public function read(#[\SensitiveParameter] string $pfx, #[\SensitiveParameter] string $password): SealCredential
     {
         $certs = [];
         $keyPem = null;
