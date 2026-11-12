@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Building2, Users } from '@lucide/vue';
+import { Building2, Users } from '@/icons';
 import StatCard from '@/Components/StatCard.vue';
 import PageTabs from './PageTabs.vue';
 import type { CustomerCan, CustomerKpis } from './types';

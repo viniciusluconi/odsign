@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { Eraser, Upload } from '@lucide/vue';
+import { Eraser, Upload } from '@/icons';
 import UiInput from './ui/UiInput.vue';
 import UiTabs from './ui/UiTabs.vue';
 import { SIGNATURE_FONTS, fileToPng, textToPng, trim } from '@/lib/signature';
@@ -155,7 +155,7 @@ defineExpose({ produce });
                 <div class="relative rounded-sm border border-ink-300 bg-white">
                     <canvas ref="canvas" class="w-full touch-none" :class="drawOnly ? 'h-56' : 'h-48'" aria-label="Desenhe sua assinatura" @pointerdown="down" @pointermove="move" @pointerup="up" @pointerleave="up" />
                     <span class="pointer-events-none absolute inset-x-8 bottom-10 border-b border-dashed border-ink-300" />
-                    <button type="button" class="absolute top-2 right-2 inline-flex items-center gap-1 rounded-sm px-2 py-1 text-sm hover:bg-ink-050" @click="setupCanvas"><Eraser :size="16" />Limpar</button>
+                    <button type="button" class="absolute top-2 right-2 inline-flex items-center gap-1 rounded-sm px-2 py-1 text-sm hover:bg-ink-050" @click="setupCanvas"><Eraser :size="18" />Limpar</button>
                 </div>
                 <p class="ods-help mt-1">Use o mouse, o dedo ou uma caneta.</p>
             </div>

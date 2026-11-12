@@ -3,11 +3,13 @@ import { createApp, h, type DefineComponent } from 'vue';
 import { createInertiaApp, router } from '@inertiajs/vue3';
 import type { SharedProps } from '@/types';
 import { vTooltip } from '@/lib/tooltip';
+import { titleWithCount } from '@/lib/notifications';
 
 const appName = document.title || 'OdSign';
 
 createInertiaApp({
-    title: (title) => (title ? `${title} · ${appName}` : appName),
+    // Com notificações novas, o título da aba leva o contador do sino: "(3) Envelopes · ODSign".
+    title: (title) => titleWithCount(title ? `${title} · ${appName}` : appName),
     resolve: (name) => {
         const pages = import.meta.glob<DefineComponent>('./Pages/**/*.vue');
         const page = pages[`./Pages/${name}.vue`];

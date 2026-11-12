@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, CircleMinus, ShieldCheck, ShieldX, Upload } from '@lucide/vue';
+import { CircleAlert, CircleCheck, CircleMinus, ShieldCheck, ShieldX, Upload } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import ProofStatus from '@/Components/Proofs/ProofStatus.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -48,7 +48,7 @@ const tone = (ok: boolean | null | undefined) => (ok ? 'text-success-600' : ok =
         <div v-if="r" class="mb-6 space-y-3">
             <div class="rounded-sm p-4" :class="r.valid ? 'bg-success-100' : 'bg-danger-100'">
                 <div class="flex items-center gap-2 font-semibold">
-                    <ShieldCheck v-if="r.valid" :size="22" class="text-success-600" /><ShieldX v-else :size="22" class="text-danger-600" />
+                    <ShieldCheck v-if="r.valid" :size="24" filled class="shrink-0 text-success-600" /><ShieldX v-else :size="24" filled class="shrink-0 text-danger-600" />
                     {{ headline }}
                 </div>
                 <dl v-if="r.valid" class="mt-3 space-y-1 text-sm">
@@ -62,7 +62,7 @@ const tone = (ok: boolean | null | undefined) => (ok ? 'text-success-600' : ok =
 
             <!-- 1) Correspondência de hash -->
             <div class="rounded-sm border border-ink-100 bg-white p-3 text-sm">
-                <p class="flex items-center gap-2 font-medium"><component :is="icon(r.valid)" :size="18" :class="tone(r.valid)" />Correspondência de hash (SHA-256)</p>
+                <p class="flex items-center gap-2 font-medium"><component :is="icon(r.valid)" :size="18" filled class="shrink-0" :class="tone(r.valid)" />Correspondência de hash (SHA-256)</p>
                 <p class="mt-1 text-ink-700">
                     <template v-if="r.match === 'contract'">O SHA-256 deste arquivo é o do contrato final registrado no envelope e impresso no comprovante.</template>
                     <template v-else-if="r.match === 'certificate'">O SHA-256 deste arquivo é o do comprovante selado. Contrato final vinculado: <span class="font-mono text-xs break-all">{{ r.final_sha256 }}</span></template>
@@ -75,7 +75,7 @@ const tone = (ok: boolean | null | undefined) => (ok ? 'text-success-600' : ok =
             <template v-if="r.valid">
                 <ProofStatus kind="timestamp" :proof="r.timestamp ?? null" compact>
                     <p v-if="liveTs" class="mt-2 flex items-start gap-2 text-sm">
-                        <component :is="icon(liveTs.ok)" :size="16" class="mt-0.5 shrink-0" :class="tone(liveTs.ok)" />
+                        <component :is="icon(liveTs.ok)" :size="18" filled class="mt-px shrink-0" :class="tone(liveTs.ok)" />
                         {{ liveTs.ok ? 'Conferido agora: o carimbo da FreeTSA corresponde a este arquivo (assinatura e cadeia válidas).' : `Conferido agora: ${liveTs.reason}` }}
                     </p>
                 </ProofStatus>
@@ -84,12 +84,12 @@ const tone = (ok: boolean | null | undefined) => (ok ? 'text-success-600' : ok =
             <!-- 3) Selo eletrônico -->
             <ProofStatus v-if="r.valid && !liveSeal" kind="seal" :proof="r.seal ?? null" compact />
             <div v-if="liveSeal" class="rounded-sm border border-ink-100 bg-white p-3 text-sm">
-                <p class="flex items-center gap-2 font-medium"><component :is="icon(liveSeal.ok)" :size="18" :class="tone(liveSeal.ok)" />Selo eletrônico ICP-Brasil — conferido agora neste arquivo</p>
+                <p class="flex items-center gap-2 font-medium"><component :is="icon(liveSeal.ok)" :size="18" filled class="shrink-0" :class="tone(liveSeal.ok)" />Selo eletrônico ICP-Brasil — conferido agora neste arquivo</p>
                 <p v-if="liveSeal.ok" class="mt-1 text-ink-700">Este selo identifica a empresa que emitiu o comprovante e permite verificar sua integridade. O SHA-256 vincula o comprovante à versão final do contrato.</p>
                 <ul class="mt-2 space-y-1">
-                    <li class="flex items-center gap-2"><component :is="icon(liveSeal.integrity)" :size="16" :class="tone(liveSeal.integrity)" />Integridade do conteúdo assinado</li>
-                    <li class="flex items-center gap-2"><component :is="icon(liveSeal.covers_whole_file)" :size="16" :class="tone(liveSeal.covers_whole_file)" />Nada acrescentado depois do selo</li>
-                    <li class="flex items-center gap-2"><component :is="icon(liveSeal.chain)" :size="16" :class="tone(liveSeal.chain)" />Cadeia até uma raiz oficial da ICP-Brasil</li>
+                    <li class="flex items-center gap-2"><component :is="icon(liveSeal.integrity)" :size="18" filled class="shrink-0" :class="tone(liveSeal.integrity)" />Integridade do conteúdo assinado</li>
+                    <li class="flex items-center gap-2"><component :is="icon(liveSeal.covers_whole_file)" :size="18" filled class="shrink-0" :class="tone(liveSeal.covers_whole_file)" />Nada acrescentado depois do selo</li>
+                    <li class="flex items-center gap-2"><component :is="icon(liveSeal.chain)" :size="18" filled class="shrink-0" :class="tone(liveSeal.chain)" />Cadeia até uma raiz oficial da ICP-Brasil</li>
                 </ul>
                 <p v-if="liveSeal.signer" class="mt-2 text-ink-700">Emitente: {{ liveSeal.signer.subject_name }} · CNPJ {{ formatCnpj(liveSeal.signer.cnpj) }} · AC {{ liveSeal.signer.issuer_name }}{{ liveSeal.signed_at ? ` · selado em ${formatDate(liveSeal.signed_at)}` : '' }}</p>
                 <p v-if="liveSeal.development" class="mt-1 text-xs font-medium text-warning-600">Credencial de desenvolvimento (fictícia): sem validade jurídica.</p>
@@ -98,7 +98,7 @@ const tone = (ok: boolean | null | undefined) => (ok ? 'text-success-600' : ok =
             <p v-if="r.valid && r.match === 'contract' && !liveTs && r.timestamp?.issued" class="text-xs text-ink-700">Envie o PDF para conferir o carimbo de novo sobre os bytes do arquivo.</p>
         </div>
         <label class="flex h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-sm border-2 border-dashed border-ink-300 bg-ink-050 text-center text-sm">
-            <Upload :size="22" />{{ form.processing ? 'Calculando…' : 'Enviar o PDF assinado ou o comprovante' }}
+            <Upload :size="24" />{{ form.processing ? 'Calculando…' : 'Enviar o PDF assinado ou o comprovante' }}
             <input type="file" accept="application/pdf" class="sr-only" @change="upload" />
         </label>
         <p v-if="form.errors.file" class="ods-error">{{ form.errors.file }}</p>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { Plus } from '@lucide/vue';
+import { Plus } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import CustomersHeader from '@/Components/Superadmin/CustomersHeader.vue';
@@ -30,8 +30,8 @@ const usersTab = ref<InstanceType<typeof UsersTab> | null>(null);
     <Head :title="tab === 'accounts' ? 'Clientes · Contas' : 'Clientes · Usuários'" />
     <SuperadminLayout title="Clientes">
         <template #actions>
-            <UiButton v-if="tab === 'accounts'" variant="primary" @click="accountsTab?.create()"><Plus :size="16" />Nova conta</UiButton>
-            <UiButton v-else variant="primary" @click="usersTab?.create()"><Plus :size="16" />Novo usuário</UiButton>
+            <UiButton v-if="tab === 'accounts'" variant="primary" @click="accountsTab?.create()"><Plus :size="20" />Nova conta</UiButton>
+            <UiButton v-else variant="primary" @click="usersTab?.create()"><Plus :size="20" />Novo usuário</UiButton>
         </template>
         <CustomersHeader :kpis="kpis" :can="can" :tab="tab" />
         <AccountsTab v-if="tab === 'accounts'" ref="accountsTab" :accounts="accounts as Paginated<AccountRow>" :plans="plans ?? []" :filters="filters" :counts="counts" :can-users="can.users" />

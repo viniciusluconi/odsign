@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, History, LayoutGrid, ListChecks, MessageSquareText, RefreshCw } from '@lucide/vue';
+import { CircleAlert, CircleCheck, History, LayoutGrid, ListChecks, MessageSquareText, RefreshCw } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import PageTabs from '@/Components/Superadmin/PageTabs.vue';
@@ -92,11 +92,11 @@ const primaryLimit = computed(() => {
     <Head title="SMS" />
     <SuperadminLayout title="SMS">
         <template #actions>
-            <UiButton :loading="refreshing" :disabled="!anyKey" @click="refresh"><RefreshCw :size="16" />Atualizar saldos</UiButton>
+            <UiButton :loading="refreshing" :disabled="!anyKey" @click="refresh"><RefreshCw :size="20" />Atualizar saldos</UiButton>
         </template>
 
         <section v-if="!anyKey" class="mb-6 flex flex-wrap items-start gap-5 rounded-lg border border-ink-100 bg-white p-6">
-            <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><MessageSquareText :size="26" /></span>
+            <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><MessageSquareText :size="28" /></span>
             <div class="min-w-0 flex-1">
                 <h2 class="text-2xl font-semibold">Conecte o SMS da plataforma</h2>
                 <p class="mt-1 max-w-2xl text-sm text-ink-700">

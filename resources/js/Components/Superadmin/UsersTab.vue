@@ -4,7 +4,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { MoreVertical, Plus, X } from '@lucide/vue';
+import { MoreVertical, Plus, X } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -77,7 +77,7 @@ const sorts = [
     </UiFilterBar>
     <p v-if="filteredAccount" class="mb-3 inline-flex items-center gap-2 rounded-full bg-info-100 px-3 py-1 text-sm text-info-600">
         Conta: <b>{{ filteredAccount.name }}</b>
-        <button type="button" aria-label="Remover filtro de conta" @click="apply({ account: null, page: 1 })"><X :size="14" /></button>
+        <button type="button" class="-m-1 rounded-full p-1 hover:bg-info-600/10" aria-label="Remover filtro de conta" @click="apply({ account: null, page: 1 })"><X :size="16" /></button>
     </p>
     <div v-if="selected.length" class="mb-3 flex flex-wrap items-center gap-2 rounded-sm bg-accent-100 px-4 py-2 text-sm">
         <b>{{ selected.length }} selecionado(s)</b>
@@ -114,12 +114,12 @@ const sorts = [
                     <td class="hidden lg:table-cell">{{ roles[u.role] }}</td>
                     <td class="hidden sm:table-cell"><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
                     <td class="whitespace-nowrap text-ink-700 hidden lg:table-cell" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
-                    <td><UiDropdown :items="userMenu(u, me, { edit: () => open(u), detail: true })"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreVertical :size="20" /></button></UiDropdown></td>
+                    <td><UiDropdown :items="userMenu(u, me, { edit: () => open(u), detail: true })"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
                 </tr>
             </tbody>
         </table>
         <UiEmptyState v-else title="Nenhum usuário encontrado" :description="filters.q ? 'Ajuste a busca ou os filtros.' : 'Superadmins ficam em Equipe, não nesta lista.'">
-            <UiButton v-if="!filters.q && filters.view !== 'deleted'" variant="primary" @click="open()"><Plus :size="16" />Novo usuário</UiButton>
+            <UiButton v-if="!filters.q && filters.view !== 'deleted'" variant="primary" @click="open()"><Plus :size="20" />Novo usuário</UiButton>
         </UiEmptyState>
     </UiDataTable>
     <UiPagination :meta="users.meta" @page="(n) => apply({ page: n })" />

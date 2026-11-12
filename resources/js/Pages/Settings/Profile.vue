@@ -9,7 +9,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
-import { Camera, MessageCircle, X } from '@lucide/vue';
+import { Camera, MessageCircle, X } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
@@ -88,7 +88,7 @@ async function saveSignature() {
                             :disabled="removingPhoto"
                             @click="removePhoto"
                         >
-                            <X :size="14" aria-hidden="true" />
+                            <X :size="16" aria-hidden="true" />
                         </button>
                     </div>
                     <div class="space-y-1">

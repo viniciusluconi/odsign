@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { ImageUp, Trash2 } from '@lucide/vue';
+import { ImageUp, Trash2 } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 
 /**
@@ -53,16 +53,16 @@ function clear() {
                 <span
                     class="absolute inset-0 flex items-center justify-center gap-1.5 bg-brand-950/75 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
                 >
-                    <ImageUp :size="15" /><span v-if="!favicon">Trocar</span>
+                    <ImageUp :size="16" /><span v-if="!favicon">Trocar</span>
                 </span>
             </template>
             <span v-else class="flex items-center gap-1.5 text-xs" :class="dark ? 'text-white/70 group-hover:text-white' : 'text-ink-700 group-hover:text-ink-900'">
-                <ImageUp :size="15" /><span v-if="!favicon">Enviar imagem</span>
+                <ImageUp :size="16" /><span v-if="!favicon">Enviar imagem</span>
             </span>
         </button>
         <input ref="input" type="file" :accept="accept" class="hidden" tabindex="-1" aria-hidden="true" @change="pick" />
         <UiButton v-if="preview" variant="secondary" size="sm" icon type="button" :aria-label="`Remover ${label.toLowerCase()}`" v-tooltip="'Remover'" @click="clear">
-            <Trash2 :size="15" />
+            <Trash2 :size="20" />
         </UiButton>
     </div>
 </template>

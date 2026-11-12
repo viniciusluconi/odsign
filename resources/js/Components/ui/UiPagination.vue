@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight } from '@lucide/vue';
+import { ChevronLeft, ChevronRight } from '@/icons';
 import UiSelect from './UiSelect.vue';
 
 const props = defineProps<{ meta: { current_page: number; last_page: number; total: number; per_page?: number }; perPageOptions?: number[] }>();
@@ -21,7 +21,7 @@ const emit = defineEmits<{ page: [n: number]; perPage: [n: number] }>();
                 aria-label="Página anterior"
                 @click="emit('page', meta.current_page - 1)"
             >
-                <ChevronLeft :size="16" />
+                <ChevronLeft :size="20" />
             </button>
             <button
                 type="button"
@@ -30,7 +30,7 @@ const emit = defineEmits<{ page: [n: number]; perPage: [n: number] }>();
                 aria-label="Próxima página"
                 @click="emit('page', meta.current_page + 1)"
             >
-                <ChevronRight :size="16" />
+                <ChevronRight :size="20" />
             </button>
         </div>
     </nav>

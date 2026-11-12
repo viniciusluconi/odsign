@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown } from '@lucide/vue';
+import { ChevronDown } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiDropdown, { type MenuItem } from '@/Components/ui/UiDropdown.vue';
 import type { AuthUser } from '@/types';

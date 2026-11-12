@@ -3,7 +3,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, LogIn, MoreHorizontal, Pencil, Plus, Building2 } from '@lucide/vue';
+import { ArrowLeft, LogIn, MoreHorizontal, Pencil, Plus, Building2 } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
@@ -79,7 +79,7 @@ const PAYMENT: Record<string, string> = { received: 'Paga', confirmed: 'Confirma
 <template>
     <Head :title="account.name" />
     <SuperadminLayout title="Clientes">
-        <Link :href="route('superadmin.accounts.index')" class="mb-4 inline-flex items-center gap-1 text-sm text-ink-700 hover:text-ink-900"><ArrowLeft :size="16" />Contas</Link>
+        <Link :href="route('superadmin.accounts.index')" class="mb-4 inline-flex items-center gap-1 text-sm text-ink-700 hover:text-ink-900"><ArrowLeft :size="18" />Contas</Link>
 
         <section class="mb-6 flex flex-wrap items-start gap-5 rounded-lg border border-ink-100 bg-white p-6">
             <UiIconAvatar :icon="Building2" :color-index="account.id" size="lg" />
@@ -95,9 +95,9 @@ const PAYMENT: Record<string, string> = { received: 'Paga', confirmed: 'Confirma
                 <p v-if="account.status === 'suspended' && account.suspended_at" class="mt-1 text-sm text-danger-600">Suspensa {{ relativeTime(account.suspended_at) }}.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <UiButton v-if="account.admin_id" variant="secondary" @click="router.post(route('superadmin.impersonate', account.admin_id))"><LogIn :size="16" />Acessar como admin</UiButton>
-                <UiButton variant="secondary" @click="editOpen = true"><Pencil :size="16" />Editar</UiButton>
-                <UiDropdown :items="moreMenu"><button type="button" class="rounded-sm border border-ink-300 p-2 hover:bg-ink-050" aria-label="Mais ações"><MoreHorizontal :size="20" /></button></UiDropdown>
+                <UiButton v-if="account.admin_id" variant="secondary" @click="router.post(route('superadmin.impersonate', account.admin_id))"><LogIn :size="20" />Acessar como admin</UiButton>
+                <UiButton variant="secondary" @click="editOpen = true"><Pencil :size="20" />Editar</UiButton>
+                <UiDropdown :items="moreMenu"><button type="button" class="rounded-sm border border-ink-300 p-2 hover:bg-ink-050" aria-label="Mais ações"><MoreHorizontal :size="24" /></button></UiDropdown>
             </div>
         </section>
 
@@ -143,7 +143,7 @@ const PAYMENT: Record<string, string> = { received: 'Paga', confirmed: 'Confirma
         </template>
 
         <template v-else-if="tab === 'users'">
-            <div v-if="can.users" class="flex justify-end"><UiButton variant="primary" @click="openUser()"><Plus :size="16" />Adicionar usuário</UiButton></div>
+            <div v-if="can.users" class="flex justify-end"><UiButton variant="primary" @click="openUser()"><Plus :size="20" />Adicionar usuário</UiButton></div>
             <UiDataTable>
             <table v-if="users.length" class="ods-table">
                 <thead><tr><th>Usuário</th><th>Papel</th><th>Situação</th><th>Último acesso</th><th class="w-12"></th></tr></thead>
@@ -163,7 +163,7 @@ const PAYMENT: Record<string, string> = { received: 'Paga', confirmed: 'Confirma
                         <td><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
                         <td class="text-ink-700" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
                         <td>
-                            <UiDropdown v-if="can.users && !u.is_superadmin" :items="userMenu(u, me, { edit: () => openUser(u), detail: true })"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreHorizontal :size="20" /></button></UiDropdown>
+                            <UiDropdown v-if="can.users && !u.is_superadmin" :items="userMenu(u, me, { edit: () => openUser(u), detail: true })"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreHorizontal :size="24" /></button></UiDropdown>
                         </td>
                     </tr>
                 </tbody>

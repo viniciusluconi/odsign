@@ -7,7 +7,7 @@ import tokens from '@/tokens.json';
  * Cores (alternadas por colorIndex) e tamanhos iguais aos do UiAvatar.
  */
 const props = withDefaults(defineProps<{ icon: Component; colorIndex?: number; size?: 'xs' | 'sm' | 'md' | 'lg' }>(), { size: 'md' });
-const ICON = { xs: 12, sm: 16, md: 20, lg: 28 } as const;
+const ICON = { xs: 16, sm: 16, md: 20, lg: 28 } as const;
 const bg = computed(() => (props.colorIndex !== undefined ? tokens.color.recipient[props.colorIndex % tokens.color.recipient.length] : tokens.color.accent['100']));
 </script>
 

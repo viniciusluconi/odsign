@@ -4,7 +4,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { MoreVertical, Plus, Building2 } from '@lucide/vue';
+import { MoreVertical, Plus, Building2 } from '@/icons';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -112,12 +112,12 @@ const sorts = [
                     <td class="whitespace-nowrap text-ink-700 hidden md:table-cell" v-tooltip="formatDate(a.last_activity_at)">{{ a.last_activity_at ? relativeTime(a.last_activity_at) : 'nunca' }}</td>
                     <td class="hidden sm:table-cell"><UiBadge :tone="a.deleted ? 'neutral' : a.status === 'active' ? 'success' : 'danger'">{{ a.deleted ? 'Excluída' : a.status === 'active' ? 'Ativa' : 'Suspensa' }}</UiBadge></td>
                     <td class="whitespace-nowrap hidden xl:table-cell">{{ formatDate(a.created_at, false) }}</td>
-                    <td><UiDropdown :items="menu(a)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${a.name}`"><MoreVertical :size="20" /></button></UiDropdown></td>
+                    <td><UiDropdown :items="menu(a)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${a.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
                 </tr>
             </tbody>
         </table>
         <UiEmptyState v-else title="Nenhuma conta encontrada" :description="filters.q ? 'Ajuste a busca ou os filtros.' : 'Crie a primeira conta de cliente.'">
-            <UiButton v-if="!filters.q && filters.view !== 'deleted'" variant="primary" @click="open()"><Plus :size="16" />Nova conta</UiButton>
+            <UiButton v-if="!filters.q && filters.view !== 'deleted'" variant="primary" @click="open()"><Plus :size="20" />Nova conta</UiButton>
         </UiEmptyState>
     </UiDataTable>
     <UiPagination :meta="accounts.meta" @page="(n) => apply({ page: n })" />

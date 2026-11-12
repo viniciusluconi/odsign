@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, CircleMinus, Download, FileKey, Trash2, Upload } from '@lucide/vue';
+import { CircleAlert, CircleCheck, CircleMinus, Download, FileKey, Trash2, Upload } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -114,9 +114,9 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                     <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Políticas</dt><dd class="font-mono text-xs break-all">{{ cert.policy_oids.join(', ') || '—' }}</dd></div>
                 </dl>
                 <div class="mt-4 flex flex-wrap gap-2 border-t border-ink-100 pt-4">
-                    <UiButton v-if="!replacing" variant="secondary" size="sm" @click="replacing = true"><Upload :size="16" />Substituir certificado</UiButton>
-                    <UiButton variant="ghost" size="sm" @click="removeOpen = true"><Trash2 :size="16" />Remover</UiButton>
-                    <UiButton v-if="seal.has_sample" variant="ghost" size="sm" :href="route('superadmin.integrations.seal.sample')"><Download :size="16" />PDF do último teste</UiButton>
+                    <UiButton v-if="!replacing" variant="secondary" size="sm" @click="replacing = true"><Upload :size="18" />Substituir certificado</UiButton>
+                    <UiButton variant="ghost" size="sm" @click="removeOpen = true"><Trash2 :size="18" />Remover</UiButton>
+                    <UiButton v-if="seal.has_sample" variant="ghost" size="sm" :href="route('superadmin.integrations.seal.sample')"><Download :size="18" />PDF do último teste</UiButton>
                 </div>
             </template>
             <p v-else class="text-sm text-ink-700">Nenhum certificado enviado. O selo só pode ser ativado depois que um certificado ICP-Brasil do CNPJ da operadora, selo eletrônico em software (SE-S) ou e-CNPJ A1, passar em todas as conferências.</p>
@@ -137,7 +137,7 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
         <UiCard v-if="seal.report?.length" title="Resultado da última validação">
             <ul class="space-y-2">
                 <li v-for="c in seal.report" :key="c.key" class="flex items-start gap-2 text-sm">
-                    <component :is="checkIcon(c.ok)" :size="18" class="mt-0.5 shrink-0" :class="checkTone(c.ok)" />
+                    <component :is="checkIcon(c.ok)" :size="18" filled class="mt-px shrink-0" :class="checkTone(c.ok)" />
                     <span><b class="font-medium">{{ c.label }}:</b> {{ c.detail }}</span>
                 </li>
             </ul>

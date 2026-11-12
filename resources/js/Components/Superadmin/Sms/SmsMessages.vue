@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { MessageSquareReply, MessageSquareText, SearchCheck } from '@lucide/vue';
+import { MessageSquareReply, MessageSquareText, SearchCheck } from '@/icons';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
@@ -75,7 +75,7 @@ const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.chec
                             <span class="block font-medium">{{ m.action_label }}</span>
                             <span v-if="m.body" class="line-clamp-2 text-xs text-ink-700" v-tooltip.truncated="m.body">{{ m.body }}</span>
                             <span v-if="m.body" class="block text-xs text-ink-500">{{ m.segments }} parte(s)</span>
-                            <span v-if="m.reply" class="mt-1 flex items-start gap-1 text-xs text-accent-600"><MessageSquareReply :size="14" class="mt-0.5 shrink-0" />Resposta: {{ m.reply }}</span>
+                            <span v-if="m.reply" class="mt-1 flex items-start gap-1 text-xs text-accent-600"><MessageSquareReply :size="16" class="shrink-0" />Resposta: {{ m.reply }}</span>
                         </td>
                         <td>
                             <UiTooltip v-if="m.error || m.status_detail" :text="m.error || m.status_detail || ''">
@@ -89,7 +89,7 @@ const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.chec
                                 <UiBadge v-if="m.fallback" tone="info" class="ml-1">reserva</UiBadge>
                             </span>
                             <span v-if="m.error && ['failed', 'skipped', 'uncertain'].includes(m.status)" class="block max-w-xs truncate text-xs" :class="m.status === 'uncertain' ? 'text-warning-600' : 'text-danger-600'" v-tooltip.truncated="m.error">{{ m.error }}</span>
-                            <UiButton v-if="m.can_check" size="sm" variant="ghost" class="mt-1" :loading="checking === m.id" @click="check(m)"><SearchCheck :size="14" />Consultar situação</UiButton>
+                            <UiButton v-if="m.can_check" size="sm" variant="ghost" class="mt-1" :loading="checking === m.id" @click="check(m)"><SearchCheck :size="18" />Consultar situação</UiButton>
                         </td>
                     </tr>
                 </tbody>

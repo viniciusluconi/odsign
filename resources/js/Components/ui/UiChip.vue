@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { X } from '@lucide/vue';
+import { X } from '@/icons';
 
 defineProps<{ removable?: boolean }>();
 const emit = defineEmits<{ click: []; remove: [] }>();

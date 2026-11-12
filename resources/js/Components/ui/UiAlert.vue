@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Info, CircleAlert, CircleCheck, TriangleAlert } from '@lucide/vue';
+import { Info, CircleAlert, CircleCheck, TriangleAlert } from '@/icons';
 
 withDefaults(defineProps<{ tone?: 'info' | 'success' | 'warning' | 'danger' | 'accent'; title?: string }>(), { tone: 'info' });
 </script>
@@ -21,7 +21,8 @@ withDefaults(defineProps<{ tone?: 'info' | 'success' | 'warning' | 'danger' | 'a
         <component
             :is="{ info: Info, success: CircleCheck, warning: TriangleAlert, danger: CircleAlert, accent: Info }[tone]"
             :size="20"
-            class="mt-0.5 shrink-0"
+            filled
+            class="shrink-0"
             :class="{ info: 'text-info-600', success: 'text-success-600', warning: 'text-warning-600', danger: 'text-danger-600', accent: 'text-accent-600' }[tone]"
         />
         <div class="flex-1"><p v-if="title" class="font-semibold">{{ title }}</p><slot /></div>

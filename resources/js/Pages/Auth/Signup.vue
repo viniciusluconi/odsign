@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { ArrowRight, LogIn } from '@lucide/vue';
+import { ArrowRight, LogIn } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import SignupBackdrop from '@/Components/Signup/SignupBackdrop.vue';
 import SignupIllustration from '@/Components/Signup/SignupIllustration.vue';
@@ -142,7 +142,7 @@ const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dad
                     <h1 class="text-center text-[32px] leading-10 font-normal">Bem-vindo(a) de volta!</h1>
                     <p class="mt-3 text-center text-ink-700">Você já tem uma conta com <b class="text-ink-900">{{ existing }}</b>. Entre para continuar.</p>
                     <div class="mt-8 space-y-3">
-                        <UiButton variant="primary" size="lg" block :href="route('login', { email: existing })"><LogIn :size="18" />Continuar para o login</UiButton>
+                        <UiButton variant="primary" size="lg" block :href="route('login', { email: existing })"><LogIn :size="20" />Continuar para o login</UiButton>
                         <UiButton variant="secondary" size="lg" block :href="route('password.request')">Esqueci minha senha</UiButton>
                     </div>
                     <p class="mt-6 text-center"><button type="button" class="text-sm text-accent-600 hover:underline" @click="restart">Usar um endereço de e-mail diferente</button></p>
@@ -193,7 +193,7 @@ const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dad
                                 <UiPhoneInput id="phone" v-model="detailsForm.phone" label="Celular" required :error="detailsForm.errors.phone || local.phone" :help="`Com DDD. Enviaremos um código por SMS para confirmar. Pelo WhatsApp, você recebe as mensagens da sua conta no ${appName}.`" />
                                 <UiInput id="company" v-model="detailsForm.company" label="Empresa (opcional)" autocomplete="organization" :error="detailsForm.errors.company" help="Nome da conta. Vazio: usamos o seu nome." />
                                 <UiInput id="password" v-model="detailsForm.password" label="Crie uma senha" type="password" autocomplete="new-password" required :error="detailsForm.errors.password || local.password" :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" />
-                                <UiButton type="submit" variant="primary" size="lg" block :loading="detailsForm.processing">Próximo<ArrowRight :size="18" /></UiButton>
+                                <UiButton type="submit" variant="primary" size="lg" block :loading="detailsForm.processing">Próximo<ArrowRight :size="20" /></UiButton>
                             </form>
                             <p class="mt-4 text-xs text-ink-700">E-mail da conta: <b class="text-ink-900">{{ email }}</b></p>
                         </template>

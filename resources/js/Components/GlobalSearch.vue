@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
-import { Contact, LayoutTemplate, Mail, X } from '@lucide/vue';
+import { Contact, LayoutTemplate, Mail, X } from '@/icons';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
@@ -209,7 +209,7 @@ onBeforeUnmount(() => {
                     @mousedown.prevent="go(h.url, kindOf(g, h), h)"
                     @mousemove="active = indexOf(h)"
                 >
-                    <component :is="icons[kindOf(g, h)]" :size="18" class="shrink-0 text-ink-700" aria-hidden="true" />
+                    <component :is="icons[kindOf(g, h)]" :size="20" class="shrink-0 text-ink-700" aria-hidden="true" />
                     <span class="min-w-0 flex-1">
                         <span class="block truncate text-sm text-ink-900">{{ h.title }}</span>
                         <span v-if="h.subtitle" class="block truncate text-xs text-ink-700">{{ h.subtitle }}</span>
@@ -223,7 +223,7 @@ onBeforeUnmount(() => {
                         :aria-label="`Remover ${h.title} dos recentes`"
                         @mousedown.prevent.stop="forget(h as Recent)"
                     >
-                        <X :size="14" />
+                        <X :size="16" />
                     </button>
                 </div>
             </div>

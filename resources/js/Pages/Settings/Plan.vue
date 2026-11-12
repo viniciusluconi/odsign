@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Check, CreditCard, ExternalLink, Sparkles } from '@lucide/vue';
+import { Check, CreditCard, ExternalLink, Sparkles } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
@@ -88,7 +88,7 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
                     seu plano atual continua valendo.
                 </p>
                 <div class="mt-3 flex flex-wrap gap-2">
-                    <Link :href="route('settings.plan.payment')" :class="extBtn('accent', 'sm')"><CreditCard :size="16" />Pagar agora</Link>
+                    <Link :href="route('settings.plan.payment')" :class="extBtn('accent', 'sm')"><CreditCard :size="18" />Pagar agora</Link>
                     <UiButton variant="ghost" size="sm" @click="cancelPending">Cancelar pedido</UiButton>
                 </div>
             </UiAlert>
@@ -216,7 +216,7 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
                                 <td><UiBadge :tone="p.status === 'received' ? 'success' : p.status === 'overdue' ? 'danger' : p.status === 'pending' ? 'warning' : 'neutral'">{{ p.status_label }}</UiBadge></td>
                                 <td class="text-right">
                                     <Link v-if="p.checkout" :href="route('settings.plan.payment')" class="text-sm font-medium text-accent-600 hover:underline">Pagar</Link>
-                                    <a v-else-if="p.invoice_url" :href="p.invoice_url" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline">Pagar<ExternalLink :size="14" /></a>
+                                    <a v-else-if="p.invoice_url" :href="p.invoice_url" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline">Pagar<ExternalLink :size="16" /></a>
                                 </td>
                             </tr>
                         </tbody>

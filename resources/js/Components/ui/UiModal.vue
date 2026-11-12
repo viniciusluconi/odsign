@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, watch } from 'vue';
-import { X } from '@lucide/vue';
+import { X } from '@/icons';
 
 const props = withDefaults(defineProps<{ title?: string; size?: 'sm' | 'md' | 'lg' | 'full'; dismissible?: boolean }>(), { size: 'md', dismissible: true });
 const open = defineModel<boolean>('open', { default: false });
@@ -25,7 +25,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                 >
                     <header v-if="title || $slots.header" class="flex items-center justify-between gap-3 border-b border-ink-100 px-4 py-4 sm:px-6">
                         <slot name="header"><h2 class="text-xl font-medium">{{ title }}</h2></slot>
-                        <button v-if="dismissible" type="button" class="rounded-sm p-1 hover:bg-ink-050" aria-label="Fechar" @click="open = false"><X :size="22" /></button>
+                        <button v-if="dismissible" type="button" class="-m-2 shrink-0 rounded-sm p-2 hover:bg-ink-050" aria-label="Fechar" @click="open = false"><X :size="24" /></button>
                     </header>
                     <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6"><slot /></div>
                     <footer v-if="$slots.footer" class="flex flex-wrap justify-end gap-3 border-t border-ink-100 px-4 py-4 sm:px-6"><slot name="footer" /></footer>

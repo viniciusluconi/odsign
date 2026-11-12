@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, Settings2, ChevronDown, X, Info, Mail, MessageSquareText, PenLine, IdCard, Send, Link2, MailCheck } from '@lucide/vue';
+import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, Settings2, ChevronDown, X, Info, Mail, MessageSquareText, PenLine, IdCard, Send, Link2, MailCheck } from '@/icons';
 import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -310,9 +310,9 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
     <FocusLayout :steps="steps" :current="0" @close="save(false)">
         <template #actions>
             <UiDropdown :items="[{ label: 'Opções avançadas', action: () => (advanced = true) }, { label: isTemplate ? 'Descartar modelo' : 'Descartar rascunho', action: discard, danger: true }]">
-                <button type="button" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Opções" v-tooltip="'Opções'"><Settings2 :size="22" /></button>
+                <button type="button" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Opções" v-tooltip="'Opções'"><Settings2 :size="24" /></button>
             </UiDropdown>
-            <UiButton variant="accent" :loading="saving" @click="save(true)"><Send v-if="!isTemplate" :size="18" /><span class="sm:hidden">{{ isTemplate ? 'Salvar' : 'Enviar' }}</span><span class="hidden sm:inline">{{ sendLabel }}</span></UiButton>
+            <UiButton variant="accent" :loading="saving" @click="save(true)"><Send v-if="!isTemplate" :size="20" /><span class="sm:hidden">{{ isTemplate ? 'Salvar' : 'Enviar' }}</span><span class="hidden sm:inline">{{ sendLabel }}</span></UiButton>
         </template>
 
         <div class="h-full overflow-y-auto">
@@ -328,21 +328,21 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                 <!-- Documentos -->
                 <section class="border-b border-ink-300 pb-6">
                     <button type="button" class="flex w-full items-center justify-between py-4 text-left" :aria-expanded="sections.docs" aria-controls="secao-docs" @click="sections.docs = !sections.docs">
-                        <h2 class="text-2xl font-normal">Adicionar documentos</h2><ChevronDown :size="22" class="transition-transform duration-200" :class="{ 'rotate-180': sections.docs }" />
+                        <h2 class="text-2xl font-normal">Adicionar documentos</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.docs }" />
                     </button>
                     <UiCollapse id="secao-docs" :open="sections.docs">
                         <div>
                             <div class="flex flex-wrap gap-4">
                                 <div v-for="(d, i) in documents" :key="d.id" class="flex w-44 flex-col rounded-lg border border-ink-100 bg-white p-3">
-                                    <a :href="d.url" target="_blank" class="flex h-40 items-center justify-center rounded-sm bg-ink-050"><FileText :size="44" class="text-ink-500" /></a>
+                                    <a :href="d.url" target="_blank" class="flex h-40 items-center justify-center rounded-sm bg-ink-050"><FileText :size="40" class="text-ink-500" /></a>
                                     <p class="mt-2 truncate text-sm font-medium" v-tooltip.truncated="d.name">{{ d.name }}</p>
                                     <p class="text-xs text-ink-700">{{ d.pages }} pág. · {{ bytes(d.size) }}</p>
                                     <div class="mt-2 flex justify-between">
                                         <div class="flex">
-                                            <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === 0" aria-label="Mover para cima" @click="moveDoc(i, -1)"><ArrowUp :size="16" /></button>
-                                            <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === documents.length - 1" aria-label="Mover para baixo" @click="moveDoc(i, 1)"><ArrowDown :size="16" /></button>
+                                            <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === 0" aria-label="Mover para cima" @click="moveDoc(i, -1)"><ArrowUp :size="18" /></button>
+                                            <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === documents.length - 1" aria-label="Mover para baixo" @click="moveDoc(i, 1)"><ArrowDown :size="18" /></button>
                                         </div>
-                                        <button type="button" class="rounded-sm p-1 text-danger-600 hover:bg-danger-100" :aria-label="`Eliminar ${d.name}`" @click="removeDoc(d)"><Trash2 :size="16" /></button>
+                                        <button type="button" class="rounded-sm p-1 text-danger-600 hover:bg-danger-100" :aria-label="`Eliminar ${d.name}`" @click="removeDoc(d)"><Trash2 :size="18" /></button>
                                     </div>
                                 </div>
                                 <label
@@ -370,7 +370,7 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                 <!-- Destinatários -->
                 <section class="border-b border-ink-300 pb-6">
                     <button type="button" class="flex w-full items-center justify-between py-4 text-left" :aria-expanded="sections.recipients" aria-controls="secao-recipients" @click="sections.recipients = !sections.recipients">
-                        <h2 class="text-2xl font-normal">Adicionar destinatários</h2><ChevronDown :size="22" class="transition-transform duration-200" :class="{ 'rotate-180': sections.recipients }" />
+                        <h2 class="text-2xl font-normal">Adicionar destinatários</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.recipients }" />
                     </button>
                     <UiCollapse id="secao-recipients" :open="sections.recipients">
                         <div class="space-y-4">
@@ -404,7 +404,7 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                                 <div v-if="showCode(r)">
                                                     <div class="mb-1 flex items-center gap-1.5">
                                                         <label :for="`rcode-${r.key}`" class="text-sm leading-6 font-medium">Código de acesso</label>
-                                                        <UiTooltip text="O destinatário precisa digitar este código para abrir o documento. Combine o código com ele."><button type="button" class="text-accent-600" aria-label="Sobre o código de acesso"><Info :size="14" aria-hidden="true" /></button></UiTooltip>
+                                                        <UiTooltip text="O destinatário precisa digitar este código para abrir o documento. Combine o código com ele."><button type="button" class="text-accent-600" aria-label="Sobre o código de acesso"><Info :size="16" aria-hidden="true" /></button></UiTooltip>
                                                     </div>
                                                     <UiInput
                                                         :id="`rcode-${r.key}`"
@@ -463,7 +463,7 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                                 <div v-if="signs(r)" class="w-full sm:w-[460px]" role="group" :aria-labelledby="`rauth-${r.key}`">
                                                     <div class="flex items-center gap-1.5">
                                                         <span :id="`rauth-${r.key}`" class="ods-label">Forma de autenticação<span v-if="!isTemplate" class="text-danger-600"> *</span></span>
-                                                        <UiTooltip :text="authTooltip"><button type="button" class="mb-1 text-accent-600" aria-label="Sobre a forma de autenticação"><Info :size="14" aria-hidden="true" /></button></UiTooltip>
+                                                        <UiTooltip :text="authTooltip"><button type="button" class="mb-1 text-accent-600" aria-label="Sobre a forma de autenticação"><Info :size="16" aria-hidden="true" /></button></UiTooltip>
                                                     </div>
                                                     <div class="flex items-start gap-2.5">
                                                         <UiSelect
@@ -493,7 +493,7 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                             </div>
                                             <button v-else type="button" class="text-sm text-accent-600 hover:underline" @click="r.showMessage = true">Adicionar mensagem privada</button>
                                         </div>
-                                        <button v-if="form.recipients.length > 1 && !r.locked" type="button" class="mt-6 shrink-0 rounded-sm p-1 text-ink-700 hover:bg-ink-050" :aria-label="`Remover destinatário ${i + 1}`" @click="removeRecipient(i)"><X :size="20" /></button>
+                                        <button v-if="form.recipients.length > 1 && !r.locked" type="button" class="mt-7 shrink-0 rounded-sm p-2 text-ink-700 hover:bg-ink-050" :aria-label="`Remover destinatário ${i + 1}`" @click="removeRecipient(i)"><X :size="20" /></button>
                                     </div>
                                 </div>
                             </div>
@@ -501,8 +501,8 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                             <p v-if="whatsappOn && whatsapp && whatsapp.limit !== null" class="text-xs text-ink-700">WhatsApp do seu plano: {{ whatsapp.used }} de {{ whatsapp.limit }} mensagens usadas neste mês{{ whatsapp.remaining === 0 ? ' (esgotado: os avisos seguem só por e-mail)' : '' }}.</p>
                             <p v-if="smsOn && sms && sms.limit !== null" class="text-xs text-ink-700">SMS do seu plano: {{ sms.used }} de {{ sms.limit }} usados neste mês{{ sms.remaining === 0 ? ' (esgotado: novos envios por SMS ficam indisponíveis até o próximo mês)' : '' }}.</p>
                             <div class="flex flex-wrap gap-3">
-                                <UiButton variant="secondary" @click="addRecipient"><UserPlus :size="18" />Adicionar destinatário</UiButton>
-                                <UiButton variant="secondary" @click="advanced = true"><Mail :size="18" />Lembretes e expiração</UiButton>
+                                <UiButton variant="secondary" @click="addRecipient"><UserPlus :size="20" />Adicionar destinatário</UiButton>
+                                <UiButton variant="secondary" @click="advanced = true"><Mail :size="20" />Lembretes e expiração</UiButton>
                             </div>
                         </div>
                     </UiCollapse>
@@ -511,7 +511,7 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                 <!-- Mensagem -->
                 <section class="pb-10">
                     <button type="button" class="flex w-full items-center justify-between py-4 text-left" :aria-expanded="sections.message" aria-controls="secao-message" @click="sections.message = !sections.message">
-                        <h2 class="text-2xl font-normal">Adicionar mensagem</h2><ChevronDown :size="22" class="transition-transform duration-200" :class="{ 'rotate-180': sections.message }" />
+                        <h2 class="text-2xl font-normal">Adicionar mensagem</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.message }" />
                     </button>
                     <UiCollapse id="secao-message" :open="sections.message">
                         <div class="max-w-[1120px] space-y-4">

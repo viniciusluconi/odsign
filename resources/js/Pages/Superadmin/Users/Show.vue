@@ -3,7 +3,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, LogIn, MoreHorizontal, Pencil } from '@lucide/vue';
+import { ArrowLeft, LogIn, MoreHorizontal, Pencil } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -49,7 +49,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
 <template>
     <Head :title="user.name" />
     <SuperadminLayout title="Clientes">
-        <Link :href="route('superadmin.users.index')" class="mb-4 inline-flex items-center gap-1 text-sm text-ink-700 hover:text-ink-900"><ArrowLeft :size="16" />Usuários</Link>
+        <Link :href="route('superadmin.users.index')" class="mb-4 inline-flex items-center gap-1 text-sm text-ink-700 hover:text-ink-900"><ArrowLeft :size="18" />Usuários</Link>
 
         <section class="mb-6 flex flex-wrap items-start gap-5 rounded-lg border border-ink-100 bg-white p-6">
             <UiAvatar :name="user.name" :src="user.avatar_url" :color-index="user.id" size="lg" />
@@ -68,9 +68,9 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <UiButton v-if="!user.deleted && user.status === 'active' && user.id !== me && !user.is_superadmin" variant="secondary" @click="router.post(route('superadmin.impersonate', user.id))"><LogIn :size="16" />Acessar como</UiButton>
-                <UiButton v-if="!user.deleted" variant="secondary" @click="editOpen = true"><Pencil :size="16" />Editar</UiButton>
-                <UiDropdown :items="menu"><button type="button" class="rounded-sm border border-ink-300 p-2 hover:bg-ink-050" aria-label="Mais ações"><MoreHorizontal :size="20" /></button></UiDropdown>
+                <UiButton v-if="!user.deleted && user.status === 'active' && user.id !== me && !user.is_superadmin" variant="secondary" @click="router.post(route('superadmin.impersonate', user.id))"><LogIn :size="20" />Acessar como</UiButton>
+                <UiButton v-if="!user.deleted" variant="secondary" @click="editOpen = true"><Pencil :size="20" />Editar</UiButton>
+                <UiDropdown :items="menu"><button type="button" class="rounded-sm border border-ink-300 p-2 hover:bg-ink-050" aria-label="Mais ações"><MoreHorizontal :size="24" /></button></UiDropdown>
             </div>
         </section>
 

@@ -3,7 +3,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { MoreVertical, Package, Plus } from '@lucide/vue';
+import { MoreVertical, Package, Plus } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
@@ -148,7 +148,7 @@ const FEATURE_OPTS = [
 <template>
     <Head title="Planos" />
     <SuperadminLayout title="Planos">
-        <template #actions><UiButton variant="primary" @click="open()"><Plus :size="16" />Novo plano</UiButton></template>
+        <template #actions><UiButton variant="primary" @click="open()"><Plus :size="20" />Novo plano</UiButton></template>
 
         <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard label="Planos à venda" :value="kpis.active" :detail="`${counts.all - kpis.active} fora de venda`" />
@@ -197,12 +197,12 @@ const FEATURE_OPTS = [
                                 <UiBadge v-if="!p.deleted && p.active && p.is_public" tone="info">No site{{ p.badge ? ` · ${p.badge}` : '' }}</UiBadge>
                             </div>
                         </td>
-                        <td><UiDropdown :items="menu(p)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${p.name}`"><MoreVertical :size="20" /></button></UiDropdown></td>
+                        <td><UiDropdown :items="menu(p)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${p.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
                     </tr>
                 </tbody>
             </table>
             <UiEmptyState v-else title="Nenhum plano aqui" :description="view === 'deleted' ? 'A lixeira está vazia.' : 'Crie planos com preço, ciclo, limites e funcionalidades.'">
-                <UiButton v-if="view !== 'deleted'" variant="primary" @click="open()"><Plus :size="16" />Novo plano</UiButton>
+                <UiButton v-if="view !== 'deleted'" variant="primary" @click="open()"><Plus :size="20" />Novo plano</UiButton>
             </UiEmptyState>
         </UiDataTable>
         <p class="mt-3 text-xs text-ink-700">Planos fora de venda continuam valendo para as contas que já os usam. Limites vazios = ilimitado.</p>

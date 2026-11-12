@@ -4,7 +4,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import { ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { MoreVertical, LayoutTemplate } from '@lucide/vue';
+import { MoreVertical, LayoutTemplate } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -67,14 +67,14 @@ const menu = (tpl: Tpl) =>
                             <td>
                                 <div class="flex justify-end gap-2">
                                     <UiButton v-if="!tpl.deleted" variant="secondary" :disabled="!tpl.documents" @click="router.post(route('templates.use', tpl.id))">Utilizar</UiButton>
-                                    <UiDropdown :items="menu(tpl)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Mais ações - ${tpl.name}`"><MoreVertical :size="20" /></button></UiDropdown>
+                                    <UiDropdown :items="menu(tpl)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Mais ações - ${tpl.name}`"><MoreVertical :size="24" /></button></UiDropdown>
                                 </div>
                             </td>
                         </tr>
                     </tbody>
                 </table>
                 <UiEmptyState v-else title="Nenhum modelo" description="Modelos guardam documentos, funções e as formas de envio e de autenticação para reutilizar em novos envios.">
-                    <template #icon><LayoutTemplate :size="26" /></template>
+                    <template #icon><LayoutTemplate :size="28" /></template>
                     <UiButton variant="primary" @click="router.post(route('templates.store'))">Criar modelo</UiButton>
                 </UiEmptyState>
                 </UiDataTable>

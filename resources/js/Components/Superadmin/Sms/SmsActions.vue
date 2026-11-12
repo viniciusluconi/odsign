@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, CircleMinus, KeyRound, MessageSquareText, Power, Receipt } from '@lucide/vue';
+import { CircleAlert, CircleCheck, CircleMinus, KeyRound, MessageSquareText, Power, Receipt } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
@@ -42,7 +42,7 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
             <p class="max-w-3xl text-sm text-ink-700">
                 No SMS não há modelo para aprovar: cada ação usa o texto abaixo (o padrão foi adaptado das mensagens do WhatsApp). Clique numa ação para editar o texto, ver a prévia com o número de partes e enviar um teste.
             </p>
-            <UiButton v-if="off" :loading="enabling" @click="enableAll"><Power :size="16" />Ligar todas ({{ off }})</UiButton>
+            <UiButton v-if="off" :loading="enabling" @click="enableAll"><Power :size="20" />Ligar todas ({{ off }})</UiButton>
         </div>
         <section v-for="g in groups" :key="g.key">
             <h2 class="mb-2 text-sm font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</h2>
@@ -53,12 +53,12 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
                         <tr v-for="a in g.items" :key="a.key">
                             <td>
                                 <button type="button" class="flex items-center gap-3 text-left" @click="emit('configure', a)">
-                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="icon(a)" :size="18" /></span>
+                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="icon(a)" :size="20" /></span>
                                     <span class="min-w-0">
                                         <span class="block font-medium hover:underline">{{ a.label }}</span>
                                         <span class="hidden max-w-sm text-xs text-ink-700 sm:block">{{ a.description }}</span>
                                         <!-- Celular: situação abaixo do nome (as colunas ficam escondidas). -->
-                                        <span class="mt-1 block sm:hidden"><UiBadge :tone="state(a).tone"><component :is="state(a).icon" :size="12" />{{ state(a).label }}</UiBadge></span>
+                                        <span class="mt-1 block sm:hidden"><UiBadge :tone="state(a).tone"><component :is="state(a).icon" :size="16" filled class="shrink-0" />{{ state(a).label }}</UiBadge></span>
                                     </span>
                                 </button>
                             </td>
@@ -69,9 +69,9 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
                             </td>
                             <td class="hidden sm:table-cell">
                                 <UiTooltip v-if="state(a).detail" :text="state(a).detail">
-                                    <UiBadge :tone="state(a).tone"><component :is="state(a).icon" :size="12" />{{ state(a).label }}</UiBadge>
+                                    <UiBadge :tone="state(a).tone"><component :is="state(a).icon" :size="16" filled class="shrink-0" />{{ state(a).label }}</UiBadge>
                                 </UiTooltip>
-                                <UiBadge v-else :tone="state(a).tone"><component :is="state(a).icon" :size="12" />{{ state(a).label }}</UiBadge>
+                                <UiBadge v-else :tone="state(a).tone"><component :is="state(a).icon" :size="16" filled class="shrink-0" />{{ state(a).label }}</UiBadge>
                                 <span v-if="!a.quota" class="mt-1 block text-xs text-ink-500">não conta na cota</span>
                             </td>
                             <td class="hidden text-right tabular-nums lg:table-cell">{{ a.sent_month }}</td>

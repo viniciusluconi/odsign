@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight } from '@lucide/vue';
+import { ChevronRight } from '@/icons';
 
 defineProps<{ steps: { label: string; href?: string }[]; current: number }>();
 </script>

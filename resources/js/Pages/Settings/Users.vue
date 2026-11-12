@@ -6,7 +6,7 @@ import { computed, ref } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import { formatPhone, normalizePhone } from '@/lib/phone';
-import { MoreVertical } from '@lucide/vue';
+import { MoreVertical } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
@@ -73,7 +73,7 @@ const roleOptions = Object.entries(props.roles).map(([value, label]) => ({ value
                     <td class="hidden lg:table-cell">{{ formatDate(u.last_login_at) }}</td>
                     <td>
                         <UiDropdown :items="u.deleted_at ? [{ label: 'Restaurar', action: () => router.post(route('settings.users.restore', u.id)) }] : [{ label: 'Editar', action: () => open(u) }, { label: 'Excluir', danger: true, action: () => router.delete(route('settings.users.destroy', u.id), { preserveScroll: true }) }]">
-                            <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreVertical :size="20" /></button>
+                            <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreVertical :size="24" /></button>
                         </UiDropdown>
                     </td>
                 </tr>

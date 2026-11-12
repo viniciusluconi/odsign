@@ -1,4 +1,4 @@
-import { SlidersHorizontal, Server } from '@lucide/vue';
+import { SlidersHorizontal, Server } from '@/icons';
 import type { PageTab } from './PageTabs.vue';
 
 /** Abas de Superadmin > Configurações (cada uma com rota própria). */

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { ChevronDown } from '@lucide/vue';
+import { ChevronDown } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -80,7 +80,7 @@ const drawer = ref(false);
                 <div class="mt-4 flex gap-3">
                     <UiButton @click="modal = true">Modal</UiButton><UiButton @click="drawer = true">Drawer</UiButton>
                     <UiButton @click="toast('Envelope eliminado.', 'success', { label: 'Desfazer', run: () => toast('Restaurado.') })">Toast com Desfazer</UiButton>
-                    <UiDropdown :items="[{ label: 'Editar' }, { label: 'Copiar' }, { divider: true, label: '' }, { label: 'Eliminar', danger: true }]"><UiButton>Menu <ChevronDown :size="16" aria-hidden="true" /></UiButton></UiDropdown>
+                    <UiDropdown :items="[{ label: 'Editar' }, { label: 'Copiar' }, { divider: true, label: '' }, { label: 'Eliminar', danger: true }]"><UiButton>Menu <ChevronDown :size="20" aria-hidden="true" /></UiButton></UiDropdown>
                 </div>
                 <UiPagination :meta="{ current_page: 1, last_page: 3, total: 60, per_page: 25 }" :per-page-options="[5, 10, 25, 50]" />
                 <UiEmptyState title="Estado vazio" description="Nada por aqui ainda." />

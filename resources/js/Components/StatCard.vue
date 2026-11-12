@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { ChevronRight } from '@lucide/vue';
+import { ChevronRight } from '@/icons';
 
 /**
  * Card compacto de indicador (mesmo visual do ResourceCard, sem gráfico): rótulo, valor em
@@ -48,7 +48,7 @@ const toneClass = computed(
                 <p class="truncate text-xl font-semibold tabular-nums @[11rem]:text-2xl @[16rem]:text-3xl" :class="toneClass">{{ value }}</p>
                 <p v-if="detail" class="truncate text-xs text-ink-700" v-tooltip.truncated="detail">{{ detail }}</p>
             </div>
-            <component :is="icon" v-if="icon" :size="22" class="mb-0.5 hidden shrink-0 @[13rem]:block" :class="toneClass" aria-hidden="true" />
+            <component :is="icon" v-if="icon" :size="24" filled class="mb-0.5 hidden shrink-0 @[13rem]:block" :class="toneClass" aria-hidden="true" />
         </div>
     </component>
 </template>

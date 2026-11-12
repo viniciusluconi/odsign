@@ -27,12 +27,12 @@ const rows = [3, 4];
                     <span class="h-9 w-72 max-w-[50%] rounded-sm bg-ink-050" />
                     <span class="ml-auto h-9 w-9 rounded-full bg-accent-100" />
                 </header>
-                <section class="bg-brand-950 px-8 py-10">
+                <section class="bg-nevoa px-8 py-10">
                     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6">
-                        <p class="text-[32px] leading-10 text-white">Bem-vindo(a){{ name ? `, ${name}` : '' }}</p>
+                        <p class="text-[32px] leading-10 text-ink-900">Bem-vindo(a){{ name ? `, ${name}` : '' }}</p>
                         <div class="flex gap-3">
-                            <span class="h-12 w-56 rounded-sm bg-accent-300" />
-                            <span class="h-12 w-40 rounded-sm border border-white/60" />
+                            <span class="h-12 w-56 rounded-sm bg-brand-900" />
+                            <span class="h-12 w-40 rounded-sm border border-ink-500" />
                         </div>
                     </div>
                 </section>

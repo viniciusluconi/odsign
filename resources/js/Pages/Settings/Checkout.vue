@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { ArrowLeft, Barcode, Check, CircleCheck, Copy, CreditCard, Download, ExternalLink, Lock, QrCode, ShieldCheck } from '@lucide/vue';
+import { ArrowLeft, Barcode, Check, CircleCheck, Copy, CreditCard, Download, ExternalLink, Lock, QrCode, ShieldCheck } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
@@ -256,7 +256,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
     <Head title="Pagamento" />
     <SettingsLayout title="Contratar plano" width="max-w-5xl">
         <template #actions>
-            <UiButton variant="ghost" :href="route('settings.plan')"><ArrowLeft :size="16" />Voltar aos planos</UiButton>
+            <UiButton variant="ghost" :href="route('settings.plan')"><ArrowLeft :size="20" />Voltar aos planos</UiButton>
         </template>
 
         <div class="grid grid-cols-1 max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
@@ -315,7 +315,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
             <div class="min-w-0 space-y-4 lg:order-1">
                 <!-- Pagamento confirmado -->
                 <section v-if="order?.state === 'paid'" class="rounded-lg border border-ink-100 bg-white p-8 text-center">
-                    <CircleCheck :size="48" class="mx-auto text-success-600" />
+                    <CircleCheck :size="48" filled class="mx-auto text-success-600" />
                     <h2 class="mt-4 text-2xl font-semibold">Pagamento confirmado</h2>
                     <p class="mt-2 text-ink-700">Seu plano <b class="text-ink-900">{{ orderPlan }}</b> já está ativo. Obrigado por escolher o OdSign!</p>
                     <div class="mt-6 flex flex-wrap justify-center gap-2">
@@ -353,7 +353,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                                 <p class="ods-label">Pix copia e cola</p>
                                 <div class="flex gap-2">
                                     <input :value="order.pix.payload" readonly aria-label="Código Pix copia e cola" class="h-10 min-w-0 flex-1 rounded-sm border border-ink-500 bg-surface-muted px-3 font-mono text-xs text-ink-900" @focus="($event.target as HTMLInputElement).select()" />
-                                    <UiButton variant="accent" @click="copy(order.pix.payload, 'Código Pix')"><Copy :size="16" />Copiar</UiButton>
+                                    <UiButton variant="accent" @click="copy(order.pix.payload, 'Código Pix')"><Copy :size="20" />Copiar</UiButton>
                                 </div>
                                 <p v-if="pixExpiry(order.pix.expires_at)" class="ods-help mt-1">Válido até {{ pixExpiry(order.pix.expires_at) }}.</p>
                             </div>
@@ -383,8 +383,8 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                             <p class="rounded-sm border border-ink-100 bg-surface-muted px-3 py-2.5 font-mono text-sm break-all">{{ order.boleto.line }}</p>
                         </div>
                         <div class="flex flex-wrap gap-2">
-                            <UiButton variant="accent" @click="copy(order.boleto.line, 'Código do boleto')"><Copy :size="16" />Copiar código</UiButton>
-                            <a v-if="order.boleto.pdf_url" :href="order.boleto.pdf_url" target="_blank" rel="noopener" :class="extBtn('secondary')"><Download :size="16" />Baixar boleto (PDF)</a>
+                            <UiButton variant="accent" @click="copy(order.boleto.line, 'Código do boleto')"><Copy :size="20" />Copiar código</UiButton>
+                            <a v-if="order.boleto.pdf_url" :href="order.boleto.pdf_url" target="_blank" rel="noopener" :class="extBtn('secondary')"><Download :size="20" />Baixar boleto (PDF)</a>
                         </div>
                     </div>
                     <UiAlert v-else tone="warning" class="mt-5">
@@ -406,7 +406,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                     <h2 class="text-lg font-semibold">Pedido aguardando pagamento</h2>
                     <p class="mt-2 text-sm text-ink-700">Este pedido foi criado antes da nova página de pagamento. Pague pela cobrança já emitida ou escolha uma forma de pagamento aqui.</p>
                     <div class="mt-4 flex flex-wrap gap-2">
-                        <a v-if="order.invoice_url" :href="order.invoice_url" target="_blank" rel="noopener" :class="extBtn('accent')"><ExternalLink :size="16" />Abrir a cobrança</a>
+                        <a v-if="order.invoice_url" :href="order.invoice_url" target="_blank" rel="noopener" :class="extBtn('accent')"><ExternalLink :size="20" />Abrir a cobrança</a>
                         <UiButton @click="otherMethod">Escolher forma de pagamento</UiButton>
                     </div>
                 </section>
@@ -456,7 +456,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                             >
                                 <input v-model="method" type="radio" name="method" :value="m.value" class="mt-1 h-4 w-4 accent-accent-600" />
                                 <span class="min-w-0">
-                                    <span class="flex items-center gap-1.5 text-sm font-semibold"><component :is="m.icon" :size="16" />{{ m.label }}</span>
+                                    <span class="flex items-center gap-1.5 text-sm font-semibold"><component :is="m.icon" :size="18" />{{ m.label }}</span>
                                     <span class="block text-xs text-ink-700">{{ m.hint }}</span>
                                 </span>
                             </label>
@@ -566,7 +566,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                     <UiAlert v-if="failure" tone="danger">{{ failure }}</UiAlert>
 
                     <div class="space-y-3">
-                        <UiButton type="submit" variant="accent" size="lg" block :loading="processing"><Lock v-if="method === 'credit_card'" :size="16" />{{ cta }}</UiButton>
+                        <UiButton type="submit" variant="accent" size="lg" block :loading="processing"><Lock v-if="method === 'credit_card'" :size="20" />{{ cta }}</UiButton>
                         <p class="text-center text-xs text-ink-700">
                             Ao continuar, você autoriza a cobrança de {{ money(price) }} agora e a cada {{ per(cycle) }} até cancelar. O plano muda quando o pagamento for confirmado.
                         </p>

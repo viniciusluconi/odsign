@@ -6,7 +6,7 @@ import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiSortHeader from '@/Components/ui/UiSortHeader.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { MoreVertical } from '@lucide/vue';
+import { MoreVertical } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -122,7 +122,7 @@ function submit() {
                                 v-if="c.can_edit"
                                 :items="c.deleted_at ? [{ label: 'Restaurar', action: () => router.post(route('contacts.restore', c.id)) }] : [{ label: 'Editar', action: () => open(c) }, { label: 'Eliminar', danger: true, action: () => router.delete(route('contacts.destroy', c.id), { preserveScroll: true }) }]"
                             >
-                                <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${c.name}`"><MoreVertical :size="20" /></button>
+                                <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${c.name}`"><MoreVertical :size="24" /></button>
                             </UiDropdown>
                         </td>
                     </tr>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, CircleMinus, ExternalLink } from '@lucide/vue';
+import { CircleAlert, CircleCheck, CircleMinus, ExternalLink } from '@/icons';
 import CopyField from '@/Components/Superadmin/WhatsApp/CopyField.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -48,7 +48,7 @@ const docs = computed(() => (props.provider?.key === 'smsmais' ? 'https://www.sm
     <UiDrawer v-model:open="open" :title="provider ? `Provedor · ${provider.label}` : 'Provedor'">
         <div v-if="provider" class="space-y-6">
             <div class="flex items-start gap-3">
-                <component :is="state?.tone === 'success' ? CircleCheck : state?.tone === 'neutral' ? CircleMinus : CircleAlert" :size="20" class="mt-0.5 shrink-0" :class="{ success: 'text-success-600', warning: 'text-warning-600', danger: 'text-danger-600', neutral: 'text-ink-500' }[state?.tone ?? 'neutral']" />
+                <component :is="state?.tone === 'success' ? CircleCheck : state?.tone === 'neutral' ? CircleMinus : CircleAlert" :size="20" filled class="shrink-0" :class="{ success: 'text-success-600', warning: 'text-warning-600', danger: 'text-danger-600', neutral: 'text-ink-500' }[state?.tone ?? 'neutral']" />
                 <div class="min-w-0 text-sm">
                     <p class="font-medium">{{ state?.label }} · {{ provider.position === 1 ? 'principal' : 'reserva' }}</p>
                     <p v-if="state?.tone !== 'success'" class="break-words text-ink-700">{{ state?.detail }}</p>
@@ -81,7 +81,7 @@ const docs = computed(() => (props.provider?.key === 'smsmais' ? 'https://www.sm
                     <p class="text-xs text-ink-700">{{ provider.webhook.last_event_at ? `Último aviso ${relativeTime(provider.webhook.last_event_at)} (${formatDate(provider.webhook.last_event_at)}).` : 'Nenhum aviso recebido ainda.' }}</p>
                 </template>
                 <p v-else class="text-sm text-ink-700">O Painel Antigo da Comtele não envia a situação de entrega: o histórico mostra só se o SMS foi aceito.</p>
-                <a :href="docs" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm text-accent-600 hover:underline">Documentação da {{ provider.label }}<ExternalLink :size="14" /></a>
+                <a :href="docs" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm text-accent-600 hover:underline">Documentação da {{ provider.label }}<ExternalLink :size="16" /></a>
             </section>
         </div>
     </UiDrawer>

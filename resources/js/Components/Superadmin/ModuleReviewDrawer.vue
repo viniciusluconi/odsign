@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { router } from "@inertiajs/vue3";
-import { CircleCheck, CircleX, FileCode } from "@lucide/vue";
+import { CircleCheck, CircleX, FileCode } from '@/icons';
 import UiBadge from "@/Components/ui/UiBadge.vue";
 import UiButton from "@/Components/ui/UiButton.vue";
 import UiDrawer from "@/Components/ui/UiDrawer.vue";
@@ -277,7 +277,9 @@ const cancel = () =>
                     >
                         <component
                             :is="c.ok ? CircleCheck : CircleX"
-                            :size="16"
+                            :size="18"
+                            filled
+                            class="shrink-0"
                             :class="
                                 c.ok ? 'text-success-600' : 'text-danger-600'
                             "
@@ -296,7 +298,7 @@ const cancel = () =>
                         :key="f"
                         class="flex items-center gap-2 font-mono text-xs"
                     >
-                        <FileCode :size="14" class="shrink-0 text-ink-500" />{{
+                        <FileCode :size="16" class="shrink-0 text-ink-700" />{{
                             f
                         }}
                     </li>

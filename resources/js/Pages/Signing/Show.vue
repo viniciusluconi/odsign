@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { PenLine, MoreVertical, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageCircle, MessageSquareText, IdCard, FileCheck, FileText, FileArchive, Link2, MailCheck } from '@lucide/vue';
+import { PenLine, MoreVertical, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageCircle, MessageSquareText, IdCard, FileCheck, FileText, FileArchive, Link2, MailCheck } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import PdfDocument from '@/Components/PdfDocument.vue';
 import SignatureAdopt from '@/Components/SignatureAdopt.vue';
@@ -168,8 +168,9 @@ function openToken() {
 const tokenDigits = (v: string | number | null | undefined) => (tokenCode.value = String(v ?? '').replace(/\D/g, '').slice(0, 6));
 function onCaptureClose() {
     captureOpen.value = false;
-    // Fotos aceitas ficam no servidor: a página passa a saber dos lados já reconhecidos.
-    router.reload({ only: ['auth'] });
+    // Fotos aceitas ficam no servidor: a página passa a saber dos lados já reconhecidos (e, se a assinatura terminou no
+    // celular, da nova situação, com os downloads).
+    router.reload({ only: ['auth', 'state', 'envelope'] });
 }
 function onCaptureDone() {
     captureOpen.value = false;
@@ -321,7 +322,7 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
             <div v-if="state === 'sign' && !locked" class="ml-auto flex items-center gap-2">
                 <UiButton variant="secondary" class="!border-white/70 !text-white hover:!bg-white/10" :class="{ '!bg-accent-600 !border-accent-600': ready }" :loading="finishing" @click="finish">{{ actionLabel }}</UiButton>
                 <UiDropdown :items="[{ label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Use o mesmo link do e-mail para continuar.', 'info') }, { label: 'Recusar assinar', action: () => (declineOpen = true), danger: true }]">
-                    <button type="button" class="rounded-sm p-2 hover:bg-white/10" aria-label="Outras ações"><MoreVertical :size="22" /></button>
+                    <button type="button" class="rounded-sm p-2 hover:bg-white/10" aria-label="Outras ações"><MoreVertical :size="24" /></button>
                 </UiDropdown>
             </div>
         </header>
@@ -329,7 +330,7 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
         <!-- Código de acesso -->
         <main v-if="needsCode" class="flex flex-1 items-center justify-center p-6">
             <form class="w-full max-w-sm rounded-lg border border-ink-100 bg-white p-8" @submit.prevent="codeForm.post(route('signing.code', token))">
-                <Lock :size="28" class="mb-3 text-accent-600" />
+                <Lock :size="32" class="mb-3 text-accent-600" />
                 <h2 class="text-xl font-medium">Código de acesso</h2>
                 <p class="mt-1 mb-4 text-sm text-ink-700">{{ envelope.sender.name }} protegeu este documento. Digite o código combinado com o remetente.</p>
                 <UiInput id="code" v-model="codeForm.code" label="Código" required autofocus autocomplete="off" maxlength="50" :error="codeForm.errors.code" />
@@ -340,10 +341,10 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
         <!-- Código pelo WhatsApp -->
         <main v-else-if="needsWhatsApp && whatsapp && (state === 'sign' || state === 'completed')" class="flex flex-1 items-center justify-center p-6">
             <div class="w-full max-w-sm rounded-lg border border-ink-100 bg-white p-8">
-                <MessageCircle :size="28" class="mb-3 text-accent-600" />
+                <MessageCircle :size="32" class="mb-3 text-accent-600" />
                 <h2 class="text-xl font-medium">Confirme que é você</h2>
                 <p class="mt-1 mb-4 text-sm text-ink-700">{{ envelope.sender.name }} pediu uma confirmação extra. Enviaremos um código pelo WhatsApp para <b class="tabular-nums">{{ whatsapp.masked }}</b>.</p>
-                <UiButton v-if="!whatsapp.sent" variant="primary" block :loading="waSending" @click="sendWhatsAppCode"><MessageCircle :size="18" />Enviar código pelo WhatsApp</UiButton>
+                <UiButton v-if="!whatsapp.sent" variant="primary" block :loading="waSending" @click="sendWhatsAppCode"><MessageCircle :size="20" />Enviar código pelo WhatsApp</UiButton>
                 <form v-else class="space-y-4" @submit.prevent="waForm.post(route('signing.whatsapp.verify', token))">
                     <UiInput id="wa-code" :model-value="waForm.code" label="Código de 6 dígitos" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus class="text-center text-2xl tracking-[0.5em] tabular-nums" :error="waForm.errors.code" @update:model-value="onlyDigits" />
                     <UiButton type="submit" variant="primary" block :loading="waForm.processing" :disabled="waForm.code.length !== 6">Validar</UiButton>
@@ -358,10 +359,10 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
         <!-- Código por SMS -->
         <main v-else-if="needsSms && sms && (state === 'sign' || state === 'completed')" class="flex flex-1 items-center justify-center p-6">
             <div class="w-full max-w-sm rounded-lg border border-ink-100 bg-white p-8">
-                <MessageSquareText :size="28" class="mb-3 text-accent-600" />
+                <MessageSquareText :size="32" class="mb-3 text-accent-600" />
                 <h2 class="text-xl font-medium">Confirme que é você</h2>
                 <p class="mt-1 mb-4 text-sm text-ink-700">{{ envelope.sender.name }} pediu uma confirmação extra. Enviaremos um código por SMS para <b class="tabular-nums">{{ sms.masked }}</b>.</p>
-                <UiButton v-if="!sms.sent" variant="primary" block :loading="smsSending" @click="sendSmsCode"><MessageSquareText :size="18" />Enviar código por SMS</UiButton>
+                <UiButton v-if="!sms.sent" variant="primary" block :loading="smsSending" @click="sendSmsCode"><MessageSquareText :size="20" />Enviar código por SMS</UiButton>
                 <form v-else class="space-y-4" @submit.prevent="smsForm.post(route('signing.sms.verify', token))">
                     <UiInput id="sms-code" :model-value="smsForm.code" label="Código de 6 dígitos" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus class="text-center text-2xl tracking-[0.5em] tabular-nums" :error="smsForm.errors.code" @update:model-value="smsDigits" />
                     <UiButton type="submit" variant="primary" block :loading="smsForm.processing" :disabled="smsForm.code.length !== 6">Validar</UiButton>
@@ -376,7 +377,7 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
         <!-- Estados finais -->
         <main v-else-if="doneInfo" class="flex flex-1 flex-col items-center p-6" :class="{ 'justify-center': !envelope.final_url }">
             <div class="w-full max-w-lg rounded-lg border border-ink-100 bg-white p-10 text-center">
-                <component :is="doneInfo.icon" v-if="doneInfo.icon" :size="48" class="mx-auto" :class="doneInfo.tone" />
+                <component :is="doneInfo.icon" v-if="doneInfo.icon" :size="48" filled class="mx-auto" :class="doneInfo.tone" />
                 <UiSpinner v-else size="lg" class="mx-auto" />
                 <h2 class="mt-4 text-2xl font-normal">{{ doneInfo.title }}</h2>
                 <p class="mt-2 text-ink-700">{{ doneInfo.text }}</p>
@@ -384,9 +385,9 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
                 <!-- Três downloads: documento com a trilha no fim, o original enviado e a trilha completa (ZIP com tudo) -->
                 <div v-if="state === 'completed' && envelope.has_final" class="mt-6 grid gap-2 text-left">
                     <a v-for="d in downloads" :key="d.kind" :href="route('signing.download', [token, d.kind])" class="flex items-center gap-3 rounded-sm border p-3 hover:bg-ink-050" :class="d.kind === 'signed' ? 'border-accent-600' : 'border-ink-100'">
-                        <component :is="d.icon" :size="22" class="shrink-0 text-accent-600" aria-hidden="true" />
+                        <component :is="d.icon" :size="24" class="shrink-0 text-accent-600" aria-hidden="true" />
                         <span class="min-w-0"><b class="block">{{ d.label }}</b><span class="block text-sm text-ink-700">{{ d.help }}</span></span>
-                        <Download :size="18" class="ml-auto shrink-0 text-ink-700" aria-hidden="true" />
+                        <Download :size="20" class="ml-auto shrink-0 text-ink-700" aria-hidden="true" />
                     </a>
                 </div>
             </div>
@@ -410,7 +411,7 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
                 class="fixed top-[120px] left-4 z-20 flex h-12 items-center gap-1 bg-brand-900 pr-6 pl-5 font-medium text-white [clip-path:polygon(0_0,85%_0,100%_50%,85%_100%,0_100%)]"
                 @click="goNext"
             >
-                {{ !started ? 'Iniciar' : pending[0]?.type === 'signature' ? 'Assinar' : 'Próximo' }}<ChevronRight :size="18" />
+                {{ !started ? 'Iniciar' : pending[0]?.type === 'signature' ? 'Assinar' : 'Próximo' }}<ChevronRight :size="20" />
             </button>
             <div v-for="d in documents" :key="d.id" class="mb-8">
                 <PdfDocument :url="d.url" :scale="zoom" :document-id="d.id">
@@ -489,7 +490,7 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
             <div v-if="ready && (started || !hasFields)" class="fixed inset-x-0 bottom-0 z-20 border-t border-ink-100 bg-white px-6 py-5 shadow-modal">
                 <div class="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-4">
                     <div class="flex min-w-0 items-start gap-3">
-                        <component :is="AUTH_ICONS[method]" v-if="method" :size="28" class="mt-1 shrink-0 text-accent-600" aria-hidden="true" />
+                        <component :is="AUTH_ICONS[method]" v-if="method" :size="32" class="shrink-0 text-accent-600" aria-hidden="true" />
                         <div><p class="text-2xl font-normal">{{ method ? 'Pronto para assinar?' : 'Pronto para terminar?' }}</p><p class="text-ink-700">{{ howText }}</p></div>
                     </div>
                     <UiButton variant="accent" size="lg" :loading="finishing" @click="finish">{{ actionLabel }}</UiButton>

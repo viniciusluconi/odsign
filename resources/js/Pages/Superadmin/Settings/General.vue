@@ -11,7 +11,7 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
-import { Copy, ExternalLink, Eye } from '@lucide/vue';
+import { Copy, ExternalLink, Eye } from '@/icons';
 import { money } from '@/lib/format';
 import { settingsTabs } from '@/Components/Superadmin/settingsTabs';
 
@@ -139,11 +139,11 @@ function save() {
                             </UiAlert>
                             <div class="flex items-center gap-2 rounded-sm border border-ink-100 bg-surface-muted px-3 py-2">
                                 <code class="min-w-0 flex-1 truncate text-xs">{{ signup.url }}</code>
-                                <button type="button" class="shrink-0 rounded-sm p-1 hover:bg-ink-050" aria-label="Copiar link do cadastro" @click="copyUrl"><Copy :size="16" /></button>
-                                <a :href="signup.url" target="_blank" rel="noopener" class="shrink-0 rounded-sm p-1 hover:bg-ink-050" aria-label="Abrir o cadastro"><ExternalLink :size="16" /></a>
+                                <button type="button" class="shrink-0 rounded-sm p-1 hover:bg-ink-050" aria-label="Copiar link do cadastro" @click="copyUrl"><Copy :size="18" /></button>
+                                <a :href="signup.url" target="_blank" rel="noopener" class="shrink-0 rounded-sm p-1 hover:bg-ink-050" aria-label="Abrir o cadastro"><ExternalLink :size="18" /></a>
                             </div>
                             <p v-if="copied" class="-mt-2 text-xs text-success-600">Link copiado.</p>
-                            <UiButton variant="secondary" size="sm" :href="route('superadmin.settings.signup.preview')"><Eye :size="16" />Pré-visualizar as 3 etapas</UiButton>
+                            <UiButton variant="secondary" size="sm" :href="route('superadmin.settings.signup.preview')"><Eye :size="18" />Pré-visualizar as 3 etapas</UiButton>
                             <UiSelect v-model="form.signup_plan_id" label="Plano das novas contas" :options="planOptions" :error="form.errors.signup_plan_id" help="Só planos à venda. As contas criadas pelo cadastro começam neste plano." />
                             <UiInput v-model="form.signup_terms_url" label="Link dos Termos de Uso" type="url" placeholder="Endereço completo da página" :error="form.errors.signup_terms_url" />
                             <UiInput v-model="form.signup_privacy_url" label="Link da Política de Privacidade" type="url" placeholder="Endereço completo da página" :error="form.errors.signup_privacy_url" />

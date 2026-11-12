@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useAttrs, useId, watch, type Component } from 'vue';
-import { ChevronDown } from '@lucide/vue';
+import { ChevronDown } from '@/icons';
 import UiField from './UiField.vue';
 
 export interface SelectOption {
     value: string | number | null;
     label: string;
     disabled?: boolean;
-    /** Ícone (lucide) à esquerda do rótulo, na lista e no campo. */
+    /** Ícone (@/icons) à esquerda do rótulo, na lista e no campo. */
     icon?: Component;
 }
 
@@ -187,6 +187,8 @@ onBeforeUnmount(() => {
     window.removeEventListener('resize', place);
 });
 
+// Campo compacto (sm ou bare, texto de 14 px): ícone 18 e chevron 16; no tamanho padrão (16 px), os dois com 20.
+const compact = computed(() => props.size === 'sm' || props.variant === 'bare');
 const triggerClasses = computed(() => {
     if (props.triggerClass) return props.triggerClass;
     if (props.variant === 'bare') return 'w-full rounded-sm bg-transparent text-sm';
@@ -217,9 +219,9 @@ const triggerClasses = computed(() => {
             @click="toggle"
             @keydown="onKey"
         >
-            <component :is="current.icon" v-if="current?.icon" :size="16" aria-hidden="true" class="shrink-0" />
+            <component :is="current.icon" v-if="current?.icon" :size="compact ? 18 : 20" aria-hidden="true" class="shrink-0" />
             <span class="min-w-0 flex-1 truncate" :class="{ 'text-ink-700': isPlaceholder }">{{ display }}</span>
-            <ChevronDown :size="16" aria-hidden="true" class="shrink-0 transition-transform" :class="{ 'rotate-180': open }" />
+            <ChevronDown :size="compact ? 16 : 20" aria-hidden="true" class="shrink-0 transition-transform" :class="{ 'rotate-180': open }" />
         </button>
         <Teleport to="body">
             <ul
@@ -249,7 +251,7 @@ const triggerClasses = computed(() => {
                     @mousedown.prevent
                     @click="choose(o)"
                 >
-                    <component :is="o.icon" v-if="o.icon" :size="16" aria-hidden="true" class="shrink-0" />
+                    <component :is="o.icon" v-if="o.icon" :size="18" aria-hidden="true" class="shrink-0" />
                     {{ o.label }}
                 </li>
             </ul>

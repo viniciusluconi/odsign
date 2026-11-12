@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { RotateCcw, Send } from '@lucide/vue';
+import { RotateCcw, Send } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
@@ -101,7 +101,7 @@ function sendTest() {
                 </div>
                 <p v-if="missing.length" class="ods-error">O texto precisa ter {{ missing.map(tag).join(', ') }}.</p>
                 <p v-if="unknown.length" class="ods-error">Variável que esta ação não oferece: {{ unknown.map(tag).join(', ') }}.</p>
-                <button v-if="!isDefault" type="button" class="mt-2 inline-flex items-center gap-1 text-xs text-accent-600 hover:underline" @click="form.body = action.default"><RotateCcw :size="12" />Restaurar o texto padrão</button>
+                <button v-if="!isDefault" type="button" class="mt-2 inline-flex items-center gap-1 text-xs text-accent-600 hover:underline" @click="form.body = action.default"><RotateCcw :size="16" />Restaurar o texto padrão</button>
             </div>
 
             <div>
@@ -120,7 +120,7 @@ function sendTest() {
                 <p class="mb-3 text-xs text-ink-700">Envia o texto salvo com os valores de exemplo (e um código aleatório, nas ações de código). Funciona com a ação desligada.</p>
                 <div class="flex flex-wrap items-start gap-3">
                     <UiPhoneInput v-model="test.phone" aria-label="Celular para o teste" class="min-w-[220px] flex-1" :error="test.errors.phone" />
-                    <UiButton :loading="test.processing" :disabled="!test.phone || form.isDirty" @click="sendTest"><Send :size="16" />Enviar teste</UiButton>
+                    <UiButton :loading="test.processing" :disabled="!test.phone || form.isDirty" @click="sendTest"><Send :size="20" />Enviar teste</UiButton>
                 </div>
                 <p v-if="form.isDirty" class="mt-2 text-xs text-ink-700">Salve as alterações antes de testar.</p>
             </fieldset>

@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Search } from '@lucide/vue';
+import { Search } from '@/icons';
 
-/** Campo de pesquisa padrão (listas e cabeçalho). Atributos extras vão para o <input>; a largura vem de `class`. */
+/**
+ * Campo de pesquisa padrão (listas e cabeçalho). Atributos extras vão para o <input>; a largura vem de `class`.
+ * pill: arredondado e preenchido, sem borda, como a busca de conversas do WhatsApp (Chat do Superadmin).
+ */
 defineOptions({ inheritAttrs: false });
-defineProps<{ placeholder?: string; label?: string }>();
+defineProps<{ placeholder?: string; label?: string; pill?: boolean }>();
 const model = defineModel<string | null>();
 const input = ref<HTMLInputElement>();
 defineExpose({ focus: () => input.value?.focus(), blur: () => input.value?.blur(), el: input });
@@ -12,7 +15,7 @@ defineExpose({ focus: () => input.value?.focus(), blur: () => input.value?.blur(
 
 <template>
     <label class="relative block" :class="$attrs.class">
-        <Search :size="18" class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-700" aria-hidden="true" />
+        <Search :size="20" class="pointer-events-none absolute top-1/2 -translate-y-1/2 text-ink-700" :class="pill ? 'left-4' : 'left-3'" aria-hidden="true" />
         <input
             ref="input"
             v-model="model"
@@ -20,7 +23,8 @@ defineExpose({ focus: () => input.value?.focus(), blur: () => input.value?.blur(
             type="search"
             :placeholder="placeholder"
             :aria-label="label ?? placeholder"
-            class="block h-10 w-full rounded-sm border border-ink-500 bg-white pr-3 pl-10"
+            class="block h-10 w-full border"
+            :class="pill ? 'rounded-full border-transparent bg-ink-050 pr-4 pl-11' : 'rounded-sm border-ink-500 bg-white pr-3 pl-10'"
         />
     </label>
 </template>

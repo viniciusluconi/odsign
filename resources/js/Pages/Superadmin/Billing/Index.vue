@@ -4,7 +4,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { AlarmClock, CircleAlert, MessageSquareText, MoreVertical, Plus, Receipt, Repeat, X, Building2 } from '@lucide/vue';
+import { AlarmClock, CircleAlert, MessageSquareText, MoreVertical, Plus, Receipt, Repeat, X, Building2 } from '@/icons';
 import BillingReminders, { type ReminderSettings } from '@/Components/Superadmin/BillingReminders.vue';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
@@ -100,8 +100,8 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
     <Head title="Cobranças" />
     <SuperadminLayout title="Cobranças">
         <template #actions>
-            <UiButton variant="secondary" @click="editSub()"><Repeat :size="16" />Nova assinatura</UiButton>
-            <UiButton variant="primary" @click="payDrawer = true"><Plus :size="16" />Cobrança avulsa</UiButton>
+            <UiButton variant="secondary" @click="editSub()"><Repeat :size="20" />Nova assinatura</UiButton>
+            <UiButton variant="primary" @click="payDrawer = true"><Plus :size="20" />Cobrança avulsa</UiButton>
         </template>
 
         <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
@@ -127,7 +127,7 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
             </UiFilterBar>
             <p v-if="filteredAccount" class="mb-3 inline-flex items-center gap-2 rounded-full bg-info-100 px-3 py-1 text-sm text-info-600">
                 Conta: <b>{{ filteredAccount.name }}</b>
-                <button type="button" aria-label="Remover filtro de conta" @click="apply({ account: null, page: 1 })"><X :size="14" /></button>
+                <button type="button" class="-m-1 rounded-full p-1 hover:bg-info-600/10" aria-label="Remover filtro de conta" @click="apply({ account: null, page: 1 })"><X :size="16" /></button>
             </p>
             <UiDataTable>
                 <table v-if="payments.data.length" class="ods-table">
@@ -149,12 +149,12 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
                             </td>
                             <td class="text-ink-700 hidden lg:table-cell">{{ types.find((t) => t.value === p.billing_type)?.label }}</td>
                             <td><UiBadge :tone="tone(p.status)">{{ p.status_label }}</UiBadge></td>
-                            <td><UiDropdown :items="payMenu(p)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Ações da cobrança"><MoreVertical :size="20" /></button></UiDropdown></td>
+                            <td><UiDropdown :items="payMenu(p)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Ações da cobrança"><MoreVertical :size="24" /></button></UiDropdown></td>
                         </tr>
                     </tbody>
                 </table>
                 <UiEmptyState v-else title="Nenhuma cobrança" :description="filters.status || filters.account ? 'Ajuste os filtros.' : 'Crie uma assinatura ou uma cobrança avulsa.'">
-                    <UiButton v-if="!filters.status && !filters.account" variant="primary" @click="payDrawer = true"><Plus :size="16" />Cobrança avulsa</UiButton>
+                    <UiButton v-if="!filters.status && !filters.account" variant="primary" @click="payDrawer = true"><Plus :size="20" />Cobrança avulsa</UiButton>
                 </UiEmptyState>
             </UiDataTable>
             <UiPagination :meta="payments.meta" @page="(n) => apply({ page: n })" />
@@ -184,7 +184,7 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
                 </tbody>
             </table>
             <UiEmptyState v-else title="Nenhuma assinatura" description="Assine uma conta em um plano para gerar cobranças recorrentes.">
-                <UiButton variant="primary" @click="editSub()"><Repeat :size="16" />Nova assinatura</UiButton>
+                <UiButton variant="primary" @click="editSub()"><Repeat :size="20" />Nova assinatura</UiButton>
             </UiEmptyState>
         </UiDataTable>
 

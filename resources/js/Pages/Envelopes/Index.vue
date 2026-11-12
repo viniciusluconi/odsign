@@ -6,7 +6,7 @@ import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiSortHeader from '@/Components/ui/UiSortHeader.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { Folder, MoreVertical } from '@lucide/vue';
+import { Folder, MoreVertical } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -155,7 +155,7 @@ const exportUrl = computed(() => route('envelopes.export', { ...props.filters })
                                     <div class="flex items-center justify-end gap-2">
                                         <span class="hidden sm:inline-flex"><UiButton :variant="primary(e).primary ? 'primary' : 'secondary'" size="md" class="min-w-[110px]" @click="primary(e).run()">{{ primary(e).label }}</UiButton></span>
                                         <UiDropdown :items="envelopeMenu(e, { canManage: user.role === 'admin' || e.sender_id === user.id, templates: has('templates'), onVoid: () => ((voidId = e.id), (voidOpen = true)) })" :label="`Mais ações para ${e.subject}`">
-                                            <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Mais ações para ${e.subject}`"><MoreVertical :size="20" /></button>
+                                            <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Mais ações para ${e.subject}`"><MoreVertical :size="24" /></button>
                                         </UiDropdown>
                                     </div>
                                 </td>
@@ -172,7 +172,7 @@ const exportUrl = computed(() => route('envelopes.export', { ...props.filters })
         <VoidDialog v-model:open="voidOpen" :envelope-id="voidId" />
         <UiModal v-model:open="moveOpen" title="Mover para pasta" size="sm">
             <div class="space-y-1">
-                <button v-for="f in folders" :key="f.id" type="button" class="flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left hover:bg-ink-050" @click="bulk('move', f.id)"><Folder :size="18" />{{ f.name }}</button>
+                <button v-for="f in folders" :key="f.id" type="button" class="flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left hover:bg-ink-050" @click="bulk('move', f.id)"><Folder :size="20" class="shrink-0" />{{ f.name }}</button>
                 <button type="button" class="flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-ink-700 hover:bg-ink-050" @click="bulk('move', null)">Remover da pasta</button>
                 <p v-if="!folders.length" class="text-sm text-ink-700">Crie uma pasta primeiro.</p>
             </div>

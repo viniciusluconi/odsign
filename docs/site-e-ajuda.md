@@ -17,7 +17,7 @@
 | Documentos legais (`/termos-de-uso`, `/privacidade`, `/tratamento-de-dados`; `/termos` e `/suboperadores` redirecionam) | views em `resources/views/site/legal`, layout `components/site/legal.blade.php` (navegação, "Nesta página", versão); prestador, CNPJ e encarregado de `App\Support\LegalInfo` (`config('site.legal')`, `.env` `LEGAL_*`; sem razão social e CNPJ, os do certificado do selo ativo), também no rodapé do site. Versão e vigência em `LegalInfo::VERSION`/`EFFECTIVE` |
 | Sitemaps e robots por domínio | `App\Http\Controllers\Site\SeoController` (o `public/robots.txt` estático foi removido para não sobrepor) |
 | CSS/JS próprios, mesmos tokens do app | `resources/css/site.css` (+ `theme.css` compartilhado com `app.css`), `resources/js/site.ts` (sem Vue) |
-| Ícones (Lucide em SVG para Blade) | `resources/site/icons.php`, gerado por `node scripts/site-icons.mjs` |
+| Ícones (Material Symbols Rounded, peso 500, em SVG para Blade) | `resources/site/icons.php`, gerado por `node scripts/icons/build.mjs` a partir de `scripts/icons/map.json` (o mesmo mapa do app) |
 | Marca | `App\Support\SiteKit`: nome (`config('app.name')`, vindo de Superadmin › Configurações gerais), logotipo e favicon enviados no Superadmin |
 | Capturas reais do app (dados de demonstração) | `public/media/docs/*.webp`, `public/media/site/*.webp`, geradas por `scripts/docs-screenshots` |
 | Imagem de compartilhamento | `public/media/site/og.png` (`scripts/site-og`) |
@@ -69,7 +69,7 @@ Verificado nas páginas públicas (sem copiar marca, textos ou imagens):
 Inferências (não verificáveis só pelo navegador): uso de design tokens internos e CDN de imagens; o comportamento mobile não
 pôde ser medido (a janela do navegador não redimensionou).
 
-Diferenças propositais: paleta e tipografia do OdSign (Inter, só as cores oficiais), botões de periodicidade com `aria-pressed`
+Diferenças propositais: paleta e tipografia do OdSign (Museo Sans servida pelo app, só as cores oficiais), botões de periodicidade com `aria-pressed`
 (o de referência não informava o estado), comparativo em `<table>` semântica, sem cookies no site.
 
 ## Manutenção

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { MessageCircle, MessageSquareText } from '@lucide/vue';
+import { MessageCircle, MessageSquareText } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -26,8 +26,8 @@ const subtitle = () => {
             <UiButton type="submit" variant="primary" block :loading="form.processing">Enviar link por e-mail</UiButton>
             <template v-if="whatsapp || sms">
                 <div class="flex items-center gap-3 text-xs text-ink-500" aria-hidden="true"><span class="h-px flex-1 bg-ink-100" />ou<span class="h-px flex-1 bg-ink-100" /></div>
-                <UiButton v-if="whatsapp" variant="secondary" block :disabled="form.processing || !form.email" @click="byWhatsApp"><MessageCircle :size="18" />Receber código pelo WhatsApp</UiButton>
-                <UiButton v-if="sms" variant="secondary" block :disabled="form.processing || !form.email" @click="bySms"><MessageSquareText :size="18" />Receber código por SMS</UiButton>
+                <UiButton v-if="whatsapp" variant="secondary" block :disabled="form.processing || !form.email" @click="byWhatsApp"><MessageCircle :size="20" />Receber código pelo WhatsApp</UiButton>
+                <UiButton v-if="sms" variant="secondary" block :disabled="form.processing || !form.email" @click="bySms"><MessageSquareText :size="20" />Receber código por SMS</UiButton>
             </template>
             <Link :href="route('login')" class="block text-center text-sm text-accent-600 hover:underline">Voltar para o login</Link>
         </form>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { watch } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
-import { CircleCheck, CircleAlert, X } from '@lucide/vue';
+import { CircleCheck, CircleAlert, X } from '@/icons';
 import { dismiss, toast, toasts } from '@/lib/toast';
 
 const page = usePage();
@@ -31,11 +31,11 @@ watch(
                 :class="t.kind === 'error' ? 'border-danger-600' : 'border-ink-100'"
                 role="status"
             >
-                <CircleAlert v-if="t.kind === 'error'" :size="20" class="mt-0.5 shrink-0 text-danger-600" />
-                <CircleCheck v-else :size="20" class="mt-0.5 shrink-0 text-success-600" />
+                <CircleAlert v-if="t.kind === 'error'" :size="20" filled class="shrink-0 text-danger-600" />
+                <CircleCheck v-else :size="20" filled class="shrink-0 text-success-600" />
                 <p class="flex-1">{{ t.message }}</p>
                 <button v-if="t.action" type="button" class="font-semibold text-accent-600 hover:underline" @click="t.action.run(); dismiss(t.id)">{{ t.action.label }}</button>
-                <button type="button" class="text-ink-500 hover:text-ink-900" aria-label="Fechar" @click="dismiss(t.id)"><X :size="16" /></button>
+                <button type="button" class="-m-1 shrink-0 rounded-sm p-1 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Fechar" @click="dismiss(t.id)"><X :size="18" /></button>
             </div>
         </TransitionGroup>
     </div>

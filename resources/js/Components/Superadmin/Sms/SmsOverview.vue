@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { ArrowDown, ArrowUp, CircleCheck, CircleDashed, RefreshCw } from '@lucide/vue';
+import { ArrowDown, ArrowUp, CircleCheck, CircleDashed, RefreshCw } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -72,7 +72,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                         <h2 class="text-base font-semibold">Provedores de envio</h2>
                         <p class="text-xs text-ink-700">Todos os SMS da plataforma saem pelo primeiro provedor pronto; o seguinte é a reserva automática.</p>
                     </div>
-                    <UiButton size="sm" :loading="refreshing" :disabled="!providers.some((p) => p.has_key)" @click="refresh"><RefreshCw :size="14" />Atualizar saldos</UiButton>
+                    <UiButton size="sm" :loading="refreshing" :disabled="!providers.some((p) => p.has_key)" @click="refresh"><RefreshCw :size="18" />Atualizar saldos</UiButton>
                 </div>
                 <UiDataTable class="!rounded-none !border-0">
                     <table class="ods-table">
@@ -82,8 +82,8 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                                 <td>
                                     <div class="flex items-center gap-1">
                                         <span class="w-5 text-center font-semibold tabular-nums">{{ p.position }}</span>
-                                        <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === 0 || saving" :aria-label="`Subir ${p.label} na ordem`" @click="move(i, -1)"><ArrowUp :size="16" /></button>
-                                        <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === providers.length - 1 || saving" :aria-label="`Descer ${p.label} na ordem`" @click="move(i, 1)"><ArrowDown :size="16" /></button>
+                                        <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === 0 || saving" :aria-label="`Subir ${p.label} na ordem`" @click="move(i, -1)"><ArrowUp :size="18" /></button>
+                                        <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === providers.length - 1 || saving" :aria-label="`Descer ${p.label} na ordem`" @click="move(i, 1)"><ArrowDown :size="18" /></button>
                                     </div>
                                 </td>
                                 <td>
@@ -124,7 +124,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
             <UiCard title="Primeiros passos">
                 <ol class="space-y-2.5">
                     <li v-for="(s, i) in steps" :key="i" class="flex items-start gap-3 text-sm">
-                        <component :is="s.done ? CircleCheck : CircleDashed" :size="18" class="mt-0.5 shrink-0" :class="s.done ? 'text-success-600' : 'text-ink-500'" />
+                        <component :is="s.done ? CircleCheck : CircleDashed" :size="18" :filled="s.done" class="mt-px shrink-0" :class="s.done ? 'text-success-600' : 'text-ink-500'" />
                         <span :class="{ 'text-ink-700': s.done }">{{ s.text }}</span>
                     </li>
                 </ol>

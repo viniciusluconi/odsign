@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ChevronDown } from '@lucide/vue';
+import { ChevronDown } from '@/icons';
 import UiDropdown from './UiDropdown.vue';
 
 export interface FilterOption {
@@ -14,7 +14,13 @@ export interface FilterOption {
  * nome acessível do menu. `variant="outline"` é o filtro de várias
  * escolhas com borda (ex.: "Estado (2)"); com `multiple`, o v-model é uma lista e cada opção liga/desliga.
  */
-const props = withDefaults(defineProps<{ label: string; options: FilterOption[]; variant?: 'chip' | 'outline'; multiple?: boolean; placeholder?: string }>(), { variant: 'chip', multiple: false, placeholder: 'Todos' });
+// pill: chip arredondado e mais baixo, como os filtros da lista de conversas do WhatsApp (Chat do Superadmin).
+const props = withDefaults(defineProps<{ label: string; options: FilterOption[]; variant?: 'chip' | 'outline'; multiple?: boolean; placeholder?: string; pill?: boolean }>(), {
+    variant: 'chip',
+    multiple: false,
+    placeholder: 'Todos',
+    pill: false,
+});
 const model = defineModel<string | number | null | (string | number)[] | undefined>();
 
 const selected = computed(() => (props.multiple ? (Array.isArray(model.value) ? model.value : []) : []));
@@ -39,8 +45,8 @@ const items = computed(() => props.options.map((o) => ({ label: `${isActive(o) ?
     <UiDropdown :items="items" align="left" :label="label">
         <button
             type="button"
-            class="inline-flex h-10 items-center gap-1 rounded-sm pr-2 pl-3 text-sm whitespace-nowrap"
-            :class="variant === 'outline' ? 'border border-ink-500 hover:bg-ink-050' : 'bg-ink-050 hover:bg-ink-100'"
+            class="inline-flex items-center gap-1 text-sm whitespace-nowrap"
+            :class="[pill ? 'h-8 rounded-full pr-2.5 pl-3.5' : 'h-10 rounded-sm pr-2 pl-3', variant === 'outline' ? 'border border-ink-500 hover:bg-ink-050' : 'bg-ink-050 hover:bg-ink-100']"
         >
             {{ text }}<ChevronDown :size="16" aria-hidden="true" />
         </button>

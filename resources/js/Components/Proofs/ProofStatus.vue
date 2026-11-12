@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { CircleAlert, CircleCheck, CircleMinus, Clock } from '@lucide/vue';
+import { CircleAlert, CircleCheck, CircleMinus, Clock } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import { formatCnpj } from '@/lib/cnpj';
 import { formatDate } from '@/lib/format';
@@ -28,7 +28,7 @@ const state = computed(() => {
     <div class="rounded-sm border border-ink-100 p-3">
         <div class="flex flex-wrap items-start justify-between gap-2">
             <p class="flex items-center gap-2 text-sm font-medium">
-                <component :is="state.icon" :size="18" class="shrink-0" :class="{ success: 'text-success-600', danger: 'text-danger-600', warning: 'text-warning-600', neutral: 'text-ink-500' }[state.tone]" />
+                <component :is="state.icon" :size="18" filled class="shrink-0" :class="{ success: 'text-success-600', danger: 'text-danger-600', warning: 'text-warning-600', neutral: 'text-ink-500' }[state.tone]" />
                 {{ TITLES[kind] }}
             </p>
             <UiBadge :tone="state.tone">{{ state.label }}</UiBadge>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Link, useForm } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck } from '@lucide/vue';
+import { CircleAlert, CircleCheck } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
@@ -101,14 +101,14 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
                 <div class="flex items-start justify-between gap-3">
                     <dt class="text-ink-700">Lembrete de vencimento</dt>
                     <dd class="flex items-center gap-1 text-right" :class="reminders.before_ready.ready ? 'text-success-600' : 'text-warning-600'">
-                        <component :is="reminders.before_ready.ready ? CircleCheck : CircleAlert" :size="14" />{{ reminders.before_ready.ready ? 'pronto' : 'indisponível' }}
+                        <component :is="reminders.before_ready.ready ? CircleCheck : CircleAlert" :size="16" filled class="shrink-0" />{{ reminders.before_ready.ready ? 'pronto' : 'indisponível' }}
                     </dd>
                 </div>
                 <p v-if="issue(reminders.before_ready)" class="-mt-2 text-xs text-ink-700">{{ issue(reminders.before_ready) }}</p>
                 <div class="flex items-start justify-between gap-3">
                     <dt class="text-ink-700">Cobrança em atraso</dt>
                     <dd class="flex items-center gap-1 text-right" :class="reminders.overdue_ready.ready ? 'text-success-600' : 'text-warning-600'">
-                        <component :is="reminders.overdue_ready.ready ? CircleCheck : CircleAlert" :size="14" />{{ reminders.overdue_ready.ready ? 'pronto' : 'indisponível' }}
+                        <component :is="reminders.overdue_ready.ready ? CircleCheck : CircleAlert" :size="16" filled class="shrink-0" />{{ reminders.overdue_ready.ready ? 'pronto' : 'indisponível' }}
                     </dd>
                 </div>
                 <p v-if="issue(reminders.overdue_ready)" class="-mt-2 text-xs text-ink-700">{{ issue(reminders.overdue_ready) }}</p>

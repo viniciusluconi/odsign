@@ -32,7 +32,7 @@ const dot = { success: 'bg-success-600', danger: 'bg-danger-600', warning: 'bg-w
             :aria-current="model === t.key ? 'page' : undefined"
             @click="!t.href && (model = t.key)"
         >
-            <component :is="t.icon" v-if="t.icon" :size="16" />{{ t.label }}
+            <component :is="t.icon" v-if="t.icon" :size="18" class="shrink-0" />{{ t.label }}
             <span v-if="t.count !== undefined" class="rounded-full bg-ink-050 px-2 py-0.5 text-xs tabular-nums">{{ t.count }}</span>
             <span v-if="t.tone" class="h-2 w-2 rounded-full" :class="dot[t.tone]" aria-hidden="true" />
         </component>

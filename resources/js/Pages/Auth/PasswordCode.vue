@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { MessageCircle, MessageSquareText } from '@lucide/vue';
+import { MessageCircle, MessageSquareText } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -25,7 +25,7 @@ const onlyDigits = (v: string | number | null | undefined) => (form.code = Strin
     <Head :title="sms ? 'Código por SMS' : 'Código pelo WhatsApp'" />
     <AuthLayout title="Digite o código" :subtitle="`Criar uma nova senha com o código enviado ${sms ? 'por SMS' : 'pelo WhatsApp'}.`">
         <div class="mb-4 flex items-start gap-3 rounded-sm bg-accent-100 p-3 text-sm">
-            <component :is="sms ? MessageSquareText : MessageCircle" :size="20" class="mt-0.5 shrink-0 text-accent-600" />
+            <component :is="sms ? MessageSquareText : MessageCircle" :size="20" class="shrink-0 text-accent-600" />
             <span>Se <b>{{ email }}</b> estiver cadastrado com um celular confirmado, enviamos um código {{ sms ? 'por SMS' : 'pelo WhatsApp' }}. Ele vale por {{ ttl }} minutos.</span>
         </div>
         <form class="space-y-4" @submit.prevent="form.post(route('password.code.verify'))">

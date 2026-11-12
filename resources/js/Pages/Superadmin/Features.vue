@@ -3,7 +3,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { Blocks, LayoutGrid, ShieldCheck, Sparkles, ToggleRight } from '@lucide/vue';
+import { Blocks, LayoutGrid, ShieldCheck, Sparkles, ToggleRight } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
@@ -158,7 +158,7 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
                     <tr v-for="o in otherRows" :key="o.key">
                         <td>
                             <div class="flex items-center gap-3">
-                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><Blocks :size="18" /></span>
+                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><Blocks :size="20" /></span>
                                 <div class="min-w-0">
                                     <p class="font-medium">{{ o.name }}</p>
                                     <p class="text-xs text-ink-700">{{ o.description }}</p>
@@ -175,9 +175,9 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
                         </td>
                         <td>
                             <UiTooltip v-if="blockedReason(o)" :text="blockedReason(o)!">
-                                <UiButton size="sm" disabled><Sparkles :size="16" />Revisar módulo</UiButton>
+                                <UiButton size="sm" disabled><Sparkles :size="18" />Revisar módulo</UiButton>
                             </UiTooltip>
-                            <UiButton v-else size="sm" @click="confirming = o"><Sparkles :size="16" />Revisar módulo</UiButton>
+                            <UiButton v-else size="sm" @click="confirming = o"><Sparkles :size="18" />Revisar módulo</UiButton>
                         </td>
                     </tr>
                 </tbody>
@@ -201,7 +201,7 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
                     <tr v-for="f in rows" :key="f.key">
                         <td>
                             <div class="flex items-center gap-3">
-                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" :class="f.enabled ? 'bg-accent-100 text-accent-600' : 'bg-ink-050 text-ink-500'"><component :is="f.area === 'superadmin' ? ShieldCheck : ToggleRight" :size="18" /></span>
+                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" :class="f.enabled ? 'bg-accent-100 text-accent-600' : 'bg-ink-050 text-ink-500'"><component :is="f.area === 'superadmin' ? ShieldCheck : ToggleRight" :size="20" :filled="f.enabled" /></span>
                                 <div class="min-w-0"><p class="font-medium">{{ label(f) }}</p><p class="font-mono text-xs text-ink-700">{{ f.key }}</p></div>
                             </div>
                         </td>
@@ -221,9 +221,9 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
                         </td>
                         <td v-if="reviews">
                             <UiTooltip v-if="blockedReason(f)" :text="blockedReason(f)!">
-                                <UiButton size="sm" disabled><Sparkles :size="16" />Revisar módulo</UiButton>
+                                <UiButton size="sm" disabled><Sparkles :size="18" />Revisar módulo</UiButton>
                             </UiTooltip>
-                            <UiButton v-else size="sm" @click="confirming = f"><Sparkles :size="16" />Revisar módulo</UiButton>
+                            <UiButton v-else size="sm" @click="confirming = f"><Sparkles :size="18" />Revisar módulo</UiButton>
                         </td>
                     </tr>
                 </tbody>

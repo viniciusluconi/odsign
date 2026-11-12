@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
-import { ChevronDown, CloudUpload, GitCommitHorizontal, RefreshCw, Rocket, Settings, Sparkles } from '@lucide/vue';
+import { ChevronDown, CloudUpload, GitCommitHorizontal, RefreshCw, Rocket, Settings, Sparkles } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -319,11 +319,11 @@ const showGitFiles = ref(false);
             <UiCard title="Sistema" :padded="false">
                 <template #actions>
                     <div class="flex flex-wrap items-center gap-2">
-                        <Link :href="route('superadmin.settings.general')" class="inline-flex h-8 items-center gap-1.5 rounded-sm px-3 text-sm font-medium hover:bg-ink-050"><Settings :size="16" /> Configurações</Link>
+                        <Link :href="route('superadmin.settings.general')" class="inline-flex h-8 items-center gap-1.5 rounded-sm px-3 text-sm font-medium hover:bg-ink-050"><Settings :size="18" /> Configurações</Link>
                         <UiDropdown :items="actionItems" label="Ações do sistema">
-                            <UiButton size="sm" variant="secondary">Ações <ChevronDown :size="14" /></UiButton>
+                            <UiButton size="sm" variant="secondary">Ações <ChevronDown :size="18" /></UiButton>
                         </UiDropdown>
-                        <UiButton size="sm" variant="primary" :disabled="!!active" @click="openRelease"><Rocket :size="14" /> Alterar versão</UiButton>
+                        <UiButton size="sm" variant="primary" :disabled="!!active" @click="openRelease"><Rocket :size="18" /> Alterar versão</UiButton>
                     </div>
                 </template>
                 <div v-if="d.details.maintenance || !d.deployAgent || active" class="space-y-3 border-b border-ink-100 p-5">
@@ -416,7 +416,7 @@ const showGitFiles = ref(false);
                             <span class="ml-auto text-xs text-ink-700"
                                 >{{ formatDate(r.created_at) }}<span v-if="r.requested_by"> · {{ r.requested_by }}</span></span
                             >
-                            <ChevronDown :size="14" class="shrink-0 text-ink-500 transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" />
+                            <ChevronDown :size="16" class="shrink-0 text-ink-500 transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" />
                         </button>
                         <UiCollapse :open="expanded === r.id">
                             <div class="px-5 pb-3">
@@ -449,7 +449,7 @@ const showGitFiles = ref(false);
                         <h3 class="font-medium">Código-fonte</h3>
                         <UiBadge v-if="git?.branch" tone="neutral">{{ git.branch }}</UiBadge>
                         <UiBadge v-if="git?.required" :tone="gitSynced ? 'success' : 'warning'">{{ gitSynced ? 'Sincronizado com o GitHub' : 'Commit e push obrigatórios' }}</UiBadge>
-                        <UiButton size="sm" variant="ghost" icon class="ml-auto" :loading="gitLoading" :disabled="!!gitBusy" aria-label="Atualizar situação" @click="loadGit"><RefreshCw :size="14" /></UiButton>
+                        <UiButton size="sm" variant="ghost" icon class="ml-auto" :loading="gitLoading" :disabled="!!gitBusy" aria-label="Atualizar situação" @click="loadGit"><RefreshCw :size="20" /></UiButton>
                     </div>
                     <p v-if="!git && gitLoading" class="mt-2 text-sm text-ink-700">Consultando o repositório e o GitHub…</p>
                     <template v-else-if="git">
@@ -465,7 +465,7 @@ const showGitFiles = ref(false);
                             </ul>
                             <div v-if="git.files?.length" class="mt-2 text-xs">
                                 <button type="button" class="inline-flex items-center gap-1 text-accent-600" :aria-expanded="showGitFiles" aria-controls="git-arquivos" @click="showGitFiles = !showGitFiles">
-                                    Ver arquivos pendentes<ChevronDown :size="14" class="transition-transform duration-200" :class="{ 'rotate-180': showGitFiles }" />
+                                    Ver arquivos pendentes<ChevronDown :size="16" class="transition-transform duration-200" :class="{ 'rotate-180': showGitFiles }" />
                                 </button>
                                 <UiCollapse id="git-arquivos" :open="showGitFiles">
                                     <ul class="mt-1 max-h-32 overflow-y-auto rounded-sm bg-surface-muted p-2 font-mono">
@@ -475,8 +475,8 @@ const showGitFiles = ref(false);
                                 </UiCollapse>
                             </div>
                             <div class="mt-3 flex flex-wrap gap-2">
-                                <UiButton size="sm" :disabled="!canCommit || !!gitBusy" :loading="gitBusy === 'commit'" @click="gitAction('commit')"><GitCommitHorizontal :size="14" /> Fazer commit</UiButton>
-                                <UiButton size="sm" :disabled="!canPush || !!gitBusy" :loading="gitBusy === 'push'" @click="gitAction('push')"><CloudUpload :size="14" /> Push GitHub</UiButton>
+                                <UiButton size="sm" :disabled="!canCommit || !!gitBusy" :loading="gitBusy === 'commit'" @click="gitAction('commit')"><GitCommitHorizontal :size="18" /> Fazer commit</UiButton>
+                                <UiButton size="sm" :disabled="!canPush || !!gitBusy" :loading="gitBusy === 'push'" @click="gitAction('push')"><CloudUpload :size="18" /> Push GitHub</UiButton>
                             </div>
                             <p v-if="gitBusy" class="mt-2 text-xs text-ink-700">{{ gitBusy === 'commit' ? 'A IA está organizando as alterações em commits…' : 'Sincronizando com o GitHub…' }} Isso pode levar alguns minutos.</p>
                             <p v-if="!git.ai || !git.token" class="mt-2 text-xs text-ink-700">
@@ -507,7 +507,7 @@ const showGitFiles = ref(false);
                     placeholder="Resumo da versão: objetivo, impacto para os usuários, observações."
                 />
                 <div class="-mt-2 flex flex-wrap items-center gap-2">
-                    <UiButton size="sm" :disabled="!d.ai.configured || !!generating" :loading="generating === 'notes'" @click="generate('notes')"><Sparkles :size="14" /> Gerar Notas da revisão</UiButton>
+                    <UiButton size="sm" :disabled="!d.ai.configured || !!generating" :loading="generating === 'notes'" @click="generate('notes')"><Sparkles :size="18" /> Gerar Notas da revisão</UiButton>
                 </div>
                 <UiTextarea
                     v-model="releaseForm.changes"
@@ -519,7 +519,7 @@ const showGitFiles = ref(false);
                     placeholder="Logotipo do sistema por upload (PNG/SVG)&#10;Correção no envio de e-mails"
                 />
                 <div class="-mt-2 flex flex-wrap items-center gap-2">
-                    <UiButton size="sm" :disabled="!d.ai.configured || !!generating" :loading="generating === 'changes'" @click="generate('changes')"><Sparkles :size="14" /> Gerar Alterações realizadas</UiButton>
+                    <UiButton size="sm" :disabled="!d.ai.configured || !!generating" :loading="generating === 'changes'" @click="generate('changes')"><Sparkles :size="18" /> Gerar Alterações realizadas</UiButton>
                 </div>
                 <p class="text-xs text-ink-700">
                     <template v-if="d.ai.configured">Textos gerados com {{ d.ai.model }} (esforço {{ d.ai.effort }}) a partir dos commits e alterações desde a última versão. Revise antes de confirmar.</template>
@@ -532,7 +532,7 @@ const showGitFiles = ref(false);
             </form>
             <template #footer>
                 <UiButton variant="secondary" @click="releaseOpen = false">Cancelar</UiButton>
-                <UiTooltip :text="gitReady ? null : 'Faça commit e push antes de alterar a versão'"><UiButton type="submit" form="release-form" variant="primary" :loading="releaseForm.processing" :disabled="!gitReady || !!gitBusy"><Rocket :size="16" /> Alterar versão e fazer redeploy</UiButton></UiTooltip>
+                <UiTooltip :text="gitReady ? null : 'Faça commit e push antes de alterar a versão'"><UiButton type="submit" form="release-form" variant="primary" :loading="releaseForm.processing" :disabled="!gitReady || !!gitBusy"><Rocket :size="20" /> Alterar versão e fazer redeploy</UiButton></UiTooltip>
             </template>
         </UiModal>
     </section>

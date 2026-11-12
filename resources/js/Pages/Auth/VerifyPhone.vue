@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { MessageCircle, MessageSquareText } from '@lucide/vue';
+import { MessageCircle, MessageSquareText } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -82,7 +82,7 @@ const subtitle = computed(() =>
                     :class="phoneForm.channel === c.value ? 'bg-white font-medium text-ink-900' : 'text-ink-700 hover:text-ink-900'"
                     @click="phoneForm.channel = c.value"
                 >
-                    <component :is="c.value === 'sms' ? MessageSquareText : MessageCircle" :size="16" />{{ c.label }}
+                    <component :is="c.value === 'sms' ? MessageSquareText : MessageCircle" :size="18" />{{ c.label }}
                 </button>
             </div>
             <div class="flex items-center gap-3 rounded-sm bg-accent-100 p-3 text-sm">

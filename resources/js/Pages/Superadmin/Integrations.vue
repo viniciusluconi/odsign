@@ -2,7 +2,7 @@
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { ArrowRight, CircleAlert, CircleCheck, CircleMinus, Clock, Copy, CreditCard, GitBranch, HardDrive, LayoutGrid, Mail, MessageCircle, MessageSquareText, MessagesSquare, MoreVertical, Sparkles, Stamp, Webhook } from '@lucide/vue';
+import { ArrowRight, CircleAlert, CircleCheck, CircleMinus, Clock, Copy, CreditCard, GitBranch, HardDrive, LayoutGrid, Mail, MessageCircle, MessageSquareText, MessagesSquare, MoreVertical, Sparkles, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import ModuleReviewDrawer from '@/Components/Superadmin/ModuleReviewDrawer.vue';
@@ -224,7 +224,7 @@ function copyWebhook() {
                         <tr v-for="x in list" :key="x.type">
                             <td>
                                 <button type="button" class="flex items-center gap-3 text-left" @click="tab = x.type">
-                                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="x.icon" :size="18" /></span>
+                                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="x.icon" :size="20" /></span>
                                     <span class="min-w-0">
                                         <span class="block font-medium hover:underline">{{ x.name }}</span>
                                         <span class="block max-w-md truncate text-xs text-ink-700">{{ x.description }}</span>
@@ -241,7 +241,7 @@ function copyWebhook() {
                                 </button>
                                 <span v-else class="text-xs text-ink-500">{{ canReview(x.type) ? 'nunca' : '—' }}</span>
                             </td>
-                            <td><UiDropdown :items="rowMenu(x.type)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${x.name}`"><MoreVertical :size="20" /></button></UiDropdown></td>
+                            <td><UiDropdown :items="rowMenu(x.type)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${x.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
                         </tr>
                     </tbody>
                 </table>
@@ -252,7 +252,7 @@ function copyWebhook() {
         <!-- Detalhe de uma integração -->
         <template v-else>
             <section class="mb-6 flex flex-wrap items-start gap-5 rounded-lg border border-ink-100 bg-white p-4 sm:p-6">
-                <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="current.icon" :size="26" /></span>
+                <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="current.icon" :size="28" /></span>
                 <div class="min-w-[14rem] flex-1">
                     <div class="flex flex-wrap items-center gap-2">
                         <h2 class="text-2xl font-semibold">{{ current.title }}</h2>
@@ -270,9 +270,9 @@ function copyWebhook() {
                             <UiButton size="sm" :aria-label="`Ver revisão de ${current.name}`" @click="openReview(current.type)"><UiSpinner v-if="reviewOf(current.type)!.status === 'running'" size="sm" label="Revisão em andamento" />Ver revisão</UiButton>
                         </template>
                         <UiTooltip v-if="blockedReason(current.type)" :text="blockedReason(current.type)!">
-                            <UiButton size="sm" disabled><Sparkles :size="16" />Revisar integração</UiButton>
+                            <UiButton size="sm" disabled><Sparkles :size="18" />Revisar integração</UiButton>
                         </UiTooltip>
-                        <UiButton v-else size="sm" @click="confirming = current.type"><Sparkles :size="16" />Revisar integração</UiButton>
+                        <UiButton v-else size="sm" @click="confirming = current.type"><Sparkles :size="18" />Revisar integração</UiButton>
                     </div>
                 </div>
             </section>
@@ -296,8 +296,8 @@ function copyWebhook() {
                         </template>
                         <template v-else-if="current.type === 's3'">
                             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.key" label="Access key" autocomplete="off" /><UiInput v-model="forms.s3.credentials.secret" label="Secret" autocomplete="off" /></div>
-                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.region" label="Região" placeholder="us-east-1" /><UiInput v-model="forms.s3.credentials.bucket" label="Bucket" /></div>
-                            <UiInput v-model="forms.s3.credentials.endpoint" label="Endpoint (opcional)" placeholder="Para MinIO, R2, Wasabi etc." />
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.region" label="Região" placeholder="us-east-1" :error="credError('region')" /><UiInput v-model="forms.s3.credentials.bucket" label="Bucket" :error="credError('bucket')" /></div>
+                            <UiInput v-model="forms.s3.credentials.endpoint" label="Endpoint (opcional)" placeholder="Para MinIO, R2, Wasabi etc." :error="credError('endpoint')" />
                         </template>
                         <template v-else-if="current.type === 'mail'">
                             <UiSelect v-model="forms.mail.credentials.driver" label="Envio por" :options="[{ value: 'smtp', label: 'SMTP' }, { value: 'ses', label: 'Amazon SES' }]" :error="credError('driver')" />
@@ -379,7 +379,7 @@ function copyWebhook() {
                             />
                         </template>
                         <template v-else>
-                            <p class="text-sm text-ink-700">Os webhooks de cada conta são cadastrados pelo cliente em Configurações › Webhooks. Aqui fica apenas o tempo limite global.</p>
+                            <p class="text-sm text-ink-700">Os webhooks de cada conta são cadastrados pelo cliente em Configurações › API, na aba Webhooks. Aqui fica apenas o tempo limite global.</p>
                             <UiInput v-model="forms.webhooks.credentials.timeout" type="number" min="1" max="60" label="Tempo limite (s)" help="De 1 a 60 segundos." :error="credError('timeout')" class="max-w-xs" />
                         </template>
                         <p v-if="current.type !== 'freetsa' && current.type !== 'icp_seal'" class="text-xs text-ink-700">Segredos aparecem mascarados; para mantê-los, deixe o valor como está.</p>
@@ -390,7 +390,7 @@ function copyWebhook() {
                 <div class="space-y-6">
                     <UiCard title="Saúde da conexão">
                         <div class="flex items-start gap-3">
-                            <component :is="current.s.icon" :size="22" class="mt-0.5 shrink-0" :class="{ success: 'text-success-600', danger: 'text-danger-600', warning: 'text-warning-600', neutral: 'text-ink-500' }[current.s.tone]" />
+                            <component :is="current.s.icon" :size="20" filled class="shrink-0" :class="{ success: 'text-success-600', danger: 'text-danger-600', warning: 'text-warning-600', neutral: 'text-ink-500' }[current.s.tone]" />
                             <div class="min-w-0">
                                 <p class="text-sm font-medium">{{ current.s.label }}</p>
                                 <p class="text-sm break-words text-ink-700">{{ current.s.detail }}</p>
@@ -415,13 +415,13 @@ function copyWebhook() {
                             <p class="mb-2 text-sm text-ink-700">No app da Meta (WhatsApp › Configuração), use esta URL de retorno e o token de verificação salvo ao lado, ou configure automaticamente em Superadmin › WhatsApp.</p>
                             <div class="flex items-center gap-2 rounded-sm border border-ink-100 bg-surface-muted px-3 py-2">
                                 <code class="min-w-0 flex-1 truncate text-xs">{{ whatsappWebhookUrl }}</code>
-                                <button type="button" class="shrink-0 rounded-sm p-1 hover:bg-ink-050" aria-label="Copiar URL do webhook do WhatsApp" @click="copyText(whatsappWebhookUrl)"><Copy :size="16" /></button>
+                                <button type="button" class="shrink-0 rounded-sm p-1 hover:bg-ink-050" aria-label="Copiar URL do webhook do WhatsApp" @click="copyText(whatsappWebhookUrl)"><Copy :size="18" /></button>
                             </div>
                             <p v-if="copied" class="mt-1 text-xs text-success-600">Copiada.</p>
                         </UiCard>
                         <UiCard title="Modelos, ações e números">
                             <p class="text-sm text-ink-700">Crie e acompanhe os modelos de mensagem, escolha o modelo de cada ação e veja os números conectados e o histórico de envios.</p>
-                            <UiButton class="mt-3 w-full" variant="secondary" :href="route('superadmin.whatsapp.index')">Abrir WhatsApp<ArrowRight :size="16" /></UiButton>
+                            <UiButton class="mt-3 w-full" variant="secondary" :href="route('superadmin.whatsapp.index')">Abrir WhatsApp<ArrowRight :size="20" /></UiButton>
                         </UiCard>
                     </template>
                     <template v-if="current.type === 'sms' || current.type === 'smsmais'">
@@ -431,7 +431,7 @@ function copyWebhook() {
                                 <p v-else class="mb-2 text-sm text-ink-700">No painel da SMS Mais, em API &amp; Integrações, cadastre esta URL no webhook de entrega (deixe o token de lá vazio ou use o mesmo do fim da URL). O token secreto vai na própria URL: não a compartilhe.</p>
                                 <div class="flex items-center gap-2 rounded-sm border border-ink-100 bg-surface-muted px-3 py-2">
                                     <code class="min-w-0 flex-1 truncate text-xs">{{ current.type === 'sms' ? smsWebhookUrl : smsMaisWebhookUrl }}</code>
-                                    <button type="button" class="shrink-0 rounded-sm p-1 hover:bg-ink-050" aria-label="Copiar URL do webhook do SMS" @click="copyText((current.type === 'sms' ? smsWebhookUrl : smsMaisWebhookUrl) ?? '')"><Copy :size="16" /></button>
+                                    <button type="button" class="shrink-0 rounded-sm p-1 hover:bg-ink-050" aria-label="Copiar URL do webhook do SMS" @click="copyText((current.type === 'sms' ? smsWebhookUrl : smsMaisWebhookUrl) ?? '')"><Copy :size="18" /></button>
                                 </div>
                                 <p v-if="copied" class="mt-1 text-xs text-success-600">Copiada.</p>
                             </template>
@@ -439,14 +439,14 @@ function copyWebhook() {
                         </UiCard>
                         <UiCard title="Ordem de envio, mensagens e histórico">
                             <p class="text-sm text-ink-700">Defina o provedor principal e a reserva, {{ current.type === 'sms' ? 'escolha a rota de envio da Comtele, ' : '' }}revise o texto de cada mensagem e acompanhe as entregas.</p>
-                            <UiButton class="mt-3 w-full" variant="secondary" :href="route('superadmin.sms.index')">Abrir SMS<ArrowRight :size="16" /></UiButton>
+                            <UiButton class="mt-3 w-full" variant="secondary" :href="route('superadmin.sms.index')">Abrir SMS<ArrowRight :size="20" /></UiButton>
                         </UiCard>
                     </template>
                     <UiCard v-if="current.type === 'asaas'" title="Webhook do Asaas">
                         <p class="mb-2 text-sm text-ink-700">Cole esta URL no painel do Asaas, com o mesmo token configurado ao lado.</p>
                         <div class="flex items-center gap-2 rounded-sm border border-ink-100 bg-surface-muted px-3 py-2">
                             <code class="min-w-0 flex-1 truncate text-xs">{{ webhookUrl }}</code>
-                            <button type="button" class="shrink-0 rounded-sm p-1 hover:bg-ink-050" aria-label="Copiar URL" @click="copyWebhook"><Copy :size="16" /></button>
+                            <button type="button" class="shrink-0 rounded-sm p-1 hover:bg-ink-050" aria-label="Copiar URL" @click="copyWebhook"><Copy :size="18" /></button>
                         </div>
                         <p v-if="copied" class="mt-1 text-xs text-success-600">Copiada.</p>
                     </UiCard>

@@ -2,7 +2,7 @@
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { Check, MonitorSmartphone, Plus, Search, ShieldCheck } from '@lucide/vue';
+import { Check, MonitorSmartphone, Plus, Search, ShieldCheck } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -102,7 +102,7 @@ onMounted(() => {
 <template>
     <Head title="Equipe Superadmin" />
     <SuperadminLayout title="Equipe Superadmin">
-        <template #actions><UiButton variant="primary" @click="openAdd"><Plus :size="16" />Adicionar membro</UiButton></template>
+        <template #actions><UiButton variant="primary" @click="openAdd"><Plus :size="20" />Adicionar membro</UiButton></template>
         <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
             <StatCard label="Membros da equipe" :value="stats.members" :icon="ShieldCheck" tone="accent" />
             <StatCard label="Ativos em 7 dias" :value="stats.active_7d" :detail="`de ${stats.members} membro(s)`" />
@@ -132,7 +132,7 @@ onMounted(() => {
                                     </div>
                                 </td>
                                 <td class="whitespace-nowrap text-ink-700 hidden lg:table-cell" v-tooltip="formatDate(m.last_login_at)">{{ m.last_login_at ? relativeTime(m.last_login_at) : 'nunca' }}</td>
-                                <td class="text-right tabular-nums hidden sm:table-cell"><span class="inline-flex items-center gap-1"><MonitorSmartphone :size="14" class="text-ink-500" />{{ m.sessions }}</span></td>
+                                <td class="text-right tabular-nums hidden sm:table-cell"><span class="inline-flex items-center gap-1"><MonitorSmartphone :size="16" class="text-ink-700" />{{ m.sessions }}</span></td>
                                 <td class="text-right"><UiButton size="sm" variant="secondary" @click="openPerms(m)">Permissões</UiButton></td>
                             </tr>
                         </tbody>
@@ -182,8 +182,8 @@ onMounted(() => {
                 </div>
                 <template v-else>
                     <label class="relative block">
-                        <Search :size="16" class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-500" />
-                        <input v-model="search" type="search" placeholder="Buscar usuário por nome ou e-mail" class="block h-10 w-full rounded-sm border border-ink-500 bg-white pr-3 pl-9" aria-label="Buscar usuário" />
+                        <Search :size="20" class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-700" />
+                        <input v-model="search" type="search" placeholder="Buscar usuário por nome ou e-mail" class="block h-10 w-full rounded-sm border border-ink-500 bg-white pr-3 pl-10" aria-label="Buscar usuário" />
                     </label>
                     <ul v-if="candidates.length" class="mt-2 divide-y divide-ink-100 rounded-sm border border-ink-100">
                         <li v-for="c in candidates" :key="c.id">
@@ -209,7 +209,7 @@ onMounted(() => {
             <ul class="grid grid-cols-2 gap-2">
                 <li v-for="mod in modules" :key="mod.key">
                     <button type="button" class="flex w-full items-center gap-2 rounded-sm border px-3 py-2 text-left text-sm" :class="addMods[mod.key] ? 'border-accent-600/50 bg-accent-100/40' : 'border-ink-100 text-ink-700'" :aria-pressed="addMods[mod.key]" @click="addMods[mod.key] = !addMods[mod.key]">
-                        <Check :size="14" :class="addMods[mod.key] ? 'opacity-100' : 'opacity-0'" />{{ mod.name }}
+                        <Check :size="18" class="shrink-0" :class="addMods[mod.key] ? 'opacity-100' : 'opacity-0'" />{{ mod.name }}
                     </button>
                 </li>
             </ul>
