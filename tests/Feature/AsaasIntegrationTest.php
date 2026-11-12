@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Account;
+use App\Models\ActivityLog;
 use App\Models\Integration;
 use App\Models\Payment;
 use App\Models\Plan;
@@ -62,7 +63,7 @@ class AsaasIntegrationTest extends TestCase
         $key = '$aact_SEGREDO_TESTE';
         Http::fake([
             '*/customers' => Http::response(['errors' => [['code' => 'invalid_cpfCnpj', 'description' => 'O CPF/CNPJ informado é inválido.']]], 400),
-            '*/myAccount' => Http::response('', 401),
+            '*/myAccount/commercialInfo/' => Http::response('', 401),
             '*/payments' => Http::response('<html>Bad gateway</html>', 502),
             '*/subscriptions' => fn () => throw new ConnectionException("cURL error 28: Operation timed out access_token: {$key}"),
         ]);
@@ -89,7 +90,7 @@ class AsaasIntegrationTest extends TestCase
     public function test_connection_test_from_panel_masks_failure_and_reports_success(): void
     {
         Integration::create(['type' => 'asaas', 'active' => true, 'credentials' => ['api_key' => '$aact_SEGREDO_TESTE', 'environment' => 'production']]);
-        Http::fake(['api.asaas.com/v3/myAccount' => Http::sequence()->push('', 401)->push(['name' => 'Empresa X'], 200)]);
+        Http::fake(['api.asaas.com/v3/myAccount/commercialInfo/' => Http::sequence()->push('', 401)->push(['name' => 'Empresa X', 'email' => 'financeiro@empresa.test'], 200)]);
 
         $this->post(route('superadmin.integrations.test', 'asaas'))->assertSessionHas('error', fn ($m) => str_contains($m, 'API key inválida') && ! str_contains($m, 'SEGREDO'));
         $this->assertFalse(Integration::where('type', 'asaas')->value('last_test_ok'));
@@ -429,6 +430,117 @@ class AsaasIntegrationTest extends TestCase
         Payment::create(['account_id' => $acc->id, 'value' => 10, 'due_date' => '2026-11-30', 'status' => 'received', 'paid_at' => now()]);
         Payment::create(['account_id' => $acc->id, 'value' => 7, 'due_date' => '2026-10-31', 'status' => 'received', 'paid_at' => Carbon::parse('2026-11-01 01:00:00', 'UTC')]); // 31/10 em Brasília
         $this->get(route('superadmin.billing.index'))->assertInertia(fn ($p) => $p->where('stats.received_month', 10)->where('stats.received_month_count', 1));
+    }
+
+    public function test_canceled_checkout_order_is_never_the_subscription_in_force(): void
+    {
+        // Conta paga (sub_old no Asaas) que trocou a forma de pagamento na contratação online: o pedido Pix foi cancelado
+        // e o de boleto foi pago. A assinatura anterior precisa ser cancelada (aqui e no Asaas): antes, o pedido cancelado
+        // (id maior) passava por "assinatura em vigor" e o cliente seguia cobrado pelas duas.
+        $this->asaasOn();
+        Http::fake(['*/subscriptions/sub_old' => Http::response(['deleted' => true])]);
+        $acc = Account::factory()->create(['asaas_customer_id' => 'cus_1']);
+        $old = Plan::factory()->create(['price' => 30]);
+        $new = Plan::factory()->create(['price' => 300, 'cycle' => 'yearly']);
+        $acc->update(['plan_id' => $old->id]);
+        $current = $acc->subscription()->create(['plan_id' => $old->id, 'status' => 'active', 'value' => 30, 'billing_type' => 'PIX', 'asaas_subscription_id' => 'sub_old']);
+        Subscription::create(['account_id' => $acc->id, 'plan_id' => $new->id, 'status' => 'canceled', 'value' => 300, 'billing_type' => 'PIX', 'asaas_subscription_id' => 'sub_pix']);
+        $order = Subscription::create(['account_id' => $acc->id, 'plan_id' => $new->id, 'status' => 'pending', 'value' => 300, 'billing_type' => 'BOLETO', 'asaas_subscription_id' => 'sub_boleto', 'next_due_date' => Dates::today()]);
+
+        $this->assertSame($current->id, $acc->fresh()->subscription->id);
+        $this->get(route('superadmin.accounts.show', $acc))->assertInertia(fn ($p) => $p->where('account.subscription.status', 'active'));
+
+        $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_b', 'customer' => 'cus_1', 'subscription' => 'sub_boleto', 'value' => 300, 'dueDate' => Dates::today(), 'status' => 'RECEIVED'])->assertOk();
+        $this->assertSame(['canceled', 'active'], [$current->fresh()->status, $order->fresh()->status]);
+        $this->assertSame($new->id, $acc->fresh()->plan_id);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/subscriptions/sub_old'));
+    }
+
+    public function test_panel_subscription_replaces_the_one_in_force_even_after_a_canceled_order(): void
+    {
+        $this->asaasOn();
+        Http::fake(['*/subscriptions/sub_old' => Http::response(['deleted' => true]), '*/subscriptions' => Http::response(['id' => 'sub_new']), '*/payments' => Http::response(['id' => 'pay_1'])]);
+        $acc = Account::factory()->create(['asaas_customer_id' => 'cus_1']);
+        $current = $acc->subscription()->create(['plan_id' => Plan::factory()->create()->id, 'status' => 'active', 'value' => 30, 'asaas_subscription_id' => 'sub_old']);
+        $canceledOrder = Subscription::create(['account_id' => $acc->id, 'plan_id' => $current->plan_id, 'status' => 'canceled', 'value' => 30, 'billing_type' => 'PIX', 'asaas_subscription_id' => 'sub_pix']);
+
+        // Avulsa fica ligada à assinatura em vigor, não ao pedido cancelado.
+        $this->post(route('superadmin.billing.one-off'), ['account_id' => $acc->id, 'value' => 10, 'due_date' => Dates::today(), 'description' => 'Avulsa', 'billing_type' => 'PIX'])->assertSessionHas('success');
+        $this->assertSame($current->id, Payment::sole()->subscription_id);
+
+        $this->post(route('superadmin.billing.subscribe'), ['account_id' => $acc->id, 'plan_id' => Plan::factory()->create(['price' => 50])->id, 'billing_type' => 'PIX', 'next_due_date' => Dates::today()])->assertSessionHas('success');
+        $this->assertSame('canceled', $current->fresh()->status);
+        $this->assertSame('canceled', $canceledOrder->fresh()->status);
+        $this->assertSame(1, Subscription::where('account_id', $acc->id)->where('status', 'active')->count());
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/subscriptions/sub_old'));
+    }
+
+    public function test_next_due_date_follows_the_subscription_charges(): void
+    {
+        $this->asaasOn();
+        $acc = Account::factory()->create(['asaas_customer_id' => 'cus_1']);
+        $monthly = $acc->subscription()->create(['plan_id' => Plan::factory()->create(['cycle' => 'monthly'])->id, 'status' => 'active', 'value' => 30, 'asaas_subscription_id' => 'sub_1', 'next_due_date' => '2026-12-10']);
+        $base = ['customer' => 'cus_1', 'subscription' => 'sub_1', 'value' => 30];
+
+        // Paga: o próximo vencimento passa para o ciclo seguinte (antes ficava no 1º vencimento para sempre).
+        $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_1', 'dueDate' => '2026-12-10', 'status' => 'RECEIVED', 'paymentDate' => '2026-12-09'] + $base)->assertOk();
+        $this->assertSame('2027-01-10', $monthly->fresh()->next_due_date->toDateString());
+        // Reentrega ou evento atrasado não mexe; a mensalidade seguinte gerada pelo Asaas confirma a data.
+        $this->hook('PAYMENT_CONFIRMED', ['id' => 'pay_1', 'dueDate' => '2026-12-10', 'status' => 'CONFIRMED'] + $base)->assertOk();
+        $this->hook('PAYMENT_CREATED', ['id' => 'pay_2', 'dueDate' => '2027-01-10', 'status' => 'PENDING'] + $base)->assertOk();
+        $this->assertSame('2027-01-10', $monthly->fresh()->next_due_date->toDateString());
+        // Vencimento adiado no Asaas: acompanha.
+        $this->hook('PAYMENT_UPDATED', ['id' => 'pay_2', 'dueDate' => '2027-01-15', 'status' => 'PENDING'] + $base)->assertOk();
+        $this->assertSame('2027-01-15', $monthly->fresh()->next_due_date->toDateString());
+
+        // Avulsa ligada à assinatura aqui, mas que o Asaas não diz ser dela, não muda o vencimento.
+        $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_x', 'customer' => 'cus_1', 'value' => 99, 'dueDate' => '2027-03-01', 'status' => 'RECEIVED'])->assertOk();
+        Payment::where('asaas_payment_id', 'pay_x')->update(['subscription_id' => $monthly->id]);
+        $this->hook('PAYMENT_UPDATED', ['id' => 'pay_x', 'customer' => 'cus_1', 'value' => 99, 'dueDate' => '2027-03-01', 'status' => 'RECEIVED'])->assertOk();
+        $this->assertSame('2027-01-15', $monthly->fresh()->next_due_date->toDateString());
+
+        // Contratação online anual paga: o plano é ativado e o próximo vencimento fica um ano depois.
+        $acc2 = Account::factory()->create(['asaas_customer_id' => 'cus_2']);
+        $order = Subscription::create(['account_id' => $acc2->id, 'plan_id' => Plan::factory()->create(['cycle' => 'yearly', 'price' => 299])->id, 'status' => 'pending', 'value' => 299, 'billing_type' => 'PIX', 'asaas_subscription_id' => 'sub_2', 'next_due_date' => '2026-11-11']);
+        $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_3', 'customer' => 'cus_2', 'subscription' => 'sub_2', 'value' => 299, 'dueDate' => '2026-11-11', 'status' => 'RECEIVED'])->assertOk();
+        $this->assertSame(['active', '2027-11-11'], [$order->fresh()->status, $order->fresh()->next_due_date->toDateString()]);
+        $this->get(route('superadmin.billing.index', ['tab' => 'subscriptions']))
+            ->assertInertia(fn ($p) => $p->where('subscriptions', fn ($subs) => collect($subs)->firstWhere('id', $order->id)['next_due_date'] === '2027-11-11'));
+    }
+
+    public function test_abandoned_checkout_charge_does_not_block_reactivation(): void
+    {
+        // A cobrança vencida de um pedido ainda não pago não suspende (o plano nem mudou); também não pode impedir a
+        // reativação quando a conta quita o que de fato devia.
+        $acc = Account::factory()->create(['asaas_customer_id' => 'cus_1']);
+        $sub = $acc->subscription()->create(['plan_id' => Plan::factory()->create()->id, 'status' => 'active', 'value' => 30, 'asaas_subscription_id' => 'sub_1']);
+        $order = Subscription::create(['account_id' => $acc->id, 'plan_id' => Plan::factory()->create()->id, 'status' => 'pending', 'value' => 300, 'billing_type' => 'PIX', 'asaas_subscription_id' => 'sub_pix']);
+        Payment::create(['account_id' => $acc->id, 'subscription_id' => $sub->id, 'value' => 30, 'due_date' => now('America/Sao_Paulo')->subDays(10)->toDateString(), 'status' => 'overdue', 'asaas_payment_id' => 'pay_1']);
+        Payment::create(['account_id' => $acc->id, 'subscription_id' => $order->id, 'value' => 300, 'due_date' => now('America/Sao_Paulo')->subDays(8)->toDateString(), 'status' => 'overdue', 'asaas_payment_id' => 'pay_pix']);
+
+        $this->assertSame(1, (new BillingService)->suspendOverdue(5));
+        $this->assertSame('suspended', $acc->fresh()->status);
+
+        $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_1', 'customer' => 'cus_1', 'subscription' => 'sub_1', 'status' => 'RECEIVED'])->assertOk();
+        $this->assertSame('active', $acc->fresh()->status);
+        $this->assertSame('pending', $order->fresh()->status);
+        $this->assertDatabaseHas('activity_log', ['action' => 'reactivated_paid', 'target_type' => 'Account', 'target_id' => $acc->id]);
+    }
+
+    public function test_suspension_and_reactivation_are_in_the_account_history(): void
+    {
+        config(['services.asaas.overdue_days' => 1]);
+        $acc = Account::factory()->create();
+        $p = Payment::create(['account_id' => $acc->id, 'value' => 10, 'due_date' => now('America/Sao_Paulo')->subDays(5)->toDateString(), 'status' => 'overdue']);
+        $this->artisan('billing:suspend-overdue')->expectsOutput('Contas suspensas: 1');
+        $this->post(route('superadmin.billing.paid', $p))->assertSessionHas('success');
+
+        // No histórico da própria conta (antes: sem conta pelo agendador e na conta do Superadmin pela baixa manual).
+        $this->assertSame([$acc->id, $acc->id], ActivityLog::whereIn('action', ['suspended_overdue', 'reactivated_paid'])->orderBy('id')->pluck('account_id')->all());
+        $this->get(route('superadmin.accounts.show', $acc))
+            ->assertInertia(fn ($page) => $page->where('activity', fn ($rows) => collect($rows)->pluck('action')->intersect(['suspended_overdue', 'reactivated_paid'])->count() === 2));
+        $this->get(route('superadmin.accounts.show', $this->sa->account))
+            ->assertInertia(fn ($page) => $page->where('activity', fn ($rows) => ! collect($rows)->contains('action', 'reactivated_paid')));
     }
 
     public function test_suspension_command_is_scheduled_daily(): void

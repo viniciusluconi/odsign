@@ -33,10 +33,14 @@ class Account extends Model
         return $this->hasMany(Envelope::class);
     }
 
-    /** Assinatura em vigor: a mais recente que não está aguardando o 1º pagamento da contratação online. */
+    /**
+     * Assinatura em vigor: a mais recente que não está aguardando o 1º pagamento da contratação online nem cancelada.
+     * Pedido cancelado (substituído ou desistido) nunca vale: com id maior, ele escondia a assinatura em vigor, que então
+     * não era cancelada (aqui e no Asaas) ao trocar de plano e seguia cobrando.
+     */
     public function subscription(): HasOne
     {
-        return $this->hasOne(Subscription::class)->ofMany(['id' => 'max'], fn ($q) => $q->where('status', '<>', 'pending'));
+        return $this->hasOne(Subscription::class)->ofMany(['id' => 'max'], fn ($q) => $q->whereNotIn('status', ['pending', 'canceled']));
     }
 
     /** Pedido da contratação online aguardando o 1º pagamento (BillingService::checkout); o plano só muda ao pagar. */

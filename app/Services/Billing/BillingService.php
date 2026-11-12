@@ -9,6 +9,8 @@ use App\Models\Plan;
 use App\Models\Subscription;
 use App\Services\Journeys\JourneyService;
 use App\Support\Dates;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
@@ -557,19 +559,43 @@ class BillingService
         }
         $payment->update($changes);
 
-        if ($to === $from) {
+        if ($to !== $from) {
+            if ($to === 'received') {
+                $this->activatePending($payment);
+            }
+            if ($to === 'overdue') {
+                $sub = $payment->subscription;
+                if ($sub?->status === 'active') {
+                    $sub->update(['status' => 'overdue']);
+                }
+            } elseif ($from === 'overdue' || $to === 'received') {
+                $this->settle($payment);
+            }
+        }
+        $this->trackNextDue($payment, $data);
+    }
+
+    /**
+     * Próximo vencimento da assinatura acompanha as mensalidades geradas pelo Asaas (antes ficava no 1º vencimento para
+     * sempre): mensalidade em aberto com vencimento posterior → esse vencimento; paga → um ciclo depois do vencimento
+     * dela. Só avança (reentrega ou evento atrasado não volta a data) e só com cobrança que o Asaas diz ser da assinatura
+     * (as avulsas também ficam ligadas a ela aqui).
+     */
+    protected function trackNextDue(Payment $payment, array $data): void
+    {
+        $sub = $payment->subscription_id ? $payment->subscription()->with('plan')->first() : null;
+        if (! $sub?->asaas_subscription_id || ($data['subscription'] ?? null) !== $sub->asaas_subscription_id
+            || ! in_array($sub->status, ['active', 'overdue'], true) || ! $payment->due_date) {
             return;
         }
-        if ($to === 'received') {
-            $this->activatePending($payment);
-        }
-        if ($to === 'overdue') {
-            $sub = $payment->subscription;
-            if ($sub?->status === 'active') {
-                $sub->update(['status' => 'overdue']);
-            }
-        } elseif ($from === 'overdue' || $to === 'received') {
-            $this->settle($payment);
+        $due = $payment->due_date->copy();
+        $next = match ($payment->status) {
+            'received' => $sub->plan?->cycle === 'yearly' ? $due->addYearNoOverflow() : $due->addMonthNoOverflow(),
+            'pending', 'overdue' => $due,
+            default => null,
+        };
+        if ($next && (! $sub->next_due_date || $next->gt($sub->next_due_date))) {
+            $sub->update(['next_due_date' => $next->toDateString()]);
         }
     }
 
@@ -714,10 +740,7 @@ class BillingService
             return 0;
         }
         $limit = Carbon::parse(Dates::today())->subDays($days)->toDateString();
-        // Cobrança de pedido ainda não pago (contratação online abandonada) não suspende: o plano nem mudou.
-        $ids = Payment::where('status', 'overdue')->whereDate('due_date', '<', $limit)
-            ->where(fn ($q) => $q->whereNull('subscription_id')->orWhereHas('subscription', fn ($s) => $s->where('status', '<>', 'pending')))
-            ->distinct()->pluck('account_id');
+        $ids = $this->countingOverdue(Payment::query())->whereDate('due_date', '<', $limit)->distinct()->pluck('account_id');
         $count = 0;
         Account::whereIn('id', $ids)->where('status', 'active')
             ->whereDoesntHave('users', fn ($q) => $q->where('is_superadmin', true))
@@ -734,6 +757,16 @@ class BillingService
             });
 
         return $count;
+    }
+
+    /**
+     * Cobranças vencidas que contam como inadimplência, na suspensão e na reativação: a de pedido ainda não pago
+     * (contratação online abandonada) fica fora, pois o plano nem mudou.
+     */
+    protected function countingOverdue(Builder|HasMany $query): Builder|HasMany
+    {
+        return $query->where('status', 'overdue')
+            ->where(fn ($q) => $q->whereNull('subscription_id')->orWhereHas('subscription', fn ($s) => $s->where('status', '<>', 'pending')));
     }
 
     /** Depois de uma cobrança vencida deixar de estar em aberto: assinatura volta a ativa e a conta é reativada se quitou tudo. */
@@ -755,7 +788,7 @@ class BillingService
         if ($account->setting(self::SUSPENSION_MARK) !== $account->suspended_at->toIso8601String()) {
             return;
         }
-        if ($account->payments()->where('status', 'overdue')->exists()) {
+        if ($this->countingOverdue($account->payments())->exists()) {
             return;
         }
         $settings = $account->settings ?? [];

@@ -23,7 +23,9 @@ class ActivityLog extends Model
             static::create([
                 'user_id' => $user?->id,
                 'impersonator_id' => session()->has('impersonator_id') ? session('impersonator_id') : null,
-                'account_id' => $target?->account_id ?? Tenant::id() ?? $user?->account_id,
+                // A própria conta quando ela é o alvo (ex.: suspensa pelo agendador ou reativada pela baixa do Superadmin):
+                // sem isso o registro ia para a conta de quem agiu, ou para nenhuma, e sumia do histórico da conta.
+                'account_id' => ($target instanceof Account ? $target->getKey() : $target?->account_id) ?? Tenant::id() ?? $user?->account_id,
                 'action' => $action,
                 'target_type' => $target ? class_basename($target) : null,
                 'target_id' => $target?->getKey(),

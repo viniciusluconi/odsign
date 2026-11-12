@@ -86,9 +86,13 @@ class AsaasClient
         return $this->key ? str_replace($this->key, '••••', $message) : $message;
     }
 
+    /**
+     * Confere a API key e o ambiente lendo os dados comerciais da conta (name, email), "Recuperar dados comerciais" da
+     * referência da API v3. O antigo GET /myAccount não é documentado (DELETE /myAccount/ é a exclusão de subconta).
+     */
     public function testConnection(): array
     {
-        return $this->call('get', '/myAccount');
+        return $this->call('get', '/myAccount/commercialInfo/');
     }
 
     public function createCustomer(array $data): array
