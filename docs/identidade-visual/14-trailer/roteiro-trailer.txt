@@ -1,0 +1,61 @@
+ODSign · Trailer do canal do YouTube
+=====================================
+
+Formato   16:9, 1920 × 1080, 30 fps, 52,4 s, H.264 + AAC estéreo 48 kHz
+Frase final "Do combinado ao assinado."
+
+CONCEITO · A GOTA
+  O pingo do i do logotipo é uma gota com o canto reto do símbolo. No vídeo, essa gota é a tinta da
+  assinatura: cai, limpa a pilha de papel, vira o pingo do i em ODSign e, no fim, em "assinado".
+  A frase final retoma o "tá combinado" do início.
+
+CENAS (início–fim · narração · imagem)
+  1. Gancho  0:00,0–0:03,6
+     Narração: Todo acordo começa assim: “Tá combinado!”
+     Imagem: Conversa no escuro: "Então fechamos em 3 parcelas?" e a resposta "Tá combinado!".
+
+  2. O jeito antigo  0:03,6–0:10,6
+     Narração: Depois vem o resto: imprimir, assinar, escanear, enviar… e esperar dias.
+     Imagem: Os verbos batem na tela um a um, as folhas se acumulam e um contador de dias corre.
+
+  3. A gota  0:10,6–0:13,9
+     Narração: Com o ODSign, leva minutos.
+     Imagem: Tudo congela. Uma gota cai, a tela clareia em onda e a gota vira o pingo do i no logotipo. "Envie, assine e guarde documentos em minutos."
+
+  4. Envie  0:13,9–0:19,6
+     Narração: Envie o documento por WhatsApp, e-mail ou SMS, na ordem que você quiser.
+     Imagem: Novo envelope: o PDF entra, cada signatário recebe o seu canal (WhatsApp, e-mail, SMS) e a ordem de assinatura é reorganizada.
+
+  5. Assine  0:19,6–0:30,0
+     Narração: Quem assina não precisa de conta nem de aplicativo. É só confirmar com um código, uma selfie com o documento ou a assinatura na tela.
+     Imagem: Celular: notificação, link aberto no navegador (app.odsign.com.br), código, selfie com o documento e assinatura na tela.
+
+  6. Comprove  0:30,0–0:37,8
+     Narração: Cada passo fica registrado, com data, hora e IP. E qualquer pessoa pode verificar o documento pelo código.
+     Imagem: Documento com o selo do ODSign, trilha de assinaturas com data, hora e IP, hash SHA-256, QR Code e "Documento íntegro".
+
+  7. O canal  0:37,8–0:43,9
+     Narração: No canal, você encontra tutoriais, dicas e novidades. Inscreva-se!
+     Imagem: Fundo Ultramar: "Tutoriais. Dicas. Novidades.", grade de vídeos e o botão de inscrição.
+
+  8. Frase final  0:43,9–0:52,4
+     Narração: Do combinado ao assinado.
+     Imagem: "Do combinado" se transforma em "ao assinado." e a gota pousa como pingo do i. Logotipo e "Comece grátis em odsign.com.br".
+
+ARQUIVOS
+  odsign-trailer-canal.mp4   Vídeo para enviar ao YouTube
+  odsign-trailer-canal.srt   Legenda em português (envie no YouTube Studio como legenda)
+  odsign-trailer-capa.jpg    Capa 1280 × 720 (miniatura personalizada)
+
+PARA PUBLICAR
+  Título      ODSign · Do combinado ao assinado
+  Descrição   Envie, assine e guarde documentos em minutos, por WhatsApp, e-mail ou SMS. Quem assina
+              não precisa de conta nem de aplicativo, e cada etapa fica registrada na trilha de
+              assinaturas. No canal do ODSign você encontra tutoriais, dicas e novidades. Inscreva-se!
+              Comece grátis: odsign.com.br
+
+NOTAS
+  Narração feminina em português do Brasil, sintetizada com a mesma voz do reel.
+  Trilha e efeitos sonoros originais, criados para este vídeo (sem músicas de terceiros).
+  Nomes, telefones, IPs, IDs e hash mostrados são fictícios; os IPs são de faixas reservadas para documentação.
+  Os recursos mostrados seguem o site odsign.com.br. A marca ICP-Brasil não aparece no vídeo.
