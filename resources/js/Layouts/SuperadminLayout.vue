@@ -68,9 +68,10 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
             class="fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col bg-brand-950 text-white transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0"
             :class="mobileOpen ? 'translate-x-0' : '-translate-x-full'"
         >
-            <div class="flex h-16 items-center justify-between px-5">
-                <AppLogo dark superadmin :name="page.props.app.name" />
-                <button type="button" class="-mr-2 rounded-sm p-2 text-white/80 hover:bg-white/10 lg:hidden" aria-label="Fechar menu" @click="mobileOpen = false"><X :size="24" /></button>
+            <!-- Barra lateral escura: versão vertical negativa da marca do Superadmin (identidade visual v2). -->
+            <div class="relative flex shrink-0 justify-center px-5 pt-7 pb-6">
+                <Link :href="route('superadmin.dashboard')"><AppLogo dark superadmin :name="page.props.app.name" /></Link>
+                <button type="button" class="absolute top-3 right-3 rounded-sm p-2 text-white/80 hover:bg-white/10 lg:hidden" aria-label="Fechar menu" @click="mobileOpen = false"><X :size="24" /></button>
             </div>
             <nav class="flex-1 space-y-0.5 overflow-y-auto px-2" aria-label="Superadmin">
                 <div v-for="(g, gi) in groups" :key="gi">
@@ -93,7 +94,9 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
         <div class="flex min-w-0 flex-1 flex-col bg-white">
             <header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-100 bg-white px-4 lg:static lg:px-8">
                 <button type="button" class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden" aria-label="Abrir menu" :aria-expanded="mobileOpen" @click="mobileOpen = true"><Menu :size="24" /></button>
-                <span class="min-w-0 truncate text-sm font-medium text-ink-700 lg:hidden">Superadmin</span>
+                <!-- Barra superior clara no celular (a lateral fica recolhida): horizontal em cor. A versão com o selo
+                     SUPERADMIN pede 32 px de altura (≈ 270 px) e não cabe ao lado do menu, do sino e do avatar em 390 px. -->
+                <Link :href="route('superadmin.dashboard')" class="shrink-0 lg:hidden" aria-label="Superadmin"><AppLogo :name="page.props.app.name" /></Link>
                 <div class="ml-auto flex items-center gap-2">
                     <NotificationBell v-if="user" />
                     <UserMenu v-if="user" :user="user" :items="menu" />
