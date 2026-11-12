@@ -1,0 +1,27 @@
+ODSign · pacote do canal do YouTube
+===================================
+
+ARQUIVOS
+  odsign-youtube-perfil-800.png            Imagem de perfil (símbolo branco sobre Ultramar).
+                                           Alternativas: -nanquim-800 e -branco-800.
+  odsign-youtube-banner-2560x1440.png      Banner no tamanho recomendado pelo YouTube (melhor na TV).
+  odsign-youtube-banner-2048x1152.png      Mesmo banner no tamanho mínimo.
+  odsign-youtube-banner-areas.png          Guia: o que aparece na TV, no computador e em todas as telas.
+  odsign-youtube-marca-dagua-300.png       Marca d'água do vídeo (círculo Ultramar, fundo transparente).
+  odsign-youtube-marca-dagua-150.png       A mesma no tamanho mínimo.
+  odsign-youtube-marca-dagua-branca-*.png  Versão só com o símbolo branco, para vídeos escuros.
+  descricao-do-canal.txt                   Descrição, palavras-chave e link para copiar.
+  odsign-youtube-guia.png                  Visão geral do pacote.
+
+ONDE ENVIAR (YouTube Studio, área de personalização do canal)
+  Imagem de perfil   Arquivo de 800 x 800 px. O YouTube mostra a imagem com 98 x 98 px, em círculo.
+  Banner             Envie o de 2560 x 1440. Logo e texto ficam na área segura (1546 x 423 px no
+                     centro), que aparece em todas as telas; o resto da imagem aparece na TV.
+  Marca d'água       Envie o de 300 x 300 e escolha exibir durante o vídeo inteiro.
+  Descrição          Cole o texto de descricao-do-canal.txt (832 caracteres, abaixo do limite de 1.000
+                     citado por guias de terceiros).
+
+REGRAS DO YOUTUBE (Central de Ajuda, "Manage your channel branding", novembro de 2026)
+  Perfil: JPG, GIF, BMP ou PNG, sem GIF animado, até 15 MB.
+  Banner: mínimo 2048 x 1152 (16:9), até 6 MB, sem sombras, bordas ou molduras.
+  Marca d'água: quadrada, mínimo 150 x 150 e menos de 1 MB.
