@@ -9,8 +9,8 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 | E-mail | SMTP (host, porta, usuário, senha, segurança) ou SES (key, secret, região); remetente | envia e-mail de teste com as credenciais salvas (mesmo com a integração desligada) |
 | Webhooks de saída | tempo limite global de 1 a 60 s (`services.webhooks.timeout`, fallback `WEBHOOK_TIMEOUT`); webhooks por conta em Configurações › Webhooks | POST `test.ping` na URL; pré-preenchida com o receptor interno `POST /webhooks/teste` (confere `X-Signature` com segredo derivado da APP_KEY e responde `{ok: true}`); teste aprovado ativa a integração |
 | WhatsApp (Cloud API da Meta) | token permanente de usuário do sistema, ID da conta WhatsApp Business, ID do número, ID e segredo do app, token de verificação do webhook (gerado), versão da Graph API (v27.0) | lê conta, números, token (`debug_token`) e inscrição do app; traz os modelos na primeira vez |
-| SMS Mais (SMS principal) | token da API (`sbx_` = homologação), SMS longo contratado, token do webhook (gerado) | lê o saldo (R$, preço e SMS equivalentes) |
-| Comtele (SMS de reserva; tipo `sms`) | painel (Novo/Antigo), API key, ID da rota, token do webhook (gerado) | lê saldo e rotas; com uma rota só, já a escolhe |
+| SMS Mais (SMS principal) | token da API (`sbx_` = homologação), SMS longo contratado, token do webhook (gerado; apagar e salvar gera outro; informado, 20 a 80 letras e números) | lê o saldo (R$, preço e SMS equivalentes) |
+| Comtele (SMS de reserva; tipo `sms`) | painel (Novo/Antigo), API key, ID da rota, token do webhook (gerado; apagar e salvar gera outro; informado, 20 a 80 letras e números) | lê saldo e rotas; com uma rota só, já a escolhe |
 | GitHub (código-fonte) | token fine-grained (Contents: Read and write), fallback `GITHUB_TOKEN` | `git ls-remote --heads origin` com o token salvo (mesmo com a integração desligada) |
 | FreeTSA (carimbo do tempo RFC 3161) | nenhum (só ativar) | pela fila e pelo limite de 1/s: carimba um resumo de exemplo e confere a resposta |
 | Selo eletrônico ICP-Brasil (tipo `icp_seal`) | CNPJ da operadora; certificado SE-S ou e-CNPJ A1 `.pfx/.p12` + senha no cofre do selo (upload multipart) | sela um PDF de exemplo e verifica (cadeia e LCR conferidas agora) |
@@ -18,7 +18,7 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 ## Asaas
 - Cliente criado sob demanda (`asaas_customer_id`), assinatura (`/subscriptions`), cobrança avulsa (`/payments`), cancelar, `receiveInCash` para "marcar como paga".
 - Webhook: `POST /webhooks/asaas`, cabeçalho `asaas-access-token` igual ao token configurado (sem token configurado, tudo é recusado). Eventos `PAYMENT_*` atualizam a cobrança (pelo evento ou por `payment.status`), de forma idempotente (paga não volta a vencida; estornada é final); vencida → assinatura inadimplente; quitada → assinatura ativa e conta reativada se a suspensão foi a automática.
-- Comando `billing:suspend-overdue` (diário, 03:00) suspende contas com cobrança vencida há mais de N dias, exceto a conta da equipe do Superadmin. Os dias valem também com o Asaas desligado.
+- Comando `billing:suspend-overdue` (diário, 03:00) suspende contas com cobrança vencida há mais de N dias, exceto a conta da equipe do Superadmin. Os dias valem também com o Asaas desligado: antes, o comando marca como vencidas (e a assinatura como inadimplente) as cobranças só locais pendentes com vencimento anterior a hoje.
 - Detalhes, regras e registro de integridade: [integracoes/asaas.md](integracoes/asaas.md).
 
 ## S3 / compatível
@@ -40,8 +40,8 @@ Eventos `envelope.sent|delivered|completed|declined|voided`, `recipient.sent|del
 - Detalhes, regras e registro de integridade: [integracoes/webhooks.md](integracoes/webhooks.md).
 
 ## Provas do envelope (FreeTSA e selo ICP-Brasil)
-- Independentes: o carimbo FreeTSA cobre os bytes exatos do contrato final; o selo PAdES cobre o comprovante. Uma não espera a outra; cada falha tem o próprio motivo e Reprocessar na página do envelope.
-- Com prova emitida, o download combinado vira ZIP (contrato original, comprovante selado, `.tsr`, LEIA-ME); `final`, `certificate` e o PDF combinado de envelopes antigos não mudam.
+- Independentes: o carimbo FreeTSA cobre os bytes exatos do contrato final (o documento com a trilha de assinaturas no fim); o selo PAdES cobre o comprovante. Uma não espera a outra; cada falha tem o próprio motivo e Reprocessar na página do envelope.
+- Downloads da tela: **Documento assinado** (`signed`), **Documento original** (`original`) e **Trilha completa (.zip)** (`package`: documento assinado, original, comprovante selado quando emitido, `.tsr` com os certificados públicos e LEIA-ME). `final`, `certificate` e `timestamp` continuam nas rotas e na API; nos envelopes anteriores à trilha sem prova emitida, `signed` junta o contrato final e o comprovante.
 - Detalhes: [integracoes/freetsa.md](integracoes/freetsa.md) e [integracoes/selo-icp-brasil.md](integracoes/selo-icp-brasil.md).
 
 ## GitHub (código-fonte)
@@ -50,7 +50,7 @@ Commit (mensagens pela IA) e push pelo painel no modal "Alterar versão"; com `R
 
 ## WhatsApp (Cloud API da Meta)
 - **Exclusivo do Superadmin**: um único WhatsApp da plataforma para todas as contas (ninguém conecta o próprio). Credenciais em Integrações › WhatsApp; operação em **Superadmin › WhatsApp** (números, modelos, modelo de cada ação, histórico de mensagens).
-- Ações: confirmação do celular (obrigatória antes de liberar o app, quando ligada), recuperação de senha por código, código para o signatário abrir o documento, convite com link pessoal, reenvio, lembrete, expira em breve, concluído, cópia, recusado, anulado, expirado e avisos ao remetente (participante assinou, concluído, recusado, expirado).
+- Ações: confirmação do celular (obrigatória antes de liberar o app, quando ligada), recuperação de senha por código, código do signatário (token de assinatura; em envelopes antigos, código para abrir o documento), convite com link pessoal, reenvio, lembrete, expira em breve, concluído, cópia, recusado, anulado, expirado e avisos ao remetente (participante assinou, concluído, recusado, expirado).
 - Webhook `GET/POST /webhooks/whatsapp` (verificação `hub.challenge` e assinatura `X-Hub-Signature-256` com o segredo do app); `whatsapp:sync` de hora em hora.
 - Cota mensal por plano (`max_whatsapp_month`: 0 = não incluído, vazio = ilimitado) e limite personalizado por conta.
 - Detalhes, plano, passo a passo na Meta, regras e diagnóstico da conexão real: [integracoes/whatsapp.md](integracoes/whatsapp.md).
@@ -61,6 +61,6 @@ Commit (mensagens pela IA) e push pelo painel no modal "Alterar versão"; com `R
 - SMS Mais: `https://smsmais.com`, `Authorization: Bearer`, `POST /send`, `GET /status`, `GET /saldo`, `GET /buscar_respostas`; webhook `POST /webhooks/smsmais/{token}`.
 - Comtele: Painel Novo (`https://api.comtele.com.br`, `x-api-key`, rota obrigatória, webhook de status e respostas) ou Painel Antigo (`https://sms.comtele.com.br/api/v2`, `auth-key`); webhook `POST /webhooks/sms/{token}` (a Comtele não assina: o token secreto vai na URL).
 - `sms:sync` de hora em hora (saldos, rotas, situações e respostas da SMS Mais).
-- Usos: código do cadastro público, confirmação do celular e recuperação de senha, forma de envio SMS e código do signatário, avisos ao remetente (quando o WhatsApp não está pronto) e lembretes de cobrança.
+- Usos: código do cadastro público, confirmação do celular e recuperação de senha, forma de envio SMS e código do signatário (token de assinatura), avisos ao remetente (quando o WhatsApp não está pronto) e lembretes de cobrança.
 - Cota mensal por plano (`max_sms_month`: 0 = não incluído, vazio = ilimitado) e limite personalizado por conta.
 - Detalhes, passo a passo na SMS Mais e na Comtele e regras: [integracoes/sms.md](integracoes/sms.md).

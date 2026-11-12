@@ -1,6 +1,6 @@
 # OdSign
 
-Assinatura eletrônica (envelopes, editor de campos, assinatura por link seguro, PDF final com certificado e trilha de auditoria SHA-256) com painel Superadmin multi-conta. Laravel 13 + Inertia 2 + Vue 3 + TypeScript + Tailwind 4.
+Assinatura eletrônica (envelopes, assinatura por link seguro com forma de autenticação por signatário — manuscrita, token por SMS/WhatsApp ou documento pessoal —, PDF final com trilha de assinaturas, comprovante de conclusão e verificação por SHA-256) com painel Superadmin multi-conta. Laravel 13 + Inertia 2 + Vue 3 + TypeScript + Tailwind 4.
 
 Funcionamento e fluxos especificados a partir de engenharia reversa observacional do DocuSign (conta própria) — **código 100% próprio**, sem marca, textos ou chamadas à API da referência.
 

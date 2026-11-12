@@ -13,6 +13,8 @@
 | Conteúdo de recursos, soluções e perguntas frequentes | `resources/site/content.php` (só funcionalidades reais; sem preços) |
 | Catálogo de planos (site, app e API) | `App\Services\Site\PlanCatalog` → `/planos`, Configurações › Plano e cobrança, `GET /api/public/plans` |
 | Central de ajuda | `App\Http\Controllers\Docs\DocsController` + `App\Services\Docs\DocsRepository`; artigos em `resources/docs` (formato em `resources/docs/README.md`) |
+| Referência interativa da API (`docs.odsign.com.br/api`) e contrato OpenAPI (`/api/openapi.json`, `/api/openapi.yaml`, liberados para qualquer origem) | `App\Services\Docs\OpenApiSpec` (contrato, montado das constantes do código; `php artisan api:spec` grava `docs/openapi.yaml`), `App\Services\Docs\ApiReference` (seções, tabelas e exemplos em cURL/PHP/Node.js/Python), view `resources/views/docs/api.blade.php` e o console `resources/js/site/apiConsole.ts` (módulo à parte, chama a API pelo navegador com o token digitado; CORS em `config/cors.php`). Nos artigos, `[texto](api:)` ou `api:#operationId` |
+| Documentos legais (`/termos-de-uso`, `/privacidade`, `/tratamento-de-dados`; `/termos` e `/suboperadores` redirecionam) | views em `resources/views/site/legal`, layout `components/site/legal.blade.php` (navegação, "Nesta página", versão); prestador, CNPJ e encarregado de `App\Support\LegalInfo` (`config('site.legal')`, `.env` `LEGAL_*`; sem razão social e CNPJ, os do certificado do selo ativo), também no rodapé do site. Versão e vigência em `LegalInfo::VERSION`/`EFFECTIVE` |
 | Sitemaps e robots por domínio | `App\Http\Controllers\Site\SeoController` (o `public/robots.txt` estático foi removido para não sobrepor) |
 | CSS/JS próprios, mesmos tokens do app | `resources/css/site.css` (+ `theme.css` compartilhado com `app.css`), `resources/js/site.ts` (sem Vue) |
 | Ícones (Lucide em SVG para Blade) | `resources/site/icons.php`, gerado por `node scripts/site-icons.mjs` |
@@ -40,7 +42,9 @@
 2. Sem conta: cadastro (`/cadastro?plano=`), que mostra o plano escolhido; ao terminar, vai para Plano e cobrança com ele
    selecionado. Com conta (login guarda o destino): direto para Plano e cobrança. Só administradores contratam.
 3. Configurações › Plano e cobrança (`/configuracoes/plano`): plano atual, uso do mês, cobranças, planos (anual por padrão).
-   Ao contratar pede CPF/CNPJ se a conta não tiver e leva à página de pagamento do Asaas (Pix, boleto ou cartão).
+   "Contratar" leva à página de pagamento própria (`/configuracoes/plano/pagamento?plano=`, `Settings/Checkout.vue`):
+   resumo do pedido fixo ao lado, CPF/CNPJ se a conta não tiver e cartão, Pix ou boleto, sem sair do app. Detalhes em
+   `docs/integracoes/asaas.md` (Contratação online).
 4. `BillingService::checkout` cria a assinatura no Asaas como pedido **pendente**; a conta só muda de plano quando a 1ª
    cobrança é paga (webhook ou "marcar como paga"). Pedido em aberto pode ser cancelado; cobrança vencida de pedido não suspende a conta.
 5. Sem Asaas configurado, a contratação online fica indisponível (a tela orienta falar com o suporte).
@@ -74,5 +78,11 @@ Diferenças propositais: paleta e tipografia do OdSign (Inter, só as cores ofic
   `tests/Feature/SiteTest.php::test_every_help_article_renders_with_resolved_links` acusa link interno quebrado.
 - **Capturas novas:** `scripts/docs-screenshots/run.sh [nomes...]` (instância de demonstração isolada; nunca a produção).
 - **Textos do site:** `resources/site/content.php` e as views em `resources/views/site`.
+- **API mudou (rota, campo, estado, evento):** atualize `App\Services\Docs\OpenApiSpec` e rode `php artisan api:spec`;
+  `tests/Feature/ApiReferenceTest.php` acusa rota sem contrato, enumeração diferente das constantes e `docs/openapi.yaml`
+  desatualizado. Os guias ficam em `resources/docs/integracoes`.
+- **Documento legal alterado:** mude o texto em `resources/views/site/legal` e a versão/vigência em
+  `App\Support\LegalInfo` (mudança relevante: aviso de 30 dias aos administradores, como dizem os Termos). Nunca
+  publique view que use rota nova antes do `route:cache` (a página quebra em produção até o cache ser refeito).
 - **Depois de publicar:** `php artisan optimize` (e conferir as rotas do site no cache), `npm run build`.
 - Verificações: `php -d memory_limit=1G vendor/bin/phpunit tests/Feature/SiteTest.php tests/Feature/CheckoutTest.php`.

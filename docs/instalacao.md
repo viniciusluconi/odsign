@@ -69,8 +69,23 @@ registradas antes das do app em `bootstrap/app.php`). Detalhes em `docs/site-e-a
    `docker compose exec -T app php artisan route:list | grep -c odsign.com.br` (deve ser maior que zero; se der 0,
    rode o `optimize` de novo).
 5. `npm run build` (gera `site.css`/`site.ts` junto com o app).
+6. Documentos legais (`/termos-de-uso`, `/privacidade`, `/tratamento-de-dados`) e rodapé: `LEGAL_COMPANY`, `LEGAL_CNPJ`,
+   `LEGAL_ADDRESS`, `LEGAL_DPO_NAME` e `LEGAL_DPO_EMAIL` (`config/site.php`, `App\Support\LegalInfo`). Sem razão social
+   e CNPJ, valem os do certificado do selo ICP-Brasil ativo. Preencha o encarregado (DPO): a LGPD exige nome e contato
+   públicos.
 
 Em desenvolvimento local, use domínios como `site.localhost`/`ajuda.localhost` em `SITE_DOMAIN`/`DOCS_DOMAIN`.
+
+### Domínio curto dos links (ods.li)
+
+Os links de assinatura no SMS (`ods.li/{token}`) e o endereço de verificação do certificado (`ods.li/v/{código}`) usam
+o domínio curto (`routes/short.php`, só redirecionamentos para o app; formatos em `App\Support\ShortLink`).
+
+1. DNS: `ods.li` e `www.ods.li` apontando (registro A) para a VPS.
+2. `.env`: `SHORT_DOMAIN=ods.li` (vazio: os links voltam para `APP_URL/s/{token}` e `APP_URL/verificar/{sha256}`).
+   Só preencha depois que o certificado do Caddy for emitido, para nenhum SMS sair com um link que ainda não abre.
+3. Caddy: blocos `ods.li` e `www.ods.li` (já no `Caddyfile`), `caddy reload`.
+4. `php artisan optimize` e confira: `php artisan route:list | grep -c ods.li` (maior que zero).
 
 ## Verificação
 ```bash
