@@ -51,6 +51,37 @@ final class Phone
         return preg_match('/^55([1-9][1-9])9(\d{8})$/', $d, $m) ? '55'.$m[1].$m[2] : $d;
     }
 
+    /**
+     * Números gravados que podem corresponder a um wa_id recebido da Meta: o próprio e, para celular brasileiro antigo
+     * que a Meta devolve sem o 9 (55 11 9234-5678), a versão com o 9 (como o app guarda).
+     *
+     * @return list<string>
+     */
+    public static function fromWhatsapp(?string $waId): array
+    {
+        $d = (string) preg_replace('/\D+/', '', (string) $waId);
+        if ($d === '') {
+            return [];
+        }
+        $out = [$d];
+        if (preg_match('/^55([1-9][1-9])([2-9]\d{7})$/', $d, $m)) {
+            $out[] = '55'.$m[1].'9'.$m[2];
+        }
+
+        return array_values(array_unique($out));
+    }
+
+    /**
+     * Número como o app guarda, a partir do wa_id recebido da Meta: celular brasileiro antigo, que a Meta devolve sem o
+     * 9 (55 11 8765-4321), ganha o 9; fixo (começa com 2 a 5) e outros países ficam como vieram.
+     */
+    public static function fromWaId(?string $waId): string
+    {
+        $d = (string) preg_replace('/\D+/', '', (string) $waId);
+
+        return preg_match('/^55([1-9][1-9])([6-9]\d{7})$/', $d, $m) ? '55'.$m[1].'9'.$m[2] : $d;
+    }
+
     /** +55 11 98765-4321 (outros países: +DDI e o restante). */
     public static function format(?string $digits): string
     {

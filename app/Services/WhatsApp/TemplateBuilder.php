@@ -9,10 +9,12 @@ use Illuminate\Validation\Rule;
  * Monta o corpo de criação/edição de modelo (POST /{waba}/message_templates e POST /{template-id}) a partir do
  * formulário do Superadmin.
  *
- * - Utilidade: cabeçalho de texto opcional, corpo, rodapé opcional e, se quiser, botão com o link pessoal
- *   (APP_URL/assinar/{{1}}). No editor as variáveis têm nome ({{nome}}); na Meta viram parâmetros numerados
- *   ({{1}}, {{2}}...), o formato padrão e o único documentado junto com botão de link. A correspondência
- *   número => variável fica guardada no modelo (coluna variables) e associa os parâmetros nas ações.
+ * - Utilidade e Marketing: cabeçalho de texto ou com uma imagem da marca (public/whatsapp/{nome}.png), corpo,
+ *   rodapé opcional e até 3 botões: link pessoal de assinatura (APP_URL/assinar/{{1}}), link de acompanhamento
+ *   (APP_URL/w/{{1}}, que registra o clique e leva ao destino da etapa) e resposta rápida. No editor as variáveis têm
+ *   nome ({{nome}}); na Meta viram parâmetros numerados ({{1}}, {{2}}...), o formato padrão e o único documentado
+ *   junto com botão de link. A correspondência número => variável fica guardada no modelo (coluna variables) e
+ *   associa os parâmetros nas ações; "@image" lembra qual imagem vai no cabeçalho.
  * - Autenticação: texto padrão da Meta ("{{1}} é seu código de verificação."), aviso de segurança opcional,
  *   validade do código no rodapé e botão "Copiar código" (o único que funciona sem app Android).
  */
@@ -20,7 +22,13 @@ final class TemplateBuilder
 {
     public const LANGUAGES = ['pt_BR' => 'Português (Brasil)', 'en_US' => 'Inglês (EUA)', 'es' => 'Espanhol'];
 
-    public const CATEGORIES = ['UTILITY', 'AUTHENTICATION'];
+    public const CATEGORIES = ['UTILITY', 'MARKETING', 'AUTHENTICATION'];
+
+    /** track: link de acompanhamento; link: link pessoal de assinatura; reply: resposta rápida. */
+    public const BUTTON_TYPES = ['track', 'link', 'reply'];
+
+    /** Imagem da marca usada pelo editor quando se escolhe "imagem no cabeçalho". */
+    public const BRAND_IMAGE = 'marca';
 
     /** @return array<string, mixed> */
     public static function rules(bool $editing = false): array
@@ -30,9 +38,13 @@ final class TemplateBuilder
             'language' => [$editing ? 'nullable' : 'required', Rule::in(array_keys(self::LANGUAGES))],
             'category' => [$editing ? 'nullable' : 'required', Rule::in(self::CATEGORIES)],
             'header' => ['nullable', 'string', 'max:60'],
+            'header_image' => ['nullable', 'string', 'max:40', 'regex:/^[a-z0-9-]+$/'],
             'body' => ['nullable', 'string', 'max:1024'],
             'footer' => ['nullable', 'string', 'max:60'],
             'button_text' => ['nullable', 'string', 'max:25'],
+            'buttons' => ['nullable', 'array', 'max:3'],
+            'buttons.*.type' => ['required', Rule::in(self::BUTTON_TYPES)],
+            'buttons.*.text' => ['required', 'string', 'max:25'],
             'security_recommendation' => ['boolean'],
             'code_expiration_minutes' => ['nullable', 'integer', 'min:1', 'max:90'],
         ];
@@ -41,7 +53,7 @@ final class TemplateBuilder
     /** @return array<string, string> */
     public static function attributes(): array
     {
-        return ['name' => 'nome', 'language' => 'idioma', 'category' => 'categoria', 'header' => 'cabeçalho', 'body' => 'texto', 'footer' => 'rodapé', 'button_text' => 'texto do botão', 'code_expiration_minutes' => 'validade do código'];
+        return ['name' => 'nome', 'language' => 'idioma', 'category' => 'categoria', 'header' => 'cabeçalho', 'header_image' => 'imagem do cabeçalho', 'body' => 'texto', 'footer' => 'rodapé', 'button_text' => 'texto do botão', 'buttons' => 'botões', 'buttons.*.type' => 'tipo do botão', 'buttons.*.text' => 'texto do botão', 'code_expiration_minutes' => 'validade do código'];
     }
 
     /** @return array<string, string> */
@@ -58,14 +70,28 @@ final class TemplateBuilder
      */
     public static function problems(array $data): array
     {
-        if (($data['category'] ?? '') !== 'UTILITY') {
+        if (! in_array($data['category'] ?? '', ['UTILITY', 'MARKETING'], true)) {
             return [];
         }
         $errors = [];
         if (trim((string) ($data['body'] ?? '')) === '') {
             $errors['body'] = 'Escreva o texto da mensagem.';
         }
-        $known = array_keys(array_filter(WhatsAppActions::VARIABLES, fn ($v) => empty($v['button'])));
+        if (($image = trim((string) ($data['header_image'] ?? ''))) !== '' && ! is_file(WhatsAppActions::headerImagePath($image))) {
+            $errors['header_image'] = 'Imagem do cabeçalho não encontrada no app (public/whatsapp/'.$image.'.png).';
+        }
+        $buttons = self::buttons($data);
+        $urls = array_filter($buttons, fn ($b) => $b['type'] !== 'reply');
+        if (count($buttons) > 3) {
+            $errors['buttons'] = 'Use no máximo 3 botões: com mais, o WhatsApp esconde parte deles.';
+        } elseif (count($urls) > 2) {
+            $errors['buttons'] = 'A Meta aceita no máximo 2 botões de link.';
+        } elseif (count(array_filter($buttons, fn ($b) => $b['type'] === 'link')) > 1) {
+            $errors['buttons'] = 'Só um botão pode levar o link pessoal de assinatura.';
+        } elseif (count(array_unique(array_map(fn ($b) => mb_strtolower($b['text']), $buttons))) < count($buttons)) {
+            $errors['buttons'] = 'Cada botão precisa de um texto diferente.';
+        }
+        $known = array_keys(array_filter(WhatsAppActions::VARIABLES, fn ($v) => empty($v['button']) && empty($v['media'])));
         foreach (['header' => 1, 'body' => 20] as $field => $max) {
             $text = trim((string) ($data[$field] ?? ''));
             if ($text === '') {
@@ -139,7 +165,16 @@ final class TemplateBuilder
 
         $components = [];
         $variables = [];
-        if ($header = trim((string) ($data['header'] ?? ''))) {
+        if (($image = trim((string) ($data['header_image'] ?? ''))) !== '') {
+            // Mídia no cabeçalho: a Meta exige uma amostra enviada antes (header_handle, pela Resumable Upload API).
+            $c = ['type' => 'HEADER', 'format' => 'IMAGE'];
+            if (! empty($data['header_handle'])) {
+                $c['example'] = ['header_handle' => [(string) $data['header_handle']]];
+            }
+            $components[] = $c;
+            $variables['header.image'] = 'imagem';
+            $variables['@image'] = $image;
+        } elseif ($header = trim((string) ($data['header'] ?? ''))) {
             [$text, $vars] = self::positional($header);
             $c = ['type' => 'HEADER', 'format' => 'TEXT', 'text' => $text];
             if ($vars) {
@@ -162,13 +197,50 @@ final class TemplateBuilder
         if ($footer = trim((string) ($data['footer'] ?? ''))) {
             $components[] = ['type' => 'FOOTER', 'text' => $footer];
         }
-        if ($button = trim((string) ($data['button_text'] ?? ''))) {
+        $buttons = [];
+        foreach (self::buttons($data) as $i => $b) {
+            if ($b['type'] === 'reply') {
+                $buttons[] = ['type' => 'QUICK_REPLY', 'text' => $b['text']];
+
+                continue;
+            }
             // Variável só no fim da URL; o exemplo é o sufixo (como nos exemplos da Meta).
-            $components[] = ['type' => 'BUTTONS', 'buttons' => [['type' => 'URL', 'text' => $button, 'url' => WhatsAppActions::linkBase().'{{1}}', 'example' => [WhatsAppActions::VARIABLES['link']['example']]]]];
-            $variables['button.0'] = 'link';
+            $variable = $b['type'] === 'link' ? 'link' : 'rastreio';
+            $base = $b['type'] === 'link' ? WhatsAppActions::linkBase() : WhatsAppActions::trackBase();
+            $buttons[] = ['type' => 'URL', 'text' => $b['text'], 'url' => $base.'{{1}}', 'example' => [WhatsAppActions::VARIABLES[$variable]['example']]];
+            $variables['button.'.$i] = $variable;
+        }
+        if ($buttons) {
+            $components[] = ['type' => 'BUTTONS', 'buttons' => $buttons];
         }
 
         return ['components' => $components, 'variables' => $variables];
+    }
+
+    /**
+     * Botões do formulário na ordem da Meta: links primeiro, respostas rápidas depois (a Meta recusa os grupos
+     * misturados). Sem a lista, vale o formato antigo (um botão com o link pessoal em button_text).
+     *
+     * @return list<array{type: string, text: string}>
+     */
+    public static function buttons(array $data): array
+    {
+        if (! array_key_exists('buttons', $data) || ! is_array($data['buttons'])) {
+            $text = trim((string) ($data['button_text'] ?? ''));
+
+            return $text !== '' ? [['type' => 'link', 'text' => $text]] : [];
+        }
+        $list = [];
+        foreach ($data['buttons'] as $b) {
+            $type = is_array($b) ? (string) ($b['type'] ?? '') : '';
+            $text = is_array($b) ? trim((string) ($b['text'] ?? '')) : '';
+            if (in_array($type, self::BUTTON_TYPES, true) && $text !== '') {
+                $list[] = ['type' => $type, 'text' => $text];
+            }
+        }
+        usort($list, fn ($a, $b) => ($a['type'] === 'reply') <=> ($b['type'] === 'reply'));
+
+        return $list;
     }
 
     /**
@@ -195,7 +267,8 @@ final class TemplateBuilder
 
     /**
      * Formulário a partir de um modelo existente (duplicar ou editar). Null quando o modelo tem recursos que o
-     * editor não monta (mídia, vários botões, link para outro endereço...): edite no WhatsApp Manager.
+     * editor não monta (vídeo ou documento no cabeçalho, botão de telefone, link para outro endereço...): edite no
+     * WhatsApp Manager.
      *
      * @return array<string, mixed>|null
      */
@@ -212,7 +285,7 @@ final class TemplateBuilder
                 'security_recommendation' => (bool) ($body['add_security_recommendation'] ?? mb_substr_count((string) ($body['text'] ?? ''), '.') > 1),
                 'code_expiration_minutes' => (int) ($footer['code_expiration_minutes'] ?? ($m[1] ?? WhatsAppCodes::TTL_MINUTES)),
                 'button_text' => (string) ($button['text'] ?? 'Copiar código'),
-                'header' => '', 'body' => '', 'footer' => '',
+                'header' => '', 'header_image' => '', 'body' => '', 'footer' => '', 'buttons' => [],
             ];
         }
         if ($t->category !== 'UTILITY' && $t->category !== 'MARKETING') {
@@ -221,20 +294,37 @@ final class TemplateBuilder
         $hint = $t->variables ?? [];
         $named = fn (string $prefix, string $text) => preg_replace_callback('/\{\{\s*([a-z0-9_]+)\s*\}\}/i', fn ($m) => '{{'.($hint["{$prefix}.{$m[1]}"] ?? (ctype_digit($m[1]) ? 'variavel_'.$m[1] : $m[1])).'}}', $text);
         $header = $t->component('HEADER');
-        if ($header && strtoupper((string) ($header['format'] ?? 'TEXT')) !== 'TEXT') {
+        $format = $header ? strtoupper((string) ($header['format'] ?? 'TEXT')) : null;
+        if ($format && ! in_array($format, ['TEXT', 'IMAGE'], true)) {
             return null;
         }
-        $buttons = $t->component('BUTTONS')['buttons'] ?? [];
-        if (count($buttons) > 1 || ($buttons && (strtoupper((string) ($buttons[0]['type'] ?? '')) !== 'URL' || ! str_starts_with((string) ($buttons[0]['url'] ?? ''), WhatsAppActions::linkBase())))) {
+        $buttons = [];
+        foreach ($t->component('BUTTONS')['buttons'] ?? [] as $b) {
+            $type = strtoupper((string) ($b['type'] ?? ''));
+            $url = (string) ($b['url'] ?? '');
+            $kind = match (true) {
+                $type === 'QUICK_REPLY' => 'reply',
+                $type === 'URL' && str_starts_with($url, WhatsAppActions::trackBase()) => 'track',
+                $type === 'URL' && WhatsAppActions::buttonVariable($url) === 'link' => 'link',
+                default => null,
+            };
+            if (! $kind) {
+                return null;
+            }
+            $buttons[] = ['type' => $kind, 'text' => (string) ($b['text'] ?? '')];
+        }
+        if (count($buttons) > 3) {
             return null;
         }
 
         return $base + [
-            'category' => 'UTILITY',
-            'header' => $header ? $named('header', (string) ($header['text'] ?? '')) : '',
+            'category' => $t->category === 'MARKETING' ? 'MARKETING' : 'UTILITY',
+            'header' => $format === 'TEXT' ? $named('header', (string) ($header['text'] ?? '')) : '',
+            'header_image' => $format === 'IMAGE' ? (string) ($hint['@image'] ?? self::BRAND_IMAGE) : '',
             'body' => $named('body', (string) ($t->component('BODY')['text'] ?? '')),
             'footer' => (string) ($t->component('FOOTER')['text'] ?? ''),
-            'button_text' => (string) ($buttons[0]['text'] ?? ''),
+            'buttons' => $buttons,
+            'button_text' => (string) (collect($buttons)->firstWhere('type', 'link')['text'] ?? ''),
             'security_recommendation' => true,
             'code_expiration_minutes' => WhatsAppCodes::TTL_MINUTES,
         ];

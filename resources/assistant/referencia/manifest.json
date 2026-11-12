@@ -1,0 +1,56 @@
+{
+    "envelope-detalhes": {
+        "hash": "3a96fcf74d3184bcc2ca0c9fa242d0d5",
+        "summary": "Tela de detalhes do envelope: status, destinatários, histórico, provas, downloads e ações de reenviar, corrigir, anular, copiar e eliminar.",
+        "generated_at": "2026-11-12T00:56:00+00:00",
+        "sources": [
+            "resources/js/Pages/Envelopes/Show.vue",
+            "resources/js/Components/Proofs/ProofStatus.vue",
+            "app/Services/Proofs/ProofPackage.php",
+            "app/Http/Controllers/EnvelopeController.php"
+        ]
+    },
+    "envelope-preparar": {
+        "hash": "97198e76df6bec6ac745590fc45ed768",
+        "summary": "Como preparar e enviar um envelope ou modelo: documentos, destinatários, forma de envio e de autenticação, mensagem, lembretes, expiração e erros.",
+        "generated_at": "2026-11-12T00:54:50+00:00",
+        "sources": [
+            "resources/js/Pages/Envelopes/Prepare.vue",
+            "app/Services/EnvelopeService.php",
+            "app/Http/Controllers/DocumentController.php"
+        ]
+    },
+    "envelopes-lista": {
+        "hash": "264d5ec96fccedcae38ec5f8b629e8fe",
+        "summary": "Lista de envelopes com pastas, pesquisa, filtros, ações de cada envelope (reenviar, corrigir, anular, eliminar), ações em lote e exportação em CSV.",
+        "generated_at": "2026-11-12T00:53:31+00:00",
+        "sources": [
+            "resources/js/Pages/Envelopes/Index.vue",
+            "resources/js/Components/EnvelopeActions.ts",
+            "resources/js/Components/VoidDialog.vue",
+            "app/Http/Controllers/FolderController.php",
+            "app/Http/Controllers/EnvelopeController.php"
+        ]
+    },
+    "inicio-e-navegacao": {
+        "hash": "e1aef13dba321d085d840cee05ec9e72",
+        "summary": "Página Início (tarefas, atividade, visão geral), menu lateral, menu do usuário, nova pasta, busca global, aviso de comunicações e rodapé.",
+        "generated_at": "2026-11-12T00:52:20+00:00",
+        "sources": [
+            "resources/js/Pages/Home.vue",
+            "resources/js/Layouts/AppLayout.vue",
+            "resources/js/Components/GlobalSearch.vue",
+            "app/Http/Controllers/HomeController.php",
+            "app/Http/Controllers/SearchController.php"
+        ]
+    },
+    "modelos": {
+        "hash": "54bf64960a792d5a50671187b78bc247",
+        "summary": "Como criar, pesquisar, utilizar, editar, copiar, eliminar e restaurar modelos de envelope, com regras de permissão e mensagens exibidas.",
+        "generated_at": "2026-11-12T00:56:36+00:00",
+        "sources": [
+            "resources/js/Pages/Templates/Index.vue",
+            "app/Http/Controllers/TemplateController.php"
+        ]
+    }
+}

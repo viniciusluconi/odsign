@@ -13,7 +13,7 @@ import CopyField from './CopyField.vue';
 import { NUMBER_STATUS, QUALITY, tierLabel, type WaAction, type WaConnection, type WaNumber, type WaTemplate } from './types';
 
 /** Visão geral: primeiros passos, números conectados, conta WhatsApp Business e webhook. */
-const props = defineProps<{ connection: WaConnection; templates: WaTemplate[]; actions: WaAction[]; recommended: { name: string; exists: boolean }[] }>();
+const props = defineProps<{ connection: WaConnection; templates: WaTemplate[]; actions: WaAction[]; recommended: { name: string; exists: boolean }[]; relationshipNumberId?: string | null }>();
 const emit = defineEmits<{ tab: [key: string]; recommended: [] }>();
 
 const snap = computed(() => props.connection.snapshot);
@@ -49,6 +49,7 @@ const refresh = () => router.post(route('superadmin.whatsapp.sync'), {}, { prese
 const subscribing = ref(false);
 const subscribe = () => router.post(route('superadmin.whatsapp.subscribe'), {}, { preserveScroll: true, onStart: () => (subscribing.value = true), onFinish: () => (subscribing.value = false) });
 const useNumber = (n: WaNumber) => router.post(route('superadmin.whatsapp.numbers.use', n.id), {}, { preserveScroll: true });
+const useRelationship = (n: WaNumber) => router.post(route('superadmin.whatsapp.numbers.relationship', n.id), {}, { preserveScroll: true });
 
 const registering = ref<WaNumber | null>(null);
 const registerOpen = computed({ get: () => !!registering.value, set: (v) => !v && (registering.value = null) });
@@ -103,7 +104,7 @@ const alertEvent = computed(() => {
             <ol class="divide-y divide-ink-100">
                 <li v-for="(s, i) in steps" :key="i" class="flex flex-wrap items-center gap-4 py-3 first:pt-0 last:pb-0">
                     <component :is="s.done ? CircleCheck : CircleDashed" :size="22" class="shrink-0" :class="s.done ? 'text-success-600' : 'text-ink-500'" />
-                    <div class="min-w-0 flex-1">
+                    <div class="min-w-[12rem] flex-1">
                         <p class="text-sm font-medium">{{ i + 1 }}. {{ s.title }}</p>
                         <p class="text-xs text-ink-700">{{ s.text }}</p>
                     </div>
@@ -117,7 +118,7 @@ const alertEvent = computed(() => {
             </ol>
         </UiCard>
 
-        <div class="grid gap-6 lg:grid-cols-3">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <UiCard title="Números conectados" class="lg:col-span-2" :padded="false">
                 <template #actions>
                     <span class="flex items-center gap-2 text-xs text-ink-700">
@@ -141,9 +142,13 @@ const alertEvent = computed(() => {
                                 <td><UiBadge :tone="QUALITY[n.quality_rating ?? 'UNKNOWN']?.tone ?? 'neutral'">{{ QUALITY[n.quality_rating ?? 'UNKNOWN']?.label ?? n.quality_rating }}</UiBadge></td>
                                 <td class="text-xs whitespace-nowrap text-ink-700">{{ tierLabel(n.whatsapp_business_manager_messaging_limit ?? n.messaging_limit_tier) }}<span v-if="n.throughput?.level" class="block">{{ n.throughput.level === 'HIGH' ? 'até 1.000 msg/s' : 'até 80 msg/s' }}</span></td>
                                 <td class="text-right">
-                                    <UiBadge v-if="n.id === connection.phone_number_id" tone="accent">Envia as mensagens</UiBadge>
-                                    <UiButton v-else-if="needsRegister(n)" size="sm" @click="registering = n">Registrar</UiButton>
-                                    <UiButton v-else size="sm" variant="ghost" @click="useNumber(n)">Usar este</UiButton>
+                                    <span class="flex flex-col items-end gap-1">
+                                        <UiBadge v-if="n.id === connection.phone_number_id" tone="accent">Envia as mensagens</UiBadge>
+                                        <UiButton v-else-if="needsRegister(n)" size="sm" @click="registering = n">Registrar</UiButton>
+                                        <UiButton v-else size="sm" variant="ghost" @click="useNumber(n)">Usar este</UiButton>
+                                        <UiBadge v-if="n.id === relationshipNumberId" tone="success" v-tooltip="'Boas-vindas, jornadas e respostas dos clientes saem por este número.'">Relacionamento</UiBadge>
+                                        <UiButton v-else-if="!needsRegister(n)" size="sm" variant="ghost" @click="useRelationship(n)">Usar para relacionamento</UiButton>
+                                    </span>
                                 </td>
                             </tr>
                         </tbody>

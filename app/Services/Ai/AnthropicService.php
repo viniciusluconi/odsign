@@ -91,6 +91,15 @@ class AnthropicService
         return $this->mode() === 'subscription' ? (bool) $this->oauthToken : (bool) $this->apiKey;
     }
 
+    /**
+     * Há API key, qualquer que seja a conexão escolhida. O assistente do WhatsApp atende clientes e só usa a API (a
+     * política da Anthropic não permite atender outras pessoas pela assinatura Claude; ver ClaudeCodeCli).
+     */
+    public function hasApiKey(): bool
+    {
+        return (bool) $this->apiKey;
+    }
+
     public function model(): string
     {
         return $this->model && isset(self::MODELS[$this->model]) ? $this->model : self::DEFAULT_MODEL;

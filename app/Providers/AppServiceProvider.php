@@ -4,12 +4,14 @@ namespace App\Providers;
 
 use App\Models\ActivityLog;
 use App\Models\Envelope;
+use App\Models\Signup;
 use App\Models\User;
 use App\Services\Ai\AnthropicService;
 use App\Services\Billing\AsaasClient;
 use App\Services\FeatureManager;
 use App\Services\Git\GitRepository;
 use App\Services\IntegrationConfigurator;
+use App\Services\Journeys\JourneyService;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -50,8 +52,18 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', fn (Request $r) => Limit::perMinute(120)->by($r->user()?->id ?: $r->ip()));
 
         Event::listen(Login::class, function (Login $e) {
+            $first = $e->user instanceof User && $e->user->last_login_at === null;
             $e->user->forceFill(['last_login_at' => now()])->saveQuietly();
             ActivityLog::record('login', $e->user);
+            // Primeiro acesso de quem foi criado por um administrador: boas-vindas da equipe pelo WhatsApp. O cadastro
+            // público tem as próprias boas-vindas, e o "acessar como" do Superadmin não conta como acesso da pessoa.
+            if ($first && ! $e->user->is_superadmin && ! request()->routeIs('*impersonate*')) {
+                JourneyService::safely(function (JourneyService $j) use ($e) {
+                    if (! Signup::where('user_id', $e->user->id)->exists()) {
+                        $j->trigger($e->user, 'welcome_team', 'first_login', null, true);
+                    }
+                });
+            }
         });
         Event::listen(Logout::class, fn (Logout $e) => $e->user ? ActivityLog::record('logout', $e->user) : null);
     }

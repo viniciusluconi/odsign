@@ -49,13 +49,24 @@ function pick(id: string | number | null | undefined) {
 }
 const variableLabel = (k: string) => props.variables.find((v) => v.key === k)?.label ?? k;
 const isButtonVar = (k: string) => !!props.variables.find((v) => v.key === k)?.button;
+const isMediaVar = (k: string) => !!props.variables.find((v) => v.key === k)?.media;
 /**
  * Informações que cada parâmetro aceita: modelo de autenticação só recebe o código; botão de link recebe o link
- * pessoal ou o envelope; botão "copiar código" recebe o código; texto recebe as demais informações da ação.
+ * pessoal ou o de acompanhamento; botão "copiar código" recebe o código; imagem do cabeçalho recebe a imagem; texto
+ * recebe as demais informações da ação.
  */
 function choices(p: WaParameter) {
     const vars = props.action?.variables ?? [];
-    const pick = template.value?.category === 'AUTHENTICATION' ? vars.filter((k) => k === 'codigo') : p.component !== 'button' ? vars.filter((k) => !isButtonVar(k)) : p.kind === 'copy_code' ? vars.filter((k) => k === 'codigo') : vars.filter(isButtonVar);
+    const pick =
+        template.value?.category === 'AUTHENTICATION'
+            ? vars.filter((k) => k === 'codigo')
+            : p.kind === 'image'
+              ? vars.filter(isMediaVar)
+              : p.component !== 'button'
+                ? vars.filter((k) => !isButtonVar(k) && !isMediaVar(k))
+                : p.kind === 'copy_code'
+                  ? vars.filter((k) => k === 'codigo')
+                  : vars.filter(isButtonVar);
     return pick.map((k) => ({ value: k, label: variableLabel(k) }));
 }
 const suggested = computed(() => (props.action?.suggested && props.action.suggested !== templateId.value ? props.templates.find((t) => t.id === props.action!.suggested) ?? null : null));
@@ -93,10 +104,18 @@ function sendTest() {
             <div>
                 <UiSelect :model-value="templateId" label="Modelo de mensagem" placeholder="Nenhum (não envia pelo WhatsApp)" :options="options" @update:model-value="pick" />
                 <p v-if="!options.length" class="ods-help mt-1">
-                    Nenhum modelo de {{ action.category === 'AUTHENTICATION' ? 'autenticação' : 'utilidade' }} ainda.
+                    Nenhum modelo de {{ action.category === 'AUTHENTICATION' ? 'autenticação' : action.category === 'MARKETING' ? 'marketing' : 'utilidade' }} ainda.
                     <button type="button" class="text-accent-600 hover:underline" @click="emit('create')">Criar modelo</button>
                 </p>
-                <p v-else class="ods-help mt-1">{{ action.category === 'AUTHENTICATION' ? 'O ideal para códigos é um modelo de Autenticação; modelos de Utilidade com o código em um parâmetro também são aceitos.' : 'Avisos usam modelos de Utilidade (com o botão do link, quando houver).' }}</p>
+                <p v-else class="ods-help mt-1">
+                    {{
+                        action.category === 'AUTHENTICATION'
+                            ? 'O ideal para códigos é um modelo de Autenticação; modelos de Utilidade com o código em um parâmetro também são aceitos.'
+                            : action.category === 'MARKETING'
+                              ? 'Mensagem de marketing: só sai para quem aceitou receber, pelas regras das jornadas (Superadmin › WhatsApp › Jornadas).'
+                              : 'Avisos usam modelos de Utilidade (com o botão do link, quando houver).'
+                    }}
+                </p>
                 <p v-if="suggested" class="mt-2 text-sm">
                     Modelo correspondente na conta: <b>{{ suggested.name }}</b> ({{ suggested.status_label.toLowerCase() }}).
                     <button type="button" class="text-accent-600 hover:underline" @click="pick(suggested.id)">Usar este</button>
@@ -112,7 +131,7 @@ function sendTest() {
                 </div>
                 <UiAlert v-if="pendingApproval" tone="warning">O modelo está "{{ template.status_label }}". A ação começa a enviar quando a Meta aprovar.</UiAlert>
                 <UiAlert v-if="categoryWarning" tone="warning" :title="`Código em modelo de ${categoryWarning}`">A Meta exige a categoria Autenticação para códigos de verificação. Um modelo de {{ categoryWarning }} com código pode ser recusado ou reclassificado pela Meta, e o uso repetido pode restringir os modelos de utilidade da conta. Use um modelo de Autenticação assim que puder.</UiAlert>
-                <UiAlert v-if="template.category === 'MARKETING' && action.category !== 'AUTHENTICATION'" tone="warning">A Meta classificou este modelo como Marketing: custa mais, pode não ser entregue a quem não aceita promoções e deixa de funcionar pela Cloud API em 2027. Prefira um modelo de Utilidade.</UiAlert>
+                <UiAlert v-if="template.category === 'MARKETING' && action.category === 'UTILITY'" tone="warning">A Meta classificou este modelo como Marketing: custa mais, pode não ser entregue a quem não aceita promoções e deixa de funcionar pela Cloud API em 2027. Prefira um modelo de Utilidade.</UiAlert>
                 <WaPreview :preview="template.preview" :auth="template.category === 'AUTHENTICATION'" compact />
 
                 <fieldset v-if="template.parameters.length">

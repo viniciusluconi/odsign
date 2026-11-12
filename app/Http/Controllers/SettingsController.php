@@ -6,6 +6,7 @@ use App\Jobs\DeliverWebhook;
 use App\Models\ApiToken;
 use App\Models\User;
 use App\Models\Webhook;
+use App\Services\Consent\MarketingConsent;
 use App\Services\PhoneVerification;
 use App\Services\Storage\DocumentStorage;
 use App\Support\OutboundUrl;
@@ -31,7 +32,36 @@ class SettingsController extends Controller
             'phone' => ['number' => $u->phone, 'formatted' => Phone::format($u->phone), 'verified' => (bool) $u->phone_verified_at, 'whatsapp' => app(PhoneVerification::class)->available()],
             'signature' => $sig ? ['full_name' => $sig->full_name, 'initials' => $sig->initials, 'type' => $sig->type, 'image' => $this->dataUri($sig->signature_path)] : null,
             'timezones' => ['America/Sao_Paulo', 'America/Manaus', 'America/Belem', 'America/Fortaleza', 'America/Recife', 'America/Cuiaba', 'America/Rio_Branco', 'America/Noronha', 'UTC', 'Europe/Lisbon'],
+            'communications' => app(MarketingConsent::class)->status($u) + ['impersonating' => $request->session()->has('impersonator_id')],
         ]);
+    }
+
+    /** Meu perfil › Comunicações: dicas, novidades e ofertas por WhatsApp e por e-mail (cada mudança fica registrada). */
+    public function updateCommunications(Request $request, MarketingConsent $consent)
+    {
+        abort_if($request->session()->has('impersonator_id'), 403, 'O aceite é da própria pessoa: não pode ser alterado no "acessar como".');
+        $data = $request->validate(['whatsapp' => ['required', 'boolean'], 'email' => ['required', 'boolean']]);
+        $u = $request->user();
+        foreach (['whatsapp', 'email'] as $channel) {
+            $consent->set($u, $channel, (bool) $data[$channel], 'profile', MarketingConsent::text(), $request->ip(), $request->userAgent());
+        }
+
+        return back()->with('success', 'Preferências de comunicação salvas.');
+    }
+
+    /** Aviso no app: "Quero receber" liga WhatsApp e e-mail; "Agora não" não pergunta de novo (o perfil continua disponível). */
+    public function answerCommunicationsPrompt(Request $request, MarketingConsent $consent)
+    {
+        abort_if($request->session()->has('impersonator_id'), 403, 'O aceite é da própria pessoa: não pode ser dado no "acessar como".');
+        $data = $request->validate(['accept' => ['required', 'boolean']]);
+        $u = $request->user();
+        if ($data['accept']) {
+            $consent->grant($u, ['whatsapp', 'email'], 'banner', MarketingConsent::text(), $request->ip(), $request->userAgent());
+        } else {
+            $consent->dismiss($u);
+        }
+
+        return back()->with('success', $data['accept'] ? 'Pronto! Você vai receber dicas e novidades do '.config('app.name').'.' : 'Tudo bem. Você pode mudar isso em Meu perfil › Comunicações.');
     }
 
     protected function dataUri(?string $path): ?string

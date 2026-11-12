@@ -9,6 +9,8 @@ use App\Models\Setting;
 use App\Models\Signup;
 use App\Models\SmsMessage;
 use App\Models\User;
+use App\Services\Consent\MarketingConsent;
+use App\Services\Journeys\JourneyService;
 use App\Services\Sms\SmsService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -107,7 +109,7 @@ class SignupService
     {
         $plan = ($this->enabled() ? $this->plan() : null) ?? throw new RuntimeException('O cadastro está indisponível no momento. Tente mais tarde.');
 
-        return DB::transaction(function () use ($signup, $plan) {
+        $user = DB::transaction(function () use ($signup, $plan) {
             if (User::withTrashed()->where('email', $signup->email)->exists()) {
                 throw new RuntimeException('Este e-mail já tem uma conta. Entre com ele ou recupere a senha.');
             }
@@ -127,9 +129,20 @@ class SignupService
             $user->forceFill(['password' => $signup->getAttributes()['password'], 'phone_verified_at' => now()])->save();
             $signup->forceFill(['user_id' => $user->id, 'completed_at' => now(), 'phone_verified_at' => now()])->save();
             ActivityLog::record('signup', $account, ['plan' => $plan->name], 'Cadastro público: '.$account->name);
+            // Aceite de dicas, novidades e ofertas (caixa desmarcada do 1/3), com a prova; quem não marcou já respondeu.
+            $consent = app(MarketingConsent::class);
+            if ($signup->marketing_opt_in) {
+                $consent->grant($user, ['whatsapp', 'email'], 'signup', MarketingConsent::text(), $signup->ip, $signup->user_agent);
+            } else {
+                $consent->dismiss($user);
+            }
 
             return $user;
         });
+        // Boas-vindas pelo WhatsApp na hora (mensagem da conta), depois de gravar a conta.
+        JourneyService::safely(fn (JourneyService $j) => $j->trigger($user, 'welcome', 'signup', null, true));
+
+        return $user;
     }
 
     /** Remove cadastros não concluídos com mais de 7 dias (dados pessoais não ficam guardados sem motivo). */

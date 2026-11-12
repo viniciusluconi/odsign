@@ -36,6 +36,9 @@ final class TemplateSchema
                     $params[] = ['key' => "header.{$p}", 'component' => 'header', 'name' => $p, 'label' => 'Cabeçalho {{'.$p.'}}'];
                 }
             }
+            if ($type === 'HEADER' && strtoupper((string) ($c['format'] ?? '')) === 'IMAGE') {
+                $params[] = ['key' => 'header.image', 'component' => 'header', 'name' => 'image', 'kind' => 'image', 'label' => 'Imagem do cabeçalho'];
+            }
             if ($type === 'BODY') {
                 $found = self::placeholders($c['text'] ?? '');
                 // Na criação, o corpo do modelo de autenticação não tem texto (a Meta usa o texto padrão com {{1}}).
@@ -77,6 +80,11 @@ final class TemplateSchema
         foreach (self::parameters($t) as $p) {
             if ($t->category === 'AUTHENTICATION') {
                 $map[$p['key']] = 'codigo';
+
+                continue;
+            }
+            if (($p['kind'] ?? null) === 'image') {
+                $map[$p['key']] = 'imagem';
 
                 continue;
             }
@@ -158,23 +166,30 @@ final class TemplateSchema
         foreach ($params as $p) {
             $var = $mapping[$p['key']] ?? null;
             $isButtonVar = $var && ! empty(WhatsAppActions::VARIABLES[$var]['button']);
+            $isMedia = $var && ! empty(WhatsAppActions::VARIABLES[$var]['media']);
             if (! $var) {
                 $issues[] = "Associe uma informação ao parâmetro {$p['label']}.";
             } elseif (! in_array($var, $variables, true)) {
                 $issues[] = "A informação escolhida para {$p['label']} não existe nesta ação.";
+            } elseif (($p['kind'] ?? null) === 'image') {
+                if (! $isMedia) {
+                    $issues[] = 'O cabeçalho do modelo é uma imagem: associe a imagem do cabeçalho.';
+                }
             } elseif ($p['component'] === 'button' && $t->category !== 'AUTHENTICATION') {
                 if (($p['kind'] ?? 'url') === 'copy_code') {
                     if ($var !== 'codigo') {
                         $issues[] = "O botão {$p['label']} copia um código: associe o código de verificação.";
                     }
                 } elseif (! $isButtonVar) {
-                    $issues[] = "O botão {$p['label']} abre um link: associe o link pessoal.";
+                    $issues[] = "O botão {$p['label']} abre um link: associe o link do botão.";
                 } elseif (WhatsAppActions::buttonVariable($p['url'] ?? '') !== $var) {
                     $bases = WhatsAppActions::buttonBases()[$var] ?? [];
                     $issues[] = 'O botão do modelo precisa apontar para '.implode(' ou ', array_map(fn ($b) => $b.'{{1}}', $bases)).'.';
                 }
             } elseif ($isButtonVar && $p['component'] !== 'button') {
                 $issues[] = 'Links só podem ir no botão do modelo.';
+            } elseif ($isMedia) {
+                $issues[] = 'A imagem só pode ir no cabeçalho de imagem do modelo.';
             }
         }
         if ($codeAction && $params && ! in_array('codigo', array_map(fn ($p) => $mapping[$p['key']] ?? null, $params), true)) {
@@ -198,7 +213,7 @@ final class TemplateSchema
         if ($category === 'AUTHENTICATION' && $t->category !== 'AUTHENTICATION') {
             $warnings[] = 'A Meta exige a categoria Autenticação para códigos de verificação. Um modelo de '.(WhatsappTemplate::CATEGORY_LABELS[$t->category] ?? $t->category).' com código pode ser recusado ou reclassificado pela Meta, e o uso repetido pode restringir os modelos de utilidade da conta.';
         }
-        if ($category !== 'AUTHENTICATION' && $t->category === 'MARKETING') {
+        if ($category === 'UTILITY' && $t->category === 'MARKETING') {
             $warnings[] = 'A Meta classificou este modelo como Marketing: custa mais, pode não ser entregue a quem não aceita promoções e deixa de funcionar pela Cloud API em 2027.';
         }
 
@@ -218,8 +233,21 @@ final class TemplateSchema
         $groups = ['header' => [], 'body' => []];
         $buttons = [];
         foreach (self::parameters($t) as $p) {
-            $value = self::clean($values[$mapping[$p['key']] ?? ''] ?? null, $p['component'] === 'button' ? 2000 : 500);
+            $variable = $mapping[$p['key']] ?? '';
+            if (($p['kind'] ?? null) === 'image') {
+                // A imagem do cabeçalho sai por link; sem um link no valor, vai a imagem escolhida ao criar o modelo.
+                $link = (string) ($values[$variable] ?? '');
+                $link = str_starts_with($link, 'https://') ? $link : WhatsAppActions::headerImageUrl((string) (($t->variables ?? [])['@image'] ?? TemplateBuilder::BRAND_IMAGE));
+                $groups['header'][] = ['type' => 'image', 'image' => ['link' => $link]];
+
+                continue;
+            }
+            $value = self::clean($values[$variable] ?? null, $p['component'] === 'button' ? 2000 : 500);
             if ($p['component'] === 'button') {
+                // Link de acompanhamento: o mesmo código da mensagem com o número do botão no fim (cada botão, um destino).
+                if ($variable === 'rastreio') {
+                    $value .= (string) $p['index'];
+                }
                 $buttons[] = ($p['kind'] ?? 'url') === 'copy_code' && $t->category !== 'AUTHENTICATION'
                     ? ['type' => 'button', 'sub_type' => 'copy_code', 'index' => (string) $p['index'], 'parameters' => [['type' => 'coupon_code', 'coupon_code' => mb_substr($value, 0, 20)]]]
                     : ['type' => 'button', 'sub_type' => 'url', 'index' => (string) $p['index'], 'parameters' => [['type' => 'text', 'text' => $value]]];
@@ -250,6 +278,29 @@ final class TemplateSchema
         return $v === '' ? '-' : mb_substr($v, 0, $max);
     }
 
+    /**
+     * Texto como a pessoa recebeu (cabeçalho de texto e corpo com os valores do envio), para o Chat. Código e links
+     * pessoais saem mascarados: o histórico nunca guarda o que abre a conta ou o documento.
+     *
+     * @param  array<string, string>  $mapping  parâmetro do modelo => variável da ação
+     * @param  array<string, string|null>  $values
+     */
+    public static function render(WhatsappTemplate $t, array $mapping, array $values): string
+    {
+        $fill = fn (?string $text, string $component) => preg_replace_callback('/\{\{\s*([a-z0-9_]+)\s*\}\}/i', function ($m) use ($component, $mapping, $values, $t) {
+            $variable = $mapping["{$component}.{$m[1]}"] ?? null;
+            if ($t->category === 'AUTHENTICATION' || in_array($variable, ['codigo', 'link', 'rastreio'], true)) {
+                return '••••••';
+            }
+
+            return $variable !== null ? self::clean($values[$variable] ?? null) : $m[0];
+        }, (string) $text);
+        $header = $t->component('HEADER');
+        $title = $header && strtoupper((string) ($header['format'] ?? 'TEXT')) === 'TEXT' && trim((string) ($header['text'] ?? '')) !== '' ? '*'.$fill($header['text'], 'header').'*' : null;
+
+        return trim(implode("\n\n", array_filter([$title, $fill($t->component('BODY')['text'] ?? '', 'body')])));
+    }
+
     /** Texto de exemplo do modelo com as variáveis trocadas pelos exemplos (prévia nas telas). */
     public static function preview(WhatsappTemplate $t): array
     {
@@ -263,8 +314,11 @@ final class TemplateSchema
         $header = $t->component('HEADER');
         $buttons = collect($t->component('BUTTONS')['buttons'] ?? [])->map(fn ($b) => ['type' => strtoupper((string) ($b['type'] ?? '')), 'text' => (string) ($b['text'] ?? '')])->values()->all();
 
+        $image = $header && strtoupper((string) ($header['format'] ?? '')) === 'IMAGE';
+
         return [
             'header' => $header && strtoupper((string) ($header['format'] ?? 'TEXT')) === 'TEXT' ? $fill($header['text'] ?? '', 'header') : null,
+            'image' => $image ? WhatsAppActions::headerImageUrl((string) (($t->variables ?? [])['@image'] ?? TemplateBuilder::BRAND_IMAGE)) : null,
             'body' => $fill($t->component('BODY')['text'] ?? '', 'body'),
             'footer' => $t->component('FOOTER')['text'] ?? null,
             'buttons' => $buttons,

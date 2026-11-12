@@ -1,9 +1,17 @@
 /** Tipos da página Superadmin › WhatsApp (espelho do WhatsAppController). */
 export interface WaPreviewData {
     header: string | null;
+    /** Imagem do cabeçalho (modelos com mídia). */
+    image?: string | null;
     body: string;
     footer: string | null;
     buttons: { type: string; text: string }[];
+}
+
+/** Botão do editor: link de acompanhamento, link pessoal de assinatura ou resposta rápida. */
+export interface WaFormButton {
+    type: 'track' | 'link' | 'reply';
+    text: string;
 }
 
 export interface WaParameter {
@@ -13,17 +21,21 @@ export interface WaParameter {
     label: string;
     index?: number;
     url?: string;
-    /** Botão: "url" (link) ou "copy_code" (copiar código). */
-    kind?: 'url' | 'copy_code';
+    /** Botão: "url" (link) ou "copy_code" (copiar código); cabeçalho: "image". */
+    kind?: 'url' | 'copy_code' | 'image';
 }
+
+export type WaCategory = 'UTILITY' | 'MARKETING' | 'AUTHENTICATION';
 
 export interface WaTemplateForm {
     name: string;
     language: string;
-    category: 'UTILITY' | 'AUTHENTICATION';
+    category: WaCategory;
     header: string;
+    header_image: string;
     body: string;
     footer: string;
+    buttons: WaFormButton[];
     button_text: string;
     security_recommendation: boolean;
     code_expiration_minutes: number;
@@ -56,7 +68,7 @@ export interface WaAction {
     group_label: string;
     label: string;
     description: string;
-    category: 'AUTHENTICATION' | 'UTILITY';
+    category: WaCategory;
     variables: string[];
     quota: boolean;
     recommended: string | null;
@@ -80,6 +92,76 @@ export interface WaVariable {
     label: string;
     example: string;
     button?: boolean;
+    /** Imagem do cabeçalho (não entra no texto). */
+    media?: boolean;
+}
+
+/** Aba Jornadas (espelho de WhatsAppController::journeys). */
+export interface WaJourneyStep {
+    key: string;
+    label: string;
+    kind: 'account' | 'marketing';
+    ready: boolean;
+    scheduled: number;
+    sent: number;
+    failed: number;
+    control: number;
+    skipped: number;
+    delivered: number;
+    read: number;
+    clicked: number;
+    replied: number;
+    optouts: number;
+    cost: number;
+    conversions: number;
+}
+
+export interface WaJourneySend {
+    id: number;
+    step: string;
+    step_label: string;
+    user: string | null;
+    account: { id: number; name: string } | null;
+    status: string;
+    status_label: string;
+    reason: string | null;
+    due_at: string | null;
+    sent_at: string | null;
+    clicks: number;
+    reply: string | null;
+}
+
+export interface WaJourneySettings {
+    enabled: boolean;
+    budget: number;
+    cost_marketing: number;
+    cost_utility: number;
+    control_pct: number;
+    review_url: string;
+    support_hours: string;
+}
+
+export interface WaJourneyTemplate {
+    name: string;
+    label: string;
+    category: WaCategory;
+    /** Situação na Meta (null: ainda não criado). */
+    status: string | null;
+    status_label: string | null;
+    /** Categoria que a Meta deu (pode reclassificar). */
+    category_now: string | null;
+}
+
+export interface WaJourneys {
+    settings: WaJourneySettings;
+    templates: WaJourneyTemplate[];
+    number: WaNumber | null;
+    portfolio_limit: number | 'unlimited' | null;
+    budget_used: number;
+    consents: number;
+    users: number;
+    steps: WaJourneyStep[];
+    recent: WaJourneySend[];
 }
 
 export interface WaNumber {
@@ -126,24 +208,117 @@ export interface WaConnection {
     webhook: { url: string; verify_token: string | null; last_event_at: string | null; fields: string[] };
 }
 
-export interface WaMessage {
+/** Chat: conversa na lista (WhatsAppChat::row). */
+export interface WaChatRow {
     id: number;
-    created_at: string | null;
-    action: string;
-    action_label: string;
-    template: string | null;
-    to: string;
-    who: string | null;
-    account: { id: number; name: string } | null;
-    status: string;
-    status_label: string;
-    error: string | null;
-    counts_quota: boolean;
-    pricing: string | null;
-    billable: boolean | null;
-    sent_at: string | null;
-    delivered_at: string | null;
-    read_at: string | null;
+    title: string;
+    phone: string;
+    avatar_url: string | null;
+    preview: string | null;
+    direction: 'in' | 'out' | null;
+    last_message_at: string | null;
+    unread: number;
+    mode: 'ai' | 'human';
+    assignee: { id: number; name: string } | null;
+    window_open: boolean;
+    verified: boolean;
+    account: string | null;
+    has_inbound: boolean;
+    /** Última nota do atendimento (1 a 5). */
+    rating: number | null;
+    closed: boolean;
+}
+
+/** Chat: conversa aberta (WhatsAppChat::detail). */
+export interface WaChatDetail extends WaChatRow {
+    name: string | null;
+    user: { id: number; name: string; email: string; phone_verified: boolean; superadmin: boolean } | null;
+    account_info: { id: number; name: string; plan: string | null; status: string } | null;
+    verified_user: { id: number; name: string; email: string; at: string | null } | null;
+    window_ends_at: string | null;
+    handoff_reason: string | null;
+    number: string | null;
+    opened_at: string | null;
+    closed_at: string | null;
+    awaiting_rating: boolean;
+}
+
+/** Chat: item da conversa (WhatsAppChat::items): recebida, enviada ou registro de atendimento. */
+export interface WaChatItem {
+    key: string;
+    kind: 'in' | 'out' | 'event';
+    at: string | null;
+    text: string | null;
+    id?: number;
+    type?: string;
+    type_label?: string | null;
+    intent?: string | null;
+    source?: 'ai' | 'team' | 'auto' | 'template';
+    label?: string;
+    template?: string | null;
+    /** Conta que enviou (convites, lembretes e avisos de envelope). */
+    account?: string | null;
+    counts_quota?: boolean;
+    buttons?: string[];
+    status?: string;
+    status_label?: string;
+    error?: string | null;
+    action?: string;
+}
+
+export interface WaChatCounts {
+    waiting: number;
+    mine: number;
+    unread: number;
+}
+
+export interface WaChatList {
+    conversations: WaChatRow[];
+    more: boolean;
+    counts: WaChatCounts;
+}
+
+export interface WaChatThread {
+    conversation: WaChatDetail;
+    counts: WaChatCounts;
+    items: WaChatItem[];
+    has_more: boolean;
+}
+
+export interface WaAssistant {
+    enabled: boolean;
+    instructions: string;
+    ready: boolean;
+    issues: string[];
+    model: string;
+    followup_minutes: number;
+    close_minutes: number;
+}
+
+/** Números do Chat nos últimos 30 dias (WhatsAppChat::stats). */
+export interface WaChatStats {
+    closed: number;
+    resolved_by_ai: number;
+    ratings: number;
+    rating_avg: number | null;
+    rating_good: number;
+    reopened_24h: number;
+}
+
+/** Quem atende a conversa, para o selo da lista e do cabeçalho. */
+export function modeBadge(c: Pick<WaChatRow, 'mode' | 'assignee'>, assistantActive: boolean, me: number): { label: string; tone: Tone } {
+    if (c.mode === 'ai') return assistantActive ? { label: 'IA', tone: 'accent' } : { label: 'Automático', tone: 'neutral' };
+    if (!c.assignee) return { label: 'Aguardando equipe', tone: 'warning' };
+    return c.assignee.id === me ? { label: 'Com você', tone: 'success' } : { label: c.assignee.name, tone: 'info' };
+}
+
+/** Aba Chat (WhatsAppController::chat). */
+export interface WaChat extends WaChatList {
+    assistant: WaAssistant;
+    stats: WaChatStats;
+    support_hours: string;
+    open: number | null;
+    me: number;
 }
 
 export interface WaKpis {
@@ -172,6 +347,24 @@ export const TEMPLATE_TONE: Record<string, Tone> = {
     DELETED: 'neutral',
     ARCHIVED: 'neutral',
 };
+
+/**
+ * Formatação do WhatsApp em HTML seguro (*negrito*, _itálico_, ~riscado~ e quebras de linha), para v-html: o texto é
+ * escapado antes. links: endereços https viram links (Chat).
+ */
+export function waFormat(text: string | null | undefined, links = false): string {
+    const safe = String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    const html = safe
+        .replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')
+        .replace(/(^|\s)_([^_\n]+)_(?=\s|$|[.,!?])/g, '$1<em>$2</em>')
+        .replace(/~([^~\n]+)~/g, '<s>$1</s>')
+        .replace(/\n/g, '<br>');
+    return links ? html.replace(/(https:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1" target="_blank" rel="noopener" class="text-accent-600 underline break-all">$1</a>') : html;
+}
 
 export const MESSAGE_TONE: Record<string, Tone> = { queued: 'neutral', accepted: 'info', sent: 'info', delivered: 'success', read: 'success', failed: 'danger', skipped: 'warning' };
 

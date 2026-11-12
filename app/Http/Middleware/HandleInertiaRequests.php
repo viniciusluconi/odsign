@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Folder;
 use App\Models\User;
+use App\Services\Consent\MarketingConsent;
 use App\Services\Deploy\ReleaseService;
 use App\Services\FeatureManager;
 use App\Services\PhoneVerification;
@@ -36,6 +37,8 @@ class HandleInertiaRequests extends Middleware
                     'role' => $user->role,
                     'is_superadmin' => (bool) $user->is_superadmin,
                     'account' => $user->account ? ['id' => $user->account->id, 'name' => $user->account->name] : null,
+                    // Aviso "Receba dicas e novidades" (uma vez, só para quem nunca respondeu; nunca no "acessar como").
+                    'marketing_prompt' => ! $impersonatorId && app(MarketingConsent::class)->needsPrompt($user),
                 ] : null,
                 'impersonating' => $impersonatorId ? ['by' => User::find($impersonatorId)?->name] : null,
             ],

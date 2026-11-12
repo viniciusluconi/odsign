@@ -73,11 +73,11 @@ const menu = (t: WaTemplate) => [
 
         <UiDataTable>
             <table v-if="rows.length" class="ods-table">
-                <thead><tr><th>Modelo</th><th>Categoria</th><th>Situação</th><th>Qualidade</th><th>Usado em</th><th>Atualizado</th><th class="w-12"></th></tr></thead>
+                <thead><tr><th>Modelo</th><th class="hidden md:table-cell">Categoria</th><th>Situação</th><th class="hidden lg:table-cell">Qualidade</th><th class="hidden lg:table-cell">Usado em</th><th class="hidden md:table-cell">Atualizado</th><th class="w-12"></th></tr></thead>
                 <tbody>
                     <tr v-for="t in rows" :key="t.id">
-                        <td>
-                            <button type="button" class="flex items-center gap-3 text-left" @click="viewing = t">
+                        <td class="w-full max-w-0 md:w-auto md:max-w-none">
+                            <button type="button" class="flex w-full items-center gap-3 text-left" @click="viewing = t">
                                 <UiIconAvatar :icon="t.category === 'AUTHENTICATION' ? KeyRound : MessageSquareText" :color-index="t.id" size="md" />
                                 <span class="min-w-0">
                                     <span class="block font-medium hover:underline">{{ t.name }}</span>
@@ -85,21 +85,21 @@ const menu = (t: WaTemplate) => [
                                 </span>
                             </button>
                         </td>
-                        <td><UiBadge :tone="t.category === 'MARKETING' ? 'warning' : 'neutral'">{{ t.category_label }}</UiBadge></td>
+                        <td class="hidden md:table-cell"><UiBadge :tone="t.category === 'MARKETING' ? 'warning' : 'neutral'">{{ t.category_label }}</UiBadge></td>
                         <td>
                             <UiTooltip v-if="t.rejected_reason || t.status_detail" :text="[t.rejected_reason, t.status_detail].filter(Boolean).join(' · ')">
                                 <UiBadge :tone="TEMPLATE_TONE[t.status] ?? 'neutral'">{{ t.status_label }}</UiBadge>
                             </UiTooltip>
                             <UiBadge v-else :tone="TEMPLATE_TONE[t.status] ?? 'neutral'">{{ t.status_label }}</UiBadge>
                         </td>
-                        <td><UiBadge v-if="t.quality" :tone="QUALITY[t.quality]?.tone ?? 'neutral'">{{ t.quality_label }}</UiBadge><span v-else class="text-xs text-ink-500">—</span></td>
-                        <td>
+                        <td class="hidden lg:table-cell"><UiBadge v-if="t.quality" :tone="QUALITY[t.quality]?.tone ?? 'neutral'">{{ t.quality_label }}</UiBadge><span v-else class="text-xs text-ink-500">—</span></td>
+                        <td class="hidden lg:table-cell">
                             <div class="flex max-w-[220px] flex-wrap gap-1">
                                 <UiBadge v-for="a in t.used_by" :key="a" tone="accent">{{ actionLabel(a) }}</UiBadge>
                                 <span v-if="!t.used_by.length" class="text-xs text-ink-500">—</span>
                             </div>
                         </td>
-                        <td class="whitespace-nowrap text-ink-700" v-tooltip="formatDate(t.updated_at)">{{ t.updated_at ? relativeTime(t.updated_at) : '—' }}</td>
+                        <td class="whitespace-nowrap text-ink-700 hidden md:table-cell" v-tooltip="formatDate(t.updated_at)">{{ t.updated_at ? relativeTime(t.updated_at) : '—' }}</td>
                         <td><UiDropdown :items="menu(t)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${t.name}`"><MoreVertical :size="20" /></button></UiDropdown></td>
                     </tr>
                 </tbody>

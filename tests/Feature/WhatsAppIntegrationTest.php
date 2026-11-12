@@ -7,6 +7,7 @@ use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\Integration;
 use App\Models\Plan;
+use App\Models\Recipient;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\WhatsappAction;
@@ -380,7 +381,7 @@ class WhatsAppIntegrationTest extends TestCase
         $m = WhatsappMessage::where('action', 'signing_invite')->first();
         $this->assertSame(['accepted', true, $sender->account_id, $env->id], [$m->status, $m->counts_quota, $m->account_id, $m->envelope_id]);
         Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/messages') && $r['template']['components'][0]['parameters'][0]['text'] === 'Maria Teste'
-            && strlen($r['template']['components'][1]['parameters'][0]['text']) === 40);
+            && strlen($r['template']['components'][1]['parameters'][0]['text']) === Recipient::TOKEN_LENGTH);
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'whatsapp_sent')->exists());
         $this->assertSame(['limit' => 1, 'used' => 1, 'remaining' => 0], app(WhatsAppService::class)->quota($sender->account->fresh()));
 
@@ -501,6 +502,7 @@ class WhatsAppIntegrationTest extends TestCase
     public function test_short_signing_link_opens_the_signing_page(): void
     {
         $this->get('/s/'.str_repeat('a', 40))->assertRedirect(route('signing.show', str_repeat('a', 40)));
+        $this->get('/s/k3J9xQ2mWvR')->assertRedirect(route('signing.show', 'k3J9xQ2mWvR'));
         $this->get('/s/curto')->assertNotFound();
     }
 
@@ -753,8 +755,13 @@ class WhatsAppIntegrationTest extends TestCase
         WhatsappMessage::create(['account_id' => $account->id, 'action' => 'signing_invite', 'to' => '5511987654321', 'status' => 'failed', 'counts_quota' => true, 'error' => 'Meta (131026): número sem WhatsApp']);
         $this->assertSame(1, WhatsappMessage::countingQuota($account->id)->count());
 
-        $this->actingAs(User::factory()->superadmin()->create())->get(route('superadmin.whatsapp.index', ['tab' => 'messages']))
-            ->assertInertia(fn ($p) => $p->where('messages.data.0.status', 'failed')->where('messages.data.0.counts_quota', false)->where('messages.data.1.counts_quota', true));
+        // O histórico agora fica no Chat (a antiga aba Mensagens abre o Chat), com o mesmo selo "conta na cota".
+        $sa = User::factory()->superadmin()->create();
+        $this->actingAs($sa)->get(route('superadmin.whatsapp.index', ['tab' => 'messages']))->assertInertia(fn ($p) => $p->where('tab', 'chat')->missing('messages'));
+        $conversation = WhatsappMessage::first()->conversation;
+        $items = $this->getJson(route('superadmin.whatsapp.chat.show', $conversation))->assertOk()->json('items');
+        $this->assertSame([true, false], array_column($items, 'counts_quota'));
+        $this->assertSame(['delivered', 'failed'], array_column($items, 'status'));
     }
 
     public function test_choosing_a_number_with_the_integration_off_warns_that_the_env_still_sends(): void

@@ -2,7 +2,7 @@
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, CircleMinus, KeyRound, Link2, MessageSquareText, MoreVertical } from '@lucide/vue';
+import { CircleAlert, CircleCheck, CircleMinus, KeyRound, Link2, Megaphone, MessageSquareText, MoreVertical } from '@lucide/vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiDropdown from '@/Components/ui/UiDropdown.vue';
@@ -57,33 +57,36 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
             <h2 class="mb-2 text-sm font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</h2>
             <UiDataTable>
                 <table class="ods-table">
-                    <thead><tr><th>Ação</th><th>Modelo</th><th>Situação</th><th class="text-right">No mês</th><th>Ligada</th><th class="w-12"></th></tr></thead>
+                    <thead><tr><th>Ação</th><th class="hidden md:table-cell">Modelo</th><th class="hidden sm:table-cell">Situação</th><th class="hidden text-right lg:table-cell">No mês</th><th>Ligada</th><th class="w-12"><span class="sr-only">Mais ações</span></th></tr></thead>
                     <tbody>
                         <tr v-for="a in g.items" :key="a.key">
                             <td>
                                 <button type="button" class="flex items-center gap-3 text-left" @click="emit('configure', a)">
-                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="a.category === 'AUTHENTICATION' ? KeyRound : MessageSquareText" :size="18" /></span>
+                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="a.category === 'AUTHENTICATION' ? KeyRound : a.category === 'MARKETING' ? Megaphone : MessageSquareText" :size="18" /></span>
                                     <span class="min-w-0">
                                         <span class="block font-medium hover:underline">{{ a.label }}</span>
-                                        <span class="block max-w-md text-xs text-ink-700">{{ a.description }}</span>
+                                        <span class="hidden max-w-md text-xs text-ink-700 sm:block">{{ a.description }}</span>
+                                        <!-- Celular: modelo e situação abaixo do nome (as colunas ficam escondidas). -->
+                                        <span class="block text-xs text-ink-700 md:hidden">{{ templateOf(a)?.name ?? 'Sem modelo' }}</span>
+                                        <span class="mt-0.5 inline-flex items-center gap-1 text-xs sm:hidden"><component :is="state(a).icon" :size="14" :class="{ success: 'text-success-600', warning: 'text-warning-600', danger: 'text-danger-600', neutral: 'text-ink-500' }[state(a).tone]" />{{ state(a).label }}</span>
                                     </span>
                                 </button>
                             </td>
-                            <td>
+                            <td class="hidden md:table-cell">
                                 <template v-if="templateOf(a)">
                                     <span class="block text-sm">{{ templateOf(a)!.name }}</span>
                                     <UiBadge :tone="TEMPLATE_TONE[templateOf(a)!.status] ?? 'neutral'">{{ templateOf(a)!.status_label }}</UiBadge>
                                 </template>
                                 <span v-else class="text-xs text-ink-500">Nenhum</span>
                             </td>
-                            <td>
+                            <td class="hidden sm:table-cell">
                                 <UiTooltip v-if="state(a).detail" :text="state(a).detail">
                                     <span class="inline-flex items-center gap-1.5 text-sm"><component :is="state(a).icon" :size="16" :class="{ success: 'text-success-600', warning: 'text-warning-600', danger: 'text-danger-600', neutral: 'text-ink-500' }[state(a).tone]" />{{ state(a).label }}</span>
                                 </UiTooltip>
                                 <span v-else class="inline-flex items-center gap-1.5 text-sm"><component :is="state(a).icon" :size="16" class="text-ink-500" />{{ state(a).label }}</span>
                                 <span v-if="a.key === 'phone_verification' && a.required && a.active" class="mt-1 block"><UiBadge tone="accent">Obrigatória</UiBadge></span>
                             </td>
-                            <td class="text-right tabular-nums">{{ a.sent_month }}</td>
+                            <td class="hidden text-right tabular-nums lg:table-cell">{{ a.sent_month }}</td>
                             <td><UiSwitch :model-value="a.active" :aria-label="`Ligar ${a.label}`" @update:model-value="(v) => toggle(a, !!v)" /></td>
                             <td><UiDropdown :items="menu(a)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${a.label}`"><MoreVertical :size="20" /></button></UiDropdown></td>
                         </tr>

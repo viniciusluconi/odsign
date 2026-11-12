@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, FileText, LayoutGrid, ListChecks, MessageCircle, Plus, RefreshCw, Send } from '@lucide/vue';
+import { CircleAlert, CircleCheck, FileText, LayoutGrid, ListChecks, MessageCircle, MessagesSquare, Plus, RefreshCw, Route as RouteIcon } from '@lucide/vue';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import PageTabs from '@/Components/Superadmin/PageTabs.vue';
@@ -10,13 +10,13 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import WaActionDrawer from '@/Components/Superadmin/WhatsApp/WaActionDrawer.vue';
 import WaActions from '@/Components/Superadmin/WhatsApp/WaActions.vue';
-import WaMessages from '@/Components/Superadmin/WhatsApp/WaMessages.vue';
+import WaChat from '@/Components/Superadmin/WhatsApp/WaChat.vue';
+import WaJourneys from '@/Components/Superadmin/WhatsApp/WaJourneys.vue';
 import WaOverview from '@/Components/Superadmin/WhatsApp/WaOverview.vue';
 import WaTemplateDrawer from '@/Components/Superadmin/WhatsApp/WaTemplateDrawer.vue';
 import WaTemplates from '@/Components/Superadmin/WhatsApp/WaTemplates.vue';
-import type { WaAction, WaConnection, WaKpis, WaMessage, WaTemplate, WaVariable } from '@/Components/Superadmin/WhatsApp/types';
+import type { WaAction, WaChat as WaChatData, WaChatCounts, WaConnection, WaJourneys as WaJourneysData, WaKpis, WaTemplate, WaVariable } from '@/Components/Superadmin/WhatsApp/types';
 import { relativeTime } from '@/lib/format';
-import type { Paginated } from '@/types';
 
 /**
  * Superadmin › WhatsApp: WhatsApp da plataforma (Cloud API da Meta), exclusivo do Superadmin. Contas e usuários
@@ -27,23 +27,29 @@ const props = defineProps<{
     connection: WaConnection;
     templates: WaTemplate[];
     actions: WaAction[];
-    messages: Paginated<WaMessage>;
-    filters: { status: string; action: string | null; q: string };
+    chat: WaChatData;
     kpis: WaKpis;
     variables: WaVariable[];
     languages: { value: string; label: string }[];
     recommended: { name: string; label: string; category: string; exists: boolean }[];
     linkBase: string;
+    trackBase: string;
+    brandImage: string;
+    relationshipNumberId: string | null;
+    journeys: WaJourneysData;
     appName: string;
 }>();
 
-const tab = useTabUrl(props.tab, ['overview', 'templates', 'actions', 'messages']);
+const tab = useTabUrl(props.tab, ['overview', 'templates', 'actions', 'journeys', 'chat']);
 const readyActions = computed(() => props.actions.filter((a) => a.ready).length);
+// Conversas aguardando a equipe (o Chat atualiza enquanto está aberto).
+const chatCounts = ref<WaChatCounts>(props.chat.counts);
 const tabs = computed(() => [
     { key: 'overview', label: 'Visão geral', icon: LayoutGrid, tone: props.connection.configured ? (props.connection.last_test_ok === false || props.connection.snapshot.error ? ('danger' as const) : ('success' as const)) : ('neutral' as const) },
     { key: 'templates', label: 'Modelos', icon: FileText, count: props.kpis.templates },
     { key: 'actions', label: 'Ações', icon: ListChecks, count: readyActions.value },
-    { key: 'messages', label: 'Mensagens', icon: Send },
+    { key: 'journeys', label: 'Jornadas', icon: RouteIcon, tone: props.journeys.settings.enabled ? ('success' as const) : ('neutral' as const) },
+    { key: 'chat', label: 'Chat', icon: MessagesSquare, count: chatCounts.value.waiting || undefined },
 ]);
 
 const connectionCard = computed(() => {
@@ -107,7 +113,7 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             </div>
         </section>
 
-        <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard label="Conexão com a Meta" :value="connectionCard.value" :detail="connectionCard.detail" :tone="connectionCard.tone" :icon="connectionCard.icon" />
             <StatCard label="Números conectados" :value="connection.snapshot.numbers.length" :detail="sender ? `envia por ${sender.display_phone_number}` : 'nenhum escolhido'" />
             <StatCard label="Modelos aprovados" :value="`${kpis.approved} de ${kpis.templates}`" :detail="kpis.pending ? `${kpis.pending} em análise na Meta` : 'nenhum em análise'" :tone="kpis.approved ? 'accent' : 'default'" />
@@ -116,7 +122,16 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
 
         <PageTabs v-model="tab" :tabs="tabs" label="WhatsApp" />
 
-        <WaOverview v-if="tab === 'overview'" :connection="connection" :templates="templates" :actions="actions" :recommended="recommended" @tab="(t) => (tab = t)" @recommended="confirmRecommended = true" />
+        <WaOverview
+            v-if="tab === 'overview'"
+            :connection="connection"
+            :templates="templates"
+            :actions="actions"
+            :recommended="recommended"
+            :relationship-number-id="relationshipNumberId"
+            @tab="(t) => (tab = t)"
+            @recommended="confirmRecommended = true"
+        />
         <WaTemplates
             v-else-if="tab === 'templates'"
             :templates="templates"
@@ -129,9 +144,20 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             @recommended="confirmRecommended = true"
         />
         <WaActions v-else-if="tab === 'actions'" :actions="actions" :templates="templates" @configure="(a) => (configuring = a)" />
-        <WaMessages v-else :messages="messages" :filters="filters" :actions="actions" :kpis="kpis" />
+        <WaJourneys v-else-if="tab === 'journeys'" :journeys="journeys" :configured="connection.configured" @tab="(t) => (tab = t)" />
+        <WaChat v-else :chat="chat" :configured="connection.configured" @counts="(c) => (chatCounts = c)" />
 
-        <WaTemplateDrawer v-model:open="drawer" :mode="mode" :source="source" :variables="variables" :languages="languages" :link-base="linkBase" :app-name="appName" />
+        <WaTemplateDrawer
+            v-model:open="drawer"
+            :mode="mode"
+            :source="source"
+            :variables="variables"
+            :languages="languages"
+            :link-base="linkBase"
+            :track-base="trackBase"
+            :brand-image="brandImage"
+            :app-name="appName"
+        />
         <WaActionDrawer v-model:open="actionOpen" :action="configuring" :templates="templates" :variables="variables" @create="((configuring = null), openTemplate('create'))" />
 
         <UiModal v-model:open="confirmRecommended" title="Criar modelos recomendados" size="md">
@@ -140,7 +166,7 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
                 <ul class="divide-y divide-ink-100 rounded-sm border border-ink-100">
                     <li v-for="r in recommended" :key="r.name" class="flex items-center justify-between gap-3 px-3 py-2">
                         <span><span class="block font-medium">{{ r.label }}</span><span class="block font-mono text-xs text-ink-700">{{ r.name }}</span></span>
-                        <span class="text-xs" :class="r.exists ? 'text-success-600' : 'text-ink-700'">{{ r.exists ? 'já existe' : r.category === 'AUTHENTICATION' ? 'autenticação' : 'utilidade' }}</span>
+                        <span class="text-xs" :class="r.exists ? 'text-success-600' : 'text-ink-700'">{{ r.exists ? 'já existe' : r.category === 'AUTHENTICATION' ? 'autenticação' : r.category === 'MARKETING' ? 'marketing' : 'utilidade' }}</span>
                     </li>
                 </ul>
                 <p class="text-warning-600">Com o modelo de código aprovado, a confirmação do celular passa a ser obrigatória para os usuários usarem o app (você pode desligar em Ações › Confirmação do celular).</p>

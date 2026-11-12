@@ -34,6 +34,10 @@ class User extends Authenticatable
             'password' => 'hashed',
             'phone_verified_at' => 'datetime',
             'is_superadmin' => 'boolean',
+            'marketing_whatsapp_at' => 'datetime',
+            'marketing_email_at' => 'datetime',
+            'marketing_prompted_at' => 'datetime',
+            'marketing_paused_until' => 'datetime',
         ];
     }
 

@@ -1,13 +1,18 @@
 <?php
 
+use App\Services\Ai\AnthropicService;
 use App\Services\Billing\BillingReminders;
 use App\Services\Billing\BillingService;
+use App\Services\Docs\OpenApiSpec;
+use App\Services\Docs\ProductReference;
+use App\Services\Journeys\JourneyService;
 use App\Services\Proofs\ProofManager;
 use App\Services\Proofs\Seal\DevPki;
 use App\Services\Proofs\SealService;
 use App\Services\SignupService;
 use App\Services\Sms\SmsProviders;
 use App\Services\Sms\SmsService;
+use App\Services\WhatsApp\SupportAssistant;
 use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Support\Facades\Artisan;
 
@@ -25,6 +30,32 @@ Artisan::command('whatsapp:sync', function (WhatsAppService $whatsapp) {
     $snapshot = $whatsapp->refreshSnapshot();
     $this->info('Modelos: '.$whatsapp->syncTemplates().' · números: '.count($snapshot['numbers']).($snapshot['error'] ? ' · erro: '.$snapshot['error'] : ''));
 })->purpose('Atualiza modelos, números e situação da conta WhatsApp Business da plataforma');
+
+Artisan::command('whatsapp:journeys', function (JourneyService $journeys) {
+    if (! $journeys->enabled()) {
+        $this->info('Jornadas de WhatsApp desligadas (Superadmin › WhatsApp › Jornadas).');
+
+        return;
+    }
+    $r = $journeys->run();
+    $this->info("Jornadas: {$r['found']} nova(s) etapa(s) · {$r['sent']} enviada(s) · {$r['control']} no grupo de controle · {$r['skipped']} descartada(s) · {$r['deferred']} adiada(s).");
+})->purpose('Jornadas de relacionamento pelo WhatsApp: descobre as etapas por tempo e por uso e envia as vencidas');
+
+Artisan::command('assistant:reference {area?*} {--force}', function (ProductReference $reference) {
+    $only = $this->argument('area') ?: null;
+    if (! $only && ! $this->option('force') && ! $reference->stale()) {
+        $this->info('Referência do produto em dia.');
+
+        return;
+    }
+    $done = $reference->build(AnthropicService::fromIntegration(), $only, (bool) $this->option('force'), fn (string $m) => $this->line($m));
+    $this->info(count($done).' área(s) gerada(s): '.implode(', ', $done));
+})->purpose('Gera, a partir do código, a referência do produto usada pelo assistente do WhatsApp (sem argumentos: só as áreas que mudaram)');
+
+Artisan::command('whatsapp:assistant-followups', function (SupportAssistant $assistant) {
+    $r = $assistant->followUps();
+    $this->info("Assistente do WhatsApp: {$r['nudged']} lembrete(s) de inatividade, {$r['closed']} atendimento(s) encerrado(s).");
+})->purpose('Assistente do WhatsApp: um lembrete quando a pessoa para de responder e o encerramento dos atendimentos parados');
 
 Artisan::command('billing:sms-reminders', function (BillingReminders $reminders) {
     $sent = $reminders->run();
@@ -52,6 +83,19 @@ Artisan::command('sms:sync', function (SmsService $sms) {
 Artisan::command('signup:prune', function (SignupService $signups) {
     $this->info('Cadastros não concluídos removidos: '.$signups->prune());
 })->purpose('Remove cadastros públicos não concluídos com mais de 7 dias');
+
+Artisan::command('api:spec {--check : Só confere se docs/openapi.yaml está em dia (código 1 se não estiver)}', function () {
+    $file = base_path('docs/openapi.yaml');
+    $yaml = OpenApiSpec::repositoryYaml();
+    if ($this->option('check')) {
+        $ok = is_file($file) && file_get_contents($file) === $yaml;
+        $ok ? $this->info('docs/openapi.yaml em dia.') : $this->error('docs/openapi.yaml desatualizado: rode php artisan api:spec.');
+
+        return $ok ? 0 : 1;
+    }
+    file_put_contents($file, $yaml);
+    $this->info('docs/openapi.yaml gravado ('.number_format(strlen($yaml) / 1024, 1).' KB). O mesmo contrato é servido em https://'.config('site.docs_domain').'/api/openapi.yaml.');
+})->purpose('Grava docs/openapi.yaml a partir do contrato da API (App\Services\Docs\OpenApiSpec)');
 
 Artisan::command('proofs:sweep', function (ProofManager $proofs) {
     $this->info('Provas pendentes devolvidas à fila: '.$proofs->sweep());

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { KeyRound, Link2, MessageSquareText } from '@lucide/vue';
+import { KeyRound, Link2, Megaphone, MessageSquareText, Plus, X } from '@lucide/vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
@@ -10,28 +10,42 @@ import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import WaPreview from './WaPreview.vue';
-import type { WaPreviewData, WaTemplate, WaVariable } from './types';
+import type { WaCategory, WaFormButton, WaPreviewData, WaTemplate, WaVariable } from './types';
 
 /**
  * Criar, duplicar ou editar um modelo. No texto as variáveis aparecem com nome ({{nome}}); ao enviar para a Meta
- * viram {{1}}, {{2}}... e o app lembra qual informação vai em cada uma.
+ * viram {{1}}, {{2}}... e o app lembra qual informação vai em cada uma. Utilidade e Marketing aceitam cabeçalho de
+ * texto ou com a imagem da marca e até 3 botões (links primeiro, respostas rápidas depois, como a Meta exige).
  */
-const props = defineProps<{ mode: 'create' | 'edit' | 'duplicate'; source: WaTemplate | null; variables: WaVariable[]; languages: { value: string; label: string }[]; linkBase: string; appName: string }>();
+const props = defineProps<{
+    mode: 'create' | 'edit' | 'duplicate';
+    source: WaTemplate | null;
+    variables: WaVariable[];
+    languages: { value: string; label: string }[];
+    linkBase: string;
+    trackBase: string;
+    brandImage: string;
+    appName: string;
+}>();
 const open = defineModel<boolean>('open', { default: false });
 
 const FOOTER = 'Link pessoal: não encaminhe esta mensagem.';
+const SIGN_BUTTON: WaFormButton = { type: 'link', text: 'Revisar e assinar' };
 const form = useForm({
     name: '',
     language: 'pt_BR',
-    category: 'UTILITY' as 'UTILITY' | 'AUTHENTICATION',
+    category: 'UTILITY' as WaCategory,
     header: '',
+    header_image: '',
     body: '',
     footer: FOOTER,
-    with_button: true,
-    button_text: 'Revisar e assinar',
+    buttons: [{ ...SIGN_BUTTON }] as WaFormButton[],
+    button_text: 'Copiar código',
     security_recommendation: true,
     code_expiration_minutes: 10,
 });
+/** Cabeçalho: nenhum, texto ou imagem da marca. */
+const headerMode = ref<'none' | 'text' | 'image'>('none');
 
 watch(open, (v) => {
     if (!v) return;
@@ -41,25 +55,40 @@ watch(open, (v) => {
         language: f?.language ?? 'pt_BR',
         category: f?.category ?? 'UTILITY',
         header: f?.header ?? '',
+        header_image: f?.header_image ?? '',
         body: f?.body ?? '',
         footer: f ? f.footer : FOOTER,
-        with_button: f ? f.category === 'AUTHENTICATION' || !!f.button_text : true,
-        button_text: f ? f.button_text : 'Revisar e assinar',
+        buttons: f ? (f.buttons ?? []).map((b) => ({ ...b })) : [{ ...SIGN_BUTTON }],
+        button_text: f?.category === 'AUTHENTICATION' ? f.button_text : 'Copiar código',
         security_recommendation: f?.security_recommendation ?? true,
         code_expiration_minutes: f?.code_expiration_minutes ?? 10,
     });
     form.reset();
     form.clearErrors();
+    headerMode.value = f?.header_image ? 'image' : f?.header ? 'text' : 'none';
 });
+
+// Trocar para Marketing num modelo novo: tira o aviso de link pessoal e sugere os botões das campanhas.
+watch(
+    () => form.category,
+    (c, old) => {
+        if (props.mode === 'edit' || !open.value) return;
+        if (c === 'MARKETING' && old !== 'MARKETING') {
+            if (form.footer === FOOTER) form.footer = '';
+            if (form.buttons.some((b) => b.type === 'link')) form.buttons = [{ type: 'track', text: `Abrir o ${props.appName}` }, { type: 'reply', text: 'Parar promoções' }];
+        }
+    },
+);
 
 const editing = computed(() => props.mode === 'edit');
 /** Erro devolvido pela Meta (fora dos campos do formulário). */
 const metaError = computed(() => (form.errors as Record<string, string | undefined>).meta ?? null);
 const auth = computed(() => form.category === 'AUTHENTICATION');
+const marketing = computed(() => form.category === 'MARKETING');
 const title = computed(() => (editing.value ? `Editar modelo · ${props.source?.name}` : props.mode === 'duplicate' ? 'Duplicar modelo' : 'Novo modelo'));
 /** Variáveis de texto (o código também, para modelos de utilidade usados nas ações de código). */
-const textVariables = computed(() => props.variables.filter((v) => !v.button));
-const usesCode = computed(() => !auth.value && /\{\{\s*codigo\s*\}\}/i.test(form.body));
+const textVariables = computed(() => props.variables.filter((v) => !v.button && !v.media));
+const usesCode = computed(() => form.category === 'UTILITY' && /\{\{\s*codigo\s*\}\}/i.test(form.body));
 const examples = computed(() => Object.fromEntries(props.variables.map((v) => [v.key, v.example])));
 
 /** Nome do modelo: minúsculas, números e _ (como a Meta exige). */
@@ -85,7 +114,27 @@ async function insert(key: string) {
     el?.setSelectionRange(start + token.length, start + token.length);
 }
 
+// ---------------------------------------------------------------- botões
+const buttonTypes = computed(() => [
+    { value: 'track', label: 'Link de acompanhamento' },
+    ...(marketing.value ? [] : [{ value: 'link', label: 'Link pessoal de assinatura' }]),
+    { value: 'reply', label: 'Resposta rápida' },
+]);
+/** Na ordem da Meta: links primeiro, respostas rápidas depois. */
+const ordered = computed(() => [...form.buttons.filter((b) => b.type !== 'reply'), ...form.buttons.filter((b) => b.type === 'reply')]);
+const addButton = () => form.buttons.push({ type: marketing.value || form.buttons.some((b) => b.type === 'link') ? 'track' : 'link', text: '' });
+const buttonError = computed(() => {
+    const errors = form.errors as Record<string, string | undefined>;
+    if (errors.buttons) return errors.buttons;
+    const key = Object.keys(errors).find((k) => k.startsWith('buttons.'));
+    if (key) return errors[key];
+    if (form.buttons.filter((b) => b.type !== 'reply').length > 2) return 'A Meta aceita no máximo 2 botões de link.';
+    if (form.buttons.filter((b) => b.type === 'link').length > 1) return 'Só um botão pode levar o link pessoal de assinatura.';
+    return null;
+});
+
 const fill = (text: string) => text.replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi, (m, k: string) => examples.value[k] ?? m);
+const previewImage = computed(() => (form.header_image && props.source?.preview.image ? props.source.preview.image : props.brandImage));
 const preview = computed<WaPreviewData>(() =>
     auth.value
         ? {
@@ -96,10 +145,11 @@ const preview = computed<WaPreviewData>(() =>
               buttons: [{ type: 'OTP', text: form.button_text || 'Copiar código' }],
           }
         : {
-              header: form.header ? fill(form.header) : null,
+              header: headerMode.value === 'text' && form.header ? fill(form.header) : null,
+              image: headerMode.value === 'image' ? previewImage.value : null,
               body: fill(form.body),
               footer: form.footer || null,
-              buttons: form.with_button ? [{ type: 'URL', text: form.button_text || 'Abrir documento' }] : [],
+              buttons: ordered.value.map((b) => ({ type: b.type === 'reply' ? 'QUICK_REPLY' : 'URL', text: b.text || 'Botão' })),
           },
 );
 
@@ -115,15 +165,30 @@ const bodyHint = computed(() => {
 });
 
 function submit() {
-    form.transform((d) => ({ ...d, button_text: d.category === 'AUTHENTICATION' || d.with_button ? d.button_text : '' }));
+    form.transform((d) => {
+        const isAuth = d.category === 'AUTHENTICATION';
+        return {
+            ...d,
+            header: !isAuth && headerMode.value === 'text' ? d.header : '',
+            header_image: !isAuth && headerMode.value === 'image' ? d.header_image || 'marca' : '',
+            buttons: isAuth ? undefined : d.buttons.filter((b) => b.text.trim() !== ''),
+            button_text: isAuth ? d.button_text : '',
+        };
+    });
     const options = { preserveScroll: true, onSuccess: () => (open.value = false) };
     if (editing.value && props.source) form.put(route('superadmin.whatsapp.templates.update', props.source.id), options);
     else form.post(route('superadmin.whatsapp.templates.store'), options);
 }
 const categories = [
-    { value: 'UTILITY', label: 'Utilidade', icon: MessageSquareText, description: 'Avisos ligados a um documento: convite, lembrete, expiração e conclusão.' },
+    { value: 'UTILITY', label: 'Utilidade', icon: MessageSquareText, description: 'Avisos ligados a um documento ou à conta: convite, lembrete, conclusão, pedido e plano.' },
+    { value: 'MARKETING', label: 'Marketing', icon: Megaphone, description: 'Dicas, novidades e ofertas, só para quem aceitou receber. Custa mais por mensagem.' },
     { value: 'AUTHENTICATION', label: 'Autenticação', icon: KeyRound, description: 'Códigos de verificação: celular, senha e assinatura. Texto padrão da Meta.' },
 ] as const;
+const headerModes = [
+    { value: 'none', label: 'Sem cabeçalho' },
+    { value: 'text', label: 'Texto' },
+    { value: 'image', label: 'Imagem da marca' },
+];
 </script>
 
 <template>
@@ -134,7 +199,7 @@ const categories = [
 
             <fieldset>
                 <legend class="ods-label">Categoria</legend>
-                <div class="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Categoria">
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Categoria">
                     <button
                         v-for="c in categories"
                         :key="c.value"
@@ -152,7 +217,7 @@ const categories = [
                 </div>
             </fieldset>
 
-            <div class="grid gap-3 sm:grid-cols-3">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <UiInput id="wa-name" :model-value="form.name" label="Nome do modelo" required class="sm:col-span-2" placeholder="lembrete_assinatura" :disabled="editing" :error="form.errors.name" help="Minúsculas, números e _. Não aparece para quem recebe." @update:model-value="slug" />
                 <UiSelect v-model="form.language" label="Idioma" :options="languages" :disabled="editing" :error="form.errors.language" />
             </div>
@@ -164,7 +229,7 @@ const categories = [
 
             <template v-if="auth">
                 <UiSwitch v-model="form.security_recommendation" label="Aviso de segurança" description="Acrescenta &quot;Para sua segurança, não o compartilhe.&quot;" />
-                <div class="grid gap-3 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <UiInput v-model.number="form.code_expiration_minutes" type="number" min="1" max="90" label="Validade do código (min)" :error="form.errors.code_expiration_minutes" help="Os códigos do app valem 10 minutos." />
                     <UiInput v-model="form.button_text" label="Texto do botão" maxlength="25" :counter="25" :error="form.errors.button_text" />
                 </div>
@@ -172,24 +237,41 @@ const categories = [
             </template>
 
             <template v-else>
-                <UiInput v-model="form.header" label="Cabeçalho (opcional)" maxlength="60" :counter="60" :error="form.errors.header" />
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <UiSelect v-model="headerMode" label="Cabeçalho" :options="headerModes" :error="(form.errors as Record<string, string | undefined>).header_image" />
+                    <UiInput v-if="headerMode === 'text'" v-model="form.header" label="Texto do cabeçalho" class="sm:col-span-2" maxlength="60" :counter="60" :error="form.errors.header" />
+                    <p v-else-if="headerMode === 'image'" class="self-end text-xs text-ink-700 sm:col-span-2">A imagem vai para a Meta como amostra na hora de enviar para análise (1200×628 px, identidade visual oficial).</p>
+                </div>
                 <div>
                     <div class="mb-1 flex flex-wrap items-center gap-1.5">
                         <span class="text-xs text-ink-700">Inserir:</span>
                         <button v-for="v in textVariables" :key="v.key" type="button" class="rounded-full border border-ink-100 px-2.5 py-0.5 text-xs hover:border-accent-600 hover:text-accent-600" v-tooltip="`Exemplo: ${v.example}`" @click="insert(v.key)">{{ v.label }}</button>
                     </div>
-                    <UiTextarea id="wa-body" v-model="form.body" label="Texto" required :rows="5" maxlength="1024" :counter="1024" :error="form.errors.body || bodyHint" help="*negrito*, _itálico_ e ~riscado~ como no WhatsApp." />
+                    <UiTextarea id="wa-body" v-model="form.body" label="Texto" required :rows="6" maxlength="1024" :counter="1024" :error="form.errors.body || bodyHint" help="*negrito*, _itálico_ e ~riscado~ como no WhatsApp." />
                 </div>
                 <UiAlert v-if="usesCode" tone="warning">Código em modelo de Utilidade: a Meta exige a categoria Autenticação para códigos e pode recusar ou reclassificar este modelo. Prefira a categoria Autenticação; use Utilidade só se ela não estiver disponível para a sua conta.</UiAlert>
                 <UiInput v-model="form.footer" label="Rodapé (opcional)" maxlength="60" :counter="60" :error="form.errors.footer" />
+
                 <div class="space-y-3 rounded-sm border border-ink-100 p-3">
-                    <UiSwitch v-model="form.with_button" label="Botão com o link pessoal" description="Abre o documento pelo link seguro de quem recebe (o mesmo do e-mail)." />
-                    <template v-if="form.with_button">
-                        <UiInput v-model="form.button_text" label="Texto do botão" maxlength="25" :counter="25" :error="form.errors.button_text" />
-                        <p class="flex items-center gap-1.5 text-xs break-all text-ink-700"><Link2 :size="14" class="shrink-0" /><span>{{ linkBase }}<b v-text="'{{1}}'" /></span></p>
-                    </template>
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-sm font-medium">Botões</p>
+                        <span class="text-xs text-ink-700 tabular-nums">{{ form.buttons.length }}/3</span>
+                    </div>
+                    <div v-for="(b, i) in form.buttons" :key="i" class="flex flex-wrap items-end gap-2">
+                        <UiSelect v-model="b.type" label="Tipo" :options="buttonTypes" class="w-full sm:w-56" />
+                        <UiInput v-model="b.text" label="Texto do botão" maxlength="25" :counter="25" class="min-w-[180px] flex-1" />
+                        <UiButton icon variant="ghost" :aria-label="`Remover o botão ${i + 1}`" @click="form.buttons.splice(i, 1)"><X :size="16" /></UiButton>
+                    </div>
+                    <p v-if="buttonError" class="text-xs text-danger-600">{{ buttonError }}</p>
+                    <UiButton size="sm" :disabled="form.buttons.length >= 3" @click="addButton"><Plus :size="14" />Adicionar botão</UiButton>
+                    <p class="flex items-start gap-1.5 text-xs break-all text-ink-700">
+                        <Link2 :size="14" class="mt-0.5 shrink-0" />
+                        <span>Acompanhamento: {{ trackBase }}<b v-text="'{{1}}'" /> (conta o clique e leva ao destino da etapa). Link pessoal: {{ linkBase }}<b v-text="'{{1}}'" />. Respostas rápidas aparecem depois dos links.</span>
+                    </p>
                 </div>
-                <p class="text-xs text-ink-700">Utilidade é para avisos sobre um documento específico. Texto promocional faz a Meta classificar como Marketing, que custa mais e tem regras próprias.</p>
+                <p class="text-xs text-ink-700">
+                    {{ marketing ? 'Marketing só sai para quem aceitou receber e precisa de uma forma de sair: inclua a resposta rápida "Parar promoções".' : 'Utilidade é para avisos sobre um documento ou a conta. Texto promocional faz a Meta classificar como Marketing, que custa mais e tem regras próprias.' }}
+                </p>
             </template>
         </form>
         <template #footer>

@@ -2,20 +2,27 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Support\ShortLink;
+
 /**
  * Ações da plataforma que podem enviar WhatsApp, as variáveis que cada uma oferece aos modelos e os modelos
  * recomendados (criados com um clique em Superadmin › WhatsApp › Modelos).
  *
  * Variáveis usam o nome do parâmetro nomeado do modelo ({{nome}}); modelos com parâmetros numerados ({{1}})
  * são associados às variáveis na configuração da ação (automaticamente pelo texto, quando dá). O botão com link
- * recebe o token do link pessoal ("link": APP_URL/assinar/{{1}} ou o curto APP_URL/s/{{1}}).
+ * recebe o token do link pessoal ("link": APP_URL/assinar/{{1}}, o curto APP_URL/s/{{1}} ou o domínio curto ods.li/{{1}}).
  *
- * Só o essencial, como nos serviços de assinatura do mercado: códigos de verificação, convite, lembrete e documento
- * concluído para quem não tem e-mail. O resto vai só por e-mail (cada mensagem custa e enche o celular da pessoa).
+ * Para destinatários, só o essencial, como nos serviços de assinatura do mercado: códigos de verificação, convite,
+ * lembrete e documento concluído para quem não tem e-mail. O resto vai só por e-mail (cada mensagem custa e enche o
+ * celular da pessoa).
+ *
+ * Relacionamento (docs/estrategia-whatsapp.md): só para usuários da plataforma, pelas jornadas de App\Services\Journeys
+ * (boas-vindas, primeiro envio, limite do plano, pedido e plano). As de marketing exigem o aceite da pessoa; nenhuma
+ * conta na cota do plano.
  */
 final class WhatsAppActions
 {
-    /** @var array<string, array{label: string, example: string, button?: bool}> */
+    /** @var array<string, array{label: string, example: string, button?: bool, media?: bool}> */
     public const VARIABLES = [
         'codigo' => ['label' => 'Código de verificação', 'example' => '483920'],
         'nome' => ['label' => 'Nome da pessoa', 'example' => 'Maria'],
@@ -24,9 +31,26 @@ final class WhatsAppActions
         'documento' => ['label' => 'Assunto do documento', 'example' => 'Contrato de locação'],
         'prazo' => ['label' => 'Data de expiração', 'example' => '30/11/2026'],
         'link' => ['label' => 'Link pessoal (botão)', 'example' => 'k3J9xQ2mWv', 'button' => true],
+        'plano' => ['label' => 'Plano', 'example' => 'Starter'],
+        'limite' => ['label' => 'Envelopes do plano', 'example' => '5 envelopes por mês'],
+        'perfil' => ['label' => 'Perfil do usuário', 'example' => 'Remetente'],
+        'tempo' => ['label' => 'Tempo', 'example' => '3 horas'],
+        'usados' => ['label' => 'Envelopes usados no mês', 'example' => '4'],
+        'total' => ['label' => 'Envelopes do mês', 'example' => '5'],
+        'preco' => ['label' => 'Preço do próximo plano', 'example' => 'R$ 29,90/mês'],
+        'proximo' => ['label' => 'Próximo plano', 'example' => 'Firma'],
+        'proximo_limite' => ['label' => 'Envelopes do próximo plano', 'example' => '40 envelopes por mês'],
+        'data' => ['label' => 'Data', 'example' => '01/12'],
+        'valor' => ['label' => 'Valor do pedido', 'example' => 'R$ 29,90'],
+        'recursos' => ['label' => 'Recursos do plano', 'example' => '40 envelopes por mês, até 3 usuários e 20 envios por WhatsApp por mês'],
+        'imagem' => ['label' => 'Imagem do cabeçalho', 'example' => 'boas-vindas.png', 'media' => true],
+        'rastreio' => ['label' => 'Link de acompanhamento (botão)', 'example' => 'k3J9xQ2mWv0', 'button' => true],
     ];
 
-    public const GROUPS = ['account' => 'Conta e acesso', 'signing' => 'Destinatários do documento'];
+    public const GROUPS = ['account' => 'Conta e acesso', 'signing' => 'Destinatários do documento', 'relationship' => 'Relacionamento com clientes'];
+
+    /** Mensagens fora das ações (respostas automáticas e as do Chat: equipe e IA). */
+    public const OTHER_LABELS = ['relationship_reply' => 'Resposta automática', 'chat_reply' => 'Resposta da equipe', 'chat_ai' => 'Resposta da IA'];
 
     /**
      * Ações que existiram e foram retiradas para não encher o celular de mensagens nem gastar cota com o que o e-mail
@@ -54,8 +78,9 @@ final class WhatsAppActions
      * force: sai mesmo com a cota esgotada (o código do signatário de um envelope já enviado não pode travar a assinatura).
      * fallback: ação usada quando esta não está pronta (nenhuma usa hoje; o mecanismo fica para ações futuras).
      * keywords: trechos do nome do modelo usados na associação automática; avoid: trechos que descartam o modelo.
+     * kind (relacionamento): account = mensagem da conta (contrato, sem aceite); marketing = só com o aceite da pessoa.
      *
-     * @var array<string, array{group: string, label: string, description: string, category: string, variables: list<string>, quota: bool, force?: bool, recommended?: string, fallback?: string, keywords: list<string>, avoid?: list<string>}>
+     * @var array<string, array{group: string, label: string, description: string, category: string, variables: list<string>, quota: bool, force?: bool, recommended?: string, fallback?: string, keywords: list<string>, avoid?: list<string>, kind?: string}>
      */
     public const ACTIONS = [
         'phone_verification' => [
@@ -80,8 +105,8 @@ final class WhatsAppActions
         ],
         'signing_code' => [
             'group' => 'signing',
-            'label' => 'Código para abrir o documento',
-            'description' => 'Autenticação do signatário: código pedido antes de abrir o documento, quando o remetente exige.',
+            'label' => 'Código do signatário',
+            'description' => 'Token de assinatura (forma de autenticação "Token pelo WhatsApp", pedido na hora de assinar) e, em envelopes antigos, código para abrir o documento.',
             'category' => 'AUTHENTICATION',
             'variables' => ['codigo', 'nome', 'remetente', 'empresa', 'documento'],
             'quota' => true,
@@ -118,9 +143,126 @@ final class WhatsAppActions
             'quota' => true,
             'recommended' => 'odsign_concluido',
             'keywords' => ['concluido', 'completed'],
-            'avoid' => ['sender', 'remetente'],
+            'avoid' => ['sender', 'remetente', 'primeira_conclusao'],
+        ],
+        'welcome' => [
+            'group' => 'relationship',
+            'label' => 'Boas-vindas',
+            'description' => 'Na hora, para todo novo cadastro público: plano, primeiros passos e ajuda. Mensagem da conta (sem aceite de marketing).',
+            'category' => 'UTILITY',
+            'kind' => 'account',
+            'variables' => ['nome', 'plano', 'limite', 'imagem', 'rastreio'],
+            'quota' => false,
+            'recommended' => 'odsign_boas_vindas',
+            'keywords' => ['boas_vindas', 'welcome'],
+            'avoid' => ['equipe', 'team'],
+        ],
+        'welcome_team' => [
+            'group' => 'relationship',
+            'label' => 'Boas-vindas da equipe',
+            'description' => 'No primeiro acesso de um usuário criado por um administrador.',
+            'category' => 'UTILITY',
+            'kind' => 'account',
+            'variables' => ['nome', 'empresa', 'perfil', 'rastreio'],
+            'quota' => false,
+            'recommended' => 'odsign_boas_vindas_equipe',
+            'keywords' => ['boas_vindas_equipe', 'welcome_team'],
+        ],
+        'first_send' => [
+            'group' => 'relationship',
+            'label' => 'Dica do primeiro envio',
+            'description' => '2 dias depois do cadastro, às 10h, se a conta ainda não enviou nada. Só com aceite.',
+            'category' => 'MARKETING',
+            'kind' => 'marketing',
+            'variables' => ['nome', 'rastreio'],
+            'quota' => false,
+            'recommended' => 'odsign_primeiro_envio',
+            'keywords' => ['primeiro_envio'],
+        ],
+        'help_offer' => [
+            'group' => 'relationship',
+            'label' => 'Oferta de ajuda',
+            'description' => '7 dias depois do cadastro sem nenhum envio, ou 60 dias sem envios numa conta que já usou. Só com aceite.',
+            'category' => 'MARKETING',
+            'kind' => 'marketing',
+            'variables' => ['nome', 'rastreio'],
+            'quota' => false,
+            'recommended' => 'odsign_ajuda',
+            'keywords' => ['ajuda'],
+        ],
+        'first_completion' => [
+            'group' => 'relationship',
+            'label' => 'Primeira conclusão',
+            'description' => '1 hora depois do primeiro envelope concluído da conta, com a pergunta "Como foi a experiência?". Só com aceite.',
+            'category' => 'MARKETING',
+            'kind' => 'marketing',
+            'variables' => ['nome', 'tempo'],
+            'quota' => false,
+            'recommended' => 'odsign_primeira_conclusao',
+            'keywords' => ['primeira_conclusao'],
+        ],
+        'limit_warning' => [
+            'group' => 'relationship',
+            'label' => '80% do limite do plano',
+            'description' => 'Quando a conta chega a 80% dos envelopes do mês e há um plano acima. Para administradores, com aceite.',
+            'category' => 'MARKETING',
+            'kind' => 'marketing',
+            'variables' => ['nome', 'usados', 'total', 'plano', 'preco', 'proximo', 'proximo_limite', 'rastreio'],
+            'quota' => false,
+            'recommended' => 'odsign_limite_80',
+            'keywords' => ['limite_80'],
+        ],
+        'limit_reached' => [
+            'group' => 'relationship',
+            'label' => 'Limite do plano atingido',
+            'description' => 'Quando a conta usa todos os envelopes do mês e há um plano acima. Para administradores, com aceite.',
+            'category' => 'MARKETING',
+            'kind' => 'marketing',
+            'variables' => ['nome', 'total', 'plano', 'data', 'proximo', 'proximo_limite', 'preco', 'rastreio'],
+            'quota' => false,
+            'recommended' => 'odsign_limite_atingido',
+            'keywords' => ['limite_atingido'],
+        ],
+        'order_pending' => [
+            'group' => 'relationship',
+            'label' => 'Pedido aguardando pagamento',
+            'description' => '2 horas e 24 horas depois de um pedido de plano por Pix ou boleto sem pagamento. Mensagem da conta.',
+            'category' => 'UTILITY',
+            'kind' => 'account',
+            'variables' => ['nome', 'plano', 'valor', 'rastreio'],
+            'quota' => false,
+            'recommended' => 'odsign_pedido_pendente',
+            'keywords' => ['pedido_pendente'],
+        ],
+        'card_declined' => [
+            'group' => 'relationship',
+            'label' => 'Cartão recusado',
+            'description' => '15 minutos depois de um cartão recusado na contratação, se o plano ainda não foi contratado. Mensagem da conta.',
+            'category' => 'UTILITY',
+            'kind' => 'account',
+            'variables' => ['nome', 'plano', 'rastreio'],
+            'quota' => false,
+            'recommended' => 'odsign_cartao_recusado',
+            'keywords' => ['cartao_recusado'],
+        ],
+        'plan_active' => [
+            'group' => 'relationship',
+            'label' => 'Plano ativado',
+            'description' => 'Na confirmação do pagamento que ativa ou troca o plano. Mensagem da conta.',
+            'category' => 'UTILITY',
+            'kind' => 'account',
+            'variables' => ['nome', 'plano', 'recursos', 'rastreio'],
+            'quota' => false,
+            'recommended' => 'odsign_plano_ativo',
+            'keywords' => ['plano_ativo'],
         ],
     ];
+
+    /** Ações de relacionamento com clientes (jornadas). @return list<string> */
+    public static function relationship(): array
+    {
+        return array_keys(array_filter(self::ACTIONS, fn ($a) => $a['group'] === 'relationship'));
+    }
 
     /** @return array<string, mixed>|null */
     public static function get(string $action): ?array
@@ -131,7 +273,24 @@ final class WhatsAppActions
     /** Nome da ação, inclusive das retiradas (histórico antigo). */
     public static function label(string $action): string
     {
-        return self::ACTIONS[$action]['label'] ?? self::RETIRED[$action] ?? $action;
+        return self::ACTIONS[$action]['label'] ?? self::RETIRED[$action] ?? self::OTHER_LABELS[$action] ?? $action;
+    }
+
+    /** Botões com link de acompanhamento: APP_URL/w/{código}{botão} registra o clique e leva ao destino da etapa. */
+    public static function trackBase(): string
+    {
+        return rtrim((string) config('app.url'), '/').'/w/';
+    }
+
+    /** Imagens de cabeçalho dos modelos (public/whatsapp/{nome}.png, 1200×628, identidade visual oficial). */
+    public static function headerImagePath(string $name): string
+    {
+        return public_path('whatsapp/'.basename($name).'.png');
+    }
+
+    public static function headerImageUrl(string $name): string
+    {
+        return rtrim((string) config('app.url'), '/').'/whatsapp/'.rawurlencode(basename($name)).'.png';
     }
 
     /** Link pessoal de assinatura nos modelos criados pelo app: o token entra no lugar de {{1}}. */
@@ -140,12 +299,13 @@ final class WhatsAppActions
         return rtrim((string) config('app.url'), '/').'/assinar/';
     }
 
-    /** Endereços aceitos para cada variável de botão (o link curto /s/ redireciona para /assinar/). */
+    /** Endereços aceitos para cada variável de botão (os links curtos /s/ e ods.li/ redirecionam para /assinar/). */
     public static function buttonBases(): array
     {
         $app = rtrim((string) config('app.url'), '/');
+        $short = ShortLink::domain();
 
-        return ['link' => [$app.'/assinar/', $app.'/s/']];
+        return ['link' => array_values(array_filter([$app.'/assinar/', $app.'/s/', $short ? "https://{$short}/" : null])), 'rastreio' => [$app.'/w/']];
     }
 
     /** Variável de botão que combina com a URL do botão do modelo (null: endereço desconhecido). */
@@ -200,6 +360,85 @@ final class WhatsAppActions
                 'body' => "Olá, {{nome}}. O documento *{{documento}}* foi assinado por todos os participantes no {$app}. Toque no botão abaixo para baixar a via assinada e o certificado de conclusão.",
                 'footer' => $footer,
                 'button_text' => 'Baixar documento',
+            ],
+        ];
+    }
+
+    /**
+     * Modelos das jornadas de relacionamento, com os textos aprovados em docs/estrategia-whatsapp.md: frases curtas,
+     * sem rodapé, sem pedir para salvar o número e com a marca em negrito (*ODSign*, o único negrito). Botões de link
+     * passam pelo acompanhamento (APP_URL/w/{{1}}); nos de marketing, "Parar promoções" tira a pessoa das ofertas.
+     * Criados pelo botão próprio da aba Jornadas (não pelo "Criar modelos recomendados" dos avisos de assinatura).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function relationshipTemplates(): array
+    {
+        $track = fn (string $text) => ['type' => 'track', 'text' => $text];
+        $reply = fn (string $text) => ['type' => 'reply', 'text' => $text];
+        $stop = $reply('Parar promoções');
+
+        return [
+            'odsign_boas_vindas' => [
+                'label' => 'Boas-vindas',
+                'category' => 'UTILITY',
+                'header_image' => 'boas-vindas',
+                'body' => "Olá, {{nome}}! Boas-vindas ao *ODSign*. Sua conta está pronta: plano {{plano}}, com {{limite}}.\n\nPara enviar seu primeiro documento:\n1. Toque em \"Enviar para assinatura\" e escolha o PDF\n2. Informe quem vai assinar\n3. Confira e envie\n\nDúvidas? Responda esta mensagem.",
+                'buttons' => [$track('Abrir o ODSign'), $track('Central de ajuda')],
+            ],
+            'odsign_boas_vindas_equipe' => [
+                'label' => 'Boas-vindas da equipe',
+                'category' => 'UTILITY',
+                'body' => "Olá, {{nome}}! Boas-vindas ao *ODSign*. Agora você faz parte da conta {{empresa}}, com o perfil {{perfil}}.\n\nDúvidas? Responda esta mensagem.",
+                'buttons' => [$track('Abrir o ODSign'), $track('Central de ajuda')],
+            ],
+            'odsign_primeiro_envio' => [
+                'label' => 'Dica do primeiro envio',
+                'category' => 'MARKETING',
+                'body' => "Oi, {{nome}}! Que tal enviar seu primeiro documento pelo *ODSign*?\n\nContratos, propostas, termos e recibos: envie o PDF, indique quem assina e acompanhe cada assinatura.\n\nDica: faça um teste enviando para você mesmo.",
+                'buttons' => [$track('Enviar documento'), $reply('Quero ajuda'), $stop],
+            ],
+            'odsign_ajuda' => [
+                'label' => 'Oferta de ajuda',
+                'category' => 'MARKETING',
+                'body' => "Oi, {{nome}}! Precisa de ajuda com o *ODSign*?\n\nResponda esta mensagem com a sua dúvida. Nossa equipe atende em dias úteis, das 9h às 18h.",
+                'buttons' => [$track('Central de ajuda'), $reply('Falar com alguém'), $stop],
+            ],
+            'odsign_primeira_conclusao' => [
+                'label' => 'Primeira conclusão',
+                'category' => 'MARKETING',
+                'body' => "Oi, {{nome}}! Seu primeiro documento no *ODSign* foi assinado por todos em {{tempo}} ✅\n\nComo foi a experiência?",
+                'buttons' => [$reply('Gostei muito'), $reply('Foi ok'), $reply('Tive dificuldade')],
+            ],
+            'odsign_limite_80' => [
+                'label' => '80% do limite do plano',
+                'category' => 'MARKETING',
+                'body' => "Oi, {{nome}}! Sua conta no *ODSign* já usou {{usados}} de {{total}} envelopes do mês no plano {{plano}}.\n\nPor {{preco}}, o plano {{proximo}} tem {{proximo_limite}} e você continua enviando.",
+                'buttons' => [$track('Ver planos'), $stop],
+            ],
+            'odsign_limite_atingido' => [
+                'label' => 'Limite do plano atingido',
+                'category' => 'MARKETING',
+                'body' => "Oi, {{nome}}! Sua conta no *ODSign* usou os {{total}} envelopes do mês no plano {{plano}}. Novos envios a partir de {{data}}.\n\nPara enviar agora, o plano {{proximo}} libera {{proximo_limite}}, por {{preco}}, assim que o pagamento é confirmado.",
+                'buttons' => [$track('Mudar de plano'), $reply('Falar com alguém'), $stop],
+            ],
+            'odsign_pedido_pendente' => [
+                'label' => 'Pedido aguardando pagamento',
+                'category' => 'UTILITY',
+                'body' => "Olá, {{nome}}! Seu pedido do plano {{plano}} no *ODSign*, de {{valor}}, aguarda pagamento.\n\nO plano é ativado assim que o pagamento for confirmado. No Pix, a confirmação costuma ser imediata.",
+                'buttons' => [$track('Concluir pagamento')],
+            ],
+            'odsign_cartao_recusado' => [
+                'label' => 'Cartão recusado',
+                'category' => 'UTILITY',
+                'body' => "Olá, {{nome}}! O pagamento no cartão para o plano {{plano}} do *ODSign* não foi aprovado.\n\nTente outro cartão ou pague por Pix ou boleto.",
+                'buttons' => [$track('Tentar de novo')],
+            ],
+            'odsign_plano_ativo' => [
+                'label' => 'Plano ativado',
+                'category' => 'UTILITY',
+                'body' => "Olá, {{nome}}! Pagamento confirmado: o plano {{plano}} já está ativo no *ODSign*.\n\nAgora você tem {{recursos}}. Obrigado pela confiança!",
+                'buttons' => [$track('Abrir o ODSign')],
             ],
         ];
     }

@@ -25,8 +25,11 @@ class MetaClient
 
     public const ACCOUNT_FIELDS = 'id,name,status,currency,timezone_id,message_template_namespace,account_review_status,business_verification_status,ownership_type,health_status,whatsapp_business_manager_messaging_limit';
 
-    /** Campos do webhook que o app assina (configuração automática em Superadmin › WhatsApp). */
-    public const WEBHOOK_FIELDS = ['messages', 'message_template_status_update', 'message_template_quality_update', 'template_category_update', 'phone_number_quality_update', 'phone_number_name_update', 'account_update', 'account_review_update', 'business_capability_update'];
+    /**
+     * Campos do webhook que o app assina (configuração automática em Superadmin › WhatsApp). user_preferences traz o
+     * "parar" ou "retomar" das ofertas que a pessoa escolhe no próprio WhatsApp ("Ofertas e anúncios").
+     */
+    public const WEBHOOK_FIELDS = ['messages', 'message_template_status_update', 'message_template_quality_update', 'template_category_update', 'phone_number_quality_update', 'phone_number_name_update', 'account_update', 'account_review_update', 'business_capability_update', 'user_preferences'];
 
     public const TEMPLATE_FIELDS = 'id,name,language,status,category,parameter_format,components,quality_score,rejected_reason,previous_category';
 
@@ -112,6 +115,10 @@ class MetaClient
         $sub = is_array($e) && isset($e['error_subcode']) ? (int) $e['error_subcode'] : null;
         $details = is_array($e) ? ($e['error_data']['details'] ?? null) : null;
         $message = is_array($e) ? (string) ($e['error_user_msg'] ?? $e['message'] ?? '') : '';
+        // Resumable Upload API responde com debug_info em vez de error.
+        if ($message === '' && is_string($res->json('debug_info.message'))) {
+            $message = mb_substr((string) $res->json('debug_info.message'), 0, 200);
+        }
         if ($message === '') {
             $message = match (true) {
                 $res->status() === 401 => 'não autorizado (HTTP 401)',
@@ -305,10 +312,15 @@ class MetaClient
     /**
      * Envia um modelo aprovado. Devolve {contacts: [{input, wa_id}], messages: [{id, message_status?}]}.
      *
+     * $phoneNumberId: número que envia (o de relacionamento, por exemplo); sem ele, o número da integração.
+     * $marketing: modelo de Marketing vai pela Marketing Messages API (POST /{número}/marketing_messages), que otimiza a
+     * entrega e substitui a Cloud API para marketing em 13/10/2027. Enquanto a conta não aceita os termos dela, a Meta
+     * entrega pela Cloud API sozinha (product_policy padrão CLOUD_API_FALLBACK).
+     *
      * @param  list<array<string, mixed>>  $components
      * @return array<string, mixed>
      */
-    public function sendTemplate(string $to, string $name, string $language, array $components = [], ?string $callbackData = null): array
+    public function sendTemplate(string $to, string $name, string $language, array $components = [], ?string $callbackData = null, ?string $phoneNumberId = null, bool $marketing = false): array
     {
         $template = ['name' => $name, 'language' => ['code' => $language]];
         if ($components) {
@@ -317,7 +329,7 @@ class MetaClient
 
         // Sempre com "+": sem ele a Meta completa com o código de país do número da plataforma. Celular brasileiro
         // vai sem o 9 inicial (Phone::whatsapp); o número gravado e exibido continua com o 9.
-        return $this->call('post', $this->phone().'/messages', array_filter([
+        return $this->call('post', ($phoneNumberId ?: $this->phone()).($marketing ? '/marketing_messages' : '/messages'), array_filter([
             'messaging_product' => 'whatsapp',
             'recipient_type' => 'individual',
             'to' => '+'.Phone::whatsapp($to),
@@ -325,6 +337,55 @@ class MetaClient
             'template' => $template,
             'biz_opaque_callback_data' => $callbackData, // devolvido nos webhooks de status (até 512 caracteres)
         ], fn ($v) => $v !== null));
+    }
+
+    /**
+     * Texto livre, só dentro da janela de atendimento (24 h depois da última mensagem da pessoa): respostas
+     * automáticas aos botões e ao SAIR. Sai pelo número que recebeu a mensagem.
+     *
+     * @return array<string, mixed>
+     */
+    public function sendText(string $to, string $body, ?string $phoneNumberId = null, bool $preview = false): array
+    {
+        return $this->call('post', ($phoneNumberId ?: $this->phone()).'/messages', [
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => '+'.Phone::whatsapp($to),
+            'type' => 'text',
+            'text' => ['preview_url' => $preview, 'body' => mb_substr($body, 0, 4096)],
+        ]);
+    }
+
+    /**
+     * Amostra de mídia para criar modelo com imagem no cabeçalho (Resumable Upload API): abre a sessão no app
+     * (POST /{app-id}/uploads) e envia os bytes (POST /{sessão} com "Authorization: OAuth" e file_offset 0).
+     * Devolve o identificador "h" usado em example.header_handle.
+     */
+    public function uploadSample(string $contents, string $fileName, string $mime = 'image/png'): string
+    {
+        if (! $this->appId) {
+            throw new MetaApiException('Informe o ID do app da Meta em Integrações › WhatsApp para enviar a imagem do cabeçalho.');
+        }
+        $session = $this->call('post', $this->appId.'/uploads', [], ['file_name' => $fileName, 'file_length' => strlen($contents), 'file_type' => $mime]);
+        $id = (string) ($session['id'] ?? '');
+        if ($id === '') {
+            throw new MetaApiException('Meta: a sessão de envio da imagem não foi criada.');
+        }
+        try {
+            // A sessão já vem assinada (upload:...?sig=...): nada pode ser acrescentado à URL (nem o appsecret_proof),
+            // senão a Meta recusa com "HMAC check failed".
+            $res = Http::baseUrl(self::BASE_URL.'/'.$this->version())->acceptJson()->connectTimeout(10)->timeout(60)
+                ->withHeaders(['Authorization' => 'OAuth '.$this->token, 'file_offset' => '0', 'User-Agent' => 'OdSign'])
+                ->withBody($contents, $mime)->post($id);
+        } catch (ConnectionException) {
+            throw new MetaApiException('Meta: sem resposta da Graph API (tempo esgotado ou rede indisponível). Tente novamente.');
+        }
+        if (! $res->successful()) {
+            throw $this->error($res);
+        }
+        $handle = (string) ($res->json('h') ?? '');
+
+        return $handle !== '' ? $handle : throw new MetaApiException('Meta: a imagem foi enviada, mas a Meta não devolveu o identificador.');
     }
 
     // ---------------------------------------------------------------- webhook

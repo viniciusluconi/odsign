@@ -12,9 +12,19 @@ export const ACTION_LABELS: Record<string, string> = {
     host_hostname: 'alterou o nome do host da VPS para',
     host_dns: 'alterou o DNS da VPS para',
     signup: 'criou a conta pelo cadastro público',
+    whatsapp_takeover: 'assumiu a',
+    whatsapp_handback: 'devolveu para a IA a',
+    whatsapp_handoff: 'passou para a equipe a',
+    whatsapp_verified: 'confirmou a identidade na',
+    whatsapp_identity_code: 'enviou o código de identidade na',
+    whatsapp_password_link: 'enviou o link de nova senha na',
+    whatsapp_nudge: 'enviou o lembrete de inatividade na',
+    whatsapp_rating: 'recebeu a nota do atendimento na',
+    whatsapp_closed: 'encerrou o atendimento na',
+    whatsapp_reopened: 'reabriu o atendimento na',
 };
 
-export const TARGET_LABELS: Record<string, string> = { User: 'usuário', Account: 'conta', Envelope: 'envelope', Plan: 'plano', Payment: 'cobrança', Subscription: 'assinatura', Integration: 'integração', Contact: 'contato', Folder: 'pasta' };
+export const TARGET_LABELS: Record<string, string> = { User: 'usuário', Account: 'conta', Envelope: 'envelope', Plan: 'plano', Payment: 'cobrança', Subscription: 'assinatura', Integration: 'integração', Contact: 'contato', Folder: 'pasta', WhatsappConversation: 'conversa do WhatsApp com' };
 
 export type ActionTone = 'success' | 'danger' | 'warning' | 'info' | 'neutral';
 
