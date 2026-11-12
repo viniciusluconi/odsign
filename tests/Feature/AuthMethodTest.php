@@ -24,6 +24,7 @@ use App\Services\Pdf\PdfService;
 use App\Services\Sms\SmsActions;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
+use App\Support\Trail;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -223,11 +224,14 @@ class AuthMethodTest extends TestCase
         $this->assertSame($env->final_sha256, hash('sha256', $storage->get($env->final_document_path)));
         $this->assertTrue((bool) AuditEvent::where('envelope_id', $env->id)->where('action', 'completed')->first()->meta['trail']);
         $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $env->completed_at])->render();
-        foreach (['Assinaturas', 'Log', 'Maria Teste', 'Autenticação: Assinatura manuscrita', 'Assinado por:', 'Envelope número #'.strtoupper($env->id), $env->original_sha256, 'Documento assinado eletronicamente com validade jurídica.'] as $text) {
+        foreach (['Assinaturas', 'Histórico do envelope', 'Maria Teste', 'Autenticação', 'Assinatura manuscrita desenhada na tela', 'ASSINADO ELETRONICAMENTE', 'Assinatura desenhada na tela', strtoupper($env->id), $env->original_sha256, 'Documento assinado eletronicamente com validade jurídica.'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
-        $this->assertStringContainsString('para assinar, via e-mail. Forma de autenticação: Assinatura manuscrita.', $html, 'o convite no log diz a forma de envio e de autenticação');
-        $this->assertStringNotContainsString('Anexos', $html, 'sem documento pessoal, sem página de anexos');
+        $this->assertStringContainsString('para assinar, via e-mail. Forma de autenticação: Assinatura manuscrita.', $html, 'o convite no histórico diz a forma de envio e de autenticação');
+        // Identidade visual v2: a assinatura desenhada também vai para os anexos, com o SHA-256 da imagem; sem fotos de documento.
+        $this->assertStringContainsString('Anexos de autenticação', $html);
+        $this->assertStringContainsString('Assinatura desenhada · Maria Teste', $html);
+        $this->assertStringNotContainsString('Documento pessoal ·', $html, 'sem documento pessoal, sem fotos nos anexos');
         $this->assertStringContainsString('(assinatura manuscrita)', AuditEvent::where('envelope_id', $env->id)->where('action', 'signed')->value('description'));
         $this->assertNotNull($r->fresh()->signature_hash);
         $this->assertStringContainsString('assinatura manuscrita desenhada na tela', $r->fresh()->methodLabel());
@@ -420,10 +424,11 @@ class AuthMethodTest extends TestCase
         $env->refresh();
         $this->assertSame('completed', $env->status);
         $this->assertSame(2, AuditEvent::where('envelope_id', $env->id)->where('action', 'identity_document_captured')->count());
-        // Como no log da Clicksign, as fotos vão para a página "Anexos" da trilha, com o prefixo do SHA-256.
+        // As fotos vão para a página "Anexos de autenticação" da trilha, com o SHA-256 abreviado.
         $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $env->completed_at])->render();
         $this->assertStringContainsString('Anexos', $html);
-        $this->assertStringContainsString('Foto da frente do documento pessoal com hash SHA256 prefixo '.substr($docs[0]->sha256, 0, 6), $html);
+        $this->assertStringContainsString('CNH · frente', $html);
+        $this->assertStringContainsString(Trail::shortHash($docs[0]->sha256), $html, 'SHA-256 abreviado de cada foto');
         $this->assertStringContainsString('data:image/jpeg;base64,', $html);
 
         // Remetente vê as fotos (e fica registrado); outro usuário da conta, sem gerenciar o envelope, não.

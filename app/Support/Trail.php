@@ -10,6 +10,7 @@ use App\Services\Identity\IdDocumentService;
 use App\Services\Storage\DocumentStorageException;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
+use Illuminate\Support\HtmlString;
 
 /**
  * Dados da trilha de assinaturas (resources/views/pdf/certificate.blade.php), no formato do log da Clicksign: datas
@@ -89,7 +90,7 @@ final class Trail
      * envio e de autenticação no convite, IP nas ações de quem recebeu o link, número do envelope na criação e na
      * conclusão).
      */
-    public static function describe(AuditEvent $a, Envelope $e): string
+    public static function describe(AuditEvent $a, Envelope $e, bool $withIp = true): string
     {
         $id = strtoupper($e->id);
         $r = $a->recipient_id ? $e->recipients->firstWhere('id', $a->recipient_id) : null;
@@ -116,12 +117,154 @@ final class Trail
                 $text = str_replace($full, Phone::mask($p->phone), $text);
             }
         }
-        // Ação do próprio participante pelo link (sem usuário logado do app): o IP de onde veio.
-        if ($r && ! $a->user_id && $a->ip && in_array($a->action, self::PARTICIPANT_ACTIONS, true)) {
-            $text .= '. IP: '.$a->ip;
+        // Ação do próprio participante pelo link (sem usuário logado do app): o IP de onde veio. A trilha nova mostra o IP
+        // numa coluna própria ($withIp = false), com a mesma regra.
+        if ($withIp && ($ip = self::ip($a, $e))) {
+            $text .= '. IP: '.$ip;
         }
 
         return $text.'.';
+    }
+
+    /** IP de uma linha do histórico: só nas ações do próprio participante pelo link (sem usuário logado do app). */
+    public static function ip(AuditEvent $a, Envelope $e): ?string
+    {
+        $r = $a->recipient_id ? $e->recipients->firstWhere('id', $a->recipient_id) : null;
+
+        return $r && ! $a->user_id && $a->ip && in_array($a->action, self::PARTICIPANT_ACTIONS, true) ? $a->ip : null;
+    }
+
+    /**
+     * Texto do histórico com os nomes dos participantes e do remetente em negrito (escapado antes: só o <b> é HTML).
+     *
+     * @param  iterable<string|null>  $names
+     */
+    public static function emphasize(string $text, iterable $names): HtmlString
+    {
+        $names = collect($names)->filter(fn ($n) => is_string($n) && mb_strlen(trim($n)) > 1)->map(fn ($n) => e(trim($n)))->unique()
+            ->sortByDesc(fn ($n) => mb_strlen($n))->map(fn ($n) => preg_quote($n, '/'))->values();
+        $html = e($text);
+        if ($names->isNotEmpty()) {
+            $html = (string) preg_replace('/(?<![\p{L}\p{N}])('.$names->implode('|').')(?![\p{L}\p{N}])/u', '<b>$1</b>', $html);
+        }
+
+        return new HtmlString($html);
+    }
+
+    /** "10/11/2026 09:40:41" no fuso do remetente (trilha da identidade visual v2). */
+    public static function datetime(?CarbonInterface $d, string $tz): string
+    {
+        return $d ? $d->copy()->timezone($tz)->format('d/m/Y H:i:s') : '—';
+    }
+
+    /** "10/11/2026 às 11:03:10" */
+    public static function dayAt(CarbonInterface $d, string $tz): string
+    {
+        $d = $d->copy()->timezone($tz);
+
+        return $d->format('d/m/Y').' às '.$d->format('H:i:s');
+    }
+
+    /** "GMT −03:00 (Brasília)": o fuso do remetente na data indicada, com o sinal de menos tipográfico. */
+    public static function zoneLabel(string $tz, ?CarbonInterface $at = null): string
+    {
+        $offset = str_replace('-', '−', ($at ?? now())->copy()->timezone($tz)->format('P'));
+        $name = $tz === 'America/Sao_Paulo' ? 'Brasília' : str_replace('_', ' ', $tz);
+
+        return "GMT {$offset} ({$name})";
+    }
+
+    /** SHA-256 abreviado para os anexos: "3f9a2c71e5…b84d0e19". */
+    public static function shortHash(?string $sha): string
+    {
+        return $sha ? substr($sha, 0, 10).'…'.substr($sha, -8) : '—';
+    }
+
+    /** Papel (modelos) e contato do participante: "Contratante · nome@empresa.com" ou o celular parcialmente oculto. */
+    public static function roleContact(Recipient $r): string
+    {
+        return implode(' · ', array_filter([$r->role_name ?: null, $r->email ?: ($r->phone ? Phone::mask($r->phone) : null)]));
+    }
+
+    /** Navegador e sistema do user agent gravado na assinatura: "Chrome 130 · Windows", "Safari 18 · iOS 18". */
+    public static function browser(?string $ua): ?string
+    {
+        if (! $ua) {
+            return null;
+        }
+        $browser = match (true) {
+            (bool) preg_match('#Edg(?:e|A|iOS)?/(\d+)#', $ua, $m) => 'Edge '.$m[1],
+            (bool) preg_match('#(?:OPR|Opera)/(\d+)#', $ua, $m) => 'Opera '.$m[1],
+            (bool) preg_match('#SamsungBrowser/(\d+)#', $ua, $m) => 'Samsung Internet '.$m[1],
+            (bool) preg_match('#(?:Firefox|FxiOS)/(\d+)#', $ua, $m) => 'Firefox '.$m[1],
+            (bool) preg_match('#(?:Chrome|CriOS)/(\d+)#', $ua, $m) => 'Chrome '.$m[1],
+            (bool) preg_match('#Version/(\d+).*Safari/#', $ua, $m) => 'Safari '.$m[1],
+            default => null,
+        };
+        $os = match (true) {
+            (bool) preg_match('#(?:iPhone|iPad|iPod).*? OS (\d+)#', $ua, $m) => 'iOS '.$m[1],
+            (bool) preg_match('#Android (\d+)#', $ua, $m) => 'Android '.$m[1],
+            str_contains($ua, 'Windows') => 'Windows',
+            str_contains($ua, 'Macintosh') || str_contains($ua, 'Mac OS X') => 'macOS',
+            str_contains($ua, 'CrOS') => 'ChromeOS',
+            str_contains($ua, 'Linux') => 'Linux',
+            default => null,
+        };
+        $parts = array_filter([$browser, $os]);
+
+        return $parts ? implode(' · ', $parts) : null;
+    }
+
+    /** Rótulo do selo: ninguém assina aqui com o próprio certificado ICP-Brasil, então nunca é "Assinado digitalmente". */
+    public static function sealLabel(Recipient $r): string
+    {
+        return $r->type === 'viewer' ? 'Visualização registrada' : 'Assinado eletronicamente';
+    }
+
+    /** Método no selo (nomes do handoff): "Código por SMS", "Documento pessoal fotografado", "Assinatura desenhada na tela"… */
+    public static function sealMethod(Recipient $r, bool $drawn): string
+    {
+        if ($r->type === 'viewer') {
+            return 'Visualização com link pessoal';
+        }
+
+        return match ($r->authMethod()) {
+            'sms' => 'Código por SMS',
+            'whatsapp' => 'Código por WhatsApp',
+            'email' => 'Código por e-mail',
+            'document' => 'Documento pessoal fotografado',
+            'selfie' => 'Selfie com documento pessoal',
+            'signature' => 'Assinatura desenhada na tela',
+            'link' => 'Link pessoal e confirmação na tela',
+            default => $drawn ? match ($r->signature_type) {
+                'style' => 'Assinatura em estilo pré-selecionado',
+                'upload' => 'Imagem de assinatura carregada',
+                default => 'Assinatura desenhada na tela',
+            } : 'Assinatura nos campos do documento',
+        };
+    }
+
+    /** QR Code (SVG da própria TCPDF, sem dependência nova) como data URI. */
+    public static function qr(string $text): string
+    {
+        return self::dataUri('image/svg+xml', (new \TCPDF2DBarcode($text, 'QRCODE,M'))->getBarcodeSVGcode(3, 3, '#0E132F'));
+    }
+
+    /**
+     * SVG da marca como data URI para o DomPDF: sem os metadados e com width/height iguais ao viewBox (a php-svg-lib não
+     * escala o desenho quando width/height diferem do viewBox). Null se o arquivo não existir.
+     */
+    public static function svg(string $path): ?string
+    {
+        if (! is_file($path)) {
+            return null;
+        }
+        $svg = (string) preg_replace('#<metadata\b.*?</metadata>#s', '', (string) file_get_contents($path));
+        if (preg_match('/<svg\b[^>]*\bviewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"/', $svg, $box)) {
+            $svg = (string) preg_replace_callback('/<svg\b[^>]*>/', fn ($tag) => (string) preg_replace('/^<svg\b/', '<svg width="'.$box[1].'" height="'.$box[2].'"', (string) preg_replace('/\s(?:width|height)="[^"]*"/', '', $tag[0])), $svg, 1);
+        }
+
+        return self::dataUri('image/svg+xml', $svg);
     }
 
     /** Ações feitas por quem recebeu o link (as demais, como avisos e cópias, são do sistema). */

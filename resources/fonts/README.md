@@ -18,9 +18,17 @@ O e-mail (`resources/views/mail/envelope.blade.php`) aponta para os mesmos arqui
 
 ## Trilha em PDF (raiz desta pasta)
 
-`MuseoSans-300.ttf` (normal, como o `font-normal` da web), `MuseoSans-300-Italic.ttf` (itálico) e `MuseoSans-700.ttf` (negrito), apelido `Trilha`
-em `resources/views/pdf/certificate.blade.php`. Convertidas de CFF para TrueType (glyf) com fontTools, sem mudar
-métricas nem glifos, porque o DomPDF só registra `format('truetype')` e embute a fonte como TrueType.
+`MuseoSans-300.ttf` (normal, como o `font-normal` da web), `MuseoSans-300-Italic.ttf` (itálico) e `MuseoSans-700.ttf`
+(negrito), apelido `Trilha`, e `MuseoSans-500.ttf` (dados técnicos, nomes de campo e valores), apelido `TrilhaMedia`,
+em `resources/views/pdf/certificate.blade.php`. O DomPDF só registra `format('truetype')` e só conhece normal e negrito
+por família, por isso o 500 tem apelido próprio. 300 e 700 foram convertidas de CFF para TrueType (glyf) com fontTools,
+sem mudar métricas nem glifos; o 500 vem de `docs/identidade-visual/00-fontes/ttf` (conversão autorizada pelo ODSign).
+
+## Páginas do documento na TCPDF (`tcpdf/`)
+
+`museosans300`, `museosans500` e `museosans700` (`.php` + `.z` + `.ctg.z`), prontas para a TCPDF, de
+`docs/identidade-visual/00-fontes/tcpdf`. Usadas pelo `PdfService` no carimbo do envelope do rodapé de cada página (o
+"selo em linha") e no selo dos campos de assinatura, carregadas com `AddFont('museosans300', '', <caminho>)`.
 
 ## Licença
 

@@ -7,10 +7,17 @@ use App\Models\Field;
 use App\Services\Storage\DocumentStorage;
 use Barryvdh\DomPDF\Facade\Pdf as DomPdf;
 use Carbon\CarbonInterface;
+use Dompdf\Canvas;
+use Dompdf\Dompdf as DompdfEngine;
+use Dompdf\FontMetrics;
+use Dompdf\Frame;
 use Illuminate\Support\Facades\File;
 
 class PdfService
 {
+    /** Marcadores invisíveis da trilha (data-numero) sobre os quais os números de página são desenhados. */
+    protected const PAGE_MARKS = ['rodape', 'total'];
+
     public function __construct(protected DocumentStorage $storage) {}
 
     /** Reescreve o PDF sem object streams/criptografia para que o FPDI consiga importá-lo. */
@@ -128,27 +135,50 @@ class PdfService
         }
     }
 
-    /** Carimbo do envelope no canto inferior esquerdo de cada página (caixa com o nome do sistema e o ID, como na Clicksign). */
+    /**
+     * Carimbo do envelope no canto inferior esquerdo de cada página, no estilo do "selo em linha" da identidade visual
+     * (odsign_selo_linha: linhas de cima e da esquerda em nanquim, símbolo de 10 px e texto de 9 px, medidas em px a
+     * 96 px/pol.): o nome do sistema e o ID do envelope, sobre fundo branco para não se misturar ao conteúdo da página.
+     */
     protected function stamp(OdsFpdi $pdf, Envelope $envelope, float $pageHeight): void
     {
-        $name = (string) config('app.name', 'OdSign');
-        $id = strtoupper($envelope->id);
-        $pdf->SetFont('helvetica', 'B', 6);
+        $this->brandFonts($pdf);
+        $px = 0.75; // 1 px em pontos
+        $name = (string) config('app.name', 'ODSign');
+        $rest = ' · Envelope '.strtoupper($envelope->id);
+        $size = 9 * $px;
+        $pdf->SetFont('museosans700', '', $size);
         $w1 = $pdf->GetStringWidth($name);
-        $pdf->SetFont('helvetica', '', 6);
-        $w2 = $pdf->GetStringWidth($id);
+        $pdf->SetFont('museosans300', '', $size);
+        $w2 = $pdf->GetStringWidth($rest);
+        $w = 24 * $px + $w1 + $w2 + 10 * $px;
+        $h = 18 * $px;
         $x = 18;
-        $h = 10;
         $y = $pageHeight - 16 - $h;
         $pdf->SetFillColor(255, 255, 255);
-        $pdf->SetDrawColor(228, 227, 228); // linha
-        $pdf->SetLineWidth(0.5);
-        $pdf->Rect($x, $y, $w1 + $w2 + 14, $h, 'DF');
-        $pdf->SetTextColor(87, 93, 111); // grafite
-        $pdf->SetFont('helvetica', 'B', 6);
-        $pdf->Text($x + 4, $y + 2.4, $name);
-        $pdf->SetFont('helvetica', '', 6);
-        $pdf->Text($x + 10 + $w1, $y + 2.4, $id);
+        $pdf->Rect($x, $y, $w, $h, 'F');
+        $pdf->SetLineStyle(['width' => $px, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => [14, 19, 47]]);
+        $pdf->Line($x, $y + $px / 2, $x + $w, $y + $px / 2);
+        $pdf->Line($x + $px / 2, $y, $x + $px / 2, $y + $h);
+        $pdf->ImageSVG(public_path('brand/odsign-simbolo-ultramar.svg'), $x + 8 * $px, $y + 6 * $px, 10 * $px, 10 * $px);
+        $paddings = $pdf->getCellPaddings();
+        $pdf->setCellPaddings(0, 0, 0, 0);
+        $pdf->SetXY($x + 24 * $px, $y + 5 * $px);
+        $pdf->SetTextColor(14, 19, 47); // nanquim
+        $pdf->SetFont('museosans700', '', $size);
+        $pdf->Cell($w1, 12 * $px, $name, 0, 0, 'L', false, '', 0, false, 'T', 'M');
+        $pdf->SetTextColor(60, 66, 88); // texto secundário dos documentos
+        $pdf->SetFont('museosans300', '', $size);
+        $pdf->Cell($w2, 12 * $px, $rest, 0, 0, 'L', false, '', 0, false, 'T', 'M');
+        $pdf->setCellPaddings($paddings['L'], $paddings['T'], $paddings['R'], $paddings['B']);
+    }
+
+    /** Museo Sans 300, 500 e 700 prontas para a TCPDF (resources/fonts/tcpdf); a TCPDF ignora o que já foi registrado. */
+    protected function brandFonts(OdsFpdi $pdf): void
+    {
+        foreach (['300', '500', '700'] as $weight) {
+            $pdf->AddFont("museosans{$weight}", '', resource_path("fonts/tcpdf/museosans{$weight}.php"));
+        }
     }
 
     protected function drawField(OdsFpdi $pdf, Field $field): void
@@ -172,21 +202,29 @@ class PdfService
                 }
                 $img = $this->storage->toTemp($imgPath, '.png');
                 try {
-                    // Moldura "Assinado por:" (identidade visual própria)
-                    $pdf->SetDrawColor(47, 75, 227); // ultramar
-                    $pdf->SetLineWidth(0.6);
-                    $pdf->Line($x, $y + 2, $x, $y + $h - 2);
-                    $pdf->Line($x, $y + 2, $x + 6, $y + 2);
-                    $pdf->Line($x, $y + $h - 2, $x + 6, $y + $h - 2);
-                    $pdf->SetFont('helvetica', 'B', 5);
-                    $pdf->SetTextColor(14, 19, 47); // nanquim
+                    // Selo da identidade visual: linhas de cima e da esquerda em nanquim (o canto reto do símbolo); na assinatura,
+                    // o rótulo com o símbolo no alto e o ID embaixo, como no selo da trilha.
+                    $this->brandFonts($pdf);
+                    $pdf->SetLineStyle(['width' => 1.1, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => [14, 19, 47]]);
+                    $pdf->Line($x, $y + 0.55, $x + $w, $y + 0.55);
+                    $pdf->Line($x + 0.55, $y, $x + 0.55, $y + $h);
+                    $top = 3;
+                    $bottom = 3;
                     if ($field->type === 'signature') {
-                        $pdf->Text($x + 7, $y, 'Assinado por:');
+                        $pdf->ImageSVG(public_path('brand/odsign-simbolo-ultramar.svg'), $x + 4, $y + 3.5, 5, 5);
+                        $pdf->SetFont('museosans700', '', 4.6);
+                        $pdf->setFontSpacing(0.46);
+                        $pdf->SetTextColor(87, 93, 111); // grafite
+                        $pdf->Text($x + 11, $y + 2.6, 'ASSINADO ELETRONICAMENTE');
+                        $pdf->setFontSpacing(0);
+                        $top = 10;
+                        $bottom = $recipient->signature_hash ? 8 : 3;
                     }
-                    $pdf->Image($img, $x + 3, $y + 6, $w - 6, $h - 12, 'PNG', '', '', true, 300, '', false, false, 0, 'CM');
+                    $pdf->Image($img, $x + 4, $y + $top, $w - 8, $h - $top - $bottom, 'PNG', '', '', true, 300, '', false, false, 0, 'CM');
                     if ($field->type === 'signature' && $recipient->signature_hash) {
-                        $pdf->SetFont('helvetica', '', 5);
-                        $pdf->Text($x + 7, $y + $h - 6, strtoupper($recipient->signature_hash).'...');
+                        $pdf->SetFont('museosans500', '', 4.5);
+                        $pdf->SetTextColor(87, 93, 111);
+                        $pdf->Text($x + 4, $y + $h - 7, 'ID '.strtoupper($recipient->signature_hash));
                     }
                 } finally {
                     @unlink($img);
@@ -245,7 +283,10 @@ class PdfService
         return $this->layout('pdf.certificate', ['envelope' => $envelope, 'mode' => 'trail', 'completedAt' => $completedAt, 'icp' => $icp, 'seal' => null, 'timestamp' => null, 'sealProof' => null], 'da trilha');
     }
 
-    /** HTML → PDF (DomPDF, A4) com fontes em subconjunto e "Página X de Y" no rodapé de cada página. */
+    /**
+     * HTML → PDF (DomPDF, A4) com fontes em subconjunto e os números de página da trilha ("Página X de Y …" no rodapé e
+     * "Y desta trilha" na linha Páginas), desenhados depois do render sobre os marcadores invisíveis da view.
+     */
     protected function layout(string $view, array $data, string $of): string
     {
         // A fonte da trilha (resources/fonts) gera métricas na primeira vez: a pasta de cache precisa existir.
@@ -253,16 +294,50 @@ class PdfService
         File::ensureDirectoryExists($fonts);
         $pdf = DomPdf::loadView($view, $data)->setPaper('a4')->setOption([
             'isFontSubsettingEnabled' => true, 'isRemoteEnabled' => false, 'fontDir' => $fonts, 'fontCache' => $fonts, 'chroot' => base_path(),
+            // O DomPDF multiplica o line-height pela altura da fonte (ascendente − descendente, 1,2 em na Museo Sans) vezes
+            // esta razão: com 1/1,2 as entrelinhas do CSS da trilha valem exatamente o que está escrito (medidas do modelo).
+            'fontHeightRatio' => 1 / 1.2,
         ]);
         $dompdf = $pdf->getDomPDF();
+        // Os quadros de cada página somem depois de desenhados: a posição dos marcadores é guardada durante o render
+        // (begin_frame também roda para os invisíveis). Atributo próprio porque o rodapé fixo é copiado em cada página e as
+        // cópias perdem o id.
+        $marks = [];
+        $dompdf->setCallbacks([['event' => 'begin_frame', 'f' => function (Frame $frame) use (&$marks) {
+            $node = $frame->get_node();
+            if ($node instanceof \DOMElement && in_array($id = $node->getAttribute('data-numero'), self::PAGE_MARKS, true) && ! isset($marks[$id])) {
+                $text = $frame->get_first_child() ?? $frame;
+                [$x, $y] = $text->get_position();
+                $marks[$id] = ['x' => (float) $x, 'y' => (float) $y, 'text' => (string) $node->textContent, 'font' => $text->get_style()->font_family, 'size' => (float) $text->get_style()->font_size];
+            }
+        }]]);
         $dompdf->render();
-        $metrics = $dompdf->getFontMetrics();
-        $font = $metrics->getFont('Trilha') ?? $metrics->getFont('DejaVu Sans');
-        $label = "Página {PAGE_NUM} de {PAGE_COUNT} {$of}";
-        $width = $metrics->getTextWidth("Página 88 de 88 {$of}", $font, 7.6);
-        $dompdf->getCanvas()->page_text(595.28 - 40 - $width, 841.89 - 41, $label, $font, 7.6, [0.341, 0.365, 0.435]);
+        $this->pageNumbers($dompdf, $of, $marks);
 
         return (string) $dompdf->output();
+    }
+
+    /**
+     * Números de página da trilha, só conhecidos depois do render: "Página X de Y …" sobre o
+     * marcador invisível do rodapé (alinhado à direita, como ele) e "Y desta trilha" sobre o da linha Páginas (página 1),
+     * cada um com a fonte, o tamanho e a posição do próprio marcador.
+     *
+     * @param  array<string, array{x: float, y: float, text: string, font: string, size: float}>  $marks
+     */
+    protected function pageNumbers(DompdfEngine $dompdf, string $of, array $marks): void
+    {
+        $footer = $marks['rodape'] ?? null;
+        $count = $marks['total'] ?? null;
+        $dompdf->getCanvas()->page_script(function (int $page, int $total, Canvas $canvas, FontMetrics $metrics) use ($footer, $count, $of) {
+            if ($footer) {
+                $text = "Página {$page} de {$total} {$of}";
+                $right = $footer['x'] + $metrics->getTextWidth($footer['text'], $footer['font'], $footer['size']);
+                $canvas->text($right - $metrics->getTextWidth($text, $footer['font'], $footer['size']), $footer['y'], $text, $footer['font'], $footer['size'], [0.341, 0.365, 0.435]);
+            }
+            if ($count && $page === 1) {
+                $canvas->text($count['x'], $count['y'], "{$total} desta trilha", $count['font'], $count['size'], [0.055, 0.075, 0.184]);
+            }
+        });
     }
 
     /** Une vários PDFs (conteúdos binários) em um. */

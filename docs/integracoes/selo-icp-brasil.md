@@ -102,8 +102,8 @@ os comprovantes emitidos verificam sem rede. A página pública não mostra moti
 ## Marca ICP-Brasil nos PDFs
 Opção "Mostrar a marca ICP-Brasil nos PDFs assinados com o certificado" (Superadmin › Integrações › Selo ICP-Brasil;
 credencial `icp_brand`, `SealService::showBrand()`), **desligada por padrão**. Ligada, a logo oficial vertical
-(`resources/brand/icp-brasil/icp-brasil-vertical.png`, sem alterações; ver o README da pasta) aparece no bloco de
-validade da trilha só quando a assinatura ICP-Brasil foi aplicada (no documento assinado, conforme a opção no momento
+(`resources/brand/icp-brasil/icp-brasil-vertical-positiva.svg`, sem alterações; ver o README da pasta) aparece no quadro
+"Certificação e validade jurídica" da trilha só quando a assinatura ICP-Brasil foi aplicada (no documento assinado, conforme a opção no momento
 da conclusão: o PDF fica como foi gerado; no comprovante, conforme a opção ao gerá-lo) e **nunca** com credencial de
 desenvolvimento. O uso da marca exige autorização expressa do ITI (Resolução CG ICP-Brasil nº 82/2010, art. 4º, § 2º):
 ligue a opção só com essa autorização. Desligada, o bloco mostra o símbolo do ODSign.

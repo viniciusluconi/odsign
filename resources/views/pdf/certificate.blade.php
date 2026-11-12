@@ -2,47 +2,69 @@
     use App\Support\Trail;
 
     /*
-     * Trilha de assinaturas no layout do log da Clicksign. Dois usos:
+     * Trilha de assinaturas no modelo da identidade visual v2 (docs/identidade-visual/11-assinatura-e-evidencias/modelo-pdf:
+     * A4, medidas em px a 96 px/pol., como no modelo). Dois usos:
      * - $mode = 'trail': páginas anexadas ao fim do documento assinado (PdfService::renderFinal, antes do SHA-256).
      * - $mode = 'certificate' (padrão): comprovante de conclusão do pacote ZIP, com as provas de integridade e, quando
      *   houver, o selo ICP-Brasil aplicado em seguida (SealService).
+     * Página 1: documento e assinaturas; página 2: histórico, certificação e validade jurídica; página 3: anexos.
+     * Os números de página ("Página X de Y" e "Y desta trilha") são desenhados pelo PdfService sobre os marcadores
+     * invisíveis data-numero="rodape" e data-numero="total".
      */
     $mode = $mode ?? 'certificate';
     $isTrail = $mode === 'trail';
     $tz = $envelope->sender?->timezone ?: \App\Support\Dates::tz();
-    $fmt = fn ($d) => $d ? $d->copy()->timezone($tz)->format('d/m/Y H:i:s') : '—';
+    $at = fn ($d) => Trail::datetime($d, $tz);
     $storage = app(\App\Services\Storage\DocumentStorage::class);
-    // Falha do armazenamento (S3 fora do ar) interrompe a geração com DocumentStorageException: a conclusão é refeita
-    // depois (envelopes:process-schedules), em vez de gravar o documento assinado sem a assinatura desenhada.
-    $png = fn ($path) => $path ? 'data:image/png;base64,'.base64_encode($storage->get($path)) : null;
     $envelope->loadMissing(['recipients.identityDocuments', 'documents', 'auditEvents', 'sender', 'fields']);
     $id = strtoupper($envelope->id);
+    $app = config('app.name');
     $generated = $completedAt ?? now();
-    $logo = \App\Support\Branding::logoDataUri();
-    if (! $logo && is_file(public_path('email/logo.png'))) {
-        $logo = Trail::dataUri('image/png', (string) file_get_contents(public_path('email/logo.png')));
-    }
-    $symbol = is_file(public_path('email/simbolo.png')) ? Trail::dataUri('image/png', (string) file_get_contents(public_path('email/simbolo.png'))) : null;
-    $check = Trail::dataUri('image/svg+xml', \App\Support\SiteKit::iconSvg('circle-check', '#098356'));
+    $logo = \App\Support\Branding::logoDataUri() ?? Trail::svg(public_path('brand/odsign-horizontal-cor.svg'));
+    $symbol = Trail::svg(public_path('brand/odsign-simbolo-ultramar.svg'));
     $docNames = $envelope->documents->pluck('name')->implode(', ');
     $pages = $envelope->documents->sum('pages');
     $people = Trail::participants($envelope);
-    $withPhotos = $people->filter(fn ($r) => $r->identityDocuments->isNotEmpty());
+    $signers = $envelope->recipients->filter(fn ($r) => $r->signs());
+    $signed = $signers->filter(fn ($r) => in_array($r->status, ['signed', 'completed'], true))->count();
     $events = $envelope->auditEvents;
     $cnpj = fn ($v) => \App\Support\Cnpj::format($v);
-    $verifyUrl = $envelope->final_sha256 ? \App\Support\ShortLink::verify($envelope->final_sha256) : \App\Services\Notifier::url('verify.show');
     $verifyPage = \App\Services\Notifier::url('verify.show');
+    $verifyUrl = $envelope->final_sha256 ? \App\Support\ShortLink::verify($envelope->final_sha256) : $verifyPage;
+    // A trilha vai dentro do arquivo que recebe o SHA-256: o QR leva à página de verificação; o comprovante, ao documento.
+    $qrTarget = $isTrail ? $verifyPage : $verifyUrl;
+    $bare = fn (string $url) => preg_replace('#^https?://#', '', $url);
     $terms = 'https://'.config('site.domain').'/termos-de-uso';
     $ts = $timestamp ?? null;
     $tsIssued = $ts && $ts->isIssued();
+    $fmt = fn ($d) => $d ? $d->copy()->timezone($tz)->format('d/m/Y H:i:s') : '—';
     $completedMeta = $events->firstWhere('action', 'completed')?->meta ?? [];
     $trailEmbedded = (bool) ($completedMeta['trail'] ?? false);
     // Assinatura digital ICP-Brasil da operadora: no documento (trilha, $icp) ou no comprovante a selar ($seal).
     $icpSeal = $isTrail ? ($icp ?? null) : ($seal ?? null);
     $showBrand = $icpSeal && empty($icpSeal['development']) && ($isTrail ? ! empty($icpSeal['brand']) : \App\Services\Proofs\SealService::showBrand());
-    $brandFile = resource_path('brand/icp-brasil/icp-brasil-vertical.png');
-    $brand = $showBrand && is_file($brandFile) ? Trail::dataUri('image/png', (string) file_get_contents($brandFile)) : null;
-    $sigLabel = ['style' => 'estilo pré-selecionado', 'draw' => 'desenhada na tela', 'upload' => 'imagem carregada'];
+    $brand = $showBrand ? Trail::svg(resource_path('brand/icp-brasil/icp-brasil-vertical-positiva.svg')) : null;
+    // Nomes em negrito no histórico: participantes, remetente e quem agiu pelo app.
+    $names = $envelope->recipients->pluck('name')->push($envelope->sender?->name)->merge($events->pluck('actor_name'))->reject(fn ($n) => in_array($n, ['Sistema', null], true));
+    $rows = $events->map(fn ($a) => ['when' => $a->created_at, 'text' => Trail::describe($a, $envelope, false), 'ip' => Trail::ip($a, $envelope)]);
+    if ($isTrail && ! $events->contains('action', 'completed')) {
+        $rows->push(['when' => $generated, 'text' => "Processo de assinatura concluído para o envelope número {$id}.", 'ip' => null]);
+    }
+    // Falha do armazenamento (S3 fora do ar) interrompe a geração com DocumentStorageException: a conclusão é refeita
+    // depois (envelopes:process-schedules), em vez de gravar o documento assinado sem a assinatura desenhada.
+    $signature = function ($r) use ($envelope, $storage) {
+        $drawn = $r->signature_path && $r->type !== 'viewer' && ($r->authMethod() === null || $r->authMethod() === 'signature' || $envelope->fields->where('recipient_id', $r->id)->whereIn('type', ['signature', 'initials'])->isNotEmpty());
+        if (! $drawn) {
+            return null;
+        }
+        $bytes = $storage->get($r->signature_path);
+
+        return ['uri' => Trail::dataUri('image/png', $bytes), 'sha' => hash('sha256', $bytes)];
+    };
+    $sigs = $people->mapWithKeys(fn ($r) => [$r->id => $signature($r)]);
+    $annexes = $people->filter(fn ($r) => $r->identityDocuments->isNotEmpty() || $sigs[$r->id]);
+    $images = $annexes->sum(fn ($r) => $r->identityDocuments->count() + ($sigs[$r->id] ? 1 : 0));
+    $plural = fn (int $n, string $one, string $many) => $n.' '.($n === 1 ? $one : $many);
 @endphp
 <!doctype html>
 <html lang="pt-BR">
@@ -53,67 +75,130 @@
     @font-face { font-family: 'Trilha'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/MuseoSans-300.ttf') }}') format('truetype'); }
     @font-face { font-family: 'Trilha'; font-style: italic; font-weight: normal; src: url('{{ resource_path('fonts/MuseoSans-300-Italic.ttf') }}') format('truetype'); }
     @font-face { font-family: 'Trilha'; font-style: normal; font-weight: bold; src: url('{{ resource_path('fonts/MuseoSans-700.ttf') }}') format('truetype'); }
-    @page { margin: 96pt 40pt 74pt 40pt; }
+    @font-face { font-family: 'TrilhaMedia'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/MuseoSans-500.ttf') }}') format('truetype'); }
+    /* A4 = 794 × 1123 px. Cabeçalho a 52 px do topo, conteúdo a partir de 123 px, rodapé a 34 px da base. */
+    @page { margin: 123px 72px 84px 72px; }
     * { font-family: 'Trilha', 'DejaVu Sans', sans-serif; }
-    body { font-size: 8.6pt; line-height: 1.38; color: #0E132F; margin: 0; }
-    .mono { font-family: 'DejaVu Sans Mono', monospace; font-size: 7pt; word-break: break-all; }
-    .muted { color: #575D6F; }
-    a { color: #2F4BE3; text-decoration: underline; }
+    body { margin: 0; color: #0E132F; font-size: 10.5px; line-height: 15px; }
     table { width: 100%; border-collapse: collapse; }
     td { vertical-align: top; padding: 0; }
-    hr { border: 0; border-top: 1.2pt solid #E4E3E4; margin: 14pt 0; }
-    h1 { font-size: 14.5pt; margin: 0 0 3pt; line-height: 1.2; }
-    h2 { font-size: 13pt; margin: 0 0 12pt; }
-    #header { position: fixed; top: -66pt; left: 0; right: 0; height: 40pt; border-bottom: 1.2pt solid #E4E3E4; }
-    #header img { max-height: 24pt; max-width: 150pt; }
-    #header .info { text-align: right; font-size: 7.6pt; color: #575D6F; line-height: 1.4; }
-    #footer { position: fixed; bottom: -50pt; left: 0; right: 0; height: 26pt; border-top: 1.2pt solid #E4E3E4; padding-top: 9pt; }
-    #footer img { max-height: 13pt; max-width: 90pt; }
-    #footer .id { font-size: 7pt; padding-left: 26pt; }
-    .label { font-weight: bold; color: #575D6F; font-size: 7.6pt; }
-    .signer { margin-bottom: 12pt; page-break-inside: avoid; }
-    .signer .icon { width: 26pt; padding-top: 1pt; }
-    .signer .name { font-weight: bold; font-size: 10.4pt; margin-bottom: 2pt; }
-    .signer .line { margin-top: 1.5pt; }
-    .sig { width: 190pt; padding-left: 10pt; }
-    .sig .frame { border-left: 2pt solid #2F4BE3; padding: 1pt 0 1pt 7pt; }
-    .sig .by { font-size: 6.6pt; font-weight: bold; }
-    .sig img { max-height: 40pt; max-width: 170pt; margin-top: 2pt; }
-    .stamp { background: #E9EEFF; padding: 5pt 7pt; margin-top: 2pt; }
-    .stamp .t { color: #2F4BE3; font-size: 6.4pt; font-weight: bold; letter-spacing: 0.3pt; }
-    .stamp .n { font-weight: bold; font-size: 9.6pt; }
-    .stamp .h { color: #575D6F; font-size: 6.6pt; }
-    .sigid { font-size: 6.4pt; margin-top: 2pt; color: #575D6F; }
-    .log td { padding-bottom: 9pt; }
-    .log .when { width: 122pt; color: #575D6F; padding-right: 12pt; }
-    .valid .icon { width: 58pt; }
-    .valid .icon img { width: 30pt; }
-    /* Topo do logotipo na altura das maiúsculas da primeira linha (o título em negrito tem meia entrelinha acima). */
-    .valid .icon img.icp { width: 44pt; margin-top: 5.9pt; }
-    .valid b { color: #575D6F; font-size: 9pt; }
-    .valid { color: #575D6F; }
-    .exclusive { color: #575D6F; margin-top: 12pt; }
-    .proof { border: 1pt solid #E4E3E4; padding: 6pt 8pt; margin-bottom: 7pt; page-break-inside: avoid; }
-    .proof .t { font-weight: bold; font-size: 9pt; }
-    .quote { font-style: italic; margin: 2pt 0; }
-    .dev { background: #E9EEFF; padding: 1pt 4pt; font-weight: bold; }
-    .annex { page-break-before: always; }
-    .annex .who { font-weight: bold; font-size: 10.4pt; margin-top: 4pt; }
-    .annex .kind { font-weight: bold; font-size: 7.6pt; letter-spacing: 0.3pt; margin: 12pt 0 4pt; }
-    .annex .photo { width: 50%; padding-right: 12pt; }
-    .annex .photo img { max-width: 230pt; max-height: 160pt; margin-top: 6pt; }
-    .annex .photo.selfie img { max-height: 300pt; }
-    .annex .cap { font-size: 7.4pt; color: #575D6F; }
+    b { font-weight: bold; }
+    a { color: #2F4BE3; text-decoration: none; }
+    .md { font-family: 'TrilhaMedia', 'DejaVu Sans', sans-serif; }
+    .muted { color: #575D6F; }
+    .keep { page-break-inside: avoid; }
+    .newpage { page-break-before: always; }
+
+    #header { position: fixed; top: -71px; left: 0; right: 0; height: 30px; padding-bottom: 14px; border-bottom: 1px solid #DADCE3; }
+    #header td { vertical-align: bottom; }
+    #header img { height: 20px; }
+    #header .t { font-size: 11.5px; line-height: 16px; font-weight: bold; text-align: right; }
+    #header .s { font-size: 10px; line-height: 14px; color: #575D6F; text-align: right; }
+    #footer { position: fixed; bottom: -50px; left: 0; right: 0; height: 12px; padding-top: 10px; border-top: 1px solid #DADCE3; font-size: 9.5px; line-height: 12px; color: #575D6F; }
+    #footer img { width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+    #footer .r { text-align: right; }
+
+    .eyebrow { margin-top: 4px; font-size: 9.5px; line-height: 12px; font-weight: bold; letter-spacing: 0.1em; color: #575D6F; }
+    h1 { margin: 8px 0 0; font-size: 22px; line-height: 28px; font-weight: bold; letter-spacing: -0.01em; }
+    .status { margin-top: 10px; font-size: 11.5px; line-height: 16px; color: #3C4258; }
+    .status .dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; background: #098356; border-radius: 0 4.5px 4.5px 4.5px; vertical-align: 0; }
+    .status b { color: #0E132F; }
+    .meta { margin-top: 20px; font-size: 11px; line-height: 16px; }
+    .meta td { padding: 0 12px 7px 0; }
+    .meta .k { color: #575D6F; }
+    .meta .k1 { width: 96px; }
+    .meta .v1 { width: 205px; }
+    .meta .k2 { width: 92px; }
+    .meta .v2 { width: 209px; }
+
+    .hash { margin-top: 13px; padding: 14px 16px; background: #F4F5F9; border-radius: 0 8px 8px 8px; }
+    .hash td { vertical-align: middle; }
+    .hash .k { font-size: 10px; line-height: 14px; color: #575D6F; }
+    .hash .v { margin-top: 2px; font-size: 10.5px; line-height: 15px; word-break: break-all; }
+    .hash .u { margin-top: 9px; font-size: 10px; line-height: 14px; color: #575D6F; }
+    .hash .u b { color: #2F4BE3; }
+    .hash .txt { width: 524px; }
+    .hash .qr { width: 72px; padding-left: 22px; }
+    .hash .qr img { width: 72px; height: 72px; }
+
+    .h2 { margin-top: 28px; padding-bottom: 9px; border-bottom: 1.5px solid #0E132F; }
+    .h2 td { vertical-align: bottom; }
+    .h2 h2 { margin: 0; font-size: 15px; line-height: 20px; font-weight: bold; }
+    .h2 .r { text-align: right; font-size: 10.5px; line-height: 20px; color: #575D6F; }
+    .newpage .h2.first, .h2.first { margin-top: 0; }
+
+    .sig { border-bottom: 1px solid #DADCE3; page-break-inside: avoid; }
+    .sig > tbody > tr > td, .sig > tr > td { padding: 16px 0 15px; }
+    .sig .l { width: 342px; padding-right: 28px; }
+    .sig .s { width: 252px; }
+    .sig .n { font-size: 13.5px; line-height: 18px; font-weight: bold; }
+    .sig .rc { margin-top: 1px; color: #575D6F; }
+    .kv { margin-top: 9px; }
+    .kv td { padding-bottom: 3px; }
+    .kv .k { width: 84px; color: #575D6F; }
+    .kv .v { width: 258px; }
+
+    .selo { width: 238px; border-top: 1.5px solid #0E132F; border-left: 1.5px solid #0E132F; padding: 9px 0 1px 12px; }
+    .selo-t { font-size: 8.5px; line-height: 12px; font-weight: bold; letter-spacing: 0.1em; color: #575D6F; }
+    .selo-t img { width: 12px; height: 12px; margin-right: 6px; vertical-align: -2px; }
+    .selo-sig { width: 226px; margin-top: 4px; }
+    .selo-sig td { height: 43px; vertical-align: bottom; border-bottom: 1px solid #C9CDD8; }
+    .selo-sig img { max-height: 42px; max-width: 226px; }
+    .selo-n { margin-top: 6px; font-size: 14px; line-height: 18px; font-weight: bold; letter-spacing: -0.005em; }
+    .selo-m { margin-top: 1px; font-size: 10.5px; line-height: 14px; color: #3C4258; }
+    .selo-f { margin-top: 5px; font-family: 'TrilhaMedia', 'DejaVu Sans', sans-serif; font-size: 9.5px; line-height: 12px; color: #575D6F; }
+
+        .log td { padding: 4.5px 0; border-bottom: 1px solid #E6E7EC; }
+    .log .t { width: 118px; color: #575D6F; }
+    .log .d { width: 416px; padding-right: 12px; }
+    .log .ip { width: 104px; text-align: right; color: #575D6F; }
+
+    .cert { margin-top: 16px; padding: 16px 18px; border: 1px solid #DADCE3; border-radius: 0 8px 8px 8px; }
+    .cert .icon { width: 62px; padding-right: 20px; }
+    .cert .body { width: 530px; }
+    .cert .icon img.icp { width: 62px; margin-top: 2px; }
+    .cert .icon img.sym { width: 30px; margin-top: 2px; }
+    .cert h3 { margin: 0; font-size: 12.5px; line-height: 17px; font-weight: bold; }
+    .cert p { margin: 3px 0 0; color: #3C4258; }
+    .cert .kv { margin-top: 10px; }
+    .cert .kv .k { width: 124px; }
+    .cert .kv .v { width: 406px; }
+    .dev { margin-top: 8px; font-weight: bold; color: #0E132F; }
+    .legal { margin-top: 16px; line-height: 16px; color: #3C4258; }
+    .legal p { margin: 0 0 8px; }
+    .legal b { color: #0E132F; }
+
+    .proof { margin-top: 12px; padding: 12px 16px; border: 1px solid #DADCE3; border-radius: 0 8px 8px 8px; page-break-inside: avoid; color: #3C4258; }
+    .proof .t { font-size: 11.5px; line-height: 16px; font-weight: bold; color: #0E132F; }
+    .proof .q { margin: 4px 0; font-style: italic; }
+
+    .intro { margin: 12px 0 0; line-height: 16px; color: #3C4258; }
+    .anx { margin-top: 20px; page-break-inside: avoid; }
+    .anx + .anx { margin-top: 28px; }
+    .anx-h td { vertical-align: bottom; }
+    .anx-h .w { font-size: 12.5px; line-height: 17px; font-weight: bold; }
+    .anx-h .r { text-align: right; color: #575D6F; padding-left: 12px; }
+    .fotos { margin-top: 10px; }
+    .fotos .c { width: 317px; }
+    .fotos .gap { width: 16px; }
+    .foto { border: 1px solid #DADCE3; border-radius: 0 8px 8px 8px; }
+    .foto .img { height: 196px; text-align: center; vertical-align: middle; background: #F4F5F9; border-radius: 0 7px 0 0; }
+    .foto .img.sig { background: #FFFFFF; }
+    .foto .img img { max-width: 293px; max-height: 188px; }
+    .foto .img.alta { height: 360px; }
+    .foto .img.alta img { max-height: 352px; }
+    .foto .cap { padding: 8px 11px 9px; border-top: 1px solid #E6E7EC; font-size: 10px; line-height: 14px; color: #575D6F; }
+    .foto .cap b { display: block; font-size: 10.5px; line-height: 15px; color: #0E132F; }
 </style>
 </head>
 <body>
 <div id="header">
     <table>
         <tr>
-            <td style="width:50%; vertical-align: middle;">@if ($logo)<img src="{{ $logo }}" alt="{{ config('app.name') }}">@else<b style="font-size:15pt; color:#2F4BE3">{{ config('app.name') }}</b>@endif</td>
-            <td class="info" style="vertical-align: middle;">
-                Datas e horários em {{ Trail::zone($tz) }}<br>
-                {{ $isTrail ? 'Trilha gerada' : 'Comprovante gerado' }} em {{ Trail::longDate($generated, $tz) }}.@if (Trail::version()) Versão {{ Trail::version() }}.@endif
+            <td><img src="{{ $logo }}" alt="{{ $app }}"></td>
+            <td>
+                <div class="t">{{ $isTrail ? 'Trilha de assinaturas' : 'Comprovante de conclusão' }}</div>
+                <div class="s">{{ $isTrail ? 'Gerada' : 'Gerado' }} em {{ Trail::dayAt($generated, $tz) }} · {{ Trail::zoneLabel($tz, $generated) }}@if (Trail::version()) · {{ Trail::version() }}@endif</div>
             </td>
         </tr>
     </table>
@@ -121,180 +206,240 @@
 <div id="footer">
     <table>
         <tr>
-            <td style="width:110pt; vertical-align: middle;">@if ($logo)<img src="{{ $logo }}" alt="">@else<b>{{ config('app.name') }}</b>@endif</td>
-            <td class="id" style="vertical-align: middle;">{{ $id }}</td>
+            <td>@if ($symbol)<img src="{{ $symbol }}" alt="">@endif{{ $app }} · Envelope {{ $id }}</td>
+            <td class="r"><span data-numero="rodape" style="visibility: hidden">Página 88 de 88 {{ $isTrail ? 'da trilha' : 'do comprovante' }}</span></td>
         </tr>
     </table>
 </div>
 
-@unless ($isTrail)
-    <p class="muted" style="margin: 0 0 4pt; font-size: 8pt;"><b>Comprovante de conclusão</b> · {{ $envelope->statusLabel() }}</p>
-@endunless
+{{-- Página 1 · documento e assinaturas --}}
+<div class="eyebrow">DOCUMENTO</div>
 <h1>{{ $docNames ?: $envelope->subject }}</h1>
-<div>Envelope número #{{ $id }}@if ($envelope->subject && $docNames !== $envelope->subject) · {{ $envelope->subject }}@endif</div>
-<div class="muted" style="margin-top: 2pt;">{{ $pages }} {{ $pages === 1 ? 'página' : 'páginas' }}@if ($isTrail || $trailEmbedded) + trilha de assinaturas @endif · enviado por {{ $envelope->sender?->name }} ({{ $envelope->sender?->email }}) · conta {{ $envelope->account?->name }}</div>
-<div style="margin-top: 3pt;"><span class="label">Hash do documento original (SHA256):</span> <span class="mono muted">{{ $envelope->original_sha256 ?? '—' }}</span></div>
-@unless ($isTrail)
-    <div style="margin-top: 1pt;"><span class="label">Hash do documento assinado (SHA256):</span> <span class="mono muted">{{ $envelope->final_sha256 ?? '—' }}</span></div>
-    <div style="margin-top: 1pt;"><span class="label">Verificação:</span> <a href="{{ $verifyUrl }}">{{ $verifyUrl }}</a></div>
-@endunless
+<div class="status"><span class="dot"></span><b>{{ $isTrail ? 'Concluído' : $envelope->statusLabel() }}</b>@if ($signers->isNotEmpty()) · {{ $signed }} de {{ $plural($signers->count(), 'assinatura', 'assinaturas') }}@endif</div>
+<table class="meta">
+    <tr><td class="k">Envelope</td><td class="md" colspan="3">{{ $id }}</td></tr>
+    @if ($envelope->subject && $docNames !== $envelope->subject)
+        <tr><td class="k">Assunto</td><td class="md" colspan="3">{{ $envelope->subject }}</td></tr>
+    @endif
+    <tr><td class="k">Remetente</td><td class="md" colspan="3">{{ $envelope->sender?->name }}@if ($envelope->sender?->email) · {{ $envelope->sender->email }}@endif</td></tr>
+    <tr>
+        <td class="k k1">Conta</td><td class="md v1">{{ $envelope->account?->name ?? '—' }}</td>
+        <td class="k k2">Páginas</td>
+        <td class="md v2">{{ $pages }} do documento + @if ($isTrail)<span data-numero="total" style="visibility: hidden">88 desta trilha</span>@else{{ $trailEmbedded ? 'trilha de assinaturas' : '—' }}@endif</td>
+    </tr>
+    <tr>
+        <td class="k k1">Criado em</td><td class="md v1">{{ $at($envelope->created_at) }}</td>
+        <td class="k k2">Concluído em</td><td class="md v2">{{ $at($isTrail ? $generated : $envelope->completed_at) }}</td>
+    </tr>
+</table>
+<div class="hash">
+    <table>
+        <tr>
+            <td class="txt">
+                <div class="k">Hash SHA-256 do documento original</div>
+                <div class="v md">{{ $envelope->original_sha256 ?? '—' }}</div>
+                @unless ($isTrail)
+                    <div class="k" style="margin-top: 9px">Hash SHA-256 do documento assinado</div>
+                    <div class="v md">{{ $envelope->final_sha256 ?? '—' }}</div>
+                @endunless
+                <div class="u">Confira a autenticidade em <a href="{{ $qrTarget }}"><b>{{ $bare($qrTarget) }}</b></a>{{ $isTrail ? ' enviando este arquivo em PDF.' : '.' }}</div>
+            </td>
+            <td class="qr"><img src="{{ Trail::qr($qrTarget) }}" alt="QR Code para {{ $bare($qrTarget) }}"></td>
+        </tr>
+    </table>
+</div>
 
-<hr>
-<h2>Assinaturas</h2>
+<table class="h2">
+    <tr><td><h2>Assinaturas</h2></td>@if ($signers->isNotEmpty())<td class="r">{{ $signed }} de {{ $signers->count() }} {{ $signers->count() === 1 ? 'concluída' : 'concluídas' }}</td>@endif</tr>
+</table>
 @forelse ($people as $r)
     @php
-        $drawn = $r->signature_path && $r->type !== 'viewer' && ($r->authMethod() === null || $r->authMethod() === 'signature' || $envelope->fields->where('recipient_id', $r->id)->whereIn('type', ['signature', 'initials'])->isNotEmpty());
-        $image = $drawn ? $png($r->signature_path) : null;
+        $viewer = $r->type === 'viewer';
+        $auth = $r->authEvidence() ?? ($viewer ? 'Visualização com link pessoal' : 'Assinatura eletrônica nos campos do documento');
     @endphp
-    <table class="signer">
+    <table class="sig">
         <tr>
-            <td class="icon"><img src="{{ $check }}" style="width:15pt; height:15pt;" alt=""></td>
-            <td>
-                <div class="name">{{ $r->name }}</div>
-                @if (Trail::contact($r))<div class="line">{{ Trail::contact($r) }}</div>@endif
-                @if ($r->taxIdLine())<div class="line">{{ $r->taxIdLine() }}</div>@endif
-                <div class="line">{{ $r->authLabel() ? 'Autenticação: '.$r->authLabel() : ($r->type === 'viewer' ? 'Visualização com link pessoal' : 'Assinatura eletrônica nos campos do documento') }}</div>
-                @if ($r->authEvidence())<div class="line muted">{{ $r->authEvidence() }}</div>@endif
-                @unless ($isTrail)<div class="line muted">Método: {{ $r->methodLabel() }}</div>@endunless
-                <div class="line">{{ $r->type === 'viewer' ? 'Visualizou e concluiu' : 'Assinou' }} em {{ Trail::at($r->signed_at, $tz) }}@if ($r->signed_ip) · IP {{ $r->signed_ip }}@endif</div>
+            <td class="l">
+                <div class="n">{{ $r->name }}</div>
+                @if ($rc = Trail::roleContact($r))<div class="rc">{{ $rc }}</div>@endif
+                <table class="kv">
+                    <tr><td class="k">Autenticação</td><td class="md v">{{ $auth }}</td></tr>
+                    @if ($r->tax_id)<tr><td class="k">{{ \App\Support\TaxId::label($r->tax_id) }}</td><td class="md v">{{ \App\Support\TaxId::format($r->tax_id) }}</td></tr>@endif
+                    @unless ($isTrail)<tr><td class="k">Método</td><td class="md v">{{ $r->methodLabel() }}</td></tr>@endunless
+                    <tr><td class="k">{{ $viewer ? 'Visualizou em' : 'Assinou em' }}</td><td class="md v">{{ $at($r->signed_at) }}</td></tr>
+                    @if ($r->signed_ip)<tr><td class="k">IP</td><td class="md v">{{ $r->signed_ip }}</td></tr>@endif
+                    @if ($browser = Trail::browser($r->signed_user_agent))<tr><td class="k">Navegador</td><td class="md v">{{ $browser }}</td></tr>@endif
+                </table>
             </td>
-            <td class="sig">
-                <div class="frame">
-                    <div class="by">{{ $r->type === 'viewer' ? 'Visualizado por:' : 'Assinado por:' }}</div>
-                    @if ($image)
-                        <img src="{{ $image }}" alt="Assinatura de {{ $r->name }}">
-                        <div class="sigid">Assinatura {{ $r->authMethod() === 'signature' ? 'manuscrita desenhada na tela' : ($sigLabel[$r->signature_type] ?? 'adotada') }}</div>
-                    @else
-                        <div class="stamp">
-                            <div class="t">{{ $r->type === 'viewer' ? 'VISUALIZAÇÃO REGISTRADA' : 'ASSINADO ELETRONICAMENTE' }}</div>
-                            <div class="n">{{ $r->name }}</div>
-                            <div class="h">{{ match ($r->authMethod()) { 'email' => 'com token enviado por e-mail', 'sms' => 'com token enviado por SMS', 'whatsapp' => 'com token enviado pelo WhatsApp', 'document' => 'com documento pessoal fotografado', 'selfie' => 'com selfie e documento pessoal', default => 'com link pessoal e aceite do termo' } }}</div>
-                        </div>
-                    @endif
-                    @if ($r->signature_hash)<div class="sigid mono">ID {{ $r->signature_hash }}</div>@endif
-                </div>
+            <td class="s">
+                @include('pdf.partials.selo', ['label' => Trail::sealLabel($r), 'name' => $r->name, 'method' => Trail::sealMethod($r, (bool) $sigs[$r->id]), 'when' => $at($r->signed_at), 'id' => $r->signature_hash, 'image' => $sigs[$r->id]['uri'] ?? null])
             </td>
         </tr>
     </table>
 @empty
-    <p class="muted">Nenhum participante concluiu.</p>
+    <p class="muted" style="margin-top: 16px">Nenhum participante concluiu.</p>
 @endforelse
 
-<hr>
-<h2>Log</h2>
-<table class="log">
-    @foreach ($events as $a)
-        <tr>
-            <td class="when">{{ Trail::when($a->created_at, $tz) }}</td>
-            <td>{{ Trail::describe($a, $envelope) }}</td>
-        </tr>
-    @endforeach
-    @if ($isTrail && ! $events->contains('action', 'completed'))
-        <tr>
-            <td class="when">{{ Trail::when($generated, $tz) }}</td>
-            <td>Processo de assinatura concluído para o envelope número {{ $id }}.</td>
-        </tr>
-    @endif
-</table>
-
-@unless ($isTrail)
-    <hr>
-    <h2>Provas de integridade</h2>
-    <div class="proof">
-        <span class="t">Contrato final</span><br>
-        ID do envelope <b>{{ $id }}</b> · SHA-256 dos bytes exatos do PDF final entregue (documento e trilha): <span class="mono">{{ $envelope->final_sha256 ?? '—' }}</span>
-        @if (! empty($completedMeta['icp']))<br><span class="muted">{{ $events->firstWhere('action', 'document_sealed')?->description ?? 'Documento assinado digitalmente com o certificado ICP-Brasil da operadora' }}, na conclusão, antes do SHA-256 acima (o carimbo do tempo cobre o arquivo já assinado).</span>@endif
-    </div>
-    <div class="proof">
-        <span class="t">Carimbo do tempo independente — FreeTSA (RFC 3161)</span><br>
-        @if ($tsIssued)
-            <p class="quote">A FreeTSA atesta que esta versão do documento já existia na data e hora indicadas. O horário de aceite de cada participante consta na trilha do envelope.</p>
-            Emitido pela FreeTSA em <b>{{ $ts->issued_at->copy()->timezone('UTC')->format('d/m/Y H:i:s') }} UTC</b> ({{ $fmt($ts->issued_at) }} {{ $tz }}) · série {{ strtoupper((string) $ts->meta('serial')) }} · política {{ $ts->meta('policy') }} · resumo SHA-256 do contrato final.<br>
-            <span class="muted">Autoridade independente da ICP-Brasil. O arquivo .tsr acompanha o pacote ZIP do envelope para verificação independente (openssl ts -verify).</span>
-        @elseif ($ts && $ts->status === 'failed')
-            <span class="muted">Não emitido até a geração deste comprovante: {{ $ts->last_error }} A situação atualizada fica na verificação: {{ $verifyUrl }}</span>
-        @elseif ($ts)
-            <span class="muted">Pendente: solicitado à FreeTSA e ainda não emitido em {{ $fmt(now()) }}. A data e hora do carimbo serão as informadas pela FreeTSA na emissão (independente da ICP-Brasil); a situação atualizada fica na verificação: {{ $verifyUrl }}</span>
-        @else
-            <span class="muted">Não aplicado a este envelope.</span>
+{{-- Página 2 · histórico, provas (comprovante) e certificação --}}
+<div class="newpage">
+    <div class="keep">
+        <table class="h2 first"><tr><td><h2>Histórico do envelope</h2></td><td class="r">{{ $plural($rows->count(), 'evento', 'eventos') }}</td></tr></table>
+        @if ($first = $rows->first())
+            <table class="log"><tr><td class="t">{{ $at($first['when']) }}</td><td class="d">{{ Trail::emphasize($first['text'], $names) }}</td><td class="ip">{{ $first['ip'] ?? '—' }}</td></tr></table>
         @endif
     </div>
-    <div class="proof">
-        <span class="t">Selo eletrônico ICP-Brasil do ODSign</span><br>
-        @if (! empty($seal))
-            <p class="quote">Este selo identifica a empresa que emitiu o comprovante e permite verificar sua integridade. O SHA-256 vincula o comprovante à versão final do contrato.</p>
-            Emitente: <b>{{ $seal['subject_name'] }}</b> · CNPJ {{ $cnpj($seal['cnpj']) }} · AC emissora: {{ $seal['issuer_name'] }} · certificado válido até {{ $seal['not_after']?->format('d/m/Y') }}<br>
-            <span class="muted">Assinatura digital PAdES{{ ! empty($seal['policy']) ? ' ('.$seal['policy'].')' : '' }} aplicada a este PDF como última operação; confira no leitor de PDF ou no verificador do ITI.</span>
-            @if (! empty($seal['development']))<br><span class="dev">CREDENCIAL DE DESENVOLVIMENTO — fictícia, sem validade jurídica (não é ICP-Brasil).</span>@endif
-        @elseif (($sealProof ?? null) && $sealProof->status !== 'issued')
-            <span class="muted">{{ $sealProof->status === 'failed' ? 'Não aplicado: '.$sealProof->last_error : 'Pendente: este arquivo ainda não tem o selo; a versão selada substitui esta assim que emitida.' }}</span>
-        @else
-            <span class="muted">Este comprovante não tem selo eletrônico.</span>
-        @endif
-    </div>
-@endunless
+    <table class="log">
+        @foreach ($rows->slice(1) as $row)
+            <tr><td class="t">{{ $at($row['when']) }}</td><td class="d">{{ Trail::emphasize($row['text'], $names) }}</td><td class="ip">{{ $row['ip'] ?? '—' }}</td></tr>
+        @endforeach
+    </table>
 
-<hr>
-<table class="valid">
-    <tr>
-        <td class="icon">@if ($brand)<img class="icp" src="{{ $brand }}" alt="ICP-Brasil">@elseif ($symbol)<img src="{{ $symbol }}" alt="">@endif</td>
-        <td>
-            @if ($icpSeal)
-                <b>{{ $isTrail ? 'Documento assinado digitalmente com certificado ICP-Brasil.' : 'Comprovante selado digitalmente com certificado ICP-Brasil.' }}</b><br>
-                Assinatura digital de {{ $icpSeal['subject_name'] }} (CNPJ {{ $cnpj($icpSeal['cnpj']) }}), certificado emitido por {{ $icpSeal['issuer_name'] }}, aplicada a este PDF como última operação: confira no leitor de PDF ou em validar.iti.gov.br.<br>
-                @if (! empty($icpSeal['development']))<span class="dev">CREDENCIAL DE DESENVOLVIMENTO — fictícia, sem validade jurídica (não é ICP-Brasil).</span><br>@endif
-                Para conferir a validade, acesse <a href="{{ $verifyPage }}">{{ $verifyPage }}</a> e envie {{ $isTrail ? 'este arquivo em PDF' : 'este comprovante ou o documento assinado em PDF' }}.<br>
-                As assinaturas dos participantes são eletrônicas e têm validade jurídica prevista na Lei nº 14.063/2020 (art. 4º) e na Medida Provisória nº 2.200-2/2001 (art. 10, § 2º);
-                a assinatura digital ICP-Brasil identifica quem emitiu este arquivo e garante a sua integridade. Nenhum participante assinou com o próprio certificado ICP-Brasil.
+    @unless ($isTrail)
+        <table class="h2"><tr><td><h2>Provas de integridade</h2></td></tr></table>
+        <div class="proof">
+            <div class="t">Contrato final</div>
+            ID do envelope <b>{{ $id }}</b> · SHA-256 dos bytes exatos do PDF final entregue (documento e trilha): <span class="md">{{ $envelope->final_sha256 ?? '—' }}</span>
+            @if (! empty($completedMeta['icp']))<br>{{ $events->firstWhere('action', 'document_sealed')?->description ?? 'Documento assinado digitalmente com o certificado ICP-Brasil da operadora' }}, na conclusão, antes do SHA-256 acima (o carimbo do tempo cobre o arquivo já assinado).@endif
+        </div>
+        <div class="proof">
+            <div class="t">Carimbo do tempo independente — FreeTSA (RFC 3161)</div>
+            @if ($tsIssued)
+                <p class="q">A FreeTSA atesta que esta versão do documento já existia na data e hora indicadas. O horário de aceite de cada participante consta na trilha do envelope.</p>
+                Emitido pela FreeTSA em <b>{{ $ts->issued_at->copy()->timezone('UTC')->format('d/m/Y H:i:s') }} UTC</b> ({{ $fmt($ts->issued_at) }} {{ $tz }}) · série {{ strtoupper((string) $ts->meta('serial')) }} · política {{ $ts->meta('policy') }} · resumo SHA-256 do contrato final.<br>
+                Autoridade independente da ICP-Brasil. O arquivo .tsr acompanha o pacote ZIP do envelope para verificação independente (openssl ts -verify).
+            @elseif ($ts && $ts->status === 'failed')
+                Não emitido até a geração deste comprovante: {{ $ts->last_error }} A situação atualizada fica na verificação: {{ $verifyUrl }}
+            @elseif ($ts)
+                Pendente: solicitado à FreeTSA e ainda não emitido em {{ $fmt(now()) }}. A data e hora do carimbo serão as informadas pela FreeTSA na emissão (independente da ICP-Brasil); a situação atualizada fica na verificação: {{ $verifyUrl }}
             @else
-                <b>Documento assinado eletronicamente com validade jurídica.</b><br>
-                Para conferir a validade, acesse <a href="{{ $verifyPage }}">{{ $verifyPage }}</a> e envie {{ $isTrail ? 'este arquivo em PDF' : 'este comprovante ou o documento assinado em PDF' }}.<br>
-                As assinaturas eletrônicas têm validade jurídica prevista na Lei nº 14.063/2020 (art. 4º) e na Medida Provisória nº 2.200-2/2001 (art. 10, § 2º).
-                Nenhum participante assinou com o próprio certificado ICP-Brasil.
+                Não aplicado a este envelope.
             @endif
-        </td>
-    </tr>
-</table>
-<p class="exclusive">
-    Esta trilha de assinaturas é exclusiva e deve ser considerada parte do envelope nº {{ $id }}, com os efeitos previstos nos
-    Termos de Uso do {{ config('app.name') }}, disponíveis em {{ $terms }}. Datas, horários, endereços IP e navegadores foram registrados a cada etapa;
-    qualquer alteração no arquivo assinado invalida a verificação pelo SHA-256.
-</p>
+        </div>
+        <div class="proof">
+            <div class="t">Selo eletrônico ICP-Brasil do ODSign</div>
+            @if (! empty($seal))
+                <p class="q">Este selo identifica a empresa que emitiu o comprovante e permite verificar sua integridade. O SHA-256 vincula o comprovante à versão final do contrato.</p>
+                Emitente: <b>{{ $seal['subject_name'] }}</b> · CNPJ {{ $cnpj($seal['cnpj']) }} · AC emissora: {{ $seal['issuer_name'] }} · certificado válido até {{ $seal['not_after']?->format('d/m/Y') }}<br>
+                Assinatura digital PAdES{{ ! empty($seal['policy']) ? ' ('.$seal['policy'].')' : '' }} aplicada a este PDF como última operação; confira no leitor de PDF ou no verificador do ITI.
+                @if (! empty($seal['development']))<div class="dev">CREDENCIAL DE DESENVOLVIMENTO — fictícia, sem validade jurídica (não é ICP-Brasil).</div>@endif
+            @elseif (($sealProof ?? null) && $sealProof->status !== 'issued')
+                {{ $sealProof->status === 'failed' ? 'Não aplicado: '.$sealProof->last_error : 'Pendente: este arquivo ainda não tem o selo; a versão selada substitui esta assim que emitida.' }}
+            @else
+                Este comprovante não tem selo eletrônico.
+            @endif
+        </div>
+    @endunless
 
-@if ($withPhotos->isNotEmpty())
-    <div class="annex">
-        <h2>Anexos</h2>
-        @foreach ($withPhotos as $r)
-            <div class="who">{{ $r->name }}</div>
-            <div class="muted">Assinou o documento em {{ Trail::at($r->signed_at, $tz) }}</div>
-            @php $selfies = $r->identityDocuments->where('side', 'selfie'); $sides = $r->identityDocuments->where('side', '!=', 'selfie'); @endphp
+    <div class="keep">
+        <table class="h2"><tr><td><h2>Certificação e validade jurídica</h2></td></tr></table>
+        <div class="cert">
+            <table>
+                <tr>
+                    <td class="icon">@if ($brand)<img class="icp" src="{{ $brand }}" alt="ICP-Brasil">@elseif ($symbol)<img class="sym" src="{{ $symbol }}" alt="">@endif</td>
+                    <td class="body">
+                        @if ($icpSeal)
+                            <h3>{{ $isTrail ? 'Documento assinado digitalmente com certificado ICP-Brasil.' : 'Comprovante selado digitalmente com certificado ICP-Brasil.' }}</h3>
+                            <p>A assinatura digital da plataforma foi aplicada a este PDF como última operação e garante a integridade do arquivo.</p>
+                            <table class="kv">
+                                <tr><td class="k">Titular</td><td class="md v">{{ $icpSeal['subject_name'] }} (CNPJ {{ $cnpj($icpSeal['cnpj']) }})</td></tr>
+                                <tr><td class="k">Certificado emitido por</td><td class="md v">{{ $icpSeal['issuer_name'] }}</td></tr>
+                                <tr><td class="k">Como verificar</td><td class="md v">No leitor de PDF, em validar.iti.gov.br ou em {{ $bare($verifyPage) }}, enviando {{ $isTrail ? 'este arquivo em PDF' : 'este comprovante ou o documento assinado em PDF' }}</td></tr>
+                            </table>
+                            @if (! empty($icpSeal['development']))<div class="dev">CREDENCIAL DE DESENVOLVIMENTO — fictícia, sem validade jurídica (não é ICP-Brasil).</div>@endif
+                        @else
+                            <h3>Documento assinado eletronicamente com validade jurídica.</h3>
+                            <table class="kv">
+                                <tr><td class="k">Como verificar</td><td class="md v">Em {{ $bare($verifyPage) }}, enviando {{ $isTrail ? 'este arquivo em PDF' : 'este comprovante ou o documento assinado em PDF' }}</td></tr>
+                            </table>
+                        @endif
+                    </td>
+                </tr>
+            </table>
+        </div>
+    </div>
+    <div class="legal">
+        @if ($icpSeal)
+            <p>As assinaturas dos participantes são eletrônicas e têm validade jurídica prevista na <b>Lei nº 14.063/2020 (art. 4º)</b> e na <b>Medida Provisória nº 2.200-2/2001 (art. 10, § 2º)</b>;
+                a assinatura digital ICP-Brasil identifica quem emitiu este arquivo e garante a sua integridade. Nenhum participante assinou com o próprio certificado ICP-Brasil.</p>
+        @else
+            <p>As assinaturas eletrônicas têm validade jurídica prevista na <b>Lei nº 14.063/2020 (art. 4º)</b> e na <b>Medida Provisória nº 2.200-2/2001 (art. 10, § 2º)</b>.
+                Nenhum participante assinou com o próprio certificado ICP-Brasil.</p>
+        @endif
+        <p>Esta trilha de assinaturas é exclusiva e deve ser considerada parte do envelope nº {{ $id }}, com os efeitos previstos nos
+            Termos de Uso do {{ $app }}, disponíveis em {{ $terms }}. Datas, horários, endereços IP e navegadores foram registrados a cada etapa;
+            qualquer alteração no arquivo assinado invalida a verificação pelo SHA-256.</p>
+    </div>
+</div>
+
+{{-- Página 3 · anexos de autenticação --}}
+@if ($annexes->isNotEmpty())
+    <div class="newpage">
+        <table class="h2 first"><tr><td><h2>Anexos de autenticação</h2></td><td class="r">{{ $plural($images, 'imagem', 'imagens') }}</td></tr></table>
+        <p class="intro">Imagens registradas durante a autenticação dos participantes, com o hash SHA-256 de cada arquivo. As imagens originais ficam guardadas no envelope.</p>
+        @foreach ($annexes as $r)
+            @php
+                $sides = $r->identityDocuments->where('side', '!=', 'selfie')->sortBy(fn ($d) => $d->side === 'back' ? 1 : 0)->values();
+                $selfies = $r->identityDocuments->where('side', 'selfie')->values();
+                $sig = $sigs[$r->id];
+            @endphp
             @if ($sides->isNotEmpty())
-                <div class="kind">DOCUMENTO PESSOAL ({{ mb_strtoupper($sides->first()->typeLabel()) }})</div>
-                <table>
-                    <tr>
-                        @foreach ($sides as $doc)
-                            <td class="photo">
-                                <div class="cap">Foto {{ $doc->side === 'back' ? 'do verso' : 'da frente' }} do documento pessoal com hash SHA256 prefixo {{ substr($doc->sha256, 0, 6) }}(...)</div>
-                                @if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="{{ $doc->sideLabel() }} do documento pessoal">@endif
-                                <div class="cap" style="margin-top: 4pt;">Fotografada pela câmera do navegador em {{ Trail::when($doc->created_at, $tz) }}</div>
-                            </td>
-                        @endforeach
-                    </tr>
-                </table>
+                <div class="anx">
+                    <table class="anx-h"><tr><td class="w">Documento pessoal · {{ $r->name }}</td><td class="r">Fotografado pela câmera do navegador em {{ $at($sides->first()->created_at) }}</td></tr></table>
+                    <table class="fotos">
+                        <tr>
+                            @foreach ($sides as $i => $doc)
+                                @if ($i > 0)<td class="gap"></td>@endif
+                                <td class="c">
+                                    <div class="foto">
+                                        <table><tr><td class="img">@if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="{{ $doc->sideLabel() }} do documento pessoal">@endif</td></tr></table>
+                                        <div class="cap"><b>{{ $doc->typeLabel() }} · {{ $doc->side === 'back' ? 'verso' : 'frente' }}</b>SHA-256 <span class="md">{{ Trail::shortHash($doc->sha256) }}</span></div>
+                                    </div>
+                                </td>
+                            @endforeach
+                            @if ($sides->count() === 1)<td class="gap"></td><td class="c"></td>@endif
+                        </tr>
+                    </table>
+                </div>
             @endif
             @foreach ($selfies as $doc)
-                <div class="kind">SELFIE COM DOCUMENTO PESSOAL ({{ mb_strtoupper($doc->typeLabel()) }})</div>
-                <table>
-                    <tr>
-                        <td class="photo selfie">
-                            <div class="cap">Selfie com o documento pessoal com hash SHA256 prefixo {{ substr($doc->sha256, 0, 6) }}(...)</div>
-                            @if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="Selfie com o documento pessoal">@endif
-                            <div class="cap" style="margin-top: 4pt;">Tirada pela câmera frontal do navegador em {{ Trail::when($doc->created_at, $tz) }}, com o rosto detectado na moldura e o documento ao lado</div>
-                        </td>
-                        <td></td>
-                    </tr>
-                </table>
+                <div class="anx">
+                    <table class="anx-h"><tr><td class="w">Selfie com documento · {{ $r->name }}</td><td class="r">Tirada pela câmera frontal do navegador em {{ $at($doc->created_at) }}</td></tr></table>
+                    <table class="fotos">
+                        <tr>
+                            <td class="c">
+                                <div class="foto">
+                                    <table><tr><td class="img alta">@if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="Selfie com o documento pessoal">@endif</td></tr></table>
+                                    <div class="cap"><b>Selfie · {{ $doc->typeLabel() }}</b>Rosto detectado na moldura e documento ao lado · SHA-256 <span class="md">{{ Trail::shortHash($doc->sha256) }}</span></div>
+                                </div>
+                            </td>
+                            <td class="gap"></td><td class="c"></td>
+                        </tr>
+                    </table>
+                </div>
             @endforeach
+            @if ($sig)
+                @php
+                    [$what, $how] = match ($r->authMethod() === 'signature' ? 'draw' : $r->signature_type) {
+                        'style' => ['Assinatura adotada', 'Estilo pré-selecionado, adotado em'],
+                        'upload' => ['Assinatura carregada', 'Imagem carregada em'],
+                        default => ['Assinatura desenhada', 'Desenhada na tela em'],
+                    };
+                @endphp
+                <div class="anx">
+                    <table class="anx-h"><tr><td class="w">{{ $what }} · {{ $r->name }}</td><td class="r">{{ $how }} {{ $at($r->signed_at) }}</td></tr></table>
+                    <table class="fotos">
+                        <tr>
+                            <td class="c">
+                                <div class="foto">
+                                    <table><tr><td class="img sig"><img src="{{ $sig['uri'] }}" alt="Assinatura de {{ $r->name }}"></td></tr></table>
+                                    <div class="cap"><b>Imagem da assinatura</b>SHA-256 <span class="md">{{ Trail::shortHash($sig['sha']) }}</span></div>
+                                </div>
+                            </td>
+                            <td class="gap"></td><td class="c"></td>
+                        </tr>
+                    </table>
+                </div>
+            @endif
         @endforeach
     </div>
 @endif
