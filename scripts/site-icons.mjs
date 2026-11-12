@@ -11,7 +11,7 @@ const ICONS = [
     'fingerprint-pattern', 'folder-open', 'gift', 'globe', 'graduation-cap', 'handshake', 'hard-drive', 'hash', 'id-card', 'info', 'key-round', 'layout-template',
     'life-buoy', 'lightbulb', 'list-checks', 'list-ordered', 'lock', 'log-in', 'mail', 'menu', 'message-circle', 'minus', 'pen-line', 'phone', 'plus',
     'rocket', 'scale', 'search', 'send', 'server', 'shield-check', 'smartphone', 'sparkles', 'thumbs-down', 'thumbs-up', 'triangle-exclamation-point', 'user-cog',
-    'users', 'webhook', 'x', 'zap', 'workflow', 'stamp', 'signature', 'timer', 'refresh-cw', 'upload',
+    'users', 'webhook', 'x', 'zap', 'workflow', 'stamp', 'signature', 'timer', 'refresh-cw', 'upload', 'download', 'play', 'square-terminal', 'braces',
 ];
 const out = {};
 for (const name of ICONS) {
