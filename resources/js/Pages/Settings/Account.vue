@@ -23,7 +23,7 @@ const tokenName = ref('');
     <SettingsLayout title="Configurações da conta">
         <form class="grid max-w-4xl gap-6" @submit.prevent="form.put(route('settings.account.update'), { preserveScroll: true })">
             <UiCard title="Empresa">
-                <div class="grid gap-4 md:grid-cols-3">
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                     <UiInput v-model="form.name" label="Nome" required :error="form.errors.name" />
                     <UiInput v-model="form.document" label="CPF/CNPJ" />
                     <UiInput v-model="form.email" label="E-mail de cobrança" type="email" />
@@ -34,7 +34,7 @@ const tokenName = ref('');
                 </p>
             </UiCard>
             <UiCard title="Padrões dos envelopes">
-                <div class="grid gap-6 md:grid-cols-2">
+                <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
                     <div class="space-y-3">
                         <UiSwitch v-model="form.reminders.enabled" label="Lembretes automáticos ligados por padrão" />
                         <div class="grid grid-cols-2 gap-3">

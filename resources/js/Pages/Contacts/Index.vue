@@ -72,12 +72,12 @@ function submit() {
 <template>
     <Head title="Contatos" />
     <AppLayout>
-        <div class="px-12 py-8">
+        <div class="px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
             <UiPageHeader title="Contatos">
                 <UiButton variant="primary" @click="open()">Adicionar contato</UiButton>
             </UiPageHeader>
             <UiFilterBar class="mt-6">
-                <UiSearchInput v-model="q" class="w-72" placeholder="Pesquisar contatos" />
+                <UiSearchInput v-model="q" class="w-full sm:w-72" placeholder="Pesquisar contatos" />
                 <UiFilterMenu label="Exibir" :model-value="filters.view === 'deleted' ? 'deleted' : 'all'" :options="[{ value: 'all', label: 'Ativos' }, { value: 'deleted', label: 'Eliminados' }]" @update:model-value="(v) => apply({ view: v })" />
             </UiFilterBar>
             <div v-if="selected.length" class="mt-4 flex flex-wrap items-center gap-3 rounded-sm bg-accent-100 px-4 py-2 text-sm">
@@ -96,9 +96,9 @@ function submit() {
                     <tr>
                         <th class="w-10"><UiCheckbox v-model="allChecked" :indeterminate="someChecked" :disabled="!selectable.length" aria-label="Selecionar todos" /></th>
                         <UiSortHeader label="Nome" :direction="dirOf('name')" @sort="sortBy('name')" />
-                        <UiSortHeader label="E-mail" :direction="dirOf('email')" @sort="sortBy('email')" />
-                        <UiSortHeader label="Empresa" :direction="dirOf('company')" @sort="sortBy('company')" />
-                        <UiSortHeader label="Tipo" :direction="dirOf('shared')" @sort="sortBy('shared')" />
+                        <UiSortHeader label="E-mail" class="hidden md:table-cell" :direction="dirOf('email')" @sort="sortBy('email')" />
+                        <UiSortHeader label="Empresa" class="hidden lg:table-cell" :direction="dirOf('company')" @sort="sortBy('company')" />
+                        <UiSortHeader label="Tipo" class="hidden sm:table-cell" :direction="dirOf('shared')" @sort="sortBy('shared')" />
                         <th class="w-12"><span class="sr-only">Ações</span></th>
                     </tr>
                 </thead>
@@ -108,10 +108,15 @@ function submit() {
                             <input v-if="c.can_edit" v-model="selected" type="checkbox" :value="c.id" class="h-4 w-4 accent-accent-600" :aria-label="`Selecionar ${c.name}`" />
                             <span v-else class="sr-only">Contato de outra pessoa</span>
                         </td>
-                        <td>{{ c.name }}</td>
-                        <td>{{ c.email }}</td>
-                        <td>{{ c.company ?? '—' }}</td>
-                        <td><UiBadge :tone="c.shared ? 'info' : 'neutral'">{{ c.shared ? 'Compartilhado' : 'Pessoal' }}</UiBadge></td>
+                        <td class="max-w-0 md:max-w-none">
+                            <span class="block truncate">{{ c.name }}</span>
+                            <!-- Celular: e-mail e tipo abaixo do nome (as colunas ficam escondidas). -->
+                            <span class="block truncate text-xs text-ink-700 md:hidden">{{ c.email }}</span>
+                            <UiBadge class="mt-1 sm:hidden" :tone="c.shared ? 'info' : 'neutral'">{{ c.shared ? 'Compartilhado' : 'Pessoal' }}</UiBadge>
+                        </td>
+                        <td class="hidden md:table-cell">{{ c.email }}</td>
+                        <td class="hidden lg:table-cell">{{ c.company ?? '—' }}</td>
+                        <td class="hidden sm:table-cell"><UiBadge :tone="c.shared ? 'info' : 'neutral'">{{ c.shared ? 'Compartilhado' : 'Pessoal' }}</UiBadge></td>
                         <td>
                             <UiDropdown
                                 v-if="c.can_edit"

@@ -18,7 +18,7 @@ const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 </script>
 
 <template>
-    <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Contas ativas" :value="kpis.accounts_active" :detail="`${kpis.accounts_suspended} suspensa(s) · ${kpis.accounts_new} nova(s) em 30 dias`" :href="can.accounts ? route('superadmin.accounts.index', { view: 'active' }) : undefined" />
         <StatCard label="Usuários clientes" :value="kpis.users" :detail="`${kpis.users_blocked} bloqueado(s)`" :href="can.users ? route('superadmin.users.index') : undefined" />
         <StatCard label="Ativos em 7 dias" :value="kpis.users_active_7d" :detail="`${pct(kpis.users_active_7d, kpis.users)}% da base de usuários`" tone="accent" :href="can.users ? route('superadmin.users.index', { sort: 'login' }) : undefined" />

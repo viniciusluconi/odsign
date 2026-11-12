@@ -10,6 +10,8 @@ import {
     LayoutTemplate,
     Mail,
     Menu,
+    MessageCircle,
+    Search,
     Settings,
     ShieldCheck,
     X,
@@ -23,6 +25,7 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
 import { useFeature } from '@/composables/useFeature';
+import { useMobileNav } from '@/composables/useMobileNav';
 
 interface NavChild {
     key: string;
@@ -124,10 +127,18 @@ const items = computed<NavItem[]>(() => {
 const expanded = ref<string | null>(items.value.find((i) => i.children && i.active)?.key ?? null);
 const toggle = (key: string) => (expanded.value = expanded.value === key ? null : key);
 
-const mobileOpen = ref(false);
+const mobileOpen = useMobileNav();
+// Celular: a busca global abre numa linha abaixo do cabeçalho (o campo não cabe ao lado do logotipo).
+const searchOpen = ref(false);
+
+// Aviso de aceite (uma vez): "Quero receber" liga WhatsApp e e-mail; "Agora não" não pergunta de novo.
+const prompting = ref(false);
+function answerPrompt(accept: boolean) {
+    router.post(route('settings.communications.prompt'), { accept }, { preserveScroll: true, onStart: () => (prompting.value = true), onFinish: () => (prompting.value = false) });
+}
 watch(
     () => page.url,
-    () => (mobileOpen.value = false),
+    () => (searchOpen.value = false),
 );
 
 const folderModal = ref(false);
@@ -212,7 +223,7 @@ const menu = computed(() => [
         </aside>
 
         <div class="flex min-w-0 flex-1 flex-col">
-            <div v-if="imp" class="flex items-center justify-center gap-4 bg-warning-100 px-4 py-2 text-sm">
+            <div v-if="imp" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-warning-100 px-4 py-2 text-center text-sm">
                 <span>Você está acessando como <b>{{ user?.name }}</b> ({{ user?.email }}).</span>
                 <button type="button" class="font-semibold text-accent-600 underline" @click="router.post(route('impersonate.stop'))">Voltar ao Superadmin</button>
             </div>
@@ -221,14 +232,30 @@ const menu = computed(() => [
                 <Link :href="route('home')" class="shrink-0 lg:hidden"><AppLogo :name="page.props.app.name" size="lg" /></Link>
                 <GlobalSearch v-if="user" class="hidden sm:block" />
                 <div class="ml-auto flex items-center gap-2">
+                    <button v-if="user" type="button" class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 sm:hidden" aria-label="Pesquisar" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">
+                        <component :is="searchOpen ? X : Search" :size="20" />
+                    </button>
                     <UserMenu v-if="user" :user="user" :items="menu" />
                 </div>
             </header>
+            <div v-if="user && searchOpen" class="sticky top-16 z-30 border-b border-ink-100 bg-white px-4 py-2 sm:hidden">
+                <GlobalSearch class="!w-full" autofocus />
+            </div>
+            <div v-if="user?.marketing_prompt" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-100 bg-accent-100 px-4 py-2.5 text-sm">
+                <span class="flex min-w-0 flex-[1_1_320px] items-start gap-2">
+                    <MessageCircle :size="18" class="mt-0.5 shrink-0 text-accent-600" />
+                    <span>Quer receber dicas, novidades e ofertas do {{ page.props.app.name }} pelo WhatsApp e por e-mail? Você pode cancelar quando quiser.</span>
+                </span>
+                <span class="flex shrink-0 gap-2">
+                    <UiButton size="sm" variant="primary" :loading="prompting" @click="answerPrompt(true)">Quero receber</UiButton>
+                    <UiButton size="sm" variant="ghost" :disabled="prompting" @click="answerPrompt(false)">Agora não</UiButton>
+                </span>
+            </div>
             <main id="conteudo" class="flex-1"><slot /></main>
-            <footer class="flex h-12 items-center gap-4 border-t border-ink-100 px-6 text-[10px] text-ink-700">
+            <footer class="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-t border-ink-100 px-4 py-2 text-[10px] text-ink-700 sm:px-6">
                 <span>{{ page.props.app.name }} v{{ page.props.app.version }} · {{ user?.account?.name }}</span>
                 <a href="/verificar" class="hover:underline">Verificar autenticidade</a>
-                <span class="ml-auto">Assinatura eletrônica conforme Lei 14.063/2020 e MP 2.200-2/2001</span>
+                <span class="w-full sm:ml-auto sm:w-auto">Assinatura eletrônica conforme Lei 14.063/2020 e MP 2.200-2/2001</span>
             </footer>
         </div>
 

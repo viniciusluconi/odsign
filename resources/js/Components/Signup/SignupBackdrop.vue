@@ -36,7 +36,7 @@ const rows = [3, 4];
                         </div>
                     </div>
                 </section>
-                <div class="mx-auto grid w-full max-w-6xl gap-6 px-8 py-8 lg:grid-cols-3">
+                <div class="mx-auto grid grid-cols-1 w-full max-w-6xl gap-6 px-8 py-8 lg:grid-cols-3">
                     <div class="space-y-6 lg:col-span-2">
                         <div v-for="(n, c) in rows" :key="c" class="rounded-lg border border-ink-100 bg-white">
                             <div class="border-b border-ink-100 px-5 py-4"><span class="block h-4 w-32 rounded-full bg-ink-100" /></div>

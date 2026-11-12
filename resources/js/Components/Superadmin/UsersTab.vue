@@ -90,26 +90,30 @@ const sorts = [
     </div>
     <UiDataTable>
         <table v-if="users.data.length" class="ods-table">
-            <thead><tr><th class="w-10"><input v-model="allChecked" type="checkbox" class="accent-accent-600" aria-label="Selecionar tudo" /></th><th>Usuário</th><th>Conta</th><th>Papel</th><th>Situação</th><th>Último acesso</th><th class="w-12"></th></tr></thead>
+            <thead><tr><th class="w-10"><input v-model="allChecked" type="checkbox" class="accent-accent-600" aria-label="Selecionar tudo" /></th><th>Usuário</th><th class="hidden md:table-cell">Conta</th><th class="hidden lg:table-cell">Papel</th><th class="hidden sm:table-cell">Situação</th><th class="hidden lg:table-cell">Último acesso</th><th class="w-12"></th></tr></thead>
             <tbody>
                 <tr v-for="u in users.data" :key="u.id" :class="{ 'opacity-60': u.deleted }">
                     <td><input v-model="selected" type="checkbox" :value="u.id" class="accent-accent-600" :aria-label="`Selecionar ${u.name}`" /></td>
-                    <td>
+                    <td class="w-full max-w-0 md:w-auto md:max-w-none">
                         <div class="flex items-center gap-3">
                             <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
                             <div class="min-w-0">
                                 <Link :href="route('superadmin.users.show', u.id)" class="font-medium hover:underline">{{ u.name }}</Link>
                                 <p class="truncate text-xs text-ink-700">{{ u.email }}</p>
+                                <!-- Celular: conta e situação abaixo do nome (as colunas ficam escondidas). -->
+                                <p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-700 md:hidden">
+                                    <span class="truncate">{{ u.account ?? 'sem conta' }}</span><UiBadge class="sm:hidden" :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge>
+                                </p>
                             </div>
                         </div>
                     </td>
-                    <td>
+                    <td class="hidden md:table-cell">
                         <Link v-if="u.account && canAccounts" :href="route('superadmin.accounts.show', u.account_id!)" class="hover:underline">{{ u.account }}</Link>
                         <span v-else>{{ u.account ?? '—' }}</span>
                     </td>
-                    <td>{{ roles[u.role] }}</td>
-                    <td><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
-                    <td class="whitespace-nowrap text-ink-700" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
+                    <td class="hidden lg:table-cell">{{ roles[u.role] }}</td>
+                    <td class="hidden sm:table-cell"><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
+                    <td class="whitespace-nowrap text-ink-700 hidden lg:table-cell" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
                     <td><UiDropdown :items="userMenu(u, me, { edit: () => open(u), detail: true })"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreVertical :size="20" /></button></UiDropdown></td>
                 </tr>
             </tbody>

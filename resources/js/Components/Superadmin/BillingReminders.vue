@@ -40,7 +40,7 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
 </script>
 
 <template>
-    <form class="grid items-start gap-6 lg:grid-cols-3" @submit.prevent="save">
+    <form class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3" @submit.prevent="save">
         <div class="space-y-6 lg:col-span-2">
             <UiCard title="Antes do vencimento">
                 <div class="space-y-4">

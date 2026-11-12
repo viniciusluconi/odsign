@@ -22,7 +22,7 @@ watch(
 </script>
 
 <template>
-    <div class="pointer-events-none fixed bottom-4 left-4 z-[60] flex max-w-md flex-col gap-2" aria-live="polite">
+    <div class="pointer-events-none fixed right-4 bottom-4 left-4 z-[60] flex max-w-md flex-col gap-2 sm:right-auto" aria-live="polite">
         <TransitionGroup enter-from-class="translate-y-2 opacity-0" leave-to-class="opacity-0" enter-active-class="transition duration-200" leave-active-class="transition duration-150">
             <div
                 v-for="t in toasts"

@@ -11,7 +11,8 @@ const emit = defineEmits<{ page: [n: number]; perPage: [n: number] }>();
 
 <template>
     <div class="mt-4">
-        <div class="overflow-x-auto"><slot /></div>
+        <!-- relative: elementos com posição absoluta (rótulos sr-only) ficam dentro da rolagem e não alargam a página. -->
+        <div class="relative overflow-x-auto"><slot /></div>
         <UiPagination v-if="props.meta" :meta="props.meta" :per-page-options="perPageOptions" @page="(n) => emit('page', n)" @per-page="(n) => emit('perPage', n)" />
     </div>
 </template>

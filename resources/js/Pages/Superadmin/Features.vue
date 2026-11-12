@@ -125,7 +125,7 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
 <template>
     <Head title="Funcionalidades" />
     <SuperadminLayout title="Funcionalidades">
-        <div class="mb-6 grid gap-4 sm:grid-cols-3">
+        <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
             <StatCard label="Funcionalidades do app" :value="`${kpis.app} de ${kpis.appTotal}`" detail="ligadas no padrão global" tone="accent" />
             <StatCard label="Módulos do Superadmin" :value="`${kpis.sa} de ${kpis.saTotal}`" detail="ligados no padrão global" />
             <StatCard label="Ajustes por plano e conta" :value="kpis.planAccount" :detail="`${kpis.plan} por plano · ${kpis.account} por conta`" />

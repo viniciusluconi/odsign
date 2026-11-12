@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch, nextTick } from 'vue';
-import * as pdfjs from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+// Build "legacy" do pdf.js: a padrão (moderna) chama APIs recentes sem polyfill (Map.getOrInsertComputed,
+// Math.sumPrecise...) e quebra no Safari/iOS antes mesmo de baixar o PDF. A legacy traz os polyfills.
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import UiSpinner from './ui/UiSpinner.vue';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;

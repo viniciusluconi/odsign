@@ -43,23 +43,27 @@ const menu = (tpl: Tpl) =>
     <Head title="Modelos" />
     <AppLayout>
         <div class="flex min-h-[calc(100vh-112px)]">
-            <section class="min-w-0 flex-1 px-12 py-8">
+            <section class="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
                 <UiPageHeader :title="views.find((v) => v.key === filters.view)?.label ?? 'Modelos'">
                     <UiButton variant="primary" @click="router.post(route('templates.store'))">Criar modelo</UiButton>
                 </UiPageHeader>
-                <UiFilterBar class="mt-6"><UiSearchInput v-model="q" class="w-72" placeholder="Pesquisar modelos" /></UiFilterBar>
+                <UiFilterBar class="mt-6"><UiSearchInput v-model="q" class="w-full sm:w-72" placeholder="Pesquisar modelos" /></UiFilterBar>
                 <UiDataTable :meta="templates.meta" @page="(n) => apply({ page: n })">
                 <table v-if="templates.data.length" class="ods-table">
-                    <thead><tr><th>Nome</th><th>Funções</th><th>Proprietário</th><th>Usos</th><th>Última alteração</th><th class="w-40"></th></tr></thead>
+                    <thead><tr><th>Nome</th><th class="hidden md:table-cell">Funções</th><th class="hidden lg:table-cell">Proprietário</th><th class="hidden lg:table-cell">Usos</th><th class="hidden md:table-cell">Última alteração</th><th class="sm:w-40"><span class="sr-only">Ações</span></th></tr></thead>
                     <tbody>
                         <tr v-for="tpl in templates.data" :key="tpl.id">
-                            <td><p class="text-base">{{ tpl.name }}</p><p v-if="tpl.description" class="text-xs text-ink-700">{{ tpl.description }}</p></td>
-                            <td><div class="flex flex-wrap gap-1"><UiBadge v-for="r in tpl.roles" :key="r">{{ r }}</UiBadge></div></td>
                             <td>
+                                <p class="text-base">{{ tpl.name }}</p>
+                                <p v-if="tpl.description" class="text-xs text-ink-700">{{ tpl.description }}</p>
+                                <div v-if="tpl.roles.length" class="mt-1.5 flex flex-wrap gap-1 md:hidden"><UiBadge v-for="r in tpl.roles" :key="r">{{ r }}</UiBadge></div>
+                            </td>
+                            <td class="hidden md:table-cell"><div class="flex flex-wrap gap-1"><UiBadge v-for="r in tpl.roles" :key="r">{{ r }}</UiBadge></div></td>
+                            <td class="hidden lg:table-cell">
                                 <span v-if="tpl.owner" class="flex items-center gap-3"><UiAvatar :name="tpl.owner" :src="tpl.owner_avatar_url" :color-index="tpl.owner_id ?? 0" size="md" />{{ tpl.owner }}</span>
                             </td>
-                            <td>{{ tpl.uses }}</td>
-                            <td>{{ formatDate(tpl.updated_at) }}</td>
+                            <td class="hidden lg:table-cell">{{ tpl.uses }}</td>
+                            <td class="hidden md:table-cell">{{ formatDate(tpl.updated_at) }}</td>
                             <td>
                                 <div class="flex justify-end gap-2">
                                     <UiButton v-if="!tpl.deleted" variant="secondary" :disabled="!tpl.documents" @click="router.post(route('templates.use', tpl.id))">Utilizar</UiButton>
@@ -69,7 +73,7 @@ const menu = (tpl: Tpl) =>
                         </tr>
                     </tbody>
                 </table>
-                <UiEmptyState v-else title="Nenhum modelo" description="Modelos guardam documentos, funções e campos para reutilizar em novos envios.">
+                <UiEmptyState v-else title="Nenhum modelo" description="Modelos guardam documentos, funções e as formas de envio e de autenticação para reutilizar em novos envios.">
                     <template #icon><LayoutTemplate :size="26" /></template>
                     <UiButton variant="primary" @click="router.post(route('templates.store'))">Criar modelo</UiButton>
                 </UiEmptyState>

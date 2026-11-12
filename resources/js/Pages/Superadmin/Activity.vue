@@ -68,7 +68,7 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
 <template>
     <Head title="Log de atividades" />
     <SuperadminLayout title="Log de atividades">
-        <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard label="Eventos hoje" :value="kpis.today" :detail="`${kpis.week} nos últimos 7 dias`" tone="accent" :href="route('superadmin.activity', { period: 'today' })" />
             <StatCard label="Pessoas ativas" :value="kpis.actors_30d" detail="autores de eventos em 30 dias" />
             <StatCard label="Exclusões em 7 dias" :value="kpis.deletes_week" :tone="kpis.deletes_week ? 'danger' : 'default'" :href="route('superadmin.activity', { type: 'deletes', period: '7d' })" />
@@ -84,7 +84,7 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
 
         <UiDataTable>
             <table v-if="logs.data.length" class="ods-table">
-                <thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Alvo</th><th>Campos</th><th>IP</th></tr></thead>
+                <thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th class="hidden md:table-cell">Alvo</th><th class="hidden lg:table-cell">Campos</th><th class="hidden lg:table-cell">IP</th></tr></thead>
                 <tbody>
                     <tr v-for="l in logs.data" :key="l.id" class="cursor-pointer" @click="show(l)">
                         <td class="whitespace-nowrap" v-tooltip="formatDate(l.created_at)">{{ relativeTime(l.created_at) }}<span class="block text-xs text-ink-500">{{ formatDate(l.created_at) }}</span></td>
@@ -98,15 +98,15 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                             <UiBadge :tone="actionTone(l.action)">{{ ACTION_LABELS[l.action] ?? l.action }}</UiBadge>
                             <UiBadge v-if="l.impersonated" tone="warning" class="ml-1">acessar como</UiBadge>
                         </td>
-                        <td class="max-w-xs">
+                        <td class="max-w-xs hidden md:table-cell">
                             <template v-if="l.action !== 'login'">
                                 <span class="text-ink-700">{{ l.target_type ? (TARGET_LABELS[l.target_type] ?? l.target_type) : '' }}</span>
                                 <Link v-if="targetHref(l)" :href="targetHref(l)!" class="ml-1 font-medium hover:underline" @click.stop>{{ l.description }}</Link>
                                 <span v-else class="ml-1 font-medium">{{ l.description }}</span>
                             </template>
                         </td>
-                        <td class="max-w-[14rem] truncate font-mono text-xs text-ink-700">{{ l.changes ? Object.keys(l.changes).join(', ') : '' }}</td>
-                        <td class="font-mono text-xs text-ink-700">{{ l.ip }}</td>
+                        <td class="max-w-[14rem] truncate font-mono text-xs text-ink-700 hidden lg:table-cell">{{ l.changes ? Object.keys(l.changes).join(', ') : '' }}</td>
+                        <td class="font-mono text-xs text-ink-700 hidden lg:table-cell">{{ l.ip }}</td>
                     </tr>
                 </tbody>
             </table>

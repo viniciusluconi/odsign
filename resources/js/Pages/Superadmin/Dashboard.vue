@@ -61,7 +61,7 @@ const diskDetail = computed(() => `${num(res.value.disk.used_gb)} de ${num(res.v
 <template>
     <Head title="Superadmin" />
     <SuperadminLayout title="Painel">
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <ResourceCard label="vCPUs" :value="res.cpu.percent" :detail="cpuDetail" :points="series('cpu')" />
             <ResourceCard label="Memória RAM" :value="res.memory.percent" :detail="memDetail" :points="series('mem')" />
             <ResourceCard label="Armazenamento" :value="res.disk.percent" :detail="diskDetail" :points="series('disk')" />

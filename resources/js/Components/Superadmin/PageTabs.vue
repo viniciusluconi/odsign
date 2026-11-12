@@ -20,7 +20,7 @@ const dot = { success: 'bg-success-600', danger: 'bg-danger-600', warning: 'bg-w
 </script>
 
 <template>
-    <nav class="scrollbar-none mb-5 flex gap-6 overflow-x-auto border-b border-ink-100" :aria-label="label">
+    <nav class="scrollbar-none relative mb-5 flex gap-6 overflow-x-auto border-b border-ink-100" :aria-label="label">
         <component
             :is="t.href ? Link : 'button'"
             v-for="t in tabs"

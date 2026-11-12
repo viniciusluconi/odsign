@@ -23,12 +23,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                     class="flex max-h-[92vh] w-full flex-col overflow-hidden bg-white shadow-modal"
                     :class="{ 'max-w-md rounded-lg': size === 'sm', 'max-w-xl rounded-lg': size === 'md', 'max-w-3xl rounded-lg': size === 'lg', 'h-full max-w-none rounded-none': size === 'full' }"
                 >
-                    <header v-if="title || $slots.header" class="flex items-center justify-between border-b border-ink-100 px-6 py-4">
+                    <header v-if="title || $slots.header" class="flex items-center justify-between gap-3 border-b border-ink-100 px-4 py-4 sm:px-6">
                         <slot name="header"><h2 class="text-xl font-medium">{{ title }}</h2></slot>
                         <button v-if="dismissible" type="button" class="rounded-sm p-1 hover:bg-ink-050" aria-label="Fechar" @click="open = false"><X :size="22" /></button>
                     </header>
-                    <div class="flex-1 overflow-y-auto px-6 py-5"><slot /></div>
-                    <footer v-if="$slots.footer" class="flex justify-end gap-3 border-t border-ink-100 px-6 py-4"><slot name="footer" /></footer>
+                    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6"><slot /></div>
+                    <footer v-if="$slots.footer" class="flex flex-wrap justify-end gap-3 border-t border-ink-100 px-4 py-4 sm:px-6"><slot name="footer" /></footer>
                 </div>
             </div>
         </Transition>

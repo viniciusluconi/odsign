@@ -25,6 +25,7 @@ onBeforeUnmount(() => clearTimeout(timer));
 
 <template>
     <div class="grid transition-[grid-template-rows] duration-200" :class="open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'">
-        <div :id="id" class="min-h-0" :class="{ 'overflow-hidden': !settled }" :inert="!open"><slot v-if="mounted" /></div>
+        <!-- min-w-0: item de grid não cresce até a largura mínima do conteúdo (no celular empurrava a página para o lado) -->
+        <div :id="id" class="min-h-0 min-w-0" :class="{ 'overflow-hidden': !settled }" :inert="!open"><slot v-if="mounted" /></div>
     </div>
 </template>

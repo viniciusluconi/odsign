@@ -94,7 +94,7 @@ const PAYMENT: Record<string, string> = { received: 'Paga', confirmed: 'Confirma
                 </p>
                 <p v-if="account.status === 'suspended' && account.suspended_at" class="mt-1 text-sm text-danger-600">Suspensa {{ relativeTime(account.suspended_at) }}.</p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
                 <UiButton v-if="account.admin_id" variant="secondary" @click="router.post(route('superadmin.impersonate', account.admin_id))"><LogIn :size="16" />Acessar como admin</UiButton>
                 <UiButton variant="secondary" @click="editOpen = true"><Pencil :size="16" />Editar</UiButton>
                 <UiDropdown :items="moreMenu"><button type="button" class="rounded-sm border border-ink-300 p-2 hover:bg-ink-050" aria-label="Mais ações"><MoreHorizontal :size="20" /></button></UiDropdown>
@@ -104,14 +104,14 @@ const PAYMENT: Record<string, string> = { received: 'Paga', confirmed: 'Confirma
         <UiTabs v-model="tab" :tabs="tabs" class="mb-6" />
 
         <template v-if="tab === 'overview'">
-            <div class="mb-6 grid gap-4 md:grid-cols-3 xl:grid-cols-5">
+            <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-5">
                 <UsageMeter label="Usuários" :value="usage.users" :max="usage.max_users" />
                 <UsageMeter label="Envelopes no mês" :value="usage.envelopes_month" :max="usage.max_envelopes_month" />
                 <UsageMeter label="Armazenamento" :value="usage.storage_mb" :max="null" unit="MB" />
                 <UsageMeter label="WhatsApp no mês" :value="usage.whatsapp_month" :max="usage.max_whatsapp_month" />
                 <UsageMeter label="SMS no mês" :value="usage.sms_month" :max="usage.max_sms_month" />
             </div>
-            <div class="grid gap-6 lg:grid-cols-3">
+            <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <UiCard title="Plano e assinatura">
                     <UiSelect label="Plano" :model-value="account.plan_id" placeholder="Sem plano" :options="plans.map((p) => ({ value: p.id, label: p.name }))" @update:model-value="changePlan" />
                     <dl class="mt-4 space-y-2 text-sm">

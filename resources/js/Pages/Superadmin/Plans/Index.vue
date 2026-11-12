@@ -150,7 +150,7 @@ const FEATURE_OPTS = [
     <SuperadminLayout title="Planos">
         <template #actions><UiButton variant="primary" @click="open()"><Plus :size="16" />Novo plano</UiButton></template>
 
-        <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard label="Planos à venda" :value="kpis.active" :detail="`${counts.all - kpis.active} fora de venda`" />
             <StatCard label="Contas com plano" :value="kpis.accounts" :detail="`${kpis.without_plan} conta(s) sem plano`" :href="has('superadmin.accounts') ? route('superadmin.accounts.index') : undefined" />
             <StatCard label="Receita prevista/mês" :value="money(kpis.forecast)" detail="preço de tabela × contas (anuais ÷ 12)" tone="accent" />
@@ -161,7 +161,7 @@ const FEATURE_OPTS = [
 
         <UiDataTable>
             <table v-if="plans.length" class="ods-table">
-                <thead><tr><th>Plano</th><th class="text-right">Preço</th><th>Limites</th><th>Funcionalidades</th><th class="text-right">Contas</th><th>Situação</th><th class="w-12"></th></tr></thead>
+                <thead><tr><th>Plano</th><th class="text-right">Preço</th><th class="hidden lg:table-cell">Limites</th><th class="hidden lg:table-cell">Funcionalidades</th><th class="text-right hidden md:table-cell">Contas</th><th class="hidden sm:table-cell">Situação</th><th class="w-12"></th></tr></thead>
                 <tbody>
                     <tr v-for="p in plans" :key="p.id" :class="{ 'opacity-60': p.deleted }">
                         <td>
@@ -174,24 +174,24 @@ const FEATURE_OPTS = [
                             <span class="font-medium tabular-nums">{{ money(p.price) }}</span><span class="text-xs text-ink-700">/{{ p.cycle === 'yearly' ? 'ano' : 'mês' }}</span>
                             <span v-if="p.cycle === 'yearly'" class="block text-xs text-ink-500">≈ {{ money(p.monthly) }}/mês</span>
                         </td>
-                        <td class="text-xs whitespace-nowrap text-ink-700">
+                        <td class="text-xs whitespace-nowrap text-ink-700 hidden lg:table-cell">
                             <span class="block">{{ lim(p.max_users) }} usuário(s)</span>
                             <span class="block">{{ lim(p.max_envelopes_month) }} envelope(s)/mês</span>
                             <span class="block">{{ p.max_whatsapp_month === 0 ? 'sem WhatsApp' : `${lim(p.max_whatsapp_month)} WhatsApp/mês` }}</span>
                             <span class="block">{{ p.max_sms_month === 0 ? 'sem SMS' : `${lim(p.max_sms_month)} SMS/mês` }}</span>
                         </td>
-                        <td>
+                        <td class="hidden lg:table-cell">
                             <div class="flex max-w-xs flex-wrap gap-1">
                                 <UiBadge v-for="n in included(p)" :key="`i-${n}`" tone="success">{{ n }}</UiBadge>
                                 <UiBadge v-for="n in excluded(p)" :key="`e-${n}`" tone="neutral"><s>{{ n }}</s></UiBadge>
                                 <span v-if="!included(p).length && !excluded(p).length" class="text-xs text-ink-500">padrão global</span>
                             </div>
                         </td>
-                        <td class="text-right tabular-nums">
+                        <td class="text-right tabular-nums hidden md:table-cell">
                             <Link v-if="has('superadmin.accounts') && p.accounts_count" :href="route('superadmin.accounts.index', { plan: p.id })" class="hover:underline">{{ p.accounts_count }}</Link>
                             <span v-else>{{ p.accounts_count }}</span>
                         </td>
-                        <td>
+                        <td class="hidden sm:table-cell">
                             <div class="flex flex-col items-start gap-1">
                                 <UiBadge :tone="p.deleted ? 'neutral' : p.active ? 'success' : 'warning'">{{ p.deleted ? 'Excluído' : p.active ? 'À venda' : 'Fora de venda' }}</UiBadge>
                                 <UiBadge v-if="!p.deleted && p.active && p.is_public" tone="info">No site{{ p.badge ? ` · ${p.badge}` : '' }}</UiBadge>

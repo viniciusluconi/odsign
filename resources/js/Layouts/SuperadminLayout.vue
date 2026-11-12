@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, MessageCircle, MessageSquareText } from '@lucide/vue';
+import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, MessageCircle, MessageSquareText, Menu, X } from '@lucide/vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
 import UserMenu from '@/Components/UserMenu.vue';
 import { useFeature } from '@/composables/useFeature';
+import { useMobileNav } from '@/composables/useMobileNav';
 
 defineProps<{ title: string }>();
 const page = usePage();
@@ -18,6 +19,8 @@ const menu = [
     { label: 'Sair', action: () => router.post(route('logout')) },
 ];
 const { has } = useFeature();
+// Celular e tablet: menu lateral recolhível, aberto pelo botão do cabeçalho.
+const mobileOpen = useMobileNav();
 interface NavItem { label: string; route: string; prefix: string | string[]; exact?: boolean; icon: unknown; show?: boolean }
 // Grupos sem título nem espaçamento entre si. "Contas e usuários" une as duas telas (abas).
 const groups = computed(() =>
@@ -59,8 +62,15 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
 
 <template>
     <div class="flex min-h-screen">
-        <aside class="sticky top-0 flex h-screen w-64 shrink-0 flex-col bg-brand-950 text-white">
-            <div class="flex h-16 items-center px-5"><AppLogo dark superadmin :name="page.props.app.name" /></div>
+        <div v-if="mobileOpen" class="fixed inset-0 z-40 bg-brand-950/40 lg:hidden" aria-hidden="true" @click="mobileOpen = false" />
+        <aside
+            class="fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col bg-brand-950 text-white transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0"
+            :class="mobileOpen ? 'translate-x-0' : '-translate-x-full'"
+        >
+            <div class="flex h-16 items-center justify-between px-5">
+                <AppLogo dark superadmin :name="page.props.app.name" />
+                <button type="button" class="rounded-sm p-1.5 text-white/80 hover:bg-white/10 lg:hidden" aria-label="Fechar menu" @click="mobileOpen = false"><X :size="20" /></button>
+            </div>
             <nav class="flex-1 space-y-0.5 overflow-y-auto px-2" aria-label="Superadmin">
                 <div v-for="(g, gi) in groups" :key="gi">
                     <div class="space-y-0.5">
@@ -70,6 +80,7 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
                             :href="route(i.route)"
                             class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm transition-colors"
                             :class="isActive(i) ? 'bg-white/10 font-semibold text-accent-300' : 'text-white/80 hover:bg-white/10'"
+                            :aria-current="isActive(i) ? 'page' : undefined"
                             ><component :is="i.icon" :size="18" />{{ i.label }}</Link
                         >
                     </div>
@@ -79,10 +90,12 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
             <p class="px-6 pb-3 text-[11px] text-white/40">Versão {{ page.props.app.version }}</p>
         </aside>
         <div class="flex min-w-0 flex-1 flex-col bg-white">
-            <header class="flex h-16 items-center justify-end border-b border-ink-100 bg-white px-8">
-                <UserMenu v-if="user" :user="user" :items="menu" />
+            <header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-100 bg-white px-4 lg:static lg:px-8">
+                <button type="button" class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden" aria-label="Abrir menu" :aria-expanded="mobileOpen" @click="mobileOpen = true"><Menu :size="22" /></button>
+                <span class="min-w-0 truncate text-sm font-medium text-ink-700 lg:hidden">Superadmin</span>
+                <div class="ml-auto"><UserMenu v-if="user" :user="user" :items="menu" /></div>
             </header>
-            <main class="flex-1 p-8">
+            <main class="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:p-8">
                 <!-- Título e botões da página no conteúdo, como no app (o cabeçalho fica só com o menu do usuário). -->
                 <UiPageHeader :title="title" class="mb-6"><slot name="actions" /></UiPageHeader>
                 <slot />

@@ -87,26 +87,31 @@ const sorts = [
     <UiDataTable>
         <table v-if="accounts.data.length" class="ods-table">
             <thead>
-                <tr><th class="w-10"><input v-model="allChecked" type="checkbox" class="accent-accent-600" aria-label="Selecionar tudo" /></th><th>Conta</th><th>Plano</th><th class="text-right">Usuários</th><th class="text-right">Envelopes/mês</th><th>Última atividade</th><th>Situação</th><th>Cliente desde</th><th class="w-12"></th></tr>
+                <tr><th class="w-10"><input v-model="allChecked" type="checkbox" class="accent-accent-600" aria-label="Selecionar tudo" /></th><th>Conta</th><th class="hidden md:table-cell">Plano</th><th class="text-right hidden lg:table-cell">Usuários</th><th class="text-right hidden lg:table-cell">Envelopes/mês</th><th class="hidden md:table-cell">Última atividade</th><th class="hidden sm:table-cell">Situação</th><th class="hidden xl:table-cell">Cliente desde</th><th class="w-12"></th></tr>
             </thead>
             <tbody>
                 <tr v-for="a in accounts.data" :key="a.id" :class="{ 'opacity-60': a.deleted }">
                     <td><input v-model="selected" type="checkbox" :value="a.id" class="accent-accent-600" :aria-label="`Selecionar ${a.name}`" /></td>
-                    <td>
+                    <td class="w-full max-w-0 md:w-auto md:max-w-none">
                         <div class="flex items-center gap-3">
                             <UiIconAvatar :icon="Building2" :color-index="a.id" size="md" />
                             <div class="min-w-0">
                                 <Link :href="route('superadmin.accounts.show', a.id)" class="font-medium hover:underline">{{ a.name }}</Link>
                                 <p class="truncate text-xs text-ink-700">{{ a.email ?? 'sem e-mail' }}{{ a.document ? ` · ${a.document}` : '' }}</p>
+                                <!-- Celular: plano e situação abaixo do nome (as colunas ficam escondidas). -->
+                                <p class="mt-1 flex flex-wrap items-center gap-1.5 md:hidden">
+                                    <UiBadge v-if="a.plan" tone="info">{{ a.plan }}</UiBadge>
+                                    <UiBadge class="sm:hidden" :tone="a.deleted ? 'neutral' : a.status === 'active' ? 'success' : 'danger'">{{ a.deleted ? 'Excluída' : a.status === 'active' ? 'Ativa' : 'Suspensa' }}</UiBadge>
+                                </p>
                             </div>
                         </div>
                     </td>
-                    <td><UiBadge v-if="a.plan" tone="info">{{ a.plan }}</UiBadge><span v-else class="text-ink-500">—</span><span v-if="Object.values(a.custom_limits ?? {}).some((v) => v !== null)" class="ml-1 text-xs text-ink-500" v-tooltip="'Possui limites personalizados'">*</span></td>
-                    <td class="text-right tabular-nums">{{ a.users_count }}</td>
-                    <td class="text-right tabular-nums">{{ a.envelopes_month }}</td>
-                    <td class="whitespace-nowrap text-ink-700" v-tooltip="formatDate(a.last_activity_at)">{{ a.last_activity_at ? relativeTime(a.last_activity_at) : 'nunca' }}</td>
-                    <td><UiBadge :tone="a.deleted ? 'neutral' : a.status === 'active' ? 'success' : 'danger'">{{ a.deleted ? 'Excluída' : a.status === 'active' ? 'Ativa' : 'Suspensa' }}</UiBadge></td>
-                    <td class="whitespace-nowrap">{{ formatDate(a.created_at, false) }}</td>
+                    <td class="hidden md:table-cell"><UiBadge v-if="a.plan" tone="info">{{ a.plan }}</UiBadge><span v-else class="text-ink-500">—</span><span v-if="Object.values(a.custom_limits ?? {}).some((v) => v !== null)" class="ml-1 text-xs text-ink-500" v-tooltip="'Possui limites personalizados'">*</span></td>
+                    <td class="text-right tabular-nums hidden lg:table-cell">{{ a.users_count }}</td>
+                    <td class="text-right tabular-nums hidden lg:table-cell">{{ a.envelopes_month }}</td>
+                    <td class="whitespace-nowrap text-ink-700 hidden md:table-cell" v-tooltip="formatDate(a.last_activity_at)">{{ a.last_activity_at ? relativeTime(a.last_activity_at) : 'nunca' }}</td>
+                    <td class="hidden sm:table-cell"><UiBadge :tone="a.deleted ? 'neutral' : a.status === 'active' ? 'success' : 'danger'">{{ a.deleted ? 'Excluída' : a.status === 'active' ? 'Ativa' : 'Suspensa' }}</UiBadge></td>
+                    <td class="whitespace-nowrap hidden xl:table-cell">{{ formatDate(a.created_at, false) }}</td>
                     <td><UiDropdown :items="menu(a)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${a.name}`"><MoreVertical :size="20" /></button></UiDropdown></td>
                 </tr>
             </tbody>

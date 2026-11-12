@@ -28,7 +28,7 @@ const csv = computed(() => route('envelopes.export', { date: props.days <= 30 ? 
 <template>
     <Head title="Relatórios" />
     <AppLayout>
-        <div class="mx-auto max-w-6xl px-8 py-8">
+        <div class="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
             <div class="flex flex-wrap items-center justify-between gap-4">
                 <h1 class="text-[32px] leading-10 font-normal">Relatórios</h1>
                 <div class="flex items-center gap-3">
@@ -36,7 +36,7 @@ const csv = computed(() => route('envelopes.export', { date: props.days <= 30 ? 
                     <a :href="csv" class="inline-flex h-10 items-center rounded-sm border border-ink-500 px-3 text-sm hover:bg-ink-050">Exportar CSV</a>
                 </div>
             </div>
-            <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                 <div v-for="c in cards" :key="c.label" class="rounded-lg border border-ink-100 bg-white p-5"><p class="text-sm text-ink-700">{{ c.label }}</p><p class="mt-1 text-3xl font-semibold">{{ c.value }}</p></div>
             </div>
             <UiCard title="Utilização de envelopes" class="mt-6">

@@ -36,19 +36,19 @@ const toneClass = computed(
     <component
         :is="href ? Link : 'div'"
         :href="href"
-        class="@container block rounded-lg border border-ink-100 bg-white px-5 py-4"
+        class="@container block rounded-lg border border-ink-100 bg-white px-4 py-3 sm:px-5 sm:py-4"
         :class="{ 'transition-colors hover:border-ink-300': href }"
     >
         <div class="flex items-center justify-between gap-2">
-            <p class="truncate text-sm text-ink-700">{{ label }}</p>
+            <p class="text-sm leading-tight text-ink-700 @[16rem]:truncate">{{ label }}</p>
             <ChevronRight v-if="href" :size="16" class="shrink-0 text-ink-500" aria-hidden="true" />
         </div>
         <div class="mt-1 flex items-end justify-between gap-3">
             <div class="min-w-0">
-                <p class="truncate text-2xl font-semibold tabular-nums @[16rem]:text-3xl" :class="toneClass">{{ value }}</p>
+                <p class="truncate text-xl font-semibold tabular-nums @[11rem]:text-2xl @[16rem]:text-3xl" :class="toneClass">{{ value }}</p>
                 <p v-if="detail" class="truncate text-xs text-ink-700" v-tooltip.truncated="detail">{{ detail }}</p>
             </div>
-            <component :is="icon" v-if="icon" :size="22" class="mb-0.5 shrink-0" :class="toneClass" aria-hidden="true" />
+            <component :is="icon" v-if="icon" :size="22" class="mb-0.5 hidden shrink-0 @[13rem]:block" :class="toneClass" aria-hidden="true" />
         </div>
     </component>
 </template>

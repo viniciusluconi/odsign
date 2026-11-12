@@ -56,7 +56,7 @@ const drawer = ref(false);
                 </div>
             </UiCard>
             <UiCard title="Formulário">
-                <div class="grid gap-4 md:grid-cols-3">
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                     <UiInput v-model="text" label="Campo" required help="Texto de ajuda" />
                     <UiInput model-value="x" label="Com erro" error="Mensagem de erro" />
                     <UiSelect v-model="sel" label="Seleção" :options="[{ value: 'a', label: 'Opção A' }, { value: 'b', label: 'Opção B' }]" />

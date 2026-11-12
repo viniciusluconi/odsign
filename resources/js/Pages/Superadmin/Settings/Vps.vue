@@ -158,7 +158,7 @@ watch(
                 <pre v-if="active.log" class="mt-2 max-h-64 overflow-auto rounded-sm bg-brand-950 p-3 text-[11px] leading-relaxed text-white/90">{{ active.log }}</pre>
             </div>
 
-            <div class="grid items-start gap-6 lg:grid-cols-3">
+            <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
                 <div class="space-y-6 lg:col-span-2">
                     <UiCard title="Rede e identificação" :padded="false">
                         <dl class="divide-y divide-ink-100 text-sm">

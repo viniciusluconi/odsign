@@ -20,17 +20,17 @@ const start = () => router.post(route('envelopes.store'));
 <template>
     <Head title="Início" />
     <AppLayout>
-        <section class="bg-brand-950 px-8 py-10 text-white">
+        <section class="bg-brand-950 px-4 py-8 text-white sm:px-8 sm:py-10">
             <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6">
-                <h1 class="text-[32px] leading-10 font-normal">Bem-vindo(a) de volta, {{ page.props.auth.user?.name }}</h1>
+                <h1 class="min-w-0 text-2xl leading-8 font-normal break-words sm:text-[32px] sm:leading-10">Bem-vindo(a) de volta, {{ page.props.auth.user?.name }}</h1>
                 <div class="flex flex-wrap gap-3">
                     <UiButton v-if="has('envelopes.send') && page.props.auth.user?.role !== 'viewer'" variant="accent" size="lg" class="!bg-accent-300 !text-brand-950 hover:brightness-110" @click="start"><FilePlus2 :size="20" />Enviar para assinatura</UiButton>
                     <UiButton v-if="has('templates')" variant="secondary" size="lg" class="!border-white/60 !text-white hover:!bg-white/10" :href="route('templates.index')"><LayoutTemplate :size="20" />Usar modelo</UiButton>
                 </div>
             </div>
         </section>
-        <div class="mx-auto grid max-w-6xl gap-6 px-8 py-8 lg:grid-cols-3">
-            <div class="space-y-6 lg:col-span-2">
+        <div class="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-6 sm:px-8 sm:py-8 lg:grid-cols-3">
+            <div class="min-w-0 space-y-6 lg:col-span-2">
                 <UiCard title="Tarefas" :padded="false">
                     <UiEmptyState v-if="!tasks.length" title="Você não tem documentos para assinar" description="Quando alguém enviar um documento para você, ele aparecerá aqui.">
                         <template #icon><PenLine :size="26" /></template>

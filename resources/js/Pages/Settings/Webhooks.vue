@@ -45,14 +45,15 @@ function submit() {
             <UiEmptyState v-if="!webhooks.length" title="Nenhum webhook" description="Crie um para notificar seu sistema quando envelopes forem assinados." />
             <UiCard v-for="w in webhooks" :key="w.id" class="mb-4" :title="w.url">
                 <template #actions>
-                    <div class="flex gap-2">
+                    <div class="flex flex-wrap gap-2">
                         <UiButton size="sm" variant="secondary" @click="router.post(route('settings.webhooks.test', w.id), {}, { preserveScroll: true })">Testar</UiButton>
                         <UiButton size="sm" variant="ghost" @click="open(w)">Editar</UiButton>
                         <UiButton size="sm" variant="ghost" @click="router.delete(route('settings.webhooks.destroy', w.id), { preserveScroll: true })">Excluir</UiButton>
                     </div>
                 </template>
                 <div class="flex flex-wrap gap-1"><UiBadge :tone="w.active ? 'success' : 'neutral'">{{ w.active ? 'Ativo' : 'Inativo' }}</UiBadge><UiBadge v-for="e in w.events" :key="e" tone="info">{{ e }}</UiBadge></div>
-                <table v-if="w.deliveries.length" class="ods-table mt-3">
+                <div v-if="w.deliveries.length" class="relative mt-3 overflow-x-auto">
+                <table class="ods-table">
                     <thead><tr><th>Quando</th><th>Evento</th><th>Situação</th><th>HTTP</th><th>Tentativas</th><th>Erro</th></tr></thead>
                     <tbody>
                         <tr v-for="d in w.deliveries" :key="d.id">
@@ -65,6 +66,7 @@ function submit() {
                         </tr>
                     </tbody>
                 </table>
+                </div>
                 <p v-else class="mt-3 text-sm text-ink-700">Nenhuma entrega ainda.</p>
             </UiCard>
         </div>

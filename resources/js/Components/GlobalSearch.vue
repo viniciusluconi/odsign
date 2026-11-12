@@ -31,6 +31,8 @@ interface Group {
 const icons: Record<Kind, Component> = { envelopes: Mail, templates: LayoutTemplate, contacts: Contact };
 const features: Record<Kind, string | null> = { envelopes: null, templates: 'templates', contacts: 'contacts' };
 
+/** autofocus: foca o campo ao aparecer (busca do celular, aberta pelo botão do cabeçalho). */
+const props = defineProps<{ autofocus?: boolean }>();
 const q = ref('');
 const results = ref<Results | null>(null);
 const loading = ref(false);
@@ -160,7 +162,10 @@ function onGlobalKey(e: KeyboardEvent) {
 function onFocusOut(e: FocusEvent) {
     if (!root.value?.contains(e.relatedTarget as Node | null)) open.value = false;
 }
-onMounted(() => window.addEventListener('keydown', onGlobalKey));
+onMounted(() => {
+    window.addEventListener('keydown', onGlobalKey);
+    if (props.autofocus) field.value?.focus();
+});
 onBeforeUnmount(() => {
     window.removeEventListener('keydown', onGlobalKey);
     clearTimeout(timer);

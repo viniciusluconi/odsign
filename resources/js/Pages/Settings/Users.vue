@@ -52,21 +52,25 @@ const roleOptions = Object.entries(props.roles).map(([value, label]) => ({ value
         </UiFilterBar>
         <UiDataTable class="max-w-5xl">
         <table class="ods-table">
-            <thead><tr><th>Nome</th><th>Papel</th><th>Estado</th><th>Último acesso</th><th class="w-12"></th></tr></thead>
+            <thead><tr><th>Nome</th><th class="hidden md:table-cell">Papel</th><th class="hidden sm:table-cell">Estado</th><th class="hidden lg:table-cell">Último acesso</th><th class="w-12"><span class="sr-only">Ações</span></th></tr></thead>
             <tbody>
                 <tr v-for="u in users" :key="u.id">
-                    <td>
+                    <td class="w-full max-w-0 md:w-auto md:max-w-none">
                         <div class="flex items-center gap-3">
                             <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
                             <div class="min-w-0">
                                 <p>{{ u.name }}</p>
                                 <p class="truncate text-xs text-ink-700">{{ u.email }}<template v-if="u.phone"> · {{ formatPhone(u.phone) }}<span v-if="!u.phone_verified" class="text-warning-600"> (não confirmado)</span></template></p>
+                                <!-- Celular: papel e estado abaixo do nome (as colunas ficam escondidas). -->
+                                <p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-700 md:hidden">
+                                    {{ roles[u.role] }}<UiBadge class="sm:hidden" :tone="u.status === 'active' ? 'success' : 'danger'">{{ u.status === 'active' ? 'Ativo' : 'Bloqueado' }}</UiBadge>
+                                </p>
                             </div>
                         </div>
                     </td>
-                    <td>{{ roles[u.role] }}</td>
-                    <td><UiBadge :tone="u.status === 'active' ? 'success' : 'danger'">{{ u.status === 'active' ? 'Ativo' : 'Bloqueado' }}</UiBadge></td>
-                    <td>{{ formatDate(u.last_login_at) }}</td>
+                    <td class="hidden md:table-cell">{{ roles[u.role] }}</td>
+                    <td class="hidden sm:table-cell"><UiBadge :tone="u.status === 'active' ? 'success' : 'danger'">{{ u.status === 'active' ? 'Ativo' : 'Bloqueado' }}</UiBadge></td>
+                    <td class="hidden lg:table-cell">{{ formatDate(u.last_login_at) }}</td>
                     <td>
                         <UiDropdown :items="u.deleted_at ? [{ label: 'Restaurar', action: () => router.post(route('settings.users.restore', u.id)) }] : [{ label: 'Editar', action: () => open(u) }, { label: 'Excluir', danger: true, action: () => router.delete(route('settings.users.destroy', u.id), { preserveScroll: true }) }]">
                             <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreVertical :size="20" /></button>

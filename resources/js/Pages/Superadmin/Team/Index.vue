@@ -103,7 +103,7 @@ onMounted(() => {
     <Head title="Equipe Superadmin" />
     <SuperadminLayout title="Equipe Superadmin">
         <template #actions><UiButton variant="primary" @click="openAdd"><Plus :size="16" />Adicionar membro</UiButton></template>
-        <div class="mb-6 grid gap-4 sm:grid-cols-3">
+        <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
             <StatCard label="Membros da equipe" :value="stats.members" :icon="ShieldCheck" tone="accent" />
             <StatCard label="Ativos em 7 dias" :value="stats.active_7d" :detail="`de ${stats.members} membro(s)`" />
             <StatCard label="“Acessar como” em 30 dias" :value="stats.impersonations_30d" detail="sessões abertas em nome de clientes" :href="route('superadmin.activity', { q: 'impersonate_start', period: '30d' })" />
@@ -113,7 +113,7 @@ onMounted(() => {
             <div>
                 <UiDataTable>
                     <table class="ods-table">
-                        <thead><tr><th>Membro</th><th>Acesso</th><th>Último acesso</th><th class="text-right">Sessões</th><th class="w-28"></th></tr></thead>
+                        <thead><tr><th>Membro</th><th class="hidden md:table-cell">Acesso</th><th class="hidden lg:table-cell">Último acesso</th><th class="text-right hidden sm:table-cell">Sessões</th><th class="w-28"></th></tr></thead>
                         <tbody>
                             <tr v-for="m in members" :key="m.id">
                                 <td>
@@ -125,14 +125,14 @@ onMounted(() => {
                                         </div>
                                     </div>
                                 </td>
-                                <td>
+                                <td class="hidden md:table-cell">
                                     <p class="text-sm font-medium">{{ presetOf(enabledOf(m)) }}</p>
                                     <div class="mt-1 flex flex-wrap gap-1">
                                         <span v-for="mod in modules" :key="mod.key" class="rounded-sm px-1.5 py-0.5 text-[11px]" :class="m.modules[mod.key] ? 'bg-accent-100 text-accent-600' : 'bg-ink-050 text-ink-500 line-through'" v-tooltip="mod.description">{{ mod.name }}</span>
                                     </div>
                                 </td>
-                                <td class="whitespace-nowrap text-ink-700" v-tooltip="formatDate(m.last_login_at)">{{ m.last_login_at ? relativeTime(m.last_login_at) : 'nunca' }}</td>
-                                <td class="text-right tabular-nums"><span class="inline-flex items-center gap-1"><MonitorSmartphone :size="14" class="text-ink-500" />{{ m.sessions }}</span></td>
+                                <td class="whitespace-nowrap text-ink-700 hidden lg:table-cell" v-tooltip="formatDate(m.last_login_at)">{{ m.last_login_at ? relativeTime(m.last_login_at) : 'nunca' }}</td>
+                                <td class="text-right tabular-nums hidden sm:table-cell"><span class="inline-flex items-center gap-1"><MonitorSmartphone :size="14" class="text-ink-500" />{{ m.sessions }}</span></td>
                                 <td class="text-right"><UiButton size="sm" variant="secondary" @click="openPerms(m)">Permissões</UiButton></td>
                             </tr>
                         </tbody>

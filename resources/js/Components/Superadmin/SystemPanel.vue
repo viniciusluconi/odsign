@@ -315,7 +315,7 @@ const showGitFiles = ref(false);
 
 <template>
     <section class="mt-6 space-y-6" aria-label="Sistema">
-        <div class="grid items-start gap-6 lg:grid-cols-2">
+        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
             <UiCard title="Sistema" :padded="false">
                 <template #actions>
                     <div class="flex flex-wrap items-center gap-2">
@@ -376,7 +376,7 @@ const showGitFiles = ref(false);
             </UiCard>
         </div>
 
-        <div class="grid items-start gap-6 lg:grid-cols-2">
+        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
             <UiCard title="Últimos erros" :padded="false">
                 <template v-if="d.errors.length" #actions>
                     <div class="flex items-center gap-4">

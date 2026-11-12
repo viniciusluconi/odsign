@@ -101,7 +101,7 @@ function save() {
     <SuperadminLayout title="Configurações">
         <PageTabs model-value="general" :tabs="settingsTabs()" label="Configurações" />
         <form class="max-w-5xl space-y-6" @submit.prevent="save">
-            <div class="grid items-start gap-6 lg:grid-cols-2">
+            <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
                 <UiCard title="Aplicativo">
                     <div class="space-y-4">
                         <UiInput v-model="form.app_name" label="Nome do sistema" required :error="form.errors.app_name" help="Aparece no menu, nos e-mails e na aba do navegador." />

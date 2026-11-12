@@ -67,14 +67,14 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                     · último acesso {{ user.last_login_at ? relativeTime(user.last_login_at) : 'nunca' }}
                 </p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
                 <UiButton v-if="!user.deleted && user.status === 'active' && user.id !== me && !user.is_superadmin" variant="secondary" @click="router.post(route('superadmin.impersonate', user.id))"><LogIn :size="16" />Acessar como</UiButton>
                 <UiButton v-if="!user.deleted" variant="secondary" @click="editOpen = true"><Pencil :size="16" />Editar</UiButton>
                 <UiDropdown :items="menu"><button type="button" class="rounded-sm border border-ink-300 p-2 hover:bg-ink-050" aria-label="Mais ações"><MoreHorizontal :size="20" /></button></UiDropdown>
             </div>
         </section>
 
-        <div class="grid gap-6 lg:grid-cols-3">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div class="space-y-6">
                 <div class="grid grid-cols-2 gap-4">
                     <StatCard label="Envelopes no mês" :value="stats.envelopes_month" :detail="`${stats.envelopes_sent} no total`" />
