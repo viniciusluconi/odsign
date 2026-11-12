@@ -1,0 +1,7 @@
+{
+    "preset": "laravel",
+    "exclude": [
+        "docs/identidade-visual",
+        "resources/fonts/tcpdf"
+    ]
+}
