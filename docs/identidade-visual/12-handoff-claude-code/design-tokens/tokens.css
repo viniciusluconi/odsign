@@ -3,15 +3,15 @@
    Os caminhos das fontes são relativos a este arquivo, dentro da pasta ODSign-identidade-visual.
    Ao levar para o app, copie os arquivos de 00-fontes para a pasta pública de fontes e ajuste os url(). */
 
-/* ---------- Museo Sans ----------
+/* ---------- Museo Sans (WOFF2, pasta 00-fontes/woff2) ----------
    Pesos usados: 300 (textos), 500 (destaques), 700 (títulos), 900 (números de impacto).
    As faixas de peso abaixo deixam o CSS antigo funcionar sem trocar cada font-weight:
    400 → 300 · 500 → 500 · 600, 700 e 800 → 700 · 900 → 900.
-   Licença: confirme se a licença da Museo Sans cobre uso web (e conversão para WOFF2) antes de publicar. */
-@font-face { font-family: 'Museo Sans'; src: url('../../00-fontes/MuseoSans-300.otf') format('opentype'); font-weight: 100 400; font-style: normal; font-display: swap; }
-@font-face { font-family: 'Museo Sans'; src: url('../../00-fontes/MuseoSans-500.otf') format('opentype'); font-weight: 500; font-style: normal; font-display: swap; }
-@font-face { font-family: 'Museo Sans'; src: url('../../00-fontes/MuseoSans-700.otf') format('opentype'); font-weight: 600 800; font-style: normal; font-display: swap; }
-@font-face { font-family: 'Museo Sans'; src: url('../../00-fontes/MuseoSans-900.otf') format('opentype'); font-weight: 900; font-style: normal; font-display: swap; }
+   Há também 100 e os itálicos de todos os pesos em 00-fontes/woff2, se precisar. */
+@font-face { font-family: 'Museo Sans'; src: url('../../00-fontes/woff2/MuseoSans-300.woff2') format('woff2'); font-weight: 100 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Museo Sans'; src: url('../../00-fontes/woff2/MuseoSans-500.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Museo Sans'; src: url('../../00-fontes/woff2/MuseoSans-700.woff2') format('woff2'); font-weight: 600 800; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Museo Sans'; src: url('../../00-fontes/woff2/MuseoSans-900.woff2') format('woff2'); font-weight: 900; font-style: normal; font-display: swap; }
 
 :root {
   /* Cores da marca */

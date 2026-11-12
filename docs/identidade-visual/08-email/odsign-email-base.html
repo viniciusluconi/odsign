@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<!--
+  ODSign · Template base de e-mail (v1.1 · Museo Sans)
+  Use este arquivo como layout único de todos os e-mails da plataforma.
+  Sintaxe das variáveis: Handlebars ({{variavel}}, {{#if variavel}} ... {{/if}}).
+
+  VARIÁVEIS
+  Gerais
+    {{assunto}}             Assunto do e-mail (também vai no <title>)
+    {{preheader}}           Texto de prévia exibido na caixa de entrada
+    {{url_imagens}}         Endereço público da pasta img/ (ex.: https://seu-dominio/email/img)
+    {{url_plataforma}}      Endereço da plataforma ODSign
+    {{dominio_plataforma}}  Endereço exibido no texto (ex.: seu-dominio.com.br)
+    {{url_fontes}}          Endereço público da pasta com MuseoSans-300/500/700.woff2 (arquivos em 00-fontes/woff2).
+                            Opcional: sem ele, o e-mail usa Segoe UI, Helvetica ou Arial.
+  Destaque
+    {{icone}}               icone-assinar | icone-lembrete | icone-concluido | icone-recusado | icone-cancelado | icone-codigo
+    {{titulo}}              Título principal do modelo
+    {{subtitulo}}           Frase de apoio abaixo do título
+    {{texto_botao}}         Texto do botão (deixe vazio para ocultar o botão)
+    {{url_botao}}           Link do botão
+    {{codigo_destaque}}     Código grande no destaque (modelo "Código de acesso"; opcional)
+  Mensagem
+    {{nome_remetente}}      Nome de quem enviou o documento
+    {{email_remetente}}     E-mail de quem enviou o documento
+    {{mensagem}}            Texto principal do modelo
+    {{mensagem_remetente}}  Mensagem escrita pelo remetente (opcional)
+    {{nome_documento}}      Nome do documento
+    {{status}}              Status do documento
+    {{cor_status}}          #098356 concluído/assinado · #2F4BE3 aguardando · #575D6F recusado/cancelado
+    {{rotulo_data}}         Ex.: Enviado em | Concluído em | Prazo
+    {{data_hora}}           Data e hora do evento
+    {{id_documento}}        Identificador do documento
+  Segurança
+    {{codigo_seguranca}}    Código do acesso alternativo (opcional)
+  Rodapé
+    {{url_contato}} {{url_termos}} {{url_privacidade}} {{url_suporte}} {{url_denunciar}}
+
+  IMAGENS (pasta img/, em 2x para telas de alta densidade)
+    odsign-logo-email.png (296 x 65, exibida com 148 px) · odsign-simbolo-email.png (40 x 40, exibida com 20 px)
+    icone-*.png (112 x 112, exibidos com 56 px)
+-->
+<html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{assunto}}</title>
+<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
+{{#if url_fontes}}
+<style>
+  @font-face { font-family: 'Museo Sans'; src: url('{{url_fontes}}/MuseoSans-300.woff2') format('woff2'); font-weight: 100 400; font-style: normal; }
+  @font-face { font-family: 'Museo Sans'; src: url('{{url_fontes}}/MuseoSans-500.woff2') format('woff2'); font-weight: 500; font-style: normal; }
+  @font-face { font-family: 'Museo Sans'; src: url('{{url_fontes}}/MuseoSans-700.woff2') format('woff2'); font-weight: 600 800; font-style: normal; }
+</style>
+{{/if}}
+<style>
+  body { margin: 0 !important; padding: 0 !important; width: 100% !important; background: #FFFFFF; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+  table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+  img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; }
+  a { color: #2F4BE3; }
+  a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
+  @media only screen and (max-width: 620px) {
+    .ods-container { width: 100% !important; }
+    .ods-px { padding-left: 20px !important; padding-right: 20px !important; }
+    .ods-hero { padding: 32px 24px !important; }
+    .ods-card { padding: 24px !important; }
+    .ods-title { font-size: 22px !important; line-height: 30px !important; }
+    .ods-label { width: 112px !important; }
+  }
+</style>
+</head>
+<body style="margin: 0; padding: 0; background: #FFFFFF;">
+
+<!-- Pré-cabeçalho (prévia na caixa de entrada) -->
+<div style="display: none; max-height: 0; overflow: hidden; mso-hide: all; font-size: 1px; line-height: 1px; color: #FFFFFF; opacity: 0;">{{preheader}}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background: #FFFFFF;">
+  <tr>
+    <td align="center" style="padding: 0;">
+      <table role="presentation" class="ods-container" width="600" cellpadding="0" cellspacing="0" border="0" style="width: 600px; max-width: 600px;">
+
+        <!-- 1 · CABEÇALHO -->
+        <tr>
+          <td class="ods-px" style="padding: 40px 0 28px 0;">
+            <a href="{{url_plataforma}}" target="_blank" style="text-decoration: none;"><img src="{{url_imagens}}/odsign-logo-email.png" width="148" alt="ODSign" style="display: block; width: 148px; height: auto; border: 0;"></a>
+          </td>
+        </tr>
+
+        <!-- 2 · DESTAQUE -->
+        <tr>
+          <td class="ods-px" style="padding: 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td class="ods-hero" bgcolor="#0E132F" style="background: #0E132F; border-radius: 16px; padding: 40px;">
+                  <img src="{{url_imagens}}/{{icone}}.png" width="56" height="56" alt="" style="display: block; width: 56px; height: 56px; border: 0;">
+                  <h1 class="ods-title" style="margin: 28px 0 0 0; font-family: 'Museo Sans', 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 26px; line-height: 34px; font-weight: 700; letter-spacing: -0.3px; color: #FFFFFF;">{{titulo}}</h1>
+                  <p style="margin: 10px 0 0 0; font-family: 'Museo Sans', 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 15px; line-height: 24px; color: #C9D2FA;">{{subtitulo}}</p>
+                  {{#if codigo_destaque}}
+                  <p style="margin: 24px 0 0 0; font-family: 'Museo Sans', 'Segoe UI', Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; font-size: 30px; line-height: 38px; font-weight: 500; letter-spacing: 6px; color: #FFFFFF;">{{codigo_destaque}}</p>
+                  {{/if}}
+                  {{#if texto_botao}}
+                  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top: 28px;">
+                    <tr>
+                      <td bgcolor="#8EA5FD" style="background: #8EA5FD; border-radius: 0 10px 10px 10px; mso-padding-alt: 14px 26px;">
+                        <a href="{{url_botao}}" target="_blank" style="display: inline-block; padding: 14px 26px; font-family: 'Museo Sans', 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 15px; line-height: 20px; font-weight: 700; color: #0E132F; text-decoration: none; border-radius: 0 10px 10px 10px;">{{texto_botao}}</a>
+                      </td>
+                    </tr>
+                  </table>
+                  {{/if}}
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <tr><td style="height: 24px; line-height: 24px; font-size: 0;">&nbsp;</td></tr>
+
+        <!-- 3 · MENSAGEM -->
+        <tr>
+          <td class="ods-px" style="padding: 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border: 1px solid #E4E3E4; border-radius: 16px; border-collapse: separate;">
+              <tr>
+                <td class="ods-card" style="padding: 32px; font-family: 'Museo Sans', 'Segoe UI', Helvetica, Arial, sans-serif;">
+                  <p style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; color: #575D6F;">Enviado por</p>
+                  <p style="margin: 6px 0 0 0; font-size: 16px; line-height: 22px; font-weight: 700; color: #0E132F;">{{nome_remetente}}</p>
+                  <p style="margin: 2px 0 0 0; font-size: 14px; line-height: 20px;"><a href="mailto:{{email_remetente}}" style="color: #2F4BE3; text-decoration: underline;">{{email_remetente}}</a></p>
+                  <p style="margin: 24px 0 0 0; font-size: 15px; line-height: 24px; color: #2A3046;">{{mensagem}}</p>
+                  {{#if mensagem_remetente}}
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top: 20px;">
+                    <tr>
+                      <td bgcolor="#E9EEFF" style="background: #E9EEFF; border-radius: 0 10px 10px 10px; padding: 16px 20px;">
+                        <p style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; color: #2F4BE3;">Mensagem do remetente</p>
+                        <p style="margin: 6px 0 0 0; font-size: 14px; line-height: 22px; color: #0E132F;">{{mensagem_remetente}}</p>
+                      </td>
+                    </tr>
+                  </table>
+                  {{/if}}
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top: 24px; border-top: 1px solid #F0EEF4;">
+                    <tr>
+                      <td class="ods-label" width="140" valign="top" style="padding: 14px 0 0 0; font-size: 13px; line-height: 20px; color: #575D6F;">Documento</td>
+                      <td valign="top" style="padding: 14px 0 0 0; font-size: 13px; line-height: 20px; font-weight: 600; color: #0E132F;">{{nome_documento}}</td>
+                    </tr>
+                    <tr>
+                      <td class="ods-label" width="140" valign="top" style="padding: 8px 0 0 0; font-size: 13px; line-height: 20px; color: #575D6F;">Status</td>
+                      <td valign="top" style="padding: 8px 0 0 0; font-size: 13px; line-height: 20px; font-weight: 700; color: {{cor_status}};">{{status}}</td>
+                    </tr>
+                    <tr>
+                      <td class="ods-label" width="140" valign="top" style="padding: 8px 0 0 0; font-size: 13px; line-height: 20px; color: #575D6F;">{{rotulo_data}}</td>
+                      <td valign="top" style="padding: 8px 0 0 0; font-size: 13px; line-height: 20px; color: #0E132F;">{{data_hora}}</td>
+                    </tr>
+                    <tr>
+                      <td class="ods-label" width="140" valign="top" style="padding: 8px 0 0 0; font-size: 13px; line-height: 20px; color: #575D6F;">ID do documento</td>
+                      <td valign="top" style="padding: 8px 0 0 0; font-family: 'Museo Sans', 'Segoe UI', Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; font-size: 13px; line-height: 20px; color: #0E132F;">{{id_documento}}</td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- 4 · SEGURANÇA -->
+        <tr>
+          <td class="ods-px" style="padding: 36px 0 0 0; font-family: 'Museo Sans', 'Segoe UI', Helvetica, Arial, sans-serif;">
+            <p style="margin: 0; font-size: 13px; line-height: 20px; font-weight: 700; color: #0E132F;">Não compartilhe este e-mail</p>
+            <p style="margin: 4px 0 0 0; font-size: 13px; line-height: 20px; color: #575D6F;">Este e-mail contém um link seguro e pessoal para o seu documento no ODSign. Não encaminhe este e-mail, o link ou o código de acesso para outras pessoas.</p>
+            {{#if codigo_seguranca}}
+            <p style="margin: 18px 0 0 0; font-size: 13px; line-height: 20px; font-weight: 700; color: #0E132F;">Acesso alternativo</p>
+            <p style="margin: 4px 0 0 0; font-size: 13px; line-height: 20px; color: #575D6F;">Acesse <a href="{{url_plataforma}}" target="_blank" style="color: #2F4BE3; text-decoration: underline;">{{dominio_plataforma}}</a>, clique em “Acessar documento” e informe o código de segurança:</p>
+            <p style="margin: 8px 0 0 0; font-family: 'Museo Sans', 'Segoe UI', Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 1px; color: #0E132F; word-break: break-all;">{{codigo_seguranca}}</p>
+            {{/if}}
+          </td>
+        </tr>
+
+        <!-- 5 · RODAPÉ -->
+        <tr>
+          <td class="ods-px" style="padding: 36px 0 48px 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top: 1px solid #E4E3E4;">
+              <tr>
+                <td style="padding: 28px 0 0 0; font-family: 'Museo Sans', 'Segoe UI', Helvetica, Arial, sans-serif;">
+                  <img src="{{url_imagens}}/odsign-simbolo-email.png" width="20" height="20" alt="ODSign" style="display: block; width: 20px; height: 20px; border: 0;">
+                  <p style="margin: 16px 0 0 0; font-size: 12px; line-height: 19px; color: #575D6F;">Copyright © 2026 Orvya Digital Ltda. Todos os direitos reservados. R. Cuiabá 4624 Centro, Cascavel - PR, CEP 85805-025</p>
+                  <p style="margin: 10px 0 0 0; font-size: 12px; line-height: 19px; color: #575D6F;">Esta mensagem foi enviada por {{nome_remetente}} por meio do ODSign, plataforma de assinatura eletrônica. Se você não reconhece este envio, fale diretamente com o remetente.</p>
+                  <p style="margin: 16px 0 0 0; font-size: 12px; line-height: 20px; color: #0E132F;">
+                    <a href="{{url_contato}}" target="_blank" style="color: #0E132F; text-decoration: underline;">Fale&nbsp;conosco</a>&nbsp;&nbsp;·&nbsp; <a href="{{url_termos}}" target="_blank" style="color: #0E132F; text-decoration: underline;">Termos&nbsp;de&nbsp;uso</a>&nbsp;&nbsp;·&nbsp; <a href="{{url_privacidade}}" target="_blank" style="color: #0E132F; text-decoration: underline;">Privacidade</a>&nbsp;&nbsp;·&nbsp; <a href="{{url_suporte}}" target="_blank" style="color: #0E132F; text-decoration: underline;">Suporte</a>&nbsp;&nbsp;·&nbsp; <a href="{{url_denunciar}}" target="_blank" style="color: #0E132F; text-decoration: underline;">Denunciar&nbsp;e&#8209;mail</a>
+                  </p>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

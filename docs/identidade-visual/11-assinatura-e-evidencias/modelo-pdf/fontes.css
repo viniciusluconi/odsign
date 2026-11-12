@@ -1,0 +1,5 @@
+/* Museo Sans · arquivos WOFF2 na pasta 00-fontes/woff2 do pacote de identidade */
+@font-face{font-family:'Museo Sans';src:url('../../00-fontes/woff2/MuseoSans-300.woff2') format('woff2');font-weight:100 400}
+@font-face{font-family:'Museo Sans';src:url('../../00-fontes/woff2/MuseoSans-500.woff2') format('woff2');font-weight:500}
+@font-face{font-family:'Museo Sans';src:url('../../00-fontes/woff2/MuseoSans-700.woff2') format('woff2');font-weight:600 800}
+@font-face{font-family:'Museo Sans';src:url('../../00-fontes/woff2/MuseoSans-900.woff2') format('woff2');font-weight:900}

@@ -36,7 +36,7 @@ As cores não mudaram.
 
 | O quê | Onde |
 |---|---|
-| Fontes Museo Sans (OTF, 100 a 900 + itálicos) | `../00-fontes/` |
+| Fontes Museo Sans, 100 a 900 + itálicos: WOFF2 (web), TTF, arquivos prontos da TCPDF e OTF originais | `../00-fontes/` (veja o `LEIA-ME.txt` de lá) |
 | Logo horizontal (cor, negativo, nanquim, branco · SVG e PNG) | `../01-horizontal/` |
 | Logo vertical | `../02-vertical/` |
 | Símbolo (ultramar, nanquim, branco, luz) | `../03-simbolo/` |
@@ -99,9 +99,10 @@ Nanquim 18,2:1; Luz sobre Nanquim 7,8:1; branco sobre Selo 4,8:1. Veja `referenc
   `font-variant-numeric: tabular-nums`. Substitui a Geist Mono.
 - **Pesos antigos.** Se o CSS atual usa 400/600/800, o `tokens.css` mapeia por faixa de peso:
   400 → 300, 500 → 500, 600 a 800 → 700, 900 → 900. Em código novo, use os pesos 300/500/700/900.
-- **Formatos.** Os arquivos enviados são OTF com contornos CFF. Navegadores aceitam OTF; WOFF2 é
-  melhor para a web. A TCPDF exige TrueType (.ttf). Converter formatos depende da licença da Museo
-  Sans: confirme com o responsável antes de gerar WOFF2 ou TTF.
+- **Arquivos** (conversão autorizada pelo ODSign). Web: `../00-fontes/woff2/` (o `tokens.css` já
+  aponta para eles). PDF: `../00-fontes/tcpdf/`, fontes prontas para a TCPDF (`museosans300`,
+  `museosans500`, `museosans700` etc.; itálicos com sufixo `i`). TrueType em `../00-fontes/ttf/` e
+  os OTF originais na raiz de `../00-fontes/`.
 
 ## Componentes (referência: `referencias/06-aplicacoes.png`)
 
@@ -162,7 +163,8 @@ ICP-Brasil"; vários métodos na mesma linha ("Código por WhatsApp e documento 
 variações: `referencias/10-selo-anatomia.png` e `referencias/11-selo-variacoes.png`.
 
 **Implementação sugerida na TCPDF.** Subclasse com `Header()`/`Footer()` para cabeçalho e rodapé;
-fontes Museo Sans 300/500/700 em TTF registradas com `TCPDF_FONTS::addTTFfont`; `ImageSVG` para logo,
+fontes prontas de `../00-fontes/tcpdf/` (copie para a pasta de fontes da TCPDF ou carregue com
+`AddFont('museosans700', '', '.../museosans700.php')`); `ImageSVG` para logo,
 símbolo e marca ICP-Brasil; `RoundedRect($x, $y, $w, $h, $r, '1110')` para as caixas com canto reto
 (na TCPDF a ordem dos cantos é superior direito, inferior direito, inferior esquerdo, superior
 esquerdo). Use os mesmos dados que a trilha atual já registra.
@@ -171,7 +173,8 @@ esquerdo). Use os mesmos dados que a trilha atual já registra.
 
 `../08-email/odsign-email-base.html` é o layout único de todos os e-mails (variáveis Handlebars
 documentadas no topo do arquivo). Versão 1.1: fonte Museo Sans por `@font-face` quando a variável
-opcional `url_fontes` aponta para os arquivos hospedados (Segoe UI, Helvetica e Arial como reserva) e
+opcional `url_fontes` aponta para os WOFF2 hospedados (copie `../00-fontes/woff2/` para o servidor;
+Segoe UI, Helvetica e Arial ficam como reserva) e
 logo nova em `img/odsign-logo-email.png` (296 × 65, exibida com 148 px). Mantenha os textos atuais de
 cada modelo. Exemplo preenchido: `../08-email/exemplo-documento-concluido.html`; prévia:
 `../08-email/preview-email.png`; regras: `referencias/09-email.png`.
@@ -193,6 +196,5 @@ largura. Veja `referencias/08-superadmin.png`.
 
 ## Depende de decisão do ODSign
 
-- Licença da Museo Sans para uso web, embutida em PDF e para conversão em WOFF2/TTF.
 - Aval do jurídico para exibir a marca ICP-Brasil na trilha (o manual de uso da marca do ITI define
   cores e tamanhos, mas não diz quem pode usá-la).

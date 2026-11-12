@@ -1,0 +1,72 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><link rel="stylesheet" href="../modelo-pdf/fontes.css"><style>body{margin:0;background:#E9EAEE}
+.od{font-family:'Museo Sans',system-ui,sans-serif;color:#0E132F;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+.od,.od *{box-sizing:border-box}
+/* ---------- selo de assinatura ---------- */
+.od-selo{width:252px;border-top:1.5px solid #0E132F;border-left:1.5px solid #0E132F;padding:9px 0 1px 12px}
+.od-selo-t{display:flex;align-items:center;gap:6px;font-size:8.5px;line-height:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#575D6F;white-space:nowrap}
+.od-selo-t img{width:12px;height:12px;display:block;flex-shrink:0}
+.od-selo-sig{height:44px;margin:4px 12px 0 0;border-bottom:1px solid #C9CDD8;display:flex;align-items:flex-end;padding-bottom:1px}
+.od-selo-sig img{height:42px;max-width:100%;display:block}
+.od-selo-n{margin-top:6px;font-size:14px;line-height:18px;font-weight:700;letter-spacing:-.005em}
+.od-selo-m{margin-top:1px;font-size:10.5px;line-height:14px;font-weight:300;color:#3C4258}
+.od-selo-f{margin-top:5px;font-size:9.5px;line-height:12px;font-weight:500;color:#575D6F}
+.od-linha{display:inline-flex;align-items:center;gap:6px;border-top:1px solid #0E132F;border-left:1px solid #0E132F;padding:4px 10px 1px 7px;font-size:9px;line-height:12px;font-weight:300;color:#3C4258;white-space:nowrap}
+.od-linha img{width:10px;height:10px;display:block}
+.od-linha b{font-weight:700;color:#0E132F}
+/* ---------- página A4 ---------- */
+.od-page{position:relative;width:794px;height:1123px;padding:52px 72px 0;background:#FFFFFF;overflow:hidden}
+.od-head{display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:14px;border-bottom:1px solid #DADCE3}
+.od-head img{height:20px;display:block}
+.od-head-r{text-align:right;font-size:10px;line-height:14px;color:#575D6F}
+.od-head-r b{display:block;font-size:11.5px;line-height:16px;font-weight:700;color:#0E132F}
+.od-foot{position:absolute;left:72px;right:72px;bottom:34px;display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid #DADCE3;font-size:9.5px;line-height:12px;color:#575D6F}
+.od-foot span{display:flex;align-items:center;gap:6px}
+.od-foot img{width:10px;height:10px;display:block}
+.od-eyebrow{font-size:9.5px;line-height:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#575D6F}
+.od-h1{margin:8px 0 0;font-size:22px;line-height:28px;font-weight:700;letter-spacing:-.01em}
+.od-status{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;line-height:16px;color:#3C4258}
+.od-status i{width:9px;height:9px;border-radius:0 4.5px 4.5px 4.5px;background:#098356;display:block}
+.od-status b{font-weight:700;color:#0E132F}
+.od-meta{display:grid;grid-template-columns:96px minmax(0,1fr) 92px minmax(0,1fr);row-gap:7px;column-gap:12px;margin-top:20px;font-size:11px;line-height:16px}
+.od-meta .k{color:#575D6F;font-weight:300}
+.od-meta .v{font-weight:500}
+.od-meta .w{grid-column:span 3}
+.od-hash{margin-top:20px;display:grid;grid-template-columns:minmax(0,1fr) 72px;column-gap:22px;align-items:center;background:#F4F5F9;border-radius:0 8px 8px 8px;padding:14px 16px}
+.od-hash .k{font-size:10px;line-height:14px;color:#575D6F}
+.od-hash .v{margin-top:2px;font-size:10.5px;line-height:15px;font-weight:500;word-break:break-all}
+.od-hash .u{margin-top:9px;font-size:10px;line-height:14px;color:#575D6F}
+.od-hash .u b{font-weight:700;color:#2F4BE3}
+.od-hash img{width:72px;height:72px;display:block}
+.od-h2{display:flex;justify-content:space-between;align-items:baseline;margin-top:28px;padding-bottom:9px;border-bottom:1.5px solid #0E132F}
+.od-h2 h2{margin:0;font-size:15px;line-height:20px;font-weight:700}
+.od-h2 span{font-size:10.5px;color:#575D6F}
+.od-sig{display:grid;grid-template-columns:minmax(0,1fr) 252px;column-gap:28px;padding:16px 0 15px;border-bottom:1px solid #DADCE3;align-items:start}
+.od-sig-n{font-size:13.5px;line-height:18px;font-weight:700}
+.od-sig-r{margin-top:1px;font-size:10.5px;line-height:15px;color:#575D6F}
+.od-kv{display:grid;grid-template-columns:84px minmax(0,1fr);row-gap:3px;margin-top:9px;font-size:10.5px;line-height:15px}
+.od-kv .k{color:#575D6F;font-weight:300}
+.od-kv .v{font-weight:500}
+.od-log{width:100%;border-collapse:collapse;font-size:10.5px;line-height:15px}
+.od-log td{padding:4.5px 0;border-bottom:1px solid #E6E7EC;vertical-align:top}
+.od-log td.t{width:118px;color:#575D6F;white-space:nowrap}
+.od-log td.ip{width:104px;text-align:right;color:#575D6F;white-space:nowrap}
+.od-log b{font-weight:700}
+.od-cert{margin-top:16px;display:grid;grid-template-columns:30px minmax(0,1fr);column-gap:14px;padding:16px 18px;border:1px solid #DADCE3;border-radius:0 8px 8px 8px}
+.od-cert h3{margin:0;font-size:12.5px;line-height:17px;font-weight:700}
+.od-cert p{margin:3px 0 0;font-size:10.5px;line-height:15px;color:#3C4258;font-weight:300}
+.od-cert .od-kv{margin-top:10px;grid-template-columns:132px minmax(0,1fr)}
+.od-legal{margin-top:16px;font-size:10.5px;line-height:16px;color:#3C4258;font-weight:300}
+.od-legal p{margin:0 0 8px}
+.od-legal b{font-weight:700;color:#0E132F}
+.od-anexo{margin-top:20px}
+.od-anexo-h{display:flex;justify-content:space-between;align-items:baseline}
+.od-anexo-h b{font-size:12.5px;line-height:17px;font-weight:700}
+.od-anexo-h span{font-size:10.5px;color:#575D6F}
+.od-fotos{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:10px}
+.od-foto{border:1px solid #DADCE3;border-radius:0 8px 8px 8px;overflow:hidden}
+.od-foto .img{height:196px;background:#F4F5F9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:10px;color:#8A8FA0}
+.od-foto .img.sig{background:#FFFFFF}
+.od-foto .img.sig img{width:78%;display:block}
+.od-foto .cap{padding:8px 11px 9px;border-top:1px solid #E6E7EC;font-size:10px;line-height:14px;color:#575D6F}
+.od-foto .cap b{display:block;font-size:10.5px;font-weight:700;color:#0E132F}
+</style></head><body style="margin:0;background:#fff"><div class="od" style="background:#fff;padding:40px;display:grid;grid-template-columns:repeat(3,252px);gap:40px 48px;width:max-content"><div><div style="font:500 11px 'Museo Sans';color:#8A8FA0;margin-bottom:10px">Código por SMS</div><div class="od-selo"><div class="od-selo-t"><img src="../modelo-pdf/img/odsign-simbolo.svg" alt="">Assinado eletronicamente</div><div class="od-selo-n">Thiago Mendes</div><div class="od-selo-m">Código por SMS</div><div class="od-selo-f">10/11/2026 09:40:41 · ID 4C2E9A71B05D</div></div></div><div><div style="font:500 11px 'Museo Sans';color:#8A8FA0;margin-bottom:10px">Código por WhatsApp</div><div class="od-selo"><div class="od-selo-t"><img src="../modelo-pdf/img/odsign-simbolo.svg" alt="">Assinado eletronicamente</div><div class="od-selo-n">Carlos Eduardo Lima</div><div class="od-selo-m">Código por WhatsApp</div><div class="od-selo-f">10/11/2026 11:02:55 · ID 1D7B3F08C6A2</div></div></div><div><div style="font:500 11px 'Museo Sans';color:#8A8FA0;margin-bottom:10px">Código por e-mail</div><div class="od-selo"><div class="od-selo-t"><img src="../modelo-pdf/img/odsign-simbolo.svg" alt="">Assinado eletronicamente</div><div class="od-selo-n">Mariana Albuquerque</div><div class="od-selo-m">Código por e-mail</div><div class="od-selo-f">10/11/2026 09:12:30 · ID 6E0A2B94D17C</div></div></div><div><div style="font:500 11px 'Museo Sans';color:#8A8FA0;margin-bottom:10px">Documento pessoal</div><div class="od-selo"><div class="od-selo-t"><img src="../modelo-pdf/img/odsign-simbolo.svg" alt="">Assinado eletronicamente</div><div class="od-selo-n">Renata Okada</div><div class="od-selo-m">Documento pessoal fotografado</div><div class="od-selo-f">10/11/2026 10:48:12 · ID 9F9F7FE6F0E4</div></div></div><div><div style="font:500 11px 'Museo Sans';color:#8A8FA0;margin-bottom:10px">Assinatura desenhada</div><div class="od-selo"><div class="od-selo-t"><img src="../modelo-pdf/img/odsign-simbolo.svg" alt="">Assinado eletronicamente</div><div class="od-selo-sig"><img src="../modelo-pdf/img/assinatura-exemplo.svg" alt="Assinatura desenhada de Carlos Eduardo Lima"></div><div class="od-selo-n">Carlos Eduardo Lima</div><div class="od-selo-m">Assinatura desenhada na tela</div><div class="od-selo-f">10/11/2026 11:02:55 · ID 1D7B3F08C6A2</div></div></div><div><div style="font:500 11px 'Museo Sans';color:#8A8FA0;margin-bottom:10px">Certificado ICP-Brasil</div><div class="od-selo"><div class="od-selo-t"><img src="../modelo-pdf/img/odsign-simbolo.svg" alt="">Assinado digitalmente</div><div class="od-selo-n">Paulo Henrique Souza</div><div class="od-selo-m">Certificado digital ICP-Brasil · e-CPF A3</div><div class="od-selo-f">10/11/2026 15:20:09 · ID B3C9E0F27A41</div></div></div><div style="grid-column:1/-1"><div style="font:500 11px 'Museo Sans';color:#8A8FA0;margin-bottom:10px">Selo em linha · rodapé das páginas do documento</div><div class="od-linha"><img src="../modelo-pdf/img/odsign-simbolo.svg" alt=""><span>Assinado eletronicamente por <b>Renata Okada</b> · 10/11/2026 10:48 · ID 9F9F7FE6F0E4</span></div></div></div></body></html>

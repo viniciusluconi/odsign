@@ -1,0 +1,75 @@
+ODSign · Selo de assinatura e trilha de evidências
+===================================================
+
+O QUE TEM NESTA PASTA
+  selo/         Selo em PNG (3x, fundo transparente) por método de autenticação, selo em linha
+                e a folha com todas as variações (odsign-selos.html).
+  modelo-pdf/   odsign-trilha-exemplo.pdf (modelo A4, 3 páginas), odsign-trilha-modelo.html
+                (fonte do modelo) e as páginas em PNG.
+  tcpdf/        odsign_selo.php (funções que desenham o selo na TCPDF), exemplo-selos.php
+                e exemplo-selos.pdf, gerado com essas funções.
+  marca-icp-brasil/  Marca ICP-Brasil em SVG (vertical e horizontal, positiva e negativa),
+                convertida dos arquivos EPS oficiais do ITI sem alterar o desenho nem as cores.
+
+Todos os nomes, contatos, IPs, IDs e hashes dos exemplos são fictícios.
+
+
+SELO DE ASSINATURA
+  Moldura        Só as linhas de cima e da esquerda (o canto reto do símbolo), 1,5 px, Nanquim #0E132F
+  Largura        252 px (66,7 mm). Altura automática: 79 px (20,9 mm); 127 px (33,6 mm) com assinatura desenhada
+  Recuo do texto 12 px (3,2 mm) a partir da linha da esquerda
+  Rótulo         Museo Sans 700, 8,5 px (6,4 pt), caixa-alta, espacejamento +10%, Grafite #575D6F,
+                 com o símbolo de 12 px (Ultramar; Nanquim na versão monocromática).
+                 "ASSINADO ELETRONICAMENTE", ou "ASSINADO DIGITALMENTE" quando o signatário usa o
+                 próprio certificado ICP-Brasil
+  Nome           Museo Sans 700, 14 px (10,5 pt), Nanquim #0E132F
+  Método         Museo Sans 300, 10,5 px (7,9 pt), #3C4258
+  Data · ID      Museo Sans 500, 9,5 px (7,1 pt), Grafite #575D6F
+  Assinatura     Imagem desenhada na tela com até 42 px de altura, sobre linha de base de 1 px #C9CDD8
+  Selo em linha  Para o rodapé das páginas do documento: símbolo de 10 px + texto de 9 px
+
+  Medidas em px a 96 px por polegada: 1 px = 0,2646 mm; 1 pt = 4/3 px.
+
+
+TRILHA DE EVIDÊNCIAS (MODELO)
+  Página 1  Documento, status, dados do envelope, hash SHA-256 do original com QR Code para
+            app.odsign.com.br/verificar e as assinaturas (dados de cada signatário + selo).
+  Página 2  Histórico do envelope (data e hora · evento · IP), certificação ICP-Brasil da
+            plataforma e validade jurídica. O quadro de certificação leva a marca oficial
+            ICP-Brasil (versão vertical positiva) com 62 px (16,4 mm) de largura. Não mude cores
+            nem proporções da marca; o mínimo do manual do ITI é 5 mm na vertical e 8,5 mm na
+            horizontal. Na TCPDF: $pdf->ImageSVG('icp-brasil-vertical-positiva.svg', $x, $y, 16.4);
+  Página 3  Anexos de autenticação: fotos do documento pessoal e assinatura desenhada, com o
+            SHA-256 de cada imagem. As fotos do modelo são ilustrações neutras.
+  Formato   A4, margens laterais de 72 px (19 mm); cabeçalho com o logo e "Trilha de assinaturas";
+            rodapé com o envelope e "Página X de Y da trilha".
+  Cores     Nanquim #0E132F (texto), Grafite #575D6F (rótulos), #3C4258 (texto secundário),
+            linhas #DADCE3, fundo de destaque #F4F5F9. Verde Selo #098356 só no indicador "Concluído".
+
+  O texto jurídico e os dados da certificação repetem o PDF que o app gera hoje. Revise com o
+  jurídico antes de publicar qualquer mudança nesses textos.
+
+
+COMO USAR NA TCPDF (o PDF atual do app é gerado pela TCPDF 6.11.4)
+  1. As fontes já estão convertidas para a TCPDF em 00-fontes/tcpdf: museosans100 a museosans900 e
+     os itálicos museosans100i a museosans900i (usados com SetFont('museosans300', 'I')). Copie os
+     arquivos para a pasta de fontes da TCPDF (K_PATH_FONTS) ou registre cada uma com:
+         $pdf->AddFont('museosans700', '', '/caminho/00-fontes/tcpdf/museosans700.php');
+     Os TTF de origem estão em 00-fontes/ttf, caso precisem gerar de novo com
+     TCPDF_FONTS::addTTFfont(). museosans300, museosans500 e museosans700 são o padrão em odsign_selo.php.
+  2. Inclua odsign_selo.php e desenhe o selo:
+         $altura = odsign_selo($pdf, $x, $y, [
+             'nome' => 'Renata Okada', 'metodo' => 'Documento pessoal fotografado',
+             'data' => '10/11/2026 10:48:12', 'id' => '9F9F7FE6F0E4',
+             'assinatura' => '/caminho/assinatura.png',   // opcional
+         ]);
+         odsign_selo_linha($pdf, $x, $y, ['nome' => ..., 'data' => ..., 'id' => ...]);
+  3. Para ver todas as variações (as fontes vêm de 00-fontes/tcpdf):
+         php exemplo-selos.php caminho/vendor/autoload.php
+  4. Caixas com o canto do símbolo (quadro do hash, certificação, anexos):
+         $pdf->RoundedRect($x, $y, $w, $h, $raio, '1110');
+     Na TCPDF a ordem dos cantos é: superior direito, inferior direito, inferior esquerdo e
+     superior esquerdo. "1110" deixa só o superior esquerdo reto.
+
+  Se preferirem gerar a trilha a partir de HTML, odsign-trilha-modelo.html pode ser convertido em
+  PDF por um navegador sem interface (por exemplo, Chrome headless) e depois anexado ao documento.

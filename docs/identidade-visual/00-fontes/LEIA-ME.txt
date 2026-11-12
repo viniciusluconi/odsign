@@ -1,0 +1,28 @@
+Museo Sans · fonte da identidade visual do ODSign
+==================================================
+
+Pesos 100, 300, 500, 700 e 900, cada um com itálico. Na marca usamos 300 (textos), 500 (destaques),
+700 (títulos) e 900 (números de impacto).
+
+ARQUIVOS
+  *.otf     Originais (OpenType/CFF). Para instalar no computador e usar em apps de design.
+  woff2/    Para sites e para o app web (@font-face). Mesmos contornos dos originais.
+  ttf/      TrueType, convertidos dos originais. Para programas que não aceitam OTF/CFF.
+  tcpdf/    Prontos para a TCPDF (PDF do app): museosans300.php + .z + .ctg.z e assim por diante.
+            Itálicos com sufixo "i" (museosans300i), usados com SetFont('museosans300', 'I').
+
+WEB (exemplo com os pesos da marca; o design-tokens/tokens.css do handoff já traz estas regras)
+  @font-face { font-family: 'Museo Sans'; src: url('/fontes/MuseoSans-300.woff2') format('woff2'); font-weight: 300; font-display: swap; }
+  @font-face { font-family: 'Museo Sans'; src: url('/fontes/MuseoSans-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+  @font-face { font-family: 'Museo Sans'; src: url('/fontes/MuseoSans-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+  @font-face { font-family: 'Museo Sans'; src: url('/fontes/MuseoSans-900.woff2') format('woff2'); font-weight: 900; font-display: swap; }
+  font-family: 'Museo Sans', 'Segoe UI', Helvetica, Arial, sans-serif;
+
+TCPDF
+  Copie os arquivos de tcpdf/ para a pasta de fontes da TCPDF (K_PATH_FONTS), ou carregue direto:
+    $pdf->AddFont('museosans700', '', '/caminho/00-fontes/tcpdf/museosans700.php');
+    $pdf->SetFont('museosans700', '', 10.5);
+  Testado na TCPDF 6.11.4: as fontes são embutidas no PDF (subconjunto TrueType).
+
+E-MAIL
+  Hospede os WOFF2 e informe a pasta na variável url_fontes do template (08-email).
