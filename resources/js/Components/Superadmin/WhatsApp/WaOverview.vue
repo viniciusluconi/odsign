@@ -162,7 +162,7 @@ const alertEvent = computed(() => {
                 <UiCard title="Conta WhatsApp Business">
                     <dl v-if="snap.waba" class="space-y-2 text-sm">
                         <div class="flex justify-between gap-3"><dt class="text-ink-700">Nome</dt><dd class="text-right font-medium">{{ snap.waba.name }}</dd></div>
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">ID</dt><dd class="font-mono text-xs">{{ snap.waba.id }}</dd></div>
+                        <div class="flex justify-between gap-3"><dt class="text-ink-700">ID</dt><dd class="font-medium tabular-nums text-xs">{{ snap.waba.id }}</dd></div>
                         <div v-if="snap.waba.business_verification_status" class="flex justify-between gap-3"><dt class="text-ink-700">Verificação da empresa</dt><dd>{{ verification[String(snap.waba.business_verification_status).toUpperCase()] ?? snap.waba.business_verification_status }}</dd></div>
                         <div v-if="snap.waba.account_review_status" class="flex justify-between gap-3"><dt class="text-ink-700">Revisão da conta</dt><dd>{{ review[snap.waba.account_review_status] ?? snap.waba.account_review_status }}</dd></div>
                         <div v-if="snap.waba.health_status?.can_send_message" class="flex justify-between gap-3"><dt class="text-ink-700">Saúde</dt><dd><UiBadge :tone="health[snap.waba.health_status.can_send_message]?.tone ?? 'neutral'">{{ health[snap.waba.health_status.can_send_message]?.label ?? snap.waba.health_status.can_send_message }}</UiBadge></dd></div>

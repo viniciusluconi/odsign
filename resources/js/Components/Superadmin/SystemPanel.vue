@@ -456,7 +456,7 @@ const showGitFiles = ref(false);
                         <p v-if="!git.repo || git.error" class="mt-2 text-sm text-danger-600">{{ git.error }}</p>
                         <template v-if="git.repo">
                             <ul class="mt-2 space-y-1 text-sm text-ink-700">
-                                <li>Último commit: <span class="font-mono text-xs text-ink-900">{{ git.head }}</span></li>
+                                <li>Último commit: <span class="font-medium tabular-nums text-xs text-ink-900">{{ git.head }}</span></li>
                                 <li>
                                     <span :class="git.pending ? 'font-medium text-warning-600' : ''">{{ git.pending ? `${git.pending} alteração(ões) sem commit` : 'Nenhuma alteração sem commit' }}</span>
                                     · {{ git.remote ? `${git.ahead} commit(s) a enviar` : 'branch ainda não existe no GitHub' }}

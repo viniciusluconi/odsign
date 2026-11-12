@@ -89,7 +89,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                         <div class="flex justify-between gap-3"><dt class="text-ink-700">Celular (WhatsApp)</dt><dd class="text-right"><span class="tabular-nums">{{ user.phone ? formatPhone(user.phone) : '—' }}</span> <UiBadge v-if="user.phone" :tone="user.phone_verified ? 'success' : 'warning'">{{ user.phone_verified ? 'confirmado' : 'não confirmado' }}</UiBadge></dd></div>
                         <div class="flex justify-between gap-3"><dt class="text-ink-700">Fuso horário</dt><dd>{{ user.timezone ?? 'padrão' }}</dd></div>
                         <div class="flex justify-between gap-3"><dt class="text-ink-700">Criado em</dt><dd>{{ formatDate(user.created_at, false) }}</dd></div>
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">ID</dt><dd class="font-mono">{{ user.id }}</dd></div>
+                        <div class="flex justify-between gap-3"><dt class="text-ink-700">ID</dt><dd class="font-medium tabular-nums">{{ user.id }}</dd></div>
                     </dl>
                 </UiCard>
             </div>
@@ -102,7 +102,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                     <table v-if="sessions.length" class="ods-table">
                         <thead><tr><th>Dispositivo</th><th>IP</th><th>Última atividade</th></tr></thead>
                         <tbody>
-                            <tr v-for="s in sessions" :key="s.id"><td v-tooltip="s.agent">{{ browser(s.agent) }} <span class="text-ink-500">{{ os(s.agent) }}</span></td><td class="font-mono text-xs">{{ s.ip ?? '—' }}</td><td :title="formatDate(s.last_activity)">{{ relativeTime(s.last_activity) }}</td></tr>
+                            <tr v-for="s in sessions" :key="s.id"><td v-tooltip="s.agent">{{ browser(s.agent) }} <span class="text-ink-500">{{ os(s.agent) }}</span></td><td class="font-medium tabular-nums text-xs">{{ s.ip ?? '—' }}</td><td :title="formatDate(s.last_activity)">{{ relativeTime(s.last_activity) }}</td></tr>
                         </tbody>
                     </table>
                     <UiEmptyState v-else title="Nenhuma sessão ativa" />

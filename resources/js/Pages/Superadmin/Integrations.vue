@@ -312,8 +312,8 @@ function copyWebhook() {
                         <template v-else-if="current.type === 'github'">
                             <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read and write no repositório." />
                             <dl class="grid grid-cols-1 gap-3 rounded-sm border border-ink-100 bg-surface-muted p-3 text-sm sm:grid-cols-2">
-                                <div><dt class="text-xs text-ink-700">Repositório (origin)</dt><dd class="font-mono text-xs break-all">{{ gitRemote?.url ?? 'sem remote origin' }}</dd></div>
-                                <div><dt class="text-xs text-ink-700">Branch atual</dt><dd class="font-mono text-xs">{{ gitRemote?.branch ?? '—' }}</dd></div>
+                                <div><dt class="text-xs text-ink-700">Repositório (origin)</dt><dd class="font-medium tabular-nums text-xs break-all">{{ gitRemote?.url ?? 'sem remote origin' }}</dd></div>
+                                <div><dt class="text-xs text-ink-700">Branch atual</dt><dd class="font-medium tabular-nums text-xs">{{ gitRemote?.branch ?? '—' }}</dd></div>
                             </dl>
                         </template>
                         <template v-else-if="current.type === 'whatsapp'">
@@ -361,10 +361,10 @@ function copyWebhook() {
                         <template v-else-if="current.type === 'freetsa'">
                             <p class="text-sm text-ink-700">Depois que o PDF final de um envelope é gravado, o ODSign envia à FreeTSA uma requisição RFC 3161 só com o SHA-256 dos bytes do arquivo (nunca o documento), confere a resposta (situação, algoritmo, resumo, nonce, assinatura e cadeia da FreeTSA) e guarda o .tsr. Não há credenciais: basta ativar.</p>
                             <dl class="grid grid-cols-1 gap-3 rounded-sm border border-ink-100 bg-surface-muted p-3 text-sm sm:grid-cols-2">
-                                <div><dt class="text-xs text-ink-700">Endereço</dt><dd class="font-mono text-xs break-all">{{ freetsa.url }}</dd></div>
+                                <div><dt class="text-xs text-ink-700">Endereço</dt><dd class="font-medium tabular-nums text-xs break-all">{{ freetsa.url }}</dd></div>
                                 <div><dt class="text-xs text-ink-700">Limite</dt><dd>1 requisição a cada {{ freetsa.min_interval_ms / 1000 }} s por IP de saída (fila), até {{ freetsa.tries }} tentativas com espera crescente</dd></div>
-                                <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Raiz da FreeTSA (SHA-256)</dt><dd class="font-mono text-xs break-all">{{ freetsa.ca_fingerprint ?? 'ausente' }}</dd></div>
-                                <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Certificado da TSA (SHA-256)</dt><dd class="font-mono text-xs break-all">{{ freetsa.tsa_fingerprint ?? 'ausente' }}</dd></div>
+                                <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Raiz da FreeTSA (SHA-256)</dt><dd class="font-medium tabular-nums text-xs break-all">{{ freetsa.ca_fingerprint ?? 'ausente' }}</dd></div>
+                                <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Certificado da TSA (SHA-256)</dt><dd class="font-medium tabular-nums text-xs break-all">{{ freetsa.tsa_fingerprint ?? 'ausente' }}</dd></div>
                             </dl>
                             <p class="text-xs text-ink-700">Carimbo independente da ICP-Brasil. Se a FreeTSA estiver fora do ar, o envelope conclui normalmente e o carimbo fica pendente até a emissão (com a hora real informada pela FreeTSA).</p>
                         </template>

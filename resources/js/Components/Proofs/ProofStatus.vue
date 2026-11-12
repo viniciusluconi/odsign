@@ -38,7 +38,7 @@ const state = computed(() => {
             <dl class="mt-2 grid gap-x-6 gap-y-1 text-sm" :class="{ 'sm:grid-cols-2': !compact }">
                 <template v-if="kind === 'timestamp'">
                     <div><dt class="inline text-ink-700">Emitido pela FreeTSA em </dt><dd class="inline font-medium">{{ formatDate(proof.issued_at) }}</dd></div>
-                    <div><dt class="inline text-ink-700">Série: </dt><dd class="inline font-mono text-xs">{{ proof.serial?.toUpperCase() }}</dd></div>
+                    <div><dt class="inline text-ink-700">Série: </dt><dd class="inline font-medium tabular-nums text-xs">{{ proof.serial?.toUpperCase() }}</dd></div>
                     <div class="text-xs text-ink-700" :class="{ 'sm:col-span-2': !compact }">Autoridade independente da ICP-Brasil. Data e hora (genTime) informadas pela FreeTSA na emissão.</div>
                 </template>
                 <template v-else>

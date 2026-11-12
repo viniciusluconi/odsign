@@ -127,7 +127,7 @@ const menu = (t: WaTemplate) => [
                 <dl class="space-y-2 text-sm">
                     <div v-if="viewing.parameters.length"><dt class="text-xs text-ink-700">Parâmetros</dt><dd>{{ viewing.parameters.map((p) => p.label).join(', ') }}</dd></div>
                     <div><dt class="text-xs text-ink-700">Usado em</dt><dd>{{ viewing.used_by.length ? viewing.used_by.map(actionLabel).join(', ') : 'nenhuma ação' }}</dd></div>
-                    <div v-if="viewing.meta_id"><dt class="text-xs text-ink-700">ID na Meta</dt><dd class="font-mono text-xs">{{ viewing.meta_id }}</dd></div>
+                    <div v-if="viewing.meta_id"><dt class="text-xs text-ink-700">ID na Meta</dt><dd class="font-medium tabular-nums text-xs">{{ viewing.meta_id }}</dd></div>
                     <div><dt class="text-xs text-ink-700">Atualizado</dt><dd>{{ formatDate(viewing.updated_at) }}</dd></div>
                 </dl>
                 <p v-if="!viewing.form" class="text-xs text-ink-700">Este modelo usa recursos que o editor não monta (mídia, vários botões ou outro link): edite-o pelo WhatsApp Manager.</p>

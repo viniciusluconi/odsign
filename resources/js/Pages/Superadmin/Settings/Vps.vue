@@ -176,7 +176,7 @@ watch(
                                 <dt class="shrink-0 text-ink-700">DNS</dt>
                                 <dd class="flex min-w-0 items-center gap-1.5">
                                     <span v-if="vps.dns.length" class="flex min-w-0 flex-wrap justify-end gap-1">
-                                        <span v-for="s in vps.dns" :key="s" class="rounded-sm bg-ink-050 px-1.5 py-0.5 font-mono text-xs">{{ s }}</span>
+                                        <span v-for="s in vps.dns" :key="s" class="rounded-sm bg-ink-050 px-1.5 py-0.5 font-medium tabular-nums text-xs">{{ s }}</span>
                                     </span>
                                     <span v-else class="text-ink-500" v-tooltip="agent.installed ? undefined : 'O agente de configuração informa o DNS do host'">indisponível</span>
                                     <UiTooltip :text="editHint"><UiButton size="sm" variant="ghost" :disabled="!canEdit" @click="openDns"><Pencil :size="18" /> Editar</UiButton></UiTooltip>
@@ -212,7 +212,7 @@ watch(
                             <button type="button" class="flex w-full items-start gap-2 px-5 py-3 text-left hover:bg-ink-050" :aria-expanded="expanded === r.id" @click="expanded = expanded === r.id ? null : r.id">
                                 <span class="min-w-0 flex-1">
                                     <span class="block font-medium">{{ r.label }}</span>
-                                    <span class="block truncate font-mono text-xs text-ink-700">{{ r.value }}</span>
+                                    <span class="block truncate font-medium tabular-nums text-xs text-ink-700">{{ r.value }}</span>
                                     <span class="block text-xs text-ink-500" v-tooltip="r.at ? formatDate(r.at) : undefined">{{ r.at ? relativeTime(r.at) : '' }}<template v-if="r.user"> · {{ r.user }}</template></span>
                                 </span>
                                 <UiBadge :tone="tone[r.status]">{{ r.status_label }}</UiBadge>

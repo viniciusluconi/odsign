@@ -53,7 +53,7 @@ const tone = (ok: boolean | null | undefined) => (ok ? 'text-success-600' : ok =
                 </div>
                 <dl v-if="r.valid" class="mt-3 space-y-1 text-sm">
                     <div><dt class="inline font-medium">Assunto: </dt><dd class="inline">{{ r.subject }}</dd></div>
-                    <div><dt class="inline font-medium">Envelope: </dt><dd class="inline font-mono text-xs">{{ r.envelope_id }}</dd></div>
+                    <div><dt class="inline font-medium">Envelope: </dt><dd class="inline font-medium tabular-nums text-xs">{{ r.envelope_id }}</dd></div>
                     <div><dt class="inline font-medium">Concluído: </dt><dd class="inline">{{ formatDate(r.completed_at) }}</dd></div>
                     <div v-for="s in r.signers" :key="s.name">✓ {{ s.name }} — {{ formatDate(s.signed_at) }} <span class="text-ink-700">· {{ s.method }}</span></div>
                 </dl>
@@ -65,10 +65,10 @@ const tone = (ok: boolean | null | undefined) => (ok ? 'text-success-600' : ok =
                 <p class="flex items-center gap-2 font-medium"><component :is="icon(r.valid)" :size="18" filled class="shrink-0" :class="tone(r.valid)" />Correspondência de hash (SHA-256)</p>
                 <p class="mt-1 text-ink-700">
                     <template v-if="r.match === 'contract'">O SHA-256 deste arquivo é o do contrato final registrado no envelope e impresso no comprovante.</template>
-                    <template v-else-if="r.match === 'certificate'">O SHA-256 deste arquivo é o do comprovante selado. Contrato final vinculado: <span class="font-mono text-xs break-all">{{ r.final_sha256 }}</span></template>
+                    <template v-else-if="r.match === 'certificate'">O SHA-256 deste arquivo é o do comprovante selado. Contrato final vinculado: <span class="font-medium tabular-nums text-xs break-all">{{ r.final_sha256 }}</span></template>
                     <template v-else>Nenhum arquivo registrado com este SHA-256.</template>
                 </p>
-                <p class="mt-1 font-mono text-xs break-all text-ink-700">{{ hash }}</p>
+                <p class="mt-1 font-medium tabular-nums text-xs break-all text-ink-700">{{ hash }}</p>
             </div>
 
             <!-- 2) Carimbo do tempo -->

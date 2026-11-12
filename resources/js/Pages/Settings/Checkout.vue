@@ -352,7 +352,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                             <div>
                                 <p class="ods-label">Pix copia e cola</p>
                                 <div class="flex gap-2">
-                                    <input :value="order.pix.payload" readonly aria-label="Código Pix copia e cola" class="h-10 min-w-0 flex-1 rounded-sm border border-ink-500 bg-surface-muted px-3 font-mono text-xs text-ink-900" @focus="($event.target as HTMLInputElement).select()" />
+                                    <input :value="order.pix.payload" readonly aria-label="Código Pix copia e cola" class="h-10 min-w-0 flex-1 rounded-sm border border-ink-500 bg-surface-muted px-3 font-medium tabular-nums text-xs text-ink-900" @focus="($event.target as HTMLInputElement).select()" />
                                     <UiButton variant="accent" @click="copy(order.pix.payload, 'Código Pix')"><Copy :size="20" />Copiar</UiButton>
                                 </div>
                                 <p v-if="pixExpiry(order.pix.expires_at)" class="ods-help mt-1">Válido até {{ pixExpiry(order.pix.expires_at) }}.</p>
@@ -380,7 +380,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                     <div v-if="order.boleto" class="mt-5 space-y-4">
                         <div>
                             <p class="ods-label">Linha digitável</p>
-                            <p class="rounded-sm border border-ink-100 bg-surface-muted px-3 py-2.5 font-mono text-sm break-all">{{ order.boleto.line }}</p>
+                            <p class="rounded-sm border border-ink-100 bg-surface-muted px-3 py-2.5 font-medium tabular-nums text-sm break-all">{{ order.boleto.line }}</p>
                         </div>
                         <div class="flex flex-wrap gap-2">
                             <UiButton variant="accent" @click="copy(order.boleto.line, 'Código do boleto')"><Copy :size="20" />Copiar código</UiButton>

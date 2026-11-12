@@ -110,8 +110,8 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                     <div><dt class="text-xs text-ink-700">Senha</dt><dd>{{ cert.password_configured ? 'Configurada' : 'Não configurada' }}</dd></div>
                     <div><dt class="text-xs text-ink-700">Chave</dt><dd>{{ cert.key_type }}</dd></div>
                     <div><dt class="text-xs text-ink-700">Enviado por</dt><dd>{{ cert.uploaded_by ?? '—' }} · {{ formatDate(cert.uploaded_at) }}</dd></div>
-                    <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Impressão SHA-256 do certificado</dt><dd class="font-mono text-xs break-all">{{ cert.fingerprint_sha256 }}</dd></div>
-                    <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Políticas</dt><dd class="font-mono text-xs break-all">{{ cert.policy_oids.join(', ') || '—' }}</dd></div>
+                    <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Impressão SHA-256 do certificado</dt><dd class="font-medium tabular-nums text-xs break-all">{{ cert.fingerprint_sha256 }}</dd></div>
+                    <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Políticas</dt><dd class="font-medium tabular-nums text-xs break-all">{{ cert.policy_oids.join(', ') || '—' }}</dd></div>
                 </dl>
                 <div class="mt-4 flex flex-wrap gap-2 border-t border-ink-100 pt-4">
                     <UiButton v-if="!replacing" variant="secondary" size="sm" @click="replacing = true"><Upload :size="18" />Substituir certificado</UiButton>

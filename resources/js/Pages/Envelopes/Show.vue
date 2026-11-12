@@ -159,7 +159,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     </div>
                     <dl v-else-if="tab === 'details'" class="mt-4 grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
                         <div><dt class="text-sm font-medium">Nome do envelope</dt><dd class="text-sm">{{ e.subject }}</dd></div>
-                        <div><dt class="text-sm font-medium">Identificador</dt><dd class="font-mono text-xs break-all">{{ e.id.toUpperCase() }}</dd></div>
+                        <div><dt class="text-sm font-medium">Identificador</dt><dd class="font-medium tabular-nums text-xs break-all">{{ e.id.toUpperCase() }}</dd></div>
                         <div><dt class="text-sm font-medium">De</dt><dd class="text-sm">{{ e.sender.name }}<br />{{ e.sender.email }}</dd></div>
                         <div><dt class="text-sm font-medium">Enviado</dt><dd class="text-sm">{{ formatDate(e.sent_at) }}</dd></div>
                         <div><dt class="text-sm font-medium">Última alteração</dt><dd class="text-sm">{{ formatDate(e.updated_at) }}</dd></div>
@@ -167,7 +167,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         <div class="sm:col-span-2"><dt class="text-sm font-medium">Mensagem</dt><dd class="text-sm whitespace-pre-line">{{ e.message || '—' }}</dd></div>
                         <div v-if="e.final_sha256" class="sm:col-span-2">
                             <dt class="flex items-center gap-1 text-sm font-medium"><ShieldCheck :size="18" filled class="shrink-0 text-success-600" />Hash SHA-256 do documento assinado</dt>
-                            <dd class="font-mono text-xs break-all">{{ e.final_sha256 }} · <a :href="route('verify.show', e.final_sha256)" class="text-accent-600 hover:underline">verificar</a></dd>
+                            <dd class="font-medium tabular-nums text-xs break-all">{{ e.final_sha256 }} · <a :href="route('verify.show', e.final_sha256)" class="text-accent-600 hover:underline">verificar</a></dd>
                         </div>
                         <div v-if="e.status === 'completed' && proofs && hasProofs" class="space-y-3 sm:col-span-2">
                             <dt class="text-sm font-medium">Provas do envelope</dt>
@@ -221,13 +221,13 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
             <dl class="grid grid-cols-1 gap-x-12 gap-y-5 px-4 md:grid-cols-2">
                 <div><dt class="font-medium">Assunto</dt><dd class="text-sm">{{ e.subject }}</dd></div>
                 <div><dt class="font-medium">Documentos</dt><dd class="text-sm">{{ e.documents.map((d) => d.name).join(', ') }}</dd></div>
-                <div><dt class="font-medium">ID do envelope</dt><dd class="font-mono text-sm">{{ e.id.toUpperCase() }}</dd></div>
+                <div><dt class="font-medium">ID do envelope</dt><dd class="font-medium tabular-nums text-sm">{{ e.id.toUpperCase() }}</dd></div>
                 <div><dt class="font-medium">Destinatários</dt><dd class="text-sm">{{ e.recipients.map((r) => r.name).join(', ') }}</dd></div>
                 <div><dt class="font-medium">Data de envio</dt><dd class="text-sm">{{ formatDate(e.sent_at) }}</dd></div>
                 <div><dt class="font-medium">Estado</dt><dd class="text-sm">{{ e.status_label }}</dd></div>
                 <div><dt class="font-medium">Criado em</dt><dd class="text-sm">{{ formatDate(e.created_at) }}</dd></div>
                 <div><dt class="font-medium">Titular</dt><dd class="text-sm">{{ e.sender.name }}</dd></div>
-                <div class="md:col-span-2"><dt class="font-medium">Hash SHA-256 (original / assinado)</dt><dd class="font-mono text-xs break-all">{{ e.original_sha256 ?? '—' }}<br />{{ e.final_sha256 ?? '—' }}</dd></div>
+                <div class="md:col-span-2"><dt class="font-medium">Hash SHA-256 (original / assinado)</dt><dd class="font-medium tabular-nums text-xs break-all">{{ e.original_sha256 ?? '—' }}<br />{{ e.final_sha256 ?? '—' }}</dd></div>
             </dl>
             <h3 class="mt-8 mb-2 px-4 text-lg font-medium">Atividades</h3>
             <div class="overflow-x-auto px-4">
@@ -238,7 +238,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                             <td class="whitespace-nowrap">{{ formatDate(a.created_at) }}</td>
                             <td>{{ a.actor_name }}<br /><span class="text-xs text-ink-700">{{ a.source }}{{ a.ip ? `: ${a.ip}` : '' }}</span></td>
                             <td>{{ a.action_label }}</td>
-                            <td>{{ a.description }}<span v-if="a.document_sha256" class="block font-mono text-[11px] text-ink-700">SHA-256 {{ a.document_sha256 }}</span></td>
+                            <td>{{ a.description }}<span v-if="a.document_sha256" class="block font-medium tabular-nums text-[11px] text-ink-700">SHA-256 {{ a.document_sha256 }}</span></td>
                             <td>{{ a.envelope_status }}</td>
                         </tr>
                     </tbody>
@@ -256,7 +256,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
             <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <figure v-for="d in docsOf?.identity_documents ?? []" :key="d.id">
                     <img :src="d.url" :alt="d.side === 'selfie' ? 'Selfie com o documento pessoal' : `${d.side_label} do documento pessoal`" class="w-full rounded-sm border border-ink-100" loading="lazy" />
-                    <figcaption class="mt-1 text-xs text-ink-700">{{ d.side_label }} · {{ d.type_label }} · {{ formatDate(d.captured_at) }}<span class="mt-0.5 block font-mono break-all">SHA-256 {{ d.sha256 }}</span></figcaption>
+                    <figcaption class="mt-1 text-xs text-ink-700">{{ d.side_label }} · {{ d.type_label }} · {{ formatDate(d.captured_at) }}<span class="mt-0.5 block font-medium tabular-nums break-all">SHA-256 {{ d.sha256 }}</span></figcaption>
                 </figure>
             </div>
         </UiModal>

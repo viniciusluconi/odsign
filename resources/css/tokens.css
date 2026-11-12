@@ -15,6 +15,9 @@
     --grafite: #575d6f;
     --selo: #098356;
     --linha: #e4e3e4;
+    /* Apoio (Identidade visual v2, handoff): divisória das linhas de tabela e fundo do status Rascunho. */
+    --linha-tabela: #f0eef4;
+    --rascunho: #f0eff0;
 
     /* Papéis de interface: sempre uma cor da paleta, uma tinta dela com branco ou ela com transparência. */
     --ink-900: var(--nanquim);
@@ -52,6 +55,10 @@
     --radius-sm: 4px;
     --radius-md: 8px;
     --radius-lg: 12px;
+    /* Canto reto do símbolo: todos os cantos arredondados menos o superior esquerdo (rounded-canto-sm/-/-lg). */
+    --radius-canto-sm: 0 6px 6px 6px;
+    --radius-canto-md: 0 8px 8px 8px;
+    --radius-canto-lg: 0 10px 10px 10px;
     --shadow-menu: 0 4px 16px rgba(14, 19, 47, 0.16);
     --shadow-modal: 0 16px 48px rgba(14, 19, 47, 0.24);
     --motion-fast: 100ms cubic-bezier(0.33, 0, 0.67, 1);

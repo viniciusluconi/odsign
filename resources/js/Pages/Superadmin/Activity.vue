@@ -106,7 +106,7 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                             </template>
                         </td>
                         <td class="max-w-[14rem] truncate font-mono text-xs text-ink-700 hidden lg:table-cell">{{ l.changes ? Object.keys(l.changes).join(', ') : '' }}</td>
-                        <td class="font-mono text-xs text-ink-700 hidden lg:table-cell">{{ l.ip }}</td>
+                        <td class="font-medium tabular-nums text-xs text-ink-700 hidden lg:table-cell">{{ l.ip }}</td>
                     </tr>
                 </tbody>
             </table>
@@ -126,7 +126,7 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                 <dl class="space-y-2.5 text-sm">
                     <div class="flex justify-between gap-3"><dt class="text-ink-700">Ação</dt><dd class="font-mono text-xs">{{ detail.action }}</dd></div>
                     <div v-if="detail.target_type" class="flex justify-between gap-3"><dt class="text-ink-700">Alvo</dt><dd>{{ detail.target_type }} #{{ detail.target_id }}</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">IP</dt><dd class="font-mono text-xs">{{ detail.ip ?? '—' }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-ink-700">IP</dt><dd class="font-medium tabular-nums text-xs">{{ detail.ip ?? '—' }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-700">Via “acessar como”</dt><dd>{{ detail.impersonated ? 'sim' : 'não' }}</dd></div>
                 </dl>
                 <div v-if="detail.changes" class="mt-5">
