@@ -1,4 +1,23 @@
 {
+    "conta-e-usuarios": {
+        "hash": "88a6bec73e40e99a710e8c78c5857771",
+        "summary": "Configurações da conta (empresa, padrões dos envelopes, tokens da API) e gestão de usuários: adicionar, editar, bloquear, excluir e restaurar.",
+        "generated_at": "2026-11-12T00:59:44+00:00",
+        "sources": [
+            "resources/js/Pages/Settings/Account.vue",
+            "resources/js/Pages/Settings/Users.vue",
+            "app/Http/Controllers/SettingsController.php"
+        ]
+    },
+    "contatos": {
+        "hash": "95ab1d70f842aa4c2775a3a936552402",
+        "summary": "Como adicionar, editar, pesquisar, ordenar, compartilhar, eliminar e restaurar contatos, ações em lote, permissões e sugestões de destinatários.",
+        "generated_at": "2026-11-12T00:57:19+00:00",
+        "sources": [
+            "resources/js/Pages/Contacts/Index.vue",
+            "app/Http/Controllers/ContactController.php"
+        ]
+    },
     "envelope-detalhes": {
         "hash": "3a96fcf74d3184bcc2ca0c9fa242d0d5",
         "summary": "Tela de detalhes do envelope: status, destinatários, histórico, provas, downloads e ações de reenviar, corrigir, anular, copiar e eliminar.",
@@ -51,6 +70,45 @@
         "sources": [
             "resources/js/Pages/Templates/Index.vue",
             "app/Http/Controllers/TemplateController.php"
+        ]
+    },
+    "perfil-e-assinatura": {
+        "hash": "ea9d180d07f5e6458ec88df795b293bc",
+        "summary": "Página Meu perfil: foto, nome, e-mail, fuso horário, celular, preferências de comunicação, assinatura salva e troca de senha.",
+        "generated_at": "2026-11-12T00:58:50+00:00",
+        "sources": [
+            "resources/js/Pages/Settings/Profile.vue",
+            "resources/js/Components/SignatureAdopt.vue",
+            "app/Http/Controllers/SettingsController.php"
+        ]
+    },
+    "plano-e-cobranca": {
+        "hash": "4d3216bc444b699ba767c336f8513070",
+        "summary": "Plano e cobrança: plano atual, consumo, comparação e contratação de planos, pagamento por cartão, Pix ou boleto, pedidos pendentes e cobranças.",
+        "generated_at": "2026-11-12T01:01:06+00:00",
+        "sources": [
+            "resources/js/Pages/Settings/Plan.vue",
+            "resources/js/Pages/Settings/Checkout.vue",
+            "app/Http/Controllers/CheckoutController.php",
+            "app/Services/Billing/BillingService.php"
+        ]
+    },
+    "relatorios": {
+        "hash": "1a228aba6986215f7e647197259642a1",
+        "summary": "Relatórios mostra números e gráfico diário dos envelopes do período escolhido, com taxa de conclusão, tempo médio e exportação em CSV.",
+        "generated_at": "2026-11-12T00:57:56+00:00",
+        "sources": [
+            "resources/js/Pages/Reports/Index.vue",
+            "app/Http/Controllers/ReportController.php"
+        ]
+    },
+    "webhooks": {
+        "hash": "53ffbf37d0952d45cc5288abf3d4e20b",
+        "summary": "Webhooks de saída: cadastrar URLs que recebem eventos dos envelopes, escolher eventos, testar, editar, excluir e acompanhar as entregas.",
+        "generated_at": "2026-11-12T01:01:47+00:00",
+        "sources": [
+            "resources/js/Pages/Settings/Webhooks.vue",
+            "app/Http/Controllers/SettingsController.php"
         ]
     }
 }
