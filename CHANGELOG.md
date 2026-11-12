@@ -1,5 +1,43 @@
 # Histórico de versões
 
+## [1.0.3] — 11/11/2026
+
+### Notas da revisão
+
+A versão 1.0.3 elimina a etapa de campos: em Preparar, o remetente escolhe a forma de autenticação de cada signatário (link, assinatura manuscrita, token por e-mail, SMS ou WhatsApp, ou documento pessoal fotografado com OCR local). O PDF final recebe a trilha de assinaturas, assinada com o certificado ICP-Brasil quando o selo está ativo.
+
+A contratação ganha página de pagamento própria, com cartão, Pix e boleto. O WhatsApp ganha jornadas, Chat e assistente de IA. Chegam ainda links curtos em ods.li, telas adaptadas ao celular, a referência interativa da API v1 e o acordo de tratamento de dados (DPA).
+
+No deploy, rode as migrações, reconstrua a imagem Docker (OCR) e configure o domínio ods.li e os dados LEGAL_* no .env. Jornadas e assistente de IA vêm desligados.
+
+### Alterações realizadas
+
+- Forma de autenticação por signatário em Preparar, no lugar da etapa de campos: link pessoal, assinatura manuscrita, token por e-mail, SMS ou WhatsApp, ou documento pessoal
+- Botão "Enviar para assinatura" no topo de Preparar, que salva e envia na mesma ação, e links antigos da tela de campos levados de volta a Preparar
+- Documento pessoal fotografado pela câmera do navegador, frente e verso, com OCR local e QR Code para continuar no celular
+- Fotos do documento pessoal guardadas cifradas e visíveis só para o remetente e os administradores, com cada visualização registrada na trilha
+- Trilha de assinaturas anexada ao fim do PDF final, assinado com o certificado ICP-Brasil da operadora quando o selo está ativo
+- Novos downloads do envelope concluído (documento assinado, original e trilha completa em ZIP), também na API e na assinatura pública
+- Exibição do documento assinado na própria página de assinatura após a conclusão, com links dos Termos e da Política de privacidade no termo de uso
+- Página de pagamento própria com cartão, Pix (QR Code) e boleto (linha digitável), com o cartão enviado direto ao Asaas sem ser guardado
+- Cartão sem resposta do Asaas deixa o pedido aguardando conferência, sem risco de cobrança dupla, e várias recusas seguidas pausam novas tentativas no cartão
+- Recebido no mês de Superadmin › Cobranças calculado no fuso de exibição
+- Jornadas de relacionamento e boas-vindas pelo WhatsApp em número dedicado, com orçamento, grupo de controle e resultados por etapa, desligadas por padrão
+- Chat em Superadmin › WhatsApp, no lugar da aba Mensagens, com tudo o que foi enviado e recebido, respostas da equipe e opções de assumir ou devolver a conversa
+- Assistente de IA no Chat, desligado por padrão, que responde com base nas referências do produto e na central de ajuda e confirma a identidade por código no e-mail antes de falar de dados da conta
+- Registro do aceite de dicas, novidades e ofertas, com aviso no app e opção em Meu perfil › Comunicações
+- Links curtos no domínio ods.li para assinatura e verificação, usados no SMS e no certificado
+- Verificação pública com aceite do código curto e sem falha quando o carimbo do tempo está indisponível
+- Reforço da segurança do selo: sem busca de intermediárias pelo AIA, cadeia de tamanho limitado, PFX tratado como sensível e sem erro 500 no envio do certificado
+- Opção de exibir a marca ICP-Brasil nos PDFs, desligada por padrão, e aviso para ativar a integração do selo após instalar o certificado
+- Correção do bloqueio que prendia a nova tentativa de prova e o teste da FreeTSA
+- Correções no SMS: resposta inesperada da SMS Mais não gera novo envio, webhook da Comtele restrito aos SMS dela, token do webhook trocável no painel e código sempre em até 160 caracteres
+- Adaptação do app e do Superadmin ao celular, com menu lateral recolhível, busca no cabeçalho e tabelas sem rolagem lateral, e visualização de PDF compatível com Safari/iOS
+- Referência interativa da API v1 com console de testes e contrato OpenAPI em JSON/YAML para Postman e geradores de SDK
+- API com suporte a forma de autenticação, mensagens de erro mais claras e novos guias de integração
+- Documentos legais com razão social e CNPJ no rodapé, encarregado nos Termos e na Política de privacidade, novo acordo de tratamento de dados (DPA) e assunto de privacidade no Fale conosco
+- Atualização da central de ajuda, do site e da documentação para o novo fluxo, com artigos sobre forma de autenticação, token e documento pessoal, remoção dos artigos sobre campos e capturas de tela refeitas
+
 ## [1.0.2] — 11/11/2026
 
 ### Notas da revisão
