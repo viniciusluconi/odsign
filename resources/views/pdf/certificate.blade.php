@@ -12,9 +12,9 @@
     $tz = $envelope->sender?->timezone ?: \App\Support\Dates::tz();
     $fmt = fn ($d) => $d ? $d->copy()->timezone($tz)->format('d/m/Y H:i:s') : '—';
     $storage = app(\App\Services\Storage\DocumentStorage::class);
-    $png = function ($path) use ($storage) {
-        try { return $path ? 'data:image/png;base64,'.base64_encode($storage->get($path)) : null; } catch (\Throwable) { return null; }
-    };
+    // Falha do armazenamento (S3 fora do ar) interrompe a geração com DocumentStorageException: a conclusão é refeita
+    // depois (envelopes:process-schedules), em vez de gravar o documento assinado sem a assinatura desenhada.
+    $png = fn ($path) => $path ? 'data:image/png;base64,'.base64_encode($storage->get($path)) : null;
     $envelope->loadMissing(['recipients.identityDocuments', 'documents', 'auditEvents', 'sender', 'fields']);
     $id = strtoupper($envelope->id);
     $generated = $completedAt ?? now();
@@ -23,7 +23,7 @@
         $logo = Trail::dataUri('image/png', (string) file_get_contents(public_path('email/logo.png')));
     }
     $symbol = is_file(public_path('email/simbolo.png')) ? Trail::dataUri('image/png', (string) file_get_contents(public_path('email/simbolo.png'))) : null;
-    $check = Trail::dataUri('image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#098356" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12.5 2.8 2.8L16.5 9.6"/></svg>');
+    $check = Trail::dataUri('image/svg+xml', \App\Support\SiteKit::iconSvg('circle-check', '#098356'));
     $docNames = $envelope->documents->pluck('name')->implode(', ');
     $pages = $envelope->documents->sum('pages');
     $people = Trail::participants($envelope);
@@ -50,8 +50,9 @@
 <meta charset="utf-8">
 <title>{{ $isTrail ? 'Trilha de assinaturas' : 'Comprovante de conclusão' }} — {{ $id }}</title>
 <style>
-    @font-face { font-family: 'Trilha'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/LiberationSans-Regular.ttf') }}') format('truetype'); }
-    @font-face { font-family: 'Trilha'; font-style: normal; font-weight: bold; src: url('{{ resource_path('fonts/LiberationSans-Bold.ttf') }}') format('truetype'); }
+    @font-face { font-family: 'Trilha'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/MuseoSans-300.ttf') }}') format('truetype'); }
+    @font-face { font-family: 'Trilha'; font-style: italic; font-weight: normal; src: url('{{ resource_path('fonts/MuseoSans-300-Italic.ttf') }}') format('truetype'); }
+    @font-face { font-family: 'Trilha'; font-style: normal; font-weight: bold; src: url('{{ resource_path('fonts/MuseoSans-700.ttf') }}') format('truetype'); }
     @page { margin: 96pt 40pt 74pt 40pt; }
     * { font-family: 'Trilha', 'DejaVu Sans', sans-serif; }
     body { font-size: 8.6pt; line-height: 1.38; color: #0E132F; margin: 0; }

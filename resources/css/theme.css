@@ -4,7 +4,7 @@
  * é removida, então classes como bg-red-500 ou text-gray-600 não geram CSS.
  */
 @theme {
-    --font-sans: 'Inter', Helvetica, Arial, sans-serif;
+    --font-sans: 'museo-sans', Helvetica, Arial, sans-serif;
     --color-*: initial;
     --color-white: var(--branco);
     --color-branco: var(--branco);
@@ -37,6 +37,8 @@
     --color-info-600: var(--info-600);
     --color-info-100: var(--info-100);
     --color-surface-muted: var(--surface-muted);
+    --color-chat-wallpaper: var(--chat-wallpaper);
+    --color-chat-outgoing: var(--chat-outgoing);
     --radius-sm: 4px;
     --radius-md: 8px;
     --radius-lg: 12px;

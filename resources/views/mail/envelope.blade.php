@@ -6,10 +6,13 @@
     Todo texto vindo de usuários passa por {{ }} ou htmlLine() (escapado).
 --}}
 @php
-    $font = "'Plus Jakarta Sans', 'Segoe UI', Helvetica, Arial, sans-serif";
+    $font = "'museo-sans', 'Segoe UI', Helvetica, Arial, sans-serif";
     $mono = "'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
     $tones = ['success' => 'color:#098356;font-weight:600;', 'danger' => 'color:#EC004C;font-weight:600;', 'mono' => "font-family:{$mono};font-weight:500;font-size:13px;word-break:break-all;"];
     $hasCard = $fromName || $lines || $messages || $details;
+    // Museo Sans servida pelo app (mesmos arquivos do build do Vite); sem o manifesto do build, fica no fallback.
+    $museo = fn (string $file) => rescue(fn () => \Illuminate\Support\Facades\Vite::asset("resources/fonts/web/{$file}"), null, false);
+    $museoFaces = array_filter(['300 400' => $museo('MuseoSans-300.woff2'), '500' => $museo('MuseoSans-500.woff2'), '600 700' => $museo('MuseoSans-700.woff2')]);
 @endphp
 <!doctype html>
 <html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml">
@@ -20,8 +23,11 @@
 <meta name="color-scheme" content="light">
 <meta name="supported-color-schemes" content="light">
 <title>{{ $mailSubject }}</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&display=swap">
 <style>
+@foreach ($museoFaces as $weight => $url)
+    @font-face { font-family: 'museo-sans'; src: url('{{ $url }}') format('woff2'); font-weight: {{ $weight }}; font-style: normal; }
+@endforeach
     body { margin: 0; padding: 0; width: 100% !important; background: #FFFFFF; -webkit-text-size-adjust: 100%; }
     table { border-collapse: collapse; }
     img { border: 0; outline: none; text-decoration: none; }

@@ -1,0 +1,78 @@
+/* ODSign · tokens da identidade visual v2 (Museo Sans)
+   Fonte: canvas "ODSign — Identidade visual" (novembro de 2026).
+   Os caminhos das fontes são relativos a este arquivo, dentro da pasta ODSign-identidade-visual.
+   Ao levar para o app, copie os arquivos de 00-fontes para a pasta pública de fontes e ajuste os url(). */
+
+/* ---------- Museo Sans ----------
+   Pesos usados: 300 (textos), 500 (destaques), 700 (títulos), 900 (números de impacto).
+   As faixas de peso abaixo deixam o CSS antigo funcionar sem trocar cada font-weight:
+   400 → 300 · 500 → 500 · 600, 700 e 800 → 700 · 900 → 900.
+   Licença: confirme se a licença da Museo Sans cobre uso web (e conversão para WOFF2) antes de publicar. */
+@font-face { font-family: 'Museo Sans'; src: url('../../00-fontes/MuseoSans-300.otf') format('opentype'); font-weight: 100 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Museo Sans'; src: url('../../00-fontes/MuseoSans-500.otf') format('opentype'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Museo Sans'; src: url('../../00-fontes/MuseoSans-700.otf') format('opentype'); font-weight: 600 800; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Museo Sans'; src: url('../../00-fontes/MuseoSans-900.otf') format('opentype'); font-weight: 900; font-style: normal; font-display: swap; }
+
+:root {
+  /* Cores da marca */
+  --od-ultramar: #2F4BE3;        /* símbolo, ações, links */
+  --od-nanquim: #0E132F;         /* logotipo, textos, fundos escuros */
+  --od-luz: #8EA5FD;             /* símbolo e destaques sobre Nanquim; botão do e-mail */
+  --od-nevoa: #E9EEFF;           /* superfícies e estados selecionados */
+  --od-grafite: #575D6F;         /* texto secundário e legendas */
+  --od-selo: #098356;            /* status assinado / válido */
+
+  /* Apoio */
+  --od-ultramar-100: #DDE3FF;    /* texto secundário sobre Ultramar */
+  --od-ultramar-200: #C9D2FA;    /* texto secundário sobre Nanquim */
+  --od-branco: #FFFFFF;
+  --od-texto: #0E132F;
+  --od-texto-corpo: #2A3046;
+  --od-texto-apoio: #3C4258;     /* texto secundário em documentos (trilha) */
+  --od-linha: #E4E3E4;           /* divisórias e bordas da interface */
+  --od-linha-tabela: #F0EEF4;
+  --od-linha-documento: #DADCE3; /* linhas da trilha em PDF */
+  --od-superficie: #F4F5F9;      /* fundo de destaque da trilha */
+  --od-rascunho: #F0EFF0;
+  --od-linha-assinatura: #C9CDD8;
+
+  /* Status (fundo / texto) */
+  --od-status-assinado-bg: var(--od-selo);      --od-status-assinado-fg: #FFFFFF;
+  --od-status-aguardando-bg: var(--od-nevoa);   --od-status-aguardando-fg: var(--od-ultramar);
+  --od-status-rascunho-bg: var(--od-rascunho);  --od-status-rascunho-fg: var(--od-grafite);
+  --od-status-recusado-fg: var(--od-grafite);   /* recusado e cancelado */
+
+  /* Tipografia */
+  --od-fonte: 'Museo Sans', 'Segoe UI', Helvetica, Arial, sans-serif;
+  --od-peso-texto: 300;
+  --od-peso-destaque: 500;
+  --od-peso-titulo: 700;
+  --od-peso-impacto: 900;
+  /* Escala (tamanho / entrelinha · peso · espacejamento) */
+  --od-display: 700 56px/64px var(--od-fonte);   --od-display-tracking: -0.02em;
+  --od-titulo: 700 32px/40px var(--od-fonte);    --od-titulo-tracking: -0.01em;
+  --od-corpo: 300 16px/26px var(--od-fonte);
+  --od-legenda: 500 13px/20px var(--od-fonte);
+  --od-rotulo: 700 12px/16px var(--od-fonte);    --od-rotulo-tracking: 0.1em;   /* caixa-alta */
+
+  /* Canto reto do símbolo: só o canto superior esquerdo fica reto */
+  --od-canto-sm: 0 6px 6px 6px;
+  --od-canto-md: 0 8px 8px 8px;
+  --od-canto-lg: 0 10px 10px 10px;
+  --od-raio-controle: 8px;       /* botões e campos da interface */
+  --od-raio-cartao: 10px;
+  --od-raio-pilula: 999px;       /* selos de status */
+
+  /* Espaçamento */
+  --od-esp-1: 4px;  --od-esp-2: 8px;  --od-esp-3: 12px; --od-esp-4: 16px;
+  --od-esp-5: 24px; --od-esp-6: 32px; --od-esp-7: 48px; --od-esp-8: 64px;
+
+  /* Bordas e sombras (a marca evita sombras; use só em elementos flutuantes) */
+  --od-borda: 1px solid var(--od-linha);
+  --od-sombra-flutuante: 0 1px 3px rgba(14, 19, 47, 0.12);
+}
+
+/* Utilitários */
+.od-canto { border-radius: var(--od-canto-lg); }
+.od-numeros { font-variant-numeric: tabular-nums; }   /* códigos, hashes, datas e valores */
+.od-rotulo { font: var(--od-rotulo); letter-spacing: var(--od-rotulo-tracking); text-transform: uppercase; }
