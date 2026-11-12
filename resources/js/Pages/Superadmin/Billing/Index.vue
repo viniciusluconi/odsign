@@ -28,7 +28,7 @@ import { formatDate, money, relativeTime, todayISO } from '@/lib/format';
 import type { Paginated } from '@/types';
 
 interface Pay { id: number; account: string; account_id: number; value: number; due_date: string; status: string; status_label: string; billing_type: string; description: string | null; invoice_url: string | null; asaas: boolean }
-interface Sub { id: number; account: string; account_id: number; plan: string; status: string; status_label: string; value: number; discount: number; effective: number; courtesy: boolean; next_due_date: string | null; asaas: boolean }
+interface Sub { id: number; account: string; account_id: number; plan: string; status: string; status_label: string; value: number; discount: number; effective: number; courtesy: boolean; billing_type: string | null; next_due_date: string | null; asaas: boolean }
 const props = defineProps<{
     tab: string;
     payments: Paginated<Pay>;
@@ -87,7 +87,7 @@ const payMenu = (p: Pay) => [
     { label: 'Cancelar cobrança', danger: true, action: () => router.post(route('superadmin.billing.cancel', p.id), {}, { preserveScroll: true }), hidden: settled(p) },
 ];
 const editSub = (s?: Sub) => {
-    sub.defaults({ account_id: s?.account_id ?? null, plan_id: props.plans.find((p) => p.name === s?.plan)?.id ?? null, discount: s?.discount ?? 0, courtesy: s?.courtesy ?? false, billing_type: 'UNDEFINED', next_due_date: s?.next_due_date ?? today });
+    sub.defaults({ account_id: s?.account_id ?? null, plan_id: props.plans.find((p) => p.name === s?.plan)?.id ?? null, discount: s?.discount ?? 0, courtesy: s?.courtesy ?? false, billing_type: types.find((t) => t.value === s?.billing_type)?.value ?? 'UNDEFINED', next_due_date: s?.next_due_date ?? today });
     sub.reset();
     sub.clearErrors();
     subDrawer.value = true;
@@ -103,7 +103,7 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
             <UiButton variant="primary" @click="payDrawer = true"><Plus :size="16" />Cobrança avulsa</UiButton>
         </template>
 
-        <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard label="Receita mensal recorrente" :value="money(stats.mrr)" :detail="`${stats.subscriptions} assinatura(s) pagante(s) · ${stats.courtesy} cortesia(s)`" tone="accent" />
             <StatCard label="Recebido no mês" :value="money(stats.received_month)" :detail="`${stats.received_month_count} pagamento(s) confirmado(s)`" tone="success" :href="route('superadmin.billing.index', { status: 'received' })" />
             <StatCard label="A receber" :value="money(stats.pending_value)" :detail="`${counts.pending ?? 0} cobrança(s) pendente(s)`" :href="route('superadmin.billing.index', { status: 'pending' })" />
@@ -130,7 +130,7 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
             </p>
             <UiDataTable>
                 <table v-if="payments.data.length" class="ods-table">
-                    <thead><tr><th>Conta</th><th>Descrição</th><th class="text-right">Valor</th><th>Vencimento</th><th>Forma</th><th>Situação</th><th class="w-12"></th></tr></thead>
+                    <thead><tr><th>Conta</th><th class="hidden lg:table-cell">Descrição</th><th class="text-right">Valor</th><th class="hidden md:table-cell">Vencimento</th><th class="hidden lg:table-cell">Forma</th><th>Situação</th><th class="w-12"></th></tr></thead>
                     <tbody>
                         <tr v-for="p in payments.data" :key="p.id">
                             <td>
@@ -140,13 +140,13 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
                                     <span v-else class="font-medium">{{ p.account }}</span>
                                 </div>
                             </td>
-                            <td>{{ p.description ?? '—' }} <UiBadge v-if="p.asaas" tone="info">Asaas</UiBadge></td>
+                            <td class="hidden lg:table-cell">{{ p.description ?? '—' }} <UiBadge v-if="p.asaas" tone="info">Asaas</UiBadge></td>
                             <td class="text-right font-medium tabular-nums">{{ money(p.value) }}</td>
-                            <td class="whitespace-nowrap">
+                            <td class="whitespace-nowrap hidden md:table-cell">
                                 {{ formatDate(p.due_date, false) }}
                                 <span v-if="p.status === 'overdue' || isLate(p.due_date, p.status)" class="block text-xs text-danger-600">{{ relativeTime(p.due_date) }}</span>
                             </td>
-                            <td class="text-ink-700">{{ types.find((t) => t.value === p.billing_type)?.label }}</td>
+                            <td class="text-ink-700 hidden lg:table-cell">{{ types.find((t) => t.value === p.billing_type)?.label }}</td>
                             <td><UiBadge :tone="tone(p.status)">{{ p.status_label }}</UiBadge></td>
                             <td><UiDropdown :items="payMenu(p)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Ações da cobrança"><MoreVertical :size="20" /></button></UiDropdown></td>
                         </tr>
@@ -162,7 +162,7 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
         <!-- Assinaturas -->
         <UiDataTable v-else-if="tab === 'subscriptions'">
             <table v-if="subscriptions.length" class="ods-table">
-                <thead><tr><th>Conta</th><th>Plano</th><th class="text-right">Valor</th><th class="text-right">Desconto</th><th class="text-right">Efetivo/ciclo</th><th>Próximo venc.</th><th>Situação</th><th class="w-24"></th></tr></thead>
+                <thead><tr><th>Conta</th><th class="hidden md:table-cell">Plano</th><th class="text-right hidden lg:table-cell">Valor</th><th class="text-right hidden lg:table-cell">Desconto</th><th class="text-right">Efetivo/ciclo</th><th class="hidden md:table-cell">Próximo venc.</th><th>Situação</th><th class="w-24"></th></tr></thead>
                 <tbody>
                     <tr v-for="s in subscriptions" :key="s.id">
                         <td>
@@ -172,11 +172,11 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
                                 <span v-else class="font-medium">{{ s.account }}</span>
                             </div>
                         </td>
-                        <td><UiBadge tone="info">{{ s.plan }}</UiBadge> <UiBadge v-if="s.asaas" tone="neutral">Asaas</UiBadge></td>
-                        <td class="text-right tabular-nums">{{ money(s.value) }}</td>
-                        <td class="text-right text-ink-700 tabular-nums">{{ s.discount ? `− ${money(s.discount)}` : '—' }}</td>
+                        <td class="hidden md:table-cell"><UiBadge tone="info">{{ s.plan }}</UiBadge> <UiBadge v-if="s.asaas" tone="neutral">Asaas</UiBadge></td>
+                        <td class="text-right tabular-nums hidden lg:table-cell">{{ money(s.value) }}</td>
+                        <td class="text-right text-ink-700 tabular-nums hidden lg:table-cell">{{ s.discount ? `− ${money(s.discount)}` : '—' }}</td>
                         <td class="text-right font-medium tabular-nums">{{ s.courtesy ? 'cortesia' : money(s.effective) }}</td>
-                        <td class="whitespace-nowrap">{{ formatDate(s.next_due_date, false) }}</td>
+                        <td class="whitespace-nowrap hidden md:table-cell">{{ formatDate(s.next_due_date, false) }}</td>
                         <td><UiBadge :tone="tone(s.status)">{{ s.status_label }}</UiBadge></td>
                         <td class="text-right"><UiButton size="sm" variant="secondary" @click="editSub(s)">Alterar</UiButton></td>
                     </tr>
@@ -191,7 +191,7 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
         <BillingReminders v-else-if="tab === 'reminders'" :reminders="reminders" />
 
         <!-- Inadimplência -->
-        <div v-else class="grid gap-6 lg:grid-cols-3">
+        <div v-else class="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <UiCard title="Suspensão automática" class="lg:col-span-2">
                 <form class="space-y-4" @submit.prevent="overdue.put(route('superadmin.billing.settings'), { preserveScroll: true })">
                     <p class="text-sm text-ink-700">Suspender automaticamente contas com cobrança vencida há mais de N dias. A conta é reativada sozinha quando não restar cobrança vencida (paga ou cancelada); contas suspensas manualmente e a conta da equipe do Superadmin não são afetadas.</p>
@@ -214,9 +214,9 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
             <form id="sub-form" class="space-y-4" @submit.prevent="sub.post(route('superadmin.billing.subscribe'), { preserveScroll: true, onSuccess: () => (subDrawer = false) })">
                 <UiSelect v-model="sub.account_id" label="Conta" placeholder="Selecione" :options="accounts.map((a) => ({ value: a.id, label: a.name }))" :error="sub.errors.account_id" />
                 <UiSelect v-model="sub.plan_id" label="Plano" placeholder="Selecione" :options="plans.map((p) => ({ value: p.id, label: `${p.name} — ${money(p.price)}/${p.cycle === 'yearly' ? 'ano' : 'mês'}` }))" :error="sub.errors.plan_id" />
-                <UiInput v-model.number="sub.discount" type="number" step="0.01" min="0" label="Desconto (R$)" />
+                <UiInput v-model.number="sub.discount" type="number" step="0.01" min="0" label="Desconto (R$)" :error="sub.errors.discount" />
                 <UiSwitch v-model="sub.courtesy" label="Cortesia (sem cobrança)" />
-                <UiSelect v-model="sub.billing_type" label="Forma de pagamento" :options="types" />
+                <UiSelect v-model="sub.billing_type" label="Forma de pagamento" :options="types" :error="sub.errors.billing_type" />
                 <UiInput v-model="sub.next_due_date" type="date" label="Primeiro vencimento" :error="sub.errors.next_due_date" />
             </form>
             <template #footer><UiButton variant="ghost" @click="subDrawer = false">Cancelar</UiButton><UiButton variant="primary" type="submit" form="sub-form" :loading="sub.processing">Salvar</UiButton></template>
@@ -227,7 +227,7 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
                 <UiInput v-model="pay.value" type="number" step="0.01" min="1" label="Valor (R$)" required :error="pay.errors.value" />
                 <UiInput v-model="pay.due_date" type="date" label="Vencimento" required :error="pay.errors.due_date" />
                 <UiInput v-model="pay.description" label="Descrição" required :error="pay.errors.description" />
-                <UiSelect v-model="pay.billing_type" label="Forma de pagamento" :options="types" />
+                <UiSelect v-model="pay.billing_type" label="Forma de pagamento" :options="types" :error="pay.errors.billing_type" />
             </form>
             <template #footer><UiButton variant="ghost" @click="payDrawer = false">Cancelar</UiButton><UiButton variant="primary" type="submit" form="pay-form" :loading="pay.processing">Criar cobrança</UiButton></template>
         </UiDrawer>

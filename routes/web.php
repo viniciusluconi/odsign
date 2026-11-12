@@ -15,6 +15,7 @@ use App\Http\Controllers\FolderController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\InstallController;
+use App\Http\Controllers\JourneyLinkController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
@@ -70,17 +71,27 @@ Route::prefix('assinar/{token}')->middleware('throttle:signing')->name('signing.
     Route::put('/campos/{field}', [SigningController::class, 'field'])->name('field');
     Route::post('/assinatura', [SigningController::class, 'adopt'])->name('adopt');
     Route::post('/concluir', [SigningController::class, 'finish'])->name('finish');
+    // Forma de autenticação: token por SMS/WhatsApp e documento pessoal fotografado pela câmera do navegador.
+    Route::post('/token/enviar', [SigningController::class, 'tokenSend'])->name('token.send');
+    Route::post('/documento-pessoal', [SigningController::class, 'identityCapture'])->middleware('throttle:20,1')->name('identity.store');
+    Route::get('/qrcode', [SigningController::class, 'qrCode'])->name('qrcode');
     Route::post('/recusar', [SigningController::class, 'decline'])->name('decline');
     Route::get('/baixar/{kind}', [SigningController::class, 'download'])->name('download');
+    Route::get('/documento-assinado', [SigningController::class, 'finalDocument'])->name('final');
 });
-// Link curto do link pessoal (usado nos botões dos modelos de WhatsApp aprovados): leva à mesma tela de assinatura.
-Route::get('/s/{token}', fn (string $token) => redirect()->route('signing.show', $token))->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:signing')->name('signing.short');
+// Link curto do link pessoal no APP_URL (botões dos modelos de WhatsApp aprovados e SMS sem domínio curto): leva à
+// mesma tela de assinatura. Tokens de 11 caracteres (os antigos, de 40, valem até expirar); o domínio curto (ods.li)
+// fica em routes/short.php.
+Route::get('/s/{token}', fn (string $token) => redirect()->route('signing.show', $token))->where('token', '[A-Za-z0-9]{11,80}')->middleware('throttle:signing')->name('signing.short');
+// Botões das mensagens de relacionamento pelo WhatsApp: registra o clique e leva ao destino da etapa.
+Route::get('/w/{code}', JourneyLinkController::class)->where('code', '[A-Za-z0-9]{2,40}')->middleware('throttle:60,1')->name('journeys.link');
 // robots.txt do app (o site e a ajuda têm os seus): telas logadas e links de assinatura fora dos buscadores.
 Route::get('/robots.txt', [SeoController::class, 'appRobots'])->name('robots');
 // Contratação vinda do site (botões de odsign.com.br/planos): cadastro ou Plano e cobrança.
 Route::get('/contratar/{plan}', [CheckoutController::class, 'start'])->whereNumber('plan')->name('checkout.start');
 Route::get('/verificar/{hash?}', [VerifyController::class, 'show'])->name('verify.show');
-Route::post('/verificar', [VerifyController::class, 'check'])->name('verify.check');
+// Verificação de arquivo enviado (público): confere carimbo e selo com o OpenSSL sobre até 30 MB; limitado por IP.
+Route::post('/verificar', [VerifyController::class, 'check'])->middleware('throttle:20,1')->name('verify.check');
 Route::get('/marca/logo', [BrandingController::class, 'logo'])->name('branding.logo');
 Route::get('/marca/logo-superadmin', [BrandingController::class, 'superadminLogo'])->name('branding.superadmin_logo');
 Route::get('/marca/favicon', [BrandingController::class, 'favicon'])->name('branding.favicon');
@@ -128,6 +139,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::delete('/envelopes/{envelope}', [EnvelopeController::class, 'destroy'])->name('envelopes.destroy');
     Route::post('/envelopes/{envelope}/restaurar', [EnvelopeController::class, 'restore'])->withTrashed()->name('envelopes.restore');
     Route::get('/envelopes/{envelope}/baixar/{kind}', [EnvelopeController::class, 'download'])->name('envelopes.download');
+    Route::get('/envelopes/{envelope}/documentos-pessoais/{identityDocument}', [EnvelopeController::class, 'identityDocument'])->middleware('throttle:60,1')->name('envelopes.identity');
     Route::post('/envelopes/{envelope}/provas/{kind}/reprocessar', [EnvelopeController::class, 'retryProof'])->middleware('throttle:20,1')->name('envelopes.proofs.retry');
 
     // Documentos do envelope
@@ -169,13 +181,18 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::put('/perfil', [SettingsController::class, 'updateProfile'])->name('profile.update');
         Route::put('/senha', [SettingsController::class, 'updatePassword'])->name('password.update');
         Route::put('/celular', [SettingsController::class, 'updatePhone'])->name('phone.update');
+        Route::put('/comunicacoes', [SettingsController::class, 'updateCommunications'])->name('communications.update');
+        Route::post('/comunicacoes/aviso', [SettingsController::class, 'answerCommunicationsPrompt'])->name('communications.prompt');
         Route::post('/assinatura', [SettingsController::class, 'saveSignature'])->name('signature.save');
         Route::post('/perfil/foto', [AvatarController::class, 'store'])->name('avatar.store');
         Route::delete('/perfil/foto', [AvatarController::class, 'destroy'])->name('avatar.destroy');
         Route::middleware('can:account-admin')->group(function () {
             // Plano e cobrança: plano atual, uso, cobranças e contratação online (anual por padrão).
             Route::get('/plano', [CheckoutController::class, 'show'])->name('plan');
-            Route::post('/plano', [CheckoutController::class, 'store'])->middleware('throttle:10,1')->name('plan.checkout');
+            // Página de pagamento própria (cartão, Pix ou boleto pelo Asaas, sem tokenização nem cartão guardado).
+            Route::get('/plano/pagamento', [CheckoutController::class, 'payment'])->name('plan.payment');
+            Route::post('/plano/pagamento', [CheckoutController::class, 'pay'])->middleware('throttle:10,1')->name('plan.checkout');
+            Route::get('/plano/pagamento/situacao', [CheckoutController::class, 'status'])->middleware('throttle:60,1')->name('plan.payment.status');
             Route::post('/plano/cancelar', [CheckoutController::class, 'cancel'])->name('plan.cancel');
             Route::get('/conta', [SettingsController::class, 'account'])->name('account');
             Route::put('/conta', [SettingsController::class, 'updateAccount'])->name('account.update');
@@ -263,6 +280,10 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/whatsapp/sincronizar', [Superadmin\WhatsAppController::class, 'sync'])->middleware('throttle:20,1')->name('whatsapp.sync');
             Route::post('/whatsapp/webhook', [Superadmin\WhatsAppController::class, 'subscribe'])->middleware('throttle:10,1')->name('whatsapp.subscribe');
             Route::post('/whatsapp/numeros/{id}/usar', [Superadmin\WhatsAppController::class, 'useNumber'])->name('whatsapp.numbers.use');
+            Route::post('/whatsapp/numeros/{id}/relacionamento', [Superadmin\WhatsAppController::class, 'useRelationshipNumber'])->name('whatsapp.numbers.relationship');
+            Route::delete('/whatsapp/numeros/relacionamento', [Superadmin\WhatsAppController::class, 'clearRelationshipNumber'])->name('whatsapp.numbers.relationship.clear');
+            Route::put('/whatsapp/jornadas', [Superadmin\WhatsAppController::class, 'updateJourneys'])->name('whatsapp.journeys.update');
+            Route::post('/whatsapp/jornadas/modelos', [Superadmin\WhatsAppController::class, 'journeyTemplates'])->middleware('throttle:5,1')->name('whatsapp.journeys.templates');
             Route::post('/whatsapp/numeros/{id}/registrar', [Superadmin\WhatsAppController::class, 'register'])->middleware('throttle:5,1')->name('whatsapp.numbers.register');
             Route::post('/whatsapp/modelos', [Superadmin\WhatsAppController::class, 'storeTemplate'])->middleware('throttle:30,1')->name('whatsapp.templates.store');
             Route::post('/whatsapp/modelos/recomendados', [Superadmin\WhatsAppController::class, 'recommended'])->middleware('throttle:5,1')->name('whatsapp.templates.recommended');
@@ -271,6 +292,13 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/whatsapp/acoes/associar', [Superadmin\WhatsAppController::class, 'autoLink'])->middleware('throttle:10,1')->name('whatsapp.actions.autolink');
             Route::put('/whatsapp/acoes/{action}', [Superadmin\WhatsAppController::class, 'updateAction'])->name('whatsapp.actions.update');
             Route::post('/whatsapp/acoes/{action}/testar', [Superadmin\WhatsAppController::class, 'testAction'])->middleware('throttle:10,1')->name('whatsapp.actions.test');
+            // Chat: conversas (convites, códigos, jornadas e respostas), resposta da equipe, assumir/devolver e assistente de IA.
+            Route::get('/whatsapp/chat', [Superadmin\WhatsAppChatController::class, 'index'])->name('whatsapp.chat.index');
+            Route::get('/whatsapp/chat/{conversation}', [Superadmin\WhatsAppChatController::class, 'show'])->name('whatsapp.chat.show');
+            Route::post('/whatsapp/chat/{conversation}/mensagens', [Superadmin\WhatsAppChatController::class, 'send'])->middleware('throttle:60,1')->name('whatsapp.chat.send');
+            Route::post('/whatsapp/chat/{conversation}/assumir', [Superadmin\WhatsAppChatController::class, 'take'])->name('whatsapp.chat.take');
+            Route::post('/whatsapp/chat/{conversation}/devolver', [Superadmin\WhatsAppChatController::class, 'release'])->name('whatsapp.chat.release');
+            Route::put('/whatsapp/assistente', [Superadmin\WhatsAppChatController::class, 'assistant'])->name('whatsapp.assistant.update');
             // SMS da plataforma (SMS Mais e Comtele): provedores e ordem de envio, saldo, rota da Comtele, texto de cada
             // ação e histórico de envios.
             Route::get('/sms', [Superadmin\SmsController::class, 'index'])->name('sms.index');

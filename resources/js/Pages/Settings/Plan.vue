@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Check, CreditCard, ExternalLink, Sparkles } from '@lucide/vue';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
-import UiInput from '@/Components/ui/UiInput.vue';
-import UiModal from '@/Components/ui/UiModal.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UsageMeter from '@/Components/Superadmin/UsageMeter.vue';
 import { formatDate, money } from '@/lib/format';
@@ -36,7 +34,7 @@ const props = defineProps<{
     subscription: { status: string; status_label: string; value: number; next_due_date: string | null; courtesy: boolean } | null;
     pending: { id: number; plan: string | null; cycle: string | null; value: number; created_at: string | null; invoice_url: string | null } | null;
     usage: Record<'envelopes' | 'users' | 'whatsapp' | 'sms', { used: number; limit: number | null }>;
-    payments: { id: number; description: string | null; value: number; due_date: string | null; status: string; status_label: string; invoice_url: string | null }[];
+    payments: { id: number; description: string | null; value: number; due_date: string | null; status: string; status_label: string; invoice_url: string | null; checkout: boolean }[];
     catalog: { offers: Offer[]; max_savings_pct: number | null };
     selected: { plan_id: number; cycle: Cycle } | null;
     checkoutAvailable: boolean;
@@ -61,17 +59,10 @@ const isCurrentExact = (o: Offer) => !!props.plan && planFor(o)?.id === props.pl
 const isSelected = (o: Offer) => !!props.selected && [o.monthly?.plan_id, o.yearly?.plan_id].includes(props.selected.plan_id);
 const paidNow = computed(() => !!props.plan && !props.plan.free);
 
-const confirming = ref<{ offer: Offer; plan: { id: number; cycle: Cycle; price: number } } | null>(null);
-const form = useForm({ plan_id: 0, document: '' });
+/** Contratar leva à página de pagamento do app (cartão, Pix ou boleto), com o plano e o ciclo escolhidos. */
 function choose(o: Offer) {
     const p = planFor(o);
-    if (!p) return;
-    form.plan_id = p.id;
-    form.clearErrors();
-    confirming.value = { offer: o, plan: p };
-}
-function submit() {
-    form.post(route('settings.plan.checkout'), { preserveScroll: true, onSuccess: () => (confirming.value = null) });
+    if (p) router.visit(route('settings.plan.payment', { plano: p.id }));
 }
 function cancelPending() {
     router.post(route('settings.plan.cancel'), {}, { preserveScroll: true });
@@ -90,20 +81,19 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
 <template>
     <Head title="Plano e cobrança" />
     <SettingsLayout title="Plano e cobrança">
-        <div class="grid max-w-6xl gap-6">
+        <div class="grid max-w-6xl grid-cols-1 gap-6">
             <UiAlert v-if="pending" tone="warning" title="Aguardando pagamento">
                 <p>
                     Pedido do plano <b>{{ pending.plan }}</b> ({{ cycleLabel(pending.cycle) }}) de <b>{{ money(pending.value) }}</b>. O novo plano é ativado assim que o pagamento for confirmado; até lá
                     seu plano atual continua valendo.
                 </p>
                 <div class="mt-3 flex flex-wrap gap-2">
-                    <a v-if="pending.invoice_url" :href="pending.invoice_url" target="_blank" rel="noopener" :class="extBtn('accent', 'sm')"><CreditCard :size="16" />Pagar agora</a>
-                    <span v-else class="text-sm text-ink-700">O link de pagamento aparece aqui em instantes. Atualize a página.</span>
+                    <Link :href="route('settings.plan.payment')" :class="extBtn('accent', 'sm')"><CreditCard :size="16" />Pagar agora</Link>
                     <UiButton variant="ghost" size="sm" @click="cancelPending">Cancelar pedido</UiButton>
                 </div>
             </UiAlert>
 
-            <div class="grid gap-4 lg:grid-cols-3">
+            <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <UiCard title="Plano atual" class="lg:col-span-1">
                     <p class="text-2xl font-semibold">{{ plan?.name ?? 'Sem plano' }}</p>
                     <p v-if="plan" class="mt-1 text-sm text-ink-700">
@@ -118,7 +108,7 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
                         Para cancelar ou voltar ao plano gratuito, fale com o suporte<template v-if="supportUrl">: <a :href="supportUrl" target="_blank" rel="noopener" class="text-accent-600 hover:underline">abrir o suporte</a></template>.
                     </p>
                 </UiCard>
-                <div class="grid gap-4 sm:grid-cols-2 lg:col-span-2">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-2">
                     <UsageMeter label="Envelopes enviados neste mês" :value="usage.envelopes.used" :max="usage.envelopes.limit" />
                     <UsageMeter label="Usuários" :value="usage.users.used" :max="usage.users.limit" />
                     <UsageMeter label="WhatsApp neste mês" :value="usage.whatsapp.used" :max="usage.whatsapp.limit === 0 ? 0 : usage.whatsapp.limit" />
@@ -147,7 +137,7 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
                     <template v-else>Fale com o suporte para mudar de plano.</template>
                 </UiAlert>
 
-                <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                     <article
                         v-for="o in offers"
                         :key="o.key"
@@ -210,12 +200,12 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
                     </article>
                 </div>
                 <p class="mt-3 text-xs text-ink-700">
-                    O pagamento é feito na página segura do Asaas, por Pix, boleto ou cartão de crédito. O novo plano é ativado automaticamente quando o pagamento é confirmado.
+                    O pagamento é feito aqui mesmo, por cartão de crédito, Pix ou boleto, processado com segurança pelo Asaas. O novo plano é ativado automaticamente quando o pagamento é confirmado.
                 </p>
             </section>
 
             <UiCard v-if="payments.length" title="Cobranças" :padded="false">
-                <div class="overflow-x-auto">
+                <div class="relative overflow-x-auto">
                     <table class="ods-table">
                         <thead><tr><th>Descrição</th><th>Vencimento</th><th class="text-right">Valor</th><th>Situação</th><th class="w-24"></th></tr></thead>
                         <tbody>
@@ -225,7 +215,8 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
                                 <td class="text-right tabular-nums">{{ money(p.value) }}</td>
                                 <td><UiBadge :tone="p.status === 'received' ? 'success' : p.status === 'overdue' ? 'danger' : p.status === 'pending' ? 'warning' : 'neutral'">{{ p.status_label }}</UiBadge></td>
                                 <td class="text-right">
-                                    <a v-if="p.invoice_url" :href="p.invoice_url" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline">Pagar<ExternalLink :size="14" /></a>
+                                    <Link v-if="p.checkout" :href="route('settings.plan.payment')" class="text-sm font-medium text-accent-600 hover:underline">Pagar</Link>
+                                    <a v-else-if="p.invoice_url" :href="p.invoice_url" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline">Pagar<ExternalLink :size="14" /></a>
                                 </td>
                             </tr>
                         </tbody>
@@ -234,26 +225,5 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
             </UiCard>
         </div>
 
-        <UiModal :open="!!confirming" title="Confirmar contratação" size="sm" @update:open="(v: boolean) => !v && (confirming = null)">
-            <form v-if="confirming" id="checkout-form" class="space-y-4" @submit.prevent="submit">
-                <div class="rounded-lg bg-surface-muted p-4">
-                    <p class="text-sm text-ink-700">Plano {{ confirming.plan.cycle === 'yearly' ? 'anual' : 'mensal' }}</p>
-                    <p class="text-lg font-semibold">{{ confirming.offer.name }}</p>
-                    <p class="mt-1 text-sm">
-                        <b>{{ money(confirming.plan.price) }}</b> por {{ confirming.plan.cycle === 'yearly' ? 'ano' : 'mês' }}, com renovação automática.
-                    </p>
-                    <p v-if="confirming.plan.cycle === 'yearly' && confirming.offer.yearly?.savings_pct" class="mt-1 text-xs font-semibold text-success-600">
-                        Você economiza {{ money(confirming.offer.yearly.savings_value) }} por ano em relação ao mensal.
-                    </p>
-                </div>
-                <UiInput v-if="!account.has_document" v-model="form.document" label="CPF ou CNPJ da conta" required inputmode="numeric" placeholder="Somente números" :error="form.errors.document" help="Usado na cobrança e no cadastro do pagador." />
-                <p class="text-sm text-ink-700">Você será levado à página de pagamento para escolher Pix, boleto ou cartão. Seu plano atual continua valendo até o pagamento ser confirmado.</p>
-                <p v-if="form.errors.plan_id" class="text-sm text-danger-600">{{ form.errors.plan_id }}</p>
-            </form>
-            <template #footer>
-                <UiButton variant="ghost" @click="confirming = null">Voltar</UiButton>
-                <UiButton variant="accent" type="submit" form="checkout-form" :loading="form.processing">Ir para o pagamento</UiButton>
-            </template>
-        </UiModal>
     </SettingsLayout>
 </template>

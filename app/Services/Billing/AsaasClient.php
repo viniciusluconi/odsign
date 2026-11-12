@@ -39,16 +39,23 @@ class AsaasClient
             ->withHeaders(['access_token' => $this->key, 'User-Agent' => 'OdSign']);
     }
 
-    /** Toda falha vira RuntimeException com mensagem clara (exibida no painel), sem a API key. */
-    protected function call(string $method, string $uri, array $data = []): array
+    /**
+     * Toda falha vira RuntimeException com mensagem clara (exibida no painel), sem a API key. Com `$uncertain`, falta
+     * de resposta (tempo esgotado, rede) e erro 5xx viram AsaasUncertainException: o Asaas pode ter processado a
+     * requisição (ex.: cobrança no cartão), então quem chamou não pode repetir às cegas.
+     */
+    protected function call(string $method, string $uri, array $data = [], ?int $timeout = null, bool $uncertain = false): array
     {
         try {
-            $res = $this->http()->{$method}($uri, $data);
+            $http = $this->http();
+            $res = ($timeout ? $http->timeout($timeout) : $http)->{$method}($uri, $data);
         } catch (ConnectionException) {
-            throw new RuntimeException('Asaas: sem resposta do servidor (tempo esgotado ou rede indisponível). Tente novamente.');
+            $message = 'Asaas: sem resposta do servidor (tempo esgotado ou rede indisponível). Tente novamente.';
+            throw $uncertain ? new AsaasUncertainException($message) : new RuntimeException($message);
         }
         if (! $res->successful()) {
-            throw new RuntimeException('Asaas: '.$this->hideKey($this->errorMessage($res)));
+            $message = 'Asaas: '.$this->hideKey($this->errorMessage($res));
+            throw $uncertain && $res->serverError() ? new AsaasUncertainException($message) : new RuntimeException($message);
         }
         $json = $res->json();
 
@@ -94,6 +101,34 @@ class AsaasClient
         return $this->call('post', '/subscriptions', $data);
     }
 
+    /**
+     * Assinatura com cartão (dados do cartão e do titular enviados direto, sem tokenização). O Asaas valida o cartão e,
+     * com vencimento hoje, já cobra a 1ª mensalidade. Tempo de 60 s (recomendação do Asaas) e resultado incerto em
+     * caso de timeout: a assinatura pode ter sido criada lá (ver findSubscriptions por externalReference).
+     */
+    public function createCardSubscription(array $data): array
+    {
+        return $this->call('post', '/subscriptions', $data, 60, true);
+    }
+
+    /** GET /subscriptions com filtros (ex.: externalReference). */
+    public function findSubscriptions(array $query): array
+    {
+        return $this->call('get', '/subscriptions', $query);
+    }
+
+    /** QR Code Pix da cobrança: encodedImage (PNG base64), payload (copia e cola) e expirationDate. */
+    public function pixQrCode(string $paymentId): array
+    {
+        return $this->call('get', "/payments/{$paymentId}/pixQrCode");
+    }
+
+    /** Linha digitável do boleto: identificationField, nossoNumero e barCode. */
+    public function identificationField(string $paymentId): array
+    {
+        return $this->call('get', "/payments/{$paymentId}/identificationField");
+    }
+
     public function updateSubscription(string $id, array $data): array
     {
         return $this->call('put', "/subscriptions/{$id}", $data);
@@ -107,6 +142,11 @@ class AsaasClient
     public function createPayment(array $data): array
     {
         return $this->call('post', '/payments', $data);
+    }
+
+    public function getPayment(string $id): array
+    {
+        return $this->call('get', "/payments/{$id}");
     }
 
     public function cancelPayment(string $id): array

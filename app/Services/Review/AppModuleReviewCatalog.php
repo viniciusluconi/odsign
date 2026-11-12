@@ -78,7 +78,7 @@ final class AppModuleReviewCatalog
             'name' => 'Contratação online',
             'description' => 'Configurações › Plano e cobrança e /contratar/{plano}: pedido pendente no Asaas e plano trocado só depois do pagamento.',
             'doc' => 'contratacao-online',
-            'terms' => ['CheckoutController', 'BillingService::checkout', '->checkout(', 'activatePending', 'cancelPending', 'firstInvoiceUrl', 'settings.plan', 'checkout.start'],
+            'terms' => ['CheckoutController', 'BillingService::checkout', '->checkout(', 'activatePending', 'cancelPending', 'firstInvoiceUrl', 'firstPayment', 'reconcile', 'pixFor', 'boletoFor', 'AsaasUncertainException', 'Settings/Checkout', 'settings.plan', 'checkout.start'],
             'guidance' => <<<'TXT'
             Métodos e arquivos:
             - App\Http\Controllers\CheckoutController: start (GET /contratar/{plano}, vindo do site: cadastro ou Plano e cobrança), show (Configurações › Plano e cobrança: plano atual, uso, cobranças), store (POST, throttle), cancel (pedido pendente), siteUrl, supportUrl, validDocument/formatDocument (CPF/CNPJ).

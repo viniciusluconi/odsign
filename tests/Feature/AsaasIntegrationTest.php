@@ -10,10 +10,12 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Billing\AsaasClient;
 use App\Services\Billing\BillingService;
+use App\Support\Dates;
 use App\Support\Tenant;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -249,6 +251,8 @@ class AsaasIntegrationTest extends TestCase
         $this->hook('PAYMENT_CONFIRMED', ['status' => 'CONFIRMED'] + $data)->assertOk();
         $this->assertSame(1, Payment::count());
         $this->assertSame(['received', '2026-12-12'], [$p->fresh()->status, $p->fresh()->paid_at->toDateString()]);
+        // Dia do pagamento no Brasil (não 00:00 UTC, que em Brasília seria o dia anterior).
+        $this->assertSame('12/12/2026', Dates::date($p->fresh()->paid_at));
         $this->assertSame('active', $sub->fresh()->status);
 
         // Entrega atrasada/fora de ordem não faz a cobrança paga voltar a vencida, nem a assinatura.
@@ -368,6 +372,63 @@ class AsaasIntegrationTest extends TestCase
         $this->assertSame('suspended', $manual->fresh()->status);
         $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_3', 'customer' => 'cus_2', 'status' => 'RECEIVED'])->assertOk();
         $this->assertSame('suspended', $manual->fresh()->status);
+    }
+
+    public function test_local_charges_become_overdue_and_suspend_without_asaas(): void
+    {
+        // Asaas desligado: nenhum webhook marca a cobrança local como vencida; o agendador faz isso.
+        $acc = Account::factory()->create();
+        $sub = $acc->subscription()->create(['plan_id' => Plan::factory()->create()->id, 'status' => 'active', 'value' => 30]);
+        $late = Payment::create(['account_id' => $acc->id, 'subscription_id' => $sub->id, 'value' => 30, 'due_date' => now('America/Sao_Paulo')->subDays(6)->toDateString(), 'status' => 'pending']);
+        $today = Payment::create(['account_id' => $acc->id, 'value' => 10, 'due_date' => now('America/Sao_Paulo')->toDateString(), 'status' => 'pending']);
+        // Cobrança do Asaas segue só pelo webhook (o Asaas decide quando vence).
+        $remote = Payment::create(['account_id' => Account::factory()->create()->id, 'value' => 10, 'due_date' => now()->subDays(10), 'status' => 'pending', 'asaas_payment_id' => 'pay_r']);
+
+        config(['services.asaas.overdue_days' => 0]);
+        $this->artisan('billing:suspend-overdue')->expectsOutput('Contas suspensas: 0');
+        $this->assertSame(['overdue', 'pending', 'pending'], [$late->fresh()->status, $today->fresh()->status, $remote->fresh()->status]);
+        $this->assertSame('overdue', $sub->fresh()->status);
+        $this->assertSame('active', $acc->fresh()->status);
+
+        config(['services.asaas.overdue_days' => 5]);
+        $this->artisan('billing:suspend-overdue')->expectsOutput('Contas suspensas: 1');
+        $this->assertSame('suspended', $acc->fresh()->status);
+
+        // Baixa manual da cobrança local: assinatura e conta voltam a ativas.
+        $this->post(route('superadmin.billing.paid', $late))->assertSessionHas('success');
+        $this->assertSame('active', $sub->fresh()->status);
+        $this->assertSame('active', $acc->fresh()->status);
+        Http::assertNothingSent();
+    }
+
+    public function test_refused_subscription_keeps_pending_checkout_order(): void
+    {
+        $this->asaasOn();
+        $acc = Account::factory()->create(['asaas_customer_id' => 'cus_1']);
+        $plan = Plan::factory()->create(['price' => 60]);
+        $pending = Subscription::create(['account_id' => $acc->id, 'plan_id' => $plan->id, 'status' => 'pending', 'value' => 60, 'billing_type' => 'PIX', 'asaas_subscription_id' => 'sub_pend']);
+        $open = Payment::create(['account_id' => $acc->id, 'subscription_id' => $pending->id, 'value' => 60, 'due_date' => now(), 'status' => 'pending', 'asaas_payment_id' => 'pay_pend']);
+        Http::fake(['*/subscriptions' => Http::sequence()->push(['errors' => [['description' => 'Recusada.']]], 400)->push(['id' => 'sub_new'], 200), '*/subscriptions/sub_pend' => Http::response(['deleted' => true], 200)]);
+        $form = ['account_id' => $acc->id, 'plan_id' => $plan->id, 'billing_type' => 'PIX', 'next_due_date' => now()->addDay()->toDateString()];
+
+        // Recusada pelo Asaas: o pedido da contratação online continua aberto, aqui e lá.
+        $this->post(route('superadmin.billing.subscribe'), $form)->assertSessionHas('error', 'Asaas: Recusada.');
+        $this->assertSame(['pending', 'pending'], [$pending->fresh()->status, $open->fresh()->status]);
+        Http::assertNotSent(fn (HttpRequest $r) => $r->method() === 'DELETE');
+
+        // Aceita: só então o pedido é cancelado (lá e aqui).
+        $this->post(route('superadmin.billing.subscribe'), $form)->assertSessionHas('success');
+        $this->assertSame(['canceled', 'canceled'], [$pending->fresh()->status, $open->fresh()->status]);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/subscriptions/sub_pend'));
+    }
+
+    public function test_received_this_month_uses_display_timezone(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-01 01:00:00', 'UTC')); // 30/11 22:00 em Brasília
+        $acc = Account::factory()->create();
+        Payment::create(['account_id' => $acc->id, 'value' => 10, 'due_date' => '2026-11-30', 'status' => 'received', 'paid_at' => now()]);
+        Payment::create(['account_id' => $acc->id, 'value' => 7, 'due_date' => '2026-10-31', 'status' => 'received', 'paid_at' => Carbon::parse('2026-11-01 01:00:00', 'UTC')]); // 31/10 em Brasília
+        $this->get(route('superadmin.billing.index'))->assertInertia(fn ($p) => $p->where('stats.received_month', 10)->where('stats.received_month_count', 1));
     }
 
     public function test_suspension_command_is_scheduled_daily(): void

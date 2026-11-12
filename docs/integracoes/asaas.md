@@ -9,18 +9,19 @@ Espelha no Asaas (API v3) as cobranças do Superadmin: clientes, assinaturas dos
 | `App\Services\Billing\AsaasClient` | cliente HTTP mínimo. `fromConfig()` (config `services.asaas.*`), `configured()`, `baseUrl()` (`production` → `https://api.asaas.com/v3`; qualquer outro valor → `https://api-sandbox.asaas.com/v3`), `testConnection()` (`GET /myAccount`), `createCustomer`, `createSubscription`, `updateSubscription`, `cancelSubscription`, `createPayment`, `cancelPayment`, `receiveInCash`, `subscriptionPayments`. Cabeçalho `access_token`, `connectTimeout` 10 s e `timeout` 20 s. Registrado no container (`AppServiceProvider`) como `AsaasClient::fromConfig()` |
 | `App\Services\Billing\BillingService` | `ensureCustomer`, `subscribe`, `oneOff`, `cancelPayment`, `markPaid`, `handleWebhook`, `suspendOverdue` |
 | `POST /webhooks/asaas` (`AsaasWebhookController`, rota `webhooks.asaas`) | webhook do Asaas, sem CSRF, cabeçalho `asaas-access-token` |
-| `billing:suspend-overdue` (`routes/console.php`) | suspensão diária às 03:00 (`bootstrap/app.php`, `withSchedule`), lê `services.asaas.overdue_days` |
+| `billing:suspend-overdue` (`routes/console.php`) | diário às 03:00 (`bootstrap/app.php`, `withSchedule`): marca as cobranças só locais em atraso como vencidas (`BillingService::markLocalOverdue`) e suspende (`suspendOverdue`, lê `services.asaas.overdue_days`) |
 | Superadmin › Cobranças (`/superadmin/cobrancas`, `Superadmin\BillingController`, `Pages/Superadmin/Billing/Index.vue`) | assinaturas (desconto, cortesia, forma de pagamento, 1º vencimento), cobranças avulsas, cancelar, marcar como paga (`receiveInCash`), reenviar link, aba Inadimplência (dias para suspender) |
 | Superadmin › Integrações › Asaas (`Superadmin\IntegrationController`, `Pages/Superadmin/Integrations.vue`) | API key, ambiente, token do webhook, dias para suspensão; teste de conexão; URL do webhook para copiar |
 | `App\Services\IntegrationConfigurator` | integração ativa no painel sobrescreve o `.env` (`ASAAS_API_KEY`, `ASAAS_ENVIRONMENT`, `ASAAS_WEBHOOK_TOKEN`, `ASAAS_SUSPEND_AFTER_DAYS`) |
+| Contratação online (página de pagamento própria) | `CheckoutController::payment/pay/status`, rotas `settings.plan.payment` (GET `/configuracoes/plano/pagamento?plano=`), `settings.plan.checkout` (POST JSON, `throttle:10,1`) e `settings.plan.payment.status` (GET JSON `?pedido=`); tela `Pages/Settings/Checkout.vue`, utilitários `lib/card.ts` e `lib/document.ts`, logotipos das bandeiras em `public/img/card-brands/` (CC0) |
 | Modelos | `Account` (`asaas_customer_id`, `status`, `suspended_at`, `settings.billing_suspended_at`), `Subscription` (`asaas_subscription_id`, status `active/overdue/canceled/courtesy`), `Payment` (`asaas_payment_id`, status `pending/received/overdue/canceled/refunded`) |
 
 ## Regras importantes
 
-- **Valores em reais** (decimal com 2 casas) nos dois lados, sem conversão para centavos; datas `aaaa-mm-dd`. Vencimento "a partir de hoje" e a data da baixa manual usam o fuso de exibição (`Dates::today()`).
+- **Valores em reais** (decimal com 2 casas) nos dois lados, sem conversão para centavos; datas `aaaa-mm-dd`. Vencimento "a partir de hoje" e a data da baixa manual usam o fuso de exibição (`Dates::today()`). A data de pagamento do webhook (`paymentDate`/`clientPaymentDate`, dia no Brasil) vira `paid_at` no início desse dia no fuso de exibição (hoje = agora), nunca 00:00 UTC (que em Brasília seria o dia anterior). "Recebido no mês" em Cobranças conta o mês do fuso de exibição.
 - **Credenciais**: cifradas no banco (`encrypted:array`) e mascaradas na tela (`••••` + 4 últimos). Mensagens de erro nunca trazem a API key (o texto é filtrado). Erros HTTP viram mensagens claras: descrição do Asaas (`errors[].description`) ou, sem ela, 401 (API key inválida ou de outro ambiente), 403, 404, 429 e 5xx. Falta de rede ou timeout vira "sem resposta do servidor".
 - **Ambiente** validado ao salvar (`sandbox` ou `production`); dias para suspensão inteiro de 0 a 120.
-- **Assinatura**: o cliente Asaas é criado uma vez por conta (`externalReference` = id da conta). A nova assinatura é criada no Asaas (`externalReference` `sub:ID`) **antes** de cancelar a anterior lá; se o Asaas recusar, a troca é desfeita (assinatura anterior e plano da conta continuam). Cortesia ou valor efetivo zero não criam assinatura no Asaas.
+- **Assinatura**: o cliente Asaas é criado uma vez por conta (`externalReference` = id da conta). A nova assinatura é criada no Asaas (`externalReference` `sub:ID`) **antes** de cancelar a anterior lá e o pedido pendente da contratação online; se o Asaas recusar, a troca é desfeita (assinatura anterior, plano da conta e pedido pendente continuam). Ao alterar uma assinatura na tela, a forma de pagamento atual vem preenchida. Cortesia ou valor efetivo zero não criam assinatura no Asaas.
 - **Avulsa**: `externalReference` `pay:ID`; se o Asaas recusar, a cobrança local é removida (nada fica pela metade).
 - **Cancelar / marcar como paga**: só cobranças pendentes ou vencidas (pagas, canceladas e estornadas são recusadas no backend e as ações somem do menu).
 - **Webhook**:
@@ -33,19 +34,76 @@ Espelha no Asaas (API v3) as cobranças do Superadmin: clientes, assinaturas dos
   - `overdue_days = 0` desliga. A suspensão atinge contas **ativas** com cobrança vencida há **mais de** N dias (vencimento anterior a hoje − N);
   - nunca suspende a conta da equipe do Superadmin (conta com usuário `is_superadmin`);
   - marca a suspensão automática em `settings.billing_suspended_at` e registra `suspended_overdue` no log.
-  - Os dias salvos em Cobranças › Inadimplência valem também com o Asaas desligado (cobranças só locais).
+  - Os dias salvos em Cobranças › Inadimplência valem também com o Asaas desligado (cobranças só locais). Como nenhum webhook avisa o vencimento delas, o comando diário primeiro marca como **vencidas** as cobranças sem `asaas_payment_id` pendentes com vencimento anterior a hoje (fuso de exibição), e a assinatura ativa delas como inadimplente, mesmo com `overdue_days = 0`. As cobranças do Asaas seguem só pelo webhook.
 - **Reativação**: quando uma cobrança vencida deixa de estar em aberto (paga pelo webhook ou à mão, cancelada ou com novo vencimento):
   - a assinatura volta a ativa se não restar outra vencida;
   - a conta é reativada (log `reactivated_paid`) se não restar nenhuma vencida e se a suspensão atual foi a automática. Conta suspensa manualmente pelo Superadmin continua suspensa.
 - A tela de Cobranças mostra a situação **efetiva** (painel ou `.env`): aviso "Asaas desligado" e dias de suspensão.
 
+## Contratação online (página de pagamento própria, 11/11/2026)
+
+Referência de desenho: checkout de página única com resumo do pedido fixo (padrão do Stripe Checkout e do checkout inline
+do Paddle), em página e não em modal (cartão + titular + Pix/boleto não cabem bem numa janela e a página pode ser
+retomada). Campos do cartão na ordem número → validade → CVV → nome (Baymard), máscara com espaços e bandeira detectada.
+
+- **Fluxo**: Plano e cobrança › Contratar → `/configuracoes/plano/pagamento?plano=ID`. Sem `plano`, retoma o pedido
+  pendente (Pix/boleto já gerado). "Pagar agora" (alerta e tabela de cobranças) leva à mesma página.
+- **Formas** (`BillingService::checkout($account, $plan, CREDIT_CARD|PIX|BOLETO, $card, $remoteIp)`): assinatura no Asaas
+  com `billingType` da forma escolhida (não mais `UNDEFINED`), 1ª cobrança hoje (boleto: hoje + 3 dias).
+  - **Cartão, sem tokenização**: `createCardSubscription` envia `creditCard` (`holderName`, `number`, `expiryMonth`,
+    `expiryYear`, `ccv`), `creditCardHolderInfo` (`name`, `email` do usuário, `cpfCnpj`, `postalCode`, `addressNumber`,
+    `phone`/`mobilePhone` sem o 55) e `remoteIp` (IP do pagador, `trustProxies`). Timeout de 60 s (recomendação do
+    Asaas). O Asaas valida e cobra na hora; a 1ª cobrança é espelhada em seguida e, `CONFIRMED`, ativa o plano.
+    **Nada do cartão é gravado**: nem número/CVV (só passam na requisição JSON, fora da sessão, `dontFlash` em
+    `bootstrap/app.php`), nem o `creditCardToken` que o Asaas devolve (só o id da assinatura é lido). A página limpa
+    número, validade e CVV da memória depois do envio.
+  - **Recusa** (HTTP 400): nada é criado; a mensagem do Asaas aparece sem o prefixo técnico, com orientação. 5 recusas
+    por conta em 1 h pausam o cartão (`RateLimiter`, 429); Pix e boleto seguem liberados.
+  - **Sem resposta** (timeout/rede/5xx → `AsaasUncertainException`): a assinatura pode ter sido criada e cobrada. O
+    pedido fica pendente sem id remoto, a página mostra "Confirmando…" e consulta a situação; `reconcile` procura
+    `GET /subscriptions?customer=&externalReference=sub:ID`: achou → grava o id e espelha a cobrança; não achou depois
+    de 3 min → descarta o pedido (nada foi cobrado). Enquanto não se sabe, nova tentativa é recusada.
+  - **Pix**: `GET /payments/{id}/pixQrCode` (imagem base64 + copia e cola + validade), em cache por 10 min.
+  - **Boleto**: `GET /payments/{id}/identificationField` + `bankSlipUrl` de `GET /payments/{id}`, em cache por 1 h.
+- **Um pedido por vez**: mesmo plano e mesma forma (Pix/boleto) com cobrança em aberto reaproveita a cobrança; outra
+  forma ou plano cancela o pedido anterior. Pedido no cartão com a 1ª cobrança ainda pendente não é substituído nos
+  primeiros 10 min (para não cancelar uma cobrança que a operadora ainda vai aprovar). Se mesmo assim uma cobrança de
+  pedido cancelado for paga, fica no log `checkout_paid_after_cancel` para a equipe resolver.
+- **Situação** (`status`, consultada pela página a cada 3–15 s): `refreshPending` atualiza pelo Asaas no máximo a cada
+  15 s por pedido, então funciona mesmo sem webhook. Estados: `paid`, `awaiting`, `processing`, `canceled`. Só pedidos
+  da própria conta (404 para outras).
+- Renovações pendentes (mensalidades) continuam com o link da cobrança do Asaas na tabela de cobranças.
+
 ## Testes
 
-- `tests/Feature/AsaasIntegrationTest.php`: cliente (sandbox/produção, container, mensagens de erro sem a chave, timeout), teste de conexão pelo painel, validação ao salvar, assinatura/avulsa pelo painel com valores em reais, recusa do Asaas sem efeito parcial, troca de plano, baixa manual/cancelamento só de cobranças em aberto, webhook (token, eventos desconhecidos/malformados, espelhamento único, idempotência, fora de ordem, mapeamento de status, vínculo por referência sem cruzar contas, sem tenant), suspensão (dias, conta paga, conta do Superadmin, limite "mais de N dias") e reativação (só automática, só depois de quitar tudo), agendamento diário.
+- `tests/Feature/CheckoutTest.php`: página de pagamento (Pix com QR Code, boleto com linha digitável e PDF, cartão enviado sem token e nada gravado em banco/log/sessão, recusa sem efeito e pausa após recusas, cartão sem resposta não repetido e conferido por referência, descarte após 3 min, isolamento entre contas, só administradores).
+- `tests/Feature/AsaasIntegrationTest.php`: cliente (sandbox/produção, container, mensagens de erro sem a chave, timeout), teste de conexão pelo painel, validação ao salvar, assinatura/avulsa pelo painel com valores em reais, recusa do Asaas sem efeito parcial, troca de plano, baixa manual/cancelamento só de cobranças em aberto, webhook (token, eventos desconhecidos/malformados, espelhamento único, idempotência, fora de ordem, mapeamento de status, vínculo por referência sem cruzar contas, sem tenant), suspensão (dias, conta paga, conta do Superadmin, limite "mais de N dias", cobranças só locais marcadas como vencidas) e reativação (só automática, só depois de quitar tudo), pedido pendente preservado quando o Asaas recusa a assinatura, datas no fuso de exibição (dia do pagamento, recebido no mês), agendamento diário.
 - `tests/Feature/SuperadminTest.php`: fluxo local de cobranças + webhook + suspensão; cliente no sandbox.
 - Todos com `Http::fake` e `Http::preventStrayRequests()`; a API real nunca é chamada.
 
 ## Integridade
+
+### Revisão de 11/11/2026 18:45 — status: ÍNTEGRO
+
+Conferidos de novo: `AsaasClient` (sandbox/produção, `connectTimeout` 10 s / `timeout` 20 s, mensagens de erro sem a API key), webhook (token em tempo constante, recusa sem token, `Tenant::clear()`, modelos `Payment`/`Subscription` sem escopo de tenant e localizados só pelos ids do Asaas, idempotência e ordem, eventos desconhecidos com 200), mapeamento de status, valores em reais, configurador (painel > `.env`), salvar/testar a integração (segredos mascarados, `credentials` fora do log de atividades) e suspensão/reativação.
+
+**Achados e correções**
+
+| # | Severidade | Achado | Correção |
+|---|---|---|---|
+| 1 | alta | Cobranças só locais (Asaas desligado) nunca passavam a **vencidas**: só o webhook muda o status para `overdue`, então a suspensão por inadimplência nunca atingia essas contas, embora a tela e a documentação dissessem que os dias "valem também com o Asaas desligado" | `BillingService::markLocalOverdue()` (chamado no início de `suspendOverdue`, pelo comando diário): pendentes sem `asaas_payment_id` com vencimento anterior a hoje → vencidas, assinatura ativa → inadimplente; a baixa manual reativa como antes |
+| 2 | média | `subscribe` cancelava o pedido pendente da contratação online (aqui e no Asaas) **antes** de o Asaas aceitar a nova assinatura: com a recusa, a troca era desfeita mas o pedido do cliente já estava cancelado | pedido pendente cancelado só depois que a nova assinatura foi aceita |
+| 3 | baixa | `paid_at` do webhook gravava a data `aaaa-mm-dd` como 00:00 UTC (21:00 do dia anterior em Brasília) | início do dia no fuso de exibição (hoje = agora) |
+| 4 | baixa | "Recebido no mês" em Cobranças contava pelo mês em UTC (pagamento das 21h–24h do último dia caía no mês seguinte) | início do mês no fuso de exibição |
+| 5 | baixa | Na tela de Cobranças, "Alterar" assinatura voltava a forma de pagamento para "Cliente escolhe"; erros de desconto e forma de pagamento não apareciam | forma atual enviada e preenchida; erros exibidos nos campos |
+
+**Testes novos/ajustados** (`tests/Feature/AsaasIntegrationTest.php`): cobranças locais vencidas e suspensão sem Asaas (inclusive com 0 dias; cobrança do Asaas não é tocada; reativação pela baixa manual), recusa do Asaas mantém o pedido pendente (sem DELETE) e aceite o cancela, "recebido no mês" no fuso de exibição, dia do pagamento do webhook no fuso de Brasília. Todos com `Http::fake`/`Http::preventStrayRequests()`.
+
+**Verificações executadas**: `php artisan test` (350 passaram, 1 ignorado), `vendor/bin/pint --test`, `npx vue-tsc --noEmit`, `npx eslint resources/js`, `vite build`, `node scripts/sanitize-evidence.mjs --check`: todos passaram.
+
+**Observações**
+- Continua pendente validar com uma API key sandbox real (`docs/pendencias.md`).
+- O agendador roda às 03:00 no fuso do app (UTC), ou seja, 00:00 em Brasília: a marcação de vencidas usa o "hoje" do fuso de exibição, então a cobrança que vence num dia vira vencida na madrugada seguinte.
 
 ### Revisão de 10/11/2026 11:25 — status: ÍNTEGRO
 

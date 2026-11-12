@@ -33,6 +33,8 @@ class BillingController extends Controller
             $pq->where('account_id', $acc);
         }
         $payments = $pq->paginate(25, ['*'], 'page')->withQueryString();
+        // Mês corrente no fuso de exibição (paid_at fica em UTC): o pagamento das 22h do dia 31 não entra no mês seguinte.
+        $monthStart = now(Dates::tz())->startOfMonth()->utc();
         $mrr = Subscription::with('plan')->whereIn('status', ['active', 'overdue'])->get()
             ->sum(fn (Subscription $s) => $s->plan?->cycle === 'yearly' ? $s->effectiveValue() / 12 : $s->effectiveValue());
 
@@ -49,7 +51,7 @@ class BillingController extends Controller
             'subscriptions' => Subscription::with(['account:id,name', 'plan:id,name,cycle'])->whereIn('status', ['active', 'overdue', 'courtesy', 'pending'])->latest()->get()->map(fn (Subscription $s) => [
                 'id' => $s->id, 'account' => $s->account?->name, 'account_id' => $s->account_id, 'plan' => $s->plan?->name, 'status' => $s->status,
                 'status_label' => Subscription::STATUS_LABELS[$s->status] ?? $s->status, 'value' => (float) $s->value, 'discount' => (float) $s->discount,
-                'effective' => $s->effectiveValue(), 'courtesy' => $s->courtesy, 'next_due_date' => $s->next_due_date?->toDateString(), 'asaas' => (bool) $s->asaas_subscription_id,
+                'effective' => $s->effectiveValue(), 'courtesy' => $s->courtesy, 'billing_type' => $s->billing_type, 'next_due_date' => $s->next_due_date?->toDateString(), 'asaas' => (bool) $s->asaas_subscription_id,
             ]),
             'accounts' => Account::orderBy('name')->get(['id', 'name']),
             'plans' => Plan::where('active', true)->orderBy('price')->get(['id', 'name', 'price', 'cycle']),
@@ -74,8 +76,8 @@ class BillingController extends Controller
                 'mrr' => round($mrr, 2),
                 'overdue_count' => Payment::where('status', 'overdue')->count(),
                 'overdue_value' => (float) Payment::where('status', 'overdue')->sum('value'),
-                'received_month' => (float) Payment::where('status', 'received')->where('paid_at', '>=', now()->startOfMonth())->sum('value'),
-                'received_month_count' => Payment::where('status', 'received')->where('paid_at', '>=', now()->startOfMonth())->count(),
+                'received_month' => (float) Payment::where('status', 'received')->where('paid_at', '>=', $monthStart)->sum('value'),
+                'received_month_count' => Payment::where('status', 'received')->where('paid_at', '>=', $monthStart)->count(),
                 'pending_value' => (float) Payment::where('status', 'pending')->sum('value'),
                 'subscriptions' => Subscription::whereIn('status', ['active', 'overdue'])->count(),
                 'courtesy' => Subscription::where('status', 'courtesy')->count(),

@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Services\Journeys\JourneyService;
 use App\Support\Dates;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -82,11 +83,6 @@ class BillingService
         // Cliente antes de mexer no banco: se falhar, nada local foi alterado.
         $customer = $charge ? $this->ensureCustomer($account) : null;
 
-        // Pedido da contratação online em aberto perde o sentido quando a equipe define a assinatura.
-        if ($pending = $account->pendingSubscription) {
-            $this->cancelPending($pending);
-        }
-
         $current = $account->subscription;
         $previous = ['status' => $current?->status, 'plan_id' => $account->plan_id];
         $current?->update(['status' => 'canceled']);
@@ -123,6 +119,12 @@ class BillingService
             }
         }
 
+        // Pedido da contratação online em aberto perde o sentido quando a equipe define a assinatura. Só depois que a
+        // nova foi aceita: se o Asaas recusar, o pedido (e a cobrança dele lá) continua como estava.
+        if ($pending = $account->pendingSubscription()->first()) {
+            $this->cancelPending($pending);
+        }
+
         // A assinatura anterior só é cancelada no Asaas depois que a nova foi aceita.
         if ($current?->asaas_subscription_id && $this->asaas->configured()) {
             try {
@@ -135,16 +137,25 @@ class BillingService
         return $sub;
     }
 
+    /** Formas de pagamento da contratação online (página de pagamento do app). */
+    public const CHECKOUT_TYPES = ['CREDIT_CARD', 'PIX', 'BOLETO'];
+
     /**
-     * Contratação online (Configurações › Plano e cobrança): cria a assinatura no Asaas como pedido "pendente", com a
-     * 1ª cobrança vencendo hoje e a forma de pagamento escolhida pelo cliente na página do Asaas (Pix, boleto ou
-     * cartão). O plano da conta só muda quando essa cobrança é paga (activatePending); até lá a assinatura atual
-     * continua valendo. Sem Asaas configurado não há contratação online (não haveria como cobrar).
+     * Contratação online (Configurações › Plano e cobrança › pagamento): cria a assinatura no Asaas como pedido
+     * "pendente", com a 1ª cobrança vencendo hoje, na forma escolhida na página de pagamento do app:
+     * - PIX / BOLETO: o app mostra o QR Code ou a linha digitável da 1ª cobrança (pixFor / boletoFor);
+     * - CREDIT_CARD: dados do cartão e do titular vão direto ao Asaas nesta chamada (sem tokenização) e nunca são
+     *   gravados aqui nem o token devolvido pelo Asaas. O Asaas valida o cartão e já cobra a 1ª mensalidade.
+     * O plano da conta só muda quando essa cobrança é paga (activatePending); até lá a assinatura atual continua
+     * valendo. Sem Asaas configurado não há contratação online (não haveria como cobrar).
      *
-     * @return array{0: Subscription, 1: string|null} o pedido e o link de pagamento da 1ª cobrança (null se o Asaas
-     *                                                ainda não a gerou: chega pelo webhook)
+     * @param  array{creditCard: array<string, string>, creditCardHolderInfo: array<string, string>}|null  $card
+     * @return array{0: Subscription, 1: Payment|null} o pedido e a 1ª cobrança (null se o Asaas ainda não a gerou:
+     *                                                 chega pelo webhook)
+     *
+     * @throws AsaasUncertainException cartão sem resposta do Asaas: o pedido fica aguardando conferência (reconcile)
      */
-    public function checkout(Account $account, Plan $plan): array
+    public function checkout(Account $account, Plan $plan, string $billingType = 'UNDEFINED', ?array $card = null, ?string $remoteIp = null): array
     {
         if (! $this->asaas->configured()) {
             throw new RuntimeException('A contratação online está indisponível no momento. Fale com o suporte.');
@@ -152,20 +163,59 @@ class BillingService
         if (! $plan->selfServiceAvailable()) {
             throw new RuntimeException('Este plano não está disponível para contratação online.');
         }
-        $current = $account->subscription;
+        if (! in_array($billingType, [...self::CHECKOUT_TYPES, 'UNDEFINED'], true)) {
+            throw new RuntimeException('Forma de pagamento inválida.');
+        }
+        if ($billingType === 'CREDIT_CARD' && (! $card || ! $remoteIp)) {
+            throw new RuntimeException('Informe os dados do cartão.');
+        }
+        // Consultas novas (não a relação já carregada): o pedido pode ter mudado desde que a conta foi lida.
+        $current = $account->subscription()->first();
         if ((int) $account->plan_id === (int) $plan->id && $current && $current->status !== 'canceled') {
             throw new RuntimeException('Sua conta já está neste plano.');
         }
         if (! preg_replace('/\D/', '', (string) $account->document)) {
             throw new RuntimeException('Informe o CPF ou CNPJ da conta para gerar a cobrança.');
         }
-        // Um pedido em aberto por vez: trocar de plano ou de ciclo antes de pagar substitui o anterior.
-        if ($pending = $account->pendingSubscription) {
+        if ($pending = $account->pendingSubscription()->first()) {
+            // Tentativa no cartão que ficou sem resposta do Asaas: confere antes de criar outra (nada de cobrança dupla).
+            if (! $pending->asaas_subscription_id) {
+                $this->reconcile($pending);
+                $pending->refresh();
+                if ($pending->status !== 'pending' && $pending->status !== 'canceled') {
+                    throw new RuntimeException('O pagamento anterior foi aprovado e o plano já está ativo.');
+                }
+                if ($pending->status === 'pending' && ! $pending->asaas_subscription_id) {
+                    throw new RuntimeException('Ainda estamos confirmando a tentativa anterior com a operadora do cartão. Aguarde um minuto antes de tentar de novo.');
+                }
+            }
+            // Pedido no cartão: confere no Asaas antes de substituir. Já pago → nada a fazer; cobrança ainda sendo
+            // processada pela operadora (minutos iniciais) → espera, para não cancelar uma cobrança que vai ser aprovada.
+            if ($pending->status === 'pending' && $pending->billing_type === 'CREDIT_CARD' && $pending->asaas_subscription_id) {
+                $first = $this->firstPayment($pending, true);
+                $pending->refresh();
+                if ($pending->status !== 'pending') {
+                    throw new RuntimeException('O pagamento anterior foi aprovado e o plano já está ativo.');
+                }
+                if ($first && $first->status === 'pending' && $pending->created_at?->gt(now()->subMinutes(10))) {
+                    throw new RuntimeException('O pagamento no cartão ainda está sendo confirmado pela operadora. Aguarde alguns minutos antes de tentar de novo.');
+                }
+            }
+            // Mesmo plano e mesma forma (Pix ou boleto) com cobrança em aberto: reaproveita em vez de gerar outra.
+            if ($pending->status === 'pending' && $billingType !== 'CREDIT_CARD' && (int) $pending->plan_id === (int) $plan->id && $pending->billing_type === $billingType) {
+                $open = $this->firstPayment($pending);
+                if ($open && in_array($open->status, ['pending', 'overdue'], true)) {
+                    return [$pending, $open];
+                }
+            }
+            // Um pedido em aberto por vez: trocar de plano, de ciclo ou de forma antes de pagar substitui o anterior.
             $this->cancelPending($pending);
         }
 
         $customer = $this->ensureCustomer($account);
         $value = round((float) $plan->price, 2);
+        // Boleto vence em 3 dias (dá tempo de pagar e compensar); cartão e Pix vencem hoje (cobrança na hora).
+        $due = $billingType === 'BOLETO' ? Carbon::parse(Dates::today())->addDays(3)->toDateString() : Dates::today();
         $sub = Subscription::create([
             'account_id' => $account->id,
             'plan_id' => $plan->id,
@@ -173,41 +223,50 @@ class BillingService
             'value' => $value,
             'discount' => 0,
             'courtesy' => false,
-            'billing_type' => 'UNDEFINED',
-            'next_due_date' => Dates::today(),
+            'billing_type' => $billingType,
+            'next_due_date' => $due,
         ]);
+        $payload = [
+            'customer' => $customer,
+            'billingType' => $billingType,
+            'value' => $value,
+            'nextDueDate' => $due,
+            'cycle' => $plan->cycle === 'yearly' ? 'YEARLY' : 'MONTHLY',
+            'description' => "Plano {$plan->name}",
+            'externalReference' => 'sub:'.$sub->id,
+        ];
         try {
-            $remote = $this->asaas->createSubscription([
-                'customer' => $customer,
-                'billingType' => 'UNDEFINED',
-                'value' => $value,
-                'nextDueDate' => Dates::today(),
-                'cycle' => $plan->cycle === 'yearly' ? 'YEARLY' : 'MONTHLY',
-                'description' => "Plano {$plan->name}",
-                'externalReference' => 'sub:'.$sub->id,
-            ]);
+            $remote = $billingType === 'CREDIT_CARD'
+                ? $this->asaas->createCardSubscription($payload + ['creditCard' => $card['creditCard'], 'creditCardHolderInfo' => $card['creditCardHolderInfo'], 'remoteIp' => $remoteIp])
+                : $this->asaas->createSubscription($payload);
+            // Só o id: o token do cartão que o Asaas devolve é descartado.
             $sub->update(['asaas_subscription_id' => $this->remoteId($remote)]);
+        } catch (AsaasUncertainException $e) {
+            // Pode ter sido criada (e cobrada) lá: o pedido fica pendente até o webhook ou a conferência (reconcile).
+            ActivityLog::record('checkout_uncertain', $account, ['plan' => $plan->name, 'value' => $value], 'Contratação online sem resposta do Asaas (conferindo): '.$plan->name);
+            throw $e;
         } catch (\Throwable $e) {
             $sub->delete();
             throw $e;
         }
-        ActivityLog::record('checkout_started', $account, ['plan' => $plan->name, 'value' => $value], 'Contratação online iniciada: '.$plan->name);
+        ActivityLog::record('checkout_started', $account, ['plan' => $plan->name, 'value' => $value, 'billing_type' => $billingType], 'Contratação online iniciada: '.$plan->name);
 
-        return [$sub, $this->firstInvoiceUrl($sub)];
+        return [$sub, $this->firstPayment($sub)];
     }
 
     /**
-     * Link de pagamento da cobrança em aberto do pedido. Busca no Asaas e espelha a cobrança aqui (o webhook pode
-     * ainda não ter chegado). Falha de rede não impede a contratação: devolve null.
+     * 1ª cobrança do pedido (a mais antiga que não foi cancelada). Sem ela aqui, ou com `$refresh`, busca no Asaas e
+     * espelha as cobranças (o webhook pode ainda não ter chegado; no cartão ela já pode vir paga, o que ativa o plano).
+     * Falha de rede não impede nada: devolve o que houver localmente.
      */
-    public function firstInvoiceUrl(Subscription $sub): ?string
+    public function firstPayment(Subscription $sub, bool $refresh = false): ?Payment
     {
-        $open = fn () => $sub->payments()->whereIn('status', ['pending', 'overdue'])->whereNotNull('invoice_url')->orderBy('due_date')->value('invoice_url');
-        if ($url = $open()) {
-            return $url;
+        $local = fn () => $sub->payments()->where('status', '<>', 'canceled')->orderBy('due_date')->orderBy('id')->first();
+        if (! $refresh && ($payment = $local())) {
+            return $payment;
         }
         if (! $sub->asaas_subscription_id || ! $this->asaas->configured()) {
-            return null;
+            return $local();
         }
         try {
             $list = $this->asaas->subscriptionPayments($sub->asaas_subscription_id)['data'] ?? [];
@@ -217,10 +276,122 @@ class BillingService
                 }
             }
         } catch (\Throwable) {
-            return null;
+            // sem rede: segue com o local
         }
 
-        return $open();
+        return $local();
+    }
+
+    /** Link da página de pagamento do Asaas da cobrança em aberto do pedido (pedidos antigos, "cliente escolhe"). */
+    public function firstInvoiceUrl(Subscription $sub): ?string
+    {
+        $payment = $this->firstPayment($sub);
+
+        return $payment && in_array($payment->status, ['pending', 'overdue'], true) ? $payment->invoice_url : null;
+    }
+
+    /**
+     * Atualiza o pedido pendente a partir do Asaas (chamado pela página de pagamento enquanto espera): no máximo a cada
+     * 15 s por pedido, para funcionar mesmo sem o webhook (ou com ele atrasado).
+     */
+    public function refreshPending(Subscription $sub): void
+    {
+        if ($sub->status !== 'pending') {
+            return;
+        }
+        if (! $sub->asaas_subscription_id) {
+            $this->reconcile($sub);
+
+            return;
+        }
+        if (Cache::add('asaas-refresh:'.$sub->id, 1, 15)) {
+            $this->firstPayment($sub, true);
+        }
+    }
+
+    /**
+     * Pedido no cartão que ficou sem resposta do Asaas (sem id remoto): procura a assinatura pela referência
+     * "sub:ID" do mesmo cliente. Achou → grava o id e espelha a cobrança (que pode ativar o plano). Não achou alguns
+     * minutos depois → a tentativa não chegou ao Asaas e o pedido é descartado (nada foi cobrado). Sem rede, espera.
+     */
+    public function reconcile(Subscription $sub): void
+    {
+        if ($sub->status !== 'pending' || $sub->asaas_subscription_id || ! $this->asaas->configured()) {
+            return;
+        }
+        $customer = $sub->account?->asaas_customer_id;
+        try {
+            $found = $customer ? ($this->asaas->findSubscriptions(['customer' => $customer, 'externalReference' => 'sub:'.$sub->id])['data'] ?? []) : [];
+        } catch (\Throwable) {
+            return;
+        }
+        $remote = collect(is_array($found) ? $found : [])->first(fn ($r) => is_array($r) && is_string($r['id'] ?? null) && $r['id'] !== '' && ($r['deleted'] ?? false) !== true
+            && ($r['externalReference'] ?? null) === 'sub:'.$sub->id && ($r['customer'] ?? $customer) === $customer);
+        if ($remote) {
+            $sub->update(['asaas_subscription_id' => $remote['id']]);
+            $this->firstPayment($sub, true);
+
+            return;
+        }
+        if ($sub->created_at && $sub->created_at->lt(now()->subMinutes(3))) {
+            $sub->update(['status' => 'canceled']);
+        }
+    }
+
+    /** QR Code Pix da cobrança (imagem PNG em base64, copia e cola e validade); null se o Asaas não responder. */
+    public function pixFor(Payment $payment): ?array
+    {
+        if (! $payment->asaas_payment_id || ! $this->asaas->configured()) {
+            return null;
+        }
+        $key = 'asaas-pix:'.$payment->asaas_payment_id.':'.$payment->value.':'.$payment->due_date?->toDateString();
+        if ($cached = Cache::get($key)) {
+            return $cached;
+        }
+        try {
+            $qr = $this->asaas->pixQrCode($payment->asaas_payment_id);
+        } catch (\Throwable) {
+            return null;
+        }
+        if (! is_string($qr['payload'] ?? null) || $qr['payload'] === '') {
+            return null;
+        }
+        $data = [
+            'image' => is_string($qr['encodedImage'] ?? null) ? $qr['encodedImage'] : null,
+            'payload' => $qr['payload'],
+            'expires_at' => is_string($qr['expirationDate'] ?? null) ? $qr['expirationDate'] : null,
+        ];
+        Cache::put($key, $data, 600);
+
+        return $data;
+    }
+
+    /** Linha digitável e PDF do boleto da cobrança; null se o Asaas não responder. */
+    public function boletoFor(Payment $payment): ?array
+    {
+        if (! $payment->asaas_payment_id || ! $this->asaas->configured()) {
+            return null;
+        }
+        $key = 'asaas-boleto:'.$payment->asaas_payment_id.':'.$payment->value.':'.$payment->due_date?->toDateString();
+        if ($cached = Cache::get($key)) {
+            return $cached;
+        }
+        try {
+            $line = $this->asaas->identificationField($payment->asaas_payment_id);
+            $remote = $this->asaas->getPayment($payment->asaas_payment_id);
+        } catch (\Throwable) {
+            return null;
+        }
+        if (! is_string($line['identificationField'] ?? null) || $line['identificationField'] === '') {
+            return null;
+        }
+        $data = [
+            'line' => $line['identificationField'],
+            'pdf_url' => is_string($remote['bankSlipUrl'] ?? null) ? $remote['bankSlipUrl'] : null,
+        ];
+        Cache::put($key, $data, 3600);
+
+        return $data;
     }
 
     /** Desiste do pedido pendente: cancela no Asaas (com as cobranças em aberto) e aqui. */
@@ -247,6 +418,11 @@ class BillingService
     protected function activatePending(Payment $payment): void
     {
         $sub = $payment->subscription()->first();
+        if ($sub?->status === 'canceled' && in_array($sub->billing_type, self::CHECKOUT_TYPES, true) && ! $sub->payments()->where('status', 'received')->whereKeyNot($payment->id)->exists()) {
+            // Pedido substituído/cancelado cuja cobrança foi paga mesmo assim (corrida rara): fica no log para a equipe
+            // resolver (ativar o plano à mão ou estornar).
+            ActivityLog::record('checkout_paid_after_cancel', $sub->account, ['plan' => $sub->plan?->name, 'payment' => $payment->id], 'Pagamento recebido de um pedido já cancelado: '.$sub->plan?->name);
+        }
         if (! $sub || $sub->status !== 'pending') {
             return;
         }
@@ -265,6 +441,8 @@ class BillingService
         $sub->update(['status' => 'active']);
         $account->update(['plan_id' => $sub->plan_id]);
         ActivityLog::record('checkout_paid', $account, ['plan' => $sub->plan?->name], 'Plano ativado após o pagamento: '.$sub->plan?->name);
+        // "Plano ativado" pelo WhatsApp para os administradores (mensagem da conta, na hora).
+        JourneyService::safely(fn (JourneyService $j) => $j->triggerAdmins($account->fresh(), 'plan_active', 'sub:'.$sub->id, null, true));
     }
 
     /** Cobrança avulsa. Se o Asaas recusar, a cobrança local não é criada. */
@@ -372,7 +550,7 @@ class BillingService
         if ($to !== $from) {
             $changes['status'] = $to;
             if ($to === 'received') {
-                $changes['paid_at'] = $this->date($data['paymentDate'] ?? null) ?? $this->date($data['clientPaymentDate'] ?? null) ?? now();
+                $changes['paid_at'] = $this->paidAt($this->date($data['paymentDate'] ?? null) ?? $this->date($data['clientPaymentDate'] ?? null));
             } elseif (in_array($to, ['pending', 'overdue'], true)) {
                 $changes['paid_at'] = null;
             }
@@ -481,6 +659,19 @@ class BillingService
         return is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}/', $value) ? substr($value, 0, 10) : null;
     }
 
+    /**
+     * Data do pagamento informada pelo Asaas (dia no Brasil, sem hora) → instante em UTC: hoje vira agora; outro dia,
+     * o início dele no fuso de exibição (gravar "aaaa-mm-dd" direto seria 00:00 UTC, o dia anterior em Brasília).
+     */
+    protected function paidAt(?string $date): Carbon
+    {
+        if (! $date || $date === Dates::today()) {
+            return now();
+        }
+
+        return Carbon::createFromFormat('Y-m-d', $date, Dates::tz())->startOfDay()->utc();
+    }
+
     protected function remoteId(array $remote): string
     {
         $id = $remote['id'] ?? null;
@@ -491,9 +682,34 @@ class BillingService
         return $id;
     }
 
-    /** Suspende contas com cobrança vencida há mais de N dias (0 = desligado). Nunca suspende a conta da equipe do Superadmin. */
+    /**
+     * Cobranças só locais (sem id do Asaas: registradas com a integração desligada) não recebem a situação pelo
+     * webhook: pendentes com vencimento anterior a hoje (fuso de exibição) passam a vencidas aqui, e a assinatura
+     * ativa delas a inadimplente, como faria o PAYMENT_OVERDUE. As do Asaas seguem só pelo webhook.
+     */
+    public function markLocalOverdue(): int
+    {
+        $count = 0;
+        Payment::whereNull('asaas_payment_id')->where('status', 'pending')->whereDate('due_date', '<', Dates::today())
+            ->with('subscription')->get()
+            ->each(function (Payment $p) use (&$count) {
+                $p->update(['status' => 'overdue']);
+                if ($p->subscription?->status === 'active') {
+                    $p->subscription->update(['status' => 'overdue']);
+                }
+                $count++;
+            });
+
+        return $count;
+    }
+
+    /**
+     * Suspende contas com cobrança vencida há mais de N dias (0 = desligado). Nunca suspende a conta da equipe do
+     * Superadmin. Antes, marca como vencidas as cobranças só locais em atraso (markLocalOverdue), mesmo com 0.
+     */
     public function suspendOverdue(int $days): int
     {
+        $this->markLocalOverdue();
         if ($days <= 0) {
             return 0;
         }

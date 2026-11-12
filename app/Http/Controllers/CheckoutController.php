@@ -10,22 +10,28 @@ use App\Models\SmsMessage;
 use App\Models\Subscription;
 use App\Models\WhatsappMessage;
 use App\Services\Billing\AsaasClient;
+use App\Services\Billing\AsaasUncertainException;
 use App\Services\Billing\BillingService;
+use App\Services\Journeys\JourneyService;
 use App\Services\Site\PlanCatalog;
 use App\Support\Dates;
+use App\Support\Phone;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
-use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
  * Contratação online. Entrada única vinda do site (botões de odsign.com.br/planos): /contratar/{plano} leva ao
  * cadastro (quem não tem conta) ou a Configurações › Plano e cobrança (quem já entrou). Lá o administrador da conta
- * escolhe o plano (anual por padrão) e é levado à página de pagamento do Asaas; o plano muda quando o pagamento
- * é confirmado (BillingService::checkout / activatePending).
+ * escolhe o plano (anual por padrão) e vai para a página de pagamento do próprio app (cartão, Pix ou boleto), que usa o
+ * Asaas por trás sem tokenizar nem guardar o cartão; o plano muda quando o pagamento é confirmado
+ * (BillingService::checkout / activatePending).
  */
 class CheckoutController extends Controller
 {
@@ -103,6 +109,8 @@ class CheckoutController extends Controller
                 'status' => $p->status,
                 'status_label' => Payment::STATUS_LABELS[$p->status] ?? $p->status,
                 'invoice_url' => in_array($p->status, ['pending', 'overdue'], true) ? $p->invoice_url : null,
+                // Cobrança do pedido em aberto: paga pela página de pagamento do app (cartão, Pix ou boleto).
+                'checkout' => $pending && (int) $p->subscription_id === (int) $pending->id && in_array($p->status, ['pending', 'overdue'], true),
             ]),
             'catalog' => $this->catalog->toArray(),
             'selected' => $selected ? ['plan_id' => $selected->id, 'cycle' => $selected->cycle] : null,
@@ -112,34 +120,251 @@ class CheckoutController extends Controller
         ]);
     }
 
-    /** POST /configuracoes/plano: cria o pedido e leva à página de pagamento. */
-    public function store(Request $request): RedirectResponse|HttpResponse
+    /** Campos do cartão: nunca voltam para a sessão (old input), para o log nem para o banco. */
+    public const CARD_FIELDS = ['card_number', 'card_expiry', 'card_cvv', 'card_name'];
+
+    /** Forma de pagamento da página ↔ billingType do Asaas. */
+    public const METHODS = ['credit_card' => 'CREDIT_CARD', 'pix' => 'PIX', 'boleto' => 'BOLETO'];
+
+    /**
+     * GET /configuracoes/plano/pagamento?plano=ID: página de pagamento do app (checkout próprio). Resumo do pedido ao
+     * lado e, à esquerda, a forma de pagamento (cartão, Pix ou boleto). Sem plano na URL, retoma o pedido pendente.
+     */
+    public function payment(Request $request): Response|RedirectResponse
+    {
+        $user = $request->user();
+        $account = $user->account;
+        $account->loadMissing('plan');
+        $pending = $account->pendingSubscription?->load('plan');
+        $plan = $request->query('plano') ? Plan::find((int) $request->query('plano')) : $pending?->plan;
+        if (! $plan || ! $plan->selfServiceAvailable()) {
+            return redirect()->route('settings.plan')->with('error', 'Escolha um dos planos para contratar.');
+        }
+        if (! AsaasClient::fromConfig()->configured()) {
+            return redirect()->route('settings.plan')->with('error', 'A contratação online está indisponível no momento. Fale com o suporte.');
+        }
+        $current = $account->subscription;
+        if ((int) $account->plan_id === (int) $plan->id && $current && $current->status !== 'canceled') {
+            return redirect()->route('settings.plan')->with('error', 'Sua conta já está neste plano.');
+        }
+        $offer = collect($this->catalog->toArray()['offers'])
+            ->first(fn ($o) => in_array($plan->id, [$o['monthly']['plan_id'] ?? null, $o['yearly']['plan_id'] ?? null], true));
+        if (! $offer) {
+            return redirect()->route('settings.plan')->with('error', 'Escolha um dos planos para contratar.');
+        }
+        // Pedido pendente do mesmo plano: a página abre direto no Pix/boleto/confirmação dele.
+        $resume = $pending && (int) $pending->plan_id === (int) $plan->id ? $this->orderState($pending) : null;
+
+        return Inertia::render('Settings/Checkout', [
+            'account' => ['name' => $account->name, 'document' => $account->document, 'has_document' => (bool) preg_replace('/\D/', '', (string) $account->document)],
+            'payer' => ['phone' => $user->phone],
+            'offer' => collect($offer)->only(['key', 'name', 'description', 'badge', 'monthly', 'yearly', 'highlights'])->all(),
+            'planId' => $plan->id,
+            'currentPlan' => $account->plan ? ['name' => $account->plan->name, 'free' => (float) $account->plan->price <= 0] : null,
+            'order' => $resume && in_array($resume['state'], ['awaiting', 'processing', 'paid'], true) ? $resume : null,
+            'otherPending' => $pending && ! $resume ? ['plan' => $pending->plan?->name, 'cycle' => $pending->plan?->cycle] : null,
+            'supportUrl' => self::supportUrl(),
+            'today' => Dates::today(),
+        ]);
+    }
+
+    /**
+     * POST /configuracoes/plano/pagamento (JSON): cria o pedido na forma escolhida. Cartão: dados do cartão e do
+     * titular vão direto para o Asaas e são descartados (sem tokenização, nada gravado). Pix e boleto: devolve o QR
+     * Code ou a linha digitável para a página mostrar.
+     */
+    public function pay(Request $request): JsonResponse
     {
         $account = $request->user()->account;
+        $card = $request->input('method') === 'credit_card';
+        $document = function (string $attr, mixed $value, \Closure $fail) {
+            if ($value !== null && $value !== '' && ! self::validDocument((string) $value)) {
+                $fail('Informe um CPF ou CNPJ válido.');
+            }
+        };
         $data = $request->validate([
             'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('active', true)->where('is_public', true)],
-            'document' => [Rule::requiredIf(! preg_replace('/\D/', '', (string) $account->document)), 'nullable', 'string', 'max:20', function ($attr, $value, $fail) {
-                if ($value !== null && $value !== '' && ! self::validDocument((string) $value)) {
-                    $fail('Informe um CPF ou CNPJ válido.');
+            'method' => ['required', Rule::in(array_keys(self::METHODS))],
+            'document' => [Rule::requiredIf(! preg_replace('/\D/', '', (string) $account->document)), 'nullable', 'string', 'max:20', $document],
+            'card_number' => [Rule::requiredIf($card), 'nullable', 'string', 'max:30', function ($a, $v, $fail) {
+                if ($v !== null && ! self::validCardNumber((string) $v)) {
+                    $fail('Confira o número do cartão.');
                 }
             }],
-        ], [], ['plan_id' => 'plano', 'document' => 'CPF ou CNPJ']);
+            'card_expiry' => [Rule::requiredIf($card), 'nullable', 'string', 'max:7', function ($a, $v, $fail) {
+                if ($v !== null && ! self::parseExpiry((string) $v)) {
+                    $fail('Validade inválida ou vencida (use MM/AA).');
+                }
+            }],
+            'card_cvv' => [Rule::requiredIf($card), 'nullable', 'string', 'regex:/^\d{3,4}$/'],
+            'card_name' => [Rule::requiredIf($card), 'nullable', 'string', 'max:100'],
+            'holder_document' => [Rule::requiredIf($card), 'nullable', 'string', 'max:20', $document],
+            'holder_postal_code' => [Rule::requiredIf($card), 'nullable', 'string', 'max:10', 'regex:/^\d{5}-?\d{3}$/'],
+            'holder_address_number' => [Rule::requiredIf($card), 'nullable', 'string', 'max:10'],
+            'holder_phone' => [Rule::requiredIf($card), 'nullable', 'string', 'max:25', Phone::rule()],
+        ], [
+            'card_cvv.regex' => 'O código de segurança tem 3 ou 4 dígitos.',
+            'holder_postal_code.regex' => 'Informe um CEP válido (8 dígitos).',
+        ], [
+            'plan_id' => 'plano', 'method' => 'forma de pagamento', 'document' => 'CPF ou CNPJ', 'card_number' => 'número do cartão',
+            'card_expiry' => 'validade', 'card_cvv' => 'código de segurança', 'card_name' => 'nome impresso no cartão',
+            'holder_document' => 'CPF ou CNPJ do titular', 'holder_postal_code' => 'CEP', 'holder_address_number' => 'número', 'holder_phone' => 'celular',
+        ]);
+
+        // Cartões recusados seguidos na mesma conta: pausa (proteção contra teste de cartões).
+        $refusals = 'checkout-card-refused:'.$account->id;
+        if ($card && RateLimiter::tooManyAttempts($refusals, 5)) {
+            return response()->json(['message' => 'Muitas tentativas recusadas no cartão. Tente de novo mais tarde ou pague por Pix ou boleto.'], 429);
+        }
         if (! empty($data['document'])) {
             $account->update(['document' => self::formatDocument($data['document'])]);
+            $account->refresh();
         }
+        $plan = Plan::findOrFail($data['plan_id']);
+        $user = $request->user();
+        $cardData = null;
+        if ($card) {
+            [$month, $year] = self::parseExpiry($data['card_expiry']);
+            $phone = (string) Phone::normalize($data['holder_phone']);
+            $national = str_starts_with($phone, '55') ? substr($phone, 2) : $phone;
+            $cardData = [
+                'creditCard' => [
+                    'holderName' => trim($data['card_name']),
+                    'number' => preg_replace('/\D/', '', $data['card_number']),
+                    'expiryMonth' => $month,
+                    'expiryYear' => $year,
+                    'ccv' => $data['card_cvv'],
+                ],
+                'creditCardHolderInfo' => [
+                    'name' => trim($data['card_name']),
+                    'email' => $user->email,
+                    'cpfCnpj' => preg_replace('/\D/', '', $data['holder_document']),
+                    'postalCode' => preg_replace('/\D/', '', $data['holder_postal_code']),
+                    'addressNumber' => trim($data['holder_address_number']),
+                    'phone' => $national,
+                    'mobilePhone' => $national,
+                ],
+            ];
+        }
+
         try {
-            [$sub, $url] = $this->billing()->checkout($account->fresh(), Plan::findOrFail($data['plan_id']));
+            [$sub] = $this->billing()->checkout($account, $plan, self::METHODS[$data['method']], $cardData, $request->ip());
+        } catch (AsaasUncertainException) {
+            // Sem resposta do Asaas no cartão: a página fica em "confirmando" e consulta a situação (nada de repetir).
+            $pending = $account->fresh()->pendingSubscription;
+
+            return response()->json(['order' => $pending ? $this->orderState($pending) : null]);
         } catch (RuntimeException $e) {
-            return back()->with('error', $e->getMessage());
+            if ($card && str_starts_with($e->getMessage(), 'Asaas: ')) {
+                RateLimiter::hit($refusals, 3600);
+                // Cartão recusado: 15 min depois, pelo WhatsApp, as outras formas de pagamento (uma vez por plano e dia).
+                JourneyService::safely(fn (JourneyService $j) => $j->trigger($user, 'card_declined', 'plan:'.$plan->id.':'.now(Dates::tz())->format('Ymd'), now()->addMinutes(15)));
+            }
+
+            return response()->json(['message' => self::userMessage($e->getMessage(), $card)], 422);
         } catch (\Throwable $e) {
             report($e);
 
-            return back()->with('error', 'Não foi possível gerar a cobrança agora. Tente de novo em alguns minutos.');
+            return response()->json(['message' => 'Não foi possível gerar a cobrança agora. Tente de novo em alguns minutos.'], 500);
+        } finally {
+            unset($cardData);
         }
 
-        return $url
-            ? Inertia::location($url)
-            : redirect()->route('settings.plan')->with('success', 'Pedido criado. O link de pagamento aparece aqui em instantes.');
+        return response()->json(['order' => $this->orderState($sub)]);
+    }
+
+    /** GET /configuracoes/plano/pagamento/situacao?pedido=ID (JSON): a página consulta enquanto espera o pagamento. */
+    public function status(Request $request): JsonResponse
+    {
+        $sub = Subscription::where('account_id', $request->user()->account_id)->find((int) $request->query('pedido'));
+        if (! $sub) {
+            return response()->json(['order' => null], 404);
+        }
+        $this->billing()->refreshPending($sub);
+
+        return response()->json(['order' => $this->orderState($sub)]);
+    }
+
+    /**
+     * Situação do pedido para a página de pagamento: paid (plano ativo), awaiting (Pix/boleto em aberto),
+     * processing (cartão sendo confirmado) ou canceled (substituído ou não concluído).
+     */
+    protected function orderState(Subscription $sub): array
+    {
+        $sub->refresh()->load('plan');
+        $billing = $this->billing();
+        $payment = $sub->asaas_subscription_id ? $billing->firstPayment($sub) : null;
+        $method = array_search($sub->billing_type, self::METHODS, true) ?: 'other';
+        $state = match (true) {
+            in_array($sub->status, ['active', 'overdue'], true) => 'paid',
+            $sub->status !== 'pending' => 'canceled',
+            $method === 'credit_card' => 'processing',
+            default => 'awaiting',
+        };
+        $open = $state === 'awaiting' && $payment && in_array($payment->status, ['pending', 'overdue'], true);
+
+        return [
+            'id' => $sub->id,
+            'state' => $state,
+            'method' => $method,
+            'plan' => ['id' => $sub->plan_id, 'name' => $sub->plan?->name, 'cycle' => $sub->plan?->cycle],
+            'value' => (float) $sub->value,
+            'due_date' => $payment?->due_date?->toDateString(),
+            'pix' => $open && $method === 'pix' ? $billing->pixFor($payment) : null,
+            'boleto' => $open && $method === 'boleto' ? $billing->boletoFor($payment) : null,
+            'invoice_url' => $open ? $payment->invoice_url : null,
+            // Cartão sem resposta do Asaas: ainda não dá para trocar de forma (evita cobrança dupla).
+            'confirming' => $state === 'processing' && ! $sub->asaas_subscription_id,
+        ];
+    }
+
+    /** Mensagem do Asaas para a pessoa: sem o prefixo técnico; recusa do cartão com orientação. */
+    protected static function userMessage(string $message, bool $card): string
+    {
+        if (! str_starts_with($message, 'Asaas: ')) {
+            return $message;
+        }
+        $text = trim(substr($message, 7));
+        if (str_contains($text, 'HTTP ') || str_contains($text, 'API key')) {
+            return 'Não foi possível processar o pagamento agora. Tente de novo em alguns minutos.';
+        }
+
+        return $card ? rtrim($text, '.').'. Confira os dados ou use outro cartão, Pix ou boleto.' : $text;
+    }
+
+    /** Número de cartão: 13 a 19 dígitos com dígito verificador (Luhn) correto. */
+    public static function validCardNumber(string $value): bool
+    {
+        $d = preg_replace('/\D/', '', $value);
+        if (strlen($d) < 13 || strlen($d) > 19) {
+            return false;
+        }
+        $sum = 0;
+        foreach (array_reverse(str_split($d)) as $i => $digit) {
+            $n = (int) $digit * ($i % 2 ? 2 : 1);
+            $sum += $n > 9 ? $n - 9 : $n;
+        }
+
+        return $sum % 10 === 0;
+    }
+
+    /** "MM/AA" ou "MM/AAAA" ainda válido → ['MM', 'AAAA']; vencido ou inválido → null. */
+    public static function parseExpiry(string $value): ?array
+    {
+        if (! preg_match('/^\s*(\d{1,2})\s*\/\s*(\d{2}|\d{4})\s*$/', $value, $m)) {
+            return null;
+        }
+        $month = (int) $m[1];
+        $year = (int) (strlen($m[2]) === 2 ? '20'.$m[2] : $m[2]);
+        if ($month < 1 || $month > 12) {
+            return null;
+        }
+        $now = Carbon::parse(Dates::today());
+        if ($year < $now->year || ($year === $now->year && $month < $now->month) || $year > $now->year + 20) {
+            return null;
+        }
+
+        return [str_pad((string) $month, 2, '0', STR_PAD_LEFT), (string) $year];
     }
 
     /** POST /configuracoes/plano/cancelar: desiste do pedido ainda não pago. */
