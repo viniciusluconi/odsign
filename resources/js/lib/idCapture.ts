@@ -1,9 +1,10 @@
 /**
  * Captura do documento pessoal pela câmera do navegador, no padrão do DocuSign ID Verification: a câmera abre na
  * própria página (getUserMedia), nunca por <input type="file"> nem pelo aplicativo de câmera do celular, então não há
- * como escolher uma foto da galeria. Uma moldura no formato do cartão guia o enquadramento, cada quadro do vídeo é
- * analisado (bordas do documento na moldura, foco, luz e reflexo) e a foto sai sozinha quando o documento fica
- * estável. O servidor refaz a análise e reconhece o documento (app/Services/Identity), sem confiar nestas medidas.
+ * como escolher uma foto da galeria. Uma moldura no formato do cartão guia o enquadramento e cada quadro do vídeo é
+ * analisado (bordas do documento na moldura, foco, luz e reflexo) só para orientar: com o documento bem enquadrado a
+ * moldura fica verde, mas a foto só sai quando a pessoa toca em "Tirar a foto" (nunca automaticamente). O servidor
+ * refaz a análise e reconhece o documento (app/Services/Identity), sem confiar nestas medidas.
  */
 
 /** Proporção do cartão ID-1 (RG novo/CIN, CNH em cartão): 85,60 × 53,98 mm. */

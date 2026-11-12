@@ -17,6 +17,7 @@ use App\Models\SmsMessage;
 use App\Models\User;
 use App\Services\EnvelopeService;
 use App\Services\Identity\IdDocumentClassifier;
+use App\Services\Identity\IdDocumentService;
 use App\Services\Identity\ImageAnalyzer;
 use App\Services\IntegrationConfigurator;
 use App\Services\Pdf\PdfService;
@@ -27,6 +28,7 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
@@ -477,6 +479,101 @@ class AuthMethodTest extends TestCase
         $this->put(route('envelopes.update', $env), ['subject' => 'Contrato de teste', 'recipients' => [$this->signer(['id' => $r->id, 'auth_method' => 'signature'])]])->assertSessionHasNoErrors();
         $this->assertSame(0, IdentityDocument::count());
         $this->assertFalse(app(DocumentStorage::class)->disk()->exists($path));
+    }
+
+    public function test_removing_the_recipient_in_a_correction_deletes_the_photo_files_too(): void
+    {
+        $this->fakeOcr([self::CNH_FRONT]);
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document']), $this->signer(['name' => 'João Teste', 'email' => 'joao@teste.test'])])->assertSessionHasNoErrors();
+        $t = $env->recipients()->where('email', 'maria@teste.test')->first()->issueToken();
+        $this->post(route('signing.consent', $t));
+        $this->capture($t, 'front', $this->cardPhoto('front'))->assertJson(['accepted' => true]);
+        $path = IdentityDocument::first()->path;
+
+        // As duas pessoas saem do envelope (outra no lugar): a exclusão em massa não pode deixar a foto cifrada sem dono.
+        $this->actingAs($sender)->post(route('envelopes.correct', $env))->assertRedirect();
+        $this->put(route('envelopes.update', $env), ['subject' => 'Contrato de teste', 'recipients' => [$this->signer(['name' => 'Outra Pessoa', 'email' => 'outra@teste.test'])]])->assertSessionHasNoErrors();
+        $this->assertSame(['Outra Pessoa'], $env->recipients()->pluck('name')->all(), 'quem não tinha foto também sai');
+        $this->assertSame(0, IdentityDocument::count());
+        $this->assertFalse(app(DocumentStorage::class)->disk()->exists($path), 'arquivo apagado com o destinatário');
+    }
+
+    public function test_photo_files_survive_when_the_transaction_that_discarded_them_is_rolled_back(): void
+    {
+        $this->fakeOcr([self::CNH_FRONT]);
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
+        $r = $env->recipients()->first();
+        $t = $r->issueToken();
+        $this->post(route('signing.consent', $t));
+        $this->capture($t, 'front', $this->cardPhoto('front'))->assertJson(['accepted' => true]);
+        $path = IdentityDocument::first()->path;
+
+        try {
+            DB::transaction(function () use ($r) {
+                app(IdDocumentService::class)->forget($r);
+                throw new \RuntimeException('falha depois de descartar as fotos');
+            });
+        } catch (\RuntimeException) {
+            // a correção não foi gravada
+        }
+        // O registro volta com o rollback; o arquivo não pode ter saído antes do commit (a trilha não o leria).
+        $this->assertSame(1, IdentityDocument::count());
+        $this->assertTrue(app(DocumentStorage::class)->disk()->exists($path));
+        $this->assertStringStartsWith("\xFF\xD8\xFF", app(IdDocumentService::class)->read(IdentityDocument::first()));
+    }
+
+    public function test_identity_capture_requires_the_term_and_refuses_oversized_images_before_decoding(): void
+    {
+        $this->fakeOcr([self::CNH_FRONT]);
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
+        $t = $env->recipients()->first()->issueToken();
+        auth()->logout();
+
+        // Sem o aceite do termo (que avisa que as fotos vão para a trilha), nada é guardado.
+        $this->capture($t, 'front', $this->cardPhoto('front'))->assertStatus(422)->assertJsonValidationErrors('consent');
+        $this->assertSame(0, IdentityDocument::count());
+        $this->post(route('signing.consent', $t));
+
+        // PNG pequeno que declara 20000 × 20000 px: recusado pelo cabeçalho, sem o GD abrir a imagem.
+        $chunk = fn (string $type, string $data) => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+        $path = tempnam(sys_get_temp_dir(), 'big').'.png';
+        file_put_contents($path, "\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', 20000, 20000, 8, 2, 0, 0, 0)).$chunk('IDAT', (string) gzcompress(str_repeat("\0", 64))).$chunk('IEND', ''));
+        $this->capture($t, 'front', new UploadedFile($path, 'front.png', 'image/png', null, true))->assertStatus(422)
+            ->assertJsonValidationErrors('image')->assertJsonPath('errors.image.0', 'A foto enviada tem resolução maior que a aceita. Fotografe de novo pela câmera desta página.');
+
+        $this->capture($t, 'front', $this->cardPhoto('front'))->assertOk()->assertJson(['accepted' => true]);
+    }
+
+    public function test_identity_photos_are_not_shown_in_the_superadmin_acessar_como(): void
+    {
+        $this->fakeOcr([self::CNH_FRONT]);
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
+        $t = $env->recipients()->first()->issueToken();
+        $this->post(route('signing.consent', $t));
+        $this->capture($t, 'front', $this->cardPhoto('front'))->assertJson(['accepted' => true]);
+        $doc = IdentityDocument::first();
+        $viewed = fn () => AuditEvent::where('envelope_id', $env->id)->where('action', 'identity_document_viewed')->count();
+
+        // Superadmin acessando como o remetente: a visualização entraria na trilha em nome dele.
+        $admin = User::factory()->superadmin()->create();
+        $this->actingAs($sender)->withSession(['impersonator_id' => $admin->id]);
+        $this->get(route('envelopes.show', $env))->assertOk()->assertInertia(fn ($p) => $p->where('envelope.recipients.0.auth_method', 'document')->where('envelope.recipients.0.identity_documents', []));
+        $this->get(route('envelopes.identity', [$env, $doc]))->assertForbidden();
+        $this->assertSame(0, $viewed());
+
+        // O próprio remetente continua vendo (e a visualização fica na trilha).
+        session()->forget('impersonator_id');
+        $this->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->has('envelope.recipients.0.identity_documents', 1));
+        $this->get(route('envelopes.identity', [$env, $doc]))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->assertSame(1, $viewed());
     }
 
     // ---------------------------------------------------------------- downloads do envelope concluído

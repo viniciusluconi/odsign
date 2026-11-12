@@ -174,7 +174,7 @@ Downloads disponíveis no documento concluído:
   - Se o número ou e-mail mostrado estiver errado, só o remetente pode corrigir.
 - **Errei o código de acesso várias vezes.** Aguarde o tempo informado na mensagem e confirme o código com o remetente.
 - **Posso assinar depois?** Sim. Use **Terminar mais tarde** e volte pelo mesmo link.
-- **A dica diz que a foto sai sozinha, mas nada acontece.** É preciso tocar no botão redondo **Tirar a foto**.
+- **A moldura ficou verde, mas a foto não saiu.** A foto nunca é tirada sozinha: toque no botão redondo **Tirar a foto**.
 - **Comecei a fotografar no computador e quero usar o celular.** Use **Continuar no celular**. Os lados já aceitos são mantidos.
 - **Posso trocar a assinatura?** Sim, antes de concluir: toque num campo já assinado.
 - **O remetente fica sabendo que abri?** A abertura fica registrada no histórico do documento. O remetente pode receber um aviso, conforme a configuração da conta dele.

@@ -41,6 +41,12 @@ class EnvelopeController extends Controller
         abort_unless($e->visibleTo(auth()->user()), 403, 'Você não tem acesso a este envelope.');
     }
 
+    /** Superadmin usando o "acessar como" (a sessão guarda quem acessa; auth()->user() é a pessoa acessada). */
+    protected function impersonating(): bool
+    {
+        return session()->has('impersonator_id');
+    }
+
     protected function query(Request $request): Builder
     {
         $u = $request->user();
@@ -149,11 +155,13 @@ class EnvelopeController extends Controller
 
         $manage = $u->isAdmin() || $envelope->sender_id === $u->id;
         $presented = Presenter::envelope($envelope);
-        // Fotos do documento pessoal: só quem gerencia o envelope (remetente ou administrador da conta) vê que existem.
-        $presented['recipients'] = collect($presented['recipients'])->map(function (array $row) use ($envelope, $manage) {
+        // Fotos do documento pessoal: só quem gerencia o envelope (remetente ou administrador da conta) vê que existem, e
+        // nunca no "acessar como" do Superadmin (ver identityDocument).
+        $photos = $manage && ! $this->impersonating();
+        $presented['recipients'] = collect($presented['recipients'])->map(function (array $row) use ($envelope, $photos) {
             $r = $envelope->recipients->firstWhere('id', $row['id']);
 
-            return $row + ['identity_documents' => $manage && $r ? $r->identityDocuments->map(fn (IdentityDocument $d) => [
+            return $row + ['identity_documents' => $photos && $r ? $r->identityDocuments->map(fn (IdentityDocument $d) => [
                 'id' => $d->id,
                 'side' => $d->side,
                 'side_label' => $d->sideLabel(),
@@ -450,16 +458,22 @@ class EnvelopeController extends Controller
         return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => 'attachment; filename="'.$file['name'].'"']);
     }
 
-    /** Foto do documento pessoal de um signatário (cifrada no armazenamento): só para o remetente ou administrador. */
+    /**
+     * Foto do documento pessoal de um signatário (cifrada no armazenamento): só para o remetente ou administrador. No
+     * "acessar como" do Superadmin, não: a visualização entraria na trilha do envelope em nome da pessoa acessada.
+     */
     public function identityDocument(Envelope $envelope, IdentityDocument $identityDocument, IdDocumentService $docs)
     {
         $this->authorizeManage($envelope);
+        abort_if($this->impersonating(), 403, 'As fotos do documento pessoal não podem ser vistas no "acessar como": a visualização ficaria registrada na trilha do envelope em nome de quem foi acessado.');
         abort_unless($identityDocument->envelope_id === $envelope->id, 404);
         $identityDocument->loadMissing('recipient');
+        // Lida antes de registrar: com o armazenamento fora do ar (503) a trilha não ganha uma visualização que não houve.
+        $photo = $docs->read($identityDocument);
         $side = $identityDocument->side === 'back' ? 'o verso' : 'a frente';
         app(AuditLogger::class)->log($envelope, 'identity_document_viewed', auth()->user()->name." visualizou {$side} do documento pessoal de ".$identityDocument->recipient?->name);
 
-        return response($docs->read($identityDocument), 200, [
+        return response($photo, 200, [
             'Content-Type' => 'image/jpeg',
             'Content-Disposition' => 'inline; filename="documento-'.$identityDocument->side.'.jpg"',
             'Cache-Control' => 'private, no-store',

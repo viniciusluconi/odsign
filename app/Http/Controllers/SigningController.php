@@ -19,6 +19,7 @@ use App\Support\Presenter;
 use App\Support\ShortLink;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -26,6 +27,9 @@ use RuntimeException;
 /** Experiência de assinatura pública (link seguro enviado por e-mail, sem login). */
 class SigningController extends Controller
 {
+    /** Maior lado aceito na foto do documento pessoal, em pixels (a página envia até 1600 px de largura). */
+    public const IDENTITY_MAX_SIDE = 4000;
+
     public function __construct(protected SigningService $signing) {}
 
     public function show(string $token, WhatsAppCodes $codes, SmsCodes $smsCodes): Response
@@ -304,10 +308,16 @@ class SigningController extends Controller
         $data = $request->validate([
             'side' => ['required', Rule::in(array_keys(IdentityDocument::SIDES))],
             'document_type' => ['required', Rule::in(array_keys(IdentityDocument::TYPES))],
-            'image' => ['required', 'file', 'mimetypes:image/jpeg,image/png', 'max:8192'],
+            // A página envia o recorte da moldura com até 1600 px de largura. As medidas são lidas só do cabeçalho, antes
+            // de o GD abrir a imagem: um arquivo pequeno com resolução enorme esgotaria a memória (erro 500).
+            'image' => ['required', 'file', 'mimetypes:image/jpeg,image/png', 'max:8192', Rule::dimensions()->maxWidth(self::IDENTITY_MAX_SIDE)->maxHeight(self::IDENTITY_MAX_SIDE)],
             'meta' => ['nullable', 'string', 'max:6000'],
-        ], [], ['image' => 'foto']);
+        ], ['image.dimensions' => 'A foto enviada tem resolução maior que a aceita. Fotografe de novo pela câmera desta página.'], ['image' => 'foto']);
         $this->signing->assertCanAct($r);
+        // As fotos só são guardadas depois do aceite do termo, que avisa que elas vão para a trilha de assinaturas.
+        if (! $r->consent_at) {
+            throw ValidationException::withMessages(['consent' => 'Aceite o termo de uso de assinatura eletrônica antes de fotografar o documento.']);
+        }
         $meta = json_decode((string) ($data['meta'] ?? ''), true);
 
         return response()->json($docs->capture($r, $data['side'], $data['document_type'], $request->file('image'), is_array($meta) ? $meta : []));

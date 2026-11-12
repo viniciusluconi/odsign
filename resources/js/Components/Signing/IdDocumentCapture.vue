@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { Camera, CameraOff, CircleCheck, CreditCard, Flashlight, FlashlightOff, IdCard, RotateCcw, ScanLine, ShieldCheck, Smartphone, Sun, SwitchCamera, X } from '@lucide/vue';
+import { Camera, CameraOff, CircleCheck, CreditCard, Flashlight, FlashlightOff, IdCard, RotateCcw, ScanLine, ShieldCheck, Smartphone, Sun, SwitchCamera, X } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { http } from '@/lib/http';
@@ -73,6 +73,8 @@ function layout() {
 }
 
 async function start(deviceId?: string | null) {
+    // Uma abertura por vez: duas em paralelo deixariam a primeira câmera ligada, sem ninguém para desligá-la.
+    if (opening.value) return;
     opening.value = true;
     error.value = null;
     rejection.value = null;
@@ -201,6 +203,12 @@ function retry() {
     rejection.value = null;
     if (preview.value) URL.revokeObjectURL(preview.value);
     preview.value = null;
+    // Câmera desligada com a aba escondida (por exemplo durante "Verificando o documento…"): abre de novo, senão a
+    // tela ficaria preta com o botão Tirar a foto sem efeito.
+    if (!camera.value) {
+        void start();
+        return;
+    }
     analyzer.reset();
     startedAt.value = Date.now();
     step.value = 'camera';
@@ -226,7 +234,8 @@ let poll: ReturnType<typeof setInterval> | undefined;
 watch(step, (s) => {
     clearInterval(poll);
     if (s === 'handoff') {
-        poll = setInterval(() => router.reload({ only: ['auth', 'state'] }), 4000);
+        // Com o envelope: se a assinatura terminar no celular, esta página mostra os downloads e o documento assinado.
+        poll = setInterval(() => router.reload({ only: ['auth', 'state', 'envelope'] }), 4000);
     }
     if (s === 'turn') setTimeout(() => step.value === 'turn' && continueBack(), 2600);
 });
@@ -236,7 +245,10 @@ watch(
         // Fotos tiradas no celular: a página do computador recebe o resultado pela atualização periódica.
         if (f && !sides.front) sides.front = f;
         if (b && !sides.back) sides.back = b;
-        if (step.value === 'handoff' && sides.front && sides.back) step.value = 'done';
+        if (step.value !== 'handoff') return;
+        if (sides.front && sides.back) step.value = 'done';
+        // Só a frente veio do celular: voltando para a câmera deste computador, a vez é do verso.
+        else if (sides.front) side.value = 'back';
     },
 );
 
@@ -284,7 +296,7 @@ const errorTitle: Record<CameraErrorKind, string> = {
         <!-- Introdução: tipo do documento e orientações -->
         <div v-if="step === 'intro' || step === 'done' || step === 'error' || step === 'handoff'" class="flex flex-1 items-start justify-center overflow-y-auto bg-surface-muted p-4 text-ink-900 sm:items-center">
             <div class="relative w-full max-w-lg rounded-lg border border-ink-100 bg-white p-6 sm:p-8">
-                <button type="button" class="absolute top-3 right-3 rounded-sm p-2 hover:bg-ink-050" aria-label="Fechar" @click="close"><X :size="20" /></button>
+                <button type="button" class="absolute top-3 right-3 rounded-sm p-2 hover:bg-ink-050" aria-label="Fechar" @click="close"><X :size="24" /></button>
 
                 <template v-if="step === 'intro'">
                     <IdCard :size="32" class="mb-3 text-accent-600" />
@@ -302,25 +314,25 @@ const errorTitle: Record<CameraErrorKind, string> = {
                     </fieldset>
 
                     <ul class="mt-5 space-y-2 text-sm text-ink-700">
-                        <li class="flex gap-2"><CreditCard :size="18" class="shrink-0 text-accent-600" aria-hidden="true" />Use o documento original, fora do plástico.</li>
-                        <li class="flex gap-2"><Sun :size="18" class="shrink-0 text-accent-600" aria-hidden="true" />Fique num lugar iluminado, sem reflexo sobre o documento.</li>
-                        <li class="flex gap-2"><ScanLine :size="18" class="shrink-0 text-accent-600" aria-hidden="true" />Coloque-o sobre uma superfície escura e encaixe-o inteiro na moldura: a foto sai sozinha.</li>
+                        <li class="flex gap-2"><CreditCard :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />Use o documento original, fora do plástico.</li>
+                        <li class="flex gap-2"><Sun :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />Fique num lugar iluminado, sem reflexo sobre o documento.</li>
+                        <li class="flex gap-2"><ScanLine :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />Coloque-o sobre uma superfície escura, encaixe-o inteiro na moldura e toque em Tirar a foto.</li>
                     </ul>
 
                     <div v-if="sides.front || sides.back" class="mt-5 space-y-1 text-sm">
-                        <p v-if="sides.front" class="flex items-center gap-2 text-success-600"><CircleCheck :size="16" />Frente reconhecida</p>
-                        <p v-if="sides.back" class="flex items-center gap-2 text-success-600"><CircleCheck :size="16" />Verso reconhecido</p>
+                        <p v-if="sides.front" class="flex items-center gap-2 text-success-600"><CircleCheck :size="18" filled class="shrink-0" />Frente reconhecida</p>
+                        <p v-if="sides.back" class="flex items-center gap-2 text-success-600"><CircleCheck :size="18" filled class="shrink-0" />Verso reconhecido</p>
                     </div>
 
                     <div class="mt-6 flex flex-col gap-3 sm:flex-row">
-                        <UiButton variant="primary" :loading="opening" class="sm:flex-1" @click="start()"><Camera :size="18" />Abrir a câmera</UiButton>
-                        <UiButton v-if="!mobile" variant="secondary" @click="step = 'handoff'"><Smartphone :size="18" />Continuar no celular</UiButton>
+                        <UiButton variant="primary" :loading="opening" class="sm:flex-1" @click="start()"><Camera :size="20" />Abrir a câmera</UiButton>
+                        <UiButton v-if="!mobile" variant="secondary" @click="step = 'handoff'"><Smartphone :size="20" />Continuar no celular</UiButton>
                     </div>
                     <p class="mt-4 flex gap-2 text-xs text-ink-700"><ShieldCheck :size="16" class="shrink-0" aria-hidden="true" />As fotos ficam guardadas com segurança e são anexadas à trilha de assinaturas do documento assinado, que as partes recebem.</p>
                 </template>
 
                 <template v-else-if="step === 'done'">
-                    <CircleCheck :size="40" class="mb-3 text-success-600" />
+                    <CircleCheck :size="48" filled class="mb-3 text-success-600" />
                     <h2 class="text-xl font-medium">Documento reconhecido</h2>
                     <p class="mt-1 text-sm text-ink-700">A frente e o verso foram reconhecidos como documento pessoal. Conclua para registrar sua assinatura.</p>
                     <div class="mt-5 grid grid-cols-2 gap-3">
@@ -328,7 +340,7 @@ const errorTitle: Record<CameraErrorKind, string> = {
                             <img v-if="sides[s]?.preview" :src="sides[s]!.preview" :alt="s === 'front' ? 'Frente do documento' : 'Verso do documento'" class="aspect-[1.586] w-full rounded-[2px] object-cover" />
                             <div v-else class="flex aspect-[1.586] w-full items-center justify-center rounded-[2px] bg-ink-050"><IdCard :size="28" class="text-ink-500" /></div>
                             <p class="mt-2 text-xs font-medium">{{ s === 'front' ? 'Frente' : 'Verso' }}<span v-if="sides[s]?.recognized" class="font-normal text-ink-700"> · {{ sides[s]!.recognized }}</span></p>
-                            <button type="button" class="mt-1 inline-flex items-center gap-1 text-xs text-accent-600 hover:underline" @click="redo(s)"><RotateCcw :size="12" />Fotografar de novo</button>
+                            <button type="button" class="mt-1 inline-flex items-center gap-1 text-xs text-accent-600 hover:underline" @click="redo(s)"><RotateCcw :size="16" />Fotografar de novo</button>
                         </div>
                     </div>
                     <UiButton variant="accent" block class="mt-6" @click="emit('done')">Concluir assinatura</UiButton>
@@ -357,8 +369,8 @@ const errorTitle: Record<CameraErrorKind, string> = {
                     </ul>
                     <p v-else-if="error.kind === 'busy'" class="mt-3 text-sm text-ink-700">Feche outros aplicativos ou abas que estejam usando a câmera e tente de novo.</p>
                     <div class="mt-6 flex flex-col gap-3 sm:flex-row">
-                        <UiButton variant="primary" :loading="opening" class="sm:flex-1" @click="start()"><RotateCcw :size="18" />Tentar de novo</UiButton>
-                        <UiButton v-if="!mobile || error.kind === 'notfound'" variant="secondary" @click="step = 'handoff'"><Smartphone :size="18" />Continuar no celular</UiButton>
+                        <UiButton variant="primary" :loading="opening" class="sm:flex-1" @click="start()"><RotateCcw :size="20" />Tentar de novo</UiButton>
+                        <UiButton v-if="!mobile || error.kind === 'notfound'" variant="secondary" @click="step = 'handoff'"><Smartphone :size="20" />Continuar no celular</UiButton>
                     </div>
                 </template>
             </div>
@@ -369,8 +381,8 @@ const errorTitle: Record<CameraErrorKind, string> = {
             <video ref="video" class="absolute inset-0 h-full w-full object-cover" autoplay muted playsinline disablepictureinpicture aria-hidden="true" />
 
             <!-- Fora da moldura escurecido; a moldura muda de cor quando o documento está bem enquadrado -->
-            <div class="pointer-events-none absolute rounded-[14px] border-2 transition-colors duration-200" :class="tone === 'success' ? 'border-success-500' : tone === 'danger' ? 'border-danger-500' : 'border-white/80'" :style="{ ...frameStyle, boxShadow: '0 0 0 9999px rgba(14, 19, 47, 0.66)' }">
-                <span v-for="c in ['top-0 left-0 border-t-4 border-l-4 rounded-tl-[14px]', 'top-0 right-0 border-t-4 border-r-4 rounded-tr-[14px]', 'bottom-0 left-0 border-b-4 border-l-4 rounded-bl-[14px]', 'bottom-0 right-0 border-b-4 border-r-4 rounded-br-[14px]']" :key="c" class="absolute -m-[3px] h-8 w-8" :class="[c, tone === 'success' ? 'border-success-500' : 'border-white']" />
+            <div class="pointer-events-none absolute rounded-[14px] border-2 transition-colors duration-200" :class="tone === 'success' ? 'border-success-600' : tone === 'danger' ? 'border-danger-600' : 'border-white/80'" :style="{ ...frameStyle, boxShadow: '0 0 0 9999px rgba(14, 19, 47, 0.66)' }">
+                <span v-for="c in ['top-0 left-0 border-t-4 border-l-4 rounded-tl-[14px]', 'top-0 right-0 border-t-4 border-r-4 rounded-tr-[14px]', 'bottom-0 left-0 border-b-4 border-l-4 rounded-bl-[14px]', 'bottom-0 right-0 border-b-4 border-r-4 rounded-br-[14px]']" :key="c" class="absolute -m-[3px] h-8 w-8" :class="[c, tone === 'success' ? 'border-success-600' : 'border-white']" />
                 <!-- Silhueta do lado pedido (some quando o documento entra na moldura) -->
                 <svg v-if="!ready && step === 'camera'" class="absolute inset-[10%] h-[80%] w-[80%] opacity-40" viewBox="0 0 160 100" fill="none" stroke="white" stroke-width="2" aria-hidden="true">
                     <template v-if="side === 'front'">
@@ -394,13 +406,13 @@ const errorTitle: Record<CameraErrorKind, string> = {
                     <p class="text-lg font-medium">{{ sideTitle }}</p>
                     <p class="text-sm text-white/75">{{ side === 'front' ? '1' : '2' }} de 2 · {{ types[docType] }}</p>
                 </div>
-                <button type="button" class="rounded-full bg-white/10 p-2 hover:bg-white/20" aria-label="Fechar a câmera" @click="close"><X :size="22" /></button>
+                <button type="button" class="rounded-full bg-white/10 p-2 hover:bg-white/20" aria-label="Fechar a câmera" @click="close"><X :size="24" /></button>
             </div>
 
             <!-- Orientação ao vivo -->
             <div class="absolute inset-x-0 flex flex-col items-center px-4" :style="{ top: `${frame.y + frame.h + 18}px` }" aria-live="polite">
                 <p class="max-w-md rounded-full px-4 py-2 text-center text-sm font-medium" :class="rejection ? 'bg-danger-600' : ready ? 'bg-success-600' : 'bg-brand-950/80'">{{ step === 'checking' ? 'Verificando o documento…' : message }}</p>
-                <UiButton v-if="rejection" variant="secondary" class="mt-3 !border-white !bg-white !text-ink-900" @click="retry"><RotateCcw :size="18" />Tentar de novo</UiButton>
+                <UiButton v-if="rejection" variant="secondary" class="mt-3 !border-white !bg-white !text-ink-900" @click="retry"><RotateCcw :size="20" />Tentar de novo</UiButton>
             </div>
 
             <!-- Verificando -->
@@ -408,7 +420,7 @@ const errorTitle: Record<CameraErrorKind, string> = {
 
             <!-- Frente aceita: virar o documento -->
             <div v-if="step === 'turn'" class="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-brand-950/85 p-6 text-center" role="status">
-                <CircleCheck :size="48" class="text-success-500" />
+                <CircleCheck :size="48" filled class="text-success-600" />
                 <p class="text-xl font-medium">Frente reconhecida</p>
                 <p class="text-white/80">Agora vire o documento para fotografar o verso.</p>
                 <UiButton variant="accent" @click="continueBack">Fotografar o verso</UiButton>
@@ -424,7 +436,7 @@ const errorTitle: Record<CameraErrorKind, string> = {
                     aria-label="Tirar a foto"
                     @click="shoot()"
                 >
-                    <span class="h-[54px] w-[54px] rounded-full" :class="ready ? 'bg-success-500' : 'bg-white'" />
+                    <span class="h-[54px] w-[54px] rounded-full" :class="ready ? 'bg-success-600' : 'bg-white'" />
                 </button>
                 <button type="button" class="rounded-full bg-white/10 p-3 hover:bg-white/20 disabled:opacity-30" :disabled="!camera?.torch" :aria-label="torchOn ? 'Desligar a lanterna' : 'Ligar a lanterna'" @click="toggleTorch">
                     <FlashlightOff v-if="torchOn" :size="24" /><Flashlight v-else :size="24" />
