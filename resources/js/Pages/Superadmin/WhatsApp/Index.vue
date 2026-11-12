@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, FileText, LayoutGrid, ListChecks, MessageCircle, MessagesSquare, Plus, RefreshCw, Route as RouteIcon } from '@lucide/vue';
+import { CircleAlert, CircleCheck, FileText, LayoutGrid, ListChecks, MessageCircle, MessagesSquare, Plus, RefreshCw, Route as RouteIcon } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import PageTabs from '@/Components/Superadmin/PageTabs.vue';
@@ -92,12 +92,12 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
     <Head title="WhatsApp" />
     <SuperadminLayout title="WhatsApp">
         <template #actions>
-            <UiButton :loading="syncing" :disabled="!connection.configured" @click="sync"><RefreshCw :size="16" />Sincronizar</UiButton>
-            <UiButton variant="primary" :disabled="!connection.configured" @click="openTemplate('create')"><Plus :size="16" />Novo modelo</UiButton>
+            <UiButton :loading="syncing" :disabled="!connection.configured" @click="sync"><RefreshCw :size="20" />Sincronizar</UiButton>
+            <UiButton variant="primary" :disabled="!connection.configured" @click="openTemplate('create')"><Plus :size="20" />Novo modelo</UiButton>
         </template>
 
         <section v-if="!connection.configured" class="mb-6 flex flex-wrap items-start gap-5 rounded-lg border border-ink-100 bg-white p-6">
-            <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><MessageCircle :size="26" /></span>
+            <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><MessageCircle :size="28" /></span>
             <div class="min-w-0 flex-1">
                 <h2 class="text-2xl font-semibold">Conecte o WhatsApp da plataforma</h2>
                 <p class="mt-1 max-w-2xl text-sm text-ink-700">

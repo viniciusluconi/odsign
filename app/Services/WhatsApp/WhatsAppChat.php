@@ -252,22 +252,14 @@ class WhatsAppChat
 
     // ---------------------------------------------------------------- lista e conversa (telas)
 
-    /** Filtros da lista: conversas (alguém escreveu), aguardando a equipe, comigo, com a IA, não lidas, com falha, todas. */
-    public const VIEWS = ['conversations', 'waiting', 'mine', 'ai', 'unread', 'failed', 'all'];
-
-    /** @return array{conversations: list<array<string, mixed>>, more: bool, counts: array<string, int>} */
-    public function listing(User $me, string $view = 'conversations', string $search = '', int $limit = 40): array
+    /**
+     * Lista única (Todas): toda conversa do número, inclusive os envios sem resposta (convites, códigos), a mais recente primeiro.
+     *
+     * @return array{conversations: list<array<string, mixed>>, more: bool, counts: array<string, int>}
+     */
+    public function listing(User $me, string $search = '', int $limit = 40): array
     {
         $q = WhatsappConversation::with(['user:id,name,avatar_path', 'account:id,name', 'assignee:id,name']);
-        match (in_array($view, self::VIEWS, true) ? $view : 'conversations') {
-            'all' => null,
-            'waiting' => $q->where('mode', 'human')->whereNull('assigned_to'),
-            'mine' => $q->where('assigned_to', $me->id),
-            'ai' => $q->where('mode', 'ai')->whereNotNull('last_inbound_at'),
-            'unread' => $q->where('unread', '>', 0),
-            'failed' => $q->whereHas('messages', fn ($m) => $m->where('status', 'failed')),
-            default => $q->whereNotNull('last_inbound_at'),
-        };
         if (($search = trim($search)) !== '') {
             $digits = (string) preg_replace('/\D+/', '', $search);
             $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%';

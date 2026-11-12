@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, CircleDashed, RefreshCw, Webhook } from '@lucide/vue';
+import { CircleAlert, CircleCheck, CircleDashed, RefreshCw, Webhook } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -103,14 +103,14 @@ const alertEvent = computed(() => {
         <UiCard v-if="!allDone" title="Primeiros passos">
             <ol class="divide-y divide-ink-100">
                 <li v-for="(s, i) in steps" :key="i" class="flex flex-wrap items-center gap-4 py-3 first:pt-0 last:pb-0">
-                    <component :is="s.done ? CircleCheck : CircleDashed" :size="22" class="shrink-0" :class="s.done ? 'text-success-600' : 'text-ink-500'" />
+                    <component :is="s.done ? CircleCheck : CircleDashed" :size="24" :filled="s.done" class="shrink-0" :class="s.done ? 'text-success-600' : 'text-ink-500'" />
                     <div class="min-w-[12rem] flex-1">
                         <p class="text-sm font-medium">{{ i + 1 }}. {{ s.title }}</p>
                         <p class="text-xs text-ink-700">{{ s.text }}</p>
                     </div>
                     <template v-if="!s.done">
                         <UiButton v-if="i === 0" size="sm" :href="route('superadmin.integrations.index', { tab: 'whatsapp' })">Abrir Integrações</UiButton>
-                        <UiButton v-else-if="i === 1" size="sm" :loading="subscribing" :disabled="!connection.configured" @click="subscribe"><Webhook :size="14" />Configurar webhook</UiButton>
+                        <UiButton v-else-if="i === 1" size="sm" :loading="subscribing" :disabled="!connection.configured" @click="subscribe"><Webhook :size="18" />Configurar webhook</UiButton>
                         <UiButton v-else-if="i === 2" size="sm" :disabled="!connection.configured" @click="emit('recommended')">Criar modelos recomendados</UiButton>
                         <UiButton v-else size="sm" @click="emit('tab', 'actions')">Ver ações</UiButton>
                     </template>
@@ -123,7 +123,7 @@ const alertEvent = computed(() => {
                 <template #actions>
                     <span class="flex items-center gap-2 text-xs text-ink-700">
                         <span v-if="snap.fetched_at" v-tooltip="formatDate(snap.fetched_at)">atualizado {{ relativeTime(snap.fetched_at) }}{{ snap.stale ? ' · há mudanças na Meta' : '' }}</span>
-                        <UiButton size="sm" variant="ghost" icon :loading="refreshing" :disabled="!connection.configured" aria-label="Atualizar números e modelos" @click="refresh"><RefreshCw :size="14" /></UiButton>
+                        <UiButton size="sm" variant="ghost" icon :loading="refreshing" :disabled="!connection.configured" aria-label="Atualizar números e modelos" @click="refresh"><RefreshCw :size="20" /></UiButton>
                     </span>
                 </template>
                 <div v-if="numbers.length" class="overflow-x-auto">
@@ -155,7 +155,7 @@ const alertEvent = computed(() => {
                     </table>
                 </div>
                 <p v-else class="px-5 py-8 text-center text-sm text-ink-700">{{ connection.configured ? 'Nenhum número lido ainda. Clique em atualizar.' : 'Conecte a conta da Meta para ver os números.' }}</p>
-                <p v-if="connection.configured && !sender && numbers.length" class="flex items-center gap-2 border-t border-ink-100 px-5 py-3 text-xs text-danger-600"><CircleAlert :size="14" />O ID do número configurado não está nesta conta: escolha um número acima.</p>
+                <p v-if="connection.configured && !sender && numbers.length" class="flex items-center gap-2 border-t border-ink-100 px-5 py-3 text-xs text-danger-600"><CircleAlert :size="16" filled class="shrink-0" />O ID do número configurado não está nesta conta: escolha um número acima.</p>
             </UiCard>
 
             <div class="space-y-6">
@@ -177,7 +177,7 @@ const alertEvent = computed(() => {
 
                 <UiCard title="Webhook">
                     <div class="mb-3 flex items-start gap-2 text-sm">
-                        <component :is="webhookOk ? CircleCheck : CircleAlert" :size="18" class="mt-0.5 shrink-0" :class="webhookOk ? 'text-success-600' : 'text-warning-600'" />
+                        <component :is="webhookOk ? CircleCheck : CircleAlert" :size="18" filled class="mt-px shrink-0" :class="webhookOk ? 'text-success-600' : 'text-warning-600'" />
                         <p>{{ webhookOk ? `Último evento ${relativeTime(connection.webhook.last_event_at)}.` : 'Nenhum evento recebido ainda.' }}<span v-if="snap.subscribed === false" class="block text-xs text-warning-600">O app não está inscrito na conta WhatsApp Business.</span></p>
                     </div>
                     <div class="space-y-3">
@@ -185,7 +185,7 @@ const alertEvent = computed(() => {
                         <CopyField label="Token de verificação" :value="connection.webhook.verify_token" mono />
                     </div>
                     <p class="mt-3 text-xs text-ink-700">Eventos: {{ connection.webhook.fields.join(', ') }}.</p>
-                    <UiButton class="mt-3 w-full" size="sm" :loading="subscribing" :disabled="!connection.configured" @click="subscribe"><Webhook :size="14" />{{ connection.app_ready ? 'Configurar automaticamente' : 'Inscrever o app na conta' }}</UiButton>
+                    <UiButton class="mt-3 w-full" size="sm" :loading="subscribing" :disabled="!connection.configured" @click="subscribe"><Webhook :size="18" />{{ connection.app_ready ? 'Configurar automaticamente' : 'Inscrever o app na conta' }}</UiButton>
                     <p v-if="!connection.app_ready" class="mt-2 text-xs text-ink-700">Com o ID e o segredo do app em Integrações, o endereço e os eventos também são configurados na Meta por aqui.</p>
                 </UiCard>
             </div>

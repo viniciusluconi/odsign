@@ -3,7 +3,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { KeyRound, MessageSquareText, MoreVertical, Plus, Sparkles } from '@lucide/vue';
+import { KeyRound, MessageSquareText, MoreVertical, Plus, Sparkles } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
@@ -68,7 +68,7 @@ const menu = (t: WaTemplate) => [
         <UiFilterBar class="mb-4">
             <SearchInput v-model="q" placeholder="Nome ou texto" width="w-72" />
             <ViewPills v-model="view" :views="views" />
-            <UiButton v-if="missingRecommended" class="ml-auto" :disabled="!configured" @click="emit('recommended')"><Sparkles :size="16" />Criar recomendados ({{ missingRecommended }})</UiButton>
+            <UiButton v-if="missingRecommended" class="ml-auto" :disabled="!configured" @click="emit('recommended')"><Sparkles :size="20" />Criar recomendados ({{ missingRecommended }})</UiButton>
         </UiFilterBar>
 
         <UiDataTable>
@@ -100,14 +100,14 @@ const menu = (t: WaTemplate) => [
                             </div>
                         </td>
                         <td class="whitespace-nowrap text-ink-700 hidden md:table-cell" v-tooltip="formatDate(t.updated_at)">{{ t.updated_at ? relativeTime(t.updated_at) : '—' }}</td>
-                        <td><UiDropdown :items="menu(t)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${t.name}`"><MoreVertical :size="20" /></button></UiDropdown></td>
+                        <td><UiDropdown :items="menu(t)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${t.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
                     </tr>
                 </tbody>
             </table>
             <UiEmptyState v-else :title="live.length ? 'Nenhum modelo neste filtro' : 'Nenhum modelo ainda'" :description="live.length ? 'Troque o filtro ou a busca.' : 'Crie os modelos recomendados com um clique (a Meta aprova em minutos a algumas horas) ou crie o seu.'">
                 <div v-if="!live.length" class="flex flex-wrap justify-center gap-2">
-                    <UiButton variant="primary" :disabled="!configured" @click="emit('recommended')"><Sparkles :size="16" />Criar modelos recomendados</UiButton>
-                    <UiButton :disabled="!configured" @click="emit('create')"><Plus :size="16" />Novo modelo</UiButton>
+                    <UiButton variant="primary" :disabled="!configured" @click="emit('recommended')"><Sparkles :size="20" />Criar modelos recomendados</UiButton>
+                    <UiButton :disabled="!configured" @click="emit('create')"><Plus :size="20" />Novo modelo</UiButton>
                 </div>
             </UiEmptyState>
         </UiDataTable>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CheckCheck, Copy, ExternalLink, Reply } from '@lucide/vue';
+import { CheckCheck, Copy, ExternalLink, Reply } from '@/icons';
 import { waFormat as format, type WaPreviewData } from './types';
 
 /**
@@ -19,10 +19,10 @@ withDefaults(defineProps<{ preview: WaPreviewData; auth?: boolean; sender?: stri
                 <p v-if="preview.body" class="text-sm leading-5 break-words text-ink-900" v-html="format(preview.body)" />
                 <p v-else class="text-sm text-ink-500 italic">Escreva o texto da mensagem…</p>
                 <p v-if="preview.footer" class="mt-1 text-xs text-ink-500">{{ preview.footer }}</p>
-                <p class="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-ink-500">10:24<CheckCheck :size="14" class="text-ultramar" aria-hidden="true" /></p>
+                <p class="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-ink-500">10:24<CheckCheck :size="16" class="text-ultramar" aria-hidden="true" /></p>
             </div>
             <div v-for="(b, i) in preview.buttons" :key="i" class="mt-0.5 flex items-center justify-center gap-2 rounded-md bg-white px-3 py-2 text-sm font-medium text-accent-600 shadow-sm">
-                <component :is="auth || b.type === 'OTP' || b.type === 'COPY_CODE' ? Copy : b.type === 'QUICK_REPLY' ? Reply : ExternalLink" :size="15" aria-hidden="true" />{{ b.text }}
+                <component :is="auth || b.type === 'OTP' || b.type === 'COPY_CODE' ? Copy : b.type === 'QUICK_REPLY' ? Reply : ExternalLink" :size="18" class="shrink-0" aria-hidden="true" />{{ b.text }}
             </div>
         </div>
     </div>

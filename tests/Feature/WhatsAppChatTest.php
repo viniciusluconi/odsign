@@ -209,7 +209,6 @@ class WhatsAppChatTest extends TestCase
         $this->actingAs($sa)->get(route('superadmin.whatsapp.index', ['tab' => 'chat', 'conversa' => $c->id]))
             ->assertInertia(fn ($p) => $p->where('tab', 'chat')->where('chat.conversations.0.title', 'Maria S.')->where('chat.open', $c->id)->where('chat.assistant.enabled', false));
         $this->getJson(route('superadmin.whatsapp.chat.index', ['q' => '98765']))->assertOk()->assertJsonPath('conversations.0.id', $c->id);
-        $this->getJson(route('superadmin.whatsapp.chat.index', ['view' => 'waiting']))->assertOk()->assertJsonCount(0, 'conversations');
         $this->getJson(route('superadmin.whatsapp.chat.show', $c))->assertOk()->assertJsonPath('items.0.text', 'Oi, preciso de ajuda')->assertJsonPath('conversation.mode', 'ai');
         $this->assertSame(0, $c->fresh()->unread, 'abrir marca como lida');
 

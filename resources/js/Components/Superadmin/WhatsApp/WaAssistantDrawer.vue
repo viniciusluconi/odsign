@@ -6,10 +6,12 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
-import type { WaAssistant } from './types';
+import { Star } from '@/icons';
+import type { WaAssistant, WaChatStats } from './types';
 
 /** Ajustes do assistente de IA do Chat: ligar e orientações da equipe (o modelo e a API key ficam em Integrações › Anthropic). */
-const props = defineProps<{ assistant: WaAssistant; supportHours: string }>();
+const props = defineProps<{ assistant: WaAssistant; stats: WaChatStats; supportHours: string }>();
+const pct = (n: number, d: number) => `${d ? Math.round((n / d) * 100) : 0}%`;
 const open = defineModel<boolean>('open', { default: false });
 
 const form = useForm({ enabled: props.assistant.enabled, instructions: props.assistant.instructions });
@@ -31,6 +33,18 @@ const save = () => form.put(route('superadmin.whatsapp.assistant.update'), { pre
                 {{ assistant.issues[0] }}
                 <Link :href="route('superadmin.integrations.index', { tab: 'anthropic' })" class="text-accent-600 hover:underline">Abrir Integrações</Link>
             </UiAlert>
+
+            <!-- Últimos 30 dias: notas, atendimentos resolvidos pela IA e quem voltou em até 24 h. -->
+            <div v-if="stats.closed || stats.ratings" class="rounded-md border border-ink-100 p-4 text-sm">
+                <p class="font-medium">Últimos 30 dias</p>
+                <ul class="mt-2 space-y-1 text-ink-700">
+                    <li v-if="stats.rating_avg !== null" class="flex items-center gap-1">
+                        <Star :size="18" filled class="shrink-0 text-warning-600" aria-hidden="true" />Nota média {{ stats.rating_avg.toLocaleString('pt-BR') }} ({{ stats.ratings }} nota(s), {{ pct(stats.rating_good, stats.ratings) }} com 4 ou 5)
+                    </li>
+                    <li v-if="stats.closed">{{ stats.closed }} atendimento(s) encerrado(s), {{ pct(stats.resolved_by_ai, stats.closed) }} resolvidos pela IA</li>
+                    <li v-if="stats.reopened_24h">{{ stats.reopened_24h }} voltaram em até 24 h</li>
+                </ul>
+            </div>
 
             <div class="rounded-md border border-ink-100 p-4 text-sm">
                 <p class="font-medium">O que ele faz</p>

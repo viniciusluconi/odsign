@@ -22,9 +22,9 @@ class WhatsAppChatController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $data = $request->validate(['view' => ['nullable', 'string', 'max:20'], 'q' => ['nullable', 'string', 'max:100'], 'limit' => ['nullable', 'integer', 'min:10', 'max:400']]);
+        $data = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'limit' => ['nullable', 'integer', 'min:10', 'max:400']]);
 
-        return response()->json($this->chat->listing($request->user(), $data['view'] ?? 'conversations', (string) ($data['q'] ?? ''), (int) ($data['limit'] ?? 40)));
+        return response()->json($this->chat->listing($request->user(), (string) ($data['q'] ?? ''), (int) ($data['limit'] ?? 40)));
     }
 
     /** Conversa aberta: cabeçalho e mensagens (com before, as anteriores a essa data). Abrir marca como lida. */

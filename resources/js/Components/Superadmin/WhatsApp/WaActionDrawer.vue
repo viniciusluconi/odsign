@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
-import { Send } from '@lucide/vue';
+import { Send } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -165,7 +165,7 @@ function sendTest() {
                 <p class="text-xs text-ink-700">Usa o modelo salvo com dados de exemplo (vale com a ação desligada; precisa de modelo aprovado). Não conta em nenhuma cota.</p>
                 <form class="flex flex-wrap items-end gap-2" @submit.prevent="sendTest">
                     <UiPhoneInput v-model="test.phone" label="Celular" size="sm" class="min-w-[220px] flex-1" :error="test.errors.phone" />
-                    <UiButton type="submit" size="sm" :loading="test.processing" :disabled="!action.template_id"><Send :size="14" />Enviar teste</UiButton>
+                    <UiButton type="submit" size="sm" :loading="test.processing" :disabled="!action.template_id"><Send :size="18" />Enviar teste</UiButton>
                 </form>
             </div>
         </div>

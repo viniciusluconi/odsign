@@ -1,3 +1,5 @@
+import { formatDate, TZ } from '@/lib/format';
+
 /** Tipos da página Superadmin › WhatsApp (espelho do WhatsAppController). */
 export interface WaPreviewData {
     header: string | null;
@@ -364,6 +366,22 @@ export function waFormat(text: string | null | undefined, links = false): string
         .replace(/~([^~\n]+)~/g, '<s>$1</s>')
         .replace(/\n/g, '<br>');
     return links ? html.replace(/(https:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1" target="_blank" rel="noopener" class="text-accent-600 underline break-all">$1</a>') : html;
+}
+
+const WEEKDAY = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long' });
+
+/** Dia como o WhatsApp mostra no Chat: "Hoje", "Ontem", o dia da semana até 6 dias atrás e, antes disso, a data (GMT-3). */
+export function waDay(iso: string | null | undefined): string {
+    if (!iso) return '';
+    const date = formatDate(iso, false);
+    const ago = Array.from({ length: 7 }, (_, n) => formatDate(new Date(Date.now() - n * 86400000).toISOString(), false)).indexOf(date);
+    if (ago === 0) return 'Hoje';
+    if (ago === 1) return 'Ontem';
+    if (ago > 1) {
+        const weekday = WEEKDAY.format(new Date(iso));
+        return weekday.charAt(0).toUpperCase() + weekday.slice(1);
+    }
+    return date;
 }
 
 export const MESSAGE_TONE: Record<string, Tone> = { queued: 'neutral', accepted: 'info', sent: 'info', delivered: 'success', read: 'success', failed: 'danger', skipped: 'warning' };

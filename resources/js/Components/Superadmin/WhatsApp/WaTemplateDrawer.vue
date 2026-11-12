@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { KeyRound, Link2, Megaphone, MessageSquareText, Plus, X } from '@lucide/vue';
+import { KeyRound, Link2, Megaphone, MessageSquareText, Plus, X } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
@@ -211,7 +211,7 @@ const headerModes = [
                         :class="form.category === c.value ? 'border-accent-600 bg-accent-100' : 'border-ink-100 hover:border-ink-300'"
                         @click="form.category = c.value"
                     >
-                        <component :is="c.icon" :size="18" class="mt-0.5 shrink-0 text-accent-600" />
+                        <component :is="c.icon" :size="20" class="shrink-0 text-accent-600" />
                         <span><span class="block text-sm font-medium">{{ c.label }}</span><span class="block text-xs text-ink-700">{{ c.description }}</span></span>
                     </button>
                 </div>
@@ -260,12 +260,12 @@ const headerModes = [
                     <div v-for="(b, i) in form.buttons" :key="i" class="flex flex-wrap items-end gap-2">
                         <UiSelect v-model="b.type" label="Tipo" :options="buttonTypes" class="w-full sm:w-56" />
                         <UiInput v-model="b.text" label="Texto do botão" maxlength="25" :counter="25" class="min-w-[180px] flex-1" />
-                        <UiButton icon variant="ghost" :aria-label="`Remover o botão ${i + 1}`" @click="form.buttons.splice(i, 1)"><X :size="16" /></UiButton>
+                        <UiButton icon variant="ghost" :aria-label="`Remover o botão ${i + 1}`" @click="form.buttons.splice(i, 1)"><X :size="24" /></UiButton>
                     </div>
                     <p v-if="buttonError" class="text-xs text-danger-600">{{ buttonError }}</p>
-                    <UiButton size="sm" :disabled="form.buttons.length >= 3" @click="addButton"><Plus :size="14" />Adicionar botão</UiButton>
+                    <UiButton size="sm" :disabled="form.buttons.length >= 3" @click="addButton"><Plus :size="18" />Adicionar botão</UiButton>
                     <p class="flex items-start gap-1.5 text-xs break-all text-ink-700">
-                        <Link2 :size="14" class="mt-0.5 shrink-0" />
+                        <Link2 :size="16" class="shrink-0" />
                         <span>Acompanhamento: {{ trackBase }}<b v-text="'{{1}}'" /> (conta o clique e leva ao destino da etapa). Link pessoal: {{ linkBase }}<b v-text="'{{1}}'" />. Respostas rápidas aparecem depois dos links.</span>
                     </p>
                 </div>
