@@ -1,5 +1,22 @@
 # Histórico de versões
 
+## [1.0.4] — 11/11/2026
+
+### Notas da revisão
+
+A versão 1.0.4 amplia o conhecimento do assistente de IA do Chat com duas novas referências. A primeira trata dos avisos automáticos por e-mail, WhatsApp e SMS: quem recebe cada aviso e quando, códigos de verificação, cota do plano e erros comuns. A segunda trata dos planos: cartões mensal e anual, limites de usuários, envelopes, WhatsApp e SMS, funcionalidades incluídas e contratação online.
+
+Com isso, o assistente passa a responder dúvidas frequentes sobre esses temas, como por que um signatário não recebeu mensagem no celular, por que um link antigo parou de funcionar ou por que o plano ainda não mudou após o pagamento.
+
+Não há migrações nem configurações novas. A mudança só tem efeito onde o assistente de IA estiver ativado.
+
+### Alterações realizadas
+
+- Nova referência do assistente de IA sobre avisos por e-mail, WhatsApp e SMS: quem recebe cada aviso e quando, códigos de verificação, cota do plano e erros comuns
+- Nova referência do assistente de IA sobre planos: cartões mensal e anual, limites de usuários, envelopes, WhatsApp e SMS, funcionalidades incluídas e contratação online
+- Respostas do assistente a dúvidas frequentes, como signatário sem mensagem no celular, link antigo que parou de funcionar e plano que não mudou após o pagamento
+- Encaminhamento ao suporte quando a dúvida sobre planos envolver mensagens de limite atingido, caminho no menu ou permissões por perfil
+
 ## [1.0.3] — 11/11/2026
 
 ### Notas da revisão
