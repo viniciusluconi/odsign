@@ -4,10 +4,10 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 
 | Integração | Campos | Teste de conexão |
 |---|---|---|
-| Asaas | API key, ambiente (sandbox/produção), token do webhook, dias para suspensão | `GET /myAccount` |
+| Asaas | API key, ambiente (sandbox/produção), token do webhook, dias para suspensão | `GET /myAccount/commercialInfo/` (dados comerciais da conta) |
 | S3 / compatível | key, secret, região, bucket, endpoint opcional (MinIO, R2, Wasabi) | grava, lê e apaga um arquivo |
 | E-mail | SMTP (host, porta, usuário, senha, segurança) ou SES (key, secret, região); remetente | envia e-mail de teste com as credenciais salvas (mesmo com a integração desligada) |
-| Webhooks de saída | tempo limite global de 1 a 60 s (`services.webhooks.timeout`, fallback `WEBHOOK_TIMEOUT`); webhooks por conta em Configurações › Webhooks | POST `test.ping` na URL; pré-preenchida com o receptor interno `POST /webhooks/teste` (confere `X-Signature` com segredo derivado da APP_KEY e responde `{ok: true}`); teste aprovado ativa a integração |
+| Webhooks de saída | tempo limite global de 1 a 60 s (`services.webhooks.timeout`, fallback `WEBHOOK_TIMEOUT`); webhooks por conta em Configurações › API (aba Webhooks) | POST `test.ping` na URL; pré-preenchida com o receptor interno `POST /webhooks/teste` (confere `X-Signature` com segredo derivado da APP_KEY e responde `{ok: true}`); teste aprovado ativa a integração |
 | WhatsApp (Cloud API da Meta) | token permanente de usuário do sistema, ID da conta WhatsApp Business, ID do número, ID e segredo do app, token de verificação do webhook (gerado), versão da Graph API (v27.0) | lê conta, números, token (`debug_token`) e inscrição do app; traz os modelos na primeira vez |
 | SMS Mais (SMS principal) | token da API (`sbx_` = homologação), SMS longo contratado, token do webhook (gerado; apagar e salvar gera outro; informado, 20 a 80 letras e números) | lê o saldo (R$, preço e SMS equivalentes) |
 | Comtele (SMS de reserva; tipo `sms`) | painel (Novo/Antigo), API key, ID da rota, token do webhook (gerado; apagar e salvar gera outro; informado, 20 a 80 letras e números) | lê saldo e rotas; com uma rota só, já a escolhe |
@@ -16,14 +16,16 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 | Selo eletrônico ICP-Brasil (tipo `icp_seal`) | CNPJ da operadora; certificado SE-S ou e-CNPJ A1 `.pfx/.p12` + senha no cofre do selo (upload multipart) | sela um PDF de exemplo e verifica (cadeia e LCR conferidas agora) |
 
 ## Asaas
-- Cliente criado sob demanda (`asaas_customer_id`), assinatura (`/subscriptions`), cobrança avulsa (`/payments`), cancelar, `receiveInCash` para "marcar como paga".
+- Cliente criado sob demanda (`asaas_customer_id`), assinatura (`/subscriptions`), cobrança avulsa (`/payments`), cancelar, `receiveInCash` para "marcar como paga". Uma assinatura em vigor por conta (pedido pendente ou cancelado nunca é a "em vigor"); a troca de plano e a ativação do pedido pago cancelam as outras aqui e no Asaas. O próximo vencimento acompanha as mensalidades do Asaas.
 - Webhook: `POST /webhooks/asaas`, cabeçalho `asaas-access-token` igual ao token configurado (sem token configurado, tudo é recusado). Eventos `PAYMENT_*` atualizam a cobrança (pelo evento ou por `payment.status`), de forma idempotente (paga não volta a vencida; estornada é final); vencida → assinatura inadimplente; quitada → assinatura ativa e conta reativada se a suspensão foi a automática.
 - Comando `billing:suspend-overdue` (diário, 03:00) suspende contas com cobrança vencida há mais de N dias, exceto a conta da equipe do Superadmin. Os dias valem também com o Asaas desligado: antes, o comando marca como vencidas (e a assinatura como inadimplente) as cobranças só locais pendentes com vencimento anterior a hoje.
 - Detalhes, regras e registro de integridade: [integracoes/asaas.md](integracoes/asaas.md).
 
 ## S3 / compatível
 - Disco de documentos (`config('filesystems.documents')`): `local` por padrão; `s3` com a integração ativa **e com bucket** ou com `DOCUMENTS_DISK=s3`. Todo acesso passa por `App\Services\Storage\DocumentStorage`; falha do S3 vira erro claro (503 / toast) e nunca deixa registro apontando para arquivo não gravado. A conclusão que falhar por armazenamento é refeita por `envelopes:process-schedules`.
-- Downloads e visualização de documentos seguem a visibilidade da listagem (`Envelope::visibleTo`); o download do signatário exige o código de acesso, quando houver.
+- Credenciais: região (código, como `sa-east-1` ou `auto`), bucket (só o nome) e endpoint (endereço completo com `https://`) validados ao salvar; ativar exige bucket.
+- Downloads e visualização de documentos seguem a visibilidade da listagem (`Envelope::visibleTo`), também com o envelope na lixeira (os arquivos não saem); o download do signatário exige o código de acesso, quando houver.
+- A trilha de assinaturas e o comprovante nunca saem sem a imagem da assinatura ou as fotos do documento pessoal: falha ao lê-las interrompe a conclusão, refeita depois.
 - Detalhes, regras e registro de integridade: [integracoes/s3.md](integracoes/s3.md).
 
 ## E-mail (SMTP ou SES)

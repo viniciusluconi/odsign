@@ -24,7 +24,7 @@ Medidos por CSS computado em `/send/documents`, editor e assinatura (`evidencias
 | Cores de destinatário | `#CAF4FC` (ciano), `#C5F2DE` (verde), `#FFE6A8`, `#FFD3E1`, `#E1D8FF`, `#D9E8FF` | 1º e 2º observados; demais próprios |
 
 ## Tipografia
-Fonte da referência: **DS Indigo** (proprietária) 400/500/600/700; assinatura usa também **Maven Pro**. Substituição: **Inter** (OFL) — proporções próximas; documentado.
+Fonte da referência: **DS Indigo** (proprietária) 400/500/600/700; assinatura usa também **Maven Pro**. Substituição: **Museo Sans** (exljbris) servida pelo próprio app: WOFF2 300/500/700 com itálicos na web e nos e-mails, TTF 300/700 na trilha em PDF (`resources/fonts/README.md`; antes Nunito Sans e Inter).
 
 | Uso | Tamanho/peso/linha [observado] |
 |---|---|
@@ -85,7 +85,47 @@ Fontes de assinatura: referência usa 8 fontes cursivas próprias ("1_DocuSign"�
 | Editor | toolbar, campo posicionável (borda 1 px cor do destinatário, alças nos cantos), barra flutuante, zoom, miniaturas |
 
 ## Ícones
-Referência: fonte `olive-icons` + SVG 20/24 px, preenchidos. Substituição: **lucide-vue-next** (MIT, traço 2 px) em 20/24 px — documentado como diferença visual aceita.
+Referência: fonte `olive-icons` + SVG 20/24 px, preenchidos. Substituição: **Material Symbols Rounded, peso 500** (Apache-2.0; antes Outlined 400 e, antes ainda, Lucide), gerados por `scripts/icons/build.mjs` a partir de `scripts/icons/map.json` — documentado como diferença visual aceita.
+
+Por que Rounded 500:
+- O pacote `@material-symbols/svg-*` só traz o tamanho óptico de 48 px. No peso 400 o traço é 60/960 da caixa (1 px num ícone de 16 px, 1,25 px em 20 px), uns 20% a 25% mais fino que o desenho do próprio Material para 20 e 24 px (72 e 80/960), e sumia ao lado dos rótulos. O peso 500 (68/960) fica perto do traço óptico de 20 px e do traço da Museo Sans 500 dos rótulos (99/1000 do corpo: 1,4 px em 14 px, 1,6 px em 16 px), sem pesar ao lado do texto corrido em 300.
+- Pontas e cantos arredondados acompanham o traço de ponta redonda do símbolo da marca e as curvas da Museo Sans.
+- O gerador arredonda as coordenadas na grade de 960 (em absoluto, sem acumular erro: no máximo 0,7 unidade, 0,015 px num ícone de 20 px); os pesos interpolados vêm com duas casas decimais e mais que dobravam o JS.
+
+Escala (`IconSize` em `resources/js/icons/symbol.ts`; o vue-tsc recusa outro valor):
+
+| px | Onde |
+|---|---|
+| 16 | junto de texto de 12–13 px (badges, metadados, notas, cabeçalho de tabela); indicador no fim de texto de 14 px (link externo, chevron de filtro e de menu compacto); marcador de lista em texto de 14 px |
+| 18 | controle com texto de 14 px: botão sm, abas (`PageTabs`), opções de select, links "Voltar", situação em tabela (`UiStatus`); ícone sozinho em botão compacto de 26 px (copiar dentro de campo) |
+| 20 | padrão: botão md/lg (antes ou depois do rótulo), menu lateral, campos (lupa, chevron do select), alertas e toasts, item de lista com duas linhas, ícone sozinho em botão de 32 px (`UiButton icon size="sm"`, paginação) |
+| 24 | ícone sozinho em botão de 40 px (menu, busca, fechar modal e gaveta, ⋮), seção recolhível, `StatCard`, resultado da verificação |
+| 28 | dentro de círculo de 56 px (`UiEmptyState`, cabeçalho de página do Superadmin) |
+| 32 / 40 | ilustração no topo de cartão (código de acesso, documento pessoal, documento sem miniatura) |
+| 48 | confirmação ou situação final (pagamento aprovado, assinatura concluída, documento reconhecido) |
+
+Ícone em círculo = metade do diâmetro (h-8 → 16, h-9/h-10 → 20, h-12 → 24, h-14 → 28).
+
+Preenchimento (`filled`, só nos nomes listados em `fill` no mapa; os demais ignoram):
+- destino ativo do menu lateral (no app, preenchido e em ultramar; no Superadmin, na cor luz do item ativo);
+- ícones de situação: sucesso, erro, aviso, informação e neutro (`CircleCheck`, `CircleAlert`, `CircleX`, `TriangleAlert`, `Info`, `CircleMinus`, `Clock`, `Ban`, `ShieldCheck`/`ShieldX`, `BadgeCheck`, `FilePen` no `UiStatus`) e a nota em estrelas (`Star`). Etapa pendente (`CircleDashed`) continua vazada.
+
+O resto é contorno.
+
+Cor:
+- herdada do texto (`currentColor`): botão, link e menu não declaram cor no ícone;
+- apoio ao lado de texto secundário: `ink-700`; situação neutra ou desligada: `ink-500` (3,3:1 sobre branco); nunca `ink-300` em ícone que informa algo (1,7:1);
+- situação: `success/danger/warning/info-600` com `filled`;
+- destaque da marca (marcadores de vantagens, ilustração de cartão, ícone em círculo névoa): `accent-600`, com moderação (10% de ultramar);
+- fundo escuro (menu do Superadmin, câmera): `white/80`, ativo em `accent-300` (luz).
+
+Alinhamento: ao lado da primeira linha de texto em `items-start`, o ícone desce (altura da linha − ícone) ÷ 2: texto de 14 px (linha de 20) → 16 com `mt-0.5`, 18 com `mt-px`, 20 sem margem; texto de 16 px (linha de 24) → 20 com `mt-0.5`, 24 sem margem; texto de 12 px (linha de 16) → 16 sem margem. Em `items-center`, sem margem.
+
+Área de toque: botão só de ícone com 40 px (ícone 24 + `p-2`) ou 32 px (ícone 20 + `p-1.5`); dentro de campo ou linha densa, 26 px (ícone 18 + `p-1`). O fechar dos cabeçalhos usa `-m-2 p-2`: ganha área sem aumentar o cabeçalho.
+
+Marca de terceiro: o logotipo do WhatsApp (`resources/js/Components/icons/WhatsAppIcon.vue`) é a única exceção aos Material Symbols, com a mesma API (`size` da escala, `filled` aceito e ignorado) e a mesma área útil (20/24 da caixa).
+
+Site e central de ajuda: os mesmos símbolos (`resources/site/icons.php`), em classes do Tailwind (`size-4` = 16 px como piso, `size-5` padrão, `size-6`/`size-7` em blocos de destaque). E-mails: PNG 2x de 28 px no quadrado de 56 px (`scripts/icons/mail.mjs`).
 
 ## Marca
 Nada da marca de referência é usado: nome do produto próprio (**OdSign**), logotipo próprio (monograma), paleta derivada mas não idêntica nos tons de destaque quando possível.
