@@ -31,7 +31,7 @@ export async function http<T = unknown>(url: string, method = 'GET', body?: unkn
     if (!res.ok) {
         const errors = (data && data.errors) || {};
         const first = Object.values(errors as Record<string, string[]>)[0]?.[0];
-        throw new HttpError(first || data.message || `Erro ${res.status}`, res.status, errors);
+        throw new HttpError(first || data.message || (res.status === 413 ? "Arquivo grande demais para enviar (máximo 25 MB)." : `Erro ${res.status}`), res.status, errors);
     }
     return data as T;
 }

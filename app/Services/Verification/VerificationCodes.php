@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use RuntimeException;
 
 /**
- * Códigos de 6 dígitos enviados ao celular (WhatsApp ou SMS): confirmação do celular, cadastro público,
- * recuperação de senha e autenticação do signatário. O código só fica guardado como HMAC, vale 10 minutos,
+ * Códigos de 6 dígitos enviados ao celular (WhatsApp ou SMS) ou ao e-mail: confirmação do celular, cadastro público,
+ * recuperação de senha e autenticação do signatário (token de assinatura). O código só fica guardado como HMAC, vale 10 minutos,
  * aceita 5 tentativas e pode ser reenviado a cada 60 s (no máximo 5 por hora para a mesma pessoa e finalidade).
  *
  * Cada canal define a tabela (modelo), as ações de envio por finalidade e como entregar a mensagem.
@@ -35,8 +35,15 @@ abstract class VerificationCodes
     /** Prefixo do limite por hora (RateLimiter) e do HMAC do canal. */
     abstract protected function channel(): string;
 
+    /** Coluna da tabela do canal que guarda o destino do código (celular ou e-mail). */
+    protected function destinationColumn(): string
+    {
+        return 'phone';
+    }
+
     /**
-     * Entrega o código (lança RuntimeException com mensagem para a pessoa quando não sai).
+     * Entrega o código ao destino ($phone: celular ou, no e-mail, o endereço). Lança RuntimeException com mensagem
+     * para a pessoa quando não sai.
      *
      * @param  array<string, string|null>  $values
      * @param  array<string, mixed>  $context
@@ -63,7 +70,7 @@ abstract class VerificationCodes
     }
 
     /**
-     * Gera, guarda e envia um novo código para o celular informado. Os anteriores deixam de valer.
+     * Gera, guarda e envia um novo código para o destino informado (celular ou e-mail). Os anteriores deixam de valer.
      * Falhas viram RuntimeException com mensagem para a pessoa (sem detalhes técnicos).
      *
      * @param  array<string, mixed>  $context  account_id, user_id, recipient_id, envelope_id, signup_id
@@ -88,7 +95,7 @@ abstract class VerificationCodes
             'purpose' => $purpose,
             'subject_type' => $this->type($subject),
             'subject_id' => $subject->getKey(),
-            'phone' => $phone,
+            $this->destinationColumn() => $phone,
             'code_hash' => $this->hash($purpose, $subject, $code),
             'expires_at' => now()->addMinutes(static::TTL_MINUTES),
         ]);

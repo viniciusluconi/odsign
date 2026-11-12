@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\Account;
 use App\Models\Document;
 use App\Models\Envelope;
 use App\Models\Field;
 use App\Models\Recipient;
 use App\Models\User;
+use App\Services\Identity\IdDocumentService;
 use App\Services\Pdf\DocumentConverter;
 use App\Services\Pdf\PdfService;
 use App\Services\Sms\SmsService;
@@ -120,7 +122,8 @@ class EnvelopeService
     }
 
     /**
-     * Sincroniza destinatários. Cada item: id?, type, name, email, role_name, routing_order, access_code?, private_message?
+     * Sincroniza destinatários. Cada item: id?, type, name, email, role_name, routing_order, access_code?, private_message?,
+     * phone?, channel?, auth_method? (forma de autenticação: só para quem assina; ausente mantém a atual).
      *
      * @param  array<int, array<string,mixed>>  $items
      */
@@ -161,6 +164,11 @@ class EnvelopeService
                         $data['sms_auth'] = false;
                     }
                 }
+                // Forma de autenticação (link pessoal, assinatura manuscrita, token por e-mail, SMS ou WhatsApp, documento pessoal): só quem assina.
+                if (array_key_exists('auth_method', $item)) {
+                    $method = is_string($item['auth_method']) && isset(Recipient::AUTH_METHODS[$item['auth_method']]) ? $item['auth_method'] : 'signature';
+                    $data['auth_method'] = in_array($data['type'], Recipient::SIGNER_TYPES, true) ? $method : null;
+                }
                 $recipient = ! empty($item['id']) ? $envelope->recipients()->whereKey($item['id'])->first() : null;
                 if ($recipient && $recipient->isDone()) {
                     $keep[] = $recipient->id; // destinatário que já concluiu não é alterado
@@ -175,6 +183,11 @@ class EnvelopeService
                         || (array_key_exists('channel', $data) && $recipient->channel() !== $data['channel'])
                         || $recipient->type !== $data['type'] || (int) $recipient->routing_order !== $data['routing_order'])) {
                         $data += ['status' => 'created', 'token_hash' => null, 'token_expires_at' => null];
+                    }
+                    // Fotos do documento pessoal só valem para a pessoa e a forma de autenticação em que foram tiradas.
+                    if ($recipient->identityDocuments()->exists() && (($data['status'] ?? null) === 'created'
+                        || (array_key_exists('auth_method', $data) && $data['auth_method'] !== 'document'))) {
+                        app(IdDocumentService::class)->forget($recipient);
                     }
                     $recipient->update($data);
                 } else {
@@ -273,9 +286,26 @@ class EnvelopeService
                 $errors[] = 'O limite mensal de SMS do seu plano não comporta os convites deste envelope. Use o e-mail como forma de envio ou fale com o administrador da conta.';
             }
         }
-        foreach ($envelope->recipients->whereIn('type', ['signer', 'in_person_signer']) as $r) {
-            if (! $r->isDone() && $r->fields->where('type', 'signature')->isEmpty()) {
-                $errors[] = "Adicione um campo de assinatura para {$r->name}.";
+        // Sem forma de autenticação (destinatário criado pela API sem auth_method ou anterior a ela): assina pelo campo
+        // posicionado no documento, como antes. Com ela, a assinatura vai para a trilha de assinaturas (sem campos).
+        foreach ($envelope->recipients->whereIn('type', Recipient::SIGNER_TYPES) as $r) {
+            if (! $r->isDone() && ! $r->authMethod() && $r->fields->where('type', 'signature')->isEmpty()) {
+                $errors[] = "Escolha a forma de autenticação de {$r->name}.";
+            }
+        }
+        $pending = $envelope->recipients->reject(fn (Recipient $r) => $r->isDone());
+        foreach ($pending->filter(fn (Recipient $r) => $r->usesMobileToken() && ! $r->phone) as $r) {
+            $errors[] = "Informe o celular de {$r->name} para o token de assinatura.";
+        }
+        // Token por e-mail: vai para o e-mail da forma de envio (quem recebe pelo celular não tem e-mail no envelope).
+        foreach ($pending->filter(fn (Recipient $r) => $r->authMethod() === 'email' && ($r->channel() !== 'email' || ! $r->email)) as $r) {
+            $errors[] = "O token por e-mail de {$r->name} exige o e-mail como forma de envio.";
+        }
+        $methods = $pending->toBase()->map(fn (Recipient $r) => $r->authMethod())->intersect(['sms', 'whatsapp', 'document'])->unique();
+        $auth = $methods->isNotEmpty() ? $this->authOptions($envelope->account) : [];
+        foreach (['sms' => 'O token por SMS', 'whatsapp' => 'O token pelo WhatsApp', 'document' => 'A autenticação por documento pessoal'] as $method => $name) {
+            if ($methods->contains($method) && ! $auth[$method]['available']) {
+                $errors[] = "{$name} está indisponível: {$auth[$method]['reason']} Escolha outra forma de autenticação.";
             }
         }
         // Código pelo WhatsApp: precisa do envio pronto e de cota no plano (o código sai mesmo se a cota acabar
@@ -301,6 +331,41 @@ class EnvelopeService
         }
 
         return array_values(array_unique($errors));
+    }
+
+    /**
+     * Formas de autenticação que o remetente pode escolher agora (tela Preparar e conferência do envio).
+     *
+     * @return array<string, array{available: bool, reason: string|null}>
+     */
+    public function authOptions(?Account $account): array
+    {
+        $sms = app(SmsService::class);
+        $whatsapp = app(WhatsAppService::class);
+        $smsQuota = $sms->quota($account);
+        $waQuota = $whatsapp->quota($account);
+        $mobile = function (bool $ready, array $quota, string $channel): array {
+            return match (true) {
+                $quota['limit'] !== null && $quota['limit'] <= 0 => ['available' => false, 'reason' => "o envio de códigos {$channel} não está incluído no seu plano."],
+                ! $ready => ['available' => false, 'reason' => "o envio de códigos {$channel} ainda não foi ativado na plataforma."],
+                $quota['remaining'] === 0 => ['available' => false, 'reason' => "o limite mensal {$channel} do seu plano foi atingido."],
+                default => ['available' => true, 'reason' => null],
+            };
+        };
+        $document = match (true) {
+            ! feature('auth_document') => ['available' => false, 'reason' => 'não está incluída no seu plano.'],
+            ! app(IdDocumentService::class)->available() => ['available' => false, 'reason' => 'o reconhecimento de documentos não está instalado no servidor.'],
+            default => ['available' => true, 'reason' => null],
+        };
+
+        return [
+            'link' => ['available' => true, 'reason' => null],
+            'signature' => ['available' => true, 'reason' => null],
+            'email' => ['available' => true, 'reason' => null],
+            'sms' => $mobile($sms->ready('signing_code'), $smsQuota, 'por SMS'),
+            'whatsapp' => $mobile($whatsapp->ready('signing_code'), $waQuota, 'pelo WhatsApp'),
+            'document' => $document,
+        ];
     }
 
     public function send(Envelope $envelope): void
@@ -494,6 +559,7 @@ class EnvelopeService
                     'access_code' => $r->access_code,
                     'phone' => $r->phone,
                     'channel' => $r->getAttributes()['channel'] ?? null,
+                    'auth_method' => $r->getAttributes()['auth_method'] ?? null,
                     'whatsapp_auth' => $r->whatsapp_auth,
                     'sms_auth' => (bool) $r->sms_auth,
                     'color_index' => $r->color_index,

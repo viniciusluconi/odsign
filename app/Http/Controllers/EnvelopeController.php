@@ -3,12 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Envelope;
-use App\Models\Field;
 use App\Models\Folder;
+use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Services\AuditLogger;
 use App\Services\EnvelopeService;
-use App\Services\Pdf\PdfService;
+use App\Services\Identity\IdDocumentService;
 use App\Services\Proofs\ProofManager;
 use App\Services\Proofs\ProofPackage;
 use App\Services\Sms\SmsService;
@@ -19,7 +19,6 @@ use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -144,15 +143,32 @@ class EnvelopeController extends Controller
     public function show(Envelope $envelope): Response
     {
         $this->authorizeView($envelope);
-        $envelope->load(['auditEvents', 'documents', 'recipients', 'sender']);
+        $envelope->load(['auditEvents', 'documents', 'recipients.identityDocuments', 'sender']);
         $u = auth()->user();
         $myRecipient = $envelope->recipients->first(fn (Recipient $r) => $r->email === $u->email && in_array($r->status, ['sent', 'delivered'], true) && $r->routing_order === $envelope->current_routing_order);
 
+        $manage = $u->isAdmin() || $envelope->sender_id === $u->id;
+        $presented = Presenter::envelope($envelope);
+        // Fotos do documento pessoal: só quem gerencia o envelope (remetente ou administrador da conta) vê que existem.
+        $presented['recipients'] = collect($presented['recipients'])->map(function (array $row) use ($envelope, $manage) {
+            $r = $envelope->recipients->firstWhere('id', $row['id']);
+
+            return $row + ['identity_documents' => $manage && $r ? $r->identityDocuments->map(fn (IdentityDocument $d) => [
+                'id' => $d->id,
+                'side' => $d->side,
+                'side_label' => $d->sideLabel(),
+                'type_label' => $d->typeLabel(),
+                'sha256' => $d->sha256,
+                'captured_at' => Presenter::date($d->created_at),
+                'url' => route('envelopes.identity', [$envelope->id, $d->id]),
+            ])->values()->all() : []];
+        })->all();
+
         return Inertia::render('Envelopes/Show', [
-            'envelope' => Presenter::envelope($envelope),
+            'envelope' => $presented,
             'audit' => $envelope->auditEvents->map(fn ($a) => Presenter::audit($a))->values(),
             'can' => [
-                'manage' => $u->isAdmin() || $envelope->sender_id === $u->id,
+                'manage' => $manage,
                 'sign_now' => (bool) $myRecipient,
             ],
             'templatesEnabled' => feature('templates'),
@@ -180,6 +196,8 @@ class EnvelopeController extends Controller
             'envelope' => Presenter::envelope($envelope),
             'recipientTypes' => Recipient::TYPES,
             'accessCodeEnabled' => feature('access_code'),
+            // Formas de autenticação: assinatura manuscrita sempre; token por SMS/WhatsApp e documento pessoal quando prontos.
+            'authMethods' => collect($this->service->authOptions($envelope->account))->map(fn ($o, $key) => ['label' => Recipient::AUTH_METHODS[$key]] + $o)->all(),
             // WhatsApp da plataforma: o que está disponível para este remetente e a cota do plano da conta.
             'whatsapp' => app(WhatsAppService::class)->senderOptions($envelope->account),
             // SMS da plataforma (Comtele): idem, com a cota de SMS do plano.
@@ -220,6 +238,7 @@ class EnvelopeController extends Controller
             'recipients.*.whatsapp_auth' => ['nullable', 'boolean'],
             'recipients.*.sms_auth' => ['nullable', 'boolean'],
             'recipients.*.channel' => ['nullable', Rule::in(array_keys(Recipient::CHANNELS))],
+            'recipients.*.auth_method' => ['nullable', Rule::in(array_keys(Recipient::AUTH_METHODS))],
         ]);
         if (! $envelope->isEditable()) {
             return back()->with('error', 'Envelope enviado não pode ser alterado.');
@@ -239,30 +258,40 @@ class EnvelopeController extends Controller
         }
         $envelope->update(collect($data)->except('recipients')->all());
 
-        if ($request->boolean('next')) {
-            return redirect()->route('envelopes.editor', $envelope);
+        // "Enviar para assinatura" (no topo de Preparar): salva e envia na mesma ação, sem a etapa de campos.
+        if ($request->boolean('send') && ! $envelope->is_template) {
+            abort_unless($request->user()->can('send'), 403, 'Você não tem permissão para enviar envelopes.');
+            $corrected = $envelope->status === 'correct';
+            try {
+                $this->service->send($envelope->fresh());
+            } catch (ValidationException $e) {
+                return back()->withErrors(['envelope' => collect($e->errors())->flatten()->unique()->implode(' ')]);
+            }
+
+            return redirect()->route('envelopes.index', ['sender' => 'me'])->with('success', $corrected ? 'Correções enviadas aos destinatários.' : 'Envelope enviado para assinatura.');
         }
-        if ($request->boolean('close')) {
+        if ($request->boolean('close') || ($request->boolean('send') && $envelope->is_template)) {
             return redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index', $envelope->is_template ? [] : ['folder' => 'drafts'])->with('success', $envelope->is_template ? 'Modelo salvo.' : 'Rascunho salvo.');
         }
 
         return back();
     }
 
-    public function editor(Envelope $envelope): Response
+    /**
+     * A etapa "Adicionar campos" saiu do fluxo: a assinatura vai para a trilha de assinaturas anexada ao documento.
+     * Links antigos para a tela de campos voltam para Preparar.
+     */
+    public function editor(Envelope $envelope)
     {
         $this->authorizeManage($envelope);
-        if (! $envelope->isEditable()) {
-            return Inertia::location(route('envelopes.show', $envelope));
-        }
 
-        return Inertia::render('Envelopes/Editor', [
-            'envelope' => Presenter::envelope($envelope),
-            'fieldTypes' => collect(Field::TYPES)->map(fn ($t, $k) => ['type' => $k] + $t)->values(),
-            'sendErrors' => $this->service->sendErrors($envelope),
-        ]);
+        return redirect()->route($envelope->isEditable() ? 'envelopes.prepare' : 'envelopes.show', $envelope);
     }
 
+    /**
+     * Campos posicionados por JSON (sem tela): envelopes criados antes da forma de autenticação e integrações. Os
+     * campos existentes continuam aplicados no PDF final.
+     */
     public function saveFields(Request $request, Envelope $envelope)
     {
         $this->authorizeManage($envelope);
@@ -391,31 +420,51 @@ class EnvelopeController extends Controller
         return back()->with('success', $msg)->with('undo', $data['action'] === 'delete' && $done ? ['url' => route('envelopes.bulk'), 'label' => 'Desfazer', 'data' => ['action' => 'restore', 'ids' => $data['ids']]] : null);
     }
 
+    /**
+     * Downloads do envelope. Os três da tela: signed (documento assinado = documento + trilha), original e package
+     * (trilha completa em ZIP). final, certificate, timestamp e combined continuam para a API e links antigos.
+     */
     public function download(Envelope $envelope, string $kind, DocumentStorage $storage)
     {
-        abort_unless(in_array($kind, ['final', 'certificate', 'combined', 'original', 'timestamp', 'package'], true), 404);
+        abort_unless(in_array($kind, ['signed', 'final', 'certificate', 'combined', 'original', 'timestamp', 'package'], true), 404);
         $this->authorizeView($envelope);
-        $name = Str::slug($envelope->subject ?: 'documento');
         $envelope->load('proofs');
+        $package = app(ProofPackage::class);
 
         if ($kind === 'original' || ! $envelope->final_document_path) {
-            abort_if($envelope->documents->isEmpty() || in_array($kind, ['timestamp', 'package'], true), 404);
-            $content = app(PdfService::class)->merge($envelope->documents->map(fn ($d) => $storage->get($d->pdf_path))->all());
-            $file = ['content' => $content, 'name' => "{$name}.pdf", 'type' => 'application/pdf'];
+            abort_if(in_array($kind, ['timestamp', 'package'], true), 404);
+            $file = $package->original($envelope);
+            abort_unless($file, 404);
         } elseif ($kind === 'package' || ($kind === 'combined' && $envelope->hasIssuedProofs())) {
             // Com carimbo ou selo emitidos, juntar os PDFs destruiria as provas: o "tudo junto" vira ZIP.
-            $file = app(ProofPackage::class)->zip($envelope);
-        } elseif ($kind === 'combined') {
-            abort_if(! $envelope->certificate_path, 404, 'O certificado ainda não está disponível.');
-            $content = app(PdfService::class)->merge([$storage->get($envelope->final_document_path), $storage->get($envelope->certificate_path)]);
-            $file = ['content' => $content, 'name' => "{$name}-assinado.pdf", 'type' => 'application/pdf'];
+            $file = $package->zip($envelope);
+        } elseif ($kind === 'signed' || $kind === 'combined') {
+            $file = $package->signed($envelope);
+            abort_unless($file, 404);
         } else {
-            $file = app(ProofPackage::class)->file($envelope, $kind);
+            $file = $package->file($envelope, $kind);
             abort_unless($file, 404, $kind === 'timestamp' ? 'O carimbo do tempo ainda não foi emitido.' : 'O certificado ainda não está disponível.');
         }
         app(AuditLogger::class)->log($envelope, 'downloaded', auth()->user()->name.' transferiu o documento ('.$kind.')');
 
         return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => 'attachment; filename="'.$file['name'].'"']);
+    }
+
+    /** Foto do documento pessoal de um signatário (cifrada no armazenamento): só para o remetente ou administrador. */
+    public function identityDocument(Envelope $envelope, IdentityDocument $identityDocument, IdDocumentService $docs)
+    {
+        $this->authorizeManage($envelope);
+        abort_unless($identityDocument->envelope_id === $envelope->id, 404);
+        $identityDocument->loadMissing('recipient');
+        $side = $identityDocument->side === 'back' ? 'o verso' : 'a frente';
+        app(AuditLogger::class)->log($envelope, 'identity_document_viewed', auth()->user()->name." visualizou {$side} do documento pessoal de ".$identityDocument->recipient?->name);
+
+        return response($docs->read($identityDocument), 200, [
+            'Content-Type' => 'image/jpeg',
+            'Content-Disposition' => 'inline; filename="documento-'.$identityDocument->side.'.jpg"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     /** Reprocessar uma prova (carimbo FreeTSA ou selo) que falhou ou ficou pendente. */

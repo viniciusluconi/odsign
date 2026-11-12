@@ -4,16 +4,21 @@ namespace App\Http\Controllers;
 
 use App\Models\Document;
 use App\Models\Field;
+use App\Models\IdentityDocument;
 use App\Services\AuditLogger;
+use App\Services\Identity\IdDocumentService;
 use App\Services\Proofs\ProofPackage;
 use App\Services\SigningService;
+use App\Services\SignupService;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\WhatsApp\WhatsAppCodes;
 use App\Support\Phone;
 use App\Support\Presenter;
+use App\Support\ShortLink;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -60,6 +65,10 @@ class SigningController extends Controller
                 'ttl' => SmsCodes::TTL_MINUTES,
             ] : null,
             'needsConsent' => ! $r->consent_at,
+            // Termo de uso de assinatura: links dos Termos e da Política de privacidade (LGPD, art. 9º).
+            'legal' => ['terms_url' => app(SignupService::class)->termsUrl(), 'privacy_url' => app(SignupService::class)->privacyUrl()],
+            // Forma de autenticação escolhida pelo remetente (null: assinatura pelos campos, envelopes antigos).
+            'auth' => $state === 'sign' && ! $locked ? $this->signing->authState($r, $token) : null,
             'envelope' => [
                 'id' => $e->id,
                 'subject' => $e->subject,
@@ -68,6 +77,8 @@ class SigningController extends Controller
                 'status' => $e->status,
                 'void_reason' => $e->status === 'voided' ? $e->void_reason : null,
                 'has_final' => (bool) $e->final_document_path,
+                // Documento assinado exibido na própria página depois da conclusão.
+                'final_url' => $state === 'completed' && $e->final_document_path && ! $locked ? route('signing.final', $token) : null,
                 'proofs' => $e->final_document_path ? ['package' => $e->hasIssuedProofs(), 'timestamp_issued' => (bool) $e->proof('timestamp')?->isIssued()] : null,
                 'expires_at' => Presenter::date($e->expires_at),
             ],
@@ -79,6 +90,7 @@ class SigningController extends Controller
                 'initials' => mb_strtoupper(collect(preg_split('/\s+/', trim((string) $r->name)))->filter()->map(fn ($p) => mb_substr($p, 0, 1))->take(3)->implode('')),
                 'private_message' => $r->private_message,
                 'has_signature' => (bool) $r->signature_path,
+                'signature_type' => $r->signature_type,
                 // Imagens da assinatura só depois de liberar o documento (código de acesso/celular).
                 'signature_image' => $state === 'sign' && ! $locked ? $this->dataUri($r->signature_path) : null,
                 'initials_image' => $state === 'sign' && ! $locked ? $this->dataUri($r->initials_path) : null,
@@ -257,12 +269,58 @@ class SigningController extends Controller
         return response()->json(['ok' => true, 'fields' => $r->fields()->get()->map(fn (Field $f) => Presenter::field($f, true))->values()]);
     }
 
-    public function finish(string $token)
+    public function finish(Request $request, string $token)
     {
         $r = $this->signing->resolve($token);
-        $this->signing->finish($r);
+        $request->validate(['code' => ['nullable', 'string', 'max:12']]);
+        $this->signing->finish($r, $request->input('code'));
 
         return redirect()->route('signing.show', $token);
+    }
+
+    /** Token de assinatura (forma de autenticação "Token por e-mail", "Token por SMS" ou "Token pelo WhatsApp"): envia ou reenvia. */
+    public function tokenSend(string $token)
+    {
+        $r = $this->signing->resolve($token);
+        abort_unless((bool) $r->tokenDestination(), 404);
+        try {
+            $this->signing->sendToken($r);
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+        $codes = $this->signing->tokenCodes($r);
+
+        return response()->json(['sent' => true, 'masked' => $r->tokenDestinationMasked(), 'resend_in' => $codes->cooldown('signing', $r), 'ttl' => SmsCodes::TTL_MINUTES]);
+    }
+
+    /**
+     * Foto da frente ou do verso do documento pessoal, tirada pela câmera do navegador (a página não oferece galeria
+     * nem o aplicativo de câmera). A resposta diz se o documento foi reconhecido e, se não, o que corrigir.
+     */
+    public function identityCapture(Request $request, string $token, IdDocumentService $docs)
+    {
+        $r = $this->signing->resolve($token);
+        abort_unless($r->authMethod() === 'document', 404);
+        $data = $request->validate([
+            'side' => ['required', Rule::in(array_keys(IdentityDocument::SIDES))],
+            'document_type' => ['required', Rule::in(array_keys(IdentityDocument::TYPES))],
+            'image' => ['required', 'file', 'mimetypes:image/jpeg,image/png', 'max:8192'],
+            'meta' => ['nullable', 'string', 'max:6000'],
+        ], [], ['image' => 'foto']);
+        $this->signing->assertCanAct($r);
+        $meta = json_decode((string) ($data['meta'] ?? ''), true);
+
+        return response()->json($docs->capture($r, $data['side'], $data['document_type'], $request->file('image'), is_array($meta) ? $meta : []));
+    }
+
+    /** QR Code do link pessoal (continuar a captura do documento no celular). */
+    public function qrCode(string $token)
+    {
+        $r = $this->signing->resolve($token);
+        abort_unless($r->authMethod() === 'document' && $this->signing->state($r) === 'sign' && ! $this->signing->locked($r), 404);
+        $svg = (new \TCPDF2DBarcode(ShortLink::signing($token), 'QRCODE,M'))->getBarcodeSVGcode(5, 5, '#0E132F');
+
+        return response($svg, 200, ['Content-Type' => 'image/svg+xml', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function decline(Request $request, string $token)
@@ -274,15 +332,31 @@ class SigningController extends Controller
         return redirect()->route('signing.show', $token);
     }
 
+    /** Documento assinado para exibir na página (pdf.js), sem registrar download. */
+    public function finalDocument(string $token, DocumentStorage $storage)
+    {
+        $r = $this->signing->resolve($token);
+        $e = $r->envelope;
+        abort_unless($e->status === 'completed' && $e->final_document_path, 404);
+        abort_if($this->signing->locked($r), 403);
+
+        return response($storage->get($e->final_document_path), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline', 'Cache-Control' => 'private, no-store']);
+    }
+
     public function download(string $token, string $kind, DocumentStorage $storage)
     {
         $r = $this->signing->resolve($token);
         $e = $r->envelope;
-        abort_unless($e->status === 'completed' && $e->final_document_path && in_array($kind, ['final', 'certificate', 'timestamp', 'package'], true), 404);
+        abort_unless($e->status === 'completed' && $e->final_document_path && in_array($kind, ['signed', 'original', 'package', 'final', 'certificate', 'timestamp'], true), 404);
         // Mesma barreira do documento e da tela: com código de acesso ou pelo celular, o link sozinho não basta.
         abort_if($this->signing->locked($r), 403);
         $package = app(ProofPackage::class);
-        $file = $kind === 'package' ? $package->zip($e) : $package->file($e, $kind);
+        $file = match ($kind) {
+            'package' => $package->zip($e),
+            'signed' => $package->signed($e),
+            'original' => $package->original($e),
+            default => $package->file($e, $kind),
+        };
         abort_unless($file, 404);
         app(AuditLogger::class)->log($e, 'downloaded', "{$r->name} transferiu o documento ({$kind})", $r);
 

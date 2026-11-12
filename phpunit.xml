@@ -30,6 +30,9 @@
              roda no mesmo checkout da produção; no storage/logs/laravel.log elas viravam erros falsos em
              Superadmin › Painel › Últimos erros. Quem testa log usa Log::spy(). -->
         <env name="LOG_CHANNEL" value="null" force="true"/>
+        <!-- Domínio curto dos links (ods.li) fixo: as rotas dele são registradas na inicialização, então o valor do
+             .env da produção (vazio desliga o domínio) não pode mudar o resultado da suíte. -->
+        <env name="SHORT_DOMAIN" value="ods.li" force="true"/>
         <env name="RELEASE_REQUIRE_GIT" value="false"/>
         <env name="GITHUB_TOKEN" value=""/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>

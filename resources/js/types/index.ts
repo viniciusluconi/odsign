@@ -7,6 +7,8 @@ export interface AuthUser {
     role: 'admin' | 'sender' | 'viewer';
     is_superadmin: boolean;
     account: { id: number; name: string } | null;
+    /** Aviso "Receba dicas e novidades" (quem nunca respondeu ao aceite de marketing). */
+    marketing_prompt?: boolean;
 }
 
 export interface SharedProps {
@@ -52,6 +54,11 @@ export interface RecipientInfo {
     channel: 'email' | 'whatsapp' | 'sms';
     whatsapp_auth: boolean;
     sms_auth: boolean;
+    /** Forma de autenticação na assinatura (null: quem não assina ou destinatário anterior à opção, que assina pelos campos). */
+    auth_method: AuthMethod | null;
+    auth_label: string | null;
+    /** Fotos aceitas do documento pessoal (só para quem gerencia o envelope, na página de detalhes). */
+    identity_documents?: IdentityDocumentInfo[];
     private_message: string | null;
     color_index: number;
     sent_at: string | null;
@@ -59,6 +66,18 @@ export interface RecipientInfo {
     signed_at: string | null;
     declined_at: string | null;
     decline_reason: string | null;
+}
+
+export type AuthMethod = 'link' | 'signature' | 'email' | 'sms' | 'whatsapp' | 'document';
+
+export interface IdentityDocumentInfo {
+    id: number;
+    side: 'front' | 'back';
+    side_label: string;
+    type_label: string;
+    sha256: string;
+    captured_at: string | null;
+    url: string;
 }
 
 export interface FieldInfo {
@@ -112,6 +131,7 @@ export interface EnvelopeInfo {
     final_sha256: string | null;
     original_sha256: string | null;
     has_final: boolean;
+    has_certificate?: boolean;
     proofs?: EnvelopeProofs;
     created_at: string | null;
     sent_at: string | null;

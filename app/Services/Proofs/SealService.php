@@ -49,6 +49,54 @@ class SealService
         return (bool) Integration::active('icp_seal') && SealCertificate::current()?->hasSecrets();
     }
 
+    /**
+     * Mostrar a marca ICP-Brasil nos PDFs assinados com o certificado da operadora (Superadmin › Integrações › Selo
+     * ICP-Brasil). Desligada por padrão: a Resolução CG ICP-Brasil nº 82/2010 (art. 4º, § 2º) exige autorização
+     * expressa do ITI para o uso da marca por instituições públicas ou privadas.
+     */
+    public static function showBrand(): bool
+    {
+        return filter_var(Integration::where('type', 'icp_seal')->first()?->credential('icp_brand') ?? false, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
+     * Dados do certificado para a trilha do documento assinado quando ele vai ser assinado com o certificado
+     * ICP-Brasil da operadora (selo ativo, com certificado no cofre e dentro da validade); null quando não vai.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function documentSeal(): ?array
+    {
+        $cert = static::enabled() ? SealCertificate::current() : null;
+        if (! $cert || ($cert->not_after && $cert->not_after->isPast())) {
+            return null;
+        }
+
+        return $this->sealInfo($cert) + ['brand' => static::showBrand()];
+    }
+
+    /**
+     * Assina o documento assinado (documento + trilha) com o certificado ICP-Brasil da operadora, como a última
+     * operação antes do SHA-256 (atualização incremental PAdES: os bytes anteriores ficam intactos), e confere o
+     * resultado. Falha (cofre, cadeia, LCR, verificação) vira ProofException: quem chama conclui sem a assinatura.
+     */
+    public function sealDocument(string $pdf, Envelope $envelope): string
+    {
+        $cert = SealCertificate::current();
+        if (! $cert?->hasSecrets()) {
+            throw new ProofException('Nenhum certificado de selo ativo em Superadmin › Integrações.');
+        }
+        $credential = $this->freshCredential($cert);
+        $info = ['name' => config('app.name', 'ODSign'), 'reason' => 'Assinatura digital ICP-Brasil do documento assinado do envelope '.strtoupper($envelope->id), 'location' => 'Brasil'];
+        $signed = $this->signer->sign($pdf, $credential, $info, now(), array_filter([SealPolicies::signaturePolicyAttribute()]));
+        $check = $this->verifier->verify($signed);
+        if (! $check['valid'] || $check['signer']['fingerprint'] !== $cert->fingerprint_sha256) {
+            throw new ProofException('O documento assinado não passou na verificação da assinatura: '.implode(' ', $check['errors']));
+        }
+
+        return $signed;
+    }
+
     public static function operatorCnpj(): ?string
     {
         return Cnpj::digits(Integration::where('type', 'icp_seal')->first()?->credential('operator_cnpj')) ?? Cnpj::digits(config('proofs.seal.operator_cnpj'));
@@ -58,7 +106,7 @@ class SealService
      * Valida e instala um novo certificado. O ativo só é trocado depois de todas as conferências e de uma
      * selagem de teste verificada; se algo falhar, o certificado atual continua valendo.
      */
-    public function install(string $pfx, #[\SensitiveParameter] string $password, User $by): SealCertificate
+    public function install(#[\SensitiveParameter] string $pfx, #[\SensitiveParameter] string $password, User $by): SealCertificate
     {
         $result = $this->validator->validate($pfx, $password, self::operatorCnpj());
         $this->trial($result['credential']);

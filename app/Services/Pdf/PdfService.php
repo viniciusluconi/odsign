@@ -6,6 +6,8 @@ use App\Models\Envelope;
 use App\Models\Field;
 use App\Services\Storage\DocumentStorage;
 use Barryvdh\DomPDF\Facade\Pdf as DomPdf;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\File;
 
 class PdfService
 {
@@ -68,10 +70,15 @@ class PdfService
         return $out;
     }
 
-    /** Gera o PDF final com campos e assinaturas aplicados e carimbo do envelope. Retorna o conteúdo binário. */
-    public function renderFinal(Envelope $envelope): string
+    /**
+     * Gera o PDF final (o "documento assinado"): os documentos com o carimbo do envelope no rodapé de cada página (e
+     * os campos de envelopes antigos aplicados) e, no fim, a trilha de assinaturas no layout do log da Clicksign
+     * (assinaturas, linha do tempo, validade e anexos). É sobre estes bytes que saem o SHA-256, o carimbo do tempo e a
+     * verificação. Retorna o conteúdo binário.
+     */
+    public function renderFinal(Envelope $envelope, ?CarbonInterface $completedAt = null, ?array $icp = null): string
     {
-        $envelope->loadMissing(['documents', 'fields.recipient']);
+        $envelope->loadMissing(['documents', 'fields.recipient', 'recipients']);
         $pdf = $this->newPdf();
         $temps = [];
 
@@ -88,15 +95,28 @@ class PdfService
                     $pdf->useTemplate($tpl);
 
                     if ($envelope->envelope_id_stamping) {
-                        $pdf->SetFont('helvetica', '', 7);
-                        $pdf->SetTextColor(87, 93, 111); // grafite
-                        $pdf->Text(18, 8, 'OdSign Envelope ID: '.strtoupper($envelope->id));
+                        $this->stamp($pdf, $envelope, (float) $size['height']);
                     }
 
                     foreach ($byPage->get($i, collect()) as $field) {
                         $this->drawField($pdf, $field);
                     }
                 }
+            }
+
+            // Trilha de assinaturas (DomPDF) importada página a página no fim do documento.
+            $trail = $temps[] = $this->tempFile('odt');
+            file_put_contents($trail, $this->trail($envelope, $completedAt ?? now(), $icp));
+            $source = $this->normalize($trail);
+            if ($source !== $trail) {
+                $temps[] = $source;
+            }
+            $count = $pdf->setSourceFile($source);
+            for ($i = 1; $i <= $count; $i++) {
+                $tpl = $pdf->importPage($i);
+                $size = $pdf->getTemplateSize($tpl);
+                $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
+                $pdf->useTemplate($tpl);
             }
 
             return $pdf->Output('', 'S');
@@ -106,6 +126,29 @@ class PdfService
                 @unlink($t);
             }
         }
+    }
+
+    /** Carimbo do envelope no canto inferior esquerdo de cada página (caixa com o nome do sistema e o ID, como na Clicksign). */
+    protected function stamp(OdsFpdi $pdf, Envelope $envelope, float $pageHeight): void
+    {
+        $name = (string) config('app.name', 'OdSign');
+        $id = strtoupper($envelope->id);
+        $pdf->SetFont('helvetica', 'B', 6);
+        $w1 = $pdf->GetStringWidth($name);
+        $pdf->SetFont('helvetica', '', 6);
+        $w2 = $pdf->GetStringWidth($id);
+        $x = 18;
+        $h = 10;
+        $y = $pageHeight - 16 - $h;
+        $pdf->SetFillColor(255, 255, 255);
+        $pdf->SetDrawColor(228, 227, 228); // linha
+        $pdf->SetLineWidth(0.5);
+        $pdf->Rect($x, $y, $w1 + $w2 + 14, $h, 'DF');
+        $pdf->SetTextColor(87, 93, 111); // grafite
+        $pdf->SetFont('helvetica', 'B', 6);
+        $pdf->Text($x + 4, $y + 2.4, $name);
+        $pdf->SetFont('helvetica', '', 6);
+        $pdf->Text($x + 10 + $w1, $y + 2.4, $id);
     }
 
     protected function drawField(OdsFpdi $pdf, Field $field): void
@@ -188,7 +231,38 @@ class PdfService
         $envelope->loadMissing(['recipients', 'documents', 'auditEvents', 'sender', 'account']);
         $envelope->load('proofs');
 
-        return DomPdf::loadView('pdf.certificate', ['envelope' => $envelope, 'seal' => $seal, 'timestamp' => $envelope->proof('timestamp'), 'sealProof' => $envelope->proof('seal')])->setPaper('a4')->output();
+        return $this->layout('pdf.certificate', ['envelope' => $envelope, 'mode' => 'certificate', 'seal' => $seal, 'timestamp' => $envelope->proof('timestamp'), 'sealProof' => $envelope->proof('seal')], 'do comprovante');
+    }
+
+    /**
+     * Trilha de assinaturas que vai no fim do documento assinado: o mesmo layout do comprovante, sem as provas (que
+     * só existem depois do SHA-256 deste arquivo). $completedAt é o momento da conclusão, último item do log.
+     */
+    public function trail(Envelope $envelope, CarbonInterface $completedAt, ?array $icp = null): string
+    {
+        $envelope->loadMissing(['recipients.identityDocuments', 'documents', 'auditEvents', 'sender', 'account', 'fields']);
+
+        return $this->layout('pdf.certificate', ['envelope' => $envelope, 'mode' => 'trail', 'completedAt' => $completedAt, 'icp' => $icp, 'seal' => null, 'timestamp' => null, 'sealProof' => null], 'da trilha');
+    }
+
+    /** HTML → PDF (DomPDF, A4) com fontes em subconjunto e "Página X de Y" no rodapé de cada página. */
+    protected function layout(string $view, array $data, string $of): string
+    {
+        // A fonte da trilha (resources/fonts) gera métricas na primeira vez: a pasta de cache precisa existir.
+        $fonts = storage_path('fonts');
+        File::ensureDirectoryExists($fonts);
+        $pdf = DomPdf::loadView($view, $data)->setPaper('a4')->setOption([
+            'isFontSubsettingEnabled' => true, 'isRemoteEnabled' => false, 'fontDir' => $fonts, 'fontCache' => $fonts, 'chroot' => base_path(),
+        ]);
+        $dompdf = $pdf->getDomPDF();
+        $dompdf->render();
+        $metrics = $dompdf->getFontMetrics();
+        $font = $metrics->getFont('Trilha') ?? $metrics->getFont('DejaVu Sans');
+        $label = "Página {PAGE_NUM} de {PAGE_COUNT} {$of}";
+        $width = $metrics->getTextWidth("Página 88 de 88 {$of}", $font, 7.6);
+        $dompdf->getCanvas()->page_text(595.28 - 40 - $width, 841.89 - 41, $label, $font, 7.6, [0.341, 0.365, 0.435]);
+
+        return (string) $dompdf->output();
     }
 
     /** Une vários PDFs (conteúdos binários) em um. */

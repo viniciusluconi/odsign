@@ -3,14 +3,17 @@
 namespace App\Services\Proofs;
 
 use App\Models\Envelope;
+use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Cnpj;
+use App\Support\ShortLink;
 use Illuminate\Support\Str;
 
 /**
- * Arquivos de um envelope concluído para download: contrato final original (bytes exatos), comprovante (selado,
- * quando houver) e o .tsr da FreeTSA, separados ou em ZIP com as instruções e os certificados públicos da
- * FreeTSA para a verificação independente. Nada é recomposto: os PDFs saem como foram gravados.
+ * Arquivos de um envelope concluído para download. Os três oferecidos na tela: "Documento assinado" (o documento com a
+ * trilha de assinaturas no fim, bytes exatos do SHA-256), "Documento original" (os PDFs enviados, antes de assinar) e
+ * "Trilha completa (.zip)" (tudo: documento assinado, original, comprovante selado quando houver, .tsr da FreeTSA com
+ * os certificados públicos e as instruções de verificação). Nada é recomposto: os PDFs saem como foram gravados.
  */
 class ProofPackage
 {
@@ -19,6 +22,47 @@ class ProofPackage
     public static function slug(Envelope $e): string
     {
         return Str::slug($e->subject ?: 'documento') ?: 'documento';
+    }
+
+    /**
+     * O documento assinado já traz a trilha no fim (envelopes concluídos a partir da trilha no layout da Clicksign)?
+     * Nos anteriores, o documento final só tem as assinaturas nos campos e a trilha fica no comprovante.
+     */
+    public static function hasTrail(Envelope $e): bool
+    {
+        $completed = $e->relationLoaded('auditEvents') ? $e->auditEvents->where('action', 'completed')->last() : $e->auditEvents()->where('action', 'completed')->latest('id')->first();
+
+        return (bool) ($completed?->meta['trail'] ?? false);
+    }
+
+    /**
+     * "Documento assinado" (documento + trilha). Com a trilha embutida, é o próprio contrato final. Nos envelopes
+     * anteriores, o documento e o comprovante num PDF só, enquanto não há prova emitida (juntar os arquivos mudaria
+     * os bytes carimbados e desfaria o selo; aí sai o contrato final e o resto fica no ZIP).
+     *
+     * @return array{content: string, name: string, type: string}|null
+     */
+    public function signed(Envelope $e): ?array
+    {
+        $e->loadMissing('proofs');
+        $final = $this->file($e, 'final');
+        if (! $final || ! $e->certificate_path || self::hasTrail($e) || $e->hasIssuedProofs()) {
+            return $final;
+        }
+
+        return ['content' => app(PdfService::class)->merge([$final['content'], $this->storage->get($e->certificate_path)]), 'name' => $final['name'], 'type' => 'application/pdf'];
+    }
+
+    /** "Documento original": os PDFs enviados, na ordem, antes de qualquer assinatura (o SHA-256 do original). */
+    public function original(Envelope $e): ?array
+    {
+        $e->loadMissing('documents');
+        if ($e->documents->isEmpty()) {
+            return null;
+        }
+        $contents = $e->documents->map(fn ($d) => $this->storage->get($d->pdf_path))->all();
+
+        return ['content' => count($contents) === 1 ? $contents[0] : app(PdfService::class)->merge($contents), 'name' => self::slug($e).'-original.pdf', 'type' => 'application/pdf'];
     }
 
     /** Download individual: final | certificate | timestamp. @return array{content: string, name: string, type: string}|null */
@@ -52,6 +96,9 @@ class ProofPackage
                 throw new \RuntimeException('Não foi possível montar o ZIP.');
             }
             $zip->addFromString($final['name'], $final['content']);
+            if ($original = $this->original($e)) {
+                $zip->addFromString($original['name'], $original['content']);
+            }
             if ($cert) {
                 $zip->addFromString($seal?->isIssued() ? "{$slug}-comprovante-selado.pdf" : "{$slug}-comprovante.pdf", $cert['content']);
             }
@@ -66,7 +113,7 @@ class ProofPackage
             $zip->addFromString('LEIA-ME.txt', $this->readme($e, $final, $tsr, $seal));
             $zip->close();
 
-            return ['content' => (string) file_get_contents($tmp), 'name' => "{$slug}-assinado.zip", 'type' => 'application/zip'];
+            return ['content' => (string) file_get_contents($tmp), 'name' => "{$slug}-trilha-completa.zip", 'type' => 'application/zip'];
         } finally {
             @unlink($tmp);
         }
@@ -79,9 +126,14 @@ class ProofPackage
             config('app.name', 'ODSign').' — arquivos do envelope '.strtoupper($e->id),
             str_repeat('=', 60),
             '',
-            'Contrato final: '.$final['name'],
+            'Documento assinado'.(self::hasTrail($e) ? ' (documento + trilha de assinaturas no fim)' : '').': '.$final['name'],
             'SHA-256: '.$e->final_sha256,
             '(é o mesmo SHA-256 impresso no comprovante; confira com: sha256sum "'.$final['name'].'")',
+            '',
+            'Documento original (antes das assinaturas): '.self::slug($e).'-original.pdf'.($e->documents->count() > 1 ? ' (os documentos juntos, na ordem do envelope)' : ''),
+            ...$e->documents->map(fn ($d) => '  SHA-256 de "'.$d->name.'" como enviado: '.$d->sha256)->all(),
+            '',
+            'Comprovante de conclusão: a mesma trilha, com as provas de integridade (carimbo do tempo e selo).',
             '',
             'Carimbo do tempo independente — FreeTSA (RFC 3161), independente da ICP-Brasil:',
         ];
@@ -118,7 +170,7 @@ class ProofPackage
             };
         }
         $lines[] = '';
-        $lines[] = 'Verificação on-line: '.route('verify.show', $e->final_sha256);
+        $lines[] = 'Verificação on-line: '.ShortLink::verify($e->final_sha256);
 
         return implode("\r\n", $lines)."\r\n";
     }

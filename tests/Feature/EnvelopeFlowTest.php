@@ -124,6 +124,63 @@ class EnvelopeFlowTest extends TestCase
         $this->actingAs($sender)->get(route('envelopes.download', [$env, 'combined']))->assertOk()->assertHeader('content-type', 'application/pdf');
     }
 
+    public function test_last_signer_stays_on_the_same_page_and_sees_the_signed_document(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draftWithTwoSigners($sender);
+        $this->post(route('envelopes.send', $env))->assertRedirect();
+        auth()->logout();
+        [$r1, $r2] = [$env->fresh()->recipients[0], $env->fresh()->recipients[1]];
+
+        $t1 = $this->tokenFor($r1);
+        $this->post(route('signing.consent', $t1));
+        $this->postJson(route('signing.adopt', $t1), ['type' => 'draw', 'full_name' => 'Primeiro Signatário', 'initials' => 'PS', 'signature' => self::PNG, 'initials_image' => self::PNG])->assertOk();
+        $this->putJson(route('signing.field', [$t1, $r1->fields()->where('type', 'text')->value('id')]), ['value' => 'Valor'])->assertOk();
+        $this->post(route('signing.finish', $t1))->assertRedirect(route('signing.show', $t1));
+        $this->get(route('signing.show', $t1))->assertInertia(fn ($p) => $p->where('state', 'signed')->where('envelope.final_url', null));
+
+        // O último conclui: a conclusão gera um link novo para o e-mail, mas o atual segue valendo (antes: 404).
+        $t2 = $this->tokenFor($r2->fresh());
+        $this->post(route('signing.consent', $t2));
+        $this->postJson(route('signing.adopt', $t2), ['type' => 'style', 'full_name' => 'Segundo Signatário', 'initials' => 'SS', 'signature' => self::PNG, 'initials_image' => self::PNG, 'font' => 'Allura'])->assertOk();
+        $this->post(route('signing.finish', $t2))->assertRedirect(route('signing.show', $t2));
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertNotSame(hash('sha256', $t2), $r2->fresh()->token_hash, 'link novo no e-mail da conclusão');
+
+        $final = route('signing.final', $t2);
+        $this->get(route('signing.show', $t2))->assertOk()
+            ->assertInertia(fn ($p) => $p->where('state', 'completed')->where('envelope.final_url', $final));
+        $pdf = $this->get($final)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame($env->fresh()->final_sha256, hash('sha256', $pdf->getContent()));
+        $this->assertFalse(AuditEvent::where('envelope_id', $env->id)->where('action', 'downloaded')->exists(), 'exibir não conta como download');
+        $this->get(route('signing.show', $t1))->assertInertia(fn ($p) => $p->where('state', 'completed'));
+
+        // Um novo link (reenvio) volta a valer sozinho: o anterior guardado na conclusão deixa de abrir.
+        $fresh = $r2->fresh()->issueToken();
+        $this->get(route('signing.show', $t2))->assertNotFound();
+        $this->get(route('signing.show', $fresh))->assertOk();
+        // Link revogado (anulação/expiração/correção) apaga também o anterior.
+        $kept = $r1->fresh()->issueToken(30, keepCurrent: true);
+        $r1->fresh()->update(['token_hash' => null]);
+        $this->assertNull($r1->fresh()->previous_token_hash);
+        $this->get(route('signing.show', $kept))->assertNotFound();
+    }
+
+    public function test_page_waits_while_the_signed_document_is_generated(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draftWithTwoSigners($sender, order: false);
+        $this->post(route('envelopes.send', $env))->assertRedirect();
+        auth()->logout();
+        $env->recipients->each(fn (Recipient $r) => $r->update(['status' => 'signed', 'signed_at' => now()]));
+        $r = $env->recipients[0]->fresh();
+
+        // Todos assinaram e o PDF final ainda não existe (gerando, ou armazenamento fora do ar e refeito pela rotina).
+        $this->get(route('signing.show', $this->tokenFor($r)))
+            ->assertInertia(fn ($p) => $p->where('state', 'finalizing')->where('envelope.final_url', null));
+        $this->get(route('signing.final', $this->tokenFor($r)))->assertNotFound();
+    }
+
     public function test_decline_void_resend_and_access_code(): void
     {
         $sender = User::factory()->create();

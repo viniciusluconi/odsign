@@ -95,7 +95,7 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                     <UiBadge :tone="expired ? 'danger' : 'success'">{{ expired ? 'Expirado' : cert.status_label }}</UiBadge>
                     <UiBadge :tone="cert.is_development ? 'warning' : 'accent'">{{ cert.is_development ? 'Desenvolvimento (fictício)' : cert.profile }}</UiBadge>
                 </div>
-                <dl class="mt-4 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+                <dl class="mt-4 grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
                     <div><dt class="text-xs text-ink-700">Razão social</dt><dd>{{ cert.subject_name }}</dd></div>
                     <div><dt class="text-xs text-ink-700">CNPJ</dt><dd>{{ formatCnpj(cert.cnpj) }}</dd></div>
                     <div><dt class="text-xs text-ink-700">Emissor (AC)</dt><dd>{{ cert.issuer_name }}</dd></div>

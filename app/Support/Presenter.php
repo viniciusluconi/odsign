@@ -72,6 +72,7 @@ class Presenter
             'final_sha256' => $e->final_sha256,
             'original_sha256' => $e->original_sha256,
             'has_final' => (bool) $e->final_document_path,
+            'has_certificate' => (bool) $e->certificate_path,
             'proofs' => self::proofs($e),
             'created_at' => self::date($e->created_at),
             'sent_at' => self::date($e->sent_at),
@@ -152,6 +153,9 @@ class Presenter
             'channel' => $r->channel(),
             'whatsapp_auth' => (bool) $r->whatsapp_auth,
             'sms_auth' => (bool) $r->sms_auth,
+            // Forma de autenticação (null: quem não assina ou destinatário anterior à opção, que assina pelos campos).
+            'auth_method' => $r->authMethod(),
+            'auth_label' => $r->authLabel(),
             'private_message' => $r->private_message,
             'color_index' => $r->color_index,
             'sent_at' => self::date($r->sent_at),

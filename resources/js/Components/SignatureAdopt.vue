@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { Eraser, Upload } from '@lucide/vue';
 import UiInput from './ui/UiInput.vue';
 import UiTabs from './ui/UiTabs.vue';
@@ -15,10 +15,21 @@ export interface AdoptedSignature {
     font: string | null;
 }
 
-const props = defineProps<{ name: string; initials?: string; preferred?: { type: string; font: string | null } | null }>();
+type Mode = 'style' | 'draw' | 'upload';
+const props = defineProps<{
+    name: string;
+    initials?: string;
+    preferred?: { type: string; font: string | null } | null;
+    /** Formas permitidas; só ['draw'] = assinatura manuscrita (desenhada na tela, sem estilo pronto nem imagem). */
+    modes?: Mode[];
+}>();
+const allowed = computed<Mode[]>(() => (props.modes?.length ? props.modes : ['style', 'draw', 'upload']));
+const drawOnly = computed(() => allowed.value.length === 1 && allowed.value[0] === 'draw');
 const fullName = ref(props.name);
 const ini = ref(props.initials || makeInitials(props.name));
-const tab = ref<'style' | 'draw' | 'upload'>((props.preferred?.type as 'style' | 'draw' | 'upload') ?? 'style');
+const tab = ref<Mode>(allowed.value.includes(props.preferred?.type as Mode) ? (props.preferred!.type as Mode) : allowed.value[0]);
+// Manuscrita: as iniciais (usadas só em campos de envelopes antigos) acompanham o nome.
+watch(fullName, (n) => drawOnly.value && (ini.value = makeInitials(n) || ini.value));
 const font = ref(props.preferred?.font ?? SIGNATURE_FONTS[0].key);
 const canvas = ref<HTMLCanvasElement | null>(null);
 const drawn = ref(false);
@@ -117,19 +128,20 @@ defineExpose({ produce });
 
 <template>
     <div>
-        <p class="mb-4 text-sm">Confirme seu nome, iniciais e assinatura.</p>
-        <div class="grid gap-4 sm:grid-cols-[1fr_140px]">
+        <p class="mb-4 text-sm">{{ drawOnly ? 'Confirme seu nome e desenhe sua assinatura no quadro.' : 'Confirme seu nome, iniciais e assinatura.' }}</p>
+        <div class="grid gap-4" :class="{ 'sm:grid-cols-[1fr_140px]': !drawOnly }">
             <UiInput id="sig-name" v-model="fullName" label="Nome completo" required maxlength="150" />
-            <UiInput id="sig-initials" v-model="ini" label="Iniciais" required maxlength="10" />
+            <UiInput v-if="!drawOnly" id="sig-initials" v-model="ini" label="Iniciais" required maxlength="10" />
         </div>
         <UiTabs
+            v-if="allowed.length > 1"
             v-model="tab"
             class="mt-6"
             :tabs="[
                 { key: 'style', label: 'Selecionar estilo' },
                 { key: 'draw', label: 'Desenhar' },
                 { key: 'upload', label: 'Carregar' },
-            ]"
+            ].filter((t) => allowed.includes(t.key as Mode))"
         />
         <div class="mt-4 min-h-[180px]">
             <div v-if="tab === 'style'" class="grid gap-2" role="radiogroup" aria-label="Estilo da assinatura">
@@ -141,7 +153,7 @@ defineExpose({ produce });
             </div>
             <div v-else-if="tab === 'draw'">
                 <div class="relative rounded-sm border border-ink-300 bg-white">
-                    <canvas ref="canvas" class="h-48 w-full touch-none" aria-label="Desenhe sua assinatura" @pointerdown="down" @pointermove="move" @pointerup="up" @pointerleave="up" />
+                    <canvas ref="canvas" class="w-full touch-none" :class="drawOnly ? 'h-56' : 'h-48'" aria-label="Desenhe sua assinatura" @pointerdown="down" @pointermove="move" @pointerup="up" @pointerleave="up" />
                     <span class="pointer-events-none absolute inset-x-8 bottom-10 border-b border-dashed border-ink-300" />
                     <button type="button" class="absolute top-2 right-2 inline-flex items-center gap-1 rounded-sm px-2 py-1 text-sm hover:bg-ink-050" @click="setupCanvas"><Eraser :size="16" />Limpar</button>
                 </div>

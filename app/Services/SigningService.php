@@ -4,16 +4,25 @@ namespace App\Services;
 
 use App\Models\Envelope;
 use App\Models\Field;
+use App\Models\IdentityDocument;
 use App\Models\Recipient;
+use App\Services\Identity\IdDocumentService;
+use App\Services\Sms\SmsCodes;
+use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
+use App\Services\Verification\EmailCodes;
+use App\Services\Verification\VerificationCodes;
+use App\Services\WhatsApp\WhatsAppCodes;
 use App\Support\Dates;
+use App\Support\ShortLink;
 use App\Support\Tenant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 /** Ações do destinatário via link seguro (sem login). */
 class SigningService
@@ -33,7 +42,8 @@ class SigningService
         Tenant::clear();
         $recipient = Recipient::findByToken($token);
         abort_if(! $recipient || ! $recipient->envelope, 404, 'Link inválido.');
-        abort_if($recipient->token_expires_at && $recipient->token_expires_at->isPast(), 410, 'Este link expirou. Peça ao remetente para reenviar.');
+        $expires = $recipient->tokenExpiresAt($token);
+        abort_if($expires && $expires->isPast(), 410, 'Este link expirou. Peça ao remetente para reenviar.');
 
         return $recipient;
     }
@@ -49,6 +59,8 @@ class SigningService
             $e->status === 'declined' => 'declined',
             $e->status === 'expired' || ($e->expires_at && $e->expires_at->isPast()) => 'expired',
             $r->status === 'declined' => 'declined',
+            // Todos concluíram a parte deles e o PDF final ainda está sendo gerado (ou será refeito pela rotina).
+            in_array($r->status, ['signed', 'completed'], true) && $e->recipients->every(fn (Recipient $x) => ! $x->needsAction() || $x->isDone()) => 'finalizing',
             in_array($r->status, ['signed', 'completed'], true) => 'signed',
             $e->status === 'correct' => 'correcting',
             $r->routing_order > $e->current_routing_order => 'waiting',
@@ -152,7 +164,7 @@ class SigningService
         // Valor gravado fora do formato bcrypt (registro antigo/corrompido) não derruba a tela: conta como incorreto.
         try {
             $ok = Hash::check($code, $r->access_code);
-        } catch (\RuntimeException) {
+        } catch (RuntimeException) {
             $ok = false;
         }
         if (! $ok) {
@@ -209,6 +221,10 @@ class SigningService
     public function adopt(Recipient $r, string $type, string $signaturePng, ?string $initialsPng, string $fullName, string $initials): void
     {
         $this->assertCanAct($r);
+        // Assinatura manuscrita: só o desenho feito na tela (sem estilo pronto nem imagem carregada).
+        if ($r->authMethod() === 'signature' && $type !== 'draw') {
+            throw ValidationException::withMessages(['signature' => 'Desenhe sua assinatura no quadro com o dedo, o mouse ou uma caneta.']);
+        }
         $base = "envelopes/{$r->envelope->account_id}/{$r->envelope_id}/signatures/{$r->id}-".Str::random(8);
         $sig = $this->decodePng($signaturePng);
         $this->storage->put("{$base}-signature.png", $sig);
@@ -254,12 +270,18 @@ class SigningService
             ->map(fn (Field $f) => Field::TYPES[$f->type]['label'] ?? $f->type)->values()->all();
     }
 
-    public function finish(Recipient $r): void
+    /**
+     * Conclui a parte do destinatário. Com forma de autenticação: link pessoal, só o acesso pelo link (e o aceite do
+     * termo); manuscrita exige a assinatura desenhada; token, o código de 6 dígitos ($code) enviado agora ao e-mail ou
+     * ao celular; documento pessoal, a frente e o verso aceitos.
+     */
+    public function finish(Recipient $r, ?string $code = null): void
     {
         $this->assertCanAct($r);
         if ($r->type !== 'viewer' && $missing = $this->missing($r)) {
             throw ValidationException::withMessages(['fields' => 'Preencha os campos obrigatórios: '.implode(', ', array_unique($missing)).'.']);
         }
+        $this->authenticate($r, $code);
         $e = $r->envelope;
         $tz = $e->sender?->timezone ?: Dates::tz();
 
@@ -276,11 +298,14 @@ class SigningService
                 'signed_at' => now(),
                 'signed_ip' => request()->ip(),
                 'signed_user_agent' => substr((string) request()->userAgent(), 0, 1000),
+                // Código da assinatura na trilha de assinaturas (o desenho já recebe o seu na adoção).
+                'signature_hash' => $r->signature_hash ?: ($r->signs() ? strtoupper(substr(hash('sha256', $r->id.'|'.$r->envelope_id.'|'.Str::random(32)), 0, 12)) : null),
             ]);
         });
 
         $verb = $r->type === 'viewer' ? 'visualizou e concluiu' : 'assinou';
-        $this->audit->log($e, 'signed', "{$r->name} {$verb} o envelope", $r, ['signature_type' => $r->signature_type]);
+        $how = $r->authLabel() ? ' ('.mb_strtolower($r->authLabel()).')' : '';
+        $this->audit->log($e, 'signed', "{$r->name} {$verb} o envelope{$how}", $r, array_filter(['signature_type' => $r->signature_type, 'auth_method' => $r->authMethod()]));
         $this->webhooks->envelope($e, 'recipient.signed', $r);
         try {
             $this->envelopes->activateRoutingOrder($e->fresh());
@@ -312,7 +337,129 @@ class SigningService
         $this->webhooks->envelope($e, 'envelope.declined');
     }
 
-    protected function assertCanAct(Recipient $r): void
+    /**
+     * Confere a forma de autenticação antes de concluir.
+     *
+     * @throws ValidationException
+     */
+    protected function authenticate(Recipient $r, ?string $code): void
+    {
+        switch ($r->authMethod()) {
+            case 'signature':
+                if (! $r->signature_path || $r->signature_type !== 'draw') {
+                    throw ValidationException::withMessages(['signature' => 'Desenhe sua assinatura para concluir.']);
+                }
+                break;
+            case 'email':
+            case 'sms':
+            case 'whatsapp':
+                $method = $r->authMethod();
+                $digits = (string) preg_replace('/\D+/', '', (string) $code);
+                if ($digits === '') {
+                    throw ValidationException::withMessages(['code' => $method === 'email' ? 'Informe o código de 6 dígitos enviado ao seu e-mail.' : 'Informe o código de 6 dígitos enviado ao seu celular.']);
+                }
+                try {
+                    $this->tokenCodes($r)->verify('signing', $r, $digits);
+                } catch (RuntimeException $ex) {
+                    $this->audit->log($r->envelope, "{$method}_code_failed", "Token de assinatura incorreto ou expirado informado por {$r->name}", $r);
+
+                    throw ValidationException::withMessages(['code' => $ex->getMessage()]);
+                }
+                $this->audit->log($r->envelope, 'signature_token_verified', "Assinatura de {$r->name} confirmada com o token enviado ".self::tokenVia($method).' ['.$r->tokenDestinationMasked().']', $r, ['channel' => $method]);
+                break;
+            case 'document':
+                $sides = $r->identityDocuments()->pluck('side')->all();
+                if (! in_array('front', $sides, true) || ! in_array('back', $sides, true)) {
+                    throw ValidationException::withMessages(['document' => 'Fotografe a frente e o verso do seu documento pessoal para concluir.']);
+                }
+                break;
+        }
+    }
+
+    /** Códigos do canal do token (e-mail, SMS ou WhatsApp); no celular, os mesmos do código do signatário. */
+    public function tokenCodes(Recipient $r): VerificationCodes
+    {
+        return match ($r->authMethod()) {
+            'email' => app(EmailCodes::class),
+            'sms' => app(SmsCodes::class),
+            default => app(WhatsAppCodes::class),
+        };
+    }
+
+    /** "por e-mail", "por SMS", "pelo WhatsApp". */
+    public static function tokenVia(?string $method): string
+    {
+        return match ($method) {
+            'email' => 'por e-mail',
+            'sms' => 'por SMS',
+            default => 'pelo WhatsApp',
+        };
+    }
+
+    /**
+     * Envia (ou reenvia) o token de assinatura ao e-mail ou ao celular do destinatário.
+     *
+     * @throws RuntimeException mensagem para a pessoa
+     */
+    public function sendToken(Recipient $r): void
+    {
+        $this->assertCanAct($r);
+        if (! ($to = $r->tokenDestination())) {
+            throw new RuntimeException('Este documento não usa token de assinatura.');
+        }
+        $e = $r->envelope;
+        $method = (string) $r->authMethod();
+        $sms = $method === 'sms';
+        $this->tokenCodes($r)->send('signing', $r, $to, ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $r->envelope_id], array_filter([
+            'nome' => $sms ? SmsService::firstName($r->name) : null, 'remetente' => $e->sender?->name, 'empresa' => $e->account?->name, 'documento' => $e->subject,
+        ], fn ($v) => $v !== null));
+        $this->audit->log($e, "{$method}_code_sent", 'Token de assinatura enviado '.self::tokenVia($method)." a {$r->name} [".$r->tokenDestinationMasked().']', $r);
+    }
+
+    /**
+     * Forma de autenticação para a tela de assinatura (sem dados das fotos do documento além do lado e do tipo).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function authState(Recipient $r, string $token): ?array
+    {
+        $method = $r->authMethod();
+        if (! $method) {
+            return null;
+        }
+        $state = ['method' => $method, 'label' => $r->authLabel()];
+        if ($r->usesToken()) {
+            $codes = $this->tokenCodes($r);
+            $state['token'] = [
+                'channel' => $method,
+                'masked' => $r->tokenDestinationMasked(),
+                'sent' => (bool) $codes->pending('signing', $r),
+                'resend_in' => $codes->cooldown('signing', $r),
+                'ttl' => VerificationCodes::TTL_MINUTES,
+            ];
+        }
+        if ($method === 'document') {
+            $docs = $r->identityDocuments()->get()->keyBy('side');
+            $state['document'] = [
+                'available' => app(IdDocumentService::class)->available(),
+                'types' => IdentityDocument::TYPES,
+                'front' => $this->capturedSide($docs->get('front')),
+                'back' => $this->capturedSide($docs->get('back')),
+                // Continuar no celular: o mesmo link pessoal (QR Code gerado pelo servidor).
+                'handoff_url' => ShortLink::signing($token),
+            ];
+        }
+
+        return $state;
+    }
+
+    /** @return array{type: string, recognized: string, captured_at: string|null}|null */
+    protected function capturedSide(?IdentityDocument $doc): ?array
+    {
+        return $doc ? ['type' => $doc->document_type, 'recognized' => $doc->typeLabel(), 'captured_at' => $doc->created_at?->toIso8601String()] : null;
+    }
+
+    public function assertCanAct(Recipient $r): void
     {
         if ($this->state($r) !== 'sign') {
             throw ValidationException::withMessages(['envelope' => 'Este documento não está disponível para assinatura.']);

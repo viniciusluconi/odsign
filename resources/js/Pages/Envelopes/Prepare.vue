@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, Settings2, ChevronDown, X, Info, Mail, MessageSquareText } from '@lucide/vue';
+import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, Settings2, ChevronDown, X, Info, Mail, MessageSquareText, PenLine, IdCard, Send, Link2, MailCheck } from '@lucide/vue';
 import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -24,12 +24,14 @@ import { toast } from '@/lib/toast';
 import { bytes } from '@/lib/format';
 import { useFeature } from '@/composables/useFeature';
 import tokens from '@/tokens.json';
-import type { DocumentInfo, EnvelopeInfo, RecipientType } from '@/types';
+import type { AuthMethod, DocumentInfo, EnvelopeInfo, RecipientType } from '@/types';
 
 const props = defineProps<{
     envelope: EnvelopeInfo;
     recipientTypes: Record<RecipientType, string>;
     accessCodeEnabled: boolean;
+    /** Formas de autenticação: assinatura manuscrita sempre; token por SMS/WhatsApp e documento pessoal quando prontos. */
+    authMethods: Record<AuthMethod, { label: string; available: boolean; reason: string | null }>;
     /** WhatsApp da plataforma: o que está pronto (convite, lembrete, código) e a cota do plano da conta. */
     whatsapp?: { available: boolean; invite: boolean; reminder: boolean; code: boolean; limit: number | null; used: number; remaining: number | null };
     /** SMS da plataforma (Comtele): o mesmo, com a cota de SMS do plano. */
@@ -63,10 +65,10 @@ interface RecipientForm {
     private_message: string;
     /** Forma de envio: e-mail, WhatsApp ou SMS (os dois últimos só com o celular; convite, lembretes e avisos por ele). */
     channel: 'email' | 'whatsapp' | 'sms';
-    /** Celular (WhatsApp ou SMS); com whatsapp_auth/sms_auth, código pelo mesmo canal antes de abrir. */
+    /** Celular: forma de envio WhatsApp/SMS ou token de assinatura por SMS/WhatsApp (o mesmo número para os dois). */
     phone: string;
-    whatsapp_auth: boolean;
-    sms_auth: boolean;
+    /** Forma de autenticação de quem assina; a assinatura vai para a trilha de assinaturas (sem campos). */
+    auth_method: AuthMethod;
     /** Apagar o código já salvo (o campo vazio mantém o atual). */
     clearCode: boolean;
     /** Mostra o campo "Mensagem privada" (aberto quando já há mensagem). */
@@ -74,7 +76,7 @@ interface RecipientForm {
     locked: boolean;
 }
 let seq = 0;
-const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, private_message: '', channel: 'email', phone: '', whatsapp_auth: false, sms_auth: false, clearCode: false, showMessage: false, locked: false });
+const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, private_message: '', channel: 'email', phone: '', auth_method: 'signature', clearCode: false, showMessage: false, locked: false });
 const form = reactive({
     template_name: props.envelope.template_name ?? '',
     template_description: props.envelope.template_description ?? '',
@@ -93,7 +95,10 @@ const form = reactive({
         ? props.envelope.recipients.map((r) => ({
               id: r.id, key: `r${r.id}`, type: r.type, name: r.name ?? '', email: r.email ?? '', role_name: r.role_name ?? '', routing_order: r.routing_order,
               access_code: null, has_access_code: r.has_access_code, private_message: r.private_message ?? '',
-              channel: r.channel ?? (!r.email && r.phone ? ('whatsapp' as const) : ('email' as const)), phone: r.phone ?? '', whatsapp_auth: !!r.whatsapp_auth, sms_auth: !!r.sms_auth, clearCode: false, showMessage: !!r.private_message,
+              channel: r.channel ?? (!r.email && r.phone ? ('whatsapp' as const) : ('email' as const)), phone: r.phone ?? '',
+              // Sem forma gravada (rascunho ou modelo anterior à opção): o código pelo celular para abrir vira o token na assinatura.
+              auth_method: r.auth_method ?? (r.whatsapp_auth ? 'whatsapp' : r.sms_auth ? 'sms' : 'signature'),
+              clearCode: false, showMessage: !!r.private_message,
               locked: ['signed', 'completed', 'declined'].includes(r.status),
           }))
         : [blank(1)],
@@ -127,19 +132,30 @@ async function fetchContacts(q: string): Promise<Suggestion[]> {
 }
 
 // ---------------------------------------------------------------- documentos
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const accept = computed(() => ['.pdf', '.png', '.jpg', '.jpeg', ...(props.docxEnabled ? ['.doc', '.docx', '.odt', '.rtf', '.txt'] : [])].join(','));
 async function upload(files: FileList | File[] | null) {
     if (!files || !files.length) return;
-    const fd = new FormData();
-    Array.from(files).forEach((f) => fd.append('files[]', f));
+    // Um arquivo por requisição: juntos, vários arquivos passariam do limite do corpo (30 MB) e o proxy responde 413.
+    const list = Array.from(files);
+    const tooBig = list.filter((f) => f.size > MAX_UPLOAD_BYTES);
+    tooBig.forEach((f) => toast(`${f.name}: arquivo acima de 25 MB.`, 'error'));
     uploading.value = true;
+    let added = 0;
     try {
-        const res = await http<{ documents: DocumentInfo[]; subject: string | null }>(route('documents.store', props.envelope.id), 'POST', fd);
-        documents.value.push(...res.documents);
-        if (!form.subject && res.subject) form.subject = res.subject;
-        toast(res.documents.length > 1 ? 'Documentos adicionados.' : 'Documento adicionado.');
-    } catch (e) {
-        toast((e as Error).message, 'error');
+        for (const f of list.filter((x) => x.size <= MAX_UPLOAD_BYTES)) {
+            const fd = new FormData();
+            fd.append('files[]', f);
+            try {
+                const res = await http<{ documents: DocumentInfo[]; subject: string | null }>(route('documents.store', props.envelope.id), 'POST', fd);
+                documents.value.push(...res.documents);
+                added += res.documents.length;
+                if (!form.subject && res.subject) form.subject = res.subject;
+            } catch (e) {
+                toast(`${f.name}: ${(e as Error).message}`, 'error');
+            }
+        }
+        if (added) toast(added > 1 ? 'Documentos adicionados.' : 'Documento adicionado.');
     } finally {
         uploading.value = false;
         dragOver.value = false;
@@ -177,8 +193,17 @@ function validate(): boolean {
                 const phoneErr = r.phone.trim() ? phoneError(r.phone) : 'Informe o celular com DDD.';
                 if (phoneErr) e[`r${i}.phone`] = phoneErr;
             } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) e[`r${i}.email`] = 'Informe um e-mail válido.';
+            if (needsAuthPhone(r)) {
+                const phoneErr = r.phone.trim() ? phoneError(r.phone) : 'Informe o celular que recebe o token.';
+                if (phoneErr) e[`r${i}.auth_phone`] = phoneErr;
+            }
         });
     }
+    form.recipients.forEach((r, i) => {
+        const m = signs(r) ? props.authMethods[r.auth_method] : null;
+        if (m && !m.available) e[`r${i}.auth`] = `${m.label} está indisponível: ${m.reason ?? 'escolha outra forma.'}`;
+        else if (signs(r) && r.auth_method === 'email' && emailTokenBlocked(r)) e[`r${i}.auth`] = 'O token por e-mail exige o e-mail como forma de envio.';
+    });
     if (!form.recipients.length) e.recipients = 'Adicione pelo menos um destinatário.';
     errors.value = e;
     return !Object.keys(e).length;
@@ -186,29 +211,35 @@ function validate(): boolean {
 function payload(extra: Record<string, boolean>) {
     return {
         ...form,
-        recipients: form.recipients.map((r) => ({
-            id: r.id, type: r.type, name: r.name || null, role_name: r.role_name || null, routing_order: r.routing_order,
-            private_message: r.private_message || null,
-            // Uma forma de envio por destinatário: e-mail ou celular (WhatsApp ou SMS).
-            channel: r.channel,
-            ...(r.channel === 'whatsapp'
-                ? { email: null, phone: r.phone.trim() || null, whatsapp_auth: !!props.whatsapp?.code && r.whatsapp_auth, sms_auth: false }
-                : r.channel === 'sms'
-                  ? { email: null, phone: r.phone.trim() || null, whatsapp_auth: false, sms_auth: !!props.sms?.code && r.sms_auth }
-                  : { email: r.email || null, phone: null, whatsapp_auth: false, sms_auth: false }),
-            // Código de acesso: só espaços conta como "não digitado" (mantém o atual); "Remover código" envia nulo.
-            ...(r.access_code?.trim() ? { access_code: r.access_code.trim() } : r.clearCode ? { access_code: null } : {}),
-        })),
+        recipients: form.recipients.map((r) => {
+            const auth = signs(r) ? r.auth_method : null;
+            return {
+                id: r.id, type: r.type, name: r.name || null, role_name: r.role_name || null, routing_order: r.routing_order,
+                private_message: r.private_message || null,
+                // Uma forma de envio por destinatário: e-mail ou celular (WhatsApp ou SMS). O celular também vai quando o
+                // token de assinatura é por SMS ou WhatsApp (o mesmo número; convites seguem pela forma de envio).
+                channel: r.channel,
+                email: r.channel === 'email' ? r.email || null : null,
+                phone: r.channel !== 'email' || auth === 'sms' || auth === 'whatsapp' ? r.phone.trim() || null : null,
+                auth_method: auth,
+                // O código pelo celular para abrir o documento virou o token pedido na hora de assinar.
+                whatsapp_auth: false,
+                sms_auth: false,
+                // Código de acesso: só espaços conta como "não digitado" (mantém o atual); "Remover código" envia nulo.
+                ...(r.access_code?.trim() ? { access_code: r.access_code.trim() } : r.clearCode ? { access_code: null } : {}),
+            };
+        }),
         ...extra,
     };
 }
-function save(next: boolean) {
-    if (next && !validate()) {
+/** "Enviar para assinatura" salva e envia de uma vez (no modelo, só salva); fechar guarda o rascunho. */
+function save(send: boolean) {
+    if (send && !validate()) {
         toast('Revise os campos destacados.', 'error');
         return;
     }
     saving.value = true;
-    router.put(route('envelopes.update', props.envelope.id), payload(next ? { next: true } : { close: true }) as any, {
+    router.put(route('envelopes.update', props.envelope.id), payload(send ? { send: true } : { close: true }) as any, {
         onError: (errs) => {
             errors.value = errs as Record<string, string>;
             toast(Object.values(errs)[0] as string, 'error');
@@ -234,10 +265,43 @@ const channelOptions = (r: RecipientForm) => [
 ];
 function setChannel(r: RecipientForm, v?: string | number | null) {
     r.channel = v === 'whatsapp' || v === 'sms' ? v : 'email';
-    if (r.channel !== 'whatsapp') r.whatsapp_auth = false;
-    if (r.channel !== 'sms') r.sms_auth = false;
 }
-const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Configurar envelope' }, { label: 'Adicionar campos' }]);
+// ---------------------------------------------------------------- forma de autenticação
+const signs = (r: RecipientForm) => r.type === 'signer' || r.type === 'in_person_signer';
+const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: WhatsAppIcon, document: IdCard };
+const AUTH_HELP: Record<AuthMethod, string> = {
+    link: 'A pessoa assina pelo link pessoal que recebe pela forma de envio, sem outra confirmação.',
+    email: 'Na hora de assinar, a pessoa recebe um código de 6 dígitos por e-mail e o digita para confirmar.',
+    signature: 'A pessoa desenha a assinatura na tela, com o dedo, o mouse ou uma caneta.',
+    sms: 'Na hora de assinar, a pessoa recebe um código de 6 dígitos por SMS e o digita para confirmar.',
+    whatsapp: 'Na hora de assinar, a pessoa recebe um código de 6 dígitos pelo WhatsApp e o digita para confirmar.',
+    document: 'A pessoa fotografa a frente e o verso de um documento pessoal com foto pela câmera do navegador.',
+};
+/** Token por e-mail vai para o e-mail da forma de envio: quem recebe pelo celular não tem e-mail no envelope. */
+const emailTokenBlocked = (r: RecipientForm) => !isTemplate && r.channel !== 'email';
+/** Formas indisponíveis aparecem desativadas (o motivo fica na dica); a já escolhida continua na lista. */
+const authOptions = (r: RecipientForm) =>
+    (Object.keys(props.authMethods) as AuthMethod[]).map((k) => {
+        const off = !props.authMethods[k].available || (k === 'email' && emailTokenBlocked(r));
+        return {
+            value: k,
+            label: props.authMethods[k].label + (!props.authMethods[k].available ? ' (indisponível)' : k === 'email' && emailTokenBlocked(r) ? ' (só com envio por e-mail)' : ''),
+            icon: AUTH_ICONS[k] as never,
+            disabled: off && r.auth_method !== k,
+        };
+    });
+const unavailableAuth = computed(() => (Object.keys(props.authMethods) as AuthMethod[]).filter((k) => !props.authMethods[k].available));
+const authTooltip = computed(() =>
+    ['A assinatura vai para a trilha de assinaturas anexada ao fim do documento; não é preciso posicionar campos.', ...unavailableAuth.value.map((k) => `${props.authMethods[k].label}: ${props.authMethods[k].reason}`)].join(' '),
+);
+/** Token por SMS ou WhatsApp para quem recebe por e-mail: pede o celular ao lado (com WhatsApp/SMS, vale o mesmo número). */
+const needsAuthPhone = (r: RecipientForm) => signs(r) && (r.auth_method === 'sms' || r.auth_method === 'whatsapp') && r.channel === 'email';
+const AUTH_KEYS: AuthMethod[] = ['link', 'signature', 'email', 'sms', 'whatsapp', 'document'];
+function setAuth(r: RecipientForm, v?: string | number | null) {
+    r.auth_method = AUTH_KEYS.includes(v as AuthMethod) ? (v as AuthMethod) : 'signature';
+}
+const sendLabel = computed(() => (isTemplate ? 'Salvar modelo' : props.envelope.status === 'correct' ? 'Enviar correções' : 'Enviar para assinatura'));
+const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Configurar envelope' }]);
 const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([value, label]) => ({ value, label })));
 </script>
 
@@ -248,14 +312,15 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
             <UiDropdown :items="[{ label: 'Opções avançadas', action: () => (advanced = true) }, { label: isTemplate ? 'Descartar modelo' : 'Descartar rascunho', action: discard, danger: true }]">
                 <button type="button" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Opções" v-tooltip="'Opções'"><Settings2 :size="22" /></button>
             </UiDropdown>
-            <UiButton variant="accent" :loading="saving" @click="save(true)">Seguinte: Adicionar campos</UiButton>
+            <UiButton variant="accent" :loading="saving" @click="save(true)"><Send v-if="!isTemplate" :size="18" /><span class="sm:hidden">{{ isTemplate ? 'Salvar' : 'Enviar' }}</span><span class="hidden sm:inline">{{ sendLabel }}</span></UiButton>
         </template>
 
         <div class="h-full overflow-y-auto">
             <div class="mx-auto max-w-[1040px] px-6 py-8">
                 <UiAlert v-if="envelope.status === 'correct'" tone="accent" class="mb-6">Você está corrigindo um envelope enviado. Ao reenviar, os destinatários pendentes recebem um novo link.</UiAlert>
+                <UiAlert v-if="errors.envelope" tone="danger" class="mb-6" title="Não foi possível enviar">{{ errors.envelope }}</UiAlert>
 
-                <section v-if="isTemplate" class="mb-6 grid gap-4 rounded-lg border border-ink-100 bg-white p-6 md:grid-cols-2">
+                <section v-if="isTemplate" class="mb-6 grid grid-cols-1 gap-4 rounded-lg border border-ink-100 bg-white p-6 md:grid-cols-2">
                     <UiInput id="tname" v-model="form.template_name" label="Nome do modelo" required maxlength="150" :error="errors.template_name" />
                     <UiInput id="tdesc" v-model="form.template_description" label="Descrição (opcional)" maxlength="1000" />
                 </section>
@@ -315,14 +380,14 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                             </div>
                             <div v-for="(r, i) in form.recipients" :key="r.key" class="relative flex rounded-lg border border-ink-100 bg-white" :aria-label="r.name || `Destinatário ${i + 1}`" role="group">
                                 <div class="w-2 shrink-0 rounded-l-lg" :style="{ background: tokens.color.recipientBorder[i % tokens.color.recipientBorder.length] }" />
-                                <div class="flex-1 p-5">
+                                <div class="min-w-0 flex-1 p-4 sm:p-5">
                                     <div class="flex items-start gap-4">
-                                        <div v-if="form.signing_order_enabled" class="w-20 shrink-0">
+                                        <div v-if="form.signing_order_enabled" class="w-16 shrink-0 sm:w-20">
                                             <UiInput v-model.number="r.routing_order" label="Ordem" type="number" min="1" max="50" :disabled="r.locked" @change="sortRecipients" />
                                         </div>
                                         <div class="min-w-0 flex-1 space-y-4">
                                             <!-- Linha 1: nome (ou função, no modelo), código de acesso e papel -->
-                                            <div class="grid gap-x-3 gap-y-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,2fr)_minmax(0,2fr)]">
+                                            <div class="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,2fr)_minmax(0,2fr)]">
                                                 <div v-if="isTemplate" :class="['sm:col-span-2 lg:col-span-1', { 'lg:col-span-2': !showCode(r) }]">
                                                     <UiInput v-model="r.role_name" label="Função" required placeholder="Ex.: Cliente, Testemunha" :error="errors[`r${i}.role_name`]" :disabled="r.locked" />
                                                 </div>
@@ -359,7 +424,7 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                                 </div>
                                             </div>
 
-                                            <!-- Linha 2: forma de envio (e-mail ou WhatsApp) e, no modelo, o nome opcional -->
+                                            <!-- Linha 2: forma de envio (e-mail, WhatsApp ou SMS), forma de autenticação e, no modelo, o nome opcional -->
                                             <div class="flex flex-wrap items-start gap-x-3 gap-y-4">
                                                 <UiAutocomplete v-if="isTemplate" v-model="r.name" class="w-full sm:w-64" label="Nome" :fetcher="fetchContacts" @select="(s) => ((r.name = s.name), (r.email = s.email))" />
                                                 <div class="w-full sm:w-[460px]" role="group" :aria-labelledby="`rsend-${r.key}`">
@@ -367,7 +432,7 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                                     <div class="flex items-start gap-2.5">
                                                         <UiSelect
                                                             :model-value="r.channel"
-                                                            class="w-[160px] shrink-0"
+                                                            class="w-[124px] shrink-0 sm:w-[160px]"
                                                             :options="channelOptions(r)"
                                                             aria-label="Forma de envio"
                                                             :disabled="r.locked || channelOptions(r).length < 2"
@@ -392,22 +457,34 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                                             />
                                                         </div>
                                                     </div>
-                                                    <UiCheckbox
-                                                        v-if="r.channel === 'whatsapp' && whatsapp?.code"
-                                                        v-model="r.whatsapp_auth"
-                                                        class="mt-2"
-                                                        label="Exigir código pelo WhatsApp para abrir"
-                                                        description="A pessoa recebe um código de 6 dígitos no celular antes de ver o documento."
-                                                        :disabled="r.locked"
-                                                    />
-                                                    <UiCheckbox
-                                                        v-if="r.channel === 'sms' && sms?.code"
-                                                        v-model="r.sms_auth"
-                                                        class="mt-2"
-                                                        label="Exigir código por SMS para abrir"
-                                                        description="A pessoa recebe um código de 6 dígitos por SMS antes de ver o documento."
-                                                        :disabled="r.locked"
-                                                    />
+                                                </div>
+
+                                                <!-- Forma de autenticação (mesmo formato da forma de envio): só para quem assina -->
+                                                <div v-if="signs(r)" class="w-full sm:w-[460px]" role="group" :aria-labelledby="`rauth-${r.key}`">
+                                                    <div class="flex items-center gap-1.5">
+                                                        <span :id="`rauth-${r.key}`" class="ods-label">Forma de autenticação<span v-if="!isTemplate" class="text-danger-600"> *</span></span>
+                                                        <UiTooltip :text="authTooltip"><button type="button" class="mb-1 text-accent-600" aria-label="Sobre a forma de autenticação"><Info :size="14" aria-hidden="true" /></button></UiTooltip>
+                                                    </div>
+                                                    <div class="flex items-start gap-2.5">
+                                                        <UiSelect
+                                                            :model-value="r.auth_method"
+                                                            :class="needsAuthPhone(r) ? 'w-[200px] shrink-0' : 'w-full'"
+                                                            :options="authOptions(r)"
+                                                            aria-label="Forma de autenticação"
+                                                            :disabled="r.locked"
+                                                            :error="errors[`r${i}.auth`] || errors[`recipients.${i}.auth_method`]"
+                                                            @update:model-value="(v) => setAuth(r, v)"
+                                                        />
+                                                        <div v-if="needsAuthPhone(r)" class="min-w-0 flex-1">
+                                                            <UiPhoneInput
+                                                                v-model="r.phone"
+                                                                :aria-label="r.auth_method === 'sms' ? 'Celular que recebe o token por SMS' : 'Celular que recebe o token pelo WhatsApp'"
+                                                                :error="errors[`r${i}.auth_phone`] || errors[`recipients.${i}.phone`]"
+                                                                :disabled="r.locked"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                    <p class="ods-help mt-1">{{ AUTH_HELP[r.auth_method] }}<template v-if="(r.auth_method === 'sms' || r.auth_method === 'whatsapp') && r.channel !== 'email'"> O código vai para o mesmo celular da forma de envio.</template></p>
                                                 </div>
                                             </div>
 
@@ -440,7 +517,7 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                         <div class="max-w-[1120px] space-y-4">
                             <UiInput id="subject" v-model="form.subject" label="Assunto" :required="!isTemplate" maxlength="100" :counter="100" :error="errors.subject" />
                             <UiTextarea id="message" v-model="form.message" label="Mensagem" maxlength="10000" :counter="10000" :rows="5" placeholder="Escreva uma mensagem para os destinatários" />
-                            <div class="grid gap-4 md:grid-cols-2">
+                            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                                 <UiSelect v-model="form.category" label="Categoria" :options="categories.map((c) => ({ value: c, label: c }))" placeholder="-- Selecione --" />
                             </div>
                         </div>

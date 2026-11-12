@@ -1,0 +1,581 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mail\EnvelopeNotification;
+use App\Models\Account;
+use App\Models\ApiToken;
+use App\Models\AuditEvent;
+use App\Models\EmailCode;
+use App\Models\Envelope;
+use App\Models\IdentityDocument;
+use App\Models\Integration;
+use App\Models\Plan;
+use App\Models\Recipient;
+use App\Models\SmsAction;
+use App\Models\SmsMessage;
+use App\Models\User;
+use App\Services\EnvelopeService;
+use App\Services\Identity\IdDocumentClassifier;
+use App\Services\Identity\ImageAnalyzer;
+use App\Services\IntegrationConfigurator;
+use App\Services\Pdf\PdfService;
+use App\Services\Sms\SmsActions;
+use App\Services\Sms\SmsService;
+use App\Services\Storage\DocumentStorage;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Process;
+use Tests\TestCase;
+
+/**
+ * Forma de autenticação (assinatura manuscrita, token por SMS/WhatsApp, documento pessoal), envio direto pela tela
+ * Preparar (sem a etapa de campos) e a folha de assinaturas anexada ao documento final. O OCR (Tesseract) e o SMS
+ * (Comtele) são simulados.
+ */
+class AuthMethodTest extends TestCase
+{
+    /** 1x1 PNG transparente */
+    protected const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+    protected const CNH_FRONT = "REPÚBLICA FEDERATIVA DO BRASIL\nMINISTÉRIO DA INFRAESTRUTURA\nDEPARTAMENTO NACIONAL DE TRÂNSITO\nCARTEIRA NACIONAL DE HABILITAÇÃO\nNOME\nMARIA DA SILVA\nDOC. IDENTIDADE / ÓRG. EMISSOR / UF\nCPF 123.456.789-09\nDATA NASCIMENTO 04/05/1985\nFILIAÇÃO\nCAT. HAB. AB\nVALIDADE 10/10/2030\n1ª HABILITAÇÃO 12/03/2005";
+
+    protected const CNH_BACK = "OBSERVAÇÕES\nEAR\nLOCAL\nSÃO PAULO, SP\nDATA EMISSÃO\n10/10/2025\nASSINATURA DO EMISSOR\nDETRAN SP\nVÁLIDA EM TODO O TERRITÓRIO NACIONAL";
+
+    protected const CONTRACT = "CONTRATO DE PRESTAÇÃO DE SERVIÇOS\nNOME: Maria da Silva, nacionalidade brasileira, CPF 123.456.789-09, data de nascimento 04/05/1985.\nO contrato tem validade de 12 meses a contar de 10/10/2025.";
+
+    protected function draft(User $sender): Envelope
+    {
+        $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
+        $env = Envelope::latest()->first();
+        $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
+
+        return $env;
+    }
+
+    /** Salva e envia pela tela Preparar ("Enviar para assinatura"). */
+    protected function sendFromPrepare(Envelope $env, array $recipients)
+    {
+        return $this->put(route('envelopes.update', $env), ['subject' => 'Contrato de teste', 'recipients' => $recipients, 'send' => true]);
+    }
+
+    protected function signer(array $extra = []): array
+    {
+        return array_replace(['type' => 'signer', 'name' => 'Maria Teste', 'email' => 'maria@teste.test', 'routing_order' => 1, 'channel' => 'email', 'auth_method' => 'signature'], $extra);
+    }
+
+    /** Tesseract "instalado" e, a cada leitura, o próximo texto da lista. */
+    protected function fakeOcr(array $texts = []): void
+    {
+        $reads = Process::sequence();
+        foreach ($texts as $t) {
+            $reads->push(Process::result($t));
+        }
+        Process::fake([
+            '*--list-langs*' => Process::result("List of available languages in \"/usr/share/tesseract-ocr/5/tessdata/\" (3):\neng\nosd\npor\n"),
+            '*stdout*' => $reads->dontFailWhenEmpty(),
+        ]);
+    }
+
+    /**
+     * Foto de documento como o navegador envia: recorte da moldura (cartão claro com texto e foto sobre a mesa escura,
+     * com 4,5% de folga). $layout muda o conteúdo (frente com foto, verso só com linhas e um QR).
+     */
+    protected function cardPhoto(string $layout = 'front', int $seed = 1): UploadedFile
+    {
+        mt_srand($seed);
+        $w = 1200;
+        $h = 760;
+        $im = imagecreatetruecolor($w, $h);
+        imagefill($im, 0, 0, imagecolorallocate($im, 40, 38, 36));
+        imagefilledrectangle($im, 54, 34, $w - 54, $h - 34, imagecolorallocate($im, 214, 232, 214));
+        $ink = imagecolorallocate($im, 25, 30, 40);
+        if ($layout === 'front') {
+            imagefilledrectangle($im, 100, 140, 360, 560, imagecolorallocate($im, 110, 110, 115));
+        } else {
+            imagefilledrectangle($im, 900, 120, 1090, 310, $ink);
+        }
+        $x0 = $layout === 'front' ? 400 : 100;
+        for ($y = 110; $y < $h - 90; $y += 42) {
+            for ($x = $x0; $x < ($layout === 'front' ? $w - 100 : 860); $x += mt_rand(22, 40)) {
+                imagefilledrectangle($im, $x, $y, $x + mt_rand(8, 18), $y + mt_rand(14, 22), $ink);
+            }
+        }
+        $path = tempnam(sys_get_temp_dir(), 'card').'.jpg';
+        imagejpeg($im, $path, 90);
+
+        return new UploadedFile($path, "{$layout}.jpg", 'image/jpeg', null, true);
+    }
+
+    protected function capture(string $token, string $side, UploadedFile $photo, string $type = 'cnh')
+    {
+        return $this->post(route('signing.identity.store', $token), ['side' => $side, 'document_type' => $type, 'image' => $photo, 'meta' => json_encode(['source' => 'camera', 'auto' => true])], ['Accept' => 'application/json']);
+    }
+
+    protected function pages(string $pdf): int
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'pg').'.pdf';
+        file_put_contents($tmp, $pdf);
+        try {
+            return app(PdfService::class)->inspect($tmp)['pages'];
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
+    // ---------------------------------------------------------------- preparo e envio
+
+    public function test_prepare_sends_directly_without_fields_and_keeps_auth_only_for_signers(): void
+    {
+        $this->fakeOcr();
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p
+            ->where('authMethods.signature.available', true)
+            ->where('authMethods.signature.label', 'Assinatura manuscrita')
+            ->where('authMethods.document.available', true)
+            ->where('authMethods.sms.available', false)
+            ->has('authMethods.sms.reason'));
+
+        $this->sendFromPrepare($env, [
+            $this->signer(),
+            ['type' => 'cc', 'name' => 'Cópia', 'email' => 'copia@teste.test', 'routing_order' => 1, 'channel' => 'email', 'auth_method' => 'sms'],
+        ])->assertRedirect(route('envelopes.index', ['sender' => 'me']))->assertSessionHas('success', 'Envelope enviado para assinatura.');
+
+        $env->refresh()->load('recipients');
+        $this->assertSame('sent', $env->status);
+        $this->assertSame(0, $env->fields()->count(), 'sem campos posicionados');
+        $this->assertSame(['signature', null], $env->recipients->map(fn (Recipient $r) => $r->authMethod())->all());
+        $this->assertNull($env->recipients[1]->getAttributes()['auth_method'], 'cópia não tem forma de autenticação');
+    }
+
+    public function test_old_editor_page_and_template_send_button(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->get(route('envelopes.editor', $env))->assertRedirect(route('envelopes.prepare', $env));
+
+        $tpl = app(EnvelopeService::class)->createDraft($sender, template: true);
+        $this->put(route('envelopes.update', $tpl), ['template_name' => 'Contrato padrão', 'recipients' => [['type' => 'signer', 'role_name' => 'Cliente', 'auth_method' => 'document']], 'send' => true])
+            ->assertRedirect(route('templates.index'))->assertSessionHas('success', 'Modelo salvo.');
+        $this->assertSame('created', $tpl->fresh()->status);
+        $this->assertSame('document', $tpl->recipients()->first()->authMethod());
+    }
+
+    public function test_send_errors_for_token_without_phone_and_unavailable_methods(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'sms'])])->assertSessionHasErrors('envelope');
+        $errors = session('errors')->get('envelope')[0];
+        $this->assertStringContainsString('Informe o celular de Maria Teste', $errors);
+        $this->assertStringContainsString('O token por SMS está indisponível', $errors);
+        $this->assertSame('created', $env->fresh()->status);
+
+        // Documento pessoal sem o reconhecimento instalado (Tesseract ausente): não envia.
+        Process::fake(['*' => Process::result('', '', 127)]);
+        // A disponibilidade fica 10 min em cache: o envio acima já guardou a do servidor (Tesseract instalado ou não).
+        Cache::forget('identity.tesseract.available');
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasErrors('envelope');
+        $this->assertStringContainsString('A autenticação por documento pessoal está indisponível', session('errors')->get('envelope')[0]);
+    }
+
+    public function test_api_without_auth_method_still_requires_a_signature_field_and_with_it_does_not(): void
+    {
+        $user = User::factory()->create();
+        [, $token] = ApiToken::issue($user, 'teste');
+        $headers = ['Authorization' => "Bearer {$token}", 'Accept' => 'application/json'];
+        $this->post('/api/v1/envelopes', ['subject' => 'Sem forma', 'files' => [$this->fixturePdf()], 'recipients' => [['name' => 'Ana', 'email' => 'ana@teste.test']], 'send' => 1], $headers)
+            ->assertStatus(422)->assertJsonFragment(['Escolha a forma de autenticação de Ana.']);
+        $this->post('/api/v1/envelopes', ['subject' => 'Com forma', 'files' => [$this->fixturePdf()], 'recipients' => [['name' => 'Ana', 'email' => 'ana@teste.test', 'auth_method' => 'signature']], 'send' => 1], $headers)
+            ->assertCreated();
+        $this->assertSame('sent', Envelope::where('subject', 'Com forma')->value('status'));
+    }
+
+    // ---------------------------------------------------------------- assinatura manuscrita e folha de assinaturas
+
+    public function test_handwritten_signature_is_draw_only_and_goes_to_the_trail_appended_to_the_document(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer()])->assertSessionHasNoErrors();
+        $r = $env->recipients()->first();
+        $t = $r->issueToken();
+        auth()->logout();
+
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('auth.method', 'signature')->where('auth.label', 'Assinatura manuscrita')->where('fields', []));
+        $this->post(route('signing.consent', $t));
+        $this->post(route('signing.finish', $t))->assertSessionHasErrors('signature');
+        $this->postJson(route('signing.adopt', $t), ['type' => 'style', 'full_name' => 'Maria Teste', 'initials' => 'MT', 'signature' => self::PNG, 'font' => 'Allura'])->assertStatus(422);
+        $this->postJson(route('signing.adopt', $t), ['type' => 'draw', 'full_name' => 'Maria Teste', 'initials' => 'MT', 'signature' => self::PNG, 'initials_image' => self::PNG])->assertOk();
+        $this->post(route('signing.finish', $t))->assertRedirect(route('signing.show', $t));
+
+        $env->refresh();
+        $this->assertSame('completed', $env->status);
+        $storage = app(DocumentStorage::class);
+        $this->assertGreaterThan($env->documents->sum('pages'), $this->pages($storage->get($env->final_document_path)), 'trilha de assinaturas no fim do documento');
+        $this->assertSame($env->final_sha256, hash('sha256', $storage->get($env->final_document_path)));
+        $this->assertTrue((bool) AuditEvent::where('envelope_id', $env->id)->where('action', 'completed')->first()->meta['trail']);
+        $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $env->completed_at])->render();
+        foreach (['Assinaturas', 'Log', 'Maria Teste', 'Autenticação: Assinatura manuscrita', 'Assinado por:', 'Envelope número #'.strtoupper($env->id), $env->original_sha256, 'Documento assinado eletronicamente com validade jurídica.'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        $this->assertStringContainsString('para assinar, via e-mail. Forma de autenticação: Assinatura manuscrita.', $html, 'o convite no log diz a forma de envio e de autenticação');
+        $this->assertStringNotContainsString('Anexos', $html, 'sem documento pessoal, sem página de anexos');
+        $this->assertStringContainsString('(assinatura manuscrita)', AuditEvent::where('envelope_id', $env->id)->where('action', 'signed')->value('description'));
+        $this->assertNotNull($r->fresh()->signature_hash);
+        $this->assertStringContainsString('assinatura manuscrita desenhada na tela', $r->fresh()->methodLabel());
+    }
+
+    public function test_trail_lists_every_participant_and_spans_pages(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $people = collect(range(1, 7))->map(fn ($i) => $this->signer(['name' => "Pessoa {$i}", 'email' => "p{$i}@teste.test", 'auth_method' => $i % 2 ? 'signature' : 'document']))->all();
+        $this->put(route('envelopes.update', $env), ['subject' => 'Muitos', 'recipients' => $people])->assertSessionHasNoErrors();
+        $env->recipients()->update(['status' => 'signed', 'signed_at' => now(), 'signed_ip' => '200.1.2.3', 'signature_hash' => 'ABCDEF123456']);
+
+        $pdf = app(PdfService::class)->renderFinal($env->fresh());
+        $this->assertGreaterThanOrEqual($env->documents->sum('pages') + 2, $this->pages($pdf), 'sete participantes e o log não cabem numa página');
+        $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail'])->render();
+        foreach (range(1, 7) as $i) {
+            $this->assertStringContainsString("Pessoa {$i}", $html);
+        }
+        $this->assertStringContainsString('ASSINADO ELETRONICAMENTE', $html, 'sem desenho: o selo de assinatura eletrônica');
+    }
+
+    // ---------------------------------------------------------------- token por SMS
+
+    protected function smsReady(): void
+    {
+        Integration::create(['type' => 'sms', 'active' => true, 'credentials' => ['api_key' => '11111111-2222-3333-4444-555555555555', 'api' => 'v4', 'route' => 17, 'webhook_token' => 'TokenSecretoDoWebhookSms1234567890abcd']]);
+        app(IntegrationConfigurator::class)->apply();
+        foreach (array_keys(SmsActions::ACTIONS) as $key) {
+            SmsAction::create(['action' => $key, 'active' => true]);
+        }
+        app(SmsService::class)->forget();
+        $n = 0;
+        Http::fake(['api.comtele.com.br/messages/sms/send' => function () use (&$n) {
+            $n++;
+
+            return Http::response(['hasError' => false, 'message' => null, 'totalRecords' => 1, 'errors' => null, 'object' => ['requestId' => "00000000-0000-0000-0000-00000000000{$n}", 'status' => 'queued']]);
+        }]);
+    }
+
+    protected function lastSmsCode(): string
+    {
+        $last = collect(Http::recorded())->map(fn ($pair) => $pair[0])->filter(fn (HttpRequest $r) => str_contains($r->url(), '/messages/sms/send'))->last();
+        preg_match('/\b(\d{6})\b/', (string) ($last?->data()['message'] ?? ''), $m);
+
+        return $m[1] ?? '';
+    }
+
+    public function test_sms_token_is_requested_at_signing_and_confirms_the_signature(): void
+    {
+        $this->smsReady();
+        $plan = Plan::factory()->create(['max_sms_month' => 10]);
+        $sender = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id]);
+        $env = $this->draft($sender);
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('authMethods.sms.available', true));
+        // Recebe por e-mail; o celular serve só para o token.
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'sms', 'phone' => '(11) 99234-5678'])])->assertSessionHasNoErrors();
+        $r = $env->recipients()->first();
+        $this->assertSame(['email', 'sms', '5511992345678'], [$r->channel(), $r->authMethod(), $r->phone]);
+        $this->assertSame(0, SmsMessage::where('action', 'signing_invite')->count(), 'convite só por e-mail');
+
+        $t = $r->issueToken();
+        auth()->logout();
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('auth.method', 'sms')->where('auth.token.sent', false)->where('auth.token.masked', '+55 11 •••••-5678'));
+        $this->post(route('signing.consent', $t));
+        $this->post(route('signing.finish', $t))->assertSessionHasErrors('code');
+
+        $this->postJson(route('signing.token.send', $t))->assertOk()->assertJsonPath('sent', true);
+        $code = $this->lastSmsCode();
+        $this->assertMatchesRegularExpression('/^\d{6}$/', $code);
+        $this->assertStringNotContainsString('Contrato de teste', (string) SmsMessage::where('action', 'signing_code')->latest('id')->value('body'), 'o texto padrão não leva o assunto (cabe em 160 caracteres)');
+
+        $wrong = $code === '000000' ? '111111' : '000000';
+        $this->post(route('signing.finish', $t), ['code' => $wrong])->assertSessionHasErrors('code');
+        $this->assertNotSame('completed', $env->fresh()->status);
+        $this->post(route('signing.finish', $t), ['code' => $code])->assertRedirect(route('signing.show', $t));
+
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'signature_token_verified')->exists());
+        $this->assertStringContainsString('token enviado por SMS', $r->fresh()->methodLabel());
+    }
+
+    public function test_email_token_is_sent_by_email_at_signing_and_confirms_the_signature(): void
+    {
+        Mail::fake();
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('authMethods.email.available', true)->where('authMethods.email.label', 'Token por e-mail'));
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'email'])])->assertSessionHasNoErrors();
+        $r = $env->recipients()->first();
+        $this->assertSame('email', $r->authMethod());
+
+        $t = $r->issueToken();
+        auth()->logout();
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('auth.method', 'email')->where('auth.token.channel', 'email')->where('auth.token.sent', false)->where('auth.token.masked', 'ma***@teste.test'));
+        $this->post(route('signing.consent', $t));
+        $this->post(route('signing.finish', $t))->assertSessionHasErrors('code');
+
+        $this->postJson(route('signing.token.send', $t))->assertOk()->assertJsonPath('sent', true)->assertJsonPath('masked', 'ma***@teste.test');
+        $code = null;
+        Mail::assertSent(EnvelopeNotification::class, function (EnvelopeNotification $m) use (&$code) {
+            $code = $m->code;
+
+            return $m->hasTo('maria@teste.test') && $m->icon === 'codigo';
+        });
+        $this->assertMatchesRegularExpression('/^\d{6}$/', (string) $code);
+        Mail::assertSent(EnvelopeNotification::class, fn (EnvelopeNotification $m) => str_contains($m->render(), (string) $code) && str_contains($m->render(), 'Contrato de teste'));
+        $this->assertSame(1, EmailCode::where('subject_id', $r->id)->where('email', 'maria@teste.test')->count());
+        $this->assertNotSame($code, EmailCode::where('subject_id', $r->id)->value('code_hash'), 'guardado só como hash');
+        $this->postJson(route('signing.token.send', $t))->assertStatus(422);
+
+        $wrong = $code === '000000' ? '111111' : '000000';
+        $this->post(route('signing.finish', $t), ['code' => $wrong])->assertSessionHasErrors('code');
+        $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'email_code_failed')->exists());
+        $this->post(route('signing.finish', $t), ['code' => $code])->assertRedirect(route('signing.show', $t));
+
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'email_code_sent')->exists());
+        $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'signature_token_verified')->where('meta->channel', 'email')->exists());
+        $this->assertStringContainsString('token enviado por e-mail', $r->fresh()->methodLabel());
+        $this->assertStringContainsString('ma***@teste.test', (string) $r->fresh()->authEvidence());
+    }
+
+    public function test_email_token_requires_email_as_the_delivery_channel(): void
+    {
+        $this->smsReady();
+        $plan = Plan::factory()->create(['max_sms_month' => 10]);
+        $sender = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id]);
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'email', 'channel' => 'sms', 'email' => null, 'phone' => '(11) 99234-5678'])])
+            ->assertSessionHasErrors('envelope');
+        $this->assertSame('created', $env->fresh()->status);
+    }
+
+    public function test_personal_link_signs_with_the_link_alone(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('authMethods.link.available', true)->where('authMethods.link.label', 'Link pessoal'));
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'link'])])->assertSessionHasNoErrors();
+        $r = $env->recipients()->first();
+        $this->assertSame('link', $r->authMethod());
+        $this->assertFalse($r->usesToken());
+
+        $t = $r->issueToken();
+        auth()->logout();
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('auth.method', 'link')->missing('auth.token'));
+        $this->postJson(route('signing.token.send', $t))->assertNotFound();
+        $this->post(route('signing.consent', $t));
+        $this->post(route('signing.finish', $t))->assertSessionHasNoErrors()->assertRedirect(route('signing.show', $t));
+
+        $r->refresh();
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertNull($r->signature_path, 'nada desenhado');
+        $this->assertNotNull($r->signature_hash);
+        $this->assertStringContainsString('link pessoal enviado por e-mail', (string) $r->authEvidence());
+    }
+
+    // ---------------------------------------------------------------- documento pessoal
+
+    public function test_identity_document_front_and_back_are_recognized_stored_encrypted_and_shown_only_to_the_sender(): void
+    {
+        $this->fakeOcr([self::CNH_FRONT, self::CNH_BACK]);
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
+        $r = $env->recipients()->first();
+        $t = $r->issueToken();
+        auth()->logout();
+
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('auth.method', 'document')->where('auth.document.available', true)->where('auth.document.front', null)->has('auth.document.types.cnh')->has('auth.document.handoff_url'));
+        $this->get(route('signing.qrcode', $t))->assertOk()->assertHeader('Content-Type', 'image/svg+xml');
+        $this->post(route('signing.consent', $t));
+        $this->post(route('signing.finish', $t))->assertSessionHasErrors('document');
+
+        $this->capture($t, 'front', $this->cardPhoto('front'))->assertOk()->assertJson(['accepted' => true, 'side' => 'front', 'recognized' => 'CNH']);
+        $this->capture($t, 'back', $this->cardPhoto('back', 2))->assertOk()->assertJson(['accepted' => true, 'side' => 'back']);
+
+        $docs = IdentityDocument::where('recipient_id', $r->id)->orderBy('id')->get();
+        $this->assertSame(['front', 'back'], $docs->pluck('side')->all());
+        $stored = app(DocumentStorage::class)->get($docs[0]->path);
+        $this->assertStringNotContainsString("\xFF\xD8\xFF", substr($stored, 0, 16), 'arquivo cifrado no armazenamento');
+        $jpeg = Crypt::decryptString($stored);
+        $this->assertStringStartsWith("\xFF\xD8\xFF", $jpeg);
+        $this->assertSame($docs[0]->sha256, hash('sha256', $jpeg));
+        $this->assertArrayNotHasKey('text', $docs[0]->analysis['recognition'], 'o texto lido do documento não é guardado');
+        $this->assertContains('CARTEIRA NACIONAL DE HABILITACAO', $docs[0]->analysis['recognition']['markers']);
+
+        $this->post(route('signing.finish', $t))->assertRedirect(route('signing.show', $t));
+        $env->refresh();
+        $this->assertSame('completed', $env->status);
+        $this->assertSame(2, AuditEvent::where('envelope_id', $env->id)->where('action', 'identity_document_captured')->count());
+        // Como no log da Clicksign, as fotos vão para a página "Anexos" da trilha, com o prefixo do SHA-256.
+        $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $env->completed_at])->render();
+        $this->assertStringContainsString('Anexos', $html);
+        $this->assertStringContainsString('Foto da frente do documento pessoal com hash SHA256 prefixo '.substr($docs[0]->sha256, 0, 6), $html);
+        $this->assertStringContainsString('data:image/jpeg;base64,', $html);
+
+        // Remetente vê as fotos (e fica registrado); outro usuário da conta, sem gerenciar o envelope, não.
+        $this->actingAs($sender)->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->where('envelope.recipients.0.auth_method', 'document')->has('envelope.recipients.0.identity_documents', 2));
+        $this->get(route('envelopes.identity', [$env, $docs[0]]))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'identity_document_viewed')->exists());
+        $other = User::factory()->role('sender')->create(['account_id' => $sender->account_id]);
+        $this->actingAs($other)->get(route('envelopes.identity', [$env, $docs[0]]))->assertForbidden();
+    }
+
+    public function test_identity_capture_rejects_non_documents_wrong_side_and_duplicates(): void
+    {
+        $this->fakeOcr([self::CONTRACT, self::CONTRACT, self::CNH_BACK, self::CNH_FRONT, self::CNH_BACK]);
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
+        $t = $env->recipients()->first()->issueToken();
+        auth()->logout();
+        $this->post(route('signing.consent', $t));
+
+        // Contrato (nas duas leituras, normal e de cabeça para baixo): não é documento pessoal.
+        $this->capture($t, 'front', $this->cardPhoto('front'))->assertOk()->assertJson(['accepted' => false, 'reason' => 'not_document']);
+        // Verso enviado como frente.
+        $this->capture($t, 'front', $this->cardPhoto('back', 3))->assertOk()->assertJson(['accepted' => false, 'reason' => 'wrong_side']);
+        $this->capture($t, 'front', $this->cardPhoto('front'))->assertOk()->assertJson(['accepted' => true]);
+        // A mesma foto da frente enviada como verso.
+        $this->capture($t, 'back', $this->cardPhoto('front'))->assertOk()->assertJson(['accepted' => false, 'reason' => 'duplicate']);
+        $this->assertSame(1, IdentityDocument::count(), 'fotos recusadas não são guardadas');
+
+        // Imagem vazia, sem documento: recusada antes do OCR.
+        $blank = imagecreatetruecolor(1200, 760);
+        imagefill($blank, 0, 0, imagecolorallocate($blank, 200, 190, 180));
+        $path = tempnam(sys_get_temp_dir(), 'blank').'.jpg';
+        imagejpeg($blank, $path);
+        $this->capture($t, 'back', new UploadedFile($path, 'back.jpg', 'image/jpeg', null, true))->assertOk()->assertJson(['accepted' => false, 'reason' => 'blank']);
+        // Só existe para a forma "documento pessoal" e só aceita imagem.
+        $this->post(route('signing.identity.store', $t), ['side' => 'back', 'document_type' => 'cnh', 'image' => $this->fixturePdf()], ['Accept' => 'application/json'])->assertStatus(422);
+    }
+
+    public function test_changing_the_auth_method_in_a_correction_discards_identity_photos(): void
+    {
+        $this->fakeOcr([self::CNH_FRONT]);
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
+        $r = $env->recipients()->first();
+        $t = $r->issueToken();
+        $this->post(route('signing.consent', $t));
+        $this->capture($t, 'front', $this->cardPhoto('front'))->assertJson(['accepted' => true]);
+        $path = IdentityDocument::first()->path;
+
+        $this->actingAs($sender)->post(route('envelopes.correct', $env))->assertRedirect();
+        $this->put(route('envelopes.update', $env), ['subject' => 'Contrato de teste', 'recipients' => [$this->signer(['id' => $r->id, 'auth_method' => 'signature'])]])->assertSessionHasNoErrors();
+        $this->assertSame(0, IdentityDocument::count());
+        $this->assertFalse(app(DocumentStorage::class)->disk()->exists($path));
+    }
+
+    // ---------------------------------------------------------------- downloads do envelope concluído
+
+    public function test_completed_envelope_offers_signed_original_and_full_trail_downloads(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer()])->assertSessionHasNoErrors();
+        $r = $env->recipients()->first();
+        $t = $r->issueToken();
+        auth()->logout();
+        $this->post(route('signing.consent', $t));
+        $this->postJson(route('signing.adopt', $t), ['type' => 'draw', 'full_name' => 'Maria Teste', 'initials' => 'MT', 'signature' => self::PNG])->assertOk();
+        $this->post(route('signing.finish', $t));
+        $env->refresh();
+        $this->assertSame('completed', $env->status);
+
+        // Quem assina (pelo link): documento assinado = bytes exatos do contrato final (documento + trilha).
+        $signed = $this->get(route('signing.download', [$t, 'signed']))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertSame($env->final_sha256, hash('sha256', $signed->getContent()));
+        $this->assertStringContainsString('-assinado.pdf"', $signed->headers->get('content-disposition'));
+        $original = $this->get(route('signing.download', [$t, 'original']))->assertOk()->getContent();
+        $this->assertSame($env->documents->first()->sha256, hash('sha256', $original), 'o original é o arquivo enviado, sem a trilha');
+        $zip = $this->get(route('signing.download', [$t, 'package']))->assertOk()->assertHeader('content-type', 'application/zip')->getContent();
+        $path = tempnam(sys_get_temp_dir(), 'zip');
+        file_put_contents($path, $zip);
+        $archive = new \ZipArchive;
+        $this->assertTrue($archive->open($path));
+        $names = [];
+        for ($i = 0; $i < $archive->numFiles; $i++) {
+            $names[] = $archive->getNameIndex($i);
+        }
+        $this->assertSame(['contrato-de-teste-assinado.pdf', 'contrato-de-teste-original.pdf', 'contrato-de-teste-comprovante.pdf', 'LEIA-ME.txt'], $names);
+        $this->assertSame($signed->getContent(), $archive->getFromName('contrato-de-teste-assinado.pdf'));
+        $this->assertStringContainsString('documento + trilha de assinaturas no fim', $archive->getFromName('LEIA-ME.txt'));
+        $archive->close();
+
+        // Remetente e API: os mesmos três.
+        $this->actingAs($sender)->get(route('envelopes.download', [$env, 'signed']))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->get(route('envelopes.download', [$env, 'original']))->assertOk();
+        $this->get(route('envelopes.download', [$env, 'package']))->assertOk()->assertHeader('content-type', 'application/zip');
+        [, $api] = ApiToken::issue($sender, 'teste');
+        $this->withToken($api)->get('/api/v1/envelopes/'.$env->id.'/documents/signed')->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->withToken($api)->get('/api/v1/envelopes/'.$env->id.'/documents/original')->assertOk();
+        $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'downloaded')->where('description', 'like', '%(signed)')->exists());
+    }
+
+    public function test_envelopes_completed_before_the_trail_join_document_and_certificate_in_the_signed_download(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer()])->assertSessionHasNoErrors();
+        $t = $env->recipients()->first()->issueToken();
+        $this->post(route('signing.consent', $t));
+        $this->postJson(route('signing.adopt', $t), ['type' => 'draw', 'full_name' => 'Maria Teste', 'initials' => 'MT', 'signature' => self::PNG])->assertOk();
+        $this->post(route('signing.finish', $t));
+        $env->refresh();
+        // Como se tivesse sido concluído antes: sem a marca da trilha embutida.
+        AuditEvent::where('envelope_id', $env->id)->where('action', 'completed')->update(['meta' => null]);
+        $storage = app(DocumentStorage::class);
+        $expected = $this->pages($storage->get($env->final_document_path)) + $this->pages($storage->get($env->certificate_path));
+        $joined = $this->actingAs($sender)->get(route('envelopes.download', [$env, 'signed']))->assertOk()->getContent();
+        $this->assertSame($expected, $this->pages($joined), 'documento e comprovante num PDF só');
+    }
+
+    // ---------------------------------------------------------------- reconhecimento (sem OCR)
+
+    public function test_classifier_recognizes_brazilian_ids_and_rejects_other_text(): void
+    {
+        $c = new IdDocumentClassifier;
+        $front = $c->classify(self::CNH_FRONT);
+        $this->assertSame([true, 'front', 'cnh'], [$front['document'], $front['side'], $front['type']]);
+        $back = $c->classify(self::CNH_BACK);
+        $this->assertSame([true, 'back'], [$back['document'], $back['side']]);
+
+        $rg = $c->classify("REGISTRO GERAL 12.345.678-9 DATA DE EXPEDIÇÃO 05/06/2010\nNOME\nFILIAÇÃO\nNATURALIDADE\nDATA DE NASCIMENTO\nDOC. ORIGEM\nCPF\nASSINATURA DO DIRETOR\nLEI Nº 7.116 DE 29/08/83");
+        $this->assertSame([true, 'back', 'rg'], [$rg['document'], $rg['side'], $rg['type']]);
+        // Leitura com erros de OCR ainda reconhece os cabeçalhos longos.
+        $noisy = $c->classify("REPUBL1CA FEDERATIVA D0 BRASIL\nCARTEIRA DE IDENTlDADE\nASSINATURA DO TITULAR");
+        $this->assertTrue($noisy['document']);
+        $mrz = $c->classify("FILIAÇÃO\nIDBRA1234567893<<<<<<<<<<<<<<<\n8505040F3405046BRA<<<<<<<<<<<6\nSANTOS<<MARIA<APARECIDA<<<<<<<");
+        $this->assertSame(['td1', true, 'back'], [$mrz['mrz'], $mrz['document'], $mrz['side']]);
+
+        foreach ([self::CONTRACT, 'VISA 1234 5678 9012 3456 VALID THRU 10/30', '', 'Nome: Maria. CPF: 123.456.789-09. Data de nascimento: 04/05/1985. Validade: 10/10/2030.'] as $text) {
+            $this->assertFalse($c->classify($text)['document'], "não é documento: {$text}");
+        }
+    }
+
+    public function test_image_analyzer_finds_card_edges_and_separates_sides(): void
+    {
+        $a = new ImageAnalyzer;
+        $front = imagecreatefromjpeg($this->cardPhoto('front')->getRealPath());
+        $back = imagecreatefromjpeg($this->cardPhoto('back', 2)->getRealPath());
+        $q = $a->analyze($front);
+        $this->assertGreaterThanOrEqual(3, $q['sides']);
+        $this->assertGreaterThan(60, $q['sharpness']);
+        $this->assertGreaterThan(0.01, $q['density']);
+        $this->assertGreaterThan(6, ImageAnalyzer::distance($q['hash'], $a->analyze($back)['hash']), 'frente e verso têm impressões diferentes');
+        $this->assertLessThanOrEqual(6, ImageAnalyzer::distance($q['hash'], $a->analyze($front)['hash']));
+    }
+}

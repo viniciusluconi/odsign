@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * Foto aceita do documento pessoal de um signatário (frente ou verso), capturada pela câmera do navegador e
+ * reconhecida como documento de identificação. O arquivo fica cifrado (IdDocumentService::read); a análise guarda só
+ * os marcadores reconhecidos e a qualidade da imagem, nunca o texto lido do documento.
+ */
+class IdentityDocument extends Model
+{
+    public const SIDES = ['front' => 'Frente', 'back' => 'Verso'];
+
+    /** Tipos que o signatário escolhe antes de fotografar. */
+    public const TYPES = [
+        'rg' => 'RG ou Carteira de Identidade (CIN)',
+        'cnh' => 'CNH (carteira de motorista)',
+        'other' => 'Outro documento oficial com foto',
+    ];
+
+    /** Nome curto do tipo reconhecido na imagem (comprovante e trilha de assinaturas). */
+    public const RECOGNIZED = [
+        'rg' => 'RG/CIN',
+        'cnh' => 'CNH',
+        'other' => 'documento oficial',
+    ];
+
+    protected $guarded = ['id'];
+
+    protected $casts = ['analysis' => 'array'];
+
+    public function recipient(): BelongsTo
+    {
+        return $this->belongsTo(Recipient::class);
+    }
+
+    public function envelope(): BelongsTo
+    {
+        return $this->belongsTo(Envelope::class)->withTrashed();
+    }
+
+    public function sideLabel(): string
+    {
+        return self::SIDES[$this->side] ?? $this->side;
+    }
+
+    /** Tipo para mostrar: o reconhecido na imagem ou, sem reconhecimento, o escolhido pelo signatário. */
+    public function typeLabel(): string
+    {
+        return self::RECOGNIZED[$this->recognized_type ?: $this->document_type] ?? self::RECOGNIZED['other'];
+    }
+}

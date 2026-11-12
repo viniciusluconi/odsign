@@ -21,6 +21,7 @@ class FeatureManager
         ['key' => 'webhooks', 'name' => 'Webhooks de saída', 'area' => 'app'],
         ['key' => 'bulk_actions', 'name' => 'Ações em lote', 'area' => 'app'],
         ['key' => 'access_code', 'name' => 'Código de acesso (assinatura avançada)', 'area' => 'app'],
+        ['key' => 'auth_document', 'name' => 'Autenticação por documento pessoal', 'area' => 'app'],
         ['key' => 'reminders', 'name' => 'Lembretes automáticos', 'area' => 'app'],
         ['key' => 'docx_conversion', 'name' => 'Conversão DOCX → PDF', 'area' => 'app'],
         ['key' => 'folders', 'name' => 'Pastas', 'area' => 'app'],

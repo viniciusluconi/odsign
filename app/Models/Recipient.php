@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 class Recipient extends Model
@@ -44,7 +45,19 @@ class Recipient extends Model
         'signed_at' => 'datetime',
         'declined_at' => 'datetime',
         'token_expires_at' => 'datetime',
+        'previous_token_expires_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        // Link revogado (correção, anulação, expiração): o anterior guardado na conclusão também deixa de valer.
+        static::saving(function (Recipient $r) {
+            if ($r->isDirty('token_hash') && $r->token_hash === null) {
+                $r->previous_token_hash = null;
+                $r->previous_token_expires_at = null;
+            }
+        });
+    }
 
     public function envelope(): BelongsTo
     {
@@ -58,6 +71,32 @@ class Recipient extends Model
     }
 
     public const CHANNELS = ['email' => 'E-mail', 'whatsapp' => 'WhatsApp', 'sms' => 'SMS'];
+
+    /**
+     * Forma de autenticação do signatário, escolhida em Preparar ao lado da forma de envio. A assinatura vai para a
+     * trilha de assinaturas anexada ao documento final (não há campos a posicionar).
+     */
+    public const AUTH_METHODS = [
+        'link' => 'Link pessoal',
+        'signature' => 'Assinatura manuscrita',
+        'email' => 'Token por e-mail',
+        'sms' => 'Token por SMS',
+        'whatsapp' => 'Token pelo WhatsApp',
+        'document' => 'Documento pessoal',
+    ];
+
+    /** Formas com token de 6 dígitos pedido na hora de assinar => canal do código. */
+    public const TOKEN_METHODS = ['email' => 'e-mail', 'sms' => 'SMS', 'whatsapp' => 'WhatsApp'];
+
+    /** Tipos que assinam (e por isso têm forma de autenticação). */
+    public const SIGNER_TYPES = ['signer', 'in_person_signer'];
+
+    /**
+     * Tamanho do token do link pessoal: 11 caracteres base62 = 65,5 bits de entropia, o menor tamanho acima do mínimo
+     * de 64 bits da OWASP para identificadores secretos (o link vale como credencial; ainda há validade e limite de
+     * tentativas por IP).
+     */
+    public const TOKEN_LENGTH = 11;
 
     /**
      * Forma de envio: a escolhida na tela Preparar (e-mail, WhatsApp ou SMS). Registros antigos, sem a escolha
@@ -97,8 +136,107 @@ class Recipient extends Model
             $this->sms_auth ? 'confirmação por código por SMS' : null,
             $this->access_code ? 'código de acesso' : null,
         ]);
+        $auth = match ($this->authMethod()) {
+            'link' => 'assinatura confirmada pelo link pessoal',
+            'signature' => 'assinatura manuscrita desenhada na tela',
+            'email' => 'assinatura confirmada por token enviado por e-mail',
+            'sms' => 'assinatura confirmada por token enviado por SMS',
+            'whatsapp' => 'assinatura confirmada por token enviado pelo WhatsApp',
+            'document' => 'documento pessoal (frente e verso) fotografado pela câmera',
+            default => null,
+        };
 
-        return $via.($confirm ? ' com '.implode(' e ', $confirm) : '');
+        return $via.($confirm ? ' com '.implode(' e ', $confirm) : '').($auth ? '; '.$auth : '');
+    }
+
+    /**
+     * Forma de autenticação na assinatura. Null: quem não assina (cópia, visualização) ou destinatário anterior a esta
+     * opção, que assina pelos campos posicionados no documento (fluxo antigo).
+     */
+    public function authMethod(): ?string
+    {
+        $method = $this->attributes['auth_method'] ?? null;
+
+        return $this->signs() && is_string($method) && isset(self::AUTH_METHODS[$method]) ? $method : null;
+    }
+
+    public function signs(): bool
+    {
+        return in_array($this->type, self::SIGNER_TYPES, true);
+    }
+
+    /** Token de 6 dígitos pedido na hora de assinar: por e-mail ou pelo celular (SMS ou WhatsApp). */
+    public function usesToken(): bool
+    {
+        return isset(self::TOKEN_METHODS[(string) $this->authMethod()]);
+    }
+
+    /** Token pelo celular (SMS ou WhatsApp): exige o celular do destinatário. */
+    public function usesMobileToken(): bool
+    {
+        return in_array($this->authMethod(), ['sms', 'whatsapp'], true);
+    }
+
+    /** Para onde vai o token de assinatura: o e-mail (token por e-mail) ou o celular (SMS e WhatsApp). */
+    public function tokenDestination(): ?string
+    {
+        if (! $this->usesToken()) {
+            return null;
+        }
+
+        return $this->authMethod() === 'email' ? ($this->email ?: null) : ($this->phone ?: null);
+    }
+
+    /** Destino do token parcialmente oculto, para a tela de assinatura e a trilha. */
+    public function tokenDestinationMasked(): string
+    {
+        return $this->authMethod() === 'email' ? self::maskEmail($this->email) : Phone::mask($this->phone);
+    }
+
+    /** "ma***@empresa.com.br": as duas primeiras letras do usuário e o domínio. */
+    public static function maskEmail(?string $email): string
+    {
+        if (! $email || ! str_contains($email, '@')) {
+            return '';
+        }
+        [$user, $domain] = explode('@', $email, 2);
+
+        return mb_substr($user, 0, min(2, max(1, mb_strlen($user) - 1))).'***@'.$domain;
+    }
+
+    public function authLabel(): ?string
+    {
+        $method = $this->authMethod();
+
+        return $method ? self::AUTH_METHODS[$method] : null;
+    }
+
+    /** Como a assinatura foi autenticada, para a trilha de assinaturas e o comprovante. */
+    public function authEvidence(): ?string
+    {
+        return match ($this->authMethod()) {
+            'link' => 'Acesso pelo link pessoal enviado por '.$this->channelLabel().' e assinatura confirmada na tela',
+            'signature' => 'Assinatura manuscrita desenhada na tela',
+            'email' => 'Token de 6 dígitos enviado por e-mail para '.self::maskEmail($this->email).' e confirmado na assinatura',
+            'sms' => 'Token de 6 dígitos enviado por SMS para '.Phone::mask($this->phone).' e confirmado na assinatura',
+            'whatsapp' => 'Token de 6 dígitos enviado pelo WhatsApp para '.Phone::mask($this->phone).' e confirmado na assinatura',
+            'document' => $this->documentEvidence(),
+            default => null,
+        };
+    }
+
+    protected function documentEvidence(): string
+    {
+        $docs = $this->relationLoaded('identityDocuments') ? $this->identityDocuments : $this->identityDocuments()->get();
+        $front = $docs->firstWhere('side', 'front');
+        $type = $front?->typeLabel();
+
+        return 'Documento pessoal'.($type ? " ({$type})" : '').': frente e verso fotografados pela câmera do navegador e reconhecidos como documento de identificação';
+    }
+
+    public function identityDocuments(): HasMany
+    {
+        return $this->hasMany(IdentityDocument::class)->orderByRaw("CASE side WHEN 'front' THEN 0 ELSE 1 END");
     }
 
     /** Natureza do ato registrado para o participante. */
@@ -132,12 +270,25 @@ class Recipient extends Model
         return in_array($this->status, ['signed', 'completed', 'declined'], true);
     }
 
-    /** Gera um novo link seguro (token aleatório de 40 caracteres, guardado só como hash). */
-    public function issueToken(int $days = 30): string
+    /**
+     * Gera um novo link seguro: token aleatório (CSPRNG) de TOKEN_LENGTH caracteres, guardado só como hash. Também é o
+     * código do link curto (ods.li/{token}); os tokens antigos, de 40 caracteres, valem até expirar.
+     *
+     * O novo link substitui o anterior (reenvio, correção, lembrete). $keepCurrent (só na conclusão do envelope): o
+     * link atual continua valendo até a própria validade, para quem acabou de assinar seguir na mesma página até ver
+     * o documento concluído, enquanto o novo vai no e-mail com a via assinada.
+     */
+    public function issueToken(int $days = 30, bool $keepCurrent = false): string
     {
-        $token = Str::random(40);
+        do {
+            $token = Str::random(self::TOKEN_LENGTH);
+            $hash = hash('sha256', $token);
+        } while (static::withoutGlobalScopes()->where(fn ($q) => $q->where('token_hash', $hash)->orWhere('previous_token_hash', $hash))->exists());
+        $keep = $keepCurrent && $this->token_hash && ! $this->token_expires_at?->isPast();
         $this->forceFill([
-            'token_hash' => hash('sha256', $token),
+            'previous_token_hash' => $keep ? $this->token_hash : null,
+            'previous_token_expires_at' => $keep ? $this->token_expires_at : null,
+            'token_hash' => $hash,
             'token_expires_at' => now()->addDays($days),
         ])->save();
 
@@ -146,7 +297,15 @@ class Recipient extends Model
 
     public static function findByToken(string $token): ?self
     {
-        return static::where('token_hash', hash('sha256', $token))->first();
+        $hash = hash('sha256', $token);
+
+        return static::where('token_hash', $hash)->first() ?? static::where('previous_token_hash', $hash)->first();
+    }
+
+    /** Validade do link informado (o atual ou o anterior guardado na conclusão). */
+    public function tokenExpiresAt(string $token): ?Carbon
+    {
+        return hash_equals((string) $this->previous_token_hash, hash('sha256', $token)) ? $this->previous_token_expires_at : $this->token_expires_at;
     }
 
     /** Link de assinatura para e-mails: sempre a partir do APP_URL (nunca do Host da requisição). */

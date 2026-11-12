@@ -5,8 +5,12 @@ namespace App\Services;
 use App\Models\Envelope;
 use App\Services\Pdf\PdfService;
 use App\Services\Proofs\ProofManager;
+use App\Services\Proofs\SealService;
 use App\Services\Storage\DocumentStorage;
+use App\Support\Cnpj;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /** Finaliza o envelope: aplica campos no PDF, calcula SHA-256, gera certificado e notifica todos. */
 class CompletionService
@@ -34,13 +38,14 @@ class CompletionService
         // e a conclusão é refeita depois (comando envelopes:process-schedules). O caminho leva o SHA-256: duas
         // conclusões simultâneas (ou uma retentativa) nunca sobrescrevem o arquivo da outra, e o envelope aponta só
         // para a versão que venceu o bloqueio — a mesma que o carimbo e o selo usam.
-        $final = $this->pdf->renderFinal($envelope);
+        $completedAt = now();
+        [$final, $icp] = $this->render($envelope, $completedAt);
         $sha = hash('sha256', $final);
         $finalPath = "{$base}/final-".substr($sha, 0, 16).'.pdf';
         $this->storage->put($finalPath, $final);
 
         try {
-            $claimed = $this->claim($envelope, $base, $finalPath, $sha);
+            $claimed = $this->claim($envelope, $base, $finalPath, $sha, $completedAt, $icp);
         } catch (\Throwable $e) {
             $this->storage->delete($finalPath);
             throw $e;
@@ -57,16 +62,42 @@ class CompletionService
         $this->notifyCompleted($envelope);
     }
 
-    protected function claim(Envelope $envelope, string $base, string $finalPath, string $sha): bool
+    /**
+     * Documento assinado (documento + trilha). Com o selo ICP-Brasil ativo, é assinado digitalmente com o certificado
+     * da operadora antes do SHA-256 (como os PDFs da Clicksign) e a trilha cita essa assinatura; se a assinatura não
+     * puder ser aplicada agora (LCR fora do ar, certificado com problema), o documento sai sem ela e sem a menção.
+     *
+     * @return array{0: string, 1: array<string, mixed>|null}
+     */
+    protected function render(Envelope $envelope, CarbonInterface $completedAt): array
     {
-        return DB::transaction(function () use ($envelope, $base, $finalPath, $sha) {
+        $seals = app(SealService::class);
+        $icp = $seals->documentSeal();
+        $final = $this->pdf->renderFinal($envelope, $completedAt, $icp);
+        if (! $icp) {
+            return [$final, null];
+        }
+        try {
+            return [$seals->sealDocument($final, $envelope), $icp];
+        } catch (\Throwable $e) {
+            Log::warning('Documento assinado concluído sem a assinatura ICP-Brasil da operadora.', ['envelope' => $envelope->id, 'error' => $e->getMessage()]);
+
+            return [$this->pdf->renderFinal($envelope, $completedAt), null];
+        }
+    }
+
+    /** @param  array<string, mixed>|null  $icp  certificado ICP-Brasil que assinou o documento */
+    protected function claim(Envelope $envelope, string $base, string $finalPath, string $sha, CarbonInterface $completedAt, ?array $icp = null): bool
+    {
+        return DB::transaction(function () use ($envelope, $base, $finalPath, $sha, $completedAt, $icp) {
             // Conclusão uma vez só, mesmo com duas execuções simultâneas: a segunda espera o bloqueio e desiste.
             if (Envelope::withoutGlobalScopes()->whereKey($envelope->id)->lockForUpdate()->value('status') === 'completed') {
                 return false;
             }
             $envelope->forceFill([
                 'status' => 'completed',
-                'completed_at' => now(),
+                // O mesmo instante impresso como último item do log da trilha.
+                'completed_at' => $completedAt,
                 'status_changed_at' => now(),
                 'final_document_path' => $finalPath,
                 'final_sha256' => $sha,
@@ -78,7 +109,12 @@ class CompletionService
                 }
             }
 
-            $this->audit->log($envelope, 'completed', 'O envelope foi concluído por todos os destinatários', null, [], $sha);
+            // A marca diz que o documento assinado já traz a trilha de assinaturas no fim (download "Documento assinado"
+            // sai como está; nos envelopes anteriores, o documento e o comprovante são juntados).
+            $this->audit->log($envelope, 'completed', 'O envelope foi concluído por todos os destinatários', null, ['trail' => true, 'icp' => (bool) $icp], $sha);
+            if ($icp) {
+                $this->audit->log($envelope, 'document_sealed', 'Documento assinado digitalmente com o certificado ICP-Brasil de '.$icp['subject_name'].' (CNPJ '.Cnpj::format($icp['cnpj']).')'.(! empty($icp['development']) ? ' — credencial de desenvolvimento' : ''), null, [], $sha);
+            }
             // Provas das integrações ativas agora (carimbo FreeTSA e selo ICP-Brasil), pendentes até a fila emitir.
             $this->proofs->register($envelope);
 
@@ -107,7 +143,8 @@ class CompletionService
                 continue;
             }
             $notified[] = $key;
-            $token = $r->issueToken(30);
+            // O link atual continua valendo: quem acabou de assinar segue na mesma página até ver o documento concluído.
+            $token = $r->issueToken(30, keepCurrent: true);
             $url = $r->signingUrl($token);
             $r->type === 'cc' ? $this->notifier->carbonCopy($envelope, $r, $url, $token) : $this->notifier->completed($envelope, $r, $url, $token);
             $this->audit->log($envelope, 'copy_sent', "{$r->name} recebeu o documento concluído por ".$r->channelLabel(), $r);

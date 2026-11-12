@@ -7,6 +7,7 @@ use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\StorageError;
+use App\Services\Verification\VerificationCodes;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Dates;
 use Illuminate\Support\Facades\Log;
@@ -264,12 +265,81 @@ class Notifier
     }
 
     /**
+     * Token de assinatura por e-mail (forma de autenticação "Token por e-mail"). Sai na hora, não pela fila: se o
+     * envio falhar, a pessoa vê o aviso e pode pedir de novo (o código não fica valendo sem ter saído).
+     *
+     * @param  array<string, string|null>  $values  codigo, minutos, nome, remetente, documento
+     *
+     * @throws \RuntimeException mensagem para a pessoa
+     */
+    public function signingCode(string $to, array $values): void
+    {
+        $document = $values['documento'] ?? null;
+        $mail = new EnvelopeNotification(
+            'Seu código de assinatura: '.$values['codigo'],
+            'Seu código para assinar',
+            array_filter([
+                $document ? "Use o código acima para confirmar sua assinatura em “{$document}”." : 'Use o código acima para confirmar sua assinatura.',
+                'Se você não pediu este código, ignore este e-mail: ninguém assina sem ele.',
+            ]),
+            note: 'Este código é pessoal e vale só para esta assinatura. Não o informe a ninguém, nem a quem disser falar em nome do '.config('app.name').'.',
+            icon: 'codigo',
+            lead: 'Digite este código na tela de assinatura. Ele vale por '.($values['minutos'] ?? VerificationCodes::TTL_MINUTES).' minutos.',
+            fromName: $values['remetente'] ?? null,
+            details: $document ? [['label' => 'Documento', 'value' => $document]] : [],
+            code: (string) $values['codigo'],
+            noteTitle: 'Não compartilhe este código',
+        );
+        try {
+            Mail::to($to)->send($mail);
+        } catch (\Throwable $e) {
+            Log::warning('Falha ao enviar o código por e-mail', ['to' => $to, 'error' => self::safeError($e)]);
+
+            throw new \RuntimeException('Não foi possível enviar o código por e-mail agora. Tente de novo em instantes.');
+        }
+    }
+
+    /**
      * E-mail avulso no mesmo layout (redefinição de senha, cobrança...). $options são os demais parâmetros nomeados de
      * EnvelopeNotification (icon, lead, details, noteTitle...).
      *
      * @param  array<int,string>  $lines
      * @param  array<string,mixed>  $options
      */
+    /**
+     * Código para confirmar a identidade no atendimento pelo WhatsApp (pedido no chat; a pessoa digita o código lá).
+     * Sai na hora, como o código de assinatura: a falha volta para o chat.
+     *
+     * @param  array<string, string|null>  $values  codigo, nome, minutos e telefone (celular mascarado da conversa)
+     */
+    public function supportCode(string $to, array $values): void
+    {
+        $app = config('app.name');
+        $phone = $values['telefone'] ?? null;
+        $mail = new EnvelopeNotification(
+            'Código para confirmar sua identidade: '.$values['codigo'],
+            'Confirme que é você no WhatsApp',
+            array_filter([
+                ($values['nome'] ?? null) ? "Olá, {$values['nome']}." : null,
+                'Recebemos no WhatsApp do '.$app.($phone ? " (conversa com o número {$phone})" : '').' um pedido de atendimento para a sua conta.',
+                'Para continuar, digite o código acima nessa mesma conversa do WhatsApp.',
+                'Se você não pediu atendimento, ignore este e-mail: sem o código, ninguém acessa os dados da sua conta.',
+            ]),
+            note: 'Digite este código somente na conversa do WhatsApp em que você pediu atendimento. A equipe do '.$app.' nunca pede este código por telefone, e-mail ou outro número.',
+            icon: 'codigo',
+            lead: 'Use este código para confirmar sua identidade no atendimento. Ele vale por '.($values['minutos'] ?? VerificationCodes::TTL_MINUTES).' minutos.',
+            code: (string) $values['codigo'],
+            noteTitle: 'Não compartilhe este código',
+        );
+        try {
+            Mail::to($to)->send($mail);
+        } catch (\Throwable $e) {
+            Log::warning('Falha ao enviar o código de atendimento por e-mail', ['error' => self::safeError($e)]);
+
+            throw new \RuntimeException('Não foi possível enviar o código por e-mail agora. Tente de novo em instantes.');
+        }
+    }
+
     public function plain(string $to, string $subject, string $heading, array $lines, ?string $actionText = null, ?string $url = null, ?string $note = null, array $options = []): void
     {
         $this->send($to, new EnvelopeNotification($subject, $heading, $lines, $actionText, $url, $note, ...$options));

@@ -15,7 +15,7 @@ export function envelopeMenu(
         { label: 'Continuar editando', action: () => router.visit(route('envelopes.prepare', e.id)), hidden: e.status !== 'created' || !opts.canManage },
         { label: 'Reenviar', action: post('envelopes.resend'), hidden: !inProgress || e.status === 'correct' || !opts.canManage },
         { label: 'Corrigir', action: post('envelopes.correct'), hidden: !inProgress || e.status === 'correct' || !opts.canManage },
-        { label: 'Baixar documento', action: () => (window.location.href = route('envelopes.download', [e.id, e.status === 'completed' ? 'combined' : 'original'])) },
+        { label: 'Baixar documento', action: () => (window.location.href = route('envelopes.download', [e.id, e.status === 'completed' ? 'signed' : 'original'])) },
         { label: 'Copiar', action: post('envelopes.duplicate') },
         { label: 'Salvar como modelo', action: post('envelopes.save-template'), hidden: !opts.templates },
         { label: 'Histórico', action: opts.onHistory ?? (() => router.visit(route('envelopes.show', e.id) + '?historico=1')) },

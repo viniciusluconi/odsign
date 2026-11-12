@@ -37,8 +37,14 @@ class AuditEvent extends Model
         'sms_code_sent' => 'Código enviado (SMS)',
         'sms_verified' => 'Identidade confirmada (SMS)',
         'sms_code_failed' => 'Falha no código do SMS',
+        'email_code_sent' => 'Código enviado (e-mail)',
+        'email_code_failed' => 'Falha no código do e-mail',
+        'signature_token_verified' => 'Token de assinatura confirmado',
+        'identity_document_captured' => 'Documento pessoal fotografado',
+        'identity_document_viewed' => 'Documento pessoal visualizado',
         'timestamped' => 'Carimbo do tempo (FreeTSA)',
         'sealed' => 'Selo eletrônico ICP-Brasil',
+        'document_sealed' => 'Documento assinado com certificado ICP-Brasil',
     ];
 
     protected $guarded = ['id'];
