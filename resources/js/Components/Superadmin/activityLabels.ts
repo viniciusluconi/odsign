@@ -24,7 +24,7 @@ export const ACTION_LABELS: Record<string, string> = {
     whatsapp_reopened: 'reabriu o atendimento na',
 };
 
-export const TARGET_LABELS: Record<string, string> = { User: 'usuário', Account: 'conta', Envelope: 'envelope', Plan: 'plano', Payment: 'cobrança', Subscription: 'assinatura', Integration: 'integração', Contact: 'contato', Folder: 'pasta', WhatsappConversation: 'conversa do WhatsApp com' };
+export const TARGET_LABELS: Record<string, string> = { User: 'usuário', Account: 'conta', Envelope: 'envelope', Plan: 'plano', Payment: 'cobrança', Subscription: 'assinatura', Integration: 'integração', Contact: 'contato', Folder: 'pasta', WhatsappConversation: 'conversa do WhatsApp com', ApiToken: 'token da API', Webhook: 'webhook' };
 
 export type ActionTone = 'success' | 'danger' | 'warning' | 'info' | 'neutral';
 

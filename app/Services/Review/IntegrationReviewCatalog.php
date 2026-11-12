@@ -82,7 +82,7 @@ final class IntegrationReviewCatalog
             Métodos e arquivos:
             - App\Services\WebhookDispatcher::envelope (monta o payload e cria uma WebhookDelivery por webhook inscrito no evento).
             - App\Jobs\DeliverWebhook::handle (POST assinado com HMAC-SHA256 no cabeçalho X-Signature, X-Event, 3 tentativas com backoff, tempo limite global da integração).
-            - Modelos Webhook e WebhookDelivery; SettingsController (webhooks, storeWebhook, updateWebhook, destroyWebhook, testWebhook) e a página Settings/Webhooks.vue; funcionalidade "webhooks" dos planos.
+            - Modelos Webhook e WebhookDelivery; SettingsController (api, apiAccountId, storeWebhook, updateWebhook, destroyWebhook, restoreWebhook, testWebhook) e a aba Webhooks da página Configurações › API (Settings/Api.vue, Components/Settings/ApiWebhooks.vue); funcionalidade "webhooks" dos planos.
             - Quem dispara: EnvelopeService, SigningService e CompletionService (eventos do envelope e do destinatário).
             Aplicações: avisar os sistemas dos clientes sobre envio, visualização, assinatura, recusa, anulação e conclusão de envelopes.
             O que conferir:

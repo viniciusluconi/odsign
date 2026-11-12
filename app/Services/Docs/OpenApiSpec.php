@@ -59,7 +59,7 @@ class OpenApiSpec
                     de integridade. Os eventos chegam ao seu sistema pelos webhooks de saída (seção `webhooks`).
 
                     - **Autenticação:** token pessoal no cabeçalho `Authorization: Bearer ods_...`, criado por um
-                      administrador em Configurações › Conta › Tokens da API.
+                      administrador em Configurações › API, aba Tokens.
                     - **Formato:** JSON em UTF-8 (envie `Accept: application/json`); a criação de envelope é
                       `multipart/form-data` (arquivos); downloads devolvem o próprio arquivo.
                     - **Limite de uso:** 120 requisições por minuto por usuário (cabeçalhos `X-RateLimit-*`).
@@ -89,10 +89,10 @@ class OpenApiSpec
                         'scheme' => 'bearer',
                         'bearerFormat' => 'ods_ + 48 caracteres',
                         'description' => self::md(<<<'MD'
-                            Token pessoal criado por um administrador em **Configurações › Conta › Tokens da API**
+                            Token pessoal criado por um administrador em **Configurações › API**, aba **Tokens**
                             (exibido uma única vez). Age em nome do usuário que o criou e com o perfil dele: administrador
-                            alcança todos os envelopes da conta; os demais perfis, só os que enviaram. Usuário bloqueado ou
-                            excluído e conta suspensa invalidam o token na hora (`401`).
+                            alcança todos os envelopes da conta; os demais perfis, só os que enviaram. Token revogado, usuário
+                            bloqueado ou excluído e conta suspensa invalidam o token na hora (`401`).
                             MD),
                     ],
                 ],
@@ -626,7 +626,7 @@ class OpenApiSpec
             ],
             'WebhookPing' => [
                 'type' => 'object',
-                'description' => 'Corpo do botão Testar (Configurações › Webhooks), assinado da mesma forma.',
+                'description' => 'Corpo do botão Testar (Configurações › API, aba Webhooks), assinado da mesma forma.',
                 'properties' => ['event' => ['type' => 'string', 'const' => 'test.ping'], 'sent_at' => ['type' => 'string', 'format' => 'date-time']],
             ],
         ];

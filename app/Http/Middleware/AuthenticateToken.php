@@ -15,7 +15,8 @@ class AuthenticateToken
     {
         $plain = $request->bearerToken();
         $token = $plain ? ApiToken::with('user.account')->where('token_hash', hash('sha256', $plain))->first() : null;
-        if (! $token || ! $token->user || ! $token->user->isActive()) {
+        // A API é sempre de uma conta: sem ela (ex.: Superadmin da plataforma) não haveria escopo do tenant.
+        if (! $token || ! $token->user || ! $token->user->account_id || ! $token->user->isActive()) {
             return response()->json(['message' => 'Não autenticado.'], 401);
         }
         $token->forceFill(['last_used_at' => now()])->saveQuietly();

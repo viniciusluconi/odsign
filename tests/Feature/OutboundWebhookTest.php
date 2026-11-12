@@ -9,6 +9,7 @@ use App\Models\Recipient;
 use App\Models\User;
 use App\Models\Webhook;
 use App\Models\WebhookDelivery;
+use App\Services\Docs\OpenApiSpec;
 use App\Services\FeatureManager;
 use App\Services\WebhookDispatcher;
 use App\Support\OutboundUrl;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
-/** Webhooks de saída (Configurações › Webhooks): isolamento, assinatura, SSRF e retentativas. Nunca chama a rede. */
+/** Webhooks de saída (Configurações › API, aba Webhooks): isolamento, assinatura, SSRF e retentativas. Nunca chama a rede. */
 class OutboundWebhookTest extends TestCase
 {
     protected function setUp(): void
@@ -228,7 +229,7 @@ class OutboundWebhookTest extends TestCase
         $this->assertSame(15, config('services.webhooks.timeout'));
     }
 
-    // ---------------------------------------------------------------- telas (Configurações › Webhooks)
+    // ---------------------------------------------------------------- telas (Configurações › API, aba Webhooks)
 
     public function test_create_validates_url_against_ssrf_and_shows_the_secret_once(): void
     {
@@ -248,7 +249,8 @@ class OutboundWebhookTest extends TestCase
         $this->post(route('settings.webhooks.store'), ['url' => 'https://hooks.cliente.test/x', 'events' => []])->assertSessionHasErrors('events');
         $this->assertSame(0, Webhook::withoutGlobalScopes()->count());
 
-        $res = $this->post(route('settings.webhooks.store'), ['url' => 'https://hooks.cliente.test/odsign', 'events' => ['envelope.completed', 'recipient.signed']])->assertSessionHasNoErrors();
+        $res = $this->post(route('settings.webhooks.store'), ['url' => 'https://hooks.cliente.test/odsign', 'events' => ['envelope.completed', 'recipient.signed']])
+            ->assertSessionHasNoErrors()->assertRedirect(route('settings.api', ['tab' => 'webhooks']));
         $w = Webhook::first();
         $this->assertSame($u->account_id, $w->account_id);
         $this->assertTrue($w->active);
@@ -257,11 +259,12 @@ class OutboundWebhookTest extends TestCase
         $this->assertStringNotContainsString($w->secret, (string) session('success'));
         $this->assertStringNotContainsString($w->secret, (string) \DB::table('webhooks')->value('secret'), 'segredo cifrado no banco');
 
-        // Logo após criar (redirect), o segredo aparece num aviso fixo; depois, nunca mais.
-        $this->get(route('settings.webhooks'))->assertInertia(fn ($p) => $p->component('Settings/Webhooks')
+        // Logo após criar (redirect), o segredo aparece num aviso fixo da aba Webhooks; depois, nunca mais.
+        $this->get(route('settings.api', ['tab' => 'webhooks']))->assertInertia(fn ($p) => $p->component('Settings/Api')->where('tab', 'webhooks')
             ->where('webhooks.0.url', 'https://hooks.cliente.test/odsign')
-            ->missing('webhooks.0.secret')->missing('webhooks.0.secret_hint')->where('newSecret', $w->secret));
-        $this->get(route('settings.webhooks'))->assertInertia(fn ($p) => $p->where('newSecret', null)->missing('webhooks.0.secret'));
+            ->missing('webhooks.0.secret')->missing('webhooks.0.secret_hint')->where('newSecret', $w->secret)
+            ->where('events.0', ['key' => 'envelope.sent', 'description' => OpenApiSpec::EVENT_DESCRIPTIONS['envelope.sent']]));
+        $this->get(route('settings.api', ['tab' => 'webhooks']))->assertInertia(fn ($p) => $p->where('newSecret', null)->missing('webhooks.0.secret'));
     }
 
     public function test_update_validates_and_keeps_the_account(): void
@@ -286,7 +289,7 @@ class OutboundWebhookTest extends TestCase
         $w = $this->webhook($a);
         $this->delivery($w);
 
-        $this->actingAs($b)->get(route('settings.webhooks'))->assertInertia(fn ($p) => $p->has('webhooks', 0));
+        $this->actingAs($b)->get(route('settings.api', ['tab' => 'webhooks']))->assertInertia(fn ($p) => $p->has('webhooks', 0));
         $this->put(route('settings.webhooks.update', $w), ['url' => 'https://x.cliente.test', 'events' => ['envelope.sent']])->assertNotFound();
         $this->post(route('settings.webhooks.test', $w))->assertNotFound();
         $this->delete(route('settings.webhooks.destroy', $w))->assertNotFound();
@@ -300,7 +303,7 @@ class OutboundWebhookTest extends TestCase
         $sa = User::factory()->superadmin()->create(['account_id' => null]);
         $other = $this->webhook(User::factory()->create());
 
-        $this->actingAs($sa)->get(route('settings.webhooks'))->assertForbidden();
+        $this->actingAs($sa)->get(route('settings.api', ['tab' => 'webhooks']))->assertForbidden();
         $this->post(route('settings.webhooks.store'), ['url' => 'https://hooks.cliente.test/x', 'events' => ['envelope.sent']])->assertForbidden();
         $this->post(route('settings.webhooks.test', $other))->assertForbidden();
         $this->assertSame(1, Webhook::withoutGlobalScopes()->count());
@@ -309,13 +312,23 @@ class OutboundWebhookTest extends TestCase
     public function test_non_admin_and_plan_without_feature_are_blocked(): void
     {
         $sender = User::factory()->role('sender')->create();
-        $this->actingAs($sender)->get(route('settings.webhooks'))->assertForbidden();
+        $this->actingAs($sender)->get(route('settings.api', ['tab' => 'webhooks']))->assertForbidden();
 
+        // Sem a funcionalidade no plano, a página da API abre só com os tokens (sem a aba Webhooks) e a escrita é recusada.
         $admin = User::factory()->create();
+        $this->webhook($admin);
         FeatureOverride::create(['feature_key' => 'webhooks', 'scope' => 'account', 'scope_id' => $admin->account_id, 'enabled' => false]);
         app(FeatureManager::class)->flush();
-        $this->actingAs($admin)->get(route('settings.webhooks'))->assertForbidden();
+        $this->actingAs($admin)->get(route('settings.api', ['tab' => 'webhooks']))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('Settings/Api')->where('tab', 'tokens')->where('webhooks', null)->where('newSecret', null));
         $this->post(route('settings.webhooks.store'), ['url' => 'https://hooks.cliente.test/x', 'events' => ['envelope.sent']])->assertForbidden();
+    }
+
+    public function test_old_address_opens_the_webhooks_tab_of_the_api_page(): void
+    {
+        $this->actingAs(User::factory()->create())->get('/configuracoes/webhooks')->assertRedirect(route('settings.api', ['tab' => 'webhooks']));
+        $this->assertStringEndsWith('/configuracoes/api?tab=webhooks', route('settings.api', ['tab' => 'webhooks']));
+        $this->assertStringEndsWith('/configuracoes/api/webhooks', route('settings.webhooks.store'));
     }
 
     public function test_delete_is_soft_with_undo(): void
@@ -324,7 +337,8 @@ class OutboundWebhookTest extends TestCase
         $w = $this->webhook($u);
         $this->actingAs($u)->delete(route('settings.webhooks.destroy', $w))
             ->assertSessionHas('success', 'Webhook excluído.')
-            ->assertSessionHas('undo', ['url' => route('settings.webhooks.restore', $w->id), 'label' => 'Desfazer']);
+            ->assertSessionHas('undo', ['url' => route('settings.webhooks.restore', $w->id), 'label' => 'Desfazer'])
+            ->assertRedirect(route('settings.api', ['tab' => 'webhooks']));
         $this->assertSoftDeleted($w);
 
         $this->post(route('settings.webhooks.restore', $w->id))->assertSessionHas('success', 'Webhook restaurado.');

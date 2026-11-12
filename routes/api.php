@@ -4,7 +4,7 @@ use App\Http\Controllers\Api\EnvelopeApiController;
 use App\Services\Site\PlanCatalog;
 use Illuminate\Support\Facades\Route;
 
-// API REST própria (ver docs/openapi.yaml). Autenticação: Bearer token pessoal (Configurações › Conta).
+// API REST própria (ver docs/openapi.yaml). Autenticação: Bearer token pessoal (Configurações › API), sempre de uma conta.
 Route::prefix('v1')->middleware(['auth.token', 'throttle:api'])->name('api.')->group(function () {
     Route::get('/envelopes', [EnvelopeApiController::class, 'index'])->name('envelopes.index');
     Route::post('/envelopes', [EnvelopeApiController::class, 'store'])->name('envelopes.store');

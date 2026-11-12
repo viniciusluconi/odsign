@@ -7,10 +7,12 @@ use App\Models\ApiToken;
 use App\Models\User;
 use App\Models\Webhook;
 use App\Services\Consent\MarketingConsent;
+use App\Services\Docs\OpenApiSpec;
 use App\Services\PhoneVerification;
 use App\Services\Storage\DocumentStorage;
 use App\Support\OutboundUrl;
 use App\Support\Phone;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -153,8 +155,6 @@ class SettingsController extends Controller
                 'expiration' => ['enabled' => (bool) $a->setting('expiration.enabled', true), 'days' => (int) $a->setting('expiration.days', 120), 'warn' => (int) $a->setting('expiration.warn', 3)],
                 'notify_viewed' => (bool) $a->setting('notify.viewed', true),
             ],
-            'tokens' => ApiToken::where('user_id', $request->user()->id)->latest()->get(['id', 'name', 'last_used_at', 'created_at']),
-            'newToken' => session('newToken'),
         ]);
     }
 
@@ -183,14 +183,6 @@ class SettingsController extends Controller
         ]);
 
         return back()->with('success', 'Configurações da conta salvas.');
-    }
-
-    public function createToken(Request $request)
-    {
-        $data = $request->validate(['name' => ['required', 'string', 'max:60']]);
-        [, $plain] = ApiToken::issue($request->user(), $data['name']);
-
-        return back()->with('success', 'Token criado. Copie agora — ele não será exibido de novo.')->with('newToken', $plain);
     }
 
     // ---------------------------------------------------------------- usuários da conta
@@ -269,15 +261,78 @@ class SettingsController extends Controller
         return back()->with('success', 'Usuário restaurado.');
     }
 
-    // ---------------------------------------------------------------- webhooks
-    /** Conta dona dos webhooks: sempre a do usuário (sem conta, ex.: Superadmin da plataforma, não há webhooks). */
-    protected function webhookAccountId(Request $request, ?Webhook $webhook = null): int
+    // ---------------------------------------------------------------- API: tokens e webhooks
+    /**
+     * Conta dona da API (tokens e webhooks): sempre a do usuário. Sem conta (ex.: Superadmin da plataforma) não há API:
+     * um token sem conta passaria sem o escopo do tenant e alcançaria os envelopes de todas as contas.
+     */
+    protected function apiAccountId(Request $request, ?Webhook $webhook = null): int
     {
         $accountId = (int) $request->user()->account_id;
-        abort_unless($accountId, 403, 'Webhooks pertencem a uma conta.');
+        abort_unless($accountId, 403, 'A API e os webhooks pertencem a uma conta.');
         abort_if($webhook && (int) $webhook->account_id !== $accountId, 404);
 
         return $accountId;
+    }
+
+    /** Volta para a página da API na aba certa (sem depender do Referer). */
+    protected function toApi(string $tab = 'tokens'): RedirectResponse
+    {
+        return to_route('settings.api', $tab === 'tokens' ? [] : ['tab' => $tab]);
+    }
+
+    /**
+     * Configurações › API: aba Tokens (tokens pessoais de acesso à API REST: cada um age em nome de quem o criou, com o
+     * mesmo papel) e aba Webhooks (da conta, só com a funcionalidade `webhooks`; sem ela, a aba não aparece e as rotas de
+     * escrita recusam). A aba vem de `?tab=webhooks`. Token e segredo novos chegam uma única vez, pela sessão.
+     */
+    public function api(Request $request): Response
+    {
+        $user = $request->user();
+        $accountId = $this->apiAccountId($request);
+        $webhooks = feature('webhooks', $user);
+        $docs = 'https://'.config('site.docs_domain');
+
+        return Inertia::render('Settings/Api', [
+            'tab' => $webhooks && $request->query('tab') === 'webhooks' ? 'webhooks' : 'tokens',
+            'apiUrl' => rtrim((string) config('app.url'), '/').'/api/v1',
+            'tokens' => ApiToken::where('user_id', $user->id)->latest()->latest('id')->get()->map(fn (ApiToken $t) => [
+                'id' => $t->id, 'name' => $t->name, 'created_at' => $t->created_at?->toIso8601String(), 'last_used_at' => $t->last_used_at?->toIso8601String(),
+            ]),
+            'newToken' => session('newToken'),
+            'webhooks' => $webhooks ? Webhook::where('account_id', $accountId)->with(['deliveries' => fn ($q) => $q->limit(10)])->latest()->get()->map(fn (Webhook $w) => [
+                'id' => $w->id, 'url' => $w->url, 'events' => $w->events, 'active' => $w->active,
+                'deliveries' => $w->deliveries->map(fn ($d) => ['id' => $d->id, 'event' => $d->event, 'status_code' => $d->status_code, 'attempts' => $d->attempts, 'error' => $d->error, 'delivered_at' => $d->delivered_at?->toIso8601String(), 'created_at' => $d->created_at?->toIso8601String()]),
+            ]) : null,
+            // Mesmo texto da referência da API e do guia de webhooks.
+            'events' => array_map(fn (string $e) => ['key' => $e, 'description' => OpenApiSpec::EVENT_DESCRIPTIONS[$e] ?? null], Webhook::EVENTS),
+            'newSecret' => $webhooks ? session('newWebhookSecret') : null,
+            'webhookTimeout' => min(60, max(1, (int) config('services.webhooks.timeout', 10))),
+            // Central de ajuda e referência da API (com o site desligado, os domínios não respondem).
+            'docs' => config('site.enabled') ? [
+                'reference' => "{$docs}/api", 'quickstart' => "{$docs}/integracoes/inicio-rapido-da-api", 'token' => "{$docs}/integracoes/token-de-api",
+                'webhooks' => "{$docs}/integracoes/webhooks", 'signature' => "{$docs}/integracoes/validar-webhooks", 'events' => "{$docs}/api#eventos",
+            ] : null,
+        ]);
+    }
+
+    public function storeToken(Request $request)
+    {
+        $this->apiAccountId($request);
+        $data = $request->validate(['name' => ['required', 'string', 'max:60']], [], ['name' => 'nome do token']);
+        [, $plain] = ApiToken::issue($request->user(), $data['name']);
+
+        // Token exibido uma única vez, num aviso fixo da página (não em toast, que some antes de copiar).
+        return $this->toApi()->with('success', 'Token criado. Copie agora: ele não será exibido de novo.')->with('newToken', $plain);
+    }
+
+    /** Revogar vale na hora e sem Desfazer: um token revogado por vazamento não pode voltar. Só os próprios tokens. */
+    public function destroyToken(Request $request, ApiToken $apiToken)
+    {
+        abort_unless((int) $apiToken->user_id === (int) $request->user()->id, 404);
+        $apiToken->delete();
+
+        return $this->toApi()->with('success', "Token \"{$apiToken->name}\" revogado. Ele não acessa mais a API.");
     }
 
     /** @return array<string, mixed> */
@@ -295,63 +350,49 @@ class SettingsController extends Controller
         ];
     }
 
-    public function webhooks(Request $request): Response
-    {
-        $accountId = $this->webhookAccountId($request);
-
-        return Inertia::render('Settings/Webhooks', [
-            'webhooks' => Webhook::where('account_id', $accountId)->with(['deliveries' => fn ($q) => $q->limit(10)])->latest()->get()->map(fn (Webhook $w) => [
-                'id' => $w->id, 'url' => $w->url, 'events' => $w->events, 'active' => $w->active,
-                'deliveries' => $w->deliveries->map(fn ($d) => ['id' => $d->id, 'event' => $d->event, 'status_code' => $d->status_code, 'attempts' => $d->attempts, 'error' => $d->error, 'delivered_at' => $d->delivered_at?->toIso8601String(), 'created_at' => $d->created_at?->toIso8601String()]),
-            ]),
-            'events' => Webhook::EVENTS,
-            'newSecret' => session('newWebhookSecret'),
-        ]);
-    }
-
     public function storeWebhook(Request $request)
     {
-        $accountId = $this->webhookAccountId($request);
+        $accountId = $this->apiAccountId($request);
         $data = $request->validate($this->webhookRules(), [], ['url' => 'URL', 'events' => 'eventos']);
         $secret = 'whsec_'.Str::random(32);
         Webhook::create(['url' => $data['url'], 'events' => array_values($data['events']), 'account_id' => $accountId, 'secret' => $secret, 'active' => true]);
 
         // Segredo exibido uma única vez, num aviso fixo da página (não em toast, que some antes de copiar).
-        return back()->with('success', 'Webhook criado. Copie o segredo agora: ele não será exibido de novo.')->with('newWebhookSecret', $secret);
+        return $this->toApi('webhooks')->with('success', 'Webhook criado. Copie o segredo agora: ele não será exibido de novo.')->with('newWebhookSecret', $secret);
     }
 
     public function updateWebhook(Request $request, Webhook $webhook)
     {
-        $this->webhookAccountId($request, $webhook);
+        $this->apiAccountId($request, $webhook);
         $data = $request->validate($this->webhookRules() + ['active' => ['boolean']], [], ['url' => 'URL', 'events' => 'eventos']);
         $webhook->update(['url' => $data['url'], 'events' => array_values($data['events'])] + (array_key_exists('active', $data) ? ['active' => (bool) $data['active']] : []));
 
-        return back()->with('success', 'Webhook atualizado.');
+        return $this->toApi('webhooks')->with('success', 'Webhook atualizado.');
     }
 
     public function destroyWebhook(Request $request, Webhook $webhook)
     {
-        $this->webhookAccountId($request, $webhook);
+        $this->apiAccountId($request, $webhook);
         $webhook->delete();
 
-        return back()->with('success', 'Webhook excluído.')->with('undo', ['url' => route('settings.webhooks.restore', $webhook->id), 'label' => 'Desfazer']);
+        return $this->toApi('webhooks')->with('success', 'Webhook excluído.')->with('undo', ['url' => route('settings.webhooks.restore', $webhook->id), 'label' => 'Desfazer']);
     }
 
     public function restoreWebhook(Request $request, Webhook $webhook)
     {
-        $this->webhookAccountId($request, $webhook);
+        $this->apiAccountId($request, $webhook);
         $webhook->restore();
 
-        return back()->with('success', 'Webhook restaurado.');
+        return $this->toApi('webhooks')->with('success', 'Webhook restaurado.');
     }
 
     public function testWebhook(Request $request, Webhook $webhook)
     {
-        $this->webhookAccountId($request, $webhook);
+        $this->apiAccountId($request, $webhook);
         $d = $webhook->deliveries()->create(['event' => 'test.ping', 'payload' => ['event' => 'test.ping', 'sent_at' => now()->toIso8601String()]]);
         DeliverWebhook::dispatchSync($d->id);
         $d->refresh();
 
-        return back()->with($d->delivered_at ? 'success' : 'error', $d->delivered_at ? "Teste entregue (HTTP {$d->status_code})." : 'Falha no teste: '.($d->error ?? 'sem resposta'));
+        return $this->toApi('webhooks')->with($d->delivered_at ? 'success' : 'error', $d->delivered_at ? "Teste entregue (HTTP {$d->status_code})." : 'Falha no teste: '.($d->error ?? 'sem resposta'));
     }
 }

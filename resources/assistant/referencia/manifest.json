@@ -1,4 +1,13 @@
 {
+    "api-e-webhooks": {
+        "hash": "53ffbf37d0952d45cc5288abf3d4e20b",
+        "summary": "Webhooks de saída: cadastrar URLs que recebem eventos dos envelopes, escolher eventos, testar, editar, excluir e acompanhar as entregas.",
+        "generated_at": "2026-11-12T01:01:47+00:00",
+        "sources": [
+            "resources/js/Pages/Settings/Webhooks.vue",
+            "app/Http/Controllers/SettingsController.php"
+        ]
+    },
     "assinar-documento": {
         "hash": "1e0785a2843647ed3ec78fb797705dcf",
         "summary": "Como o destinatário abre o link, confirma a identidade, preenche os campos, assina ou recusa, fotografa o documento pessoal e baixa o documento final.",
@@ -159,15 +168,6 @@
         "sources": [
             "resources/js/Pages/Verify.vue",
             "app/Http/Controllers/VerifyController.php"
-        ]
-    },
-    "webhooks": {
-        "hash": "53ffbf37d0952d45cc5288abf3d4e20b",
-        "summary": "Webhooks de saída: cadastrar URLs que recebem eventos dos envelopes, escolher eventos, testar, editar, excluir e acompanhar as entregas.",
-        "generated_at": "2026-11-12T01:01:47+00:00",
-        "sources": [
-            "resources/js/Pages/Settings/Webhooks.vue",
-            "app/Http/Controllers/SettingsController.php"
         ]
     }
 }

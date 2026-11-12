@@ -1,6 +1,6 @@
 # Integração Webhooks de saída
 
-Avisa os sistemas dos clientes sobre o ciclo de vida dos envelopes (envio, visualização, assinatura, recusa, anulação e conclusão). Cada conta cadastra seus webhooks em Configurações › Webhooks (funcionalidade `webhooks` do plano, só administradores da conta); o Superadmin define apenas o tempo limite global em Superadmin › Integrações › Webhooks.
+Avisa os sistemas dos clientes sobre o ciclo de vida dos envelopes (envio, visualização, assinatura, recusa, anulação e conclusão). Cada conta cadastra seus webhooks em Configurações › API, aba Webhooks (funcionalidade `webhooks` do plano, só administradores da conta; sem ela a aba não aparece); o Superadmin define apenas o tempo limite global em Superadmin › Integrações › Webhooks.
 
 ## Pontos de entrada
 
@@ -10,7 +10,7 @@ Avisa os sistemas dos clientes sobre o ciclo de vida dos envelopes (envio, visua
 | `App\Jobs\DeliverWebhook` | `POST` JSON na URL, cabeçalhos `X-Signature` (HMAC-SHA256 do corpo exato com o segredo do webhook) e `X-Event`; 3 tentativas com backoff 10 s / 60 s; tempo limite `services.webhooks.timeout` (1–60 s) |
 | `App\Support\OutboundUrl` | proteção contra SSRF: esquema, credenciais na URL, resolução do host e IPs públicos; fixa a conexão no IP conferido (`CURLOPT_RESOLVE`) |
 | Quem dispara | `EnvelopeService::send` (`envelope.sent`), `EnvelopeService::activateRoutingOrder` (`recipient.sent`), `EnvelopeService::void` (`envelope.voided`), `SigningService::open` (`recipient.delivered` e, na primeira abertura, `envelope.delivered`), `SigningService::finish` (`recipient.signed`), `SigningService::decline` (`recipient.declined` + `envelope.declined`), `CompletionService::complete` (`envelope.completed`) |
-| Configurações › Webhooks (`/configuracoes/webhooks`, `SettingsController::webhooks/storeWebhook/updateWebhook/destroyWebhook/restoreWebhook/testWebhook`, `Pages/Settings/Webhooks.vue`) | listar (últimas 10 entregas com situação, HTTP, tentativas e erro), criar, editar (URL, eventos, ativo), excluir com Desfazer, restaurar, testar (`test.ping` síncrono, limite de 10 por minuto) |
+| Configurações › API, aba Webhooks (`/configuracoes/api?tab=webhooks`; escrita em `/configuracoes/api/webhooks`; `SettingsController::api/storeWebhook/updateWebhook/destroyWebhook/restoreWebhook/testWebhook`, `Pages/Settings/Api.vue` + `Components/Settings/ApiWebhooks.vue`; o antigo `/configuracoes/webhooks` redireciona) | listar (últimas 10 entregas com situação, HTTP, tentativas e erro), criar, editar (URL, eventos agrupados com a descrição de `OpenApiSpec::EVENT_DESCRIPTIONS`, ativo), excluir com Desfazer, restaurar, testar (`test.ping` síncrono, limite de 10 por minuto); segredo exibido uma vez com Copiar; ações voltam para a aba Webhooks |
 | Superadmin › Integrações › Webhooks (`Superadmin\IntegrationController`) | tempo limite global (validado 1–60 s) e teste com o receptor interno `POST /webhooks/teste` (`WebhookTestController`) |
 | `App\Services\IntegrationConfigurator` | integração ativa aplica `services.webhooks.timeout` (fallback `WEBHOOK_TIMEOUT` do `.env`, padrão 10 s) |
 | Modelos | `Webhook` (`BelongsToAccount`, soft delete, `secret` cifrado e oculto, `events` = lista de `Webhook::EVENTS`), `WebhookDelivery` (`event`, `payload`, `status_code`, `attempts`, `response` até 2000 bytes, `error`, `delivered_at`) |
