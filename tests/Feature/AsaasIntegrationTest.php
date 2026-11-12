@@ -475,6 +475,32 @@ class AsaasIntegrationTest extends TestCase
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/subscriptions/sub_old'));
     }
 
+    public function test_one_subscription_in_force_per_account_even_with_leftover_duplicates(): void
+    {
+        // Duas em vigor (sobra do erro acima ou de trocas simultâneas): a ativação do pedido pago e a troca pelo painel
+        // deixam só uma, cancelando as outras aqui e no Asaas.
+        $this->asaasOn();
+        Http::fake(['*/subscriptions/sub_*' => Http::response(['deleted' => true]), '*/subscriptions' => Http::response(['id' => 'sub_panel'])]);
+        $acc = Account::factory()->create(['asaas_customer_id' => 'cus_1']);
+        $plan = Plan::factory()->create(['price' => 30]);
+        $a = $acc->subscription()->create(['plan_id' => $plan->id, 'status' => 'active', 'value' => 30, 'asaas_subscription_id' => 'sub_a']);
+        $b = $acc->subscription()->create(['plan_id' => $plan->id, 'status' => 'overdue', 'value' => 30, 'asaas_subscription_id' => 'sub_b']);
+        $order = Subscription::create(['account_id' => $acc->id, 'plan_id' => $plan->id, 'status' => 'pending', 'value' => 30, 'billing_type' => 'PIX', 'asaas_subscription_id' => 'sub_order']);
+
+        $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_o', 'customer' => 'cus_1', 'subscription' => 'sub_order', 'value' => 30, 'dueDate' => Dates::today(), 'status' => 'RECEIVED'])->assertOk();
+        $this->assertSame(['canceled', 'canceled', 'active'], [$a->fresh()->status, $b->fresh()->status, $order->fresh()->status]);
+        foreach (['sub_a', 'sub_b'] as $id) {
+            Http::assertSent(fn (HttpRequest $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), "/subscriptions/{$id}"));
+        }
+
+        // Pelo painel: a anterior e a duplicada saem.
+        $dup = $acc->subscription()->create(['plan_id' => $plan->id, 'status' => 'courtesy', 'value' => 30, 'courtesy' => true]);
+        $this->post(route('superadmin.billing.subscribe'), ['account_id' => $acc->id, 'plan_id' => $plan->id, 'billing_type' => 'PIX', 'next_due_date' => Dates::today()])->assertSessionHas('success');
+        $this->assertSame(['canceled', 'canceled'], [$order->fresh()->status, $dup->fresh()->status]);
+        $this->assertSame(1, Subscription::where('account_id', $acc->id)->whereNotIn('status', ['pending', 'canceled'])->count());
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/subscriptions/sub_order'));
+    }
+
     public function test_next_due_date_follows_the_subscription_charges(): void
     {
         $this->asaasOn();

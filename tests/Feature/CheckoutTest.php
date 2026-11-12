@@ -175,6 +175,9 @@ class CheckoutTest extends TestCase
         $account = $admin->account->fresh();
         $this->assertSame($this->firmaAnual->id, $account->plan_id, 'cartão aprovado ativa o plano na hora');
         $this->assertSame(['active', 'CREDIT_CARD'], [$account->subscription->status, $account->subscription->billing_type]);
+        // Plano anual pago hoje: o próximo vencimento é daqui a um ano (antes continuava mostrando o dia do pagamento).
+        $nextYear = Carbon::parse(Dates::today())->addYearNoOverflow()->toDateString();
+        $this->actingAs($admin)->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('subscription.next_due_date', $nextYear));
 
         // Nada do cartão (nem o token devolvido pelo Asaas) fica no banco, no log de atividades ou na sessão.
         $dump = json_encode([DB::table('subscriptions')->get(), DB::table('payments')->get(), DB::table('activity_log')->get(), DB::table('accounts')->get(), session()->all()]);

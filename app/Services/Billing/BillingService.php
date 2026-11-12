@@ -8,6 +8,8 @@ use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Services\Journeys\JourneyService;
+use App\Services\Notifications\AccountAlerts;
+use App\Services\Notifications\PlatformAlerts;
 use App\Support\Dates;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -127,16 +129,36 @@ class BillingService
             $this->cancelPending($pending);
         }
 
-        // A assinatura anterior só é cancelada no Asaas depois que a nova foi aceita.
-        if ($current?->asaas_subscription_id && $this->asaas->configured()) {
+        // A assinatura anterior só é cancelada no Asaas depois que a nova foi aceita (e qualquer outra que tenha ficado
+        // em vigor: uma por conta).
+        $this->cancelRemote($current);
+        $this->retireOthers($account, $sub);
+
+        return $sub;
+    }
+
+    /**
+     * Uma assinatura em vigor por conta: as outras (a anterior ou uma duplicada que tenha sobrado) são canceladas aqui e
+     * no Asaas. Pedidos pendentes seguem com cancelPending.
+     */
+    protected function retireOthers(Account $account, Subscription $keep): void
+    {
+        Subscription::where('account_id', $account->id)->whereKeyNot($keep->id)->whereNotIn('status', ['pending', 'canceled'])->get()
+            ->each(function (Subscription $other) {
+                $other->update(['status' => 'canceled']);
+                $this->cancelRemote($other);
+            });
+    }
+
+    protected function cancelRemote(?Subscription $sub): void
+    {
+        if ($sub?->asaas_subscription_id && $this->asaas->configured()) {
             try {
-                $this->asaas->cancelSubscription($current->asaas_subscription_id);
+                $this->asaas->cancelSubscription($sub->asaas_subscription_id);
             } catch (\Throwable) {
                 // já cancelada/removida lá: segue com a troca
             }
         }
-
-        return $sub;
     }
 
     /** Formas de pagamento da contratação online (página de pagamento do app). */
@@ -414,10 +436,11 @@ class BillingService
     }
 
     /**
-     * 1ª cobrança do pedido paga: o pedido vira a assinatura em vigor, a anterior é cancelada (aqui e no Asaas) e a
-     * conta passa para o plano contratado.
+     * 1ª cobrança do pedido paga: o pedido vira a assinatura em vigor, a anterior (e qualquer outra em vigor) é
+     * cancelada aqui e no Asaas, e a conta passa para o plano contratado. Devolve se ativou (o aviso "plano ativado"
+     * já diz que o pagamento foi confirmado).
      */
-    protected function activatePending(Payment $payment): void
+    protected function activatePending(Payment $payment): bool
     {
         $sub = $payment->subscription()->first();
         if ($sub?->status === 'canceled' && in_array($sub->billing_type, self::CHECKOUT_TYPES, true) && ! $sub->payments()->where('status', 'received')->whereKeyNot($payment->id)->exists()) {
@@ -426,25 +449,20 @@ class BillingService
             ActivityLog::record('checkout_paid_after_cancel', $sub->account, ['plan' => $sub->plan?->name, 'payment' => $payment->id], 'Pagamento recebido de um pedido já cancelado: '.$sub->plan?->name);
         }
         if (! $sub || $sub->status !== 'pending') {
-            return;
+            return false;
         }
         $account = $sub->account;
-        $previous = $account->subscription()->first();
-        if ($previous && $previous->id !== $sub->id && $previous->status !== 'canceled') {
-            $previous->update(['status' => 'canceled']);
-            if ($previous->asaas_subscription_id && $this->asaas->configured()) {
-                try {
-                    $this->asaas->cancelSubscription($previous->asaas_subscription_id);
-                } catch (\Throwable) {
-                    // já cancelada/removida lá
-                }
-            }
-        }
+        $this->retireOthers($account, $sub);
         $sub->update(['status' => 'active']);
         $account->update(['plan_id' => $sub->plan_id]);
         ActivityLog::record('checkout_paid', $account, ['plan' => $sub->plan?->name], 'Plano ativado após o pagamento: '.$sub->plan?->name);
+        // Sino: "plano ativado" para os administradores da conta e "plano contratado" para a equipe de cobranças.
+        app(AccountAlerts::class)->planActivated($account, $sub->plan, $sub->id);
+        app(PlatformAlerts::class)->checkoutPaid($account, $sub->plan, $sub->id, (float) $payment->value);
         // "Plano ativado" pelo WhatsApp para os administradores (mensagem da conta, na hora).
         JourneyService::safely(fn (JourneyService $j) => $j->triggerAdmins($account->fresh(), 'plan_active', 'sub:'.$sub->id, null, true));
+
+        return true;
     }
 
     /** Cobrança avulsa. Se o Asaas recusar, a cobrança local não é criada. */
@@ -503,8 +521,11 @@ class BillingService
             $this->asaas->receiveInCash($payment->asaas_payment_id, (float) $payment->value);
         }
         $payment->update(['status' => 'received', 'paid_at' => now()]);
-        $this->activatePending($payment);
+        $activated = $this->activatePending($payment);
         $this->settle($payment);
+        if (! $activated) {
+            app(AccountAlerts::class)->paymentConfirmed($payment);
+        }
     }
 
     /**
@@ -560,14 +581,15 @@ class BillingService
         $payment->update($changes);
 
         if ($to !== $from) {
-            if ($to === 'received') {
-                $this->activatePending($payment);
+            if ($to === 'received' && ! $this->activatePending($payment)) {
+                app(AccountAlerts::class)->paymentConfirmed($payment);
             }
             if ($to === 'overdue') {
                 $sub = $payment->subscription;
                 if ($sub?->status === 'active') {
                     $sub->update(['status' => 'overdue']);
                 }
+                app(AccountAlerts::class)->paymentOverdue($payment);
             } elseif ($from === 'overdue' || $to === 'received') {
                 $this->settle($payment);
             }
@@ -723,6 +745,7 @@ class BillingService
                 if ($p->subscription?->status === 'active') {
                     $p->subscription->update(['status' => 'overdue']);
                 }
+                app(AccountAlerts::class)->paymentOverdue($p);
                 $count++;
             });
 
@@ -753,6 +776,7 @@ class BillingService
                     'settings' => array_merge($a->settings ?? [], [self::SUSPENSION_MARK => $at->toIso8601String()]),
                 ]);
                 ActivityLog::record('suspended_overdue', $a, [], 'Suspensa automaticamente por inadimplência');
+                app(PlatformAlerts::class)->accountSuspended($a);
                 $count++;
             });
 
