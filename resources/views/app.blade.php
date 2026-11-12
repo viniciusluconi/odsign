@@ -5,8 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title inertia>{{ config('app.name', 'OdSign') }}</title>
-    {{-- favicon configurável no Superadmin; app.ts troca ao navegar entre o app e o painel --}}
-    <link rel="icon" id="favicon" href="{{ request()->is('superadmin', 'superadmin/*') && auth()->user()?->is_superadmin ? \App\Support\Branding::superadminFaviconUrl() : \App\Support\Branding::faviconUrl() }}">
+    {{-- Ícones (docs/identidade-visual/06-icone-app). O favicon é configurável no Superadmin e app.ts troca ao navegar entre o app e o painel; o .ico fica de reserva. --}}
+    @php $favicon = request()->is('superadmin', 'superadmin/*') && auth()->user()?->is_superadmin ? \App\Support\Branding::superadminFaviconUrl() : \App\Support\Branding::faviconUrl(); @endphp
+    <link rel="icon" id="favicon" href="{{ $favicon }}" @if (str_ends_with($favicon, '.svg')) type="image/svg+xml" @endif>
+    <link rel="icon" href="/favicon.ico" sizes="48x48">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="#2F4BE3">
     @routes
     @vite(['resources/css/app.css', 'resources/js/app.ts'])
     @inertiaHead

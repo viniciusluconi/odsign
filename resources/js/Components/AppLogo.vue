@@ -2,25 +2,24 @@
 import { computed } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 
-// superadmin: menu do painel Superadmin, que pode ter logotipo próprio (cai no do app quando não há).
-// size lg: cabeçalho do app (AppLayout); os demais lugares usam md.
-const props = withDefaults(defineProps<{ dark?: boolean; name?: string; superadmin?: boolean; size?: 'md' | 'lg' }>(), { name: 'OdSign', size: 'md' });
+// Marca oficial (docs/identidade-visual), servida de public/brand e nunca redesenhada com a fonte: horizontal em cor
+// nos fundos claros e negativa (símbolo em Luz, logotipo branco) nos escuros, com 24 px de altura (112 × 24, como no
+// handoff); name="" mostra só o símbolo. superadmin: menu do painel Superadmin, que pode ter logotipo próprio (cai no
+// do app quando não há). Logotipo enviado em Superadmin › Configurações gerais substitui os arquivos oficiais.
+const props = withDefaults(defineProps<{ dark?: boolean; name?: string; superadmin?: boolean; size?: 'md' | 'lg' }>(), { name: 'ODSign', size: 'md' });
 const page = usePage();
-// Símbolo: ultramar sobre fundo claro e luz sobre nanquim (paleta oficial).
-// Logotipo enviado no superadmin (Sistema > Configurações gerais) substitui o símbolo + nome.
 const logoUrl = computed(() => (props.superadmin ? page.props.app?.superadmin_logo_url : null) ?? page.props.app?.logo_url ?? null);
-const alt = computed(() => props.name || page.props.app?.name || 'OdSign');
-// Tamanhos: o app e o site usam o logotipo menor; o painel Superadmin mantém o tamanho original.
+const alt = computed(() => props.name || page.props.app?.name || 'ODSign');
+// Logotipo enviado: o app e o site usam o menor; o painel Superadmin mantém o tamanho original.
 const px = computed(() => (props.superadmin ? (props.size === 'lg' ? 40 : 28) : props.size === 'lg' ? 28 : 24));
 const maxW = computed(() => (props.superadmin ? (props.size === 'lg' ? 'max-w-[208px]' : 'max-w-[180px]') : props.size === 'lg' ? 'max-w-[160px]' : 'max-w-[140px]'));
+const symbolOnly = computed(() => props.name === '');
+const file = computed(() => (symbolOnly.value ? `/brand/odsign-simbolo-${props.dark ? 'luz' : 'ultramar'}.svg` : `/brand/odsign-horizontal-${props.dark ? 'negativo' : 'cor'}.svg`));
 </script>
 
 <template>
     <span v-if="logoUrl" class="inline-flex items-center">
         <img :src="logoUrl" :alt="alt" :class="maxW" :style="{ height: `${px}px`, width: 'auto' }" class="object-contain" />
     </span>
-    <span v-else class="inline-flex items-center gap-2 font-semibold" :class="dark ? 'text-white' : 'text-ink-900'">
-        <svg :width="px" :height="px" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" :fill="dark ? '#8EA5FD' : '#2F4BE3'" /><path d="M8 21c3-1 4-9 7-9s1 7 4 7 3-4 5-4" fill="none" :stroke="dark ? '#0E132F' : '#FFFFFF'" stroke-width="2.4" stroke-linecap="round" /><circle cx="24" cy="10" r="2.4" :fill="dark ? '#0E132F' : '#FFFFFF'" /></svg>
-        <span class="tracking-tight" :class="px >= 36 ? 'text-xl' : px >= 28 ? 'text-lg' : 'text-base'">{{ name }}</span>
-    </span>
+    <img v-else :src="file" :alt="alt" :width="symbolOnly ? 24 : 110" height="24" class="block h-6 w-auto shrink-0" />
 </template>

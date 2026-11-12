@@ -32,5 +32,10 @@ router.on('navigate', (event) => {
     const inSuperadmin = /^\/superadmin(\/|\?|$)/.test(page.url);
     const href = (inSuperadmin ? app?.superadmin_favicon_url : null) ?? app?.favicon_url ?? '/favicon.svg';
     const link = document.getElementById('favicon') as HTMLLinkElement | null;
-    if (link && link.getAttribute('href') !== href) link.setAttribute('href', href);
+    if (link && link.getAttribute('href') !== href) {
+        link.setAttribute('href', href);
+        // O padrão é SVG; o enviado no Superadmin pode ser PNG ou ICO, e o navegador descobre o tipo pelo conteúdo.
+        if (href.endsWith('.svg')) link.setAttribute('type', 'image/svg+xml');
+        else link.removeAttribute('type');
+    }
 });
