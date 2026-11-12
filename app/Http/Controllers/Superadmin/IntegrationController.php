@@ -458,11 +458,8 @@ class IntegrationController extends Controller
                     }
                     Mail::purge(config('mail.default'));
                     $to = $request->input('to') ?: $request->user()->email;
-                    try {
-                        Mail::raw('Teste de e-mail do '.config('app.name').' — se você recebeu, a configuração está correta.', fn ($m) => $m->to($to)->subject('Teste de e-mail — '.config('app.name')));
-                    } catch (\Throwable $e) {
-                        throw new \RuntimeException(Notifier::safeError($e));
-                    }
+                    // Mesmo layout dos avisos (logotipo, remetente), na hora; erro sem as credenciais.
+                    app(Notifier::class)->connectionTest($to);
                     $ok = true;
                     $msg = "E-mail de teste enviado para {$to}.";
                     break;

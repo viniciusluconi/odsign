@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { Bot, MessagesSquare, Settings2, Star } from '@/icons';
+import { Bot, MessageSquarePlus, MessagesSquare, Settings2, Star } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -11,19 +11,28 @@ import { formatTime } from '@/lib/format';
 import { http, HttpError } from '@/lib/http';
 import { toast } from '@/lib/toast';
 import WaAssistantDrawer from './WaAssistantDrawer.vue';
+import WaChatContacts from './WaChatContacts.vue';
+import WaChatTemplateDrawer from './WaChatTemplateDrawer.vue';
 import WaChatThread from './WaChatThread.vue';
-import { modeBadge, waDay, type WaChat, type WaChatCounts, type WaChatList, type WaChatRow, type WaChatThread as Thread } from './types';
+import WaQuickRepliesDrawer from './WaQuickRepliesDrawer.vue';
+import { modeBadge, waDay, type WaChat, type WaChatCounts, type WaChatList, type WaChatRow, type WaChatThread as Thread, type WaQuickReply } from './types';
 
 /**
  * Superadmin › WhatsApp › Chat: as conversas com quem fala com o número da plataforma, com tudo o que foi enviado
  * (convites, códigos, lembretes, jornadas, respostas da IA e da equipe) e recebido. A lista e a conversa aberta se
  * atualizam sozinhas (a cada 10 s e 4 s, com a aba visível); a equipe assume a conversa da IA e devolve quando terminar.
+ * Nova conversa: a agenda (contatos e cadastros com celular) ou um número, começando por um modelo aprovado.
  */
 const props = defineProps<{ chat: WaChat; configured: boolean }>();
 const emit = defineEmits<{ counts: [WaChatCounts] }>();
 
 const assistantActive = computed(() => props.chat.assistant.enabled && props.chat.assistant.ready);
 const drawer = ref(false);
+// Painel da esquerda: a lista de conversas ou a Nova conversa (agenda).
+const panel = ref<'list' | 'new'>('list');
+const templateOpen = ref(false);
+const repliesOpen = ref(false);
+const quickReplies = ref<WaQuickReply[]>(props.chat.quick_replies);
 
 // Tela cheia: o chat sempre abre nela, cobrindo a área do conteúdo (fica só a barra lateral do Superadmin; no celular,
 // só o chat). O botão do cabeçalho da conversa e o Esc recolhem.
@@ -113,6 +122,14 @@ function close() {
     thread.value = null;
     setUrl(null);
 }
+/** Conversa aberta pela agenda ou por um modelo enviado: mostra e, se ela já tem mensagens, põe na lista. */
+function opened(data: Thread) {
+    if (thread.value?.conversation.id !== data.conversation.id) thread.value = null;
+    apply(data);
+    setUrl(data.conversation.id);
+    panel.value = 'list';
+    loadList();
+}
 async function refreshThread() {
     if (!thread.value || busy.value || loadingOlder.value) return;
     try {
@@ -135,22 +152,38 @@ async function older() {
         loadingOlder.value = false;
     }
 }
-async function act(kind: 'send' | 'take' | 'release', text?: string) {
+type Action = { kind: 'send'; text: string } | { kind: 'media'; file: File; caption: string } | { kind: 'contact'; name: string } | { kind: 'take' } | { kind: 'release' };
+async function act(a: Action) {
     const t = thread.value;
     if (!t) return;
-    busy.value = kind;
+    busy.value = a.kind;
     error.value = null;
     try {
-        const url = ({ send: 'superadmin.whatsapp.chat.send', take: 'superadmin.whatsapp.chat.take', release: 'superadmin.whatsapp.chat.release' } as const)[kind];
-        apply(await http<Thread>(route(url, t.conversation.id), 'POST', kind === 'send' ? { text } : {}));
-        if (kind !== 'send') toast(kind === 'take' ? 'Você assumiu a conversa: a IA não responde mais nela.' : assistantActive.value ? 'Conversa devolvida para a IA.' : 'Conversa devolvida para as respostas automáticas.');
+        const id = t.conversation.id;
+        if (a.kind === 'send') apply(await http<Thread>(route('superadmin.whatsapp.chat.send', id), 'POST', { text: a.text }));
+        else if (a.kind === 'media') {
+            const form = new FormData();
+            form.append('file', a.file);
+            if (a.caption.trim()) form.append('caption', a.caption.trim());
+            apply(await http<Thread>(route('superadmin.whatsapp.chat.media', id), 'POST', form));
+        } else if (a.kind === 'contact') {
+            apply(await http<Thread>(route('superadmin.whatsapp.chat.contact', id), 'PUT', { name: a.name }));
+            toast(a.name.trim() ? 'Contato salvo.' : 'O contato voltou para o nome do cadastro.');
+        } else {
+            apply(await http<Thread>(route(a.kind === 'take' ? 'superadmin.whatsapp.chat.take' : 'superadmin.whatsapp.chat.release', id), 'POST', {}));
+            toast(a.kind === 'take' ? 'Você assumiu a conversa: a IA não responde mais nela.' : assistantActive.value ? 'Conversa devolvida para a IA.' : 'Conversa devolvida para as respostas automáticas.');
+        }
     } catch (e) {
         const message = e instanceof HttpError ? e.message : 'Não foi possível concluir. Tente de novo.';
-        if (kind === 'send') error.value = message;
+        if (a.kind === 'send' || a.kind === 'media') error.value = message;
         else toast(message, 'error');
     } finally {
         busy.value = null;
     }
+}
+/** "Digitando…" para a pessoa (o WaChatComposer pede no máximo a cada 20 s). */
+function showTyping() {
+    if (thread.value?.conversation.window_open) http(route('superadmin.whatsapp.chat.typing', thread.value.conversation.id), 'POST', {}).catch(() => undefined);
 }
 
 // ---------------------------------------------------------------- atualização automática
@@ -185,8 +218,10 @@ function when(iso: string | null) {
             :class="full ? 'fixed inset-y-0 right-0 left-0 z-40 lg:left-64' : 'h-[72vh] min-h-[560px] rounded-lg border border-ink-100'"
         >
             <aside class="min-h-0 flex-col border-ink-100 lg:flex lg:border-r" :class="thread ? 'hidden' : 'flex'" aria-label="Conversas">
+                <WaChatContacts v-if="panel === 'new'" @back="panel = 'list'" @open="(id) => ((panel = 'list'), open(id))" @opened="opened" />
                 <!-- Lista no formato do WhatsApp para computador: assistente e ajustes no topo, busca em pílula, sem divisórias,
                      conversa aberta destacada em cinza. -->
+                <template v-else>
                 <div class="flex items-center gap-3 px-4 pt-3">
                     <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><Bot :size="20" /></span>
                     <p class="flex min-w-0 flex-1 flex-wrap items-center gap-2 font-medium">
@@ -195,6 +230,7 @@ function when(iso: string | null) {
                         <UiBadge v-else-if="chat.assistant.enabled" v-tooltip="chat.assistant.issues[0]" tone="warning">Ligado, sem responder</UiBadge>
                         <UiBadge v-else tone="neutral">Desligado</UiBadge>
                     </p>
+                    <UiButton icon variant="ghost" aria-label="Nova conversa" v-tooltip="'Nova conversa'" :disabled="!configured" @click="panel = 'new'"><MessageSquarePlus :size="24" /></UiButton>
                     <UiButton icon variant="ghost" aria-label="Configurar o assistente de IA" v-tooltip="'Configurar'" @click="drawer = true"><Settings2 :size="24" /></UiButton>
                 </div>
                 <div class="px-4 pt-3 pb-2">
@@ -239,6 +275,7 @@ function when(iso: string | null) {
                 >
                     <template #icon><MessagesSquare :size="28" /></template>
                 </UiEmptyState>
+                </template>
             </aside>
 
             <WaChatThread
@@ -250,10 +287,17 @@ function when(iso: string | null) {
                 :error="error"
                 :loading-older="loadingOlder"
                 :full="full"
+                :replies="quickReplies"
+                :media="chat.media"
                 @back="close"
-                @send="(t) => act('send', t)"
-                @take="act('take')"
-                @release="act('release')"
+                @send="(text) => act({ kind: 'send', text })"
+                @media="(m) => act({ kind: 'media', ...m })"
+                @contact="(name) => act({ kind: 'contact', name })"
+                @template="templateOpen = true"
+                @replies="repliesOpen = true"
+                @typing="showTyping"
+                @take="act({ kind: 'take' })"
+                @release="act({ kind: 'release' })"
                 @older="older"
                 @fullscreen="full = !full"
             />
@@ -266,5 +310,7 @@ function when(iso: string | null) {
         </div>
 
         <WaAssistantDrawer v-model:open="drawer" :assistant="chat.assistant" :stats="chat.stats" :support-hours="chat.support_hours" />
+        <WaChatTemplateDrawer v-if="thread" v-model:open="templateOpen" :conversation="thread.conversation" @sent="opened" />
+        <WaQuickRepliesDrawer v-model:open="repliesOpen" :replies="quickReplies" @saved="(r) => (quickReplies = r)" />
     </div>
 </template>

@@ -12,8 +12,11 @@ use App\Models\User;
 use App\Services\CompletionService;
 use App\Services\EnvelopeService;
 use App\Services\IntegrationConfigurator;
+use App\Services\SigningService;
 use App\Support\Branding;
+use App\Support\Dates;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
@@ -179,7 +182,8 @@ class MailNotificationTest extends TestCase
         $this->assertNull(Recipient::findByToken($oldDois), 'quem mudou de ordem não assina antes da vez dele');
         $novo = $this->mailsTo('novo@teste.test');
         $this->assertCount(1, $novo);
-        $this->assertSame('Corrigido: Contrato de e-mail', $novo[0]->mailSubject);
+        $this->assertSame('Contrato de e-mail', $novo[0]->mailSubject, 'o endereço corrigido nunca viu a versão anterior: convite normal, sem "Corrigido:"');
+        $this->assertStringContainsString('enviou um documento', $novo[0]->heading);
         $this->assertSame($um->id, Recipient::findByToken($this->tokenFrom($novo[0]))?->id);
         $this->assertCount(1, $this->mailsTo('dois@teste.test'), 'Dois ainda não é chamado');
 
@@ -271,6 +275,95 @@ class MailNotificationTest extends TestCase
         $this->assertSame('um@teste.test', Recipient::findByToken($this->tokenFrom($warnings[0]))?->email);
         $this->assertCount(0, $this->mailsTo('dois@teste.test'));
         $this->assertCount(1, $this->mailsTo('um@teste.test', 'Lembrete: '), 'o aviso de expiração vale como lembrete do ciclo (sem 2º e-mail que invalidaria o link)');
+    }
+
+    public function test_reminder_waits_for_the_latest_invitation_of_the_current_order_and_resend(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sentEnvelope($sender, [
+            ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
+            ['type' => 'signer', 'name' => 'Dois', 'email' => 'dois@teste.test', 'routing_order' => 2],
+        ], settings: ['reminder_enabled' => true, 'reminder_delay_days' => 1, 'reminder_frequency_days' => 3, 'reminder_max' => 5, 'expire_enabled' => false]);
+        auth()->logout();
+
+        // Dia 2: lembrete ao Um. Quase no dia 5 o Um assina e o Dois é convidado.
+        $this->travel(2)->days();
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $this->assertCount(1, $this->mailsTo('um@teste.test', 'Lembrete: '));
+        $this->travel(71)->hours();
+        $this->sign($this->tokenFrom($this->mailsTo('um@teste.test', 'Lembrete: ')[0]), 'Um');
+        $invite = $this->mailsTo('dois@teste.test');
+        $this->assertCount(1, $invite);
+
+        // Dia 5 (frequência do último lembrete): o Dois acabou de receber o convite, não um lembrete que trocaria o link.
+        $this->travel(2)->hours();
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $this->assertCount(0, $this->mailsTo('dois@teste.test', 'Lembrete: '));
+        $this->assertNotNull(Recipient::findByToken($this->tokenFrom($invite[0])), 'o link do convite continua valendo');
+
+        // Reenvio também conta como convite: o lembrete espera o prazo inicial a partir dele.
+        $this->actingAs($sender)->post(route('envelopes.resend', $env))->assertSessionHas('success');
+        auth()->logout();
+        $resent = $this->mailsTo('dois@teste.test');
+        $this->assertCount(2, $resent);
+        $this->travel(20)->hours();
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $this->assertCount(0, $this->mailsTo('dois@teste.test', 'Lembrete: '));
+        $this->assertNotNull(Recipient::findByToken($this->tokenFrom($resent[1])));
+
+        $this->travel(5)->hours();
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $reminder = $this->mailsTo('dois@teste.test', 'Lembrete: ');
+        $this->assertCount(1, $reminder, 'um dia depois do último convite, o lembrete sai');
+        $this->assertSame('dois@teste.test', Recipient::findByToken($this->tokenFrom($reminder[0]))?->email);
+    }
+
+    public function test_expiration_warning_does_not_replace_an_invitation_sent_inside_the_warning_window(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sentEnvelope($sender, [['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1]],
+            settings: ['reminder_enabled' => false, 'expire_enabled' => true, 'expire_after_days' => 2, 'expire_warn_days' => 3]);
+        $invite = $this->mailsTo('um@teste.test');
+        $this->assertCount(1, $invite);
+        $this->assertContains(['label' => 'Disponível até', 'value' => Dates::date($env->expires_at)], $invite[0]->details);
+
+        $this->travel(1)->hours();
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+
+        $this->assertCount(0, $this->mailsTo('um@teste.test', 'Expira em breve: '), 'o convite já trouxe a data limite');
+        $this->assertNotNull(Recipient::findByToken($this->tokenFrom($invite[0])), 'o link do convite continua valendo');
+        $this->assertTrue((bool) $env->fresh()->expire_warned);
+    }
+
+    public function test_queued_mail_is_encrypted_so_links_and_tokens_are_not_readable_in_the_jobs_table(): void
+    {
+        config(['queue.default' => 'database']);
+        $mail = new EnvelopeNotification('Assunto', 'Título', [], 'Assinar', self::APP_URL.'/assinar/TokenSecreto1');
+        $mail->to('um@teste.test');
+        $mail->queue(app('queue'));
+
+        $payload = (string) DB::table('jobs')->value('payload');
+        $this->assertNotSame('', $payload);
+        $this->assertStringNotContainsString('TokenSecreto1', $payload);
+        $this->assertStringNotContainsString('um@teste.test', $payload);
+        $this->assertStringContainsString('TokenSecreto1', (string) decrypt(json_decode($payload, true)['data']['command']));
+    }
+
+    public function test_viewed_notice_is_sent_once_when_the_first_opening_happens_twice_at_the_same_time(): void
+    {
+        $sender = User::factory()->create(['email' => 'remetente@teste.test']);
+        $env = $this->sentEnvelope($sender, [['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1]]);
+        auth()->logout();
+        $t = $this->tokenFrom($this->mailsTo('um@teste.test')[0]);
+        // Outra requisição (segunda aba, antivírus do e-mail) leu o destinatário antes da primeira abertura gravar.
+        $stale = Recipient::findByToken($t);
+        $this->get(route('signing.show', $t))->assertOk();
+
+        app(SigningService::class)->open($stale);
+
+        $this->assertCount(1, $this->mailsTo('remetente@teste.test', 'Um visualizou'));
+        $this->assertSame(1, AuditEvent::where('envelope_id', $env->id)->where('action', 'opened')->count());
     }
 
     public function test_viewed_notice_goes_once_to_sender_and_not_when_sender_opens_own_envelope(): void
@@ -519,6 +612,9 @@ class MailNotificationTest extends TestCase
         $this->assertSame(2525, config('mail.mailers.smtp.port'));
         $this->assertSame('painel@exemplo.test', config('mail.from.address'));
         $this->assertTrue(Integration::where('type', 'mail')->first()->last_test_ok);
+        // Mesmo layout dos avisos, na hora (não pela fila).
+        Mail::assertSent(EnvelopeNotification::class, fn (EnvelopeNotification $m) => $m->hasTo('teste@exemplo.test') && str_starts_with($m->mailSubject, 'Teste de e-mail'));
+        Mail::assertNotQueued(EnvelopeNotification::class);
 
         Integration::where('type', 'mail')->first()->update(['credentials' => ['driver' => 'smtp', 'host' => '']]);
         $this->post(route('superadmin.integrations.test', 'mail'))->assertSessionHas('error', 'Falha: Informe o servidor SMTP antes de testar.');
@@ -529,7 +625,7 @@ class MailNotificationTest extends TestCase
         $sa = User::factory()->superadmin()->create();
         Integration::create(['type' => 'mail', 'active' => true, 'credentials' => ['driver' => 'smtp', 'host' => 'smtp.painel.test', 'username' => 'usuario-smtp', 'password' => 'senha-secreta-smtp']]);
         Mail::shouldReceive('purge');
-        Mail::shouldReceive('raw')->andThrow(new \RuntimeException('Failed to authenticate on SMTP server with username "usuario-smtp" using password "senha-secreta-smtp": 535 Authentication failed'));
+        Mail::shouldReceive('to')->andThrow(new \RuntimeException('Failed to authenticate on SMTP server with username "usuario-smtp" using password "senha-secreta-smtp": 535 Authentication failed'));
 
         $this->actingAs($sa)->post(route('superadmin.integrations.test', 'mail'))->assertSessionHas('error');
         $error = (string) session('error');

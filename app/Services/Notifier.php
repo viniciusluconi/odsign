@@ -308,13 +308,6 @@ class Notifier
     }
 
     /**
-     * E-mail avulso no mesmo layout (redefinição de senha, cobrança...). $options são os demais parâmetros nomeados de
-     * EnvelopeNotification (icon, lead, details, noteTitle...).
-     *
-     * @param  array<int,string>  $lines
-     * @param  array<string,mixed>  $options
-     */
-    /**
      * Código para confirmar a identidade no atendimento pelo WhatsApp (pedido no chat; a pessoa digita o código lá).
      * Sai na hora, como o código de assinatura: a falha volta para o chat.
      *
@@ -348,6 +341,35 @@ class Notifier
         }
     }
 
+    /**
+     * E-mail de teste de Superadmin › Integrações › E-mail, no mesmo layout dos avisos. Sai na hora (não pela fila),
+     * com a configuração já aplicada pelo chamador, para o resultado aparecer na tela.
+     *
+     * @throws \RuntimeException com a mensagem do servidor sem usuário, senha, key ou secret
+     */
+    public function connectionTest(string $to): void
+    {
+        $app = config('app.name');
+        try {
+            Mail::to($to)->send(new EnvelopeNotification(
+                'Teste de e-mail — '.$app,
+                'Teste de e-mail',
+                ["Se você recebeu esta mensagem, o envio de e-mails do {$app} está configurado corretamente."],
+                icon: 'concluido',
+                lead: 'Convites, lembretes e avisos vão sair com este remetente e este layout.',
+            ));
+        } catch (\Throwable $e) {
+            throw new \RuntimeException(self::safeError($e));
+        }
+    }
+
+    /**
+     * E-mail avulso no mesmo layout (redefinição de senha, cobrança...). $options são os demais parâmetros nomeados de
+     * EnvelopeNotification (icon, lead, details, noteTitle...).
+     *
+     * @param  array<int,string>  $lines
+     * @param  array<string,mixed>  $options
+     */
     public function plain(string $to, string $subject, string $heading, array $lines, ?string $actionText = null, ?string $url = null, ?string $note = null, array $options = []): void
     {
         $this->send($to, new EnvelopeNotification($subject, $heading, $lines, $actionText, $url, $note, ...$options));

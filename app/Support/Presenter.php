@@ -156,6 +156,9 @@ class Presenter
             // Forma de autenticação (null: quem não assina ou destinatário anterior à opção, que assina pelos campos).
             'auth_method' => $r->authMethod(),
             'auth_label' => $r->authLabel(),
+            // CPF ou CNPJ antes de assinar (null: quem não assina ou destinatário anterior à opção) e o número informado.
+            'require_tax_id' => $r->signs() ? $r->require_tax_id : null,
+            'tax_id' => $r->tax_id ? TaxId::format($r->tax_id) : null,
             'private_message' => $r->private_message,
             'color_index' => $r->color_index,
             'sent_at' => self::date($r->sent_at),

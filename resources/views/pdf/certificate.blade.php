@@ -102,6 +102,7 @@
     .annex .kind { font-weight: bold; font-size: 7.6pt; letter-spacing: 0.3pt; margin: 12pt 0 4pt; }
     .annex .photo { width: 50%; padding-right: 12pt; }
     .annex .photo img { max-width: 230pt; max-height: 160pt; margin-top: 6pt; }
+    .annex .photo.selfie img { max-height: 300pt; }
     .annex .cap { font-size: 7.4pt; color: #575D6F; }
 </style>
 </head>
@@ -151,6 +152,7 @@
             <td>
                 <div class="name">{{ $r->name }}</div>
                 @if (Trail::contact($r))<div class="line">{{ Trail::contact($r) }}</div>@endif
+                @if ($r->taxIdLine())<div class="line">{{ $r->taxIdLine() }}</div>@endif
                 <div class="line">{{ $r->authLabel() ? 'Autenticação: '.$r->authLabel() : ($r->type === 'viewer' ? 'Visualização com link pessoal' : 'Assinatura eletrônica nos campos do documento') }}</div>
                 @if ($r->authEvidence())<div class="line muted">{{ $r->authEvidence() }}</div>@endif
                 @unless ($isTrail)<div class="line muted">Método: {{ $r->methodLabel() }}</div>@endunless
@@ -166,7 +168,7 @@
                         <div class="stamp">
                             <div class="t">{{ $r->type === 'viewer' ? 'VISUALIZAÇÃO REGISTRADA' : 'ASSINADO ELETRONICAMENTE' }}</div>
                             <div class="n">{{ $r->name }}</div>
-                            <div class="h">{{ match ($r->authMethod()) { 'email' => 'com token enviado por e-mail', 'sms' => 'com token enviado por SMS', 'whatsapp' => 'com token enviado pelo WhatsApp', 'document' => 'com documento pessoal fotografado', default => 'com link pessoal e aceite do termo' } }}</div>
+                            <div class="h">{{ match ($r->authMethod()) { 'email' => 'com token enviado por e-mail', 'sms' => 'com token enviado por SMS', 'whatsapp' => 'com token enviado pelo WhatsApp', 'document' => 'com documento pessoal fotografado', 'selfie' => 'com selfie e documento pessoal', default => 'com link pessoal e aceite do termo' } }}</div>
                         </div>
                     @endif
                     @if ($r->signature_hash)<div class="sigid mono">ID {{ $r->signature_hash }}</div>@endif
@@ -265,18 +267,34 @@
         @foreach ($withPhotos as $r)
             <div class="who">{{ $r->name }}</div>
             <div class="muted">Assinou o documento em {{ Trail::at($r->signed_at, $tz) }}</div>
-            <div class="kind">DOCUMENTO PESSOAL ({{ mb_strtoupper($r->identityDocuments->first()->typeLabel()) }})</div>
-            <table>
-                <tr>
-                    @foreach ($r->identityDocuments as $doc)
-                        <td class="photo">
-                            <div class="cap">Foto {{ $doc->side === 'back' ? 'do verso' : 'da frente' }} do documento pessoal com hash SHA256 prefixo {{ substr($doc->sha256, 0, 6) }}(...)</div>
-                            @if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="{{ $doc->sideLabel() }} do documento pessoal">@endif
-                            <div class="cap" style="margin-top: 4pt;">Fotografada pela câmera do navegador em {{ Trail::when($doc->created_at, $tz) }}</div>
+            @php $selfies = $r->identityDocuments->where('side', 'selfie'); $sides = $r->identityDocuments->where('side', '!=', 'selfie'); @endphp
+            @if ($sides->isNotEmpty())
+                <div class="kind">DOCUMENTO PESSOAL ({{ mb_strtoupper($sides->first()->typeLabel()) }})</div>
+                <table>
+                    <tr>
+                        @foreach ($sides as $doc)
+                            <td class="photo">
+                                <div class="cap">Foto {{ $doc->side === 'back' ? 'do verso' : 'da frente' }} do documento pessoal com hash SHA256 prefixo {{ substr($doc->sha256, 0, 6) }}(...)</div>
+                                @if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="{{ $doc->sideLabel() }} do documento pessoal">@endif
+                                <div class="cap" style="margin-top: 4pt;">Fotografada pela câmera do navegador em {{ Trail::when($doc->created_at, $tz) }}</div>
+                            </td>
+                        @endforeach
+                    </tr>
+                </table>
+            @endif
+            @foreach ($selfies as $doc)
+                <div class="kind">SELFIE COM DOCUMENTO PESSOAL ({{ mb_strtoupper($doc->typeLabel()) }})</div>
+                <table>
+                    <tr>
+                        <td class="photo selfie">
+                            <div class="cap">Selfie com o documento pessoal com hash SHA256 prefixo {{ substr($doc->sha256, 0, 6) }}(...)</div>
+                            @if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="Selfie com o documento pessoal">@endif
+                            <div class="cap" style="margin-top: 4pt;">Tirada pela câmera frontal do navegador em {{ Trail::when($doc->created_at, $tz) }}, com o rosto detectado na moldura e o documento ao lado</div>
                         </td>
-                    @endforeach
-                </tr>
-            </table>
+                        <td></td>
+                    </tr>
+                </table>
+            @endforeach
         @endforeach
     </div>
 @endif

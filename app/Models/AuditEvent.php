@@ -41,6 +41,7 @@ class AuditEvent extends Model
         'email_code_failed' => 'Falha no código do e-mail',
         'signature_token_verified' => 'Token de assinatura confirmado',
         'identity_document_captured' => 'Documento pessoal fotografado',
+        'tax_id_informed' => 'CPF ou CNPJ informado',
         'identity_document_viewed' => 'Documento pessoal visualizado',
         'timestamped' => 'Carimbo do tempo (FreeTSA)',
         'sealed' => 'Selo eletrônico ICP-Brasil',

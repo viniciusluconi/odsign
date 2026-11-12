@@ -93,7 +93,10 @@ class WhatsAppController extends Controller
         ]);
     }
 
-    /** Aba Chat: assistente de IA (com os números dos últimos 30 dias), contadores, primeira página de conversas e a conversa pedida no link (?conversa=). */
+    /**
+     * Aba Chat: assistente de IA (com os números dos últimos 30 dias), contadores, primeira página de conversas, a
+     * conversa pedida no link (?conversa=), as respostas rápidas e os arquivos que a Meta aceita.
+     */
     protected function chat(Request $request): array
     {
         $assistant = app(SupportAssistant::class);
@@ -104,6 +107,8 @@ class WhatsAppController extends Controller
             'support_hours' => JourneyService::settings()['support_hours'],
             'open' => $request->integer('conversa') ?: null,
             'me' => $request->user()->id,
+            'quick_replies' => WhatsAppChat::quickReplies(),
+            'media' => WhatsAppChat::mediaRules(),
         ] + app(WhatsAppChat::class)->listing($request->user());
     }
 

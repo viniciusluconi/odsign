@@ -49,8 +49,8 @@ final class WhatsAppActions
 
     public const GROUPS = ['account' => 'Conta e acesso', 'signing' => 'Destinatários do documento', 'relationship' => 'Relacionamento com clientes'];
 
-    /** Mensagens fora das ações (respostas automáticas e as do Chat: equipe e IA). */
-    public const OTHER_LABELS = ['relationship_reply' => 'Resposta automática', 'chat_reply' => 'Resposta da equipe', 'chat_ai' => 'Resposta da IA'];
+    /** Mensagens fora das ações (respostas automáticas e as do Chat: equipe, modelo enviado pela equipe e IA). */
+    public const OTHER_LABELS = ['relationship_reply' => 'Resposta automática', 'chat_reply' => 'Resposta da equipe', 'chat_template' => 'Modelo enviado pela equipe', 'chat_ai' => 'Resposta da IA'];
 
     /**
      * Ações que existiram e foram retiradas para não encher o celular de mensagens nem gastar cota com o que o e-mail

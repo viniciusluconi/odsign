@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { Camera, CameraOff, CircleCheck, CreditCard, Flashlight, FlashlightOff, IdCard, RotateCcw, ScanLine, ShieldCheck, Smartphone, Sun, SwitchCamera, X } from '@/icons';
+import { Camera, CircleCheck, CreditCard, Flashlight, FlashlightOff, IdCard, RotateCcw, ScanLine, ShieldCheck, Smartphone, Sun, SwitchCamera, X } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
+import CameraErrorPanel from '@/Components/Signing/CameraErrorPanel.vue';
+import CaptureHandoff from '@/Components/Signing/CaptureHandoff.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { http } from '@/lib/http';
 import {
@@ -281,14 +283,6 @@ onBeforeUnmount(() => {
 const sideTitle = computed(() => (side.value === 'front' ? 'Frente do documento' : 'Verso do documento'));
 const frameStyle = computed(() => ({ left: `${frame.value.x}px`, top: `${frame.value.y}px`, width: `${frame.value.w}px`, height: `${frame.value.h}px` }));
 const tone = computed(() => (rejection.value ? 'danger' : ready.value ? 'success' : 'idle'));
-const errorTitle: Record<CameraErrorKind, string> = {
-    insecure: 'Conexão não segura',
-    unsupported: 'Câmera indisponível neste navegador',
-    denied: 'Permita o acesso à câmera',
-    notfound: 'Nenhuma câmera encontrada',
-    busy: 'A câmera está em uso',
-    failed: 'Não foi possível abrir a câmera',
-};
 </script>
 
 <template>
@@ -313,21 +307,22 @@ const errorTitle: Record<CameraErrorKind, string> = {
                         </div>
                     </fieldset>
 
-                    <ul class="mt-5 space-y-2 text-sm text-ink-700">
-                        <li class="flex gap-2"><CreditCard :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />Use o documento original, fora do plástico.</li>
-                        <li class="flex gap-2"><Sun :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />Fique num lugar iluminado, sem reflexo sobre o documento.</li>
-                        <li class="flex gap-2"><ScanLine :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />Coloque-o sobre uma superfície escura, encaixe-o inteiro na moldura e toque em Tirar a foto.</li>
-                    </ul>
-
                     <div v-if="sides.front || sides.back" class="mt-5 space-y-1 text-sm">
                         <p v-if="sides.front" class="flex items-center gap-2 text-success-600"><CircleCheck :size="18" filled class="shrink-0" />Frente reconhecida</p>
                         <p v-if="sides.back" class="flex items-center gap-2 text-success-600"><CircleCheck :size="18" filled class="shrink-0" />Verso reconhecido</p>
                     </div>
 
-                    <div class="mt-6 flex flex-col gap-3 sm:flex-row">
+                    <div class="mt-5 flex flex-col gap-3 sm:flex-row">
                         <UiButton variant="primary" :loading="opening" class="sm:flex-1" @click="start()"><Camera :size="20" />Abrir a câmera</UiButton>
                         <UiButton v-if="!mobile" variant="secondary" @click="step = 'handoff'"><Smartphone :size="20" />Continuar no celular</UiButton>
                     </div>
+
+                    <p class="ods-label mt-6">Dicas para a foto sair na primeira</p>
+                    <ul class="space-y-2 text-sm text-ink-700">
+                        <li class="flex gap-2"><CreditCard :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />Use o documento original, fora do plástico.</li>
+                        <li class="flex gap-2"><Sun :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />Fique num lugar iluminado, sem reflexo sobre o documento.</li>
+                        <li class="flex gap-2"><ScanLine :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />Coloque-o sobre uma superfície escura, encaixe-o inteiro na moldura e toque em Tirar a foto.</li>
+                    </ul>
                     <p class="mt-4 flex gap-2 text-xs text-ink-700"><ShieldCheck :size="16" class="shrink-0" aria-hidden="true" />As fotos ficam guardadas com segurança e são anexadas à trilha de assinaturas do documento assinado, que as partes recebem.</p>
                 </template>
 
@@ -346,33 +341,15 @@ const errorTitle: Record<CameraErrorKind, string> = {
                     <UiButton variant="accent" block class="mt-6" @click="emit('done')">Concluir assinatura</UiButton>
                 </template>
 
-                <template v-else-if="step === 'handoff'">
-                    <Smartphone :size="32" class="mb-3 text-accent-600" />
-                    <h2 class="text-xl font-medium">Continue pelo celular</h2>
-                    <p class="mt-1 text-sm text-ink-700">Aponte a câmera do celular para o código ou abra o link abaixo nele. Fotografe o documento por lá; esta página se atualiza sozinha quando terminar.</p>
-                    <div class="mt-5 flex justify-center"><img :src="route('signing.qrcode', token)" alt="QR Code do seu link pessoal" class="h-48 w-48" /></div>
-                    <p class="mt-3 text-center text-sm font-medium break-all tabular-nums">{{ handoffUrl }}</p>
-                    <p class="mt-3 text-center text-xs text-ink-700">Este link é pessoal: não compartilhe.</p>
-                    <div class="mt-6 flex flex-col gap-3 sm:flex-row">
-                        <UiButton variant="secondary" class="sm:flex-1" @click="step = 'intro'">Usar a câmera deste computador</UiButton>
-                    </div>
-                </template>
+                <CaptureHandoff
+                    v-else-if="step === 'handoff'"
+                    :token="token"
+                    :handoff-url="handoffUrl"
+                    hint="Aponte a câmera do celular para o código ou abra o link abaixo nele. Fotografe o documento por lá; esta página se atualiza sozinha quando terminar."
+                    @back="step = 'intro'"
+                />
 
-                <template v-else-if="step === 'error' && error">
-                    <CameraOff :size="32" class="mb-3 text-danger-600" />
-                    <h2 class="text-xl font-medium">{{ errorTitle[error.kind] }}</h2>
-                    <p class="mt-1 text-sm text-ink-700">{{ error.message }}</p>
-                    <ul v-if="error.kind === 'denied'" class="mt-3 list-disc space-y-1 pl-5 text-sm text-ink-700">
-                        <li>No iPhone: Ajustes › Safari › Câmera › Permitir, e recarregue a página.</li>
-                        <li>No Android: toque no cadeado ao lado do endereço › Permissões › Câmera › Permitir.</li>
-                        <li>No computador: clique no ícone de câmera na barra de endereço e permita.</li>
-                    </ul>
-                    <p v-else-if="error.kind === 'busy'" class="mt-3 text-sm text-ink-700">Feche outros aplicativos ou abas que estejam usando a câmera e tente de novo.</p>
-                    <div class="mt-6 flex flex-col gap-3 sm:flex-row">
-                        <UiButton variant="primary" :loading="opening" class="sm:flex-1" @click="start()"><RotateCcw :size="20" />Tentar de novo</UiButton>
-                        <UiButton v-if="!mobile || error.kind === 'notfound'" variant="secondary" @click="step = 'handoff'"><Smartphone :size="20" />Continuar no celular</UiButton>
-                    </div>
-                </template>
+                <CameraErrorPanel v-else-if="step === 'error' && error" :error="error" :opening="opening" :mobile="mobile" @retry="start()" @handoff="step = 'handoff'" />
             </div>
         </div>
 

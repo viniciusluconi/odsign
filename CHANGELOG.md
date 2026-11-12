@@ -1,5 +1,43 @@
 # Histórico de versões
 
+## [1.0.5] — 12/11/2026
+
+### Notas da revisão
+
+A versão 1.0.5 traz a central de notificações. Avisos de envelopes, da conta e da plataforma aparecem no sino do app e do Superadmin, com página própria e preferências por tipo. Tokens e webhooks agora ficam juntos em Configurações › API. O visual adota a fonte Museo Sans e os ícones Material Symbols no app, no site, na ajuda e nos e-mails.
+
+A versão corrige a cobrança no Asaas: cada conta tem uma só assinatura em vigor e o próximo vencimento é atualizado. Também protege as fotos do documento pessoal e torna o armazenamento tolerante a falhas do S3.
+
+No deploy, rode as migrações (nova tabela de notificações), reinstale as dependências do front-end e refaça o build. Mantenha o agendador ativo para a varredura e a limpeza dos avisos.
+
+### Alterações realizadas
+
+- Central de notificações com sino no cabeçalho do app e do Superadmin, painel lateral e página Notificações com filtros, marcação de lida e arquivamento
+- Avisos de envelopes no sino: documento para você assinar, abertura, assinatura, conclusão, recusa, prazo acabando, expiração, anulação por outra pessoa e convite não entregue pelo WhatsApp ou SMS
+- Avisos da conta para administradores: 80% e 100% dos envelopes do mês, cota de WhatsApp ou SMS esgotada, plano ativado, pagamento confirmado e cobrança vencida
+- Avisos da plataforma para a equipe do Superadmin: nova conta, plano contratado, conta suspensa, mensagens do WhatsApp e do Fale conosco, provedor de SMS pausado, modelo de WhatsApp reprovado, certificado do selo vencendo, revisões e trocas de versão terminadas
+- Preferências por tipo de aviso em Configurações › Notificações, no app e por e-mail, com o aviso de cobrança vencida sempre ligado
+- Varredura de avisos a cada 5 minutos e limpeza dos avisos com mais de 90 dias, sem interromper o fluxo em caso de falha no disparo e com modo só leitura no "acessar como"
+- Página Configurações › API com abas Tokens e Webhooks, reunindo os tokens que ficavam em Conta e os webhooks
+- Revogação de tokens da API, registro da criação e da revogação no log de atividades e recusa de token de usuário sem conta
+- Garantia de uma única assinatura em vigor por conta: a troca de plano e a ativação do pedido pago cancelam as demais, no OdSign e no Asaas
+- Correção da assinatura em vigor escondida por pedido cancelado, que não era cancelada na troca de plano e seguia cobrando
+- Atualização do próximo vencimento conforme as mensalidades geradas pelo Asaas, em vez de ficar no 1º vencimento
+- Mesmo critério de inadimplência na suspensão e na reativação, com os dois eventos registrados no histórico da conta
+- Teste de conexão do Asaas pelo endpoint documentado de dados comerciais da conta
+- Seleção do plano pelo id ao editar assinatura no Superadmin, evitando pré-selecionar o plano errado quando há nomes repetidos
+- Exigência do aceite do termo antes da foto do documento pessoal, limite de resolução da imagem e captura só pelo botão Tirar a foto, com novas dicas na moldura
+- Bloqueio das fotos do documento pessoal no "acessar como" do Superadmin
+- Remoção das fotos do documento pessoal do armazenamento quando o destinatário sai do envelope
+- Validação de região, bucket e endpoint do S3 e exigência do bucket para ativar o armazenamento
+- Descarte do rascunho criado pela API quando o armazenamento falha, abertura de Superadmin › Integrações mesmo com o S3 fora do ar e trilha sem visualização de foto não lida
+- Continuidade dos lembretes, avisos e expirações quando a conclusão de um envelope falha no agendador
+- Troca dos ícones Lucide pelos Material Symbols no app, no site e nos e-mails, com novos ícones de e-mail mais leves
+- Adoção da fonte Museo Sans servida pelo próprio app em app, Superadmin, site, central de ajuda, e-mails e trilha em PDF
+- Simplificação da lista do chat do WhatsApp no Superadmin, sem filtros, com o assistente de IA no topo e as cores da paleta
+- Atualização das capturas de tela do site e da central de ajuda, com novos artigos sobre notificações e API e novas referências do assistente de IA
+- Correção das datas dos testes de checkout pelo dia de Brasília e atualização da documentação e do material de identidade visual
+
 ## [1.0.4] — 11/11/2026
 
 ### Notas da revisão

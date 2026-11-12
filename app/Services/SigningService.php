@@ -17,6 +17,7 @@ use App\Services\Verification\VerificationCodes;
 use App\Services\WhatsApp\WhatsAppCodes;
 use App\Support\Dates;
 use App\Support\ShortLink;
+use App\Support\TaxId;
 use App\Support\Tenant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -74,7 +75,13 @@ class SigningService
         if (in_array($r->status, ['sent', 'created'], true) && $this->state($r) === 'sign') {
             $e = $r->envelope;
             $envelopeDelivered = DB::transaction(function () use ($r, $e) {
-                $r->update(['status' => 'delivered', 'delivered_at' => now()]);
+                // Primeira abertura uma vez só: duas aberturas simultâneas (duas abas, ou o antivírus do e-mail
+                // conferindo o link) não repetem o aviso "visualizou" ao remetente nem o registro na trilha.
+                $now = now();
+                if (Recipient::whereKey($r->id)->whereIn('status', ['sent', 'created'])->update(['status' => 'delivered', 'delivered_at' => $now]) !== 1) {
+                    return null;
+                }
+                $r->forceFill(['status' => 'delivered', 'delivered_at' => $now])->syncOriginalAttributes(['status', 'delivered_at']);
                 if ($e->status === 'sent') {
                     $e->update(['status' => 'delivered', 'delivered_at' => now(), 'status_changed_at' => now()]);
 
@@ -83,6 +90,9 @@ class SigningService
 
                 return false;
             });
+            if ($envelopeDelivered === null) {
+                return; // outra requisição registrou a abertura
+            }
             $docs = $e->documents->pluck('name')->implode(', ');
             $this->audit->log($e, 'opened', "{$r->name} abriu o envelope [documentos: {$docs}]", $r);
             $this->webhooks->envelope($e, 'recipient.delivered', $r);
@@ -190,6 +200,37 @@ class SigningService
         }
     }
 
+    /**
+     * CPF ou CNPJ digitado pelo signatário antes de assinar (quando o remetente pediu). Guardado sem pontuação; a
+     * trilha de auditoria registra o número parcialmente oculto (o completo vai em "Assinaturas", na trilha).
+     *
+     * @throws ValidationException
+     */
+    public function saveTaxId(Recipient $r, string $value): void
+    {
+        $this->assertCanAct($r);
+        if (! $r->requiresTaxId()) {
+            throw ValidationException::withMessages(['tax_id' => 'Este documento não pede CPF ou CNPJ.']);
+        }
+        // O termo avisa que o número fica registrado na trilha de assinaturas: sem o aceite, nada é guardado.
+        if (! $r->consent_at) {
+            throw ValidationException::withMessages(['consent' => 'Aceite o termo de uso de assinatura eletrônica antes de informar o CPF ou CNPJ.']);
+        }
+        $digits = TaxId::normalize($value);
+        if (! TaxId::valid($digits)) {
+            throw ValidationException::withMessages(['tax_id' => match (TaxId::kind($digits)) {
+                'cpf' => 'CPF inválido. Confira os números e digite de novo.',
+                'cnpj' => 'CNPJ inválido. Confira os números e digite de novo.',
+                default => strlen($digits) > 11 ? 'O CNPJ tem 14 caracteres. Confira e digite de novo.' : 'O CPF tem 11 números. Confira e digite de novo.',
+            }]);
+        }
+        if ($r->tax_id === $digits) {
+            return;
+        }
+        $r->update(['tax_id' => $digits]);
+        $this->audit->log($r->envelope, 'tax_id_informed', "{$r->name} informou o ".TaxId::label($digits).' '.TaxId::mask($digits).' para assinar', $r, ['kind' => TaxId::kind($digits)]);
+    }
+
     public function saveField(Recipient $r, Field $field, ?string $value): Field
     {
         $this->assertCanAct($r);
@@ -276,13 +317,18 @@ class SigningService
     /**
      * Conclui a parte do destinatário. Com forma de autenticação: link pessoal, só o acesso pelo link (e o aceite do
      * termo); manuscrita exige a assinatura desenhada; token, o código de 6 dígitos ($code) enviado agora ao e-mail ou
-     * ao celular; documento pessoal, a frente e o verso aceitos.
+     * ao celular; documento pessoal, a frente e o verso aceitos; selfie com documento, a selfie aceita. Antes de tudo,
+     * o CPF ou CNPJ, quando o remetente pediu.
      */
     public function finish(Recipient $r, ?string $code = null): void
     {
         $this->assertCanAct($r);
         if ($r->type !== 'viewer' && $missing = $this->missing($r)) {
             throw ValidationException::withMessages(['fields' => 'Preencha os campos obrigatórios: '.implode(', ', array_unique($missing)).'.']);
+        }
+        // CPF ou CNPJ antes de assinar (opção do remetente, marcada por padrão): conferido antes da forma de autenticação.
+        if ($r->requiresTaxId() && ! TaxId::valid($r->tax_id)) {
+            throw ValidationException::withMessages(['tax_id' => 'Informe seu CPF ou CNPJ para assinar.']);
         }
         $this->authenticate($r, $code);
         $e = $r->envelope;
@@ -379,6 +425,11 @@ class SigningService
                     throw ValidationException::withMessages(['document' => 'Fotografe a frente e o verso do seu documento pessoal para concluir.']);
                 }
                 break;
+            case 'selfie':
+                if (! $r->identityDocuments()->where('side', 'selfie')->exists()) {
+                    throw ValidationException::withMessages(['selfie' => 'Tire a selfie segurando o seu documento para concluir.']);
+                }
+                break;
         }
     }
 
@@ -455,8 +506,32 @@ class SigningService
                 'handoff_url' => ShortLink::signing($token),
             ];
         }
+        if ($method === 'selfie') {
+            $selfie = $r->identityDocuments()->where('side', 'selfie')->first();
+            $state['selfie'] = [
+                'available' => app(IdDocumentService::class)->selfieAvailable(),
+                'types' => IdentityDocument::TYPES,
+                'photo' => $this->capturedSide($selfie),
+                'handoff_url' => ShortLink::signing($token),
+            ];
+        }
 
         return $state;
+    }
+
+    /**
+     * CPF ou CNPJ pedido antes de assinar, para a tela (null quando o remetente não pediu).
+     *
+     * @return array{value: string|null, kind: string|null}|null
+     */
+    public function taxIdState(Recipient $r): ?array
+    {
+        if (! $r->requiresTaxId()) {
+            return null;
+        }
+        $valid = TaxId::valid($r->tax_id);
+
+        return ['value' => $valid ? TaxId::format($r->tax_id) : null, 'kind' => $valid ? TaxId::kind($r->tax_id) : null];
     }
 
     /** @return array{type: string, recognized: string, captured_at: string|null}|null */

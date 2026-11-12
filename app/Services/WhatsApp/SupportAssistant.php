@@ -364,7 +364,7 @@ class SupportAssistant
     /** @param  array<string, mixed>  $item */
     protected function outText(array $item): string
     {
-        $text = trim((string) $item['text']);
+        $text = trim((! empty($item['type_label']) ? '['.$item['type_label'].'] ' : '').$item['text']);
         $failed = in_array($item['status'], ['failed', 'skipped'], true) ? ' (não entregue)' : '';
 
         return match ($item['source']) {

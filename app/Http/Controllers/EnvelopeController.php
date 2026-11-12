@@ -247,6 +247,7 @@ class EnvelopeController extends Controller
             'recipients.*.sms_auth' => ['nullable', 'boolean'],
             'recipients.*.channel' => ['nullable', Rule::in(array_keys(Recipient::CHANNELS))],
             'recipients.*.auth_method' => ['nullable', Rule::in(array_keys(Recipient::AUTH_METHODS))],
+            'recipients.*.require_tax_id' => ['nullable', 'boolean'],
         ]);
         if (! $envelope->isEditable()) {
             return back()->with('error', 'Envelope enviado não pode ser alterado.');
@@ -470,12 +471,16 @@ class EnvelopeController extends Controller
         $identityDocument->loadMissing('recipient');
         // Lida antes de registrar: com o armazenamento fora do ar (503) a trilha não ganha uma visualização que não houve.
         $photo = $docs->read($identityDocument);
-        $side = $identityDocument->side === 'back' ? 'o verso' : 'a frente';
-        app(AuditLogger::class)->log($envelope, 'identity_document_viewed', auth()->user()->name." visualizou {$side} do documento pessoal de ".$identityDocument->recipient?->name);
+        $what = match ($identityDocument->side) {
+            'back' => 'o verso do documento pessoal',
+            'selfie' => 'a selfie com o documento pessoal',
+            default => 'a frente do documento pessoal',
+        };
+        app(AuditLogger::class)->log($envelope, 'identity_document_viewed', auth()->user()->name." visualizou {$what} de ".$identityDocument->recipient?->name);
 
         return response($photo, 200, [
             'Content-Type' => 'image/jpeg',
-            'Content-Disposition' => 'inline; filename="documento-'.$identityDocument->side.'.jpg"',
+            'Content-Disposition' => 'inline; filename="'.($identityDocument->side === 'selfie' ? 'selfie-com-documento' : 'documento-'.$identityDocument->side).'.jpg"',
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);

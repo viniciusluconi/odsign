@@ -1,30 +1,45 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { ArrowLeft, Ban, Bot, Building2, Check, CheckCheck, CircleAlert, Clock, FileText, Headset, Maximize2, Minimize2, SendHorizontal, ShieldCheck, Star, UserRound, Zap } from '@/icons';
+import { ArrowLeft, Ban, Bot, Building2, Check, CheckCheck, CircleAlert, Clock, FileText, Headset, Maximize2, Minimize2, Pencil, SendHorizontal, ShieldCheck, Star, UserPlus, UserRound, Zap } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
-import UiSpinner from '@/Components/ui/UiSpinner.vue';
-import UiTextarea from '@/Components/ui/UiTextarea.vue';
+import UiInput from '@/Components/ui/UiInput.vue';
+import UiModal from '@/Components/ui/UiModal.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useFeature } from '@/composables/useFeature';
 import { formatDate, formatTime } from '@/lib/format';
-import { modeBadge, waDay, waFormat, type WaChatItem, type WaChatThread } from './types';
+import WaChatComposer from './WaChatComposer.vue';
+import WaChatMedia from './WaChatMedia.vue';
+import { modeBadge, waDay, waFormat, type WaChatItem, type WaChatThread, type WaMediaRules, type WaQuickReply } from './types';
 
 /**
- * Conversa aberta no Chat: quem é (cadastro, conta, identidade confirmada), quem atende (IA ou equipe, com os botões
- * Assumir e Devolver para a IA), as mensagens com a situação de entrega e a resposta da equipe (só dentro da janela de
- * 24 h da Meta). Os dados e as ações ficam no WaChat.
+ * Conversa aberta no Chat: quem é (contato, cadastro, conta, identidade confirmada), quem atende (IA ou equipe, com os
+ * botões Assumir e Devolver para a IA), as mensagens com os arquivos e a situação de entrega, e a resposta da equipe:
+ * texto, emoji e arquivo só dentro da janela de 24 h da Meta; fora dela (e para começar a conversa), um modelo
+ * aprovado. Arquivo arrastado para a conversa vai para a caixa de mensagem. Os dados e as ações ficam no WaChat.
  */
-const props = defineProps<{ thread: WaChatThread; assistantActive: boolean; me: number; busy: string | null; error: string | null; loadingOlder: boolean; full: boolean }>();
-const emit = defineEmits<{ back: []; send: [string]; take: []; release: []; older: []; fullscreen: [] }>();
+const props = defineProps<{ thread: WaChatThread; assistantActive: boolean; me: number; busy: string | null; error: string | null; loadingOlder: boolean; full: boolean; replies: WaQuickReply[]; media: WaMediaRules }>();
+const emit = defineEmits<{
+    back: [];
+    send: [string];
+    media: [{ file: File; caption: string }];
+    template: [];
+    replies: [];
+    typing: [];
+    contact: [string];
+    take: [];
+    release: [];
+    older: [];
+    fullscreen: [];
+}>();
 const { has } = useFeature();
 
 const c = computed(() => props.thread.conversation);
 const badge = computed(() => modeBadge(c.value, props.assistantActive, props.me));
-const text = ref('');
+const firstName = computed(() => (c.value.title.startsWith('+') ? null : c.value.title.trim().split(/\s+/)[0]));
 
 // Rola para o fim quando chega mensagem nova (se já estava perto do fim) e ao abrir outra conversa.
 const scroller = ref<HTMLElement | null>(null);
@@ -51,25 +66,30 @@ watch(
         }
     },
 );
-watch(
-    () => c.value.id,
-    () => (text.value = ''),
-);
-// Enviado: limpa a caixa e volta o cursor para ela (com erro, o texto fica para corrigir).
-const composer = ref<InstanceType<typeof UiTextarea> | null>(null);
+// Arquivo arrastado para a conversa: vai para a prévia da caixa de mensagem (só com a janela aberta).
+const composer = ref<InstanceType<typeof WaChatComposer> | null>(null);
+const dragging = ref(false);
+function onDrop(e: DragEvent) {
+    dragging.value = false;
+    const file = e.dataTransfer?.files?.[0];
+    if (file && c.value.window_open) composer.value?.attach(file);
+}
+const onDragOver = (e: DragEvent) => (dragging.value = c.value.window_open && !!e.dataTransfer?.types.includes('Files'));
+function onDragLeave(e: DragEvent) {
+    if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) dragging.value = false;
+}
+
+// Contato: nome completo salvo pela equipe (vale sobre o do cadastro e o do perfil do WhatsApp).
+const editing = ref(false);
+const contactName = ref('');
+function editContact() {
+    contactName.value = c.value.contact_name ?? (c.value.title.startsWith('+') ? (c.value.profile_name ?? '') : c.value.title);
+    editing.value = true;
+}
 watch(
     () => props.busy,
-    async (now, before) => {
-        if (before !== 'send' || now || props.error) return;
-        text.value = '';
-        await nextTick();
-        composer.value?.focus();
-    },
+    (now, before) => before === 'contact' && !now && (editing.value = false),
 );
-
-function submit() {
-    if (text.value.trim() && !props.busy) emit('send', text.value);
-}
 
 const day = (iso: string | null) => (iso ? formatDate(iso, false) : '');
 const dayChanged = (i: number) => i === 0 || day(props.thread.items[i - 1].at) !== day(props.thread.items[i].at);
@@ -102,13 +122,21 @@ const windowText = computed(() => {
 </script>
 
 <template>
-    <section class="flex min-h-0 flex-col" aria-label="Conversa">
+    <section class="relative flex min-h-0 flex-col" aria-label="Conversa" @dragover.prevent="onDragOver" @dragleave="onDragLeave" @drop.prevent="onDrop">
+        <div v-if="dragging" class="pointer-events-none absolute inset-0 z-30 flex items-center justify-center border-2 border-dashed border-ultramar bg-white/80 text-base font-medium text-ink-900">Solte o arquivo para enviar</div>
         <header class="flex flex-wrap items-center gap-3 border-b border-ink-100 px-4 py-3">
             <UiButton icon size="sm" variant="ghost" class="lg:hidden" aria-label="Voltar para as conversas" @click="emit('back')"><ArrowLeft :size="20" /></UiButton>
             <UiAvatar :name="c.title" :src="c.avatar_url" :color-index="c.id" />
             <div class="min-w-[9rem] flex-1">
-                <p class="truncate font-medium" v-tooltip.truncated="c.title">{{ c.title }}</p>
-                <p class="truncate text-xs text-ink-700">{{ c.phone }}<template v-if="c.number"> · pelo número {{ c.number }}</template></p>
+                <p class="flex items-center gap-1">
+                    <span class="truncate font-medium" v-tooltip.truncated="c.title">{{ c.title }}</span>
+                    <UiButton icon size="sm" variant="ghost" :aria-label="c.contact_name ? 'Editar contato' : 'Salvar contato'" v-tooltip="c.contact_name ? 'Editar contato' : 'Salvar contato'" @click="editContact">
+                        <component :is="c.contact_name ? Pencil : UserPlus" :size="18" />
+                    </UiButton>
+                </p>
+                <p class="truncate text-xs text-ink-700">
+                    {{ c.phone }}<template v-if="c.profile_name"> · ~{{ c.profile_name }}</template><template v-if="c.number"> · pelo número {{ c.number }}</template>
+                </p>
             </div>
             <span v-if="c.rating" class="inline-flex items-center gap-0.5 text-sm text-ink-700" v-tooltip="'Nota do último atendimento'"><Star :size="16" filled class="shrink-0 text-warning-600" aria-hidden="true" />{{ c.rating }}</span>
             <UiBadge v-if="c.closed && c.has_inbound" tone="neutral">Atendimento encerrado</UiBadge>
@@ -170,14 +198,16 @@ const windowText = computed(() => {
                             <path fill="currentColor" d="M8 0H1.6C.4 0-.1 1.5.7 2.5L8 11.6V0Z" />
                         </svg>
                         <p v-if="it.kind === 'out' && starts(i)" class="flex items-center gap-1 text-[13px] leading-[22px] font-medium" :class="it.source === 'ai' ? 'text-accent-600' : 'text-ink-700'">
-                            <component :is="SOURCE_ICON[it.source ?? 'template']" :size="16" class="shrink-0" aria-hidden="true" />{{ it.label }}<template v-if="it.account"> · {{ it.account }}</template>
+                            <component :is="SOURCE_ICON[it.source ?? 'template']" :size="16" class="shrink-0" aria-hidden="true" />{{ it.label }}<template v-if="it.account"> · {{ it.account }}</template
+                            ><template v-if="it.source === 'team' && it.template"> · modelo {{ it.template }}</template>
                         </p>
-                        <p v-else-if="it.type_label || it.intent" class="text-[13px] leading-[22px] font-medium text-ink-700">{{ it.type_label ?? it.intent }}</p>
+                        <p v-else-if="it.intent || (it.type_label && !it.media)" class="text-[13px] leading-[22px] font-medium text-ink-700">{{ it.intent ?? it.type_label }}</p>
+                        <WaChatMedia v-if="it.media" :media="it.media" />
                         <!-- A hora fica na última linha do texto quando cabe; senão, desce para uma linha própria, à direita. -->
                         <div class="flow-root break-words text-ink-900">
                             <span v-if="it.text" v-html="waFormat(it.text, true)" />
-                            <span v-else-if="it.kind === 'out'" class="text-ink-500 italic">{{ it.template ? `Modelo ${it.template} (texto anterior ao Chat)` : 'Sem texto' }}</span>
-                            <span v-else-if="it.type_label" class="text-ink-500 italic">O arquivo fica na Meta: peça para a pessoa descrever em texto, se precisar.</span>
+                            <span v-else-if="it.kind === 'out' && !it.media" class="text-ink-500 italic">{{ it.template ? `Modelo ${it.template} (texto anterior ao Chat)` : 'Sem texto' }}</span>
+                            <span v-else-if="it.type_label && !it.media" class="text-ink-500 italic">{{ it.type_label }} sem visualização no Chat.</span>
                             <span class="float-right mt-2 -mb-1 ml-2.5 flex h-[15px] items-center gap-[3px] text-[11px] leading-[15px] whitespace-nowrap text-ink-700">
                                 <template v-if="it.counts_quota">conta na cota ·</template>
                                 {{ time(it.at) }}
@@ -197,26 +227,41 @@ const windowText = computed(() => {
         </div>
 
         <footer class="bg-chat-wallpaper px-3 pt-1 pb-3 sm:px-4">
-            <!-- Caixa de mensagem do WhatsApp: pílula branca sobre o fundo da conversa, com o enviar dentro; cresce até 6 linhas. -->
-            <form v-if="c.window_open" @submit.prevent="submit">
-                <UiTextarea ref="composer" v-model="text" pill :rows="1" auto-grow :max-rows="6" maxlength="4096" :error="error" placeholder="Digite uma mensagem" aria-label="Resposta" @keydown.enter.exact.prevent="submit">
-                    <template #append>
-                        <button
-                            type="submit"
-                            class="flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-100"
-                            :class="text.trim() ? 'bg-selo text-white hover:bg-selo/90' : 'text-ink-500'"
-                            :disabled="!text.trim() || busy === 'send'"
-                            aria-label="Enviar"
-                        >
-                            <UiSpinner v-if="busy === 'send'" size="sm" />
-                            <SendHorizontal v-else :size="20" />
-                        </button>
-                    </template>
-                </UiTextarea>
-            </form>
-            <UiAlert v-else tone="info" :title="c.has_inbound ? 'Janela de 24 h fechada' : 'Sem conversa aberta'">
-                A Meta só aceita mensagem livre até 24 h depois da última mensagem da pessoa. {{ c.has_inbound ? 'Quando ela escrever de novo, você responde por aqui.' : 'Quando ela escrever para a plataforma, a conversa abre aqui.' }}
-            </UiAlert>
+            <!-- Caixa de mensagem do WhatsApp: pílula branca sobre o fundo da conversa, com anexos, emojis e o enviar dentro. -->
+            <WaChatComposer
+                v-if="c.window_open"
+                ref="composer"
+                :conversation-id="c.id"
+                :busy="busy"
+                :error="error"
+                :replies="replies"
+                :media="media"
+                :first-name="firstName"
+                @send="(t) => emit('send', t)"
+                @media="(m) => emit('media', m)"
+                @template="emit('template')"
+                @replies="emit('replies')"
+                @typing="emit('typing')"
+            />
+            <div v-else class="flex flex-wrap items-center gap-3 rounded-lg bg-white px-4 py-3 shadow-sm">
+                <Clock :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
+                <p class="min-w-[12rem] flex-1 text-sm text-ink-700">
+                    <strong class="font-medium text-ink-900">{{ c.has_inbound ? 'Janela de 24 h fechada.' : 'Conversa ainda não aberta.' }}</strong>
+                    Fora da janela, a Meta só aceita modelo aprovado; quando a pessoa responder, a conversa abre por 24 h.
+                </p>
+                <UiButton variant="primary" size="sm" @click="emit('template')"><SendHorizontal :size="18" />Enviar modelo</UiButton>
+            </div>
         </footer>
+
+        <UiModal v-model:open="editing" :title="c.contact_name ? 'Editar contato' : 'Salvar contato'" size="sm">
+            <form id="wa-contact" @submit.prevent="emit('contact', contactName)">
+                <UiInput id="wa-contact-name" v-model="contactName" label="Nome completo" maxlength="120" autocomplete="off" help="Aparece no lugar do nome do cadastro e do perfil do WhatsApp. Vazio volta para o nome do cadastro." />
+                <p class="ods-help mt-3">{{ c.phone }}</p>
+            </form>
+            <template #footer>
+                <UiButton variant="ghost" @click="editing = false">Cancelar</UiButton>
+                <UiButton type="submit" form="wa-contact" variant="primary" :loading="busy === 'contact'">Salvar</UiButton>
+            </template>
+        </UiModal>
     </section>
 </template>

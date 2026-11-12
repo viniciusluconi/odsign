@@ -20,8 +20,8 @@ const start = () => router.post(route('envelopes.store'));
 <template>
     <Head title="Início" />
     <AppLayout>
-        <!-- Faixa de boas-vindas no modo claro: fundo névoa, texto nanquim e os botões padrão do app. -->
-        <section class="bg-nevoa px-4 py-8 text-ink-900 sm:px-8 sm:py-10">
+        <!-- Faixa de boas-vindas sem fundo próprio (transparente sobre o fundo da página), texto nanquim e os botões padrão do app. -->
+        <section class="bg-transparent px-4 py-8 text-ink-900 sm:px-8 sm:py-10">
             <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6">
                 <h1 class="min-w-0 text-2xl leading-8 font-normal break-words sm:text-[32px] sm:leading-10">Bem-vindo(a) de volta, {{ page.props.auth.user?.name }}</h1>
                 <div class="flex flex-wrap gap-3">

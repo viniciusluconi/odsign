@@ -9,6 +9,7 @@ use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\Integration;
 use App\Models\Plan;
+use App\Models\Signup;
 use App\Models\User;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappConversation;
@@ -16,6 +17,7 @@ use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
 use App\Models\WhatsappTemplate;
 use App\Services\Ai\AnthropicService;
+use App\Services\Consent\MarketingConsent;
 use App\Services\Docs\DocsRepository;
 use App\Services\Docs\ProductReference;
 use App\Services\IntegrationConfigurator;
@@ -31,10 +33,13 @@ use App\Services\WhatsApp\WhatsAppInbound;
 use App\Services\WhatsApp\WhatsAppService;
 use Closure;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -42,7 +47,9 @@ use Tests\TestCase;
  * Chat do WhatsApp (Superadmin › WhatsApp › Chat) e o assistente de IA: uma conversa por número com o que foi enviado
  * e recebido, texto dos modelos com código e link mascarados, assumir e devolver, resposta da equipe só na janela de
  * 24 h, IA com a central de ajuda e as ferramentas de conta (senha, identidade pelo código no e-mail, dados da conta),
- * passagem para a equipe e a equipe que assume enquanto a IA escreve. Nunca chama a Meta nem a Anthropic de verdade.
+ * passagem para a equipe e a equipe que assume enquanto a IA escreve; agenda e contatos com o nome completo dos
+ * cadastros, arquivos enviados e recebidos (cópia cifrada), modelos enviados pela equipe, "lida"/"digitando" e respostas
+ * rápidas. Nunca chama a Meta nem a Anthropic de verdade.
  */
 class WhatsAppChatTest extends TestCase
 {
@@ -207,9 +214,10 @@ class WhatsAppChatTest extends TestCase
         $c = WhatsappConversation::first();
 
         $this->actingAs($sa)->get(route('superadmin.whatsapp.index', ['tab' => 'chat', 'conversa' => $c->id]))
-            ->assertInertia(fn ($p) => $p->where('tab', 'chat')->where('chat.conversations.0.title', 'Maria S.')->where('chat.open', $c->id)->where('chat.assistant.enabled', false));
+            ->assertInertia(fn ($p) => $p->where('tab', 'chat')->where('chat.conversations.0.title', 'Maria Souza')->where('chat.open', $c->id)->where('chat.assistant.enabled', false));
         $this->getJson(route('superadmin.whatsapp.chat.index', ['q' => '98765']))->assertOk()->assertJsonPath('conversations.0.id', $c->id);
-        $this->getJson(route('superadmin.whatsapp.chat.show', $c))->assertOk()->assertJsonPath('items.0.text', 'Oi, preciso de ajuda')->assertJsonPath('conversation.mode', 'ai');
+        $this->getJson(route('superadmin.whatsapp.chat.show', $c))->assertOk()->assertJsonPath('items.0.text', 'Oi, preciso de ajuda')->assertJsonPath('conversation.mode', 'ai')
+            ->assertJsonPath('conversation.title', 'Maria Souza')->assertJsonPath('conversation.profile_name', 'Maria S.');
         $this->assertSame(0, $c->fresh()->unread, 'abrir marca como lida');
 
         // Responder assume a conversa (as respostas automáticas param).
@@ -527,9 +535,11 @@ class WhatsAppChatTest extends TestCase
         $envelope->account_id = $user->account_id;
         $envelope->save();
         $recipient = $envelope->recipients()->create(['name' => 'João Pereira', 'email' => null, 'phone' => '5511912345678', 'type' => 'signer', 'status' => 'sent', 'routing_order' => 1, 'channel' => 'whatsapp']);
-        WhatsappMessage::create(['action' => 'signing_invite', 'to' => '5511912345678', 'account_id' => $user->account_id, 'recipient_id' => $recipient->id, 'envelope_id' => $envelope->id, 'status' => 'delivered', 'body' => 'Olá, João! ...']);
+        WhatsappMessage::create(['action' => 'signing_invite', 'to' => '5511912345678', 'account_id' => $user->account_id, 'user_id' => $user->id, 'recipient_id' => $recipient->id, 'envelope_id' => $envelope->id, 'status' => 'delivered', 'body' => 'Olá, João! ...']);
         $c = WhatsappConversation::where('wa_id', WhatsAppChat::key('5511912345678'))->firstOrFail();
-        $this->assertSame('João Pereira', $c->name);
+        $this->assertSame('João Pereira', $c->title(), 'o nome do signatário vira o contato da conversa');
+        $this->assertSame('recipient', $c->contact_source);
+        $this->assertNull($c->user_id, 'o remetente do convite não é o cadastro de quem recebe');
         $this->assertNull($c->account_id, 'a conta de quem enviou fica na mensagem, não na conversa do destinatário');
         WhatsappReply::create(['wamid' => 'wamid.J', 'from' => '551112345678', 'conversation_id' => $c->id, 'type' => 'text', 'text' => 'Não consigo assinar', 'intent' => 'text']);
 
@@ -547,5 +557,185 @@ class WhatsAppChatTest extends TestCase
         $this->assertStringNotContainsString('captura:', $article['markdown']);
         $this->assertStringNotContainsString('](artigo:', $article['markdown']);
         $this->assertStringContainsString('http', $article['markdown']);
+    }
+
+    // ---------------------------------------------------------------- contatos, arquivos e modelos da equipe
+
+    /** Meta simulada com upload de arquivo, mídia recebida (endereço e download) e envio de mensagens. */
+    protected function fakeMetaMedia(): void
+    {
+        $n = 0;
+        Http::fake([
+            'lookaside.fbsbx.com/*' => Http::response('bytes-da-foto', 200, ['Content-Type' => 'image/jpeg']),
+            'graph.facebook.com/*' => function (HttpRequest $r) use (&$n) {
+                if (str_ends_with(parse_url($r->url(), PHP_URL_PATH), '/media')) {
+                    return Http::response(['id' => 'media-up-1']);
+                }
+                if (str_contains($r->url(), '/media-in-1')) {
+                    return Http::response(['url' => 'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1', 'mime_type' => 'image/jpeg', 'file_size' => 13, 'id' => 'media-in-1']);
+                }
+                $n++;
+
+                return Http::response(($r->data()['status'] ?? null) === 'read' ? ['success' => true] : ['messaging_product' => 'whatsapp', 'contacts' => [['wa_id' => '551187654321']], 'messages' => [['id' => "wamid.OUT{$n}"]]]);
+            },
+        ]);
+    }
+
+    /** Pedidos à Cloud API com o corpo em JSON (envios, leitura e digitando). */
+    protected function metaCalls(): array
+    {
+        return collect(Http::recorded())->map(fn ($pair) => $pair[0])->filter(fn (HttpRequest $r) => str_contains($r->url(), 'graph.facebook.com') && $r->isJson())->map(fn (HttpRequest $r) => $r->data())->values()->all();
+    }
+
+    public function test_agenda_brings_the_full_names_of_registrations_and_the_team_saves_contacts(): void
+    {
+        $this->whatsappReady();
+        $this->fakeMeta();
+        $user = $this->customer();
+        $sa = User::factory()->superadmin()->create(['name' => 'Ana Suporte', 'phone' => '5511900000001']);
+        Signup::create(['email' => 'carlos@exemplo.com', 'first_name' => 'Carlos', 'last_name' => 'Lima', 'phone' => '5521998887766']);
+        $envelope = new Envelope(['subject' => 'Contrato', 'status' => 'sent', 'sent_at' => now(), 'sender_id' => $user->id]);
+        $envelope->account_id = Account::first()->id;
+        $envelope->save();
+        $envelope->recipients()->create(['name' => 'Beatriz Costa', 'phone' => '5531997776655', 'type' => 'signer', 'status' => 'sent', 'routing_order' => 1, 'channel' => 'sms']);
+
+        $this->actingAs($sa);
+        $agenda = $this->getJson(route('superadmin.whatsapp.chat.contacts'))->assertOk()->json();
+        $this->assertSame(['Beatriz Costa', 'Carlos Lima', 'Maria Souza'], array_column($agenda['contacts'], 'name'), 'um por número, em ordem alfabética, sem a equipe');
+        $this->assertSame(['recipient', 'signup', 'user'], array_column($agenda['contacts'], 'source'));
+        $this->assertSame('Signatário · Imobiliária Exemplo', $agenda['contacts'][0]['detail']);
+        $this->assertSame(['Carlos Lima'], array_column($this->getJson(route('superadmin.whatsapp.chat.contacts', ['q' => '98887']))->json('contacts'), 'name'));
+        $this->assertSame('5541999998888', $this->getJson(route('superadmin.whatsapp.chat.contacts', ['q' => '(41) 99999-8888']))->json('typed.number'), 'número fora da agenda');
+
+        // Conversa com o contato da agenda: sem mensagens ela é só o contato (não entra na lista do Chat).
+        $c = WhatsappConversation::findOrFail($this->postJson(route('superadmin.whatsapp.chat.start'), ['phone' => '5521998887766'])->assertOk()->assertJsonPath('conversation.title', 'Carlos Lima')->json('conversation.id'));
+        $this->assertSame('signup', $c->contact_source);
+        $this->assertSame([], $this->getJson(route('superadmin.whatsapp.chat.index'))->json('conversations'));
+
+        $this->putJson(route('superadmin.whatsapp.chat.contact', $c), ['name' => '  Carlos  Henrique Lima '])->assertOk()->assertJsonPath('conversation.title', 'Carlos Henrique Lima')->assertJsonPath('conversation.contact_name', 'Carlos Henrique Lima');
+        $this->assertTrue(ActivityLog::where('action', 'whatsapp_contact')->where('target_id', (string) $c->id)->where('user_id', $sa->id)->exists());
+        $this->inbound('wamid.CAR', ['type' => 'text', 'text' => ['body' => 'Oi']] + ['from' => '552198887766'], 'Cacá');
+        $c->refresh();
+        $this->assertSame('Carlos Henrique Lima', $c->title(), 'o contato salvo vale sobre o perfil do WhatsApp');
+        $this->assertSame('Cacá', $this->getJson(route('superadmin.whatsapp.chat.show', $c))->json('conversation.profile_name'));
+        $this->putJson(route('superadmin.whatsapp.chat.contact', $c), ['name' => ''])->assertOk()->assertJsonPath('conversation.title', 'Carlos Lima');
+
+        // Novo contato: nome completo e celular (outro país com +).
+        $this->postJson(route('superadmin.whatsapp.chat.start'), ['phone' => '+1 415 555 0100', 'name' => 'John Doe'])->assertOk()->assertJsonPath('conversation.title', 'John Doe')->assertJsonPath('conversation.window_open', false);
+        $this->postJson(route('superadmin.whatsapp.chat.start'), ['phone' => '123'])->assertStatus(422)->assertJsonValidationErrors('phone');
+
+        $this->actingAs(User::factory()->create())->getJson(route('superadmin.whatsapp.chat.contacts'))->assertForbidden();
+    }
+
+    public function test_team_sends_files_and_sees_the_files_received(): void
+    {
+        $this->whatsappReady();
+        $this->fakeMetaMedia();
+        $this->customer();
+        $sa = User::factory()->superadmin()->create(['name' => 'Ana Suporte']);
+        $this->text('wamid.IN1', 'Segue a foto do erro');
+        $this->inbound('wamid.IMG', ['type' => 'image', 'image' => ['caption' => 'Tela', 'mime_type' => 'image/jpeg', 'id' => 'media-in-1']]);
+        $c = WhatsappConversation::first();
+
+        // Recebida: a fila baixa da Meta na hora (a Meta guarda por 7 dias) e guarda a cópia cifrada.
+        $reply = WhatsappReply::where('wamid', 'wamid.IMG')->first();
+        $this->assertSame(['image', 'media-in-1', 13], [$reply->media['type'], $reply->media['id'], $reply->media['size']]);
+        $this->assertNotSame('bytes-da-foto', Storage::disk(config('filesystems.documents'))->get($reply->media['path']), 'a cópia fica cifrada');
+        $this->assertSame('bytes-da-foto', Crypt::decryptString(Storage::disk(config('filesystems.documents'))->get($reply->media['path'])));
+        $this->actingAs($sa);
+        $item = collect($this->getJson(route('superadmin.whatsapp.chat.show', $c))->json('items'))->firstWhere('key', 'in-'.$reply->id);
+        $this->assertSame('image', $item['media']['type']);
+        $file = $this->get($item['media']['url'])->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->assertSame('bytes-da-foto', $file->getContent());
+        $this->assertStringStartsWith('inline', $file->headers->get('Content-Disposition'));
+        $this->get(route('superadmin.whatsapp.chat.file', [$c, 'in-'.$reply->id, 'baixar' => 1]))->assertHeader('Content-Type', 'application/octet-stream');
+        $this->get(route('superadmin.whatsapp.chat.file', [$c, 'in-999999']))->assertNotFound();
+
+        // Enviada: o arquivo vai para a Meta e a mensagem sai com o id dele e a legenda.
+        $this->post(route('superadmin.whatsapp.chat.media', $c), ['file' => UploadedFile::fake()->image('print.png', 20, 20), 'caption' => 'Veja este passo'], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('conversation.mode', 'human');
+        $sent = WhatsappMessage::where('action', 'chat_reply')->latest('id')->first();
+        $this->assertSame(['image', 'image/png', 'print.png', 'media-up-1'], [$sent->media['type'], $sent->media['mime'], $sent->media['name'], $sent->media['id']]);
+        $this->assertSame([$sa->id, 'Veja este passo', 'accepted'], [$sent->sender_id, $sent->body, $sent->status]);
+        $upload = collect(Http::recorded())->map(fn ($p) => $p[0])->first(fn (HttpRequest $r) => str_ends_with(parse_url($r->url(), PHP_URL_PATH), '/222/media'));
+        $this->assertTrue($upload->isMultipart());
+        $message = collect($this->metaCalls())->firstWhere('type', 'image');
+        $this->assertSame(['id' => 'media-up-1', 'caption' => 'Veja este passo'], $message['image']);
+        $this->assertSame('[Imagem] Veja este passo', $c->fresh()->last_preview);
+        $outItem = collect($this->getJson(route('superadmin.whatsapp.chat.show', $c))->json('items'))->firstWhere('key', 'out-'.$sent->id);
+        $this->assertSame('Ana Suporte', $outItem['label']);
+        $this->get($outItem['media']['url'])->assertOk()->assertHeader('Content-Type', 'image/png');
+
+        // Documento do Office (zip pelo conteúdo) vale pela extensão, com o nome do arquivo; o resto a Meta não aceita.
+        $this->post(route('superadmin.whatsapp.chat.media', $c), ['file' => UploadedFile::fake()->create('contrato.docx', 30, 'application/zip')], ['Accept' => 'application/json'])->assertOk();
+        $this->assertSame(['id' => 'media-up-1', 'filename' => 'contrato.docx'], collect($this->metaCalls())->firstWhere('type', 'document')['document']);
+        $this->post(route('superadmin.whatsapp.chat.media', $c), ['file' => UploadedFile::fake()->create('fotos.zip', 30, 'application/zip')], ['Accept' => 'application/json'])->assertStatus(422)->assertJsonValidationErrors(['file' => 'Formato']);
+        $this->post(route('superadmin.whatsapp.chat.media', $c), ['file' => UploadedFile::fake()->create('grande.png', 6000, 'image/png')], ['Accept' => 'application/json'])->assertStatus(422)->assertJsonValidationErrors(['file' => '5 MB']);
+
+        $this->travel(25)->hours();
+        $this->post(route('superadmin.whatsapp.chat.media', $c), ['file' => UploadedFile::fake()->image('print.png')], ['Accept' => 'application/json'])->assertStatus(422)->assertJsonValidationErrors(['file' => 'janela de 24 h']);
+    }
+
+    public function test_team_starts_a_conversation_with_an_approved_template(): void
+    {
+        $this->whatsappReady();
+        $this->fakeMeta();
+        $user = $this->customer();
+        $sa = User::factory()->superadmin()->create(['name' => 'Ana Suporte']);
+        WhatsappTemplate::create(['meta_id' => '9003', 'name' => 'odsign_oferta', 'language' => 'pt_BR', 'category' => 'MARKETING', 'status' => 'APPROVED', 'components' => [['type' => 'BODY', 'text' => 'Oi, {{1}}! Temos um plano novo.']]]);
+        $this->actingAs($sa);
+        $id = $this->postJson(route('superadmin.whatsapp.chat.start'), ['phone' => '(11) 91234-0000'])->assertOk()->json('conversation.id');
+        $c = WhatsappConversation::findOrFail($id);
+
+        $templates = collect($this->getJson(route('superadmin.whatsapp.chat.templates', $c))->assertOk()->json('templates'))->keyBy('name');
+        $this->assertFalse($templates->has('odsign_codigo'), 'autenticação só leva códigos');
+        $this->assertNotNull($templates['odsign_oferta']['blocked'], 'marketing só com o aceite da pessoa');
+        $invite = $templates['odsign_convite'];
+        $this->assertNull($invite['blocked']);
+        $fields = collect($invite['fields'])->keyBy('label');
+        $this->assertSame('Ana Suporte', $fields['Quem enviou']['value'], 'o que se sabe já vem preenchido');
+        $values = collect($invite['fields'])->map(fn ($f) => ['key' => $f['key'], 'value' => $f['value'] ?: ($f['component'] === 'button' ? 'k3J9xQ2mWv' : 'Contrato de locação')])->all();
+
+        $this->postJson(route('superadmin.whatsapp.chat.template', $c), ['template_id' => $invite['id'], 'values' => array_map(fn ($v) => ['value' => ''] + $v, array_slice($values, 0, 1))])->assertStatus(422)->assertJsonValidationErrors(['template_id' => 'Preencha']);
+        $this->postJson(route('superadmin.whatsapp.chat.template', $c), ['template_id' => $invite['id'], 'values' => $values])->assertOk()->assertJsonPath('conversation.mode', 'human')->assertJsonPath('conversation.assignee.id', $sa->id);
+        $sent = WhatsappMessage::where('action', 'chat_template')->firstOrFail();
+        $this->assertSame([$sa->id, 'odsign_convite', false], [$sent->sender_id, $sent->template_name, $sent->counts_quota]);
+        $this->assertStringContainsString('Contrato de locação', $sent->body);
+        $call = collect($this->metaCalls())->firstWhere('type', 'template');
+        $this->assertSame('odsign_convite', $call['template']['name']);
+        $this->assertSame('+551112340000', $call['to'], 'celular brasileiro vai sem o 9');
+        $this->assertSame([$c->id], array_column($this->getJson(route('superadmin.whatsapp.chat.index'))->json('conversations'), 'id'), 'com a primeira mensagem, a conversa entra na lista');
+        $item = collect($this->getJson(route('superadmin.whatsapp.chat.show', $c))->json('items'))->firstWhere('key', 'out-'.$sent->id);
+        $this->assertSame(['team', 'Ana Suporte', 'odsign_convite'], [$item['source'], $item['label'], $item['template']]);
+
+        // Marketing: só para o usuário da plataforma com o aceite.
+        $this->text('wamid.M1', 'Oi');
+        $maria = WhatsappConversation::where('user_id', $user->id)->firstOrFail();
+        $offer = ['template_id' => $templates['odsign_oferta']['id'], 'values' => [['key' => 'body.1', 'value' => 'Maria']]];
+        $this->postJson(route('superadmin.whatsapp.chat.template', $maria), $offer)->assertStatus(422)->assertJsonValidationErrors(['template_id' => 'marketing']);
+        app(MarketingConsent::class)->grant($user, ['whatsapp'], 'test');
+        $this->postJson(route('superadmin.whatsapp.chat.template', $maria), $offer)->assertOk();
+    }
+
+    public function test_opening_marks_as_read_typing_shows_the_indicator_and_quick_replies_are_saved(): void
+    {
+        $this->withoutDefer();
+        $this->whatsappReady();
+        $this->fakeMetaMedia();
+        $this->customer();
+        $sa = User::factory()->superadmin()->create();
+        $this->text('wamid.IN1', 'Oi');
+        $this->text('wamid.IN2', 'Tudo bem?');
+        $c = WhatsappConversation::first();
+
+        $this->actingAs($sa)->getJson(route('superadmin.whatsapp.chat.show', $c))->assertOk();
+        $read = collect($this->metaCalls())->firstWhere('status', 'read');
+        $this->assertSame(['messaging_product' => 'whatsapp', 'status' => 'read', 'message_id' => 'wamid.IN2'], $read, 'a última recebida (e as anteriores) ficam lidas');
+        $this->postJson(route('superadmin.whatsapp.chat.typing', $c))->assertNoContent();
+        $this->assertSame(['type' => 'text'], collect($this->metaCalls())->last()['typing_indicator']);
+
+        $this->putJson(route('superadmin.whatsapp.chat.quick-replies'), ['replies' => [['shortcut' => 'Boas Vindas!', 'text' => 'Olá, {nome}! Como posso ajudar?'], ['shortcut' => 'senha', 'text' => 'Use Esqueci minha senha na tela de entrada.']]])
+            ->assertOk()->assertJsonPath('replies.0.shortcut', 'boasvindas')->assertJsonPath('replies.1.shortcut', 'senha');
+        $this->get(route('superadmin.whatsapp.index', ['tab' => 'chat']))->assertInertia(fn ($p) => $p->where('chat.quick_replies.0.text', 'Olá, {nome}! Como posso ajudar?')->where('chat.media.image.max', 5));
     }
 }

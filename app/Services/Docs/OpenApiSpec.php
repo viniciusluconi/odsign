@@ -159,6 +159,10 @@ class OpenApiSpec
                         signatário (`signer` ou `in_person_signer`) precisa de pelo menos um campo `signature` em
                         `fields` (fluxo por campos).
 
+                        **CPF ou CNPJ.** Com `require_tax_id=1`, o signatário digita o CPF (ou o CNPJ, se assina por
+                        uma empresa) antes de assinar; os dígitos verificadores são conferidos e o número sai em
+                        `tax_id` e na trilha de assinaturas.
+
                         **Pendências no envio.** Se `send=1` e algo impedir o envio (signatário sem forma de
                         autenticação nem campo, token pelo celular sem `phone`, forma indisponível no plano, limite
                         mensal atingido), a resposta é `422` com as pendências em `errors.envelope` **e o envelope fica
@@ -185,6 +189,7 @@ class OpenApiSpec
                             ['recipients[0][name]', 'Maria Souza'],
                             ['recipients[0][email]', 'maria@exemplo.com.br'],
                             ['recipients[0][auth_method]', 'email'],
+                            ['recipients[0][require_tax_id]', '1'],
                             ['send', '1'],
                         ],
                         'files' => ['contrato.pdf'],
@@ -357,7 +362,7 @@ class OpenApiSpec
             'EnvelopeStatus' => ['type' => 'string', 'enum' => array_keys(Envelope::STATUS_LABELS), 'description' => 'Estado do envelope: '.$enumDoc(['created' => 'rascunho', 'sent' => 'em curso, ninguém abriu ainda', 'delivered' => 'em curso, alguém já abriu', 'correct' => 'em correção pelo remetente', 'completed' => 'concluído', 'declined' => 'recusado', 'voided' => 'anulado', 'expired' => 'expirado']).'.'],
             'RecipientStatus' => ['type' => 'string', 'enum' => array_keys(Recipient::STATUS_LABELS), 'description' => 'Estado do destinatário: '.$enumDoc(['created' => 'aguardando a vez', 'sent' => 'convite enviado', 'delivered' => 'abriu o documento', 'signed' => 'assinou (ou visualizou, se viewer)', 'completed' => 'cópia entregue na conclusão (cc)', 'declined' => 'recusou']).'.'],
             'RecipientType' => ['type' => 'string', 'enum' => array_keys(Recipient::TYPES), 'description' => 'Papel: '.$enumDoc(['signer' => 'assinatura obrigatória', 'in_person_signer' => 'assinatura presencial', 'cc' => 'apenas cópia (recebe o documento na conclusão)', 'viewer' => 'apenas visualização (precisa abrir, não assina)']).'.'],
-            'AuthMethod' => ['type' => 'string', 'enum' => array_keys(Recipient::AUTH_METHODS), 'description' => 'Forma de autenticação de quem assina: '.$enumDoc(['link' => 'só o acesso pelo link pessoal e a confirmação na tela', 'signature' => 'assinatura manuscrita desenhada na tela', 'email' => 'token de 6 dígitos enviado ao e-mail na hora de assinar (exige `channel=email`)', 'sms' => 'token de 6 dígitos por SMS (exige `phone`)', 'whatsapp' => 'token de 6 dígitos pelo WhatsApp (exige `phone`)', 'document' => 'fotos da frente e do verso de um documento oficial com foto, pela câmera do navegador (conforme o plano)']).'.'],
+            'AuthMethod' => ['type' => 'string', 'enum' => array_keys(Recipient::AUTH_METHODS), 'description' => 'Forma de autenticação de quem assina: '.$enumDoc(['link' => 'só o acesso pelo link pessoal e a confirmação na tela', 'signature' => 'assinatura manuscrita desenhada na tela', 'email' => 'token de 6 dígitos enviado ao e-mail na hora de assinar (exige `channel=email`)', 'sms' => 'token de 6 dígitos por SMS (exige `phone`)', 'whatsapp' => 'token de 6 dígitos pelo WhatsApp (exige `phone`)', 'document' => 'fotos da frente e do verso de um documento oficial com foto, pela câmera do navegador (conforme o plano)', 'selfie' => 'selfie com um documento oficial com foto ao lado do rosto, pela câmera da frente do navegador (conforme o plano)']).'.'],
             'Channel' => ['type' => 'string', 'enum' => array_keys(Recipient::CHANNELS), 'description' => 'Forma de envio do convite e dos lembretes. Com `whatsapp` ou `sms` (exige `phone`), a mensagem sai pelo número da plataforma e conta na cota do plano.'],
             'EnvelopeSummary' => [
                 'type' => 'object',
@@ -470,6 +475,8 @@ class OpenApiSpec
                     'sms_auth' => ['type' => 'boolean', 'description' => 'Código por SMS para **abrir** o documento (opção antiga; prefira `auth_method`).'],
                     'auth_method' => ['oneOf' => [['$ref' => '#/components/schemas/AuthMethod'], ['type' => 'null']], 'description' => '`null` para quem não assina (cc, viewer) e para quem assina pelos campos.'],
                     'auth_label' => ['type' => ['string', 'null'], 'description' => 'Nome da forma de autenticação ('.implode(', ', Recipient::AUTH_METHODS).').'],
+                    'require_tax_id' => ['type' => ['boolean', 'null'], 'description' => 'Pede o CPF ou o CNPJ antes de assinar. `null` para quem não assina e para quem foi criado sem a opção (não é perguntado).'],
+                    'tax_id' => ['type' => ['string', 'null'], 'description' => 'CPF ou CNPJ informado pelo signatário, com a pontuação (`123.456.789-09`, `12.345.678/0001-95` ou o CNPJ alfanumérico `12.ABC.345/01DE-35`).'],
                     'private_message' => ['type' => ['string', 'null']],
                     'color_index' => ['type' => ['integer', 'null'], 'description' => 'Cor do destinatário no app.'],
                     'sent_at' => $date('Convite enviado.'),
@@ -574,6 +581,7 @@ class OpenApiSpec
                     'phone' => ['type' => 'string', 'maxLength' => 30, 'description' => 'Celular com DDD (`11987654321`); fora do Brasil, `+` e o código do país.'],
                     'channel' => ['$ref' => '#/components/schemas/Channel'],
                     'auth_method' => ['$ref' => '#/components/schemas/AuthMethod'],
+                    'require_tax_id' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 0, 'description' => '`1`: o signatário digita o CPF ou o CNPJ (com conferência dos dígitos) antes de assinar, e o número vai para a trilha de assinaturas. Na tela Preparar do app a opção vem marcada.'],
                     'whatsapp_auth' => ['type' => 'integer', 'enum' => [0, 1], 'description' => 'Opção antiga: código pelo WhatsApp para abrir (precisa de `phone`).'],
                     'sms_auth' => ['type' => 'integer', 'enum' => [0, 1], 'description' => 'Opção antiga: código por SMS para abrir (precisa de `phone`).'],
                 ],
@@ -760,7 +768,7 @@ class OpenApiSpec
                 'name' => 'Maria Souza', 'email' => 'maria@exemplo.com.br', 'routing_order' => 1,
                 'status' => $delivered ? 'delivered' : 'sent', 'status_label' => Recipient::STATUS_LABELS[$delivered ? 'delivered' : 'sent'],
                 'has_access_code' => false, 'phone' => null, 'channel' => 'email', 'whatsapp_auth' => false, 'sms_auth' => false,
-                'auth_method' => 'email', 'auth_label' => Recipient::AUTH_METHODS['email'], 'private_message' => null, 'color_index' => 0,
+                'auth_method' => 'email', 'auth_label' => Recipient::AUTH_METHODS['email'], 'require_tax_id' => true, 'tax_id' => null, 'private_message' => null, 'color_index' => 0,
                 'sent_at' => '2026-11-11T13:05:12+00:00', 'delivered_at' => $delivered ? '2026-11-11T13:40:02+00:00' : null,
                 'signed_at' => null, 'declined_at' => null, 'decline_reason' => null,
             ]],

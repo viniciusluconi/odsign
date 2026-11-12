@@ -22,6 +22,7 @@ export const ACTION_LABELS: Record<string, string> = {
     whatsapp_rating: 'recebeu a nota do atendimento na',
     whatsapp_closed: 'encerrou o atendimento na',
     whatsapp_reopened: 'reabriu o atendimento na',
+    whatsapp_contact: 'salvou o contato na',
 };
 
 export const TARGET_LABELS: Record<string, string> = { User: 'usuário', Account: 'conta', Envelope: 'envelope', Plan: 'plano', Payment: 'cobrança', Subscription: 'assinatura', Integration: 'integração', Contact: 'contato', Folder: 'pasta', WhatsappConversation: 'conversa do WhatsApp com', ApiToken: 'token da API', Webhook: 'webhook' };

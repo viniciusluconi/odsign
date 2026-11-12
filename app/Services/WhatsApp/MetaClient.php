@@ -72,14 +72,18 @@ class MetaClient
         return $this->phoneNumberId;
     }
 
-    protected function http(): PendingRequest
+    /** $json: corpo em JSON (sem ele, o envio de arquivo monta o multipart). */
+    protected function http(bool $json = true): PendingRequest
     {
         if (! $this->token) {
             throw new MetaApiException('Informe o token de acesso da Meta.');
         }
 
-        $http = Http::baseUrl(self::BASE_URL.'/'.$this->version())->acceptJson()->asJson()
+        $http = Http::baseUrl(self::BASE_URL.'/'.$this->version())->acceptJson()
             ->connectTimeout(10)->timeout(20)->withToken($this->token)->withHeaders(['User-Agent' => 'OdSign']);
+        if ($json) {
+            $http->asJson();
+        }
 
         // Com o segredo do app, toda chamada leva a prova do token (exigida quando o app ativa "Require App Secret").
         return $this->appSecret ? $http->withQueryParameters(['appsecret_proof' => hash_hmac('sha256', $this->token, $this->appSecret)]) : $http;
@@ -354,6 +358,95 @@ class MetaClient
             'type' => 'text',
             'text' => ['preview_url' => $preview, 'body' => mb_substr($body, 0, 4096)],
         ]);
+    }
+
+    /**
+     * Arquivo já enviado à Meta (uploadMedia), dentro da janela de atendimento: image, video, audio, document ou
+     * sticker. Legenda só em imagem, vídeo e documento (até 1.024 caracteres); o documento leva o nome do arquivo.
+     *
+     * @return array<string, mixed>
+     */
+    public function sendMedia(string $to, string $type, string $mediaId, ?string $caption = null, ?string $fileName = null, ?string $phoneNumberId = null): array
+    {
+        $media = ['id' => $mediaId];
+        if ($caption !== null && trim($caption) !== '' && in_array($type, ['image', 'video', 'document'], true)) {
+            $media['caption'] = mb_substr($caption, 0, 1024);
+        }
+        if ($type === 'document' && $fileName) {
+            $media['filename'] = mb_substr($fileName, 0, 240);
+        }
+
+        return $this->call('post', ($phoneNumberId ?: $this->phone()).'/messages', [
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => '+'.Phone::whatsapp($to),
+            'type' => $type,
+            $type => $media,
+        ]);
+    }
+
+    /**
+     * Marca a mensagem recebida (e as anteriores da conversa) como lida: a pessoa vê os ✓✓ azuis. $typing mostra
+     * "digitando…" até a resposta sair (no máximo 25 s).
+     */
+    public function markRead(string $wamid, ?string $phoneNumberId = null, bool $typing = false): void
+    {
+        $this->call('post', ($phoneNumberId ?: $this->phone()).'/messages', ['messaging_product' => 'whatsapp', 'status' => 'read', 'message_id' => $wamid] + ($typing ? ['typing_indicator' => ['type' => 'text']] : []));
+    }
+
+    /** Envia o arquivo para a Meta (POST /{número}/media, multipart) e devolve o id da mídia, que vale 30 dias. */
+    public function uploadMedia(string $contents, string $mime, string $fileName, ?string $phoneNumberId = null): string
+    {
+        try {
+            $res = $this->http(false)->timeout(90)->attach('file', $contents, $fileName, ['Content-Type' => $mime])
+                ->post(($phoneNumberId ?: $this->phone()).'/media', ['messaging_product' => 'whatsapp', 'type' => $mime]);
+        } catch (ConnectionException) {
+            throw new MetaApiException('Meta: sem resposta da Graph API (tempo esgotado ou rede indisponível). Tente novamente.');
+        }
+        if (! $res->successful()) {
+            throw $this->error($res);
+        }
+        $id = (string) ($res->json('id') ?? '');
+
+        return $id !== '' ? $id : throw new MetaApiException('Meta: o arquivo foi enviado, mas a Meta não devolveu o identificador.');
+    }
+
+    /**
+     * Endereço temporário (5 minutos) de uma mídia: as recebidas ficam 7 dias na Meta; as enviadas, 30.
+     *
+     * @return array{url: string, mime_type: string|null, file_size: int|null}
+     */
+    public function media(string $mediaId): array
+    {
+        $res = $this->call('get', rawurlencode($mediaId));
+        $url = (string) ($res['url'] ?? '');
+        if (! str_starts_with($url, 'https://')) {
+            throw new MetaApiException('Meta: o arquivo não está mais disponível (a Meta guarda os recebidos por 7 dias).', null, null, null, 404);
+        }
+
+        return ['url' => $url, 'mime_type' => isset($res['mime_type']) ? (string) $res['mime_type'] : null, 'file_size' => isset($res['file_size']) ? (int) $res['file_size'] : null];
+    }
+
+    /** Baixa o arquivo do endereço de media() (exige o token; sem o appsecret_proof, que a URL assinada recusa). */
+    public function download(string $url, int $maxBytes): string
+    {
+        if (! str_starts_with($url, 'https://') || ! $this->token) {
+            throw new MetaApiException('Meta: endereço do arquivo inválido.', null, null, null, 400);
+        }
+        try {
+            $res = Http::withToken($this->token)->withHeaders(['User-Agent' => 'OdSign'])->connectTimeout(10)->timeout(90)->get($url);
+        } catch (ConnectionException) {
+            throw new MetaApiException('Meta: sem resposta ao baixar o arquivo (tempo esgotado ou rede indisponível). Tente novamente.');
+        }
+        if (! $res->successful()) {
+            throw new MetaApiException('Meta: não foi possível baixar o arquivo (HTTP '.$res->status().').', null, null, null, $res->status());
+        }
+        $body = $res->body();
+        if (strlen($body) > $maxBytes) {
+            throw new MetaApiException('Arquivo grande demais para abrir no Chat.', null, null, null, 413);
+        }
+
+        return $body;
     }
 
     /**

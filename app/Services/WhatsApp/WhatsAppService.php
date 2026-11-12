@@ -14,9 +14,11 @@ use App\Models\WhatsappMessage;
 use App\Models\WhatsappTemplate;
 use App\Services\AuditLogger;
 use App\Services\Journeys\JourneyService;
+use App\Services\Storage\DocumentStorage;
 use App\Support\Dates;
 use App\Support\Phone;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
@@ -469,6 +471,61 @@ class WhatsAppService
 
             return null;
         }
+    }
+
+    /**
+     * Arquivo da equipe no Chat (imagem, vídeo, áudio ou documento, só dentro da janela de atendimento): guarda a cópia
+     * cifrada para a conversa, envia o arquivo para a Meta e a mensagem com o id dele. Nunca lança: o registro volta
+     * "failed", com o erro da Meta, quando não saiu.
+     *
+     * @param  array{type: string, mime: string, name: string, size: int}  $media
+     * @param  array{account_id?: int|null, user_id?: int|null, sender_id?: int|null}  $context
+     */
+    public function sendMedia(string $to, array $media, string $contents, ?string $caption = null, ?string $phoneNumberId = null, array $context = [], string $action = 'chat_reply'): WhatsappMessage
+    {
+        $message = WhatsappMessage::create($this->base($action, $to, $context + ['phone_number_id' => $phoneNumberId]) + ['status' => 'queued', 'counts_quota' => false, 'body' => $caption, 'media' => $media, 'sender_id' => $context['sender_id'] ?? null]);
+        try {
+            $path = 'whatsapp/chat/'.($message->conversation_id ?: 'sem-conversa').'/out-'.$message->id;
+            app(DocumentStorage::class)->put($path, Crypt::encryptString($contents));
+            $media['path'] = $path;
+        } catch (\Throwable $e) {
+            Log::warning('Falha ao guardar a cópia do arquivo do Chat', ['message_id' => $message->id, 'error' => $e->getMessage()]);
+        }
+        try {
+            $client = $this->client();
+            $media['id'] = $client->uploadMedia($contents, $media['mime'], $media['name'], $phoneNumberId);
+            $res = $client->sendMedia($message->to, $media['type'], $media['id'], $caption, $media['name'], $phoneNumberId);
+            $message->update(['status' => 'accepted', 'media' => $media, 'phone_number_id' => $phoneNumberId ?: $client->phoneNumberId(), 'wamid' => $res['messages'][0]['id'] ?? null, 'wa_id' => $res['contacts'][0]['wa_id'] ?? $res['contacts'][0]['user_id'] ?? null]);
+        } catch (MetaApiException $e) {
+            $message->update(['status' => 'failed', 'failed_at' => now(), 'media' => $media, 'error_code' => $e->metaCode ? (string) $e->metaCode : null, 'error' => $e->getMessage()]);
+            Log::warning('Falha no envio de arquivo pelo WhatsApp', ['message_id' => $message->id, 'error' => $e->getMessage()]);
+        }
+
+        return $message;
+    }
+
+    /**
+     * Modelo aprovado escolhido no Chat (fora das ações): os valores vêm digitados pela equipe, um por parâmetro do
+     * modelo (body.1, header.1, button.0; a imagem do cabeçalho é a do modelo). Envia na hora e devolve o registro e o
+     * erro da Meta (null quando aceito). Não conta na cota de nenhuma conta.
+     *
+     * @param  array<string, string>  $values
+     * @param  array{account_id?: int|null, user_id?: int|null, sender_id?: int|null, phone_number_id?: string|null}  $context
+     * @return array{0: WhatsappMessage, 1: MetaApiException|null}
+     */
+    public function sendTemplateNow(WhatsappTemplate $t, string $to, array $values, array $context = [], string $action = 'chat_template'): array
+    {
+        $mapping = collect(TemplateSchema::parameters($t))->mapWithKeys(fn ($p) => [$p['key'] => $p['key']])->all();
+        $message = WhatsappMessage::create($this->base($action, $to, $context) + [
+            'template_name' => $t->name,
+            'language' => $t->language,
+            'body' => TemplateSchema::render($t, $mapping, $values),
+            'status' => 'queued',
+            'counts_quota' => false,
+            'sender_id' => $context['sender_id'] ?? null,
+        ]);
+
+        return [$message, $this->deliver($message, TemplateSchema::components($t, $mapping, $values))];
     }
 
     /**

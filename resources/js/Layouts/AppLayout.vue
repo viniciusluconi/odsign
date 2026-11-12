@@ -5,7 +5,6 @@ import {
     BarChart3,
     ChevronDown,
     Contact,
-    FileSearch,
     FolderPlus,
     House,
     LayoutTemplate,
@@ -153,7 +152,6 @@ function createFolder() {
 const menu = computed(() => [
     { label: 'Meu perfil', action: () => router.visit(route('settings.profile')) },
     { label: 'Configurações da conta', action: () => router.visit(route('settings.account')), hidden: user.value?.role !== 'admin' },
-    { label: 'Superadmin', action: () => router.visit(route('superadmin.dashboard')), hidden: !user.value?.is_superadmin || !!imp.value },
     { divider: true, label: '' },
     { label: 'Sair', action: () => router.post(route('logout')) },
 ]);
@@ -220,9 +218,8 @@ const menu = computed(() => [
                     </div>
                 </template>
             </nav>
-            <div class="shrink-0 space-y-0.5 border-t border-ink-100 p-3">
-                <Link v-if="user?.is_superadmin && !imp" :href="route('superadmin.dashboard')" class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm font-medium text-brand-900 hover:bg-ink-050"><ShieldCheck :size="20" class="shrink-0" />Superadmin</Link>
-                <a href="/verificar" class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900"><FileSearch :size="20" class="shrink-0" />Verificar documento</a>
+            <div v-if="user?.is_superadmin && !imp" class="shrink-0 border-t border-ink-100 p-3">
+                <Link :href="route('superadmin.dashboard')" class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm font-medium text-brand-900 hover:bg-ink-050"><ShieldCheck :size="20" class="shrink-0" />Superadmin</Link>
             </div>
         </aside>
 

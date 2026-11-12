@@ -20,6 +20,11 @@ use Illuminate\Support\Str;
  * qualidade, reconhece o documento pelo texto impresso (OCR local, IdDocumentClassifier) e guarda só as fotos aceitas,
  * cifradas. Não verifica a identidade da pessoa: confirma que há um documento de identificação na imagem, do lado
  * pedido.
+ *
+ * Selfie com documento (captureSelfie): a mesma ideia com a câmera frontal. A foto tem o rosto na moldura oval e o
+ * documento na moldura ao lado; o servidor acha o rosto (FaceDetector) e o documento junto dele (bordas retas do
+ * cartão, a foto do titular impressa nele ou o texto oficial, quando o OCR lê) e guarda a foto aceita do mesmo jeito.
+ * Também não compara o rosto com a foto do documento.
  */
 class IdDocumentService
 {
@@ -35,18 +40,34 @@ class IdDocumentService
     /** Nitidez mínima (variância do laplaciano na versão reduzida); abaixo disso a foto está tremida ou fora de foco. */
     public const SHARPNESS_MIN = 40;
 
+    /** Selfie: nitidez mínima da foto inteira (rosto e parede lisa têm bem menos detalhe que um documento). */
+    public const SELFIE_SHARPNESS_MIN = 12;
+
+    /** Selfie: menor rosto aceito, em fração da largura da foto (mais longe, o documento ao lado fica ilegível). */
+    public const SELFIE_FACE_MIN = 0.18;
+
+    /** Selfie: largura usada na busca do rosto (o rosto ocupa boa parte do recorte enviado). */
+    public const FACE_WIDTH = 360;
+
     public function __construct(
         protected ImageAnalyzer $analyzer,
         protected TesseractOcr $ocr,
         protected IdDocumentClassifier $classifier,
         protected DocumentStorage $storage,
         protected AuditLogger $audit,
+        protected FaceDetector $faces,
     ) {}
 
     /** O reconhecimento de documentos está instalado (Tesseract com português). */
     public function available(): bool
     {
         return $this->ocr->available();
+    }
+
+    /** A selfie com documento depende só do detector de rosto; o reconhecimento do texto, quando instalado, é um extra. */
+    public function selfieAvailable(): bool
+    {
+        return $this->faces->available();
     }
 
     /**
@@ -119,6 +140,213 @@ class IdDocumentService
         return $this->store($r, $side, $type, $img, $quality, $verdict, $client);
     }
 
+    /**
+     * Confere e guarda a selfie com o documento (substitui a anterior). A página manda o quadro da câmera frontal sem
+     * espelhar (o texto do documento fica legível), recortado em volta das molduras do rosto e do documento, e a
+     * posição das molduras em `guides` (frações da foto): elas só dizem onde procurar o documento; o servidor confere
+     * tudo de novo.
+     *
+     * @param  array<string, mixed>  $client
+     * @return array{accepted: bool, side: string, message: string, reason?: string, recognized?: string, captured_at?: string}
+     */
+    public function captureSelfie(Recipient $r, string $type, UploadedFile $file, array $client = []): array
+    {
+        $side = 'selfie';
+        $key = "identity-capture:{$r->id}";
+        if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
+            return $this->reject($r, $side, 'Muitas tentativas seguidas. Tente de novo em '.max(1, (int) ceil(RateLimiter::availableIn($key) / 60)).' min.', 'rate_limit', log: false);
+        }
+        RateLimiter::hit($key, 3600);
+        if (! $this->selfieAvailable()) {
+            return ['accepted' => false, 'side' => $side, 'message' => 'A verificação da selfie está indisponível no momento. Tente de novo mais tarde.', 'reason' => 'unavailable'];
+        }
+
+        $raw = (string) @file_get_contents($file->getRealPath());
+        $img = $raw !== '' ? @imagecreatefromstring($raw) : false;
+        if (! $img instanceof GdImage) {
+            return $this->reject($r, $side, 'Não conseguimos ler a foto. Tente de novo.', 'unreadable');
+        }
+        [$w, $h] = [imagesx($img), imagesy($img)];
+        if (min($w, $h) < 360) {
+            return $this->reject($r, $side, 'A foto ficou pequena. Tire a selfie de novo pela câmera desta página.', 'small');
+        }
+        if ($w / $h < 0.45 || $w / $h > 2.4) {
+            return $this->reject($r, $side, 'Tire a selfie pela câmera desta página, com o rosto e o documento nas molduras.', 'ratio');
+        }
+        if (max($w, $h) > self::MAX_WIDTH) {
+            $img = imagescale($img, $w >= $h ? self::MAX_WIDTH : (int) round($w * self::MAX_WIDTH / $h), -1, IMG_BICUBIC) ?: $img;
+            [$w, $h] = [imagesx($img), imagesy($img)];
+        }
+
+        $quality = $this->analyzer->analyze($img);
+        if ($quality['brightness'] < 40) {
+            return $this->reject($r, $side, 'A foto ficou escura. Fique de frente para uma janela ou lâmpada e tente de novo.', 'dark', $quality);
+        }
+        $found = $this->faces->detect($img, self::FACE_WIDTH, 0.12);
+        $hint = $this->hintRect($client['guides']['card'] ?? null, $w, $h);
+        // A foto do titular impressa no documento também é um rosto: o da pessoa é o maior fora da moldura do documento.
+        $face = collect($found)->first(fn ($f) => ! $hint || ! $this->within($f['x'], $f['y'], $hint));
+        if (! $face) {
+            return $this->reject($r, $side, 'Não encontramos seu rosto na foto. Encaixe o rosto na moldura oval, olhando para a câmera, sem boné nem óculos escuros.', 'no_face', $quality);
+        }
+        $faceInfo = $this->faceInfo($img, $face) + ['ratio' => round($face['size'] / $w, 3)];
+        if ($face['size'] < $w * self::SELFIE_FACE_MIN) {
+            return $this->reject($r, $side, 'Seu rosto ficou pequeno na foto. Aproxime o celular até o rosto preencher a moldura oval.', 'face_small', $quality + ['face' => $faceInfo]);
+        }
+        if ($faceInfo['brightness'] < 70 && $quality['brightness'] - $faceInfo['brightness'] > 60) {
+            return $this->reject($r, $side, 'Há uma luz forte atrás de você e o rosto ficou escuro. Vire-se de frente para a luz e tente de novo.', 'backlight', $quality + ['face' => $faceInfo]);
+        }
+        if ($faceInfo['brightness'] < 45) {
+            return $this->reject($r, $side, 'Seu rosto ficou escuro na foto. Procure um lugar mais iluminado, com a luz à sua frente.', 'face_dark', $quality + ['face' => $faceInfo]);
+        }
+        if ($quality['sharpness'] < self::SELFIE_SHARPNESS_MIN) {
+            return $this->reject($r, $side, 'A foto ficou tremida ou fora de foco. Segure o celular firme e tente de novo.', 'blur', $quality + ['face' => $faceInfo]);
+        }
+
+        $card = $this->findCard($img, $face, $hint);
+        $verdict = $this->emptyVerdict();
+        if ($this->ocr->available()) {
+            // O texto do documento numa selfie é pequeno: quando o OCR lê os marcadores oficiais, o tipo fica registrado
+            // (e o documento conta como encontrado mesmo sem as bordas do cartão); quando não lê, a foto não é recusada.
+            $read = $this->recognize(imagecrop($img, $card['zone']) ?: $img, [0]);
+            if ($read['document']) {
+                $verdict = $read;
+            }
+        }
+        $summary = ['score' => $verdict['score'], 'type' => $verdict['type']];
+        if (! $card['present'] && ! $verdict['document']) {
+            return $this->reject($r, $side, 'Não encontramos o documento ao lado do seu rosto. Segure o documento dentro da moldura retangular, com a foto dele virada para a câmera.', 'no_document', $quality + ['face' => $faceInfo, 'card' => $card, 'ocr' => $summary]);
+        }
+
+        return $this->store($r, $side, $type, $img, $quality, $verdict, $client, ['face' => $faceInfo, 'card' => $card]);
+    }
+
+    /**
+     * Luz e posição do rosto: luminosidade média do quadrado do rosto e o centro e o tamanho em frações da foto.
+     *
+     * @param  array{x: float, y: float, size: float, score: float}  $face
+     * @return array{x: float, y: float, size: float, score: float, brightness: float}
+     */
+    protected function faceInfo(GdImage $img, array $face): array
+    {
+        $w = imagesx($img);
+        $h = imagesy($img);
+        $box = $this->clampRect(['x' => $face['x'] - $face['size'] * 0.35, 'y' => $face['y'] - $face['size'] * 0.35, 'w' => $face['size'] * 0.7, 'h' => $face['size'] * 0.7], $w, $h);
+        $crop = imagecrop($img, $box);
+        $l = $crop ? $this->analyzer->luma($crop, 64)['l'] : [];
+
+        return [
+            'x' => round($face['x'] / $w, 3),
+            'y' => round($face['y'] / $h, 3),
+            'size' => round($face['size'] / $w, 3),
+            'score' => $face['score'],
+            'brightness' => $l ? round(array_sum($l) / count($l), 1) : 0.0,
+        ];
+    }
+
+    /**
+     * Documento junto do rosto: na moldura informada pela página ou, sem ela (ou sem documento nela), dos dois lados do
+     * rosto. Conta como documento: ao menos 2 bordas retas do cartão com conteúdo dentro, ou a foto do titular impressa
+     * nele (um rosto pequeno na área do documento).
+     *
+     * @param  array{x: float, y: float, size: float, score: float}  $face
+     * @param  array{x: float, y: float, w: float, h: float}|null  $hint  moldura do documento informada pela página, em pixels
+     * @return array{present: bool, zone: array{x: int, y: int, width: int, height: int}, sides: int, density: float, contrast: float, photo: bool, source: string}
+     */
+    protected function findCard(GdImage $img, array $face, ?array $hint): array
+    {
+        $w = imagesx($img);
+        $h = imagesy($img);
+        $zones = [];
+        if ($hint) {
+            $zones['guide'] = ['x' => $hint['x'] - $hint['w'] * 0.12, 'y' => $hint['y'] - $hint['h'] * 0.12, 'w' => $hint['w'] * 1.24, 'h' => $hint['h'] * 1.24];
+        }
+        $s = $face['size'];
+        foreach (['left' => -1, 'right' => 1] as $name => $dir) {
+            $zones[$name] = ['x' => $face['x'] + $dir * 1.1 * $s - 0.65 * $s, 'y' => $face['y'] - 0.4 * $s, 'w' => 1.3 * $s, 'h' => 1.1 * $s];
+        }
+        $best = null;
+        foreach ($zones as $source => $zone) {
+            $rect = $this->clampRect($zone, $w, $h);
+            if ($rect['width'] < 60 || $rect['height'] < 40 || ! ($crop = imagecrop($img, $rect))) {
+                continue;
+            }
+            // O documento seguro na mão raramente encosta nas linhas da moldura: sem 2 bordas junto às margens, elas são
+            // procuradas também até 42% para dentro (vale a que achar mais).
+            $q = $this->analyzer->analyze($crop);
+            if ($q['sides'] < 2) {
+                $wide = $this->analyzer->analyze($crop, 0.42);
+                $q['sides'] = max($q['sides'], $wide['sides']);
+            }
+            // A foto do titular impressa no documento é um rosto pequeno (cerca de 1/5 da altura do cartão).
+            $photo = collect($this->faces->detect($crop, 480, 0.08))
+                ->contains(fn ($f) => $f['size'] < 0.7 * $s && ! $this->inside($f['x'] + $rect['x'], $f['y'] + $rect['y'], $face));
+            $candidate = [
+                'present' => ($q['sides'] >= 2 && $q['density'] >= 0.012 && $q['contrast'] >= 10) || $photo,
+                'zone' => $rect, 'sides' => $q['sides'], 'density' => $q['density'], 'contrast' => $q['contrast'], 'photo' => $photo, 'source' => $source,
+            ];
+            if ($candidate['present']) {
+                return $candidate;
+            }
+            if (! $best || [$candidate['sides'], $candidate['density']] > [$best['sides'], $best['density']]) {
+                $best = $candidate;
+            }
+        }
+
+        return $best ?? ['present' => false, 'zone' => $this->clampRect(['x' => 0, 'y' => 0, 'w' => $w, 'h' => $h], $w, $h), 'sides' => 0, 'density' => 0.0, 'contrast' => 0.0, 'photo' => false, 'source' => 'none'];
+    }
+
+    /**
+     * Moldura do documento informada pela página ([x, y, largura, altura] em frações da foto), em pixels; null quando
+     * falta ou não é plausível (a página só diz onde procurar: o servidor confere o que há lá).
+     *
+     * @return array{x: float, y: float, w: float, h: float}|null
+     */
+    protected function hintRect(mixed $hint, int $w, int $h): ?array
+    {
+        if (! is_array($hint) || count($hint) !== 4 || ! array_is_list($hint) || ! collect($hint)->every(fn ($v) => is_numeric($v))) {
+            return null;
+        }
+        [$x, $y, $gw, $gh] = array_map('floatval', $hint);
+        if ($x < -0.05 || $y < -0.05 || $x + $gw > 1.05 || $y + $gh > 1.05 || $gw < 0.12 || $gh < 0.06) {
+            return null;
+        }
+
+        return ['x' => $x * $w, 'y' => $y * $h, 'w' => $gw * $w, 'h' => $gh * $h];
+    }
+
+    /** @param  array{x: float, y: float, w: float, h: float}  $r */
+    protected function within(float $x, float $y, array $r): bool
+    {
+        return $x >= $r['x'] && $x <= $r['x'] + $r['w'] && $y >= $r['y'] && $y <= $r['y'] + $r['h'];
+    }
+
+    /** O ponto está dentro do quadrado do rosto? */
+    protected function inside(float $x, float $y, array $face): bool
+    {
+        return abs($x - $face['x']) < $face['size'] / 2 && abs($y - $face['y']) < $face['size'] / 2;
+    }
+
+    /**
+     * @param  array{x: float, y: float, w: float, h: float}  $r
+     * @return array{x: int, y: int, width: int, height: int}
+     */
+    protected function clampRect(array $r, int $w, int $h): array
+    {
+        $x = (int) max(0, floor($r['x']));
+        $y = (int) max(0, floor($r['y']));
+        $x2 = (int) min($w, ceil($r['x'] + $r['w']));
+        $y2 = (int) min($h, ceil($r['y'] + $r['h']));
+
+        return ['x' => $x, 'y' => $y, 'width' => max(1, $x2 - $x), 'height' => max(1, $y2 - $y)];
+    }
+
+    /** @return array{document: bool, side: null, type: null, score: float, strong: float, front_score: float, back_score: float, mrz: null, markers: list<string>} */
+    protected function emptyVerdict(): array
+    {
+        return ['document' => false, 'side' => null, 'type' => null, 'score' => 0.0, 'strong' => 0.0, 'front_score' => 0.0, 'back_score' => 0.0, 'mrz' => null, 'markers' => []];
+    }
+
     /** Conteúdo (JPEG) de uma foto guardada. */
     public function read(IdentityDocument $doc): string
     {
@@ -143,10 +371,10 @@ class IdDocumentService
      *
      * @return array{document: bool, side: 'front'|'back'|null, type: 'rg'|'cnh'|'other'|null, score: float, strong: float, front_score: float, back_score: float, mrz: string|null, markers: list<string>}
      */
-    protected function recognize(GdImage $img): array
+    protected function recognize(GdImage $img, array $angles = [0, 180]): array
     {
         $best = null;
-        foreach ([0, 180] as $angle) {
+        foreach ($angles as $angle) {
             $prepared = $this->prepare($img, $angle);
             $path = tempnam(sys_get_temp_dir(), 'odid');
             rename($path, $path .= '.png');
@@ -182,7 +410,7 @@ class IdDocumentService
      * @param  array<string, mixed>  $verdict
      * @param  array<string, mixed>  $client
      */
-    protected function store(Recipient $r, string $side, string $type, GdImage $img, array $quality, array $verdict, array $client): array
+    protected function store(Recipient $r, string $side, string $type, GdImage $img, array $quality, array $verdict, array $client, array $extra = []): array
     {
         // Reencodificada no servidor: nenhum metadado do arquivo enviado (EXIF, localização) é guardado.
         ob_start();
@@ -196,8 +424,8 @@ class IdDocumentService
         $analysis = [
             'quality' => $quality,
             'recognition' => collect($verdict)->only(['score', 'strong', 'front_score', 'back_score', 'side', 'type', 'mrz', 'markers'])->all(),
-            'capture' => collect($client)->only(['source', 'auto', 'camera', 'facing', 'video', 'crop', 'metrics', 'attempt', 'device'])->all(),
-        ];
+            'capture' => collect($client)->only(['source', 'auto', 'camera', 'facing', 'video', 'crop', 'metrics', 'attempt', 'device', 'guides', 'mirrored', 'layout'])->all(),
+        ] + $extra;
 
         $old = $r->identityDocuments()->where('side', $side)->first();
         try {
@@ -208,7 +436,7 @@ class IdDocumentService
                     'envelope_id' => $r->envelope_id,
                     'side' => $side,
                     'document_type' => $type,
-                    'recognized_type' => $verdict['type'],
+                    'recognized_type' => $verdict['document'] ? $verdict['type'] : null,
                     'path' => $path,
                     'sha256' => $sha,
                     'width' => imagesx($img),
@@ -228,15 +456,21 @@ class IdDocumentService
             $this->storage->delete($old->path);
         }
 
-        $what = $side === 'back' ? 'Verso do documento pessoal de '.$r->name.' fotografado pela câmera e reconhecido' : 'Frente do documento pessoal de '.$r->name.' fotografada pela câmera e reconhecida';
-        $this->audit->log($e, 'identity_document_captured', "{$what} como documento de identificação ({$doc->typeLabel()})", $r, [
-            'side' => $side, 'document_type' => $type, 'recognized_type' => $verdict['type'], 'score' => $verdict['score'],
+        $what = match ($side) {
+            'back' => 'Verso do documento pessoal de '.$r->name.' fotografado pela câmera e reconhecido como documento de identificação',
+            'selfie' => 'Selfie de '.$r->name.' com o documento pessoal tirada pela câmera frontal, com o rosto detectado e o documento ao lado',
+            default => 'Frente do documento pessoal de '.$r->name.' fotografada pela câmera e reconhecida como documento de identificação',
+        };
+        $this->audit->log($e, 'identity_document_captured', "{$what} ({$doc->typeLabel()})", $r, [
+            'side' => $side, 'document_type' => $type, 'recognized_type' => $doc->recognized_type, 'score' => $verdict['score'],
         ], $sha);
 
         return [
             'accepted' => true,
             'side' => $side,
-            'message' => $side === 'front' ? 'Frente reconhecida.' : 'Verso reconhecido.',
+            'message' => match ($side) {
+                'front' => 'Frente reconhecida.', 'back' => 'Verso reconhecido.', default => 'Selfie aceita.'
+            },
             'recognized' => $doc->typeLabel(),
             'captured_at' => $doc->created_at?->toIso8601String(),
         ];
@@ -252,7 +486,7 @@ class IdDocumentService
     {
         if ($log) {
             Log::warning('Documento pessoal recusado na assinatura.', ['recipient' => $r->id, 'side' => $side, 'reason' => $reason]
-                + collect($details)->only(['brightness', 'contrast', 'sharpness', 'glare', 'density', 'sides', 'ocr'])->all());
+                + collect($details)->only(['brightness', 'contrast', 'sharpness', 'glare', 'density', 'sides', 'ocr', 'face', 'card'])->all());
         }
 
         return ['accepted' => false, 'side' => $side, 'message' => $message, 'reason' => $reason];

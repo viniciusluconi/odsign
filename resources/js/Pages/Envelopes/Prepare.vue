@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, Settings2, ChevronDown, X, Info, Mail, MessageSquareText, PenLine, IdCard, Send, Link2, MailCheck } from '@/icons';
+import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, Settings2, ChevronDown, X, Info, Mail, MessageSquareText, PenLine, IdCard, Send, Link2, MailCheck, ScanFace } from '@/icons';
 import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -69,6 +69,8 @@ interface RecipientForm {
     phone: string;
     /** Forma de autenticação de quem assina; a assinatura vai para a trilha de assinaturas (sem campos). */
     auth_method: AuthMethod;
+    /** Pedir o CPF ou CNPJ antes de assinar (marcado por padrão). */
+    require_tax_id: boolean;
     /** Apagar o código já salvo (o campo vazio mantém o atual). */
     clearCode: boolean;
     /** Mostra o campo "Mensagem privada" (aberto quando já há mensagem). */
@@ -76,7 +78,7 @@ interface RecipientForm {
     locked: boolean;
 }
 let seq = 0;
-const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, private_message: '', channel: 'email', phone: '', auth_method: 'signature', clearCode: false, showMessage: false, locked: false });
+const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, private_message: '', channel: 'email', phone: '', auth_method: 'signature', require_tax_id: true, clearCode: false, showMessage: false, locked: false });
 const form = reactive({
     template_name: props.envelope.template_name ?? '',
     template_description: props.envelope.template_description ?? '',
@@ -98,6 +100,8 @@ const form = reactive({
               channel: r.channel ?? (!r.email && r.phone ? ('whatsapp' as const) : ('email' as const)), phone: r.phone ?? '',
               // Sem forma gravada (rascunho ou modelo anterior à opção): o código pelo celular para abrir vira o token na assinatura.
               auth_method: r.auth_method ?? (r.whatsapp_auth ? 'whatsapp' : r.sms_auth ? 'sms' : 'signature'),
+              // Sem a opção gravada (rascunho ou modelo anterior a ela): marcada, como para quem entra agora.
+              require_tax_id: r.require_tax_id ?? true,
               clearCode: false, showMessage: !!r.private_message,
               locked: ['signed', 'completed', 'declined'].includes(r.status),
           }))
@@ -222,6 +226,7 @@ function payload(extra: Record<string, boolean>) {
                 email: r.channel === 'email' ? r.email || null : null,
                 phone: r.channel !== 'email' || auth === 'sms' || auth === 'whatsapp' ? r.phone.trim() || null : null,
                 auth_method: auth,
+                require_tax_id: signs(r) ? r.require_tax_id : null,
                 // O código pelo celular para abrir o documento virou o token pedido na hora de assinar.
                 whatsapp_auth: false,
                 sms_auth: false,
@@ -268,7 +273,7 @@ function setChannel(r: RecipientForm, v?: string | number | null) {
 }
 // ---------------------------------------------------------------- forma de autenticação
 const signs = (r: RecipientForm) => r.type === 'signer' || r.type === 'in_person_signer';
-const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: WhatsAppIcon, document: IdCard };
+const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: WhatsAppIcon, document: IdCard, selfie: ScanFace };
 const AUTH_HELP: Record<AuthMethod, string> = {
     link: 'A pessoa assina pelo link pessoal que recebe pela forma de envio, sem outra confirmação.',
     email: 'Na hora de assinar, a pessoa recebe um código de 6 dígitos por e-mail e o digita para confirmar.',
@@ -276,6 +281,7 @@ const AUTH_HELP: Record<AuthMethod, string> = {
     sms: 'Na hora de assinar, a pessoa recebe um código de 6 dígitos por SMS e o digita para confirmar.',
     whatsapp: 'Na hora de assinar, a pessoa recebe um código de 6 dígitos pelo WhatsApp e o digita para confirmar.',
     document: 'A pessoa fotografa a frente e o verso de um documento pessoal com foto pela câmera do navegador.',
+    selfie: 'A pessoa tira uma selfie segurando um documento com foto ao lado do rosto, pela câmera da frente do celular ou do computador.',
 };
 /** Token por e-mail vai para o e-mail da forma de envio: quem recebe pelo celular não tem e-mail no envelope. */
 const emailTokenBlocked = (r: RecipientForm) => !isTemplate && r.channel !== 'email';
@@ -296,7 +302,7 @@ const authTooltip = computed(() =>
 );
 /** Token por SMS ou WhatsApp para quem recebe por e-mail: pede o celular ao lado (com WhatsApp/SMS, vale o mesmo número). */
 const needsAuthPhone = (r: RecipientForm) => signs(r) && (r.auth_method === 'sms' || r.auth_method === 'whatsapp') && r.channel === 'email';
-const AUTH_KEYS: AuthMethod[] = ['link', 'signature', 'email', 'sms', 'whatsapp', 'document'];
+const AUTH_KEYS: AuthMethod[] = ['link', 'signature', 'email', 'sms', 'whatsapp', 'document', 'selfie'];
 function setAuth(r: RecipientForm, v?: string | number | null) {
     r.auth_method = AUTH_KEYS.includes(v as AuthMethod) ? (v as AuthMethod) : 'signature';
 }
@@ -485,6 +491,14 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                                         </div>
                                                     </div>
                                                     <p class="ods-help mt-1">{{ AUTH_HELP[r.auth_method] }}<template v-if="(r.auth_method === 'sms' || r.auth_method === 'whatsapp') && r.channel !== 'email'"> O código vai para o mesmo celular da forma de envio.</template></p>
+                                                    <!-- CPF ou CNPJ antes de assinar: marcado por padrão; desmarque para quem não tem CPF (estrangeiro, por exemplo) -->
+                                                    <UiCheckbox
+                                                        v-model="r.require_tax_id"
+                                                        class="mt-3"
+                                                        label="Pedir CPF ou CNPJ antes de assinar"
+                                                        description="A pessoa digita o número, com a pontuação automática, e ele vai para a trilha de assinaturas."
+                                                        :disabled="r.locked"
+                                                    />
                                                 </div>
                                             </div>
 

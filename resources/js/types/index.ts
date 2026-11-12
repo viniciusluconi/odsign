@@ -59,6 +59,9 @@ export interface RecipientInfo {
     /** Forma de autenticação na assinatura (null: quem não assina ou destinatário anterior à opção, que assina pelos campos). */
     auth_method: AuthMethod | null;
     auth_label: string | null;
+    /** CPF ou CNPJ pedido antes de assinar (null: quem não assina ou destinatário anterior à opção) e o número informado. */
+    require_tax_id: boolean | null;
+    tax_id: string | null;
     /** Fotos aceitas do documento pessoal (só para quem gerencia o envelope, na página de detalhes). */
     identity_documents?: IdentityDocumentInfo[];
     private_message: string | null;
@@ -70,11 +73,11 @@ export interface RecipientInfo {
     decline_reason: string | null;
 }
 
-export type AuthMethod = 'link' | 'signature' | 'email' | 'sms' | 'whatsapp' | 'document';
+export type AuthMethod = 'link' | 'signature' | 'email' | 'sms' | 'whatsapp' | 'document' | 'selfie';
 
 export interface IdentityDocumentInfo {
     id: number;
-    side: 'front' | 'back';
+    side: 'front' | 'back' | 'selfie';
     side_label: string;
     type_label: string;
     sha256: string;

@@ -128,7 +128,7 @@ final class Trail
     protected const PARTICIPANT_ACTIONS = [
         'opened', 'consented', 'signed', 'declined', 'downloaded', 'access_code_verified', 'access_code_failed',
         'whatsapp_verified', 'sms_verified', 'whatsapp_code_failed', 'sms_code_failed', 'whatsapp_code_sent', 'sms_code_sent',
-        'email_code_sent', 'email_code_failed', 'identity_document_captured', 'signature_token_verified',
+        'email_code_sent', 'email_code_failed', 'identity_document_captured', 'signature_token_verified', 'tax_id_informed',
     ];
 
     /** Nome de cada download na trilha (a descrição guarda o tipo técnico). */

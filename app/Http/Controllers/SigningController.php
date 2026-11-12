@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Document;
 use App\Models\Field;
 use App\Models\IdentityDocument;
+use App\Models\Recipient;
 use App\Services\AuditLogger;
 use App\Services\Identity\IdDocumentService;
 use App\Services\Proofs\ProofPackage;
@@ -73,6 +74,8 @@ class SigningController extends Controller
             'legal' => ['terms_url' => app(SignupService::class)->termsUrl(), 'privacy_url' => app(SignupService::class)->privacyUrl()],
             // Forma de autenticação escolhida pelo remetente (null: assinatura pelos campos, envelopes antigos).
             'auth' => $state === 'sign' && ! $locked ? $this->signing->authState($r, $token) : null,
+            // CPF ou CNPJ pedido antes de assinar (opção do remetente; null quando não pediu).
+            'taxId' => $state === 'sign' && ! $locked ? $this->signing->taxIdState($r) : null,
             'envelope' => [
                 'id' => $e->id,
                 'subject' => $e->subject,
@@ -297,37 +300,54 @@ class SigningController extends Controller
         return response()->json(['sent' => true, 'masked' => $r->tokenDestinationMasked(), 'resend_in' => $codes->cooldown('signing', $r), 'ttl' => SmsCodes::TTL_MINUTES]);
     }
 
+    /** CPF ou CNPJ digitado antes de assinar (com a pontuação ou sem): confere os dígitos e guarda. */
+    public function taxId(Request $request, string $token)
+    {
+        $r = $this->signing->resolve($token);
+        abort_unless($r->requiresTaxId(), 404);
+        $data = $request->validate(['tax_id' => ['required', 'string', 'max:30']], ['tax_id.required' => 'Digite seu CPF ou CNPJ.'], ['tax_id' => 'CPF ou CNPJ']);
+        $this->signing->saveTaxId($r, $data['tax_id']);
+
+        return response()->json($this->signing->taxIdState($r->fresh()));
+    }
+
     /**
-     * Foto da frente ou do verso do documento pessoal, tirada pela câmera do navegador (a página não oferece galeria
-     * nem o aplicativo de câmera). A resposta diz se o documento foi reconhecido e, se não, o que corrigir.
+     * Foto da frente ou do verso do documento pessoal, ou a selfie com o documento, tirada pela câmera do navegador (a
+     * página não oferece galeria nem o aplicativo de câmera). A resposta diz se a foto foi aceita e, se não, o que
+     * corrigir.
      */
     public function identityCapture(Request $request, string $token, IdDocumentService $docs)
     {
         $r = $this->signing->resolve($token);
-        abort_unless($r->authMethod() === 'document', 404);
+        abort_unless(in_array($r->authMethod(), Recipient::PHOTO_METHODS, true), 404);
+        $selfie = $r->authMethod() === 'selfie';
         $data = $request->validate([
-            'side' => ['required', Rule::in(array_keys(IdentityDocument::SIDES))],
+            // Documento pessoal: frente ou verso; selfie com documento: a foto única.
+            'side' => ['required', Rule::in($selfie ? ['selfie'] : IdentityDocument::DOCUMENT_SIDES)],
             'document_type' => ['required', Rule::in(array_keys(IdentityDocument::TYPES))],
             // A página envia o recorte da moldura com até 1600 px de largura. As medidas são lidas só do cabeçalho, antes
             // de o GD abrir a imagem: um arquivo pequeno com resolução enorme esgotaria a memória (erro 500).
             'image' => ['required', 'file', 'mimetypes:image/jpeg,image/png', 'max:8192', Rule::dimensions()->maxWidth(self::IDENTITY_MAX_SIDE)->maxHeight(self::IDENTITY_MAX_SIDE)],
             'meta' => ['nullable', 'string', 'max:6000'],
-        ], ['image.dimensions' => 'A foto enviada tem resolução maior que a aceita. Fotografe de novo pela câmera desta página.'], ['image' => 'foto']);
+        ], ['image.dimensions' => $selfie ? 'A foto enviada tem resolução maior que a aceita. Tire a selfie de novo pela câmera desta página.' : 'A foto enviada tem resolução maior que a aceita. Fotografe de novo pela câmera desta página.'], ['image' => 'foto']);
         $this->signing->assertCanAct($r);
         // As fotos só são guardadas depois do aceite do termo, que avisa que elas vão para a trilha de assinaturas.
         if (! $r->consent_at) {
-            throw ValidationException::withMessages(['consent' => 'Aceite o termo de uso de assinatura eletrônica antes de fotografar o documento.']);
+            throw ValidationException::withMessages(['consent' => $selfie ? 'Aceite o termo de uso de assinatura eletrônica antes de tirar a selfie.' : 'Aceite o termo de uso de assinatura eletrônica antes de fotografar o documento.']);
         }
         $meta = json_decode((string) ($data['meta'] ?? ''), true);
+        $meta = is_array($meta) ? $meta : [];
 
-        return response()->json($docs->capture($r, $data['side'], $data['document_type'], $request->file('image'), is_array($meta) ? $meta : []));
+        return response()->json($selfie
+            ? $docs->captureSelfie($r, $data['document_type'], $request->file('image'), $meta)
+            : $docs->capture($r, $data['side'], $data['document_type'], $request->file('image'), $meta));
     }
 
-    /** QR Code do link pessoal (continuar a captura do documento no celular). */
+    /** QR Code do link pessoal (continuar a captura do documento ou da selfie no celular). */
     public function qrCode(string $token)
     {
         $r = $this->signing->resolve($token);
-        abort_unless($r->authMethod() === 'document' && $this->signing->state($r) === 'sign' && ! $this->signing->locked($r), 404);
+        abort_unless(in_array($r->authMethod(), Recipient::PHOTO_METHODS, true) && $this->signing->state($r) === 'sign' && ! $this->signing->locked($r), 404);
         $svg = (new \TCPDF2DBarcode(ShortLink::signing($token), 'QRCODE,M'))->getBarcodeSVGcode(5, 5, '#0E132F');
 
         return response($svg, 200, ['Content-Type' => 'image/svg+xml', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);

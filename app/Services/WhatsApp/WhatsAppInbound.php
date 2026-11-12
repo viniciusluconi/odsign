@@ -3,6 +3,7 @@
 namespace App\Services\WhatsApp;
 
 use App\Jobs\AnswerWhatsAppReply;
+use App\Jobs\FetchWhatsAppMedia;
 use App\Models\JourneySend;
 use App\Models\User;
 use App\Models\WhatsappMessage;
@@ -12,6 +13,7 @@ use App\Services\Journeys\JourneyService;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
 use App\Support\Phone;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -104,7 +106,7 @@ class WhatsAppInbound
             return; // reentrega do mesmo evento
         }
         $type = is_string($msg['type'] ?? null) ? $msg['type'] : 'unknown';
-        // Mídia fica na Meta: guarda a legenda (ou o nome do arquivo) para o Chat.
+        // Arquivo: a legenda (ou o nome do arquivo) é o texto; o arquivo vem da Meta pela fila (FetchWhatsAppMedia).
         $text = match ($type) {
             'button' => $msg['button']['text'] ?? $msg['button']['payload'] ?? null,
             'text' => $msg['text']['body'] ?? null,
@@ -119,7 +121,8 @@ class WhatsAppInbound
         $contextId = is_string($msg['context']['id'] ?? null) ? $msg['context']['id'] : null;
         $original = $contextId ? WhatsappMessage::where('wamid', $contextId)->first() : null;
         $journey = $original ? JourneySend::where('whatsapp_message_id', $original->id)->first() : null;
-        $user = $original?->user ?? $this->consent->usersByWhatsapp($from)->first();
+        // Resposta a um aviso de envelope: o user_id da mensagem é quem enviou o documento, não quem escreve.
+        $user = ($original && ! $original->recipient_id ? $original->user : null) ?? $this->consent->usersByWhatsapp($from)->first();
         $intent = in_array($type, self::SILENT, true) ? 'text' : self::intent($text);
 
         $reply = WhatsappReply::create([
@@ -131,6 +134,7 @@ class WhatsAppInbound
             'phone_number_id' => $phoneId,
             'type' => mb_substr($type, 0, 20),
             'text' => $text,
+            'media' => $media = $this->media($type, $msg),
             'intent' => $intent,
         ]);
         if ($journey && in_array($intent, ['help', 'negative', 'positive', 'neutral'], true)) {
@@ -151,6 +155,31 @@ class WhatsAppInbound
                 $job->delay(now()->addSeconds(SupportAssistant::DEBOUNCE_SECONDS));
             }
         }
+        if (! empty($media['id'])) {
+            try {
+                Bus::dispatch(new FetchWhatsAppMedia($reply->id));
+            } catch (\Throwable $e) {
+                Log::warning('Falha ao baixar o arquivo recebido no WhatsApp', ['reply_id' => $reply->id, 'error' => $e->getMessage()]);
+            }
+        }
+    }
+
+    /**
+     * Arquivo recebido (id na Meta, formato, nome do documento e se o áudio é mensagem de voz) e a localização.
+     *
+     * @param  array<string, mixed>  $msg
+     * @return array<string, mixed>|null
+     */
+    protected function media(string $type, array $msg): ?array
+    {
+        $m = is_array($msg[$type] ?? null) ? $msg[$type] : [];
+        $text = fn (string $key) => is_string($m[$key] ?? null) && trim($m[$key]) !== '' ? mb_substr(trim($m[$key]), 0, 200) : null;
+
+        return match ($type) {
+            'image', 'video', 'audio', 'document', 'sticker' => $text('id') ? array_filter(['type' => $type, 'id' => $text('id'), 'mime' => $text('mime_type'), 'name' => $type === 'document' ? $text('filename') : null, 'voice' => $type === 'audio' && ! empty($m['voice']) ? true : null]) : null,
+            'location' => is_numeric($m['latitude'] ?? null) && is_numeric($m['longitude'] ?? null) ? ['type' => 'location', 'lat' => (float) $m['latitude'], 'lng' => (float) $m['longitude']] : null,
+            default => null,
+        };
     }
 
     /** Resposta (IA ou automática) e aviso ao suporte (chamado pela fila). */

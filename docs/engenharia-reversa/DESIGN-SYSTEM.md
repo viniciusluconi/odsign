@@ -115,7 +115,10 @@ O resto é contorno.
 Cor:
 - herdada do texto (`currentColor`): botão, link e menu não declaram cor no ícone;
 - apoio ao lado de texto secundário: `ink-700`; situação neutra ou desligada: `ink-500` (3,3:1 sobre branco); nunca `ink-300` em ícone que informa algo (1,7:1);
-- situação: `success/danger/warning/info-600` com `filled`;
+- situação: `success/danger/warning/info-600` com `filled`; na situação do envelope (`UiStatus`), o rótulo do `UiBadge`
+  (fundo -100, texto de 12 px -600) com o ícone preenchido de 16 px na mesma cor: concluído `success`, recusado
+  `danger`, expirado `warning`, anulado e rascunho `neutral`, a corrigir e em curso sem progresso `accent`; em curso com
+  progresso, barra ultramar e "Aguardando Fulano" embaixo;
 - destaque da marca (marcadores de vantagens, ilustração de cartão, ícone em círculo névoa): `accent-600`, com moderação (10% de ultramar);
 - fundo escuro (menu do Superadmin, câmera): `white/80`, ativo em `accent-300` (luz).
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, Copy, MoreVertical, Download, FileText, ShieldCheck, MessageCircle, MessageSquareText, PenLine, IdCard, Link2, MailCheck } from '@/icons';
+import { ArrowLeft, Copy, MoreVertical, Download, FileText, ShieldCheck, MessageCircle, MessageSquareText, PenLine, IdCard, Link2, MailCheck, ScanFace } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
@@ -75,9 +75,10 @@ function copyId() {
     navigator.clipboard?.writeText(e.value.id.toUpperCase());
     toast('Identificador do envelope copiado.');
 }
-const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: MessageCircle, document: IdCard };
-/** Fotos do documento pessoal (só para quem gerencia o envelope; cada visualização fica no histórico). */
+const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: MessageCircle, document: IdCard, selfie: ScanFace };
+/** Fotos do documento pessoal ou a selfie com documento (só para quem gerencia o envelope; cada visualização fica no histórico). */
 const docsOf = ref<RecipientInfo | null>(null);
+const docsSelfie = computed(() => docsOf.value?.auth_method === 'selfie' || !!docsOf.value?.identity_documents?.every((d) => d.side === 'selfie'));
 const docsOpen = computed({ get: () => !!docsOf.value, set: (v: boolean) => !v && (docsOf.value = null) });
 const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
     if (r.status === 'declined') return { tone: 'danger' as const, text: `Recusou em ${formatDate(r.declined_at)}` };
@@ -146,8 +147,10 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                                     </p>
                                     <p v-if="r.auth_method" class="flex flex-wrap items-center gap-1.5 text-sm text-ink-700">
                                         <component :is="AUTH_ICONS[r.auth_method]" :size="16" class="shrink-0" aria-hidden="true" /><span>{{ r.auth_label }}</span>
-                                        <button v-if="r.identity_documents?.length" type="button" class="text-accent-600 hover:underline" @click="docsOf = r">Ver documento pessoal</button>
+                                        <button v-if="r.identity_documents?.length" type="button" class="text-accent-600 hover:underline" @click="docsOf = r">{{ r.identity_documents.every((d) => d.side === 'selfie') ? 'Ver selfie' : 'Ver documento pessoal' }}</button>
                                     </p>
+                                    <p v-if="r.tax_id" class="text-sm text-ink-700">{{ r.tax_id.length > 14 ? 'CNPJ' : 'CPF' }} <span class="tabular-nums">{{ r.tax_id }}</span></p>
+                                    <p v-else-if="r.require_tax_id && !['signed', 'completed', 'declined'].includes(r.status)" class="text-sm text-ink-700">Vai informar o CPF ou CNPJ antes de assinar</p>
                                     <p v-if="r.decline_reason" class="text-sm text-danger-600">Motivo: {{ r.decline_reason }}</p>
                                 </div>
                                 <UiBadge :tone="recipientState(r).tone">{{ recipientState(r).text }}</UiBadge>
@@ -247,11 +250,12 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
             </template>
         </UiModal>
 
-        <UiModal v-model:open="docsOpen" :title="`Documento pessoal de ${docsOf?.name ?? ''}`" size="lg">
-            <p class="text-sm text-ink-700">Fotos tiradas pela câmera do navegador e reconhecidas como documento de identificação. Elas também vão nos anexos da trilha de assinaturas do documento assinado; aqui, cada visualização fica no histórico do envelope.</p>
+        <UiModal v-model:open="docsOpen" :title="docsSelfie ? `Selfie com documento de ${docsOf?.name ?? ''}` : `Documento pessoal de ${docsOf?.name ?? ''}`" size="lg">
+            <p v-if="docsSelfie" class="text-sm text-ink-700">Foto tirada pela câmera da frente do navegador, com o rosto detectado na moldura e o documento ao lado (o sistema não compara o rosto com a foto do documento). Ela também vai nos anexos da trilha de assinaturas do documento assinado; aqui, cada visualização fica no histórico do envelope.</p>
+            <p v-else class="text-sm text-ink-700">Fotos tiradas pela câmera do navegador e reconhecidas como documento de identificação. Elas também vão nos anexos da trilha de assinaturas do documento assinado; aqui, cada visualização fica no histórico do envelope.</p>
             <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <figure v-for="d in docsOf?.identity_documents ?? []" :key="d.id">
-                    <img :src="d.url" :alt="`${d.side_label} do documento pessoal`" class="w-full rounded-sm border border-ink-100" loading="lazy" />
+                    <img :src="d.url" :alt="d.side === 'selfie' ? 'Selfie com o documento pessoal' : `${d.side_label} do documento pessoal`" class="w-full rounded-sm border border-ink-100" loading="lazy" />
                     <figcaption class="mt-1 text-xs text-ink-700">{{ d.side_label }} · {{ d.type_label }} · {{ formatDate(d.captured_at) }}<span class="mt-0.5 block font-mono break-all">SHA-256 {{ d.sha256 }}</span></figcaption>
                 </figure>
             </div>

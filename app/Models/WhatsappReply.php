@@ -22,7 +22,7 @@ class WhatsappReply extends Model
         'rating' => 'Nota do atendimento',
     ];
 
-    /** Tipos que não são texto: o Chat mostra o tipo e a legenda (o arquivo fica na Meta). */
+    /** Tipos que não são texto: o Chat mostra o arquivo (baixado da Meta, que guarda por 7 dias) e a legenda. */
     public const TYPE_LABELS = [
         'image' => 'Imagem',
         'video' => 'Vídeo',
@@ -35,9 +35,10 @@ class WhatsappReply extends Model
         'unsupported' => 'Mensagem não suportada',
     ];
 
-    protected $fillable = ['wamid', 'from', 'user_id', 'whatsapp_message_id', 'journey_send_id', 'conversation_id', 'phone_number_id', 'type', 'text', 'intent', 'answered'];
+    protected $fillable = ['wamid', 'from', 'user_id', 'whatsapp_message_id', 'journey_send_id', 'conversation_id', 'phone_number_id', 'type', 'text', 'media', 'intent', 'answered'];
 
-    protected $casts = ['answered' => 'boolean'];
+    /** media: id do arquivo na Meta, formato, nome e, depois de baixado, a cópia cifrada (WhatsAppChat::fetchMedia). */
+    protected $casts = ['media' => 'array', 'answered' => 'boolean'];
 
     public function conversation(): BelongsTo
     {

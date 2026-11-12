@@ -5,6 +5,7 @@ namespace App\Mail;
 use App\Models\Setting;
 use App\Support\Branding;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope as MailEnvelope;
@@ -15,8 +16,11 @@ use Illuminate\Queue\SerializesModels;
  * concluído, recusado, anulado, código... Um só layout (resources/views/mail/envelope.blade.php): cabeçalho com logo,
  * destaque em nanquim (ícone do modelo, título, frase de apoio e botão), cartão da mensagem (remetente, texto, mensagens
  * opcionais e detalhes do documento), segurança e rodapé fixo. Cada modelo troca só o ícone, os textos e o botão.
+ *
+ * Na fila vai cifrado (ShouldBeEncrypted): o e-mail leva o link pessoal de assinatura ou o token de redefinição de
+ * senha, que no banco só existem como hash; em texto puro em jobs/failed_jobs, eles valeriam como credencial.
  */
-class EnvelopeNotification extends Mailable
+class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
 {
     use Queueable, SerializesModels;
 

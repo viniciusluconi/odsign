@@ -53,16 +53,25 @@ class ProcessEnvelopeSchedules extends Command
                 }
 
                 $current = $e->recipients->filter(fn ($r) => $r->needsAction() && ! $r->isDone() && $r->routing_order === $e->current_routing_order);
+                // Último convite da ordem atual (envio, vez da ordem, correção ou reenvio): lembrete e aviso contam a
+                // partir dele. Antes, saíam minutos depois do convite e o novo token invalidava o link que acabara de chegar.
+                $invited = $current->max('sent_at');
 
                 if ($e->expire_enabled && $e->expires_at && $e->expire_warn_days > 0 && ! $e->expire_warned
-                    && $e->expires_at->copy()->subDays($e->expire_warn_days)->isPast()) {
+                    && ($warnFrom = $e->expires_at->copy()->subDays($e->expire_warn_days))->isPast()) {
+                    $sent = 0;
                     foreach ($current as $r) {
+                        // Convidado já dentro do prazo do aviso: o convite saiu com a data limite ("Disponível até").
+                        if ($r->sent_at && $r->sent_at->gte($warnFrom)) {
+                            continue;
+                        }
                         $notifier->expiring($e, $r, $r->issueToken(max(1, $e->expire_warn_days + 1)));
+                        $sent++;
                     }
                     $alerts->expiring($e);
                     // O aviso vale como lembrete deste ciclo: um lembrete agora mandaria um 2º e-mail e
                     // reemitiria o token, invalidando o link do aviso que acabou de sair.
-                    $e->update(['expire_warned' => true] + ($e->reminder_enabled ? ['last_reminder_at' => now()] : []));
+                    $e->update(['expire_warned' => true] + ($sent && $e->reminder_enabled ? ['last_reminder_at' => now()] : []));
                     $warned++;
 
                     continue;
@@ -73,6 +82,10 @@ class ProcessEnvelopeSchedules extends Command
                 }
                 $last = $e->last_reminder_at ?? $e->sent_at;
                 $wait = $e->last_reminder_at ? $e->reminder_frequency_days : $e->reminder_delay_days;
+                if ($invited && (! $last || $invited->gt($last))) {
+                    // Convite mais novo que o último lembrete: o primeiro lembrete dele segue o prazo inicial.
+                    [$last, $wait] = [$invited, $e->reminder_delay_days];
+                }
                 if (! $last || $last->copy()->addDays(max(1, $wait))->isFuture()) {
                     continue;
                 }

@@ -125,7 +125,9 @@ class EnvelopeService
 
     /**
      * Sincroniza destinatários. Cada item: id?, type, name, email, role_name, routing_order, access_code?, private_message?,
-     * phone?, channel?, auth_method? (forma de autenticação: só para quem assina; ausente mantém a atual).
+     * phone?, channel?, auth_method? (forma de autenticação: só para quem assina; ausente mantém a atual),
+     * require_tax_id? (pedir o CPF ou CNPJ antes de assinar: só para quem assina; ausente mantém a atual e, em quem
+     * entra agora, fica sem decisão: não é perguntado; Preparar sempre manda, marcado por padrão).
      *
      * @param  array<int, array<string,mixed>>  $items
      */
@@ -172,6 +174,15 @@ class EnvelopeService
                     $data['auth_method'] = in_array($data['type'], Recipient::SIGNER_TYPES, true) ? $method : null;
                 }
                 $recipient = ! empty($item['id']) ? $envelope->recipients()->whereKey($item['id'])->first() : null;
+                // CPF ou CNPJ antes de assinar: só quem assina. Preparar sempre manda a opção (marcada por padrão); sem ela
+                // no pedido (API sem require_tax_id), quem entra fica sem decisão (nulo: não é perguntado, e Preparar a
+                // mostra marcada) e quem já estava mantém a sua.
+                $signs = in_array($data['type'], Recipient::SIGNER_TYPES, true);
+                if (array_key_exists('require_tax_id', $item) && $item['require_tax_id'] !== null) {
+                    $data['require_tax_id'] = $signs ? filter_var($item['require_tax_id'], FILTER_VALIDATE_BOOLEAN) : null;
+                } elseif (! $signs) {
+                    $data['require_tax_id'] = null;
+                }
                 if ($recipient && $recipient->isDone()) {
                     $keep[] = $recipient->id; // destinatário que já concluiu não é alterado
 
@@ -186,10 +197,16 @@ class EnvelopeService
                         || $recipient->type !== $data['type'] || (int) $recipient->routing_order !== $data['routing_order'])) {
                         $data += ['status' => 'created', 'token_hash' => null, 'token_expires_at' => null];
                     }
-                    // Fotos do documento pessoal só valem para a pessoa e a forma de autenticação em que foram tiradas.
-                    if ($recipient->identityDocuments()->exists() && (($data['status'] ?? null) === 'created'
-                        || (array_key_exists('auth_method', $data) && $data['auth_method'] !== 'document'))) {
+                    $reset = ($data['status'] ?? null) === 'created' && $recipient->status !== 'created';
+                    // Fotos do documento pessoal e a selfie só valem para a pessoa e a forma de autenticação em que foram
+                    // tiradas (trocar documento por selfie, ou o contrário, também descarta).
+                    if ($recipient->identityDocuments()->exists() && ($reset
+                        || (array_key_exists('auth_method', $data) && $data['auth_method'] !== $recipient->authMethod()))) {
                         app(IdDocumentService::class)->forget($recipient);
+                    }
+                    // CPF ou CNPJ digitado vale para a mesma pessoa: sai quando ela é reiniciada ou o remetente deixa de pedir.
+                    if ($recipient->tax_id && ($reset || (array_key_exists('require_tax_id', $data) && $data['require_tax_id'] !== true))) {
+                        $data['tax_id'] = null;
                     }
                     $recipient->update($data);
                 } else {
@@ -309,9 +326,9 @@ class EnvelopeService
         foreach ($pending->filter(fn (Recipient $r) => $r->authMethod() === 'email' && ($r->channel() !== 'email' || ! $r->email)) as $r) {
             $errors[] = "O token por e-mail de {$r->name} exige o e-mail como forma de envio.";
         }
-        $methods = $pending->toBase()->map(fn (Recipient $r) => $r->authMethod())->intersect(['sms', 'whatsapp', 'document'])->unique();
+        $methods = $pending->toBase()->map(fn (Recipient $r) => $r->authMethod())->intersect(['sms', 'whatsapp', 'document', 'selfie'])->unique();
         $auth = $methods->isNotEmpty() ? $this->authOptions($envelope->account) : [];
-        foreach (['sms' => 'O token por SMS', 'whatsapp' => 'O token pelo WhatsApp', 'document' => 'A autenticação por documento pessoal'] as $method => $name) {
+        foreach (['sms' => 'O token por SMS', 'whatsapp' => 'O token pelo WhatsApp', 'document' => 'A autenticação por documento pessoal', 'selfie' => 'A autenticação por selfie com documento'] as $method => $name) {
             if ($methods->contains($method) && ! $auth[$method]['available']) {
                 $errors[] = "{$name} está indisponível: {$auth[$method]['reason']} Escolha outra forma de autenticação.";
             }
@@ -365,6 +382,11 @@ class EnvelopeService
             ! app(IdDocumentService::class)->available() => ['available' => false, 'reason' => 'o reconhecimento de documentos não está instalado no servidor.'],
             default => ['available' => true, 'reason' => null],
         };
+        $selfie = match (true) {
+            ! feature('auth_selfie') => ['available' => false, 'reason' => 'não está incluída no seu plano.'],
+            ! app(IdDocumentService::class)->selfieAvailable() => ['available' => false, 'reason' => 'a detecção de rosto não está instalada no servidor.'],
+            default => ['available' => true, 'reason' => null],
+        };
 
         return [
             'link' => ['available' => true, 'reason' => null],
@@ -373,6 +395,7 @@ class EnvelopeService
             'sms' => $mobile($sms->ready('signing_code'), $smsQuota, 'por SMS'),
             'whatsapp' => $mobile($whatsapp->ready('signing_code'), $waQuota, 'pelo WhatsApp'),
             'document' => $document,
+            'selfie' => $selfie,
         ];
     }
 
@@ -421,6 +444,9 @@ class EnvelopeService
         $envelope->update(['current_routing_order' => $order]);
 
         foreach ($pending->where('routing_order', $order) as $r) {
+            // Na correção, "Corrigido:" só para quem já tinha recebido o convite; destinatário novo (ou com o e-mail
+            // trocado, que voltou a "Aguardando") nunca viu a versão anterior e recebe o convite normal.
+            $alreadyInvited = $r->status !== 'created';
             // Convite uma vez só: a troca "created" → "sent" é atômica, então duas assinaturas simultâneas da ordem
             // anterior não mandam dois convites (o segundo token invalidaria o link do primeiro).
             $claimed = $corrected || ($r->status === 'created'
@@ -428,7 +454,7 @@ class EnvelopeService
             if ($claimed) {
                 $token = $r->issueToken(max(1, (int) ($envelope->expire_after_days ?: 30)));
                 $r->update(['status' => $r->status === 'created' ? 'sent' : $r->status, 'sent_at' => now()]);
-                $this->notifier->invitation($envelope, $r, $token, corrected: $corrected);
+                $this->notifier->invitation($envelope, $r, $token, corrected: $corrected && $alreadyInvited);
                 $this->audit->log($envelope, 'sent', "Convite enviado a {$r->name} [{$r->contactLabel()}]", $r);
                 $this->webhooks->envelope($envelope, 'recipient.sent', $r);
                 // Destinatário que é usuário da conta: "documento para você assinar" no sino dele.
@@ -450,6 +476,8 @@ class EnvelopeService
         foreach ($envelope->recipients as $r) {
             if ($r->needsAction() && ! $r->isDone() && $r->routing_order === $envelope->current_routing_order) {
                 $token = $r->issueToken(max(1, (int) ($envelope->expire_after_days ?: 30)));
+                // Novo convite: o próximo lembrete conta a partir dele (senão poderia sair logo depois e trocar o link).
+                $r->update(['sent_at' => now()]);
                 $this->notifier->invitation($envelope, $r, $token, resent: true);
                 $this->audit->log($envelope, 'resent', "Convite reenviado a {$r->name} [{$r->contactLabel()}]", $r);
             }
@@ -573,6 +601,8 @@ class EnvelopeService
                     'phone' => $r->phone,
                     'channel' => $r->getAttributes()['channel'] ?? null,
                     'auth_method' => $r->getAttributes()['auth_method'] ?? null,
+                    // A opção do CPF ou CNPJ vai junto; o número digitado por quem assinou o original, nunca.
+                    'require_tax_id' => $r->getAttributes()['require_tax_id'] ?? null,
                     'whatsapp_auth' => $r->whatsapp_auth,
                     'sms_auth' => (bool) $r->sms_auth,
                     'color_index' => $r->color_index,

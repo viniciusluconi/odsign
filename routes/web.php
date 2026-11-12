@@ -72,7 +72,9 @@ Route::prefix('assinar/{token}')->middleware('throttle:signing')->name('signing.
     Route::put('/campos/{field}', [SigningController::class, 'field'])->name('field');
     Route::post('/assinatura', [SigningController::class, 'adopt'])->name('adopt');
     Route::post('/concluir', [SigningController::class, 'finish'])->name('finish');
-    // Forma de autenticação: token por SMS/WhatsApp e documento pessoal fotografado pela câmera do navegador.
+    // CPF ou CNPJ antes de assinar (quando o remetente pediu).
+    Route::post('/cpf', [SigningController::class, 'taxId'])->middleware('throttle:20,1')->name('tax-id');
+    // Forma de autenticação: token por SMS/WhatsApp, documento pessoal e selfie com documento pela câmera do navegador.
     Route::post('/token/enviar', [SigningController::class, 'tokenSend'])->name('token.send');
     Route::post('/documento-pessoal', [SigningController::class, 'identityCapture'])->middleware('throttle:20,1')->name('identity.store');
     Route::get('/qrcode', [SigningController::class, 'qrCode'])->name('qrcode');
@@ -312,8 +314,18 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/whatsapp/acoes/{action}/testar', [Superadmin\WhatsAppController::class, 'testAction'])->middleware('throttle:10,1')->name('whatsapp.actions.test');
             // Chat: conversas (convites, códigos, jornadas e respostas), resposta da equipe, assumir/devolver e assistente de IA.
             Route::get('/whatsapp/chat', [Superadmin\WhatsAppChatController::class, 'index'])->name('whatsapp.chat.index');
+            Route::get('/whatsapp/chat/contatos', [Superadmin\WhatsAppChatController::class, 'contacts'])->name('whatsapp.chat.contacts');
+            Route::post('/whatsapp/chat/iniciar', [Superadmin\WhatsAppChatController::class, 'start'])->middleware('throttle:60,1')->name('whatsapp.chat.start');
+            Route::put('/whatsapp/chat/respostas-rapidas', [Superadmin\WhatsAppChatController::class, 'quickReplies'])->name('whatsapp.chat.quick-replies');
             Route::get('/whatsapp/chat/{conversation}', [Superadmin\WhatsAppChatController::class, 'show'])->name('whatsapp.chat.show');
             Route::post('/whatsapp/chat/{conversation}/mensagens', [Superadmin\WhatsAppChatController::class, 'send'])->middleware('throttle:60,1')->name('whatsapp.chat.send');
+            // Arquivos (envio pela equipe e a cópia cifrada de cada um), modelos aprovados, contato e "digitando…".
+            Route::post('/whatsapp/chat/{conversation}/arquivos', [Superadmin\WhatsAppChatController::class, 'media'])->middleware('throttle:30,1')->name('whatsapp.chat.media');
+            Route::get('/whatsapp/chat/{conversation}/arquivos/{item}', [Superadmin\WhatsAppChatController::class, 'file'])->where('item', '(in|out)-[0-9]+')->name('whatsapp.chat.file');
+            Route::get('/whatsapp/chat/{conversation}/modelos', [Superadmin\WhatsAppChatController::class, 'templates'])->name('whatsapp.chat.templates');
+            Route::post('/whatsapp/chat/{conversation}/modelos', [Superadmin\WhatsAppChatController::class, 'template'])->middleware('throttle:30,1')->name('whatsapp.chat.template');
+            Route::put('/whatsapp/chat/{conversation}/contato', [Superadmin\WhatsAppChatController::class, 'contact'])->name('whatsapp.chat.contact');
+            Route::post('/whatsapp/chat/{conversation}/digitando', [Superadmin\WhatsAppChatController::class, 'typing'])->middleware('throttle:10,1')->name('whatsapp.chat.typing');
             Route::post('/whatsapp/chat/{conversation}/assumir', [Superadmin\WhatsAppChatController::class, 'take'])->name('whatsapp.chat.take');
             Route::post('/whatsapp/chat/{conversation}/devolver', [Superadmin\WhatsAppChatController::class, 'release'])->name('whatsapp.chat.release');
             Route::put('/whatsapp/assistente', [Superadmin\WhatsAppChatController::class, 'assistant'])->name('whatsapp.assistant.update');

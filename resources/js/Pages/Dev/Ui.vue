@@ -68,7 +68,7 @@ const drawer = ref(false);
             <UiCard title="Estados e rótulos">
                 <div class="flex flex-wrap items-center gap-4">
                     <UiBadge>Neutro</UiBadge><UiBadge tone="success">Sucesso</UiBadge><UiBadge tone="danger">Perigo</UiBadge><UiBadge tone="warning">Aviso</UiBadge><UiBadge tone="info">Info</UiBadge><UiBadge tone="accent">Destaque</UiBadge>
-                    <UiStatus status="completed" label="Concluído" /><UiStatus status="declined" label="Recusado" /><UiStatus status="voided" label="Anulado" /><UiStatus status="sent" label="Em curso" :progress="50" waiting-for="Maria" />
+                    <UiStatus status="completed" label="Concluído" /><UiStatus status="declined" label="Recusado" /><UiStatus status="expired" label="Expirado" /><UiStatus status="voided" label="Anulado" /><UiStatus status="created" label="Rascunho" /><UiStatus status="correct" label="A corrigir" /><UiStatus status="sent" label="Em curso" /><UiStatus status="sent" label="Em curso" :progress="50" waiting-for="Maria" />
                     <UiChip removable>Data: últimos 6 meses</UiChip><UiAvatar name="Ana Souza" /><UiAvatar name="João" :color-index="1" />
                     <UiTooltip text="Dica de ferramenta"><UiButton size="sm">Passe o mouse</UiButton></UiTooltip><UiSpinner />
                 </div>

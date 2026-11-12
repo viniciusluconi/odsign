@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\Notifier;
 use App\Support\Phone;
+use App\Support\TaxId;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -34,11 +35,12 @@ class Recipient extends Model
 
     protected $guarded = ['id'];
 
-    protected $hidden = ['token_hash', 'access_code'];
+    protected $hidden = ['token_hash', 'access_code', 'tax_id'];
 
     protected $casts = [
         'whatsapp_auth' => 'boolean',
         'sms_auth' => 'boolean',
+        'require_tax_id' => 'boolean',
         'sent_at' => 'datetime',
         'delivered_at' => 'datetime',
         'consent_at' => 'datetime',
@@ -83,7 +85,11 @@ class Recipient extends Model
         'sms' => 'Token por SMS',
         'whatsapp' => 'Token pelo WhatsApp',
         'document' => 'Documento pessoal',
+        'selfie' => 'Selfie com documento',
     ];
+
+    /** Formas que guardam fotos (identity_documents): frente e verso do documento, ou a selfie com o documento. */
+    public const PHOTO_METHODS = ['document', 'selfie'];
 
     /** Formas com token de 6 dígitos pedido na hora de assinar => canal do código. */
     public const TOKEN_METHODS = ['email' => 'e-mail', 'sms' => 'SMS', 'whatsapp' => 'WhatsApp'];
@@ -143,8 +149,12 @@ class Recipient extends Model
             'sms' => 'assinatura confirmada por token enviado por SMS',
             'whatsapp' => 'assinatura confirmada por token enviado pelo WhatsApp',
             'document' => 'documento pessoal (frente e verso) fotografado pela câmera',
+            'selfie' => 'selfie com o documento pessoal fotografada pela câmera frontal',
             default => null,
         };
+        if ($this->requiresTaxId() && $this->tax_id) {
+            $auth = ($auth ? $auth.'; ' : '').TaxId::label($this->tax_id).' informado antes de assinar';
+        }
 
         return $via.($confirm ? ' com '.implode(' e ', $confirm) : '').($auth ? '; '.$auth : '');
     }
@@ -163,6 +173,21 @@ class Recipient extends Model
     public function signs(): bool
     {
         return in_array($this->type, self::SIGNER_TYPES, true);
+    }
+
+    /**
+     * O remetente pediu o CPF ou o CNPJ antes da assinatura (opção marcada por padrão em Preparar). Destinatário
+     * anterior à opção (nulo) não é perguntado.
+     */
+    public function requiresTaxId(): bool
+    {
+        return $this->signs() && $this->require_tax_id === true;
+    }
+
+    /** "CPF: 123.456.789-09" ou "CNPJ: 12.345.678/0001-95" (vazio sem número informado). */
+    public function taxIdLine(): string
+    {
+        return $this->tax_id ? TaxId::label($this->tax_id).': '.TaxId::format($this->tax_id) : '';
     }
 
     /** Token de 6 dígitos pedido na hora de assinar: por e-mail ou pelo celular (SMS ou WhatsApp). */
@@ -221,6 +246,7 @@ class Recipient extends Model
             'sms' => 'Token de 6 dígitos enviado por SMS para '.Phone::mask($this->phone).' e confirmado na assinatura',
             'whatsapp' => 'Token de 6 dígitos enviado pelo WhatsApp para '.Phone::mask($this->phone).' e confirmado na assinatura',
             'document' => $this->documentEvidence(),
+            'selfie' => $this->selfieEvidence(),
             default => null,
         };
     }
@@ -234,9 +260,19 @@ class Recipient extends Model
         return 'Documento pessoal'.($type ? " ({$type})" : '').': frente e verso fotografados pela câmera do navegador e reconhecidos como documento de identificação';
     }
 
+    /** O tipo reconhecido pelo texto impresso, quando lido; senão, o que o signatário escolheu. */
+    protected function selfieEvidence(): string
+    {
+        $docs = $this->relationLoaded('identityDocuments') ? $this->identityDocuments : $this->identityDocuments()->get();
+        $selfie = $docs->firstWhere('side', 'selfie');
+        $type = $selfie ? ($selfie->recognized_type ? $selfie->typeLabel().' reconhecido pelo texto impresso' : $selfie->typeLabel()) : null;
+
+        return 'Selfie com o documento pessoal'.($type ? " ({$type})" : '').': rosto e documento fotografados juntos pela câmera frontal do navegador, com o rosto detectado na moldura e o documento ao lado';
+    }
+
     public function identityDocuments(): HasMany
     {
-        return $this->hasMany(IdentityDocument::class)->orderByRaw("CASE side WHEN 'front' THEN 0 ELSE 1 END");
+        return $this->hasMany(IdentityDocument::class)->orderByRaw("CASE side WHEN 'front' THEN 0 WHEN 'back' THEN 1 ELSE 2 END");
     }
 
     /** Natureza do ato registrado para o participante. */

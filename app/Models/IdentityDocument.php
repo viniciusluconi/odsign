@@ -7,12 +7,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Foto aceita do documento pessoal de um signatário (frente ou verso), capturada pela câmera do navegador e
- * reconhecida como documento de identificação. O arquivo fica cifrado (IdDocumentService::read); a análise guarda só
- * os marcadores reconhecidos e a qualidade da imagem, nunca o texto lido do documento.
+ * reconhecida como documento de identificação, ou a selfie com o documento (side = 'selfie', forma de autenticação
+ * "Selfie com documento"), tirada pela câmera frontal com o rosto detectado e o documento ao lado. O arquivo fica
+ * cifrado (IdDocumentService::read); a análise guarda só os marcadores reconhecidos, a posição do rosto e a qualidade
+ * da imagem, nunca o texto lido do documento.
  */
 class IdentityDocument extends Model
 {
-    public const SIDES = ['front' => 'Frente', 'back' => 'Verso'];
+    public const SIDES = ['front' => 'Frente', 'back' => 'Verso', 'selfie' => 'Selfie com documento'];
+
+    /** Lados do documento pessoal (forma "Documento pessoal"); a selfie é a foto única da forma "Selfie com documento". */
+    public const DOCUMENT_SIDES = ['front', 'back'];
 
     /** Tipos que o signatário escolhe antes de fotografar. */
     public const TYPES = [

@@ -234,6 +234,10 @@ export interface WaChatRow {
 /** Chat: conversa aberta (WhatsAppChat::detail). */
 export interface WaChatDetail extends WaChatRow {
     name: string | null;
+    /** Nome do perfil do WhatsApp, quando é diferente do contato (o "~nome" do WhatsApp). */
+    profile_name: string | null;
+    /** Nome salvo pela equipe (null: o nome vem do cadastro). */
+    contact_name: string | null;
     user: { id: number; name: string; email: string; phone_verified: boolean; superadmin: boolean } | null;
     account_info: { id: number; name: string; plan: string | null; status: string } | null;
     verified_user: { id: number; name: string; email: string; at: string | null } | null;
@@ -243,6 +247,17 @@ export interface WaChatDetail extends WaChatRow {
     opened_at: string | null;
     closed_at: string | null;
     awaiting_rating: boolean;
+}
+
+/** Chat: arquivo ou localização de uma mensagem (WhatsAppChat::mediaItem). url null: indisponível (error diz por quê). */
+export interface WaChatMedia {
+    type: 'image' | 'video' | 'audio' | 'document' | 'sticker' | 'location';
+    mime?: string | null;
+    name?: string | null;
+    size?: number | null;
+    voice?: boolean;
+    url: string | null;
+    error?: string | null;
 }
 
 /** Chat: item da conversa (WhatsAppChat::items): recebida, enviada ou registro de atendimento. */
@@ -262,6 +277,7 @@ export interface WaChatItem {
     account?: string | null;
     counts_quota?: boolean;
     buttons?: string[];
+    media?: WaChatMedia | null;
     status?: string;
     status_label?: string;
     error?: string | null;
@@ -307,6 +323,48 @@ export interface WaChatStats {
     reopened_24h: number;
 }
 
+/** Chat: contato da agenda da Nova conversa (WhatsAppChat::contacts), um por número. */
+export interface WaChatContact {
+    number: string;
+    phone: string;
+    name: string;
+    detail: string;
+    source: 'manual' | 'user' | 'signup' | 'recipient' | 'whatsapp';
+    conversation_id: number | null;
+    avatar_url: string | null;
+}
+
+export interface WaChatContacts {
+    contacts: WaChatContact[];
+    more: boolean;
+    /** Número digitado na busca que não está na agenda. */
+    typed: { number: string; phone: string } | null;
+}
+
+/** Chat: modelo aprovado que a equipe envia (WhatsAppChat::templates), com os campos já preenchidos. */
+export interface WaChatTemplate {
+    id: number;
+    name: string;
+    language: string;
+    category: string;
+    category_label: string;
+    /** Texto com os {{…}} do modelo (a prévia troca pelo que a equipe digita). */
+    preview: WaPreviewData;
+    fields: { key: string; name: string; component: 'header' | 'body' | 'button'; label: string; hint: string; value: string }[];
+    /** Motivo para não enviar a este número (marketing sem aceite). */
+    blocked: string | null;
+}
+
+/** Resposta rápida (atalho "/" na caixa de mensagem). */
+export interface WaQuickReply {
+    shortcut: string;
+    text: string;
+}
+
+/** Arquivos que a Meta aceita, por tipo (WhatsAppChat::mediaRules). */
+export type WaMediaType = 'image' | 'video' | 'audio' | 'document';
+export type WaMediaRules = Record<WaMediaType, { label: string; max: number; accept: string }>;
+
 /** Quem atende a conversa, para o selo da lista e do cabeçalho. */
 export function modeBadge(c: Pick<WaChatRow, 'mode' | 'assignee'>, assistantActive: boolean, me: number): { label: string; tone: Tone } {
     if (c.mode === 'ai') return assistantActive ? { label: 'IA', tone: 'accent' } : { label: 'Automático', tone: 'neutral' };
@@ -321,6 +379,8 @@ export interface WaChat extends WaChatList {
     support_hours: string;
     open: number | null;
     me: number;
+    quick_replies: WaQuickReply[];
+    media: WaMediaRules;
 }
 
 export interface WaKpis {

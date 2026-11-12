@@ -138,6 +138,10 @@ paths:
         signatário (`signer` ou `in_person_signer`) precisa de pelo menos um campo `signature` em
         `fields` (fluxo por campos).
 
+        **CPF ou CNPJ.** Com `require_tax_id=1`, o signatário digita o CPF (ou o CNPJ, se assina por
+        uma empresa) antes de assinar; os dígitos verificadores são conferidos e o número sai em
+        `tax_id` e na trilha de assinaturas.
+
         **Pendências no envio.** Se `send=1` e algo impedir o envio (signatário sem forma de
         autenticação nem campo, token pelo celular sem `phone`, forma indisponível no plano, limite
         mensal atingido), a resposta é `422` com as pendências em `errors.envelope` **e o envelope fica
@@ -244,6 +248,8 @@ paths:
                       sms_auth: false
                       auth_method: "email"
                       auth_label: "Token por e-mail"
+                      require_tax_id: true
+                      tax_id: null
                       private_message: null
                       color_index: 0
                       sent_at: "2026-11-11T13:05:12+00:00"
@@ -273,6 +279,8 @@ paths:
             - "maria@exemplo.com.br"
           - - "recipients[0][auth_method]"
             - "email"
+          - - "recipients[0][require_tax_id]"
+            - "1"
           - - "send"
             - "1"
         files:
@@ -387,6 +395,8 @@ paths:
                       sms_auth: false
                       auth_method: "email"
                       auth_label: "Token por e-mail"
+                      require_tax_id: true
+                      tax_id: null
                       private_message: null
                       color_index: 0
                       sent_at: "2026-11-11T13:05:12+00:00"
@@ -512,6 +522,8 @@ paths:
                       sms_auth: false
                       auth_method: "email"
                       auth_label: "Token por e-mail"
+                      require_tax_id: true
+                      tax_id: null
                       private_message: null
                       color_index: 0
                       sent_at: "2026-11-11T13:05:12+00:00"
@@ -699,6 +711,8 @@ paths:
                       sms_auth: false
                       auth_method: "email"
                       auth_label: "Token por e-mail"
+                      require_tax_id: true
+                      tax_id: null
                       private_message: null
                       color_index: 0
                       sent_at: "2026-11-11T13:05:12+00:00"
@@ -1429,7 +1443,8 @@ components:
         - "sms"
         - "whatsapp"
         - "document"
-      description: "Forma de autenticação de quem assina: `link` = só o acesso pelo link pessoal e a confirmação na tela; `signature` = assinatura manuscrita desenhada na tela; `email` = token de 6 dígitos enviado ao e-mail na hora de assinar (exige `channel=email`); `sms` = token de 6 dígitos por SMS (exige `phone`); `whatsapp` = token de 6 dígitos pelo WhatsApp (exige `phone`); `document` = fotos da frente e do verso de um documento oficial com foto, pela câmera do navegador (conforme o plano)."
+        - "selfie"
+      description: "Forma de autenticação de quem assina: `link` = só o acesso pelo link pessoal e a confirmação na tela; `signature` = assinatura manuscrita desenhada na tela; `email` = token de 6 dígitos enviado ao e-mail na hora de assinar (exige `channel=email`); `sms` = token de 6 dígitos por SMS (exige `phone`); `whatsapp` = token de 6 dígitos pelo WhatsApp (exige `phone`); `document` = fotos da frente e do verso de um documento oficial com foto, pela câmera do navegador (conforme o plano); `selfie` = selfie com um documento oficial com foto ao lado do rosto, pela câmera da frente do navegador (conforme o plano)."
     Channel:
       type: "string"
       enum:
@@ -1754,7 +1769,17 @@ components:
           type:
             - "string"
             - "null"
-          description: "Nome da forma de autenticação (Link pessoal, Assinatura manuscrita, Token por e-mail, Token por SMS, Token pelo WhatsApp, Documento pessoal)."
+          description: "Nome da forma de autenticação (Link pessoal, Assinatura manuscrita, Token por e-mail, Token por SMS, Token pelo WhatsApp, Documento pessoal, Selfie com documento)."
+        require_tax_id:
+          type:
+            - "boolean"
+            - "null"
+          description: "Pede o CPF ou o CNPJ antes de assinar. `null` para quem não assina e para quem foi criado sem a opção (não é perguntado)."
+        tax_id:
+          type:
+            - "string"
+            - "null"
+          description: "CPF ou CNPJ informado pelo signatário, com a pontuação (`123.456.789-09`, `12.345.678/0001-95` ou o CNPJ alfanumérico `12.ABC.345/01DE-35`)."
         private_message:
           type:
             - "string"
@@ -2003,6 +2028,7 @@ components:
             - "email_code_failed"
             - "signature_token_verified"
             - "identity_document_captured"
+            - "tax_id_informed"
             - "identity_document_viewed"
             - "timestamped"
             - "sealed"
@@ -2116,6 +2142,13 @@ components:
           "$ref": "#/components/schemas/Channel"
         auth_method:
           "$ref": "#/components/schemas/AuthMethod"
+        require_tax_id:
+          type: "integer"
+          enum:
+            - 0
+            - 1
+          default: 0
+          description: "`1`: o signatário digita o CPF ou o CNPJ (com conferência dos dígitos) antes de assinar, e o número vai para a trilha de assinaturas. Na tela Preparar do app a opção vem marcada."
         whatsapp_auth:
           type: "integer"
           enum:

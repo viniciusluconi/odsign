@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { PenLine, MoreVertical, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageCircle, MessageSquareText, IdCard, FileCheck, FileText, FileArchive, Link2, MailCheck } from '@/icons';
+import { PenLine, MoreVertical, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageCircle, MessageSquareText, IdCard, FileCheck, FileText, FileArchive, Link2, MailCheck, ScanFace } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import PdfDocument from '@/Components/PdfDocument.vue';
 import SignatureAdopt from '@/Components/SignatureAdopt.vue';
 import IdDocumentCapture from '@/Components/Signing/IdDocumentCapture.vue';
+import SelfieCapture from '@/Components/Signing/SelfieCapture.vue';
+import TaxIdDialog from '@/Components/Signing/TaxIdDialog.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
@@ -47,7 +49,15 @@ const props = defineProps<{
             back: { type: string; recognized: string; captured_at: string | null } | null;
             handoff_url: string;
         };
+        selfie?: {
+            available: boolean;
+            types: Record<string, string>;
+            photo: { type: string; recognized: string; captured_at: string | null } | null;
+            handoff_url: string;
+        };
     } | null;
+    /** CPF ou CNPJ pedido antes de assinar (null: o remetente não pediu). */
+    taxId?: { value: string | null; kind: 'cpf' | 'cnpj' | null } | null;
     envelope: { id: string; subject: string; message: string | null; sender: { name: string; email: string }; status: string; void_reason: string | null; has_final: boolean; final_url?: string | null; expires_at: string | null; proofs?: { package: boolean; timestamp_issued: boolean } | null };
     recipient: { id: number; name: string; email: string; type: string; initials: string; private_message: string | null; has_signature: boolean; signature_type?: string | null; signature_image?: string | null; initials_image?: string | null };
     documents: DocumentInfo[];
@@ -135,6 +145,27 @@ const drawn = ref(props.recipient.has_signature && props.recipient.signature_typ
 /** O desenho foi aberto pelo botão Assinar: ao adotar, a assinatura é concluída em seguida. */
 const finishAfterAdopt = ref(false);
 const captureOpen = ref(false);
+const selfieOpen = ref(false);
+// ---------------------------------------------------------------- CPF ou CNPJ antes de assinar
+const taxIdValue = ref<string | null>(props.taxId?.value ?? null);
+const taxIdOpen = ref(false);
+/** O passo do CPF foi aberto pelo botão Assinar: ao confirmar, a assinatura segue para a forma de autenticação. */
+const continueAfterTaxId = ref(false);
+watch(
+    () => props.taxId?.value,
+    (v) => (taxIdValue.value = v ?? null),
+);
+function onTaxIdSaved(v: string) {
+    taxIdValue.value = v;
+    if (continueAfterTaxId.value) {
+        continueAfterTaxId.value = false;
+        finish();
+    }
+}
+function changeTaxId() {
+    continueAfterTaxId.value = false;
+    taxIdOpen.value = true;
+}
 const tokenOpen = ref(false);
 const tokenCode = ref('');
 const tokenError = ref<string | null>(null);
@@ -168,12 +199,14 @@ function openToken() {
 const tokenDigits = (v: string | number | null | undefined) => (tokenCode.value = String(v ?? '').replace(/\D/g, '').slice(0, 6));
 function onCaptureClose() {
     captureOpen.value = false;
+    selfieOpen.value = false;
     // Fotos aceitas ficam no servidor: a página passa a saber dos lados já reconhecidos (e, se a assinatura terminou no
     // celular, da nova situação, com os downloads).
     router.reload({ only: ['auth', 'state', 'envelope'] });
 }
 function onCaptureDone() {
     captureOpen.value = false;
+    selfieOpen.value = false;
     submitFinish();
 }
 const hasFields = computed(() => fields.value.length > 0);
@@ -189,7 +222,7 @@ const downloads = [
     { kind: 'original', label: 'Documento original', help: 'O documento como foi enviado, antes das assinaturas', icon: FileText },
     { kind: 'package', label: 'Trilha completa (.zip)', help: 'Documento assinado, original, comprovante e provas de integridade', icon: FileArchive },
 ];
-const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: MessageCircle, document: IdCard };
+const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: MessageCircle, document: IdCard, selfie: ScanFace };
 const actionLabel = computed(() => (method.value ? 'Assinar' : 'Concluir'));
 const howText = computed(() => {
     switch (method.value) {
@@ -203,10 +236,14 @@ const howText = computed(() => {
             return `Leia o documento e selecione Assinar: enviaremos um código ${tokenVia.value} para ${props.auth?.token?.masked ?? (method.value === 'email' ? 'o seu e-mail' : 'o seu celular')}.`;
         case 'document':
             return 'Leia o documento e selecione Assinar para fotografar a frente e o verso do seu documento pessoal.';
+        case 'selfie':
+            return 'Leia o documento e selecione Assinar para tirar uma selfie segurando o seu documento pessoal.';
         default:
             return 'Você preencheu os campos obrigatórios. Revise e selecione Concluir.';
     }
 });
+/** Antes da forma de autenticação, o CPF ou CNPJ (quando pedido e ainda não informado). */
+const taxIdNote = computed(() => (props.taxId && !taxIdValue.value ? 'Antes, você vai digitar o seu CPF.' : null));
 
 const isAuto = (t: string) => ['date_signed', 'name', 'email'].includes(t);
 const filled = (f: FieldInfo) => f.value !== null && f.value !== undefined && f.value !== '';
@@ -261,6 +298,12 @@ const initialsPreview = ref<string | null>(props.recipient.initials_image ?? nul
 /** Assinar/Concluir: campos pendentes primeiro (envelopes antigos); depois, a forma de autenticação escolhida pelo remetente. */
 function finish() {
     if (!ready.value) return goNext();
+    // CPF ou CNPJ antes de tudo, quando o remetente pediu (marcado por padrão em Preparar).
+    if (props.taxId && !taxIdValue.value) {
+        continueAfterTaxId.value = true;
+        taxIdOpen.value = true;
+        return;
+    }
     if (method.value === 'signature' && !drawn.value) {
         finishAfterAdopt.value = true;
         adoptOpen.value = true;
@@ -276,6 +319,11 @@ function finish() {
         captureOpen.value = true;
         return;
     }
+    if (method.value === 'selfie' && !props.auth?.selfie?.photo) {
+        if (!props.auth?.selfie?.available) return toast('A verificação da selfie está indisponível no momento. Tente de novo mais tarde.', 'error');
+        selfieOpen.value = true;
+        return;
+    }
     submitFinish();
 }
 function submitFinish(code?: string) {
@@ -287,7 +335,13 @@ function submitFinish(code?: string) {
         onFinish: () => (finishing.value = false),
         onError: (e) => {
             if (e.code) tokenError.value = e.code as string;
-            else if (e.document) captureOpen.value = true;
+            else if (e.tax_id) {
+                taxIdValue.value = null;
+                tokenOpen.value = false;
+                continueAfterTaxId.value = true;
+                taxIdOpen.value = true;
+            } else if (e.document) captureOpen.value = true;
+            else if (e.selfie) selfieOpen.value = true;
             else toast(Object.values(e)[0] as string, 'error');
         },
     });
@@ -491,7 +545,14 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
                 <div class="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-4">
                     <div class="flex min-w-0 items-start gap-3">
                         <component :is="AUTH_ICONS[method]" v-if="method" :size="32" class="shrink-0 text-accent-600" aria-hidden="true" />
-                        <div><p class="text-2xl font-normal">{{ method ? 'Pronto para assinar?' : 'Pronto para terminar?' }}</p><p class="text-ink-700">{{ howText }}</p></div>
+                        <div>
+                            <p class="text-2xl font-normal">{{ method ? 'Pronto para assinar?' : 'Pronto para terminar?' }}</p>
+                            <p class="text-ink-700">{{ taxIdNote ? `${howText} ${taxIdNote}` : howText }}</p>
+                            <p v-if="taxId && taxIdValue" class="mt-1 text-sm text-ink-700">
+                                {{ taxId.kind === 'cnpj' || taxIdValue.length > 14 ? 'CNPJ' : 'CPF' }} <b class="tabular-nums">{{ taxIdValue }}</b> ·
+                                <button type="button" class="text-accent-600 hover:underline" @click="changeTaxId">Alterar</button>
+                            </p>
+                        </div>
                     </div>
                     <UiButton variant="accent" size="lg" :loading="finishing" @click="finish">{{ actionLabel }}</UiButton>
                 </div>
@@ -513,6 +574,8 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
                 <p v-else-if="method === 'signature'" class="mt-2">Você vai desenhar sua assinatura na tela; ela será incluída na trilha de assinaturas anexada ao fim do documento.</p>
                 <p v-else-if="usesToken" class="mt-2">Para confirmar a assinatura, enviaremos um código de 6 dígitos {{ tokenVia }} para {{ auth?.token?.masked }}.</p>
                 <p v-else-if="method === 'document'" class="mt-2">Para confirmar a assinatura, você vai fotografar a frente e o verso de um documento pessoal com foto pela câmera deste aparelho. As fotos ficam guardadas com segurança e são anexadas à trilha de assinaturas do documento assinado, que as partes recebem.</p>
+                <p v-else-if="method === 'selfie'" class="mt-2">Para confirmar a assinatura, você vai tirar uma selfie segurando um documento pessoal com foto, pela câmera da frente deste aparelho. A foto fica guardada com segurança e é anexada à trilha de assinaturas do documento assinado, que as partes recebem.</p>
+                <p v-if="taxId" class="mt-2">Antes de assinar, você vai digitar o seu CPF (ou o CNPJ, se assinar por uma empresa), que constará na trilha de assinaturas.</p>
                 <p class="mt-2">Você pode recusar a assinatura a qualquer momento pelo menu "Outras ações" e solicitar uma cópia em papel ao remetente.</p>
                 <p v-if="legal?.terms_url || legal?.privacy_url" class="mt-2">
                     {{ envelope.sender.name }} é responsável pelo documento e pelos dados pedidos nele; o {{ appName }} trata esses dados em nome do remetente, só para viabilizar a assinatura. Saiba mais
@@ -585,6 +648,21 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
             @close="onCaptureClose"
             @done="onCaptureDone"
         />
+
+        <!-- Selfie com documento: câmera frontal, rosto na moldura oval e documento ao lado -->
+        <SelfieCapture
+            v-if="selfieOpen && auth?.selfie"
+            :token="token"
+            :sender="envelope.sender.name"
+            :types="auth.selfie.types"
+            :photo="auth.selfie.photo"
+            :handoff-url="auth.selfie.handoff_url"
+            @close="onCaptureClose"
+            @done="onCaptureDone"
+        />
+
+        <!-- CPF ou CNPJ antes de assinar (quando o remetente pediu) -->
+        <TaxIdDialog v-if="taxId" v-model:open="taxIdOpen" :token="token" :sender="envelope.sender.name" :value="taxIdValue" @saved="onTaxIdSaved" @update:open="(v) => !v && (continueAfterTaxId = false)" />
 
         <!-- Recusar -->
         <UiModal v-model:open="declineOpen" title="Recusar assinatura" size="md">

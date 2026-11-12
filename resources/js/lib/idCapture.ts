@@ -1,5 +1,6 @@
 /**
- * Captura do documento pessoal pela câmera do navegador, no padrão do DocuSign ID Verification: a câmera abre na
+ * Captura do documento pessoal pela câmera do navegador (a selfie com documento reaproveita a câmera, a geometria e a
+ * análise do cartão: resources/js/lib/selfieCapture.ts), no padrão do DocuSign ID Verification: a câmera abre na
  * própria página (getUserMedia), nunca por <input type="file"> nem pelo aplicativo de câmera do celular, então não há
  * como escolher uma foto da galeria. Uma moldura no formato do cartão guia o enquadramento e cada quadro do vídeo é
  * analisado (bordas do documento na moldura, foco, luz e reflexo) só para orientar: com o documento bem enquadrado a
@@ -43,12 +44,19 @@ const FRONT = /front|frontal|user|facetime|selfie/i;
 /** Lentes secundárias: ultra-angular, teleobjetiva, macro, profundidade, infravermelho (pior foco para documento). */
 const SECONDARY = /ultra|grande.?angular|wide.?angle|tele|zoom|macro|depth|profundidade|infra|\bir\b|mono/i;
 
-function constraints(deviceId?: string | null): MediaStreamConstraints {
+/** Câmera pedida: traseira (documento pessoal) ou frontal (selfie com documento). */
+export type Facing = 'environment' | 'user';
+
+function constraints(deviceId?: string | null, facing: Facing = 'environment'): MediaStreamConstraints {
     // Resolução alta (o texto pequeno do documento precisa de detalhe) e o formato nativo da câmera, sem o navegador
-    // recortar ou redimensionar o quadro para caber na proporção pedida (resizeMode "none").
-    const video = { width: { ideal: 2560 }, height: { ideal: 1440 }, frameRate: { ideal: 30, max: 30 }, resizeMode: { ideal: 'none' } } as MediaTrackConstraints;
+    // recortar ou redimensionar o quadro para caber na proporção pedida (resizeMode "none"). Na selfie, 4:3: é o sensor
+    // inteiro, com o campo de visão mais largo que o 16:9 (que corta as laterais com o celular em pé), então rosto e
+    // documento cabem com o celular mais perto, sem esticar o braço. Sem formato 4:3 de boa resolução, a câmera fica
+    // no 16:9 Full HD (o mais próximo do pedido), nunca numa resolução baixa.
+    const size: MediaTrackConstraints = facing === 'user' ? { width: { ideal: 1920 }, height: { ideal: 1440 }, aspectRatio: { ideal: 4 / 3 } } : { width: { ideal: 2560 }, height: { ideal: 1440 } };
+    const video = { ...size, frameRate: { ideal: 30, max: 30 }, resizeMode: { ideal: 'none' } } as MediaTrackConstraints;
     if (deviceId) video.deviceId = { exact: deviceId };
-    else video.facingMode = { ideal: 'environment' };
+    else video.facingMode = { ideal: facing };
     return { audio: false, video };
 }
 
@@ -128,18 +136,21 @@ async function tune(handle: CameraHandle): Promise<void> {
     }
 }
 
-/** Abre a câmera (a escolhida ou a principal traseira). Erros viram CameraError com o motivo para a tela. */
-export async function openCamera(deviceId?: string | null): Promise<CameraHandle> {
+/**
+ * Abre a câmera (a escolhida, a principal traseira ou, na selfie, a frontal). Erros viram CameraError com o motivo para
+ * a tela.
+ */
+export async function openCamera(deviceId?: string | null, facing: Facing = 'environment'): Promise<CameraHandle> {
     if (!window.isSecureContext) throw new CameraError('insecure', 'A câmera só funciona em uma conexão segura (https).');
     if (!navigator.mediaDevices?.getUserMedia) throw new CameraError('unsupported', 'Este navegador não permite usar a câmera.');
     let handle: CameraHandle;
     try {
-        handle = describe(await navigator.mediaDevices.getUserMedia(constraints(deviceId)));
+        handle = describe(await navigator.mediaDevices.getUserMedia(constraints(deviceId, facing)));
     } catch (e) {
-        if (deviceId && (e as DOMException)?.name === 'OverconstrainedError') return openCamera(null);
+        if (deviceId && (e as DOMException)?.name === 'OverconstrainedError') return openCamera(null, facing);
         throw cameraError(e);
     }
-    if (!deviceId) {
+    if (!deviceId && facing === 'environment') {
         const best = await bestRearCamera(handle);
         if (best) {
             stopCamera(handle);
@@ -169,14 +180,20 @@ export async function setTorch(handle: CameraHandle, on: boolean): Promise<boole
 
 // ---------------------------------------------------------------- geometria
 
-/** Retângulo na tela (relativo ao elemento de vídeo com object-fit: cover) em pixels do vídeo. */
-export function toVideoRect(video: HTMLVideoElement, r: Rect): Rect {
+/**
+ * Retângulo na tela (relativo ao elemento de vídeo com object-fit: cover, ou contain na selfie) em pixels do vídeo. Com
+ * o vídeo espelhado na tela (selfie), o retângulo é desespelhado antes: o quadro do vídeo nunca é espelhado (o
+ * object-position horizontal é sempre o centro, então o espelho não muda a posição do quadro).
+ */
+export function toVideoRect(video: HTMLVideoElement, r: Rect, mirrored = false, fit: 'cover' | 'contain' = 'cover', posY = 0.5): Rect {
     const vw = video.videoWidth;
     const vh = video.videoHeight;
-    const s = Math.max(video.clientWidth / vw, video.clientHeight / vh);
+    const s = (fit === 'cover' ? Math.max : Math.min)(video.clientWidth / vw, video.clientHeight / vh);
+    // posY: o object-position vertical do vídeo (0,5 = centralizado).
     const ox = (video.clientWidth - vw * s) / 2;
-    const oy = (video.clientHeight - vh * s) / 2;
-    return { x: (r.x - ox) / s, y: (r.y - oy) / s, w: r.w / s, h: r.h / s };
+    const oy = (video.clientHeight - vh * s) * posY;
+    const x = mirrored ? video.clientWidth - r.x - r.w : r.x;
+    return { x: (x - ox) / s, y: (r.y - oy) / s, w: r.w / s, h: r.h / s };
 }
 
 /** Amplia o retângulo por frações da largura e da altura, sem sair do quadro. */
@@ -229,10 +246,11 @@ const AW = 320;
 
 /**
  * Há uma borda reta paralela ao lado? O trecho [a0, a1] do lado é dividido em 8 partes; em cada uma, a linha (ou
- * coluna) da faixa [from, to] com maior gradiente médio é o pico. É borda quando ao menos 4 partes têm pico nítido e os
- * picos estão alinhados (mais tolerante que o servidor, ImageAnalyzer::edge, para o verso claro achar a moldura).
+ * coluna) da faixa [from, to] com maior gradiente médio é o pico. É borda quando ao menos `minSeg` partes (4) têm pico
+ * nítido e os picos estão alinhados, a até `tol` (metade da faixa) um do outro (mais tolerante que o servidor,
+ * ImageAnalyzer::edge, para o verso claro achar a moldura).
  */
-function edge(l: Float32Array, w: number, h: number, horizontal: boolean, from: number, to: number, a0: number, a1: number): boolean {
+function edge(l: Float32Array, w: number, h: number, horizontal: boolean, from: number, to: number, a0: number, a1: number, minSeg = 4, tol?: number): boolean {
     const f = Math.max(1, Math.floor(from));
     const t = Math.min((horizontal ? h : w) - 2, Math.ceil(to));
     if (t - f < 3) return false;
@@ -263,7 +281,7 @@ function edge(l: Float32Array, w: number, h: number, horizontal: boolean, from: 
         const median = values[values.length >> 1];
         if (best >= 10 && best >= 1.8 * Math.max(median, 2)) peaks.push(at);
     }
-    return peaks.length >= 4 && Math.max(...peaks) - Math.min(...peaks) <= Math.max(3, (t - f) * 0.5);
+    return peaks.length >= minSeg && Math.max(...peaks) - Math.min(...peaks) <= Math.max(3, tol ?? (t - f) * 0.5);
 }
 
 export class FrameAnalyzer {
@@ -275,8 +293,13 @@ export class FrameAnalyzer {
         this.previous = null;
     }
 
-    /** Analisa o quadro atual dentro da moldura (`guide` em pixels do vídeo). */
-    analyze(video: HTMLVideoElement, guide: Rect): FrameReport {
+    /**
+     * Analisa o quadro atual dentro da moldura (`guide` em pixels do vídeo). `loose` (selfie): o documento seguro na mão
+     * raramente fica alinhado às linhas, então, se as bordas não estiverem junto delas, elas são procuradas também numa
+     * faixa mais larga (até 25% para dentro, 3 trechos de 8). Faixas largas demais pegariam as linhas de texto do
+     * documento no lugar da borda.
+     */
+    analyze(video: HTMLVideoElement, guide: Rect, loose = false): FrameReport {
         // Região analisada: a moldura com 15% de folga, para achar as bordas do cartão em volta das linhas.
         const region = expand(guide, 0.15, 0.15, video.videoWidth, video.videoHeight);
         const w = AW;
@@ -332,12 +355,21 @@ export class FrameAnalyzer {
         // Lados do documento junto às linhas da moldura e, se não estiverem, bem para dentro (documento longe).
         const bx = gw * 0.09;
         const by = gh * 0.12;
-        const flags = [
+        let flags = [
             edge(l, w, h, true, gy0 - by, gy0 + by, gx0, gx1),
             edge(l, w, h, true, gy1 - by, gy1 + by, gx0, gx1),
             edge(l, w, h, false, gx0 - bx, gx0 + bx, gy0, gy1),
             edge(l, w, h, false, gx1 - bx, gx1 + bx, gy0, gy1),
         ];
+        if (loose && flags.filter(Boolean).length < LIVE.minSides) {
+            const wide = [
+                edge(l, w, h, true, gy0 - by, gy0 + gh * 0.25, gx0, gx1, 3),
+                edge(l, w, h, true, gy1 - gh * 0.25, gy1 + by, gx0, gx1, 3),
+                edge(l, w, h, false, gx0 - bx, gx0 + gw * 0.25, gy0, gy1, 3),
+                edge(l, w, h, false, gx1 - gw * 0.25, gx1 + bx, gy0, gy1, 3),
+            ];
+            flags = flags.map((f, i) => f || wide[i]);
+        }
         const sides = flags.filter(Boolean).length;
         // Fora do alinhamento: o documento está longe (faixa interna da moldura vazia, só fundo) ou perto demais
         // (texto e bordas também na faixa de fora da moldura).

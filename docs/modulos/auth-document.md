@@ -12,11 +12,15 @@ a assinatura:
 | `sms` | Token por SMS | código de 6 dígitos enviado ao celular na hora de assinar |
 | `whatsapp` | Token pelo WhatsApp | o mesmo, pelo WhatsApp |
 | `document` | Documento pessoal | fotografa frente e verso de um documento oficial com foto pela câmera do navegador |
+| `selfie` | Selfie com documento | tira uma selfie segurando um documento oficial com foto ao lado do rosto, pela câmera frontal (módulo próprio: `docs/modulos/auth-selfie.md`, chave `auth_selfie`) |
 
 Não há mais etapa de campos: a assinatura vai para a **trilha de assinaturas** (layout do log da Clicksign) anexada ao
 fim do PDF final, antes do SHA-256, do carimbo FreeTSA e da verificação pública (que, portanto, a cobrem). Só `document` depende de chave de
 funcionalidade (`auth_document`, "Autenticação por documento pessoal"); os tokens dependem do SMS/WhatsApp da plataforma
 e da cota do plano; link pessoal, manuscrita e token por e-mail estão sempre disponíveis.
+
+Antes da forma de autenticação, o remetente pode exigir o **CPF ou CNPJ** do signatário (opção marcada por padrão em
+Preparar; seção "CPF ou CNPJ antes de assinar", abaixo).
 
 ## Modelo de dados
 
@@ -27,6 +31,26 @@ e da cota do plano; link pessoal, manuscrita e token por e-mail estão sempre di
 | `App\Models\IdentityDocument` | `SIDES`, `TYPES` (o que o signatário escolhe), `RECOGNIZED` (nome curto: RG/CIN, CNH, documento oficial), `sideLabel()`, `typeLabel()` (reconhecido > escolhido). |
 | `features` | Chave `auth_document` inserida pela migração `2026_11_11_210000_add_auth_method_and_identity_documents` com `default_enabled = true`; liga/desliga por plano, conta ou usuário em Superadmin › Funcionalidades (`FeatureManager::CATALOG`; o `PlanCatalogSeeder` não a define). Comparativo do site: `config/site.php` (grupo "Segurança e validade"). |
 | Auditoria (`AuditEvent::ACTION_LABELS`) | `signature_token_verified` (Token de assinatura confirmado), `identity_document_captured` (Documento pessoal fotografado, com o SHA-256 da foto em `document_sha256`), `identity_document_viewed` (Documento pessoal visualizado). O envio e as falhas do token reaproveitam `sms_code_sent`/`whatsapp_code_sent` e `sms_code_failed`/`whatsapp_code_failed`; o token por e-mail usa `email_code_sent`/`email_code_failed`. `signed` leva `auth_method` no `meta`; `completed` leva `trail: true` (o documento assinado já traz a trilha: `ProofPackage::hasTrail` e o "+ trilha de assinaturas" do comprovante usam a marca). |
+
+## CPF ou CNPJ antes de assinar (12/11/2026)
+
+Pesquisa de mercado: Clicksign (`has_documentation`, padrão `true`: CPF e data de nascimento na assinatura), D4Sign
+(`foreign`: quem tem CPF o informa), Autentique ("Definir CPF do signatário", dispensado fora do Brasil) pedem o CPF por
+padrão; a ZapSign deixa opcional na API (`require_cpf`, padrão `false`). Aqui: opção por signatário, **marcada** em
+Preparar e opcional na API (padrão desligado, para não mudar integrações existentes).
+
+| Onde | O quê |
+|---|---|
+| `recipients.require_tax_id` (`boolean`, nulo) e `recipients.tax_id` (`string(20)`, nulo) | Migração `2026_11_12_160000_add_tax_id_and_selfie_auth`. Nulo = sem decisão (destinatário anterior à opção ou criado pela API sem ela): não é perguntado; Preparar o mostra marcado. `tax_id` guarda só números e letras maiúsculas (sem pontuação) e fica em `$hidden` no modelo. |
+| `App\Support\TaxId` | `normalize`, `kind` (`cpf`: 11 números; `cnpj`: 12 caracteres alfanuméricos + 2 dígitos), `valid` (dígitos verificadores; CNPJ alfanumérico da IN RFB 2.229/2024, emitido desde julho de 2026, com o código ASCII − 48, que vale também para o só numérico), `format` (`123.456.789-09`, `12.ABC.345/01DE-35`), `mask` (`•••.456.789-••`, `12.345.•••/••••-95`) e `label`. O mesmo critério em `resources/js/lib/taxId.ts`. |
+| `Recipient` | `requiresTaxId()` (assina e `require_tax_id === true`), `taxIdLine()` ("CPF: 123.456.789-09"); `methodLabel()` acrescenta "CPF informado antes de assinar" (comprovante e verificação pública, sem o número). |
+| `EnvelopeService::syncRecipients` | Grava a opção só para `SIGNER_TYPES` (demais: nulo); ausente mantém a atual e, em quem entra agora, fica nula. Limpa `tax_id` quando a pessoa é reiniciada (contato, canal, papel ou ordem mudaram) ou a opção é desmarcada. `duplicateInTransaction` copia a opção e nunca o número. |
+| `SigningService::saveTaxId` / `SigningController::taxId` | `POST /assinar/{token}/cpf` (`signing.tax-id`, JSON, `throttle:20,1`): 404 sem a opção; `assertCanAct`; termo aceito antes (422 em `consent`); dígitos conferidos (422 em `tax_id`: "CPF inválido. Confira os números e digite de novo.", "O CPF tem 11 números…", "O CNPJ tem 14 caracteres…"); grava sem pontuação e registra `tax_id_informed` ("Fulano informou o CPF •••.456.789-•• para assinar", com o IP na trilha) só quando o número muda. Resposta: `taxIdState` (`value` formatado e `kind`). |
+| `SigningService::finish` | Com a opção e sem número válido: erro em `tax_id` ("Informe seu CPF ou CNPJ para assinar.") antes da forma de autenticação (vale também para quem assina pelos campos). |
+| `SigningController::show` | Prop `taxId` (`value`, `kind`) só com `state = sign`, documento liberado e a opção. |
+| Trilha e telas | `certificate.blade.php`: linha "CPF: …" (ou "CNPJ: …") sob o contato em **Assinaturas**; o Log mostra o evento mascarado. `Presenter::recipient`: `require_tax_id` e `tax_id` formatado (tela do envelope, API, webhooks); `Envelopes/Show.vue` mostra "CPF 123.456.789-09" ou "Vai informar o CPF ou CNPJ antes de assinar". A verificação pública (`VerifyController`) nunca mostra o número. |
+| `Pages/Envelopes/Prepare.vue` | Por signatário, abaixo da forma de autenticação: **Pedir CPF ou CNPJ antes de assinar** (`UiCheckbox`, marcado por padrão e nos rascunhos/modelos sem a opção gravada), com a explicação. |
+| `Components/Signing/TaxIdDialog.vue` + `Pages/Signing/Show.vue` | Ao clicar em **Assinar**, antes da forma de autenticação: janela **Digite seu CPF** com um campo grande (`inputmode="numeric"`, `enterkeyhint="done"`, texto 24 px centralizado), pontuação automática (CPF até 11 números; CNPJ a partir do 12º), "Faltam N números", "CPF inválido. Confira os números." e "CPF conferido" com o sinal verde; **O CNPJ tem letras? Usar o teclado com letras** troca para o teclado com letras (`autocapitalize="characters"`). Ao confirmar, segue sozinho para a forma de autenticação; o termo e a barra **Pronto para assinar?** avisam ("Antes, você vai digitar o seu CPF."), e a barra mostra o número com **Alterar**. Erro `tax_id` na conclusão reabre a janela. |
 
 ## Pontos de entrada (backend)
 
@@ -158,6 +182,11 @@ Padrão do DocuSign ID Verification, em `resources/js/lib/idCapture.ts`:
 
 ## Testes
 
+- `tests/Feature/TaxIdAndSelfieTest.php`: CPF e CNPJ (inclusive o alfanumérico), opção só para quem assina e copiada
+  nos modelos sem o número, termo antes do número, erros de dígito e de tamanho, registro mascarado uma vez só, trilha
+  com o número completo, verificação pública sem ele, opção desligada e destinatários antigos sem a pergunta, correção
+  que reinicia a pessoa ou desmarca a opção, API (padrão desligado); e a selfie com documento
+  (`docs/modulos/auth-selfie.md`).
 - `tests/Feature/AuthMethodTest.php`: envio direto pela tela Preparar sem campos (forma só para quem assina), tela de
   campos antiga e botão do modelo, erros de envio (token sem celular, formas indisponíveis), API com e sem
   `auth_method`, manuscrita só desenho e trilha anexada ao documento (todos os participantes, várias páginas), token por
