@@ -134,7 +134,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         <p v-if="e.signing_order_enabled" class="mb-3 text-sm text-ink-700">Ordem de assinatura ativada</p>
                         <ol class="divide-y divide-ink-100">
                             <li v-for="r in e.recipients" :key="r.id" class="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
-                                <span v-if="e.signing_order_enabled" class="w-6 text-center text-sm text-ink-700">{{ r.routing_order }}</span>
+                                <span v-if="e.signing_order_enabled" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-canto-sm bg-ultramar text-xs font-bold text-white">{{ r.routing_order }}</span>
                                 <UiAvatar :name="r.name" :color-index="r.color_index" />
                                 <div class="min-w-[10rem] flex-1">
                                     <p class="font-medium">{{ r.name }} <UiBadge v-if="inProgress && r.routing_order === e.current_routing_order && ['sent', 'delivered'].includes(r.status)" tone="accent">Atual</UiBadge></p>

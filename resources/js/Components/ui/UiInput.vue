@@ -14,7 +14,7 @@ const model = defineModel<string | number | null>();
             v-bind="$attrs"
             :required="required"
             :aria-invalid="!!error"
-            class="w-full rounded-sm border bg-white px-3 text-ink-900 placeholder:text-ink-500"
+            class="w-full rounded-md border bg-white px-3 text-ink-900 placeholder:text-ink-500"
             :class="[error ? 'border-danger-600' : 'border-ink-500', size === 'sm' ? 'h-8 text-sm' : 'h-10']"
         />
         <p v-if="counter" class="ods-help mt-1 text-right">{{ String(model ?? '').length }}/{{ counter }}</p>

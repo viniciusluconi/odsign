@@ -193,7 +193,7 @@ const triggerClasses = computed(() => {
     if (props.triggerClass) return props.triggerClass;
     if (props.variant === 'bare') return 'w-full rounded-sm bg-transparent text-sm';
     return [
-        'w-full rounded-sm border bg-white pl-3 pr-2',
+        'w-full rounded-md border bg-white pl-3 pr-2',
         props.error ? 'border-danger-600' : 'border-ink-500',
         props.size === 'sm' ? 'h-8 text-sm' : 'h-10',
     ];

@@ -16,7 +16,7 @@ const emit = defineEmits<{ page: [n: number]; perPage: [n: number] }>();
         <div class="flex gap-1.5">
             <button
                 type="button"
-                class="flex h-8 w-8 items-center justify-center rounded-sm border border-ink-300 text-ink-900 transition-colors hover:bg-ink-050 disabled:cursor-not-allowed disabled:border-ink-100 disabled:text-ink-300 disabled:hover:bg-transparent"
+                class="flex h-8 w-8 items-center justify-center rounded-md border border-ink-300 text-ink-900 transition-colors hover:bg-ink-050 disabled:cursor-not-allowed disabled:border-ink-100 disabled:text-ink-300 disabled:hover:bg-transparent"
                 :disabled="meta.current_page <= 1"
                 aria-label="Página anterior"
                 @click="emit('page', meta.current_page - 1)"
@@ -25,7 +25,7 @@ const emit = defineEmits<{ page: [n: number]; perPage: [n: number] }>();
             </button>
             <button
                 type="button"
-                class="flex h-8 w-8 items-center justify-center rounded-sm border border-ink-300 text-ink-900 transition-colors hover:bg-ink-050 disabled:cursor-not-allowed disabled:border-ink-100 disabled:text-ink-300 disabled:hover:bg-transparent"
+                class="flex h-8 w-8 items-center justify-center rounded-md border border-ink-300 text-ink-900 transition-colors hover:bg-ink-050 disabled:cursor-not-allowed disabled:border-ink-100 disabled:text-ink-300 disabled:hover:bg-transparent"
                 :disabled="meta.current_page >= meta.last_page"
                 aria-label="Próxima página"
                 @click="emit('page', meta.current_page + 1)"

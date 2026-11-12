@@ -64,7 +64,7 @@ function onKey(e: KeyboardEvent) {
                 :aria-expanded="open"
                 autocomplete="off"
                 :placeholder="placeholder"
-                class="h-10 w-full rounded-sm border bg-white px-3"
+                class="h-10 w-full rounded-md border bg-white px-3"
                 :class="error ? 'border-danger-600' : 'border-ink-500'"
                 @keydown="onKey"
                 @blur="onBlur"

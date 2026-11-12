@@ -6,7 +6,7 @@ withDefaults(defineProps<{ tone?: 'info' | 'success' | 'warning' | 'danger' | 'a
 
 <template>
     <div
-        class="flex items-start gap-3 rounded-lg border px-4 py-3 text-sm"
+        class="flex items-start gap-3 rounded-canto-lg border px-4 py-3 text-sm"
         :class="
             {
                 info: 'border-info-600 bg-info-100',

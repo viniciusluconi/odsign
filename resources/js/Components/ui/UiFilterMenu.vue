@@ -46,7 +46,7 @@ const items = computed(() => props.options.map((o) => ({ label: `${isActive(o) ?
         <button
             type="button"
             class="inline-flex items-center gap-1 text-sm whitespace-nowrap"
-            :class="[pill ? 'h-8 rounded-full pr-2.5 pl-3.5' : 'h-10 rounded-sm pr-2 pl-3', variant === 'outline' ? 'border border-ink-500 hover:bg-ink-050' : 'bg-ink-050 hover:bg-ink-100']"
+            :class="[pill ? 'h-8 rounded-full pr-2.5 pl-3.5' : 'h-10 rounded-md pr-2 pl-3', variant === 'outline' ? 'border border-ink-500 hover:bg-ink-050' : 'bg-ink-050 hover:bg-ink-100']"
         >
             {{ text }}<ChevronDown :size="16" aria-hidden="true" />
         </button>

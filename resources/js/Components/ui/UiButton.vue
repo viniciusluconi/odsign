@@ -19,8 +19,10 @@ const props = withDefaults(
 );
 
 const classes = computed(() => [
-    'inline-flex items-center justify-center gap-2 rounded-sm font-medium whitespace-nowrap select-none transition-colors duration-100 disabled:opacity-40 disabled:cursor-not-allowed',
-    props.icon ? (props.size === 'sm' ? 'h-8 w-8' : 'h-10 w-10') : props.size === 'sm' ? 'h-8 px-3 text-sm' : props.size === 'lg' ? 'h-12 px-5 text-base' : 'h-10 px-3 text-base',
+    'inline-flex items-center justify-center gap-2 rounded-md whitespace-nowrap select-none transition-colors duration-100 disabled:opacity-40 disabled:cursor-not-allowed',
+    props.icon ? (props.size === 'sm' ? 'h-8 w-8' : 'h-10 w-10') : props.size === 'sm' ? 'h-8 px-3 text-sm' : props.size === 'lg' ? 'h-12 px-5 text-base' : 'h-10 px-4 text-sm',
+    // Rótulo em 700 (identidade visual v2); o link fica no peso de link de texto.
+    props.variant === 'link' ? 'font-medium' : 'font-bold',
     {
         primary: 'bg-brand-900 text-white hover:bg-brand-800 border border-transparent',
         accent: 'bg-accent-600 text-white hover:bg-accent-700 border border-transparent',

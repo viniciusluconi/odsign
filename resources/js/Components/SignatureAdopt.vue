@@ -147,7 +147,7 @@ defineExpose({ produce });
             <div v-if="tab === 'style'" class="grid gap-2" role="radiogroup" aria-label="Estilo da assinatura">
                 <label v-for="f in SIGNATURE_FONTS" :key="f.key" class="flex cursor-pointer items-center gap-4 rounded-sm border px-4 py-2" :class="font === f.key ? 'border-accent-600 bg-accent-100' : 'border-ink-100 hover:border-ink-500'">
                     <input v-model="font" type="radio" name="sig-font" :value="f.key" class="accent-accent-600" />
-                    <span class="border-l-2 border-accent-600 pl-3"><span class="block text-[9px] font-semibold">Assinado por:</span><span :class="f.cls" class="text-3xl leading-tight">{{ fullName || 'Seu nome' }}</span></span>
+                    <span class="border-t-[1.5px] border-l-[1.5px] border-nanquim pt-1 pl-3"><span class="block text-[9px] font-bold tracking-[0.1em] text-ink-700 uppercase">Assinado eletronicamente</span><span :class="f.cls" class="text-3xl leading-tight">{{ fullName || 'Seu nome' }}</span></span>
                     <span :class="f.cls" class="ml-auto text-2xl">{{ ini }}</span>
                 </label>
             </div>

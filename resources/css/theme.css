@@ -43,7 +43,7 @@
     --color-chat-outgoing: var(--chat-outgoing);
     --radius-sm: 4px;
     --radius-md: 8px;
-    --radius-lg: 12px;
+    --radius-lg: 10px;
     --shadow-*: initial;
     --shadow-sm: 0 1px 3px 0 rgba(14, 19, 47, 0.1), 0 1px 2px -1px rgba(14, 19, 47, 0.1);
     --shadow-menu: 0 4px 16px rgba(14, 19, 47, 0.16);

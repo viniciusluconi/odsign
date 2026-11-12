@@ -28,7 +28,7 @@ const international = computed(() => value.value.trim().startsWith('+'));
         <div class="flex gap-2">
             <span
                 v-if="!international"
-                class="flex shrink-0 items-center rounded-sm border border-ink-100 bg-ink-050 px-2.5 text-sm text-ink-700"
+                class="flex shrink-0 items-center rounded-md border border-ink-100 bg-ink-050 px-2.5 text-sm text-ink-700"
                 :class="size === 'sm' ? 'h-8' : 'h-10'"
                 v-tooltip="'Brasil (+55). Para outro país, comece com +'"
                 aria-hidden="true"
@@ -44,7 +44,7 @@ const international = computed(() => value.value.trim().startsWith('+'));
                 placeholder="(11) 99234-5678"
                 :required="required"
                 :aria-invalid="!!error"
-                class="w-full min-w-0 rounded-sm border bg-white px-3 text-ink-900 placeholder:text-ink-500"
+                class="w-full min-w-0 rounded-md border bg-white px-3 text-ink-900 placeholder:text-ink-500"
                 :class="[error ? 'border-danger-600' : 'border-ink-500', size === 'sm' ? 'h-8 text-sm' : 'h-10']"
             />
         </div>
