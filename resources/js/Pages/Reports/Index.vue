@@ -33,7 +33,7 @@ const csv = computed(() => route('envelopes.export', { date: props.days <= 30 ? 
                 <h1 class="text-[32px] leading-10 font-normal">Relatórios</h1>
                 <div class="flex items-center gap-3">
                     <div class="w-48"><UiSelect :model-value="days" :options="[7, 30, 90, 365].map((d) => ({ value: d, label: `Últimos ${d} dias` }))" aria-label="Período" @update:model-value="setDays" /></div>
-                    <a :href="csv" class="inline-flex h-10 items-center rounded-sm border border-ink-500 px-3 text-sm hover:bg-ink-050">Exportar CSV</a>
+                    <a :href="csv" class="inline-flex h-10 items-center rounded-md border border-ink-500 px-4 text-[13px] font-bold tracking-[0.9px] uppercase hover:bg-ink-050">Exportar CSV</a>
                 </div>
             </div>
             <div class="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
