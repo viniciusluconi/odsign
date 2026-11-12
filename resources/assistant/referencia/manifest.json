@@ -1,4 +1,15 @@
 {
+    "assinar-documento": {
+        "hash": "1e0785a2843647ed3ec78fb797705dcf",
+        "summary": "Como o destinatário abre o link, confirma a identidade, preenche os campos, assina ou recusa, fotografa o documento pessoal e baixa o documento final.",
+        "generated_at": "2026-11-12T01:03:03+00:00",
+        "sources": [
+            "resources/js/Pages/Signing/Show.vue",
+            "resources/js/Components/Signing/IdDocumentCapture.vue",
+            "app/Http/Controllers/SigningController.php",
+            "app/Services/SigningService.php"
+        ]
+    },
     "conta-e-usuarios": {
         "hash": "88a6bec73e40e99a710e8c78c5857771",
         "summary": "Configurações da conta (empresa, padrões dos envelopes, tokens da API) e gestão de usuários: adicionar, editar, bloquear, excluir e restaurar.",
@@ -16,6 +27,24 @@
         "sources": [
             "resources/js/Pages/Contacts/Index.vue",
             "app/Http/Controllers/ContactController.php"
+        ]
+    },
+    "entrar-cadastro-senha": {
+        "hash": "549295809107d96aa0aa75b469d0797f",
+        "summary": "Como entrar, criar conta grátis em 3 etapas, recuperar a senha por e-mail, WhatsApp ou SMS e confirmar ou trocar o celular da conta.",
+        "generated_at": "2026-11-12T01:04:15+00:00",
+        "sources": [
+            "resources/js/Pages/Auth/ForgotPassword.vue",
+            "resources/js/Pages/Auth/Login.vue",
+            "resources/js/Pages/Auth/PasswordCode.vue",
+            "resources/js/Pages/Auth/ResetPassword.vue",
+            "resources/js/Pages/Auth/Signup.vue",
+            "resources/js/Pages/Auth/VerifyPhone.vue",
+            "app/Http/Controllers/Auth/LoginController.php",
+            "app/Http/Controllers/Auth/PasswordController.php",
+            "app/Http/Controllers/Auth/PhoneVerificationController.php",
+            "app/Http/Controllers/SignupController.php",
+            "app/Services/SignupService.php"
         ]
     },
     "envelope-detalhes": {
@@ -100,6 +129,15 @@
         "sources": [
             "resources/js/Pages/Reports/Index.vue",
             "app/Http/Controllers/ReportController.php"
+        ]
+    },
+    "verificar-documento": {
+        "hash": "07b4614fae9d9b42ead45b20df5773b6",
+        "summary": "Página pública para conferir se um PDF assinado ou um comprovante do ODSign é autêntico e íntegro, por envio do arquivo ou pelo hash SHA-256.",
+        "generated_at": "2026-11-12T01:04:57+00:00",
+        "sources": [
+            "resources/js/Pages/Verify.vue",
+            "app/Http/Controllers/VerifyController.php"
         ]
     },
     "webhooks": {
