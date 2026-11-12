@@ -8,6 +8,7 @@ use App\Services\Proofs\Seal\PadesVerifier;
 use App\Services\Proofs\Timestamp\FreeTsa;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Presenter;
+use App\Support\ShortLink;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -22,6 +23,12 @@ class VerifyController extends Controller
 {
     public function show(?string $hash = null): Response
     {
+        // Código curto do link de verificação (ods.li/v/{código}): início do SHA-256 do contrato final em base62.
+        if ($hash && ($prefix = ShortLink::verifyPrefix($hash))) {
+            Tenant::clear();
+            $hash = Envelope::withTrashed()->where('status', 'completed')->where('final_sha256', 'like', $prefix.'%')->value('final_sha256') ?? $hash;
+        }
+
         return Inertia::render('Verify', ['result' => $hash ? $this->lookup($hash) : null, 'hash' => $hash]);
     }
 
@@ -52,8 +59,13 @@ class VerifyController extends Controller
         if ($uploaded) {
             $bytes = (string) file_get_contents($uploaded);
             if ($match === 'contract' && ($ts = $e->proof('timestamp')) && $ts->isIssued()) {
-                $r = app(FreeTsa::class)->verifyFile(app(DocumentStorage::class)->get($ts->path), $uploaded);
-                $live['timestamp'] = ['ok' => $r['ok'], 'reason' => $r['reason']];
+                try {
+                    $r = app(FreeTsa::class)->verifyFile(app(DocumentStorage::class)->get($ts->path), $uploaded);
+                    $live['timestamp'] = ['ok' => $r['ok'], 'reason' => $r['reason']];
+                } catch (\Throwable) {
+                    // Armazenamento ou certificados da FreeTSA indisponíveis no servidor: a página pública não cai.
+                    $live['timestamp'] = ['ok' => false, 'reason' => 'verificação do carimbo indisponível no momento (arquivo do carimbo ou certificados da FreeTSA inacessíveis no servidor). Tente de novo mais tarde.'];
+                }
             }
             if ($match !== 'contract' && str_contains($bytes, '/ByteRange')) {
                 $v = app(PadesVerifier::class)->verify($bytes);

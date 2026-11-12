@@ -35,3 +35,25 @@ www.odsign.com.br {
 docs.odsign.com.br {
 	import site_common
 }
+
+# Domínio curto dos links da assinatura (routes/short.php): só redirecionamentos para o app, sem cache.
+ods.li {
+	encode zstd gzip
+	request_body {
+		max_size 64KB
+	}
+	header Strict-Transport-Security "max-age=31536000"
+	# Só os formatos de routes/short.php chegam ao app; o resto (telas do app abertas por engano neste domínio,
+	# que aqui quebrariam uploads pelo limite de 64KB) vai para o app de verdade.
+	@short path_regexp ^/(|robots\.txt|v/[0-9A-Za-z]{11}|[A-Za-z0-9]{11,80})$
+	handle @short {
+		reverse_proxy app:8000
+	}
+	handle {
+		redir https://app.odsign.com.br{uri} 302
+	}
+}
+
+www.ods.li {
+	redir https://ods.li{uri} permanent
+}
