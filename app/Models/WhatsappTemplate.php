@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\LogsActivity;
+use App\Services\Notifications\PlatformAlerts;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -42,6 +43,16 @@ class WhatsappTemplate extends Model
     protected $fillable = ['meta_id', 'name', 'language', 'category', 'status', 'parameter_format', 'components', 'variables', 'quality', 'rejected_reason', 'status_detail', 'created_by', 'synced_at'];
 
     protected $casts = ['components' => 'array', 'variables' => 'array', 'synced_at' => 'datetime'];
+
+    protected static function booted(): void
+    {
+        // Rejeitado, pausado ou desativado pela Meta (webhook ou sincronização): aviso no sino da equipe.
+        static::updated(function (WhatsappTemplate $t) {
+            if ($t->wasChanged('status')) {
+                app(PlatformAlerts::class)->whatsappTemplate($t);
+            }
+        });
+    }
 
     public function actions(): HasMany
     {

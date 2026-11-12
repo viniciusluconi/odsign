@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, MessageCircle, MessageSquareText, Menu, X } from '@lucide/vue';
+import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, MessageCircle, MessageSquareText, Menu, X } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
 import UserMenu from '@/Components/UserMenu.vue';
+import NotificationBell from '@/Components/Notifications/NotificationBell.vue';
 import { useFeature } from '@/composables/useFeature';
 import { useMobileNav } from '@/composables/useMobileNav';
 
@@ -69,7 +70,7 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
         >
             <div class="flex h-16 items-center justify-between px-5">
                 <AppLogo dark superadmin :name="page.props.app.name" />
-                <button type="button" class="rounded-sm p-1.5 text-white/80 hover:bg-white/10 lg:hidden" aria-label="Fechar menu" @click="mobileOpen = false"><X :size="20" /></button>
+                <button type="button" class="-mr-2 rounded-sm p-2 text-white/80 hover:bg-white/10 lg:hidden" aria-label="Fechar menu" @click="mobileOpen = false"><X :size="24" /></button>
             </div>
             <nav class="flex-1 space-y-0.5 overflow-y-auto px-2" aria-label="Superadmin">
                 <div v-for="(g, gi) in groups" :key="gi">
@@ -79,24 +80,27 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
                             :key="i.route"
                             :href="route(i.route)"
                             class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm transition-colors"
-                            :class="isActive(i) ? 'bg-white/10 font-semibold text-accent-300' : 'text-white/80 hover:bg-white/10'"
+                            :class="isActive(i) ? 'bg-white/10 font-semibold text-accent-300' : 'font-medium text-white/80 hover:bg-white/10'"
                             :aria-current="isActive(i) ? 'page' : undefined"
-                            ><component :is="i.icon" :size="18" />{{ i.label }}</Link
+                            ><component :is="i.icon" :size="20" :filled="isActive(i)" class="shrink-0" />{{ i.label }}</Link
                         >
                     </div>
                 </div>
             </nav>
-            <button type="button" class="m-3 flex items-center gap-2 rounded-sm px-3 py-2 text-sm text-white/80 hover:bg-white/10" @click="router.visit(route('home'))"><ArrowLeft :size="18" />Voltar ao app</button>
+            <button type="button" class="m-3 flex items-center gap-3 rounded-sm px-3 py-2 text-sm font-medium text-white/80 hover:bg-white/10" @click="router.visit(route('home'))"><ArrowLeft :size="20" class="shrink-0" />Voltar ao app</button>
             <p class="px-6 pb-3 text-[11px] text-white/40">Versão {{ page.props.app.version }}</p>
         </aside>
         <div class="flex min-w-0 flex-1 flex-col bg-white">
             <header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-100 bg-white px-4 lg:static lg:px-8">
-                <button type="button" class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden" aria-label="Abrir menu" :aria-expanded="mobileOpen" @click="mobileOpen = true"><Menu :size="22" /></button>
+                <button type="button" class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden" aria-label="Abrir menu" :aria-expanded="mobileOpen" @click="mobileOpen = true"><Menu :size="24" /></button>
                 <span class="min-w-0 truncate text-sm font-medium text-ink-700 lg:hidden">Superadmin</span>
-                <div class="ml-auto"><UserMenu v-if="user" :user="user" :items="menu" /></div>
+                <div class="ml-auto flex items-center gap-2">
+                    <NotificationBell v-if="user" />
+                    <UserMenu v-if="user" :user="user" :items="menu" />
+                </div>
             </header>
             <main class="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:p-8">
-                <!-- Título e botões da página no conteúdo, como no app (o cabeçalho fica só com o menu do usuário). -->
+                <!-- Título e botões da página no conteúdo, como no app (o cabeçalho fica com o sino e o menu do usuário). -->
                 <UiPageHeader :title="title" class="mb-6"><slot name="actions" /></UiPageHeader>
                 <slot />
             </main>

@@ -16,6 +16,8 @@ export interface SharedProps {
     auth: { user: AuthUser | null; impersonating: { by: string | null } | null };
     nav: { folders: { id: number; name: string }[] } | null;
     features: Record<string, boolean>;
+    /** Sino do cabeçalho: novas desde a última abertura do painel (contador) e não lidas. */
+    notifications: { unseen: number; unread: number } | null;
     /** WhatsApp da plataforma: celular obrigatório nos cadastros quando a confirmação pelo WhatsApp é exigida. */
     platform: { phone_required: boolean } | null;
     flash: {

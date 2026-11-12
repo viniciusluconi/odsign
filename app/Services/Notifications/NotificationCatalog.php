@@ -1,0 +1,456 @@
+<?php
+
+namespace App\Services\Notifications;
+
+use App\Models\User;
+use App\Models\UserNotification;
+use App\Support\Dates;
+use Carbon\Carbon;
+
+/**
+ * Tipos da central de notificações (sino do cabeçalho), quem recebe cada um, o padrão das preferências e o texto de
+ * cada aviso, montado na hora a partir de `data` (o mesmo aviso agrupado vira "Ana e mais 2 pessoas assinaram").
+ *
+ * Critério para entrar aqui: algo que a pessoa precisa saber ou fazer e que não viu acontecer na própria tela. Ações da
+ * própria pessoa não geram aviso para ela, e o que já chega por e-mail ao destinatário externo não vira notificação
+ * (ele não tem acesso ao app). "silent" entra na lista já lido, sem acender o sino (informativo); "locked" não pode ser
+ * desligado no app; "email" diz que o aviso também sai por e-mail (o interruptor "Por e-mail" da tela de preferências
+ * controla esse e-mail do remetente).
+ */
+class NotificationCatalog
+{
+    /** Canais das preferências: no app (sino) e o e-mail que já existia para o remetente. */
+    public const CHANNELS = ['app', 'email'];
+
+    /**
+     * Na ordem da tela: primeiro o que pede uma ação da pessoa.
+     *
+     * @var array<string, array{label: string, short: string, description: string}>
+     */
+    public const CATEGORIES = [
+        'action' => ['label' => 'Para você', 'short' => 'Para você', 'description' => 'Documentos da conta que aguardam a sua assinatura ou visualização.'],
+        'envelopes' => ['label' => 'Envelopes que você enviou', 'short' => 'Envelopes', 'description' => 'O andamento dos envelopes que você enviou: aberturas, assinaturas, recusas, prazos e convites que não chegaram.'],
+        'account' => ['label' => 'Conta e plano', 'short' => 'Conta e plano', 'description' => 'Limites do plano, cotas de WhatsApp e SMS e cobranças. Só para administradores da conta.'],
+        'platform' => ['label' => 'Plataforma', 'short' => 'Plataforma', 'description' => 'Avisos da equipe do Superadmin: novas contas, pagamentos, atendimento e saúde das integrações.'],
+    ];
+
+    /**
+     * audience: sender (remetente do envelope), recipient (usuário da conta que é destinatário), admin (administradores
+     * da conta) ou team (Superadmins; com module, só quem tem o módulo).
+     *
+     * @var array<string, array{category: string, label: string, description: string, icon: string, tone: string, audience: string, silent?: bool, email?: bool, locked?: bool, module?: string}>
+     */
+    public const TYPES = [
+        'envelope.action_required' => ['category' => 'action', 'audience' => 'recipient', 'icon' => 'FilePen', 'tone' => 'accent',
+            'label' => 'Documento para você assinar', 'description' => 'Quando chega a sua vez de assinar ou visualizar um envelope da conta. O aviso sai das não lidas quando você assina.'],
+        'envelope.viewed' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Eye', 'tone' => 'neutral', 'silent' => true, 'email' => true,
+            'label' => 'Destinatário abriu o documento', 'description' => 'A primeira vez que cada destinatário abre o envelope. Informativo: entra na lista já lido, sem acender o sino.'],
+        'envelope.signed' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'PenLine', 'tone' => 'accent',
+            'label' => 'Destinatário assinou', 'description' => 'Cada assinatura enquanto faltar alguém, com quem ainda falta.'],
+        'envelope.completed' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'FileCheck', 'tone' => 'success', 'email' => true,
+            'label' => 'Envelope concluído', 'description' => 'Todos assinaram e o documento assinado está pronto para baixar.'],
+        'envelope.declined' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'CircleX', 'tone' => 'danger', 'email' => true,
+            'label' => 'Destinatário recusou', 'description' => 'A recusa encerra o envelope. O aviso traz o motivo.'],
+        'envelope.expiring' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'AlarmClock', 'tone' => 'warning',
+            'label' => 'Prazo acabando', 'description' => 'Quando os destinatários recebem o aviso de que o prazo do envelope está acabando.'],
+        'envelope.expired' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Clock', 'tone' => 'warning',
+            'label' => 'Envelope expirado', 'description' => 'O prazo acabou sem todas as assinaturas.'],
+        'envelope.voided' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Ban', 'tone' => 'danger',
+            'label' => 'Envelope anulado por outra pessoa', 'description' => 'Quando um administrador da conta anula um envelope que você enviou.'],
+        'envelope.delivery_failed' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'TriangleAlert', 'tone' => 'danger',
+            'label' => 'Convite não entregue', 'description' => 'O convite ou o lembrete pelo WhatsApp ou SMS não chegou ao destinatário (número inválido, cota do plano esgotada...).'],
+        'plan.limit_warning' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'BarChart3', 'tone' => 'warning',
+            'label' => '80% dos envelopes do mês', 'description' => 'Uma vez por mês, quando a conta usa 80% dos envelopes do plano.'],
+        'plan.limit_reached' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'BarChart3', 'tone' => 'danger',
+            'label' => 'Limite de envelopes atingido', 'description' => 'Uma vez por mês, quando a conta usa todos os envelopes do plano.'],
+        'plan.channel_quota' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'MessageSquareText', 'tone' => 'danger',
+            'label' => 'Cota de WhatsApp ou SMS esgotada', 'description' => 'Uma vez por mês e canal, quando convites deixam de sair porque a cota do plano acabou.'],
+        'billing.plan_activated' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Package', 'tone' => 'success',
+            'label' => 'Plano ativado', 'description' => 'Quando o pagamento da contratação é confirmado e o novo plano passa a valer.'],
+        'billing.payment_confirmed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Receipt', 'tone' => 'success', 'silent' => true,
+            'label' => 'Pagamento confirmado', 'description' => 'Cada cobrança paga. Informativo: entra na lista já lido, sem acender o sino.'],
+        'billing.payment_overdue' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'CreditCard', 'tone' => 'danger', 'locked' => true,
+            'label' => 'Cobrança vencida', 'description' => 'Uma cobrança venceu sem pagamento. Aviso obrigatório: a conta pode ser suspensa.'],
+        'platform.signup' => ['category' => 'platform', 'audience' => 'team', 'module' => 'accounts', 'icon' => 'Building2', 'tone' => 'accent',
+            'label' => 'Nova conta pelo cadastro', 'description' => 'Cada conta criada pelo cadastro público.'],
+        'platform.checkout_paid' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Package', 'tone' => 'success',
+            'label' => 'Plano contratado', 'description' => 'Uma conta pagou a contratação online e o plano foi ativado.'],
+        'platform.account_suspended' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Ban', 'tone' => 'danger',
+            'label' => 'Conta suspensa por inadimplência', 'description' => 'A suspensão automática por cobrança vencida.'],
+        'platform.whatsapp_support' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageCircle', 'tone' => 'accent',
+            'label' => 'Mensagem no WhatsApp para a equipe', 'description' => 'Pedidos de ajuda e mensagens que o atendimento automático passou para a equipe.'],
+        'platform.contact' => ['category' => 'platform', 'audience' => 'team', 'icon' => 'Mail', 'tone' => 'accent',
+            'label' => 'Mensagem pelo Fale conosco', 'description' => 'Cada mensagem enviada pelo formulário do site.'],
+        'platform.sms_paused' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageSquareText', 'tone' => 'warning',
+            'label' => 'Provedor de SMS pausado', 'description' => 'Um provedor de SMS foi pausado por erro ou falta de saldo (no máximo um aviso por hora).'],
+        'platform.whatsapp_template' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageCircle', 'tone' => 'danger',
+            'label' => 'Modelo de WhatsApp reprovado ou pausado', 'description' => 'A Meta rejeitou, pausou ou desativou um modelo de mensagem.'],
+        'platform.seal_expiring' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'FileKey', 'tone' => 'warning',
+            'label' => 'Certificado do selo vencendo', 'description' => 'O certificado ICP-Brasil do selo vence em 30, 7 e 1 dia.'],
+        'platform.review_finished' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'SearchCheck', 'tone' => 'neutral',
+            'label' => 'Revisão de módulo terminada', 'description' => 'A revisão pela IA que você pediu terminou.'],
+        'platform.release_finished' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'Rocket', 'tone' => 'neutral',
+            'label' => 'Troca de versão terminada', 'description' => 'A troca de versão que você pediu foi publicada ou falhou.'],
+    ];
+
+    /** Na lista de quem falta, o próprio remetente aparece como "você". */
+    public const YOU = 'você';
+
+    protected const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+    /** @return array{category: string, label: string, description: string, icon: string, tone: string, audience: string, silent: bool, email: bool, locked: bool, module: string|null} */
+    public static function definition(string $type): array
+    {
+        $d = self::TYPES[$type] ?? throw new \InvalidArgumentException("Tipo de notificação desconhecido: {$type}");
+
+        return $d + ['silent' => false, 'email' => false, 'locked' => false, 'module' => null];
+    }
+
+    /** O tipo vale para esta pessoa (papel na conta, Superadmin e módulos do painel)? */
+    public static function relevant(User $user, string $type): bool
+    {
+        $d = self::definition($type);
+
+        return match ($d['audience']) {
+            'sender' => $user->canSend(),
+            'recipient' => true,
+            'admin' => $user->role === 'admin',
+            'team' => (bool) $user->is_superadmin && (! $d['module'] || feature('superadmin.'.$d['module'], $user)),
+            default => false,
+        };
+    }
+
+    /** @return list<string> tipos que valem para a pessoa, na ordem do catálogo */
+    public static function typesFor(User $user): array
+    {
+        return array_values(array_filter(array_keys(self::TYPES), fn ($t) => self::relevant($user, $t)));
+    }
+
+    /** @return list<string> categorias com algum tipo para a pessoa */
+    public static function categoriesFor(User $user): array
+    {
+        $types = self::typesFor($user);
+
+        return array_values(array_filter(array_keys(self::CATEGORIES), fn ($c) => collect($types)->contains(fn ($t) => self::TYPES[$t]['category'] === $c)));
+    }
+
+    /** Preferência da pessoa (o que ela mudou; senão, ligado). Avisos obrigatórios ficam sempre ligados no app. */
+    public static function wants(User $user, string $type, string $channel = 'app'): bool
+    {
+        $d = self::definition($type);
+        if ($channel === 'email' && ! $d['email']) {
+            return false;
+        }
+        if ($channel === 'app' && $d['locked']) {
+            return true;
+        }
+        $value = data_get($user->notification_preferences ?? [], $channel.'.'.str_replace('.', ':', $type));
+
+        return $value === null ? true : (bool) $value;
+    }
+
+    /** Para o Notifier: o remetente quer este e-mail? (sem usuário, como antes: envia). */
+    public static function emailEnabled(?User $user, string $type): bool
+    {
+        return ! $user || self::wants($user, $type, 'email');
+    }
+
+    /**
+     * Grava as preferências recebidas da tela (só as diferentes do padrão, que é ligado).
+     *
+     * @param  array<string, array<string, bool>>  $input  canal → tipo → ligado
+     * @return array<string, array<string, bool>>
+     */
+    public static function normalizePreferences(User $user, array $input): array
+    {
+        $out = [];
+        foreach (self::typesFor($user) as $type) {
+            $d = self::definition($type);
+            foreach (self::CHANNELS as $channel) {
+                if (($channel === 'email' && ! $d['email']) || ($channel === 'app' && $d['locked'])) {
+                    continue;
+                }
+                $value = $input[$channel][$type] ?? null;
+                if ($value !== null && ! filter_var($value, FILTER_VALIDATE_BOOL)) {
+                    $out[$channel][str_replace('.', ':', $type)] = false;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    // ---------------------------------------------------------------- apresentação
+
+    /** @return array<string, mixed> o aviso como a tela mostra (texto sem HTML: o realce do nome é feito no front) */
+    public static function present(UserNotification $n): array
+    {
+        $d = self::TYPES[$n->type] ?? ['category' => $n->category, 'icon' => 'Info', 'tone' => 'neutral'];
+        $text = self::text($n->type, $n->data ?? [], $n->subject_id);
+
+        return [
+            'id' => $n->id,
+            'type' => $n->type,
+            'category' => $n->category,
+            'category_label' => self::CATEGORIES[$n->category]['short'] ?? null,
+            'icon' => $text['icon'] ?? $d['icon'],
+            'tone' => $text['tone'] ?? $d['tone'],
+            'actor' => $text['actor'] ?? null,
+            'title' => $text['title'],
+            'body' => $text['body'] ?? null,
+            'url' => $text['url'] ?? null,
+            'external' => isset($text['url']) && ! str_starts_with($text['url'], '/'),
+            'count' => max(1, (int) ($n->data['count'] ?? 1)),
+            'read' => $n->read_at !== null,
+            'seen' => $n->seen_at !== null,
+            'archived' => $n->archived_at !== null,
+            'created_at' => $n->created_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $v
+     * @return array{title: string, actor?: string|null, body?: string|null, url?: string|null, icon?: string, tone?: string}
+     */
+    protected static function text(string $type, array $v, ?string $subjectId): array
+    {
+        $doc = '“'.self::clip((string) ($v['envelope'] ?? '') ?: 'Sem assunto', 90).'”';
+        $envelopeUrl = $subjectId ? self::path('envelopes.show', $subjectId) : null;
+        $actors = array_values(array_filter((array) ($v['actors'] ?? (isset($v['actor']) ? [$v['actor']] : []))));
+        $many = count($actors) > 1;
+        $who = self::people(array_reverse($actors));
+        $pending = self::people((array) ($v['pending'] ?? []), 2);
+
+        return match ($type) {
+            'envelope.action_required' => ! empty($v['self']) ? [
+                // O remetente que também assina: a vez dele chegou depois de outra pessoa.
+                'title' => 'Chegou a sua vez de '.(! empty($v['viewer']) ? 'visualizar' : 'assinar')." {$doc}",
+                'body' => ! empty($v['expires_at']) ? 'Disponível até '.Dates::date((string) $v['expires_at']).'.' : null,
+                'url' => $envelopeUrl,
+            ] : [
+                'actor' => $v['actor'] ?? null,
+                'title' => ($v['actor'] ?? 'Alguém').(! empty($v['corrected']) ? " corrigiu {$doc}" : " enviou {$doc}").' para você '.(! empty($v['viewer']) ? 'visualizar' : 'assinar'),
+                'body' => self::join([
+                    ! empty($v['message']) ? 'Mensagem: '.self::sentence(self::clip((string) $v['message'], 140)) : null,
+                    ! empty($v['expires_at']) ? 'Disponível até '.Dates::date((string) $v['expires_at']).'.' : null,
+                ]),
+                'url' => $envelopeUrl,
+            ],
+            'envelope.viewed' => ['actor' => $who, 'title' => "{$who} ".($many ? 'abriram' : 'abriu')." {$doc}", 'url' => $envelopeUrl],
+            'envelope.signed' => [
+                'actor' => $who,
+                'title' => "{$who} ".(! empty($v['viewer']) ? ($many ? 'concluíram a visualização de' : 'concluiu a visualização de') : ($many ? 'assinaram' : 'assinou'))." {$doc}",
+                'body' => self::waiting((array) ($v['pending'] ?? [])),
+                'url' => $envelopeUrl,
+            ],
+            'envelope.completed' => ['title' => "{$doc} foi concluído", 'body' => 'Todos assinaram. O documento assinado já pode ser baixado.', 'url' => $envelopeUrl],
+            'envelope.declined' => [
+                'actor' => $v['actor'] ?? null,
+                'title' => ($v['actor'] ?? 'Um destinatário')." recusou {$doc}",
+                'body' => 'Motivo: '.self::sentence(self::clip((string) ($v['reason'] ?? '') ?: 'não informado', 160)).' O envelope foi encerrado.',
+                'url' => $envelopeUrl,
+            ],
+            'envelope.expiring' => [
+                'title' => "{$doc} expira em ".(Dates::date((string) ($v['expires_at'] ?? '')) ?? 'breve'),
+                'body' => self::waiting((array) ($v['pending'] ?? [])),
+                'url' => $envelopeUrl,
+            ],
+            'envelope.expired' => [
+                'title' => "{$doc} expirou sem ser concluído",
+                'body' => ($pending ? "Não concluíram: {$pending}. " : '').'Para enviar de novo, faça uma cópia do envelope.',
+                'url' => $envelopeUrl,
+            ],
+            'envelope.voided' => [
+                'actor' => $v['actor'] ?? null,
+                'title' => ($v['actor'] ?? 'Um administrador')." anulou {$doc}",
+                'body' => 'Motivo: '.self::sentence(self::clip((string) ($v['reason'] ?? '') ?: 'não informado', 160)),
+                'url' => $envelopeUrl,
+            ],
+            'envelope.delivery_failed' => [
+                'actor' => $v['actor'] ?? null,
+                'title' => ($v['action'] ?? '') === 'signing_reminder'
+                    ? 'O lembrete de '.$doc.' não chegou a '.($v['actor'] ?? 'um destinatário')
+                    : 'O convite de '.$doc.' não chegou a '.($v['actor'] ?? 'um destinatário'),
+                'body' => self::join([
+                    'Pelo '.self::channel($v['channel'] ?? '').': '.(! empty($v['quota']) ? 'a cota mensal do plano acabou.' : self::sentence(self::clip((string) ($v['reason'] ?? '') ?: 'a mensagem não foi entregue', 140))),
+                    ! empty($v['quota']) ? 'Corrija a forma de envio para e-mail ou fale com o administrador da conta.' : 'Confira o celular e reenvie pelo envelope.',
+                ]),
+                'url' => $envelopeUrl,
+            ],
+            'plan.limit_warning' => [
+                'title' => 'A conta usou '.($v['used'] ?? 0).' de '.($v['limit'] ?? 0).' envelopes de '.self::month($v['month'] ?? null),
+                'body' => 'Faltam '.max(0, (int) ($v['limit'] ?? 0) - (int) ($v['used'] ?? 0)).' envios neste mês. Para enviar mais, veja os planos.',
+                'url' => self::path('settings.plan'),
+            ],
+            'plan.limit_reached' => [
+                'title' => 'A conta atingiu o limite de '.($v['limit'] ?? 0).' envelopes de '.self::month($v['month'] ?? null),
+                'body' => 'Novos envios voltam no dia 1º de '.self::month($v['month'] ?? null, 1).' ou na hora com um plano maior.',
+                'url' => self::path('settings.plan'),
+            ],
+            'plan.channel_quota' => [
+                'title' => 'A cota de '.self::channel($v['channel'] ?? '').' do plano acabou em '.self::month($v['month'] ?? null),
+                'body' => 'Convites e lembretes pelo '.self::channel($v['channel'] ?? '').' não saem até o dia 1º de '.self::month($v['month'] ?? null, 1).'. Use o e-mail como forma de envio ou contrate um plano maior.',
+                'url' => self::path('settings.plan'),
+            ],
+            'billing.plan_activated' => ['title' => 'Plano '.($v['plan'] ?? '').' ativado', 'body' => 'O pagamento foi confirmado e os novos limites já valem para a conta.', 'url' => self::path('settings.plan')],
+            'billing.payment_confirmed' => ['title' => 'Pagamento de '.self::money($v['value'] ?? 0).' confirmado', 'body' => self::clip((string) ($v['description'] ?? ''), 140) ?: null, 'url' => self::path('settings.plan')],
+            'billing.payment_overdue' => [
+                'title' => 'A cobrança de '.self::money($v['value'] ?? 0).' venceu em '.(Dates::date((string) ($v['due_date'] ?? '')) ?? '—'),
+                'body' => 'Pague para manter a conta ativa: depois de alguns dias em atraso, ela é suspensa.',
+                'url' => self::path('settings.plan'),
+            ],
+            'platform.signup' => [
+                'actor' => $v['account'] ?? null,
+                'title' => 'Nova conta: '.($v['account'] ?? '—'),
+                'body' => self::join([$v['name'] ?? null, $v['email'] ?? null, ! empty($v['plan']) ? 'plano '.$v['plan'] : null], ' · '),
+                'url' => $subjectId ? self::path('superadmin.accounts.show', $subjectId) : null,
+            ],
+            'platform.checkout_paid' => [
+                'actor' => $v['account'] ?? null,
+                'title' => ($v['account'] ?? 'Uma conta').' contratou o plano '.($v['plan'] ?? ''),
+                'body' => 'Pagamento confirmado'.(isset($v['value']) ? ': '.self::money($v['value']) : '').'.',
+                'url' => $subjectId ? self::path('superadmin.accounts.show', $subjectId) : null,
+            ],
+            'platform.account_suspended' => [
+                'actor' => $v['account'] ?? null,
+                'title' => ($v['account'] ?? 'Uma conta').' foi suspensa por inadimplência',
+                'body' => 'A conta volta sozinha quando as cobranças vencidas forem pagas.',
+                'url' => $subjectId ? self::path('superadmin.accounts.show', $subjectId) : null,
+            ],
+            'platform.whatsapp_support' => [
+                'actor' => $who ?: null,
+                'title' => ($who ?: 'Alguém').' '.((int) ($v['count'] ?? 1) > 1 ? 'mandou '.(int) $v['count'].' mensagens' : 'escreveu').' no WhatsApp',
+                'body' => ! empty($v['text']) ? '“'.self::clip((string) $v['text'], 160).'”' : ($v['label'] ?? null),
+                'url' => $subjectId ? self::path('superadmin.whatsapp.index', ['tab' => 'chat', 'conversa' => $subjectId]) : self::path('superadmin.whatsapp.index', ['tab' => 'chat']),
+            ],
+            'platform.contact' => [
+                'actor' => $v['actor'] ?? null,
+                'title' => ($v['actor'] ?? 'Alguém').' escreveu pelo Fale conosco: '.($v['subject'] ?? 'mensagem'),
+                'body' => self::join([$v['email'] ?? null, ! empty($v['text']) ? '“'.self::clip((string) $v['text'], 140).'”' : null], ' · '),
+                'url' => ! empty($v['email']) ? 'mailto:'.rawurlencode((string) $v['email']).'?subject='.rawurlencode('Re: '.($v['subject'] ?? 'Fale conosco')) : null,
+            ],
+            'platform.sms_paused' => [
+                'title' => 'SMS: '.($v['provider'] ?? 'provedor').' pausado',
+                'body' => self::clip((string) ($v['reason'] ?? ''), 160) ?: 'Os envios seguem pelo próximo provedor da ordem.',
+                'url' => self::path('superadmin.sms.index'),
+            ],
+            'platform.whatsapp_template' => [
+                'title' => 'Modelo de WhatsApp “'.($v['name'] ?? '').'” '.mb_strtolower((string) ($v['status_label'] ?? 'alterado')),
+                'body' => self::join([! empty($v['reason']) ? 'Motivo: '.self::sentence(self::clip((string) $v['reason'], 140)) : null, 'As ações que usam este modelo deixam de enviar até ele ser aprovado de novo.']),
+                'url' => self::path('superadmin.whatsapp.index', ['tab' => 'templates']),
+            ],
+            'platform.seal_expiring' => [
+                'title' => 'O certificado do selo vence em '.(Dates::date((string) ($v['not_after'] ?? '')) ?? '—'),
+                'body' => self::join([! empty($v['subject']) ? 'Certificado de '.$v['subject'].'.' : null, 'Instale o novo certificado em Integrações › Selo ICP-Brasil antes do vencimento.']),
+                'url' => self::path('superadmin.integrations.index', ['tab' => 'icp_seal']),
+            ],
+            'platform.review_finished' => [
+                'title' => 'Revisão de '.($v['name'] ?? 'módulo').': '.mb_strtolower((string) ($v['status_label'] ?? 'terminada')),
+                'body' => ! empty($v['summary']) ? self::clip((string) $v['summary'], 180) : null,
+                'url' => ! empty($v['integration']) ? self::path('superadmin.integrations.index', ['tab' => $v['tab'] ?? 'overview']) : self::path('superadmin.features.index'),
+                'tone' => match ($v['status'] ?? null) {
+                    'integro' => 'success',
+                    'nao_integro', 'error' => 'danger',
+                    default => 'neutral',
+                },
+            ],
+            'platform.release_finished' => [
+                'title' => ($v['status'] ?? '') === 'success' ? 'Versão '.($v['version'] ?? '').' publicada' : 'A troca para a versão '.($v['version'] ?? '').' falhou',
+                'body' => ($v['status'] ?? '') === 'success' ? 'A nova versão já está no ar.' : 'O app segue na versão anterior. Veja o log da troca no Painel.',
+                'url' => self::path('superadmin.dashboard'),
+                'tone' => ($v['status'] ?? '') === 'success' ? 'success' : 'danger',
+            ],
+            default => ['title' => 'Notificação'],
+        };
+    }
+
+    /** Caminho relativo da rota (o front navega pelo Inertia); rota que não existe mais vira aviso sem link. */
+    protected static function path(string $name, mixed $parameters = []): ?string
+    {
+        try {
+            return route($name, $parameters, false);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /** "Ana", "Ana e João", "Ana, João e mais 2 pessoas". */
+    public static function people(array $names, int $show = 1): string
+    {
+        $names = array_values(array_unique(array_filter(array_map(fn ($n) => trim((string) $n), $names))));
+        $count = count($names);
+        if ($count === 0) {
+            return '';
+        }
+        if ($count === 1) {
+            return $names[0];
+        }
+        if ($count === 2) {
+            return $names[0].' e '.$names[1];
+        }
+        $rest = $count - $show;
+
+        return implode(', ', array_slice($names, 0, $show)).' e mais '.$rest.' '.($rest === 1 ? 'pessoa' : 'pessoas');
+    }
+
+    /** "Aguardando Ana." / "Aguardando você e Ana." / "Agora é a sua vez." (o remetente na lista vira "você"). */
+    protected static function waiting(array $pending): ?string
+    {
+        $names = array_values(array_unique(array_filter(array_map(fn ($n) => trim((string) $n), $pending))));
+        if (! $names) {
+            return null;
+        }
+        if ($names === [self::YOU]) {
+            return 'Agora é a sua vez.';
+        }
+        // "você" primeiro: o que a pessoa precisa fazer vem antes.
+        usort($names, fn ($a, $b) => ($b === self::YOU) <=> ($a === self::YOU));
+
+        return 'Aguardando '.self::people($names, 2).'.';
+    }
+
+    /** Frase com um ponto final só (o motivo digitado pode já terminar com ponto). */
+    protected static function sentence(string $text): string
+    {
+        $text = rtrim($text);
+
+        return preg_match('/[.!?…]$/u', $text) ? $text : $text.'.';
+    }
+
+    protected static function channel(string $channel): string
+    {
+        return $channel === 'sms' ? 'SMS' : 'WhatsApp';
+    }
+
+    /** Nome do mês de "aaaa-mm" (+ $add meses). */
+    protected static function month(?string $ym, int $add = 0): string
+    {
+        try {
+            $d = Carbon::createFromFormat('!Y-m', (string) $ym)->addMonthsNoOverflow($add);
+        } catch (\Throwable) {
+            $d = now()->addMonthsNoOverflow($add);
+        }
+
+        return self::MONTHS[$d->month - 1];
+    }
+
+    protected static function money(mixed $value): string
+    {
+        return 'R$ '.number_format((float) $value, 2, ',', '.');
+    }
+
+    protected static function clip(string $text, int $max): string
+    {
+        $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
+
+        return mb_strlen($text) > $max ? rtrim(mb_substr($text, 0, $max - 1)).'…' : $text;
+    }
+
+    /** @param  array<int, string|null>  $parts */
+    protected static function join(array $parts, string $glue = ' '): ?string
+    {
+        $parts = array_filter($parts, fn ($p) => $p !== null && $p !== '');
+
+        return $parts ? implode($glue, $parts) : null;
+    }
+}

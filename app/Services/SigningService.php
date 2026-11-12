@@ -7,6 +7,7 @@ use App\Models\Field;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Services\Identity\IdDocumentService;
+use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
@@ -86,12 +87,14 @@ class SigningService
             $this->audit->log($e, 'opened', "{$r->name} abriu o envelope [documentos: {$docs}]", $r);
             $this->webhooks->envelope($e, 'recipient.delivered', $r);
             if ($envelopeDelivered) {
-                // Primeira abertura do envelope (enviado → entregue): evento oferecido em Configurações › Webhooks.
+                // Primeira abertura do envelope (enviado → entregue): evento oferecido em Configurações › API › Webhooks.
                 $this->webhooks->envelope($e, 'envelope.delivered');
             }
             if ($e->account?->setting('notify.viewed', true)) {
                 $this->notifier->viewedBySender($e, $r);
             }
+            // Sino do remetente (silencioso: entra na lista sem acender o contador), conforme as preferências dele.
+            app(EnvelopeAlerts::class)->viewed($e, $r);
         }
     }
 
@@ -313,6 +316,8 @@ class SigningService
             // A assinatura já está registrada; o PDF final/certificado não pôde ser gravado (armazenamento fora do ar).
             // O envelope continua em curso, sem caminhos inválidos, e a conclusão é refeita por envelopes:process-schedules.
         }
+        // Sino: "assinou" para o remetente enquanto falta alguém (concluído já avisou) e o "para você assinar" lido.
+        app(EnvelopeAlerts::class)->signed($e, $r);
     }
 
     public function decline(Recipient $r, string $reason): void
@@ -335,6 +340,7 @@ class SigningService
         }
         $this->webhooks->envelope($e, 'recipient.declined', $r);
         $this->webhooks->envelope($e, 'envelope.declined');
+        app(EnvelopeAlerts::class)->declined($e, $r);
     }
 
     /**

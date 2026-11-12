@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Envelope;
+use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Pdf\PdfService;
 use App\Services\Proofs\ProofManager;
 use App\Services\Proofs\SealService;
@@ -151,5 +152,7 @@ class CompletionService
         }
 
         $this->webhooks->envelope($envelope, 'envelope.completed');
+        // Sino: "concluído" para o remetente; os avisos "para você assinar" deste envelope saem das não lidas.
+        app(EnvelopeAlerts::class)->completed($envelope);
     }
 }

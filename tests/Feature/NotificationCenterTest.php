@@ -1,0 +1,438 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mail\EnvelopeNotification;
+use App\Models\Account;
+use App\Models\AppRelease;
+use App\Models\Envelope;
+use App\Models\FeatureOverride;
+use App\Models\ModuleReview;
+use App\Models\Payment;
+use App\Models\Plan;
+use App\Models\Recipient;
+use App\Models\SmsMessage;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Models\UserNotification;
+use App\Models\WhatsappMessage;
+use App\Models\WhatsappTemplate;
+use App\Services\Billing\BillingService;
+use App\Services\EnvelopeService;
+use App\Services\FeatureManager;
+use App\Services\Notifications\AccountAlerts;
+use App\Services\Notifications\NotificationCatalog;
+use App\Services\Notifications\NotificationCenter;
+use App\Services\Notifications\PlatformAlerts;
+use App\Support\Tenant;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+/**
+ * Central de notificações (sino do cabeçalho): avisos do ciclo do envelope para o remetente e para o usuário da conta
+ * que é destinatário, preferências por tipo e canal, lista e marcações do painel, limites do plano, cobranças e os
+ * avisos da plataforma para a equipe do Superadmin.
+ */
+class NotificationCenterTest extends TestCase
+{
+    protected function sendEnvelope(User $sender, array $recipients, array $extra = []): Envelope
+    {
+        $before = Envelope::withoutGlobalScopes()->pluck('id');
+        $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
+        $env = Envelope::withoutGlobalScopes()->whereNotIn('id', $before)->sole();
+        $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
+        $this->put(route('envelopes.update', $env), $extra + ['subject' => 'Contrato de locação', 'signing_order_enabled' => true, 'recipients' => $recipients, 'send' => true])
+            ->assertSessionHasNoErrors();
+
+        return $env->fresh('recipients');
+    }
+
+    protected function signer(string $name, string $email, int $order = 1): array
+    {
+        return ['type' => 'signer', 'name' => $name, 'email' => $email, 'routing_order' => $order, 'channel' => 'email', 'auth_method' => 'link'];
+    }
+
+    /** Destinatário abre e assina pelo link pessoal (sem login). */
+    protected function sign(Recipient $r): void
+    {
+        auth()->logout();
+        $t = $r->fresh()->issueToken();
+        $this->get(route('signing.show', $t))->assertOk();
+        $this->post(route('signing.consent', $t));
+        $this->post(route('signing.finish', $t))->assertSessionHasNoErrors();
+    }
+
+    protected function open(Recipient $r): void
+    {
+        auth()->logout();
+        $this->get(route('signing.show', $r->fresh()->issueToken()))->assertOk();
+    }
+
+    /** @return array<string, mixed> o aviso como o painel mostra */
+    protected function presented(User $u, string $type): array
+    {
+        return NotificationCatalog::present(UserNotification::where('user_id', $u->id)->where('type', $type)->latest('id')->firstOrFail());
+    }
+
+    public function test_sender_and_colleague_follow_the_envelope_from_the_bell(): void
+    {
+        $sender = User::factory()->create(['name' => 'Carla Dias']);
+        $colleague = User::factory()->role('sender')->create(['account_id' => $sender->account_id, 'name' => 'Bruno Lima', 'email' => 'bruno@empresa.test']);
+        $env = $this->sendEnvelope($sender, [$this->signer('Ana Souza', 'ana@externo.test'), $this->signer('Bruno Lima', 'BRUNO@empresa.test', 2)]);
+        [$ana, $bruno] = [$env->recipients[0], $env->recipients[1]];
+        $this->assertSame(0, UserNotification::count(), 'quem envia não recebe aviso da própria ação e o 2º ainda não foi convidado');
+
+        $this->travel(1)->minutes();
+        $this->open($ana);
+        $viewed = UserNotification::where('user_id', $sender->id)->where('type', 'envelope.viewed')->sole();
+        $this->assertNotNull($viewed->seen_at, 'abertura é informativa: entra na lista sem acender o sino');
+        $this->assertNotNull($viewed->read_at, 'e já lida, para as não lidas ficarem só com o que importa');
+        $this->assertSame(['unseen' => 0, 'unread' => 0], app(NotificationCenter::class)->summary($sender));
+
+        $this->travel(1)->minutes();
+        $this->sign($ana);
+        $signed = $this->presented($sender, 'envelope.signed');
+        $this->assertSame('Ana Souza assinou “Contrato de locação”', $signed['title']);
+        $this->assertSame('Ana Souza', $signed['actor']);
+        $this->assertSame('Aguardando Bruno Lima.', $signed['body']);
+        $this->assertSame(route('envelopes.show', $env->id, false), $signed['url']);
+        $this->assertFalse($signed['external']);
+        $action = $this->presented($colleague, 'envelope.action_required');
+        $this->assertSame('Carla Dias enviou “Contrato de locação” para você assinar', $action['title']);
+        $this->assertFalse($action['read']);
+
+        $this->travel(1)->minutes();
+        $this->open($bruno);
+        $merged = $this->presented($sender, 'envelope.viewed');
+        $this->assertSame('Bruno Lima e Ana Souza abriram “Contrato de locação”', $merged['title'], 'mesma notificação, a mais recente primeiro');
+        $this->assertSame(2, $merged['count']);
+        $this->assertSame(1, UserNotification::where('user_id', $sender->id)->where('type', 'envelope.viewed')->count());
+
+        $this->travel(1)->minutes();
+        $this->sign($bruno);
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertSame(1, UserNotification::where('user_id', $sender->id)->where('type', 'envelope.signed')->count(), 'a última assinatura vira "concluído"');
+        $this->assertSame('“Contrato de locação” foi concluído', $this->presented($sender, 'envelope.completed')['title']);
+        $this->assertTrue($this->presented($colleague, 'envelope.action_required')['read'], 'a parte dele terminou: sai das não lidas');
+        $this->assertSame(0, UserNotification::where('user_id', $colleague->id)->where('type', '!=', 'envelope.action_required')->count());
+
+        // Lista do painel: mais recente primeiro (o aviso agrupado subiu quando Bruno abriu).
+        $this->actingAs($sender)->getJson(route('notifications.feed'))->assertOk()
+            ->assertJsonPath('items.0.type', 'envelope.completed')
+            ->assertJsonPath('items.1.type', 'envelope.viewed')
+            ->assertJsonPath('items.2.type', 'envelope.signed')
+            ->assertJsonPath('summary', ['unseen' => 2, 'unread' => 2])
+            ->assertJsonPath('next', null);
+    }
+
+    public function test_sender_who_also_signs_is_told_only_when_their_turn_comes(): void
+    {
+        $sender = User::factory()->create(['name' => 'Carla Dias', 'email' => 'carla@empresa.test']);
+        // Envio sem sessão (API, rotina): o remetente na primeira ordem é quem está enviando.
+        $first = $this->sendEnvelope($sender, [$this->signer('Carla Dias', 'carla@empresa.test'), $this->signer('Ana Souza', 'ana@externo.test', 2)], ['send' => false]);
+        auth()->logout();
+        app(EnvelopeService::class)->send($first->fresh());
+        $this->assertSame('sent', $first->fresh()->status);
+        $this->assertSame(0, UserNotification::where('type', 'envelope.action_required')->count());
+
+        $later = $this->sendEnvelope($sender, [$this->signer('Ana Souza', 'ana@externo.test'), $this->signer('Carla Dias', 'carla@empresa.test', 2)]);
+        $this->assertSame(0, UserNotification::where('type', 'envelope.action_required')->count());
+        $this->sign($later->recipients[0]);
+        $this->assertSame('Chegou a sua vez de assinar “Contrato de locação”', $this->presented($sender, 'envelope.action_required')['title']);
+        $this->assertSame('Agora é a sua vez.', $this->presented($sender, 'envelope.signed')['body']);
+    }
+
+    public function test_decline_reaches_the_sender_with_the_reason_and_closes_the_colleague_request(): void
+    {
+        $sender = User::factory()->create();
+        $colleague = User::factory()->role('sender')->create(['account_id' => $sender->account_id, 'email' => 'colega@empresa.test']);
+        $env = $this->sendEnvelope($sender, [$this->signer('Colega', 'colega@empresa.test'), $this->signer('Ana Souza', 'ana@externo.test', 2)]);
+        $this->assertFalse($this->presented($colleague, 'envelope.action_required')['read']);
+
+        auth()->logout();
+        $t = $env->recipients[0]->issueToken();
+        $this->get(route('signing.show', $t));
+        $this->post(route('signing.decline', $t), ['reason' => 'Valor diferente do combinado'])->assertSessionHasNoErrors();
+
+        $declined = $this->presented($sender, 'envelope.declined');
+        $this->assertSame('Colega recusou “Contrato de locação”', $declined['title']);
+        $this->assertSame('Motivo: Valor diferente do combinado. O envelope foi encerrado.', $declined['body']);
+        $this->assertSame('danger', $declined['tone']);
+        $this->assertTrue($this->presented($colleague, 'envelope.action_required')['read']);
+    }
+
+    public function test_preferences_turn_off_bell_and_email_but_not_mandatory_notices(): void
+    {
+        $sender = User::factory()->create();
+        $this->actingAs($sender)->get(route('settings.notifications'))->assertOk()->assertInertia(fn ($p) => $p->component('Settings/Notifications')
+            ->where('groups.0.key', 'action')->where('groups.1.key', 'envelopes')->where('groups.2.key', 'account')
+            ->where('groups.1.types.0.key', 'envelope.viewed')->where('groups.1.types.0.email', true)
+            ->where('groups.1.types.1.key', 'envelope.signed')->where('groups.1.types.1.email', null));
+
+        $this->put(route('settings.notifications.update'), [
+            'app' => ['envelope.signed' => false, 'envelope.viewed' => true, 'billing.payment_overdue' => false],
+            'email' => ['envelope.completed' => false, 'envelope.signed' => false],
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame(['app' => ['envelope:signed' => false], 'email' => ['envelope:completed' => false]], $sender->fresh()->notification_preferences);
+        $this->assertTrue(NotificationCatalog::wants($sender->fresh(), 'billing.payment_overdue'), 'cobrança vencida é obrigatória');
+
+        Mail::fake();
+        $env = $this->sendEnvelope($sender->fresh(), [$this->signer('Ana', 'ana@externo.test'), $this->signer('Beto', 'beto@externo.test', 2)]);
+        $this->sign($env->recipients[0]);
+        $this->sign($env->recipients[1]);
+        $this->assertSame(0, UserNotification::where('type', 'envelope.signed')->count());
+        $this->assertSame(1, UserNotification::where('user_id', $sender->id)->where('type', 'envelope.completed')->count(), 'o sino continua');
+        Mail::assertNotQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($sender->email) && str_starts_with($m->mailSubject, 'Concluído'));
+        Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo('ana@externo.test') && str_starts_with($m->mailSubject, 'Concluído'));
+    }
+
+    public function test_panel_lists_marks_and_keeps_each_inbox_private(): void
+    {
+        $u = User::factory()->create();
+        $other = User::factory()->create();
+        $center = app(NotificationCenter::class);
+        foreach (range(1, 3) as $i) {
+            $this->travel(1)->minutes();
+            $center->send($u, 'envelope.completed', ['envelope' => "Contrato {$i}"], 'envelope', "e{$i}");
+        }
+        $center->send($u, 'plan.limit_warning', ['used' => 8, 'limit' => 10, 'month' => '2026-11'], 'account', 1);
+        $center->send($other, 'envelope.completed', ['envelope' => 'Alheio'], 'envelope', 'x');
+        $this->actingAs($u);
+
+        $page = $this->getJson(route('notifications.feed', ['limit' => 2]))->assertOk()->assertJsonCount(2, 'items')
+            ->assertJsonPath('items.0.type', 'plan.limit_warning')->assertJsonPath('summary', ['unseen' => 4, 'unread' => 4]);
+        $this->getJson(route('notifications.feed', ['limit' => 2, 'cursor' => $page->json('next')]))->assertJsonCount(2, 'items')
+            ->assertJsonPath('items.0.title', '“Contrato 2” foi concluído')->assertJsonPath('items.1.title', '“Contrato 1” foi concluído')->assertJsonPath('next', null);
+        $this->getJson(route('notifications.feed', ['category' => 'account']))->assertJsonCount(1, 'items')
+            ->assertJsonPath('items.0.title', 'A conta usou 8 de 10 envelopes de novembro');
+
+        // Abrir o painel zera o contador; os itens seguem não lidos.
+        $this->postJson(route('notifications.seen'))->assertJson(['unseen' => 0, 'unread' => 4]);
+
+        $first = UserNotification::where('user_id', $u->id)->oldest('id')->first();
+        $foreign = UserNotification::where('user_id', $other->id)->first();
+        $this->postJson(route('notifications.update'), ['action' => 'read', 'ids' => [$first->id, $foreign->id]])->assertJsonPath('ids', [$first->id])->assertJsonPath('summary.unread', 3);
+        $this->assertNull($foreign->fresh()->read_at, 'aviso de outra pessoa não muda');
+        $this->postJson(route('notifications.update'), ['action' => 'unread', 'ids' => [$first->id]])->assertJsonPath('summary.unread', 4);
+
+        $all = $this->postJson(route('notifications.update'), ['action' => 'read', 'all' => true, 'category' => 'envelopes'])->assertJsonPath('summary.unread', 1);
+        $this->assertCount(3, $all->json('ids'));
+        $this->postJson(route('notifications.update'), ['action' => 'archive', 'all' => true])->assertJsonPath('summary.unread', 1, 'arquivar lidas deixa as não lidas');
+        $this->getJson(route('notifications.feed', ['filter' => 'archived']))->assertJsonCount(3, 'items')->assertJsonPath('items.0.archived', true);
+        $this->getJson(route('notifications.feed', ['filter' => 'unread']))->assertJsonCount(1, 'items');
+        $this->postJson(route('notifications.update'), ['action' => 'unarchive', 'ids' => $all->json('ids')]);
+        $this->getJson(route('notifications.feed'))->assertJsonCount(4, 'items');
+        // Arquivar uma não lida dá o aviso por resolvido: sai das não lidas e aparece lida em Arquivadas.
+        $warning = UserNotification::where('user_id', $u->id)->where('type', 'plan.limit_warning')->sole();
+        $this->postJson(route('notifications.update'), ['action' => 'archive', 'ids' => [$warning->id]])->assertJsonPath('summary.unread', 0);
+        $this->getJson(route('notifications.feed', ['filter' => 'archived']))->assertJsonPath('items.0.id', $warning->id)->assertJsonPath('items.0.read', true);
+        $this->postJson(route('notifications.update'), ['action' => 'unarchive', 'ids' => [$warning->id]]);
+        $this->postJson(route('notifications.update'), ['action' => 'unread', 'ids' => [$warning->id]])->assertJsonPath('summary.unread', 1);
+        $this->postJson(route('notifications.update'), ['action' => 'delete', 'ids' => [$first->id]])->assertUnprocessable();
+
+        $this->get(route('notifications.index', ['filter' => 'unread', 'category' => 'platform']))->assertInertia(fn ($p) => $p->component('Notifications/Index')
+            ->where('filter', 'unread')->where('category', null)->where('categories.0.key', 'action')->where('categories.2.key', 'account'));
+        $this->get(route('home'))->assertInertia(fn ($p) => $p->where('notifications', ['unseen' => 0, 'unread' => 1]));
+    }
+
+    public function test_acting_as_the_user_is_read_only(): void
+    {
+        $admin = User::factory()->superadmin()->create();
+        $u = User::factory()->create();
+        app(NotificationCenter::class)->send($u, 'envelope.completed', ['envelope' => 'Contrato'], 'envelope', 'e1');
+        $this->actingAs($admin)->post(route('superadmin.impersonate', $u))->assertRedirect();
+
+        $this->postJson(route('notifications.seen'))->assertOk()->assertJson(['unseen' => 1]);
+        $this->postJson(route('notifications.update'), ['action' => 'read', 'all' => true])->assertForbidden();
+        $this->put(route('settings.notifications.update'), ['app' => ['envelope.completed' => false]])->assertForbidden();
+        $this->assertNull(UserNotification::first()->seen_at);
+    }
+
+    public function test_expiring_and_expired_reach_the_sender(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sendEnvelope($sender, [$this->signer('Ana Souza', 'ana@externo.test')], ['expire_enabled' => true, 'expire_after_days' => 5, 'expire_warn_days' => 2]);
+        $this->assertNotNull($env->fresh()->expires_at);
+
+        $this->travel(74)->hours();
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $expiring = $this->presented($sender, 'envelope.expiring');
+        $this->assertStringStartsWith('“Contrato de locação” expira em ', $expiring['title']);
+        $this->assertSame('Aguardando Ana Souza.', $expiring['body']);
+
+        $this->travel(3)->days();
+        Tenant::clear();
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $this->assertSame('expired', $env->fresh()->status);
+        $this->assertSame('“Contrato de locação” expirou sem ser concluído', $this->presented($sender, 'envelope.expired')['title']);
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $this->assertSame(1, UserNotification::where('type', 'envelope.expired')->count());
+    }
+
+    public function test_void_by_another_admin_reaches_the_sender(): void
+    {
+        $sender = User::factory()->role('sender')->create();
+        $admin = User::factory()->create(['account_id' => $sender->account_id, 'name' => 'Diretora']);
+        $env = $this->sendEnvelope($sender, [$this->signer('Ana Souza', 'ana@externo.test')]);
+        $this->actingAs($admin)->post(route('envelopes.void', $env), ['reason' => 'Cliente desistiu.'])->assertSessionHasNoErrors();
+        $voided = $this->presented($sender, 'envelope.voided');
+        $this->assertSame('Diretora anulou “Contrato de locação”', $voided['title']);
+        $this->assertSame('Motivo: Cliente desistiu.', $voided['body']);
+
+        $own = $this->sendEnvelope($sender, [$this->signer('Ana Souza', 'ana@externo.test')]);
+        $this->actingAs($sender)->post(route('envelopes.void', $own), ['reason' => 'Errei o arquivo'])->assertSessionHasNoErrors();
+        $this->assertSame(1, UserNotification::where('type', 'envelope.voided')->count());
+    }
+
+    public function test_monthly_envelope_limit_warns_the_admins_once(): void
+    {
+        $plan = Plan::factory()->create(['max_envelopes_month' => 5]);
+        $admin = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id]);
+        $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
+        $alerts = app(AccountAlerts::class);
+        $sent = function (int $n) use ($sender) {
+            foreach (range(1, $n) as $i) {
+                $e = new Envelope(['subject' => "E{$i}", 'status' => 'sent', 'sent_at' => now(), 'sender_id' => $sender->id]);
+                $e->account_id = $sender->account_id;
+                $e->save();
+            }
+        };
+
+        $sent(3);
+        $alerts->usage($admin->account);
+        $this->assertSame(0, UserNotification::count());
+        $sent(1);
+        $alerts->usage($admin->account);
+        $alerts->usage($admin->account);
+        $warning = $this->presented($admin, 'plan.limit_warning');
+        $this->assertSame('A conta usou 4 de 5 envelopes de '.['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][now()->month - 1], $warning['title']);
+        $this->assertSame(route('settings.plan', [], false), $warning['url']);
+        $sent(1);
+        $alerts->usage($admin->account);
+        $this->assertSame(1, UserNotification::where('type', 'plan.limit_warning')->count());
+        $this->assertSame(1, UserNotification::where('type', 'plan.limit_reached')->count());
+        $this->assertSame(0, UserNotification::where('user_id', $sender->id)->count(), 'só administradores');
+    }
+
+    public function test_messages_that_did_not_reach_the_recipient_warn_the_sender_once(): void
+    {
+        $admin = User::factory()->create();
+        $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id, 'name' => 'Remetente']);
+        $env = new Envelope(['subject' => 'Proposta', 'status' => 'sent', 'sent_at' => now(), 'sender_id' => $sender->id]);
+        $env->account_id = $sender->account_id;
+        $env->save();
+        $r = $env->recipients()->create(['name' => 'João Pereira', 'phone' => '5511912345678', 'type' => 'signer', 'status' => 'sent', 'routing_order' => 1, 'channel' => 'whatsapp']);
+        WhatsappMessage::create(['action' => 'signing_invite', 'to' => '5511912345678', 'account_id' => $env->account_id, 'recipient_id' => $r->id, 'envelope_id' => $env->id, 'status' => 'skipped', 'error' => 'Limite mensal de mensagens por WhatsApp do plano atingido.']);
+        SmsMessage::create(['action' => 'signing_reminder', 'to' => '5511912345678', 'account_id' => $env->account_id, 'recipient_id' => $r->id, 'envelope_id' => $env->id, 'status' => 'failed', 'failed_at' => now(), 'error' => 'Número inválido']);
+        WhatsappMessage::create(['action' => 'signing_code', 'to' => '5511912345678', 'account_id' => $env->account_id, 'recipient_id' => $r->id, 'envelope_id' => $env->id, 'status' => 'failed', 'failed_at' => now()]);
+        Tenant::clear();
+
+        $this->artisan('notifications:sweep')->assertSuccessful();
+        $this->artisan('notifications:sweep')->assertSuccessful();
+        $failures = UserNotification::where('user_id', $sender->id)->where('type', 'envelope.delivery_failed')->orderBy('id')->get();
+        $this->assertCount(2, $failures, 'convite e lembrete; o código na hora da assinatura não');
+        $quota = NotificationCatalog::present($failures[0]);
+        $this->assertSame('O convite de “Proposta” não chegou a João Pereira', $quota['title']);
+        $this->assertSame('Pelo WhatsApp: a cota mensal do plano acabou. Corrija a forma de envio para e-mail ou fale com o administrador da conta.', $quota['body']);
+        $this->assertSame('Pelo SMS: Número inválido. Confira o celular e reenvie pelo envelope.', NotificationCatalog::present($failures[1])['body']);
+        $this->assertStringStartsWith('O lembrete de', NotificationCatalog::present($failures[1])['title']);
+        $this->assertSame(1, UserNotification::where('user_id', $admin->id)->where('type', 'plan.channel_quota')->count());
+    }
+
+    public function test_billing_notices_go_to_the_account_admins(): void
+    {
+        $plan = Plan::factory()->create(['name' => 'Profissional']);
+        $admin = User::factory()->create();
+        $team = User::factory()->superadmin()->create();
+        $billing = app(BillingService::class);
+
+        $paid = Payment::create(['account_id' => $admin->account_id, 'value' => 99.9, 'due_date' => now()->addDays(3)->toDateString(), 'status' => 'pending', 'description' => 'Mensalidade']);
+        $billing->markPaid($paid);
+        $confirmed = $this->presented($admin, 'billing.payment_confirmed');
+        $this->assertSame('Pagamento de R$ 99,90 confirmado', $confirmed['title']);
+        $this->assertTrue($confirmed['seen'] && $confirmed['read'], 'pagamento confirmado é informativo');
+
+        $sub = Subscription::create(['account_id' => $admin->account_id, 'plan_id' => $plan->id, 'status' => 'pending', 'value' => 149, 'billing_type' => 'PIX']);
+        $order = Payment::create(['account_id' => $admin->account_id, 'subscription_id' => $sub->id, 'value' => 149, 'due_date' => now()->toDateString(), 'status' => 'pending']);
+        $billing->markPaid($order);
+        $this->assertSame('Plano Profissional ativado', $this->presented($admin, 'billing.plan_activated')['title']);
+        $this->assertSame(1, UserNotification::where('type', 'billing.payment_confirmed')->count(), 'com o plano ativado o aviso de pagamento não se repete');
+        $this->assertSame($admin->account->name.' contratou o plano Profissional', $this->presented($team, 'platform.checkout_paid')['title']);
+
+        $late = Payment::create(['account_id' => $admin->account_id, 'value' => 49.5, 'due_date' => now()->subDays(2)->toDateString(), 'status' => 'pending']);
+        $abandoned = Subscription::create(['account_id' => $admin->account_id, 'plan_id' => $plan->id, 'status' => 'pending', 'value' => 10, 'billing_type' => 'BOLETO']);
+        Payment::create(['account_id' => $admin->account_id, 'subscription_id' => $abandoned->id, 'value' => 10, 'due_date' => now()->subDays(2)->toDateString(), 'status' => 'pending']);
+        $billing->markLocalOverdue();
+        $overdue = $this->presented($admin, 'billing.payment_overdue');
+        $this->assertStringStartsWith('A cobrança de R$ 49,50 venceu em ', $overdue['title']);
+        $this->assertFalse($overdue['seen']);
+        $this->assertSame(1, UserNotification::where('type', 'billing.payment_overdue')->count(), 'pedido não pago não conta como inadimplência');
+        $this->assertSame('overdue', $late->fresh()->status);
+    }
+
+    public function test_platform_notices_follow_the_superadmin_modules(): void
+    {
+        $accounts = User::factory()->superadmin()->create();
+        $noAccounts = User::factory()->superadmin()->create();
+        FeatureOverride::create(['feature_key' => 'superadmin.accounts', 'scope' => 'user', 'scope_id' => $noAccounts->id, 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $customer = User::factory()->create(['name' => 'Cliente Novo']);
+        $plan = Plan::factory()->create(['name' => 'Grátis']);
+
+        app(PlatformAlerts::class)->signup($customer->account, $customer, $plan);
+        $signup = $this->presented($accounts, 'platform.signup');
+        $this->assertSame('Nova conta: '.$customer->account->name, $signup['title']);
+        $this->assertSame('Cliente Novo · '.$customer->email.' · plano Grátis', $signup['body']);
+        $this->assertSame(route('superadmin.accounts.show', $customer->account_id, false), $signup['url']);
+        $this->assertSame(0, UserNotification::where('user_id', $noAccounts->id)->count(), 'sem o módulo Contas');
+        $this->assertSame(0, UserNotification::where('user_id', $customer->id)->count());
+
+        $template = WhatsappTemplate::create(['name' => 'convite_assinatura', 'language' => 'pt_BR', 'category' => 'UTILITY', 'status' => 'APPROVED']);
+        $template->update(['status' => 'REJECTED', 'rejected_reason' => 'INVALID_FORMAT']);
+        $rejected = $this->presented($noAccounts, 'platform.whatsapp_template');
+        $this->assertSame('Modelo de WhatsApp “convite_assinatura” rejeitado', $rejected['title']);
+        $this->assertStringStartsWith('Motivo: Formato inválido.', $rejected['body']);
+
+        $release = AppRelease::create(['version' => '9.9.9', 'previous_version' => '1.0.0', 'notes' => 'Teste', 'changes' => [], 'status' => 'running', 'requested_by' => $accounts->id]);
+        $release->update(['status' => 'success']);
+        $this->assertSame('Versão 9.9.9 publicada', $this->presented($accounts, 'platform.release_finished')['title']);
+        $this->assertSame(0, UserNotification::where('user_id', $noAccounts->id)->where('type', 'platform.release_finished')->count(), 'só quem pediu');
+
+        $review = ModuleReview::create(['feature_key' => 'contacts', 'status' => 'running', 'requested_by' => $noAccounts->id, 'started_at' => now()]);
+        $review->update(['status' => 'nao_integro', 'summary' => 'Falta validar o telefone.']);
+        $done = $this->presented($noAccounts, 'platform.review_finished');
+        $this->assertSame('danger', $done['tone']);
+        $this->assertSame('Falta validar o telefone.', $done['body']);
+
+        $contact = ['name' => 'Visitante', 'email' => 'visitante@site.test', 'message' => 'Quero uma demonstração do produto.'];
+        app(PlatformAlerts::class)->contact($contact, 'Comercial');
+        $mail = $this->presented($accounts, 'platform.contact');
+        $this->assertSame('Visitante escreveu pelo Fale conosco: Comercial', $mail['title']);
+        $this->assertTrue($mail['external']);
+        $this->assertStringStartsWith('mailto:visitante%40site.test?subject=', $mail['url']);
+    }
+
+    public function test_old_notifications_are_pruned(): void
+    {
+        $u = User::factory()->create();
+        $center = app(NotificationCenter::class);
+        $center->send($u, 'envelope.completed', ['envelope' => 'Antigo'], 'envelope', 'a');
+        UserNotification::query()->update(['created_at' => now()->subDays(NotificationCenter::RETENTION_DAYS + 1)]);
+        $center->send($u, 'envelope.completed', ['envelope' => 'Novo'], 'envelope', 'b');
+
+        $this->artisan('notifications:prune')->assertSuccessful();
+        $this->assertSame(['Novo'], UserNotification::pluck('data')->map(fn ($d) => $d['envelope'])->all());
+    }
+
+    public function test_people_labels_and_merge_rules(): void
+    {
+        $this->assertSame('Ana', NotificationCatalog::people(['Ana']));
+        $this->assertSame('Ana e Beto', NotificationCatalog::people(['Ana', 'Beto', 'Ana']));
+        $this->assertSame('Ana e mais 2 pessoas', NotificationCatalog::people(['Ana', 'Beto', 'Caio']));
+        $this->assertSame('Ana, Beto e mais 1 pessoa', NotificationCatalog::people(['Ana', 'Beto', 'Caio'], 2));
+        $merged = NotificationCenter::merge(NotificationCenter::merge([], ['actor' => 'Ana', 'viewer' => true]), ['actor' => 'Beto', 'viewer' => false]);
+        $this->assertSame(['Ana', 'Beto'], $merged['actors']);
+        $this->assertFalse($merged['viewer']);
+        $this->assertSame(2, $merged['count']);
+    }
+}

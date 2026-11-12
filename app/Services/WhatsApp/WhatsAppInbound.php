@@ -9,6 +9,7 @@ use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Journeys\JourneyService;
+use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
 use App\Support\Phone;
 use Illuminate\Support\Facades\Log;
@@ -218,6 +219,8 @@ class WhatsAppInbound
         ]));
         $messages = $reply->text ? [['label' => 'Mensagem', 'text' => $reply->text]] : [];
         $url = $conversation ? route('superadmin.whatsapp.index', ['tab' => 'chat', 'conversa' => $conversation->id]) : null;
+        // Sino da equipe (módulo Integrações): junta as mensagens da mesma conversa enquanto ninguém abre o aviso.
+        app(PlatformAlerts::class)->whatsappSupport($reply);
         $team = User::where('is_superadmin', true)->where('status', 'active')->pluck('email')->filter()->unique();
         foreach ($team as $to) {
             app(Notifier::class)->plain($to, 'WhatsApp: '.$label.($user ? ' de '.$user->name : ''), $label.' pelo WhatsApp', [], $url ? 'Responder no Chat' : null, $url, null, [

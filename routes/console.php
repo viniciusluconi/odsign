@@ -6,6 +6,9 @@ use App\Services\Billing\BillingService;
 use App\Services\Docs\OpenApiSpec;
 use App\Services\Docs\ProductReference;
 use App\Services\Journeys\JourneyService;
+use App\Services\Notifications\EnvelopeAlerts;
+use App\Services\Notifications\NotificationCenter;
+use App\Services\Notifications\PlatformAlerts;
 use App\Services\Proofs\ProofManager;
 use App\Services\Proofs\Seal\DevPki;
 use App\Services\Proofs\SealService;
@@ -79,6 +82,14 @@ Artisan::command('sms:sync', function (SmsService $sms) {
     }
     $this->info('Situações atualizadas pela consulta: '.$sms->syncStatuses().' · respostas: '.$sms->syncReplies());
 })->purpose('Atualiza saldo e rotas dos provedores de SMS e, na SMS Mais, as situações sem webhook e as respostas');
+
+Artisan::command('notifications:sweep', function (EnvelopeAlerts $envelopes, PlatformAlerts $platform) {
+    $this->info('Sino: '.$envelopes->deliveryFailures().' aviso(s) de convite não entregue · '.$platform->sealExpiring().' do certificado do selo.');
+})->purpose('Sino: convites e lembretes pelo WhatsApp ou SMS que não chegaram e certificado do selo perto de vencer');
+
+Artisan::command('notifications:prune', function (NotificationCenter $center) {
+    $this->info('Notificações removidas: '.$center->prune().' (mais de '.NotificationCenter::RETENTION_DAYS.' dias).');
+})->purpose('Remove as notificações do sino com mais de 90 dias');
 
 Artisan::command('signup:prune', function (SignupService $signups) {
     $this->info('Cadastros não concluídos removidos: '.$signups->prune());

@@ -1,0 +1,71 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue';
+import { Head, usePage } from '@inertiajs/vue3';
+import { Archive, CheckCheck, Settings } from '@/icons';
+import AppLayout from '@/Layouts/AppLayout.vue';
+import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
+import UiTabs from '@/Components/ui/UiTabs.vue';
+import UiCard from '@/Components/ui/UiCard.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
+import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
+import NotificationList from '@/Components/Notifications/NotificationList.vue';
+import { archiveRead, markAllRead, markSeen, summary, useNotificationFeed, type NotificationFilter } from '@/lib/notifications';
+
+/**
+ * Página "Notificações": a caixa de entrada completa do sino, com Todas, Não lidas e Arquivadas, filtro por categoria,
+ * "Marcar todas como lidas" e "Arquivar lidas" (com Desfazer). A aba e a categoria ficam no endereço.
+ */
+const props = defineProps<{ categories: { key: string; label: string }[]; filter: NotificationFilter; category: string | null }>();
+const page = usePage();
+const readonly = computed(() => !!page.props.auth.impersonating);
+const filter = ref<NotificationFilter>(props.filter);
+const category = ref<string | null>(props.category);
+const { state: feed, load, more } = useNotificationFeed(props.filter, props.category, 25);
+
+const tabs = computed(() => [
+    { key: 'all', label: 'Todas' },
+    { key: 'unread', label: 'Não lidas', count: summary.unread },
+    { key: 'archived', label: 'Arquivadas' },
+]);
+const categoryOptions = computed(() => [{ value: null, label: 'Todas as categorias' }, ...props.categories.map((c) => ({ value: c.key, label: c.label }))]);
+
+watch([filter, category], ([f, c]) => {
+    feed.filter = f;
+    feed.category = c;
+    const params = new URLSearchParams();
+    if (f !== 'all') params.set('filter', f);
+    if (c) params.set('category', c);
+    const qs = params.toString();
+    window.history.replaceState(window.history.state, '', `${route('notifications.index')}${qs ? `?${qs}` : ''}`);
+    void load();
+});
+
+onMounted(() => {
+    void load();
+    if (!readonly.value) void markSeen();
+});
+</script>
+
+<template>
+    <Head title="Notificações" />
+    <AppLayout>
+        <div class="px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
+            <UiPageHeader title="Notificações" class="max-w-4xl">
+                <UiButton v-if="!readonly" size="sm" variant="secondary" :disabled="!summary.unread" @click="markAllRead(category)"><CheckCheck :size="18" />Marcar todas como lidas</UiButton>
+                <UiButton v-if="!readonly && filter !== 'archived'" size="sm" variant="ghost" @click="archiveRead(category)"><Archive :size="18" />Arquivar lidas</UiButton>
+                <UiButton size="sm" variant="ghost" :href="route('settings.notifications')"><Settings :size="18" />Preferências</UiButton>
+            </UiPageHeader>
+            <div class="mt-6 max-w-4xl">
+                <UiTabs v-model="filter" :tabs="tabs" />
+                <div v-if="categories.length > 1" class="mt-4 flex flex-wrap items-center gap-2">
+                    <UiFilterMenu v-model="category" label="Categoria" :options="categoryOptions" placeholder="Todas as categorias" />
+                </div>
+                <p v-if="readonly" class="mt-4 text-sm text-ink-700">No "acessar como" as notificações ficam só para leitura: nada é marcado como lido ou arquivado.</p>
+                <UiCard :padded="false" class="mt-4 py-1">
+                    <NotificationList :feed="feed" :readonly="readonly" show-category @retry="load()" @more="more()" />
+                </UiCard>
+                <p class="mt-3 text-xs text-ink-700">As notificações ficam disponíveis por 90 dias. O histórico completo de cada envelope continua na trilha de auditoria.</p>
+            </div>
+        </div>
+    </AppLayout>
+</template>

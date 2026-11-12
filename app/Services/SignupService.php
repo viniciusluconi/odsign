@@ -11,6 +11,7 @@ use App\Models\SmsMessage;
 use App\Models\User;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Journeys\JourneyService;
+use App\Services\Notifications\PlatformAlerts;
 use App\Services\Sms\SmsService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -141,6 +142,10 @@ class SignupService
         });
         // Boas-vindas pelo WhatsApp na hora (mensagem da conta), depois de gravar a conta.
         JourneyService::safely(fn (JourneyService $j) => $j->trigger($user, 'welcome', 'signup', null, true));
+        // Sino da equipe do Superadmin (módulo Contas): nova conta pelo cadastro público.
+        if ($user->account) {
+            app(PlatformAlerts::class)->signup($user->account, $user, $plan);
+        }
 
         return $user;
     }

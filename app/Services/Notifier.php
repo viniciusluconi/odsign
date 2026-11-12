@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Mail\EnvelopeNotification;
 use App\Models\Envelope;
 use App\Models\Recipient;
+use App\Services\Notifications\NotificationCatalog;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\StorageError;
 use App\Services\Verification\VerificationCodes;
@@ -151,6 +152,10 @@ class Notifier
 
     public function completed(Envelope $e, ?Recipient $r, ?string $url, ?string $token = null): void
     {
+        // O remetente pode desligar este e-mail em Configurações › Notificações (o aviso no sino continua).
+        if (! $r && ! NotificationCatalog::emailEnabled($e->sender, 'envelope.completed')) {
+            return;
+        }
         $to = $r ? $r->email : $e->sender->email;
         $this->send($to, new EnvelopeNotification(
             'Concluído: '.$e->subject,
@@ -191,6 +196,9 @@ class Notifier
     /** Sem $to: aviso ao remetente (com o e-mail de quem recusou e link do envelope). Com $to: aviso aos demais destinatários. */
     public function declined(Envelope $e, Recipient $by, ?Recipient $to = null): void
     {
+        if (! $to && ! NotificationCatalog::emailEnabled($e->sender, 'envelope.declined')) {
+            return;
+        }
         // O e-mail de quem recusou só vai para o remetente: os demais destinatários não precisam dele.
         $this->send($to ? $to->email : $e->sender->email, new EnvelopeNotification(
             "{$by->name} recusou: {$e->subject}",
@@ -226,7 +234,7 @@ class Notifier
     public function viewedBySender(Envelope $e, Recipient $r): void
     {
         // O próprio remetente abrindo o envelope em que também assina não gera aviso para ele mesmo.
-        if (self::sameEmail($r->email, $e->sender->email)) {
+        if (self::sameEmail($r->email, $e->sender->email) || ! NotificationCatalog::emailEnabled($e->sender, 'envelope.viewed')) {
             return;
         }
         $this->send($e->sender->email, new EnvelopeNotification(

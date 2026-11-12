@@ -84,6 +84,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('billing:sms-reminders')->dailyAt('12:00');
         $schedule->command('sms:sync')->hourly();
         $schedule->command('signup:prune')->dailyAt('04:00');
+        // Sino: convites pelo celular que não chegaram e certificado do selo vencendo; de madrugada, a limpeza (90 dias).
+        $schedule->command('notifications:sweep')->everyFiveMinutes()->withoutOverlapping();
+        $schedule->command('notifications:prune')->dailyAt('04:30');
         // Provas pendentes (carimbo FreeTSA e selo) sem tentativa recente voltam para a fila.
         $schedule->command('proofs:sweep')->everyTenMinutes()->withoutOverlapping();
     })

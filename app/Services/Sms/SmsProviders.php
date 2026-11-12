@@ -4,6 +4,7 @@ namespace App\Services\Sms;
 
 use App\Models\Integration;
 use App\Models\Setting;
+use App\Services\Notifications\PlatformAlerts;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -176,6 +177,8 @@ class SmsProviders
         } catch (\Throwable) {
             // Sem cache a pausa só deixa de existir: os envios seguem na ordem normal.
         }
+        // Sino da equipe (módulo Integrações), no máximo um aviso por hora e provedor.
+        app(PlatformAlerts::class)->smsPaused($key, $reason);
     }
 
     public function resume(string $key): void

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Notifications\PlatformAlerts;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -15,6 +16,16 @@ class AppRelease extends Model
     protected function casts(): array
     {
         return ['changes' => 'array', 'started_at' => 'datetime', 'finished_at' => 'datetime'];
+    }
+
+    protected static function booted(): void
+    {
+        // Publicada ou revertida (o agente grava a situação e ReleaseService::sync lê): aviso no sino de quem pediu.
+        static::updated(function (AppRelease $r) {
+            if ($r->wasChanged('status')) {
+                app(PlatformAlerts::class)->releaseFinished($r);
+            }
+        });
     }
 
     public function requester(): BelongsTo

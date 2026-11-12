@@ -9,6 +9,8 @@ use App\Models\Field;
 use App\Models\Recipient;
 use App\Models\User;
 use App\Services\Identity\IdDocumentService;
+use App\Services\Notifications\AccountAlerts;
+use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Pdf\DocumentConverter;
 use App\Services\Pdf\PdfService;
 use App\Services\Sms\SmsService;
@@ -195,7 +197,13 @@ class EnvelopeService
                 }
                 $keep[] = $recipient->id;
             }
-            $envelope->recipients()->whereNotIn('id', $keep)->whereNotIn('status', ['signed', 'completed', 'declined'])->delete();
+            $removed = $envelope->recipients()->whereNotIn('id', $keep)->whereNotIn('status', ['signed', 'completed', 'declined']);
+            // Quem sai do envelope leva as fotos do documento pessoal: a exclusão em massa apagaria só os registros (chave
+            // estrangeira), e os arquivos cifrados ficariam no armazenamento sem dono.
+            foreach ((clone $removed)->whereHas('identityDocuments')->get() as $gone) {
+                app(IdDocumentService::class)->forget($gone);
+            }
+            $removed->delete();
             $envelope->update(['signing_order_enabled' => $signingOrder]);
         });
     }
@@ -393,6 +401,8 @@ class EnvelopeService
         $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, [], $envelope->original_sha256);
         $this->webhooks->envelope($envelope, 'envelope.sent');
         $this->activateRoutingOrder($envelope, corrected: $corrected);
+        // Sino dos administradores: 80% e 100% dos envelopes do mês do plano (uma vez por mês).
+        app(AccountAlerts::class)->usage($envelope->account);
     }
 
     /** Ativa (envia) os destinatários da menor ordem pendente; conclui se não houver mais. */
@@ -421,6 +431,8 @@ class EnvelopeService
                 $this->notifier->invitation($envelope, $r, $token, corrected: $corrected);
                 $this->audit->log($envelope, 'sent', "Convite enviado a {$r->name} [{$r->contactLabel()}]", $r);
                 $this->webhooks->envelope($envelope, 'recipient.sent', $r);
+                // Destinatário que é usuário da conta: "documento para você assinar" no sino dele.
+                app(EnvelopeAlerts::class)->actionRequired($envelope, $r, $corrected);
             }
         }
     }
@@ -463,6 +475,7 @@ class EnvelopeService
         }
         $this->audit->log($envelope, 'voided', 'O envelope foi anulado. Motivo: '.$envelope->void_reason);
         $this->webhooks->envelope($envelope, 'envelope.voided');
+        app(EnvelopeAlerts::class)->voided($envelope, auth()->user());
     }
 
     /** Volta o envelope para edição (somente enquanto ninguém assinou). */

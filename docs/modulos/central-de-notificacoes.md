@@ -1,0 +1,101 @@
+# Central de notificações — `module.notifications`
+
+Módulo do app sem chave de funcionalidade (vale para todas as contas), criado em 12/11/2026. Um **sino no cabeçalho**
+do app e do Superadmin reúne os avisos que a pessoa precisa saber ou fazer e que não viu acontecer na própria tela:
+o andamento dos envelopes que ela enviou, os documentos da conta que aguardam a assinatura dela, os limites do plano e
+as cobranças (administradores) e, para a equipe do Superadmin, novas contas, pagamentos, atendimento e a saúde das
+integrações.
+
+Referências usadas no desenho (pesquisa de 12/11/2026): Jira/Atlassian (contador de novas que zera ao abrir o painel,
+itens não lidos até serem abertos), Vercel, GitHub e Linear (arquivar, aba Arquivadas, página completa), PatternFly e
+Carbon (painel lateral encostado à direita, abaixo do cabeçalho; "Marcar todas como lidas"), Knock/Notion (abas Todas e
+Não lidas, preferências por tipo e canal) e as diretrizes da Smashing Magazine (poucos avisos, informativos sem
+interromper, agrupar eventos do mesmo assunto).
+
+## Como funciona
+
+| Conceito | Regra |
+|---|---|
+| Novas (`seen_at` nulo) | Contador do sino ("9+" a partir de 10). Zera ao abrir o painel ou a página; o título da aba leva o contador, como "(3) Envelopes · ODSign". |
+| Não lidas (`read_at` nulo) | Ficam em destaque (fundo névoa, título em 500 e bolinha ultramar) até a pessoa abrir o aviso, clicar na bolinha ou arquivar. |
+| Arquivadas (`archived_at`) | Saem da caixa de entrada e contam como lidas; aba Arquivadas na página, com "Devolver à caixa de entrada". |
+| Informativos (`silent`) | Entram na lista já vistos e lidos ("abriu o documento", "pagamento confirmado"): não acendem o sino nem enchem as não lidas. |
+| Agrupamento (`group_key`) | Eventos do mesmo assunto juntam no aviso ainda não lido (por 7 dias): "Bruno Lima e Ana Souza abriram…", "Marcos mandou 2 mensagens no WhatsApp". O aviso sobe para o topo e volta a acender o sino. |
+| Uma vez (`once`) | Um único aviso por `group_key`, lido ou não: limites do mês, cada cobrança, cada mensagem que falhou, cada prazo, cada conclusão. |
+| Resolvidos | "Documento para você assinar" vira lido quando a parte da pessoa termina ou quando o envelope é concluído, recusado, anulado ou expira. |
+| Retenção | 90 dias (`notifications:prune`, todo dia às 04:30). O histórico do envelope continua na trilha de auditoria. |
+| "Acessar como" | Só leitura: o painel abre, mas não zera o contador, e marcações e preferências são recusadas (403). |
+
+Quem age não recebe aviso da própria ação (o remetente que também assina não recebe "abriu"/"assinou" de si mesmo).
+O remetente que é o primeiro a assinar não recebe "para você assinar" do próprio envio (pela tela, pela API ou por
+rotina); quando a vez dele chega depois de outra pessoa, recebe "Chegou a sua vez de assinar…", e o "assinou" de quem
+veio antes diz "Agora é a sua vez.".
+
+## Catálogo (`NotificationCatalog::TYPES`)
+
+| Tipo | Categoria / público | Quando | Observações |
+|---|---|---|---|
+| `envelope.action_required` | Para você / usuário da conta com o e-mail do destinatário | Convite enviado (inclusive correção) | Resolvido ao assinar/recusar ou encerrar o envelope |
+| `envelope.viewed` | Envelopes / remetente | Primeira abertura de cada destinatário | Informativo; agrupa por envelope; também por e-mail (preferência + `notify.viewed` da conta) |
+| `envelope.signed` | Envelopes / remetente | Cada assinatura enquanto falta alguém | Agrupa por envelope; a última vira "concluído" |
+| `envelope.completed` | Envelopes / remetente | Conclusão | Também por e-mail (preferência) |
+| `envelope.declined` | Envelopes / remetente | Recusa, com o motivo | Também por e-mail (preferência) |
+| `envelope.expiring` | Envelopes / remetente | Junto do aviso "expira em breve" aos destinatários | Um por prazo |
+| `envelope.expired` | Envelopes / remetente | Expiração (antes não havia aviso ao remetente) | — |
+| `envelope.voided` | Envelopes / remetente | Outra pessoa (administrador) anulou | Quem anulou o próprio envelope não recebe |
+| `envelope.delivery_failed` | Envelopes / remetente | Convite ou lembrete pelo WhatsApp/SMS falhou ou não saiu (cota) | Varredura a cada 5 min (`notifications:sweep`), últimas 48 h, envelope em curso; um por mensagem |
+| `plan.limit_warning` / `plan.limit_reached` | Conta e plano / administradores | 80% e 100% dos envelopes do mês | Mesma contagem de `EnvelopeService::assertMonthlyLimit`; um por mês |
+| `plan.channel_quota` | Conta e plano / administradores | Mensagem pelo celular não saiu por falta de cota | Um por mês e canal |
+| `billing.plan_activated` | Conta e plano / administradores | Pagamento da contratação confirmado | No lugar do "pagamento confirmado" dessa cobrança |
+| `billing.payment_confirmed` | Conta e plano / administradores | Cobrança paga (webhook ou marcada à mão) | Informativo |
+| `billing.payment_overdue` | Conta e plano / administradores | Cobrança vencida (webhook ou `markLocalOverdue`) | Obrigatório (`locked`); pedido não pago de contratação fica de fora |
+| `platform.signup` | Plataforma / Superadmin com Contas | Conta criada pelo cadastro público | — |
+| `platform.checkout_paid` | Plataforma / Superadmin com Cobranças | Contratação online paga | — |
+| `platform.account_suspended` | Plataforma / Superadmin com Cobranças | Suspensão automática por inadimplência | — |
+| `platform.whatsapp_support` | Plataforma / Superadmin com Integrações | Mensagem que o atendimento passou para a equipe (`WhatsAppInbound::notifySupport`) | Agrupa por conversa; o e-mail continua |
+| `platform.contact` | Plataforma / todos os Superadmins | Fale conosco do site | Link `mailto:` para responder; o e-mail continua |
+| `platform.sms_paused` | Plataforma / Superadmin com Integrações | `SmsProviders::pause` | No máximo um por hora e provedor |
+| `platform.whatsapp_template` | Plataforma / Superadmin com Integrações | Modelo REJECTED, PAUSED ou DISABLED (webhook ou sincronização) | Evento `updated` de `WhatsappTemplate` |
+| `platform.seal_expiring` | Plataforma / Superadmin com Integrações | Certificado do selo a 30, 7 e 1 dia do vencimento | Na varredura; um por marco |
+| `platform.review_finished` | Plataforma / quem pediu (Sistema) | Revisão de módulo terminou (íntegro, não íntegro, erro) | Evento `updated` de `ModuleReview`; cancelada não avisa |
+| `platform.release_finished` | Plataforma / quem pediu (Sistema) | Troca de versão publicada ou revertida | Evento `updated` de `AppRelease` |
+
+Ficaram de fora de propósito: lembretes automáticos enviados (ruído), cada convite reenviado, avisos que o
+destinatário externo já recebe por e-mail (ele não usa o app), novidades de versão para clientes e qualquer aviso novo
+pelo celular (regra do WhatsApp/SMS: só o essencial, decisão de produto).
+
+## Modelo de dados
+
+| Onde | O quê |
+|---|---|
+| `user_notifications` | `user_id` (cascata), `type`, `category`, `subject_type`/`subject_id` (envelope, account, payment, conversation...), `group_key`, `data` (JSON com os valores do texto: assunto, quem agiu, `actors`, `count`, quem falta, motivo...), `seen_at`, `read_at`, `archived_at`, `created_at` = momento do último evento. Índices por usuário + arquivo + data, usuário + vista, usuário + `group_key` e assunto. Migração `2026_11_12_140000_create_user_notifications_table`. |
+| `users.notification_preferences` | JSON `{"app": {"envelope:signed": false}, "email": {"envelope:completed": false}}`: só o que a pessoa desligou (o padrão é ligado; o ponto do tipo vira dois-pontos). |
+
+## Pontos de entrada
+
+| Onde | O quê |
+|---|---|
+| `App\Services\Notifications\NotificationCenter` | `send` (pessoa ativa, tipo relevante, preferência ligada; `group`/`once`), `merge`, `summary`, `feed` (cursor "segundos-id"), `markSeen`, `apply` (read, unread, archive, unarchive; `all`), `resolve`, `prune`, `safely` (falha vai para o log e nunca interrompe quem chamou; nos testes, sobe). |
+| `App\Services\Notifications\NotificationCatalog` | Tipos, categorias (na ordem da tela: Para você, Envelopes, Conta e plano, Plataforma), `relevant`/`typesFor`/`categoriesFor`, `wants`/`emailEnabled`/`normalizePreferences`, `present`/`text` (texto sem HTML; o nome de quem agiu em negrito é feito no front quando o título começa com `actor`). |
+| `EnvelopeAlerts`, `AccountAlerts`, `PlatformAlerts` | Disparos de cada área (lista no catálogo acima). |
+| `App\Http\Controllers\NotificationController` | `GET /notificacoes` (página), `GET /notificacoes/lista` (JSON: `filter` all/unread/archived, `category`, `cursor`, `limit`), `GET /notificacoes/resumo`, `POST /notificacoes/vistas`, `POST /notificacoes/marcar` (`action` + `ids` ou `all` + `category`), todos com `throttle:120,1`; `GET/PUT /configuracoes/notificacoes`. |
+| `HandleInertiaRequests` | Prop compartilhada `notifications` (`unseen`, `unread`), protegida por try/catch. |
+| `Notifier` | `completed` (remetente), `declined` (remetente) e `viewedBySender` respeitam `NotificationCatalog::emailEnabled`. |
+| Agendador | `notifications:sweep` a cada 5 min (convites que não chegaram e certificado do selo) e `notifications:prune` às 04:30. |
+| Frontend | `resources/js/lib/notifications.ts` (contadores compartilhados, listas, marcações otimistas com "Desfazer", grupos por dia no fuso de exibição), `Components/Notifications/NotificationBell.vue` (sino, painel lateral encostado à direita abaixo do cabeçalho, consulta a cada 60 s com a aba visível e 5 min em segundo plano, título da aba), `NotificationList.vue`, `NotificationItem.vue`, `Pages/Notifications/Index.vue`, `Pages/Settings/Notifications.vue`; item "Notificações" em Configurações. |
+
+## Testes
+
+`tests/Feature/NotificationCenterTest.php`: ciclo do envelope com remetente e colega destinatário (abrir, assinar,
+agrupar, concluir, resolver), remetente que também assina, recusa, preferências (sino, e-mail e obrigatório), lista e
+marcações com isolamento entre pessoas, "acessar como", prazo e expiração pelo comando, anulação por outra pessoa,
+limite do mês, convites que não chegaram (WhatsApp sem cota e SMS com falha), cobranças, avisos da plataforma por
+módulo e a limpeza de 90 dias.
+
+## Integridade
+
+### Criação em 12/11/2026 — status: íntegro
+
+Verificações: `NotificationCenterTest` (14 testes) e a suíte completa, vue-tsc, eslint e pint sem erros; conferência
+visual na demonstração isolada (1440 px e 390 px, app e Superadmin) sem erro de console e sem rolagem lateral, com os
+avisos gerados pelos próprios fluxos do `DocsDemoSeeder`.

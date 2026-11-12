@@ -4,8 +4,9 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     BarChart3,
     ChevronDown,
-    CircleHelp,
     Contact,
+    FileSearch,
+    FolderPlus,
     House,
     LayoutTemplate,
     Mail,
@@ -15,11 +16,12 @@ import {
     Settings,
     ShieldCheck,
     X,
-} from '@lucide/vue';
+} from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
 import UserMenu from '@/Components/UserMenu.vue';
 import GlobalSearch from '@/Components/GlobalSearch.vue';
+import NotificationBell from '@/Components/Notifications/NotificationBell.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -115,8 +117,9 @@ const items = computed<NavItem[]>(() => {
                 active: pathname.value.startsWith('/configuracoes'),
                 children: [
                     settings('settings.profile', 'Perfil e assinatura'),
-                    ...(admin.value ? [settings('settings.account', 'Conta'), settings('settings.plan', 'Plano e cobrança'), settings('settings.users', 'Usuários')] : []),
-                    ...(admin.value && has('webhooks') ? [settings('settings.webhooks', 'Webhooks')] : []),
+                    settings('settings.notifications', 'Notificações'),
+                    // API: tokens de acesso e, com a funcionalidade no plano, webhooks (abas da mesma página).
+                    ...(admin.value ? [settings('settings.account', 'Conta'), settings('settings.plan', 'Plano e cobrança'), settings('settings.users', 'Usuários'), settings('settings.api', 'API')] : []),
                 ],
             },
         ] as NavItem[]
@@ -165,7 +168,7 @@ const menu = computed(() => [
         >
             <div class="flex h-16 shrink-0 items-center justify-between px-5">
                 <Link :href="route('home')"><AppLogo :name="page.props.app.name" size="lg" /></Link>
-                <button type="button" class="rounded-sm p-1.5 text-ink-700 hover:bg-ink-050 lg:hidden" aria-label="Fechar menu" @click="mobileOpen = false"><X :size="20" /></button>
+                <button type="button" class="-mr-2 rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden" aria-label="Fechar menu" @click="mobileOpen = false"><X :size="24" /></button>
             </div>
             <nav class="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4" aria-label="Principal">
                 <template v-for="i in items" :key="i.key">
@@ -173,20 +176,20 @@ const menu = computed(() => [
                         v-if="!i.children"
                         :href="i.href!"
                         class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm transition-colors"
-                        :class="i.active ? 'bg-accent-100 font-semibold text-ink-900' : 'text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
+                        :class="i.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
                         :aria-current="i.active ? 'page' : undefined"
-                        ><component :is="i.icon" :size="18" />{{ i.label }}</Link
+                        ><component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" :class="{ 'text-accent-600': i.active }" />{{ i.label }}</Link
                     >
                     <div v-else>
                         <button
                             type="button"
                             class="flex w-full items-center gap-3 rounded-sm px-3 py-2.5 text-left text-sm transition-colors"
-                            :class="i.active ? 'font-semibold text-ink-900' : 'text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
+                            :class="i.active ? 'font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
                             :aria-expanded="expanded === i.key"
                             :aria-controls="`nav-${i.key}`"
                             @click="toggle(i.key)"
                         >
-                            <component :is="i.icon" :size="18" />
+                            <component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" :class="{ 'text-accent-600': i.active }" />
                             <span class="flex-1">{{ i.label }}</span>
                             <ChevronDown :size="16" class="transition-transform duration-200" :class="{ 'rotate-180': expanded === i.key }" />
                         </button>
@@ -197,19 +200,20 @@ const menu = computed(() => [
                                     :key="c.key"
                                     :href="c.href"
                                     class="flex items-center gap-2.5 rounded-sm px-3 py-2 text-sm transition-colors"
-                                    :class="c.active ? 'bg-accent-100 font-semibold text-ink-900' : 'text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
+                                    :class="c.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
                                     :aria-current="c.active ? 'page' : undefined"
                                 >
                                     <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
                                     <span v-if="c.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600">{{ c.count }}</span>
                                 </Link>
+                                <!-- Ação, não pasta: ícone de adicionar, cor de link (ultramar) e um respiro acima da lista de pastas. -->
                                 <button
                                     v-if="i.key === 'envelopes' && has('folders')"
                                     type="button"
-                                    class="flex w-full items-center gap-2.5 rounded-sm px-3 py-2 text-left text-sm text-ink-700 hover:bg-ink-050 hover:text-ink-900"
+                                    class="mt-1 flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm font-medium text-accent-600 hover:bg-ink-050"
                                     @click="folderModal = true"
                                 >
-                                    Nova pasta
+                                    <FolderPlus :size="18" aria-hidden="true" />Nova pasta
                                 </button>
                             </div>
                         </UiCollapse>
@@ -217,8 +221,8 @@ const menu = computed(() => [
                 </template>
             </nav>
             <div class="shrink-0 space-y-0.5 border-t border-ink-100 p-3">
-                <Link v-if="user?.is_superadmin && !imp" :href="route('superadmin.dashboard')" class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm font-medium text-brand-900 hover:bg-ink-050"><ShieldCheck :size="18" />Superadmin</Link>
-                <a href="/verificar" class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm text-ink-700 hover:bg-ink-050 hover:text-ink-900"><CircleHelp :size="18" />Verificar documento</a>
+                <Link v-if="user?.is_superadmin && !imp" :href="route('superadmin.dashboard')" class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm font-medium text-brand-900 hover:bg-ink-050"><ShieldCheck :size="20" class="shrink-0" />Superadmin</Link>
+                <a href="/verificar" class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900"><FileSearch :size="20" class="shrink-0" />Verificar documento</a>
             </div>
         </aside>
 
@@ -228,13 +232,14 @@ const menu = computed(() => [
                 <button type="button" class="font-semibold text-accent-600 underline" @click="router.post(route('impersonate.stop'))">Voltar ao Superadmin</button>
             </div>
             <header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-100 bg-white px-4">
-                <button type="button" class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden" aria-label="Abrir menu" :aria-expanded="mobileOpen" @click="mobileOpen = true"><Menu :size="22" /></button>
+                <button type="button" class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden" aria-label="Abrir menu" :aria-expanded="mobileOpen" @click="mobileOpen = true"><Menu :size="24" /></button>
                 <Link :href="route('home')" class="shrink-0 lg:hidden"><AppLogo :name="page.props.app.name" size="lg" /></Link>
                 <GlobalSearch v-if="user" class="hidden sm:block" />
                 <div class="ml-auto flex items-center gap-2">
                     <button v-if="user" type="button" class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 sm:hidden" aria-label="Pesquisar" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">
-                        <component :is="searchOpen ? X : Search" :size="20" />
+                        <component :is="searchOpen ? X : Search" :size="24" />
                     </button>
+                    <NotificationBell v-if="user" />
                     <UserMenu v-if="user" :user="user" :items="menu" />
                 </div>
             </header>
@@ -243,7 +248,7 @@ const menu = computed(() => [
             </div>
             <div v-if="user?.marketing_prompt" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-100 bg-accent-100 px-4 py-2.5 text-sm">
                 <span class="flex min-w-0 flex-[1_1_320px] items-start gap-2">
-                    <MessageCircle :size="18" class="mt-0.5 shrink-0 text-accent-600" />
+                    <MessageCircle :size="20" class="shrink-0 text-accent-600" />
                     <span>Quer receber dicas, novidades e ofertas do {{ page.props.app.name }} pelo WhatsApp e por e-mail? Você pode cancelar quando quiser.</span>
                 </span>
                 <span class="flex shrink-0 gap-2">

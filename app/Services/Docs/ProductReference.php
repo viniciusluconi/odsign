@@ -35,11 +35,12 @@ class ProductReference
         'perfil-e-assinatura' => ['title' => 'Meu perfil, assinatura salva e comunicações', 'files' => ['resources/js/Pages/Settings/Profile.vue', 'resources/js/Components/SignatureAdopt.vue', 'app/Http/Controllers/SettingsController.php']],
         'conta-e-usuarios' => ['title' => 'Dados da conta e usuários', 'files' => ['resources/js/Pages/Settings/Account.vue', 'resources/js/Pages/Settings/Users.vue', 'app/Http/Controllers/SettingsController.php']],
         'plano-e-cobranca' => ['title' => 'Plano, contratação e cobranças', 'files' => ['resources/js/Pages/Settings/Plan.vue', 'resources/js/Pages/Settings/Checkout.vue', 'app/Http/Controllers/CheckoutController.php', 'app/Services/Billing/BillingService.php']],
-        'webhooks' => ['title' => 'Webhooks de saída', 'files' => ['resources/js/Pages/Settings/Webhooks.vue', 'app/Http/Controllers/SettingsController.php']],
+        'api-e-webhooks' => ['title' => 'API: tokens de acesso e webhooks de saída', 'files' => ['resources/js/Pages/Settings/Api.vue', 'resources/js/Components/Settings/*.vue', 'app/Http/Controllers/SettingsController.php', 'app/Http/Middleware/AuthenticateToken.php']],
         'assinar-documento' => ['title' => 'Assinar um documento recebido', 'files' => ['resources/js/Pages/Signing/Show.vue', 'resources/js/Components/Signing/*.vue', 'app/Http/Controllers/SigningController.php', 'app/Services/SigningService.php']],
         'entrar-cadastro-senha' => ['title' => 'Entrar, criar conta, recuperar a senha e confirmar o celular', 'files' => ['resources/js/Pages/Auth/*.vue', 'app/Http/Controllers/Auth/*.php', 'app/Http/Controllers/SignupController.php', 'app/Services/SignupService.php']],
         'verificar-documento' => ['title' => 'Verificar um documento assinado', 'files' => ['resources/js/Pages/Verify.vue', 'app/Http/Controllers/VerifyController.php']],
         'avisos-e-mensagens' => ['title' => 'Avisos por e-mail, WhatsApp e SMS', 'files' => ['app/Services/Notifier.php', 'app/Services/WhatsApp/WhatsAppActions.php', 'app/Services/Sms/SmsActions.php']],
+        'notificacoes' => ['title' => 'Notificações (sino do cabeçalho) e preferências', 'files' => ['resources/js/Components/Notifications/*.vue', 'resources/js/Pages/Notifications/Index.vue', 'resources/js/Pages/Settings/Notifications.vue', 'app/Services/Notifications/NotificationCatalog.php', 'app/Http/Controllers/NotificationController.php']],
         'planos-limites-funcionalidades' => ['title' => 'Planos, limites e funcionalidades', 'files' => ['app/Services/FeatureManager.php', 'app/Models/Plan.php', 'app/Models/Account.php', 'app/Services/Site/PlanCatalog.php']],
     ];
 

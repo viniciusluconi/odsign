@@ -16,6 +16,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\InstallController;
 use App\Http\Controllers\JourneyLinkController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
@@ -119,6 +120,16 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::get('/avatar/{user}', [AvatarController::class, 'show'])->withTrashed()->name('avatar.show');
     Route::get('/buscar', SearchController::class)->middleware('throttle:60,1')->name('search');
 
+    // Central de notificações (sino do cabeçalho): página, lista e contador do painel (consultado a cada minuto) e
+    // marcações. Preferências em Configurações › Notificações.
+    Route::get('/notificacoes', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::middleware('throttle:120,1')->group(function () {
+        Route::get('/notificacoes/lista', [NotificationController::class, 'feed'])->name('notifications.feed');
+        Route::get('/notificacoes/resumo', [NotificationController::class, 'summary'])->name('notifications.summary');
+        Route::post('/notificacoes/vistas', [NotificationController::class, 'seen'])->name('notifications.seen');
+        Route::post('/notificacoes/marcar', [NotificationController::class, 'update'])->name('notifications.update');
+    });
+
     // Envelopes
     Route::get('/envelopes', [EnvelopeController::class, 'index'])->name('envelopes.index');
     Route::post('/envelopes', [EnvelopeController::class, 'store'])->middleware('can:send')->name('envelopes.store');
@@ -138,14 +149,15 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::post('/envelopes/{envelope}/salvar-modelo', [EnvelopeController::class, 'saveAsTemplate'])->middleware('feature:templates')->name('envelopes.save-template');
     Route::delete('/envelopes/{envelope}', [EnvelopeController::class, 'destroy'])->name('envelopes.destroy');
     Route::post('/envelopes/{envelope}/restaurar', [EnvelopeController::class, 'restore'])->withTrashed()->name('envelopes.restore');
-    Route::get('/envelopes/{envelope}/baixar/{kind}', [EnvelopeController::class, 'download'])->name('envelopes.download');
-    Route::get('/envelopes/{envelope}/documentos-pessoais/{identityDocument}', [EnvelopeController::class, 'identityDocument'])->middleware('throttle:60,1')->name('envelopes.identity');
+    // Na lixeira (soft delete) os arquivos continuam guardados: a tela do envelope eliminado segue baixando e mostrando.
+    Route::get('/envelopes/{envelope}/baixar/{kind}', [EnvelopeController::class, 'download'])->withTrashed()->name('envelopes.download');
+    Route::get('/envelopes/{envelope}/documentos-pessoais/{identityDocument}', [EnvelopeController::class, 'identityDocument'])->withTrashed()->middleware('throttle:60,1')->name('envelopes.identity');
     Route::post('/envelopes/{envelope}/provas/{kind}/reprocessar', [EnvelopeController::class, 'retryProof'])->middleware('throttle:20,1')->name('envelopes.proofs.retry');
 
     // Documentos do envelope
     Route::post('/envelopes/{envelope}/documentos', [DocumentController::class, 'store'])->name('documents.store');
     Route::put('/envelopes/{envelope}/documentos/ordem', [DocumentController::class, 'reorder'])->name('documents.reorder');
-    Route::get('/envelopes/{envelope}/documentos/{document}', [DocumentController::class, 'show'])->name('documents.show');
+    Route::get('/envelopes/{envelope}/documentos/{document}', [DocumentController::class, 'show'])->withTrashed()->name('documents.show');
     Route::delete('/envelopes/{envelope}/documentos/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
 
     // Modelos
@@ -183,6 +195,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::put('/celular', [SettingsController::class, 'updatePhone'])->name('phone.update');
         Route::put('/comunicacoes', [SettingsController::class, 'updateCommunications'])->name('communications.update');
         Route::post('/comunicacoes/aviso', [SettingsController::class, 'answerCommunicationsPrompt'])->name('communications.prompt');
+        Route::get('/notificacoes', [NotificationController::class, 'preferences'])->name('notifications');
+        Route::put('/notificacoes', [NotificationController::class, 'updatePreferences'])->name('notifications.update');
         Route::post('/assinatura', [SettingsController::class, 'saveSignature'])->name('signature.save');
         Route::post('/perfil/foto', [AvatarController::class, 'store'])->name('avatar.store');
         Route::delete('/perfil/foto', [AvatarController::class, 'destroy'])->name('avatar.destroy');
@@ -201,15 +215,19 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::put('/usuarios/{user}', [SettingsController::class, 'updateUser'])->name('users.update');
             Route::delete('/usuarios/{user}', [SettingsController::class, 'destroyUser'])->name('users.destroy');
             Route::post('/usuarios/{user}/restaurar', [SettingsController::class, 'restoreUser'])->withTrashed()->name('users.restore');
+            // API: tokens de acesso (pessoais) e webhooks de saída (da conta) na mesma página, em abas (?tab=webhooks).
+            Route::get('/api', [SettingsController::class, 'api'])->name('api');
+            Route::post('/api/tokens', [SettingsController::class, 'storeToken'])->name('tokens.store');
+            Route::delete('/api/tokens/{apiToken}', [SettingsController::class, 'destroyToken'])->name('tokens.destroy');
             Route::middleware('feature:webhooks')->group(function () {
-                Route::get('/webhooks', [SettingsController::class, 'webhooks'])->name('webhooks');
-                Route::post('/webhooks', [SettingsController::class, 'storeWebhook'])->name('webhooks.store');
-                Route::put('/webhooks/{webhook}', [SettingsController::class, 'updateWebhook'])->name('webhooks.update');
-                Route::delete('/webhooks/{webhook}', [SettingsController::class, 'destroyWebhook'])->name('webhooks.destroy');
-                Route::post('/webhooks/{webhook}/restaurar', [SettingsController::class, 'restoreWebhook'])->withTrashed()->name('webhooks.restore');
-                Route::post('/webhooks/{webhook}/testar', [SettingsController::class, 'testWebhook'])->middleware('throttle:10,1')->name('webhooks.test');
+                Route::post('/api/webhooks', [SettingsController::class, 'storeWebhook'])->name('webhooks.store');
+                Route::put('/api/webhooks/{webhook}', [SettingsController::class, 'updateWebhook'])->name('webhooks.update');
+                Route::delete('/api/webhooks/{webhook}', [SettingsController::class, 'destroyWebhook'])->name('webhooks.destroy');
+                Route::post('/api/webhooks/{webhook}/restaurar', [SettingsController::class, 'restoreWebhook'])->withTrashed()->name('webhooks.restore');
+                Route::post('/api/webhooks/{webhook}/testar', [SettingsController::class, 'testWebhook'])->middleware('throttle:10,1')->name('webhooks.test');
             });
-            Route::post('/api-token', [SettingsController::class, 'createToken'])->name('token.create');
+            // Endereço antigo da página de webhooks (favoritos e links): abre a aba Webhooks da API.
+            Route::get('/webhooks', fn () => to_route('settings.api', ['tab' => 'webhooks']))->name('webhooks');
         });
     });
 

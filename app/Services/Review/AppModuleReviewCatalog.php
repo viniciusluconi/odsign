@@ -93,6 +93,27 @@ final class AppModuleReviewCatalog
             - Testes com Http::fake. Não chame a API real do Asaas.
             TXT,
         ],
+        'notifications' => [
+            'name' => 'Central de notificações',
+            'description' => 'Sino do cabeçalho (app e Superadmin): avisos do envelope, da conta e da plataforma, página Notificações e preferências.',
+            'doc' => 'central-de-notificacoes',
+            'terms' => ['NotificationCenter', 'NotificationCatalog', 'EnvelopeAlerts', 'AccountAlerts', 'PlatformAlerts', 'UserNotification', 'user_notifications', 'notification_preferences', 'NotificationController', 'NotificationBell', 'notifications:sweep', 'notifications:prune'],
+            'guidance' => <<<'TXT'
+            Métodos e arquivos:
+            - App\Services\Notifications\NotificationCatalog: TYPES (categoria, público, ícone, tom, silent, email, locked, module), CATEGORIES, relevant/typesFor/categoriesFor (papel na conta, Superadmin e módulos), wants/emailEnabled/normalizePreferences (users.notification_preferences, só o que difere do padrão), present/text (título, texto e link montados na hora a partir de data).
+            - App\Services\Notifications\NotificationCenter: send (pessoa ativa e relevante, preferência ligada; group junta o aviso não lido do mesmo assunto; once grava um só por group), merge, summary (novas e não lidas), feed (cursor "segundos-id"), markSeen, apply (read, unread, archive, unarchive; all = "Marcar todas como lidas"/"Arquivar lidas"), resolve, prune (90 dias), safely (falha nunca interrompe quem chamou).
+            - Disparos: EnvelopeAlerts (SigningService::open/finish/decline, CompletionService::notifyCompleted, EnvelopeService::send/activateRoutingOrder/void, ProcessEnvelopeSchedules, deliveryFailures), AccountAlerts (EnvelopeService::send, BillingService), PlatformAlerts (SignupService::complete, BillingService, WhatsAppInbound::notifySupport, Site\PageController::sendContact, SmsProviders::pause, eventos de WhatsappTemplate, ModuleReview e AppRelease, sealExpiring); comandos notifications:sweep (5 min) e notifications:prune (diário) em routes/console.php e bootstrap/app.php; e-mails do remetente que respeitam a preferência em Notifier (completed, declined, viewedBySender).
+            - App\Http\Controllers\NotificationController (index, feed, summary, seen, update, preferences, updatePreferences), rotas notifications.* e settings.notifications*, prop compartilhada notifications em HandleInertiaRequests; frontend resources/js/lib/notifications.ts, Components/Notifications/* (NotificationBell, NotificationList, NotificationItem), Pages/Notifications/Index.vue e Pages/Settings/Notifications.vue. Testes em tests/Feature/NotificationCenterTest.php.
+            Aplicações: sino no cabeçalho do app e do Superadmin com contador de novas, painel lateral encostado à direita, página completa com Todas, Não lidas e Arquivadas, preferências por tipo (no app e por e-mail), título da aba com o contador.
+            O que conferir:
+            - Cada pessoa só vê e só marca os próprios avisos (ids de outra pessoa ignorados); avisos da plataforma só para Superadmins com o módulo; nada de dados de uma conta no sino de outra.
+            - Quem age não recebe aviso da própria ação; remetente que também assina só recebe "Chegou a sua vez" quando outra pessoa assinou antes; avisos "uma vez" (limites do mês, cobrança, falha de envio, prazo) não se repetem em reentregas, varreduras ou conclusões repetidas.
+            - Informativos (silent) entram vistos e lidos; obrigatórios (locked) não desligam; e-mail do remetente desligado não sai, os do destinatário sempre saem; nenhum aviso novo pelo celular (WhatsApp/SMS).
+            - "Acessar como" só leitura: abrir o painel não zera o contador e as marcações e preferências são recusadas.
+            - Falha ao gravar um aviso nunca derruba a assinatura, a conclusão, o envio, a cobrança ou o webhook; a prop compartilhada nunca derruba a página.
+            - Texto sem HTML (o nome em negrito é feito no front), links relativos do app (exceto o mailto do Fale conosco), datas no fuso de exibição.
+            TXT,
+        ],
     ];
 
     public static function target(string $name): ?ReviewTarget

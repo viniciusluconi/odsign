@@ -22,7 +22,7 @@ class User extends Authenticatable
 
     public const ROLES = ['admin' => 'Administrador', 'sender' => 'Remetente', 'viewer' => 'Visualizador'];
 
-    protected $fillable = ['account_id', 'name', 'email', 'phone', 'password', 'role', 'is_superadmin', 'status', 'timezone', 'last_login_at'];
+    protected $fillable = ['account_id', 'name', 'email', 'phone', 'password', 'role', 'is_superadmin', 'status', 'timezone', 'last_login_at', 'notification_preferences'];
 
     protected $hidden = ['password', 'remember_token'];
 
@@ -38,6 +38,7 @@ class User extends Authenticatable
             'marketing_email_at' => 'datetime',
             'marketing_prompted_at' => 'datetime',
             'marketing_paused_until' => 'datetime',
+            'notification_preferences' => 'array',
         ];
     }
 
@@ -65,6 +66,12 @@ class User extends Authenticatable
     public function signatures(): HasMany
     {
         return $this->hasMany(UserSignature::class);
+    }
+
+    /** Avisos da central de notificações (sino do cabeçalho). */
+    public function userNotifications(): HasMany
+    {
+        return $this->hasMany(UserNotification::class);
     }
 
     public function defaultSignature(): ?UserSignature

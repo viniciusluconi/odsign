@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Envelope;
 use App\Services\AuditLogger;
 use App\Services\CompletionService;
+use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifier;
 use App\Services\Storage\DocumentStorageException;
 use App\Support\Tenant;
@@ -17,12 +18,12 @@ class ProcessEnvelopeSchedules extends Command
 
     protected $description = 'Lembretes, avisos de expiração e expiração de envelopes';
 
-    public function handle(Notifier $notifier, AuditLogger $audit, CompletionService $completion): int
+    public function handle(Notifier $notifier, AuditLogger $audit, CompletionService $completion, EnvelopeAlerts $alerts): int
     {
         Tenant::clear();
         $reminded = $expired = $warned = $completed = 0;
 
-        Envelope::envelopes()->whereIn('status', ['sent', 'delivered'])->with(['recipients', 'sender', 'account'])->chunkById(100, function ($envelopes) use ($notifier, $audit, $completion, &$reminded, &$expired, &$warned, &$completed) {
+        Envelope::envelopes()->whereIn('status', ['sent', 'delivered'])->with(['recipients', 'sender', 'account'])->chunkById(100, function ($envelopes) use ($notifier, $audit, $completion, $alerts, &$reminded, &$expired, &$warned, &$completed) {
             foreach ($envelopes as $e) {
                 // Todos já assinaram, mas a conclusão falhou (ex.: S3 fora do ar ao gravar o PDF final): tenta de novo.
                 if ($e->recipients->filter(fn ($r) => $r->needsAction() && ! $r->isDone())->isEmpty()) {
@@ -31,6 +32,10 @@ class ProcessEnvelopeSchedules extends Command
                         $completed++;
                     } catch (DocumentStorageException) {
                         // Detalhe já registrado no log pelo DocumentStorage; nova tentativa na próxima execução.
+                    } catch (\Throwable $ex) {
+                        // Outra falha (ex.: PDF que o FPDI não importa): vai para o log e não trava os demais envelopes
+                        // (conclusões, lembretes, avisos e expirações seguem); nova tentativa na próxima execução.
+                        report($ex);
                     }
 
                     continue;
@@ -40,6 +45,8 @@ class ProcessEnvelopeSchedules extends Command
                     $e->update(['status' => 'expired', 'status_changed_at' => now()]);
                     $e->recipients->each->update(['token_hash' => null]);
                     $audit->log($e, 'expired', 'O envelope expirou sem ser concluído');
+                    // Sem e-mail ao remetente: o aviso fica no sino dele.
+                    $alerts->expired($e);
                     $expired++;
 
                     continue;
@@ -52,6 +59,7 @@ class ProcessEnvelopeSchedules extends Command
                     foreach ($current as $r) {
                         $notifier->expiring($e, $r, $r->issueToken(max(1, $e->expire_warn_days + 1)));
                     }
+                    $alerts->expiring($e);
                     // O aviso vale como lembrete deste ciclo: um lembrete agora mandaria um 2º e-mail e
                     // reemitiria o token, invalidando o link do aviso que acabou de sair.
                     $e->update(['expire_warned' => true] + ($e->reminder_enabled ? ['last_reminder_at' => now()] : []));

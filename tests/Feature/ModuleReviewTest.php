@@ -748,7 +748,7 @@ class ModuleReviewTest extends TestCase
             $this->assertStringContainsString('O que conferir', $target->guidance);
             $this->assertNotSame('', $t['description']);
         }
-        $this->assertSame(['module.proofs', 'module.site', 'module.signup', 'module.checkout'], array_column(AppModuleReviewCatalog::list(), 'key'));
+        $this->assertSame(['module.proofs', 'module.site', 'module.signup', 'module.checkout', 'module.notifications'], array_column(AppModuleReviewCatalog::list(), 'key'));
         $this->assertNull(ReviewTarget::find('module.nao-existe'));
         $this->assertNull(ReviewTarget::find('integration.anthropic'));
         $this->assertNull(ReviewTarget::find('nao-existe'));

@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Deploy\ReleaseService;
 use App\Services\FeatureManager;
+use App\Services\Notifications\NotificationCenter;
 use App\Services\PhoneVerification;
 use App\Support\Branding;
 use Illuminate\Http\Request;
@@ -47,6 +48,8 @@ class HandleInertiaRequests extends Middleware
                 'folders' => feature('folders') ? Folder::where('user_id', $user->id)->orderBy('name')->get(['id', 'name']) : [],
             ] : null,
             'features' => fn () => $user ? app(FeatureManager::class)->all($user) : [],
+            // Sino do cabeçalho: novas (contador) e não lidas; depois o painel consulta /notificacoes/resumo a cada minuto.
+            'notifications' => fn () => $user ? $this->notifications($user) : null,
             // WhatsApp/SMS da plataforma: com a confirmação do celular obrigatória, os formulários de usuário pedem o celular.
             'platform' => fn () => $user ? ['phone_required' => app(PhoneVerification::class)->required()] : null,
             'flash' => [
@@ -55,5 +58,17 @@ class HandleInertiaRequests extends Middleware
                 'undo' => fn () => $request->session()->get('undo'),
             ],
         ];
+    }
+
+    /** @return array{unseen: int, unread: int} contagem que nunca derruba a página (sem a tabela, por exemplo) */
+    protected function notifications(User $user): array
+    {
+        try {
+            return app(NotificationCenter::class)->summary($user);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return ['unseen' => 0, 'unread' => 0];
+        }
     }
 }

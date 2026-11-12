@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Notifications\PlatformAlerts;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -42,6 +43,16 @@ class ModuleReview extends Model
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Terminou (concluída, interrompida por erro ou pelo tempo): aviso no sino de quem pediu.
+        static::updated(function (ModuleReview $r) {
+            if ($r->wasChanged('status') && $r->getOriginal('status') === 'running') {
+                app(PlatformAlerts::class)->reviewFinished($r);
+            }
+        });
     }
 
     public function requester(): BelongsTo
