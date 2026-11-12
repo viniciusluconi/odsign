@@ -28,7 +28,7 @@ import { formatDate, money, relativeTime, todayISO } from '@/lib/format';
 import type { Paginated } from '@/types';
 
 interface Pay { id: number; account: string; account_id: number; value: number; due_date: string; status: string; status_label: string; billing_type: string; description: string | null; invoice_url: string | null; asaas: boolean }
-interface Sub { id: number; account: string; account_id: number; plan: string; status: string; status_label: string; value: number; discount: number; effective: number; courtesy: boolean; billing_type: string | null; next_due_date: string | null; asaas: boolean }
+interface Sub { id: number; account: string; account_id: number; plan: string; plan_id: number | null; status: string; status_label: string; value: number; discount: number; effective: number; courtesy: boolean; billing_type: string | null; next_due_date: string | null; asaas: boolean }
 const props = defineProps<{
     tab: string;
     payments: Paginated<Pay>;
@@ -87,7 +87,8 @@ const payMenu = (p: Pay) => [
     { label: 'Cancelar cobrança', danger: true, action: () => router.post(route('superadmin.billing.cancel', p.id), {}, { preserveScroll: true }), hidden: settled(p) },
 ];
 const editSub = (s?: Sub) => {
-    sub.defaults({ account_id: s?.account_id ?? null, plan_id: props.plans.find((p) => p.name === s?.plan)?.id ?? null, discount: s?.discount ?? 0, courtesy: s?.courtesy ?? false, billing_type: types.find((t) => t.value === s?.billing_type)?.value ?? 'UNDEFINED', next_due_date: s?.next_due_date ?? today });
+    // Plano pelo id (nomes de plano podem se repetir); fora de venda, fica para escolher.
+    sub.defaults({ account_id: s?.account_id ?? null, plan_id: props.plans.find((p) => p.id === s?.plan_id)?.id ?? null, discount: s?.discount ?? 0, courtesy: s?.courtesy ?? false, billing_type: types.find((t) => t.value === s?.billing_type)?.value ?? 'UNDEFINED', next_due_date: s?.next_due_date ?? today });
     sub.reset();
     sub.clearErrors();
     subDrawer.value = true;

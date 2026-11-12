@@ -49,7 +49,7 @@ class BillingController extends Controller
                 'meta' => ['current_page' => $payments->currentPage(), 'last_page' => $payments->lastPage(), 'total' => $payments->total()],
             ],
             'subscriptions' => Subscription::with(['account:id,name', 'plan:id,name,cycle'])->whereIn('status', ['active', 'overdue', 'courtesy', 'pending'])->latest()->get()->map(fn (Subscription $s) => [
-                'id' => $s->id, 'account' => $s->account?->name, 'account_id' => $s->account_id, 'plan' => $s->plan?->name, 'status' => $s->status,
+                'id' => $s->id, 'account' => $s->account?->name, 'account_id' => $s->account_id, 'plan' => $s->plan?->name, 'plan_id' => $s->plan_id, 'status' => $s->status,
                 'status_label' => Subscription::STATUS_LABELS[$s->status] ?? $s->status, 'value' => (float) $s->value, 'discount' => (float) $s->discount,
                 'effective' => $s->effectiveValue(), 'courtesy' => $s->courtesy, 'billing_type' => $s->billing_type, 'next_due_date' => $s->next_due_date?->toDateString(), 'asaas' => (bool) $s->asaas_subscription_id,
             ]),
