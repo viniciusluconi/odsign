@@ -30,7 +30,7 @@ Fonte da referência: **DS Indigo** (proprietária) 400/500/600/700; assinatura 
 |---|---|
 | Título de página (h1) | 32 / 400 / 40 |
 | Corpo, título da linha da tabela | 16 / 400 / 24 |
-| Botão | 16 / 500 / 24 |
+| Botão (identidade visual v2) | 13 / 700, caixa-alta, espaçamento 0,9 px |
 | Item de menu do cabeçalho | 16 / 600 / 24 |
 | Texto pequeno, célula, chip, item da lateral | 14 / 400 / 19.6 (ativo 600) |
 | Cabeçalho de tabela | 12 / 600 / 18 |
@@ -61,12 +61,12 @@ Fontes de assinatura: referência usa 8 fontes cursivas próprias ("1_DocuSign"�
 ## Componentes e estados
 | Componente | Especificação |
 |---|---|
-| **Button** primary | bg brand-900, texto branco, h 40, padding 4/12, raio 4, 16/500; hover escurece 8 %; disabled 40 % opacidade |
+| **Button** primary | bg brand-900, texto branco, h 40, padding 0/16, raio 8, 13/700 em caixa-alta com espaçamento 0,9 px (identidade visual v2; antes raio 4 e 16/500); hover escurece 8 %; disabled 40 % opacidade |
 | Button accent (CTA) | bg accent-600 (Enviar, Seguinte, Concluir) |
 | Button secondary | transparente, borda 0.8 px ink-500, texto ink-900 |
 | Button ghost/tertiary | sem borda, hover ink-050 |
-| Button sm | h 32, 14/400 (filtros "Estado ▾") |
-| Input / Select | h 40 (form) ou 32 (filtro), borda ink-500, raio 4, foco anel 2 px accent |
+| Button sm | h 32, mesmo rótulo de 13/700 |
+| Input / Select | h 40 (form) ou 32 (filtro), borda ink-500, raio 8 (identidade visual v2), foco anel 2 px accent |
 | Combobox/autocomplete | input + lista (contactos, pesquisa) |
 | Checkbox / Radio / Switch | 16–20 px; switch "Necessário" roxo |
 | Chip de filtro | bg ink-050, h 32, botão ✕ à direita |

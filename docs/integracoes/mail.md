@@ -77,7 +77,7 @@ Conferidos: `Notifier` (invitation, completed, carbonCopy, declined, voided, vie
 - Jobs de e-mail já na fila no momento da atualização seguem sem cifra até serem processados; os que estão em `failed_jobs` de antes desta revisão continuam legíveis (apagar com `php artisan queue:flush` depois de conferir, ou reprocessar).
 - O worker roda com `--tries=3` sem intervalo entre tentativas (`docker-compose.yml`, somente leitura nesta revisão): um SMTP que aceitou a mensagem e caiu antes de confirmar pode gerar o mesmo e-mail repetido (mesmo link). Avaliar `--backoff` no worker.
 - Recusa simultânea (dois cliques ao mesmo tempo) ainda pode repetir os avisos de recusa; a troca atômica do envelope passaria por fora do log de atividades do `Envelope`, por isso ficou para a revisão do módulo de assinatura.
-- O layout carrega a Geist Mono do Google Fonts (só nos códigos e no ID); a Museo Sans já vem do app.
+- Desde a identidade visual v2 (template v1.1, 12/11/2026) o layout usa só a Museo Sans do app, inclusive no código e no ID (algarismos tabulares); a Geist Mono e o Google Fonts saíram.
 - Continuam valendo as observações das revisões anteriores (teste real com Mailpit/SES; lembrete de um envelope anulado durante a execução do comando).
 
 ### Revisão de 10/11/2026 13:12 — status: ÍNTEGRO
