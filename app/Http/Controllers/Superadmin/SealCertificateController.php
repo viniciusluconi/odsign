@@ -63,7 +63,7 @@ class SealCertificateController extends Controller
 
     public function sample(DocumentStorage $storage)
     {
-        abort_unless($storage->disk()->exists(SealService::TEST_SAMPLE_PATH), 404);
+        abort_unless($storage->exists(SealService::TEST_SAMPLE_PATH), 404);
 
         return response($storage->get(SealService::TEST_SAMPLE_PATH), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="odsign-teste-selo.pdf"']);
     }

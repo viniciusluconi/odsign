@@ -121,7 +121,8 @@ class IntegrationController extends Controller
                 'dev_allowed' => ChainValidator::devTrustAllowed(),
                 'roots' => count(array_filter(app(ChainValidator::class)->anchors(), fn ($a) => ! $a['dev'])),
                 'policy' => SealPolicies::signaturePolicy()['label'] ?? 'PAdES baseline B-B',
-                'has_sample' => app(DocumentStorage::class)->disk()->exists(SealService::TEST_SAMPLE_PATH),
+                // Com o S3 fora do ar a tela continua abrindo (é aqui que se corrigem as credenciais).
+                'has_sample' => app(DocumentStorage::class)->exists(SealService::TEST_SAMPLE_PATH),
             ],
             // Revisão pela IA (mesma execução da revisão de módulos); só com o módulo Sistema, pois altera o código local.
             'reviews' => fn () => feature('superadmin.system', $request->user()) ? [
@@ -204,7 +205,14 @@ class IntegrationController extends Controller
                 'credentials.from_address' => ['nullable', 'email'],
                 'credentials.from_name' => ['nullable', 'string', 'max:100'],
             ],
-            // Tempo limite das entregas: também prende a requisição do botão "Testar" em Configurações › Webhooks.
+            // Endpoint sem https://, região ou bucket com espaço, barra ou s3:// impedem o cliente S3 de funcionar: com a
+            // integração ativa, todos os documentos ficariam inacessíveis.
+            's3' => [
+                'credentials.region' => ['nullable', 'string', 'max:50', 'regex:/^[a-z0-9-]+$/i'],
+                'credentials.bucket' => ['nullable', 'string', 'max:255', 'regex:/^[a-z0-9][a-z0-9._-]*$/i'],
+                'credentials.endpoint' => ['nullable', 'string', 'max:255', 'url:http,https'],
+            ],
+            // Tempo limite das entregas: também prende a requisição do botão "Testar" em Configurações › API › Webhooks.
             'webhooks' => ['credentials.timeout' => ['nullable', 'integer', 'min:1', 'max:60']],
             'whatsapp' => [
                 'credentials.app_id' => ['nullable', 'string', 'max:40', 'regex:/^\d*$/'],
@@ -229,7 +237,7 @@ class IntegrationController extends Controller
                 }
             }], 'credentials.icp_brand' => ['nullable', 'boolean']],
             default => [],
-        }, ['credentials.app_id.regex' => 'Use só os números do ID.', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.'], ['credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.api' => 'painel da Comtele', 'credentials.route' => 'rota de envio', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.mode' => 'conexão', 'credentials.model' => 'modelo', 'credentials.effort' => 'esforço', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)']);
+        }, ['credentials.app_id.regex' => 'Use só os números do ID.', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.api' => 'painel da Comtele', 'credentials.route' => 'rota de envio', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.mode' => 'conexão', 'credentials.model' => 'modelo', 'credentials.effort' => 'esforço', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)']);
         $i = Integration::firstOrNew(['type' => $type]);
         $current = $i->credentials ?? [];
         foreach (self::FIELDS[$type] as $f) {
@@ -264,6 +272,10 @@ class IntegrationController extends Controller
             $current['mode'] = ($current['mode'] ?? null) ?: AnthropicService::DEFAULT_MODE;
             $current['model'] = ($current['model'] ?? null) ?: AnthropicService::DEFAULT_MODEL;
             $current['effort'] = ($current['effort'] ?? null) ?: AnthropicService::DEFAULT_EFFORT;
+        }
+        // Sem bucket o S3 não troca o disco de documentos (IntegrationConfigurator): ficaria "ativo" sem efeito nenhum.
+        if ($type === 's3' && $request->boolean('active', (bool) $i->active) && ! trim((string) ($current['bucket'] ?? ''))) {
+            return back()->withErrors(['credentials.bucket' => 'Informe o bucket antes de ativar o armazenamento S3.'])->with('error', 'Informe o bucket antes de ativar o armazenamento S3.');
         }
         if ($type === 'icp_seal') {
             $current['operator_cnpj'] = Cnpj::digits($current['operator_cnpj'] ?? null);

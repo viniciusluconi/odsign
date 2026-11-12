@@ -2,21 +2,28 @@
 
 namespace Tests\Feature;
 
+use App\Models\ApiToken;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
+use App\Models\IdentityDocument;
 use App\Models\Integration;
 use App\Models\User;
 use App\Services\IntegrationConfigurator;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\Storage\StorageError;
+use App\Services\SystemInfo;
 use App\Support\Branding;
+use App\Support\Trail;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Filesystem\FilesystemManager;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use League\Flysystem\FilesystemOperator;
 use League\Flysystem\UnableToWriteFile;
 use Tests\TestCase;
 
@@ -65,13 +72,18 @@ class S3StorageTest extends TestCase
         return $t;
     }
 
-    /** Troca o disco por um que recusa gravações nos caminhos que casam com as regex (como o S3 com `throw => false`). Devolve o disco original. */
-    protected function failingDisk(string $name, array $failPut): Filesystem
+    /**
+     * Troca o disco por um que recusa gravações (e leituras, em $failGet) nos caminhos que casam com as regex, como o S3
+     * com `throw => false` (false/null em silêncio). Devolve o disco original.
+     */
+    protected function failingDisk(string $name, array $failPut, array $failGet = []): Filesystem
     {
         $real = Storage::disk($name);
         $disk = new class($real->getDriver(), $real->getAdapter(), $real->getConfig()) extends FilesystemAdapter
         {
             public array $failPut = [];
+
+            public array $failGet = [];
 
             public function put($path, $contents, $options = [])
             {
@@ -83,11 +95,55 @@ class S3StorageTest extends TestCase
 
                 return parent::put($path, $contents, $options);
             }
+
+            public function get($path)
+            {
+                foreach ($this->failGet as $pattern) {
+                    if (preg_match($pattern, $path)) {
+                        return null;
+                    }
+                }
+
+                return parent::get($path);
+            }
         };
         $disk->failPut = $failPut;
+        $disk->failGet = $failGet;
         Storage::set($name, $disk);
 
         return $real;
+    }
+
+    /** Envelope enviado pela tela Preparar com forma de autenticação (assinatura na trilha, sem campos). */
+    protected function sentWithAuth(User $sender, string $method = 'signature'): Envelope
+    {
+        $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
+        $env = Envelope::latest()->first();
+        $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
+        $this->put(route('envelopes.update', $env), [
+            'subject' => 'Contrato S3',
+            'recipients' => [['type' => 'signer', 'name' => 'Ana Signatária', 'email' => 'ana@teste.test', 'routing_order' => 1, 'channel' => 'email', 'auth_method' => $method]],
+            'send' => true,
+        ])->assertSessionHasNoErrors();
+
+        return $env->fresh(['documents', 'recipients']);
+    }
+
+    /** Foto (JPEG) do documento pessoal gravada cifrada, como o IdDocumentService guarda. */
+    protected function identityPhoto(Envelope $env, string $side, ?string $stored = null): IdentityDocument
+    {
+        $r = $env->recipients[0];
+        $img = imagecreatetruecolor(40, 25);
+        ob_start();
+        imagejpeg($img);
+        $jpeg = (string) ob_get_clean();
+        $path = "envelopes/{$env->account_id}/{$env->id}/identity/{$r->id}-{$side}-teste.jpg.enc";
+        Storage::disk('local')->put($path, $stored ?? Crypt::encryptString($jpeg));
+
+        return IdentityDocument::create([
+            'envelope_id' => $env->id, 'recipient_id' => $r->id, 'side' => $side, 'document_type' => 'cnh', 'path' => $path,
+            'sha256' => hash('sha256', $jpeg), 'width' => 40, 'height' => 25, 'bytes' => strlen($jpeg),
+        ]);
     }
 
     /** Arquivos temporários criados pelo armazenamento/PDF em /tmp. */
@@ -365,6 +421,17 @@ class S3StorageTest extends TestCase
 
         $this->actingAs($sender)->delete(route('envelopes.destroy', $env))->assertSessionHas('undo');
         Storage::disk('local')->assertExists($files);
+        // Na lixeira, a tela do envelope eliminado continua mostrando e baixando (antes: links que davam 404).
+        $this->get(route('envelopes.show', $env))->assertOk();
+        $this->get(route('envelopes.download', [$env, 'signed']))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->get(route('envelopes.download', [$env, 'package']))->assertOk();
+        $this->get(route('documents.show', [$env, $env->documents[0]]))->assertOk();
+        // ...com a mesma regra de acesso: colega com papel "remetente" não baixa; outra conta não encontra.
+        $this->actingAs(User::factory()->role('sender')->create(['account_id' => $sender->account_id]))
+            ->get(route('envelopes.download', [$env, 'signed']))->assertForbidden();
+        $this->actingAs(User::factory()->create())->get(route('envelopes.download', [$env, 'signed']))->assertNotFound();
+        $this->get(route('documents.show', [$env, $env->documents[0]]))->assertNotFound();
+        $this->actingAs($sender);
         $this->post(route('envelopes.restore', $env->id))->assertSessionHas('success');
         $this->get(route('envelopes.download', [$env, 'final']))->assertOk();
 
@@ -455,5 +522,200 @@ class S3StorageTest extends TestCase
         $this->assertSame(StorageError::CODES['InvalidAccessKeyId'], $i->last_error);
         $this->assertStringNotContainsString('AKIA', (string) $i->last_error);
         $this->assertStringNotContainsString('segredo-s3-xyz', (string) $i->last_error);
+    }
+
+    public function test_integrations_page_opens_and_seal_sample_is_404_when_storage_is_unreachable(): void
+    {
+        config(['filesystems.disks.s3.key' => 'AKIAEXEMPLO123456789']);
+        Log::spy();
+        $this->actingAs(User::factory()->superadmin()->create());
+        // `exists` do S3 lança exceção mesmo com `throw => false` (credencial errada, bucket inexistente, sem conexão).
+        $real = Storage::disk('local');
+        Storage::set('local', new class($real->getDriver(), $real->getAdapter()) extends FilesystemAdapter
+        {
+            public function exists($path)
+            {
+                throw new \RuntimeException(S3StorageTest::AWS_ERROR);
+            }
+        });
+
+        // É nesta tela que se corrigem as credenciais: ela não pode cair com erro 500.
+        $this->get(route('superadmin.integrations.index', ['tab' => 's3']))->assertOk()->assertInertia(fn ($p) => $p->where('seal.has_sample', false));
+        $this->get(route('superadmin.integrations.seal.sample'))->assertNotFound();
+        $this->assertFalse(app(DocumentStorage::class)->exists('seal-tests/teste-selo.pdf'));
+        Log::shouldHaveReceived('warning')->withArgs(fn ($msg, $ctx) => ($ctx['reason'] ?? '') === StorageError::CODES['InvalidAccessKeyId'])->atLeast()->once();
+        Log::shouldNotHaveReceived('warning', [\Mockery::any(), \Mockery::on(fn ($ctx) => str_contains((string) json_encode($ctx), 'AKIA'))]);
+    }
+
+    public function test_completion_retry_failing_for_one_envelope_does_not_stop_the_others(): void
+    {
+        Exceptions::fake();
+        $sender = User::factory()->create();
+        $broken = $this->sentEnvelope($sender);
+        $this->travel(1)->minutes(); // o helper pega o envelope mais recente
+        $ok = $this->sentEnvelope($sender);
+        $this->assertNotSame($broken->id, $ok->id);
+        // Os dois já assinados por todos, sem conclusão (como depois de uma falha do armazenamento na hora de assinar).
+        foreach ([$broken, $ok] as $env) {
+            $env->recipients[0]->update(['status' => 'signed', 'signed_at' => now()]);
+        }
+        // Um deles com um PDF que o FPDI não importa: falha que não é do armazenamento.
+        Storage::disk('local')->put($broken->documents[0]->pdf_path, 'isto não é um PDF');
+
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $this->assertSame('completed', $ok->fresh()->status, 'o envelope seguinte é concluído');
+        $this->assertNotSame('completed', $broken->fresh()->status);
+        $this->assertNull($broken->fresh()->final_document_path);
+        Exceptions::assertReportedCount(1); // a falha do envelope com problema fica no log
+    }
+
+    public function test_signature_image_read_failure_never_produces_a_final_document_without_it(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sentWithAuth($sender, 'signature');
+        $this->assertSame('sent', $env->status);
+        // O PDF do documento é lido; a imagem da assinatura desenhada (só na trilha, sem campos) não.
+        $real = $this->failingDisk('local', [], ['/\/signatures\/.+-signature\.png$/']);
+
+        $t = $this->sign($env);
+        $env->refresh();
+        $this->assertNotSame('completed', $env->status, 'sem a imagem da assinatura o documento assinado não é gerado');
+        $this->assertNull($env->final_document_path);
+        $this->assertNull($env->final_sha256);
+        $this->assertSame('signed', $env->recipients[0]->fresh()->status, 'a assinatura fica registrada');
+        $this->assertSame([], array_values(array_filter(Storage::disk('local')->allFiles(), fn ($f) => str_contains($f, '/final-'))), 'nenhum PDF final gravado');
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('state', 'finalizing'));
+        try {
+            view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => now()])->render();
+            $this->fail('A trilha não pode sair sem a imagem da assinatura.');
+        } catch (DocumentStorageException $e) {
+            $this->assertSame(503, $e->getStatusCode());
+        }
+
+        // Armazenamento de volta: o comando de hora em hora conclui, agora com a assinatura desenhada na trilha.
+        Storage::set('local', $real);
+        $this->artisan('envelopes:process-schedules')->assertSuccessful();
+        $env->refresh();
+        $this->assertSame('completed', $env->status);
+        Storage::disk('local')->assertExists($env->final_document_path);
+        $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $env->completed_at])->render();
+        $this->assertStringContainsString('Assinatura manuscrita desenhada na tela', $html);
+        $this->assertStringNotContainsString('com link pessoal e aceite do termo', $html);
+    }
+
+    public function test_trail_photo_stops_on_storage_failure_but_skips_an_undecryptable_file(): void
+    {
+        $env = $this->sentWithAuth(User::factory()->create());
+        $front = $this->identityPhoto($env, 'front');
+        $this->assertStringStartsWith('data:image/jpeg;base64,', (string) Trail::photo($front));
+
+        // Arquivo que não decifra (APP_KEY trocada): só a imagem fica de fora.
+        $back = $this->identityPhoto($env, 'back', 'conteudo-nao-cifrado');
+        $this->assertNull(Trail::photo($back));
+
+        // Armazenamento fora do ar: a falha segue adiante (a trilha não sai sem a foto; a conclusão é refeita depois).
+        $this->failingDisk('local', [], ['/identity\//']);
+        $this->expectException(DocumentStorageException::class);
+        Trail::photo($front);
+    }
+
+    public function test_identity_photo_view_is_audited_only_after_it_is_read(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sentWithAuth($sender);
+        $photo = $this->identityPhoto($env, 'front');
+        $viewed = fn () => AuditEvent::where('envelope_id', $env->id)->where('action', 'identity_document_viewed')->count();
+
+        $real = $this->failingDisk('local', [], ['/identity\//']);
+        $this->actingAs($sender)->get(route('envelopes.identity', [$env, $photo]))->assertStatus(503);
+        $this->assertSame(0, $viewed(), 'a trilha não registra uma visualização que não houve');
+
+        Storage::set('local', $real);
+        $this->get(route('envelopes.identity', [$env, $photo]))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->assertSame(1, $viewed());
+
+        // Envelope na lixeira: as fotos continuam acessíveis a quem gerencia (e cada visualização segue na trilha).
+        $env->delete();
+        $this->get(route('envelopes.identity', [$env, $photo]))->assertOk();
+        $this->assertSame(2, $viewed());
+    }
+
+    public function test_s3_credentials_are_validated_and_activation_requires_a_bucket(): void
+    {
+        Storage::fake('s3');
+        $this->actingAs(User::factory()->superadmin()->create());
+        $save = fn (array $credentials, bool $active = false) => $this->put(route('superadmin.integrations.update', 's3'), ['active' => $active, 'credentials' => $credentials]);
+
+        // Valores que impediriam o cliente S3 de funcionar (todos os documentos inacessíveis com a integração ativa).
+        $save(['bucket' => 'docs', 'endpoint' => 'minio.local:9000'])->assertSessionHasErrors(['credentials.endpoint' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).']);
+        $save(['bucket' => 's3://docs/pasta'])->assertSessionHasErrors('credentials.bucket');
+        $save(['bucket' => 'docs', 'region' => 'São Paulo'])->assertSessionHasErrors('credentials.region');
+        $this->assertNull(Integration::where('type', 's3')->first(), 'nada salvo com credenciais inválidas');
+
+        // Sem bucket a integração não troca o disco: ativar assim ficaria "ativa" sem efeito.
+        $save(['key' => 'AKIAEXEMPLO', 'secret' => 'segredo', 'bucket' => ''], true)
+            ->assertSessionHasErrors(['credentials.bucket' => 'Informe o bucket antes de ativar o armazenamento S3.'])->assertSessionHas('error');
+        $this->assertFalse((bool) Integration::where('type', 's3')->value('active'));
+
+        // Compatível (Cloudflare R2): região "auto" e endpoint completo.
+        $save(['key' => 'AKIAEXEMPLO', 'secret' => 'segredo', 'bucket' => 'odsign-docs.2026', 'region' => 'auto', 'endpoint' => 'https://conta.r2.cloudflarestorage.com'], true)
+            ->assertSessionHasNoErrors()->assertSessionHas('success');
+        $i = Integration::where('type', 's3')->first();
+        $this->assertTrue($i->active);
+        $this->assertSame('odsign-docs.2026', $i->credential('bucket'));
+        $this->assertSame('s3', config('filesystems.documents'));
+    }
+
+    public function test_dashboard_storage_health_shows_a_clear_masked_reason_and_leaves_no_file(): void
+    {
+        config(['filesystems.disks.s3.key' => 'AKIAEXEMPLO123456789']);
+        $ok = app(SystemInfo::class)->health()['storage'];
+        $this->assertTrue($ok['ok']);
+        $this->assertSame('local', $ok['disk']);
+        Storage::disk('local')->assertMissing('health.txt');
+
+        // Disco recusando a gravação (credencial errada): o motivo aparece traduzido, sem access key nem XML.
+        $real = Storage::disk('local');
+        $driver = \Mockery::mock(FilesystemOperator::class);
+        $driver->shouldReceive('write')->andThrow(new UnableToWriteFile(self::AWS_ERROR));
+        Storage::set('local', new FilesystemAdapter($driver, $real->getAdapter()));
+        $failed = app(SystemInfo::class)->health()['storage'];
+        $this->assertFalse($failed['ok']);
+        $this->assertSame(StorageError::CODES['InvalidAccessKeyId'], $failed['error']);
+        $this->assertStringNotContainsString('AKIA', (string) json_encode($failed));
+    }
+
+    public function test_api_storage_failure_leaves_no_half_created_draft(): void
+    {
+        $user = User::factory()->create();
+        [, $plain] = ApiToken::issue($user, 'teste');
+        // O primeiro documento grava; o PDF do segundo é recusado pelo disco (S3 com `throw => false`).
+        $real = Storage::disk('local');
+        $disk = new class($real->getDriver(), $real->getAdapter(), $real->getConfig()) extends FilesystemAdapter
+        {
+            public int $pdfs = 0;
+
+            public function put($path, $contents, $options = [])
+            {
+                if (preg_match('/\/[A-Za-z0-9]{12}\.pdf$/', $path) && ++$this->pdfs === 2) {
+                    return false;
+                }
+
+                return parent::put($path, $contents, $options);
+            }
+        };
+        Storage::set('local', $disk);
+
+        $this->withHeader('Authorization', "Bearer {$plain}")->post('/api/v1/envelopes', [
+            'subject' => 'Via API',
+            'files' => [$this->fixturePdf('a.pdf'), $this->fixturePdf('b.pdf')],
+            'recipients' => [['name' => 'Cliente', 'email' => 'cliente@teste.test']],
+            'fields' => [['recipient_index' => 0, 'type' => 'signature', 'page' => 1, 'x' => 72, 'y' => 600]],
+            'send' => true,
+        ], ['Accept' => 'application/json'])->assertStatus(503)->assertJsonPath('message', fn ($m) => str_contains($m, 'Não foi possível gravar o documento'));
+
+        // O cliente não recebeu o id: nada fica nos Rascunhos (nem na lixeira) nem no disco.
+        $this->assertSame(0, Envelope::withoutGlobalScopes()->withTrashed()->count());
+        $this->assertSame([], Storage::disk('local')->allFiles());
     }
 }

@@ -9,6 +9,7 @@ use App\Models\Recipient;
 use App\Services\EnvelopeService;
 use App\Services\Proofs\ProofPackage;
 use App\Services\Storage\DocumentStorage;
+use App\Services\Storage\DocumentStorageException;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
@@ -95,23 +96,36 @@ class EnvelopeApiController extends Controller
         ]);
 
         $e = $this->service->createDraft($request->user());
-        $e->update(['subject' => $data['subject'], 'message' => $data['message'] ?? null]);
-        $docs = collect($request->file('files'))->map(fn ($f) => $this->service->addDocument($e, $f))->values();
-        $this->service->syncRecipients($e, collect($data['recipients'])->map(fn ($r, $i) => ['type' => $r['type'] ?? 'signer', 'name' => $r['name'], 'email' => $r['email'], 'routing_order' => $r['routing_order'] ?? $i + 1, 'phone' => $r['phone'] ?? null, 'whatsapp_auth' => (bool) ($r['whatsapp_auth'] ?? false), 'sms_auth' => (bool) ($r['sms_auth'] ?? false)] + (isset($r['channel']) ? ['channel' => $r['channel']] : []) + (isset($r['auth_method']) ? ['auth_method' => $r['auth_method']] : []))->all(), (bool) ($data['signing_order'] ?? false));
-        $recipients = $e->recipients()->orderBy('id')->get()->values();
-        $fields = collect($data['fields'] ?? [])->map(function ($f) use ($recipients, $docs) {
-            $def = Field::TYPES[$f['type']];
+        try {
+            $e->update(['subject' => $data['subject'], 'message' => $data['message'] ?? null]);
+            $docs = collect($request->file('files'))->map(fn ($f) => $this->service->addDocument($e, $f))->values();
+            $this->service->syncRecipients($e, collect($data['recipients'])->map(fn ($r, $i) => ['type' => $r['type'] ?? 'signer', 'name' => $r['name'], 'email' => $r['email'], 'routing_order' => $r['routing_order'] ?? $i + 1, 'phone' => $r['phone'] ?? null, 'whatsapp_auth' => (bool) ($r['whatsapp_auth'] ?? false), 'sms_auth' => (bool) ($r['sms_auth'] ?? false)] + (isset($r['channel']) ? ['channel' => $r['channel']] : []) + (isset($r['auth_method']) ? ['auth_method' => $r['auth_method']] : []))->all(), (bool) ($data['signing_order'] ?? false));
+            $recipients = $e->recipients()->orderBy('id')->get()->values();
+            $fields = collect($data['fields'] ?? [])->map(function ($f) use ($recipients, $docs) {
+                $def = Field::TYPES[$f['type']];
 
-            return [
-                'recipient_id' => $recipients[$f['recipient_index']]->id ?? 0,
-                'document_id' => $docs[$f['document_index'] ?? 0]->id ?? 0,
-                'type' => $f['type'], 'page' => $f['page'], 'x' => $f['x'], 'y' => $f['y'],
-                'width' => $f['width'] ?? $def['w'], 'height' => $f['height'] ?? $def['h'], 'required' => $f['required'] ?? true,
-            ];
-        })->all();
-        $this->service->syncFields($e, $fields);
-        if ($request->boolean('send')) {
-            $this->service->send($e->fresh());
+                return [
+                    'recipient_id' => $recipients[$f['recipient_index']]->id ?? 0,
+                    'document_id' => $docs[$f['document_index'] ?? 0]->id ?? 0,
+                    'type' => $f['type'], 'page' => $f['page'], 'x' => $f['x'], 'y' => $f['y'],
+                    'width' => $f['width'] ?? $def['w'], 'height' => $f['height'] ?? $def['h'], 'required' => $f['required'] ?? true,
+                ];
+            })->all();
+            $this->service->syncFields($e, $fields);
+            if ($request->boolean('send')) {
+                $this->service->send($e->fresh());
+            }
+        } catch (DocumentStorageException $ex) {
+            // Armazenamento fora do ar (503): o cliente não recebe o id, então o rascunho pela metade não fica nos
+            // Rascunhos do usuário nem os arquivos já gravados no disco. Já enviado (falha depois, na conclusão), fica.
+            if ($e->fresh()?->isDraft()) {
+                foreach ($e->documents()->get() as $doc) {
+                    $this->service->removeDocument($e, $doc);
+                }
+                $e->forceDelete();
+            }
+
+            throw $ex;
         }
 
         return response()->json(['data' => Presenter::envelope($e->fresh())], 201);

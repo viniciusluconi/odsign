@@ -3,12 +3,13 @@
 namespace App\Services;
 
 use App\Services\Host\HostAgent;
+use App\Services\Storage\DocumentStorage;
+use App\Services\Storage\StorageError;
 use App\Support\Dates;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
-use Illuminate\Support\Facades\Storage;
 
 class SystemInfo
 {
@@ -24,17 +25,25 @@ class SystemInfo
             ? $this->check(fn () => (bool) Redis::connection()->ping())
             : ['ok' => null, 'error' => 'não utilizado'];
         $storage = $this->check(function () {
-            $disk = Storage::disk(config('filesystems.documents', 'local'));
-            $disk->put('health.txt', 'ok');
+            // Pelo Flysystem do disco de documentos: o disco usa `throw => false` e esconderia o motivo da falha (aqui
+            // traduzido e sem credenciais). O arquivo de teste não fica no bucket.
+            try {
+                $driver = app(DocumentStorage::class)->disk()->getDriver();
+                $driver->write('health.txt', 'ok');
+                $ok = $driver->read('health.txt') === 'ok';
+                $driver->delete('health.txt');
+            } catch (\Throwable $e) {
+                throw new \RuntimeException(StorageError::describe($e));
+            }
 
-            return $disk->get('health.txt') === 'ok';
+            return $ok;
         });
 
         return [
             'database' => $db + ['driver' => config('database.default')],
             'cache' => $cache + ['driver' => config('cache.default')],
             'redis' => $redis,
-            'storage' => $storage + ['disk' => config('filesystems.documents', 'local')],
+            'storage' => $storage + ['disk' => app(DocumentStorage::class)->diskName()],
             'queue' => ['ok' => true, 'driver' => config('queue.default'), 'pending' => $this->safe(fn () => DB::table('jobs')->count()), 'failed' => $this->safe(fn () => DB::table('failed_jobs')->count())],
         ];
     }

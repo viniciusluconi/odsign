@@ -125,12 +125,16 @@ class IdDocumentService
         return Crypt::decryptString($this->storage->get($doc->path));
     }
 
-    /** Remove as fotos do signatário (correção que troca a forma de autenticação ou o destinatário). */
+    /**
+     * Remove as fotos do signatário (correção que troca a forma de autenticação, reinicia ou retira o destinatário). O
+     * arquivo só sai depois do commit de quem chamou: se a transação for desfeita, o registro volta com a foto (sem
+     * isso, a trilha da conclusão tentaria ler um arquivo apagado e o envelope não concluiria).
+     */
     public function forget(Recipient $r): void
     {
         foreach ($r->identityDocuments()->get() as $doc) {
             $doc->delete();
-            $this->storage->delete($doc->path);
+            DB::afterCommit(fn () => $this->storage->delete($doc->path));
         }
     }
 

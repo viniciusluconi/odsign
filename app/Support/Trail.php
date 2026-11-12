@@ -7,6 +7,7 @@ use App\Models\Envelope;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Services\Identity\IdDocumentService;
+use App\Services\Storage\DocumentStorageException;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
@@ -137,11 +138,16 @@ final class Trail
         'timestamp' => 'carimbo do tempo',
     ];
 
-    /** Foto do documento pessoal reduzida (até 900 px, JPEG) para a página de anexos; null quando não pôde ser lida. */
+    /**
+     * Foto do documento pessoal reduzida (até 900 px, JPEG) para a página de anexos; null quando o arquivo não pôde ser
+     * decifrado ou não é imagem. Falha do armazenamento (S3 fora do ar) segue adiante: a trilha não sai sem a foto.
+     */
     public static function photo(IdentityDocument $doc): ?string
     {
         try {
             $img = @imagecreatefromstring(app(IdDocumentService::class)->read($doc));
+        } catch (DocumentStorageException $e) {
+            throw $e;
         } catch (\Throwable) {
             return null;
         }

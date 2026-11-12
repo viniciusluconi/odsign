@@ -51,6 +51,21 @@ class DocumentStorage
         return (string) $contents;
     }
 
+    /**
+     * O arquivo existe? `exists` do S3 lança exceção mesmo com `throw => false` (credencial errada, bucket inexistente,
+     * sem conexão): aqui a falha conta como "ausente" e fica no log, para a tela que pergunta não cair com erro 500.
+     */
+    public function exists(string $path): bool
+    {
+        try {
+            return $this->disk()->exists($path);
+        } catch (\Throwable $e) {
+            Log::warning('Armazenamento de documentos: falha ao consultar arquivo.', ['disk' => $this->diskName(), 'path' => $path, 'reason' => StorageError::describe($e)]);
+
+            return false;
+        }
+    }
+
     /** Copia o arquivo para um caminho temporário local (necessário para FPDI/qpdf). Quem chama apaga o arquivo depois do uso. */
     public function toTemp(string $path, string $suffix = '.pdf'): string
     {

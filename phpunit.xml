@@ -42,6 +42,14 @@
         <env name="DB_CONNECTION" value="sqlite" force="true"/>
         <env name="DB_DATABASE" value=":memory:" force="true"/>
         <env name="DB_URL" value="" force="true"/>
+        <!-- Documentos sempre no disco local falso (Storage::fake no TestCase): com DOCUMENTS_DISK=s3 e AWS_* no .env da
+             produção (mesmo checkout), a suíte gravaria e apagaria arquivos no bucket real. -->
+        <env name="DOCUMENTS_DISK" value="local" force="true"/>
+        <env name="FILESYSTEM_DISK" value="local" force="true"/>
+        <env name="AWS_ACCESS_KEY_ID" value="" force="true"/>
+        <env name="AWS_SECRET_ACCESS_KEY" value="" force="true"/>
+        <env name="AWS_BUCKET" value="" force="true"/>
+        <env name="AWS_ENDPOINT" value="" force="true"/>
         <env name="MAIL_MAILER" value="array" force="true"/>
         <env name="QUEUE_CONNECTION" value="sync" force="true"/>
         <env name="SESSION_DRIVER" value="array"/>
