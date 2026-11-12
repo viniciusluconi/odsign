@@ -10,6 +10,16 @@
             "app/Services/SigningService.php"
         ]
     },
+    "avisos-e-mensagens": {
+        "hash": "93060ccf031fed60fdbdf111f922e056",
+        "summary": "Avisos automáticos do ODSign por e-mail, WhatsApp e SMS: o que cada pessoa recebe e quando, códigos, cota do plano, erros e dúvidas comuns.",
+        "generated_at": "2026-11-12T01:08:34+00:00",
+        "sources": [
+            "app/Services/Notifier.php",
+            "app/Services/WhatsApp/WhatsAppActions.php",
+            "app/Services/Sms/SmsActions.php"
+        ]
+    },
     "conta-e-usuarios": {
         "hash": "88a6bec73e40e99a710e8c78c5857771",
         "summary": "Configurações da conta (empresa, padrões dos envelopes, tokens da API) e gestão de usuários: adicionar, editar, bloquear, excluir e restaurar.",
@@ -120,6 +130,17 @@
             "resources/js/Pages/Settings/Checkout.vue",
             "app/Http/Controllers/CheckoutController.php",
             "app/Services/Billing/BillingService.php"
+        ]
+    },
+    "planos-limites-funcionalidades": {
+        "hash": "d2c3f2c3c43c8aaa193fecd15548b074",
+        "summary": "Como funcionam os planos da ODSign: cartões mensal/anual, limites de usuários, envelopes, WhatsApp e SMS, funcionalidades incluídas e contratação online.",
+        "generated_at": "2026-11-12T01:09:09+00:00",
+        "sources": [
+            "app/Services/FeatureManager.php",
+            "app/Models/Plan.php",
+            "app/Models/Account.php",
+            "app/Services/Site/PlanCatalog.php"
         ]
     },
     "relatorios": {
