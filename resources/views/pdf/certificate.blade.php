@@ -129,14 +129,14 @@
 
     .sig { border-bottom: 1px solid #DADCE3; page-break-inside: avoid; }
     .sig > tbody > tr > td, .sig > tr > td { padding: 16px 0 15px; }
-    .sig .l { width: 342px; padding-right: 28px; }
+    .sig .l { width: 370px; padding-right: 28px; }
     .sig .s { width: 252px; }
     .sig .n { font-size: 13.5px; line-height: 18px; font-weight: bold; }
     .sig .rc { margin-top: 1px; color: #575D6F; }
     .kv { margin-top: 9px; }
     .kv td { padding-bottom: 3px; }
     .kv .k { width: 84px; color: #575D6F; }
-    .kv .v { width: 258px; }
+    .kv .v { width: 286px; }
 
     .selo { width: 238px; border-top: 1.5px solid #0E132F; border-left: 1.5px solid #0E132F; padding: 9px 0 1px 12px; }
     .selo-t { font-size: 8.5px; line-height: 12px; font-weight: bold; letter-spacing: 0.1em; color: #575D6F; }
