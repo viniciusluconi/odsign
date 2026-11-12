@@ -60,7 +60,7 @@ class IntegrationController extends Controller
         // Provas do envelope concluído (globais, independentes): carimbo do tempo FreeTSA (sem credenciais) e selo
         // eletrônico ICP-Brasil da operadora (o certificado .pfx/.p12 e a senha ficam no cofre do selo, não aqui).
         'freetsa' => [],
-        'icp_seal' => ['operator_cnpj'],
+        'icp_seal' => ['operator_cnpj', 'icp_brand'],
     ];
 
     public const SECRETS = ['api_key', 'webhook_token', 'secret', 'password', 'key', 'token', 'oauth_token', 'app_secret'];
@@ -169,6 +169,20 @@ class IntegrationController extends Controller
         })->all();
     }
 
+    /**
+     * Token do webhook do SMS (vai na URL, a autenticação dos avisos): vazio gera um novo ao salvar (troca quando a
+     * URL vaza), mascarado mantém o atual; informado, só letras e números, de 20 a 80 (o formato que a rota aceita).
+     */
+    protected static function smsWebhookTokenRule(): array
+    {
+        return ['nullable', 'string', 'max:120', function ($attr, $value, $fail) {
+            $v = is_string($value) ? (string) preg_replace('/\s+/u', '', $value) : '';
+            if ($v !== '' && ! str_starts_with($v, '••••') && ! preg_match('/^[A-Za-z0-9]{20,80}$/', $v)) {
+                $fail('Use de 20 a 80 letras e números, ou deixe vazio para gerar um novo token.');
+            }
+        }];
+    }
+
     public function update(Request $request, string $type)
     {
         abort_unless(isset(self::FIELDS[$type]), 404);
@@ -202,18 +216,20 @@ class IntegrationController extends Controller
             'sms' => [
                 'credentials.api' => ['nullable', 'in:'.implode(',', array_keys(ComteleClient::APIS))],
                 'credentials.route' => ['nullable', 'integer', 'min:1'],
+                'credentials.webhook_token' => self::smsWebhookTokenRule(),
             ],
             'smsmais' => [
                 'credentials.token' => ['nullable', 'string', 'max:255'],
                 'credentials.long_sms' => ['nullable', 'boolean'],
+                'credentials.webhook_token' => self::smsWebhookTokenRule(),
             ],
             'icp_seal' => ['credentials.operator_cnpj' => ['nullable', 'string', 'max:20', function ($attr, $value, $fail) {
                 if ($value !== null && $value !== '' && ! Cnpj::valid($value)) {
                     $fail('Informe um CNPJ válido.');
                 }
-            }]],
+            }], 'credentials.icp_brand' => ['nullable', 'boolean']],
             default => [],
-        }, ['credentials.app_id.regex' => 'Use só os números do ID.', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.'], ['credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.api' => 'painel da Comtele', 'credentials.route' => 'rota de envio', 'credentials.long_sms' => 'SMS longo', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.mode' => 'conexão', 'credentials.model' => 'modelo', 'credentials.effort' => 'esforço', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)']);
+        }, ['credentials.app_id.regex' => 'Use só os números do ID.', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.'], ['credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.api' => 'painel da Comtele', 'credentials.route' => 'rota de envio', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.mode' => 'conexão', 'credentials.model' => 'modelo', 'credentials.effort' => 'esforço', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)']);
         $i = Integration::firstOrNew(['type' => $type]);
         $current = $i->credentials ?? [];
         foreach (self::FIELDS[$type] as $f) {
@@ -251,8 +267,12 @@ class IntegrationController extends Controller
         }
         if ($type === 'icp_seal') {
             $current['operator_cnpj'] = Cnpj::digits($current['operator_cnpj'] ?? null);
+            // Marca ICP-Brasil nos PDFs assinados com o certificado: só com autorização do ITI (Res. CG ICP-Brasil nº 82/2010).
+            $current['icp_brand'] = filter_var($current['icp_brand'] ?? false, FILTER_VALIDATE_BOOLEAN);
             $cert = SealCertificate::current();
-            if ($cert && $current['operator_cnpj'] && $cert->cnpj !== $current['operator_cnpj']) {
+            // Trocar ou apagar o CNPJ com um certificado ativo deixaria o selo de um CNPJ que não é mais o da operadora
+            // (vazio aqui = o SEAL_OPERATOR_CNPJ do .env, como em SealService::operatorCnpj).
+            if ($cert && $cert->cnpj !== ($current['operator_cnpj'] ?? Cnpj::digits(config('proofs.seal.operator_cnpj')))) {
                 return back()->withErrors(['credentials.operator_cnpj' => 'O certificado ativo é do CNPJ '.Cnpj::format($cert->cnpj).'. Substitua ou remova o certificado antes de trocar o CNPJ.']);
             }
             if ($request->boolean('active') && ! $cert?->hasSecrets()) {

@@ -78,8 +78,11 @@ class SmsMessage extends Model
         return 'odsign-'.$this->id.'-'.substr(hash_hmac('sha256', $this->id.'|'.$this->created_at?->getTimestamp(), (string) config('app.key')), 0, 8);
     }
 
-    /** Mensagem do identificador do envio (também o formato anterior da Comtele, "odsign:{id}"). */
-    public static function findByExternalId(string $reference): ?self
+    /**
+     * Mensagem do identificador do envio. $legacy: aceita também o formato anterior da Comtele ("odsign:{id}", sem
+     * HMAC), que só existe nos envios antigos dela (a SMS Mais sempre recebeu o formato novo).
+     */
+    public static function findByExternalId(string $reference, bool $legacy = false): ?self
     {
         if (preg_match('/^odsign-(\d+)-[a-f0-9]{8}$/', $reference, $m)) {
             $found = self::find((int) $m[1]);
@@ -87,7 +90,7 @@ class SmsMessage extends Model
             return $found && hash_equals($found->externalId(), $reference) ? $found : null;
         }
 
-        return preg_match('/^odsign:(\d+)$/', $reference, $m) ? self::find((int) $m[1]) : null;
+        return $legacy && preg_match('/^odsign:(\d+)$/', $reference, $m) ? self::find((int) $m[1]) : null;
     }
 
     /** Anota uma tentativa (provedor, quando, desfecho, detalhe); grava junto com o próximo save(). */

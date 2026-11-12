@@ -184,8 +184,11 @@ class SmsIntegrationTest extends TestCase
         $this->assertStringNotContainsString('482910', $stored);
         $this->assertStringNotContainsString('ó', $text, 'acentos removidos por padrão');
         [, $stored] = $sms->compose('signing_reminder', ['link' => 'https://app.test/s/abcdefghijklmnopqrstuvwxyz0123456789ABCD']);
-        $this->assertStringContainsString('/s/abcdef...', $stored);
-        $this->assertStringNotContainsString('ghijklmnop', $stored);
+        $this->assertStringContainsString('/s/abc...', $stored);
+        $this->assertStringNotContainsString('defghijk', $stored);
+        [, $stored] = $sms->compose('signing_reminder', ['link' => 'https://ods.li/k3J9xQ2mWvR']);
+        $this->assertStringContainsString('ods.li/k3J...', $stored, 'no domínio curto também só ficam 3 caracteres');
+        $this->assertStringNotContainsString('9xQ2mWvR', $stored);
     }
 
     // ---------------------------------------------------------------- integração e painel
@@ -297,6 +300,31 @@ class SmsIntegrationTest extends TestCase
         $this->webhook(['messageStatus' => 'Delivered', 'messageCustom' => 'odsign:'.$canceled->id, 'webhookType' => 'Status'])->assertNoContent();
         $this->assertSame('delivered', $canceled->fresh()->status);
         $this->assertNotNull($canceled->fresh()->delivered_at);
+    }
+
+    public function test_webhook_token_can_be_rotated_and_is_validated(): void
+    {
+        $this->smsReady();
+        $sa = User::factory()->superadmin()->create();
+        $save = fn (?string $token) => $this->actingAs($sa)->put(route('superadmin.integrations.update', 'sms'), ['active' => true, 'credentials' => ['api_key' => '••••5555', 'api' => 'v4', 'route' => 17, 'webhook_token' => $token]]);
+        $token = fn () => Integration::where('type', 'sms')->first()->credential('webhook_token');
+
+        // Fora do formato da rota (a URL deixaria de funcionar) ou fraco: recusado, o atual continua.
+        $save('curto')->assertSessionHasErrors('credentials.webhook_token');
+        $save('token com espaço e acentuação ção 1234567890')->assertSessionHasErrors('credentials.webhook_token');
+        $this->assertSame(self::HOOK, $token());
+        // Mascarado (como a tela devolve): mantém.
+        $save('••••abcd')->assertSessionHas('success');
+        $this->assertSame(self::HOOK, $token());
+
+        // Vazio: novo token gerado ao salvar; a URL antiga (vazada) passa a ser recusada.
+        $save('')->assertSessionHas('success');
+        $new = (string) $token();
+        $this->assertNotSame(self::HOOK, $new);
+        $this->assertSame(40, strlen($new));
+        $this->webhook(['messageStatus' => 'Delivered'])->assertNotFound();
+        $this->webhook(['messageStatus' => 'Delivered'], $new)->assertNoContent();
+        $this->get(route('superadmin.integrations.index', ['tab' => 'sms']))->assertInertia(fn ($p) => $p->where('integrations.sms.credentials.webhook_token', '••••'.substr($new, -4)));
     }
 
     public function test_webhook_is_refused_without_a_configured_token(): void
@@ -468,9 +496,9 @@ class SmsIntegrationTest extends TestCase
 
         $m = SmsMessage::where('action', 'signing_invite')->first();
         $this->assertSame(['accepted', true, $sender->account_id, '5511992345678'], [$m->status, $m->counts_quota, $m->account_id, $m->to]);
-        $this->assertMatchesRegularExpression('#/s/[A-Za-z0-9]{40}$#', $this->lastText(), 'o link pessoal vai por extenso');
+        $this->assertMatchesRegularExpression('#https://ods\.li/[A-Za-z0-9]{11}$#', $this->lastText(), 'o link pessoal vai por extenso, no domínio curto');
         $this->assertStringContainsString('Ola, Maria', $this->lastText());
-        $this->assertDoesNotMatchRegularExpression('#/s/[A-Za-z0-9]{40}#', (string) $m->body, 'o token do link não fica no histórico');
+        $this->assertDoesNotMatchRegularExpression('#ods\.li/[A-Za-z0-9]{11}#', (string) $m->body, 'o token do link não fica no histórico');
         $this->assertSame(0, WhatsappMessage::count());
         $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'sms_sent')->exists());
         $this->assertSame(['limit' => 2, 'used' => 1, 'remaining' => 1], app(SmsService::class)->quota($sender->account->fresh()));

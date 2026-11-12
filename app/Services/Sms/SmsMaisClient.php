@@ -245,9 +245,14 @@ class SmsMaisClient implements SmsProvider
 
             throw $e;
         }
+        if (! $row) {
+            // Só o 404 diz que a SMS Mais não recebeu: resposta 200 vazia ou estranha não autoriza um novo envio
+            // (a reserva poderia mandar em dobro). Continua sem confirmação até a próxima consulta.
+            throw new SmsException(self::NAME.': resposta inesperada à consulta da situação; não dá para saber se o SMS foi recebido.', 200, SmsException::UNCERTAIN);
+        }
         $status = is_string($row['entrega'] ?? null) ? $row['entrega'] : '';
 
-        return $row ? ['status' => $status, 'at' => is_string($row['data'] ?? null) ? $row['data'] : null] : null;
+        return ['status' => $status, 'at' => is_string($row['data'] ?? null) ? $row['data'] : null];
     }
 
     /**

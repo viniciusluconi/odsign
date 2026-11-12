@@ -8,7 +8,7 @@ use App\Services\WhatsApp\WhatsAppActions;
 /**
  * Ações da plataforma que podem enviar SMS (as mesmas do WhatsApp, mais o cadastro público e as cobranças), as
  * variáveis de cada uma e o texto padrão. No SMS não há modelo aprovado: o Superadmin edita o texto direto
- * (Superadmin › SMS › Mensagens) e o link vai por extenso (APP_URL/s/{token}).
+ * (Superadmin › SMS › Mensagens) e o link vai por extenso, no domínio curto (ods.li/{token}, ver ShortLink).
  *
  * Só o essencial (cada SMS custa): códigos, convite, lembrete, documento concluído para quem não tem e-mail e as
  * cobranças da plataforma. Avisos ao remetente, recusa, anulação e expiração vão só por e-mail.
@@ -25,7 +25,7 @@ final class SmsActions
         'empresa' => ['label' => 'Empresa (conta)', 'example' => 'Imobiliária Exemplo'],
         'documento' => ['label' => 'Assunto do documento', 'example' => 'Contrato de locação'],
         'prazo' => ['label' => 'Data de expiração', 'example' => '30/11/2026'],
-        'link' => ['label' => 'Link pessoal do documento', 'example' => 'https://app.odsign.com.br/s/k3J9xQ2mWvR8tY1uI0oP5aS7dF4gH6jK9lZ2xC3v'],
+        'link' => ['label' => 'Link pessoal do documento', 'example' => 'https://ods.li/k3J9xQ2mWvR'],
         'valor' => ['label' => 'Valor da cobrança', 'example' => 'R$ 29,90'],
         'vencimento' => ['label' => 'Data de vencimento', 'example' => '15/11/2026'],
         'dias' => ['label' => 'Dias para vencer ou de atraso', 'example' => '3'],
@@ -85,13 +85,14 @@ final class SmsActions
         ],
         'signing_code' => [
             'group' => 'signing',
-            'label' => 'Código para abrir o documento',
-            'description' => 'Autenticação do signatário: código pedido antes de abrir o documento, quando o remetente exige.',
+            'label' => 'Código do signatário',
+            'description' => 'Token de assinatura (forma de autenticação "Token por SMS", pedido na hora de assinar) e, em envelopes antigos, código para abrir o documento.',
             'variables' => ['app', 'codigo', 'minutos', 'nome', 'remetente', 'empresa', 'documento'],
             'quota' => true,
             'force' => true,
             'required' => ['codigo'],
-            'default' => '{{app}}: o código para abrir o documento "{{documento}}" é {{codigo}}. Ele vale por {{minutos}} minutos. Não compartilhe.',
+            // Sem o assunto do documento: o texto cabe sempre em 160 caracteres (um assunto longo faria o código não sair).
+            'default' => '{{app}}: seu código de verificação para assinar é {{codigo}}. Ele vale por {{minutos}} minutos. Não compartilhe este código.',
         ],
         'signing_invite' => [
             'group' => 'signing',

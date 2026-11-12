@@ -54,4 +54,12 @@ const longSms = computed(() => [true, 1, '1', 'true'].includes(model.value.long_
             @update:model-value="(v) => set('route', v)"
         />
     </template>
+    <UiInput
+        :model-value="text('webhook_token')"
+        label="Token do webhook"
+        autocomplete="off"
+        help="Vai no fim da URL do webhook (é a autenticação dos avisos). Vazio: um novo é gerado ao salvar; troque se a URL vazar e cadastre a nova no provedor."
+        :error="err('webhook_token')"
+        @update:model-value="(v) => set('webhook_token', v)"
+    />
 </template>

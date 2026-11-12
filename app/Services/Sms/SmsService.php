@@ -14,6 +14,7 @@ use App\Services\Notifier;
 use App\Services\Verification\VerificationCodes;
 use App\Support\Dates;
 use App\Support\Phone;
+use App\Support\ShortLink;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -244,7 +245,7 @@ class SmsService
             $masked['codigo'] = str_repeat('•', 6);
         }
         if (isset($masked['link']) && is_string($masked['link'])) {
-            $masked['link'] = (string) preg_replace('#(/(?:s|assinar)/[A-Za-z0-9]{6})[A-Za-z0-9]+#', '$1…', $masked['link']);
+            $masked['link'] = (string) preg_replace('#(/(?:s/|assinar/)?[A-Za-z0-9]{3})[A-Za-z0-9]{8,}$#', '$1…', $masked['link']);
         }
         $text = SmsText::render($template, $values);
         $stored = SmsText::render($template, $masked);
@@ -343,7 +344,7 @@ class SmsService
             'empresa' => $e->account?->name ?: (string) config('app.name'),
             'documento' => $e->subject ?: 'Documento',
             'prazo' => $e->expires_at ? Dates::date($e->expires_at) : 'sem prazo definido',
-            'link' => $token ? Notifier::url('signing.short', $token) : null,
+            'link' => $token ? ShortLink::signing($token) : null,
         ], ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $e->id, 'user_id' => $e->sender_id]);
 
         if ($message && $message->status !== 'skipped' && $audit) {
@@ -596,7 +597,13 @@ class SmsService
         foreach ($pending as $m) {
             try {
                 $found = $client->lookup($m->externalId());
-            } catch (SmsException) {
+            } catch (SmsException $e) {
+                if ($e->uncertain()) {
+                    $m->touch(); // resposta estranha só desta consulta: vai para o fim da fila e as demais seguem
+
+                    continue;
+                }
+
                 break; // provedor fora do ar ou credencial recusada: tenta na próxima rodada
             }
             $before = $m->status;
@@ -782,12 +789,14 @@ class SmsService
     protected function findComteleMessage(array $payload): ?SmsMessage
     {
         $custom = is_string($payload['messageCustom'] ?? null) ? $payload['messageCustom'] : '';
-        if ($custom !== '' && ($found = SmsMessage::findByExternalId($custom))) {
+        if ($custom !== '' && ($found = SmsMessage::findByExternalId($custom, legacy: true))) {
             return $found;
         }
         $id = is_string($payload['messageId'] ?? null) ? $payload['messageId'] : '';
 
-        return $id !== '' ? SmsMessage::where('provider_message_id', $id)->orWhere('request_id', $id)->first() : null;
+        // Só entre os SMS da Comtele (e os antigos, sem provedor anotado): o id de outro provedor pode coincidir.
+        return $id !== '' ? SmsMessage::where(fn ($q) => $q->where('provider', 'comtele')->orWhereNull('provider'))
+            ->where(fn ($q) => $q->where('provider_message_id', $id)->orWhere('request_id', $id))->latest('id')->first() : null;
     }
 
     protected function time(mixed $value): Carbon

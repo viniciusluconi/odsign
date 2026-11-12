@@ -38,12 +38,12 @@ const CATALOG: { type: string; name: string; title: string; description: string;
     { type: 'mail', name: 'E-mail', title: 'E-mail (SMTP ou SES)', description: 'Convites de assinatura, lembretes, redefinição de senha e notificações.', icon: Mail },
     { type: 'webhooks', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
     { type: 'github', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Push do código pelo painel antes da troca de versão, com sincronização do remoto.', icon: GitBranch },
-    { type: 'anthropic', name: 'Anthropic', title: 'Anthropic (Claude)', description: 'IA no Superadmin (textos e commits da troca de versão, revisão de módulos), pela API key ou pela sua assinatura Claude.', icon: Sparkles },
+    { type: 'anthropic', name: 'Anthropic', title: 'Anthropic (Claude)', description: 'IA no Superadmin (textos e commits da troca de versão, revisão de módulos), pela API key ou pela sua assinatura Claude; o assistente do Chat do WhatsApp usa só a API key.', icon: Sparkles },
     { type: 'whatsapp', name: 'WhatsApp', title: 'WhatsApp (Cloud API da Meta)', description: 'WhatsApp da plataforma: códigos de verificação, convites com link pessoal, lembretes e recuperação de senha.', icon: MessageCircle },
     { type: 'smsmais', name: 'SMS Mais', title: 'SMS Mais (SMS)', description: 'Provedor principal do SMS da plataforma: código do cadastro público, códigos de acesso, convites e avisos (forma de envio SMS) e lembretes de cobrança.', icon: MessageSquareText },
     { type: 'sms', name: 'Comtele', title: 'Comtele (SMS)', description: 'Reserva automática do SMS da plataforma quando o principal recusa ou está fora do ar (ordem e liga/desliga em Superadmin › SMS).', icon: MessagesSquare },
     { type: 'freetsa', name: 'FreeTSA', title: 'Carimbo do tempo — FreeTSA (RFC 3161)', description: 'Carimbo do tempo independente sobre o PDF final de cada envelope concluído (só o SHA-256 sai do servidor).', icon: Clock },
-    { type: 'icp_seal', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Selo eletrônico da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o comprovante de conclusão, em assinatura PAdES.', icon: Stamp },
+    { type: 'icp_seal', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
 ];
 
 /** Valores iniciais de campos com padrão (SMS: Painel Novo da Comtele). */
@@ -67,6 +67,7 @@ const credErrors = computed(() => (page.props.errors ?? {}) as Record<string, st
 const testToError = computed(() => ((page.props.errors ?? {}) as Record<string, string>).to);
 
 const anthropicMode = computed(() => forms.anthropic?.credentials.mode || 'api');
+const icpBrand = computed(() => [true, 1, '1', 'true'].includes(forms.icp_seal?.credentials.icp_brand as never));
 
 const tab = useTabUrl(props.tab, ['overview', ...CATALOG.map((c) => c.type)]);
 
@@ -205,7 +206,7 @@ function copyWebhook() {
 <template>
     <Head title="Integrações" />
     <SuperadminLayout title="Integrações">
-        <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard label="Integrações ativas" :value="`${kpis.active} de ${list.length}`" :detail="`${kpis.untested} ainda sem teste`" tone="accent" />
             <StatCard label="Com erro" :value="kpis.errors" :detail="kpis.errors ? 'falharam no último teste' : 'nenhuma falha no último teste'" :tone="kpis.errors ? 'danger' : 'success'" :icon="kpis.errors ? CircleAlert : CircleCheck" />
             <StatCard label="Usando .env" :value="kpis.env" detail="desligadas no painel, configuradas no servidor" />
@@ -250,9 +251,9 @@ function copyWebhook() {
 
         <!-- Detalhe de uma integração -->
         <template v-else>
-            <section class="mb-6 flex flex-wrap items-start gap-5 rounded-lg border border-ink-100 bg-white p-6">
+            <section class="mb-6 flex flex-wrap items-start gap-5 rounded-lg border border-ink-100 bg-white p-4 sm:p-6">
                 <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="current.icon" :size="26" /></span>
-                <div class="min-w-0 flex-1">
+                <div class="min-w-[14rem] flex-1">
                     <div class="flex flex-wrap items-center gap-2">
                         <h2 class="text-2xl font-semibold">{{ current.title }}</h2>
                         <UiBadge :tone="current.s.tone">{{ current.s.label }}</UiBadge>
@@ -260,7 +261,7 @@ function copyWebhook() {
                     <p class="mt-1 text-sm text-ink-700">{{ current.description }}</p>
                     <p class="mt-1 text-sm text-ink-700">Fonte: {{ source(current.i) }} · último teste {{ current.i.last_tested_at ? relativeTime(current.i.last_tested_at) : 'nunca' }}</p>
                 </div>
-                <div class="flex flex-col items-end gap-3">
+                <div class="flex flex-col items-start gap-3 sm:items-end">
                     <UiSwitch :model-value="forms[current.type].active" label="Ativa no painel" @update:model-value="toggle(current.type)" />
                     <div v-if="canReview(current.type)" class="flex flex-wrap items-center justify-end gap-2">
                         <template v-if="reviewOf(current.type)">
@@ -282,35 +283,35 @@ function copyWebhook() {
                 </ul>
             </UiAlert>
 
-            <div class="grid gap-6 lg:grid-cols-3">
+            <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <UiCard title="Credenciais" class="lg:col-span-2">
                     <form class="space-y-4" @submit.prevent="save(current.type)">
                         <template v-if="current.type === 'asaas'">
                             <UiInput v-model="forms.asaas.credentials.api_key" label="API key" autocomplete="off" />
-                            <div class="grid gap-3 sm:grid-cols-2">
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <UiSelect v-model="forms.asaas.credentials.environment" label="Ambiente" :options="[{ value: 'sandbox', label: 'Sandbox' }, { value: 'production', label: 'Produção' }]" :error="credError('environment')" />
                                 <UiInput v-model="forms.asaas.credentials.overdue_days" type="number" min="0" max="120" label="Suspender após (dias vencidos)" help="0 desliga a suspensão automática." :error="credError('overdue_days')" />
                             </div>
                             <UiInput v-model="forms.asaas.credentials.webhook_token" label="Token do webhook" help="Configure o mesmo token no painel do Asaas." autocomplete="off" />
                         </template>
                         <template v-else-if="current.type === 's3'">
-                            <div class="grid gap-3 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.key" label="Access key" autocomplete="off" /><UiInput v-model="forms.s3.credentials.secret" label="Secret" autocomplete="off" /></div>
-                            <div class="grid gap-3 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.region" label="Região" placeholder="us-east-1" /><UiInput v-model="forms.s3.credentials.bucket" label="Bucket" /></div>
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.key" label="Access key" autocomplete="off" /><UiInput v-model="forms.s3.credentials.secret" label="Secret" autocomplete="off" /></div>
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2"><UiInput v-model="forms.s3.credentials.region" label="Região" placeholder="us-east-1" /><UiInput v-model="forms.s3.credentials.bucket" label="Bucket" /></div>
                             <UiInput v-model="forms.s3.credentials.endpoint" label="Endpoint (opcional)" placeholder="Para MinIO, R2, Wasabi etc." />
                         </template>
                         <template v-else-if="current.type === 'mail'">
                             <UiSelect v-model="forms.mail.credentials.driver" label="Envio por" :options="[{ value: 'smtp', label: 'SMTP' }, { value: 'ses', label: 'Amazon SES' }]" :error="credError('driver')" />
                             <template v-if="(forms.mail.credentials.driver ?? 'smtp') === 'smtp'">
                                 <div class="grid grid-cols-3 gap-3"><UiInput v-model="forms.mail.credentials.host" label="Servidor" class="col-span-2" /><UiInput v-model="forms.mail.credentials.port" label="Porta" placeholder="587" :error="credError('port')" /></div>
-                                <div class="grid gap-3 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.username" label="Usuário" /><UiInput v-model="forms.mail.credentials.password" label="Senha" autocomplete="off" /><UiSelect v-model="forms.mail.credentials.encryption" label="Segurança" :options="[{ value: 'tls', label: 'TLS' }, { value: 'ssl', label: 'SSL' }, { value: 'none', label: 'Nenhuma' }]" :error="credError('encryption')" /></div>
+                                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.username" label="Usuário" /><UiInput v-model="forms.mail.credentials.password" label="Senha" autocomplete="off" /><UiSelect v-model="forms.mail.credentials.encryption" label="Segurança" :options="[{ value: 'tls', label: 'TLS' }, { value: 'ssl', label: 'SSL' }, { value: 'none', label: 'Nenhuma' }]" :error="credError('encryption')" /></div>
                             </template>
-                            <div v-else class="grid gap-3 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.key" label="Key" autocomplete="off" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" autocomplete="off" /><UiInput v-model="forms.mail.credentials.region" label="Região" placeholder="us-east-1" /></div>
-                            <div class="grid gap-3 border-t border-ink-100 pt-4 sm:grid-cols-2"><UiInput v-model="forms.mail.credentials.from_address" label="Remetente (e-mail)" type="email" :error="credError('from_address')" /><UiInput v-model="forms.mail.credentials.from_name" label="Remetente (nome)" :error="credError('from_name')" /></div>
+                            <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.key" label="Key" autocomplete="off" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" autocomplete="off" /><UiInput v-model="forms.mail.credentials.region" label="Região" placeholder="us-east-1" /></div>
+                            <div class="grid grid-cols-1 gap-3 border-t border-ink-100 pt-4 sm:grid-cols-2"><UiInput v-model="forms.mail.credentials.from_address" label="Remetente (e-mail)" type="email" :error="credError('from_address')" /><UiInput v-model="forms.mail.credentials.from_name" label="Remetente (nome)" :error="credError('from_name')" /></div>
                             <p class="text-xs text-ink-700">O remetente definido em Configurações gerais › E-mail, quando preenchido, tem prioridade sobre este.</p>
                         </template>
                         <template v-else-if="current.type === 'github'">
                             <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read and write no repositório." />
-                            <dl class="grid gap-3 rounded-sm border border-ink-100 bg-surface-muted p-3 text-sm sm:grid-cols-2">
+                            <dl class="grid grid-cols-1 gap-3 rounded-sm border border-ink-100 bg-surface-muted p-3 text-sm sm:grid-cols-2">
                                 <div><dt class="text-xs text-ink-700">Repositório (origin)</dt><dd class="font-mono text-xs break-all">{{ gitRemote?.url ?? 'sem remote origin' }}</dd></div>
                                 <div><dt class="text-xs text-ink-700">Branch atual</dt><dd class="font-mono text-xs">{{ gitRemote?.branch ?? '—' }}</dd></div>
                             </dl>
@@ -318,15 +319,15 @@ function copyWebhook() {
                         <template v-else-if="current.type === 'whatsapp'">
                             <p class="text-sm text-ink-700">Um único WhatsApp da plataforma, usado por todas as contas (ninguém conecta o próprio). Use um token permanente de usuário do sistema do Gerenciador de Negócios da Meta.</p>
                             <UiInput v-model="forms.whatsapp.credentials.token" label="Token de acesso (usuário do sistema)" placeholder="EAAG..." autocomplete="off" help="Permissões: whatsapp_business_management e whatsapp_business_messaging (e business_management)." :error="credError('token')" />
-                            <div class="grid gap-3 sm:grid-cols-2">
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <UiInput v-model="forms.whatsapp.credentials.waba_id" label="ID da conta WhatsApp Business" inputmode="numeric" autocomplete="off" :error="credError('waba_id')" />
                                 <UiInput v-model="forms.whatsapp.credentials.phone_number_id" label="ID do número que envia" inputmode="numeric" autocomplete="off" help="Depois do teste, troque o número em Superadmin › WhatsApp." :error="credError('phone_number_id')" />
                             </div>
-                            <div class="grid gap-3 border-t border-ink-100 pt-4 sm:grid-cols-2">
+                            <div class="grid grid-cols-1 gap-3 border-t border-ink-100 pt-4 sm:grid-cols-2">
                                 <UiInput v-model="forms.whatsapp.credentials.app_id" label="ID do app (Meta for Developers)" inputmode="numeric" autocomplete="off" :error="credError('app_id')" />
                                 <UiInput v-model="forms.whatsapp.credentials.app_secret" label="Segredo do app" autocomplete="off" help="Confere a assinatura dos webhooks (X-Hub-Signature-256)." :error="credError('app_secret')" />
                             </div>
-                            <div class="grid gap-3 sm:grid-cols-2">
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <UiInput v-model="forms.whatsapp.credentials.verify_token" label="Token de verificação do webhook" autocomplete="off" help="Vazio: gerado ao salvar." :error="credError('verify_token')" />
                                 <UiInput v-model="forms.whatsapp.credentials.api_version" label="Versão da Graph API" placeholder="v27.0" :error="credError('api_version')" />
                             </div>
@@ -351,7 +352,7 @@ function copyWebhook() {
                                 </ol>
                                 <UiInput v-model="forms.anthropic.credentials.oauth_token" label="Token da assinatura" placeholder="sk-ant-oat..." autocomplete="off" help="As chamadas rodam pelo Claude Code instalado no servidor e usam os limites da sua assinatura." />
                             </div>
-                            <div class="grid gap-3 sm:grid-cols-2">
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <UiSelect v-model="forms.anthropic.credentials.model" label="Modelo" :options="anthropicModels" placeholder="Claude Opus 5.5 (recomendado)" />
                                 <UiSelect v-model="forms.anthropic.credentials.effort" label="Esforço (effort)" :options="anthropicEfforts" placeholder="Médio (recomendado)" />
                             </div>
@@ -359,7 +360,7 @@ function copyWebhook() {
                         </template>
                         <template v-else-if="current.type === 'freetsa'">
                             <p class="text-sm text-ink-700">Depois que o PDF final de um envelope é gravado, o ODSign envia à FreeTSA uma requisição RFC 3161 só com o SHA-256 dos bytes do arquivo (nunca o documento), confere a resposta (situação, algoritmo, resumo, nonce, assinatura e cadeia da FreeTSA) e guarda o .tsr. Não há credenciais: basta ativar.</p>
-                            <dl class="grid gap-3 rounded-sm border border-ink-100 bg-surface-muted p-3 text-sm sm:grid-cols-2">
+                            <dl class="grid grid-cols-1 gap-3 rounded-sm border border-ink-100 bg-surface-muted p-3 text-sm sm:grid-cols-2">
                                 <div><dt class="text-xs text-ink-700">Endereço</dt><dd class="font-mono text-xs break-all">{{ freetsa.url }}</dd></div>
                                 <div><dt class="text-xs text-ink-700">Limite</dt><dd>1 requisição a cada {{ freetsa.min_interval_ms / 1000 }} s por IP de saída (fila), até {{ freetsa.tries }} tentativas com espera crescente</dd></div>
                                 <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Raiz da FreeTSA (SHA-256)</dt><dd class="font-mono text-xs break-all">{{ freetsa.ca_fingerprint ?? 'ausente' }}</dd></div>
@@ -369,7 +370,13 @@ function copyWebhook() {
                         </template>
                         <template v-else-if="current.type === 'icp_seal'">
                             <UiInput v-model="forms.icp_seal.credentials.operator_cnpj" label="CNPJ da operadora" placeholder="00.000.000/0000-00" inputmode="numeric" :error="credError('operator_cnpj')" help="O certificado de selo precisa ser deste CNPJ." class="max-w-sm" />
-                            <p class="text-xs text-ink-700">Assinatura do comprovante: {{ seal.policy }}. O certificado e a senha ficam no cofre do selo (abaixo), nunca nesta tela.</p>
+                            <p class="text-xs text-ink-700">Com o selo ativo, o certificado assina o documento assinado (documento + trilha, na conclusão) e o comprovante de conclusão: {{ seal.policy }}. O certificado e a senha ficam no cofre do selo (abaixo), nunca nesta tela.</p>
+                            <UiSwitch
+                                :model-value="icpBrand"
+                                label="Mostrar a marca ICP-Brasil nos PDFs assinados com o certificado"
+                                description="A logo oficial aparece no bloco de validade da trilha, só quando a assinatura foi aplicada. O uso da marca exige autorização expressa do ITI (Resolução CG ICP-Brasil nº 82/2010, art. 4º, § 2º): ligue só com essa autorização."
+                                @update:model-value="(v) => (forms.icp_seal.credentials.icp_brand = (v ? true : false) as never)"
+                            />
                         </template>
                         <template v-else>
                             <p class="text-sm text-ink-700">Os webhooks de cada conta são cadastrados pelo cliente em Configurações › Webhooks. Aqui fica apenas o tempo limite global.</p>

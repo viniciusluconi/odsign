@@ -280,6 +280,53 @@ class SmsProvidersTest extends TestCase
         $this->assertCount(0, $this->sends('comtele'));
     }
 
+    public function test_odd_status_lookup_keeps_the_message_uncertain_and_nothing_is_resent(): void
+    {
+        $this->providersReady();
+        // Consulta com HTTP 200 e corpo vazio: só o 404 diz "não recebeu"; sem isso, nada sai de novo (nem pela Comtele).
+        $this->fake(Http::response(['error' => 'insufficient_balance'], 402), Http::response([]));
+        $m = SmsMessage::create(['action' => 'signing_invite', 'to' => '5511987654321', 'status' => 'uncertain', 'provider' => 'smsmais', 'attempts' => [['provider' => 'smsmais', 'outcome' => 'uncertain']]]);
+        $job = new SendSmsMessage($m->id, 'Convite');
+        try {
+            $job->handle(app(SmsService::class));
+            $this->fail('deveria relançar para a fila conferir de novo');
+        } catch (SmsException $e) {
+            $this->assertTrue($e->uncertain());
+        }
+        $this->assertSame('uncertain', $m->fresh()->status);
+        $this->assertCount(0, $this->sends('smsmais'));
+        $this->assertCount(0, $this->sends('comtele'));
+        $this->assertNotNull(app(SmsService::class)->reconcile($m->fresh(), 'Convite'), 'sem a fila, devolve o erro e continua sem confirmação');
+        $this->assertCount(0, $this->sends('comtele'));
+
+        // Na consulta de hora em hora, a resposta estranha de uma não trava as demais.
+        $m->delete();
+        $this->travel(1)->hours();
+        $odd = SmsMessage::create(['action' => 'signing_invite', 'to' => '5511987654321', 'status' => 'accepted', 'provider' => 'smsmais']);
+        $ok = SmsMessage::create(['action' => 'signing_invite', 'to' => '5511987654322', 'status' => 'accepted', 'provider' => 'smsmais']);
+        SmsMessage::whereKey($odd->id)->update(['updated_at' => now()->subMinutes(30)]);
+        SmsMessage::whereKey($ok->id)->update(['updated_at' => now()->subMinutes(20)]);
+        $this->fake($this->accepts(), fn (HttpRequest $r) => str_contains($r->url(), 'ext_id='.$odd->externalId()) ? Http::response('ok') : Http::response([['entrega' => 'Delivered', 'to' => '5511987654322', 'data' => '2026-11-11 10:05:23']]));
+        $this->assertSame(1, app(SmsService::class)->syncStatuses());
+        $this->assertSame(['accepted', 'delivered'], [$odd->fresh()->status, $ok->fresh()->status]);
+    }
+
+    public function test_webhooks_only_touch_messages_of_the_provider_that_sent_them(): void
+    {
+        $this->providersReady();
+        // O id da SMS Mais (request_id) coincide com o messageId de um aviso da Comtele: vale só o SMS da Comtele.
+        $viaSmsMais = SmsMessage::create(['action' => 'signing_invite', 'to' => '5511987654321', 'status' => 'accepted', 'provider' => 'smsmais', 'request_id' => '98765']);
+        $viaComtele = SmsMessage::create(['action' => 'signing_invite', 'to' => '5511987654322', 'status' => 'accepted', 'provider' => 'comtele', 'request_id' => '98765']);
+        $this->postJson(route('webhooks.sms', 'TokenSecretoDoWebhookSms1234567890abcd'), ['messageId' => '98765', 'messageStatus' => 'Delivered', 'webhookType' => 'Status'])->assertNoContent();
+        $this->assertSame(['accepted', 'delivered'], [$viaSmsMais->fresh()->status, $viaComtele->fresh()->status]);
+
+        // Formato antigo "odsign:{id}" (sem HMAC) só existe na Comtele: no webhook da SMS Mais é ignorado.
+        $this->postJson(route('webhooks.smsmais', self::HOOK), [['externalid' => 'odsign:'.$viaSmsMais->id, 'delivery' => 'Undelivered']])->assertNoContent();
+        $this->assertSame('accepted', $viaSmsMais->fresh()->status);
+        $this->postJson(route('webhooks.smsmais', self::HOOK), [['externalid' => $viaSmsMais->externalId(), 'delivery' => 'Delivered']])->assertNoContent();
+        $this->assertSame('delivered', $viaSmsMais->fresh()->status);
+    }
+
     // ---------------------------------------------------------------- webhook e sincronização
 
     public function test_smsmais_webhook_requires_the_token_and_only_moves_the_status_forward(): void

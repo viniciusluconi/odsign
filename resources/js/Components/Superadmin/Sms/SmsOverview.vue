@@ -64,7 +64,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
 </script>
 
 <template>
-    <div class="grid items-start gap-6 lg:grid-cols-3">
+    <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
         <div class="space-y-6 lg:col-span-2">
             <UiCard :padded="false">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 px-5 py-4">
