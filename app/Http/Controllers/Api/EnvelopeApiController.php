@@ -17,16 +17,20 @@ use Illuminate\Validation\Rule;
 /** API REST própria — contrato documentado em docs/openapi.yaml. */
 class EnvelopeApiController extends Controller
 {
+    /** Tipos aceitos em GET /envelopes/{id}/documents/{kind} (a referência da API lê esta lista). */
+    public const DOCUMENT_KINDS = ['signed', 'original', 'package', 'final', 'certificate', 'timestamp'];
+
     public function __construct(protected EnvelopeService $service) {}
 
     protected function own(Envelope $e): void
     {
-        abort_if($e->is_template, 404);
-        abort_unless($e->sender_id === auth()->id() || auth()->user()->isAdmin(), 403);
+        abort_if($e->is_template, 404, 'Envelope não encontrado.');
+        abort_unless($e->sender_id === auth()->id() || auth()->user()->isAdmin(), 403, 'Este token não tem acesso a este envelope: só o remetente e os administradores da conta o gerenciam.');
     }
 
     public function index(Request $request)
     {
+        $request->validate(['from_date' => ['nullable', 'date']]);
         $q = Envelope::envelopes()->with(['recipients', 'sender'])->orderByDesc('updated_at');
         if (! $request->user()->isAdmin()) {
             $q->where('sender_id', $request->user()->id);
@@ -53,12 +57,14 @@ class EnvelopeApiController extends Controller
     }
 
     /**
-     * Cria um envelope (multipart): files[], subject, message, recipients[i][name|email|type|routing_order|phone|channel|whatsapp_auth|sms_auth],
+     * Cria um envelope (multipart): files[], subject, message, recipients[i][name|email|type|routing_order|phone|channel|auth_method|whatsapp_auth|sms_auth],
      * fields[i][recipient_index|document_index|type|page|x|y|width|height|required]; send=true envia em seguida.
+     * auth_method (link|signature|email|sms|whatsapp|document): assinatura na trilha de assinaturas, sem campos; sem ele, cada
+     * signatário precisa de um campo de assinatura (como antes).
      */
     public function store(Request $request)
     {
-        abort_unless($request->user()->can('send'), 403);
+        abort_unless($request->user()->can('send'), 403, 'O usuário dono deste token não pode enviar envelopes (perfil sem envio ou envio não incluído no plano).');
         $data = $request->validate([
             'subject' => ['required', 'string', 'max:100'],
             'message' => ['nullable', 'string', 'max:10000'],
@@ -74,6 +80,7 @@ class EnvelopeApiController extends Controller
             'recipients.*.whatsapp_auth' => ['nullable', 'boolean'],
             'recipients.*.sms_auth' => ['nullable', 'boolean'],
             'recipients.*.channel' => ['nullable', 'in:email,whatsapp,sms'],
+            'recipients.*.auth_method' => ['nullable', Rule::in(array_keys(Recipient::AUTH_METHODS))],
             'fields' => ['nullable', 'array'],
             'fields.*.recipient_index' => ['required', 'integer', 'min:0'],
             'fields.*.document_index' => ['nullable', 'integer', 'min:0'],
@@ -90,7 +97,7 @@ class EnvelopeApiController extends Controller
         $e = $this->service->createDraft($request->user());
         $e->update(['subject' => $data['subject'], 'message' => $data['message'] ?? null]);
         $docs = collect($request->file('files'))->map(fn ($f) => $this->service->addDocument($e, $f))->values();
-        $this->service->syncRecipients($e, collect($data['recipients'])->map(fn ($r, $i) => ['type' => $r['type'] ?? 'signer', 'name' => $r['name'], 'email' => $r['email'], 'routing_order' => $r['routing_order'] ?? $i + 1, 'phone' => $r['phone'] ?? null, 'whatsapp_auth' => (bool) ($r['whatsapp_auth'] ?? false), 'sms_auth' => (bool) ($r['sms_auth'] ?? false)] + (isset($r['channel']) ? ['channel' => $r['channel']] : []))->all(), (bool) ($data['signing_order'] ?? false));
+        $this->service->syncRecipients($e, collect($data['recipients'])->map(fn ($r, $i) => ['type' => $r['type'] ?? 'signer', 'name' => $r['name'], 'email' => $r['email'], 'routing_order' => $r['routing_order'] ?? $i + 1, 'phone' => $r['phone'] ?? null, 'whatsapp_auth' => (bool) ($r['whatsapp_auth'] ?? false), 'sms_auth' => (bool) ($r['sms_auth'] ?? false)] + (isset($r['channel']) ? ['channel' => $r['channel']] : []) + (isset($r['auth_method']) ? ['auth_method' => $r['auth_method']] : []))->all(), (bool) ($data['signing_order'] ?? false));
         $recipients = $e->recipients()->orderBy('id')->get()->values();
         $fields = collect($data['fields'] ?? [])->map(function ($f) use ($recipients, $docs) {
             $def = Field::TYPES[$f['type']];
@@ -145,9 +152,15 @@ class EnvelopeApiController extends Controller
     public function download(Envelope $envelope, string $kind, DocumentStorage $storage)
     {
         $this->own($envelope);
-        abort_unless(in_array($kind, ['final', 'certificate', 'timestamp', 'package'], true) && $envelope->final_document_path, 404, 'Documento ainda não concluído.');
+        abort_unless(in_array($kind, self::DOCUMENT_KINDS, true), 404, 'Tipo de documento inválido. Use '.implode(', ', self::DOCUMENT_KINDS).'.');
+        abort_unless((bool) $envelope->final_document_path, 404, 'Documento ainda não concluído.');
         $package = app(ProofPackage::class);
-        $file = $kind === 'package' ? $package->zip($envelope) : $package->file($envelope, $kind);
+        $file = match ($kind) {
+            'package' => $package->zip($envelope),
+            'signed' => $package->signed($envelope),
+            'original' => $package->original($envelope),
+            default => $package->file($envelope, $kind),
+        };
         abort_unless($file, 404, $kind === 'timestamp' ? 'Carimbo do tempo ainda não emitido.' : 'Documento ainda não concluído.');
 
         return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => 'attachment; filename="'.$file['name'].'"']);
