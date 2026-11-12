@@ -8,8 +8,10 @@ use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Billing\BillingService;
+use App\Support\Dates;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -43,7 +45,7 @@ class CheckoutTest extends TestCase
         Http::fake($extra + [
             '*/customers' => Http::response(['id' => 'cus_1']),
             '*/subscriptions/sub_1/payments' => Http::response(['data' => [[
-                'id' => 'pay_1', 'status' => $status, 'value' => 299, 'dueDate' => now()->toDateString(), 'invoiceUrl' => 'https://www.asaas.com/i/pay_1',
+                'id' => 'pay_1', 'status' => $status, 'value' => 299, 'dueDate' => Dates::today(), 'invoiceUrl' => 'https://www.asaas.com/i/pay_1',
                 'subscription' => 'sub_1', 'customer' => 'cus_1', 'billingType' => $billingType, 'description' => 'Plano Firma Anual',
             ]]]),
             '*/subscriptions/sub_1' => Http::response(['deleted' => true]),
@@ -114,7 +116,8 @@ class CheckoutTest extends TestCase
         $this->assertSame(['pending', $this->firmaAnual->id, 'sub_1', 'PIX'], [$pending->status, $pending->plan_id, $pending->asaas_subscription_id, $pending->billing_type]);
         $this->assertNull($account->subscription, 'pedido pendente não é a assinatura em vigor');
         $this->assertSame('pending', Payment::where('asaas_payment_id', 'pay_1')->value('status'));
-        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions') && $r['cycle'] === 'YEARLY' && $r['billingType'] === 'PIX' && (float) $r['value'] === 299.0 && $r['nextDueDate'] === now()->toDateString());
+        // Vencimento no dia de Brasília (entre 21h e 24h o dia em UTC já é o seguinte).
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions') && $r['cycle'] === 'YEARLY' && $r['billingType'] === 'PIX' && (float) $r['value'] === 299.0 && $r['nextDueDate'] === Dates::today());
 
         // Mesmo plano e forma de novo: reaproveita a cobrança (não cria outra assinatura).
         $this->actingAs($admin)->postJson(route('settings.plan.checkout'), ['plan_id' => $this->firmaAnual->id, 'method' => 'pix'])->assertJsonPath('order.id', $order['id']);
@@ -123,7 +126,7 @@ class CheckoutTest extends TestCase
         $this->actingAs($admin)->get(route('settings.plan.payment'))->assertInertia(fn (Assert $p) => $p->component('Settings/Checkout')->where('order.id', $order['id'])->where('order.state', 'awaiting'));
 
         // Pagamento confirmado pelo webhook: a situação vira "paid" e a conta muda de plano.
-        $this->postJson(route('webhooks.asaas'), ['event' => 'PAYMENT_RECEIVED', 'payment' => ['id' => 'pay_1', 'status' => 'RECEIVED', 'value' => 299, 'subscription' => 'sub_1', 'customer' => 'cus_1', 'paymentDate' => now()->toDateString()]], ['asaas-access-token' => 'tok-123'])->assertOk();
+        $this->postJson(route('webhooks.asaas'), ['event' => 'PAYMENT_RECEIVED', 'payment' => ['id' => 'pay_1', 'status' => 'RECEIVED', 'value' => 299, 'subscription' => 'sub_1', 'customer' => 'cus_1', 'paymentDate' => Dates::today()]], ['asaas-access-token' => 'tok-123'])->assertOk();
         $this->actingAs($admin)->getJson(route('settings.plan.payment.status', ['pedido' => $order['id']]))->assertJsonPath('order.state', 'paid');
 
         $account->refresh();
@@ -142,7 +145,7 @@ class CheckoutTest extends TestCase
             ->assertJsonPath('order.boleto.line', '34191.79001 01043.510047 91020.150008 1 99990000029900')
             ->assertJsonPath('order.boleto.pdf_url', 'https://www.asaas.com/b/pdf/pay_1')
             ->assertJsonPath('order.pix', null);
-        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions') && $r['billingType'] === 'BOLETO' && $r['nextDueDate'] === now()->addDays(3)->toDateString());
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions') && $r['billingType'] === 'BOLETO' && $r['nextDueDate'] === Carbon::parse(Dates::today())->addDays(3)->toDateString());
     }
 
     public function test_card_checkout_sends_card_directly_without_tokenizing_or_storing_it_and_activates_on_approval(): void
