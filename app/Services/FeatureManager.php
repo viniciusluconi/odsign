@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Account;
 use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Models\User;
@@ -26,6 +27,9 @@ class FeatureManager
         ['key' => 'reminders', 'name' => 'Lembretes automáticos', 'area' => 'app'],
         ['key' => 'docx_conversion', 'name' => 'Conversão DOCX → PDF', 'area' => 'app'],
         ['key' => 'folders', 'name' => 'Pastas', 'area' => 'app'],
+        // Formas de entrar no endereço do login (conferidas depois que a pessoa é identificada; o Superadmin nunca usa).
+        ['key' => 'login.google', 'name' => 'Entrar com o Google', 'area' => 'app'],
+        ['key' => 'login.sms', 'name' => 'Entrar com código por SMS', 'area' => 'app'],
         // área superadmin
         ['key' => 'superadmin.accounts', 'name' => 'Superadmin: Contas', 'area' => 'superadmin'],
         ['key' => 'superadmin.users', 'name' => 'Superadmin: Usuários', 'area' => 'superadmin'],
@@ -63,6 +67,30 @@ class FeatureManager
             $planId = $user->account?->plan_id;
             if ($planId && isset($o["plan:{$planId}:{$key}"])) {
                 return $o["plan:{$planId}:{$key}"];
+            }
+        }
+
+        return $data['features'][$key];
+    }
+
+    /**
+     * Funcionalidade de um recurso da conta inteira (ex.: webhooks), sem usuário: conta > plano > padrão global.
+     * Serve onde não há quem esteja logado (link público, fila) ou onde o usuário da vez não decide (o recurso é da conta).
+     */
+    public function enabledForAccount(string $key, ?Account $account): bool
+    {
+        $data = $this->data();
+        if (! array_key_exists($key, $data['features'])) {
+            return true; // chave desconhecida não bloqueia
+        }
+
+        $o = $data['overrides'];
+        if ($account) {
+            if (isset($o["account:{$account->id}:{$key}"])) {
+                return $o["account:{$account->id}:{$key}"];
+            }
+            if ($account->plan_id && isset($o["plan:{$account->plan_id}:{$key}"])) {
+                return $o["plan:{$account->plan_id}:{$key}"];
             }
         }
 

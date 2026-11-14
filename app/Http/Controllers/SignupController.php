@@ -2,23 +2,30 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Auth\GoogleController;
 use App\Models\Plan;
 use App\Models\Signup;
 use App\Models\SmsCode;
 use App\Models\User;
+use App\Services\Auth\GoogleLogin;
+use App\Services\Auth\GoogleOAuth;
+use App\Services\Auth\GoogleProfile;
+use App\Services\Auth\LoginHandoffs;
 use App\Services\SignupService;
 use App\Services\Sms\SmsCodes;
+use App\Support\Dates;
 use App\Support\Phone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
- * Cadastro público em 3 etapas, como o trial do DocuSign: 1/3 e-mail ("Experimente o OdSign gratuitamente"),
+ * Cadastro público em 3 etapas, como o trial do DocuSign: 1/3 e-mail ("Experimente o ODSign gratuitamente"),
  * 2/3 dados (nome, celular, empresa e senha) e 3/3 código de 6 dígitos por SMS. As etapas 2 e 3 aparecem sobre
  * o app desfocado. A conta só é criada (e o acesso liberado) depois do código certo.
  */
@@ -26,7 +33,7 @@ class SignupController extends Controller
 {
     protected const SESSION = 'signup.id';
 
-    public function __construct(protected SignupService $signups, protected SmsCodes $codes) {}
+    public function __construct(protected SignupService $signups, protected SmsCodes $codes, protected LoginHandoffs $handoffs) {}
 
     /** Cadastro em andamento nesta sessão (expirado ou concluído é descartado). */
     protected function current(Request $request): ?Signup
@@ -41,6 +48,22 @@ class SignupController extends Controller
         return $signup;
     }
 
+    /**
+     * Cadastro começado pelo "Continuar com o Google" (GoogleController): e-mail confirmado pelo Google e nome
+     * preenchidos, sem senha (fica aleatória). Vale por 30 minutos.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function google(Request $request): ?array
+    {
+        $google = $request->session()->get(GoogleController::SIGNUP);
+        if (! is_array($google) || empty($google['email']) || empty($google['sub']) || (int) ($google['at'] ?? 0) < now()->subMinutes(30)->getTimestamp()) {
+            return null;
+        }
+
+        return $google;
+    }
+
     public function show(Request $request): Response
     {
         // Plano escolhido no site (/contratar/{plano} ou ?plano=): a conta nasce no plano do cadastro e, ao terminar,
@@ -50,6 +73,7 @@ class SignupController extends Controller
         }
         $chosen = ($id = $request->session()->get(CheckoutController::SESSION)) ? Plan::where('active', true)->where('is_public', true)->find($id) : null;
         $signup = $this->current($request);
+        $google = $this->google($request);
         $pending = $signup?->hasDetails() ? $this->codes->pending('signup', $signup) : null;
         $step = match (true) {
             ! $signup => 'email',
@@ -61,13 +85,17 @@ class SignupController extends Controller
             'step' => $step,
             'available' => $this->signups->available(),
             'existing' => session('signup_existing'),
-            'email' => $signup?->email,
-            'details' => $signup ? ['first_name' => $signup->first_name, 'last_name' => $signup->last_name, 'company' => $signup->company, 'phone' => $signup->phone] : null,
+            'email' => $signup?->email ?? $google['email'] ?? null,
+            'details' => $signup ? ['first_name' => $signup->first_name ?? ($google['given_name'] ?? null), 'last_name' => $signup->last_name ?? ($google['family_name'] ?? null), 'company' => $signup->company, 'phone' => $signup->phone] : null,
+            // Cadastro pelo Google: e-mail travado (já confirmado) e sem senha.
+            'google' => $google ? ['email' => $google['email'], 'name' => $google['name'] ?? ''] : null,
+            'googleLogin' => app(GoogleOAuth::class)->configured(),
             'masked' => $signup?->phone ? Phone::mask($signup->phone) : null,
             'resendIn' => $signup ? $this->codes->cooldown('signup', $signup) : 0,
             'ttl' => SmsCodes::TTL_MINUTES,
-            'plan' => $this->signups->plan()?->only(['name', 'max_users', 'max_envelopes_month']),
-            'chosenPlan' => $chosen && (float) $chosen->price > 0 ? ['name' => $chosen->name, 'cycle' => $chosen->cycle, 'price' => (float) $chosen->price] : null,
+            // Plano do cadastro (o Starter): com os dias grátis dele.
+            'plan' => ($signupPlan = $this->signups->plan()) ? $signupPlan->only(['name', 'max_users', 'max_envelopes_month']) + ['trial_days' => $signupPlan->hasTrial() ? (int) $signupPlan->trial_days : 0, 'free_days' => $signupPlan->freeLimited() ? $signupPlan->freeDays() : 0] : null,
+            'chosenPlan' => $chosen && (float) $chosen->price > 0 ? ['name' => $chosen->name, 'cycle' => $chosen->cycle, 'price' => $chosen->effectivePrice()] : null,
             'termsUrl' => $this->signups->termsUrl(),
             'privacyUrl' => $this->signups->privacyUrl(),
         ]);
@@ -85,6 +113,9 @@ class SignupController extends Controller
             return back()->with('error', 'O cadastro está indisponível no momento. Tente mais tarde.');
         }
         $email = mb_strtolower(trim($data['email']));
+        if ($google = $this->google($request)) {
+            $email = (string) $google['email'];
+        }
         if (User::withTrashed()->where('email', $email)->exists()) {
             $request->session()->forget([self::SESSION, 'signup.editing']);
 
@@ -108,13 +139,19 @@ class SignupController extends Controller
         if (! $signup) {
             return redirect()->route('signup');
         }
+        $google = $this->google($request);
+        $viaGoogle = $google && $google['email'] === $signup->email;
         $data = $request->validate([
             'first_name' => ['required', 'string', 'max:60'],
             'last_name' => ['required', 'string', 'max:80'],
             'company' => ['nullable', 'string', 'max:150'],
             'phone' => ['required', 'string', 'max:30', Phone::rule()],
-            'password' => ['required', Password::defaults()],
+            'password' => $viaGoogle ? ['nullable'] : ['required', Password::defaults()],
         ], [], ['first_name' => 'nome', 'last_name' => 'sobrenome', 'company' => 'empresa', 'phone' => 'celular', 'password' => 'senha']);
+        if ($viaGoogle) {
+            // Entra pelo Google: a senha fica aleatória (dá para criar uma em Esqueci minha senha).
+            $data['password'] = $signup->password ? null : Str::random(40);
+        }
         $phone = (string) Phone::normalize($data['phone']);
         if (! SignupService::brazilianMobile($phone)) {
             return back()->withErrors(['phone' => 'Informe um celular brasileiro com DDD (11 dígitos), que recebe SMS.']);
@@ -125,7 +162,7 @@ class SignupController extends Controller
         if (! $this->signups->available()) {
             return back()->with('error', 'O cadastro está indisponível no momento. Tente mais tarde.');
         }
-        $signup->fill(collect($data)->only(['first_name', 'last_name', 'company'])->map(fn ($v) => $v === null ? null : trim($v))->all() + ['phone' => $phone, 'password' => $data['password']]);
+        $signup->fill(collect($data)->only(['first_name', 'last_name', 'company'])->map(fn ($v) => $v === null ? null : trim($v))->all() + ['phone' => $phone] + ($data['password'] !== null ? ['password' => $data['password']] : []));
         if ($signup->isDirty('phone')) {
             // Outro número: o código enviado ao anterior deixa de valer.
             SmsCode::where(['purpose' => 'signup', 'subject_type' => 'signup', 'subject_id' => $signup->id])->whereNull('consumed_at')->update(['consumed_at' => now()]);
@@ -135,8 +172,11 @@ class SignupController extends Controller
         return $this->sendCode($request, $signup, 'phone');
     }
 
-    /** 3/3: confere o código; certo, cria a conta, entra e libera o app. */
-    public function verify(Request $request): RedirectResponse
+    /**
+     * 3/3: confere o código; certo, cria a conta, entra e libera o app (no endereço do login, pelo repasse ao app, na
+     * página certa e com as boas-vindas).
+     */
+    public function verify(Request $request): HttpResponse
     {
         $signup = $this->current($request);
         if (! $signup || ! $signup->hasDetails()) {
@@ -151,17 +191,21 @@ class SignupController extends Controller
         } catch (RuntimeException $e) {
             return back()->withErrors(['code' => $e->getMessage()]);
         }
-        $request->session()->forget([self::SESSION, 'signup.editing']);
-        Auth::login($user, true);
-        $request->session()->regenerate();
+        $google = $this->google($request);
+        if ($google && $google['email'] === $user->email) {
+            app(GoogleLogin::class)->link($user, GoogleProfile::fromArray($google));
+        }
+        $request->session()->forget([self::SESSION, 'signup.editing', GoogleController::SIGNUP]);
         $welcome = 'Conta criada e celular confirmado. Boas-vindas ao '.config('app.name').'!';
         $chosen = ($id = $request->session()->pull(CheckoutController::SESSION)) ? Plan::find($id) : null;
-        $request->session()->forget('url.intended');
+        // A conta nasce sempre no plano do cadastro (o Starter, "Experimente grátis"), com os dias grátis dele.
+        $account = $user->account;
+        $freeText = $account?->free_until && $account->onFreePlan() ? ' Seu plano '.$account->plan?->name.' é grátis até '.Dates::date($account->free_until->toDateString()).'.' : '';
         if ($chosen && (float) $chosen->price > 0) {
-            return redirect()->route('settings.plan', ['plano' => $chosen->id])->with('success', $welcome.' Agora é só concluir a contratação do plano escolhido.');
+            return $this->handoffs->complete($request, $user, 'signup', true, route('settings.plan', ['plano' => $chosen->id], false), ['success' => $welcome.$freeText.' Agora é só concluir a contratação do plano escolhido.']);
         }
 
-        return redirect()->route('home')->with('success', $welcome);
+        return $this->handoffs->complete($request, $user, 'signup', true, route('home', [], false), ['success' => $welcome.$freeText]);
     }
 
     public function resend(Request $request): RedirectResponse
@@ -187,7 +231,7 @@ class SignupController extends Controller
     /** "Usar um endereço de e-mail diferente": descarta o cadastro desta sessão. */
     public function restart(Request $request): RedirectResponse
     {
-        $request->session()->forget([self::SESSION, 'signup.editing']);
+        $request->session()->forget([self::SESSION, 'signup.editing', GoogleController::SIGNUP]);
 
         return redirect()->route('signup');
     }

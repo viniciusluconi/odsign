@@ -7,6 +7,7 @@ use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\FeatureManager;
+use App\Support\AuthDomain;
 use App\Support\Installation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -67,6 +68,10 @@ class InstallController extends Controller
             $lock->release();
         }
         Installation::reset();
+
+        if (AuthDomain::enabled()) {
+            return AuthDomain::away(AuthDomain::entryUrl());
+        }
 
         return redirect()->route('login')->with('status', 'Instalação concluída. Entre com o e-mail e a senha que você criou.');
     }

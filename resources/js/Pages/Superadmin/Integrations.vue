@@ -2,7 +2,7 @@
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { ArrowRight, CircleAlert, CircleCheck, CircleMinus, Clock, Copy, CreditCard, GitBranch, HardDrive, LayoutGrid, Mail, MessageCircle, MessageSquareText, MessagesSquare, MoreVertical, Sparkles, Stamp, Webhook } from '@/icons';
+import { ArrowRight, CircleAlert, CircleCheck, CircleMinus, Clock, Copy, CreditCard, GitBranch, HardDrive, LayoutGrid, LogIn, Mail, MessageCircle, MessageSquareText, MessagesSquare, MoreVertical, Sparkles, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import ModuleReviewDrawer from '@/Components/Superadmin/ModuleReviewDrawer.vue';
@@ -29,7 +29,7 @@ type Tone = 'success' | 'danger' | 'warning' | 'neutral';
 interface ReviewInfo { id: number; status: string; status_label: string; last_review_at: string | null; available_at: string | null; available_at_label: string | null }
 interface Reviews { items: Record<string, ReviewInfo>; running: string | null; types: string[]; aliases: Record<string, string>; blockers: string[] }
 interface FreeTsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
-const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; whatsappWebhookUrl: string; smsWebhookUrl: string | null; smsMaisWebhookUrl: string | null; smsApis: { value: string; label: string }[]; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; reviews: Reviews | null; freetsa: FreeTsaInfo; seal: SealInfo }>();
+const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; whatsappWebhookUrl: string; smsWebhookUrl: string | null; smsMaisWebhookUrl: string | null; smsApis: { value: string; label: string }[]; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; reviews: Reviews | null; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string } }>();
 
 /** Catálogo exibido: nome, descrição e ícone de cada integração. */
 const CATALOG: { type: string; name: string; title: string; description: string; icon: Component }[] = [
@@ -43,6 +43,7 @@ const CATALOG: { type: string; name: string; title: string; description: string;
     { type: 'smsmais', name: 'SMS Mais', title: 'SMS Mais (SMS)', description: 'Provedor principal do SMS da plataforma: código do cadastro público, códigos de acesso, convites e avisos (forma de envio SMS) e lembretes de cobrança.', icon: MessageSquareText },
     { type: 'sms', name: 'Comtele', title: 'Comtele (SMS)', description: 'Reserva automática do SMS da plataforma quando o principal recusa ou está fora do ar (ordem e liga/desliga em Superadmin › SMS).', icon: MessagesSquare },
     { type: 'freetsa', name: 'FreeTSA', title: 'Carimbo do tempo — FreeTSA (RFC 3161)', description: 'Carimbo do tempo independente sobre o PDF final de cada envelope concluído (só o SHA-256 sai do servidor).', icon: Clock },
+    { type: 'google', name: 'Google', title: 'Google (Continuar com o Google)', description: 'Entrar e criar conta com a conta Google no endereço do login, pelo OAuth com PKCE: só nome e e-mail, nenhum token guardado.', icon: LogIn },
     { type: 'icp_seal', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
 ];
 
@@ -378,6 +379,19 @@ function copyWebhook() {
                                 @update:model-value="(v) => (forms.icp_seal.credentials.icp_brand = (v ? true : false) as never)"
                             />
                         </template>
+                        <template v-else-if="current.type === 'google'">
+                            <UiInput id="google-client-id" v-model="forms.google.credentials.client_id" label="Client ID" placeholder="000000000000-abc.apps.googleusercontent.com" autocomplete="off" :error="credError('client_id')" />
+                            <UiInput id="google-client-secret" v-model="forms.google.credentials.client_secret" label="Client secret" placeholder="GOCSPX-..." autocomplete="off" :error="credError('client_secret')" />
+                            <div class="space-y-2 rounded-sm border border-ink-100 bg-surface-muted p-3">
+                                <p class="text-xs text-ink-700">URI de redirecionamento autorizado (cliente OAuth do tipo Aplicativo da Web)</p>
+                                <div class="flex items-center gap-2">
+                                    <code class="min-w-0 flex-1 truncate text-xs">{{ google.redirect_uri }}</code>
+                                    <button type="button" class="shrink-0 rounded-sm p-1 hover:bg-ink-050" aria-label="Copiar o endereço de retorno do Google" @click="copyText(google.redirect_uri)"><Copy :size="18" /></button>
+                                </div>
+                                <p class="text-xs text-ink-700">Domínio autorizado na marca (Branding): <b class="font-medium">{{ google.domain }}</b>, confirmado no Search Console.</p>
+                            </div>
+                            <p class="text-xs text-ink-700">Escopos só openid, email e profile (não sensíveis). Para o nome e o logotipo aparecerem na tela do Google, faça a verificação da marca. Com a integração ligada, o botão Continuar com o Google aparece no login e no cadastro.</p>
+                        </template>
                         <template v-else>
                             <p class="text-sm text-ink-700">Os webhooks de cada conta são cadastrados pelo cliente em Configurações › API, na aba Webhooks. Aqui fica apenas o tempo limite global.</p>
                             <UiInput v-model="forms.webhooks.credentials.timeout" type="number" min="1" max="60" label="Tempo limite (s)" help="De 1 a 60 segundos." :error="credError('timeout')" class="max-w-xs" />
@@ -400,8 +414,8 @@ function copyWebhook() {
                         <div class="mt-4 space-y-3 border-t border-ink-100 pt-4">
                             <UiInput v-if="current.type === 'mail'" v-model="testTo" label="Enviar teste para" type="email" placeholder="seu e-mail (padrão)" size="sm" :error="testToError" />
                             <template v-if="current.type === 'webhooks'">
-                                <UiInput v-model="testUrl" label="URL para teste" type="url" size="sm" :help="testUrl === webhookTestUrl ? 'Receptor de teste do OdSign: confere a assinatura e responde 200.' : 'Envia um evento test.ping para esta URL.'" />
-                                <button v-if="testUrl !== webhookTestUrl" type="button" class="text-xs text-accent-600 hover:underline" @click="testUrl = webhookTestUrl">Usar o receptor de teste do OdSign</button>
+                                <UiInput v-model="testUrl" label="URL para teste" type="url" size="sm" :help="testUrl === webhookTestUrl ? 'Receptor de teste do ODSign: confere a assinatura e responde 200.' : 'Envia um evento test.ping para esta URL.'" />
+                                <button v-if="testUrl !== webhookTestUrl" type="button" class="text-xs text-accent-600 hover:underline" @click="testUrl = webhookTestUrl">Usar o receptor de teste do ODSign</button>
                             </template>
                             <p v-if="current.type === 'freetsa' && freetsa.test_pending" class="flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" label="Teste em andamento" />Teste na fila (limite de 1 requisição por segundo)…</p>
                             <p v-else-if="current.type === 'freetsa' && current.i.last_test_ok && freetsa.test_result" class="text-xs text-ink-700">{{ freetsa.test_result }}</p>

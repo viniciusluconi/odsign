@@ -1,0 +1,48 @@
+<?php
+
+use App\Http\Controllers\Auth\GoogleController;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordController;
+use App\Http\Controllers\SignupController;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * Entrar, cadastro público e recuperação de senha. Com AUTH_DOMAIN (secure.odsign.com.br), estas rotas ficam no
+ * endereço do login (registradas em bootstrap/app.php) e terminam no app pelo repasse de uso único
+ * (App\Services\Auth\LoginHandoffs); sem ele, ficam no app (incluídas por routes/web.php), como antes.
+ * As telas que terminam no app pedem o estado criado por ele (login.state); os nomes das rotas não mudam.
+ */
+Route::middleware('guest')->group(function () {
+    // Cadastro público (Experimente grátis): e-mail → dados → código por SMS; a conta só nasce depois do código.
+    Route::get('/cadastro', [SignupController::class, 'show'])->middleware('login.state:signup')->name('signup');
+    Route::post('/cadastro', [SignupController::class, 'start'])->middleware('throttle:10,1')->name('signup.start');
+    Route::post('/cadastro/dados', [SignupController::class, 'details'])->middleware('throttle:10,1')->name('signup.details');
+    Route::post('/cadastro/codigo', [SignupController::class, 'verify'])->middleware('throttle:10,1')->name('signup.verify');
+    Route::post('/cadastro/reenviar', [SignupController::class, 'resend'])->middleware('throttle:10,1')->name('signup.resend');
+    Route::post('/cadastro/alterar', [SignupController::class, 'edit'])->name('signup.edit');
+    Route::post('/cadastro/recomecar', [SignupController::class, 'restart'])->name('signup.restart');
+    Route::get('/login', [LoginController::class, 'show'])->middleware('login.state:login')->name('login');
+    Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login');
+    // Entrar com código por SMS: o e-mail digitado no login; o código vai ao celular confirmado da conta.
+    Route::post('/login/sms', [LoginController::class, 'sendSms'])->middleware('throttle:login')->name('login.sms');
+    Route::get('/login/codigo', [LoginController::class, 'codeForm'])->name('login.code');
+    Route::post('/login/codigo', [LoginController::class, 'verifyCode'])->middleware('throttle:10,1')->name('login.code.verify');
+    Route::get('/esqueci-senha', [PasswordController::class, 'forgot'])->name('password.request');
+    Route::post('/esqueci-senha', [PasswordController::class, 'sendLink'])->middleware('throttle:login')->name('password.email');
+    // Recuperação pelo WhatsApp ou SMS: código no celular confirmado leva à mesma tela de nova senha.
+    Route::post('/esqueci-senha/whatsapp', [PasswordController::class, 'sendWhatsApp'])->middleware('throttle:login')->name('password.whatsapp');
+    Route::post('/esqueci-senha/sms', [PasswordController::class, 'sendSms'])->middleware('throttle:login')->name('password.sms');
+    Route::get('/esqueci-senha/codigo', [PasswordController::class, 'codeForm'])->name('password.code');
+    Route::post('/esqueci-senha/codigo', [PasswordController::class, 'verifyCode'])->middleware('throttle:10,1')->name('password.code.verify');
+    Route::get('/redefinir-senha/{token}', [PasswordController::class, 'resetForm'])->name('password.reset');
+    Route::post('/redefinir-senha', [PasswordController::class, 'reset'])->name('password.update');
+    // Continuar com o Google (App\Services\Auth\GoogleLogin): ida e volta pelo Google e, numa conta já usada, a
+    // confirmação única do vínculo com a senha atual ou o código por SMS.
+    Route::get('/google', [GoogleController::class, 'redirect'])->middleware(['login.state:login', 'throttle:20,1'])->name('google.redirect');
+    Route::get('/google/retorno', [GoogleController::class, 'callback'])->middleware('throttle:20,1')->name('google.callback');
+    Route::get('/google/vincular', [GoogleController::class, 'confirmForm'])->name('google.confirm');
+    Route::post('/google/vincular/senha', [GoogleController::class, 'confirmPassword'])->middleware('throttle:login')->name('google.confirm.password');
+    Route::post('/google/vincular/sms', [GoogleController::class, 'sendSms'])->middleware('throttle:10,1')->name('google.confirm.sms');
+    Route::post('/google/vincular/codigo', [GoogleController::class, 'confirmCode'])->middleware('throttle:10,1')->name('google.confirm.code');
+    Route::post('/google/vincular/cancelar', [GoogleController::class, 'cancel'])->name('google.confirm.cancel');
+});

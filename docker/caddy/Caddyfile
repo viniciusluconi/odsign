@@ -3,11 +3,25 @@ app.odsign.com.br {
 	request_body {
 		max_size 30MB
 	}
+	header Strict-Transport-Security "max-age=31536000"
 
 	# Produção: assets vêm de public/build (npm run build). Vite (HMR) e Mailpit não ficam expostos.
 	handle {
 		reverse_proxy app:8000
 	}
+}
+
+# Endereço do login (AUTH_DOMAIN): entrar, cadastro e senha (routes/secure.php), que devolvem a pessoa ao app com um
+# código de uso único. Os cabeçalhos (CSP, moldura, câmera) vêm do app (App\Http\Middleware\SecureHeaders).
+secure.odsign.com.br {
+	encode zstd gzip
+	request_body {
+		max_size 1MB
+	}
+	header Strict-Transport-Security "max-age=31536000"
+	@static path /build/*
+	header @static Cache-Control "public, max-age=31536000, immutable"
+	reverse_proxy app:8000
 }
 
 # Site público e central de ajuda: o mesmo app Laravel responde pelo domínio (routes/site.php e routes/docs.php).

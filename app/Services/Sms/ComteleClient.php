@@ -114,7 +114,7 @@ class ComteleClient implements SmsProvider
         }
 
         return Http::baseUrl(self::BASE_URLS[$this->api])->acceptJson()->asJson()->connectTimeout(5)->timeout(20)
-            ->withHeaders([$this->api === 'v4' ? 'x-api-key' : 'auth-key' => $this->key, 'User-Agent' => 'OdSign']);
+            ->withHeaders([$this->api === 'v4' ? 'x-api-key' : 'auth-key' => $this->key, 'User-Agent' => 'ODSign']);
     }
 
     /**
@@ -211,7 +211,7 @@ class ComteleClient implements SmsProvider
     }
 
     /**
-     * Envia um SMS para um número. $custom (identificador do OdSign) volta no webhook de status (messageCustom) e
+     * Envia um SMS para um número. $custom (identificador do ODSign) volta no webhook de status (messageCustom) e
      * liga a situação de entrega ao registro local; $tag aparece nos relatórios da Comtele.
      *
      * @return array{request_id: string|null}

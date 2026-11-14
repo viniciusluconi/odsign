@@ -2,13 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Auth\LoginController;
 use App\Jobs\DeliverWebhook;
+use App\Models\ActivityLog;
 use App\Models\ApiToken;
 use App\Models\User;
+use App\Models\UserIdentity;
 use App\Models\Webhook;
+use App\Services\Auth\GoogleOAuth;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Docs\OpenApiSpec;
 use App\Services\PhoneVerification;
+use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\OutboundUrl;
 use App\Support\Phone;
@@ -35,7 +40,34 @@ class SettingsController extends Controller
             'signature' => $sig ? ['full_name' => $sig->full_name, 'initials' => $sig->initials, 'type' => $sig->type, 'image' => $this->dataUri($sig->signature_path)] : null,
             'timezones' => ['America/Sao_Paulo', 'America/Manaus', 'America/Belem', 'America/Fortaleza', 'America/Recife', 'America/Cuiaba', 'America/Rio_Branco', 'America/Noronha', 'UTC', 'Europe/Lisbon'],
             'communications' => app(MarketingConsent::class)->status($u) + ['impersonating' => $request->session()->has('impersonator_id')],
+            'logins' => $this->logins($u),
         ]);
+    }
+
+    /** Formas de entrar do perfil: Google (vínculo) e código por SMS (quando vale para a pessoa). */
+    protected function logins(User $u): array
+    {
+        $google = $u->identities()->where('provider', UserIdentity::GOOGLE)->first();
+
+        return [
+            'google' => $google || (! $u->is_superadmin && app(GoogleOAuth::class)->configured() && feature('login.google', $u)) ? ['email' => $google?->email, 'linked_at' => $google?->linked_at?->toIso8601String()] : null,
+            'sms' => LoginController::smsAllowed($u, app(SmsService::class)) ? Phone::mask($u->phone) : null,
+            'superadmin' => (bool) $u->is_superadmin,
+        ];
+    }
+
+    /** Desvincula o Google (vale na hora, sem Desfazer, como revogar um token). Não vale no "acessar como". */
+    public function unlinkGoogle(Request $request)
+    {
+        abort_if($request->session()->has('impersonator_id'), 403, 'O vínculo é da própria pessoa: não pode ser desfeito no "acessar como".');
+        $u = $request->user();
+        $identity = $u->identities()->where('provider', UserIdentity::GOOGLE)->first();
+        if ($identity) {
+            $identity->delete();
+            ActivityLog::record('google_unlinked', $u, [], $u->activityLabel().' ('.$identity->email.')');
+        }
+
+        return back()->with('success', 'Google desvinculado. Para entrar, use o e-mail e a senha.');
     }
 
     /** Meu perfil › Comunicações: dicas, novidades e ofertas por WhatsApp e por e-mail (cada mudança fica registrada). */
@@ -296,7 +328,7 @@ class SettingsController extends Controller
         return Inertia::render('Settings/Api', [
             'tab' => $webhooks && $request->query('tab') === 'webhooks' ? 'webhooks' : 'tokens',
             'apiUrl' => rtrim((string) config('app.url'), '/').'/api/v1',
-            'tokens' => ApiToken::where('user_id', $user->id)->latest()->latest('id')->get()->map(fn (ApiToken $t) => [
+            'tokens' => ApiToken::personal()->where('user_id', $user->id)->latest()->latest('id')->get()->map(fn (ApiToken $t) => [
                 'id' => $t->id, 'name' => $t->name, 'created_at' => $t->created_at?->toIso8601String(), 'last_used_at' => $t->last_used_at?->toIso8601String(),
             ]),
             'newToken' => session('newToken'),

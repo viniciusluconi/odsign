@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { ArrowRight, LogIn } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
+import LoginAlternatives from '@/Components/Auth/LoginAlternatives.vue';
 import SignupBackdrop from '@/Components/Signup/SignupBackdrop.vue';
 import SignupIllustration from '@/Components/Signup/SignupIllustration.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
@@ -20,7 +21,7 @@ import { money } from '@/lib/format';
  * Cadastro público no padrão do trial do DocuSign: 1/3 e-mail numa página limpa; 2/3 dados e 3/3 código por SMS
  * num cartão de duas colunas sobre o app desfocado. A conta só é criada depois do código certo.
  */
-interface Plan { name: string; max_users: number | null; max_envelopes_month: number | null }
+interface Plan { name: string; max_users: number | null; max_envelopes_month: number | null; trial_days?: number; free_days?: number }
 const props = defineProps<{
     step: 'email' | 'details' | 'code';
     available: boolean;
@@ -37,6 +38,10 @@ const props = defineProps<{
     chosenPlan?: { name: string; cycle: string; price: number } | null;
     /** Pré-visualização do Superadmin (Configurações gerais): dados de exemplo, nada é enviado. */
     preview?: boolean;
+    /** Cadastro pelo Continuar com o Google: e-mail já confirmado (travado) e sem senha. */
+    google?: { email: string; name: string } | null;
+    /** Botão Continuar com o Google disponível (integração ligada). */
+    googleLogin?: boolean;
 }>();
 /** Na pré-visualização os formulários não são enviados. */
 function blocked(): boolean {
@@ -50,10 +55,10 @@ const previewSteps = [
     { key: 'existing', label: 'E-mail já cadastrado' },
 ];
 const page = usePage();
-const appName = computed(() => page.props.app?.name ?? 'OdSign');
+const appName = computed(() => page.props.app?.name ?? 'ODSign');
 
 // ---------------------------------------------------------------- 1/3 e-mail
-const emailForm = useForm({ email: props.email ?? '', marketing: false, website: '' });
+const emailForm = useForm({ email: props.google?.email ?? props.email ?? '', marketing: false, website: '' });
 const emailTouched = ref(false);
 const emailLocal = computed(() => (emailTouched.value && emailForm.email ? emailError(emailForm.email) : null));
 function start() {
@@ -66,7 +71,10 @@ const planLine = computed(() => {
     const p = props.plan;
     if (!p) return null;
     const envelopes = p.max_envelopes_month === null ? 'envelopes ilimitados' : `${p.max_envelopes_month} envelope(s) por mês`;
-    return `Plano ${p.name} grátis: ${envelopes}${p.max_users ? `, ${p.max_users} usuário(s)` : ''}.`;
+    // Plano do cadastro com teste grátis: a conta já começa nele, pelos dias do teste.
+    // Plano de entrada (o Starter): grátis pelos dias dele, só no cadastro.
+    const free = p.free_days ? `grátis por ${p.free_days === 1 ? '1 dia' : `${p.free_days} dias`}` : 'grátis';
+    return `Plano ${p.name} ${free}: ${envelopes}${p.max_users ? `, ${p.max_users} usuário(s)` : ''}.`;
 });
 
 // ---------------------------------------------------------------- 2/3 dados
@@ -84,7 +92,7 @@ const local = computed(() =>
               first_name: detailsForm.first_name.trim() ? null : 'Informe o nome.',
               last_name: detailsForm.last_name.trim() ? null : 'Informe o sobrenome.',
               phone: detailsForm.phone.trim() ? phoneError(detailsForm.phone) : 'Informe o celular com DDD.',
-              password: passwordError(detailsForm.password),
+              password: props.google ? null : passwordError(detailsForm.password),
           }
         : { first_name: null, last_name: null, phone: null, password: null },
 );
@@ -134,12 +142,12 @@ const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dad
         <!-- 1/3: página limpa, como a entrada do trial do DocuSign -->
         <template v-if="step === 'email'">
             <header class="flex h-16 items-center justify-between gap-4 border-b border-ink-100 px-4 sm:px-8">
-                <Link :href="route('login')" :aria-label="`${appName}: entrar`"><AppLogo :name="appName" size="lg" /></Link>
-                <p class="text-sm text-ink-700">Já tem uma conta? <Link :href="route('login')" class="font-medium text-accent-600 hover:underline">Entrar</Link></p>
+                <a :href="route('login')" :aria-label="`${appName}: entrar`"><AppLogo :name="appName" size="lg" /></a>
+                <p class="text-sm text-ink-700">Já tem uma conta? <a :href="route('login')" class="font-medium text-accent-600 hover:underline">Entrar</a></p>
             </header>
             <main class="mx-auto max-w-md px-4 pt-14 pb-16 sm:pt-20">
                 <template v-if="existing">
-                    <h1 class="text-center text-[32px] leading-10 font-normal">Bem-vindo(a) de volta!</h1>
+                    <h1 class="text-center text-[32px] leading-10 font-semibold">Bem-vindo(a) de volta!</h1>
                     <p class="mt-3 text-center text-ink-700">Você já tem uma conta com <b class="text-ink-900">{{ existing }}</b>. Entre para continuar.</p>
                     <div class="mt-8 space-y-3">
                         <UiButton variant="primary" size="lg" block :href="route('login', { email: existing })"><LogIn :size="20" />Continuar para o login</UiButton>
@@ -148,7 +156,7 @@ const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dad
                     <p class="mt-6 text-center"><button type="button" class="text-sm text-accent-600 hover:underline" @click="restart">Usar um endereço de e-mail diferente</button></p>
                 </template>
                 <template v-else>
-                    <h1 class="text-center text-[32px] leading-10 font-normal">Experimente o {{ appName }} gratuitamente</h1>
+                    <h1 class="text-center text-[32px] leading-10 font-semibold">Experimente o {{ appName }} gratuitamente</h1>
                     <p class="mt-2 text-center font-medium">Sem exigência de cartão de crédito</p>
                     <UiAlert v-if="chosenPlan && available" tone="info" class="mt-6">
                         Você escolheu o plano <b>{{ chosenPlan.name }}</b> ({{ chosenPlan.cycle === 'yearly' ? 'anual' : 'mensal' }}, {{ money(chosenPlan.price) }}/{{ chosenPlan.cycle === 'yearly' ? 'ano' : 'mês' }}). Crie
@@ -156,7 +164,8 @@ const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dad
                     </UiAlert>
                     <UiAlert v-if="!available" tone="warning" class="mt-8">O cadastro está indisponível no momento. Tente de novo mais tarde ou fale com o suporte.</UiAlert>
                     <form v-else class="mt-8 space-y-5" novalidate @submit.prevent="start">
-                        <UiInput id="email" v-model="emailForm.email" label="E-mail" type="email" autocomplete="email" required autofocus :error="emailForm.errors.email || emailLocal" @blur="emailTouched = true" />
+                        <UiInput v-if="google" id="email" :model-value="google.email" label="E-mail" type="email" readonly help="Confirmado pelo Google. Você vai entrar com a sua conta Google." />
+                        <UiInput v-else id="email" v-model="emailForm.email" label="E-mail" type="email" autocomplete="email" required autofocus :error="emailForm.errors.email || emailLocal" @blur="emailTouched = true" />
                         <!-- Armadilha para robôs: pessoas não veem nem preenchem este campo. -->
                         <input v-model="emailForm.website" type="text" name="website" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true" />
                         <UiCheckbox v-model="emailForm.marketing" :label="`Quero receber dicas, novidades e ofertas do ${appName} por e-mail e WhatsApp. Posso cancelar quando quiser.`" />
@@ -169,6 +178,7 @@ const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dad
                         </p>
                         <UiButton type="submit" variant="primary" size="lg" block :loading="emailForm.processing">Começar agora</UiButton>
                     </form>
+                    <LoginAlternatives v-if="available && !google" class="mt-5" :google="googleLogin" size="lg" :google-href="route('google.redirect', { para: 'cadastro' })" />
                     <p v-if="available && planLine" class="mt-6 text-center text-sm text-ink-700">{{ planLine }}</p>
                 </template>
             </main>
@@ -183,7 +193,7 @@ const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dad
                         <p class="text-xs font-medium text-ink-700 tabular-nums">{{ step === 'details' ? '2 / 3' : '3 / 3' }}</p>
 
                         <template v-if="step === 'details'">
-                            <h1 id="signup-title" class="mt-3 text-[32px] leading-10 font-normal">Vamos começar!</h1>
+                            <h1 id="signup-title" class="mt-3 text-[32px] leading-10 font-semibold">Vamos começar!</h1>
                             <p class="mt-2 text-ink-700">Vamos começar pelo básico. Insira suas informações abaixo.</p>
                             <form class="mt-6 space-y-4" novalidate @submit.prevent="next">
                                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -192,14 +202,14 @@ const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dad
                                 </div>
                                 <UiPhoneInput id="phone" v-model="detailsForm.phone" label="Celular" required :error="detailsForm.errors.phone || local.phone" :help="`Com DDD. Enviaremos um código por SMS para confirmar. Pelo WhatsApp, você recebe as mensagens da sua conta no ${appName}.`" />
                                 <UiInput id="company" v-model="detailsForm.company" label="Empresa (opcional)" autocomplete="organization" :error="detailsForm.errors.company" help="Nome da conta. Vazio: usamos o seu nome." />
-                                <UiInput id="password" v-model="detailsForm.password" label="Crie uma senha" type="password" autocomplete="new-password" required :error="detailsForm.errors.password || local.password" :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" />
+                                <UiInput v-if="!google" id="password" v-model="detailsForm.password" label="Crie uma senha" type="password" autocomplete="new-password" required :error="detailsForm.errors.password || local.password" :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" />
                                 <UiButton type="submit" variant="primary" size="lg" block :loading="detailsForm.processing">Próximo<ArrowRight :size="20" /></UiButton>
                             </form>
-                            <p class="mt-4 text-xs text-ink-700">E-mail da conta: <b class="text-ink-900">{{ email }}</b></p>
+                            <p class="mt-4 text-xs text-ink-700">E-mail da conta: <b class="text-ink-900">{{ email }}</b><template v-if="google"> (entra com o Google)</template></p>
                         </template>
 
                         <template v-else>
-                            <h1 id="signup-title" class="mt-3 text-[32px] leading-10 font-normal">Confirme seu celular</h1>
+                            <h1 id="signup-title" class="mt-3 text-[32px] leading-10 font-semibold">Confirme seu celular</h1>
                             <p class="mt-2 text-ink-700">Enviamos um código de 6 dígitos por SMS para <b class="text-ink-900 tabular-nums">{{ masked }}</b>. Digite-o para liberar o acesso.</p>
                             <form class="mt-6 space-y-4" @submit.prevent="verify">
                                 <UiInput

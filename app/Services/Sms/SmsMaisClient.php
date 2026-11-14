@@ -114,7 +114,7 @@ class SmsMaisClient implements SmsProvider
         }
         try {
             $res = Http::baseUrl(self::BASE_URL)->acceptJson()->asJson()->connectTimeout(5)->timeout(20)
-                ->withToken($this->token)->withHeaders($headers + ['User-Agent' => 'OdSign'])
+                ->withToken($this->token)->withHeaders($headers + ['User-Agent' => 'ODSign'])
                 ->{$method}($uri, $data);
         } catch (ConnectionException $e) {
             throw SmsException::connection(self::NAME, $e);
@@ -182,7 +182,7 @@ class SmsMaisClient implements SmsProvider
     }
 
     /**
-     * Envia um SMS pelo lote (POST /send) com o identificador do OdSign como ext_id: repetido, a SMS Mais não
+     * Envia um SMS pelo lote (POST /send) com o identificador do ODSign como ext_id: repetido, a SMS Mais não
      * duplica (o mesmo identificador vai em Idempotency-Key). Situação "não enviado" na resposta vira recusa; uma
      * resposta que não dá para interpretar fica em dúvida (pode ter sido aceita).
      */

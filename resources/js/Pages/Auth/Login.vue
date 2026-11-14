@@ -1,14 +1,24 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
+import LoginAlternatives from '@/Components/Auth/LoginAlternatives.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 
-const props = defineProps<{ status?: string | null; email?: string | null; signup?: boolean }>();
+/** Entrar com e-mail e senha e, quando disponíveis, Continuar com o Google e Receber código por SMS (no e-mail digitado). */
+const props = defineProps<{ status?: string | null; email?: string | null; signup?: boolean; google?: boolean; sms?: boolean }>();
 const form = useForm({ email: props.email ?? '', password: '', remember: true });
 const submit = () => form.post(route('login'), { onFinish: () => form.reset('password') });
+
+const smsForm = useForm({ email: '', remember: true });
+function bySms() {
+    form.clearErrors();
+    smsForm.email = form.email;
+    smsForm.remember = form.remember;
+    smsForm.post(route('login.sms'), { onError: (errors) => errors.email && form.setError('email', errors.email) });
+}
 </script>
 
 <template>
@@ -24,6 +34,7 @@ const submit = () => form.post(route('login'), { onFinish: () => form.reset('pas
             </div>
             <UiButton type="submit" variant="primary" block :loading="form.processing">Entrar</UiButton>
         </form>
+        <LoginAlternatives class="mt-4" :google="google" :sms="sms" :sms-loading="smsForm.processing" @sms="bySms" />
         <template v-if="signup" #below>
             <p class="mt-6 text-center text-sm text-ink-700">Não tem uma conta? <Link :href="route('signup')" class="font-medium text-accent-600 hover:underline">Experimente grátis</Link></p>
         </template>

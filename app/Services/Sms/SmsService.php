@@ -35,6 +35,9 @@ use RuntimeException;
  */
 class SmsService
 {
+    /** Tamanho máximo com a linha do código ligado ao domínio (o da SMS Mais sem SMS longo). */
+    public const ORIGIN_MAX_CHARS = 160;
+
     /** Segundos até conferir um código sem confirmação (a consulta da situação resolve a dúvida). */
     public const RECHECK_SECONDS = 60;
 
@@ -236,7 +239,7 @@ class SmsService
      * @param  array<string, string|null>  $values
      * @return array{0: string, 1: string}
      */
-    public function compose(string $action, array $values, ?string $template = null): array
+    public function compose(string $action, array $values, ?string $template = null, ?string $origin = null): array
     {
         $template ??= $this->template($action);
         $values += ['app' => (string) config('app.name'), 'minutos' => (string) VerificationCodes::TTL_MINUTES];
@@ -251,6 +254,16 @@ class SmsService
         $stored = SmsText::render($template, $masked);
         if ($this->stripAccents()) {
             [$text, $stored] = [SmsText::ascii($text), SmsText::ascii($stored)];
+        }
+        // Código ligado ao endereço onde é digitado (última linha "@host #código", padrão do Safari e do Chrome): o
+        // celular só oferece preencher o código nesse endereço, não numa página falsa. Fica fora do texto editável e só
+        // entra se o SMS continuar com até 160 caracteres e sem parte a mais (o histórico guarda a linha mascarada).
+        if ($origin && preg_match('/^[a-z0-9.-]+$/i', $origin) && preg_match('/^\d{4,8}$/', (string) ($values['codigo'] ?? ''))) {
+            $line = "\n@{$origin} #".$values['codigo'];
+            if (mb_strlen($text.$line) <= self::ORIGIN_MAX_CHARS && SmsText::measure($text.$line)['segments'] <= max(1, SmsText::measure($text)['segments'])) {
+                $text .= $line;
+                $stored .= "\n@{$origin} #".str_repeat('•', 6);
+            }
         }
 
         return [$text, $stored];
@@ -359,7 +372,7 @@ class SmsService
      */
     protected function prepare(string $action, string $to, array $values, array $context, bool $countsQuota): array
     {
-        [$text, $stored] = $this->compose($action, $values);
+        [$text, $stored] = $this->compose($action, $values, null, isset($context['origin']) && is_string($context['origin']) ? $context['origin'] : null);
         $message = SmsMessage::create($this->base($action, $to, $context) + [
             'body' => $stored,
             'segments' => max(1, SmsText::measure($text)['segments']),
@@ -693,7 +706,7 @@ class SmsService
 
     /**
      * Callback da Comtele (token da URL já conferido): situação de entrega ("Status") ou resposta do destinatário
-     * ("Replies"). A mensagem é encontrada pelo "custom" enviado (identificador do OdSign) ou pelo messageId.
+     * ("Replies"). A mensagem é encontrada pelo "custom" enviado (identificador do ODSign) ou pelo messageId.
      * Idempotente: a situação só avança e campos em formato inesperado são ignorados.
      */
     public function handleWebhook(array $payload): void

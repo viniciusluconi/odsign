@@ -46,7 +46,8 @@ class PasswordController extends Controller
         $request->session()->put('password.whatsapp_email', $email);
         $request->session()->put('password.channel', $channel);
         $user = User::where('email', $email)->where('status', 'active')->first();
-        if ($user && $user->phone && $user->phone_verified_at && in_array($channel, $verification->channels('password_reset'), true)) {
+        // O Superadmin recupera a senha só pelo link no e-mail: quem tomar o chip dele não chega à plataforma.
+        if ($user && ! $user->is_superadmin && $user->phone && $user->phone_verified_at && in_array($channel, $verification->channels('password_reset'), true)) {
             try {
                 $verification->codes($channel)->send('password', $user, $user->phone, ['account_id' => $user->account_id, 'user_id' => $user->id]);
             } catch (RuntimeException) {
@@ -74,7 +75,7 @@ class PasswordController extends Controller
         $email = $request->session()->get('password.whatsapp_email');
         $user = $email ? User::where('email', $email)->where('status', 'active')->first() : null;
         try {
-            if (! $user) {
+            if (! $user || $user->is_superadmin) {
                 throw new RuntimeException('invalid');
             }
             $codes->verify('password', $user, (string) $request->input('code'));

@@ -156,7 +156,7 @@ class SmsIntegrationTest extends TestCase
 
     public function test_text_rendering_accents_and_segments(): void
     {
-        $this->assertSame('OdSign: Olá, Ana. Código 123', SmsText::render('{{app}}: Olá, {{ nome }} . Código {{codigo}}', ['app' => 'OdSign', 'nome' => 'Ana', 'codigo' => '123']));
+        $this->assertSame('ODSign: Olá, Ana. Código 123', SmsText::render('{{app}}: Olá, {{ nome }} . Código {{codigo}}', ['app' => 'ODSign', 'nome' => 'Ana', 'codigo' => '123']));
         $this->assertSame(['app', 'nome'], SmsText::variables('{{app}} {{nome}} {{app}}'));
         $this->assertSame('Ola, Joao: acao confirmada - valido...', SmsText::ascii('Olá, João: ação confirmada — válido…'));
         $this->assertSame(['chars' => 160, 'segments' => 1, 'unicode' => false, 'per_segment' => 160], SmsText::measure(str_repeat('a', 160)));
@@ -458,14 +458,14 @@ class SmsIntegrationTest extends TestCase
         $plan = Plan::factory()->create(['name' => 'Starter', 'price' => 0]);
         $sa = User::factory()->superadmin()->create();
         $this->actingAs($sa)->get(route('superadmin.settings.general'))->assertInertia(fn ($p) => $p->where('settings.signup_enabled', false)->where('signup.url', route('signup'))->has('signup.issues'));
-        $this->post(route('superadmin.system.settings'), ['app_name' => 'OdSign', 'signup_enabled' => true, 'signup_plan_id' => $plan->id, 'signup_terms_url' => 'nao-e-url'])->assertSessionHasErrors('signup_terms_url');
-        $this->post(route('superadmin.system.settings'), ['app_name' => 'OdSign', 'signup_enabled' => true, 'signup_plan_id' => $plan->id, 'signup_terms_url' => 'https://odsign.test/termos', 'signup_privacy_url' => null])->assertSessionHas('success');
+        $this->post(route('superadmin.system.settings'), ['app_name' => 'ODSign', 'signup_enabled' => true, 'signup_plan_id' => $plan->id, 'signup_terms_url' => 'nao-e-url'])->assertSessionHasErrors('signup_terms_url');
+        $this->post(route('superadmin.system.settings'), ['app_name' => 'ODSign', 'signup_enabled' => true, 'signup_plan_id' => $plan->id, 'signup_terms_url' => 'https://odsign.test/termos', 'signup_privacy_url' => null])->assertSessionHas('success');
         $signup = app(SignupService::class);
         $this->assertTrue($signup->enabled());
         $this->assertSame($plan->id, $signup->plan()->id);
         $this->assertSame('https://odsign.test/termos', $signup->termsUrl());
         // Salvar sem os campos do cadastro (outra tela/versão) não desliga o cadastro.
-        $this->post(route('superadmin.system.settings'), ['app_name' => 'OdSign'])->assertSessionHas('success');
+        $this->post(route('superadmin.system.settings'), ['app_name' => 'ODSign'])->assertSessionHas('success');
         $this->assertTrue($signup->enabled());
     }
 

@@ -7,11 +7,13 @@ use App\Models\Envelope;
 use App\Models\Signup;
 use App\Models\User;
 use App\Services\Ai\AnthropicService;
+use App\Services\Auth\LoginHandoffs;
 use App\Services\Billing\AsaasClient;
 use App\Services\FeatureManager;
 use App\Services\Git\GitRepository;
 use App\Services\IntegrationConfigurator;
 use App\Services\Journeys\JourneyService;
+use App\Services\Support\SiteSupport;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -50,11 +52,39 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by(strtolower((string) $r->input('email')).'|'.$r->ip()));
         RateLimiter::for('signing', fn (Request $r) => Limit::perMinute(60)->by($r->ip()));
         RateLimiter::for('api', fn (Request $r) => Limit::perMinute(120)->by($r->user()?->id ?: $r->ip()));
+        // Painel Ajuda: a consulta da conversa (a cada 2 s esperando a IA) e o envio, em baldes próprios por pessoa.
+        RateLimiter::for('support-poll', fn (Request $r) => Limit::perMinute(90)->by('support-poll:'.($r->user()?->id ?: $r->ip())));
+        RateLimiter::for('support-send', fn (Request $r) => [
+            Limit::perMinute(10)->by('support-send:'.($r->user()?->id ?: $r->ip())),
+            Limit::perHour(60)->by('support-send-hour:'.($r->user()?->id ?: $r->ip())),
+        ]);
+        // Chat do site (sem login, SiteSupport): pedidos por minuto (as conversas começadas por IP, por e-mail e no total
+        // do dia ficam em SiteChatController::START_LIMITS); consultar e escrever, por conversa (o cookie) e por IP.
+        // Mensagem em português para o chat.
+        $siteChat = fn (Limit $limit) => $limit->response(fn (Request $r, array $headers) => response()->json(
+            ['message' => 'Muitas tentativas seguidas. Espere um pouco e tente de novo.'], 429, $headers + ['Cache-Control' => 'no-store, private'],
+        ));
+        // A conversa pelo cookie; sem ele (quem ainda não começou), pelo IP: nunca uma chave só para todos.
+        $siteToken = fn (Request $r) => is_string($t = $r->cookie(SiteSupport::COOKIE)) && $t !== '' ? 'conversa:'.sha1($t) : 'ip:'.$r->ip();
+        RateLimiter::for('site-chat-start', fn (Request $r) => array_map($siteChat, [
+            Limit::perMinute(10)->by('site-chat-form:'.$r->ip()),
+        ]));
+        RateLimiter::for('site-chat-poll', fn (Request $r) => array_map($siteChat, [
+            Limit::perMinute(90)->by('site-chat-poll:'.$siteToken($r)),
+            Limit::perMinute(240)->by('site-chat-poll-ip:'.$r->ip()),
+        ]));
+        RateLimiter::for('site-chat-send', fn (Request $r) => array_map($siteChat, [
+            Limit::perMinute(10)->by('site-chat-send:'.$siteToken($r)),
+            Limit::perHour(60)->by('site-chat-send-hour:'.$siteToken($r)),
+            Limit::perMinute(30)->by('site-chat-send-ip:'.$r->ip()),
+        ]));
 
         Event::listen(Login::class, function (Login $e) {
             $first = $e->user instanceof User && $e->user->last_login_at === null;
             $e->user->forceFill(['last_login_at' => now()])->saveQuietly();
-            ActivityLog::record('login', $e->user);
+            // A forma de entrar (Google, código por SMS, cadastro) vem do LoginHandoffs; a senha fica como antes.
+            $method = request()->attributes->get('login_method');
+            ActivityLog::record('login', $e->user, [], is_string($method) && $method !== 'password' && isset(LoginHandoffs::METHODS[$method]) ? $e->user->activityLabel().' ('.LoginHandoffs::METHODS[$method].')' : null);
             // Primeiro acesso de quem foi criado por um administrador: boas-vindas da equipe pelo WhatsApp. O cadastro
             // público tem as próprias boas-vindas, e o "acessar como" do Superadmin não conta como acesso da pessoa.
             if ($first && ! $e->user->is_superadmin && ! request()->routeIs('*impersonate*')) {

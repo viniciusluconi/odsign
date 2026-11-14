@@ -148,7 +148,7 @@ class SuperadminTest extends TestCase
     public function test_system_page_and_predefined_actions(): void
     {
         $this->get(route('superadmin.system.index'))->assertRedirect(route('superadmin.dashboard'));
-        $this->get(route('superadmin.dashboard'))->assertInertia(fn ($p) => $p->has('system.health')->has('system.details')->missing('system.vps')->missing('system.settings')->has('system.integrations', 11)->where('system.ai.configured', false)->has('system.releases')->has('system.actions'));
+        $this->get(route('superadmin.dashboard'))->assertInertia(fn ($p) => $p->has('system.health')->has('system.details')->missing('system.vps')->missing('system.settings')->has('system.integrations', 12)->where('system.ai.configured', false)->has('system.releases')->has('system.actions'));
         $this->post(route('superadmin.system.action', 'clear-cache'))->assertSessionHas('success');
         $this->post(route('superadmin.system.action', 'rm-rf'))->assertNotFound();
     }

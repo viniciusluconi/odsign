@@ -21,7 +21,7 @@ interface SmsProvider
     public function supportsLookup(): bool;
 
     /**
-     * Envia um SMS. $reference é o identificador único da mensagem no OdSign: volta no webhook e, na SMS Mais,
+     * Envia um SMS. $reference é o identificador único da mensagem no ODSign: volta no webhook e, na SMS Mais,
      * impede envio em dobro quando repetido. $tag aparece nos relatórios do provedor.
      *
      * @return array{request_id: string|null, note?: string|null}

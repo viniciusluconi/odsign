@@ -2,7 +2,7 @@
 
 use App\Http\Controllers\AsaasWebhookController;
 use App\Http\Controllers\Auth\LoginController;
-use App\Http\Controllers\Auth\PasswordController;
+use App\Http\Controllers\Auth\LoginEntryController;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\AvatarController;
 use App\Http\Controllers\BrandingController;
@@ -16,19 +16,22 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\InstallController;
 use App\Http\Controllers\JourneyLinkController;
+use App\Http\Controllers\Mobile;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SigningController;
-use App\Http\Controllers\SignupController;
 use App\Http\Controllers\Site\SeoController;
 use App\Http\Controllers\SmsWebhookController;
 use App\Http\Controllers\Superadmin;
+use App\Http\Controllers\SupportChatController;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\VerifyController;
 use App\Http\Controllers\WebhookTestController;
 use App\Http\Controllers\WhatsAppWebhookController;
+use App\Support\AuthDomain;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // ---------------------------------------------------------------- instalação (uma única vez)
@@ -36,28 +39,25 @@ Route::get('/instalar', [InstallController::class, 'show'])->name('install.show'
 Route::post('/instalar', [InstallController::class, 'store'])->name('install.store');
 
 // ---------------------------------------------------------------- autenticação
-Route::middleware('guest')->group(function () {
-    // Cadastro público (Experimente grátis): e-mail → dados → código por SMS; a conta só nasce depois do código.
-    Route::get('/cadastro', [SignupController::class, 'show'])->name('signup');
-    Route::post('/cadastro', [SignupController::class, 'start'])->middleware('throttle:10,1')->name('signup.start');
-    Route::post('/cadastro/dados', [SignupController::class, 'details'])->middleware('throttle:10,1')->name('signup.details');
-    Route::post('/cadastro/codigo', [SignupController::class, 'verify'])->middleware('throttle:10,1')->name('signup.verify');
-    Route::post('/cadastro/reenviar', [SignupController::class, 'resend'])->middleware('throttle:10,1')->name('signup.resend');
-    Route::post('/cadastro/alterar', [SignupController::class, 'edit'])->name('signup.edit');
-    Route::post('/cadastro/recomecar', [SignupController::class, 'restart'])->name('signup.restart');
-    Route::get('/login', [LoginController::class, 'show'])->name('login');
-    Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login');
-    Route::get('/esqueci-senha', [PasswordController::class, 'forgot'])->name('password.request');
-    Route::post('/esqueci-senha', [PasswordController::class, 'sendLink'])->middleware('throttle:login')->name('password.email');
-    // Recuperação pelo WhatsApp ou SMS: código no celular confirmado leva à mesma tela de nova senha.
-    Route::post('/esqueci-senha/whatsapp', [PasswordController::class, 'sendWhatsApp'])->middleware('throttle:login')->name('password.whatsapp');
-    Route::post('/esqueci-senha/sms', [PasswordController::class, 'sendSms'])->middleware('throttle:login')->name('password.sms');
-    Route::get('/esqueci-senha/codigo', [PasswordController::class, 'codeForm'])->name('password.code');
-    Route::post('/esqueci-senha/codigo', [PasswordController::class, 'verifyCode'])->middleware('throttle:10,1')->name('password.code.verify');
-    Route::get('/redefinir-senha/{token}', [PasswordController::class, 'resetForm'])->name('password.reset');
-    Route::post('/redefinir-senha', [PasswordController::class, 'reset'])->name('password.update');
-});
+// Entrar, cadastro e recuperação de senha (routes/secure.php): com AUTH_DOMAIN, no endereço do login
+// (secure.odsign.com.br, registradas em bootstrap/app.php); sem ele, aqui no app, como antes.
+if (AuthDomain::enabled()) {
+    // O app cria o estado do login na própria sessão e manda ao secure.; o retorno troca o código de uso único pela
+    // sessão do app (App\Services\Auth\LoginHandoffs).
+    Route::get('/entrar', [LoginEntryController::class, 'login'])->name('login.start');
+    Route::get('/entrar/retorno', [LoginEntryController::class, 'back'])->middleware('throttle:30,1')->name('login.return');
+    // Endereços antigos (links salvos, site, central e e-mails já enviados): o mesmo caminho no secure.
+    Route::get('/login', [LoginEntryController::class, 'login'])->name('login.legacy');
+    Route::get('/cadastro', [LoginEntryController::class, 'signup'])->name('signup.legacy');
+    Route::get('/esqueci-senha', [LoginEntryController::class, 'legacy'])->name('password.legacy');
+    Route::get('/redefinir-senha/{token}', [LoginEntryController::class, 'legacy'])->name('password.reset.legacy');
+} else {
+    Route::get('/entrar', fn (Request $request) => redirect()->route('login', $request->query()))->name('login.start');
+    Route::group([], base_path('routes/secure.php'));
+}
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
+// App do celular: o login abre no navegador do sistema com o desafio PKCE e volta ao app por odsign:// (AppLogins).
+Route::get('/app/entrar', [Mobile\LoginController::class, 'start'])->middleware('throttle:20,1')->name('mobile.login');
 
 // ---------------------------------------------------------------- assinatura pública (link seguro, sem login)
 Route::prefix('assinar/{token}')->middleware('throttle:signing')->name('signing.')->group(function () {
@@ -113,6 +113,16 @@ Route::middleware('auth')->group(function () {
     Route::get('/confirmar-celular', [PhoneVerificationController::class, 'show'])->name('phone.show');
     Route::post('/confirmar-celular/enviar', [PhoneVerificationController::class, 'send'])->middleware('throttle:10,1')->name('phone.send');
     Route::post('/confirmar-celular', [PhoneVerificationController::class, 'verify'])->middleware('throttle:10,1')->name('phone.verify');
+});
+
+// ---------------------------------------------------------------- painel Ajuda (chat do atendimento e central de ajuda)
+// Fora do phone.verified: quem ainda não confirmou o celular também pode pedir ajuda. A conversa é da própria pessoa:
+// Superadmin e "acessar como" recebem 403 (AppSupport::availableFor). Limitadores próprios (AppServiceProvider).
+Route::middleware('auth')->prefix('ajuda')->name('support.')->group(function () {
+    Route::get('/conversa', [SupportChatController::class, 'show'])->middleware('throttle:support-poll')->name('chat.show');
+    Route::post('/conversa', [SupportChatController::class, 'send'])->middleware('throttle:support-send')->name('chat.send');
+    Route::post('/conversa/nota', [SupportChatController::class, 'rate'])->middleware('throttle:support-send')->name('chat.rate');
+    Route::get('/artigos', [SupportChatController::class, 'articles'])->middleware('throttle:support-poll')->name('articles');
 });
 
 // ---------------------------------------------------------------- app autenticado
@@ -193,6 +203,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::get('/', fn () => redirect()->route('settings.profile'));
         Route::get('/perfil', [SettingsController::class, 'profile'])->name('profile');
         Route::put('/perfil', [SettingsController::class, 'updateProfile'])->name('profile.update');
+        Route::delete('/perfil/google', [SettingsController::class, 'unlinkGoogle'])->name('profile.google.destroy');
         Route::put('/senha', [SettingsController::class, 'updatePassword'])->name('password.update');
         Route::put('/celular', [SettingsController::class, 'updatePhone'])->name('phone.update');
         Route::put('/comunicacoes', [SettingsController::class, 'updateCommunications'])->name('communications.update');
@@ -210,6 +221,12 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/plano/pagamento', [CheckoutController::class, 'pay'])->middleware('throttle:10,1')->name('plan.checkout');
             Route::get('/plano/pagamento/situacao', [CheckoutController::class, 'status'])->middleware('throttle:60,1')->name('plan.payment.status');
             Route::post('/plano/cancelar', [CheckoutController::class, 'cancel'])->name('plan.cancel');
+            // Cancelar o plano (a cobrança recorrente para na hora; o plano segue até o fim do período pago).
+            Route::post('/plano/cancelar-plano', [CheckoutController::class, 'cancelPlan'])->middleware('throttle:10,1')->name('plan.cancel-subscription');
+            // Desfazer o cancelamento até o último dia: a renovação volta como antes.
+            Route::post('/plano/desfazer-cancelamento', [CheckoutController::class, 'resumePlan'])->middleware('throttle:10,1')->name('plan.resume');
+            // Teste grátis do plano (Superadmin › Planos, dias de teste): sem cartão, um por conta.
+            Route::post('/plano/teste', [CheckoutController::class, 'trial'])->middleware('throttle:10,1')->name('plan.trial');
             Route::get('/conta', [SettingsController::class, 'account'])->name('account');
             Route::put('/conta', [SettingsController::class, 'updateAccount'])->name('account.update');
             Route::get('/usuarios', [SettingsController::class, 'users'])->name('users');
@@ -312,7 +329,10 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/whatsapp/acoes/associar', [Superadmin\WhatsAppController::class, 'autoLink'])->middleware('throttle:10,1')->name('whatsapp.actions.autolink');
             Route::put('/whatsapp/acoes/{action}', [Superadmin\WhatsAppController::class, 'updateAction'])->name('whatsapp.actions.update');
             Route::post('/whatsapp/acoes/{action}/testar', [Superadmin\WhatsAppController::class, 'testAction'])->middleware('throttle:10,1')->name('whatsapp.actions.test');
-            // Chat: conversas (convites, códigos, jornadas e respostas), resposta da equipe, assumir/devolver e assistente de IA.
+            // Atendimento (item próprio do menu; antes, a aba Chat de WhatsApp, que redireciona para cá): conversas dos três
+            // canais (convites, códigos, jornadas e respostas), resposta da equipe, assumir/devolver e assistente de IA. As
+            // chamadas da tela seguem em /whatsapp/chat.
+            Route::get('/atendimento', [Superadmin\WhatsAppChatController::class, 'page'])->name('support.index');
             Route::get('/whatsapp/chat', [Superadmin\WhatsAppChatController::class, 'index'])->name('whatsapp.chat.index');
             Route::get('/whatsapp/chat/contatos', [Superadmin\WhatsAppChatController::class, 'contacts'])->name('whatsapp.chat.contacts');
             Route::post('/whatsapp/chat/iniciar', [Superadmin\WhatsAppChatController::class, 'start'])->middleware('throttle:60,1')->name('whatsapp.chat.start');

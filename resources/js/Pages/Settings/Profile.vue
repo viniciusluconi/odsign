@@ -9,7 +9,8 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
-import { Camera, MessageCircle, X } from '@/icons';
+import { Camera, KeyRound, MessageCircle, MessageSquareText, X } from '@/icons';
+import GoogleIcon from '@/Components/icons/GoogleIcon.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
@@ -23,7 +24,17 @@ const props = defineProps<{
     signature: { full_name: string; initials: string; type: string; image: string | null } | null;
     timezones: string[];
     communications: { whatsapp: boolean; email: boolean; since: Record<'whatsapp' | 'email', { at: string; source: string } | null>; impersonating: boolean };
+    /** Formas de entrar: Google (null sem a integração e sem vínculo) e código por SMS (celular mascarado, quando vale). */
+    logins: { google: { email: string | null; linked_at: string | null } | null; sms: string | null; superadmin: boolean };
 }>();
+
+// Desvincular o Google vale na hora (como revogar um token): a próxima entrada é com a senha ou um novo vínculo.
+const unlinkOpen = ref(false);
+const unlinking = ref(false);
+function unlinkGoogle() {
+    unlinking.value = true;
+    router.delete(route('settings.profile.google.destroy'), { preserveScroll: true, onSuccess: () => (unlinkOpen.value = false), onFinish: () => (unlinking.value = false) });
+}
 
 // Comunicações: dicas, novidades e ofertas por canal; cada mudança fica registrada (data, origem e IP).
 const comms = useForm({ whatsapp: props.communications.whatsapp, email: props.communications.email });
@@ -144,6 +155,27 @@ async function saveSignature() {
                     <UiButton variant="secondary" @click="sigOpen = true">{{ signature ? 'Alterar assinatura' : 'Criar assinatura' }}</UiButton>
                 </div>
             </UiCard>
+            <UiCard title="Formas de entrar">
+                <ul class="divide-y divide-ink-100 text-sm">
+                    <li class="flex flex-wrap items-center gap-3 pb-3">
+                        <KeyRound :size="20" class="shrink-0 text-ink-500" />
+                        <div class="min-w-[12rem] flex-1"><p class="font-medium">E-mail e senha</p><p class="text-ink-700">{{ profile.email }}</p></div>
+                    </li>
+                    <li v-if="logins.google" class="flex flex-wrap items-center gap-3 py-3">
+                        <GoogleIcon :size="20" class="shrink-0" />
+                        <div class="min-w-[12rem] flex-1">
+                            <p class="font-medium">Google</p>
+                            <p class="text-ink-700">{{ logins.google.email ? `Vinculado a ${logins.google.email}${logins.google.linked_at ? ` desde ${formatDate(logins.google.linked_at)}` : ''}.` : 'Não vinculado. Use Continuar com o Google no login para vincular.' }}</p>
+                        </div>
+                        <UiButton v-if="logins.google.email && !communications.impersonating" variant="secondary" size="sm" @click="unlinkOpen = true">Desvincular</UiButton>
+                    </li>
+                    <li v-if="logins.sms" class="flex flex-wrap items-center gap-3 py-3">
+                        <MessageSquareText :size="20" class="shrink-0 text-ink-500" />
+                        <div class="min-w-[12rem] flex-1"><p class="font-medium">Código por SMS</p><p class="text-ink-700">No celular confirmado {{ logins.sms }}, pelo Receber código por SMS do login.</p></div>
+                    </li>
+                </ul>
+                <p v-if="logins.superadmin" class="mt-3 text-xs text-ink-700">O Superadmin entra só com e-mail e senha.</p>
+            </UiCard>
             <UiCard title="Senha">
                 <form class="grid grid-cols-1 gap-4 md:grid-cols-3" @submit.prevent="pw.put(route('settings.password.update'), { preserveScroll: true, onSuccess: () => pw.reset() })">
                     <UiInput v-model="pw.current_password" label="Senha atual" type="password" required :error="pw.errors.current_password" />
@@ -153,6 +185,13 @@ async function saveSignature() {
                 </form>
             </UiCard>
         </div>
+        <UiModal v-model:open="unlinkOpen" title="Desvincular o Google" size="sm">
+            <p class="text-sm">A conta Google <b>{{ logins.google?.email }}</b> deixa de entrar no {{ page.props.app.name }} na hora. Para entrar, use o e-mail e a senha ou vincule de novo com Continuar com o Google.</p>
+            <template #footer>
+                <UiButton variant="ghost" @click="unlinkOpen = false">Cancelar</UiButton>
+                <UiButton variant="danger" :loading="unlinking" @click="unlinkGoogle">Desvincular</UiButton>
+            </template>
+        </UiModal>
         <UiModal v-model:open="sigOpen" title="Sua assinatura" size="lg">
             <SignatureAdopt ref="adopter" :name="signature?.full_name || profile.name" :initials="signature?.initials" />
             <template #footer><UiButton variant="ghost" @click="sigOpen = false">Cancelar</UiButton><UiButton variant="primary" :loading="saving" @click="saveSignature">Salvar assinatura</UiButton></template>

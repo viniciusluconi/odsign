@@ -45,7 +45,7 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
             <UiButton v-if="off" :loading="enabling" @click="enableAll"><Power :size="20" />Ligar todas ({{ off }})</UiButton>
         </div>
         <section v-for="g in groups" :key="g.key">
-            <h2 class="mb-2 text-sm font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</h2>
+            <h2 class="mb-2 font-sans text-sm font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</h2>
             <UiDataTable>
                 <table class="ods-table">
                     <thead><tr><th>Ação</th><th class="hidden md:table-cell">Texto</th><th class="hidden sm:table-cell">Situação</th><th class="hidden text-right lg:table-cell">No mês</th><th>Ligada</th></tr></thead>

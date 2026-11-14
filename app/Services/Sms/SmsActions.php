@@ -17,7 +17,7 @@ final class SmsActions
 {
     /** @var array<string, array{label: string, example: string}> */
     public const VARIABLES = [
-        'app' => ['label' => 'Nome do sistema', 'example' => 'OdSign'],
+        'app' => ['label' => 'Nome do sistema', 'example' => 'ODSign'],
         'codigo' => ['label' => 'Código de verificação', 'example' => '483920'],
         'minutos' => ['label' => 'Validade do código (minutos)', 'example' => '10'],
         'nome' => ['label' => 'Primeiro nome da pessoa', 'example' => 'Maria'],
@@ -82,6 +82,15 @@ final class SmsActions
             'quota' => false,
             'required' => ['codigo'],
             'default' => '{{app}}: seu código para criar uma nova senha é {{codigo}}. Ele vale por {{minutos}} minutos. Se não foi você, ignore esta mensagem.',
+        ],
+        'login_code' => [
+            'group' => 'account',
+            'label' => 'Código para entrar',
+            'description' => 'Código para entrar sem a senha (Receber código por SMS, no login) e para confirmar a primeira entrada com o Google numa conta já usada.',
+            'variables' => self::CODE_VARS,
+            'quota' => false,
+            'required' => ['codigo'],
+            'default' => '{{app}}: seu código para entrar é {{codigo}}. Ele vale por {{minutos}} minutos. Não compartilhe este código com ninguém.',
         ],
         'signing_code' => [
             'group' => 'signing',

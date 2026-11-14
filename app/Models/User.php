@@ -74,6 +74,12 @@ class User extends Authenticatable
         return $this->hasMany(UserNotification::class);
     }
 
+    /** Vínculos de login externo (Continuar com o Google). */
+    public function identities(): HasMany
+    {
+        return $this->hasMany(UserIdentity::class);
+    }
+
     public function defaultSignature(): ?UserSignature
     {
         return $this->signatures()->where('is_default', true)->latest()->first();
@@ -92,6 +98,26 @@ class User extends Authenticatable
     public function isActive(): bool
     {
         return $this->status === 'active' && (! $this->account || $this->account->status === 'active' || $this->is_superadmin);
+    }
+
+    /**
+     * Pode entrar no app: ativo ou administrador de conta suspensa aguardando um plano pago (entra só para contratar, ver
+     * SetTenant). A API continua usando isActive: conta suspensa não usa token.
+     */
+    public function canSignIn(): bool
+    {
+        return $this->isActive() || ($this->status === 'active' && $this->role === 'admin' && (bool) $this->account?->awaitingPlan());
+    }
+
+    /** Por que não entra (chave de LoginController::NOTICES) ou null: bloqueado, plano (conta aguardando plano) ou suspensa. */
+    public function signInRefusal(): ?string
+    {
+        return match (true) {
+            $this->canSignIn() => null,
+            $this->status === 'blocked' => 'bloqueado',
+            (bool) $this->account?->awaitingPlan() => 'plano',
+            default => 'suspensa',
+        };
     }
 
     public function avatarUrl(): ?string

@@ -1,14 +1,23 @@
 <?php
 
+use App\Http\Controllers\Mobile\SiteAssociationController;
+use App\Http\Middleware\AppHeaders;
 use App\Http\Middleware\AuthenticateToken;
 use App\Http\Middleware\EnsureFeature;
 use App\Http\Middleware\EnsureInstalled;
 use App\Http\Middleware\EnsurePhoneVerified;
 use App\Http\Middleware\EnsureSuperadmin;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RequireLoginState;
+use App\Http\Middleware\SecureHeaders;
+use App\Http\Middleware\SecureSession;
 use App\Http\Middleware\SetTenant;
 use App\Http\Middleware\SiteHeaders;
+use App\Models\ApiToken;
+use App\Models\AppLogin;
+use App\Models\LoginHandoff;
 use App\Services\Storage\DocumentStorageException;
+use App\Support\AuthDomain;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
@@ -37,8 +46,20 @@ return Application::configure(basePath: dirname(__DIR__))
             if (trim((string) config('site.short_domain')) !== '') {
                 Route::middleware('site')->domain(config('site.short_domain'))->name('short.')->group(base_path('routes/short.php'));
             }
+            // Endereço do login (secure.odsign.com.br): entrar, cadastro e senha (routes/secure.php), com sessão e cabeçalhos
+            // próprios e um "pega-tudo" no fim que leva qualquer outro caminho para o app. Sem AUTH_DOMAIN, as mesmas rotas
+            // ficam no app (routes/web.php).
+            if ($auth = AuthDomain::host()) {
+                Route::middleware([SecureSession::class, 'web', SecureHeaders::class])->domain($auth)->group(function () {
+                    Route::group([], base_path('routes/secure.php'));
+                    Route::get('/', fn () => redirect()->route('login'))->name('secure.home');
+                    Route::any('/{any}', fn (Request $request) => redirect()->away(AuthDomain::appUrl($request->getRequestUri())))->where('any', '.*')->name('secure.fallback');
+                });
+            }
             Route::middleware('api')->prefix('api')->group(base_path('routes/api.php'));
             Route::get('/up', HealthCheck::class);
+            // Universal Links do app do iPhone (endereços de envelope abrem no app); sem o Team ID, 404.
+            Route::get('/.well-known/apple-app-site-association', SiteAssociationController::class)->name('mobile.aasa');
             Route::middleware('web')->group(base_path('routes/web.php'));
         },
         commands: __DIR__.'/../routes/console.php',
@@ -53,6 +74,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureInstalled::class,
             SetTenant::class,
             HandleInertiaRequests::class,
+            AppHeaders::class,
         ]);
         // O escopo por conta precisa existir antes do route model binding (isolamento entre contas).
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: SetTenant::class);
@@ -63,9 +85,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant' => SetTenant::class,
             'auth.token' => AuthenticateToken::class,
             'phone.verified' => EnsurePhoneVerified::class,
+            'login.state' => RequireLoginState::class,
         ]);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: AuthenticateToken::class);
-        $middleware->redirectGuestsTo(fn () => route('login'));
+        // Com o endereço do login, quem não entrou passa pelo /entrar do app, que cria o estado e manda ao secure.
+        $middleware->redirectGuestsTo(fn () => AuthDomain::entryUrl());
         $middleware->redirectUsersTo(fn () => route('home'));
     })
     ->withSchedule(function (Schedule $schedule): void {
@@ -77,13 +101,23 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('whatsapp:journeys')->everyFiveMinutes()->withoutOverlapping();
         // Assistente do WhatsApp: lembrete único de inatividade e encerramento dos atendimentos parados; de madrugada, a
         // referência do produto refeita a partir do código (só as áreas que mudaram).
-        $schedule->command('whatsapp:assistant-followups')->everyFiveMinutes()->withoutOverlapping();
+        // Em segundo plano: cada lembrete chama o modelo (até ~1 min) e não pode segurar as outras tarefas do minuto.
+        $schedule->command('whatsapp:assistant-followups')->everyFiveMinutes()->withoutOverlapping(30)->runInBackground();
         $schedule->command('assistant:reference')->dailyAt('05:00')->withoutOverlapping()->runInBackground();
         // Lembretes de cobrança por SMS às 09:00 de Brasília (12:00 UTC); de hora em hora, saldo dos provedores de SMS
         // e, na SMS Mais, as situações que não chegaram pelo webhook e as respostas.
         $schedule->command('billing:sms-reminders')->dailyAt('12:00');
+        // Teste grátis dos planos às 09:00 de Brasília: aviso 3 dias antes do fim e encerramento dos que acabaram ontem.
+        $schedule->command('billing:trials')->dailyAt('12:00')->withoutOverlapping();
+        // Mês grátis (o plano gratuito vale 1 mês por conta, sem renovação): aviso 3 dias antes e no encerramento.
+        $schedule->command('billing:free-plans')->dailyAt('12:00')->withoutOverlapping();
+        // Planos cancelados pelo cliente às 09:00 de Brasília: aviso 3 dias antes do fim do período pago e encerramento.
+        $schedule->command('billing:canceled-plans')->dailyAt('12:00')->withoutOverlapping();
         $schedule->command('sms:sync')->hourly();
         $schedule->command('signup:prune')->dailyAt('04:00');
+        // Repasses do login (código de uso único do secure. para o app) e logins do app do celular com mais de um dia;
+        // tokens do app do celular parados há 180 dias.
+        $schedule->command('model:prune', ['--model' => [LoginHandoff::class, AppLogin::class, ApiToken::class]])->dailyAt('04:10');
         // Sino: convites pelo celular que não chegaram e certificado do selo vencendo; de madrugada, a limpeza (90 dias).
         $schedule->command('notifications:sweep')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('notifications:prune')->dailyAt('04:30');

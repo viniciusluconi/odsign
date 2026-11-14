@@ -1,0 +1,321 @@
+# Login em secure.odsign.com.br, com Google e código por SMS (proposta de 13/11/2026)
+
+Estudo e plano para tirar o login de dentro do `app.odsign.com.br` e levá-lo para `secure.odsign.com.br`, com duas
+formas novas de entrar: **Continuar com o Google** e **código por SMS**, pela integração de SMS que já existe. O
+retrato do código é de 13/11/2026, e as decisões estão na seção 10.
+
+**Situação (13/11/2026): implementado nas três fases**, aprovado pelo usuário com as recomendações da seção 10 como
+decisões (cadastro pelo Google, confirmação no primeiro vínculo, SMS pelo e-mail, Superadmin só com senha e sem
+recuperar a senha pelo celular, exceção do logotipo do Google e SMS do login fora da cota). Diferenças em relação ao
+plano:
+- **Google sem o `laravel/socialite`:** o OAuth com PKCE e a troca do código pelo `id_token` ficaram em
+  `App\Services\Auth\GoogleOAuth`, com o cliente HTTP do Laravel (nenhuma dependência nova, testes com `Http::fake`
+  como as outras integrações).
+- **Sem o e-mail digitado no pedido ao Google** (`login_hint`): ao Google vai só o pedido de login.
+- **Entrada pelo app:** o `/entrar` também atende o `/login` antigo, e a entrada e o retorno ficam em
+  `App\Http\Controllers\Auth\LoginEntryController`.
+- **Cabeçalhos do app:** `nosniff`, `X-Frame-Options: SAMEORIGIN` e `Referrer-Policy` (`AppHeaders`); a CSP rígida ficou só
+  no secure. (`SecureHeaders`), e a do app segue como próximo passo.
+Onde está cada parte: CLAUDE.md, `docs/instalacao.md` (endereço do login), `docs/integracoes/google.md` e
+`docs/integracoes/sms.md`.
+
+## 1. Resumo
+
+- **Dá para fazer em três fases, e cada uma pode ser publicada sozinha.**
+  - Fase 1: o `secure.` recebe o login, o cadastro e a recuperação de senha, e devolve a pessoa ao app com um código
+    de uso único.
+  - Fase 2: Google.
+  - Fase 3: código por SMS.
+
+  Juntas, as fases somam algo como 5 a 9 dias de trabalho com testes. A verificação da marca no Google corre em
+  paralelo.
+- **O SMS reaproveita quase tudo.** A recuperação de senha pelo celular já tem os códigos de 6 dígitos
+  (`VerificationCodes`/`SmsCodes`), os limites, o envio com reserva automática (`SmsService`) e a tela do código. O
+  login por código é o mesmo fluxo, só que termina no app em vez de na tela de nova senha.
+- **O Google é a parte nova.** Ele pede:
+  - o pacote oficial (`laravel/socialite`);
+  - as credenciais em Superadmin › Integrações;
+  - uma tabela de vínculos;
+  - regras de vínculo cuidadosas, porque hoje o cadastro público não confirma o e-mail.
+- **Nenhuma das duas formas baixa a segurança dos clientes.** Quem tem o chip já consegue trocar a senha pelo SMS
+  hoje, e o Google confirma quem é o dono do e-mail. Para o Superadmin, a proposta vai no sentido oposto: ele entra só
+  com e-mail e senha até existir o segundo fator. Nada de Google, de código por SMS nem de recuperar a senha pelo
+  celular.
+- **O `secure.` não guarda login.** Ele confere quem é a pessoa e entrega o acesso ao app, que é o único lugar com
+  sessão. Não há sessão para sincronizar, e sair do app basta.
+- **Desfazer leva um minuto.** Tudo depende de `AUTH_DOMAIN`: se ele estiver vazio, o login continua no app como
+  hoje.
+
+## 2. Onde estamos (conferido no código)
+
+| Ponto | Onde |
+|---|---|
+| Login por e-mail e senha, "Manter conectado" marcado por padrão, conta ativa conferida | `Auth\LoginController`, `Pages/Auth/Login.vue` |
+| 5 tentativas por minuto por e-mail e IP | `AppServiceProvider.php:51` (`throttle:login`) |
+| Todo login grava `last_login_at` e a linha `login` no log de atividades | `AppServiceProvider.php:81` (evento `Login`) |
+| O Superadmin entra pela mesma tela e fica na mesma sessão | `EnsureSuperadmin` (só confere `is_superadmin`) |
+| Recuperação de senha pelo celular: e-mail, depois código no celular confirmado, depois nova senha. A resposta é sempre a mesma e não revela quem tem conta. Vale também para o Superadmin | `Auth\PasswordController::sendCode`/`verifyCode` |
+| Códigos de 6 dígitos guardados como HMAC: valem 10 min, aceitam 5 tentativas, podem ser reenviados a cada 60 s e no máximo 5 por hora por pessoa e finalidade. A tentativa é reservada no banco e o código é de uso único | `Verification\VerificationCodes` |
+| Finalidades do SMS: `signup`, `phone`, `password` e `signing`. Os textos são editáveis em Superadmin › SMS, e os códigos de acesso ficam fora da cota do plano | `SmsCodes::PURPOSES`, `SmsActions::ACTIONS` (`quota: false`) |
+| Canais prontos por ação (WhatsApp e SMS) | `PhoneVerification::channels` |
+| Limite de SMS por IP e por número no cadastro | `SignupService::guardSms` |
+| `email` é único e `password` é obrigatório. `phone` não tem índice único: só o cadastro recusa um celular já confirmado por outro usuário | migrações de `users`, `SignupController:122` |
+| `email_verified_at` é preenchido para quem é criado por administrador, Superadmin ou instalação, mas **não** no cadastro público | `SignupService::complete` |
+| Sessão no banco, com cookie só do host, `Secure`, `HttpOnly` e `SameSite=Lax`. "Encerrar sessões" apaga as sessões e troca o `remember_token`, e a conta suspensa cai na próxima requisição | `config/session.php`, `Superadmin\UserController::killSessions`, `SetTenant` |
+| Credenciais de integração cifradas, lidas na hora | `Integration` (`credentials` `encrypted:array`) |
+| Funcionalidades com prioridade usuário > conta > plano > global | `FeatureManager::CATALOG` |
+| Links de e-mail sempre a partir do `APP_URL`, inclusive o de nova senha | `Notifier::url`, `User.php:115` |
+| O site e a central apontam para `/cadastro`, `/contratar/{plano}` e o login do app | `components/site/cta.blade.php`, `docs-layout.blade.php`, `PlanCatalog` |
+| `/contratar/{plano}` guarda o plano na sessão e manda ao cadastro com `?plano=` (planos pagos) | `CheckoutController::start` |
+| Nenhum pacote de OAuth instalado, nenhuma CSP no app e o bloco `app.odsign.com.br` do Caddy sem HSTS | `composer.json`, `docker/caddy/Caddyfile` |
+| Os documentos legais 2.4 listam os endereços do serviço | `LegalInfo::VERSION`, `resources/views/site/legal` |
+
+## 3. Fase 1: secure.odsign.com.br
+
+### 3.1 Como funciona
+
+1. **Ida ao `secure.`:** quem não está logado no app, ou clica em **Entrar** no site ou na central, passa por
+   `app.odsign.com.br/entrar`. O app guarda na própria sessão um `state` aleatório e a página que a pessoa queria, e
+   manda para `secure.odsign.com.br/login?state=…`. O cadastro faz o mesmo por `app.odsign.com.br/cadastro`. Quem abre
+   o `secure.` direto, sem `state`, é mandado antes ao mesmo caminho no app, que cria o `state` e devolve a pessoa, num
+   redirecionamento que ela não percebe.
+2. **Conferência:** o `secure.` confere a pessoa (senha, Google ou SMS) **sem abrir sessão logada** e grava um
+   repasse com estas características:
+   - código aleatório de 32 bytes, guardado só como SHA-256;
+   - válido por 60 s e de uso único;
+   - preso ao `state`;
+   - com o usuário, a forma de entrar e o "Manter conectado".
+3. **Volta ao app:** o `secure.` devolve para `app.odsign.com.br/entrar/retorno?code=…&state=…`. Usa o
+   `Inertia::location`, porque o formulário é um XHR e um redirecionamento para outro host falharia.
+4. **Entrada no app:** o app confere o `state` na própria sessão (aceita os últimos, por causa das várias abas),
+   consome o código num `UPDATE` atômico e confere se a conta está ativa. Depois faz `Auth::loginUsingId` com o
+   "Manter conectado", regenera a sessão e leva à página pedida, desde que seja um caminho do próprio app.
+
+O `state` impede um golpe de login CSRF: alguém mandar à vítima um link de retorno com o código **dele**, para que ela
+entre na conta errada. Como o `secure.` não tem sessão logada, ninguém precisa sair nos dois lados: **Sair** no app
+basta, e "Encerrar sessões" e o bloqueio continuam como estão.
+
+### 3.2 O que muda no código
+
+- **Configuração:** `AUTH_DOMAIN` (`config('site.auth_domain')`), no mesmo padrão do `SHORT_DOMAIN`. Vazio, tudo fica
+  no app como hoje, o que serve para os testes, para o desenvolvimento e para desfazer a mudança.
+- **Rotas:**
+  - `routes/secure.php` traz o login, o cadastro, o "esqueci a senha" (e-mail, WhatsApp, SMS) e a nova senha. Ele é
+    registrado em `bootstrap/app.php` com `->domain()` antes do `web.php` e mantém os nomes de rota: `route('login')`
+    passa a dar a URL do `secure.`.
+  - Um curinga no fim do arquivo, como o `/{any}` do site, manda qualquer outro caminho para o app. O `fallback` do
+    Laravel não serve, porque roda depois das rotas sem domínio do `web.php`.
+  - No app, `/login`, `/cadastro`, `/esqueci-senha` e `/redefinir-senha/{token}` passam a redirecionar para o
+    `secure.`, com nomes de rota próprios. O `/login` e o `/cadastro` criam o `state` antes. Os links já enviados
+    continuam valendo.
+- **Repasse:** tabela `login_handoffs`, a rota de retorno no app e a limpeza diária pelo agendador.
+- **Cabeçalhos:**
+  - No `secure.`, um middleware no grupo com CSP rígida, a calibrar com o build do Vite: `default-src 'self'`,
+    `frame-ancestors 'none'`, `form-action 'self'` e `base-uri 'none'`. Também `nosniff` e `Referrer-Policy`, e o
+    cookie da sessão do `secure.` com prefixo `__Host-`.
+  - No app, junto, os cabeçalhos básicos e o HSTS no bloco `app.odsign.com.br` do Caddy.
+- **Links:**
+  - `Notifier::url` passa a usar o host da rota, e o link de nova senha (`User.php:115`) sai pelo `secure.`.
+  - O site e a central apontam para o `secure.`.
+  - `/contratar` continua mandando ao cadastro com `?plano=` e, no fim do cadastro, o repasse leva a Plano e cobrança
+    com o plano escolhido.
+- **Continua no app:** confirmação do celular, "acessar como", Configurações e sair.
+- **Infraestrutura:** DNS do `secure.odsign.com.br` (registro A, como o do `app`) e um bloco no Caddy, que emite o
+  certificado sozinho.
+
+### 3.3 Implantação e como desfazer
+
+1. **DNS e Caddy** com `AUTH_DOMAIN` vazio: nada muda para ninguém.
+2. **Código publicado** com `AUTH_DOMAIN` vazio e a suíte passando: o comportamento é o mesmo de hoje.
+3. **Ligação:** primeiro, conferência na demonstração isolada com o `AUTH_DOMAIN` preenchido. Depois, em produção,
+   `AUTH_DOMAIN=secure.odsign.com.br` e o cache de configuração refeito.
+4. **Para desfazer:** esvaziar o `AUTH_DOMAIN` e refazer o cache. Os redirecionamentos somem e o login volta para o
+   app.
+
+## 4. Fase 2: Continuar com o Google
+
+### 4.1 No Google (fora do código, em paralelo)
+
+- **Cliente OAuth:** projeto no Google Cloud da Orvya Digital, com um cliente OAuth do tipo **Aplicativo da Web** e o
+  endereço de retorno `https://secure.odsign.com.br/google/retorno`.
+- **Google Auth Platform › Branding:**
+  - nome ODSign, logotipo e e-mail de suporte;
+  - página inicial `https://odsign.com.br`, privacidade em `https://odsign.com.br/privacidade` e termos em
+    `https://odsign.com.br/termos-de-uso`;
+  - domínio autorizado `odsign.com.br`, confirmado no Search Console;
+  - público **Externo**, em produção.
+- **Verificação:** os escopos são só `openid`, `email` e `profile`, que não são sensíveis, então não há verificação
+  completa do app. Para mostrar o nome e o logotipo na tela do Google é preciso a **verificação da marca**. Ela leva
+  de minutos, quando é automática, a 2 ou 3 dias úteis, quando é manual. Motivos comuns de recusa:
+  - página inicial que não descreve o produto ou não tem link para a privacidade;
+  - domínios da página inicial, da privacidade e dos termos fora da lista autorizada.
+
+  Fontes: [verificação da marca](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification)
+  e [ajuda do Google Cloud](https://support.google.com/cloud/answer/13463073?hl=pt-br). Confira no console na hora de
+  configurar, porque o Google muda essas telas com frequência.
+
+### 4.2 Fluxo
+
+- **Caminho:** o botão fica no login e no cadastro do `secure.` e leva a `secure.odsign.com.br/google` e de lá ao
+  Google. É o redirecionamento comum: código de autorização com PKCE e `state`, e `prompt=select_account`. A página
+  não carrega o script do Google, então a CSP continua rígida e nenhum cookie de terceiro entra.
+- **Credenciais:** ficam em Superadmin › Integrações › Google (`Integration` do tipo `google`, com `client_id` e
+  `client_secret` cifrados, ligar e desligar e testar). O botão só aparece com a integração ativa.
+- **Dados guardados:** no retorno, guarda-se só o vínculo. Os tokens do Google são descartados, porque o ODSign não
+  chama nenhuma API do Google depois do login.
+
+### 4.3 Regras de vínculo
+
+| Situação | O que acontece |
+|---|---|
+| `sub` do Google já vinculado | Entra no usuário do vínculo. O `sub` não muda, e um e-mail trocado no Google não muda o do ODSign. |
+| Sem vínculo, e-mail confirmado pelo Google e usuário com esse e-mail **que nunca entrou** (convite de administrador) | Vincula e troca a senha por uma aleatória, para que só o dono do e-mail tenha acesso. |
+| Sem vínculo, e-mail confirmado e usuário **que já entrou** | Pede uma vez a senha atual ou o código por SMS no celular confirmado, e só então vincula. Quem não tem nem uma coisa nem outra fala com o suporte, porque o e-mail pode ter sido cadastrado por outra pessoa. |
+| Sem usuário com esse e-mail | Vai ao cadastro com nome e e-mail preenchidos (e-mail travado e `email_verified_at` gravado). Celular e código por SMS continuam obrigatórios. A senha não é pedida: fica aleatória, e dá para criar uma em **Esqueci minha senha**. |
+| E-mail não confirmado pelo Google | Recusa. |
+| Superadmin | Recusa: o Superadmin entra só com e-mail e senha. |
+| Conta suspensa ou bloqueada | Mesmas mensagens do login com senha. |
+
+A confirmação da terceira linha fecha dois buracos conhecidos:
+- **Pré-sequestro:** alguém cria a conta antes, com o e-mail de outra pessoa, já que o cadastro público não confirma o
+  e-mail.
+- **Domínio de empresa que expirou e foi comprado por outra pessoa:** o e-mail continua o mesmo, mas o `sub` muda.
+
+### 4.4 Dados, telas e regras do projeto
+
+- **Tabela `user_identities`:** `user_id`, `provider` (`google`), `subject` (o `sub`, único junto com o provedor), o
+  e-mail e o `hd` (domínio do Google Workspace) do momento do vínculo, `linked_at` e `last_used_at`. Sem foto e sem
+  tokens.
+- **Configurações, no perfil:** cartão **Formas de entrar**, com o Google vinculado (o e-mail da conta Google) e
+  **Desvincular**, que vale na hora, como revogar um token. Vincular de dentro do app fica para depois: na v1, o
+  vínculo nasce no primeiro login pelo Google.
+- **Funcionalidade `login.google`** no `FeatureManager::CATALOG`, para ligar e desligar por plano, conta ou usuário.
+  Ela é conferida depois que o Google identifica a pessoa.
+- **Botão no padrão do Google:** o "G" oficial em cores, o texto **Continuar com o Google** e as cores de botão
+  definidas pelo Google. Isso pede duas exceções ao CLAUDE.md, como a do `WhatsAppIcon`: um `GoogleIcon.vue` com a
+  mesma API e as cores do logotipo fora da paleta.
+- **Log de atividades:** a linha `login` passa a dizer a forma de entrar (senha, Google, SMS), e vincular e
+  desvincular também entram no log.
+- **Testes com o Socialite simulado:** cada linha da tabela de vínculo, a integração desligada, a funcionalidade
+  desligada e o desvincular.
+
+## 5. Fase 3: Entrar com código por SMS
+
+### 5.1 Fluxo
+
+- **Pedido:** no login do `secure.`, **Receber código por SMS** usa o e-mail digitado. A resposta é sempre a mesma
+  ("Se o e-mail estiver cadastrado com um celular confirmado, enviamos um código"), como na recuperação de senha.
+- **Quem recebe:** o código sai só quando todas estas condições valem:
+  - o usuário está ativo e tem celular confirmado;
+  - não é Superadmin;
+  - a funcionalidade `login.sms` está ligada;
+  - a ação está pronta.
+- **Tela do código:** igual à `PasswordCode.vue` (`autocomplete="one-time-code"`, reenvio depois de 60 s). Com o
+  código certo, a pessoa segue pelo repasse para o app.
+- **Por que o e-mail primeiro, e não o celular:** o celular não é único entre usuários (a mesma pessoa pode estar em
+  duas empresas com o mesmo número), e o e-mail reaproveita a recuperação de senha. A alternativa é pedir o celular
+  primeiro e escolher a conta depois do código (seção 10).
+
+### 5.2 O que muda no código
+
+- **Código novo:** finalidade `login` em `SmsCodes::PURPOSES` e ação `login_code` em `SmsActions::ACTIONS` (grupo
+  `account`, `quota: false`, `required: ['codigo']`), com texto editável em Superadmin › SMS. Texto proposto:
+  `{{app}}: seu código para entrar é {{codigo}}. Ele vale por {{minutos}} minutos. Não compartilhe este código.`
+- **Código ligado ao domínio:** última linha no formato `@secure.odsign.com.br #123456`. Com ela, o iPhone (pelo
+  `one-time-code`) e o Chrome no Android (pela WebOTP, com algumas linhas de JavaScript na tela) preenchem o código
+  sozinhos nesse endereço, e não numa página falsa.
+  - A linha é acrescentada pelo `SmsCodes`, fora do texto editável e com o host onde o código é digitado, e fica
+    mascarada no histórico como o `{{codigo}}`.
+  - Vale também para os outros códigos: senha e cadastro no `secure.`, celular e assinatura no `app.`. O texto
+    precisa caber nas regras de tamanho do `SmsText`.
+- **Limites:** os mesmos do `VerificationCodes` (10 min, 5 tentativas, 60 s, 5 por hora), mais um limite por IP como o
+  `SignupService::guardSms` e o `throttle:login`.
+- **Custo:** cada código é um SMS pago pela plataforma, fora da cota do plano, como os do cadastro e da senha. Como o
+  código só sai para o celular já confirmado de um usuário ativo, ninguém consegue usar o login para disparar SMS para
+  números quaisquer.
+- **WhatsApp:** fica para depois, com o mesmo fluxo (`WhatsAppCodes`), quando houver modelo de autenticação aprovado
+  para códigos.
+- **Testes:**
+  - resposta igual para e-mail inexistente, sem celular, Superadmin e funcionalidade desligada;
+  - envio, limites e reenvio;
+  - repasse;
+  - ação desligada (o botão some);
+  - a linha do domínio e a máscara no histórico.
+
+## 6. Segurança: quanto vale cada forma de entrar
+
+| Forma | Protege contra | Não protege contra |
+|---|---|---|
+| E-mail e senha | quem não sabe a senha | senha vazada, repetida ou fraca (mínimo 6, decisão de produto) |
+| Google | senha fraca no ODSign, porque passa a valer a segurança da conta Google, que costuma ter segundo fator | conta Google invadida |
+| Código por SMS | senha vazada | troca do chip (SIM swap) e celular na mão de outra pessoa, que **já hoje** permitem trocar a senha pelo SMS |
+
+Recomendações que acompanham as fases:
+- **Superadmin só com e-mail e senha** até existir o segundo fator: sem Google, sem código por SMS e sem recuperar a
+  senha pelo celular (hoje `PasswordController::sendCode` aceita o Superadmin). É uma condição a mais no envio, e com
+  ela roubar o chip do Superadmin deixa de dar acesso à plataforma.
+- **Aviso de novo acesso** no sino e por e-mail (nunca pelo celular) quando alguém entra por um navegador novo,
+  principalmente pelo SMS e pelo Google. Fica fora deste plano (seção 11).
+
+## 7. Documentos legais, ajuda e referência da IA
+
+- **Política de privacidade:**
+  - dados recebidos do Google (nome, e-mail, identificador do Google e domínio do Workspace);
+  - finalidade (autenticação) e base legal (execução do contrato);
+  - o que não se guarda (tokens e foto);
+  - o código por SMS para entrar.
+- **Termos e privacidade:** incluir o `secure.odsign.com.br` na lista de endereços e subir para a versão 2.5
+  (`LegalInfo::VERSION`). A política precisa estar no domínio autorizado no Google e ter link na página inicial.
+- **Central de ajuda:** artigo novo **Formas de entrar** (senha, Google, código por SMS e o endereço
+  `secure.odsign.com.br`) e ajustes em `primeiros-passos/criar-conta.md` e `conta/meu-perfil.md`.
+- **Referência da IA:** rodar `php artisan assistant:reference` depois de cada fase.
+- **Documentação do projeto:** atualizar CLAUDE.md, `docs/instalacao.md` (DNS e Caddy) e `docs/integracoes/sms.md`
+  (ação nova), e criar `docs/integracoes/google.md`.
+
+## 8. Testes (além dos de cada fase)
+
+- **Repasse:**
+  - uso único, código expirado e `state` errado ou ausente;
+  - código de outra pessoa;
+  - página pedida externa ou com `//`;
+  - "Manter conectado";
+  - conta suspensa entre o login e o retorno.
+- **Domínio:** caminhos do app abertos no `secure.` vão para o app, os caminhos antigos do app vão para o `secure.` e,
+  com `AUTH_DOMAIN` vazio, tudo funciona como hoje.
+- **Testes atuais:** os de login, cadastro e senha que usam caminhos fixos passam a usar `route()`.
+- **Antes de concluir, como sempre:** `php artisan test`, `npx vue-tsc --noEmit`, `npx eslint resources/js` e
+  `vendor/bin/pint --test`.
+
+## 9. Estimativa e ordem
+
+| Fase | Trabalho, com testes | Depende de |
+|---|---|---|
+| 1. `secure.odsign.com.br` e cabeçalhos | 2 a 4 dias | DNS |
+| 2. Google | 2 a 3 dias | fase 1 e verificação da marca no Google (em paralelo) |
+| 3. Código por SMS | 1 a 2 dias | fase 1 |
+
+As fases 2 e 3 não dependem uma da outra. Começar a verificação da marca no Google junto com a fase 1 evita esperar
+por ela no fim.
+
+## 10. Decisões que ficam com você
+
+1. **Cadastro pelo Google:** além de entrar, permitir criar conta pelo Google, com nome e e-mail preenchidos e o
+   celular e o código por SMS mantidos? Recomendo que sim: sem isso, quem clica sem ter conta só recebe uma mensagem.
+2. **Confirmação no primeiro vínculo** de contas já usadas, pela senha ou pelo código por SMS? Recomendo que sim
+   (seção 4.3).
+3. **SMS pelo e-mail ou pelo celular?** Recomendo pelo e-mail (seção 5.1).
+4. **Superadmin só com senha**, sem recuperar a senha pelo celular, até existir o segundo fator? Recomendo que sim.
+5. **Exceção para o logotipo do Google** nas regras de ícones e de cores. As regras do Google para o botão exigem o
+   logotipo original.
+6. **Custo do SMS do login fora da cota do plano**, pago pela plataforma como os códigos de cadastro e de senha?
+   Recomendo que sim.
+
+## 11. Depois (fora deste plano)
+
+- **Aviso e sessões:** aviso de novo acesso (no sino e por e-mail) e **Sessões ativas** em Configurações, com a opção
+  de encerrar. A tabela `sessions` já guarda o IP e o navegador.
+- **Segundo fator:** app autenticador e códigos de recuperação, obrigatório para o Superadmin. Com ele, o Google
+  também pode valer para o Superadmin.
+- **Proteção entre contas do Google (RISC):** o Google avisa quando uma conta é invadida ou desativada, e o ODSign
+  desvincula e encerra as sessões.
+- **Outras formas de vincular e entrar:** vincular o Google pelas Configurações e entrar pelo WhatsApp.
