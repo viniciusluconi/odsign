@@ -12,18 +12,26 @@ import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
+import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiDropdown from '@/Components/ui/UiDropdown.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
-import UiBadge from '@/Components/ui/UiBadge.vue';
+import { formatPhone, phoneFieldValue } from '@/lib/phone';
+import { maskTaxId } from '@/lib/taxId';
 import type { Paginated } from '@/types';
 
-interface Contact { id: number; name: string; email: string; company: string | null; shared: boolean; deleted_at: string | null; can_edit: boolean }
-const props = defineProps<{ contacts: Paginated<Contact>; filters: { q: string; view: string; sort: string; dir: 'asc' | 'desc' }; isAdmin: boolean }>();
+/**
+ * Contato da agenda da conta: todos os usuários da conta veem, usam e editam. Celular em dígitos com o DDI; CPF ou CNPJ
+ * já formatado (também chega sozinho quando a pessoa o digita ao assinar um envelope enviado a ela).
+ */
+interface Contact { id: number; name: string; email: string | null; phone: string | null; tax_id: string | null; company: string | null; deleted_at: string | null }
+const props = defineProps<{ contacts: Paginated<Contact>; filters: { q: string; view: string; sort: string; dir: 'asc' | 'desc' } }>();
 const q = ref(props.filters.q);
 const drawer = ref(false);
 const editing = ref<Contact | null>(null);
-const form = useForm({ name: '', email: '', company: '', shared: false });
+const form = useForm({ name: '', email: '', phone: '', tax_id: '', company: '' });
+/** CPF ou CNPJ com a pontuação posta enquanto digita (o CNPJ alfanumérico tem letras). */
+const taxId = computed({ get: () => form.tax_id, set: (v: string | number | null | undefined) => (form.tax_id = maskTaxId(String(v ?? ''), true)) });
 const apply = (p: Record<string, unknown>) => router.get(route('contacts.index'), { ...props.filters, ...p } as Record<string, any>, { preserveState: true, replace: true });
 let t: ReturnType<typeof setTimeout> | undefined;
 watch(q, (v) => {
@@ -35,7 +43,7 @@ function sortBy(col: string) {
     apply({ sort: col, dir: props.filters.sort === col && props.filters.dir === 'asc' ? 'desc' : 'asc', page: 1 });
 }
 const dirOf = (col: string) => (props.filters.sort === col ? props.filters.dir : null);
-const selectable = computed(() => props.contacts.data.filter((c) => c.can_edit).map((c) => c.id));
+const selectable = computed(() => props.contacts.data.map((c) => c.id));
 const selected = ref<number[]>([]);
 watch(
     () => props.contacts.data,
@@ -47,7 +55,7 @@ const allChecked = computed({
 });
 const someChecked = computed(() => !!selected.value.length && !allChecked.value);
 const bulking = ref(false);
-function bulk(action: 'delete' | 'restore' | 'share' | 'unshare') {
+function bulk(action: 'delete' | 'restore') {
     router.post(route('contacts.bulk'), { action, ids: selected.value }, {
         preserveScroll: true,
         onStart: () => (bulking.value = true),
@@ -57,7 +65,7 @@ function bulk(action: 'delete' | 'restore' | 'share' | 'unshare') {
 }
 function open(c?: Contact) {
     editing.value = c ?? null;
-    form.defaults({ name: c?.name ?? '', email: c?.email ?? '', company: c?.company ?? '', shared: c?.shared ?? false });
+    form.defaults({ name: c?.name ?? '', email: c?.email ?? '', phone: phoneFieldValue(c?.phone), tax_id: c?.tax_id ?? '', company: c?.company ?? '' });
     form.reset();
     form.clearErrors();
     drawer.value = true;
@@ -83,11 +91,7 @@ function submit() {
             <div v-if="selected.length" class="mt-4 flex flex-wrap items-center gap-3 rounded-sm bg-accent-100 px-4 py-2 text-sm">
                 <span class="font-semibold">{{ selected.length }} selecionado(s)</span>
                 <UiButton v-if="filters.view === 'deleted'" size="sm" variant="secondary" :disabled="bulking" @click="bulk('restore')">Restaurar</UiButton>
-                <template v-else>
-                    <UiButton size="sm" variant="secondary" :disabled="bulking" @click="bulk('share')">Compartilhar com a conta</UiButton>
-                    <UiButton size="sm" variant="secondary" :disabled="bulking" @click="bulk('unshare')">Tornar pessoal</UiButton>
-                    <UiButton size="sm" variant="secondary" :disabled="bulking" @click="bulk('delete')">Eliminar</UiButton>
-                </template>
+                <UiButton v-else size="sm" variant="secondary" :disabled="bulking" @click="bulk('delete')">Eliminar</UiButton>
                 <button type="button" class="ml-auto text-accent-600 hover:underline" @click="selected = []">Limpar seleção</button>
             </div>
             <UiDataTable :meta="contacts.meta" @page="(n) => apply({ page: n })">
@@ -97,46 +101,52 @@ function submit() {
                         <th class="w-10"><UiCheckbox v-model="allChecked" :indeterminate="someChecked" :disabled="!selectable.length" aria-label="Selecionar todos" /></th>
                         <UiSortHeader label="Nome" :direction="dirOf('name')" @sort="sortBy('name')" />
                         <UiSortHeader label="E-mail" class="hidden md:table-cell" :direction="dirOf('email')" @sort="sortBy('email')" />
+                        <UiSortHeader label="Celular" class="hidden md:table-cell" :direction="dirOf('phone')" @sort="sortBy('phone')" />
+                        <th class="hidden xl:table-cell">CPF ou CNPJ</th>
                         <UiSortHeader label="Empresa" class="hidden lg:table-cell" :direction="dirOf('company')" @sort="sortBy('company')" />
-                        <UiSortHeader label="Tipo" class="hidden sm:table-cell" :direction="dirOf('shared')" @sort="sortBy('shared')" />
                         <th class="w-12"><span class="sr-only">Ações</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr v-for="c in contacts.data" :key="c.id" :class="{ 'bg-accent-100/40': selected.includes(c.id) }">
-                        <td>
-                            <input v-if="c.can_edit" v-model="selected" type="checkbox" :value="c.id" class="h-4 w-4 accent-accent-600" :aria-label="`Selecionar ${c.name}`" />
-                            <span v-else class="sr-only">Contato de outra pessoa</span>
-                        </td>
-                        <td class="max-w-0 md:max-w-none">
+                        <td><input v-model="selected" type="checkbox" :value="c.id" class="h-4 w-4 accent-accent-600" :aria-label="`Selecionar ${c.name}`" /></td>
+                        <td class="w-full max-w-0 md:w-auto md:max-w-none">
                             <span class="block truncate">{{ c.name }}</span>
-                            <!-- Celular: e-mail e tipo abaixo do nome (as colunas ficam escondidas). -->
-                            <span class="block truncate text-xs text-ink-700 md:hidden">{{ c.email }}</span>
-                            <UiBadge class="mt-1 sm:hidden" :tone="c.shared ? 'info' : 'neutral'">{{ c.shared ? 'Compartilhado' : 'Pessoal' }}</UiBadge>
+                            <!-- Celular: e-mail e celular abaixo do nome (as colunas ficam escondidas). -->
+                            <span v-if="c.email || c.phone" class="block truncate text-xs text-ink-700 md:hidden">{{ [c.email, formatPhone(c.phone)].filter(Boolean).join(' · ') }}</span>
                         </td>
-                        <td class="hidden md:table-cell">{{ c.email }}</td>
+                        <td class="hidden md:table-cell">{{ c.email ?? '—' }}</td>
+                        <td class="hidden whitespace-nowrap md:table-cell">{{ c.phone ? formatPhone(c.phone) : '—' }}</td>
+                        <td class="hidden whitespace-nowrap xl:table-cell">{{ c.tax_id ?? '—' }}</td>
                         <td class="hidden lg:table-cell">{{ c.company ?? '—' }}</td>
-                        <td class="hidden sm:table-cell"><UiBadge :tone="c.shared ? 'info' : 'neutral'">{{ c.shared ? 'Compartilhado' : 'Pessoal' }}</UiBadge></td>
                         <td>
-                            <UiDropdown
-                                v-if="c.can_edit"
-                                :items="c.deleted_at ? [{ label: 'Restaurar', action: () => router.post(route('contacts.restore', c.id)) }] : [{ label: 'Editar', action: () => open(c) }, { label: 'Eliminar', danger: true, action: () => router.delete(route('contacts.destroy', c.id), { preserveScroll: true }) }]"
-                            >
+                            <UiDropdown :items="c.deleted_at ? [{ label: 'Restaurar', action: () => router.post(route('contacts.restore', c.id)) }] : [{ label: 'Editar', action: () => open(c) }, { label: 'Eliminar', danger: true, action: () => router.delete(route('contacts.destroy', c.id), { preserveScroll: true }) }]">
                                 <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${c.name}`"><MoreVertical :size="24" /></button>
                             </UiDropdown>
                         </td>
                     </tr>
                 </tbody>
             </table>
-            <UiEmptyState v-else title="Nenhum contato" description="Contatos agilizam o preenchimento de destinatários." />
+            <UiEmptyState v-else title="Nenhum contato" description="Contatos agilizam o preenchimento de destinatários e são de todos os usuários da conta." />
             </UiDataTable>
         </div>
         <UiDrawer v-model:open="drawer" :title="editing ? 'Editar contato' : 'Adicionar contato'">
             <form id="contact-form" class="space-y-4" @submit.prevent="submit">
-                <UiInput v-model="form.name" label="Nome" required :error="form.errors.name" />
-                <UiInput v-model="form.email" label="E-mail" type="email" required :error="form.errors.email" />
-                <UiInput v-model="form.company" label="Empresa" :error="form.errors.company" />
-                <UiCheckbox v-model="form.shared" label="Compartilhar com a conta" description="Todos os usuários da conta poderão usar este contato." />
+                <UiInput id="contact-name" v-model="form.name" label="Nome" required maxlength="150" :error="form.errors.name" />
+                <UiInput id="contact-email" v-model="form.email" label="E-mail" type="email" maxlength="190" :error="form.errors.email" />
+                <UiPhoneInput id="contact-phone" v-model="form.phone" label="Celular" :error="form.errors.phone" help="Com DDD. Usado no envio por WhatsApp ou SMS." />
+                <UiInput
+                    id="contact-tax-id"
+                    v-model="taxId"
+                    label="CPF ou CNPJ"
+                    maxlength="18"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="000.000.000-00"
+                    :error="form.errors.tax_id"
+                    help="Também é preenchido sozinho quando a pessoa digita o número ao assinar um envelope enviado a ela."
+                />
+                <UiInput id="contact-company" v-model="form.company" label="Empresa" maxlength="150" :error="form.errors.company" />
             </form>
             <template #footer>
                 <UiButton variant="ghost" @click="drawer = false">Cancelar</UiButton>

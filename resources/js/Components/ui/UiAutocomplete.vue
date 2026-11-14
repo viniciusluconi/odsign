@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import UiField from './UiField.vue';
+import { formatPhone } from '@/lib/phone';
 
+/** Sugestão de destinatário: contato da agenda da conta (com contact_id) ou pessoa de um envio recente. */
 export interface Suggestion {
     name: string;
-    email: string;
+    email: string | null;
+    /** Celular do contato, só dígitos com o DDI. */
+    phone?: string | null;
+    /** Contato da agenda (null: pessoa de um envio recente, que não está nos contatos). */
+    contact_id?: number | null;
 }
 
 const props = defineProps<{ label?: string; error?: string | null; required?: boolean; placeholder?: string; fetcher: (q: string) => Promise<Suggestion[]>; id?: string }>();
@@ -70,8 +76,12 @@ function onKey(e: KeyboardEvent) {
                 @blur="onBlur"
             />
             <ul v-if="open" role="listbox" class="absolute z-30 mt-1 w-full overflow-hidden rounded-sm border border-ink-100 bg-white py-1 shadow-menu">
-                <li v-for="(s, i) in items" :key="s.email" role="option" :aria-selected="i === active" class="cursor-pointer px-3 py-2 text-sm hover:bg-ink-050" :class="{ 'bg-ink-050': i === active }" @mousedown.prevent="choose(s)">
-                    <span class="font-medium">{{ s.name }}</span> <span class="text-ink-700">{{ s.email }}</span>
+                <li v-for="(s, i) in items" :key="i" role="option" :aria-selected="i === active" class="flex cursor-pointer items-baseline gap-2 px-3 py-2 text-sm hover:bg-ink-050" :class="{ 'bg-ink-050': i === active }" @mousedown.prevent="choose(s)">
+                    <span class="min-w-0 flex-1 truncate">
+                        <span class="font-medium">{{ s.name }}</span> <span class="text-ink-700">{{ s.email || formatPhone(s.phone) }}</span>
+                    </span>
+                    <!-- De onde vem a sugestão: a agenda de contatos da conta ou um envio recente de quem prepara. -->
+                    <span class="shrink-0 text-xs text-ink-700">{{ s.contact_id ? 'Contato' : 'Envio recente' }}</span>
                 </li>
             </ul>
         </div>

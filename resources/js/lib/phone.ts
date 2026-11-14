@@ -27,6 +27,16 @@ export function formatPhone(digits: string | null | undefined): string {
     return `+${d}`;
 }
 
+/**
+ * Número salvo (dígitos com DDI) como valor do UiPhoneInput: o brasileiro fica como está (o campo mostra a máscara) e o
+ * de outro país ganha o "+", senão o backend o leria como brasileiro ao salvar de novo.
+ */
+export function phoneFieldValue(digits: string | null | undefined): string {
+    const d = String(digits ?? '').replace(/\D/g, '');
+    if (!d) return '';
+    return d.startsWith('55') ? d : `+${d}`;
+}
+
 /** Valor salvo (dígitos com DDI) a partir do que foi digitado; null quando inválido. */
 export function normalizePhone(value: string | null | undefined): string | null {
     const raw = String(value ?? '').trim();

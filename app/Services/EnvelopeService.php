@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Account;
+use App\Models\Contact;
 use App\Models\Document;
 use App\Models\Envelope;
 use App\Models\Field;
@@ -127,14 +128,19 @@ class EnvelopeService
      * Sincroniza destinatários. Cada item: id?, type, name, email, role_name, routing_order, access_code?, private_message?,
      * phone?, channel?, auth_method? (forma de autenticação: só para quem assina; ausente mantém a atual),
      * require_tax_id? (pedir o CPF ou CNPJ antes de assinar: só para quem assina; ausente mantém a atual e, em quem
-     * entra agora, fica sem decisão: não é perguntado; Preparar sempre manda, marcado por padrão).
+     * entra agora, fica sem decisão: não é perguntado; Preparar sempre manda, marcado por padrão), contact_id? (contato
+     * da agenda escolhido nas sugestões de Preparar; só um contato da conta do envelope) e save_contact? ("Adicionar aos
+     * contatos"); ausentes mantêm os atuais. A ligação com a agenda acontece no envio (ContactBook::remember).
      *
      * @param  array<int, array<string,mixed>>  $items
      */
     public function syncRecipients(Envelope $envelope, array $items, bool $signingOrder): void
     {
         $this->assertEditable($envelope);
-        DB::transaction(function () use ($envelope, $items, $signingOrder) {
+        // Contatos escolhidos que são mesmo da conta do envelope (e não foram eliminados).
+        $contactIds = collect($items)->pluck('contact_id')->map(fn ($id) => filter_var($id, FILTER_VALIDATE_INT) ?: null)->filter()->unique()->values();
+        $contacts = $contactIds->isEmpty() ? [] : Contact::query()->where('account_id', $envelope->account_id)->whereIn('id', $contactIds)->pluck('id')->all();
+        DB::transaction(function () use ($envelope, $items, $signingOrder, $contacts) {
             $keep = [];
             foreach (array_values($items) as $i => $item) {
                 $data = [
@@ -172,6 +178,14 @@ class EnvelopeService
                 if (array_key_exists('auth_method', $item)) {
                     $method = is_string($item['auth_method']) && isset(Recipient::AUTH_METHODS[$item['auth_method']]) ? $item['auth_method'] : 'signature';
                     $data['auth_method'] = in_array($data['type'], Recipient::SIGNER_TYPES, true) ? $method : null;
+                }
+                // Contato da agenda (Preparar): o escolhido nas sugestões e a opção "Adicionar aos contatos" (nula: sem decisão).
+                if (array_key_exists('contact_id', $item)) {
+                    $id = filter_var($item['contact_id'], FILTER_VALIDATE_INT) ?: null;
+                    $data['contact_id'] = in_array($id, $contacts, true) ? $id : null;
+                }
+                if (array_key_exists('save_contact', $item)) {
+                    $data['save_contact'] = $item['save_contact'] === null ? null : filter_var($item['save_contact'], FILTER_VALIDATE_BOOLEAN);
                 }
                 $recipient = ! empty($item['id']) ? $envelope->recipients()->whereKey($item['id'])->first() : null;
                 // CPF ou CNPJ antes de assinar: só quem assina. Preparar sempre manda a opção (marcada por padrão); sem ela
@@ -603,6 +617,9 @@ class EnvelopeService
                     'auth_method' => $r->getAttributes()['auth_method'] ?? null,
                     // A opção do CPF ou CNPJ vai junto; o número digitado por quem assinou o original, nunca.
                     'require_tax_id' => $r->getAttributes()['require_tax_id'] ?? null,
+                    // Contato da agenda e a opção "Adicionar aos contatos" seguem na cópia dentro da mesma conta.
+                    'contact_id' => $source->account_id === $copy->account_id ? $r->contact_id : null,
+                    'save_contact' => $r->save_contact,
                     'whatsapp_auth' => $r->whatsapp_auth,
                     'sms_auth' => (bool) $r->sms_auth,
                     'color_index' => $r->color_index,

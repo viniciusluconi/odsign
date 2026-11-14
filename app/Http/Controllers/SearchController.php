@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Contact;
 use App\Models\Envelope;
+use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -44,14 +45,14 @@ class SearchController extends Controller
                 'url' => route('envelopes.prepare', $t),
             ]);
 
-        $contacts = ! feature('contacts') ? collect() : Contact::query()->visibleFor($u)
-            ->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('email', 'like', $like)->orWhere('company', 'like', $like))
+        // Contatos: todos os da conta (a agenda não tem contato pessoal).
+        $contacts = ! feature('contacts') ? collect() : Contact::query()->search($s)
             ->orderBy('name')->limit(self::LIMIT)->get()
             ->map(fn (Contact $c) => [
                 'id' => $c->id,
                 'title' => $c->name,
-                'subtitle' => collect([$c->email, $c->company])->filter()->implode(' · '),
-                'url' => route('contacts.index', ['q' => $c->email]),
+                'subtitle' => collect([$c->email ?: Phone::format($c->phone), $c->company])->filter()->implode(' · '),
+                'url' => route('contacts.index', ['q' => $c->email ?: $c->name]),
             ]);
 
         return response()->json(['envelopes' => $envelopes, 'templates' => $templates, 'contacts' => $contacts]);

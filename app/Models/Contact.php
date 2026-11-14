@@ -4,21 +4,84 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToAccount;
 use App\Models\Concerns\LogsActivity;
+use App\Support\Phone;
+use App\Support\TaxId;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 
+/**
+ * Contato da agenda da conta: todos os usuários da conta veem, usam e editam (user_id é só quem cadastrou). Só o nome é
+ * obrigatório; e-mail, celular (dígitos com o DDI), CPF ou CNPJ (sem pontuação) e empresa são opcionais. O CPF ou CNPJ
+ * também chega sozinho, quando a pessoa o digita ao assinar um envelope enviado a ela (App\Services\ContactBook).
+ */
 class Contact extends Model
 {
     use BelongsToAccount, LogsActivity, SoftDeletes;
 
-    protected $fillable = ['account_id', 'user_id', 'name', 'email', 'company', 'shared'];
+    protected $fillable = ['account_id', 'user_id', 'name', 'email', 'phone', 'tax_id', 'company'];
 
-    protected $casts = ['shared' => 'boolean'];
-
-    /** Contatos próprios do usuário e os compartilhados com a conta. */
-    public function scopeVisibleFor(Builder $q, User $user): Builder
+    /** Linha da lista de Contatos (e o que o formulário edita), com o celular e o CPF ou CNPJ só como dígitos e formatado. */
+    public function present(): array
     {
-        return $q->where(fn ($w) => $w->where('user_id', $user->id)->orWhere('shared', true));
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'email' => $this->email,
+            'phone' => $this->phone,
+            'tax_id' => $this->tax_id ? TaxId::format($this->tax_id) : null,
+            'company' => $this->company,
+            'deleted_at' => $this->deleted_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Pesquisa da lista e das sugestões: nome, e-mail e empresa e, quando o texto tem números, o celular e o CPF ou
+     * CNPJ (sem a pontuação digitada).
+     */
+    public function scopeSearch(Builder $q, string $text, bool $company = true): Builder
+    {
+        $like = '%'.addcslashes($text, '%_\\').'%';
+        $digits = (string) preg_replace('/\D+/', '', $text);
+
+        return $q->where(function ($w) use ($like, $digits, $company, $text) {
+            $w->where('name', 'like', $like)->orWhere('email', 'like', $like);
+            if ($company) {
+                $w->orWhere('company', 'like', $like);
+            }
+            if (strlen($digits) >= 3) {
+                $w->orWhere('phone', 'like', "%{$digits}%")->orWhere('tax_id', 'like', '%'.TaxId::normalize($text).'%');
+            }
+        });
+    }
+
+    /** Nome para comparar: sem acentos, sem diferença de maiúsculas e com um espaço só entre as palavras. */
+    public static function nameKey(?string $name): string
+    {
+        return Str::lower(Str::squish(Str::ascii((string) $name)));
+    }
+
+    /** E-mail e celular como a agenda guarda: e-mail minúsculo e celular só com dígitos e o DDI (null se vazio). */
+    public static function normalizedEmail(?string $email): ?string
+    {
+        $e = mb_strtolower(trim((string) $email));
+
+        return $e !== '' ? $e : null;
+    }
+
+    public static function normalizedPhone(?string $phone): ?string
+    {
+        return Phone::normalize($phone);
+    }
+
+    /** O log de atividades guarda o CPF ou CNPJ parcialmente oculto (o número completo fica só no contato). */
+    public function activityChanges(array $changes): array
+    {
+        if (array_key_exists('tax_id', $changes)) {
+            $changes['tax_id'] = $changes['tax_id'] ? TaxId::mask($changes['tax_id']) : null;
+        }
+
+        return $changes;
     }
 }

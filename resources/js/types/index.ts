@@ -67,6 +67,16 @@ export interface RecipientInfo {
     /** CPF ou CNPJ pedido antes de assinar (null: quem não assina ou destinatário anterior à opção) e o número informado. */
     require_tax_id: boolean | null;
     tax_id: string | null;
+    /**
+     * Só na tela Preparar: contato da agenda ligado ao destinatário (o escolhido ou o de mesmo nome) com o nome do
+     * destinatário (trocar o nome no campo desfaz a ligação) e a opção "Adicionar aos contatos" (null: sem decisão gravada).
+     */
+    contact_id?: number | null;
+    contact_name?: string | null;
+    /** E-mail e celular do contato ligado: digitar outro desfaz a ligação (como no envio). */
+    contact_email?: string | null;
+    contact_phone?: string | null;
+    save_contact?: boolean | null;
     /** Fotos aceitas do documento pessoal (só para quem gerencia o envelope, na página de detalhes). */
     identity_documents?: IdentityDocumentInfo[];
     private_message: string | null;

@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Contact;
 use App\Models\Envelope;
 use App\Models\Folder;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Services\AuditLogger;
+use App\Services\ContactBook;
 use App\Services\EnvelopeService;
 use App\Services\Identity\IdDocumentService;
 use App\Services\Proofs\ProofManager;
@@ -201,7 +203,7 @@ class EnvelopeController extends Controller
         }
 
         return Inertia::render('Envelopes/Prepare', [
-            'envelope' => Presenter::envelope($envelope),
+            'envelope' => $this->withContacts($envelope, Presenter::envelope($envelope)),
             'recipientTypes' => Recipient::TYPES,
             'accessCodeEnabled' => feature('access_code'),
             // Formas de autenticação: assinatura manuscrita sempre; token por SMS/WhatsApp e documento pessoal quando prontos.
@@ -214,6 +216,37 @@ class EnvelopeController extends Controller
             'docxEnabled' => feature('docx_conversion'),
             'categories' => ['Contrato de prestação de serviços', 'Contrato de trabalho', 'Acordo de confidencialidade (NDA)', 'Contrato de compra e venda', 'Locação', 'Procuração', 'Termo de adesão', 'Outro'],
         ]);
+    }
+
+    /**
+     * Agenda de contatos em Preparar (fora do Presenter, que também serve a API): o contato de cada destinatário (o
+     * escolhido, guardado com o rascunho, ou, no envelope, o de mesmo nome que o envio usaria), com o nome do
+     * destinatário e o e-mail e o celular do contato (a tela desfaz a ligação quando um deles muda), e a opção "Adicionar
+     * aos contatos" (nula: sem decisão).
+     */
+    protected function withContacts(Envelope $envelope, array $presented): array
+    {
+        $on = feature('contacts');
+        $saved = $on ? Contact::query()->where('account_id', $envelope->account_id)->whereIn('id', $envelope->recipients->pluck('contact_id')->filter())->get()->keyBy('id') : collect();
+        $book = app(ContactBook::class);
+        $byId = $envelope->recipients->keyBy('id');
+        $presented['recipients'] = collect($presented['recipients'])->map(function (array $r) use ($byId, $saved, $on, $book, $envelope) {
+            $recipient = $byId->get($r['id']);
+            $contact = $recipient?->contact_id ? $saved->get($recipient->contact_id) : null;
+            if (! $contact && $on && ! $envelope->is_template && $recipient && filled($recipient->name) && ! $recipient->isDone()) {
+                $contact = $book->match($envelope->account_id, $recipient->name, $recipient->email, $recipient->phone);
+            }
+
+            return $r + [
+                'contact_id' => $contact?->id,
+                'contact_name' => $contact ? $recipient->name : null,
+                'contact_email' => $contact ? Contact::normalizedEmail($contact->email) : null,
+                'contact_phone' => $contact?->phone,
+                'save_contact' => $recipient?->save_contact,
+            ];
+        })->values()->all();
+
+        return $presented;
     }
 
     public function update(Request $request, Envelope $envelope)
@@ -248,6 +281,8 @@ class EnvelopeController extends Controller
             'recipients.*.channel' => ['nullable', Rule::in(array_keys(Recipient::CHANNELS))],
             'recipients.*.auth_method' => ['nullable', Rule::in(array_keys(Recipient::AUTH_METHODS))],
             'recipients.*.require_tax_id' => ['nullable', 'boolean'],
+            'recipients.*.contact_id' => ['nullable', 'integer'],
+            'recipients.*.save_contact' => ['nullable', 'boolean'],
         ]);
         if (! $envelope->isEditable()) {
             return back()->with('error', 'Envelope enviado não pode ser alterado.');
@@ -276,6 +311,9 @@ class EnvelopeController extends Controller
             } catch (ValidationException $e) {
                 return back()->withErrors(['envelope' => collect($e->errors())->flatten()->unique()->implode(' ')]);
             }
+            // Agenda de contatos: liga cada destinatário ao contato (o escolhido ou o de mesmo nome) e, com "Adicionar aos
+            // contatos", cadastra quem ainda não está. Só depois do envio, que já conferiu nomes, e-mails e celulares.
+            app(ContactBook::class)->remember($envelope->fresh(), $request->user());
 
             return redirect()->route('envelopes.index', ['sender' => 'me'])->with('success', $corrected ? 'Correções enviadas aos destinatários.' : 'Envelope enviado para assinatura.');
         }

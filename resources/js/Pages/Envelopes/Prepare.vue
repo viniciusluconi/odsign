@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, Settings2, ChevronDown, X, Info, Mail, MessageSquareText, PenLine, IdCard, Send, Link2, MailCheck, ScanFace } from '@/icons';
+import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, ChevronDown, X, Info, Mail, MessageSquareText, PenLine, IdCard, Send, Link2, MailCheck, ScanFace, Contact } from '@/icons';
 import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -16,9 +16,8 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiAutocomplete, { type Suggestion } from '@/Components/ui/UiAutocomplete.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
-import { phoneError } from '@/lib/phone';
+import { normalizePhone, phoneError, phoneFieldValue } from '@/lib/phone';
 import { http } from '@/lib/http';
 import { toast } from '@/lib/toast';
 import { bytes } from '@/lib/format';
@@ -76,9 +75,17 @@ interface RecipientForm {
     /** Mostra o campo "Mensagem privada" (aberto quando já há mensagem). */
     showMessage: boolean;
     locked: boolean;
+    /** Contato da agenda escolhido nas sugestões (ou ligado num envio): o CPF ou CNPJ digitado ao assinar vai para ele. */
+    contact_id: number | null;
+    /** Nome, e-mail e celular do contato ligado: trocar o nome, ou digitar outro e-mail ou celular, desfaz a ligação. */
+    contact_name: string;
+    contact_email: string;
+    contact_phone: string;
+    /** "Adicionar aos contatos" (marcado por padrão): no envio, quem ainda não está na agenda entra nela. */
+    save_contact: boolean;
 }
 let seq = 0;
-const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, private_message: '', channel: 'email', phone: '', auth_method: 'signature', require_tax_id: true, clearCode: false, showMessage: false, locked: false });
+const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, private_message: '', channel: 'email', phone: '', auth_method: 'signature', require_tax_id: true, clearCode: false, showMessage: false, locked: false, contact_id: null, contact_name: '', contact_email: '', contact_phone: '', save_contact: true });
 const form = reactive({
     template_name: props.envelope.template_name ?? '',
     template_description: props.envelope.template_description ?? '',
@@ -97,13 +104,15 @@ const form = reactive({
         ? props.envelope.recipients.map((r) => ({
               id: r.id, key: `r${r.id}`, type: r.type, name: r.name ?? '', email: r.email ?? '', role_name: r.role_name ?? '', routing_order: r.routing_order,
               access_code: null, has_access_code: r.has_access_code, private_message: r.private_message ?? '',
-              channel: r.channel ?? (!r.email && r.phone ? ('whatsapp' as const) : ('email' as const)), phone: r.phone ?? '',
+              channel: r.channel ?? (!r.email && r.phone ? ('whatsapp' as const) : ('email' as const)), phone: phoneFieldValue(r.phone),
               // Sem forma gravada (rascunho ou modelo anterior à opção): o código pelo celular para abrir vira o token na assinatura.
               auth_method: r.auth_method ?? (r.whatsapp_auth ? 'whatsapp' : r.sms_auth ? 'sms' : 'signature'),
               // Sem a opção gravada (rascunho ou modelo anterior a ela): marcada, como para quem entra agora.
               require_tax_id: r.require_tax_id ?? true,
               clearCode: false, showMessage: !!r.private_message,
               locked: ['signed', 'completed', 'declined'].includes(r.status),
+              // Agenda de contatos: o contato ligado e a opção de adicionar (sem decisão gravada, marcada).
+              contact_id: r.contact_id ?? null, contact_name: r.contact_name ?? '', contact_email: r.contact_email ?? '', contact_phone: r.contact_phone ?? '', save_contact: r.save_contact ?? true,
           }))
         : [blank(1)],
 });
@@ -113,7 +122,8 @@ const onlySigner = computed({
     set: (v: boolean) => {
         if (v) {
             const u = page.props.auth.user!;
-            form.recipients = [{ ...blank(1), name: u.name, email: u.email }];
+            // A própria pessoa que envia não entra nos contatos.
+            form.recipients = [{ ...blank(1), name: u.name, email: u.email, save_contact: false }];
             form.signing_order_enabled = false;
         }
     },
@@ -133,6 +143,70 @@ function removeRecipient(i: number) {
 async function fetchContacts(q: string): Promise<Suggestion[]> {
     if (!has('contacts')) return [];
     return http<Suggestion[]>(route('contacts.search', { q }));
+}
+// ---------------------------------------------------------------- agenda de contatos
+/** "Adicionar aos contatos" e "Já está nos contatos": só no envelope (o modelo define funções) e com a funcionalidade. */
+const contactsOn = computed(() => !isTemplate && has('contacts'));
+/** Nome para comparar com o do contato: sem acentos, sem diferença de maiúsculas e com um espaço entre as palavras. */
+const nameKey = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const differs = (mine: string, theirs: string) => !!mine && !!theirs && mine !== theirs;
+/** E-mail e celular que vão no envio (o celular só com WhatsApp, SMS ou token pelo celular), para comparar com os do contato. */
+const sentEmail = (r: RecipientForm) => (r.channel === 'email' ? r.email.trim().toLowerCase() : '');
+const sentPhone = (r: RecipientForm) => (r.channel !== 'email' || needsAuthPhone(r) ? (normalizePhone(r.phone) ?? '') : '');
+/**
+ * Ligado a um contato da agenda (escolhido nas sugestões ou o de mesmo nome): vale enquanto o nome é o mesmo e nenhum
+ * e-mail ou celular digitado é diferente do dele, a mesma regra do envio. Fora disso, a pessoa é outra.
+ */
+const linked = (r: RecipientForm) =>
+    !!r.contact_id && nameKey(r.name) === nameKey(r.contact_name) && !differs(sentEmail(r), r.contact_email) && !differs(sentPhone(r), r.contact_phone);
+function linkContact(r: RecipientForm, s: Suggestion) {
+    r.contact_id = s.contact_id ?? null;
+    r.contact_name = s.contact_id ? s.name : '';
+    r.contact_email = (s.email ?? '').toLowerCase();
+    r.contact_phone = s.phone ?? '';
+}
+/** A própria pessoa que envia (como em "Sou o único signatário"): o servidor nunca a cadastra nos contatos. */
+const isSelf = (r: RecipientForm) => !!r.email.trim() && r.email.trim().toLowerCase() === (page.props.auth.user?.email ?? '').toLowerCase();
+/**
+ * Sugestão escolhida (contato da agenda ou envio recente): a pessoa toda é trocada (nome, e-mail e celular). Sem
+ * e-mail, o convite vai pelo celular (WhatsApp ou SMS, o que estiver disponível); com e-mail, pelo e-mail.
+ */
+function pickContact(r: RecipientForm, s: Suggestion) {
+    r.name = s.name;
+    r.email = s.email ?? '';
+    r.phone = phoneFieldValue(s.phone);
+    linkContact(r, s);
+    const byPhone = !s.email && s.phone ? channelOptions(r).find((o) => o.value !== 'email')?.value : undefined;
+    setChannel(r, byPhone ?? 'email');
+}
+/**
+ * Nome digitado sem escolher a sugestão: ao sair do campo, se é exatamente o nome de um só contato da agenda, sem e-mail
+ * ou celular diferente do que já foi digitado, o destinatário passa a usar esse contato e ganha o e-mail e o celular
+ * que faltavam (o envio também faria essa ligação, sem duplicar).
+ */
+async function autoLink(r: RecipientForm) {
+    const typed = r.name;
+    if (!contactsOn.value || r.locked || linked(r) || nameKey(typed).length < 2) return;
+    let found: Suggestion[];
+    try {
+        found = await fetchContacts(typed.trim());
+    } catch {
+        return;
+    }
+    if (r.name !== typed || linked(r)) return;
+    const same = found.filter(
+        (s) => s.contact_id && nameKey(s.name) === nameKey(typed) && !differs(sentEmail(r), (s.email ?? '').toLowerCase()) && !differs(sentPhone(r), s.phone ?? ''),
+    );
+    if (same.length !== 1) return;
+    const s = same[0];
+    linkContact(r, s);
+    if (!r.email.trim() && s.email) r.email = s.email;
+    if (!r.phone.trim() && s.phone) r.phone = phoneFieldValue(s.phone);
+    // Contato só com celular e nada digitado no e-mail: o convite vai pelo celular, quando disponível.
+    if (r.channel === 'email' && !r.email.trim() && s.phone) {
+        const byPhone = channelOptions(r).find((o) => o.value !== 'email')?.value;
+        if (byPhone) setChannel(r, byPhone);
+    }
 }
 
 // ---------------------------------------------------------------- documentos
@@ -227,6 +301,9 @@ function payload(extra: Record<string, boolean>) {
                 phone: r.channel !== 'email' || auth === 'sms' || auth === 'whatsapp' ? r.phone.trim() || null : null,
                 auth_method: auth,
                 require_tax_id: signs(r) ? r.require_tax_id : null,
+                // Agenda de contatos: o contato ligado (vale só com o mesmo nome) e "Adicionar aos contatos", usados no envio.
+                contact_id: linked(r) ? r.contact_id : null,
+                save_contact: r.save_contact,
                 // O código pelo celular para abrir o documento virou o token pedido na hora de assinar.
                 whatsapp_auth: false,
                 sms_auth: false,
@@ -307,6 +384,7 @@ function setAuth(r: RecipientForm, v?: string | number | null) {
     r.auth_method = AUTH_KEYS.includes(v as AuthMethod) ? (v as AuthMethod) : 'signature';
 }
 const sendLabel = computed(() => (isTemplate ? 'Salvar modelo' : props.envelope.status === 'correct' ? 'Enviar correções' : 'Enviar para assinatura'));
+const discardLabel = isTemplate ? 'Descartar modelo' : 'Descartar rascunho';
 const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Configurar envelope' }]);
 const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([value, label]) => ({ value, label })));
 </script>
@@ -315,9 +393,8 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
     <Head :title="isTemplate ? 'Modelo' : 'Preparar envelope'" />
     <FocusLayout :steps="steps" :current="0" @close="save(false)">
         <template #actions>
-            <UiDropdown :items="[{ label: 'Opções avançadas', action: () => (advanced = true) }, { label: isTemplate ? 'Descartar modelo' : 'Descartar rascunho', action: discard, danger: true }]">
-                <button type="button" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Opções" v-tooltip="'Opções'"><Settings2 :size="24" /></button>
-            </UiDropdown>
+            <!-- O envelope em correção já foi enviado: não é rascunho e o servidor só o elimina depois de anulado. -->
+            <UiButton v-if="envelope.status !== 'correct'" variant="secondary-danger" :aria-label="discardLabel" :disabled="saving" @click="discard"><Trash2 :size="20" /><span class="hidden sm:inline">{{ discardLabel }}</span></UiButton>
             <UiButton variant="accent" :loading="saving" @click="save(true)"><Send v-if="!isTemplate" :size="20" /><span class="sm:hidden">{{ isTemplate ? 'Salvar' : 'Enviar' }}</span><span class="hidden sm:inline">{{ sendLabel }}</span></UiButton>
         </template>
 
@@ -397,16 +474,22 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                                 <div v-if="isTemplate" :class="['sm:col-span-2 lg:col-span-1', { 'lg:col-span-2': !showCode(r) }]">
                                                     <UiInput v-model="r.role_name" label="Função" required placeholder="Ex.: Cliente, Testemunha" :error="errors[`r${i}.role_name`]" :disabled="r.locked" />
                                                 </div>
-                                                <UiAutocomplete
-                                                    v-else
-                                                    v-model="r.name"
-                                                    :class="['sm:col-span-2 lg:col-span-1', { 'lg:col-span-2': !showCode(r) }]"
-                                                    label="Nome"
-                                                    required
-                                                    :fetcher="fetchContacts"
-                                                    :error="errors[`r${i}.name`] || errors[`recipients.${i}.name`]"
-                                                    @select="(s) => ((r.name = s.name), (r.email = s.email), setChannel(r, 'email'))"
-                                                />
+                                                <div v-else :class="['sm:col-span-2 lg:col-span-1', { 'lg:col-span-2': !showCode(r) }]" @focusout="autoLink(r)">
+                                                    <UiAutocomplete
+                                                        :id="`rname-${r.key}`"
+                                                        v-model="r.name"
+                                                        label="Nome"
+                                                        required
+                                                        :fetcher="fetchContacts"
+                                                        :error="errors[`r${i}.name`] || errors[`recipients.${i}.name`]"
+                                                        @select="(s) => pickContact(r, s)"
+                                                    />
+                                                    <!-- Agenda de contatos: quem veio dela fica ligado (o CPF ou CNPJ digitado ao assinar vai para o contato); quem não está entra no envio, com a opção marcada. -->
+                                                    <template v-if="contactsOn && !r.locked">
+                                                        <p v-if="linked(r)" class="mt-1.5 flex items-center gap-1.5 text-xs text-ink-700"><Contact :size="16" class="shrink-0 text-ink-500" aria-hidden="true" />Já está nos contatos</p>
+                                                        <UiCheckbox v-else-if="!isSelf(r)" v-model="r.save_contact" class="mt-2" label="Adicionar aos contatos" />
+                                                    </template>
+                                                </div>
                                                 <div v-if="showCode(r)">
                                                     <div class="mb-1 flex items-center gap-1.5">
                                                         <label :for="`rcode-${r.key}`" class="text-sm leading-6 font-medium">Código de acesso</label>
@@ -432,7 +515,7 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
 
                                             <!-- Linha 2: forma de envio (e-mail, WhatsApp ou SMS), forma de autenticação e, no modelo, o nome opcional -->
                                             <div class="flex flex-wrap items-start gap-x-3 gap-y-4">
-                                                <UiAutocomplete v-if="isTemplate" v-model="r.name" class="w-full sm:w-64" label="Nome" :fetcher="fetchContacts" @select="(s) => ((r.name = s.name), (r.email = s.email))" />
+                                                <UiAutocomplete v-if="isTemplate" :id="`rname-${r.key}`" v-model="r.name" class="w-full sm:w-64" label="Nome" :fetcher="fetchContacts" @select="(s) => pickContact(r, s)" />
                                                 <div class="w-full sm:w-[460px]" role="group" :aria-labelledby="`rsend-${r.key}`">
                                                     <span :id="`rsend-${r.key}`" class="ods-label">Forma de envio<span v-if="!isTemplate" class="text-danger-600"> *</span></span>
                                                     <div class="flex items-start gap-2.5">

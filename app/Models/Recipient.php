@@ -41,6 +41,7 @@ class Recipient extends Model
         'whatsapp_auth' => 'boolean',
         'sms_auth' => 'boolean',
         'require_tax_id' => 'boolean',
+        'save_contact' => 'boolean',
         'sent_at' => 'datetime',
         'delivered_at' => 'datetime',
         'consent_at' => 'datetime',
@@ -64,6 +65,12 @@ class Recipient extends Model
     public function envelope(): BelongsTo
     {
         return $this->belongsTo(Envelope::class)->withTrashed();
+    }
+
+    /** Contato da agenda da conta ligado ao destinatário em Preparar (App\Services\ContactBook). */
+    public function contact(): BelongsTo
+    {
+        return $this->belongsTo(Contact::class);
     }
 
     /** Celular (WhatsApp) sempre gravado só com dígitos e o código do país; inválido vira vazio. */

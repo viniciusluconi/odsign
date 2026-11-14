@@ -352,6 +352,9 @@ class SigningService
             ]);
         });
 
+        // Agenda de contatos da conta: o CPF ou CNPJ que a pessoa digitou vai para o contato ligado a ela, se ainda não tem.
+        app(ContactBook::class)->signed($r);
+
         $verb = $r->type === 'viewer' ? 'visualizou e concluiu' : 'assinou';
         $how = $r->authLabel() ? ' ('.mb_strtolower($r->authLabel()).')' : '';
         $this->audit->log($e, 'signed', "{$r->name} {$verb} o envelope{$how}", $r, array_filter(['signature_type' => $r->signature_type, 'auth_method' => $r->authMethod()]));

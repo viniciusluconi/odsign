@@ -88,7 +88,7 @@ class DemoSeeder extends Seeder
         // ------------------------------------------------------------ pastas, contatos, webhook
         $folders = collect(['Clientes', 'Jurídico', 'RH'])->mapWithKeys(fn ($n) => [$n => Folder::create(['account_id' => $demo->id, 'user_id' => $admin->id, 'name' => $n])]);
         foreach ($this->people() as $i => [$name, $email, $company]) {
-            Contact::create(['account_id' => $demo->id, 'user_id' => $i % 3 ? $admin->id : $sender->id, 'name' => $name, 'email' => $email, 'company' => $company, 'shared' => $i % 2 === 0]);
+            Contact::create(['account_id' => $demo->id, 'user_id' => $i % 3 ? $admin->id : $sender->id, 'name' => $name, 'email' => $email, 'company' => $company ?: null, 'phone' => $i % 3 === 0 ? sprintf('55119%08d', 81230000 + $i * 977) : null]);
         }
         Webhook::create(['account_id' => $demo->id, 'url' => 'https://webhook.demo.test/odsign', 'events' => Webhook::EVENTS, 'secret' => 'demo-secret', 'active' => false]);
 

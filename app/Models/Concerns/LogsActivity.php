@@ -12,6 +12,10 @@ trait LogsActivity
         static::created(fn ($m) => ActivityLog::record('created', $m));
         static::updated(function ($m) {
             $changes = collect($m->getChanges())->except(['updated_at', 'remember_token', 'password', 'credentials', 'last_login_at'])->all();
+            // O modelo pode ocultar parte de um valor sensível no log (ex.: o CPF ou CNPJ do contato).
+            if ($changes && method_exists($m, 'activityChanges')) {
+                $changes = $m->activityChanges($changes);
+            }
             if ($changes) {
                 ActivityLog::record('updated', $m, $changes);
             }
