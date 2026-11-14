@@ -11,7 +11,7 @@ const open = defineModel<boolean>('open', { default: false });
             <div v-if="open" class="fixed inset-0 z-40 bg-brand-950/30" @mousedown.self="open = false" @keydown.esc="open = false">
                 <aside role="dialog" aria-modal="true" :aria-label="title" class="absolute top-0 right-0 flex h-full w-full flex-col bg-white shadow-modal" :class="wide ? 'max-w-[640px]' : 'max-w-[480px]'">
                     <header class="flex items-center justify-between gap-3 border-b border-ink-100 px-4 py-4 sm:px-6">
-                        <h2 class="text-xl font-medium">{{ title }}</h2>
+                        <h2 class="text-xl font-semibold">{{ title }}</h2>
                         <button type="button" class="-m-2 shrink-0 rounded-sm p-2 hover:bg-ink-050" aria-label="Fechar" @click="open = false"><X :size="24" /></button>
                     </header>
                     <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6"><slot /></div>

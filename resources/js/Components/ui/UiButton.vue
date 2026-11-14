@@ -14,15 +14,29 @@ const props = withDefaults(
         disabled?: boolean;
         block?: boolean;
         icon?: boolean;
+        /** Abre a página inteira (link comum), sem a visita do Inertia: outro endereço ou um redirecionamento externo. */
+        external?: boolean;
     }>(),
     { variant: 'secondary', size: 'md', type: 'button' },
 );
 
+// Link para outro endereço (o secure. a partir do app, ou o contrário) não pode ser visita do Inertia: o pedido XHR para
+// outro host falha no navegador.
+const plain = computed(() => {
+    if (props.external) return true;
+    if (!props.href || !/^https?:\/\//i.test(props.href) || typeof window === 'undefined') return false;
+    try {
+        return new URL(props.href).origin !== window.location.origin;
+    } catch {
+        return false;
+    }
+});
+
 const classes = computed(() => [
     'inline-flex items-center justify-center gap-2 rounded-md whitespace-nowrap select-none transition-colors duration-100 disabled:opacity-40 disabled:cursor-not-allowed',
     props.icon ? (props.size === 'sm' ? 'h-8 w-8' : 'h-10 w-10') : props.size === 'sm' ? 'h-8 px-3' : props.size === 'lg' ? 'h-12 px-5' : 'h-10 px-4',
-    // Rótulo em 700, 13 px, caixa-alta e espaçamento de 0,9 px (identidade visual v2); o link fica no estilo de link de texto.
-    props.variant === 'link' ? 'text-sm font-medium' : 'text-[13px] font-bold tracking-[0.9px] uppercase',
+    // Rótulo em 500 e 14 px, sem caixa-alta nem espaçamento extra entre letras (desde 13/11/2026), também no link de texto.
+    'text-sm font-medium',
     {
         primary: 'bg-brand-900 text-white hover:bg-brand-800 border border-transparent',
         accent: 'bg-accent-600 text-white hover:bg-accent-700 border border-transparent',
@@ -36,7 +50,10 @@ const classes = computed(() => [
 </script>
 
 <template>
-    <Link v-if="href && !disabled" :href="href" :method="method" :as="method && method !== 'get' ? 'button' : 'a'" :class="classes">
+    <a v-if="href && !disabled && plain && (!method || method === 'get')" :href="href" :class="classes">
+        <slot />
+    </a>
+    <Link v-else-if="href && !disabled" :href="href" :method="method" :as="method && method !== 'get' ? 'button' : 'a'" :class="classes">
         <slot />
     </Link>
     <button v-else :type="type" :class="classes" :disabled="disabled || loading">

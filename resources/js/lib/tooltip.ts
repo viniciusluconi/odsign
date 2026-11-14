@@ -4,23 +4,28 @@ import type { Directive } from 'vue';
  * Dicas de ferramenta (tooltips): um único visual para o app e o Superadmin — fundo nanquim, texto branco, cantos
  * arredondados. Duas formas de uso, ambas com este visual e este posicionamento:
  *  - `v-tooltip="'Texto'"` (diretiva global): no lugar do `title` nativo, sem mudar o markup. Modificadores:
- *    `.bottom` (abre abaixo) e `.truncated` (só aparece se o texto estiver cortado por `truncate`).
+ *    `.bottom` (abre abaixo), `.right` (abre à direita, como no menu lateral recolhido) e `.truncated` (só aparece se
+ *    o texto estiver cortado por `truncate`).
  *  - `<UiTooltip text="...">`: para envolver botões desabilitados (eles não emitem eventos de mouse).
  * Não use `title` para dicas.
  */
 export const TOOLTIP_CLASS =
     'pointer-events-none fixed z-[70] w-max max-w-[min(20rem,calc(100vw-1rem))] rounded-md bg-brand-950 px-2.5 py-1.5 text-[13px] leading-5 font-normal break-words text-white shadow-menu';
 
-export type TooltipPosition = 'top' | 'bottom';
+export type TooltipPosition = 'top' | 'bottom' | 'right';
 
 const GAP = 6;
 const MARGIN = 8;
 
-/** Centraliza a dica no gatilho, acima (ou abaixo) dele, sem sair da tela. */
+/** Centraliza a dica no gatilho, acima (ou abaixo, ou à direita) dele, sem sair da tela. */
 export function placeTooltip(trigger: DOMRect, tip: HTMLElement, position: TooltipPosition = 'top'): { top: string; left: string } {
     const { width, height } = tip.getBoundingClientRect();
     const vw = document.documentElement.clientWidth;
     const vh = window.innerHeight;
+    if (position === 'right' && trigger.right + GAP + width <= vw - MARGIN) {
+        const middle = Math.max(Math.min(trigger.top + trigger.height / 2 - height / 2, vh - height - MARGIN), MARGIN);
+        return { top: `${middle}px`, left: `${trigger.right + GAP}px` };
+    }
     const left = Math.max(Math.min(trigger.left + trigger.width / 2 - width / 2, vw - width - MARGIN), MARGIN);
     const above = trigger.top - GAP - height;
     const below = trigger.bottom + GAP;
@@ -77,7 +82,7 @@ function show(el: HTMLElement) {
     window.addEventListener('resize', hide);
 }
 
-export const vTooltip: Directive<HTMLElement, TooltipValue, 'bottom' | 'truncated'> = {
+export const vTooltip: Directive<HTMLElement, TooltipValue, 'bottom' | 'right' | 'truncated'> = {
     mounted(el, binding) {
         const enter = () => show(el);
         const leave = () => owner === el && hide();
@@ -93,7 +98,7 @@ export const vTooltip: Directive<HTMLElement, TooltipValue, 'bottom' | 'truncate
         events.forEach(([type, fn]) => el.addEventListener(type, fn));
         states.set(el, {
             text: binding.value || '',
-            position: binding.modifiers.bottom ? 'bottom' : 'top',
+            position: binding.modifiers.right ? 'right' : binding.modifiers.bottom ? 'bottom' : 'top',
             truncated: !!binding.modifiers.truncated,
             ownsDescribedBy: false,
             cleanup: () => events.forEach(([type, fn]) => el.removeEventListener(type, fn)),

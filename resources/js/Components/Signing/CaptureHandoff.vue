@@ -9,7 +9,7 @@ const emit = defineEmits<{ back: [] }>();
 
 <template>
     <Smartphone :size="32" class="mb-3 text-accent-600" />
-    <h2 class="text-xl font-medium">Continue pelo celular</h2>
+    <h2 class="text-xl font-semibold">Continue pelo celular</h2>
     <p class="mt-1 text-sm text-ink-700">{{ hint }}</p>
     <div class="mt-5 flex justify-center"><img :src="route('signing.qrcode', token)" alt="QR Code do seu link pessoal" class="h-48 w-48" /></div>
     <p class="mt-3 text-center text-sm font-medium break-all tabular-nums">{{ handoffUrl }}</p>

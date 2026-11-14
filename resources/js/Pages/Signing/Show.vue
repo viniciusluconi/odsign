@@ -22,7 +22,7 @@ import { toast } from '@/lib/toast';
 import type { DocumentInfo, FieldInfo } from '@/types';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 
-const appName = computed(() => usePage().props.app?.name ?? 'OdSign');
+const appName = computed(() => usePage().props.app?.name ?? 'ODSign');
 
 const props = defineProps<{
     token: string;
@@ -372,7 +372,7 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
     <div class="flex min-h-screen flex-col bg-surface-muted">
         <header class="sticky top-0 z-30 flex h-[70px] items-center gap-4 bg-brand-950 px-5 text-white">
             <AppLogo dark name="" />
-            <h1 class="truncate text-xl font-medium">{{ state === 'sign' && !locked ? 'Revisar e concluir' : envelope.subject }}</h1>
+            <h1 class="truncate text-xl font-semibold">{{ state === 'sign' && !locked ? 'Revisar e concluir' : envelope.subject }}</h1>
             <div v-if="state === 'sign' && !locked" class="ml-auto flex items-center gap-2">
                 <UiButton variant="secondary" class="!border-white/70 !text-white hover:!bg-white/10" :class="{ '!bg-accent-600 !border-accent-600': ready }" :loading="finishing" @click="finish">{{ actionLabel }}</UiButton>
                 <UiDropdown :items="[{ label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Use o mesmo link do e-mail para continuar.', 'info') }, { label: 'Recusar assinar', action: () => (declineOpen = true), danger: true }]">
@@ -385,7 +385,7 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
         <main v-if="needsCode" class="flex flex-1 items-center justify-center p-6">
             <form class="w-full max-w-sm rounded-lg border border-ink-100 bg-white p-8" @submit.prevent="codeForm.post(route('signing.code', token))">
                 <Lock :size="32" class="mb-3 text-accent-600" />
-                <h2 class="text-xl font-medium">Código de acesso</h2>
+                <h2 class="text-xl font-semibold">Código de acesso</h2>
                 <p class="mt-1 mb-4 text-sm text-ink-700">{{ envelope.sender.name }} protegeu este documento. Digite o código combinado com o remetente.</p>
                 <UiInput id="code" v-model="codeForm.code" label="Código" required autofocus autocomplete="off" maxlength="50" :error="codeForm.errors.code" />
                 <UiButton type="submit" variant="primary" block class="mt-4" :loading="codeForm.processing">Validar</UiButton>
@@ -396,7 +396,7 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
         <main v-else-if="needsWhatsApp && whatsapp && (state === 'sign' || state === 'completed')" class="flex flex-1 items-center justify-center p-6">
             <div class="w-full max-w-sm rounded-lg border border-ink-100 bg-white p-8">
                 <MessageCircle :size="32" class="mb-3 text-accent-600" />
-                <h2 class="text-xl font-medium">Confirme que é você</h2>
+                <h2 class="text-xl font-semibold">Confirme que é você</h2>
                 <p class="mt-1 mb-4 text-sm text-ink-700">{{ envelope.sender.name }} pediu uma confirmação extra. Enviaremos um código pelo WhatsApp para <b class="tabular-nums">{{ whatsapp.masked }}</b>.</p>
                 <UiButton v-if="!whatsapp.sent" variant="primary" block :loading="waSending" @click="sendWhatsAppCode"><MessageCircle :size="20" />Enviar código pelo WhatsApp</UiButton>
                 <form v-else class="space-y-4" @submit.prevent="waForm.post(route('signing.whatsapp.verify', token))">
@@ -414,7 +414,7 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
         <main v-else-if="needsSms && sms && (state === 'sign' || state === 'completed')" class="flex flex-1 items-center justify-center p-6">
             <div class="w-full max-w-sm rounded-lg border border-ink-100 bg-white p-8">
                 <MessageSquareText :size="32" class="mb-3 text-accent-600" />
-                <h2 class="text-xl font-medium">Confirme que é você</h2>
+                <h2 class="text-xl font-semibold">Confirme que é você</h2>
                 <p class="mt-1 mb-4 text-sm text-ink-700">{{ envelope.sender.name }} pediu uma confirmação extra. Enviaremos um código por SMS para <b class="tabular-nums">{{ sms.masked }}</b>.</p>
                 <UiButton v-if="!sms.sent" variant="primary" block :loading="smsSending" @click="sendSmsCode"><MessageSquareText :size="20" />Enviar código por SMS</UiButton>
                 <form v-else class="space-y-4" @submit.prevent="smsForm.post(route('signing.sms.verify', token))">
@@ -433,7 +433,7 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
             <div class="w-full max-w-lg rounded-lg border border-ink-100 bg-white p-10 text-center">
                 <component :is="doneInfo.icon" v-if="doneInfo.icon" :size="48" filled class="mx-auto" :class="doneInfo.tone" />
                 <UiSpinner v-else size="lg" class="mx-auto" />
-                <h2 class="mt-4 text-2xl font-normal">{{ doneInfo.title }}</h2>
+                <h2 class="mt-4 text-2xl font-semibold">{{ doneInfo.title }}</h2>
                 <p class="mt-2 text-ink-700">{{ doneInfo.text }}</p>
                 <p class="mt-4 text-sm text-ink-700">{{ envelope.subject }} · enviado por {{ envelope.sender.name }}</p>
                 <!-- Três downloads: documento com a trilha no fim, o original enviado e a trilha completa (ZIP com tudo) -->
@@ -560,7 +560,7 @@ const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`,
         </main>
 
         <footer class="flex h-12 items-center gap-4 border-t border-ink-100 bg-white px-6 text-xs text-ink-700">
-            <span>Tecnologia OdSign</span><a href="/verificar" class="hover:underline">Verificar documento</a><a v-if="legal?.privacy_url" :href="legal.privacy_url" target="_blank" rel="noopener" class="hover:underline">Privacidade</a><span class="ml-auto">Assinatura eletrônica · Lei 14.063/2020</span>
+            <span>Tecnologia ODSign</span><a href="/verificar" class="hover:underline">Verificar documento</a><a v-if="legal?.privacy_url" :href="legal.privacy_url" target="_blank" rel="noopener" class="hover:underline">Privacidade</a><span class="ml-auto">Assinatura eletrônica · Lei 14.063/2020</span>
         </footer>
 
         <!-- Consentimento -->

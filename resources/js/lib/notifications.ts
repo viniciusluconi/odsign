@@ -1,7 +1,7 @@
 import { onBeforeUnmount, reactive } from 'vue';
 import { HttpError, http } from '@/lib/http';
 import { toast } from '@/lib/toast';
-import { TZ } from '@/lib/format';
+import { TZ, badgeLabel } from '@/lib/format';
 
 /**
  * Central de notificações (sino do cabeçalho): contadores compartilhados, listas do painel e da página e as marcações,
@@ -71,11 +71,6 @@ export function applySummary(s: NotificationSummary | null | undefined): void {
     if (!s) return;
     summary.unseen = s.unseen;
     summary.unread = s.unread;
-}
-
-/** "9+" no contador. */
-export function badgeLabel(n: number): string {
-    return n > 9 ? '9+' : String(n);
 }
 
 const TITLE_PREFIX = /^\(\d+\+?\)\s/;

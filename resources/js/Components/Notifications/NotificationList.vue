@@ -56,7 +56,7 @@ const empty = computed(
         </div>
         <template v-else>
             <section v-for="g in groups" :key="g.label" :aria-label="g.label">
-                <h3 class="px-4 pt-3 pb-1 text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</h3>
+                <h3 class="px-4 pt-3 pb-1 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</h3>
                 <ul>
                     <NotificationItem v-for="n in g.items" :key="n.id" :notification="n" :compact="compact" :readonly="readonly" :show-category="showCategory" @navigate="emit('navigate')" />
                 </ul>

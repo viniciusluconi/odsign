@@ -5,7 +5,7 @@ import type { SharedProps } from '@/types';
 import { vTooltip } from '@/lib/tooltip';
 import { titleWithCount } from '@/lib/notifications';
 
-const appName = document.title || 'OdSign';
+const appName = document.title || 'ODSign';
 
 createInertiaApp({
     // Com notificações novas, o título da aba leva o contador do sino: "(3) Envelopes · ODSign".

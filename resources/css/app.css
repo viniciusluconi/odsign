@@ -1,12 +1,27 @@
 @import 'tailwindcss';
 @import './tokens.css';
 @import './theme.css';
-@import './fonts.css';
+/*
+ * Tipografia do app (app, Superadmin e páginas de assinatura): Outfit nos títulos, destaques e números grandes
+ * (SemiBold 600 em display e títulos, Medium 500 em subtítulos) e Inter no texto, na interface e nos dados (Regular 400
+ * no corpo, Medium 500 em rótulos e legendas, SemiBold 600 e Bold 700 em botões e ênfases; dados com algarismos
+ * tabulares). Servidas pelo próprio build (@fontsource, SIL OFL), sem serviço externo. O site e a central de ajuda usam as
+ * mesmas fontes (site.css); os e-mails e a trilha em PDF seguem na Museo Sans.
+ */
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/400-italic.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import '@fontsource/outfit/500.css';
+@import '@fontsource/outfit/600.css';
 @import '@fontsource/dancing-script/600.css';
 @import '@fontsource/great-vibes/400.css';
 @import '@fontsource/allura/400.css';
 @import '@fontsource/sacramento/400.css';
 @import '@fontsource/caveat/500.css';
+@import './fields.css';
+@import './chat.css';
 
 @source '../js/**/*.{vue,ts}';
 @source '../views/**/*.blade.php';
@@ -17,6 +32,28 @@
 @source not '../site/**';
 @source not '../docs/**';
 
+
+/* No app, a família padrão (font-sans) é a Inter e a dos títulos (font-display) é a Outfit; o tema compartilhado
+   (theme.css e tokens.css) continua com a Museo Sans como padrão, e o site.css sobrescreve do mesmo jeito. */
+@theme {
+    --font-sans: 'Inter', Helvetica, Arial, sans-serif;
+    --font-display: 'Outfit', 'Inter', Helvetica, Arial, sans-serif;
+}
+:root {
+    --font-sans: 'Inter', Helvetica, Arial, sans-serif;
+    --font-display: 'Outfit', 'Inter', Helvetica, Arial, sans-serif;
+}
+
+/* Títulos (h1 a h4) na Outfit; o peso vem de cada um (600 em display e títulos, 500 em subtítulos). Rótulos pequenos em
+   caixa-alta que usam h2/h3 voltam para a Inter com font-sans. */
+@layer base {
+    h1,
+    h2,
+    h3,
+    h4 {
+        font-family: var(--font-display);
+    }
+}
 
 html,
 body {
@@ -103,6 +140,4 @@ body {
     .ods-table td { padding: 10px 10px; }
 }
 
-.ods-label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 4px; }
-.ods-help { font-size: 12px; color: var(--ink-700); }
-.ods-error { font-size: 12px; color: var(--danger-600); margin-top: 4px; }
+/* Rótulo, ajuda e erro dos campos (.ods-label, .ods-help, .ods-error): em fields.css, importado lá em cima. */

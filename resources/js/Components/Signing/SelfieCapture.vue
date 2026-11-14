@@ -304,7 +304,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
 
                 <template v-if="step === 'intro'">
                     <ScanFace :size="32" class="mb-3 text-accent-600" />
-                    <h2 class="pr-8 text-xl font-medium">Tire uma selfie com seu documento</h2>
+                    <h2 class="pr-8 text-xl font-semibold">Tire uma selfie com seu documento</h2>
                     <p class="mt-1 text-sm text-ink-700">{{ sender }} pediu uma foto do seu rosto segurando um documento oficial com foto, para confirmar sua assinatura. A foto é tirada aqui mesmo, pela câmera da frente.</p>
 
                     <!-- Como segurar: rosto na oval, documento ao lado com a foto virada para a câmera -->
@@ -354,7 +354,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
 
                 <template v-else-if="step === 'done'">
                     <CircleCheck :size="48" filled class="mb-3 text-success-600" />
-                    <h2 class="text-xl font-medium">Selfie aceita</h2>
+                    <h2 class="text-xl font-semibold">Selfie aceita</h2>
                     <p class="mt-1 text-sm text-ink-700">Encontramos seu rosto e o documento na foto. Conclua para registrar sua assinatura.</p>
                     <div class="mt-5 flex justify-center">
                         <img v-if="taken?.preview" :src="taken.preview" alt="Sua selfie com o documento" class="max-h-72 w-auto rounded-sm border border-ink-100" />

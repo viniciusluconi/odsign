@@ -55,3 +55,8 @@ export function initials(name: string | null | undefined): string {
     if (!parts.length) return '?';
     return ((parts[0][0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
 }
+
+/** "9+" no contador (sino e botão da Ajuda). */
+export function badgeLabel(n: number): string {
+    return n > 9 ? '9+' : String(n);
+}

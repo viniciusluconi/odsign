@@ -42,7 +42,7 @@ const drawer = ref(false);
     <Head title="Catálogo de UI" />
     <AppLayout>
         <div class="mx-auto max-w-6xl space-y-8 px-8 py-8">
-            <h1 class="text-[32px] font-normal">Catálogo de componentes (somente local)</h1>
+            <h1 class="text-[32px] font-semibold">Catálogo de componentes (somente local)</h1>
             <UiCard title="Cores (tokens)">
                 <div class="flex flex-wrap gap-3">
                     <div v-for="(v, k) in tokens.color.palette" :key="k" class="w-28 text-xs"><div class="h-12 rounded-sm border border-ink-100" :style="{ background: v }" />{{ k }} {{ v }}</div>

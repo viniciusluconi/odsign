@@ -19,7 +19,7 @@ const TITLES: Record<CameraErrorKind, string> = {
 
 <template>
     <CameraOff :size="32" class="mb-3 text-danger-600" />
-    <h2 class="text-xl font-medium">{{ TITLES[error.kind] }}</h2>
+    <h2 class="text-xl font-semibold">{{ TITLES[error.kind] }}</h2>
     <p class="mt-1 text-sm text-ink-700">{{ error.message }}</p>
     <ul v-if="error.kind === 'denied'" class="mt-3 list-disc space-y-1 pl-5 text-sm text-ink-700">
         <li>No iPhone: Ajustes › Safari › Câmera › Permitir, e recarregue a página.</li>

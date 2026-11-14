@@ -99,7 +99,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     <p class="text-sm font-medium" :class="{ 'text-success-600': e.status === 'completed', 'text-danger-600': e.status === 'declined' }">
                         {{ headerStatus }}<span v-if="inProgress && e.expires_at" class="text-ink-700"> · Expira em {{ formatDate(e.expires_at, false) }}</span>
                     </p>
-                    <h1 class="mt-1 text-2xl font-normal break-words">{{ e.subject }}</h1>
+                    <h1 class="mt-1 text-2xl font-semibold break-words">{{ e.subject }}</h1>
                     <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-700">
                         De: <a :href="`mailto:${e.sender.email}`" class="text-accent-600 hover:underline">{{ e.sender.name }}</a> |
                         <button type="button" class="inline-flex items-center gap-1 hover:text-ink-900" v-tooltip="'Copiar identificador'" @click="copyId">ID {{ e.id.slice(0, 8).toUpperCase() }}… <Copy :size="16" /></button>
@@ -186,7 +186,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     </div>
                 </div>
                 <aside class="min-w-0">
-                    <h2 class="mb-3 text-lg font-medium">Documentos</h2>
+                    <h2 class="mb-3 text-lg font-semibold">Documentos</h2>
                     <ul v-if="downloads.length" class="divide-y divide-ink-100 rounded-sm border border-ink-100">
                         <li v-for="d in downloads" :key="d.kind">
                             <a :href="route('envelopes.download', [e.id, d.kind])" class="flex items-start gap-3 p-3 hover:bg-ink-050">
@@ -202,7 +202,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         </li>
                     </ul>
                     <template v-if="e.status === 'completed' && proofs && hasProofs">
-                        <h2 class="mt-6 mb-3 text-lg font-medium">Provas</h2>
+                        <h2 class="mt-6 mb-3 text-lg font-semibold">Provas</h2>
                         <ul class="space-y-2 text-sm">
                             <li v-for="k in (['timestamp', 'seal'] as const)" :key="k" class="flex items-center justify-between gap-2">
                                 <span>{{ k === 'timestamp' ? 'Carimbo FreeTSA' : 'Selo ICP-Brasil' }}</span>

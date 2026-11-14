@@ -96,7 +96,7 @@ const exportUrl = computed(() => route('envelopes.export', { ...props.filters })
             <section class="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
                 <UiPageHeader :title="title">
                     <UiButton v-if="has('envelopes.send') && user.role !== 'viewer'" variant="primary" @click="router.post(route('envelopes.store'))">Enviar para assinatura</UiButton>
-                    <a :href="exportUrl" class="inline-flex h-10 items-center rounded-md border border-ink-500 px-4 text-[13px] font-bold tracking-[0.9px] uppercase hover:bg-ink-050">Exportar CSV</a>
+                    <a :href="exportUrl" class="inline-flex h-10 items-center rounded-md border border-ink-500 px-4 text-sm font-medium hover:bg-ink-050">Exportar CSV</a>
                     <UiButton v-if="filters.folder.startsWith('f')" variant="ghost" @click="router.delete(route('folders.destroy', filters.folder.slice(1)))">Excluir pasta</UiButton>
                 </UiPageHeader>
 

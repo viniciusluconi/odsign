@@ -45,7 +45,7 @@ const toneClass = computed(
         </div>
         <div class="mt-1 flex items-end justify-between gap-3">
             <div class="min-w-0">
-                <p class="truncate text-xl font-semibold tabular-nums @[11rem]:text-2xl @[16rem]:text-3xl" :class="toneClass">{{ value }}</p>
+                <p class="truncate font-display text-xl font-semibold tabular-nums @[11rem]:text-2xl @[16rem]:text-3xl" :class="toneClass">{{ value }}</p>
                 <p v-if="detail" class="truncate text-xs text-ink-700" v-tooltip.truncated="detail">{{ detail }}</p>
             </div>
             <component :is="icon" v-if="icon" :size="24" filled class="mb-0.5 hidden shrink-0 @[13rem]:block" :class="toneClass" aria-hidden="true" />

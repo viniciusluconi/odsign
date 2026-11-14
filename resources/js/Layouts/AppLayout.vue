@@ -11,6 +11,8 @@ import {
     Mail,
     Menu,
     MessageCircle,
+    PanelLeftClose,
+    PanelLeftOpen,
     Search,
     Settings,
     ShieldCheck,
@@ -21,12 +23,16 @@ import UiToaster from '@/Components/ui/UiToaster.vue';
 import UserMenu from '@/Components/UserMenu.vue';
 import GlobalSearch from '@/Components/GlobalSearch.vue';
 import NotificationBell from '@/Components/Notifications/NotificationBell.vue';
+import HelpFab from '@/Components/Support/HelpFab.vue';
+import HelpPanel from '@/Components/Support/HelpPanel.vue';
+import { support, toggleSupport } from '@/lib/support';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
 import { useFeature } from '@/composables/useFeature';
 import { useMobileNav } from '@/composables/useMobileNav';
+import { useSidebar } from '@/composables/useSidebar';
 
 interface NavChild {
     key: string;
@@ -39,6 +45,7 @@ interface NavItem {
     key: string;
     label: string;
     icon: Component;
+    /** Link do item ou, nos grupos, da primeira página (menu recolhido). */
     href?: string;
     active: boolean;
     children?: NavChild[];
@@ -87,6 +94,7 @@ const items = computed<NavItem[]>(() => {
                 key: 'envelopes',
                 label: 'Envelopes',
                 icon: Mail,
+                href: route('envelopes.index'),
                 active: pathname.value.startsWith('/envelopes'),
                 children: [
                     envFolder('all', 'Todos os envelopes'),
@@ -103,6 +111,7 @@ const items = computed<NavItem[]>(() => {
                 key: 'templates',
                 label: 'Modelos',
                 icon: LayoutTemplate,
+                href: route('templates.index'),
                 active: pathname.value.startsWith('/modelos'),
                 hidden: !has('templates'),
                 children: [tplView('all', 'Todos os modelos'), tplView('mine', 'Meus modelos'), tplView('deleted', 'Eliminados')],
@@ -113,6 +122,7 @@ const items = computed<NavItem[]>(() => {
                 key: 'settings',
                 label: 'Configurações',
                 icon: Settings,
+                href: route('settings.profile'),
                 active: pathname.value.startsWith('/configuracoes'),
                 children: [
                     settings('settings.profile', 'Perfil e assinatura'),
@@ -129,9 +139,18 @@ const items = computed<NavItem[]>(() => {
 const expanded = ref<string | null>(items.value.find((i) => i.children && i.active)?.key ?? null);
 const toggle = (key: string) => (expanded.value = expanded.value === key ? null : key);
 
-const mobileOpen = useMobileNav();
+// Celular: o menu abre em tela cheia abaixo do cabeçalho (useMobileNav mede a linha de baixo dele ao abrir).
+const headerEl = ref<HTMLElement | null>(null);
+const { open: mobileOpen, top: navTop } = useMobileNav(headerEl);
+// Computador: menu recolhido só com os ícones (a escolha fica no navegador); os grupos levam à primeira página.
+const { mini, toggle: toggleSidebar } = useSidebar();
+// Ajuda (botão flutuante com o chat do atendimento e a central de ajuda): null para Superadmin e no "acessar como".
+const help = computed(() => page.props.support);
 // Celular: a busca global abre numa linha abaixo do cabeçalho (o campo não cabe ao lado do logotipo).
 const searchOpen = ref(false);
+// O menu e a busca do celular abrem abaixo do cabeçalho: um fecha o outro.
+watch(mobileOpen, (v) => v && (searchOpen.value = false));
+watch(searchOpen, (v) => v && (mobileOpen.value = false));
 
 // Aviso de aceite (uma vez): "Quero receber" liga WhatsApp e e-mail; "Agora não" não pergunta de novo.
 const prompting = ref(false);
@@ -159,67 +178,106 @@ const menu = computed(() => [
 
 <template>
     <div class="flex min-h-screen">
-        <div v-if="mobileOpen" class="fixed inset-0 z-40 bg-brand-950/40 lg:hidden" aria-hidden="true" @click="mobileOpen = false" />
+        <!-- Celular: tela cheia abaixo do cabeçalho (z-20, o cabeçalho é z-30). A caixa de fora corta o painel na linha de baixo
+             do cabeçalho; o painel desce de trás dele com fade ao abrir e sobe ao fechar. Computador: o menu lateral de sempre. -->
         <aside
-            class="fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-ink-100 bg-white transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0"
-            :class="mobileOpen ? 'translate-x-0' : '-translate-x-full'"
+            id="menu-principal"
+            class="fixed inset-x-0 top-(--nav-top) bottom-0 z-20 shrink-0 overflow-hidden transition-[visibility] duration-300 motion-reduce:transition-none lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-screen lg:overflow-visible lg:border-r lg:border-ink-100 lg:transition-[width] lg:duration-200"
+            :class="[mobileOpen ? '' : 'max-lg:pointer-events-none max-lg:invisible', mini ? 'lg:w-[4.5rem]' : 'lg:w-64']"
+            :style="{ '--nav-top': `${navTop}px` }"
         >
-            <div class="flex h-16 shrink-0 items-center justify-between px-5">
-                <Link :href="route('home')"><AppLogo :name="page.props.app.name" size="lg" /></Link>
-                <button type="button" class="-mr-2 rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden" aria-label="Fechar menu" @click="mobileOpen = false"><X :size="24" /></button>
-            </div>
-            <nav class="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4" aria-label="Principal">
-                <template v-for="i in items" :key="i.key">
-                    <Link
-                        v-if="!i.children"
-                        :href="i.href!"
-                        class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm transition-colors"
-                        :class="i.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
-                        :aria-current="i.active ? 'page' : undefined"
-                        ><component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" :class="{ 'text-accent-600': i.active }" />{{ i.label }}</Link
-                    >
-                    <div v-else>
-                        <button
-                            type="button"
-                            class="flex w-full items-center gap-3 rounded-sm px-3 py-2.5 text-left text-sm transition-colors"
-                            :class="i.active ? 'font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
-                            :aria-expanded="expanded === i.key"
-                            :aria-controls="`nav-${i.key}`"
-                            @click="toggle(i.key)"
+            <div
+                class="flex h-full flex-col bg-white transition-[translate,opacity] duration-300 motion-reduce:transition-none lg:translate-y-0 lg:opacity-100 lg:transition-none"
+                :class="mobileOpen ? 'translate-y-0 opacity-100 ease-out' : '-translate-y-full opacity-0 ease-in'"
+            >
+                <div class="hidden h-16 shrink-0 items-center lg:flex" :class="mini ? 'justify-center px-3' : 'px-5'">
+                    <Link :href="route('home')" :aria-label="mini ? 'Início' : undefined"><AppLogo :name="mini ? '' : page.props.app.name" size="lg" /></Link>
+                </div>
+                <nav class="flex-1 space-y-0.5 overflow-y-auto overscroll-contain px-3 pt-3 pb-4 lg:pt-0" aria-label="Principal">
+                    <template v-for="i in items" :key="i.key">
+                        <!-- Recolhido: só o ícone (com a dica à direita); o grupo leva à primeira página dele. -->
+                        <Link
+                            v-if="mini"
+                            :href="i.href!"
+                            class="mx-auto flex h-10 w-10 items-center justify-center rounded-sm transition-colors"
+                            :class="i.active ? 'bg-accent-100 text-accent-600' : 'text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
+                            :aria-label="i.label"
+                            :aria-current="i.active ? 'page' : undefined"
+                            v-tooltip.right="i.label"
+                            ><component :is="i.icon" :size="20" :filled="i.active" class="shrink-0"
+                        /></Link>
+                        <Link
+                            v-else-if="!i.children"
+                            :href="i.href!"
+                            class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm transition-colors"
+                            :class="i.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
+                            :aria-current="i.active ? 'page' : undefined"
+                            ><component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" :class="{ 'text-accent-600': i.active }" />{{ i.label }}</Link
                         >
-                            <component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" :class="{ 'text-accent-600': i.active }" />
-                            <span class="flex-1">{{ i.label }}</span>
-                            <ChevronDown :size="16" class="transition-transform duration-200" :class="{ 'rotate-180': expanded === i.key }" />
-                        </button>
-                        <UiCollapse :id="`nav-${i.key}`" :open="expanded === i.key">
-                            <div class="mt-0.5 ml-[21px] space-y-0.5 border-l border-ink-100 pb-1 pl-2">
-                                <Link
-                                    v-for="c in i.children"
-                                    :key="c.key"
-                                    :href="c.href"
-                                    class="flex items-center gap-2.5 rounded-sm px-3 py-2 text-sm transition-colors"
-                                    :class="c.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
-                                    :aria-current="c.active ? 'page' : undefined"
-                                >
-                                    <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
-                                    <span v-if="c.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600">{{ c.count }}</span>
-                                </Link>
-                                <!-- Ação, não pasta: ícone de adicionar, cor de link (ultramar) e um respiro acima da lista de pastas. -->
-                                <button
-                                    v-if="i.key === 'envelopes' && has('folders')"
-                                    type="button"
-                                    class="mt-1 flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm font-medium text-accent-600 hover:bg-ink-050"
-                                    @click="folderModal = true"
-                                >
-                                    <FolderPlus :size="18" aria-hidden="true" />Nova pasta
-                                </button>
-                            </div>
-                        </UiCollapse>
-                    </div>
-                </template>
-            </nav>
-            <div v-if="user?.is_superadmin && !imp" class="shrink-0 border-t border-ink-100 p-3">
-                <Link :href="route('superadmin.dashboard')" class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm font-medium text-brand-900 hover:bg-ink-050"><ShieldCheck :size="20" class="shrink-0" />Superadmin</Link>
+                        <div v-else>
+                            <button
+                                type="button"
+                                class="flex w-full items-center gap-3 rounded-sm px-3 py-2.5 text-left text-sm transition-colors"
+                                :class="i.active ? 'font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
+                                :aria-expanded="expanded === i.key"
+                                :aria-controls="`nav-${i.key}`"
+                                @click="toggle(i.key)"
+                            >
+                                <component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" :class="{ 'text-accent-600': i.active }" />
+                                <span class="flex-1">{{ i.label }}</span>
+                                <ChevronDown :size="16" class="transition-transform duration-200" :class="{ 'rotate-180': expanded === i.key }" />
+                            </button>
+                            <UiCollapse :id="`nav-${i.key}`" :open="expanded === i.key">
+                                <div class="mt-0.5 ml-[21px] space-y-0.5 border-l border-ink-100 pb-1 pl-2">
+                                    <Link
+                                        v-for="c in i.children"
+                                        :key="c.key"
+                                        :href="c.href"
+                                        class="flex items-center gap-2.5 rounded-sm px-3 py-2 text-sm transition-colors"
+                                        :class="c.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
+                                        :aria-current="c.active ? 'page' : undefined"
+                                    >
+                                        <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
+                                        <span v-if="c.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600">{{ c.count }}</span>
+                                    </Link>
+                                    <!-- Ação, não pasta: ícone de adicionar, cor de link (ultramar) e um respiro acima da lista de pastas. -->
+                                    <button
+                                        v-if="i.key === 'envelopes' && has('folders')"
+                                        type="button"
+                                        class="mt-1 flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm font-medium text-accent-600 hover:bg-ink-050"
+                                        @click="folderModal = true"
+                                    >
+                                        <FolderPlus :size="18" aria-hidden="true" />Nova pasta
+                                    </button>
+                                </div>
+                            </UiCollapse>
+                        </div>
+                    </template>
+                </nav>
+                <div v-if="user?.is_superadmin && !imp" class="shrink-0 border-t border-ink-100 p-3">
+                    <Link
+                        :href="route('superadmin.dashboard')"
+                        class="flex items-center gap-3 rounded-sm text-sm font-medium text-brand-900 hover:bg-ink-050"
+                        :class="mini ? 'mx-auto h-10 w-10 justify-center' : 'px-3 py-2.5'"
+                        :aria-label="mini ? 'Superadmin' : undefined"
+                        v-tooltip.right="mini ? 'Superadmin' : null"
+                        ><ShieldCheck :size="20" class="shrink-0" /><template v-if="!mini">Superadmin</template></Link
+                    >
+                </div>
+                <!-- Computador: recolhe o menu para só os ícones (ou volta a mostrar os nomes). -->
+                <div class="hidden shrink-0 border-t border-ink-100 p-3 lg:block">
+                    <button
+                        type="button"
+                        class="flex items-center gap-3 rounded-sm text-sm font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900"
+                        :class="mini ? 'mx-auto h-10 w-10 justify-center' : 'w-full px-3 py-2.5 text-left'"
+                        :aria-label="mini ? 'Expandir o menu' : undefined"
+                        :aria-expanded="!mini"
+                        v-tooltip.right="mini ? 'Expandir o menu' : null"
+                        @click="toggleSidebar"
+                    >
+                        <component :is="mini ? PanelLeftOpen : PanelLeftClose" :size="20" class="shrink-0" /><template v-if="!mini">Recolher o menu</template>
+                    </button>
+                </div>
             </div>
         </aside>
 
@@ -228,8 +286,18 @@ const menu = computed(() => [
                 <span>Você está acessando como <b>{{ user?.name }}</b> ({{ user?.email }}).</span>
                 <button type="button" class="font-semibold text-accent-600 underline" @click="router.post(route('impersonate.stop'))">Voltar ao Superadmin</button>
             </div>
-            <header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-100 bg-white px-4">
-                <button type="button" class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden" aria-label="Abrir menu" :aria-expanded="mobileOpen" @click="mobileOpen = true"><Menu :size="24" /></button>
+            <header ref="headerEl" class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-100 bg-white px-4">
+                <button
+                    type="button"
+                    class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden"
+                    :aria-label="mobileOpen ? 'Fechar menu' : 'Abrir menu'"
+                    :aria-expanded="mobileOpen"
+                    aria-controls="menu-principal"
+                    data-mobile-nav-toggle
+                    @click="mobileOpen = !mobileOpen"
+                >
+                    <component :is="mobileOpen ? X : Menu" :size="24" />
+                </button>
                 <Link :href="route('home')" class="shrink-0 lg:hidden"><AppLogo :name="page.props.app.name" size="lg" /></Link>
                 <GlobalSearch v-if="user" class="hidden sm:block" />
                 <div class="ml-auto flex items-center gap-2">
@@ -254,7 +322,8 @@ const menu = computed(() => [
                 </span>
             </div>
             <main id="conteudo" class="flex-1"><slot /></main>
-            <footer class="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-t border-ink-100 px-4 py-2 text-[10px] text-ink-700 sm:px-6">
+            <!-- Com a Ajuda, folga à direita para o botão flutuante não cobrir o texto. -->
+            <footer class="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-t border-ink-100 py-2 pl-4 text-[10px] text-ink-700 sm:pl-6" :class="help ? 'pr-20 sm:pr-24' : 'pr-4 sm:pr-6'">
                 <span>{{ page.props.app.name }} v{{ page.props.app.version }} · {{ user?.account?.name }}</span>
                 <a href="/verificar" class="hover:underline">Verificar autenticidade</a>
                 <span class="w-full sm:ml-auto sm:w-auto">Assinatura eletrônica conforme Lei 14.063/2020 e MP 2.200-2/2001</span>
@@ -268,6 +337,8 @@ const menu = computed(() => [
                 <UiButton variant="primary" type="submit" form="nav-folder-form" :disabled="!folderName">Criar</UiButton>
             </template>
         </UiModal>
+        <HelpPanel v-if="user && help" />
+        <HelpFab v-if="user && help" :open="support.open" :unread="support.unread" controls="painel-ajuda" @toggle="toggleSupport()" />
         <UiToaster />
     </div>
 </template>

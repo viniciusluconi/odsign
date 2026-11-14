@@ -24,6 +24,7 @@ import {
     Receipt,
     Rocket,
     SearchCheck,
+    Trash2,
     TriangleAlert,
 } from '@/icons';
 import { formatDate, relativeTime } from '@/lib/format';
@@ -58,6 +59,7 @@ const ICONS: Record<string, Component> = {
     Receipt,
     Rocket,
     SearchCheck,
+    Trash2,
     TriangleAlert,
 };
 // Ícones de situação vão preenchidos, na cor de feedback (design system, seção Ícones); os demais, em contorno.

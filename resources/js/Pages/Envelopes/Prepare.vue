@@ -334,7 +334,7 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                 <!-- Documentos -->
                 <section class="border-b border-ink-300 pb-6">
                     <button type="button" class="flex w-full items-center justify-between py-4 text-left" :aria-expanded="sections.docs" aria-controls="secao-docs" @click="sections.docs = !sections.docs">
-                        <h2 class="text-2xl font-normal">Adicionar documentos</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.docs }" />
+                        <h2 class="text-2xl font-semibold">Adicionar documentos</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.docs }" />
                     </button>
                     <UiCollapse id="secao-docs" :open="sections.docs">
                         <div>
@@ -376,7 +376,7 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                 <!-- Destinatários -->
                 <section class="border-b border-ink-300 pb-6">
                     <button type="button" class="flex w-full items-center justify-between py-4 text-left" :aria-expanded="sections.recipients" aria-controls="secao-recipients" @click="sections.recipients = !sections.recipients">
-                        <h2 class="text-2xl font-normal">Adicionar destinatários</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.recipients }" />
+                        <h2 class="text-2xl font-semibold">Adicionar destinatários</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.recipients }" />
                     </button>
                     <UiCollapse id="secao-recipients" :open="sections.recipients">
                         <div class="space-y-4">
@@ -525,7 +525,7 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                 <!-- Mensagem -->
                 <section class="pb-10">
                     <button type="button" class="flex w-full items-center justify-between py-4 text-left" :aria-expanded="sections.message" aria-controls="secao-message" @click="sections.message = !sections.message">
-                        <h2 class="text-2xl font-normal">Adicionar mensagem</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.message }" />
+                        <h2 class="text-2xl font-semibold">Adicionar mensagem</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.message }" />
                     </button>
                     <UiCollapse id="secao-message" :open="sections.message">
                         <div class="max-w-[1120px] space-y-4">

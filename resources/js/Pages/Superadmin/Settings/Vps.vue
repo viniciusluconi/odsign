@@ -230,7 +230,7 @@ watch(
             <form id="host-form" class="space-y-4" @submit.prevent="submitHost">
                 <UiInput v-model="hostForm.hostname" label="Nome do host" required :error="hostForm.errors.hostname" help="Nome simples (srv01) ou completo (srv01.suaempresa.com.br). Letras minúsculas, números, hífens e pontos." />
                 <UiAlert tone="info"
-                    >Vale na hora e continua após reiniciar (o cloud-init deixa de sobrescrevê-lo). Não muda o endereço do OdSign nem o DNS público do domínio: para o nome completo resolver na internet, crie o
+                    >Vale na hora e continua após reiniciar (o cloud-init deixa de sobrescrevê-lo). Não muda o endereço do ODSign nem o DNS público do domínio: para o nome completo resolver na internet, crie o
                     registro no seu provedor de DNS.</UiAlert
                 >
             </form>
@@ -253,7 +253,7 @@ watch(
                 <p v-if="dnsForm.errors.servers" class="text-xs text-danger-600" role="alert">{{ dnsForm.errors.servers }}</p>
                 <UiButton v-if="dnsForm.servers.length < agent.max_dns" size="sm" variant="ghost" @click="dnsForm.servers.push('')"><Plus :size="18" /> Adicionar servidor</UiButton>
                 <UiAlert tone="info"
-                    >Se os novos servidores não responderem, o servidor volta sozinho para os anteriores. Os containers do OdSign passam a usar o novo DNS quando forem recriados (por exemplo, na próxima
+                    >Se os novos servidores não responderem, o servidor volta sozinho para os anteriores. Os containers do ODSign passam a usar o novo DNS quando forem recriados (por exemplo, na próxima
                     troca de versão).</UiAlert
                 >
             </form>

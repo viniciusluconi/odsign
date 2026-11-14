@@ -81,7 +81,7 @@ function time(t: number): string {
             <p v-if="hovered" class="shrink-0 text-xs text-ink-700 tabular-nums"><span class="font-medium text-ink-900">{{ fmt(hovered.v) }}</span> · {{ time(hovered.t) }}</p>
         </div>
         <div class="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3">
-            <p class="truncate text-2xl font-semibold tabular-nums @[16rem]:text-3xl" :class="tone.text">
+            <p class="truncate font-display text-2xl font-semibold tabular-nums @[16rem]:text-3xl" :class="tone.text">
                 {{ display.num }}<span v-if="display.unit" class="ml-1 text-sm font-medium">{{ display.unit }}</span>
             </p>
             <div class="relative h-9 w-16 self-end @[13rem]:w-24 @[16rem]:row-span-2 @[16rem]:h-10 @[18rem]:w-32">

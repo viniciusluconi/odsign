@@ -1,7 +1,14 @@
 <script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
 import { X, ArrowLeft } from '@/icons';
 import UiStepper from '@/Components/ui/UiStepper.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
+import HelpFab from '@/Components/Support/HelpFab.vue';
+import HelpPanel from '@/Components/Support/HelpPanel.vue';
+import { support, toggleSupport } from '@/lib/support';
+
+// Preparar: o botão flutuante da Ajuda só no computador (no celular ele cobriria os botões do fluxo).
+const page = usePage();
 
 defineProps<{ steps: { label: string; href?: string }[]; current: number; backHref?: string }>();
 const emit = defineEmits<{ close: [] }>();
@@ -17,6 +24,8 @@ const emit = defineEmits<{ close: [] }>();
             <div class="ml-auto flex items-center gap-2"><slot name="actions" /></div>
         </header>
         <div class="min-h-0 flex-1"><slot /></div>
+        <HelpPanel v-if="page.props.support" />
+        <HelpFab v-if="page.props.support" :open="support.open" :unread="support.unread" controls="painel-ajuda" class="max-lg:hidden" @toggle="toggleSupport()" />
         <UiToaster />
     </div>
 </template>

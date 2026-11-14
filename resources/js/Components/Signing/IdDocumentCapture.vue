@@ -294,7 +294,7 @@ const tone = computed(() => (rejection.value ? 'danger' : ready.value ? 'success
 
                 <template v-if="step === 'intro'">
                     <IdCard :size="32" class="mb-3 text-accent-600" />
-                    <h2 class="text-xl font-medium">Fotografe seu documento pessoal</h2>
+                    <h2 class="text-xl font-semibold">Fotografe seu documento pessoal</h2>
                     <p class="mt-1 text-sm text-ink-700">{{ sender }} pediu a foto de um documento oficial com foto para confirmar sua assinatura. A foto é tirada aqui mesmo, pela câmera do navegador: primeiro a frente, depois o verso.</p>
 
                     <fieldset class="mt-5">
@@ -328,7 +328,7 @@ const tone = computed(() => (rejection.value ? 'danger' : ready.value ? 'success
 
                 <template v-else-if="step === 'done'">
                     <CircleCheck :size="48" filled class="mb-3 text-success-600" />
-                    <h2 class="text-xl font-medium">Documento reconhecido</h2>
+                    <h2 class="text-xl font-semibold">Documento reconhecido</h2>
                     <p class="mt-1 text-sm text-ink-700">A frente e o verso foram reconhecidos como documento pessoal. Conclua para registrar sua assinatura.</p>
                     <div class="mt-5 grid grid-cols-2 gap-3">
                         <div v-for="s in ['front', 'back'] as const" :key="s" class="rounded-sm border border-ink-100 p-2 text-center">

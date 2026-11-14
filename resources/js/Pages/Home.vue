@@ -23,7 +23,7 @@ const start = () => router.post(route('envelopes.store'));
         <!-- Faixa de boas-vindas sem fundo próprio (transparente sobre o fundo da página), texto nanquim e os botões padrão do app. -->
         <section class="bg-transparent px-4 py-8 text-ink-900 sm:px-8 sm:py-10">
             <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6">
-                <h1 class="min-w-0 text-2xl leading-8 font-normal break-words sm:text-[32px] sm:leading-10">Bem-vindo(a) de volta, {{ page.props.auth.user?.name }}</h1>
+                <h1 class="min-w-0 text-2xl leading-8 font-semibold break-words sm:text-[32px] sm:leading-10">Bem-vindo(a) de volta, {{ page.props.auth.user?.name }}</h1>
                 <div class="flex flex-wrap gap-3">
                     <UiButton v-if="has('envelopes.send') && page.props.auth.user?.role !== 'viewer'" variant="primary" size="lg" @click="start"><FilePlus2 :size="20" />Enviar para assinatura</UiButton>
                     <UiButton v-if="has('templates')" variant="secondary" size="lg" :href="route('templates.index')"><LayoutTemplate :size="20" />Usar modelo</UiButton>
@@ -66,9 +66,9 @@ const start = () => router.post(route('envelopes.store'));
             </div>
             <UiCard title="Visão geral">
                 <dl class="space-y-4">
-                    <Link :href="route('envelopes.index', { folder: 'inprogress', sender: 'me' })" class="flex items-center justify-between rounded-sm p-2 hover:bg-ink-050"><dt>Aguardando outras pessoas</dt><dd class="text-2xl font-semibold">{{ overview.waiting }}</dd></Link>
-                    <Link :href="route('envelopes.index', { folder: 'expiring' })" class="flex items-center justify-between rounded-sm p-2 hover:bg-ink-050"><dt>Expiram em breve</dt><dd class="text-2xl font-semibold">{{ overview.expiring }}</dd></Link>
-                    <Link :href="route('envelopes.index', { folder: 'completed' })" class="flex items-center justify-between rounded-sm p-2 hover:bg-ink-050"><dt>Concluídos (6 meses)</dt><dd class="text-2xl font-semibold">{{ overview.completed }}</dd></Link>
+                    <Link :href="route('envelopes.index', { folder: 'inprogress', sender: 'me' })" class="flex items-center justify-between rounded-sm p-2 hover:bg-ink-050"><dt>Aguardando outras pessoas</dt><dd class="font-display text-2xl font-semibold">{{ overview.waiting }}</dd></Link>
+                    <Link :href="route('envelopes.index', { folder: 'expiring' })" class="flex items-center justify-between rounded-sm p-2 hover:bg-ink-050"><dt>Expiram em breve</dt><dd class="font-display text-2xl font-semibold">{{ overview.expiring }}</dd></Link>
+                    <Link :href="route('envelopes.index', { folder: 'completed' })" class="flex items-center justify-between rounded-sm p-2 hover:bg-ink-050"><dt>Concluídos (6 meses)</dt><dd class="font-display text-2xl font-semibold">{{ overview.completed }}</dd></Link>
                 </dl>
             </UiCard>
         </div>

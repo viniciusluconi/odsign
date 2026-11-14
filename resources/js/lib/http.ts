@@ -1,6 +1,16 @@
-/** fetch com CSRF e JSON, para autosave e chamadas fora do fluxo Inertia. */
-function csrf(): string {
-    return document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+/**
+ * fetch com CSRF e JSON, para autosave e chamadas fora do fluxo Inertia.
+ *
+ * O token vai do cookie XSRF-TOKEN (cabeçalho X-XSRF-TOKEN), que o Laravel renova a cada resposta, como faz o próprio
+ * Inertia: o da meta tag é o do carregamento da página e fica velho quando a sessão troca o token sem recarregar (sair
+ * e entrar pelo app). Navegadores atuais passam pelo Sec-Fetch-Site same-origin mesmo com o token velho; os antigos
+ * (Safari antes do 16.4) dependem do token certo. Sem o cookie, vale a meta tag (X-CSRF-TOKEN, que o Laravel confere
+ * antes do X-XSRF-TOKEN: os dois nunca vão juntos).
+ */
+function csrfHeader(): Record<string, string> {
+    const cookie = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+    if (cookie) return { 'X-XSRF-TOKEN': decodeURIComponent(cookie[1]) };
+    return { 'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '' };
 }
 
 export class HttpError extends Error {
@@ -20,7 +30,7 @@ export async function http<T = unknown>(url: string, method = 'GET', body?: unkn
         credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
-            'X-CSRF-TOKEN': csrf(),
+            ...csrfHeader(),
             'X-Requested-With': 'XMLHttpRequest',
             ...(isForm || body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
