@@ -19,13 +19,26 @@ npm ci && npm run build          # ou use o public/build já incluído no zip
 docker compose up -d
 ```
 Acesse `http://SEU_IP:8000/instalar` → crie empresa + Superadmin (uma única vez; depois a rota retorna 404).
-Serviços: app :8000 · Mailpit (e-mails de teste) :8025 · Gotenberg :3000 · S3 de teste (s3mock) :9090.
+Serviços: app :8000 · Mailpit (e-mails de teste) :8025 · Gotenberg :3000 · S3 de teste (s3mock) :9090. Sem porta:
+`queue` (fila `default`: e-mails, envios, webhooks, provas), `queue-assistant` (fila `assistant`: respostas às
+mensagens recebidas no WhatsApp, pela IA ou automáticas, sem esperar a fila `default`) e `scheduler` (agendador).
+
+Os workers (`queue` e `queue-assistant`, os dois com `queue:work`) carregam o código, o `.env` e as integrações ao
+iniciar. Depois de mudar o código que roda na fila (jobs, notificações, a IA) ou credenciais de integração, reinicie os
+dois com `docker compose exec -T app php artisan queue:restart` (ou Superadmin › Painel › Sistema › Reiniciar workers):
+cada um termina o job em andamento e o Docker o sobe de novo. Recriar ou reiniciar os containers (`docker compose up -d`,
+`docker compose restart queue queue-assistant`) também espera o job em andamento: o `stop_grace_period` (190 s no
+`queue`, 170 s no `queue-assistant`) fica acima do job mais longo de cada fila. Depois de mudar o `.env`, reinicie
+também o agendador: `docker compose restart scheduler`.
 
 ### Modo desenvolvimento com HMR e dados de teste (app.odsign.com.br)
-O `docker-compose.override.yml` sobe o serviço `vite` (Node 22, `npm run dev`) e o Caddy encaminha `/@vite`, `/resources`,
-`/node_modules` e o WebSocket `/__vite_hmr` para ele. Assim o HMR funciona pelo próprio domínio HTTPS (`VITE_PUBLIC_ORIGIN`).
-Enquanto o Vite roda, `public/hot` existe e o Laravel usa o dev server no lugar de `public/build`. Mailpit fica em `/mailpit/`.
-`.env`: `APP_ENV=local`, `APP_DEBUG=true`. A fila usa `queue:listen`, que recarrega o código a cada job.
+Hoje o `docker-compose.override.yml` e o `docker/caddy/Caddyfile` são os da produção, sem Vite. Para o HMR, o override
+precisa do serviço `vite` (Node 22, `npm run dev`) e o Caddy, do encaminhamento de `/@vite`, `/resources`,
+`/node_modules` e do WebSocket `/__vite_hmr` para ele (e de `/mailpit/` para o Mailpit). Assim o HMR funciona pelo
+próprio domínio HTTPS (`VITE_PUBLIC_ORIGIN`). Enquanto o Vite roda, `public/hot` existe e o Laravel usa o dev server no
+lugar de `public/build`. `.env`: `APP_ENV=local`, `APP_DEBUG=true`. Os workers seguem os do `docker-compose.yml`
+(`queue:work`; o override não os muda) e não recarregam o código sozinhos: depois de mudar o código que roda na fila,
+`docker compose exec -T app php artisan queue:restart`, como acima.
 ```bash
 docker compose up -d
 docker compose exec app php artisan migrate:fresh --seed
@@ -36,14 +49,18 @@ Logins do DemoSeeder (senha `password`): `superadmin@odsign.test`, `admin@demo.t
 Troca de versão pelo painel (Superadmin > Painel > Sistema): instale o agente de redeploy uma vez, como root, com `scripts/install-deploy-agent.sh` (detalhes em `docs/superadmin.md`).
 Nome do host e DNS pelo painel (Superadmin > Configurações > Detalhes da VPS): instale o agente de host uma vez, como root, com `scripts/install-host-agent.sh`.
 Revisão de módulo pela IA (Superadmin > Funcionalidades > Revisar módulo): instale o agente de verificações uma vez, como root, com `scripts/install-check-agent.sh`.
-Para voltar a produção: remova o serviço `vite`, apague `public/hot`, rode `npm run build` e use `APP_ENV=production`, `APP_DEBUG=false`.
+Para voltar a produção: remova o serviço `vite` (e as rotas dele no Caddy), apague `public/hot`, rode `npm run build` e use `APP_ENV=production`, `APP_DEBUG=false`.
 
 ## Opção B — Produção (Nginx + PHP-FPM + MySQL)
 1. `composer install --no-dev -o` · `npm ci && npm run build`
 2. `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://seu-dominio`, `DB_CONNECTION=mysql` (+ credenciais), `QUEUE_CONNECTION=database` (ou redis), `DOCUMENTS_DISK=s3` (+ `AWS_*`), SMTP real.
 3. `php artisan key:generate && php artisan migrate --force --seed && php artisan optimize`
 4. Nginx apontando para `public/`; HTTPS (certbot).
-5. Worker de fila (systemd/supervisor): `php artisan queue:work --tries=3`
+5. Dois workers de fila (systemd/supervisor): `php artisan queue:work --tries=3` (fila `default`) e
+   `php artisan queue:work --queue=assistant --tries=2 --timeout=160 --sleep=1` (respostas às mensagens recebidas no
+   WhatsApp, pela IA ou automáticas; sem ele, nenhuma é respondida). No supervisor, `stopwaitsecs` acima do job mais
+   longo (180 s).
+   Depois de atualizar o código: `php artisan queue:restart`.
 6. Cron: `* * * * * cd /caminho && php artisan schedule:run >> /dev/null 2>&1` (lembretes/expiração de hora em hora; suspensão por inadimplência diária).
 7. Abra `/instalar`.
 
@@ -54,7 +71,7 @@ A integração Anthropic aceita a API key e/ou a assinatura Claude (Pro/Max) do 
 1. Em qualquer máquina com o Claude Code, rode `claude setup-token`: o navegador abre o login da conta Claude e o terminal mostra um token (válido por 1 ano).
 2. Cole o token em Superadmin › Integrações › Anthropic, escolha **Assinatura Claude** e clique em Testar conexão. Pelo `.env`: `ANTHROPIC_MODE=subscription` e `CLAUDE_CODE_OAUTH_TOKEN=...`.
 
-É para uso próprio do operador (funções do Superadmin): a política da Anthropic não permite rotear pedidos de outros usuários pela assinatura. A assinatura serve para tudo, inclusive a revisão de módulos: o Claude Code roda só com as ferramentas do servidor MCP do próprio OdSign (`php artisan odsign:review-mcp`), iniciado por ele mesmo.
+É para uso próprio do operador (funções do Superadmin): a política da Anthropic não permite rotear pedidos de outros usuários pela assinatura. A assinatura serve para tudo, inclusive a revisão de módulos: o Claude Code roda só com as ferramentas do servidor MCP do próprio ODSign (`php artisan odsign:review-mcp`), iniciado por ele mesmo.
 
 ## Site público e central de ajuda (odsign.com.br e docs.odsign.com.br)
 
@@ -86,6 +103,23 @@ o domínio curto (`routes/short.php`, só redirecionamentos para o app; formatos
    Só preencha depois que o certificado do Caddy for emitido, para nenhum SMS sair com um link que ainda não abre.
 3. Caddy: blocos `ods.li` e `www.ods.li` (já no `Caddyfile`), `caddy reload`.
 4. `php artisan optimize` e confira: `php artisan route:list | grep -c ods.li` (maior que zero).
+
+### Endereço do login (secure.odsign.com.br)
+
+Entrar, cadastro e recuperação de senha ficam no endereço próprio do login (`routes/secure.php`, registradas em
+`bootstrap/app.php` antes das do app, com sessão e cabeçalhos próprios) e devolvem a pessoa ao app com um código de uso
+único (`App\Services\Auth\LoginHandoffs`, tabela `login_handoffs`). Decisões e regras em `docs/estrategia-login.md`.
+
+1. DNS: `secure.odsign.com.br` apontando (registro A) para a VPS.
+2. Caddy: bloco `secure.odsign.com.br` (já no `Caddyfile`), `caddy reload`, e confira o certificado
+   (`curl -sI https://secure.odsign.com.br/up`).
+3. `.env`: `AUTH_DOMAIN=secure.odsign.com.br`. Vazio, tudo volta para o `APP_URL`, como antes: é também o jeito de
+   desfazer (esvaziar e rodar o `optimize`).
+4. `php artisan config:clear && php artisan optimize` e confira: `php artisan route:list | grep -c secure.odsign.com.br`
+   (maior que zero). Sem o `config:clear`, o primeiro `optimize` depois de mudar o `AUTH_DOMAIN` registra as rotas com a
+   configuração antiga do cache (aconteceu em 13/11/2026: 0 rotas; o segundo `optimize` corrigiu).
+5. Continuar com o Google: cliente OAuth em Superadmin › Integrações › Google (`docs/integracoes/google.md`). Código
+   por SMS para entrar: ligue a ação **Código para entrar** em Superadmin › SMS.
 
 ## Verificação
 ```bash

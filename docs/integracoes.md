@@ -13,6 +13,7 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 | Comtele (SMS de reserva; tipo `sms`) | painel (Novo/Antigo), API key, ID da rota, token do webhook (gerado; apagar e salvar gera outro; informado, 20 a 80 letras e números) | lê saldo e rotas; com uma rota só, já a escolhe |
 | GitHub (código-fonte) | token fine-grained (Contents: Read and write), fallback `GITHUB_TOKEN` | `git ls-remote --heads origin` com o token salvo (mesmo com a integração desligada) |
 | FreeTSA (carimbo do tempo RFC 3161) | nenhum (só ativar) | pela fila e pelo limite de 1/s: carimba um resumo de exemplo e confere a resposta |
+| Google (Continuar com o Google; tipo `google`) | Client ID e Client secret de um cliente OAuth do tipo Aplicativo da Web; a tela mostra o endereço de retorno para cadastrar no Google | troca um código inválido no endpoint de token: `invalid_grant` = credenciais aceitas, `invalid_client` = recusadas |
 | Selo eletrônico ICP-Brasil (tipo `icp_seal`) | CNPJ da operadora; certificado SE-S ou e-CNPJ A1 `.pfx/.p12` + senha no cofre do selo (upload multipart) | sela um PDF de exemplo e verifica (cadeia e LCR conferidas agora) |
 
 ## Asaas
@@ -66,3 +67,7 @@ Commit (mensagens pela IA) e push pelo painel no modal "Alterar versão"; com `R
 - Usos: código do cadastro público, confirmação do celular e recuperação de senha, forma de envio SMS e código do signatário (token de assinatura), avisos ao remetente (quando o WhatsApp não está pronto) e lembretes de cobrança.
 - Cota mensal por plano (`max_sms_month`: 0 = não incluído, vazio = ilimitado) e limite personalizado por conta.
 - Detalhes, passo a passo na SMS Mais e na Comtele e regras: [integracoes/sms.md](integracoes/sms.md).
+
+## Google (Continuar com o Google)
+- Login e cadastro com a conta Google no endereço do login, pelo OAuth com PKCE e só os escopos `openid`, `email` e `profile`; nenhum script do Google na página e nenhum token guardado. Regras de vínculo (pelo `sub`, confirmação única em conta já usada, Superadmin recusado) em `App\Services\Auth\GoogleLogin`.
+- Detalhes, configuração no Google Cloud e testes: [integracoes/google.md](integracoes/google.md).

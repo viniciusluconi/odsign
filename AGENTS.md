@@ -1,4 +1,4 @@
-# OdSign — notas para agentes
+# ODSign — notas para agentes
 
 - Stack: Laravel 13, Inertia 2, Vue 3 + TS, Tailwind 4, pdf.js no frontend; FPDI + TCPDF 6 (fixo em ^6, a v7 é incompatível) + qpdf para aplicar campos no PDF; DomPDF para o certificado.
 - Multi-tenant: trait `BelongsToAccount` + `App\Support\Tenant`; `SetTenant` roda antes do route model binding (prioridade em `bootstrap/app.php`). Rotas públicas de assinatura limpam o tenant em `SigningService::resolve()`.
@@ -13,3 +13,4 @@
 - API v1: contrato em `App\Services\Docs\OpenApiSpec` (fonte única; `php artisan api:spec` grava `docs/openapi.yaml`), referência interativa com console em `docs.odsign.com.br/api`, guias em `resources/docs/integracoes`. Documentos legais em `resources/views/site/legal`, com prestador e encarregado de `App\Support\LegalInfo`.
 - Evidências da engenharia reversa devem continuar mascaradas: `node scripts/sanitize-evidence.mjs --check`.
 - Em placeholders de templates Vue evite `//` literal (quebra o vue-tsc); use texto sem "https://".
+- App do iPhone em `ios/` (SwiftUI, núcleo `ios/ODSignCore` testado no Linux, CI em `.github/workflows/ios.yml`, assinatura sem Mac por `ios/scripts/asc.php`): ver `docs/estrategia-app-ios.md` e `docs/modulos/app-ios.md`; login do app por PKCE (`AppLogins`), API `/api/app/*` (token `device`, fora do contrato v1), push dos avisos de envelopes (`PushNotifications`); nada de plano, preço ou compra no app.

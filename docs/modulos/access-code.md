@@ -1,6 +1,6 @@
 # Código de acesso (assinatura avançada) — `access_code`
 
-Funcionalidade da área app (clientes). O remetente define, por destinatário, uma senha combinada por fora do OdSign
+Funcionalidade da área app (clientes). O remetente define, por destinatário, uma senha combinada por fora do ODSign
 (telefone, pessoalmente). Quem abre o link de assinatura precisa informá-la antes de ver o documento, os campos e os
 downloads. Reforça o vínculo do signatário (assinatura avançada, Lei 14.063/2020 art. 4º, II) e entra no "Método" do
 comprovante ("... com código de acesso").

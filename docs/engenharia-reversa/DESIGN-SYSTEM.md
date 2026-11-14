@@ -24,13 +24,19 @@ Medidos por CSS computado em `/send/documents`, editor e assinatura (`evidencias
 | Cores de destinatário | `#CAF4FC` (ciano), `#C5F2DE` (verde), `#FFE6A8`, `#FFD3E1`, `#E1D8FF`, `#D9E8FF` | 1º e 2º observados; demais próprios |
 
 ## Tipografia
-Fonte da referência: **DS Indigo** (proprietária) 400/500/600/700; assinatura usa também **Maven Pro**. Substituição: **Museo Sans** (exljbris) servida pelo próprio app: WOFF2 300/500/700 com itálicos na web e nos e-mails, TTF 300/700 na trilha em PDF (`resources/fonts/README.md`; antes Nunito Sans e Inter).
+Fonte da referência: **DS Indigo** (proprietária) 400/500/600/700; assinatura usa também **Maven Pro**.
 
-| Uso | Tamanho/peso/linha [observado] |
+- **App, Superadmin, páginas de assinatura, site e central de ajuda** (o app desde 13/11/2026; o site e a central também desde 13/11/2026, pelo `site.css`): **Outfit** nos títulos, destaques e números grandes (SemiBold 600 em display e títulos, Medium 500 em subtítulos) e **Inter** no texto, na interface e nos dados (Regular 400 no corpo, Medium 500 em rótulos e legendas, 600/700 em botões e ênfases, algarismos tabulares nos dados), pelo próprio build (`@fontsource/inter` e `@fontsource/outfit`, SIL OFL). `h1`–`h4` usam a Outfit pela base do `app.css`; números grandes levam `font-display`.
+- **E-mails e trilha em PDF**: **Museo Sans** (exljbris) servida pelo próprio app: WOFF2 300/500/700 com itálicos nos e-mails, TTF 300/700 na trilha em PDF (`resources/fonts/README.md`; antes Nunito Sans e Inter). Até 13/11/2026 o site e a central de ajuda também usavam a Museo.
+
+| Uso (app) | Tamanho/peso/linha |
 |---|---|
-| Título de página (h1) | 32 / 400 / 40 |
+| Título de página (h1, Outfit) | 32 / 600 / 40 (24 / 600 / 32 no celular) |
+| Título de seção, janela, gaveta e cartão (Outfit) | 16 a 24 / 600 |
+| Subtítulo (h3, Outfit) | 16 a 18 / 500 |
+| Número grande (Outfit) | 20 a 30 / 600 |
 | Corpo, título da linha da tabela | 16 / 400 / 24 |
-| Botão (identidade visual v2) | 13 / 700, caixa-alta, espaçamento 0,9 px |
+| Botão (app, desde 13/11/2026) | 14 / 500, sem caixa-alta nem espaçamento extra (antes, 13 / 700 em caixa-alta com 0,9 px) |
 | Item de menu do cabeçalho | 16 / 600 / 24 |
 | Texto pequeno, célula, chip, item da lateral | 14 / 400 / 19.6 (ativo 600) |
 | Cabeçalho de tabela | 12 / 600 / 18 |
@@ -88,7 +94,7 @@ Fontes de assinatura: referência usa 8 fontes cursivas próprias ("1_DocuSign"�
 Referência: fonte `olive-icons` + SVG 20/24 px, preenchidos. Substituição: **Material Symbols Rounded, peso 500** (Apache-2.0; antes Outlined 400 e, antes ainda, Lucide), gerados por `scripts/icons/build.mjs` a partir de `scripts/icons/map.json` — documentado como diferença visual aceita.
 
 Por que Rounded 500:
-- O pacote `@material-symbols/svg-*` só traz o tamanho óptico de 48 px. No peso 400 o traço é 60/960 da caixa (1 px num ícone de 16 px, 1,25 px em 20 px), uns 20% a 25% mais fino que o desenho do próprio Material para 20 e 24 px (72 e 80/960), e sumia ao lado dos rótulos. O peso 500 (68/960) fica perto do traço óptico de 20 px e do traço da Museo Sans 500 dos rótulos (99/1000 do corpo: 1,4 px em 14 px, 1,6 px em 16 px), sem pesar ao lado do texto corrido em 300.
+- O pacote `@material-symbols/svg-*` só traz o tamanho óptico de 48 px. No peso 400 o traço é 60/960 da caixa (1 px num ícone de 16 px, 1,25 px em 20 px), uns 20% a 25% mais fino que o desenho do próprio Material para 20 e 24 px (72 e 80/960), e sumia ao lado dos rótulos. O peso 500 (68/960) fica perto do traço óptico de 20 px e do traço dos rótulos em 500 (na Museo Sans, 99/1000 do corpo: 1,4 px em 14 px, 1,6 px em 16 px), sem pesar ao lado do texto corrido.
 - Pontas e cantos arredondados acompanham o traço de ponta redonda do símbolo da marca e as curvas da Museo Sans.
 - O gerador arredonda as coordenadas na grade de 960 (em absoluto, sem acumular erro: no máximo 0,7 unidade, 0,015 px num ícone de 20 px); os pesos interpolados vêm com duas casas decimais e mais que dobravam o JS.
 
@@ -131,4 +137,4 @@ Marca de terceiro: o logotipo do WhatsApp (`resources/js/Components/icons/WhatsA
 Site e central de ajuda: os mesmos símbolos (`resources/site/icons.php`), em classes do Tailwind (`size-4` = 16 px como piso, `size-5` padrão, `size-6`/`size-7` em blocos de destaque). E-mails: PNG 2x de 28 px no quadrado de 56 px (`scripts/icons/mail.mjs`).
 
 ## Marca
-Nada da marca de referência é usado: nome do produto próprio (**OdSign**), logotipo próprio (monograma), paleta derivada mas não idêntica nos tons de destaque quando possível.
+Nada da marca de referência é usado: nome do produto próprio (**ODSign**), logotipo próprio (monograma), paleta derivada mas não idêntica nos tons de destaque quando possível.

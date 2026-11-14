@@ -16,13 +16,13 @@ Os valores vêm de páginas oficiais e de comparativos de 2026 e divergem entre 
 
 Conclusões:
 - A entrada do mercado é **R$ 39–40 por ~20 documentos/mês** (R$ 2,00 por documento).
-- Planos são diferenciados por **documentos/mês, usuários e recursos**. Nenhum concorrente publica limite de armazenamento, por isso o OdSign deixou de limitar armazenamento (ilimitado em todos os planos, coluna `max_storage_mb` removida).
+- Planos são diferenciados por **documentos/mês, usuários e recursos**. Nenhum concorrente publica limite de armazenamento, por isso o ODSign deixou de limitar armazenamento (ilimitado em todos os planos, coluna `max_storage_mb` removida).
 - Quem tem plano grátis (ZapSign, Autentique) o usa como porta de entrada.
 - O anual costuma sair por ~10 meses (Autentique: R$ 99 → R$ 999).
 
 ## 2. Posicionamento
 
-"Assinatura eletrônica brasileira com mais envelopes pelo mesmo preço, armazenamento ilimitado e avisos pelo WhatsApp inclusos." A ideia é ficar **25% abaixo da entrada do mercado com o dobro de envelopes** e incluir no plano o WhatsApp, que os concorrentes cobram à parte ou não oferecem.
+"Assinatura eletrônica com mais envelopes pelo mesmo preço, armazenamento ilimitado e avisos pelo WhatsApp inclusos." A ideia é ficar **25% abaixo da entrada do mercado com o dobro de envelopes** e incluir no plano o WhatsApp, que os concorrentes cobram à parte ou não oferecem.
 
 ## 3. Linha de planos (nomes próprios)
 
@@ -73,17 +73,18 @@ Os degraus de upgrade são: **Rubrica → Firma** quando passa de 5 envelopes ou
 1. **Preço fundador:** os preços acima valem como lançamento. A assinatura grava o valor do momento da contratação (`subscriptions.value` e a assinatura no Asaas), então quem assinar agora mantém o preço quando a tabela subir. Tabela sugerida após o lançamento: Firma R$ 39,90 · Selo R$ 89,90 · Chancela R$ 199,90. Para subir, basta editar o preço em Superadmin › Planos.
 2. **Anual em destaque:** a mensagem é "2 meses grátis". O anual melhora o caixa e reduz cancelamento.
 3. **Migração de concorrente:** ofereça o 1º mês do Selo como cortesia (Superadmin › Cobranças, opção cortesia) ou um desconto fixo na assinatura (campo desconto) para quem trouxer uma fatura da ZapSign, Clicksign ou D4Sign.
-4. **Rubrica como porta de entrada:** 5 envelopes/mês sem custo, sem WhatsApp, para gerar uso e upgrade.
+4. **Starter como porta de entrada, só por 30 dias (decisão de 13/11/2026):** o cadastro ("Experimente grátis") cai direto no Starter, grátis por 30 dias, uma vez por conta e sem renovação. No fim, ou a conta já contratou um plano pago ou é suspensa até contratar (o administrador entra só em Plano e cobrança; ao pagar, reativa). Aviso 3 dias antes e no fim, pelo sino e por e-mail. Não há volta ao Starter nem teste grátis depois dele.
 5. **Comunicação:** destacar "armazenamento ilimitado", "avisos e códigos pelo WhatsApp inclusos" e "o dobro de envelopes pelo menor preço".
+6. **Desconto e teste grátis por plano (13/11/2026):** em Superadmin › Planos, cada plano tem **Desconto (%)** e **Teste grátis (dias)**. O desconto aparece no site e no app (selo com o percentual e o preço normal riscado) e vale para quem contratar enquanto ele estiver no plano, em todas as renovações; tirar o desconto depois não muda quem já assina (como o preço fundador). O teste grátis é sem cartão e um por conta: a conta usa o plano na hora, recebe o aviso 3 dias antes do fim e, sem assinar, volta ao Starter se os 30 dias dele ainda valerem; senão, é suspensa até contratar. Com o plano do cadastro (Configurações gerais) num plano com teste, toda conta nova já começa no teste.
 
 ## 7. Riscos e pendências
 
-- **Cadastro público:** existe desde 10/11/2026 (`/cadastro`, no padrão do trial do DocuSign, com código por SMS antes de criar a conta). Fica desligado até o SMS da plataforma (SMS Mais ou Comtele) estar configurado; as novas contas entram no plano escolhido em Configurações gerais (padrão: o gratuito à venda).
+- **Cadastro público:** existe desde 10/11/2026 (`/cadastro`, no padrão do trial do DocuSign, com código por SMS antes de criar a conta). Fica desligado até o SMS da plataforma (SMS Mais ou Comtele) estar configurado; as novas contas entram direto no plano escolhido em Configurações gerais (desde 13/11/2026, o Starter, com 30 dias grátis); quem escolheu um plano no site cai depois em Plano e cobrança com ele selecionado. Sem plano do cadastro e sem plano gratuito à venda, o cadastro fica indisponível.
 - **Custo do SMS:** a SMS Mais (principal) cobra por SMS de até 160 caracteres (acima disso só com SMS longo contratado; sem ele, o texto sai pela Comtele) e a Comtele (reserva) cobra por parte de 160 caracteres (153 quando dividido; 70 com acentos, por isso o app remove os acentos por padrão). As cotas de SMS são metade das do WhatsApp porque o SMS custa mais por envio. Código do cadastro, confirmação do celular, recuperação de senha e lembretes de cobrança não contam na cota (custo da plataforma): acompanhe em Superadmin › SMS › Histórico.
 - **Sem envelope avulso/pacote extra:** quem estoura o limite precisa mudar de plano. Um pacote extra (ex.: R$ 1,50/envelope) é uma evolução natural.
 - **Custo do WhatsApp:** a Meta cobra por mensagem de modelo (utilidade e autenticação têm preços diferentes). As cotas acima foram dimensionadas para o custo ficar bem abaixo do preço de cada plano. Revise com o extrato real da Meta após o primeiro mês.
 - **Chancela ilimitado:** monitore contas com volume anormal (Superadmin › Contas › uso) e aplique limite personalizado se preciso.
-- **Assinatura ICP-Brasil:** concorrentes cobram à parte (ex.: ZapSign R$ 0,50 por assinatura). O OdSign ainda não oferece. Quando oferecer, cobre como adicional, não como plano.
+- **Assinatura ICP-Brasil:** concorrentes cobram à parte (ex.: ZapSign R$ 0,50 por assinatura). O ODSign ainda não oferece. Quando oferecer, cobre como adicional, não como plano.
 
 ## Fontes
 

@@ -1,4 +1,4 @@
-# OdSign
+# ODSign
 
 Assinatura eletrônica (envelopes, assinatura por link seguro com forma de autenticação por signatário — manuscrita, token por SMS/WhatsApp ou documento pessoal —, PDF final com trilha de assinaturas, comprovante de conclusão e verificação por SHA-256) com painel Superadmin multi-conta. Laravel 13 + Inertia 2 + Vue 3 + TypeScript + Tailwind 4.
 

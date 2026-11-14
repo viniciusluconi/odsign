@@ -26,7 +26,7 @@ aws s3 cp s3://odsign-backup-db/mysql/odsign-<data>.sql.gz /var/tmp/
 docker compose exec -T app php artisan down
 zcat /var/tmp/odsign-<data>.sql.gz | docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot "$MYSQL_DATABASE"'
 docker compose exec -T app php artisan up
-docker compose restart queue scheduler
+docker compose restart queue queue-assistant scheduler
 ```
 O dump recria as tabelas (DROP TABLE + CREATE). Para conferir antes, restaure num banco temporário (`CREATE DATABASE odsign_restore_test`) e compare. Se o servidor foi perdido, restaure também o `.env` de `config/` (mesmo `APP_KEY`), senão as credenciais das integrações não decifram.
 
