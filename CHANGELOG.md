@@ -1,5 +1,42 @@
 # Histórico de versões
 
+## [1.0.6] — 12/11/2026
+
+### Notas da revisão
+
+A versão 1.0.6 aplica a identidade visual v2: logotipo, favicon e ícones oficiais, botões em caixa-alta, situação em pílula, e-mails no template v1.1 e a nova trilha de assinaturas com selo. O logotipo e o favicon antes enviados no Superadmin deixam de valer.
+
+Chegam a autenticação por selfie com documento (recurso auth_selfie, conforme o plano), o pedido de CPF ou CNPJ antes de assinar e, no Chat do WhatsApp, arquivos, emojis, modelos, contatos e respostas rápidas. Os lembretes passam a contar a partir do último convite.
+
+No deploy, rode as migrações e refaça o build do front-end. Mantenha a fila ativa para baixar os arquivos recebidos pelo WhatsApp. Recarregue também o Caddy, que agora encaminha /odsign e /orvya de ods.li.
+
+### Alterações realizadas
+
+- Nova forma de autenticação Selfie com documento, pela câmera frontal, com detecção do rosto na página e no servidor, conferência do documento ao lado, liberação conforme o plano e cada visualização da foto registrada na trilha
+- Pedido de CPF ou CNPJ antes de assinar, marcado por signatário em Preparar e ligado por padrão, com conferência dos dígitos, suporte ao CNPJ alfanumérico e número completo na trilha de assinaturas
+- Opção de CPF ou CNPJ e forma de autenticação por selfie na API, com o número informado na resposta e na documentação da API
+- Envio de arquivos (imagem, vídeo, áudio e documento), emojis e respostas rápidas com atalho "/" no Chat do WhatsApp do Superadmin
+- Nova conversa no Chat do WhatsApp com número ou contato da agenda (usuários, cadastros públicos e signatários) e envio de modelo aprovado para começar ou retomar a conversa depois das 24 h
+- Contatos com nome salvo pela equipe, arquivos recebidos baixados e guardados cifrados (a Meta guarda só 7 dias), confirmação de leitura e aviso de "digitando" no Chat do WhatsApp
+- Aplicação da marca nova com logotipo, favicon com troca para Luz no modo escuro, ícones do app, manifest e theme-color no app, no site, na central de ajuda e nos e-mails
+- Marca do Superadmin com o selo SUPERADMIN na barra lateral e a versão horizontal no celular, deixando de valer o logotipo e o favicon antes enviados no Superadmin
+- Novo modelo A4 da trilha de assinaturas e do comprovante, com QR Code de verificação, selo de assinatura, histórico com IP em coluna própria, certificação ICP-Brasil e anexos com o SHA-256 de cada imagem
+- Selo em linha no carimbo do envelope nas páginas do documento e selo nos campos de assinatura, com a fonte Museo Sans e o selo da trilha alinhado à margem direita
+- Componentes da identidade visual v2: botões e campos com raio 8, cartões com raio 10, tabelas com linhas mínimas de 52 px e canto reto em alertas, marcadores da ordem de assinatura e prévia do selo
+- Botões com rótulo em caixa-alta, 13 px, peso 700 e espaçamento de 0,9 px, incluindo os links Exportar CSV
+- Situação do envelope em pílula: Concluído em Selo, Rascunho e Anulado em cinza e, em curso, pílula com quem falta abaixo da barra de progresso
+- Layout dos e-mails no template v1.1, com Museo Sans em todo o texto, inclusive no código de verificação e no ID do documento, sem fonte externa
+- Museo Sans com algarismos tabulares em hashes, IDs, IPs, séries, linha digitável e código Pix, no lugar da fonte monoespaçada
+- Lembretes contados a partir do último convite, seja envio, correção ou reenvio, evitando lembrete logo após o convite e a troca do link recém-recebido
+- Correção do aviso de expiração, que não é mais enviado a quem foi convidado já dentro do prazo do aviso
+- Correção do convite marcado como "Corrigido:", que agora vai só para quem já tinha recebido a versão anterior
+- Descarte das fotos e do CPF ou CNPJ quando o signatário é reiniciado, troca de forma de autenticação ou deixa de ter o número pedido, e duplicação do envelope com a opção mas sem o número digitado
+- Cifragem dos e-mails na fila, protegendo os links pessoais de assinatura e os tokens de redefinição de senha
+- E-mail de teste de Superadmin › Integrações enviado no mesmo layout dos avisos
+- Encaminhamento de /odsign e /orvya de ods.li para as páginas de links
+- Imagem de compartilhamento do site refeita, geradores de cabeçalhos do WhatsApp e demonstração das capturas usando a marca oficial
+- Novos artigos da central de ajuda sobre selfie com documento e CPF ou CNPJ, atualização da documentação e adição do material da identidade visual v2
+
 ## [1.0.5] — 12/11/2026
 
 ### Notas da revisão
@@ -20,7 +57,7 @@ No deploy, rode as migrações (nova tabela de notificações), reinstale as dep
 - Varredura de avisos a cada 5 minutos e limpeza dos avisos com mais de 90 dias, sem interromper o fluxo em caso de falha no disparo e com modo só leitura no "acessar como"
 - Página Configurações › API com abas Tokens e Webhooks, reunindo os tokens que ficavam em Conta e os webhooks
 - Revogação de tokens da API, registro da criação e da revogação no log de atividades e recusa de token de usuário sem conta
-- Garantia de uma única assinatura em vigor por conta: a troca de plano e a ativação do pedido pago cancelam as demais, no OdSign e no Asaas
+- Garantia de uma única assinatura em vigor por conta: a troca de plano e a ativação do pedido pago cancelam as demais, no ODSign e no Asaas
 - Correção da assinatura em vigor escondida por pedido cancelado, que não era cancelada na troca de plano e seguia cobrando
 - Atualização do próximo vencimento conforme as mensalidades geradas pelo Asaas, em vez de ficar no 1º vencimento
 - Mesmo critério de inadimplência na suspensão e na reativação, com os dois eventos registrados no histórico da conta
