@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { Check, Clock, CreditCard, ExternalLink, Sparkles } from '@/icons';
+import { Check, ChevronDown, Clock, CreditCard, ExternalLink } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
+import PlanCompare from '@/Components/Plans/PlanCompare.vue';
+import PlanIncluded from '@/Components/Plans/PlanIncluded.vue';
+import PlanQuotas from '@/Components/Plans/PlanQuotas.vue';
+import { unlimitedPhrase, type PlanComparison, type PlanIncluded as Included, type PlanQuota, type PlanUnlimited } from '@/Components/Plans/plans';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
+import UiCollapse from '@/Components/ui/UiCollapse.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UsageMeter from '@/Components/Superadmin/UsageMeter.vue';
@@ -27,6 +32,8 @@ interface Offer {
     monthly: { plan_id: number; price: number; list_price: number; discount_pct: number; trial_days: number } | null;
     yearly: { plan_id: number; price: number; list_price: number; discount_pct: number; trial_days: number; per_month: number; savings_pct: number | null; savings_value: number | null; months_free: number | null } | null;
     highlights: string[];
+    // Limites do cartão (os ilimitados em destaque) e "Tudo do plano anterior, e mais", sem o que vale em todos os planos.
+    quotas: PlanQuota[];
     extras: string[];
     previous: string | null;
 }
@@ -35,12 +42,16 @@ type Cycle = 'yearly' | 'monthly';
 const props = defineProps<{
     account: { name: string; has_document: boolean };
     plan: { id: number; name: string; cycle: string; price: number; free: boolean } | null;
-    subscription: { status: string; status_label: string; value: number; next_due_date: string | null; courtesy: boolean } | null;
-    pending: { id: number; plan: string | null; cycle: string | null; value: number; created_at: string | null; invoice_url: string | null } | null;
+    // coupon: cupom da contratação (vale em todas as renovações enquanto plano e ciclo forem mantidos).
+    subscription: { status: string; status_label: string; value: number; next_due_date: string | null; courtesy: boolean; coupon: { code: string; pct: number; discount: number } | null } | null;
+    pending: { id: number; plan: string | null; cycle: string | null; value: number; coupon: { code: string; pct: number; discount: number } | null; created_at: string | null; invoice_url: string | null } | null;
     usage: Record<'envelopes' | 'users' | 'whatsapp' | 'sms', { used: number; limit: number | null }>;
     payments: { id: number; description: string | null; value: number; due_date: string | null; status: string; status_label: string; invoice_url: string | null; checkout: boolean }[];
-    catalog: { offers: Offer[]; max_savings_pct: number | null };
+    // included/comparison: "Incluído em todos os planos" e o comparativo (só o que muda), os mesmos do site.
+    catalog: { offers: Offer[]; max_savings_pct: number | null; comparison?: PlanComparison; included?: Included; unlimited?: PlanUnlimited };
     selected: { plan_id: number; cycle: Cycle } | null;
+    // Cupom vindo de um link (?cupom=): segue para a página de pagamento, que confere e aplica.
+    coupon: string | null;
     checkoutAvailable: boolean;
     supportUrl: string | null;
     trial: { plan_id: number; plan: string | null; cycle: string | null; until: string | null; days_left: number | null; fallback: string | null } | null;
@@ -97,7 +108,7 @@ function startTrial() {
 /** Contratar leva à página de pagamento do app (cartão, Pix ou boleto), com o plano e o ciclo escolhidos. */
 function choose(o: Offer) {
     const p = planFor(o);
-    if (p) router.visit(route('settings.plan.payment', { plano: p.id }));
+    if (p) router.visit(route('settings.plan.payment', props.coupon ? { plano: p.id, cupom: props.coupon } : { plano: p.id }));
 }
 function cancelPending() {
     router.post(route('settings.plan.cancel'), {}, { preserveScroll: true });
@@ -135,6 +146,18 @@ const extBtn = (variant: 'accent' | 'secondary', size: 'sm' | 'md') => [
 ];
 const cycleLabel = (c: string | null) => (c === 'yearly' ? 'anual' : 'mensal');
 const pctYearly = computed(() => props.catalog.max_savings_pct);
+
+// O que vale em todos os planos (destaque do título e "Incluído em todos os planos") e o comparativo, aberto sob demanda.
+const allUnlimited = computed(() => unlimitedPhrase(props.catalog.unlimited));
+const included = computed(() => props.catalog.included ?? null);
+const hasIncluded = computed(() => !!included.value && (included.value.highlights.length > 0 || Object.keys(included.value.groups).length > 0));
+const comparison = computed(() => props.catalog.comparison ?? {});
+const hasComparison = computed(() => offers.value.length > 1 && Object.keys(comparison.value).length > 0);
+const compareOpen = ref(false);
+const comparePlans = computed(() => offers.value.map((o) => ({ key: o.key, name: o.name, badge: o.badge, current: isCurrent(o) })));
+function showIncluded() {
+    document.getElementById('incluido-planos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 </script>
 
 <template>
@@ -143,7 +166,7 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
         <div class="grid max-w-6xl grid-cols-1 gap-6">
             <UiAlert v-if="pending" tone="warning" title="Aguardando pagamento">
                 <p>
-                    Pedido do plano <b>{{ pending.plan }}</b> ({{ cycleLabel(pending.cycle) }}) de <b>{{ money(pending.value) }}</b>. O novo plano é ativado assim que o pagamento for confirmado; até lá
+                    Pedido do plano <b>{{ pending.plan }}</b> ({{ cycleLabel(pending.cycle) }}) de <b>{{ money(pending.value) }}</b><template v-if="pending.coupon">, com o cupom {{ pending.coupon.code }}</template>. O novo plano é ativado assim que o pagamento for confirmado; até lá
                     seu plano atual continua valendo.
                 </p>
                 <div class="mt-3 flex flex-wrap gap-2">
@@ -217,6 +240,7 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
                         <p v-if="trial" class="text-ink-700">Até {{ formatDate(trial.until) }}, sem cobrança</p>
                         <p v-else-if="canceled" class="text-ink-700">Acesso até {{ formatDate(canceled.until) }}, sem renovação</p>
                         <p v-else-if="subscription.next_due_date && !subscription.courtesy" class="text-ink-700">Próximo vencimento: {{ formatDate(subscription.next_due_date) }}</p>
+                        <p v-if="subscription.coupon && !trial" class="text-ink-700">Cupom {{ subscription.coupon.code }} ({{ subscription.coupon.pct }}% de desconto), em todas as renovações deste plano e ciclo</p>
                     </div>
                     <p v-else-if="trialEnded" class="mt-4 text-sm text-ink-700">Teste grátis encerrado: envio de envelopes pausado até assinar.</p>
                     <div v-if="cancellation && !impersonating" class="mt-4">
@@ -235,7 +259,9 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
                 <div class="mb-4 flex flex-wrap items-end justify-between gap-4">
                     <div>
                         <h2 id="planos-titulo" class="text-xl font-semibold">Planos</h2>
-                        <p class="text-sm text-ink-700">Preços em reais. A renovação é automática no fim de cada ciclo.</p>
+                        <p class="text-sm text-ink-700">
+                            <b v-if="allUnlimited" class="font-semibold text-accent-600">{{ allUnlimited }} em todos os planos. </b>Preços em reais. A renovação é automática no fim de cada ciclo.
+                        </p>
                     </div>
                     <div v-if="hasYearly" class="flex flex-col items-end gap-1">
                         <span v-if="pctYearly" class="rounded-sm bg-success-100 px-2 py-0.5 text-xs font-semibold text-success-600">Economize até {{ pctYearly }}% no plano anual</span>
@@ -315,13 +341,14 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
                             <UiButton v-else block variant="accent" @click="choose(o)">{{ buysCurrent && isCurrent(o) ? 'Assinar este plano' : paidNow || isCurrent(o) ? 'Mudar para este plano' : 'Contratar' }}</UiButton>
                         </div>
 
-                        <ul class="mt-5 space-y-2 border-t border-ink-100 pt-4 text-sm">
-                            <li v-for="h in o.highlights" :key="h" class="flex gap-2"><Check :size="16" class="mt-0.5 shrink-0 text-accent-600" />{{ h }}</li>
-                        </ul>
-                        <template v-if="o.extras.length || o.benefits.length">
+                        <PlanQuotas :quotas="o.quotas ?? []" class="mt-5 border-t border-ink-100 pt-4" />
+                        <template v-if="!o.previous || o.extras.length || o.benefits.length">
                             <p class="mt-4 text-xs font-semibold text-ink-700">{{ o.previous ? `Tudo do ${o.previous}, e mais:` : 'Inclui:' }}</p>
                             <ul class="mt-2 space-y-2 text-sm">
-                                <li v-for="x in [...o.extras, ...o.benefits]" :key="x" class="flex gap-2"><Sparkles :size="16" class="mt-0.5 shrink-0 text-accent-600" />{{ x }}</li>
+                                <li v-if="!o.previous && hasIncluded" class="flex gap-2">
+                                    <Check :size="18" class="shrink-0 text-accent-600" /><button type="button" class="text-left font-medium text-accent-600 hover:underline" @click="showIncluded">Tudo o que vem em todos os planos</button>
+                                </li>
+                                <li v-for="x in [...o.extras, ...o.benefits]" :key="x" class="flex gap-2"><Check :size="18" class="shrink-0 text-accent-600" />{{ x }}</li>
                             </ul>
                         </template>
                     </article>
@@ -329,6 +356,27 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
                 <p class="mt-3 text-xs text-ink-700">
                     O pagamento é feito aqui mesmo, por cartão de crédito, Pix ou boleto, processado com segurança pelo Asaas. O novo plano é ativado automaticamente quando o pagamento é confirmado.
                 </p>
+
+                <div v-if="hasIncluded && included" id="incluido-planos" class="mt-6 scroll-mt-24"><PlanIncluded :included="included" /></div>
+
+                <UiCard v-if="hasComparison" class="mt-6" :padded="false">
+                    <button
+                        type="button"
+                        class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5"
+                        :aria-expanded="compareOpen"
+                        aria-controls="comparativo-planos"
+                        @click="compareOpen = !compareOpen"
+                    >
+                        <span>
+                            <span class="block text-base font-semibold">Compare os planos</span>
+                            <span class="block text-sm text-ink-700">Só o que muda de um plano para outro.</span>
+                        </span>
+                        <ChevronDown :size="20" class="shrink-0 text-ink-500 transition-transform duration-200" :class="{ 'rotate-180': compareOpen }" />
+                    </button>
+                    <UiCollapse id="comparativo-planos" :open="compareOpen">
+                        <div class="border-t border-ink-100"><PlanCompare :plans="comparePlans" :comparison="comparison" /></div>
+                    </UiCollapse>
+                </UiCard>
             </section>
 
             <UiCard v-if="payments.length" title="Cobranças" :padded="false">

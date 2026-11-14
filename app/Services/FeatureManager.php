@@ -9,10 +9,19 @@ use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Resolve funcionalidades com prioridade: usuário > conta > plano > padrão global.
+ * Resolve funcionalidades com prioridade: usuário > conta > plano > padrão global. As de BASE (em todos os planos) não
+ * olham o plano: usuário > conta > padrão global.
  */
 class FeatureManager
 {
+    /**
+     * Funcionalidades que fazem parte do próprio produto e que todo plano tem (decisão de 14/11/2026): não são ligadas nem
+     * desligadas por plano (Superadmin › Planos as mostra fixas e ignora ajuste de plano gravado), não aparecem como
+     * diferença entre os planos no site nem em Plano e cobrança, que as listam em "Incluído em todos os planos". Seguem
+     * valendo o padrão global e os ajustes de conta e de usuário (casos especiais).
+     */
+    public const BASE = ['envelopes.send', 'contacts', 'auth_document', 'auth_selfie', 'login.google', 'login.sms'];
+
     public const CATALOG = [
         // área app
         ['key' => 'envelopes.send', 'name' => 'Enviar envelopes', 'area' => 'app'],
@@ -65,7 +74,7 @@ class FeatureManager
                 return $o["account:{$user->account_id}:{$key}"];
             }
             $planId = $user->account?->plan_id;
-            if ($planId && isset($o["plan:{$planId}:{$key}"])) {
+            if ($planId && isset($o["plan:{$planId}:{$key}"]) && ! self::isBase($key)) {
                 return $o["plan:{$planId}:{$key}"];
             }
         }
@@ -89,7 +98,7 @@ class FeatureManager
             if (isset($o["account:{$account->id}:{$key}"])) {
                 return $o["account:{$account->id}:{$key}"];
             }
-            if ($account->plan_id && isset($o["plan:{$account->plan_id}:{$key}"])) {
+            if ($account->plan_id && isset($o["plan:{$account->plan_id}:{$key}"]) && ! self::isBase($key)) {
                 return $o["plan:{$account->plan_id}:{$key}"];
             }
         }
@@ -103,9 +112,15 @@ class FeatureManager
         return collect($this->data()['features'])->keys()->mapWithKeys(fn ($k) => [$k => $this->enabled($k, $user)])->all();
     }
 
+    /** Funcionalidade de base: em todos os planos (o plano não liga nem desliga). */
+    public static function isBase(string $key): bool
+    {
+        return in_array($key, self::BASE, true);
+    }
+
     /**
-     * Funcionalidades da área app como valem para um plano (override do plano > padrão global), sem olhar conta ou
-     * usuário: é o que o site e a tela Plano e cobrança mostram como "incluído no plano".
+     * Funcionalidades da área app como valem para um plano (override do plano > padrão global; as de base, só o padrão
+     * global), sem olhar conta ou usuário: é o que o site e a tela Plano e cobrança mostram como "incluído no plano".
      *
      * @return array<string,bool>
      */
@@ -115,7 +130,7 @@ class FeatureManager
         $keys = collect(self::CATALOG)->where('area', 'app')->pluck('key');
 
         return $keys->filter(fn ($k) => array_key_exists($k, $data['features']))
-            ->mapWithKeys(fn ($k) => [$k => $data['overrides']["plan:{$planId}:{$k}"] ?? $data['features'][$k]])
+            ->mapWithKeys(fn ($k) => [$k => self::isBase($k) ? $data['features'][$k] : ($data['overrides']["plan:{$planId}:{$k}"] ?? $data['features'][$k])])
             ->all();
     }
 

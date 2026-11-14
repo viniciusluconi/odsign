@@ -34,7 +34,7 @@ class PlanController extends Controller
 
         return Inertia::render('Superadmin/Plans/Index', [
             'plans' => $q->orderBy('sort_order')->orderBy('price')->get()->map(fn (Plan $p) => $p->toArray() + [
-                'features' => ($overrides[$p->id] ?? collect())->pluck('enabled', 'feature_key'),
+                'features' => ($overrides[$p->id] ?? collect())->pluck('enabled', 'feature_key')->reject(fn ($on, $key) => FeatureManager::isBase((string) $key)),
                 'monthly' => round($monthly($p), 2),
                 // Preço com o desconto do plano (o que a contratação online cobra).
                 'effective' => $p->effectivePrice(),
@@ -42,7 +42,9 @@ class PlanController extends Controller
                 'free_days' => $p->freeLimited() ? $p->freeDays() : null,
                 'deleted' => (bool) $p->deleted_at,
             ]),
-            'features' => Feature::where('area', 'app')->orderBy('name')->get(['key', 'name', 'default_enabled']),
+            // base: em todos os planos (FeatureManager::BASE), sem ajuste por plano.
+            'features' => Feature::where('area', 'app')->orderBy('name')->get(['key', 'name', 'default_enabled'])
+                ->map(fn (Feature $f) => $f->only(['key', 'name', 'default_enabled']) + ['base' => FeatureManager::isBase($f->key)]),
             // Para ligar o anual ao mensal ("Mesmo plano no ciclo mensal").
             'monthlyPlans' => Plan::where('cycle', 'monthly')->orderBy('sort_order')->orderBy('price')->get(['id', 'name', 'price']),
             'siteUrl' => config('site.enabled') ? 'https://'.config('site.domain').'/planos' : null,
@@ -129,7 +131,12 @@ class PlanController extends Controller
 
     protected function syncFeatures(Plan $plan, array $features, FeatureManager $fm): void
     {
+        // As de base valem em todos os planos: nenhum ajuste por plano (e some o que tiver ficado gravado).
+        FeatureOverride::where(['scope' => 'plan', 'scope_id' => $plan->id])->whereIn('feature_key', FeatureManager::BASE)->delete();
         foreach ($features as $key => $value) {
+            if (FeatureManager::isBase((string) $key)) {
+                continue;
+            }
             if ($value === null || $value === 'inherit') {
                 FeatureOverride::where(['feature_key' => $key, 'scope' => 'plan', 'scope_id' => $plan->id])->delete();
             } else {
