@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Superadmin;
 use App\Http\Controllers\Controller;
 use App\Models\Integration;
 use App\Models\Setting;
+use App\Models\SupportContact;
 use App\Models\User;
 use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
@@ -13,13 +14,12 @@ use App\Services\IntegrationConfigurator;
 use App\Services\Journeys\JourneyService;
 use App\Services\WhatsApp\MetaApiException;
 use App\Services\WhatsApp\MetaClient;
-use App\Services\WhatsApp\SupportAssistant;
 use App\Services\WhatsApp\TemplateBuilder;
 use App\Services\WhatsApp\TemplateSchema;
 use App\Services\WhatsApp\WhatsAppActions;
-use App\Services\WhatsApp\WhatsAppChat;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Phone;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -30,15 +30,20 @@ use RuntimeException;
 
 /**
  * Superadmin › WhatsApp: números conectados, modelos (criar, ver, editar, excluir, sincronizar), modelo de cada
- * ação da plataforma, jornadas e o Chat (conversas com tudo o que foi enviado e recebido, em WhatsAppChatController).
- * As credenciais ficam em Integrações › WhatsApp.
+ * ação da plataforma e jornadas. As conversas (tudo o que foi enviado e recebido) ficam em Superadmin › Atendimento
+ * (WhatsAppChatController). As credenciais ficam em Integrações › WhatsApp.
  */
 class WhatsAppController extends Controller
 {
     public function __construct(protected WhatsAppService $whatsapp) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
+        // A aba Chat (e, antes dela, Mensagens) virou o item Atendimento do menu: links antigos (avisos, e-mails, favoritos)
+        // abrem lá, com a conversa pedida.
+        if (in_array($request->input('tab'), ['chat', 'messages'], true)) {
+            return redirect()->route('superadmin.support.index', array_filter(['conversa' => $request->integer('conversa') ?: null]));
+        }
         $integration = Integration::where('type', 'whatsapp')->first();
         $templates = WhatsappTemplate::with('actions')->orderBy('name')->orderBy('language')->get();
         $month = now()->startOfMonth();
@@ -46,8 +51,7 @@ class WhatsAppController extends Controller
         $credentials = $this->whatsapp->credentials();
 
         return Inertia::render('Superadmin/WhatsApp/Index', [
-            // A antiga aba Mensagens (histórico de envios) virou o Chat: links antigos abrem a conversa.
-            'tab' => $request->input('tab') === 'messages' ? 'chat' : $request->input('tab', 'overview'),
+            'tab' => $request->input('tab', 'overview'),
             'connection' => [
                 'configured' => $this->whatsapp->configured(),
                 'active' => (bool) $integration?->active,
@@ -70,7 +74,6 @@ class WhatsAppController extends Controller
             ],
             'templates' => $templates->map(fn (WhatsappTemplate $t) => $this->templateRow($t))->values(),
             'actions' => collect(WhatsAppActions::ACTIONS)->map(fn ($def, $key) => $this->actionRow($key, $def, $templates))->values(),
-            'chat' => fn () => $this->chat($request),
             'kpis' => [
                 'month_total' => (int) $monthly->except(['skipped'])->sum(),
                 'delivered' => (int) (($monthly['delivered'] ?? 0) + ($monthly['read'] ?? 0)),
@@ -91,25 +94,6 @@ class WhatsAppController extends Controller
             'journeys' => fn () => $this->journeys(),
             'appName' => config('app.name'),
         ]);
-    }
-
-    /**
-     * Aba Chat: assistente de IA (com os números dos últimos 30 dias), contadores, primeira página de conversas, a
-     * conversa pedida no link (?conversa=), as respostas rápidas e os arquivos que a Meta aceita.
-     */
-    protected function chat(Request $request): array
-    {
-        $assistant = app(SupportAssistant::class);
-
-        return [
-            'assistant' => SupportAssistant::settings() + $assistant->status() + ['followup_minutes' => SupportAssistant::NUDGE_MINUTES, 'close_minutes' => SupportAssistant::CLOSE_AFTER_MINUTES],
-            'stats' => app(WhatsAppChat::class)->stats(),
-            'support_hours' => JourneyService::settings()['support_hours'],
-            'open' => $request->integer('conversa') ?: null,
-            'me' => $request->user()->id,
-            'quick_replies' => WhatsAppChat::quickReplies(),
-            'media' => WhatsAppChat::mediaRules(),
-        ] + app(WhatsAppChat::class)->listing($request->user());
     }
 
     /** Aba Jornadas: ajustes, número de relacionamento, condições do marketing e resultados por etapa. */
@@ -135,6 +119,8 @@ class WhatsAppController extends Controller
             'budget_used' => $journeys->budgetUsed(),
             'consents' => User::whereNotNull('marketing_whatsapp_at')->where('is_superadmin', false)->count(),
             'users' => User::where('is_superadmin', false)->where('status', 'active')->count(),
+            // Quem conversou pelo chat do site e aceitou as ofertas ali (as etapas lead_* só vão para quem não tem cadastro).
+            'lead_consents' => SupportContact::whereNotNull('marketing_whatsapp_at')->whereNotNull('phone')->count(),
             'steps' => $journeys->stats(),
             'recent' => $journeys->recent(),
         ];

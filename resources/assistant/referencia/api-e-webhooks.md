@@ -1,81 +1,132 @@
-# Webhooks de saída
+# API: tokens de acesso e webhooks de saída
 
 ## Para que serve
-Com os webhooks, o ODSign avisa automaticamente o sistema da sua empresa quando algo acontece com os envelopes, por exemplo quando um envelope é assinado. Você cadastra um endereço (URL) do seu sistema e escolhe quais eventos ele deve receber.
+Conecta o ODSign aos sistemas da empresa, como ERP ou portal do cliente:
+- **Tokens**: o sistema usa a API REST para criar, enviar e acompanhar envelopes.
+- **Webhooks**: o sistema é avisado na hora do que acontece com cada envelope (enviado, aberto, assinado, recusado, anulado ou concluído).
 
-Na tela aparece a explicação: *"Receba eventos dos envelopes em seu sistema. Cada entrega é assinada com HMAC-SHA256 do corpo no cabeçalho `X-Signature`; o evento vai em `X-Event`."*
+## Onde fica e quem pode usar
+- Caminho: **Configurações › API**.
+- A área é de **administradores**.
+- A página tem duas abas: **Tokens** e **Webhooks**. Cada aba mostra a quantidade de itens.
+- A aba **Webhooks** só aparece se o plano da conta incluir webhooks. Sem ela, a página mostra apenas os tokens, sem abas. Para ter webhooks, é preciso um plano que inclua essa funcionalidade.
+- Depois de salvar algo nos webhooks, a página volta já na aba **Webhooks**.
 
-## Onde fica
-Nas configurações da conta, na área **Webhooks de saída**.
+## Aba Tokens
 
-- Os webhooks pertencem à **conta**, e não a um usuário específico. Todos que acessam essa área veem e gerenciam os mesmos webhooks da empresa.
-- A tela não define limites de plano nem regras próprias por perfil (administrador, remetente, visualizador). Se a pessoa não encontra a área, ela deve falar com o administrador da conta.
+### O que aparece
+- O texto explica que os tokens são **pessoais**: cada pessoa vê só os tokens que ela mesma criou. Um administrador não vê nem revoga os tokens de outro usuário.
+- A lista de tokens tem as colunas:
+  - **Nome**
+  - **Criado em**
+  - **Último uso**: mostra **Nunca usado** se o token ainda não foi usado.
+- No celular, as datas aparecem abaixo do nome.
+- Sem tokens, aparece **Nenhum token**, com a sugestão de criar um token para cada sistema e o botão **Novo token**.
 
-## O que aparece na tela
-- O botão **Novo webhook**, no topo.
-- Quando ainda não há webhooks, aparece o aviso **Nenhum webhook**, com o texto *"Crie um para notificar seu sistema quando envelopes forem assinados."*
-- Cada webhook aparece em um cartão. O título do cartão é a URL. Os mais recentes ficam primeiro. Cada cartão mostra:
-  - a situação: **Ativo** ou **Inativo**;
-  - etiquetas com os eventos escolhidos;
-  - os botões **Testar**, **Editar** e **Excluir**;
-  - o histórico das **últimas 10 entregas**. Se não houver nenhuma, aparece **Nenhuma entrega ainda.**
+### Criar um token
+1. Clique em **Novo token**.
+2. Preencha **Nome do token**. O campo é obrigatório e aceita até 60 caracteres. Use um nome que identifique o sistema, como "ERP" ou "Portal do cliente".
+3. Clique em **Criar token**. Para desistir, clique em **Cancelar**.
 
-### Histórico de entregas
-| Coluna | O que mostra |
-|---|---|
-| **Quando** | Data e hora em que a entrega foi gerada |
-| **Evento** | Nome do evento enviado |
-| **Situação** | **Entregue** (seu sistema recebeu), **Falhou** (houve erro) ou **Pendente** (ainda sem resultado) |
-| **HTTP** | Código de resposta do seu sistema. Aparece **—** quando não houve resposta |
-| **Tentativas** | Quantas vezes o envio foi tentado |
-| **Erro** | O motivo da falha, quando houver |
+Depois de criar:
+- Aparece a mensagem **"Token criado. Copie agora: ele não será exibido de novo."**
+- No topo da página surge o aviso **Copie seu token agora**, com o botão de copiar.
+- O token **não será exibido de novo**, nem para a equipe do ODSign. Guarde-o no cofre de segredos do sistema que vai usar a API.
 
-## Criar um webhook
-1. Clique em **Novo webhook**. Abre o painel **Novo webhook**.
-2. Preencha os campos:
-   - **URL** (obrigatório, até 255 caracteres). Informe um endereço público começando com http ou https, por exemplo *seu-sistema.com.br/webhooks/odsign*. A ajuda do campo diz: *"Endereço público http ou https (endereços internos, como localhost e IPs privados, são recusados)."* Endereços com usuário e senha embutidos também são recusados.
-   - **Eventos**: marque um ou mais eventos da lista. O evento **envelope.completed** já vem marcado. É obrigatório deixar pelo menos um marcado.
-3. Clique em **Salvar**. O botão **Cancelar** fecha o painel sem salvar.
+### Revogar um token
+1. Clique em **Revogar** na linha do token.
+2. Na janela **Revogar token**, confirme em **Revogar token**.
+
+Depois de revogar:
+- O token deixa de funcionar **na hora**. Os sistemas que o usam passam a receber o erro **401** da API.
+- Aparece a mensagem **"Token "nome" revogado. Ele não acessa mais a API."**
+- **Não é possível desfazer.** Se precisar de acesso de novo, crie outro token.
+
+### Cartão "Como conectar"
+- **Endereço da API**: o endereço da API, com botão para copiar.
+- **Autenticação**: envie o token em todas as chamadas, no cabeçalho `Authorization: Bearer ods_...`.
+- Orientações do cartão:
+  - O token tem o mesmo alcance de quem o criou. O token de um administrador chega a todos os envelopes da conta.
+  - Use o token só no servidor do seu sistema, nunca em páginas web ou aplicativos de celular.
+  - Se um token vazar, revogue-o e crie outro.
+- Links de ajuda, que abrem em outra aba quando disponíveis: **Referência da API**, **Início rápido da API** e **Criar e usar um token de API**.
+
+## Aba Webhooks
+
+### O que aparece
+- Os webhooks **valem para toda a conta**: todos os administradores veem os mesmos webhooks.
+- Cada webhook aparece num cartão com:
+  - a URL;
+  - a etiqueta **Ativo** ou **Inativo**;
+  - os eventos escolhidos;
+  - os botões **Testar**, **Editar** e **Excluir**.
+- Sem webhooks, aparece **Nenhum webhook** e o botão **Novo webhook**.
+
+### Criar ou editar um webhook
+1. Clique em **Novo webhook** ou em **Editar**. Abre um painel lateral: **Novo webhook** ou **Editar webhook**.
+2. Preencha **URL**. O campo é obrigatório e aceita até 255 caracteres. Precisa ser um endereço público http ou https. Endereços internos, como localhost e IPs privados, são recusados.
+3. Marque os **Eventos**. Eles ficam em dois grupos, **Envelope** e **Destinatário**, e cada um tem uma descrição. Em um webhook novo, `envelope.completed` já vem marcado. É obrigatório escolher **pelo menos um** evento.
+4. Na edição, aparece também a chave **Ativo**, para ligar ou desligar o webhook. Todo webhook novo é criado ativo.
+5. Clique em **Salvar**. Para desistir, clique em **Cancelar**.
 
 Depois de salvar:
-- O webhook é criado já **Ativo**.
-- Aparece a mensagem **"Webhook criado. Copie o segredo agora: ele não será exibido de novo."**
-- No topo da página aparece um aviso fixo, **Copie o segredo do webhook agora**, com o segredo e o texto *"Ele não será exibido de novo. Use-o para conferir a assinatura `X-Signature` das entregas."*
+- **Ao criar**: aparece **"Webhook criado. Copie o segredo agora: ele não será exibido de novo."** No topo da página surge o aviso **Copie o segredo do webhook agora**, com o botão de copiar. Use o segredo para conferir a assinatura `X-Signature` das entregas.
+- **Ao editar**: aparece **"Webhook atualizado."** O segredo continua o mesmo.
 
-**Importante:** copie e guarde o segredo nesse momento. Depois de sair da página, ele não aparece mais.
+### Testar
+- O botão **Testar** envia na hora um evento `test.ping`, assinado da mesma forma que os eventos reais.
+- Se der certo, aparece **"Teste entregue (HTTP código)."**
+- Se der errado, aparece **"Falha no teste: motivo"**, ou **"Falha no teste: sem resposta"**.
+- O teste também entra em **Últimas entregas**.
 
-## Editar um webhook
-1. No cartão do webhook, clique em **Editar**. Abre o painel **Editar webhook**.
-2. Você pode alterar a **URL**, os **Eventos** e a chave **Ativo**. A chave **Ativo** só aparece na edição. Desligue-a para deixar o webhook como **Inativo** sem excluí-lo.
-3. Clique em **Salvar**. Aparece **"Webhook atualizado."**
+### Excluir
+- Clique em **Excluir**. Não há janela de confirmação.
+- Aparece **"Webhook excluído."** com a opção **Desfazer**.
+- Ao desfazer, aparece **"Webhook restaurado."**
 
-Editar não troca o segredo: o webhook continua com o mesmo segredo de antes.
+### Últimas entregas
+Cada webhook mostra as 10 últimas entregas, com as colunas:
+- **Quando**
+- **Evento**
+- **Situação**:
+  - **Entregue**: o sistema recebeu;
+  - **Falhou**: houve erro;
+  - **Pendente**: ainda sem resultado.
+- **HTTP**: o código de resposta do seu sistema, ou "—".
+- **Tentativas**
+- **Erro**
 
-## Testar um webhook
-Clique em **Testar** no cartão. O ODSign envia na hora um evento de teste chamado **test.ping** para a URL, com a data e a hora do envio, e mostra o resultado:
-- Se der certo: **"Teste entregue (HTTP código)."**, por exemplo *"Teste entregue (HTTP 200)."*
-- Se der errado: **"Falha no teste: "** seguido do motivo, ou **"Falha no teste: sem resposta"** quando o sistema de destino não respondeu.
+No celular, algumas colunas ficam ocultas: o evento aparece abaixo da data e o erro abaixo da situação.
 
-O teste também entra no histórico de entregas do cartão.
+Sem entregas, aparece: **"Nenhuma entrega ainda. Use Testar para enviar um evento test.ping agora."**
 
-## Excluir um webhook
-Clique em **Excluir** no cartão. Aparece **"Webhook excluído."** junto com a opção **Desfazer**. Clicar em **Desfazer** traz o webhook de volta, e aparece **"Webhook restaurado."**
+### Cartão "Como funciona"
+- A cada evento escolhido, o ODSign faz um `POST` com o JSON do evento para a URL do webhook.
+- Cada entrega leva dois cabeçalhos:
+  - `X-Event`: o nome do evento, como `envelope.completed`;
+  - `X-Signature`: o HMAC-SHA256 do corpo, calculado com o segredo do webhook.
+- O seu sistema deve responder com um código **2xx** dentro do prazo em segundos indicado no cartão. Sem isso, a entrega é repetida, em **até 3 tentativas**.
+- Links de ajuda, quando disponíveis: **Webhooks de saída**, **Validar a assinatura dos webhooks** e **Eventos na referência da API**.
 
-## Como seu sistema confere as entregas
-- O nome do evento vai no cabeçalho `X-Event`.
-- A assinatura vai no cabeçalho `X-Signature`. Ela é um HMAC-SHA256 do corpo da mensagem, calculado com o segredo do webhook.
-- Para confirmar que a mensagem veio do ODSign, seu sistema calcula o mesmo HMAC-SHA256 do corpo recebido, usando o segredo, e compara o resultado com o `X-Signature`.
+## Mensagens de erro e como resolver
 
-## Erros e como resolver
-- **Erro abaixo do campo URL**: o endereço é inválido, não começa com http ou https, passa de 255 caracteres ou é um endereço interno (localhost, IP privado, URL com usuário e senha). Use um endereço público do seu sistema, acessível pela internet.
-- **Erro abaixo de Eventos**: nenhum evento foi marcado. Marque pelo menos um.
-- **"Falha no teste: …"**: leia o motivo que aparece na mensagem e na coluna **Erro**. Em geral, o sistema de destino está fora do ar, recusou a chamada ou a URL está errada. Confira a URL e se o seu sistema está aceitando chamadas, e teste de novo.
-- **"Falha no teste: sem resposta"**: o sistema de destino não respondeu. Verifique se o endereço está no ar e acessível pela internet.
+| Situação | O que fazer |
+|---|---|
+| Erro no campo **Nome do token** | Preencha o nome, com até 60 caracteres. |
+| Erro no campo **URL** | Use um endereço público começando com http ou https. Endereços internos (localhost, IPs privados) não são aceitos. |
+| Erro em **Eventos** | Marque pelo menos um evento. |
+| **Falha no teste: ...** | Confira se a URL está no ar e acessível pela internet, e se o sistema responde com um código 2xx dentro do prazo. O motivo aparece na mensagem e na coluna **Erro**. |
+| API responde **401** ("Não autenticado.") | O token está errado, foi revogado, ou a pessoa que o criou foi bloqueada ou excluída. Crie um novo token com um usuário ativo. |
 
 ## Dúvidas comuns
-- **Perdi o segredo. Como vejo de novo?** Não é possível: ele aparece só uma vez, logo após a criação. Para ter um segredo novo, crie outro webhook com a mesma URL, guarde o novo segredo e exclua o antigo.
-- **Quais eventos posso receber?** Os que aparecem na lista **Eventos**, no painel de criação ou edição. O **envelope.completed** vem marcado por padrão.
-- **O que significa "Pendente"?** A entrega ainda não tem resultado: não foi confirmada como entregue nem registrou erro.
-- **Por que o histórico mostra poucas entregas?** O cartão mostra só as últimas 10.
-- **Excluí sem querer.** Use **Desfazer** no aviso que aparece logo após a exclusão.
-- **Recebo "test.ping" no meu sistema. O que é?** É o evento enviado pelo botão **Testar**. Ele não se refere a nenhum envelope.
+- **Perdi o token ou não copiei a tempo.** Ele não pode ser exibido de novo. Revogue-o e crie outro.
+- **Perdi o segredo do webhook.** Não há opção para ver o segredo de novo. Crie um novo webhook e exclua o antigo.
+- **Não vejo o token que um colega criou.** Os tokens são pessoais: cada pessoa vê e revoga só os próprios.
+- **Um colega saiu da empresa. Os tokens dele continuam funcionando?** Se o usuário for bloqueado ou excluído, os tokens dele param de funcionar.
+- **Não aparece a aba Webhooks.** O plano da conta não inclui webhooks.
+- **Meu sistema não recebe os avisos.** Faça estas verificações:
+  - o webhook está **Ativo**;
+  - o evento desejado está marcado;
+  - a URL é pública;
+  - o resultado de um **Testar** e a lista **Últimas entregas** não mostram erro.
+- **Posso usar o token num site ou app de celular?** Não. Use-o só no servidor do seu sistema.

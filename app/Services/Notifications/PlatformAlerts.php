@@ -7,6 +7,8 @@ use App\Models\AppRelease;
 use App\Models\ModuleReview;
 use App\Models\Plan;
 use App\Models\SealCertificate;
+use App\Models\Subscription;
+use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\WhatsappReply;
 use App\Models\WhatsappTemplate;
@@ -44,6 +46,22 @@ class PlatformAlerts
         ], fn ($v) => $v !== null), 'account', $account->id, "checkout:{$subscriptionId}", once: true));
     }
 
+    /** Plano cancelado pelo cliente em Plano e cobrança (PlanCancellation::cancel), com o último dia do plano. */
+    public function planCanceled(Account $account, Subscription $sub): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.plan_canceled', [
+            'account' => $account->name, 'plan' => $sub->plan?->name, 'until' => $sub->ends_at?->toDateString(),
+        ], 'account', $account->id, 'plan-canceled:'.$sub->id.':'.$sub->canceled_at?->getTimestamp(), once: true));
+    }
+
+    /** Cancelamento desfeito pelo cliente em Plano e cobrança (PlanCancellation::resume), com a próxima cobrança. */
+    public function planResumed(Account $account, Subscription $sub): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.plan_resumed', [
+            'account' => $account->name, 'plan' => $sub->plan?->name, 'due' => $sub->next_due_date?->toDateString(),
+        ], 'account', $account->id, 'plan-resumed:'.$sub->id.':'.now()->getTimestamp(), once: true));
+    }
+
     public function accountSuspended(Account $account): void
     {
         NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.account_suspended', ['account' => $account->name],
@@ -55,7 +73,8 @@ class PlatformAlerts
     {
         NotificationCenter::safely(function () use ($reply) {
             $conversation = $reply->conversation;
-            $who = $conversation?->name ?: $reply->user?->name ?: Phone::format($conversation?->phone ?: Phone::fromWaId($reply->from));
+            // Sem nome nem número (só o BSUID de quem usa nome de usuário), vale o rótulo da conversa.
+            $who = $conversation?->name ?: $reply->user?->name ?: ($conversation ? $conversation->numberLabel() : Phone::format(Phone::fromWaId($reply->from)));
             $this->center->send($this->team(), 'platform.whatsapp_support', [
                 'actor' => $who,
                 'text' => $reply->text,
@@ -64,12 +83,33 @@ class PlatformAlerts
         });
     }
 
+    /** Chat do app: pedido para falar com a equipe ou mensagem que o atendimento automático passou para ela. */
+    public function supportApp(SupportConversation $conversation, ?string $text, string $label): void
+    {
+        $site = $conversation->isSite();
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.support_app', [
+            // No site, o nome informado nesta conversa (o do contato pode ser de outra conversa do mesmo e-mail).
+            'actor' => ($site ? $conversation->name : $conversation->user?->name) ?: ($conversation->name ?: 'Alguém'),
+            'text' => $text,
+            'label' => $label,
+            // Sem o canal (avisos antigos e o app), o texto diz "no chat do app".
+        ] + ($site ? ['channel' => 'site'] : []), 'conversation', $conversation->id, 'support-app:'.$conversation->id));
+    }
+
     /** @param  array{name: string, email: string, message: string}  $data */
     public function contact(array $data, string $subject): void
     {
         NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.contact', [
             'actor' => $data['name'], 'email' => $data['email'], 'subject' => $subject, 'text' => $data['message'],
         ]));
+    }
+
+    /** Pedido de exclusão da própria conta feito no app do celular (a equipe confirma e exclui pelo Superadmin). */
+    public function accountDeletion(User $user, ?string $reason): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.account_deletion', [
+            'actor' => $user->name, 'email' => $user->email, 'account' => $user->account?->name, 'account_id' => $user->account_id, 'reason' => $reason,
+        ], 'user', $user->id));
     }
 
     /** Provedor de SMS pausado (erro dele ou sem saldo): no máximo um aviso por hora e provedor. */

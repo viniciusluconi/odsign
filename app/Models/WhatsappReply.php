@@ -8,7 +8,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Mensagem recebida no WhatsApp da plataforma (toque num botão de resposta rápida ou texto livre), com a intenção
  * reconhecida: saída (SAIR), pedido de ajuda, avaliação positiva, neutra ou negativa, nota do atendimento (1 a 5,
- * pedida pela IA ao encerrar) ou texto.
+ * pedida pela IA ao encerrar) ou texto. from: o número de quem escreveu; vazio quando a Meta manda só o BSUID (bsuid),
+ * de quem usa nome de usuário no WhatsApp.
  */
 class WhatsappReply extends Model
 {
@@ -35,14 +36,14 @@ class WhatsappReply extends Model
         'unsupported' => 'Mensagem não suportada',
     ];
 
-    protected $fillable = ['wamid', 'from', 'user_id', 'whatsapp_message_id', 'journey_send_id', 'conversation_id', 'phone_number_id', 'type', 'text', 'media', 'intent', 'answered'];
+    protected $fillable = ['wamid', 'from', 'bsuid', 'user_id', 'whatsapp_message_id', 'journey_send_id', 'conversation_id', 'phone_number_id', 'type', 'text', 'media', 'intent', 'answered'];
 
     /** media: id do arquivo na Meta, formato, nome e, depois de baixado, a cópia cifrada (WhatsAppChat::fetchMedia). */
     protected $casts = ['media' => 'array', 'answered' => 'boolean'];
 
     public function conversation(): BelongsTo
     {
-        return $this->belongsTo(WhatsappConversation::class, 'conversation_id');
+        return $this->belongsTo(SupportConversation::class, 'conversation_id');
     }
 
     /** Texto para o Chat e para a IA: o que a pessoa escreveu ou, em mídia, o tipo e a legenda. */

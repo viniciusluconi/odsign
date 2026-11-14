@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, FileText, LayoutGrid, ListChecks, MessageCircle, MessagesSquare, Plus, RefreshCw, Route as RouteIcon } from '@/icons';
+import { CircleAlert, CircleCheck, FileText, LayoutGrid, ListChecks, MessageCircle, Plus, RefreshCw, Route as RouteIcon } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import PageTabs from '@/Components/Superadmin/PageTabs.vue';
@@ -10,24 +10,23 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import WaActionDrawer from '@/Components/Superadmin/WhatsApp/WaActionDrawer.vue';
 import WaActions from '@/Components/Superadmin/WhatsApp/WaActions.vue';
-import WaChat from '@/Components/Superadmin/WhatsApp/WaChat.vue';
 import WaJourneys from '@/Components/Superadmin/WhatsApp/WaJourneys.vue';
 import WaOverview from '@/Components/Superadmin/WhatsApp/WaOverview.vue';
 import WaTemplateDrawer from '@/Components/Superadmin/WhatsApp/WaTemplateDrawer.vue';
 import WaTemplates from '@/Components/Superadmin/WhatsApp/WaTemplates.vue';
-import type { WaAction, WaChat as WaChatData, WaChatCounts, WaConnection, WaJourneys as WaJourneysData, WaKpis, WaTemplate, WaVariable } from '@/Components/Superadmin/WhatsApp/types';
+import type { WaAction, WaConnection, WaJourneys as WaJourneysData, WaKpis, WaTemplate, WaVariable } from '@/Components/Superadmin/WhatsApp/types';
 import { relativeTime } from '@/lib/format';
 
 /**
  * Superadmin › WhatsApp: WhatsApp da plataforma (Cloud API da Meta), exclusivo do Superadmin. Contas e usuários
- * não conectam o próprio WhatsApp: todos os envios saem do número escolhido aqui.
+ * não conectam o próprio WhatsApp: todos os envios saem do número escolhido aqui. As conversas ficam em Superadmin ›
+ * Atendimento (a antiga aba Chat, cujo link redireciona para lá).
  */
 const props = defineProps<{
     tab: string;
     connection: WaConnection;
     templates: WaTemplate[];
     actions: WaAction[];
-    chat: WaChatData;
     kpis: WaKpis;
     variables: WaVariable[];
     languages: { value: string; label: string }[];
@@ -40,16 +39,13 @@ const props = defineProps<{
     appName: string;
 }>();
 
-const tab = useTabUrl(props.tab, ['overview', 'templates', 'actions', 'journeys', 'chat']);
+const tab = useTabUrl(props.tab, ['overview', 'templates', 'actions', 'journeys']);
 const readyActions = computed(() => props.actions.filter((a) => a.ready).length);
-// Conversas aguardando a equipe (o Chat atualiza enquanto está aberto).
-const chatCounts = ref<WaChatCounts>(props.chat.counts);
 const tabs = computed(() => [
     { key: 'overview', label: 'Visão geral', icon: LayoutGrid, tone: props.connection.configured ? (props.connection.last_test_ok === false || props.connection.snapshot.error ? ('danger' as const) : ('success' as const)) : ('neutral' as const) },
     { key: 'templates', label: 'Modelos', icon: FileText, count: props.kpis.templates },
     { key: 'actions', label: 'Ações', icon: ListChecks, count: readyActions.value },
     { key: 'journeys', label: 'Jornadas', icon: RouteIcon, tone: props.journeys.settings.enabled ? ('success' as const) : ('neutral' as const) },
-    { key: 'chat', label: 'Chat', icon: MessagesSquare, count: chatCounts.value.waiting || undefined },
 ]);
 
 const connectionCard = computed(() => {
@@ -144,8 +140,7 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             @recommended="confirmRecommended = true"
         />
         <WaActions v-else-if="tab === 'actions'" :actions="actions" :templates="templates" @configure="(a) => (configuring = a)" />
-        <WaJourneys v-else-if="tab === 'journeys'" :journeys="journeys" :configured="connection.configured" @tab="(t) => (tab = t)" />
-        <WaChat v-else :chat="chat" :configured="connection.configured" @counts="(c) => (chatCounts = c)" />
+        <WaJourneys v-else :journeys="journeys" :configured="connection.configured" @tab="(t) => (tab = t)" />
 
         <WaTemplateDrawer
             v-model:open="drawer"

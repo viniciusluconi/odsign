@@ -6,7 +6,7 @@ Objetivo: estar presente no WhatsApp de quem se cadastrou no ODSign ("quem não 
 
 ## Resumo
 
-- **Público:** só quem se cadastrou no app (usuários das contas). Signatários e destinatários de envelopes continuam recebendo só o essencial (convite, lembrete, código, concluído), como hoje.
+- **Público:** quem se cadastrou no app (usuários das contas) e, desde 13/11/2026, quem conversou pelo chat do site ou da central de ajuda, deixou o WhatsApp e aceitou as ofertas ali, enquanto não se cadastra (seção 12). Signatários e destinatários de envelopes continuam recebendo só o essencial (convite, lembrete, código, concluído), como hoje.
 - **Boas-vindas para todo novo cadastro** (modelo de **Utilidade**, sem promoção): sai na hora, com plano, primeiros passos e canal de ajuda. Os demais avisos da conta (pedido pendente, plano ativado) também são Utilidade.
 - **Marketing só com aceite** (caixa desmarcada no cadastro e em Meu perfil), com saída em um toque (botão "Parar promoções" ou responder SAIR).
 - **18 modelos e 2 variantes:** 9 na fase 1 (boas-vindas, ativação, uso do limite, pedido e plano), 5 recorrentes na fase 2 (resumo do mês, NPS, reativação, anual, aniversário) e 4 de campanha (novidade, fim do preço de lançamento, retrospectiva, começo de ano), mais cartão recusado e preço garantido.
@@ -471,7 +471,7 @@ Responder a qualquer modelo abre uma janela de atendimento de 24 h: nela vão me
 | "Foi ok" ou "7 ou 8" | "O que faltou para ser ótimo? Responda com uma frase." |
 | texto livre | confirmação de recebimento e e-mail ao suporte; fora do horário, informa quando a resposta vem |
 
-Fase 1: as respostas chegam ao suporte por e-mail, como o Fale conosco. Desde 11/11/2026 elas também ficam no Chat (Superadmin › WhatsApp › Chat), onde a equipe responde dentro da janela de 24 h; com o assistente de IA ligado, ele responde aos pedidos de ajuda e ao texto livre (as avaliações e o SAIR seguem a tabela acima) e passa para a equipe quando precisa (`docs/integracoes/whatsapp.md`, "Chat e assistente de IA").
+Fase 1: as respostas chegam ao suporte por e-mail, como o Fale conosco. Desde 11/11/2026 elas também ficam no Chat (hoje Superadmin › Atendimento), onde a equipe responde dentro da janela de 24 h. Com o assistente de IA ligado, ele responde aos pedidos de ajuda e ao texto livre (as avaliações e o SAIR seguem a tabela acima) e, desde 12/11/2026, resolve o atendimento sem transferir a conversa. A quem pede para falar com alguém, a IA mostra o formulário Fale conosco (odsign.com.br/contato) e o prazo da equipe (resposta por e-mail, no horário de Jornadas › Ajustes), o caminho claro para uma pessoa que a política do WhatsApp Business de 23/09/2026 exige. Quando a pessoa toca em "Falar com alguém" ou "Quero ajuda" (ou digita exatamente esse texto, sem diferença de maiúsculas e acentos), a equipe também recebe o aviso no sino e por e-mail e pode assumir a conversa pelo Chat; o pedido em outras palavras ("quero falar com um atendente") recebe o mesmo caminho, sem aviso à equipe (`docs/integracoes/whatsapp.md`, "Chat e assistente de IA", e `docs/estrategia-suporte-ia.md`, seção 7).
 
 ## 7. Custos e orçamento
 
@@ -547,6 +547,76 @@ Situação em 11/11/2026: fase 1 **pronta** (código, testes, modelos na Meta, w
 | 8 | Black Friday 2026 | sem WhatsApp este ano |
 | 9 | Fim do preço de lançamento | definir a data quando a tabela for subir |
 | 10 | Textos | aprovar os modelos 1 a 18 (ou indicar ajustes) |
+
+## 12. Contatos do chat do site (quem conversou e não se cadastrou)
+
+**Pedido de 13/11/2026.** O chat do site e da central de ajuda passou a pedir só o nome e o WhatsApp, na própria
+conversa (o assistente pergunta como pode ajudar, o nome e o número, num roteiro fixo, sem a IA). Cada pessoa vira um
+contato (`support_contacts`, um por celular) que aparece na agenda do Chat do WhatsApp e, com o aceite, recebe uma
+jornada curta para conhecer o ODSign e se cadastrar.
+
+### 12.1 Quem recebe e o aceite
+
+- **Quem:** contato do chat do site com celular brasileiro, aceite das ofertas dado no chat e **sem cadastro** com o
+  mesmo celular (o cadastro exige o celular; com cadastro, a pessoa sai desta jornada e segue as de usuário).
+- **Aceite separado do atendimento:** depois da primeira resposta da conversa, uma vez por contato, o chat pergunta
+  *Quer receber dicas, novidades e ofertas do ODSign pelo WhatsApp? No máximo 4 mensagens por mês, e você sai quando
+  quiser respondendo SAIR.*, com os botões **Quero receber** e **Agora não**, nada marcado. Pedir o WhatsApp para a
+  equipe responder não é aceite de marketing (LGPD, art. 8º, § 4º: finalidade determinada; Meta: o aceite precisa citar
+  o WhatsApp e a empresa).
+- **Prova:** cada aceite fica em `consent_events` com o contato, o celular, a pergunta e o botão tocado, o IP, o
+  navegador, a data e a origem **Chat do site**; as saídas também (SAIR, "Parar promoções", "Ofertas e anúncios" do
+  WhatsApp e o erro 131050).
+- **Número não conferido:** quem digita pode errar o número ou usar o de outra pessoa. Por isso a primeira mensagem
+  cita a conversa no site e tem **Parar promoções**, e as regras de saúde do canal (seção 2.4) valem igual.
+
+### 12.2 Cadência
+
+| Quando | Etapa | Objetivo |
+|---|---|---|
+| 1 dia depois da primeira conversa, às 10h | `lead_followup` · retorno | saber se resolveu e convidar para criar a conta grátis |
+| 4 dias depois | `lead_how` · como funciona | mostrar o que o ODSign resolve (envio por e-mail, WhatsApp ou SMS, quem assina sem conta, trilha com data, hora e IP) |
+| 9 dias depois | `lead_plans` · planos | o plano grátis e o preço do pago mais barato, lidos de Superadmin › Planos na hora |
+
+Mesmas regras do marketing: até 4 a cada 30 dias, 72 h entre duas, dias úteis das 9h às 19h e sábado das 9h às 13h,
+grupo de controle, orçamento do mês, número de relacionamento, verificação da empresa (limite acima de 250) e qualidade
+do número e do modelo. Com uma conversa do site em andamento, a mensagem espera 12 h depois dela (primeiro atender).
+Cadastrou-se, respondeu SAIR ou pediu à Meta para parar: a jornada para.
+
+### 12.3 Modelos para aprovação
+
+Criados pelo botão da aba Jornadas (como os demais), todos de marketing, com a marca em negrito e **Parar promoções**:
+
+- `odsign_lead_retorno`: *Oi, {{nome}}! Aqui é do \*ODSign\*. Você conversou com a gente no chat do site: conseguiu
+  resolver o que precisava? Se quiser testar, criar a conta é grátis e leva um minuto.* Botões: **Criar conta grátis**
+  (cadastro), **Tenho uma dúvida** (a IA do WhatsApp atende) e **Parar promoções**.
+- `odsign_lead_como_funciona`: *Oi, {{nome}}! Com o \*ODSign\*, você manda contratos e documentos para assinar por
+  e-mail, WhatsApp ou SMS, e quem assina não precisa de conta nem de aplicativo. Cada assinatura fica registrada na
+  trilha do documento, com data, hora e IP.* Botões: **Ver como funciona** (artigo O que é o ODSign), **Criar conta
+  grátis** e **Parar promoções**.
+- `odsign_lead_planos`: *Oi, {{nome}}! No \*ODSign\*, você começa grátis, com {{limite_gratis}}, e muda de plano quando
+  precisar. Os planos pagos começam em {{preco_inicial}} por mês.* Botões: **Ver planos**, **Criar conta grátis** e
+  **Parar promoções**.
+
+E um de utilidade, criado pelo **Criar modelos recomendados** da aba Modelos: `odsign_resposta_atendimento` (ação
+**Resposta da equipe no chat do site**), que leva a resposta da equipe ao WhatsApp de quem saiu do chat (*Olá,
+{{nome}}! A equipe do \*ODSign\* respondeu a sua mensagem no chat do site: {{resposta}} Para continuar a conversa, é só
+responder por aqui.*), no máximo um a cada 30 minutos por conversa.
+
+### 12.4 Medição e custo
+
+- **Conversão:** cadastro com o mesmo celular até 14 dias depois do envio (aba Jornadas, coluna Conversões), contra o
+  grupo de controle. Meta inicial: 15% dos contatos com aceite cadastrados em 14 dias; saída ≤ 2% por envio.
+- **Custo:** até 3 mensagens de marketing por contato, cerca de R$ 0,96 (100 contatos com aceite por mês, cerca de
+  R$ 96), dentro do mesmo orçamento das jornadas; a resposta da equipe é de utilidade (cerca de R$ 0,035).
+- **Aceite:** a aba Jornadas mostra quantos contatos do site aceitaram; o Chat mostra em cada conversa se a pessoa
+  aceitou, não quis ou ainda não respondeu.
+
+### 12.5 Próximos passos (para decidir)
+
+- Lembrete de 30 dias para quem não se cadastrou (hoje a jornada termina no dia 9).
+- Campanhas (seção 4.3) também para os contatos do site com aceite, respeitando as mesmas vagas do teto.
+- Conferir o número com um código antes do primeiro marketing, se as saídas passarem da meta.
 
 ## Fontes
 

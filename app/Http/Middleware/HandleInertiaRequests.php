@@ -9,6 +9,7 @@ use App\Services\Deploy\ReleaseService;
 use App\Services\FeatureManager;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\PhoneVerification;
+use App\Services\Support\AppSupport;
 use App\Support\Branding;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -52,12 +53,32 @@ class HandleInertiaRequests extends Middleware
             'notifications' => fn () => $user ? $this->notifications($user) : null,
             // WhatsApp/SMS da plataforma: com a confirmação do celular obrigatória, os formulários de usuário pedem o celular.
             'platform' => fn () => $user ? ['phone_required' => app(PhoneVerification::class)->required()] : null,
+            // Painel Ajuda: a conversa com o atendimento (só para quem pode usar, AppSupport::availableFor) e a central de
+            // ajuda. Null para visitante, Superadmin e no "acessar como".
+            'support' => fn () => $user ? $this->support($user) : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
                 'undo' => fn () => $request->session()->get('undo'),
             ],
         ];
+    }
+
+    /** @return array{chat: bool, unread: int, docs: bool}|null painel Ajuda; nunca derruba a página */
+    protected function support(User $user): ?array
+    {
+        if ($user->is_superadmin || session()->has('impersonator_id')) {
+            return null;
+        }
+        try {
+            $chat = AppSupport::availableFor($user);
+
+            return ['chat' => $chat, 'unread' => $chat ? AppSupport::unread($user) : 0, 'docs' => (bool) config('site.enabled')];
+        } catch (\Throwable $e) {
+            report($e);
+
+            return ['chat' => false, 'unread' => 0, 'docs' => (bool) config('site.enabled')];
+        }
     }
 
     /** @return array{unseen: int, unread: int} contagem que nunca derruba a página (sem a tabela, por exemplo) */

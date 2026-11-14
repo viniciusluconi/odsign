@@ -12,7 +12,7 @@ const pct = computed(() => (props.max ? Math.min(100, Math.round((props.value / 
             <p class="text-sm text-ink-700">{{ label }}</p>
             <p class="text-xs text-ink-500">{{ max === null ? 'ilimitado' : `${pct}%` }}</p>
         </div>
-        <p class="mt-1 text-2xl font-semibold tabular-nums">
+        <p class="mt-1 font-display text-2xl font-semibold tabular-nums">
             {{ value }}<span class="text-base font-normal text-ink-500"> / {{ max ?? '∞' }}{{ unit ? ` ${unit}` : '' }}</span>
         </p>
         <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-ink-100">

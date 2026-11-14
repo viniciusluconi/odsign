@@ -187,7 +187,10 @@ class WhatsAppIntegrationTest extends TestCase
         ]);
 
         $this->actingAs($sa)->post(route('superadmin.whatsapp.templates.recommended'))->assertSessionHas('success');
-        $this->assertSame(4, WhatsappTemplate::count(), 'código, convite, lembrete e concluído');
+        $this->assertSame(5, WhatsappTemplate::count(), 'código, convite, lembrete, concluído e a resposta da equipe no chat do site');
+        // A resposta da equipe a quem saiu do chat do site: utilidade, com o nome e a resposta, ligada à ação dela.
+        $this->assertSame(['UTILITY', ['body.1' => 'nome', 'body.2' => 'resposta']], [WhatsappTemplate::where('name', 'odsign_resposta_atendimento')->first()->category, WhatsappTemplate::where('name', 'odsign_resposta_atendimento')->first()->variables]);
+        $this->assertSame('odsign_resposta_atendimento', WhatsappAction::with('template')->find('support_reply')->template->name);
         $this->assertSame(['body.1' => 'nome', 'body.2' => 'documento', 'body.3' => 'remetente', 'button.0' => 'link'], WhatsappTemplate::where('name', 'odsign_convite')->first()->variables);
         $invite = WhatsappAction::find('signing_invite');
         $this->assertTrue($invite->active);
@@ -198,7 +201,7 @@ class WhatsAppIntegrationTest extends TestCase
         $this->assertFalse($wa->ready('signing_invite'));
         $this->assertStringContainsString('ainda não está aprovado', $wa->status('signing_invite')['issues'][0]);
 
-        $this->get(route('superadmin.whatsapp.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/WhatsApp/Index')->has('templates', 4)->has('actions', count(WhatsAppActions::ACTIONS))->where('kpis.approved', 1));
+        $this->get(route('superadmin.whatsapp.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/WhatsApp/Index')->has('templates', 5)->has('actions', count(WhatsAppActions::ACTIONS))->where('kpis.approved', 1));
     }
 
     public function test_template_form_rejects_meta_rule_violations_and_shows_meta_errors(): void
@@ -461,10 +464,10 @@ class WhatsAppIntegrationTest extends TestCase
         $sa = User::factory()->superadmin()->create();
         Http::fake([
             'graph.facebook.com/v27.0/debug_token*' => Http::response(['data' => ['is_valid' => true, 'expires_at' => 0, 'type' => 'SYSTEM_USER', 'scopes' => ['whatsapp_business_management', 'whatsapp_business_messaging'], 'app_id' => '333']]),
-            'graph.facebook.com/v27.0/111/phone_numbers*' => Http::response(['data' => [['id' => '222', 'display_phone_number' => '+55 11 4000-0000', 'verified_name' => 'OdSign', 'quality_rating' => 'GREEN', 'status' => 'CONNECTED', 'platform_type' => 'CLOUD_API']]]),
+            'graph.facebook.com/v27.0/111/phone_numbers*' => Http::response(['data' => [['id' => '222', 'display_phone_number' => '+55 11 4000-0000', 'verified_name' => 'ODSign', 'quality_rating' => 'GREEN', 'status' => 'CONNECTED', 'platform_type' => 'CLOUD_API']]]),
             'graph.facebook.com/v27.0/111/subscribed_apps*' => Http::response(['data' => [['whatsapp_business_api_data' => ['id' => '333']]]]),
             'graph.facebook.com/v27.0/111/message_templates*' => Http::response(['data' => [['id' => '77', 'name' => 'odsign_codigo', 'language' => 'pt_BR', 'status' => 'APPROVED', 'category' => 'AUTHENTICATION', 'components' => [['type' => 'BODY', 'text' => '*{{1}}* é seu código de verificação.']], 'quality_score' => ['score' => 'GREEN']]], 'paging' => ['cursors' => ['after' => 'x']]]),
-            'graph.facebook.com/v27.0/111*' => Http::response(['id' => '111', 'name' => 'OdSign Plataforma', 'currency' => 'BRL']),
+            'graph.facebook.com/v27.0/111*' => Http::response(['id' => '111', 'name' => 'ODSign Plataforma', 'currency' => 'BRL']),
         ]);
         $this->actingAs($sa)->put(route('superadmin.integrations.update', 'whatsapp'), ['active' => true, 'credentials' => ['token' => ' EAAG-TOKEN ', 'waba_id' => '111', 'phone_number_id' => '222', 'app_id' => '333', 'app_secret' => self::SECRET]])->assertSessionHas('success');
         $i = Integration::where('type', 'whatsapp')->first();
@@ -474,7 +477,7 @@ class WhatsAppIntegrationTest extends TestCase
         $this->post(route('superadmin.integrations.test', 'whatsapp'))->assertSessionHas('success');
         $this->assertTrue($i->fresh()->last_test_ok);
         $snapshot = app(WhatsAppService::class)->snapshot();
-        $this->assertSame(['OdSign Plataforma', true, 0], [$snapshot['waba']['name'], $snapshot['subscribed'], $snapshot['token']['expires_at']]);
+        $this->assertSame(['ODSign Plataforma', true, 0], [$snapshot['waba']['name'], $snapshot['subscribed'], $snapshot['token']['expires_at']]);
         $this->assertSame('GREEN', WhatsappTemplate::where('name', 'odsign_codigo')->first()->quality);
         $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p->where('integrations.whatsapp.credentials.token', '••••OKEN'));
     }
@@ -755,9 +758,9 @@ class WhatsAppIntegrationTest extends TestCase
         WhatsappMessage::create(['account_id' => $account->id, 'action' => 'signing_invite', 'to' => '5511987654321', 'status' => 'failed', 'counts_quota' => true, 'error' => 'Meta (131026): número sem WhatsApp']);
         $this->assertSame(1, WhatsappMessage::countingQuota($account->id)->count());
 
-        // O histórico agora fica no Chat (a antiga aba Mensagens abre o Chat), com o mesmo selo "conta na cota".
+        // O histórico agora fica no Atendimento (a antiga aba Mensagens, depois Chat, abre lá), com o mesmo selo "conta na cota".
         $sa = User::factory()->superadmin()->create();
-        $this->actingAs($sa)->get(route('superadmin.whatsapp.index', ['tab' => 'messages']))->assertInertia(fn ($p) => $p->where('tab', 'chat')->missing('messages'));
+        $this->actingAs($sa)->get(route('superadmin.whatsapp.index', ['tab' => 'messages']))->assertRedirect(route('superadmin.support.index'));
         $conversation = WhatsappMessage::first()->conversation;
         $items = $this->getJson(route('superadmin.whatsapp.chat.show', $conversation))->assertOk()->json('items');
         $this->assertSame([true, false], array_column($items, 'counts_quota'));

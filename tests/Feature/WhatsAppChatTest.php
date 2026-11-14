@@ -10,9 +10,9 @@ use App\Models\Envelope;
 use App\Models\Integration;
 use App\Models\Plan;
 use App\Models\Signup;
+use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\WhatsappAction;
-use App\Models\WhatsappConversation;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
 use App\Models\WhatsappTemplate;
@@ -34,6 +34,7 @@ use App\Services\WhatsApp\WhatsAppService;
 use Closure;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -161,7 +162,7 @@ class WhatsAppChatTest extends TestCase
         return $fake;
     }
 
-    protected function tools(WhatsappConversation $c): SupportTools
+    protected function tools(SupportConversation $c): SupportTools
     {
         return new SupportTools($c, $c->replies()->latest('id')->first(), app(WhatsAppChat::class), app(DocsRepository::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
     }
@@ -180,8 +181,8 @@ class WhatsAppChatTest extends TestCase
         $this->travel(1)->minutes();
         $this->inbound('wamid.IMG', ['type' => 'image', 'image' => ['caption' => 'Print do erro', 'mime_type' => 'image/jpeg', 'id' => 'media-1']]);
 
-        $this->assertSame(1, WhatsappConversation::count(), 'enviadas (com o 9) e recebida (sem o 9) na mesma conversa');
-        $c = WhatsappConversation::first();
+        $this->assertSame(1, SupportConversation::count(), 'enviadas (com o 9) e recebida (sem o 9) na mesma conversa');
+        $c = SupportConversation::first();
         $this->assertSame('Maria S.', $c->name);
         $this->assertSame('5511987654321', $c->phone);
         $this->assertSame($user->id, $c->user_id);
@@ -211,10 +212,14 @@ class WhatsAppChatTest extends TestCase
         $this->customer();
         $sa = User::factory()->superadmin()->create(['name' => 'Ana Suporte']);
         $this->text('wamid.IN1', 'Oi, preciso de ajuda');
-        $c = WhatsappConversation::first();
+        $c = SupportConversation::first();
 
-        $this->actingAs($sa)->get(route('superadmin.whatsapp.index', ['tab' => 'chat', 'conversa' => $c->id]))
-            ->assertInertia(fn ($p) => $p->where('tab', 'chat')->where('chat.conversations.0.title', 'Maria Souza')->where('chat.open', $c->id)->where('chat.assistant.enabled', false));
+        $this->actingAs($sa)->get(route('superadmin.support.index', ['conversa' => $c->id]))
+            ->assertInertia(fn ($p) => $p->component('Superadmin/Support/Index')->where('configured', true)->where('chat.conversations.0.title', 'Maria Souza')->where('chat.open', $c->id)->where('chat.assistant.enabled', false));
+        // O Chat saiu de WhatsApp (item Atendimento do menu): os links antigos da aba, de avisos e e-mails, abrem lá.
+        $this->get(route('superadmin.whatsapp.index', ['tab' => 'chat', 'conversa' => $c->id]))->assertRedirect(route('superadmin.support.index', ['conversa' => $c->id]));
+        $this->get(route('superadmin.whatsapp.index', ['tab' => 'messages']))->assertRedirect(route('superadmin.support.index'));
+        $this->get(route('superadmin.whatsapp.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/WhatsApp/Index')->where('tab', 'overview')->missing('chat'));
         $this->getJson(route('superadmin.whatsapp.chat.index', ['q' => '98765']))->assertOk()->assertJsonPath('conversations.0.id', $c->id);
         $this->getJson(route('superadmin.whatsapp.chat.show', $c))->assertOk()->assertJsonPath('items.0.text', 'Oi, preciso de ajuda')->assertJsonPath('conversation.mode', 'ai')
             ->assertJsonPath('conversation.title', 'Maria Souza')->assertJsonPath('conversation.profile_name', 'Maria S.');
@@ -255,7 +260,7 @@ class WhatsAppChatTest extends TestCase
 
         $this->text('wamid.IN1', 'Como troco minha senha?');
 
-        $c = WhatsappConversation::first();
+        $c = SupportConversation::first();
         $ai = WhatsappMessage::where('action', 'chat_ai')->first();
         $this->assertNotNull($ai);
         $this->assertSame('Olá! Sou o assistente virtual do *ODSign*. Para trocar a senha, veja o artigo: https://docs.odsign.com.br/x.', $ai->body, 'link em Markdown vira endereço');
@@ -265,7 +270,8 @@ class WhatsAppChatTest extends TestCase
 
         $first = $fake->sent[0];
         $this->assertSame('system', end($first)['role'], 'o contexto da resposta vai como mensagem de sistema no fim');
-        $this->assertStringContainsString('Primeira resposta deste atendimento', end($first)['content']);
+        // No WhatsApp não há título de janela: a primeira resposta continua dizendo que é o assistente virtual.
+        $this->assertStringContainsString('Primeira resposta deste atendimento: cumprimente de forma natural e diga, na mesma frase, que você é o assistente virtual do ODSign.', end($first)['content']);
         $this->assertSame(['role' => 'user', 'content' => 'Como troco minha senha?'], $first[count($first) - 2]);
         $results = end($fake->sent[1])['content'];
         $this->assertSame('tool_result', $results[0]['type']);
@@ -305,7 +311,7 @@ class WhatsAppChatTest extends TestCase
         $this->assertNotContains('transferir_para_equipe', array_column(SupportTools::definitions(), 'name'), 'a IA não passa a conversa para a equipe');
 
         $this->text('wamid.IN1', 'Quero meu dinheiro de volta');
-        $c = WhatsappConversation::first();
+        $c = SupportConversation::first();
         $this->assertSame('ai', $c->mode);
         $this->assertNotNull($c->opened_at);
 
@@ -334,7 +340,7 @@ class WhatsAppChatTest extends TestCase
         $this->whatsappReady();
         $this->fakeMeta();
         $sa = User::factory()->superadmin()->create();
-        $this->assistant(['Resposta da IA'], fn () => WhatsappConversation::query()->update(['mode' => 'human', 'assigned_to' => $sa->id]));
+        $this->assistant(['Resposta da IA'], fn () => SupportConversation::query()->update(['mode' => 'human', 'assigned_to' => $sa->id]));
 
         $this->text('wamid.IN1', 'Bom dia');
 
@@ -353,7 +359,7 @@ class WhatsAppChatTest extends TestCase
         $this->text('wamid.IN1', 'Preciso de ajuda');
 
         $this->assertStringContainsString('Recebemos a sua mensagem', $this->sentTexts()[0] ?? '');
-        $this->assertSame('ai', WhatsappConversation::first()->mode, 'a conversa continua com a IA; a equipe só é avisada');
+        $this->assertSame('ai', SupportConversation::first()->mode, 'a conversa continua com a IA; a equipe só é avisada');
         Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo('suporte@odsign.com.br'));
     }
 
@@ -383,7 +389,7 @@ class WhatsAppChatTest extends TestCase
         $this->fakeMeta();
         $fake = $this->assistant(['Oi! Para enviar, abra *Enviar para assinatura* e escolha o PDF.', 'Conseguiu enviar o PDF? Se ficou alguma dúvida, me chama; se estiver tudo certo, posso encerrar?', 'Oi de novo! O que precisa?']);
         $this->text('wamid.IN1', 'Como envio um documento?');
-        $c = WhatsappConversation::first();
+        $c = SupportConversation::first();
         $assistant = app(SupportAssistant::class);
 
         $this->travel(20)->minutes();
@@ -444,7 +450,7 @@ class WhatsAppChatTest extends TestCase
             $this->fakeMeta();
             Queue::fake();
             $this->text('wamid.IN1', 'Erro ao cadastrar contato');
-            $tools = $this->tools(WhatsappConversation::first());
+            $tools = $this->tools(SupportConversation::first());
             $found = json_decode($tools->run('buscar', ['consulta' => 'contato'])[0], true)['resultados'];
             $this->assertSame('referência do produto', $found[0]['fonte']);
             $this->assertStringContainsString('Adicionar contato', json_decode($tools->run('ler', ['slug' => 'ref:contatos'])[0], true)['texto']);
@@ -464,7 +470,7 @@ class WhatsAppChatTest extends TestCase
         $superadmin = User::factory()->superadmin()->create(['email' => 'sa@odsign.com.br']);
         Queue::fake();
         $this->text('wamid.IN1', 'Qual é o meu plano?');
-        $c = WhatsappConversation::first();
+        $c = SupportConversation::first();
         $tools = $this->tools($c);
 
         [$out, $error] = $tools->run('ver_conta', []);
@@ -511,7 +517,7 @@ class WhatsAppChatTest extends TestCase
         $user = $this->customer();
         Queue::fake();
         $this->text('wamid.IN1', 'Esqueci minha senha');
-        $tools = $this->tools(WhatsappConversation::first());
+        $tools = $this->tools(SupportConversation::first());
 
         $known = $tools->run('enviar_link_senha', ['email' => $user->email]);
         $unknown = $tools->run('enviar_link_senha', ['email' => 'ninguem@exemplo.com']);
@@ -536,16 +542,26 @@ class WhatsAppChatTest extends TestCase
         $envelope->save();
         $recipient = $envelope->recipients()->create(['name' => 'João Pereira', 'email' => null, 'phone' => '5511912345678', 'type' => 'signer', 'status' => 'sent', 'routing_order' => 1, 'channel' => 'whatsapp']);
         WhatsappMessage::create(['action' => 'signing_invite', 'to' => '5511912345678', 'account_id' => $user->account_id, 'user_id' => $user->id, 'recipient_id' => $recipient->id, 'envelope_id' => $envelope->id, 'status' => 'delivered', 'body' => 'Olá, João! ...']);
-        $c = WhatsappConversation::where('wa_id', WhatsAppChat::key('5511912345678'))->firstOrFail();
+        $c = SupportConversation::where('wa_id', WhatsAppChat::key('5511912345678'))->firstOrFail();
         $this->assertSame('João Pereira', $c->title(), 'o nome do signatário vira o contato da conversa');
         $this->assertSame('recipient', $c->contact_source);
         $this->assertNull($c->user_id, 'o remetente do convite não é o cadastro de quem recebe');
         $this->assertNull($c->account_id, 'a conta de quem enviou fica na mensagem, não na conversa do destinatário');
         WhatsappReply::create(['wamid' => 'wamid.J', 'from' => '551112345678', 'conversation_id' => $c->id, 'type' => 'text', 'text' => 'Não consigo assinar', 'intent' => 'text']);
 
+        // Até 13/12/2026 (aviso de 30 dias do Acordo de tratamento de dados) o assunto e o remetente não vão à API.
+        $this->travelTo(Carbon::parse('2026-12-12 12:00', 'America/Sao_Paulo'));
+        $hidden = json_decode($this->tools($c)->run('ver_convites', [])[0], true);
+        $this->assertSame(SupportTools::HIDDEN_IN_INVITE, $hidden['documentos'][0]['documento']);
+        $this->assertSame(SupportTools::HIDDEN_IN_INVITE, $hidden['documentos'][0]['enviado_por']);
+        $this->assertSame(SupportTools::HIDDEN_IN_INVITE, $hidden['documentos'][0]['empresa'], 'a empresa também (pode ser o nome de quem enviou)');
+        $this->assertSame('Enviado', $hidden['documentos'][0]['situacao_desta_pessoa']);
+
+        $this->travelTo(Carbon::parse('2026-12-13 00:01', 'America/Sao_Paulo'));
         $data = json_decode($this->tools($c)->run('ver_convites', [])[0], true);
         $this->assertSame('Contrato de locação', $data['documentos'][0]['documento']);
         $this->assertSame('Maria Souza', $data['documentos'][0]['enviado_por']);
+        $this->assertSame('Imobiliária Exemplo', $data['documentos'][0]['empresa']);
         $this->assertSame('Enviado', $data['documentos'][0]['situacao_desta_pessoa']);
 
         $prompt = app(SupportAssistant::class)->systemPrompt();
@@ -608,7 +624,7 @@ class WhatsAppChatTest extends TestCase
         $this->assertSame('5541999998888', $this->getJson(route('superadmin.whatsapp.chat.contacts', ['q' => '(41) 99999-8888']))->json('typed.number'), 'número fora da agenda');
 
         // Conversa com o contato da agenda: sem mensagens ela é só o contato (não entra na lista do Chat).
-        $c = WhatsappConversation::findOrFail($this->postJson(route('superadmin.whatsapp.chat.start'), ['phone' => '5521998887766'])->assertOk()->assertJsonPath('conversation.title', 'Carlos Lima')->json('conversation.id'));
+        $c = SupportConversation::findOrFail($this->postJson(route('superadmin.whatsapp.chat.start'), ['phone' => '5521998887766'])->assertOk()->assertJsonPath('conversation.title', 'Carlos Lima')->json('conversation.id'));
         $this->assertSame('signup', $c->contact_source);
         $this->assertSame([], $this->getJson(route('superadmin.whatsapp.chat.index'))->json('conversations'));
 
@@ -635,7 +651,7 @@ class WhatsAppChatTest extends TestCase
         $sa = User::factory()->superadmin()->create(['name' => 'Ana Suporte']);
         $this->text('wamid.IN1', 'Segue a foto do erro');
         $this->inbound('wamid.IMG', ['type' => 'image', 'image' => ['caption' => 'Tela', 'mime_type' => 'image/jpeg', 'id' => 'media-in-1']]);
-        $c = WhatsappConversation::first();
+        $c = SupportConversation::first();
 
         // Recebida: a fila baixa da Meta na hora (a Meta guarda por 7 dias) e guarda a cópia cifrada.
         $reply = WhatsappReply::where('wamid', 'wamid.IMG')->first();
@@ -685,7 +701,7 @@ class WhatsAppChatTest extends TestCase
         WhatsappTemplate::create(['meta_id' => '9003', 'name' => 'odsign_oferta', 'language' => 'pt_BR', 'category' => 'MARKETING', 'status' => 'APPROVED', 'components' => [['type' => 'BODY', 'text' => 'Oi, {{1}}! Temos um plano novo.']]]);
         $this->actingAs($sa);
         $id = $this->postJson(route('superadmin.whatsapp.chat.start'), ['phone' => '(11) 91234-0000'])->assertOk()->json('conversation.id');
-        $c = WhatsappConversation::findOrFail($id);
+        $c = SupportConversation::findOrFail($id);
 
         $templates = collect($this->getJson(route('superadmin.whatsapp.chat.templates', $c))->assertOk()->json('templates'))->keyBy('name');
         $this->assertFalse($templates->has('odsign_codigo'), 'autenticação só leva códigos');
@@ -710,7 +726,7 @@ class WhatsAppChatTest extends TestCase
 
         // Marketing: só para o usuário da plataforma com o aceite.
         $this->text('wamid.M1', 'Oi');
-        $maria = WhatsappConversation::where('user_id', $user->id)->firstOrFail();
+        $maria = SupportConversation::where('user_id', $user->id)->firstOrFail();
         $offer = ['template_id' => $templates['odsign_oferta']['id'], 'values' => [['key' => 'body.1', 'value' => 'Maria']]];
         $this->postJson(route('superadmin.whatsapp.chat.template', $maria), $offer)->assertStatus(422)->assertJsonValidationErrors(['template_id' => 'marketing']);
         app(MarketingConsent::class)->grant($user, ['whatsapp'], 'test');
@@ -726,7 +742,7 @@ class WhatsAppChatTest extends TestCase
         $sa = User::factory()->superadmin()->create();
         $this->text('wamid.IN1', 'Oi');
         $this->text('wamid.IN2', 'Tudo bem?');
-        $c = WhatsappConversation::first();
+        $c = SupportConversation::first();
 
         $this->actingAs($sa)->getJson(route('superadmin.whatsapp.chat.show', $c))->assertOk();
         $read = collect($this->metaCalls())->firstWhere('status', 'read');
@@ -736,6 +752,6 @@ class WhatsAppChatTest extends TestCase
 
         $this->putJson(route('superadmin.whatsapp.chat.quick-replies'), ['replies' => [['shortcut' => 'Boas Vindas!', 'text' => 'Olá, {nome}! Como posso ajudar?'], ['shortcut' => 'senha', 'text' => 'Use Esqueci minha senha na tela de entrada.']]])
             ->assertOk()->assertJsonPath('replies.0.shortcut', 'boasvindas')->assertJsonPath('replies.1.shortcut', 'senha');
-        $this->get(route('superadmin.whatsapp.index', ['tab' => 'chat']))->assertInertia(fn ($p) => $p->where('chat.quick_replies.0.text', 'Olá, {nome}! Como posso ajudar?')->where('chat.media.image.max', 5));
+        $this->get(route('superadmin.support.index'))->assertInertia(fn ($p) => $p->where('chat.quick_replies.0.text', 'Olá, {nome}! Como posso ajudar?')->where('chat.media.image.max', 5));
     }
 }

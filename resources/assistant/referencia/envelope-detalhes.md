@@ -1,147 +1,139 @@
-# Detalhes do envelope
+# Detalhes do envelope: acompanhar, reenviar, corrigir, anular e baixar
 
 ## Para que serve
-É a página de um envelope específico. Nela você:
-- acompanha quem já assinou, visualizou ou recusou;
-- consulta os dados e o histórico do envelope;
-- baixa os documentos e as provas;
-- reenvia, corrige, anula, copia ou elimina o envelope.
+Nesta tela você acompanha um envelope: quem já assinou e quem ainda falta, o histórico de atividades e as provas de integridade. Também é aqui que você baixa os documentos e reenvia, corrige, anula ou elimina o envelope.
 
 ## Onde fica
-- No menu **Envelopes**, clique no envelope desejado.
+- Em **Envelopes**, clique no envelope desejado.
 - Para voltar à lista, use o link **Envelopes** no topo da página.
 
 ## Quem pode ver e quem pode alterar
-- **Ver, baixar e fazer uma cópia:** quem enxerga o envelope na lista de envelopes.
+- **Ver e baixar:** só quem enxerga o envelope na lista de Envelopes. Ter o link não é suficiente.
   - O remetente vê os envelopes que enviou e os que recebeu.
   - O administrador e o visualizador podem ver os envelopes de toda a conta.
-- **Alterar** (reenviar, corrigir, anular, eliminar, restaurar, reprocessar provas e ver o documento pessoal dos signatários): só o administrador da conta ou o remetente que enviou o envelope.
-- Mensagens de bloqueio:
-  - "Você não tem acesso a este envelope.": o envelope não está visível para você. Peça acesso a um administrador ou ao remetente.
-  - "Você não tem permissão para alterar este envelope.": você pode ver o envelope, mas a ação é exclusiva do remetente ou de um administrador.
+- **Alterar** (reenviar, corrigir, anular, eliminar, restaurar e reprocessar provas): só o **administrador** da conta ou a **pessoa que enviou** o envelope. O **visualizador** pode ver e baixar, mas não alterar.
+- **Fotos do documento pessoal ou selfie** dos signatários: visíveis apenas para o remetente do envelope ou para o administrador.
+- Mensagens de permissão:
+  - "**Você não tem acesso a este envelope.**": a pessoa não enxerga esse envelope. Peça a um administrador da conta ou ao remetente.
+  - "**Você não tem permissão para alterar este envelope.**": só o remetente ou um administrador pode fazer essa ação.
 
 ## Cabeçalho
-- **Status do envelope:**
-  - **Aguardando outras pessoas**: o envelope está em andamento, inclusive durante uma correção.
+- **Status:**
+  - **Aguardando outras pessoas**: o envelope foi enviado, visualizado ou está em correção.
   - **Eliminado**: o envelope foi eliminado.
-  - Nos demais casos, aparece o estado atual, por exemplo concluído ou recusado.
-  - Se o envelope estiver em andamento e tiver prazo, aparece também "· Expira em" seguido da data.
-- **Nome do envelope** (assunto).
-- **De:** nome do remetente. Ao clicar, abre um e-mail para ele.
-- **ID** com os 8 primeiros caracteres. Clique para copiar o identificador completo. A confirmação é "Identificador do envelope copiado." O ID completo também aparece na aba **Detalhes**.
+  - Nos demais casos, aparece o estado do envelope (por exemplo, concluído, recusado ou anulado).
+- Se o envelope estiver em andamento e tiver prazo, aparece **· Expira em** seguido da data.
+- Logo abaixo ficam o nome do envelope e **De:** com o nome do remetente.
+- **ID** mostra o início do identificador. Clique nele para copiar o identificador completo. Aparece o aviso "**Identificador do envelope copiado.**"
 
 ## Botões principais
-Aparece apenas um destes botões, conforme a situação:
-- **Assinar**: aparece quando chegou a sua vez de assinar, ou seja, você é o destinatário atual. Abre a tela de assinatura.
-- **Continuar editando**: aparece em rascunhos, para quem pode alterar o envelope. Leva à preparação do envelope.
-- **Reenviar**: aparece em envelopes em andamento que não estão em correção, para quem pode alterar o envelope. Envia o envelope de novo aos destinatários. A confirmação é "**"[assunto]" foi reenviado aos destinatários.**"
+Aparece no máximo um destes botões, conforme a situação:
 
-## Menu de mais ações (ícone de três pontos)
-As opções do menu variam conforme o estado do envelope, o seu perfil e o seu plano. As ações disponíveis são:
-- **Corrigir** (remetente ou administrador):
-  - Leva à preparação com a mensagem "Faça as correções e envie novamente."
-  - Enquanto o envelope estiver em correção, aparece o aviso **Em correção**: "Os destinatários não conseguem assinar até você reenviar."
-  - Para retomar a correção, use o link **Continuar correção**.
-  - Ao enviar, a confirmação é "Correções enviadas aos destinatários."
-- **Anular** (remetente ou administrador):
-  - Abre uma janela que pede o motivo. O motivo é obrigatório e aceita até 200 caracteres.
-  - Se o motivo ficar em branco, aparece "Informe o motivo da anulação."
-  - A confirmação é "**"[assunto]" foi anulado.**"
-  - Depois disso, a página mostra o aviso **Envelope anulado** com "Motivo:" e o texto informado.
-- **Fazer uma cópia** (qualquer pessoa que vê o envelope): cria um novo rascunho e abre a preparação. A confirmação é "Cópia criada como rascunho."
-- **Salvar como modelo**:
-  - Só está disponível quando o plano inclui modelos.
-  - Cria um modelo a partir do envelope. A confirmação é "Modelo criado a partir do envelope."
-- **Histórico**: abre o histórico completo, descrito mais abaixo.
-- **Eliminar** (remetente ou administrador):
-  - A confirmação é "Envelope eliminado." com o botão **Desfazer**.
-  - Se a exclusão for feita a partir desta página, você volta para a lista de envelopes.
-  - Na eliminação em lote pela lista, envelopes em andamento não são eliminados. O aviso é "em curso não foram alterados (anule antes)".
-- **Restaurar** (para envelopes eliminados): a confirmação é "Restaurado."
+- **Assinar**: aparece quando é a sua vez de assinar, ou seja, você é o destinatário atual. O botão abre a tela de assinatura.
+- **Continuar editando**: aparece em rascunhos, para quem pode alterar o envelope. O botão leva à preparação do envelope.
+- **Reenviar**: aparece para envelopes em andamento, para quem pode alterar o envelope.
+  - Não aparece enquanto o envelope está em correção.
+  - Após reenviar, aparece a mensagem "**"[nome do envelope]" foi reenviado aos destinatários.**"
 
-## Aba **Destinatários**
-- O número ao lado do nome da aba é a quantidade de destinatários.
-- Se a ordem de assinatura estiver ligada, aparece "Ordem de assinatura ativada" e o número da ordem ao lado de cada pessoa.
-- Para cada destinatário, a lista mostra:
-  - o nome, com o selo **Atual** se for a vez dessa pessoa;
-  - o e-mail;
-  - o telefone, quando houver, com o canal **WhatsApp** ou **SMS**;
-  - os selos **Código pelo WhatsApp** ou **Código por SMS**, se essa verificação estiver ativa para a pessoa;
-  - a forma de autenticação escolhida;
-  - o link **Ver documento pessoal**, quando houver fotos do documento (só para o remetente ou um administrador);
-  - "Motivo:" com o texto informado, se a pessoa recusou.
-- Situação de cada destinatário:
-  - "Recusou em [data]"
-  - "Assinado em [data]", ou "Cópia enviada em [data]" para quem só recebe cópia
-  - "Visualizou em [data]"
-  - "[tipo] — enviado em [data]"
-  - Apenas o tipo do destinatário, quando o envelope ainda não foi enviado a ele.
+O botão de três pontinhos (**Mais ações**) reúne as demais opções. Elas variam conforme o estado do envelope e a sua permissão. Veja a seção "Ações do menu Mais ações".
 
-### Documento pessoal do signatário
-- A janela **Documento pessoal de [nome]** mostra as fotos tiradas pela câmera do navegador e reconhecidas como documento de identificação.
-- Cada foto vem com o lado (frente ou verso), o tipo de documento, a data e o código SHA-256.
-- As mesmas fotos também vão nos anexos da trilha de assinaturas do documento assinado.
-- Cada visualização fica registrada no histórico do envelope, por exemplo: "[usuário] visualizou a frente do documento pessoal de [nome]".
+## Avisos no topo
+- **Envelope anulado**: mostra **Motivo:** com a justificativa informada na anulação.
+- **Em correção**: mostra "Os destinatários não conseguem assinar até você reenviar." e o link **Continuar correção**, que leva à tela de preparação.
 
-## Aba **Detalhes**
-- Campos sempre exibidos: **Nome do envelope**, **Identificador** (completo), **De**, **Enviado**, **Última alteração** e **Mensagem** (aparece "—" se não houver mensagem).
-- **Concluído**: aparece só quando o envelope foi concluído.
-- **Hash SHA-256 do documento assinado**: aparece depois da conclusão, com o link **verificar**, que abre a verificação pública do documento.
-- **Provas do envelope** aparecem em envelopes concluídos que têm provas. Veja a seção abaixo.
+## Aba Destinatários
+A aba mostra a quantidade de destinatários no título. Para cada pessoa aparece:
 
-## Provas (carimbo do tempo e selo)
-São duas provas:
-- **Carimbo do tempo independente — FreeTSA (RFC 3161)**: atesta que aquela versão do documento já existia na data e hora indicadas. Mostra:
-  - "Emitido pela FreeTSA em" seguido da data;
-  - a **Série**.
-- **Selo eletrônico ICP-Brasil do ODSign**: identifica a empresa que emitiu o comprovante e permite verificar a integridade do comprovante. Mostra:
-  - **Emitente**, **CNPJ**, "Selado em" e **AC emissora**.
+- **Ordem de assinatura:** quando está ativada, aparece **Ordem de assinatura ativada** e o número da ordem de cada pessoa.
+- **Nome e e-mail.** O selo **Atual** indica de quem é a vez agora.
+- **Telefone**, com o canal (**SMS** ou **WhatsApp**). Os selos **Código pelo WhatsApp** ou **Código por SMS** indicam que a pessoa recebe um código por esse canal.
+- **Forma de autenticação** escolhida. Se a pessoa enviou fotos, aparece o link **Ver documento pessoal** ou **Ver selfie**.
+- **CPF ou CNPJ** informado. Se for obrigatório e ainda não tiver sido preenchido, aparece "Vai informar o CPF ou CNPJ antes de assinar".
+- **Motivo:** aparece em vermelho quando a pessoa recusou.
+- **Situação** da pessoa:
+  - **Recusou em** [data]
+  - **Assinado em** [data], ou **Cópia enviada em** [data] para quem só recebe cópia
+  - **Visualizou em** [data]
+  - [tipo do destinatário] **— enviado em** [data]
+  - Apenas o tipo do destinatário, quando ainda não foi enviado
 
-Estado de cada prova:
-- **Emitido e verificado** (carimbo) ou **Selado e verificado** (selo): a prova foi emitida.
-- **Pendente**: aparece "Aguardando emissão", às vezes com o horário da próxima tentativa. No carimbo, a página informa que o envelope já está concluído e que a hora do carimbo será a da emissão pela FreeTSA.
-- **Falhou**: aparece "Motivo:" com a causa, a quantidade de tentativas e a data da última tentativa.
+### Ver documento pessoal / selfie
+- A janela tem o título **Documento pessoal de [nome]** ou **Selfie com documento de [nome]**.
+- Cada foto mostra o lado (frente, verso ou selfie), o tipo de documento, a data e o código SHA-256.
+- As fotos também vão nos anexos da trilha de assinaturas do documento assinado.
+- Na selfie, o sistema detecta o rosto na moldura, mas **não compara o rosto com a foto do documento**.
+- **Cada visualização fica registrada no histórico do envelope.**
+
+## Aba Detalhes
+- **Campos:** **Nome do envelope**, **Identificador** (completo), **De**, **Enviado**, **Última alteração**, **Concluído** (quando houver) e **Mensagem**.
+- **Hash SHA-256 do documento assinado:** aparece após a conclusão, com o link **verificar** para conferir a autenticidade do documento.
+- **Provas do envelope:** aparecem em envelopes concluídos que têm provas. São duas:
+  - **Carimbo do tempo independente — FreeTSA (RFC 3161)**
+  - **Selo eletrônico ICP-Brasil do ODSign**
+
+### Situações de cada prova
+- **Emitido e verificado** (carimbo) ou **Selado e verificado** (selo):
+  - O carimbo mostra a data de emissão e a série.
+  - O selo mostra o emitente, o CNPJ, a data e a AC emissora.
+- **Pendente**: aparece "Aguardando emissão", às vezes com o horário da nova tentativa.
+  - No carimbo, aparece também: "O envelope já está concluído; a hora do carimbo será a da emissão pela FreeTSA."
+- **Falhou**: mostra **Motivo:** e o número de tentativas.
 - **Não aplicado**: aparece "A integração não estava ativa quando o envelope foi concluído."
+- Se aparecer "Credencial de desenvolvimento (fictícia): sem validade jurídica.", a prova não tem valor jurídico.
 
-Como reprocessar:
-- O botão **Reprocessar** aparece para o remetente ou um administrador quando a prova está pendente ou falhou.
-- A confirmação é "Carimbo do tempo enviado para reprocessamento." ou "Selo eletrônico enviado para reprocessamento."
-- Se a prova já tiver sido emitida, aparece "Esta prova já foi emitida e é preservada como está." Nesse caso não há nada a fazer.
+### Reprocessar uma prova
+- O botão **Reprocessar** aparece em provas pendentes ou com falha, para o remetente do envelope ou para o administrador.
+- Mensagens:
+  - Sucesso: "**Carimbo do tempo enviado para reprocessamento.**" ou "**Selo eletrônico enviado para reprocessamento.**"
+  - "**Esta prova já foi emitida e é preservada como está.**": a prova já está emitida e não pode ser refeita.
 
-Outros pontos:
-- Na lateral, o bloco **Provas** resume as duas provas como **Carimbo FreeTSA** e **Selo ICP-Brasil**, com a data de emissão, **Pendente**, **Falhou** ou **Não aplicado**. O link **Ver detalhes** leva à aba **Detalhes**.
-- Se aparecer "Credencial de desenvolvimento (fictícia): sem validade jurídica.", a prova não tem valor legal. Procure o suporte.
-
-## Aba **Histórico**
-- Mostra as 8 atividades mais recentes, da mais nova para a mais antiga.
+## Aba Histórico
+- Mostra as 8 atividades mais recentes.
 - O botão **Abrir histórico completo** abre a janela **Histórico do envelope**, com:
-  - **Assunto**, **Documentos**, **ID do envelope**, **Destinatários**, **Data de envio**, **Estado**, **Criado em** e **Titular**;
-  - **Hash SHA-256 (original / assinado)**;
-  - a tabela **Atividades**, com as colunas **Hora**, **Usuário** (com a origem e o IP), **Ação**, **Atividade** e **Estado**.
+  - **Assunto**, **Documentos**, **ID do envelope**, **Destinatários**, **Data de envio**, **Estado**, **Criado em**, **Titular** e **Hash SHA-256 (original / assinado)**.
+  - A tabela **Atividades**, com as colunas **Hora**, **Usuário** (com a origem e o IP), **Ação**, **Atividade** e **Estado**.
 - Botões da janela:
-  - **Imprimir**;
-  - **Baixar comprovante**, que aparece depois da conclusão.
+  - **Imprimir**
+  - **Baixar comprovante**: aparece quando o envelope já tem documento final.
+- O histórico registra também cada download e cada visualização de documento pessoal.
 
-## Documentos e downloads (lateral)
-- Em **Documentos**, cada arquivo aparece com o nome, o número de páginas e o tamanho. Clique para abrir o arquivo em outra aba.
-- Antes da conclusão, só é possível baixar o **Documento original** ("Ainda não concluído").
-- Depois da conclusão, os downloads disponíveis são:
-  - **Documento assinado**: o documento com a trilha de assinaturas no final.
-  - **Documento original**: como foi enviado, antes das assinaturas. Se o envelope tiver vários documentos, eles vêm juntos em um único PDF, na ordem do envelope.
-  - **Relatório**: o comprovante com as provas de integridade. Aparece quando o comprovante está disponível.
-  - **Trilha completa (.zip)**: reúne o documento assinado, o original, o comprovante (selado, quando houver selo), o carimbo do tempo (.tsr) com os certificados para verificação, e um arquivo LEIA-ME. O LEIA-ME traz os códigos SHA-256, as instruções de verificação e o link de verificação on-line.
-- Todo download fica registrado no histórico do envelope.
-- Se aparecer "O certificado ainda não está disponível." ou "O carimbo do tempo ainda não foi emitido.", aguarde e tente de novo mais tarde.
+## Área Documentos (lateral)
+**Antes da conclusão** só existe o **Documento original**, com a indicação "Ainda não concluído".
+
+**Depois da conclusão** aparecem:
+- **Documento assinado**: "Com a trilha de assinaturas no final".
+- **Documento original**: "Como foi enviado, antes das assinaturas". Se o envelope tiver vários documentos, eles vêm juntos num único PDF, na ordem do envelope.
+- **Relatório**: "Comprovante com as provas de integridade". Aparece quando existe comprovante.
+- **Trilha completa (.zip)**: reúne o documento assinado, o original, o comprovante (selado, quando houver), o carimbo do tempo (.tsr) com os certificados públicos para verificação e um arquivo **LEIA-ME.txt** com instruções de verificação.
+
+Cada download fica registrado no histórico. Se aparecer "**O certificado ainda não está disponível.**", o comprovante ainda não foi gerado. Tente novamente mais tarde.
+
+### Provas (lateral)
+- Em envelopes concluídos com provas, a lateral mostra **Carimbo FreeTSA** e **Selo ICP-Brasil**.
+- Cada um traz a situação: a data de emissão, **Pendente**, **Falhou** ou **Não aplicado**.
+- O link **Ver detalhes** abre a aba Detalhes.
+
+## Ações do menu Mais ações
+As opções mostradas dependem do estado do envelope e da sua permissão.
+
+- **Anular:** pede o motivo da anulação. O motivo é obrigatório e tem até 200 caracteres.
+  - Sem motivo, aparece "**Informe o motivo da anulação.**"
+  - Após anular, aparece "**"[nome do envelope]" foi anulado.**" e o aviso **Envelope anulado** passa a aparecer no topo.
+- **Corrigir:** leva à tela de preparação com a mensagem "**Faça as correções e envie novamente.**"
+  - Enquanto o envelope está em correção, os destinatários não conseguem assinar.
+  - Ao enviar novamente, aparece "**Correções enviadas aos destinatários.**"
+- **Fazer cópia:** cria um rascunho a partir do envelope, com a mensagem "**Cópia criada como rascunho.**"
+- **Salvar como modelo:** aparece se o seu plano inclui modelos. Mensagem: "**Modelo criado a partir do envelope.**"
+- **Eliminar:** mostra "**Envelope eliminado.**" com a opção **Desfazer**. Se você eliminar a partir desta tela, o sistema volta para a lista de Envelopes.
+- **Restaurar:** recupera um envelope eliminado, com a mensagem "**Restaurado.**"
+- **Histórico:** abre o histórico completo.
 
 ## Dúvidas comuns
-- **Não aparece o botão Assinar.** O botão só aparece quando é a sua vez na ordem de assinatura e o envelope foi enviado para o seu e-mail.
-- **Não aparece o botão Reenviar.** O botão não aparece:
-  - em envelopes em correção (termine a correção e envie);
-  - em envelopes concluídos, anulados ou rascunhos;
-  - para quem não é o remetente nem administrador.
-- **O carimbo do tempo está "Pendente".** A emissão é tentada automaticamente. Se o carimbo ainda estiver pendente quando você baixar a trilha completa, o LEIA-ME orienta a baixar o pacote de novo mais tarde. O remetente ou um administrador pode usar **Reprocessar**.
-- **O documento assinado não tem a trilha no final.** Isso acontece em envelopes mais antigos:
-  - Enquanto o envelope não tiver provas emitidas, o download **Documento assinado** junta o documento e o comprovante em um único PDF.
-  - Se já houver carimbo ou selo emitido, o documento sai sem o comprovante, porque juntar os arquivos invalidaria as provas. Nesse caso, o comprovante completo está na **Trilha completa (.zip)**.
-- **Não vejo o "Ver documento pessoal".** O link só aparece para o remetente ou um administrador, e apenas quando o signatário enviou fotos do documento.
-- **Como conferir se o documento é autêntico?** Use o link **verificar**, ao lado do Hash SHA-256 na aba **Detalhes**, ou siga as instruções do LEIA-ME da trilha completa.
+- **Por que não aparece o botão Assinar?** Ainda não é a sua vez (ordem de assinatura), você já assinou ou o envelope não está aguardando a sua assinatura.
+- **Por que não aparece Reenviar?** Você não é o remetente nem administrador, o envelope não está em andamento ou está em correção. Nesse último caso, use **Continuar correção** e envie novamente.
+- **Não vejo o documento pessoal do signatário.** Só o remetente do envelope e o administrador da conta veem essas fotos.
+- **O carimbo está Pendente.** O sistema tenta novamente sozinho. O remetente ou o administrador também pode usar **Reprocessar**. Baixe a **Trilha completa (.zip)** de novo depois que o carimbo for emitido.
+- **Como provar que o documento não foi alterado?** Use o link **verificar** ao lado do hash em **Detalhes**, ou siga as instruções do LEIA-ME que vem na **Trilha completa (.zip)**.
+- **O documento assinado não tem a trilha no final.** Em envelopes antigos, a trilha fica no comprovante.
+  - Nesses envelopes, enquanto não houver prova emitida, o **Documento assinado** já vem junto com o comprovante.
+  - Com prova emitida, os arquivos não são juntados para preservar a prova. Nesse caso, baixe a **Trilha completa (.zip)**.

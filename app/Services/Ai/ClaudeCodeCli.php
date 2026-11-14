@@ -12,7 +12,7 @@ use Symfony\Component\Process\InputStream;
  * (token de `claude setup-token` em CLAUDE_CODE_OAUTH_TOKEN). Cada chamada é isolada: sem ferramentas
  * internas, sem CLAUDE.md, hooks, MCP nem histórico de sessão, numa pasta vazia em storage.
  * {@see session()} é a variante longa da revisão de módulos: só com as ferramentas de um servidor MCP
- * do próprio OdSign, acompanhando o andamento pelo stream-json e com a entrada aberta para continuar a
+ * do próprio ODSign, acompanhando o andamento pelo stream-json e com a entrada aberta para continuar a
  * mesma conversa quando a IA para antes da hora.
  *
  * Uso próprio do operador (Superadmin): a política da Anthropic não permite rotear pedidos de outros

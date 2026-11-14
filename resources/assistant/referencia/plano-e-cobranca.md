@@ -1,208 +1,221 @@
 # Plano, contratação e cobranças
 
 ## Para que serve
-- Ver o plano atual da conta, a situação da assinatura e o consumo do mês.
-- Comparar os planos e contratar ou mudar de plano, com pagamento por cartão de crédito, Pix ou boleto, sem sair do ODSign.
-- Acompanhar e pagar as cobranças da conta.
+Nesta área você vê o plano da conta e o quanto já usou dele no mês. Também é aqui que você compara os planos, começa um teste grátis, contrata ou muda de plano e paga as cobranças. O pagamento é feito dentro do próprio ODSign, por cartão de crédito, Pix ou boleto, e é processado pelo Asaas.
 
 ## Onde fica
 - **Configurações › Plano e cobrança**.
-- A página de pagamento abre ao clicar em **Contratar** ou em **Mudar para este plano**. Ela tem o título **Contratar plano** e o botão **Voltar aos planos**.
-- Pelo site do ODSign (página de planos), os botões dos planos levam:
-  - quem não tem conta para o cadastro;
-  - quem já tem conta para o login e, depois, para **Plano e cobrança** com o plano escolhido já destacado.
-- Se o plano escolhido no site não estiver mais disponível, a pessoa volta para a página de planos do site, ou para **Plano e cobrança** se já estiver logada.
+- Os botões de contratação do site do ODSign (página de planos) também levam para cá:
+  - Quem ainda não tem conta vai primeiro para o cadastro.
+  - Quem já tem conta e faz login cai em **Plano e cobrança**, com o plano escolhido no site já em destaque.
+- Ao clicar em contratar, abre a página de pagamento, com o título **Contratar plano**. O botão **Voltar aos planos** retorna à lista de planos.
 
 ## Quem pode contratar
 - Só **administradores** da conta podem contratar ou mudar o plano.
-- Um remetente ou visualizador que clicar num plano pelo site vê a mensagem: "Só administradores da conta podem contratar ou mudar o plano. Fale com o administrador da sua conta."
-- Solução: o administrador da conta faz a contratação.
+- Se um remetente ou visualizador usar um link de contratação do site, ele volta para a tela inicial com o aviso: "Só administradores da conta podem contratar ou mudar o plano. Fale com o administrador da sua conta."
 
-## Plano atual e consumo
-- O cartão **Plano atual** mostra:
-  - o nome do plano, ou **Sem plano**;
-  - **Gratuito**, ou o valor "por mês" ou "por ano";
-  - **Assinatura**: uma etiqueta com a situação (verde quando ativa, vermelha quando em atraso);
-  - **Próximo vencimento**, que não aparece em assinaturas de cortesia.
-- Em plano pago, aparece o aviso: "Para cancelar ou voltar ao plano gratuito, fale com o suporte". Quando há canal de suporte configurado, vem junto o link **abrir o suporte**.
-- Os medidores comparam o uso com o limite do plano:
-  - **Envelopes enviados neste mês**: só envelopes efetivamente enviados desde o dia 1º do mês. Modelos não contam.
-  - **Usuários**: total de usuários da conta.
-  - **WhatsApp neste mês** e **SMS neste mês**: mensagens que contam na cota. Limite 0 significa que o plano não inclui esse envio.
+## Avisos no topo da página
+Aparecem conforme a situação da conta.
+
+- **Aguardando pagamento**
+  - Mostra o plano do pedido, o ciclo (anual ou mensal) e o valor.
+  - O novo plano só é ativado quando o pagamento for confirmado. Até lá, o plano atual continua valendo.
+  - **Pagar agora** abre a página de pagamento do pedido.
+  - **Cancelar pedido** desiste do pedido e mostra: "Pedido cancelado. Seu plano atual continua o mesmo."
+- **Teste grátis do plano [nome]**
+  - Mostra quantos dias faltam e até quando vai o teste. No último dia aparece "Hoje é o último dia do teste."
+  - Se você não assinar, no fim do teste a conta volta ao plano indicado no aviso ou para de enviar envelopes.
+  - **Assinar agora** abre o pagamento. Ao assinar, a cobrança começa no mesmo dia e o teste termina.
+- **Conta suspensa**
+  - Aparece quando o teste grátis terminou sem plano pago ("O teste grátis terminou sem um plano pago.") ou quando acabaram os dias grátis do plano gratuito.
+  - Para reativar, contrate um plano pago. Tudo volta a funcionar assim que o pagamento for confirmado.
+  - Envelopes, documentos e modelos continuam guardados.
+- **Seu teste grátis terminou** ou **Seus dias grátis terminaram**
+  - O envio de novos envelopes fica pausado até contratar um plano pago.
+  - Tudo o que já foi enviado continua disponível, e quem recebeu um envelope ainda pode assinar.
+- **Seus dias grátis estão acabando**
+  - Aparece nos últimos 7 dias do plano gratuito e mostra a data final.
+  - O plano gratuito não é renovado. Sem contratar um plano, a conta é suspensa no dia seguinte ao fim.
+
+## Plano atual
+O cartão **Plano atual** mostra:
+- O nome do plano, ou **Sem plano**.
+- Uma destas descrições, conforme o caso:
+  - "Gratuito"
+  - "Grátis até [data]", com os dias restantes
+  - "Dias grátis encerrados: contrate um plano para continuar"
+  - "Conta suspensa até contratar um plano pago"
+  - O valor por mês ou por ano
+- **Assinatura**, com a situação atual da assinatura.
+- Durante o teste: "Até [data], sem cobrança".
+- **Próximo vencimento**. Não aparece em contas de cortesia.
+- Em planos pagos: "Para cancelar, fale com o suporte", com o link **abrir o suporte** quando houver canal de suporte configurado.
+
+## Uso do mês
+Quatro medidores comparam o uso com o limite do plano:
+- **Envelopes enviados neste mês**: conta os envelopes enviados desde o dia 1º do mês. Modelos não entram na conta.
+- **Usuários**: total de usuários da conta.
+- **WhatsApp neste mês**
+- **SMS neste mês**
 
 ## Planos
-- O texto da seção diz: "Preços em reais. A renovação é automática no fim de cada ciclo."
-- Seletor **Anual** / **Mensal**:
-  - começa em **Anual**;
-  - só começa em **Mensal** se a pessoa escolheu um plano mensal no site;
-  - pode vir acompanhado do selo "Economize até X% no plano anual".
-- Cada plano mostra:
-  - nome, descrição e, às vezes, um selo de destaque;
-  - **Seu plano**, se for o plano atual da conta (em qualquer periodicidade).
-- Preço no anual:
-  - valor equivalente por mês;
-  - preço mensal riscado ("no mensal");
-  - "cobrados por ano";
-  - quando houver, "Economize X% (valor por ano)" e "N meses grátis".
-- Preço no mensal:
-  - "cobrança mensal";
-  - quando houver, a sugestão "No anual: … (economize X%)".
-- Planos só anuais mostram "· só anual". O plano gratuito mostra **Grátis** e "sem cobrança".
-- Recursos do plano aparecem em lista. Alguns planos trazem "Tudo do [plano anterior], e mais:" ou "Inclui:".
-- Botões do plano:
-  - **Plano atual** (desativado): é exatamente o plano e a periodicidade da conta.
-  - **Mudar para este plano**: troca de plano, ou de periodicidade do mesmo plano, quando a conta já tem plano pago.
-  - **Contratar**: primeira contratação paga.
-  - **Plano gratuito** (desativado): a conta não está num plano pago.
-  - **Pelo suporte** (desativado): a conta está num plano pago e quer voltar ao gratuito. Isso só é feito pelo suporte.
-  - **Fale com a gente**: plano que não é vendido online. O botão abre o suporte, se houver canal configurado.
-- Quando a contratação online está fora do ar:
-  - aparece o aviso: "A contratação online está indisponível no momento. Fale com o suporte para mudar de plano.";
-  - os botões ficam desativados, com a dica "A contratação online está indisponível no momento. Fale com o suporte.".
-- Rodapé da seção: o pagamento é feito ali mesmo, por cartão, Pix ou boleto, processado pelo Asaas. O novo plano é ativado automaticamente quando o pagamento é confirmado.
+- Texto da seção: "Preços em reais. A renovação é automática no fim de cada ciclo."
+- **Ciclo de cobrança**
+  - Os botões **Anual** e **Mensal** trocam o ciclo exibido.
+  - O padrão é **Anual**. Só começa no **Mensal** se você escolheu um plano mensal no site.
+  - Pode aparecer o selo "Economize até X% no plano anual".
+  - Um plano que não tem o ciclo escolhido mostra o outro ciclo. Planos só anuais mostram "só anual".
+- **O que cada cartão de plano mostra**
+  - Nome, descrição e selo de destaque, quando houver.
+  - **Seu plano**, quando é o plano atual da conta.
+  - Preço com desconto ("X% de desconto"), preço mensal equivalente no anual, total cobrado por ano, economia em relação ao mensal e meses grátis.
+  - A lista de recursos, com "Inclui:" ou "Tudo do [plano anterior], e mais:".
+- **Plano gratuito**: aparece como "Grátis por N dias, só no cadastro". O botão **Só no cadastro** fica desativado, porque não dá para contratá-lo depois.
 
-## Pedido aguardando pagamento
-- Enquanto há um pedido não pago, aparece no topo o aviso **Aguardando pagamento**:
-  - "Pedido do plano X (anual/mensal) de [valor]. O novo plano é ativado assim que o pagamento for confirmado; até lá seu plano atual continua valendo."
-- **Pagar agora**: reabre a página de pagamento do pedido, com o Pix, o boleto ou a confirmação dele.
-- **Cancelar pedido**: desiste do pedido e cancela as cobranças em aberto dele. A mensagem é "Pedido cancelado. Seu plano atual continua o mesmo."
-- Só existe um pedido em aberto por vez. Gerar um novo pagamento, com outro plano, outro ciclo ou outra forma, substitui o anterior.
-- Exceção: com o mesmo plano e a mesma forma (Pix ou boleto) e a cobrança ainda em aberto, o sistema reaproveita a cobrança existente.
+### Botões dos cartões
+- **Plano atual** (desativado): é o seu plano e ciclo atuais.
+- **Contratar**: quando a conta não tem plano pago.
+- **Mudar para este plano**: quando a conta já tem plano pago.
+- **Assinar este plano**: transforma em assinatura o plano que está em teste, ou cujo teste terminou.
+- **Fale com a gente**: planos que não são contratados online. Abre o suporte.
+- **Testar grátis por N dias** e o link **ou contratar agora**: aparecem quando a conta ainda pode fazer teste grátis naquele plano. O cartão mostra "N dias grátis, sem cartão".
+
+### Contratação online indisponível
+- Aparece o aviso: "A contratação online está indisponível no momento. Fale com o suporte para mudar de plano."
+- Os botões de contratar ficam desativados, com a dica: "A contratação online está indisponível no momento. Fale com o suporte."
+
+## Teste grátis
+1. Clique em **Testar grátis por N dias**.
+2. Leia a janela **Testar o plano [nome] grátis**:
+   - Durante o teste, a conta usa os limites e recursos do plano, sem cartão e sem cobrança.
+   - O teste vale **uma vez por conta**.
+   - No fim, sem assinatura, a conta volta ao plano gratuito se os dias grátis ainda estiverem valendo. Se não estiverem, a conta é suspensa até contratar um plano.
+3. Clique em **Começar o teste** ou em **Cancelar**.
+
+Se der certo, aparece: "Teste grátis do plano [nome] ativado até [data]. Aproveite!"
+
+Possíveis avisos:
+- "Escolha um dos planos." Volte e escolha um plano na lista.
+- "Estamos ativando o teste. Confira em instantes." Aguarde e recarregue a página.
 
 ## Página de pagamento
 
+### Quando a página não abre
+- "Escolha um dos planos para contratar." O plano não está disponível para contratação online. Escolha outro na lista.
+- "A contratação online está indisponível no momento. Fale com o suporte."
+- "Sua conta já está neste plano."
+
 ### Resumo do pedido
-- Mostra:
-  - **Plano [nome]** e o seletor **Anual** (com o desconto, como "−X%") / **Mensal**. O seletor some depois de gerar o pagamento.
-  - O valor do plano no ciclo escolhido.
-  - **Equivale a** (valor por mês, no anual) e **Economia em relação ao mensal**.
-  - **Total hoje**.
-- Texto sobre a renovação: "Depois, [valor] por mês/ano, com renovação automática a partir de [data]. Para cancelar, fale com o suporte."
-- Aviso: "Pagamento processado pelo Asaas. Seu plano atual (X) continua valendo até a confirmação."
+- Mostra o plano escolhido. Se o plano tiver os dois ciclos, você pode trocar entre **Anual** e **Mensal** antes de gerar o pedido.
+- Linhas do resumo:
+  - Preço do plano
+  - **Desconto de X%**
+  - **Equivale a** (preço por mês no anual)
+  - **Economia em relação ao mensal**
+  - **Total hoje**
+- Informa o valor das próximas cobranças, com renovação automática a partir de uma data. Também lembra: "Para cancelar, fale com o suporte."
+- Durante o teste grátis: ao pagar, a assinatura começa hoje e o teste termina.
+- Lembra que o plano atual continua valendo até a confirmação do pagamento.
 
 ### Dados de cobrança
-- Mostra a **Conta** e o **CPF ou CNPJ** já cadastrados.
-- Se a conta ainda não tem documento, aparece o campo **CPF ou CNPJ da conta** ("Vai na cobrança como pagador."). O documento informado fica salvo na conta.
+- Mostra o nome da **Conta** e o **CPF ou CNPJ**.
+- Se a conta ainda não tem documento, é preciso preencher **CPF ou CNPJ da conta** ("Vai na cobrança como pagador."). O documento informado fica salvo na conta.
 
 ### Forma de pagamento
-- **Cartão de crédito**, "Ativação imediata". Campos:
-  - **Número do cartão**. A bandeira reconhecida fica em destaque entre as **Bandeiras aceitas**.
-  - **Validade** (MM/AA).
-  - **CVV**: "Código de 3 dígitos no verso." No Amex: "Código de 4 dígitos na frente do cartão."
-  - **Nome impresso no cartão**.
-  - **Titular do cartão** ("A operadora pede esses dados para aprovar a compra."):
-    - **CPF ou CNPJ do titular**, preenchido com o da conta;
-    - **Celular**, preenchido com o do usuário;
-    - **CEP**;
-    - **Número do endereço**.
-  - Os dados do cartão vão direto para o Asaas. O ODSign não guarda o número do cartão nem o código de segurança.
-- **Pix**, "Confirmação em segundos":
-  - gera um QR Code do valor, e o plano é ativado assim que o Pix é pago;
-  - nas renovações, a nova cobrança Pix aparece em **Plano e cobrança**.
-- **Boleto**, "Até 3 dias úteis":
-  - gera um boleto com vencimento em 3 dias;
-  - o banco leva até 3 dias úteis para confirmar, e o plano é ativado na confirmação;
-  - nas renovações, o novo boleto aparece em **Plano e cobrança**.
-- Botão final, conforme a forma escolhida: **Pagar [valor]**, **Gerar Pix de [valor]** ou **Gerar boleto de [valor]**.
-- Texto abaixo do botão: "Ao continuar, você autoriza a cobrança de [valor] agora e a cada mês/ano até cancelar. O plano muda quando o pagamento for confirmado."
-- Se já existe outro pedido pendente, aparece: "Você tem um pedido do plano X aguardando pagamento. Ao concluir este, aquele pedido é cancelado."
+- **Cartão de crédito**: ativação imediata.
+- **Pix**: confirmação em segundos.
+- **Boleto**: até 3 dias úteis.
 
-## Depois de pagar
+### Campos do cartão
+- As bandeiras aceitas aparecem em ícones. A bandeira do número digitado fica em destaque.
+- **Número do cartão**
+- **Validade**, no formato MM/AA.
+- **CVV**: 3 dígitos no verso. No Amex, são 4 dígitos na frente do cartão.
+- **Nome impresso no cartão**
+- **Titular do cartão** (a operadora pede esses dados para aprovar a compra):
+  - **CPF ou CNPJ do titular**: vem preenchido com o documento da conta.
+  - **Celular**: vem preenchido com o seu celular.
+  - **CEP**
+  - **Número do endereço**
+- O ODSign não guarda o número do cartão nem o código de segurança. Os dados seguem direto para o Asaas.
 
-### Cartão
-- Tela "Confirmando o pagamento com a operadora do cartão": "Não feche nem atualize esta página."
-- Se demorar, aparece uma de duas situações:
-  - "Está demorando mais que o normal. Assim que a operadora responder, esta página atualiza sozinha; nenhum valor é cobrado duas vezes."
-  - O botão **Pagar de outra forma**.
+### Pix e boleto
+- **Pix**: gera um QR Code do valor do pedido.
+- **Boleto**: gera um boleto com vencimento em 3 dias. O banco leva até 3 dias úteis para confirmar.
+- Nas renovações, a nova cobrança Pix ou o novo boleto aparece em **Plano e cobrança**.
 
-### Pix
-- Tela **Pague com Pix**, com "Aguardando pagamento".
-- Mostra o QR Code e o passo a passo:
-  1. Abra o app do seu banco e escolha **Pix**.
-  2. Leia o QR Code ou use o **Pix copia e cola**.
-  3. Confira o valor e confirme.
-- **Copiar** copia o código, com a mensagem "Código Pix copiado.". Abaixo aparece "Válido até [data] às [hora]."
-- A página atualiza sozinha quando o Pix é pago.
+### Gerar o pagamento
+- O botão muda conforme a forma escolhida: **Pagar R$ …**, **Gerar Pix de R$ …** ou **Gerar boleto de R$ …**.
+- Ao continuar, você autoriza a cobrança agora e a cada mês ou ano até cancelar.
+- Se já existir outro pedido aguardando pagamento, aparece: "Você tem um pedido do plano [nome] aguardando pagamento. Ao concluir este, aquele pedido é cancelado."
+- Só existe um pedido em aberto por vez.
 
-### Boleto
-- Tela **Boleto gerado**, com "Vence em [data]".
-- Mostra a **Linha digitável** e os botões:
-  - **Copiar código** ("Código do boleto copiado.");
-  - **Baixar boleto (PDF)**.
-- Pode fechar a página: o plano ativa sozinho na confirmação, e o boleto continua em **Plano e cobrança**.
-
-### Botões no Pix e no boleto
-- **Pagar de outra forma**: volta ao formulário, sugerindo cartão (se era Pix) ou Pix (se era boleto). O pedido anterior só é cancelado quando você gerar o novo pagamento.
-- **Cancelar pedido**: desiste do pedido.
-
-### Pedido antigo
-- Tela **Pedido aguardando pagamento**: o pedido foi criado antes da nova página de pagamento.
-- Use **Abrir a cobrança** ou **Escolher forma de pagamento**.
-
-### Pagamento confirmado
-- Tela **Pagamento confirmado**: "Seu plano X já está ativo. Obrigado por escolher o OdSign!"
-- Botões **Começar a usar** e **Ver plano e cobrança**.
-- A assinatura anterior é cancelada automaticamente.
-- Os administradores podem receber o aviso de plano ativado pelo WhatsApp.
+## Depois de gerar o pagamento
+- **Cartão**
+  - Aparece "Confirmando o pagamento com a operadora do cartão". Não feche nem atualize a página.
+  - Se demorar, aparece um aviso de que a página atualiza sozinha e de que nenhum valor é cobrado duas vezes. Em alguns casos aparece o botão **Pagar de outra forma**.
+- **Pix**
+  - A tela **Pague com Pix** mostra o QR Code e o **Pix copia e cola**. Use **Copiar** para copiar o código ("Código Pix copiado.").
+  - Mostra também a validade do código.
+  - Quando o Pix é pago, a página atualiza sozinha e o plano é ativado na hora.
+- **Boleto**
+  - A tela **Boleto gerado** mostra o vencimento e a **Linha digitável**.
+  - Botões **Copiar código** ("Código do boleto copiado.") e **Baixar boleto (PDF)**.
+  - Você pode fechar a página. O plano é ativado sozinho na confirmação, e o boleto continua em **Plano e cobrança**.
+- **Botões no Pix e no boleto**
+  - **Pagar de outra forma** volta ao formulário para escolher outra forma de pagamento.
+  - **Cancelar pedido** desiste do pedido.
+- **Pedido aguardando pagamento**
+  - Aparece em pedidos antigos, criados antes da página de pagamento atual.
+  - Use **Abrir a cobrança** ou **Escolher forma de pagamento**.
+- **Pagamento confirmado**
+  - Mensagem: "Seu plano [nome] já está ativo. Obrigado por escolher o ODSign!"
+  - Botões **Começar a usar** e **Ver plano e cobrança**.
+  - Os administradores recebem um aviso de plano ativado no app e pelo WhatsApp.
+  - O plano anterior é encerrado. Se a conta estava suspensa aguardando plano, ela é reativada.
 
 ## Cobranças
-- Tabela com as 12 cobranças mais recentes. Colunas: **Descrição**, **Vencimento**, **Valor** e **Situação**.
-- Cores da **Situação**: verde para paga, vermelho para vencida, amarelo para pendente.
-- **Pagar** aparece em cobranças pendentes ou vencidas:
-  - se a cobrança é do pedido em aberto, abre a página de pagamento do ODSign;
-  - nas demais, abre a cobrança numa nova aba.
+- A tabela **Cobranças** mostra as 12 cobranças mais recentes, com **Descrição**, **Vencimento**, **Valor** e **Situação**.
+- Em cobranças pendentes ou vencidas aparece **Pagar**:
+  - Se for o pedido em aberto, abre a página de pagamento do app.
+  - Nas demais, abre a página da cobrança em outra aba.
 
-## Mensagens e como resolver
-
-### Ao abrir a página de pagamento
-| Mensagem | O que fazer |
-|---|---|
-| "Escolha um dos planos para contratar." | O plano não está disponível online. Escolha outro em **Plano e cobrança**. |
-| "A contratação online está indisponível no momento. Fale com o suporte." | Contrate pelo suporte. |
-| "Sua conta já está neste plano." | Nada a fazer. Para trocar só o ciclo, escolha a outra periodicidade. |
-| "Este plano não está disponível para contratação online." | Fale com o suporte. |
-
-### No preenchimento
+## Mensagens de erro e como resolver
 | Mensagem | O que fazer |
 |---|---|
 | "Informe um CPF ou CNPJ válido." | Confira os dígitos do documento. |
-| "Informe o CPF ou CNPJ da conta para gerar a cobrança." | Preencha **CPF ou CNPJ da conta**. |
-| "Confira o número do cartão." | Redigite o número. |
-| "Validade inválida ou vencida (use MM/AA)." | Use o formato MM/AA. Se o cartão estiver vencido, use outro. |
-| "O código de segurança tem 3 dígitos." / "…4 dígitos." / "…3 ou 4 dígitos." | Confira o CVV. |
-| "Informe o nome como está no cartão." | Preencha o nome com pelo menos 3 letras. |
-| "Informe um CEP válido (8 dígitos)." | Corrija o CEP. |
-| "Informe o número." | Preencha o número do endereço. |
+| "Confira o número do cartão." | Redigite o número do cartão. |
+| "Validade inválida ou vencida (use MM/AA)." | Use o formato MM/AA e um cartão dentro da validade. |
+| "O código de segurança tem 3 dígitos." / "...4 dígitos." / "...3 ou 4 dígitos." | Confira o CVV no cartão. |
+| "Informe o nome como está no cartão." | Escreva o nome exatamente como está impresso no cartão. |
+| "Informe um CEP válido (8 dígitos)." | Digite o CEP completo, com 8 dígitos. |
+| "Informe o número." | Preencha o número do endereço do titular. |
 | "Informe um celular válido com DDD." | Inclua o DDD no celular. |
-
-### No pagamento
-| Mensagem | O que fazer |
-|---|---|
-| "[motivo da operadora]. Confira os dados ou use outro cartão, Pix ou boleto." | O cartão foi recusado. Revise os dados, use outro cartão ou pague por Pix ou boleto. A pessoa pode receber depois, pelo WhatsApp, as outras formas de pagamento. |
-| "Muitas tentativas recusadas no cartão. Tente de novo mais tarde ou pague por Pix ou boleto." | Pague por Pix ou boleto, ou espere para tentar o cartão de novo. |
-| "Ainda estamos confirmando a tentativa anterior com a operadora do cartão. Aguarde um minuto antes de tentar de novo." | Aguarde. Não há cobrança dupla. |
-| "O pagamento no cartão ainda está sendo confirmado pela operadora. Aguarde alguns minutos antes de tentar de novo." | Aguarde. Não há cobrança dupla. |
-| "O pagamento anterior foi aprovado e o plano já está ativo." | Nada a fazer: confira em **Plano e cobrança**. |
-| "O pagamento não foi concluído e nada foi cobrado. Tente de novo ou escolha outra forma de pagamento." | Gere um novo pagamento. |
-| "Não foi possível gerar a cobrança agora. Tente de novo em alguns minutos." | Tente mais tarde. |
-| "Não foi possível processar o pagamento agora. Tente de novo em alguns minutos." | Tente mais tarde. |
-| "Não foi possível concluir agora. Tente de novo." | Tente mais tarde. |
+| "Informe o CPF ou CNPJ da conta para gerar a cobrança." | Preencha o documento da conta. |
+| Motivo da recusa + "Confira os dados ou use outro cartão, Pix ou boleto." | Confira os dados ou troque a forma de pagamento. Cerca de 15 minutos depois, pode chegar pelo WhatsApp uma mensagem com as outras formas de pagamento. |
+| "Muitas tentativas recusadas no cartão. Tente de novo mais tarde ou pague por Pix ou boleto." | Espere um pouco ou pague por Pix ou boleto. |
+| "Ainda estamos confirmando a tentativa anterior com a operadora do cartão. Aguarde um minuto antes de tentar de novo." | Aguarde antes de tentar de novo, para evitar cobrança dupla. |
+| "O pagamento no cartão ainda está sendo confirmado pela operadora. Aguarde alguns minutos antes de tentar de novo." | Aguarde alguns minutos antes de tentar de novo. |
+| "O pagamento anterior foi aprovado e o plano já está ativo." | Nada a fazer. O plano já mudou. |
+| "Este plano não está disponível para contratação online." | Escolha outro plano ou fale com o suporte. |
+| "Não foi possível processar o pagamento agora. Tente de novo em alguns minutos." / "Não foi possível gerar a cobrança agora. Tente de novo em alguns minutos." / "Não foi possível concluir agora. Tente de novo." | Tente novamente mais tarde. |
 | "Não foi possível acompanhar o pedido. Atualize a página." | Recarregue a página. |
-| "Não conseguimos carregar o QR Code agora." / "Não conseguimos carregar o boleto agora." | Use **Abra a cobrança**, aguarde alguns segundos ou troque a forma de pagamento. |
-| "Não foi possível copiar. Selecione o texto e copie." | Copie o código manualmente. |
+| "O pagamento não foi concluído e nada foi cobrado. Tente de novo ou escolha outra forma de pagamento." | Gere o pagamento de novo ou use outra forma. |
+| "Não conseguimos carregar o QR Code agora." / "Não conseguimos carregar o boleto agora." | Use **Abra a cobrança**, aguarde alguns segundos ou tente outra forma de pagamento. |
+| "Não foi possível copiar. Selecione o texto e copie." | Selecione o código manualmente e copie. |
 
 ## Dúvidas comuns
-- **Paguei e o plano não mudou.**
-  - Cartão e Pix confirmam em segundos.
-  - Boleto leva até 3 dias úteis.
-  - Até a confirmação, o plano antigo continua valendo.
-- **Como cancelar ou voltar ao gratuito?** Só pelo suporte.
-- **Gerei um Pix ou boleto e desisti.** Use **Cancelar pedido**. O plano atual não muda.
-- **Cobrança vencida.**
-  - A assinatura fica em atraso. Pague pelo **Pagar** na tabela **Cobranças**.
-  - Cobranças vencidas por muito tempo podem levar à suspensão automática da conta. Ao quitar todas as cobranças vencidas, a conta é reativada automaticamente.
-  - Pedido de contratação não pago não suspende a conta.
-- **Renovação.**
-  - É automática, no valor e ciclo contratados.
-  - No cartão, a cobrança segue no cartão informado.
-  - No Pix e no boleto, a nova cobrança aparece em **Cobranças**.
+- **Paguei, mas o plano não mudou.**
+  - O plano só muda quando o pagamento é confirmado.
+  - Cartão e Pix costumam confirmar em segundos. O boleto leva até 3 dias úteis.
+  - Até a confirmação, o plano atual continua valendo.
+- **Como cancelar a assinatura?** Fale com o suporte. Não há botão de cancelamento na página.
+- **Como mudar de plano?** Clique em **Mudar para este plano** e faça o pagamento. O plano atual vale até a confirmação.
+- **Posso trocar de plano, ciclo ou forma de pagamento com um pedido em aberto?** Sim. O novo pedido substitui o anterior.
+- **Posso fazer outro teste grátis?** Não. O teste vale uma vez por conta.
+- **Posso voltar ao plano gratuito?** Não. Ele vale só no cadastro e não é renovado.
+- **A conta foi suspensa por falta de pagamento?**
+  - Com cobrança vencida, a conta pode ser suspensa automaticamente.
+  - Ao pagar todas as cobranças vencidas, ela é reativada sozinha.
+  - Se a suspensão foi feita pela equipe, fale com o suporte.
+- **Desisti de um pedido sem pagar. Isso conta como inadimplência?** Não. A cobrança vencida de um pedido não pago não conta como inadimplência, porque o plano nem chegou a mudar.

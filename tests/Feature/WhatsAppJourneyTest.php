@@ -199,8 +199,8 @@ class WhatsAppJourneyTest extends TestCase
         $this->assertSame('rastreio', WhatsappTemplate::where('name', 'odsign_ajuda')->first()->variables['button.0']);
         // Cada ação de relacionamento já fica com o seu modelo (espera a Meta aprovar).
         $this->assertSame('odsign_limite_atingido', app(WhatsAppService::class)->action('limit_reached')->template->name);
-        // O "Criar modelos recomendados" continua só com os 4 de assinatura.
-        $this->assertCount(4, WhatsAppActions::recommended());
+        // O "Criar modelos recomendados" continua só com os 4 de assinatura e a resposta da equipe no chat do site.
+        $this->assertCount(5, WhatsAppActions::recommended());
     }
 
     // ---------------------------------------------------------------- aceite e boas-vindas
@@ -530,7 +530,7 @@ class WhatsAppJourneyTest extends TestCase
         $this->journeyReady();
         $sa = User::factory()->superadmin()->create();
         $this->actingAs($sa)->get(route('superadmin.whatsapp.index', ['tab' => 'journeys']))->assertOk()
-            ->assertInertia(fn ($p) => $p->where('journeys.settings.enabled', true)->where('journeys.portfolio_limit', 2000)->where('journeys.number.id', '444')->has('journeys.steps', 10)->has('journeys.templates', 10));
+            ->assertInertia(fn ($p) => $p->where('journeys.settings.enabled', true)->where('journeys.portfolio_limit', 2000)->where('journeys.number.id', '444')->has('journeys.steps', 13)->has('journeys.templates', 13)->where('journeys.lead_consents', 0));
 
         $this->put(route('superadmin.whatsapp.journeys.update'), ['enabled' => false, 'budget' => 150, 'cost_marketing' => 0.33, 'cost_utility' => 0.04, 'control_pct' => 10, 'review_url' => '', 'support_hours' => 'dias úteis, das 8h às 17h'])->assertSessionHas('success');
         $this->assertFalse(JourneyService::settings()['enabled']);

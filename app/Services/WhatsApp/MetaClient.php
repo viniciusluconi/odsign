@@ -33,6 +33,13 @@ class MetaClient
 
     public const TEMPLATE_FIELDS = 'id,name,language,status,category,parameter_format,components,quality_score,rejected_reason,previous_category';
 
+    /**
+     * BSUID (identificador da pessoa no portfólio, desde abril de 2026): quem ativa nome de usuário no WhatsApp pode
+     * chegar sem o número, só com ele. Código do país (2 letras), ponto e até 128 letras e números
+     * (US.13491208655302741918); o do portfólio pai leva ENT (US.ENT.11815799212886844830). Vale sempre o valor inteiro.
+     */
+    public const BSUID_PATTERN = '/^[A-Za-z]{2}\.(?:ENT\.)?[A-Za-z0-9]{1,128}$/';
+
     public function __construct(
         protected ?string $token = null,
         protected ?string $wabaId = null,
@@ -53,6 +60,25 @@ class MetaClient
     public function configured(): bool
     {
         return (bool) ($this->token && $this->wabaId && $this->phoneNumberId);
+    }
+
+    /** O destino é um BSUID (e não um número de celular)? */
+    public static function isBsuid(?string $value): bool
+    {
+        return $value !== null && preg_match(self::BSUID_PATTERN, $value) === 1;
+    }
+
+    /**
+     * Destinatário do envio: o número sempre com "+" (sem ele a Meta completa com o código de país do número da
+     * plataforma; celular brasileiro vai sem o 9 inicial, Phone::whatsapp, e o gravado e exibido continua com o 9) ou o
+     * BSUID em "recipient", sem "to" (com os dois, a Meta usa o "to"). Modelos de autenticação só vão para número
+     * (WhatsAppService::deliver confere antes).
+     *
+     * @return array<string, string>
+     */
+    protected static function recipient(string $to): array
+    {
+        return self::isBsuid($to) ? ['recipient' => $to] : ['to' => '+'.Phone::whatsapp($to)];
     }
 
     public function version(): string
@@ -80,7 +106,7 @@ class MetaClient
         }
 
         $http = Http::baseUrl(self::BASE_URL.'/'.$this->version())->acceptJson()
-            ->connectTimeout(10)->timeout(20)->withToken($this->token)->withHeaders(['User-Agent' => 'OdSign']);
+            ->connectTimeout(10)->timeout(20)->withToken($this->token)->withHeaders(['User-Agent' => 'ODSign']);
         if ($json) {
             $http->asJson();
         }
@@ -314,9 +340,11 @@ class MetaClient
     // ---------------------------------------------------------------- envio
 
     /**
-     * Envia um modelo aprovado. Devolve {contacts: [{input, wa_id}], messages: [{id, message_status?}]}.
+     * Envia um modelo aprovado. Devolve {contacts: [{input, wa_id}], messages: [{id, message_status?}]} (enviado ao
+     * BSUID, contacts traz user_id em vez do wa_id).
      *
-     * $phoneNumberId: número que envia (o de relacionamento, por exemplo); sem ele, o número da integração.
+     * $to: número ou BSUID (recipient). $phoneNumberId: número que envia (o de relacionamento, por exemplo); sem ele, o
+     * número da integração.
      * $marketing: modelo de Marketing vai pela Marketing Messages API (POST /{número}/marketing_messages), que otimiza a
      * entrega e substitui a Cloud API para marketing em 13/10/2027. Enquanto a conta não aceita os termos dela, a Meta
      * entrega pela Cloud API sozinha (product_policy padrão CLOUD_API_FALLBACK).
@@ -331,12 +359,10 @@ class MetaClient
             $template['components'] = $components;
         }
 
-        // Sempre com "+": sem ele a Meta completa com o código de país do número da plataforma. Celular brasileiro
-        // vai sem o 9 inicial (Phone::whatsapp); o número gravado e exibido continua com o 9.
         return $this->call('post', ($phoneNumberId ?: $this->phone()).($marketing ? '/marketing_messages' : '/messages'), array_filter([
             'messaging_product' => 'whatsapp',
             'recipient_type' => 'individual',
-            'to' => '+'.Phone::whatsapp($to),
+        ] + self::recipient($to) + [
             'type' => 'template',
             'template' => $template,
             'biz_opaque_callback_data' => $callbackData, // devolvido nos webhooks de status (até 512 caracteres)
@@ -345,7 +371,7 @@ class MetaClient
 
     /**
      * Texto livre, só dentro da janela de atendimento (24 h depois da última mensagem da pessoa): respostas
-     * automáticas aos botões e ao SAIR. Sai pelo número que recebeu a mensagem.
+     * automáticas aos botões e ao SAIR. Sai pelo número que recebeu a mensagem; $to é o número ou o BSUID.
      *
      * @return array<string, mixed>
      */
@@ -354,7 +380,7 @@ class MetaClient
         return $this->call('post', ($phoneNumberId ?: $this->phone()).'/messages', [
             'messaging_product' => 'whatsapp',
             'recipient_type' => 'individual',
-            'to' => '+'.Phone::whatsapp($to),
+        ] + self::recipient($to) + [
             'type' => 'text',
             'text' => ['preview_url' => $preview, 'body' => mb_substr($body, 0, 4096)],
         ]);
@@ -379,7 +405,7 @@ class MetaClient
         return $this->call('post', ($phoneNumberId ?: $this->phone()).'/messages', [
             'messaging_product' => 'whatsapp',
             'recipient_type' => 'individual',
-            'to' => '+'.Phone::whatsapp($to),
+        ] + self::recipient($to) + [
             'type' => $type,
             $type => $media,
         ]);
@@ -434,7 +460,7 @@ class MetaClient
             throw new MetaApiException('Meta: endereço do arquivo inválido.', null, null, null, 400);
         }
         try {
-            $res = Http::withToken($this->token)->withHeaders(['User-Agent' => 'OdSign'])->connectTimeout(10)->timeout(90)->get($url);
+            $res = Http::withToken($this->token)->withHeaders(['User-Agent' => 'ODSign'])->connectTimeout(10)->timeout(90)->get($url);
         } catch (ConnectionException) {
             throw new MetaApiException('Meta: sem resposta ao baixar o arquivo (tempo esgotado ou rede indisponível). Tente novamente.');
         }
@@ -468,7 +494,7 @@ class MetaClient
             // A sessão já vem assinada (upload:...?sig=...): nada pode ser acrescentado à URL (nem o appsecret_proof),
             // senão a Meta recusa com "HMAC check failed".
             $res = Http::baseUrl(self::BASE_URL.'/'.$this->version())->acceptJson()->connectTimeout(10)->timeout(60)
-                ->withHeaders(['Authorization' => 'OAuth '.$this->token, 'file_offset' => '0', 'User-Agent' => 'OdSign'])
+                ->withHeaders(['Authorization' => 'OAuth '.$this->token, 'file_offset' => '0', 'User-Agent' => 'ODSign'])
                 ->withBody($contents, $mime)->post($id);
         } catch (ConnectionException) {
             throw new MetaApiException('Meta: sem resposta da Graph API (tempo esgotado ou rede indisponível). Tente novamente.');

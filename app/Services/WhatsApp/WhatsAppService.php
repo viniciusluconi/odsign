@@ -366,12 +366,12 @@ class WhatsAppService
         return [$message, $components];
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<string, mixed> $to: número ou, de quem usa nome de usuário no WhatsApp, o BSUID (fica como veio) */
     protected function base(string $action, string $to, array $context): array
     {
         return [
             'action' => $action,
-            'to' => Phone::normalize($to) ?? (string) preg_replace('/\D+/', '', $to),
+            'to' => MetaClient::isBsuid($to) ? $to : (Phone::normalize($to) ?? (string) preg_replace('/\D+/', '', $to)),
             'account_id' => $context['account_id'] ?? null,
             'user_id' => $context['user_id'] ?? null,
             'recipient_id' => $context['recipient_id'] ?? null,
@@ -565,9 +565,13 @@ class WhatsAppService
     {
         try {
             // Marketing vai pela Marketing Messages API; o número é o gravado na mensagem (relacionamento) ou o da integração.
-            $marketing = WhatsappTemplate::where('name', (string) $message->template_name)->where('language', (string) $message->language)->value('category') === 'MARKETING';
+            $category = WhatsappTemplate::where('name', (string) $message->template_name)->where('language', (string) $message->language)->value('category');
+            if ($category === 'AUTHENTICATION' && MetaClient::isBsuid($message->to)) {
+                // A Meta recusa (131062): códigos só vão para número de celular.
+                throw new MetaApiException('Modelo de autenticação só vai para número de celular: esta pessoa usa nome de usuário no WhatsApp e não informou o número.', 131062);
+            }
             $client = $this->client();
-            $res = $client->sendTemplate($message->to, (string) $message->template_name, (string) $message->language, $components, 'odsign:'.$message->id, $message->phone_number_id, $marketing);
+            $res = $client->sendTemplate($message->to, (string) $message->template_name, (string) $message->language, $components, 'odsign:'.$message->id, $message->phone_number_id, $category === 'MARKETING');
             $held = in_array($res['messages'][0]['message_status'] ?? null, ['held_for_quality_assessment', 'paused'], true);
             $message->update([
                 'phone_number_id' => $message->phone_number_id ?: $client->phoneNumberId(),
@@ -783,6 +787,12 @@ class WhatsAppService
             $status = is_string($s['status'] ?? null) ? $s['status'] : '';
             $at = isset($s['timestamp']) && is_scalar($s['timestamp']) ? Carbon::createFromTimestamp((int) $s['timestamp']) : now();
             $data = [];
+            // Quem recebeu, pelo BSUID (recipient_user_id, desde abril de 2026; o número, recipient_id, só quando a Meta
+            // pode mostrar): o BSUID fica na mensagem (wa_id) e na conversa.
+            $bsuid = is_string($s['recipient_user_id'] ?? null) && MetaClient::isBsuid($s['recipient_user_id']) ? $s['recipient_user_id'] : null;
+            if ($bsuid && $message->wa_id !== $bsuid) {
+                $data['wa_id'] = $bsuid;
+            }
             // pricing chega no sent ou no delivered/read; "billable" está obsoleto: cobrança = type "regular".
             if (isset($s['pricing']['category']) && is_string($s['pricing']['category'])) {
                 $data['pricing_category'] = $s['pricing']['category'];
@@ -816,6 +826,9 @@ class WhatsAppService
             }
             if ($data) {
                 $message->update($data);
+            }
+            if ($bsuid) {
+                app(WhatsAppChat::class)->learn($message, is_string($s['recipient_id'] ?? null) ? (string) preg_replace('/\D+/', '', $s['recipient_id']) : null, $bsuid);
             }
             if (($data['status'] ?? null) === 'failed') {
                 // Etapa de jornada: 131049 tenta de novo em 24 h; 131050 (pessoa parou as ofertas) tira o aceite.

@@ -5,6 +5,9 @@ namespace App\Services\Ai;
 use Anthropic\Client;
 use Anthropic\Lib\Streaming\MessageAccumulator;
 use App\Models\Integration;
+use GuzzleHttp\Client as GuzzleClient;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 
 /**
@@ -15,7 +18,7 @@ use RuntimeException;
  * - api: API da Anthropic com a API key (cobrança por uso);
  * - subscription: a assinatura Claude (Pro/Max) do próprio operador, pelo Claude Code CLI instalado no
  *   servidor ({@see ClaudeCodeCli}), autenticado com o token de `claude setup-token`. Serve tudo: textos/JSON
- *   (complete/json) e a revisão de módulos, que roda o CLI com as ferramentas do servidor MCP do OdSign.
+ *   (complete/json) e a revisão de módulos, que roda o CLI com as ferramentas do servidor MCP do ODSign.
  */
 class AnthropicService
 {
@@ -110,13 +113,42 @@ class AnthropicService
         return $this->effort && isset(self::EFFORTS[$this->effort]) ? $this->effort : self::DEFAULT_EFFORT;
     }
 
-    public function client(int $timeout = 180): Client
+    /**
+     * Cliente da API (só com a API key). $timeout em segundos; $maxRetries: novas tentativas do SDK em erro passageiro
+     * (conexão, 408, 409, 429, 5xx; padrão 2).
+     *
+     * O SDK só guarda o tempo limite (RequestOptions: "advisory only") e o transporte que ele acha sozinho
+     * (Psr18ClientDiscovery: um Guzzle sem opções, sem limite total) não o aplica. Com $enforce, o transporte é um
+     * Guzzle com o limite de verdade em cada tentativa (o total e, até 10 s, o da conexão) e a nova tentativa sai no
+     * recuo curto do SDK (até 0,5 s na primeira), sem a espera que a API pede (retry-after), para a chamada caber no
+     * tempo de quem chamou: para chamadas curtas, sem streaming (o assistente do WhatsApp). Sem $enforce, tudo como
+     * sempre: as respostas longas por streaming (revisão de módulos, planos de commit) não podem ser cortadas.
+     */
+    public function client(int $timeout = 180, bool $enforce = false, ?int $maxRetries = null): Client
     {
         if (! $this->apiKey) {
             throw new RuntimeException('Integração com a Anthropic não configurada. Informe a API key em Integrações › Anthropic.');
         }
+        $options = ['timeout' => $timeout, 'maxRetries' => $maxRetries ?? 2];
+        if ($enforce) {
+            $options['transporter'] = new GuzzleClient(['timeout' => $timeout, 'connect_timeout' => min(10, $timeout)]);
+            $options['middleware'] = [self::withoutRetryWait(...)];
+        }
 
-        return new Client(apiKey: $this->apiKey, requestOptions: ['timeout' => $timeout, 'maxRetries' => 2]);
+        return new Client(apiKey: $this->apiKey, requestOptions: $options);
+    }
+
+    /**
+     * Middleware do modo com limite imposto: tira da resposta de erro a espera pedida pela API (retry-after e
+     * retry-after-ms), que o SDK cumpriria antes da nova tentativa mesmo passando do limite.
+     *
+     * @param  \Closure(RequestInterface): ResponseInterface  $next
+     */
+    public static function withoutRetryWait(RequestInterface $request, \Closure $next): ResponseInterface
+    {
+        $response = $next($request);
+
+        return $response->getStatusCode() >= 400 ? $response->withoutHeader('retry-after')->withoutHeader('retry-after-ms') : $response;
     }
 
     /** Cliente do Claude Code CLI (conexão pela assinatura). */

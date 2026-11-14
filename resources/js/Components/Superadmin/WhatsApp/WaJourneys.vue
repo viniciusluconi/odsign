@@ -81,6 +81,7 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
                         <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-100"><div class="h-full rounded-full" :class="budgetPct >= 90 ? 'bg-warning-600' : 'bg-accent-600'" :style="{ width: `${budgetPct}%` }" /></div>
                     </div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-700">Pessoas com aceite pelo WhatsApp</dt><dd class="font-medium tabular-nums">{{ journeys.consents }} de {{ journeys.users }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Contatos do chat do site com aceite</dt><dd class="font-medium tabular-nums">{{ journeys.lead_consents }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-700">Teto por pessoa</dt><dd class="font-medium">4 a cada 30 dias</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-700">Horário do marketing</dt><dd class="text-right font-medium">dias úteis 9h–19h, sábado 9h–13h</dd></div>
                 </dl>
@@ -149,7 +150,7 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
                             <th class="text-right">Controle</th>
                             <th class="text-right">Não enviadas</th>
                             <th class="text-right">Custo</th>
-                            <th class="text-right">Contratações</th>
+                            <th class="text-right">Conversões</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -173,7 +174,7 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
                     </tbody>
                 </table>
             </div>
-            <p class="border-t border-ink-100 px-5 py-3 text-xs text-ink-700">Contratação: pagamento recebido na mesma conta até 7 dias depois do envio. Custo estimado pelos valores dos ajustes.</p>
+            <p class="border-t border-ink-100 px-5 py-3 text-xs text-ink-700">Conversão: pagamento recebido na mesma conta até 7 dias depois do envio; nas etapas do chat do site, cadastro com o mesmo celular até 14 dias depois. Custo estimado pelos valores dos ajustes.</p>
         </UiCard>
 
         <UiCard title="Últimas etapas" :padded="false">
@@ -187,6 +188,7 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
                             <td>
                                 <p>{{ r.user ?? '—' }}</p>
                                 <p v-if="r.account" class="text-xs text-ink-700">{{ r.account.name }}</p>
+                                <p v-else-if="r.lead" class="text-xs text-ink-700">Contato do chat do site</p>
                             </td>
                             <td><UiBadge :tone="STATUS_TONE[r.status] ?? 'neutral'">{{ r.status_label }}</UiBadge></td>
                             <td class="max-w-md text-xs text-ink-700">

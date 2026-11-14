@@ -11,7 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Cada mensagem enviada (ou ignorada) pelo WhatsApp da plataforma; a situação chega pelo webhook da Meta. body guarda o
  * texto como a pessoa recebeu (código e links pessoais mascarados; num arquivo, a legenda), media o arquivo enviado pela
  * equipe (tipo, formato, nome, tamanho, id na Meta e a cópia cifrada) e sender_id quem escreveu no Chat; ao ser criada,
- * a mensagem entra na conversa do número (WhatsAppChat::track).
+ * a mensagem entra na conversa do número (WhatsAppChat::track). to é o número ou, para quem usa nome de usuário no
+ * WhatsApp e não tem número na conversa, o BSUID; wa_id guarda o BSUID quando a situação da Meta o traz.
  */
 class WhatsappMessage extends Model
 {
@@ -39,7 +40,7 @@ class WhatsappMessage extends Model
 
     public function conversation(): BelongsTo
     {
-        return $this->belongsTo(WhatsappConversation::class, 'conversation_id');
+        return $this->belongsTo(SupportConversation::class, 'conversation_id');
     }
 
     /** Quem escreveu a mensagem no Chat (equipe); vazio nas automáticas e nas da IA. */

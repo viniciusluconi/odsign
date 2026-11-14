@@ -16,9 +16,13 @@ use App\Support\ShortLink;
  * lembrete e documento concluído para quem não tem e-mail. O resto vai só por e-mail (cada mensagem custa e enche o
  * celular da pessoa).
  *
- * Relacionamento (docs/estrategia-whatsapp.md): só para usuários da plataforma, pelas jornadas de App\Services\Journeys
- * (boas-vindas, primeiro envio, limite do plano, pedido e plano). As de marketing exigem o aceite da pessoa; nenhuma
- * conta na cota do plano.
+ * Relacionamento (docs/estrategia-whatsapp.md): para usuários da plataforma, pelas jornadas de App\Services\Journeys
+ * (boas-vindas, primeiro envio, limite do plano, pedido e plano), e para quem conversou pelo chat do site e não se
+ * cadastrou (as etapas lead_*, só com o aceite dado no chat). As de marketing exigem o aceite da pessoa; nenhuma conta
+ * na cota do plano.
+ *
+ * Atendimento: a resposta da equipe no chat do site vai pelo WhatsApp informado no chat quando a pessoa saiu dele
+ * (support_reply, utilidade).
  */
 final class WhatsAppActions
 {
@@ -45,9 +49,12 @@ final class WhatsAppActions
         'recursos' => ['label' => 'Recursos do plano', 'example' => '40 envelopes por mês, até 3 usuários e 20 envios por WhatsApp por mês'],
         'imagem' => ['label' => 'Imagem do cabeçalho', 'example' => 'boas-vindas.png', 'media' => true],
         'rastreio' => ['label' => 'Link de acompanhamento (botão)', 'example' => 'k3J9xQ2mWv0', 'button' => true],
+        'resposta' => ['label' => 'Resposta da equipe', 'example' => 'Oi! O plano Team tem 40 envelopes por mês e até 3 usuários.'],
+        'limite_gratis' => ['label' => 'Envelopes do plano grátis', 'example' => '5 envelopes por mês'],
+        'preco_inicial' => ['label' => 'Preço mensal do plano pago mais barato', 'example' => 'R$ 29,90'],
     ];
 
-    public const GROUPS = ['account' => 'Conta e acesso', 'signing' => 'Destinatários do documento', 'relationship' => 'Relacionamento com clientes'];
+    public const GROUPS = ['account' => 'Conta e acesso', 'signing' => 'Destinatários do documento', 'support' => 'Atendimento', 'relationship' => 'Relacionamento com clientes'];
 
     /** Mensagens fora das ações (respostas automáticas e as do Chat: equipe, modelo enviado pela equipe e IA). */
     public const OTHER_LABELS = ['relationship_reply' => 'Resposta automática', 'chat_reply' => 'Resposta da equipe', 'chat_template' => 'Modelo enviado pela equipe', 'chat_ai' => 'Resposta da IA'];
@@ -144,6 +151,16 @@ final class WhatsAppActions
             'recommended' => 'odsign_concluido',
             'keywords' => ['concluido', 'completed'],
             'avoid' => ['sender', 'remetente', 'primeira_conclusao'],
+        ],
+        'support_reply' => [
+            'group' => 'support',
+            'label' => 'Resposta da equipe no chat do site',
+            'description' => 'Quando a equipe responde no chat do site e a pessoa não está com ele aberto, a resposta vai para o WhatsApp que ela informou no chat (no máximo um aviso a cada 30 minutos por conversa). Se ela responder, a conversa continua pelo WhatsApp.',
+            'category' => 'UTILITY',
+            'variables' => ['nome', 'resposta'],
+            'quota' => false,
+            'recommended' => 'odsign_resposta_atendimento',
+            'keywords' => ['resposta_atendimento', 'atendimento'],
         ],
         'welcome' => [
             'group' => 'relationship',
@@ -256,6 +273,39 @@ final class WhatsAppActions
             'recommended' => 'odsign_plano_ativo',
             'keywords' => ['plano_ativo'],
         ],
+        'lead_followup' => [
+            'group' => 'relationship',
+            'label' => 'Contato do site: retorno',
+            'description' => '1 dia depois da primeira conversa no chat do site, às 10h, para quem aceitou as ofertas no chat e não tem cadastro: pergunta se resolveu e convida para criar a conta grátis.',
+            'category' => 'MARKETING',
+            'kind' => 'marketing',
+            'variables' => ['nome', 'rastreio'],
+            'quota' => false,
+            'recommended' => 'odsign_lead_retorno',
+            'keywords' => ['lead_retorno'],
+        ],
+        'lead_how' => [
+            'group' => 'relationship',
+            'label' => 'Contato do site: como funciona',
+            'description' => '4 dias depois da primeira conversa no chat do site, para quem aceitou as ofertas e ainda não tem cadastro: o que o ODSign resolve, com o link para a central de ajuda e para criar a conta.',
+            'category' => 'MARKETING',
+            'kind' => 'marketing',
+            'variables' => ['nome', 'rastreio'],
+            'quota' => false,
+            'recommended' => 'odsign_lead_como_funciona',
+            'keywords' => ['lead_como_funciona'],
+        ],
+        'lead_plans' => [
+            'group' => 'relationship',
+            'label' => 'Contato do site: planos',
+            'description' => '9 dias depois da primeira conversa no chat do site, para quem aceitou as ofertas e ainda não tem cadastro: o plano grátis e o preço do pago mais barato (de Superadmin › Planos).',
+            'category' => 'MARKETING',
+            'kind' => 'marketing',
+            'variables' => ['nome', 'limite_gratis', 'preco_inicial', 'rastreio'],
+            'quota' => false,
+            'recommended' => 'odsign_lead_planos',
+            'keywords' => ['lead_planos'],
+        ],
     ];
 
     /** Ações de relacionamento com clientes (jornadas). @return list<string> */
@@ -361,6 +411,11 @@ final class WhatsAppActions
                 'footer' => $footer,
                 'button_text' => 'Baixar documento',
             ],
+            'odsign_resposta_atendimento' => [
+                'label' => 'Resposta da equipe no chat do site',
+                'category' => 'UTILITY',
+                'body' => "Olá, {{nome}}! A equipe do *{$app}* respondeu a sua mensagem no chat do site:\n\n{{resposta}}\n\nPara continuar a conversa, é só responder por aqui.",
+            ],
         ];
     }
 
@@ -439,6 +494,25 @@ final class WhatsAppActions
                 'category' => 'UTILITY',
                 'body' => "Olá, {{nome}}! Pagamento confirmado: o plano {{plano}} já está ativo no *ODSign*.\n\nAgora você tem {{recursos}}. Obrigado pela confiança!",
                 'buttons' => [$track('Abrir o ODSign')],
+            ],
+            // Quem conversou pelo chat do site, aceitou as ofertas e não se cadastrou (docs/estrategia-whatsapp.md, seção 12).
+            'odsign_lead_retorno' => [
+                'label' => 'Contato do site: retorno',
+                'category' => 'MARKETING',
+                'body' => "Oi, {{nome}}! Aqui é do *ODSign*. Você conversou com a gente no chat do site: conseguiu resolver o que precisava?\n\nSe quiser testar, criar a conta é grátis e leva um minuto.",
+                'buttons' => [$track('Criar conta grátis'), $reply('Tenho uma dúvida'), $stop],
+            ],
+            'odsign_lead_como_funciona' => [
+                'label' => 'Contato do site: como funciona',
+                'category' => 'MARKETING',
+                'body' => "Oi, {{nome}}! Com o *ODSign*, você manda contratos e documentos para assinar por e-mail, WhatsApp ou SMS, e quem assina não precisa de conta nem de aplicativo.\n\nCada assinatura fica registrada na trilha do documento, com data, hora e IP.",
+                'buttons' => [$track('Ver como funciona'), $track('Criar conta grátis'), $stop],
+            ],
+            'odsign_lead_planos' => [
+                'label' => 'Contato do site: planos',
+                'category' => 'MARKETING',
+                'body' => 'Oi, {{nome}}! No *ODSign*, você começa grátis, com {{limite_gratis}}, e muda de plano quando precisar. Os planos pagos começam em {{preco_inicial}} por mês.',
+                'buttons' => [$track('Ver planos'), $track('Criar conta grátis'), $stop],
             ],
         ];
     }

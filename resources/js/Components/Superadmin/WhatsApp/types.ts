@@ -115,6 +115,8 @@ export interface WaJourneyStep {
     replied: number;
     optouts: number;
     cost: number;
+    /** Etapa de quem conversou pelo chat do site e não se cadastrou (conversão = cadastro em até 14 dias). */
+    lead: boolean;
     conversions: number;
 }
 
@@ -122,7 +124,10 @@ export interface WaJourneySend {
     id: number;
     step: string;
     step_label: string;
+    /** O usuário ou, nas etapas do chat do site, o nome informado pelo contato. */
     user: string | null;
+    /** Contato do chat do site (sem cadastro). */
+    lead: boolean;
     account: { id: number; name: string } | null;
     status: string;
     status_label: string;
@@ -162,6 +167,8 @@ export interface WaJourneys {
     budget_used: number;
     consents: number;
     users: number;
+    /** Contatos do chat do site com o aceite das ofertas dado no chat. */
+    lead_consents: number;
     steps: WaJourneyStep[];
     recent: WaJourneySend[];
 }
@@ -222,7 +229,13 @@ export interface WaChatRow {
     unread: number;
     mode: 'ai' | 'human';
     assignee: { id: number; name: string } | null;
+    /** Canal da conversa: WhatsApp, o chat do app (painel Ajuda) ou o chat do site e da central de ajuda. */
+    channel: WaChannel;
+    /** Mensagem livre da equipe agora (WhatsApp: janela de 24 h; app e site: sempre). */
+    can_reply: boolean;
     window_open: boolean;
+    /** App e site: a pessoa está com o chat aberto agora. */
+    online: boolean;
     verified: boolean;
     account: string | null;
     has_inbound: boolean;
@@ -247,7 +260,40 @@ export interface WaChatDetail extends WaChatRow {
     opened_at: string | null;
     closed_at: string | null;
     awaiting_rating: boolean;
+    /** App: a tela de onde a pessoa escreveu; app e site: a última consulta do chat. */
+    screen: string | null;
+    last_seen_at: string | null;
+    /** Site: o nome e o WhatsApp informados no chat, o aceite das ofertas, o aviso da resposta e a origem. */
+    site: WaSiteInfo | null;
 }
+
+/**
+ * Chat do site: o que a pessoa informou no chat (sem conferência; nas conversas antigas, o formulário com e-mail), o
+ * aceite das ofertas, como a resposta da equipe chega a quem saiu do chat e de onde a conversa começou.
+ */
+export interface WaSiteInfo {
+    name: string | null;
+    email: string | null;
+    phone: string | null;
+    company: string | null;
+    /** A identidade do contato já foi confirmada pelo código no e-mail como de um usuário (nesta conversa ou em outra). */
+    contact_user: { id: number; name: string; email: string; at: string | null } | null;
+    /** Dicas e ofertas pelo WhatsApp: aceitou, não quis ou ainda não respondeu (null). */
+    offers: 'accepted' | 'declined' | null;
+    offers_at: string | null;
+    /** Fora do chat, a resposta da equipe vai pelo WhatsApp, pelo e-mail (conversas antigas) ou não chega (modelo não aprovado). */
+    reply_notice: 'whatsapp' | 'email' | 'none';
+    /** Conversas do site com este contato (esta inclusa). */
+    conversations: number;
+    page: string | null;
+    referrer: string | null;
+    utm: { source?: string; medium?: string; campaign?: string } | null;
+    started_at: string | null;
+}
+
+export type WaChannel = 'whatsapp' | 'app' | 'site';
+
+export const CHANNEL_LABELS: Record<WaChannel, string> = { whatsapp: 'WhatsApp', app: 'Chat do app', site: 'Chat do site' };
 
 /** Chat: arquivo ou localização de uma mensagem (WhatsAppChat::mediaItem). url null: indisponível (error diz por quê). */
 export interface WaChatMedia {
@@ -275,6 +321,8 @@ export interface WaChatItem {
     template?: string | null;
     /** Conta que enviou (convites, lembretes e avisos de envelope). */
     account?: string | null;
+    /** Aviso de envelope (convite, lembrete, código de assinatura, concluído): vai à IA só com o rótulo. */
+    envelope_notice?: boolean;
     counts_quota?: boolean;
     buttons?: string[];
     media?: WaChatMedia | null;
@@ -282,6 +330,10 @@ export interface WaChatItem {
     status_label?: string;
     error?: string | null;
     action?: string;
+    /** App: a tela de onde a pessoa escreveu. */
+    screen?: string | null;
+    /** Site: a página do site ou da central de ajuda em que a pessoa estava. */
+    page?: string | null;
 }
 
 export interface WaChatCounts {
@@ -306,11 +358,44 @@ export interface WaChatThread {
 export interface WaAssistant {
     enabled: boolean;
     instructions: string;
+    /** Referência do produto inteira no prompt em cache (desligado: só o mapa, com buscar e ler). */
+    reference_inline: boolean;
     ready: boolean;
     issues: string[];
     model: string;
     followup_minutes: number;
     close_minutes: number;
+    /** Prompt fixo com a referência inteira: tokens estimados e preço de tabela para gravar e ler o cache (SupportAssistant::promptCache). */
+    prompt_cache: { tokens: number; write: string; read: string; model: string };
+    usage: WaAssistantUsage;
+    /** Dia (dd/mm/aaaa) em que assuntos e nomes dos envelopes passam a ir para a IA; null quando já vão. */
+    customer_data_from: string | null;
+    /** Chat do app (painel Ajuda): o interruptor, a prontidão (API key) e o custo dos últimos 30 dias. */
+    app: { enabled: boolean; ready: boolean; issues: string[]; usage: WaAssistantUsage };
+    /** Chat do site e da central de ajuda: o interruptor, o teto de gasto diário com o gasto de hoje, a prontidão e o custo. */
+    site: {
+        enabled: boolean;
+        daily_budget_usd: number;
+        ready: boolean;
+        issues: string[];
+        /** Teto do dia atingido: a IA para até 0h (Brasília) e sai a confirmação automática. */
+        over_budget: boolean;
+        spent_today: number;
+        spent_today_label: string;
+        usage: WaAssistantUsage;
+    };
+}
+
+/** Uso da IA nos últimos 30 dias, pelo preço de tabela (AssistantUsageMeter::summary); valores em US$ já formatados. */
+export interface WaAssistantUsage {
+    /** Respostas e lembretes medidos (também descartados e com falha). */
+    total: number;
+    /** Respostas enviadas pela IA (com os lembretes). */
+    responses: number;
+    cost: number;
+    cost_label: string;
+    per_response: string | null;
+    per_closed: string | null;
 }
 
 /** Números do Chat nos últimos 30 dias (WhatsAppChat::stats). */
@@ -410,23 +495,8 @@ export const TEMPLATE_TONE: Record<string, Tone> = {
     ARCHIVED: 'neutral',
 };
 
-/**
- * Formatação do WhatsApp em HTML seguro (*negrito*, _itálico_, ~riscado~ e quebras de linha), para v-html: o texto é
- * escapado antes. links: endereços https viram links (Chat).
- */
-export function waFormat(text: string | null | undefined, links = false): string {
-    const safe = String(text ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    const html = safe
-        .replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')
-        .replace(/(^|\s)_([^_\n]+)_(?=\s|$|[.,!?])/g, '$1<em>$2</em>')
-        .replace(/~([^~\n]+)~/g, '<s>$1</s>')
-        .replace(/\n/g, '<br>');
-    return links ? html.replace(/(https:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1" target="_blank" rel="noopener" class="text-accent-600 underline break-all">$1</a>') : html;
-}
+/** Formatação do WhatsApp em HTML seguro (lib/chatFormat): a mesma do chat do app. */
+export { waFormat } from '@/lib/chatFormat';
 
 const WEEKDAY = new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, weekday: 'long' });
 

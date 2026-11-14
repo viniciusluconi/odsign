@@ -5,6 +5,7 @@ namespace App\Services\WhatsApp;
 use App\Jobs\AnswerWhatsAppReply;
 use App\Jobs\FetchWhatsAppMedia;
 use App\Models\JourneySend;
+use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
@@ -13,7 +14,9 @@ use App\Services\Journeys\JourneyService;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
 use App\Support\Phone;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -27,13 +30,17 @@ use Illuminate\Support\Str;
  * - "Gostei muito" e nota 9 ou 10: agradecimento (e o link de avaliação, se configurado); "Foi ok" e 7 ou 8: pergunta
  *   o que faltou. Texto livre: confirmação (uma vez a cada 12 h) e e-mail ao suporte.
  *
- * As respostas saem em segundo plano (AnswerWhatsAppReply), pelo número que recebeu, no máximo 3 por hora por número
- * (proteção contra conversa em loop com robôs). Cada mensagem entra na conversa do número (WhatsAppChat), que a
- * equipe responde em Superadmin › WhatsApp › Chat:
+ * As respostas saem em segundo plano (AnswerWhatsAppReply), pelo número que recebeu, no máximo 3 por hora por conversa
+ * (proteção contra conversa em loop com robôs). Cada mensagem entra na conversa da pessoa (WhatsAppChat), que a
+ * equipe responde em Superadmin › Atendimento. Quem ativou nome de usuário no WhatsApp pode chegar sem o número, só
+ * com o BSUID (from_user_id): a mensagem entra na conversa do BSUID e as respostas vão para ele.
  *
  * - Assistente de IA ligado (SupportAssistant) e conversa com a IA: pedidos de ajuda, texto livre e a nota do
- *   atendimento vão para a IA, que resolve o atendimento sem passar para a equipe; se ela falhar, sai a confirmação
- *   automática e a equipe recebe o aviso por e-mail (pode assumir pelo Chat).
+ *   atendimento vão para a IA, que resolve o atendimento sem passar para a equipe; se ela falhar (erro, recusa, sem
+ *   texto ou a Meta não aceitou a resposta), sai a confirmação automática e a equipe recebe o aviso por e-mail (pode
+ *   assumir pelo Chat). Conversa travada por outra resposta ou pelo lembrete: a fila tenta de novo e, se desistir, sai
+ *   a confirmação com o aviso (giveUp). Quem pede para falar com alguém ("Quero ajuda", "Falar com alguém") recebe a
+ *   resposta da IA e a equipe recebe o aviso no sino e por e-mail ("a IA continua atendendo" só quando ela respondeu).
  * - Conversa com a equipe (alguém assumiu): nada automático sai, só a confirmação do SAIR.
  */
 class WhatsAppInbound
@@ -96,16 +103,23 @@ class WhatsAppInbound
 
     /**
      * @param  array<string, mixed>  $msg
-     * @param  list<array<string, mixed>>  $contacts  contatos do evento (nome do perfil no WhatsApp)
+     * @param  list<array<string, mixed>>  $contacts  contatos do evento (nome do perfil no WhatsApp e BSUID)
      */
     protected function store(array $msg, ?string $phoneId, array $contacts = []): void
     {
         $wamid = is_string($msg['id'] ?? null) ? $msg['id'] : null;
-        $from = is_string($msg['from'] ?? null) ? (string) preg_replace('/\D+/', '', $msg['from']) : '';
-        if (! $wamid || $from === '' || WhatsappReply::where('wamid', $wamid)->exists()) {
+        if (! $wamid || WhatsappReply::where('wamid', $wamid)->exists()) {
             return; // reentrega do mesmo evento
         }
         $type = is_string($msg['type'] ?? null) ? $msg['type'] : 'unknown';
+        // Quem ativou nome de usuário pode vir sem o número (from), só com o BSUID (from_user_id).
+        $from = is_string($msg['from'] ?? null) ? (string) preg_replace('/\D+/', '', $msg['from']) : '';
+        [$bsuid, $profile] = $this->sender($msg, $contacts, $from);
+        if ($from === '' && ! $bsuid) {
+            Log::warning('Mensagem recebida no WhatsApp sem número e sem BSUID: não entrou no Chat', ['wamid' => $wamid, 'type' => $type, 'bsuid_length' => is_string($msg['from_user_id'] ?? null) ? strlen($msg['from_user_id']) : null]);
+
+            return;
+        }
         // Arquivo: a legenda (ou o nome do arquivo) é o texto; o arquivo vem da Meta pela fila (FetchWhatsAppMedia).
         $text = match ($type) {
             'button' => $msg['button']['text'] ?? $msg['button']['payload'] ?? null,
@@ -121,13 +135,16 @@ class WhatsAppInbound
         $contextId = is_string($msg['context']['id'] ?? null) ? $msg['context']['id'] : null;
         $original = $contextId ? WhatsappMessage::where('wamid', $contextId)->first() : null;
         $journey = $original ? JourneySend::where('whatsapp_message_id', $original->id)->first() : null;
+        // Só com o BSUID: vale o número que a conversa dele já conhece (de uma mensagem anterior com os dois).
+        $number = $from !== '' ? $from : (string) SupportConversation::where('bsuid', $bsuid)->value('wa_id');
         // Resposta a um aviso de envelope: o user_id da mensagem é quem enviou o documento, não quem escreve.
-        $user = ($original && ! $original->recipient_id ? $original->user : null) ?? $this->consent->usersByWhatsapp($from)->first();
+        $user = ($original && ! $original->recipient_id ? $original->user : null) ?? $this->consent->usersByWhatsapp($number)->first();
         $intent = in_array($type, self::SILENT, true) ? 'text' : self::intent($text);
 
         $reply = WhatsappReply::create([
             'wamid' => $wamid,
-            'from' => mb_substr($from, 0, 20),
+            'from' => $from !== '' ? mb_substr($from, 0, 20) : null,
+            'bsuid' => $bsuid,
             'user_id' => $user?->id,
             'whatsapp_message_id' => $original?->id,
             'journey_send_id' => $journey?->id,
@@ -141,12 +158,15 @@ class WhatsAppInbound
             $journey->update(['reply' => mb_substr((string) $text, 0, 60), 'replied_at' => now()]);
         }
         if ($intent === 'optout') {
-            $this->consent->revokeWhatsapp($from, 'whatsapp');
+            $this->consent->revokeWhatsapp($number, 'whatsapp');
+            // Sem número conhecido: sai o usuário que recebeu a mensagem respondida (jornada, boas-vindas).
+            if ($number === '' && $user) {
+                $this->consent->revoke($user, ['whatsapp'], 'whatsapp');
+            }
         }
         if ($user && in_array($intent, ['help', 'negative'], true)) {
             $this->consent->pause($user, 7);
         }
-        $profile = collect($contacts)->first(fn ($c) => is_array($c) && preg_replace('/\D+/', '', (string) ($c['wa_id'] ?? '')) === $from) ?? ($contacts[0] ?? []);
         $conversation = $this->chat->received($reply, is_string($profile['profile']['name'] ?? null) ? $profile['profile']['name'] : null, $user);
         if (! in_array($type, self::SILENT, true)) {
             // Com a IA, espera alguns segundos: quem manda várias mensagens seguidas recebe uma resposta só.
@@ -162,6 +182,26 @@ class WhatsAppInbound
                 Log::warning('Falha ao baixar o arquivo recebido no WhatsApp', ['reply_id' => $reply->id, 'error' => $e->getMessage()]);
             }
         }
+    }
+
+    /**
+     * BSUID de quem escreveu (from_user_id ou o user_id do contato) e o contato do evento (nome do perfil): o do mesmo
+     * número ou do mesmo BSUID; sem como conferir, o primeiro do evento. O BSUID do contato só vale para o contato que
+     * corresponde à mensagem (ou o único do evento, quando ela não traz o número).
+     *
+     * @param  array<string, mixed>  $msg
+     * @param  list<mixed>  $contacts
+     * @return array{0: string|null, 1: array<string, mixed>}
+     */
+    protected function sender(array $msg, array $contacts, string $from): array
+    {
+        $bsuid = WhatsAppChat::bsuid($msg['from_user_id'] ?? null);
+        $contacts = array_values(array_filter($contacts, 'is_array'));
+        $match = collect($contacts)->first(fn (array $c) => ($from !== '' && is_string($c['wa_id'] ?? null) && preg_replace('/\D+/', '', $c['wa_id']) === $from)
+            || ($bsuid && ($c['user_id'] ?? null) === $bsuid));
+        $bsuid ??= WhatsAppChat::bsuid(($match ?? ($from === '' && count($contacts) === 1 ? $contacts[0] : []))['user_id'] ?? null);
+
+        return [$bsuid, $match ?? ($contacts[0] ?? [])];
     }
 
     /**
@@ -182,7 +222,10 @@ class WhatsAppInbound
         };
     }
 
-    /** Resposta (IA ou automática) e aviso ao suporte (chamado pela fila). */
+    /**
+     * Resposta (IA ou automática) e aviso ao suporte (chamado pela fila). Com a conversa travada pela IA (outra
+     * resposta ou o lembrete), lança AssistantBusyException sem marcar a mensagem: a fila tenta de novo.
+     */
     public function answer(WhatsappReply $reply): void
     {
         if ($reply->answered) {
@@ -191,14 +234,31 @@ class WhatsAppInbound
         $conversation = $reply->conversation;
         $assistant = app(SupportAssistant::class);
         $aiFailed = false;
-        // Equipe atendendo (alguém assumiu, ou a IA passou a conversa): nada automático, só a confirmação do SAIR.
-        if ($conversation && $conversation->mode === 'human' && $reply->intent !== 'optout' && ($conversation->assigned_to || $assistant->active())) {
+        if ($this->teamAttending($reply, $assistant)) {
             $reply->update(['answered' => true]);
 
             return;
         }
-        if ($assistant->handles($conversation, (string) $reply->intent)) {
-            if ($assistant->answer($reply)) {
+        if ($conversation && $assistant->handles($conversation, (string) $reply->intent)) {
+            $outcome = $assistant->answer($reply);
+            if ($outcome === SupportAssistant::BUSY) {
+                throw new AssistantBusyException($reply->id);
+            }
+            if ($outcome !== SupportAssistant::FAILED) {
+                // Pediu para falar com alguém ("Quero ajuda", "Falar com alguém"): a equipe recebe o aviso no sino e
+                // por e-mail (pode assumir pelo Chat), dizendo que a IA continua atendendo só quando a resposta da IA
+                // saiu (esta ou a que considerou esta mensagem). Sem resposta da IA (limite por hora), o aviso comum;
+                // com a equipe já atendendo (assumiu enquanto a IA escrevia), nada.
+                if ($reply->intent === 'help') {
+                    $conversation->refresh();
+                    $aiAnswered = $outcome === SupportAssistant::SENT || (int) $conversation->answered_reply_id >= $reply->id;
+                    // Um aviso por resposta da IA: dois pedidos (o botão e a mesma frase digitada) cobertos pela mesma
+                    // resposta não mandam dois e-mails.
+                    $first = ! $aiAnswered || Cache::add('whatsapp-help-notice:'.$conversation->id.':'.(int) $conversation->answered_reply_id, true, now()->addHour());
+                    if (($aiAnswered || $conversation->mode === 'ai') && $first) {
+                        $this->notifySupport($reply, $aiAnswered);
+                    }
+                }
                 $reply->update(['answered' => true]);
 
                 return;
@@ -206,10 +266,50 @@ class WhatsAppInbound
             // A IA não conseguiu responder: confirmação automática e aviso técnico à equipe (que pode assumir pelo Chat).
             $aiFailed = true;
         }
+        $this->automatic($reply, $aiFailed);
+    }
+
+    /**
+     * A fila desistiu da resposta (AnswerWhatsAppReply: erro, tempo esgotado ou a conversa travada demais): se a
+     * mensagem ainda está sem resposta, sai a confirmação automática e a equipe recebe o aviso, uma vez. Já respondida
+     * (também pela resposta da IA que considerou esta mensagem) ou com a equipe atendendo, nada sai.
+     */
+    public function giveUp(WhatsappReply $reply): void
+    {
+        $reply->refresh();
+        if ($reply->answered) {
+            return;
+        }
+        $conversation = $reply->conversation;
+        $assistant = app(SupportAssistant::class);
+        if (($conversation && (int) $conversation->answered_reply_id >= $reply->id) || $this->teamAttending($reply, $assistant)) {
+            $reply->update(['answered' => true]);
+
+            return;
+        }
+        $this->automatic($reply, $assistant->handles($conversation, (string) $reply->intent));
+    }
+
+    /** Equipe atendendo (alguém assumiu, ou a IA passou a conversa): nada automático, só a confirmação do SAIR. */
+    protected function teamAttending(WhatsappReply $reply, SupportAssistant $assistant): bool
+    {
+        $c = $reply->conversation;
+
+        return $c && $c->mode === 'human' && $reply->intent !== 'optout' && ($c->assigned_to || $assistant->active());
+    }
+
+    /**
+     * Resposta automática pelo número que recebeu a mensagem e aviso ao suporte. $aiFailed: a IA devia responder e não
+     * conseguiu (a confirmação sai sempre e a equipe recebe o aviso).
+     */
+    protected function automatic(WhatsappReply $reply, bool $aiFailed): void
+    {
+        $conversation = $reply->conversation;
         $settings = JourneyService::settings();
         $hours = $settings['support_hours'];
         $text = match ($reply->intent) {
-            'optout' => 'Pronto, você não vai mais receber dicas e ofertas do *ODSign* por aqui. Para voltar, acesse Meu perfil › Comunicações.',
+            // Quem tem cadastro volta em Meu perfil; quem só conversou pelo chat do site, no próprio chat.
+            'optout' => 'Pronto, você não vai mais receber dicas e ofertas do *ODSign* por aqui.'.($reply->user || $this->consent->usersByWhatsapp((string) $reply->from)->isNotEmpty() ? ' Para voltar, acesse Meu perfil › Comunicações.' : ''),
             'help' => "Recebemos o seu pedido de ajuda. Nossa equipe vai entrar em contato com você em {$hours}.",
             'negative' => 'Sentimos muito. Conte o que aconteceu respondendo esta mensagem: nossa equipe vai entrar em contato com você.',
             'positive' => 'Que bom! Obrigado por usar o *ODSign*.'.($settings['review_url'] !== '' ? ' Se puder, deixe a sua avaliação: '.$settings['review_url'] : ''),
@@ -220,41 +320,57 @@ class WhatsAppInbound
         if (in_array($reply->intent, ['help', 'negative', 'text'], true) || $aiFailed) {
             $this->notifySupport($reply);
         }
-        $answeredLastHour = WhatsappReply::where('from', $reply->from)->where('answered', true)->where('updated_at', '>=', now()->subHour())->count();
-        if ($text && ($answeredLastHour < 3 || $reply->intent === 'optout')) {
+        // Para a conversa: o número ou, de quem usa nome de usuário e não mandou o número, o BSUID.
+        $to = $conversation?->address() ?: (string) $reply->from;
+        // No máximo 3 respostas automáticas por hora para a mesma pessoa (proteção contra conversa em loop com robôs):
+        // contam só as que saíram, não as mensagens que a IA respondeu (a confirmação de falha da IA sai sempre).
+        $sentLastHour = WhatsappMessage::where('action', 'relationship_reply')->where('created_at', '>=', now()->subHour())
+            ->when($conversation, fn ($q) => $q->where('conversation_id', $conversation->id), fn ($q) => $q->where('to', $to))->count();
+        if ($text && $to !== '' && ($sentLastHour < 3 || $reply->intent === 'optout')) {
             $user = $reply->user;
-            app(WhatsAppService::class)->sendText($reply->from, $text, $reply->phone_number_id, ['user_id' => $user?->id, 'account_id' => $user?->account_id]);
+            app(WhatsAppService::class)->sendText($to, $text, $reply->phone_number_id, ['user_id' => $user?->id, 'account_id' => $user?->account_id]);
         }
         $reply->update(['answered' => true]);
     }
 
     protected function acknowledgedRecently(WhatsappReply $reply): bool
     {
-        return WhatsappReply::where('from', $reply->from)->where('intent', 'text')->where('answered', true)->whereKeyNot($reply->id)->where('updated_at', '>=', now()->subHours(12))->exists();
+        return $this->samePerson($reply)->where('intent', 'text')->where('answered', true)->whereKeyNot($reply->id)->where('updated_at', '>=', now()->subHours(12))->exists();
     }
 
-    /** E-mail aos Superadmins ativos com quem escreveu, a conta e a mensagem, com o botão para responder pelo Chat. */
-    public function notifySupport(WhatsappReply $reply): void
+    /** Mensagens recebidas da mesma pessoa: as da conversa (com número ou só o BSUID) ou, sem ela, as do mesmo número. */
+    protected function samePerson(WhatsappReply $reply): Builder
+    {
+        return $reply->conversation_id ? WhatsappReply::where('conversation_id', $reply->conversation_id) : WhatsappReply::where('from', (string) $reply->from);
+    }
+
+    /**
+     * E-mail aos Superadmins ativos com quem escreveu, a conta e a mensagem, com o botão para responder pelo Chat.
+     * $aiAnswering: pedido para falar com alguém em conversa que continua com a IA (a equipe pode assumir).
+     */
+    public function notifySupport(WhatsappReply $reply, bool $aiAnswering = false): void
     {
         $user = $reply->user;
         $conversation = $reply->conversation;
         $label = WhatsappReply::INTENT_LABELS[$reply->intent] ?? 'Mensagem';
         $details = array_values(array_filter([
-            ['label' => 'Celular', 'value' => Phone::format($conversation?->phone ?: Phone::fromWaId($reply->from))],
+            ['label' => 'Celular', 'value' => $conversation ? $conversation->numberLabel() : Phone::format(Phone::fromWaId($reply->from))],
             $conversation?->name ? ['label' => 'Nome no WhatsApp', 'value' => $conversation->name] : null,
             $user ? ['label' => 'Cadastro com o celular', 'value' => $user->name.' · '.$user->email] : null,
             $user?->account ? ['label' => 'Conta', 'value' => $user->account->name] : null,
             $reply->journey ? ['label' => 'Respondeu à mensagem', 'value' => WhatsAppActions::label($reply->journey->step)] : null,
         ]));
         $messages = $reply->text ? [['label' => 'Mensagem', 'text' => $reply->text]] : [];
-        $url = $conversation ? route('superadmin.whatsapp.index', ['tab' => 'chat', 'conversa' => $conversation->id]) : null;
+        $url = $conversation ? route('superadmin.support.index', ['conversa' => $conversation->id]) : null;
         // Sino da equipe (módulo Integrações): junta as mensagens da mesma conversa enquanto ninguém abre o aviso.
         app(PlatformAlerts::class)->whatsappSupport($reply);
         $team = User::where('is_superadmin', true)->where('status', 'active')->pluck('email')->filter()->unique();
         foreach ($team as $to) {
             app(Notifier::class)->plain($to, 'WhatsApp: '.$label.($user ? ' de '.$user->name : ''), $label.' pelo WhatsApp', [], $url ? 'Responder no Chat' : null, $url, null, [
                 'icon' => 'lembrete',
-                'lead' => 'Mensagem recebida no WhatsApp da plataforma. Responda pelo Chat em Superadmin › WhatsApp (dentro de 24 h da última mensagem da pessoa) ou pelo e-mail.',
+                'lead' => $aiAnswering
+                    ? 'A pessoa pediu para falar com alguém no WhatsApp da plataforma. A IA continua atendendo; para falar você com a pessoa, assuma a conversa pelo Chat em Superadmin › WhatsApp (dentro de 24 h da última mensagem da pessoa).'
+                    : 'Mensagem recebida no WhatsApp da plataforma. Responda pelo Chat em Superadmin › WhatsApp (dentro de 24 h da última mensagem da pessoa) ou pelo e-mail.',
                 'replyToEmail' => $user?->email,
                 'details' => $details,
                 'messages' => $messages,

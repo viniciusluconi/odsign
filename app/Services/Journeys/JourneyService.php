@@ -11,6 +11,8 @@ use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\SmsMessage;
 use App\Models\Subscription;
+use App\Models\SupportContact;
+use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
@@ -30,7 +32,9 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
- * Jornadas de relacionamento pelo WhatsApp (docs/estrategia-whatsapp.md), só para usuários da plataforma.
+ * Jornadas de relacionamento pelo WhatsApp (docs/estrategia-whatsapp.md): para usuários da plataforma e, nas etapas
+ * lead_*, para quem conversou pelo chat do site, aceitou as ofertas ali e não se cadastrou (contato do site, sem
+ * usuário; sai da jornada quando o celular aparece num cadastro).
  *
  * - Gatilhos do app (cadastro, primeiro acesso, cartão recusado, plano ativado) criam a etapa na hora; o agendador
  *   (whatsapp:journeys, a cada 5 min) descobre as demais (dia 2 e 7 sem envio, 60 dias parado, primeira conclusão,
@@ -118,6 +122,22 @@ class JourneyService
         return $row;
     }
 
+    /** Etapa de um contato do chat do site (as lead_*), uma vez por ocorrência. */
+    public function triggerContact(SupportContact $contact, string $step, string $reference, ?Carbon $due = null): ?JourneySend
+    {
+        if (! JourneySteps::lead($step) || ! $this->enabled()) {
+            return null;
+        }
+        try {
+            return JourneySend::firstOrCreate(
+                ['contact_id' => $contact->id, 'step' => $step, 'reference' => mb_substr($reference, 0, 80)],
+                ['due_at' => $due ?? now(), 'status' => 'scheduled'],
+            );
+        } catch (QueryException) {
+            return null; // dois gatilhos ao mesmo tempo: o índice único segura o segundo
+        }
+    }
+
     public function triggerAdmins(Account $account, string $step, string $reference, ?Carbon $due = null, bool $now = false): void
     {
         foreach ($this->admins($account) as $user) {
@@ -161,8 +181,29 @@ class JourneyService
         $this->discoverFirstCompletion($now);
         $this->discoverLimits($now);
         $this->discoverPendingOrders($now);
+        $this->discoverLeads($now);
 
         return JourneySend::count() - $before;
+    }
+
+    /**
+     * Contatos do chat do site com o aceite das ofertas e sem cadastro: cada etapa lead_* no dia dela (dias depois da
+     * primeira conversa, às 10h de Brasília). Quem se cadastrou fica de fora (a etapa também confere de novo ao sair).
+     */
+    protected function discoverLeads(Carbon $now): void
+    {
+        foreach (JourneySteps::leadSteps() as $step) {
+            $days = (int) (JourneySteps::get($step)['days'] ?? 1);
+            $contacts = SupportContact::whereNotNull('marketing_whatsapp_at')->whereNotNull('phone')
+                ->whereBetween('created_at', [$now->copy()->subDays($days + 2), $now->copy()->subDays($days)])->get();
+            foreach ($contacts as $contact) {
+                if ($contact->linkedUser()) {
+                    continue;
+                }
+                $due = Carbon::instance($contact->created_at)->timezone(Dates::tz())->addDays($days)->setTime(BusinessHours::SEND_AT, 0)->timezone(config('app.timezone', 'UTC'));
+                $this->triggerContact($contact, $step, 'site', $due);
+            }
+        }
     }
 
     /** Dia 2 (às 10h) e dia 7 depois da criação da conta, se ela ainda não enviou nenhum envelope. */
@@ -274,6 +315,9 @@ class JourneyService
         }
         if ($row->due_at->lt($now->copy()->subDays($step['expires']))) {
             return $this->skip($row, 'Passou do tempo em que a mensagem fazia sentido.');
+        }
+        if ($row->contact_id || JourneySteps::lead($row->step)) {
+            return $this->evaluateLead($row, $step, $now);
         }
         $user = $row->user;
         $account = $user?->account;
@@ -416,6 +460,13 @@ class JourneyService
         if (! $this->consent->active($user, 'whatsapp')) {
             return 'Sem aceite de dicas e ofertas pelo WhatsApp.';
         }
+
+        return $this->channelBlock($row, $phoneId, (string) $user->phone);
+    }
+
+    /** Condições do canal para qualquer marketing: número de relacionamento, limite, qualidade, orçamento e entregas. */
+    protected function channelBlock(JourneySend $row, ?string $phoneId, string $phone): ?string
+    {
         if (! $phoneId) {
             return 'Sem número de relacionamento (Superadmin › WhatsApp › Visão geral › Usar para relacionamento).';
         }
@@ -434,7 +485,7 @@ class JourneyService
         if ($this->budgetLeft() < self::settings()['cost_marketing']) {
             return 'Orçamento de marketing do mês esgotado.';
         }
-        if ($this->recentFailures($user)) {
+        if ($this->recentFailures($phone)) {
             return 'Três falhas seguidas de entrega para este celular.';
         }
 
@@ -444,11 +495,15 @@ class JourneyService
     /** Quando o marketing pode sair (null = agora): pausa da pessoa, teto, intervalo, capacidade e horário. */
     protected function marketingWait(User $user, array $step, Carbon $now): ?Carbon
     {
-        $wait = [];
-        if ($user->marketing_paused_until && $user->marketing_paused_until->gt($now)) {
-            $wait[] = $user->marketing_paused_until->copy();
-        }
-        $recent = $this->recentMarketing($user, $now);
+        $paused = $user->marketing_paused_until && $user->marketing_paused_until->gt($now) ? $user->marketing_paused_until->copy() : null;
+
+        return $this->waitFor($this->recentMarketing($user, $now), $paused, $step, $now);
+    }
+
+    /** @param  Collection<int, Carbon>  $recent  envios de marketing da pessoa nos últimos 30 dias */
+    protected function waitFor(Collection $recent, ?Carbon $paused, array $step, Carbon $now): ?Carbon
+    {
+        $wait = $paused ? [$paused] : [];
         $cap = $step['tier'] >= 4 ? JourneySteps::LOW_TIER_CAP : JourneySteps::MONTHLY_CAP;
         if ($recent->count() >= $cap) {
             // Libera quando sair da janela de 30 dias a mensagem que mantém o teto cheio.
@@ -481,18 +536,118 @@ class JourneyService
             ->where('action', '!=', 'relationship_reply')->distinct()->count('to');
     }
 
-    protected function recentFailures(User $user): bool
+    protected function recentFailures(string $phone): bool
     {
-        $last = WhatsappMessage::where('to', $user->phone)->where('action', '!=', 'relationship_reply')->latest('id')->limit(3)->pluck('status');
+        $last = WhatsappMessage::where('to', $phone)->where('action', '!=', 'relationship_reply')->latest('id')->limit(3)->pluck('status');
 
         return $last->count() === 3 && $last->every(fn ($s) => $s === 'failed');
     }
 
     protected function inControlGroup(User $user, string $step): bool
     {
+        return $this->controlKey((string) $user->id, $step);
+    }
+
+    protected function controlKey(string $key, string $step): bool
+    {
         $pct = self::settings()['control_pct'];
 
-        return $pct > 0 && (crc32($user->id.'|'.$step) % 100) < $pct;
+        return $pct > 0 && (crc32($key.'|'.$step) % 100) < $pct;
+    }
+
+    // ---------------------------------------------------------------- contatos do chat do site
+
+    /** Etapa lead_*: as mesmas regras do marketing, para o contato do site (aceite dado no chat, sem cadastro). */
+    protected function evaluateLead(JourneySend $row, array $step, Carbon $now): string
+    {
+        $contact = $row->contact;
+        if ($reason = $this->leadProblem($contact)) {
+            return $this->skip($row, $reason);
+        }
+        if (! $this->whatsapp->ready($row->step)) {
+            return $this->skip($row, 'Ação sem modelo aprovado ou desligada (Superadmin › WhatsApp › Ações).');
+        }
+        if ($row->step === 'lead_plans' && (! $this->freePlan() || ! $this->cheapestPlan())) {
+            return $this->skip($row, 'Sem plano grátis ou plano pago à venda para a mensagem (Superadmin › Planos).');
+        }
+        $phoneId = $this->whatsapp->relationshipNumberId();
+        if ($reason = $this->channelBlock($row, $phoneId, (string) $contact->phone)) {
+            return $this->skip($row, $reason);
+        }
+        if ($until = $this->leadWait($contact, $step, $now)) {
+            $row->update(['due_at' => $until, 'reason' => null]);
+
+            return 'deferred';
+        }
+        if ($this->controlKey('contact:'.$contact->id, $row->step)) {
+            $row->update(['status' => 'control', 'reason' => 'Grupo de controle: não recebe, para medir o ganho real da jornada.']);
+
+            return 'control';
+        }
+        $code = $this->newCode();
+        $values = $this->leadValues($contact) + ['rastreio' => $code];
+        $message = $this->whatsapp->queue($row->step, (string) $contact->phone, $values, ['phone_number_id' => $phoneId]);
+        if (! $message) {
+            return $this->skip($row, 'O WhatsApp não preparou a mensagem (ação indisponível).');
+        }
+        $row->update(['status' => 'sent', 'sent_at' => now(), 'whatsapp_message_id' => $message->id, 'code' => $code, 'links' => $this->links($row, null, $step), 'attempts' => $row->attempts + 1, 'reason' => null]);
+
+        return 'sent';
+    }
+
+    /** Quem nunca recebe as etapas lead_* (null: pode receber). */
+    protected function leadProblem(?SupportContact $contact): ?string
+    {
+        if (! $contact || ! $contact->phone) {
+            return 'Contato do site sem WhatsApp.';
+        }
+        if (! $this->consent->contactActive($contact)) {
+            return 'Sem aceite de dicas e ofertas pelo WhatsApp.';
+        }
+        if (! SignupService::brazilianMobile($contact->phone)) {
+            return 'Marketing só vai para celulares brasileiros.';
+        }
+        if ($contact->linkedUser()) {
+            return 'O celular já tem cadastro: a pessoa segue as jornadas de usuário.';
+        }
+
+        return null;
+    }
+
+    /** Teto, intervalo, capacidade e horário do contato e, com uma conversa do site em andamento, 12 h depois dela. */
+    protected function leadWait(SupportContact $contact, array $step, Carbon $now): ?Carbon
+    {
+        $recent = JourneySend::where('contact_id', $contact->id)->where('status', 'sent')->whereIn('step', JourneySteps::marketingSteps())
+            ->where('sent_at', '>=', $now->copy()->subDays(30))->pluck('sent_at')->map(fn ($d) => Carbon::parse($d))->values();
+        $talking = SupportConversation::where('contact_id', $contact->id)->whereNull('closed_at')->where('last_message_at', '>=', $now->copy()->subHours(12))->max('last_message_at');
+        $paused = $talking ? Carbon::parse($talking)->addHours(12) : null;
+
+        return $this->waitFor($recent, $paused, $step, $now);
+    }
+
+    /** @return array<string, string> variáveis das etapas lead_* (WhatsAppActions::VARIABLES) */
+    public function leadValues(SupportContact $contact): array
+    {
+        $free = $this->freePlan();
+        $paid = $this->cheapestPlan();
+
+        return [
+            'nome' => $contact->firstName(),
+            'limite_gratis' => self::envelopes($free?->max_envelopes_month),
+            'preco_inicial' => self::money($paid?->effectivePrice() ?? 0),
+        ];
+    }
+
+    /** Plano grátis à venda no site (o começo de quem se cadastra). */
+    protected function freePlan(): ?Plan
+    {
+        return Plan::where('active', true)->where('is_public', true)->where('cycle', 'monthly')->where('price', '<=', 0)->orderBy('sort_order')->first();
+    }
+
+    /** Plano mensal pago mais barato à venda no site. */
+    protected function cheapestPlan(): ?Plan
+    {
+        return Plan::where('active', true)->where('is_public', true)->where('purchasable', true)->where('cycle', 'monthly')->where('price', '>', 0)->orderBy('price')->first();
     }
 
     public function budgetUsed(?Carbon $now = null): float
@@ -557,7 +712,7 @@ class JourneyService
                     'total' => (string) $limit,
                     'proximo' => (string) ($next?->name ?? ''),
                     'proximo_limite' => self::envelopes($next?->max_envelopes_month),
-                    'preco' => self::money((float) ($next?->price ?? 0)).'/mês',
+                    'preco' => self::money($next?->effectivePrice() ?? 0).'/mês',
                     'data' => now()->addMonthNoOverflow()->startOfMonth()->format('d/m'),
                 ];
                 break;
@@ -578,17 +733,23 @@ class JourneyService
     }
 
     /** @return list<string> destino de cada botão de link, na ordem do modelo */
-    protected function links(JourneySend $row, Account $account, array $step): array
+    protected function links(JourneySend $row, ?Account $account, array $step): array
     {
         return array_values(array_map(fn (string $target) => $this->target($target, $row, $account), $step['links']));
     }
 
-    protected function target(string $target, JourneySend $row, Account $account): string
+    protected function target(string $target, JourneySend $row, ?Account $account): string
     {
         if (str_starts_with($target, 'help:')) {
             return 'https://'.config('site.docs_domain').'/'.substr($target, 5);
         }
-        if ($target === 'plan') {
+        if (str_starts_with($target, 'site:')) {
+            return 'https://'.config('site.domain').'/'.ltrim(substr($target, 5), '/');
+        }
+        if ($target === 'signup') {
+            return rtrim((string) config('app.url'), '/').'/cadastro';
+        }
+        if ($target === 'plan' && $account) {
             $plan = match ($row->step) {
                 'limit_warning', 'limit_reached' => $this->nextPlan($account->plan, $account->limit('max_envelopes_month')),
                 'card_declined' => Plan::find((int) (explode(':', $row->reference)[1] ?? 0)),
@@ -680,6 +841,9 @@ class JourneyService
             if ($row->user) {
                 $this->consent->set($row->user, 'whatsapp', false, 'delivery');
             }
+            if ($row->contact) {
+                $this->consent->setContact($row->contact, false, 'delivery');
+            }
             $row->update(['status' => 'failed', 'reason' => 'A pessoa pediu ao WhatsApp para parar as ofertas: aceite retirado.']);
 
             return;
@@ -718,7 +882,7 @@ class JourneyService
     public function stats(): array
     {
         $s = self::settings();
-        $rows = JourneySend::where('created_at', '>=', now()->subDays(90))->get(['id', 'step', 'status', 'whatsapp_message_id', 'clicks', 'reply', 'sent_at', 'account_id']);
+        $rows = JourneySend::where('created_at', '>=', now()->subDays(90))->get(['id', 'step', 'status', 'whatsapp_message_id', 'clicks', 'reply', 'sent_at', 'account_id', 'contact_id']);
         $messages = WhatsappMessage::whereIn('id', $rows->pluck('whatsapp_message_id')->filter()->values())->get(['id', 'delivered_at', 'read_at'])->keyBy('id');
         $optouts = WhatsappReply::where('intent', 'optout')->whereIn('journey_send_id', $rows->pluck('id'))->pluck('journey_send_id')->flip();
         $out = [];
@@ -742,7 +906,8 @@ class JourneyService
                 'replied' => $sent->whereNotNull('reply')->count(),
                 'optouts' => $list->filter(fn ($r) => isset($optouts[$r->id]))->count(),
                 'cost' => round($list->where('status', 'sent')->count() * ($def['kind'] === 'marketing' ? $s['cost_marketing'] : $s['cost_utility']), 2),
-                'conversions' => $this->conversions($list->where('status', 'sent')),
+                'lead' => ($def['audience'] ?? null) === 'lead',
+                'conversions' => ($def['audience'] ?? null) === 'lead' ? $this->leadConversions($list->where('status', 'sent')) : $this->conversions($list->where('status', 'sent')),
             ];
         }
 
@@ -756,14 +921,24 @@ class JourneyService
             && Payment::where('account_id', $r->account_id)->where('status', 'received')->whereBetween('paid_at', [$r->sent_at, $r->sent_at->copy()->addDays(7)])->exists())->count();
     }
 
+    /** Contatos do site que se cadastraram com o mesmo celular até 14 dias depois do envio. */
+    protected function leadConversions(Collection $sent): int
+    {
+        $phones = SupportContact::whereIn('id', $sent->pluck('contact_id')->filter()->unique()->values())->pluck('phone', 'id');
+
+        return $sent->filter(fn (JourneySend $r) => $r->sent_at && ($phone = $phones[$r->contact_id] ?? null)
+            && User::where('phone', $phone)->whereBetween('created_at', [$r->sent_at, $r->sent_at->copy()->addDays(14)])->exists())->count();
+    }
+
     /** @return list<array<string, mixed>> últimas etapas (para conferir o que saiu e por que algo não saiu) */
     public function recent(int $limit = 40): array
     {
-        return JourneySend::with(['user:id,name,deleted_at', 'account:id,name,deleted_at'])->latest('id')->limit($limit)->get()->map(fn (JourneySend $r) => [
+        return JourneySend::with(['user:id,name,deleted_at', 'account:id,name,deleted_at', 'contact:id,name'])->latest('id')->limit($limit)->get()->map(fn (JourneySend $r) => [
             'id' => $r->id,
             'step' => $r->step,
             'step_label' => WhatsAppActions::label($r->step),
-            'user' => $r->user?->name,
+            'user' => $r->user?->name ?? $r->contact?->name,
+            'lead' => (bool) $r->contact_id,
             'account' => $r->account ? ['id' => $r->account->id, 'name' => $r->account->name] : null,
             'status' => $r->status,
             'status_label' => JourneySend::STATUS_LABELS[$r->status] ?? $r->status,

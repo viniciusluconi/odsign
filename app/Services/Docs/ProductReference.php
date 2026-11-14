@@ -205,7 +205,7 @@ class ProductReference
     protected function system(): string
     {
         return <<<'TXT'
-Você escreve a referência interna do produto ODSign (plataforma brasileira de assinatura eletrônica) usada pelo assistente de atendimento que conversa com clientes pelo WhatsApp. Você recebe o código de uma área do app e descreve, para um cliente, tudo o que ele vê e pode fazer ali.
+Você escreve a referência interna do produto ODSign (plataforma de assinatura eletrônica) usada pelo assistente de atendimento que conversa com clientes pelo WhatsApp. Você recebe o código de uma área do app e descreve, para um cliente, tudo o que ele vê e pode fazer ali.
 
 Regras:
 - Escreva em português do Brasil, para clientes: sem nomes de classes, arquivos, rotas, tabelas, variáveis, endpoints internos ou detalhes de implementação.

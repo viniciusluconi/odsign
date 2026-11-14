@@ -54,7 +54,7 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
             <UiButton :variant="suggestions ? 'primary' : 'secondary'" :loading="linking" @click="autoLink"><Link2 :size="20" />Associar automaticamente</UiButton>
         </div>
         <section v-for="g in groups" :key="g.key">
-            <h2 class="mb-2 text-sm font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</h2>
+            <h2 class="mb-2 font-sans text-sm font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</h2>
             <UiDataTable>
                 <table class="ods-table">
                     <thead><tr><th>Ação</th><th class="hidden md:table-cell">Modelo</th><th class="hidden sm:table-cell">Situação</th><th class="hidden text-right lg:table-cell">No mês</th><th>Ligada</th><th class="w-12"><span class="sr-only">Mais ações</span></th></tr></thead>

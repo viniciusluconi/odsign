@@ -58,6 +58,8 @@ services:
       timeout: 5s
       retries: 30
 
+  # Worker da fila default (e-mails, envios, webhooks, provas). stop_grace_period acima do job mais longo da fila
+  # (SealCompletionCertificate, 180 s): recriar ou reiniciar o container espera o job em andamento terminar.
   queue:
     labels:
       com.odsign.version: "${APP_VERSION:-dev}"
@@ -66,6 +68,28 @@ services:
     volumes:
       - ./:/var/www/html
     command: php artisan queue:work --tries=3 --sleep=2
+    stop_grace_period: 190s
+    environment:
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      GOTENBERG_URL: http://gotenberg:3000
+      AWS_ENDPOINT: http://s3:9090
+    depends_on: [app]
+    restart: unless-stopped
+
+  # Worker só da fila "assistant" (AnswerWhatsAppReply: respostas do WhatsApp e a IA), para e-mails e envios (serviço
+  # queue) não esperarem a IA. --timeout acima do tempo limite do job (150 s) e abaixo do retry_after (config/queue.php);
+  # stop_grace_period acima dos dois deixa a resposta em andamento terminar quando o container é recriado ou reiniciado
+  # (com o padrão de 10 s, ela seria cortada).
+  queue-assistant:
+    labels:
+      com.odsign.version: "${APP_VERSION:-dev}"
+    image: odsign-php:${APP_VERSION:-dev}
+    working_dir: /var/www/html
+    volumes:
+      - ./:/var/www/html
+    command: php artisan queue:work --queue=assistant --tries=2 --timeout=160 --sleep=1
+    stop_grace_period: 170s
     environment:
       MAIL_HOST: mailpit
       MAIL_PORT: 1025

@@ -13,9 +13,10 @@ import type { WaMediaRules, WaMediaType, WaQuickReply } from './types';
  * Caixa de mensagem do Chat no formato do WhatsApp: "+" com anexos (documento, fotos e vídeos, áudio), modelo de
  * mensagem e respostas rápidas; emojis; texto que cresce até 6 linhas (Enter envia, Shift+Enter quebra a linha) e
  * "/atalho" para as respostas rápidas ({nome} vira o primeiro nome da pessoa). Arquivo também entra colado (Ctrl+V)
- * ou arrastado para a conversa (attach); antes de sair, a prévia com a legenda. Quem envia é o WaChat.
+ * ou arrastado para a conversa (attach); antes de sair, a prévia com a legenda. Quem envia é o WaChat. textOnly (chat do
+ * app): só texto, emojis e respostas rápidas (arquivos e modelos são do WhatsApp).
  */
-const props = defineProps<{ conversationId: number; busy: string | null; error: string | null; replies: WaQuickReply[]; media: WaMediaRules; firstName: string | null }>();
+const props = defineProps<{ conversationId: number; busy: string | null; error: string | null; replies: WaQuickReply[]; media: WaMediaRules; firstName: string | null; textOnly?: boolean }>();
 const emit = defineEmits<{ send: [string]; media: [{ file: File; caption: string }]; template: []; replies: []; typing: [] }>();
 
 const text = ref('');
@@ -97,13 +98,14 @@ function choose(kinds: WaMediaType[]) {
     accept.value = kinds.map((k) => props.media[k].accept).join(',');
     nextTick(() => picker.value?.click());
 }
-const MENU = [
-    { label: 'Documento', icon: FileText, run: () => choose(['document']) },
-    { label: 'Fotos e vídeos', icon: Images, run: () => choose(['image', 'video']) },
-    { label: 'Áudio', icon: Headphones, run: () => choose(['audio']) },
-    { label: 'Modelo de mensagem', icon: MessageSquareText, run: () => ((menuOpen.value = false), emit('template')) },
-    { label: 'Respostas rápidas', icon: Zap, hint: '/', run: () => ((menuOpen.value = false), emit('replies')) },
+const ALL_MENU = [
+    { label: 'Documento', icon: FileText, run: () => choose(['document']), whatsapp: true },
+    { label: 'Fotos e vídeos', icon: Images, run: () => choose(['image', 'video']), whatsapp: true },
+    { label: 'Áudio', icon: Headphones, run: () => choose(['audio']), whatsapp: true },
+    { label: 'Modelo de mensagem', icon: MessageSquareText, run: () => ((menuOpen.value = false), emit('template')), whatsapp: true },
+    { label: 'Respostas rápidas', icon: Zap, hint: '/', run: () => ((menuOpen.value = false), emit('replies')), whatsapp: false },
 ];
+const MENU = computed(() => ALL_MENU.filter((m) => !props.textOnly || !m.whatsapp));
 const menu = ref<HTMLElement | null>(null);
 function onDoc(e: MouseEvent) {
     const t = e.target as HTMLElement;
@@ -134,6 +136,7 @@ function release() {
 }
 /** Arquivo escolhido, colado ou arrastado: confere formato e tamanho e abre a prévia. */
 function attach(file: File) {
+    if (props.textOnly) return;
     const type = classify(file);
     problem.value = null;
     release();
@@ -155,7 +158,7 @@ function picked(e: Event) {
 }
 function pasted(e: ClipboardEvent) {
     const file = e.clipboardData?.files?.[0];
-    if (!file) return;
+    if (!file || props.textOnly) return;
     e.preventDefault();
     attach(file);
 }

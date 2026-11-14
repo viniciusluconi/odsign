@@ -8,6 +8,8 @@ export const ACTION_LABELS: Record<string, string> = {
     impersonate_stop: 'encerrou o acesso como',
     permissions_updated: 'alterou permissões de',
     login: 'entrou no sistema',
+    google_linked: 'vinculou o Google em',
+    google_unlinked: 'desvinculou o Google de',
     feature_toggled: 'alterou a funcionalidade',
     host_hostname: 'alterou o nome do host da VPS para',
     host_dns: 'alterou o DNS da VPS para',
@@ -23,9 +25,11 @@ export const ACTION_LABELS: Record<string, string> = {
     whatsapp_closed: 'encerrou o atendimento na',
     whatsapp_reopened: 'reabriu o atendimento na',
     whatsapp_contact: 'salvou o contato na',
+    support_offers_accepted: 'registrou o aceite de ofertas pelo WhatsApp na',
+    support_offers_declined: 'registrou que não quer ofertas pelo WhatsApp na',
 };
 
-export const TARGET_LABELS: Record<string, string> = { User: 'usuário', Account: 'conta', Envelope: 'envelope', Plan: 'plano', Payment: 'cobrança', Subscription: 'assinatura', Integration: 'integração', Contact: 'contato', Folder: 'pasta', WhatsappConversation: 'conversa do WhatsApp com', ApiToken: 'token da API', Webhook: 'webhook' };
+export const TARGET_LABELS: Record<string, string> = { User: 'usuário', Account: 'conta', Envelope: 'envelope', Plan: 'plano', Payment: 'cobrança', Subscription: 'assinatura', Integration: 'integração', Contact: 'contato', Folder: 'pasta', SupportConversation: 'conversa do WhatsApp com', ApiToken: 'token da API', Webhook: 'webhook' };
 
 export type ActionTone = 'success' | 'danger' | 'warning' | 'info' | 'neutral';
 

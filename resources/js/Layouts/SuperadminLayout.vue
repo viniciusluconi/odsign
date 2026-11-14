@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, MessageCircle, MessageSquareText, Menu, X } from '@/icons';
+import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, MessageCircle, MessageSquareText, Headset, Menu, PanelLeftClose, PanelLeftOpen, X } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
@@ -9,6 +9,7 @@ import UserMenu from '@/Components/UserMenu.vue';
 import NotificationBell from '@/Components/Notifications/NotificationBell.vue';
 import { useFeature } from '@/composables/useFeature';
 import { useMobileNav } from '@/composables/useMobileNav';
+import { useSidebar } from '@/composables/useSidebar';
 
 defineProps<{ title: string }>();
 const page = usePage();
@@ -21,15 +22,21 @@ const menu = [
 ];
 const { has } = useFeature();
 // Celular e tablet: menu lateral recolhível, aberto pelo botão do cabeçalho.
-const mobileOpen = useMobileNav();
+// Celular: o menu abre em tela cheia abaixo do cabeçalho (useMobileNav mede a linha de baixo dele ao abrir).
+const headerEl = ref<HTMLElement | null>(null);
+const { open: mobileOpen, top: navTop } = useMobileNav(headerEl);
+// Computador: menu recolhido só com os ícones, a mesma escolha do app (fica no navegador).
+const { mini, toggle: toggleSidebar } = useSidebar();
 interface NavItem { label: string; route: string; prefix: string | string[]; exact?: boolean; icon: unknown; show?: boolean }
-// Grupos sem título nem espaçamento entre si. "Contas e usuários" une as duas telas (abas).
+// Grupos sem título nem espaçamento entre si. "Contas e usuários" une as duas telas (abas). "Atendimento" é o Chat dos
+// três canais (WhatsApp, app e site), com a mesma permissão do WhatsApp (Integrações).
 const groups = computed(() =>
     [
         { items: [{ label: 'Painel', route: 'superadmin.dashboard', prefix: '/superadmin', exact: true, icon: LayoutDashboard }] },
         {
             items: [
                 { label: 'Contas e usuários', route: has('superadmin.accounts') ? 'superadmin.accounts.index' : 'superadmin.users.index', prefix: ['/superadmin/contas', '/superadmin/usuarios'], icon: Building2, show: has('superadmin.accounts') || has('superadmin.users') },
+                { label: 'Atendimento', route: 'superadmin.support.index', prefix: '/superadmin/atendimento', icon: Headset, show: has('superadmin.integrations') },
             ],
         },
         {
@@ -63,37 +70,83 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
 
 <template>
     <div class="flex min-h-screen">
-        <div v-if="mobileOpen" class="fixed inset-0 z-40 bg-brand-950/40 lg:hidden" aria-hidden="true" @click="mobileOpen = false" />
+        <!-- Celular: tela cheia abaixo do cabeçalho (z-20, o cabeçalho é z-30). A caixa de fora corta o painel na linha de baixo
+             do cabeçalho; o painel desce de trás dele com fade ao abrir e sobe ao fechar. Computador: a barra lateral de sempre. -->
         <aside
-            class="fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col bg-brand-950 text-white transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0"
-            :class="mobileOpen ? 'translate-x-0' : '-translate-x-full'"
+            id="menu-principal"
+            class="fixed inset-x-0 top-(--nav-top) bottom-0 z-20 shrink-0 overflow-hidden transition-[visibility] duration-300 motion-reduce:transition-none lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-screen lg:overflow-visible lg:transition-[width] lg:duration-200"
+            :class="[mobileOpen ? '' : 'max-lg:pointer-events-none max-lg:invisible', mini ? 'lg:w-[4.5rem]' : 'lg:w-64']"
+            :style="{ '--nav-top': `${navTop}px` }"
         >
-            <!-- Barra lateral escura: versão vertical negativa da marca do Superadmin (identidade visual v2). -->
-            <div class="relative flex shrink-0 justify-center px-5 pt-7 pb-6">
-                <Link :href="route('superadmin.dashboard')"><AppLogo dark superadmin :name="page.props.app.name" /></Link>
-                <button type="button" class="absolute top-3 right-3 rounded-sm p-2 text-white/80 hover:bg-white/10 lg:hidden" aria-label="Fechar menu" @click="mobileOpen = false"><X :size="24" /></button>
-            </div>
-            <nav class="flex-1 space-y-0.5 overflow-y-auto px-2" aria-label="Superadmin">
-                <div v-for="(g, gi) in groups" :key="gi">
-                    <div class="space-y-0.5">
-                        <Link
-                            v-for="i in g.items"
-                            :key="i.route"
-                            :href="route(i.route)"
-                            class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm transition-colors"
-                            :class="isActive(i) ? 'bg-white/10 font-semibold text-accent-300' : 'font-medium text-white/80 hover:bg-white/10'"
-                            :aria-current="isActive(i) ? 'page' : undefined"
-                            ><component :is="i.icon" :size="20" :filled="isActive(i)" class="shrink-0" />{{ i.label }}</Link
-                        >
-                    </div>
+            <div
+                class="flex h-full flex-col bg-brand-950 text-white transition-[translate,opacity] duration-300 motion-reduce:transition-none lg:translate-y-0 lg:opacity-100 lg:transition-none"
+                :class="mobileOpen ? 'translate-y-0 opacity-100 ease-out' : '-translate-y-full opacity-0 ease-in'"
+            >
+                <!-- Barra lateral escura: versão vertical negativa da marca do Superadmin (identidade visual v2); recolhida, só o
+                     símbolo em Luz. No celular não aparece: o cabeçalho, logo acima, já mostra a marca. -->
+                <div v-if="mini" class="hidden h-16 shrink-0 items-center justify-center lg:flex">
+                    <Link :href="route('superadmin.dashboard')" aria-label="Painel do Superadmin" v-tooltip.right="'Superadmin'"><AppLogo dark name="" size="lg" /></Link>
                 </div>
-            </nav>
-            <button type="button" class="m-3 flex items-center gap-3 rounded-sm px-3 py-2 text-sm font-medium text-white/80 hover:bg-white/10" @click="router.visit(route('home'))"><ArrowLeft :size="20" class="shrink-0" />Voltar ao app</button>
-            <p class="px-6 pb-3 text-[11px] text-white/40">Versão {{ page.props.app.version }}</p>
+                <div v-else class="hidden shrink-0 justify-center px-5 pt-7 pb-6 lg:flex">
+                    <Link :href="route('superadmin.dashboard')"><AppLogo dark superadmin :name="page.props.app.name" /></Link>
+                </div>
+                <nav class="flex-1 space-y-0.5 overflow-y-auto overscroll-contain px-2 pt-3 lg:pt-0" aria-label="Superadmin">
+                    <div v-for="(g, gi) in groups" :key="gi">
+                        <div class="space-y-0.5">
+                            <Link
+                                v-for="i in g.items"
+                                :key="i.route"
+                                :href="route(i.route)"
+                                class="flex items-center gap-3 rounded-sm text-sm transition-colors"
+                                :class="[isActive(i) ? 'bg-white/10 font-semibold text-accent-300' : 'font-medium text-white/80 hover:bg-white/10', mini ? 'mx-auto h-10 w-10 justify-center' : 'px-3 py-2.5']"
+                                :aria-current="isActive(i) ? 'page' : undefined"
+                                :aria-label="mini ? i.label : undefined"
+                                v-tooltip.right="mini ? i.label : null"
+                                ><component :is="i.icon" :size="20" :filled="isActive(i)" class="shrink-0" /><template v-if="!mini">{{ i.label }}</template></Link
+                            >
+                        </div>
+                    </div>
+                </nav>
+                <div class="shrink-0 space-y-0.5 p-3" :class="{ 'pb-1': !mini }">
+                    <button
+                        type="button"
+                        class="flex items-center gap-3 rounded-sm text-sm font-medium text-white/80 hover:bg-white/10"
+                        :class="mini ? 'mx-auto h-10 w-10 justify-center' : 'w-full px-3 py-2'"
+                        :aria-label="mini ? 'Voltar ao app' : undefined"
+                        v-tooltip.right="mini ? 'Voltar ao app' : null"
+                        @click="router.visit(route('home'))"
+                    >
+                        <ArrowLeft :size="20" class="shrink-0" /><template v-if="!mini">Voltar ao app</template>
+                    </button>
+                    <!-- Computador: recolhe o menu para só os ícones (ou volta a mostrar os nomes). -->
+                    <button
+                        type="button"
+                        class="hidden items-center gap-3 rounded-sm text-sm font-medium text-white/80 hover:bg-white/10 lg:flex"
+                        :class="mini ? 'mx-auto h-10 w-10 justify-center' : 'w-full px-3 py-2'"
+                        :aria-label="mini ? 'Expandir o menu' : undefined"
+                        :aria-expanded="!mini"
+                        v-tooltip.right="mini ? 'Expandir o menu' : null"
+                        @click="toggleSidebar"
+                    >
+                        <component :is="mini ? PanelLeftOpen : PanelLeftClose" :size="20" class="shrink-0" /><template v-if="!mini">Recolher o menu</template>
+                    </button>
+                </div>
+                <p v-if="!mini" class="px-6 pb-3 text-[11px] text-white/40">Versão {{ page.props.app.version }}</p>
+            </div>
         </aside>
         <div class="flex min-w-0 flex-1 flex-col bg-white">
-            <header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-100 bg-white px-4 lg:static lg:px-8">
-                <button type="button" class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden" aria-label="Abrir menu" :aria-expanded="mobileOpen" @click="mobileOpen = true"><Menu :size="24" /></button>
+            <header ref="headerEl" class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-100 bg-white px-4 lg:relative lg:px-8">
+                <button
+                    type="button"
+                    class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden"
+                    :aria-label="mobileOpen ? 'Fechar menu' : 'Abrir menu'"
+                    :aria-expanded="mobileOpen"
+                    aria-controls="menu-principal"
+                    data-mobile-nav-toggle
+                    @click="mobileOpen = !mobileOpen"
+                >
+                    <component :is="mobileOpen ? X : Menu" :size="24" />
+                </button>
                 <!-- Barra superior clara no celular (a lateral fica recolhida): horizontal em cor. A versão com o selo
                      SUPERADMIN pede 32 px de altura (≈ 270 px) e não cabe ao lado do menu, do sino e do avatar em 390 px. -->
                 <Link :href="route('superadmin.dashboard')" class="shrink-0 lg:hidden" aria-label="Superadmin"><AppLogo :name="page.props.app.name" /></Link>
