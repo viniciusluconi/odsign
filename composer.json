@@ -2,7 +2,7 @@
     "$schema": "https://getcomposer.org/schema.json",
     "name": "odsign/odsign",
     "type": "project",
-    "description": "OdSign — assinatura eletrônica (referência funcional DocuSign, código próprio)",
+    "description": "ODSign — assinatura eletrônica (referência funcional DocuSign, código próprio)",
     "keywords": [
         "laravel",
         "framework"
