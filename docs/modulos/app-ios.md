@@ -30,7 +30,9 @@ App                          app.odsign.com.br             secure.odsign.com.br 
 - `LoginHandoffs::complete` passa a vez para o `AppLogins` quando há login do app pendente: continua valendo "toda
   entrada passa por `LoginHandoffs::complete`".
 - Tabela `app_logins` (limpa todo dia com `model:prune`, junto do `login_handoffs`).
-- `LoginController::show` manda `google` e `signup` falsos no login do app (regra 4.8 e app sem cadastro).
+- `LoginController::show` manda `google` e `signup` falsos no login do app (regra 4.8 e app sem cadastro). Desde
+  14/11/2026, o endereço direto `/google` também não leva ao Google com um login do app pendente
+  (`GoogleController::redirect` volta ao login com "Entrar com o Google não está disponível no app.").
 - O desafio é obrigatório e só S256; o esquema `odsign://` não é registrado no Info.plist (o
   ASWebAuthenticationSession entrega a volta só ao app que abriu; quem interceptar o código sem o verificador não
   consegue trocá-lo).
@@ -83,6 +85,10 @@ por e-mail só com o envio por e-mail. O app confere antes (`DraftRecipient.prob
   (`silent`) e é de envelope; só vai para a fila (`SendPushNotification`) se a pessoa tem aparelho com push. O texto é o
   do `NotificationCatalog::present`; `badge` = não lidas do app; `thread-id` por envelope; `apns-collapse-id` por
   aviso; dados `envelope_id`, `notification_id`, `type` (o toque abre o envelope).
+- O texto passa pela Apple, que é suboperadora dos Dados do Cliente só a partir de 14/12/2026 (aviso de 30 dias do
+  Acordo de tratamento de dados, documentos legais 2.7): até lá, `PushNotifications::alert` manda só o tipo do aviso
+  (o `label` do catálogo, como "Destinatário assinou", e "Toque para ver no ODSign."), sem o assunto nem os nomes;
+  a partir do dia (`LegalInfo::appleSubprocessor`, meia-noite de Brasília), o texto completo do sino.
 - Resposta `BadDeviceToken`, `Unregistered`, `DeviceTokenNotForTopic` ou `ExpiredToken`: o token sai do aparelho (o app
   manda outro ao abrir). Sem credenciais, nada sai e nada quebra.
 - O push segue a preferência "no app" de cada tipo (Configurações › Notificações): quem desliga o aviso do sino não
@@ -149,6 +155,9 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
    apple-app-site-association.
 6. **GitHub Actions** › iOS › Run workflow › `testes`: confere a compilação, os testes e baixa as capturas (artefato
    `capturas-app-store`). Depois `testflight`: o build aparece no TestFlight em 5–30 min; instalar no iPhone e testar.
-7. **Página do app** com os textos de `ios/metadata/pt-BR`, as capturas, as respostas de privacidade, a classificação
-   etária, a conta de demonstração e as notas de `ios/metadata/revisao.md`; **Enviar para revisão**.
+7. **Página do app** com os textos de `ios/metadata/pt-BR`, as capturas, as respostas de privacidade
+   (`ios/metadata/privacidade.md`), a classificação etária, a conta de demonstração e as notas de
+   `ios/metadata/revisao.md`; **Enviar para revisão**. A conta de demonstração sai de
+   `php artisan ios:review-account` (rodar de novo antes de cada envio: deixa um documento aguardando a assinatura do
+   revisor; a saída com a senha vai para `ios/signing/revisao-apple.txt`, fora do git).
 8. Depois de publicado: `IOS_APP_STORE_ID` no `.env` (link "Baixar o app") e a página da central de ajuda.

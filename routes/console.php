@@ -9,6 +9,7 @@ use App\Services\Billing\TrialService;
 use App\Services\Docs\OpenApiSpec;
 use App\Services\Docs\ProductReference;
 use App\Services\Journeys\JourneyService;
+use App\Services\Mobile\ReviewAccount;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
@@ -129,6 +130,28 @@ Artisan::command('api:spec {--check : Só confere se docs/openapi.yaml está em 
 Artisan::command('proofs:sweep', function (ProofManager $proofs) {
     $this->info('Provas pendentes devolvidas à fila: '.$proofs->sweep());
 })->purpose('Reenfileira carimbos FreeTSA e selos pendentes sem tentativa recente');
+
+Artisan::command('ios:review-account {--email= : E-mail de login (padrão: revisao-apple@odsign.com.br)} {--senha : Gera uma nova senha} {--plano= : Plano da cortesia (padrão: Business)}', function (ReviewAccount $review) {
+    try {
+        $result = $review->ensure((string) ($this->option('email') ?: ReviewAccount::EMAIL), (bool) $this->option('senha'), (string) ($this->option('plano') ?: ReviewAccount::PLAN));
+    } catch (InvalidArgumentException $e) {
+        $this->error($e->getMessage());
+
+        return 1;
+    }
+    $user = $result['user'];
+    $this->info($result['created'] ? 'Conta de demonstração criada.' : 'Conta de demonstração pronta para a revisão.');
+    $this->line("Conta: {$user->account->name} (#{$user->account_id}), cortesia do plano {$user->account->plan?->name}");
+    $this->line("E-mail: {$user->email}");
+    $this->line($result['password'] ? "Senha: {$result['password']}" : 'Senha: a mesma de antes (--senha gera outra).');
+    if ($result['examples']) {
+        $this->line("Envelopes de exemplo criados: {$result['examples']}");
+    }
+    $this->line(($result['task'] ? 'Novo documento' : 'Documento').' aguardando a assinatura do revisor: '.ReviewAccount::TASK);
+    $this->line('E-mail e senha vão só para o App Store Connect › Informações para a revisão do app (ios/metadata/revisao.md).');
+
+    return 0;
+})->purpose('Cria ou prepara a conta de demonstração da revisão da App Store (app do iPhone)');
 
 Artisan::command('seal:dev-credential {--cnpj=} {--password=senha-dev-123} {--out=}', function (DevPki $pki) {
     if (app()->environment('production')) {

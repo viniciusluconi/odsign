@@ -5,11 +5,25 @@ entra com senha, já tem o celular confirmado e envelopes de exemplo.
 
 ## Conta de demonstração
 
-- Criar em produção uma conta da operação (ex.: "ODSign Demonstração") com um usuário administrador
-  `revisao-apple@odsign.com.br`, senha forte, celular confirmado e plano que não expire (cortesia), com 3 ou 4
-  envelopes de exemplo (um concluído, um em curso, um aguardando a assinatura do próprio usuário).
-- Informar e-mail e senha nos campos de login da página de revisão.
-- Depois da aprovação, manter a conta (cada atualização passa por revisão).
+Criada pelo comando `php artisan ios:review-account` (`App\Services\Mobile\ReviewAccount`), em produção:
+
+- Conta **Estúdio Aurora Arquitetura** com a administradora **Carla Dias** (`revisao-apple@odsign.com.br`), os mesmos
+  nomes das capturas. Cortesia do plano Business (`--plano` para outro), sem prazo; entra só com a senha (sem celular,
+  então ninguém recebe código por SMS desta conta); sem lembretes nem validade nos envelopes.
+- Envelopes de exemplo pelos serviços reais (com trilha e documento assinado): 2 concluídos, 1 recusado, 2 em curso,
+  1 rascunho e o **Aditivo contratual nº 2 — Obra Vila Madalena** aguardando a assinatura da própria Carla (link
+  pessoal, sem código). Destinatários fictícios em `@example.com` (o domínio não recebe e-mail), e os e-mails dos
+  exemplos ficam retidos enquanto eles são criados. A assinatura do revisor conclui o aditivo e avisa só a Carla.
+- **Rodar de novo antes de cada envio para revisão**: reativa a conta e a cortesia e, se o revisor anterior assinou o
+  aditivo, cria outro aguardando a assinatura. Não troca a senha (`--senha` gera outra) e recusa e-mail de usuário de
+  verdade (`--email` para outro endereço).
+- Em produção, a saída vai para `ios/signing/revisao-apple.txt` (fora do git), nunca para o chat ou o log:
+  `umask 077; docker compose exec -T app php artisan ios:review-account > ios/signing/revisao-apple.txt`.
+- E-mail e senha só nos campos de login desta página do App Store Connect.
+- O que a conta recebe (a conclusão do aditivo e o retorno do pedido de exclusão) chega em
+  `revisao-apple@odsign.com.br`, que já recebe e-mail na Hostinger (conferido em 14/11/2026).
+- Depois da aprovação, manter a conta (cada atualização passa por revisão). Um pedido de **Excluir minha conta** vindo
+  dela é do revisor testando a função: responder sem excluir.
 
 ## Notas para o revisor (em inglês, como a Apple lê)
 
@@ -36,7 +50,8 @@ Main features to review:
    (account deletion request, confirmed by e-mail within 15 days).
 
 Camera is used only to scan paper documents. Contacts are chosen with the system contact picker
-(no Contacts permission requested).
+(no Contacts permission requested). The demo account holds fictitious sample data: recipients use
+@example.com addresses, which never receive e-mail.
 ```
 
 ## Contato para a revisão
