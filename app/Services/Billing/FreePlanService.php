@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Services\Billing;
+
+use App\Models\Account;
+use App\Models\ActivityLog;
+use App\Services\Notifications\AccountAlerts;
+use App\Support\Dates;
+use Illuminate\Support\Carbon;
+
+/**
+ * Plano gratuito de entrada (o Starter, "Experimente grátis"; decisão de 13/11/2026): só no cadastro, uma vez por conta, por
+ * Plan::freeDays() dias (accounts.free_until, gravado pelo modelo e nunca refeito). No fim, ou a conta já contratou um plano
+ * pago ou é suspensa até contratar (Account::suspendAwaitingPlan): o administrador entra só para contratar e, ao pagar, a
+ * conta reativa sozinha; com o Starter ela não volta. Aqui (billing:free-plans, uma vez por dia) saem o aviso REMIND_DAYS
+ * antes do fim e a suspensão com o aviso de encerramento, pelo sino e por e-mail, uma vez cada. Até o agendador rodar, a
+ * conta vencida já não envia nada (Account::freeEnded em Account::limit). Conta da operação e com cortesia ou assinatura
+ * paga em vigor ficam de fora.
+ */
+class FreePlanService
+{
+    /** O aviso de fim sai quando faltam estes dias (contando o último). */
+    public const REMIND_DAYS = 3;
+
+    /** @return array{reminded: int, ended: int} */
+    public function sweep(): array
+    {
+        $today = Dates::today();
+        $reminded = 0;
+        Account::where('status', 'active')->whereNull('free_reminded_at')
+            ->whereDate('free_until', '>=', $today)
+            ->whereDate('free_until', '<=', Carbon::parse($today)->addDays(self::REMIND_DAYS - 1)->toDateString())
+            ->with('plan')->get()
+            ->each(function (Account $account) use (&$reminded) {
+                // Em teste grátis (outro plano) ou pagando: o aviso dos dias grátis não se aplica.
+                if (! $account->onFreePlan() || $account->freeExempt()) {
+                    return;
+                }
+                $account->forceFill(['free_reminded_at' => now()])->saveQuietly();
+                app(AccountAlerts::class)->freeEnding($account);
+                $reminded++;
+            });
+
+        // Toda conta ativa no gratuito depois dos dias grátis é suspensa, também a que volta a ele depois (o Starter não
+        // reativa); o aviso de encerramento sai uma vez.
+        $ended = 0;
+        Account::where('status', 'active')->whereDate('free_until', '<', $today)
+            ->whereHas('plan', fn ($q) => $q->where('price', '<=', 0))
+            ->with('plan')->get()
+            ->each(function (Account $account) use (&$ended) {
+                if (! $account->freeEnded()) {
+                    return;
+                }
+                $first = ! $account->free_ended_at;
+                if ($first) {
+                    $account->forceFill(['free_ended_at' => now()])->saveQuietly();
+                }
+                $account->suspendAwaitingPlan('free');
+                ActivityLog::record('free_ended', $account, ['plan' => $account->plan?->name, 'until' => $account->free_until?->toDateString()], 'Período grátis do plano '.$account->plan?->name.' terminou sem um plano pago: conta suspensa até contratar', true);
+                if ($first) {
+                    app(AccountAlerts::class)->freeEnded($account);
+                }
+                $ended++;
+            });
+
+        return ['reminded' => $reminded, 'ended' => $ended];
+    }
+}

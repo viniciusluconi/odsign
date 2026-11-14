@@ -1,0 +1,471 @@
+<?php
+
+namespace App\Services\Billing;
+
+use App\Models\Account;
+use App\Models\ActivityLog;
+use App\Models\Plan;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Services\Notifications\AccountAlerts;
+use App\Services\Notifications\PlatformAlerts;
+use App\Support\Dates;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use RuntimeException;
+
+/**
+ * Cancelamento do plano pelo próprio cliente, quando ele quiser (Configurações › Plano e cobrança › Cancelar plano, só
+ * administradores), e o desfazer até o último dia.
+ *
+ * Cancelar: a cobrança recorrente para na hora. No Asaas a assinatura fica inativa (deixa de gerar cobranças) e as
+ * cobranças em aberto dela são excluídas: a próxima mensalidade já existe, porque o Asaas a gera 40 dias antes do
+ * vencimento, e uma vencida sai junto. As avulsas da conta, que aqui também ficam ligadas à assinatura, continuam valendo.
+ * O plano segue, com todos os recursos, até o vencimento do período já pago (ends_at, inclusive); com a mensalidade
+ * vencida e não paga, até o dia do cancelamento. Inativa, e não removida, para o desfazer manter a mesma assinatura (e o
+ * cartão dela).
+ *
+ * Desfazer (até ends_at): a mesma assinatura volta a ativa com o próximo vencimento de sempre (ends_at, ou hoje). Se o
+ * Asaas recusar a reativação (mudar o vencimento de assinatura no cartão exige a tokenização habilitada na conta Asaas;
+ * ou a assinatura foi removida), entra uma assinatura nova com o mesmo valor e o mesmo vencimento, e quem pagava no
+ * cartão passa a receber as cobranças com o link para pagar (cartão, Pix ou boleto).
+ *
+ * Agendador (billing:canceled-plans, uma vez por dia): exclui alguma cobrança em aberto que tenha sobrado na assinatura
+ * inativa, avisa REMIND_DAYS antes do fim e, no dia seguinte ao último, encerra: a assinatura sai do Asaas e a conta vai
+ * para o plano gratuito se os dias grátis dela ainda valerem nesse dia (quase nunca: ele vale só no cadastro); senão,
+ * fica suspensa até contratar um plano (Account::suspendAwaitingPlan, motivo "canceled").
+ *
+ * Avisos: a confirmação do cancelamento e do desfazer (sino para os outros administradores, e-mail para todos, como
+ * comprovante, e o sino da equipe de cobranças), o fim chegando e o fim.
+ */
+class PlanCancellation
+{
+    /** O aviso de fim sai quando faltam estes dias (contando o último). */
+    public const REMIND_DAYS = 3;
+
+    /** Situações das cobranças em aberto da assinatura, excluídas ao cancelar (a filtragem por situação é documentada). */
+    protected const OPEN_REMOTE = ['PENDING', 'OVERDUE'];
+
+    public function __construct(protected ?AsaasClient $asaas = null)
+    {
+        $this->asaas ??= AsaasClient::fromConfig();
+    }
+
+    /** A assinatura que o cliente pode cancelar agora: paga (não cortesia, teste nem pedido) e ainda com renovação. */
+    public function cancelable(Account $account): ?Subscription
+    {
+        $sub = $account->subscription()->with('plan')->first();
+        if (! $sub || ! in_array($sub->status, ['active', 'overdue'], true) || $sub->canceled_at || $sub->courtesy || $sub->effectiveValue() <= 0) {
+            return null;
+        }
+
+        return $sub;
+    }
+
+    /** A assinatura cancelada que ainda dá para desfazer: em vigor, até o último dia (ends_at, inclusive). */
+    public function resumable(Account $account): ?Subscription
+    {
+        $sub = $account->subscription()->with('plan')->first();
+        if (! $sub?->canceledButActive() || ! $sub->ends_at || $sub->ends_at->toDateString() < Dates::today()) {
+            return null;
+        }
+
+        return $sub;
+    }
+
+    /**
+     * Último dia com o plano se cancelar hoje: o próximo vencimento (o período pago vai até ele). Com a mensalidade vencida
+     * e não paga, o próximo vencimento já passou (é o dela) e o acesso vai até hoje; sem vencimento conhecido, também.
+     */
+    public static function endsAt(Subscription $sub): string
+    {
+        return max(Dates::today(), $sub->next_due_date?->toDateString() ?? Dates::today());
+    }
+
+    /** Mensalidade vencida sem pagamento (o período pago já terminou): cancelar encerra o acesso hoje. */
+    public static function unpaid(Subscription $sub): bool
+    {
+        return $sub->next_due_date !== null && $sub->next_due_date->toDateString() < Dates::today();
+    }
+
+    /** Vencimento da próxima cobrança ao desfazer: o de sempre (o último dia do período pago) ou, se já passou, hoje. */
+    public static function resumeDue(Subscription $sub): string
+    {
+        return max(Dates::today(), $sub->ends_at?->toDateString() ?? Dates::today());
+    }
+
+    /**
+     * Cancela a renovação. Primeiro no Asaas: se ele recusar ou não responder (e a conferência não mostrar a assinatura
+     * inativa), nada muda aqui e a mensagem pede para tentar de novo. Depois, aqui: a assinatura segue em vigor até
+     * ends_at, as cobranças excluídas ficam canceladas e um pedido de outro plano aguardando pagamento também.
+     *
+     * @throws RuntimeException com a mensagem para a pessoa
+     */
+    public function cancel(Account $account, User $by): Subscription
+    {
+        return Cache::lock('plan-cancel:'.$account->id, 60)->block(10, function () use ($account, $by) {
+            $sub = $this->cancelable($account->fresh());
+            if (! $sub) {
+                throw new RuntimeException('Não há um plano pago com renovação para cancelar.');
+            }
+            [$deleted, $left] = $this->pauseRemote($sub);
+            $ends = self::endsAt($sub);
+            $unpaid = self::unpaid($sub);
+            DB::transaction(function () use ($sub, $ends, $deleted) {
+                $sub->update(['canceled_at' => now(), 'ends_at' => $ends, 'ending_reminded_at' => null]);
+                $this->markCanceled($sub, $deleted);
+            });
+            $account = $account->fresh();
+            if ($pending = $account->pendingSubscription()->first()) {
+                app(BillingService::class)->cancelPending($pending);
+            }
+            $plan = $sub->plan;
+            ActivityLog::record('plan_canceled', $account, ['plan' => $plan?->name, 'until' => $ends, 'unpaid' => $unpaid],
+                'Plano '.$plan?->name.' cancelado pelo cliente: renovação cancelada'.($sub->asaas_subscription_id ? ' (assinatura inativa no Asaas)' : '').', acesso até '.Dates::date($ends));
+            if ($left !== []) {
+                // Cobrança que não saiu agora: a limpeza do agendador (cleanup) tenta de novo antes do vencimento dela.
+                Log::warning('Cancelamento do plano: cobranças em aberto não excluídas no Asaas', ['subscription_id' => $sub->id, 'payments' => $left]);
+            }
+            $sub = $sub->fresh(['plan']);
+            app(AccountAlerts::class)->planCanceled($account, $sub, $by, $this->fallbackPlan($sub));
+            app(PlatformAlerts::class)->planCanceled($account, $sub);
+
+            return $sub;
+        });
+    }
+
+    /**
+     * Desfaz o cancelamento: a renovação volta como antes, com a próxima cobrança no vencimento de sempre. Devolve a
+     * assinatura e se a próxima cobrança passa a chegar com o link para pagar (assinatura nova no lugar da do cartão).
+     *
+     * @return array{0: Subscription, 1: bool}
+     *
+     * @throws RuntimeException com a mensagem para a pessoa
+     */
+    public function resume(Account $account, User $by): array
+    {
+        return Cache::lock('plan-cancel:'.$account->id, 60)->block(10, function () use ($account, $by) {
+            $sub = $this->resumable($account->fresh());
+            if (! $sub) {
+                throw new RuntimeException('Não há um cancelamento para desfazer.');
+            }
+            $due = self::resumeDue($sub);
+            $viaLink = $sub->asaas_subscription_id ? $this->resumeRemote($sub, $due) : false;
+            $sub->update(['canceled_at' => null, 'ends_at' => null, 'ending_reminded_at' => null, 'next_due_date' => $due]);
+            $plan = $sub->plan;
+            ActivityLog::record('plan_resumed', $account, ['plan' => $plan?->name, 'next_due_date' => $due, 'via_link' => $viaLink],
+                'Cancelamento do plano '.$plan?->name.' desfeito pelo cliente: renovação de volta, próxima cobrança em '.Dates::date($due).($viaLink ? ' (pelo link de pagamento)' : ''));
+            $sub = $sub->fresh(['plan']);
+            app(AccountAlerts::class)->planResumed($account->fresh(), $sub, $by, $viaLink);
+            app(PlatformAlerts::class)->planResumed($account, $sub);
+
+            return [$sub, $viaLink];
+        });
+    }
+
+    /**
+     * Inativa a assinatura no Asaas e exclui as cobranças em aberto dela. Devolve os ids excluídos e os que não saíram (a
+     * limpeza do agendador tenta de novo). Sem Asaas (assinatura só local), não há o que fazer lá.
+     *
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    protected function pauseRemote(Subscription $sub): array
+    {
+        if (! $sub->asaas_subscription_id) {
+            return [[], []];
+        }
+        $this->ensureConfigured();
+        $id = $sub->asaas_subscription_id;
+        try {
+            $open = $this->openPayments($id);
+        } catch (\Throwable) {
+            throw new RuntimeException('Não foi possível falar com o sistema de pagamentos agora. Nada foi alterado: tente de novo em alguns minutos.');
+        }
+        try {
+            $this->asaas->updateSubscription($id, ['status' => 'INACTIVE']);
+        } catch (\Throwable) {
+            // Sem resposta ou recusa: confere se ela ficou inativa mesmo assim (ou se já não existe lá).
+            $remote = $this->remote($id);
+            if (! $remote || (($remote['status'] ?? null) !== 'INACTIVE' && ($remote['deleted'] ?? false) !== true)) {
+                throw new RuntimeException('Não foi possível cancelar a cobrança recorrente agora. Nada foi alterado: tente de novo em alguns minutos.');
+            }
+        }
+
+        return $this->deletePayments($open);
+    }
+
+    /**
+     * Reativa a mesma assinatura com o próximo vencimento. Recusada pelo Asaas (4xx: no cartão, mudar o vencimento exige a
+     * tokenização; ou a assinatura não existe mais), entra uma nova com o mesmo valor e vencimento: no cartão, com o link
+     * para pagar (UNDEFINED), e aí devolve true. Sem resposta, nada muda e a pessoa tenta de novo.
+     */
+    protected function resumeRemote(Subscription $sub, string $due): bool
+    {
+        $this->ensureConfigured();
+        $id = $sub->asaas_subscription_id;
+        // Uma cobrança que tenha sobrado na assinatura inativa sairia em dobro com a reativação: sai antes.
+        try {
+            [, $left] = $this->deletePayments($this->openPayments($id));
+        } catch (\Throwable) {
+            $left = ['?'];
+        }
+        if ($left !== []) {
+            throw new RuntimeException('Não foi possível desfazer o cancelamento agora. Nada foi alterado: tente de novo em alguns minutos.');
+        }
+        try {
+            $this->asaas->updateSubscription($id, ['status' => 'ACTIVE', 'nextDueDate' => $due]);
+
+            return false;
+        } catch (\Throwable $e) {
+            if (($this->remote($id)['status'] ?? null) === 'ACTIVE') {
+                return false;
+            }
+            if (! $e instanceof AsaasRequestException || ! $e->refused()) {
+                throw new RuntimeException('Não foi possível desfazer o cancelamento agora. Nada foi alterado: tente de novo em alguns minutos.');
+            }
+        }
+
+        return $this->replaceRemote($sub, $due);
+    }
+
+    /** Assinatura nova no Asaas no lugar da inativa (mesmo valor, ciclo e vencimento); a antiga é removida. */
+    protected function replaceRemote(Subscription $sub, string $due): bool
+    {
+        $old = $sub->asaas_subscription_id;
+        $card = $sub->billing_type === 'CREDIT_CARD';
+        $type = $card || ! in_array($sub->billing_type, ['PIX', 'BOLETO'], true) ? 'UNDEFINED' : $sub->billing_type;
+        $plan = $sub->plan;
+        $customer = $sub->account?->asaas_customer_id;
+        if (! $customer) {
+            throw new RuntimeException('Não foi possível desfazer o cancelamento agora. Fale com o suporte.');
+        }
+        // Sem o id antigo enquanto a nova nasce: a 1ª cobrança dela (gerada na hora) é ligada pela referência "sub:ID".
+        $sub->update(['asaas_subscription_id' => null]);
+        try {
+            $remote = $this->asaas->createSubscription([
+                'customer' => $customer,
+                'billingType' => $type,
+                'value' => $sub->effectiveValue(),
+                'nextDueDate' => $due,
+                'cycle' => $plan?->cycle === 'yearly' ? 'YEARLY' : 'MONTHLY',
+                'description' => 'Plano '.($plan?->name ?? ''),
+                'externalReference' => 'sub:'.$sub->id,
+            ]);
+            $newId = is_string($remote['id'] ?? null) && $remote['id'] !== '' ? $remote['id'] : throw new RuntimeException('Asaas: resposta sem identificador da assinatura.');
+        } catch (\Throwable) {
+            $sub->update(['asaas_subscription_id' => $old]);
+            throw new RuntimeException('Não foi possível desfazer o cancelamento agora. Nada foi alterado: tente de novo em alguns minutos.');
+        }
+        $sub->update(['asaas_subscription_id' => $newId, 'billing_type' => $type]);
+        try {
+            $this->asaas->cancelSubscription($old);
+        } catch (\Throwable) {
+            // a antiga continua inativa: não gera cobrança
+        }
+
+        return $card;
+    }
+
+    /**
+     * Ids das cobranças em aberto da assinatura no Asaas (pendentes e vencidas; as futuras ainda não geradas não aparecem).
+     *
+     * @return list<string>
+     */
+    protected function openPayments(string $subscriptionId): array
+    {
+        $ids = [];
+        foreach (self::OPEN_REMOTE as $status) {
+            $list = $this->asaas->subscriptionPayments($subscriptionId, ['status' => $status])['data'] ?? [];
+            foreach (is_array($list) ? $list : [] as $p) {
+                if (is_array($p) && is_string($p['id'] ?? null) && $p['id'] !== '' && ($p['deleted'] ?? false) !== true && in_array($p['status'] ?? $status, self::OPEN_REMOTE, true)) {
+                    $ids[] = $p['id'];
+                }
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * Exclui as cobranças no Asaas; a que não responder é conferida (deleted). Devolve as excluídas e as que ficaram.
+     *
+     * @param  list<string>  $ids
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    protected function deletePayments(array $ids): array
+    {
+        $deleted = [];
+        $left = [];
+        foreach ($ids as $pid) {
+            try {
+                $this->asaas->cancelPayment($pid);
+                $deleted[] = $pid;
+            } catch (\Throwable) {
+                try {
+                    $gone = ($this->asaas->getPayment($pid)['deleted'] ?? false) === true;
+                } catch (\Throwable) {
+                    $gone = false;
+                }
+                if ($gone) {
+                    $deleted[] = $pid;
+                } else {
+                    $left[] = $pid;
+                }
+            }
+        }
+
+        return [$deleted, $left];
+    }
+
+    /** As cobranças excluídas no Asaas ficam canceladas aqui; sem mensalidade vencida, a assinatura volta a ativa. */
+    protected function markCanceled(Subscription $sub, array $deleted): void
+    {
+        if ($deleted !== []) {
+            $sub->payments()->whereIn('asaas_payment_id', $deleted)->whereIn('status', ['pending', 'overdue'])->update(['status' => 'canceled']);
+        }
+        // Inadimplente só pelas mensalidades que saíram: volta a ativa até o fim (uma avulsa vencida continua contando).
+        if ($sub->status === 'overdue' && ! $sub->payments()->where('status', 'overdue')->exists()) {
+            $sub->update(['status' => 'active']);
+        }
+    }
+
+    /** A assinatura no Asaas (com status e deleted), ou null sem resposta. */
+    protected function remote(string $id): ?array
+    {
+        try {
+            return $this->asaas->getSubscription($id);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    protected function ensureConfigured(): void
+    {
+        if (! $this->asaas->configured()) {
+            throw new RuntimeException('Não foi possível concluir agora: a integração de pagamentos está indisponível. Fale com o suporte.');
+        }
+    }
+
+    /** Plano gratuito para onde a conta vai no fim (dias grátis ainda valendo no dia seguinte ao último); null = suspende. */
+    public function fallbackPlan(Subscription $sub): ?Plan
+    {
+        $on = max(Dates::today(), $sub->ends_at ? $sub->ends_at->copy()->addDay()->toDateString() : Dates::today());
+
+        return TrialService::freePlanFor(Account::withTrashed()->find($sub->account_id), $on, (int) $sub->plan_id);
+    }
+
+    /**
+     * Exclui as cobranças em aberto que tenham sobrado na assinatura inativa de um plano cancelado (falha no momento do
+     * cancelamento). Na mesma trava do desfazer: uma reativação no meio não perde a cobrança nova.
+     */
+    public function cleanup(int $subscriptionId): int
+    {
+        $sub = Subscription::find($subscriptionId);
+        if (! $sub?->asaas_subscription_id || ! $this->asaas->configured()) {
+            return 0;
+        }
+
+        return (int) Cache::lock('plan-cancel:'.$sub->account_id, 60)->block(10, function () use ($subscriptionId) {
+            $sub = Subscription::find($subscriptionId);
+            if (! $sub?->canceledButActive() || ! $sub->asaas_subscription_id) {
+                return 0;
+            }
+            try {
+                [$deleted] = $this->deletePayments($this->openPayments($sub->asaas_subscription_id));
+            } catch (\Throwable) {
+                return 0;
+            }
+            $this->markCanceled($sub, $deleted);
+
+            return count($deleted);
+        });
+    }
+
+    /**
+     * Agendador (billing:canceled-plans, uma vez por dia): a limpeza das assinaturas inativas, o aviso de fim para os
+     * planos cancelados que acabam em até REMIND_DAYS dias (uma vez, e nunca no dia do cancelamento, que já teve a
+     * confirmação) e o encerramento dos que acabaram ontem ou antes.
+     *
+     * @return array{reminded: int, ended: int}
+     */
+    public function sweep(): array
+    {
+        $today = Dates::today();
+        Subscription::whereNotNull('canceled_at')->whereIn('status', ['active', 'overdue'])->whereNotNull('asaas_subscription_id')
+            ->whereDate('ends_at', '>=', $today)->pluck('id')
+            ->each(fn (int $id) => $this->cleanup($id));
+
+        $startOfToday = Carbon::createFromFormat('Y-m-d', $today, Dates::tz())->startOfDay()->utc();
+        $reminded = 0;
+        Subscription::whereNotNull('canceled_at')->whereIn('status', ['active', 'overdue'])->whereNull('ending_reminded_at')
+            ->whereDate('ends_at', '>=', $today)
+            ->whereDate('ends_at', '<=', Carbon::parse($today)->addDays(self::REMIND_DAYS - 1)->toDateString())
+            ->where('canceled_at', '<', $startOfToday)
+            ->with(['account', 'plan'])->get()
+            ->each(function (Subscription $sub) use (&$reminded) {
+                // Marcado antes do aviso: uma vez por cancelamento, mesmo que o e-mail falhe.
+                $sub->update(['ending_reminded_at' => now()]);
+                if ($sub->account && ! $sub->account->trashed()) {
+                    app(AccountAlerts::class)->planEnding($sub->account, $sub, $this->fallbackPlan($sub));
+                    $reminded++;
+                }
+            });
+
+        $ended = 0;
+        Subscription::whereNotNull('canceled_at')->whereIn('status', ['active', 'overdue'])->whereDate('ends_at', '<', $today)->pluck('id')
+            ->each(function (int $id) use (&$ended) {
+                $ended += $this->end($id) ? 1 : 0;
+            });
+
+        return ['reminded' => $reminded, 'ended' => $ended];
+    }
+
+    /**
+     * Fim do plano cancelado: a assinatura passa a cancelada (e sai do Asaas, onde estava inativa) e a conta vai para o
+     * plano gratuito ou fica suspensa até contratar (a conta da operação nunca é suspensa). Conta que já mudou de plano
+     * (o Superadmin, por exemplo) só tem a assinatura encerrada.
+     */
+    public function end(int $subscriptionId): bool
+    {
+        $result = DB::transaction(function () use ($subscriptionId) {
+            $sub = Subscription::whereKey($subscriptionId)->lockForUpdate()->first();
+            if (! $sub || ! $sub->canceledButActive() || ! $sub->ends_at || $sub->ends_at->toDateString() >= Dates::today()) {
+                return null;
+            }
+            $sub->update(['status' => 'canceled']);
+            $account = Account::withTrashed()->find($sub->account_id);
+            if (! $account || $account->trashed() || (int) $account->plan_id !== (int) $sub->plan_id) {
+                return [$sub, $account, null, false];
+            }
+            $fallback = $this->fallbackPlan($sub);
+            if ($fallback) {
+                $account->update(['plan_id' => $fallback->id]);
+            } elseif (! $account->operatorAccount()) {
+                $account->suspendAwaitingPlan('canceled');
+            }
+
+            return [$sub, $account, $fallback, true];
+        });
+        if (! $result) {
+            return false;
+        }
+        [$sub, $account, $fallback, $applied] = $result;
+        if ($sub->asaas_subscription_id && $this->asaas->configured()) {
+            try {
+                $this->asaas->cancelSubscription($sub->asaas_subscription_id);
+            } catch (\Throwable) {
+                // continua inativa lá: não gera cobrança
+            }
+        }
+        if ($account && $applied) {
+            $plan = $sub->plan;
+            ActivityLog::record('plan_ended', $account, ['plan' => $plan?->name, 'until' => $sub->ends_at?->toDateString(), 'fallback' => $fallback?->name],
+                'Plano cancelado '.$plan?->name.' encerrado no fim do período pago: '.($fallback ? 'a conta foi para o plano '.$fallback->name : 'conta suspensa até contratar um plano'), true);
+            app(AccountAlerts::class)->planEnded($account->fresh(), $sub, $fallback);
+        }
+
+        return true;
+    }
+}

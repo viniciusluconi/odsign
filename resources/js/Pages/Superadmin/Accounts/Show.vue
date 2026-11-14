@@ -24,7 +24,7 @@ import { formatDate, money, relativeTime } from '@/lib/format';
 import { useFeature } from '@/composables/useFeature';
 
 const props = defineProps<{
-    account: { id: number; name: string; document: string | null; email: string | null; status: string; plan: string | null; plan_id: number | null; custom_limits: Record<string, number | null>; deleted: boolean; created_at: string; suspended_at: string | null; admin_id: number | null; subscription: { status: string; value: number; next_due_date: string | null } | null };
+    account: { id: number; name: string; document: string | null; email: string | null; status: string; plan: string | null; plan_id: number | null; custom_limits: Record<string, number | null>; deleted: boolean; created_at: string; suspended_at: string | null; admin_id: number | null; subscription: { status: string; status_label: string; value: number; next_due_date: string | null; trial_ends_at: string | null; canceled_at: string | null; ends_at: string | null } | null; trial_ended: boolean; free_until: string | null; free_ended: boolean; awaiting_plan: boolean };
     usage: { users: number; max_users: number | null; envelopes_month: number; envelopes_total: number; max_envelopes_month: number | null; storage_mb: number; whatsapp_month: number; max_whatsapp_month: number | null; sms_month: number; max_sms_month: number | null };
     users: UserRow[];
     payments: { id: number; value: number; due_date: string; status: string }[];
@@ -115,9 +115,23 @@ const PAYMENT: Record<string, string> = { received: 'Paga', confirmed: 'Confirma
                 <UiCard title="Plano e assinatura">
                     <UiSelect label="Plano" :model-value="account.plan_id" placeholder="Sem plano" :options="plans.map((p) => ({ value: p.id, label: p.name }))" @update:model-value="changePlan" />
                     <dl class="mt-4 space-y-2 text-sm">
-                        <div class="flex justify-between"><dt class="text-ink-700">Assinatura</dt><dd>{{ account.subscription?.status ?? 'nenhuma' }}</dd></div>
-                        <div v-if="account.subscription" class="flex justify-between"><dt class="text-ink-700">Valor</dt><dd class="tabular-nums">{{ money(account.subscription.value) }}</dd></div>
-                        <div v-if="account.subscription" class="flex justify-between"><dt class="text-ink-700">Próximo vencimento</dt><dd>{{ formatDate(account.subscription.next_due_date, false) }}</dd></div>
+                        <div class="flex justify-between"><dt class="text-ink-700">Assinatura</dt><dd>{{ account.subscription?.status_label ?? (account.trial_ended ? 'teste grátis encerrado' : 'nenhuma') }}</dd></div>
+                        <div v-if="account.trial_ended && !account.subscription" class="text-xs text-ink-700">Sem plano gratuito para voltar: envios pausados até a conta assinar.</div>
+                        <div v-if="account.free_until" class="flex justify-between"><dt class="text-ink-700">Dias grátis</dt><dd>{{ account.free_ended || account.awaiting_plan ? 'encerrados em' : 'até' }} {{ formatDate(account.free_until, false) }}</dd></div>
+                        <div v-if="account.awaiting_plan" class="text-xs text-ink-700">Suspensa até contratar um plano pago: o administrador entra só em Plano e cobrança e, ao pagar, a conta reativa sozinha.</div>
+                        <div v-else-if="account.free_ended" class="text-xs text-ink-700">O plano gratuito não renova: envios pausados até a conta contratar um plano pago.</div>
+                        <template v-if="account.subscription?.status === 'trial'">
+                            <div class="flex justify-between"><dt class="text-ink-700">Teste até</dt><dd>{{ formatDate(account.subscription.trial_ends_at, false) }}</dd></div>
+                        </template>
+                        <template v-else-if="account.subscription?.canceled_at">
+                            <div class="flex justify-between"><dt class="text-ink-700">Cancelada pelo cliente</dt><dd>{{ formatDate(account.subscription.canceled_at, false) }}</dd></div>
+                            <div class="flex justify-between"><dt class="text-ink-700">Plano até</dt><dd>{{ formatDate(account.subscription.ends_at, false) }}</dd></div>
+                            <div class="text-xs text-ink-700">Sem renovação (assinatura inativa no Asaas); o cliente pode desfazer até o último dia. No dia seguinte, a conta vai para o plano gratuito, se os dias grátis ainda valerem, ou fica suspensa até contratar um plano.</div>
+                        </template>
+                        <template v-else-if="account.subscription">
+                            <div class="flex justify-between"><dt class="text-ink-700">Valor</dt><dd class="tabular-nums">{{ money(account.subscription.value) }}</dd></div>
+                            <div class="flex justify-between"><dt class="text-ink-700">Próximo vencimento</dt><dd>{{ formatDate(account.subscription.next_due_date, false) }}</dd></div>
+                        </template>
                         <div class="flex justify-between"><dt class="text-ink-700">Envelopes enviados (total)</dt><dd class="tabular-nums">{{ usage.envelopes_total }}</dd></div>
                         <div v-if="Object.values(account.custom_limits ?? {}).some((v) => v !== null)" class="flex justify-between"><dt class="text-ink-700">Limites</dt><dd><UiBadge tone="accent">personalizados</UiBadge></dd></div>
                     </dl>

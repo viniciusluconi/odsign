@@ -11,6 +11,7 @@ use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Models\Plan;
 use App\Models\SmsMessage;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Services\FeatureManager;
@@ -92,7 +93,14 @@ class AccountController extends Controller
                 'id' => $account->id, 'name' => $account->name, 'document' => $account->document, 'email' => $account->email, 'status' => $account->status,
                 'plan' => $account->plan?->name, 'plan_id' => $account->plan_id, 'custom_limits' => $account->custom_limits ?? (object) [], 'deleted' => (bool) $account->deleted_at,
                 'created_at' => $account->created_at?->toIso8601String(), 'suspended_at' => $account->suspended_at?->toIso8601String(),
-                'subscription' => $account->subscription ? ['status' => $account->subscription->status, 'value' => (float) $account->subscription->effectiveValue(), 'next_due_date' => $account->subscription->next_due_date?->toDateString()] : null,
+                'subscription' => $account->subscription ? ['status' => $account->subscription->status, 'status_label' => Subscription::STATUS_LABELS[$account->subscription->status] ?? $account->subscription->status, 'value' => (float) $account->subscription->effectiveValue(), 'next_due_date' => $account->subscription->next_due_date?->toDateString(), 'trial_ends_at' => $account->subscription->trial_ends_at?->toDateString(), 'canceled_at' => $account->subscription->canceled_at?->toIso8601String(), 'ends_at' => $account->subscription->ends_at?->toDateString()] : null,
+                // Teste grátis encerrado sem assinatura e sem plano gratuito: envios pausados até assinar.
+                'trial_ended' => $account->trialEnded(),
+                // Dias grátis do plano de entrada (só no cadastro, sem renovação) e se já terminaram.
+                'free_until' => $account->free_until?->toDateString(),
+                'free_ended' => $account->freeEnded(),
+                // Suspensa aguardando um plano pago (fim dos dias grátis ou do teste): reativa ao contratar.
+                'awaiting_plan' => $account->awaitingPlan(),
                 'admin_id' => $admin?->id,
             ],
             'usage' => [

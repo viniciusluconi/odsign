@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
-import { Check, CreditCard, ExternalLink, Sparkles } from '@/icons';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Check, Clock, CreditCard, ExternalLink, Sparkles } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
+import UiModal from '@/Components/ui/UiModal.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UsageMeter from '@/Components/Superadmin/UsageMeter.vue';
 import { formatDate, money } from '@/lib/format';
@@ -19,9 +20,12 @@ interface Offer {
     benefits: string[];
     cta: string;
     free: boolean;
+    // Plano gratuito de entrada: vale este número de dias, só no cadastro.
+    free_days?: number | null;
     purchasable: boolean;
-    monthly: { plan_id: number; price: number } | null;
-    yearly: { plan_id: number; price: number; per_month: number; savings_pct: number | null; savings_value: number | null; months_free: number | null } | null;
+    // price já com o desconto do plano (list_price = de tabela); trial_days = teste grátis do ciclo (0 = sem teste).
+    monthly: { plan_id: number; price: number; list_price: number; discount_pct: number; trial_days: number } | null;
+    yearly: { plan_id: number; price: number; list_price: number; discount_pct: number; trial_days: number; per_month: number; savings_pct: number | null; savings_value: number | null; months_free: number | null } | null;
     highlights: string[];
     extras: string[];
     previous: string | null;
@@ -39,6 +43,16 @@ const props = defineProps<{
     selected: { plan_id: number; cycle: Cycle } | null;
     checkoutAvailable: boolean;
     supportUrl: string | null;
+    trial: { plan_id: number; plan: string | null; cycle: string | null; until: string | null; days_left: number | null; fallback: string | null } | null;
+    trialEnded: { plan: string | null } | null;
+    trialAvailable: boolean;
+    freePeriod: { until: string; days_left: number | null; ended: boolean } | null;
+    awaitingPlan: { reason: string | null; plan: string | null } | null;
+    // Cancelar plano: até quando o plano segue (o vencimento já pago; com a mensalidade vencida, hoje) e o que vem depois.
+    cancellation: { ends_at: string; unpaid: boolean; fallback: string | null; pending: string | null } | null;
+    // Plano já cancelado, ainda em vigor até `until` (sem renovação); `resumable`: dá para desfazer (até o último dia), com a
+    // próxima cobrança de `value` em `resume_due`.
+    canceled: { plan: string | null; until: string | null; canceled_at: string | null; fallback: string | null; resumable: boolean; resume_due: string; value: number } | null;
 }>();
 
 // Anual é sempre o ponto de partida; só começa no mensal quando a pessoa escolheu um plano mensal no site.
@@ -47,17 +61,38 @@ const offers = computed(() => props.catalog.offers);
 const hasYearly = computed(() => offers.value.some((o) => o.yearly));
 
 /** Plano (id) que vale para o ciclo escolhido; ofertas sem a periodicidade escolhida caem na outra. */
-function planFor(o: Offer): { id: number; cycle: Cycle; price: number } | null {
-    if (o.free && o.monthly) return { id: o.monthly.plan_id, cycle: 'monthly', price: 0 };
-    if (cycle.value === 'yearly' && o.yearly) return { id: o.yearly.plan_id, cycle: 'yearly', price: o.yearly.price };
-    if (o.monthly) return { id: o.monthly.plan_id, cycle: 'monthly', price: o.monthly.price };
-    if (o.yearly) return { id: o.yearly.plan_id, cycle: 'yearly', price: o.yearly.price };
+function planFor(o: Offer): { id: number; cycle: Cycle; price: number; trial_days: number } | null {
+    if (o.free && o.monthly) return { id: o.monthly.plan_id, cycle: 'monthly', price: 0, trial_days: 0 };
+    if (cycle.value === 'yearly' && o.yearly) return { id: o.yearly.plan_id, cycle: 'yearly', price: o.yearly.price, trial_days: o.yearly.trial_days };
+    if (o.monthly) return { id: o.monthly.plan_id, cycle: 'monthly', price: o.monthly.price, trial_days: o.monthly.trial_days };
+    if (o.yearly) return { id: o.yearly.plan_id, cycle: 'yearly', price: o.yearly.price, trial_days: o.yearly.trial_days };
     return null;
 }
 const isCurrent = (o: Offer) => !!props.plan && [o.monthly?.plan_id, o.yearly?.plan_id].includes(props.plan.id);
-const isCurrentExact = (o: Offer) => !!props.plan && planFor(o)?.id === props.plan.id;
+// No teste grátis (ou com ele encerrado sem assinatura) o plano atual também se contrata: é assim que o teste vira assinatura.
+const buysCurrent = computed(() => !!props.trial || !!props.trialEnded);
+// Envios pausados até assinar um plano pago (teste grátis ou dias grátis encerrados), quando a conta ainda não foi suspensa.
+const paused = computed(() => !props.awaitingPlan && (!!props.trialEnded || !!props.freePeriod?.ended));
+const isCurrentExact = (o: Offer) => !!props.plan && planFor(o)?.id === props.plan.id && !buysCurrent.value;
 const isSelected = (o: Offer) => !!props.selected && [o.monthly?.plan_id, o.yearly?.plan_id].includes(props.selected.plan_id);
-const paidNow = computed(() => !!props.plan && !props.plan.free);
+const paidNow = computed(() => !!props.plan && !props.plan.free && !buysCurrent.value);
+/** Dias de teste grátis que a conta pode usar neste cartão (0 = sem teste ou já usado). */
+const trialFor = (o: Offer) => (props.trialAvailable && o.purchasable && !o.free && !isCurrent(o) ? (planFor(o)?.trial_days ?? 0) : 0);
+const days = (n: number) => (n === 1 ? '1 dia' : `${n} dias`);
+
+// Teste grátis: confirmação antes de começar (é um por conta).
+const trialOffer = ref<Offer | null>(null);
+const trialOpen = computed({ get: () => !!trialOffer.value, set: (v) => !v && (trialOffer.value = null) });
+const starting = ref(false);
+function startTrial() {
+    const p = trialOffer.value && planFor(trialOffer.value);
+    if (!p) return;
+    router.post(route('settings.plan.trial'), { plan_id: p.id }, {
+        preserveScroll: true,
+        onStart: () => (starting.value = true),
+        onFinish: () => ((starting.value = false), (trialOffer.value = null)),
+    });
+}
 
 /** Contratar leva à página de pagamento do app (cartão, Pix ou boleto), com o plano e o ciclo escolhidos. */
 function choose(o: Offer) {
@@ -66,6 +101,30 @@ function choose(o: Offer) {
 }
 function cancelPending() {
     router.post(route('settings.plan.cancel'), {}, { preserveScroll: true });
+}
+
+// Cancelar o plano: confirmação com o que acontece (a cobrança recorrente para na hora e o plano segue até o vencimento pago).
+// No "acessar como", o botão não aparece (cancelar é decisão do próprio cliente; o servidor também recusa).
+const impersonating = computed(() => !!usePage().props.auth.impersonating);
+const cancelOpen = ref(false);
+const canceling = ref(false);
+function cancelPlan() {
+    router.post(route('settings.plan.cancel-subscription'), {}, {
+        preserveScroll: true,
+        onStart: () => (canceling.value = true),
+        onFinish: () => ((canceling.value = false), (cancelOpen.value = false)),
+    });
+}
+
+// Desfazer o cancelamento (até o último dia): a renovação volta como antes, com a próxima cobrança no vencimento de sempre.
+const resumeOpen = ref(false);
+const resuming = ref(false);
+function resumePlan() {
+    router.post(route('settings.plan.resume'), {}, {
+        preserveScroll: true,
+        onStart: () => (resuming.value = true),
+        onFinish: () => ((resuming.value = false), (resumeOpen.value = false)),
+    });
 }
 const blockedReason = (): string | null => (props.checkoutAvailable ? null : 'A contratação online está indisponível no momento. Fale com o suporte.');
 /** Link externo (Asaas, suporte) com o visual do UiButton: o Link do Inertia não serve para outro domínio. */
@@ -93,20 +152,76 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
                 </div>
             </UiAlert>
 
+            <UiAlert v-if="canceled" tone="warning" title="Plano cancelado">
+                <p>
+                    Você continua com o plano <b>{{ canceled.plan }}</b>, com todos os recursos, até <b>{{ formatDate(canceled.until) }}</b>. A cobrança recorrente já foi cancelada:
+                    nenhuma nova cobrança será feita.
+                    {{ canceled.fallback ? `Depois dessa data, a conta vai para o plano ${canceled.fallback}.` : 'Depois dessa data, a conta fica suspensa até contratar um plano; seus envelopes, documentos e modelos continuam guardados.' }}
+                </p>
+                <template v-if="canceled.resumable && !impersonating">
+                    <p class="mt-2">Mudou de ideia? Desfaça o cancelamento até {{ formatDate(canceled.until) }}: a renovação volta como antes, sem perder nenhum dia.</p>
+                    <div class="mt-3"><UiButton variant="accent" size="sm" @click="resumeOpen = true">Desfazer cancelamento</UiButton></div>
+                </template>
+            </UiAlert>
+
+            <UiAlert v-if="trial" tone="info" :title="`Teste grátis do plano ${trial.plan}`">
+                <p>
+                    <template v-if="trial.days_left === 1">Hoje é o último dia do teste.</template>
+                    <template v-else>Faltam <b>{{ trial.days_left }} dias</b> (vai até {{ formatDate(trial.until) }}).</template>
+                    Assine para continuar com o plano sem interrupção; sem assinatura, a conta
+                    {{ trial.fallback ? `volta ao plano ${trial.fallback}` : 'para de enviar envelopes' }} no fim do teste. Ao assinar, a cobrança começa no dia e o teste termina.
+                </p>
+                <div v-if="checkoutAvailable" class="mt-3">
+                    <Link :href="route('settings.plan.payment', { plano: trial.plan_id })" :class="extBtn('accent', 'sm')"><CreditCard :size="18" />Assinar agora</Link>
+                </div>
+            </UiAlert>
+            <UiAlert v-else-if="awaitingPlan" tone="danger" title="Conta suspensa">
+                <p>
+                    {{
+                        awaitingPlan.reason === 'trial'
+                            ? 'O teste grátis terminou sem um plano pago.'
+                            : awaitingPlan.reason === 'canceled'
+                              ? `O plano ${awaitingPlan.plan ?? ''} foi cancelado e o período pago terminou.`
+                              : `Os dias grátis do plano ${awaitingPlan.plan ?? 'gratuito'} terminaram.`
+                    }}
+                    Para reativar a conta, contrate um dos planos pagos abaixo: assim que o pagamento for confirmado, tudo volta a funcionar. Seus envelopes, documentos e
+                    modelos continuam guardados.
+                </p>
+            </UiAlert>
+            <UiAlert v-else-if="paused" tone="warning" :title="trialEnded ? 'Seu teste grátis terminou' : 'Seus dias grátis terminaram'">
+                <p>
+                    Para voltar a enviar envelopes, contrate um dos planos pagos abaixo. Tudo o que você já enviou continua disponível, e quem recebeu um envelope ainda pode
+                    assinar.
+                </p>
+            </UiAlert>
+            <UiAlert v-else-if="freePeriod && (freePeriod.days_left ?? 99) <= 7" tone="info" title="Seus dias grátis estão acabando">
+                <p>
+                    O plano {{ plan?.name }} é grátis até <b>{{ formatDate(freePeriod.until) }}</b><template v-if="freePeriod.days_left === 1"> (hoje é o último dia)</template> e
+                    não é renovado. Contrate um plano para continuar: sem ele, a conta é suspensa no dia seguinte.
+                </p>
+            </UiAlert>
+
             <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <UiCard title="Plano atual" class="lg:col-span-1">
-                    <p class="text-2xl font-semibold">{{ plan?.name ?? 'Sem plano' }}</p>
+                    <p class="font-display text-2xl font-semibold">{{ plan?.name ?? 'Sem plano' }}</p>
                     <p v-if="plan" class="mt-1 text-sm text-ink-700">
-                        <template v-if="plan.free">Gratuito</template>
+                        <template v-if="awaitingPlan">Conta suspensa até contratar um plano pago</template>
+                        <template v-else-if="plan.free && freePeriod?.ended">Dias grátis encerrados: contrate um plano para continuar</template>
+                        <template v-else-if="plan.free && freePeriod">Grátis até {{ formatDate(freePeriod.until) }}<template v-if="freePeriod.days_left"> ({{ freePeriod.days_left === 1 ? 'último dia' : `${freePeriod.days_left} dias restantes` }})</template></template>
+                        <template v-else-if="plan.free">Gratuito</template>
                         <template v-else>{{ money(plan.price) }} por {{ plan.cycle === 'yearly' ? 'ano' : 'mês' }}</template>
                     </p>
                     <div v-if="subscription" class="mt-4 space-y-1 text-sm">
-                        <p>Assinatura: <UiBadge :tone="subscription.status === 'active' ? 'success' : subscription.status === 'overdue' ? 'danger' : 'info'">{{ subscription.status_label }}</UiBadge></p>
-                        <p v-if="subscription.next_due_date && !subscription.courtesy" class="text-ink-700">Próximo vencimento: {{ formatDate(subscription.next_due_date) }}</p>
+                        <p v-if="canceled">Assinatura: <UiBadge tone="warning">Cancelada</UiBadge></p>
+                        <p v-else>Assinatura: <UiBadge :tone="subscription.status === 'active' ? 'success' : subscription.status === 'overdue' ? 'danger' : 'info'">{{ subscription.status_label }}</UiBadge></p>
+                        <p v-if="trial" class="text-ink-700">Até {{ formatDate(trial.until) }}, sem cobrança</p>
+                        <p v-else-if="canceled" class="text-ink-700">Acesso até {{ formatDate(canceled.until) }}, sem renovação</p>
+                        <p v-else-if="subscription.next_due_date && !subscription.courtesy" class="text-ink-700">Próximo vencimento: {{ formatDate(subscription.next_due_date) }}</p>
                     </div>
-                    <p v-if="paidNow" class="mt-4 text-xs text-ink-700">
-                        Para cancelar ou voltar ao plano gratuito, fale com o suporte<template v-if="supportUrl">: <a :href="supportUrl" target="_blank" rel="noopener" class="text-accent-600 hover:underline">abrir o suporte</a></template>.
-                    </p>
+                    <p v-else-if="trialEnded" class="mt-4 text-sm text-ink-700">Teste grátis encerrado: envio de envelopes pausado até assinar.</p>
+                    <div v-if="cancellation && !impersonating" class="mt-4">
+                        <UiButton variant="ghost" size="sm" class="-ml-3" @click="cancelOpen = true">Cancelar plano</UiButton>
+                    </div>
                 </UiCard>
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-2">
                     <UsageMeter label="Envelopes enviados neste mês" :value="usage.envelopes.used" :max="usage.envelopes.limit" />
@@ -153,39 +268,51 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
 
                         <div class="mt-4 min-h-24">
                             <template v-if="o.free">
-                                <p class="text-2xl font-semibold xl:text-[26px]">Grátis</p>
-                                <p class="text-xs text-ink-700">sem cobrança</p>
+                                <p class="font-display text-2xl font-semibold xl:text-[26px]">Grátis</p>
+                                <p class="text-xs text-ink-700">por {{ days(o.free_days ?? 30) }}, só no cadastro</p>
                             </template>
                             <template v-else-if="cycle === 'yearly' && o.yearly">
+                                <p v-if="o.yearly.discount_pct" class="mb-1"><span class="rounded-sm bg-success-100 px-2 py-0.5 text-xs font-semibold text-success-600">{{ o.yearly.discount_pct }}% de desconto</span></p>
                                 <p v-if="o.monthly" class="text-sm text-ink-700"><s>{{ money(o.monthly.price) }}/mês</s> no mensal</p>
                                 <p class="flex flex-wrap items-baseline gap-x-1">
-                                    <span class="text-2xl font-semibold tabular-nums xl:text-[26px]">{{ money(o.yearly.per_month) }}</span><span class="text-sm text-ink-700">/mês</span>
+                                    <span class="font-display text-2xl font-semibold tabular-nums xl:text-[26px]">{{ money(o.yearly.per_month) }}</span><span class="text-sm text-ink-700">/mês</span>
                                 </p>
-                                <p class="text-xs text-ink-700">{{ money(o.yearly.price) }} cobrados por ano</p>
+                                <p class="text-xs text-ink-700">
+                                    {{ money(o.yearly.price) }} cobrados por ano<template v-if="o.yearly.discount_pct"> (de <s>{{ money(o.yearly.list_price) }}</s>)</template>
+                                </p>
                                 <p v-if="o.yearly.savings_pct" class="mt-1 text-xs font-semibold text-success-600">
                                     Economize {{ o.yearly.savings_pct }}% ({{ money(o.yearly.savings_value) }} por ano)<template v-if="o.yearly.months_free"> · {{ o.yearly.months_free }} {{ o.yearly.months_free === 1 ? 'mês grátis' : 'meses grátis' }}</template>
                                 </p>
                             </template>
                             <template v-else-if="o.monthly">
-                                <p class="flex flex-wrap items-baseline gap-x-1"><span class="text-2xl font-semibold tabular-nums xl:text-[26px]">{{ money(o.monthly.price) }}</span><span class="text-sm text-ink-700">/mês</span></p>
-                                <p class="text-xs text-ink-700">cobrança mensal</p>
+                                <p v-if="o.monthly.discount_pct" class="mb-1"><span class="rounded-sm bg-success-100 px-2 py-0.5 text-xs font-semibold text-success-600">{{ o.monthly.discount_pct }}% de desconto</span></p>
+                                <p class="flex flex-wrap items-baseline gap-x-1"><span class="font-display text-2xl font-semibold tabular-nums xl:text-[26px]">{{ money(o.monthly.price) }}</span><span class="text-sm text-ink-700">/mês</span></p>
+                                <p class="text-xs text-ink-700"><template v-if="o.monthly.discount_pct"><s>{{ money(o.monthly.list_price) }}/mês</s> · </template>cobrança mensal</p>
                                 <p v-if="o.yearly?.savings_pct" class="mt-1 text-xs text-success-600">No anual: {{ money(o.yearly.per_month) }}/mês (economize {{ o.yearly.savings_pct }}%)</p>
                             </template>
                             <template v-else-if="o.yearly">
-                                <p class="flex flex-wrap items-baseline gap-x-1"><span class="text-2xl font-semibold tabular-nums xl:text-[26px]">{{ money(o.yearly.per_month) }}</span><span class="text-sm text-ink-700">/mês</span></p>
-                                <p class="text-xs text-ink-700">{{ money(o.yearly.price) }} cobrados por ano · só anual</p>
+                                <p v-if="o.yearly.discount_pct" class="mb-1"><span class="rounded-sm bg-success-100 px-2 py-0.5 text-xs font-semibold text-success-600">{{ o.yearly.discount_pct }}% de desconto</span></p>
+                                <p class="flex flex-wrap items-baseline gap-x-1"><span class="font-display text-2xl font-semibold tabular-nums xl:text-[26px]">{{ money(o.yearly.per_month) }}</span><span class="text-sm text-ink-700">/mês</span></p>
+                                <p class="text-xs text-ink-700">
+                                    {{ money(o.yearly.price) }} cobrados por ano<template v-if="o.yearly.discount_pct"> (de <s>{{ money(o.yearly.list_price) }}</s>)</template> · só anual
+                                </p>
                             </template>
+                            <p v-if="trialFor(o)" class="mt-2 flex items-center gap-1 text-xs font-semibold text-accent-600"><Clock :size="16" />{{ days(trialFor(o)) }} grátis, sem cartão</p>
                         </div>
 
                         <div class="mt-4">
                             <UiButton v-if="isCurrentExact(o)" block disabled>Plano atual</UiButton>
-                            <UiButton v-else-if="o.free" block disabled>{{ paidNow ? 'Pelo suporte' : 'Plano gratuito' }}</UiButton>
+                            <UiButton v-else-if="o.free" block disabled>Só no cadastro</UiButton>
                             <a v-else-if="!o.purchasable && supportUrl" :href="supportUrl" target="_blank" rel="noopener" :class="[extBtn('secondary', 'md'), 'w-full']">Fale com a gente</a>
                             <UiButton v-else-if="!o.purchasable" block disabled>Fale com a gente</UiButton>
+                            <template v-else-if="trialFor(o)">
+                                <UiButton block variant="accent" @click="trialOffer = o">Testar grátis por {{ days(trialFor(o)) }}</UiButton>
+                                <button v-if="!blockedReason()" type="button" class="mt-2 w-full text-center text-sm font-medium text-accent-600 hover:underline" @click="choose(o)">ou contratar agora</button>
+                            </template>
                             <UiTooltip v-else-if="blockedReason()" :text="blockedReason()" class="block">
-                                <UiButton block variant="accent" disabled>{{ paidNow ? 'Mudar para este plano' : 'Contratar' }}</UiButton>
+                                <UiButton block variant="accent" disabled>{{ buysCurrent && isCurrent(o) ? 'Assinar este plano' : paidNow ? 'Mudar para este plano' : 'Contratar' }}</UiButton>
                             </UiTooltip>
-                            <UiButton v-else block variant="accent" @click="choose(o)">{{ paidNow || isCurrent(o) ? 'Mudar para este plano' : 'Contratar' }}</UiButton>
+                            <UiButton v-else block variant="accent" @click="choose(o)">{{ buysCurrent && isCurrent(o) ? 'Assinar este plano' : paidNow || isCurrent(o) ? 'Mudar para este plano' : 'Contratar' }}</UiButton>
                         </div>
 
                         <ul class="mt-5 space-y-2 border-t border-ink-100 pt-4 text-sm">
@@ -225,5 +352,56 @@ const pctYearly = computed(() => props.catalog.max_savings_pct);
             </UiCard>
         </div>
 
+        <UiModal v-model:open="cancelOpen" :title="`Cancelar o plano ${plan?.name ?? ''}?`" size="md">
+            <div v-if="cancellation" class="space-y-3 text-sm">
+                <p v-if="cancellation.unpaid">
+                    A mensalidade em aberto não foi paga. Ao cancelar, a cobrança recorrente e essa mensalidade são canceladas, e o acesso ao plano {{ plan?.name }} vai até
+                    hoje, <b>{{ formatDate(cancellation.ends_at) }}</b>.
+                </p>
+                <p v-else>
+                    A cobrança recorrente é cancelada agora e nenhuma nova cobrança será feita. Você continua com o plano {{ plan?.name }}, com todos os recursos, até
+                    <b>{{ formatDate(cancellation.ends_at) }}</b>, o vencimento do período já pago.
+                </p>
+                <p class="text-ink-700">
+                    {{ cancellation.fallback ? `Depois dessa data, a conta vai para o plano ${cancellation.fallback}.` : 'Depois dessa data, a conta fica suspensa até você contratar um plano. Seus envelopes, documentos e modelos continuam guardados.' }}
+                </p>
+                <p v-if="cancellation.pending" class="text-ink-700">O pedido do plano {{ cancellation.pending }} que aguarda pagamento também é cancelado.</p>
+            </div>
+            <template #footer>
+                <UiButton variant="ghost" :disabled="canceling" @click="cancelOpen = false">Manter o plano</UiButton>
+                <UiButton variant="danger" :loading="canceling" @click="cancelPlan">Cancelar plano</UiButton>
+            </template>
+        </UiModal>
+
+        <UiModal v-model:open="resumeOpen" title="Desfazer o cancelamento?" size="md">
+            <div v-if="canceled" class="space-y-3 text-sm">
+                <p>
+                    O plano {{ canceled.plan }} volta a renovar automaticamente, como antes: a próxima cobrança, de <b>{{ money(canceled.value) }}</b>, vence em
+                    <b>{{ formatDate(canceled.resume_due) }}</b>.
+                </p>
+                <p class="text-ink-700">Nada muda até lá: você continua com o plano e os recursos dele.</p>
+            </div>
+            <template #footer>
+                <UiButton variant="ghost" :disabled="resuming" @click="resumeOpen = false">Voltar</UiButton>
+                <UiButton variant="accent" :loading="resuming" @click="resumePlan">Desfazer cancelamento</UiButton>
+            </template>
+        </UiModal>
+
+        <UiModal v-model:open="trialOpen" :title="trialOffer ? `Testar o plano ${trialOffer.name} grátis` : 'Teste grátis'" size="md">
+            <div v-if="trialOffer" class="space-y-3 text-sm">
+                <p>
+                    Por {{ days(planFor(trialOffer)?.trial_days ?? 0) }} sua conta usa o plano {{ trialOffer.name }}, com os limites e os recursos dele, sem cartão e sem cobrança. Para continuar
+                    depois, é só assinar.
+                </p>
+                <p class="text-ink-700">
+                    O teste grátis vale uma vez por conta. Sem assinatura, no fim do teste a conta volta ao plano gratuito, se os seus dias grátis ainda estiverem valendo; senão,
+                    é suspensa até contratar um plano.
+                </p>
+            </div>
+            <template #footer>
+                <UiButton variant="ghost" @click="trialOffer = null">Cancelar</UiButton>
+                <UiButton variant="accent" :loading="starting" @click="startTrial">Começar o teste</UiButton>
+            </template>
+        </UiModal>
     </SettingsLayout>
 </template>

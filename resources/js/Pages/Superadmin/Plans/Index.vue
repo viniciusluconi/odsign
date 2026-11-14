@@ -25,6 +25,11 @@ interface P {
     name: string;
     price: string;
     monthly: number;
+    effective: number;
+    discount_pct: number;
+    trial_days: number;
+    // Plano gratuito de entrada: por quantos dias vale para a conta (null nos pagos e no Interno).
+    free_days: number | null;
     cycle: string;
     max_users: number | null;
     max_envelopes_month: number | null;
@@ -58,6 +63,9 @@ const editing = ref<P | null>(null);
 const form = useForm({
     name: '',
     price: 0 as number | string,
+    // Desconto em % sobre o preço e dias de teste grátis (0 = sem teste).
+    discount_pct: 0 as number | string,
+    trial_days: 0 as number | string,
     cycle: 'monthly',
     max_users: null as number | null,
     max_envelopes_month: null as number | null,
@@ -79,7 +87,7 @@ const BADGES = ['Mais popular', 'Melhor custo-benefício', 'Recomendado'];
 function open(p?: P) {
     editing.value = p ?? null;
     form.defaults({
-        name: p?.name ?? '', price: p ? Number(p.price) : 0, cycle: p?.cycle ?? 'monthly', max_users: p?.max_users ?? null, max_envelopes_month: p?.max_envelopes_month ?? null,
+        name: p?.name ?? '', price: p ? Number(p.price) : 0, discount_pct: p?.discount_pct ?? 0, trial_days: p && Number(p.price) <= 0 ? p.trial_days || 30 : (p?.trial_days ?? 0), cycle: p?.cycle ?? 'monthly', max_users: p?.max_users ?? null, max_envelopes_month: p?.max_envelopes_month ?? null,
         // Novo plano começa sem WhatsApp e sem SMS (0); vazio = ilimitado, como os demais limites.
         max_whatsapp_month: p ? p.max_whatsapp_month : 0, max_sms_month: p ? p.max_sms_month : 0, active: p?.active ?? true,
         features: Object.fromEntries(props.features.map((f) => [f.key, p && f.key in (p.features ?? {}) ? (p.features[f.key] ? 'on' : 'off') : 'inherit'])),
@@ -100,6 +108,9 @@ function submit() {
     const o = { preserveScroll: true, onSuccess: () => (drawer.value = false) };
     form.transform((d) => ({
         ...d,
+        // Plano gratuito não tem desconto; nele, os dias são a duração (padrão 30).
+        discount_pct: Number(d.price) > 0 ? Number(d.discount_pct) || 0 : 0,
+        trial_days: Number(d.price) > 0 ? Number(d.trial_days) || 0 : Number(d.trial_days) || 30,
         max_whatsapp_month: d.max_whatsapp_month === '' ? null : d.max_whatsapp_month,
         max_sms_month: d.max_sms_month === '' ? null : d.max_sms_month,
         features: Object.fromEntries(Object.entries(d.features).map(([k, v]) => [k, v === 'inherit' ? null : v === 'on'])),
@@ -135,6 +146,15 @@ const menu = (p: P) =>
               { divider: true, label: '' },
               { label: 'Excluir', danger: true, action: () => router.delete(route('superadmin.plans.destroy', p.id), { preserveScroll: true }) },
           ];
+/** Preço com o desconto, como no servidor (Plan::effectivePrice): desconto arredondado em centavos. */
+const discounted = computed(() => {
+    const price = Number(form.price) || 0;
+    const pct = Math.min(99, Math.max(0, Math.trunc(Number(form.discount_pct) || 0)));
+    return Math.round((price - Math.round(price * pct) / 100) * 100) / 100;
+});
+const paid = computed(() => Number(form.price) > 0);
+const per = (cycle: string) => (cycle === 'yearly' ? 'ano' : 'mês');
+const days = (n: number) => (n === 1 ? '1 dia' : `${n} dias`);
 const lim = (v: number | null, unit = '') => (v === null ? '∞' : `${v.toLocaleString('pt-BR')}${unit}`);
 const included = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => v).map(([k]) => props.features.find((f) => f.key === k)?.name ?? k);
 const excluded = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => !v).map(([k]) => props.features.find((f) => f.key === k)?.name ?? k);
@@ -171,7 +191,8 @@ const FEATURE_OPTS = [
                             </button>
                         </td>
                         <td class="text-right whitespace-nowrap">
-                            <span class="font-medium tabular-nums">{{ money(p.price) }}</span><span class="text-xs text-ink-700">/{{ p.cycle === 'yearly' ? 'ano' : 'mês' }}</span>
+                            <span class="font-medium tabular-nums">{{ money(p.discount_pct ? p.effective : p.price) }}</span><span class="text-xs text-ink-700">/{{ per(p.cycle) }}</span>
+                            <span v-if="p.discount_pct" class="block text-xs text-ink-500 tabular-nums"><s>{{ money(p.price) }}</s> · −{{ p.discount_pct }}%</span>
                             <span v-if="p.cycle === 'yearly'" class="block text-xs text-ink-500">≈ {{ money(p.monthly) }}/mês</span>
                         </td>
                         <td class="text-xs whitespace-nowrap text-ink-700 hidden lg:table-cell">
@@ -195,6 +216,9 @@ const FEATURE_OPTS = [
                             <div class="flex flex-col items-start gap-1">
                                 <UiBadge :tone="p.deleted ? 'neutral' : p.active ? 'success' : 'warning'">{{ p.deleted ? 'Excluído' : p.active ? 'À venda' : 'Fora de venda' }}</UiBadge>
                                 <UiBadge v-if="!p.deleted && p.active && p.is_public" tone="info">No site{{ p.badge ? ` · ${p.badge}` : '' }}</UiBadge>
+                                <UiBadge v-if="!p.deleted && p.discount_pct" tone="success">{{ p.discount_pct }}% de desconto</UiBadge>
+                                <UiBadge v-if="!p.deleted && p.free_days" tone="neutral">Grátis por {{ days(p.free_days) }}</UiBadge>
+                                <UiBadge v-else-if="!p.deleted && p.trial_days && Number(p.price) > 0" tone="neutral">Teste de {{ days(p.trial_days) }}</UiBadge>
                             </div>
                         </td>
                         <td><UiDropdown :items="menu(p)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${p.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
@@ -211,6 +235,27 @@ const FEATURE_OPTS = [
             <form id="p-form" class="space-y-5" @submit.prevent="submit">
                 <UiInput v-model="form.name" label="Nome" required :error="form.errors.name" />
                 <div class="grid grid-cols-2 gap-3"><UiInput v-model="form.price" type="number" step="0.01" min="0" label="Preço (R$)" required :error="form.errors.price" /><UiSelect v-model="form.cycle" label="Ciclo" :options="[{ value: 'monthly', label: 'Mensal' }, { value: 'yearly', label: 'Anual' }]" /></div>
+                <p v-if="!paid" class="text-xs text-ink-700">
+                    Plano gratuito é o de entrada do cadastro (Experimente grátis): vale os dias abaixo, só no cadastro e uma vez por conta. No fim, sem um plano pago, a conta é
+                    suspensa e só volta contratando outro plano. O plano Interno, da operação, e as contas com cortesia ficam de fora.
+                </p>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <UiInput id="plan-discount" v-model="form.discount_pct" type="number" step="1" min="0" max="99" label="Desconto (%)" :disabled="!paid" :error="form.errors.discount_pct" />
+                        <p class="mt-1 text-xs text-ink-700">
+                            <template v-if="!paid">Plano gratuito não tem desconto.</template>
+                            <template v-else-if="Number(form.discount_pct) > 0"><b class="font-medium text-ink-900 tabular-nums">{{ money(discounted) }}</b>/{{ per(form.cycle) }} com desconto, em todas as renovações. Mudar depois não altera quem já assina.</template>
+                            <template v-else>0 = sem desconto. Vale para quem contratar enquanto ele estiver no plano, em todas as renovações.</template>
+                        </p>
+                    </div>
+                    <div>
+                        <UiInput id="plan-trial" v-model="form.trial_days" type="number" step="1" :min="paid ? 0 : 1" max="365" :label="paid ? 'Teste grátis (dias)' : 'Duração (dias)'" :error="form.errors.trial_days" />
+                        <p class="mt-1 text-xs text-ink-700">
+                            <template v-if="!paid">Por quantos dias o plano gratuito vale para a conta, contando o dia do cadastro.</template>
+                            <template v-else>0 = o plano não oferece teste. Sem cartão e um por conta: no fim, sem assinatura, a conta volta ao gratuito (se os dias grátis dela ainda valerem) ou é suspensa até contratar.</template>
+                        </p>
+                    </div>
+                </div>
                 <fieldset>
                     <legend class="ods-label">Limites (vazio = ilimitado)</legend>
                     <div class="grid grid-cols-2 gap-2"><UiInput v-model.number="form.max_users" type="number" min="0" label="Usuários" size="sm" /><UiInput v-model.number="form.max_envelopes_month" type="number" min="0" label="Envelopes/mês" size="sm" /></div>

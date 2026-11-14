@@ -28,8 +28,9 @@ interface Offer {
     name: string;
     description: string | null;
     badge: string | null;
-    monthly: { plan_id: number; price: number } | null;
-    yearly: { plan_id: number; price: number; per_month: number; savings_pct: number | null; savings_value: number | null; months_free: number | null } | null;
+    // price já com o desconto do plano; list_price é o de tabela.
+    monthly: { plan_id: number; price: number; list_price: number; discount_pct: number } | null;
+    yearly: { plan_id: number; price: number; list_price: number; discount_pct: number; per_month: number; savings_pct: number | null; savings_value: number | null; months_free: number | null } | null;
     highlights: string[];
 }
 interface Order {
@@ -38,6 +39,8 @@ interface Order {
     method: Method | 'other';
     plan: { id: number; name: string | null; cycle: Cycle | null };
     value: number;
+    list_value: number;
+    discount: number;
     due_date: string | null;
     pix: { image: string | null; payload: string; expires_at: string | null } | null;
     boleto: { line: string; pdf_url: string | null } | null;
@@ -53,6 +56,7 @@ const props = defineProps<{
     currentPlan: { name: string; free: boolean } | null;
     order: Order | null;
     otherPending: { plan: string | null; cycle: Cycle | null } | null;
+    trial: { plan_id: number; plan: string | null; until: string | null } | null;
     supportUrl: string | null;
     today: string;
 }>();
@@ -246,6 +250,10 @@ function pixExpiry(v: string | null): string | null {
 const orderPlan = computed(() => props.offer.name);
 const shownCycle = computed<Cycle>(() => order.value?.plan.cycle ?? cycle.value);
 const shownPrice = computed(() => order.value?.value ?? price.value);
+// Desconto do plano: o do pedido em aberto (o da época) ou o do ciclo escolhido.
+const shownList = computed(() => order.value?.list_value ?? (cycle.value === 'yearly' ? props.offer.yearly?.list_price : props.offer.monthly?.list_price) ?? shownPrice.value);
+const shownDiscount = computed(() => Math.max(0, Math.round((shownList.value - shownPrice.value) * 100) / 100));
+const shownDiscountPct = computed(() => (shownList.value > 0 ? Math.round((shownDiscount.value / shownList.value) * 100) : 0));
 const extBtn = (variant: 'accent' | 'secondary') => [
     'inline-flex h-10 items-center justify-center gap-2 rounded-sm border px-3 text-base font-medium whitespace-nowrap transition-colors duration-100',
     variant === 'accent' ? 'border-transparent bg-accent-600 text-white hover:bg-accent-700' : 'border-ink-500 bg-transparent text-ink-900 hover:bg-ink-050',
@@ -282,7 +290,11 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                     <dl class="space-y-2 p-5 text-sm">
                         <div class="flex justify-between gap-4">
                             <dt>Plano {{ orderPlan }} {{ shownCycle === 'yearly' ? 'anual' : 'mensal' }}</dt>
-                            <dd class="tabular-nums">{{ money(shownPrice) }}</dd>
+                            <dd class="tabular-nums">{{ money(shownDiscount ? shownList : shownPrice) }}</dd>
+                        </div>
+                        <div v-if="shownDiscount" class="flex justify-between gap-4 text-success-600">
+                            <dt>Desconto de {{ shownDiscountPct }}%</dt>
+                            <dd class="tabular-nums">−{{ money(shownDiscount) }}</dd>
                         </div>
                         <div v-if="shownCycle === 'yearly' && offer.yearly" class="flex justify-between gap-4 text-ink-700">
                             <dt>Equivale a</dt>
@@ -294,10 +306,13 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                         </div>
                         <div class="flex items-baseline justify-between gap-4 border-t border-ink-100 pt-3">
                             <dt class="text-base font-semibold">Total hoje</dt>
-                            <dd class="text-2xl font-semibold tabular-nums">{{ money(shownPrice) }}</dd>
+                            <dd class="font-display text-2xl font-semibold tabular-nums">{{ money(shownPrice) }}</dd>
                         </div>
                         <p class="text-xs text-ink-700">
-                            Depois, {{ money(shownPrice) }} por {{ per(shownCycle) }}, com renovação automática<template v-if="!order"> a partir de {{ formatDate(renewal) }}</template>. Para cancelar, fale com o suporte.
+                            Depois, {{ money(shownPrice) }} por {{ per(shownCycle) }}<template v-if="shownDiscount"> (com o desconto)</template>, com renovação automática<template v-if="!order"> a partir de {{ formatDate(renewal) }}</template>. Para cancelar, fale com o suporte.
+                        </p>
+                        <p v-if="trial && !order" class="text-xs text-ink-700">
+                            Você está no teste grátis do plano {{ trial.plan }} até {{ formatDate(trial.until) }}. Ao pagar, a assinatura começa hoje e o teste termina.
                         </p>
                     </dl>
                     <ul v-if="offer.highlights.length" class="hidden space-y-2 border-t border-ink-100 p-5 text-sm lg:block">
@@ -317,7 +332,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                 <section v-if="order?.state === 'paid'" class="rounded-lg border border-ink-100 bg-white p-8 text-center">
                     <CircleCheck :size="48" filled class="mx-auto text-success-600" />
                     <h2 class="mt-4 text-2xl font-semibold">Pagamento confirmado</h2>
-                    <p class="mt-2 text-ink-700">Seu plano <b class="text-ink-900">{{ orderPlan }}</b> já está ativo. Obrigado por escolher o OdSign!</p>
+                    <p class="mt-2 text-ink-700">Seu plano <b class="text-ink-900">{{ orderPlan }}</b> já está ativo. Obrigado por escolher o ODSign!</p>
                     <div class="mt-6 flex flex-wrap justify-center gap-2">
                         <UiButton variant="accent" :href="route('home')">Começar a usar</UiButton>
                         <UiButton :href="route('settings.plan')">Ver plano e cobrança</UiButton>
@@ -546,7 +561,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                             </div>
                             <p class="flex gap-2 rounded-sm bg-surface-muted p-3 text-xs text-ink-700">
                                 <Lock :size="16" class="shrink-0 text-accent-600" />
-                                <span>Os dados do cartão seguem por conexão segura direto para o Asaas, que processa o pagamento. O OdSign não guarda o número do cartão nem o código de segurança.</span>
+                                <span>Os dados do cartão seguem por conexão segura direto para o Asaas, que processa o pagamento. O ODSign não guarda o número do cartão nem o código de segurança.</span>
                             </p>
                         </div>
 

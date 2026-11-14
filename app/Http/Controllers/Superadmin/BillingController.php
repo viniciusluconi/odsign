@@ -48,13 +48,18 @@ class BillingController extends Controller
                 ]),
                 'meta' => ['current_page' => $payments->currentPage(), 'last_page' => $payments->lastPage(), 'total' => $payments->total()],
             ],
-            'subscriptions' => Subscription::with(['account:id,name', 'plan:id,name,cycle'])->whereIn('status', ['active', 'overdue', 'courtesy', 'pending'])->latest()->get()->map(fn (Subscription $s) => [
+            // Em vigor, pedidos aguardando pagamento e testes grátis (sem cobrança, até trial_ends_at).
+            'subscriptions' => Subscription::with(['account:id,name', 'plan:id,name,cycle'])->whereIn('status', ['active', 'overdue', 'courtesy', 'pending', 'trial'])->latest()->get()->map(fn (Subscription $s) => [
                 'id' => $s->id, 'account' => $s->account?->name, 'account_id' => $s->account_id, 'plan' => $s->plan?->name, 'plan_id' => $s->plan_id, 'status' => $s->status,
                 'status_label' => Subscription::STATUS_LABELS[$s->status] ?? $s->status, 'value' => (float) $s->value, 'discount' => (float) $s->discount,
                 'effective' => $s->effectiveValue(), 'courtesy' => $s->courtesy, 'billing_type' => $s->billing_type, 'next_due_date' => $s->next_due_date?->toDateString(), 'asaas' => (bool) $s->asaas_subscription_id,
+                'trial_ends_at' => $s->trial_ends_at?->toDateString(),
+                // Cancelada pelo cliente: sem renovação, com o plano até ends_at.
+                'canceled_at' => $s->canceled_at?->toIso8601String(), 'ends_at' => $s->ends_at?->toDateString(),
             ]),
             'accounts' => Account::orderBy('name')->get(['id', 'name']),
-            'plans' => Plan::where('active', true)->orderBy('price')->get(['id', 'name', 'price', 'cycle']),
+            // Com o desconto do plano, que a nova assinatura já traz preenchido.
+            'plans' => Plan::where('active', true)->orderBy('price')->get(['id', 'name', 'price', 'discount_pct', 'cycle']),
             // Situação efetiva (painel ou .env), a mesma que o BillingService e o agendador usam.
             'asaasActive' => AsaasClient::fromConfig()->configured(),
             'overdueDays' => (int) config('services.asaas.overdue_days', 0),

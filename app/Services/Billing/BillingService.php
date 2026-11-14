@@ -133,6 +133,11 @@ class BillingService
         // em vigor: uma por conta).
         $this->cancelRemote($current);
         $this->retireOthers($account, $sub);
+        // Conta suspensa aguardando um plano (fim do período grátis ou do teste): plano pago ou cortesia reativa. Com o
+        // plano gratuito de entrada, não: ele vale só no cadastro.
+        if (($courtesy || $plan->effectivePrice() > 0) && $account->reactivateWithPlan()) {
+            ActivityLog::record('reactivated_plan', $account, ['plan' => $plan->name], 'Reativada com o plano '.$plan->name);
+        }
 
         return $sub;
     }
@@ -193,9 +198,10 @@ class BillingService
         if ($billingType === 'CREDIT_CARD' && (! $card || ! $remoteIp)) {
             throw new RuntimeException('Informe os dados do cartão.');
         }
-        // Consultas novas (não a relação já carregada): o pedido pode ter mudado desde que a conta foi lida.
+        // Consultas novas (não a relação já carregada): o pedido pode ter mudado desde que a conta foi lida. No teste grátis
+        // do plano, contratar o mesmo plano é justamente o que encerra o teste.
         $current = $account->subscription()->first();
-        if ((int) $account->plan_id === (int) $plan->id && $current && $current->status !== 'canceled') {
+        if ((int) $account->plan_id === (int) $plan->id && $current && ! in_array($current->status, ['canceled', 'trial'], true)) {
             throw new RuntimeException('Sua conta já está neste plano.');
         }
         if (! preg_replace('/\D/', '', (string) $account->document)) {
@@ -225,8 +231,10 @@ class BillingService
                     throw new RuntimeException('O pagamento no cartão ainda está sendo confirmado pela operadora. Aguarde alguns minutos antes de tentar de novo.');
                 }
             }
-            // Mesmo plano e mesma forma (Pix ou boleto) com cobrança em aberto: reaproveita em vez de gerar outra.
-            if ($pending->status === 'pending' && $billingType !== 'CREDIT_CARD' && (int) $pending->plan_id === (int) $plan->id && $pending->billing_type === $billingType) {
+            // Mesmo plano, mesma forma (Pix ou boleto) e mesmo valor (o desconto do plano pode ter mudado) com cobrança em
+            // aberto: reaproveita em vez de gerar outra.
+            if ($pending->status === 'pending' && $billingType !== 'CREDIT_CARD' && (int) $pending->plan_id === (int) $plan->id && $pending->billing_type === $billingType
+                && abs($pending->effectiveValue() - $plan->effectivePrice()) < 0.005) {
                 $open = $this->firstPayment($pending);
                 if ($open && in_array($open->status, ['pending', 'overdue'], true)) {
                     return [$pending, $open];
@@ -237,15 +245,19 @@ class BillingService
         }
 
         $customer = $this->ensureCustomer($account);
-        $value = round((float) $plan->price, 2);
+        // Desconto do plano (Superadmin › Planos): a assinatura guarda o preço de tabela e o desconto, e o Asaas recebe o
+        // valor com desconto, que vale em todas as renovações.
+        $list = round((float) $plan->price, 2);
+        $discount = $plan->discountAmount();
+        $value = round($list - $discount, 2);
         // Boleto vence em 3 dias (dá tempo de pagar e compensar); cartão e Pix vencem hoje (cobrança na hora).
         $due = $billingType === 'BOLETO' ? Carbon::parse(Dates::today())->addDays(3)->toDateString() : Dates::today();
         $sub = Subscription::create([
             'account_id' => $account->id,
             'plan_id' => $plan->id,
             'status' => 'pending',
-            'value' => $value,
-            'discount' => 0,
+            'value' => $list,
+            'discount' => $discount,
             'courtesy' => false,
             'billing_type' => $billingType,
             'next_due_date' => $due,
@@ -256,7 +268,7 @@ class BillingService
             'value' => $value,
             'nextDueDate' => $due,
             'cycle' => $plan->cycle === 'yearly' ? 'YEARLY' : 'MONTHLY',
-            'description' => "Plano {$plan->name}",
+            'description' => "Plano {$plan->name}".($discount > 0 ? " ({$plan->discount_pct}% de desconto)" : ''),
             'externalReference' => 'sub:'.$sub->id,
         ];
         try {
@@ -456,6 +468,10 @@ class BillingService
         $sub->update(['status' => 'active']);
         $account->update(['plan_id' => $sub->plan_id]);
         ActivityLog::record('checkout_paid', $account, ['plan' => $sub->plan?->name], 'Plano ativado após o pagamento: '.$sub->plan?->name);
+        // Suspensa aguardando um plano (fim do período grátis ou do teste): o pagamento reativa a conta.
+        if ($account->reactivateWithPlan()) {
+            ActivityLog::record('reactivated_plan', $account, ['plan' => $sub->plan?->name], 'Reativada após contratar o plano '.$sub->plan?->name, true);
+        }
         // Sino: "plano ativado" para os administradores da conta e "plano contratado" para a equipe de cobranças.
         app(AccountAlerts::class)->planActivated($account, $sub->plan, $sub->id);
         app(PlatformAlerts::class)->checkoutPaid($account, $sub->plan, $sub->id, (float) $payment->value);
@@ -618,6 +634,11 @@ class BillingService
         };
         if ($next && (! $sub->next_due_date || $next->gt($sub->next_due_date))) {
             $sub->update(['next_due_date' => $next->toDateString()]);
+        }
+        // Cancelada pelo cliente, mas uma mensalidade foi paga mesmo assim (o cartão cobrado no instante da remoção): o
+        // acesso acompanha o período pago (PlanCancellation).
+        if ($payment->status === 'received' && $sub->canceled_at && $sub->ends_at && $next && $next->gt($sub->ends_at)) {
+            $sub->update(['ends_at' => $next->toDateString()]);
         }
     }
 

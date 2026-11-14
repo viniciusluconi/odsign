@@ -8,6 +8,7 @@ use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Models\Plan;
 use App\Services\FeatureManager;
+use Database\Seeders\PlanCatalogSeeder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -35,6 +36,10 @@ class PlanController extends Controller
             'plans' => $q->orderBy('sort_order')->orderBy('price')->get()->map(fn (Plan $p) => $p->toArray() + [
                 'features' => ($overrides[$p->id] ?? collect())->pluck('enabled', 'feature_key'),
                 'monthly' => round($monthly($p), 2),
+                // Preço com o desconto do plano (o que a contratação online cobra).
+                'effective' => $p->effectivePrice(),
+                // Plano gratuito de entrada: por quantos dias ele vale para a conta (null nos pagos e no Interno).
+                'free_days' => $p->freeLimited() ? $p->freeDays() : null,
                 'deleted' => (bool) $p->deleted_at,
             ]),
             'features' => Feature::where('area', 'app')->orderBy('name')->get(['key', 'name', 'default_enabled']),
@@ -63,6 +68,9 @@ class PlanController extends Controller
         return $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'price' => ['required', 'numeric', 'min:0'],
+            // Desconto em % sobre o preço e dias de teste grátis (opcionais: "Tirar de venda" não manda e não apaga).
+            'discount_pct' => ['sometimes', 'integer', 'min:0', 'max:99'],
+            'trial_days' => ['sometimes', 'integer', 'min:0', 'max:365'],
             'cycle' => ['required', 'in:monthly,yearly'],
             'max_users' => ['nullable', 'integer', 'min:0'],
             'max_envelopes_month' => ['nullable', 'integer', 'min:0'],
@@ -80,7 +88,28 @@ class PlanController extends Controller
             'benefits.*' => ['nullable', 'string', 'max:120'],
             'cta_label' => ['sometimes', 'nullable', 'string', 'max:40'],
             'monthly_plan_id' => ['sometimes', 'nullable', 'integer', 'exists:plans,id'],
-        ], [], ['benefits.*' => 'destaque', 'monthly_plan_id' => 'plano mensal correspondente', 'cta_label' => 'texto do botão', 'badge' => 'selo']);
+        ], [], ['benefits.*' => 'destaque', 'monthly_plan_id' => 'plano mensal correspondente', 'cta_label' => 'texto do botão', 'badge' => 'selo', 'discount_pct' => 'desconto', 'trial_days' => 'teste grátis']);
+    }
+
+    /**
+     * Plano gratuito não tem desconto. Nele, os dias são a duração (o plano de entrada do cadastro vale esses dias, uma vez
+     * por conta): de 1 a 365. O Interno, da operação, fica de fora.
+     */
+    protected function pricingFields(array $data, ?Plan $plan = null): array
+    {
+        $name = $data['name'] ?? $plan?->name;
+        if ((float) ($data['price'] ?? $plan?->price ?? 0) <= 0) {
+            $errors = array_filter([
+                'discount_pct' => (int) ($data['discount_pct'] ?? 0) > 0 ? 'Plano gratuito não tem desconto.' : null,
+                'trial_days' => array_key_exists('trial_days', $data) && (int) $data['trial_days'] < 1 && $name !== PlanCatalogSeeder::PROTECTED
+                    ? 'Informe por quantos dias o plano gratuito vale (de 1 a 365).' : null,
+            ]);
+            if ($errors) {
+                throw ValidationException::withMessages($errors);
+            }
+        }
+
+        return $data;
     }
 
     /** Normaliza os campos do site: destaques sem linhas vazias e o vínculo mensal só em plano anual. */
@@ -112,7 +141,7 @@ class PlanController extends Controller
 
     public function store(Request $request, FeatureManager $fm)
     {
-        $data = $this->siteFields($this->validated($request));
+        $data = $this->pricingFields($this->siteFields($this->validated($request)));
         $plan = Plan::create(collect($data)->except('features')->all());
         $this->syncFeatures($plan, $data['features'] ?? [], $fm);
 
@@ -121,7 +150,7 @@ class PlanController extends Controller
 
     public function update(Request $request, Plan $plan, FeatureManager $fm)
     {
-        $data = $this->siteFields($this->validated($request), $plan);
+        $data = $this->pricingFields($this->siteFields($this->validated($request), $plan), $plan);
         $plan->update(collect($data)->except('features')->all());
         $this->syncFeatures($plan, $data['features'] ?? [], $fm);
 

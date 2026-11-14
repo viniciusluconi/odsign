@@ -28,7 +28,7 @@ class NotificationCatalog
      * @var array<string, array{label: string, short: string, description: string}>
      */
     public const CATEGORIES = [
-        'action' => ['label' => 'Para você', 'short' => 'Para você', 'description' => 'Documentos da conta que aguardam a sua assinatura ou visualização.'],
+        'action' => ['label' => 'Para você', 'short' => 'Para você', 'description' => 'Documentos da conta que aguardam a sua assinatura ou visualização e as respostas da equipe no painel Ajuda.'],
         'envelopes' => ['label' => 'Envelopes que você enviou', 'short' => 'Envelopes', 'description' => 'O andamento dos envelopes que você enviou: aberturas, assinaturas, recusas, prazos e convites que não chegaram.'],
         'account' => ['label' => 'Conta e plano', 'short' => 'Conta e plano', 'description' => 'Limites do plano, cotas de WhatsApp e SMS e cobranças. Só para administradores da conta.'],
         'platform' => ['label' => 'Plataforma', 'short' => 'Plataforma', 'description' => 'Avisos da equipe do Superadmin: novas contas, pagamentos, atendimento e saúde das integrações.'],
@@ -36,13 +36,16 @@ class NotificationCatalog
 
     /**
      * audience: sender (remetente do envelope), recipient (usuário da conta que é destinatário), admin (administradores
-     * da conta) ou team (Superadmins; com module, só quem tem o módulo).
+     * da conta), user (a própria pessoa, como quem pediu ajuda no painel; não vale para Superadmin) ou team (Superadmins;
+     * com module, só quem tem o módulo).
      *
      * @var array<string, array{category: string, label: string, description: string, icon: string, tone: string, audience: string, silent?: bool, email?: bool, locked?: bool, module?: string}>
      */
     public const TYPES = [
         'envelope.action_required' => ['category' => 'action', 'audience' => 'recipient', 'icon' => 'FilePen', 'tone' => 'accent',
             'label' => 'Documento para você assinar', 'description' => 'Quando chega a sua vez de assinar ou visualizar um envelope da conta. O aviso sai das não lidas quando você assina.'],
+        'support.reply' => ['category' => 'action', 'audience' => 'user', 'icon' => 'MessageCircle', 'tone' => 'accent', 'email' => true,
+            'label' => 'Resposta da equipe no painel Ajuda', 'description' => 'Quando alguém da equipe do ODSign responde à sua conversa no painel Ajuda. Por e-mail, só se você não estiver com o painel aberto.'],
         'envelope.viewed' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Eye', 'tone' => 'neutral', 'silent' => true, 'email' => true,
             'label' => 'Destinatário abriu o documento', 'description' => 'A primeira vez que cada destinatário abre o envelope. Informativo: entra na lista já lido, sem acender o sino.'],
         'envelope.signed' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'PenLine', 'tone' => 'accent',
@@ -71,16 +74,40 @@ class NotificationCatalog
             'label' => 'Pagamento confirmado', 'description' => 'Cada cobrança paga. Informativo: entra na lista já lido, sem acender o sino.'],
         'billing.payment_overdue' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'CreditCard', 'tone' => 'danger', 'locked' => true,
             'label' => 'Cobrança vencida', 'description' => 'Uma cobrança venceu sem pagamento. Aviso obrigatório: a conta pode ser suspensa.'],
+        'billing.trial_ending' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Clock', 'tone' => 'warning', 'email' => true,
+            'label' => 'Teste grátis acabando', 'description' => 'Três dias antes do fim do teste grátis do plano, para assinar sem interrupção.'],
+        'billing.trial_ended' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Package', 'tone' => 'warning', 'email' => true,
+            'label' => 'Teste grátis encerrado', 'description' => 'O teste grátis terminou sem assinatura: a conta voltou ao plano gratuito (nos dias grátis) ou foi suspensa até contratar um plano.'],
+        'billing.free_ending' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Clock', 'tone' => 'warning', 'email' => true,
+            'label' => 'Dias grátis acabando', 'description' => 'Três dias antes do fim do período grátis do plano de entrada, que vale só no cadastro e não é renovado.'],
+        'billing.free_ended' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Ban', 'tone' => 'danger', 'email' => true,
+            'label' => 'Conta suspensa no fim dos dias grátis', 'description' => 'O período grátis terminou sem um plano pago: a conta fica suspensa até contratar um plano.'],
+        'billing.plan_canceled' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Ban', 'tone' => 'warning', 'email' => true, 'locked' => true,
+            'label' => 'Plano cancelado', 'description' => 'Quando um administrador cancela o plano: a cobrança recorrente para na hora e o plano segue até o fim do período pago. Aviso obrigatório no app; o e-mail serve de comprovante.'],
+        'billing.plan_resumed' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Package', 'tone' => 'success', 'email' => true,
+            'label' => 'Cancelamento do plano desfeito', 'description' => 'Quando um administrador desfaz o cancelamento: a renovação automática volta como antes. O e-mail serve de comprovante.'],
+        'billing.plan_ending' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Clock', 'tone' => 'warning', 'email' => true,
+            'label' => 'Plano cancelado acabando', 'description' => 'Três dias antes do último dia do plano cancelado, para contratar de novo sem interrupção.'],
+        'billing.plan_ended' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'Ban', 'tone' => 'danger', 'email' => true,
+            'label' => 'Plano cancelado encerrado', 'description' => 'O período pago do plano cancelado terminou: a conta foi para o plano gratuito (nos dias grátis) ou ficou suspensa até contratar um plano.'],
         'platform.signup' => ['category' => 'platform', 'audience' => 'team', 'module' => 'accounts', 'icon' => 'Building2', 'tone' => 'accent',
             'label' => 'Nova conta pelo cadastro', 'description' => 'Cada conta criada pelo cadastro público.'],
         'platform.checkout_paid' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Package', 'tone' => 'success',
             'label' => 'Plano contratado', 'description' => 'Uma conta pagou a contratação online e o plano foi ativado.'],
+        'platform.plan_canceled' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Ban', 'tone' => 'warning',
+            'label' => 'Plano cancelado por uma conta', 'description' => 'Cada cancelamento feito pelo cliente em Plano e cobrança, com o último dia do plano.'],
+        'platform.plan_resumed' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Package', 'tone' => 'success',
+            'label' => 'Cancelamento desfeito por uma conta', 'description' => 'Quando uma conta desfaz o cancelamento do plano em Plano e cobrança.'],
         'platform.account_suspended' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Ban', 'tone' => 'danger',
             'label' => 'Conta suspensa por inadimplência', 'description' => 'A suspensão automática por cobrança vencida.'],
         'platform.whatsapp_support' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageCircle', 'tone' => 'accent',
             'label' => 'Mensagem no WhatsApp para a equipe', 'description' => 'Pedidos de ajuda e mensagens que o atendimento automático passou para a equipe.'],
+        'platform.support_app' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageCircle', 'tone' => 'accent',
+            'label' => 'Mensagem no chat do app ou do site para a equipe', 'description' => 'Pedidos para falar com a equipe no painel Ajuda do app e no chat do site, e mensagens que o atendimento automático passou para a equipe.'],
         'platform.contact' => ['category' => 'platform', 'audience' => 'team', 'icon' => 'Mail', 'tone' => 'accent',
             'label' => 'Mensagem pelo Fale conosco', 'description' => 'Cada mensagem enviada pelo formulário do site.'],
+        'platform.account_deletion' => ['category' => 'platform', 'audience' => 'team', 'module' => 'accounts', 'icon' => 'Trash2', 'tone' => 'danger',
+            'label' => 'Pedido de exclusão de conta pelo app', 'description' => 'Quem pediu, no app do celular, para excluir a própria conta (a App Store exige a opção no app). A equipe confirma por e-mail em até 15 dias.'],
         'platform.sms_paused' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageSquareText', 'tone' => 'warning',
             'label' => 'Provedor de SMS pausado', 'description' => 'Um provedor de SMS foi pausado por erro ou falta de saldo (no máximo um aviso por hora).'],
         'platform.whatsapp_template' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageCircle', 'tone' => 'danger',
@@ -114,6 +141,7 @@ class NotificationCatalog
         return match ($d['audience']) {
             'sender' => $user->canSend(),
             'recipient' => true,
+            'user' => ! $user->is_superadmin,
             'admin' => $user->role === 'admin',
             'team' => (bool) $user->is_superadmin && (! $d['module'] || feature('superadmin.'.$d['module'], $user)),
             default => false,
@@ -299,6 +327,48 @@ class NotificationCatalog
                 'body' => 'Pague para manter a conta ativa: depois de alguns dias em atraso, ela é suspensa.',
                 'url' => self::path('settings.plan'),
             ],
+            'billing.trial_ending' => [
+                'title' => 'Seu teste grátis do plano '.($v['plan'] ?? '').' vai até '.(Dates::date((string) ($v['until'] ?? '')) ?? '—'),
+                'body' => 'Assine para continuar com os recursos do plano sem interrupção. '.(! empty($v['fallback']) ? 'Sem assinatura, a conta volta ao plano '.$v['fallback'].'.' : 'Sem assinatura, a conta é suspensa até contratar um plano.'),
+                'url' => self::path('settings.plan'),
+            ],
+            'billing.free_ending' => [
+                'title' => 'Seus dias grátis vão até '.(Dates::date((string) ($v['until'] ?? '')) ?? '—'),
+                'body' => 'O plano '.($v['plan'] ?? 'gratuito').' não é renovado. Contrate um plano para continuar: sem ele, a conta é suspensa no dia seguinte.',
+                'url' => self::path('settings.plan'),
+            ],
+            'billing.free_ended' => [
+                'title' => 'Sua conta foi suspensa',
+                'body' => 'Os dias grátis do plano '.($v['plan'] ?? 'gratuito').' terminaram. Para reativar a conta, contrate um plano em Plano e cobrança.',
+                'url' => self::path('settings.plan'),
+            ],
+            'billing.plan_canceled' => [
+                'actor' => $v['by'] ?? null,
+                'title' => 'O plano '.($v['plan'] ?? '').' foi cancelado',
+                'body' => (! empty($v['by']) ? $v['by'].' cancelou. ' : '').'A cobrança recorrente já foi cancelada e a conta continua com o plano até '.(Dates::date((string) ($v['until'] ?? '')) ?? '—').'.',
+                'url' => self::path('settings.plan'),
+            ],
+            'billing.plan_resumed' => [
+                'actor' => $v['by'] ?? null,
+                'title' => 'A renovação do plano '.($v['plan'] ?? '').' voltou',
+                'body' => (! empty($v['by']) ? $v['by'].' desfez o cancelamento. ' : '').'A próxima cobrança vence em '.(Dates::date((string) ($v['due'] ?? '')) ?? '—').(! empty($v['via_link']) ? ' e chega com um link para pagar.' : '.'),
+                'url' => self::path('settings.plan'),
+            ],
+            'billing.plan_ending' => [
+                'title' => 'Seu plano '.($v['plan'] ?? '').' vai até '.(Dates::date((string) ($v['until'] ?? '')) ?? '—'),
+                'body' => 'O plano foi cancelado e não é renovado. '.(! empty($v['fallback']) ? 'Depois, a conta vai para o plano '.$v['fallback'].'.' : 'Depois, a conta fica suspensa até contratar um plano.').' Para continuar com ele, desfaça o cancelamento em Plano e cobrança.',
+                'url' => self::path('settings.plan'),
+            ],
+            'billing.plan_ended' => [
+                'title' => 'O plano '.($v['plan'] ?? '').' terminou',
+                'body' => 'O período pago do plano cancelado acabou'.(! empty($v['fallback']) ? ' e a conta foi para o plano '.$v['fallback'].'.' : ' e a conta foi suspensa até contratar um plano em Plano e cobrança.'),
+                'url' => self::path('settings.plan'),
+            ],
+            'billing.trial_ended' => [
+                'title' => 'O teste grátis do plano '.($v['plan'] ?? '').' terminou',
+                'body' => ! empty($v['fallback']) ? 'A conta voltou ao plano '.$v['fallback'].'. Assine o '.($v['plan'] ?? 'plano').' quando quiser em Plano e cobrança.' : 'A conta foi suspensa até contratar um plano em Plano e cobrança.',
+                'url' => self::path('settings.plan'),
+            ],
             'platform.signup' => [
                 'actor' => $v['account'] ?? null,
                 'title' => 'Nova conta: '.($v['account'] ?? '—'),
@@ -311,6 +381,18 @@ class NotificationCatalog
                 'body' => 'Pagamento confirmado'.(isset($v['value']) ? ': '.self::money($v['value']) : '').'.',
                 'url' => $subjectId ? self::path('superadmin.accounts.show', $subjectId) : null,
             ],
+            'platform.plan_canceled' => [
+                'actor' => $v['account'] ?? null,
+                'title' => ($v['account'] ?? 'Uma conta').' cancelou o plano '.($v['plan'] ?? ''),
+                'body' => 'A renovação foi cancelada; o plano segue até '.(Dates::date((string) ($v['until'] ?? '')) ?? '—').'.',
+                'url' => $subjectId ? self::path('superadmin.accounts.show', $subjectId) : null,
+            ],
+            'platform.plan_resumed' => [
+                'actor' => $v['account'] ?? null,
+                'title' => ($v['account'] ?? 'Uma conta').' desfez o cancelamento do plano '.($v['plan'] ?? ''),
+                'body' => 'A renovação voltou; próxima cobrança em '.(Dates::date((string) ($v['due'] ?? '')) ?? '—').'.',
+                'url' => $subjectId ? self::path('superadmin.accounts.show', $subjectId) : null,
+            ],
             'platform.account_suspended' => [
                 'actor' => $v['account'] ?? null,
                 'title' => ($v['account'] ?? 'Uma conta').' foi suspensa por inadimplência',
@@ -321,7 +403,25 @@ class NotificationCatalog
                 'actor' => $who ?: null,
                 'title' => ($who ?: 'Alguém').' '.((int) ($v['count'] ?? 1) > 1 ? 'mandou '.(int) $v['count'].' mensagens' : 'escreveu').' no WhatsApp',
                 'body' => ! empty($v['text']) ? '“'.self::clip((string) $v['text'], 160).'”' : ($v['label'] ?? null),
-                'url' => $subjectId ? self::path('superadmin.whatsapp.index', ['tab' => 'chat', 'conversa' => $subjectId]) : self::path('superadmin.whatsapp.index', ['tab' => 'chat']),
+                'url' => $subjectId ? self::path('superadmin.support.index', ['conversa' => $subjectId]) : self::path('superadmin.support.index'),
+            ],
+            'platform.support_app' => [
+                'actor' => $who ?: null,
+                'title' => ($who ?: 'Alguém').' '.((int) ($v['count'] ?? 1) > 1 ? 'mandou '.(int) $v['count'].' mensagens' : (($v['label'] ?? '') === 'Pedido para falar com a equipe' ? 'pediu para falar com a equipe' : 'escreveu')).(($v['channel'] ?? null) === 'site' ? ' no chat do site' : ' no chat do app'),
+                'body' => ! empty($v['text']) ? '“'.self::clip((string) $v['text'], 160).'”' : ($v['label'] ?? null),
+                'url' => $subjectId ? self::path('superadmin.support.index', ['conversa' => $subjectId]) : self::path('superadmin.support.index'),
+            ],
+            'support.reply' => [
+                'actor' => $who ?: null,
+                'title' => ($who ?: 'A equipe').' respondeu no painel Ajuda',
+                'body' => ! empty($v['text']) ? '“'.self::clip((string) $v['text'], 160).'”' : null,
+                'url' => self::path('home', ['ajuda' => 1]),
+            ],
+            'platform.account_deletion' => [
+                'actor' => $v['actor'] ?? null,
+                'title' => ($v['actor'] ?? 'Um usuário').' pediu pelo app a exclusão da conta',
+                'body' => self::join([$v['email'] ?? null, $v['account'] ?? null, ! empty($v['reason']) ? '“'.self::clip((string) $v['reason'], 140).'”' : null], ' · '),
+                'url' => ! empty($v['account_id']) ? self::path('superadmin.accounts.show', $v['account_id']) : null,
             ],
             'platform.contact' => [
                 'actor' => $v['actor'] ?? null,

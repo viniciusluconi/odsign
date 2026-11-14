@@ -3,20 +3,61 @@
 namespace App\Models;
 
 use App\Models\Concerns\LogsActivity;
+use App\Support\Dates;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
 class Account extends Model
 {
     use HasFactory, LogsActivity, SoftDeletes;
 
+    /** Chave em settings: teste grátis encerrado sem plano gratuito para onde voltar ({plan_id, at}; TrialService::end). */
+    public const TRIAL_ENDED = 'trial_ended';
+
+    /**
+     * Limites zerados quando a conta precisa assinar um plano pago (mustSubscribe: teste grátis ou dias grátis encerrados):
+     * nada de envios novos até assinar.
+     */
+    public const PAUSED_LIMITS = ['max_envelopes_month', 'max_whatsapp_month', 'max_sms_month'];
+
+    /**
+     * Chave em settings: suspensa porque o período grátis do plano de entrada (ou o teste grátis) acabou sem um plano pago
+     * ({reason: free|trial, plan, at}). O administrador entra só para contratar e a conta reativa ao pagar.
+     */
+    public const AWAITING_PLAN = 'awaiting_plan';
+
+    /** Conta da operação (com Superadmin): fora das regras de cobrança, como na suspensão por atraso. */
+    protected ?bool $operator = null;
+
     protected $fillable = ['name', 'document', 'email', 'status', 'plan_id', 'custom_limits', 'settings', 'asaas_customer_id', 'suspended_at'];
 
-    protected $casts = ['custom_limits' => 'array', 'settings' => 'array', 'suspended_at' => 'datetime'];
+    protected $casts = ['custom_limits' => 'array', 'settings' => 'array', 'suspended_at' => 'datetime', 'free_until' => 'date', 'free_reminded_at' => 'datetime', 'free_ended_at' => 'datetime'];
+
+    protected static function booted(): void
+    {
+        // Período grátis: a primeira vez que a conta entra no plano gratuito de entrada (no cadastro), ganha os dias dele a
+        // partir do dia. free_until nunca é refeito: o gratuito não renova, nem voltando a ele depois.
+        static::saving(function (Account $account) {
+            if ($account->free_until || ! $account->plan_id || ! $account->isDirty('plan_id')) {
+                return;
+            }
+            $plan = Plan::withTrashed()->find($account->plan_id);
+            if ($plan?->freeLimited()) {
+                $account->free_until = self::freeUntilFrom(Dates::today(), $plan->freeDays());
+            }
+        });
+    }
+
+    /** Último dia de um período de $days dias que começa em $start (aaaa-mm-dd), contando o primeiro. */
+    public static function freeUntilFrom(string $start, int $days): string
+    {
+        return Carbon::parse($start)->addDays(max(1, $days) - 1)->toDateString();
+    }
 
     public function plan(): BelongsTo
     {
@@ -54,15 +95,128 @@ class Account extends Model
         return $this->hasMany(Payment::class);
     }
 
-    /** Limite efetivo: personalizado da conta > plano > ilimitado (null). */
+    /** Já usou o teste grátis de algum plano (um por conta, encerrado ou não). */
+    public function hadTrial(): bool
+    {
+        return Subscription::where('account_id', $this->id)->whereNotNull('trial_ends_at')->exists();
+    }
+
+    /**
+     * Limite efetivo: personalizado da conta > plano > ilimitado (null). Quando a conta precisa assinar um plano pago
+     * (mustSubscribe: teste grátis ou dias grátis encerrados), envelopes, WhatsApp e SMS ficam em 0 até assinar.
+     */
     public function limit(string $key): ?int
     {
         $custom = $this->custom_limits[$key] ?? null;
         if ($custom !== null && $custom !== '') {
             return (int) $custom;
         }
+        if (in_array($key, self::PAUSED_LIMITS, true) && $this->mustSubscribe()) {
+            return 0;
+        }
 
         return $this->plan?->{$key};
+    }
+
+    /**
+     * Teste grátis encerrado sem assinatura e sem plano gratuito para onde voltar: a conta continua no plano do teste (entra,
+     * vê e baixa tudo, e quem já recebeu um envelope termina de assinar), mas não envia envelopes, WhatsApp nem SMS novos.
+     * Deixa de valer sozinho quando uma assinatura entra em vigor (contratação paga, Superadmin) ou o plano muda.
+     */
+    public function trialEnded(): bool
+    {
+        $ended = $this->setting(self::TRIAL_ENDED);
+
+        return is_array($ended) && (int) ($ended['plan_id'] ?? 0) === (int) $this->plan_id && ! $this->subscription;
+    }
+
+    /** No plano gratuito de entrada, que tem os dias grátis (o Interno, da operação, não conta). */
+    public function onFreePlan(): bool
+    {
+        return (bool) $this->plan?->freeLimited();
+    }
+
+    /** Conta da operação: tem um usuário Superadmin (nunca é pausada nem suspensa pelas regras de cobrança). */
+    public function operatorAccount(): bool
+    {
+        return $this->operator ??= $this->users()->where('is_superadmin', true)->exists();
+    }
+
+    /** Fora do limite dos dias grátis: conta da operação ou com cortesia (ou assinatura paga) em vigor. */
+    public function freeExempt(): bool
+    {
+        $sub = $this->subscription;
+
+        return ($sub && ($sub->courtesy || $sub->status === 'courtesy' || $sub->effectiveValue() > 0)) || $this->operatorAccount();
+    }
+
+    /**
+     * Período grátis encerrado: no plano gratuito depois de free_until (ele não renova). O agendador suspende a conta
+     * (suspendAwaitingPlan); até ele rodar, nada novo é enviado (limit).
+     */
+    public function freeEnded(): bool
+    {
+        if (! $this->free_until || $this->free_until->toDateString() >= Dates::today() || ! $this->onFreePlan()) {
+            return false;
+        }
+
+        return ! $this->freeExempt();
+    }
+
+    /** Dias que faltam do período grátis, contando hoje (último dia = 1); null sem período grátis. */
+    public function freeDaysLeft(): ?int
+    {
+        return $this->free_until ? max(0, (int) Carbon::parse(Dates::today())->diffInDays($this->free_until, false) + 1) : null;
+    }
+
+    /** Precisa assinar um plano pago para voltar a enviar: teste grátis, período grátis ou plano cancelado encerrado. */
+    public function mustSubscribe(): bool
+    {
+        return $this->trialEnded() || $this->freeEnded() || $this->canceledPlanEnded();
+    }
+
+    /**
+     * Plano cancelado pelo cliente que já passou do último dia (ends_at): o agendador encerra (PlanCancellation); até ele
+     * rodar, nada novo é enviado (limit).
+     */
+    public function canceledPlanEnded(): bool
+    {
+        $sub = $this->subscription;
+
+        return (bool) ($sub?->canceledButActive() && $sub->ends_at && $sub->ends_at->toDateString() < Dates::today());
+    }
+
+    /** Suspensa aguardando um plano pago: o administrador entra só para contratar (SetTenant); ao pagar, reativa sozinha. */
+    public function awaitingPlan(): bool
+    {
+        return $this->status === 'suspended' && is_array($this->setting(self::AWAITING_PLAN)) && ! $this->trashed();
+    }
+
+    /**
+     * Suspende até contratar um plano pago: fim do período grátis ($reason free), do teste sem assinatura (trial) ou do
+     * plano cancelado pelo cliente (canceled).
+     */
+    public function suspendAwaitingPlan(string $reason): void
+    {
+        $at = now()->startOfSecond();
+        $this->update([
+            'status' => 'suspended',
+            'suspended_at' => $at,
+            'settings' => array_merge($this->settings ?? [], [self::AWAITING_PLAN => ['reason' => $reason, 'plan' => $this->plan?->name, 'at' => $at->toIso8601String()]]),
+        ]);
+    }
+
+    /** Plano pago (ou cortesia) em vigor: desfaz a suspensão de quem aguardava um plano. Devolve se reativou. */
+    public function reactivateWithPlan(): bool
+    {
+        if (! $this->awaitingPlan()) {
+            return false;
+        }
+        $settings = $this->settings ?? [];
+        unset($settings[self::AWAITING_PLAN]);
+        $this->update(['status' => 'active', 'suspended_at' => null, 'settings' => $settings]);
+
+        return true;
     }
 
     public function setting(string $key, mixed $default = null): mixed

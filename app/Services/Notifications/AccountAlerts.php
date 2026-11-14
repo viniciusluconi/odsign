@@ -6,12 +6,18 @@ use App\Models\Account;
 use App\Models\Envelope;
 use App\Models\Payment;
 use App\Models\Plan;
+use App\Models\Subscription;
 use App\Models\User;
+use App\Services\Notifier;
+use App\Support\Dates;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Avisos da conta no sino, para os administradores: 80% e 100% dos envelopes do mês, cota de WhatsApp ou SMS esgotada,
- * plano ativado, pagamento confirmado e cobrança vencida. Cada um sai uma vez (por mês, por cobrança ou por pedido).
+ * plano ativado, pagamento confirmado, cobrança vencida, o teste grátis e o período grátis acabando e encerrados e o plano
+ * cancelado (a confirmação, o fim chegando e o fim; estes sete também por e-mail, conforme a preferência). Cada um sai uma
+ * vez (por mês, cobrança, pedido, teste, cancelamento ou conta).
  */
 class AccountAlerts
 {
@@ -74,6 +80,195 @@ class AccountAlerts
             }
             $this->center->send($this->admins($account), 'billing.payment_overdue', ['value' => (float) $payment->value, 'due_date' => $payment->due_date?->toDateString()], 'payment', $payment->id, "overdue:{$payment->id}", once: true);
         });
+    }
+
+    /** Teste grátis acabando (TrialService::sweep, REMIND_DAYS antes do último dia): sino e e-mail. */
+    public function trialEnding(Account $account, Subscription $sub, ?Plan $fallback): void
+    {
+        NotificationCenter::safely(function () use ($account, $sub, $fallback) {
+            $plan = $sub->plan;
+            $until = $sub->trial_ends_at?->toDateString();
+            $admins = $this->admins($account);
+            $this->center->send($admins, 'billing.trial_ending', ['plan' => $plan?->name, 'until' => $until, 'fallback' => $fallback?->name], 'subscription', $sub->id, "trial-ending:{$sub->id}", once: true);
+            $after = $fallback ? 'Sem assinatura, a conta volta ao plano '.$fallback->name.' no dia seguinte.' : 'Sem assinatura, a conta é suspensa no dia seguinte e só volta contratando um plano.';
+            $this->mail($admins, 'billing.trial_ending', 'Seu teste grátis do '.config('app.name').' vai até '.Dates::date($until), 'Seu teste grátis está acabando', [
+                'icon' => 'lembrete',
+                'lead' => 'O teste grátis do plano '.$plan?->name.' da conta '.$account->name.' vai até '.Dates::date($until).'. Assine para continuar com os recursos do plano sem interrupção. '.$after,
+                'details' => array_values(array_filter([
+                    ['label' => 'Plano', 'value' => (string) $plan?->name],
+                    ['label' => 'Último dia do teste', 'value' => (string) Dates::date($until)],
+                    $plan ? ['label' => 'Depois', 'value' => self::price($plan)] : null,
+                ])),
+            ]);
+        });
+    }
+
+    /** Teste grátis encerrado sem assinatura (TrialService::end): sino e e-mail. */
+    public function trialEnded(Account $account, Subscription $sub, ?Plan $fallback): void
+    {
+        NotificationCenter::safely(function () use ($account, $sub, $fallback) {
+            $plan = $sub->plan;
+            $admins = $this->admins($account);
+            $this->center->send($admins, 'billing.trial_ended', ['plan' => $plan?->name, 'fallback' => $fallback?->name], 'subscription', $sub->id, "trial-ended:{$sub->id}", once: true);
+            $this->mail($admins, 'billing.trial_ended', 'Seu teste grátis do '.config('app.name').' terminou', 'Seu teste grátis terminou', [
+                'icon' => 'lembrete',
+                'lead' => 'O teste grátis do plano '.$plan?->name.' da conta '.$account->name.' terminou. '.($fallback
+                    ? 'A conta voltou ao plano '.$fallback->name.'. Para continuar com os recursos do '.$plan?->name.', assine em Plano e cobrança.'
+                    : 'A conta foi suspensa até contratar um plano: entre e contrate em Plano e cobrança. Seus envelopes, documentos e modelos continuam guardados.'),
+                'details' => $plan ? [['label' => 'Plano '.$plan->name, 'value' => self::price($plan)]] : [],
+            ]);
+        });
+    }
+
+    /** Período grátis acabando (FreePlanService::sweep, 3 dias antes do último dia): sino e e-mail. */
+    public function freeEnding(Account $account): void
+    {
+        NotificationCenter::safely(function () use ($account) {
+            $until = $account->free_until?->toDateString();
+            $admins = $this->admins($account);
+            $this->center->send($admins, 'billing.free_ending', ['plan' => $account->plan?->name, 'until' => $until], 'account', $account->id, "free-ending:{$account->id}", once: true);
+            $this->mail($admins, 'billing.free_ending', 'Seu período grátis no '.config('app.name').' vai até '.Dates::date($until), 'Seus dias grátis estão acabando', [
+                'icon' => 'lembrete',
+                'lead' => 'O plano '.$account->plan?->name.' da conta '.$account->name.' é grátis até '.Dates::date($until).' e não é renovado. Contrate um plano para continuar: sem um plano pago, a conta é suspensa no dia seguinte e só volta contratando um plano.',
+                'details' => [
+                    ['label' => 'Plano', 'value' => (string) $account->plan?->name],
+                    ['label' => 'Último dia grátis', 'value' => (string) Dates::date($until)],
+                ],
+            ]);
+        });
+    }
+
+    /** Período grátis encerrado e conta suspensa até contratar (FreePlanService::sweep): sino e e-mail. */
+    public function freeEnded(Account $account): void
+    {
+        NotificationCenter::safely(function () use ($account) {
+            $admins = $this->admins($account);
+            $this->center->send($admins, 'billing.free_ended', ['plan' => $account->plan?->name], 'account', $account->id, "free-ended:{$account->id}", once: true);
+            $this->mail($admins, 'billing.free_ended', 'Sua conta no '.config('app.name').' foi suspensa', 'O período grátis terminou', [
+                'icon' => 'lembrete',
+                'lead' => 'Os dias grátis do plano '.$account->plan?->name.' da conta '.$account->name.' terminaram sem um plano pago, e a conta foi suspensa. Para reativá-la, entre e contrate um plano em Plano e cobrança: seus envelopes, documentos e modelos continuam guardados.',
+            ]);
+        });
+    }
+
+    /**
+     * Plano cancelado pelo cliente (PlanCancellation::cancel): sino para os outros administradores (quem cancelou já vê
+     * a confirmação na tela) e e-mail para todos, quem cancelou inclusive, como comprovante.
+     */
+    public function planCanceled(Account $account, Subscription $sub, User $by, ?Plan $fallback): void
+    {
+        NotificationCenter::safely(function () use ($account, $sub, $by, $fallback) {
+            $plan = $sub->plan;
+            $until = $sub->ends_at?->toDateString();
+            $admins = $this->admins($account);
+            $others = $admins->reject(fn (User $u) => (int) $u->id === (int) $by->id);
+            $this->center->send($others, 'billing.plan_canceled', ['plan' => $plan?->name, 'until' => $until, 'by' => $by->name], 'subscription', $sub->id, 'plan-canceled:'.$sub->id.':'.$sub->canceled_at?->getTimestamp(), once: true);
+            $after = $fallback
+                ? 'Depois dessa data, a conta vai para o plano '.$fallback->name.'.'
+                : 'Depois dessa data, a conta fica suspensa até contratar um plano. Seus envelopes, documentos e modelos continuam guardados.';
+            $this->mail($admins, 'billing.plan_canceled', 'Plano '.$plan?->name.' cancelado: acesso até '.Dates::date($until), 'Seu plano foi cancelado', [
+                'icon' => 'cancelado',
+                'lead' => $by->name.' cancelou o plano '.$plan?->name.' da conta '.$account->name.'. A cobrança recorrente já foi cancelada: nenhuma nova cobrança será feita. Você continua com o plano, com todos os recursos, até '.Dates::date($until).'. '.$after,
+                'details' => [
+                    ['label' => 'Plano', 'value' => (string) $plan?->name],
+                    ['label' => 'Acesso até', 'value' => (string) Dates::date($until)],
+                    ['label' => 'Cobrança recorrente', 'value' => 'Cancelada em '.Dates::dateTime($sub->canceled_at)],
+                ],
+                'note' => 'Mudou de ideia? Até '.Dates::date($until).', é só clicar em Desfazer cancelamento em Plano e cobrança: a renovação volta como antes.',
+            ]);
+        });
+    }
+
+    /**
+     * Cancelamento desfeito (PlanCancellation::resume): sino para os outros administradores e e-mail para todos, quem
+     * desfez inclusive, como comprovante da renovação de volta.
+     */
+    public function planResumed(Account $account, Subscription $sub, User $by, bool $viaLink): void
+    {
+        NotificationCenter::safely(function () use ($account, $sub, $by, $viaLink) {
+            $plan = $sub->plan;
+            $due = $sub->next_due_date?->toDateString();
+            $admins = $this->admins($account);
+            $others = $admins->reject(fn (User $u) => (int) $u->id === (int) $by->id);
+            $this->center->send($others, 'billing.plan_resumed', ['plan' => $plan?->name, 'due' => $due, 'by' => $by->name, 'via_link' => $viaLink], 'subscription', $sub->id, 'plan-resumed:'.$sub->id.':'.now()->getTimestamp(), once: true);
+            $this->mail($admins, 'billing.plan_resumed', 'Renovação do plano '.$plan?->name.' de volta: próxima cobrança em '.Dates::date($due), 'O cancelamento foi desfeito', [
+                'icon' => 'concluido',
+                'lead' => $by->name.' desfez o cancelamento do plano '.$plan?->name.' da conta '.$account->name.'. A renovação automática voltou como antes: a próxima cobrança, de '.self::money($sub->effectiveValue()).', vence em '.Dates::date($due).'.'
+                    .($viaLink ? ' Ela chega com um link para pagar, por cartão, Pix ou boleto.' : ''),
+                'details' => [
+                    ['label' => 'Plano', 'value' => (string) $plan?->name],
+                    ['label' => 'Próxima cobrança', 'value' => self::money($sub->effectiveValue()).' em '.Dates::date($due)],
+                ],
+            ]);
+        });
+    }
+
+    /** Plano cancelado acabando (PlanCancellation::sweep, REMIND_DAYS antes do último dia): sino e e-mail. */
+    public function planEnding(Account $account, Subscription $sub, ?Plan $fallback): void
+    {
+        NotificationCenter::safely(function () use ($account, $sub, $fallback) {
+            $plan = $sub->plan;
+            $until = $sub->ends_at?->toDateString();
+            $admins = $this->admins($account);
+            $this->center->send($admins, 'billing.plan_ending', ['plan' => $plan?->name, 'until' => $until, 'fallback' => $fallback?->name], 'subscription', $sub->id, 'plan-ending:'.$sub->id.':'.$sub->canceled_at?->getTimestamp(), once: true);
+            $after = $fallback ? 'Depois, a conta vai para o plano '.$fallback->name.'.' : 'Depois, a conta fica suspensa até contratar um plano.';
+            $this->mail($admins, 'billing.plan_ending', 'Seu plano no '.config('app.name').' vai até '.Dates::date($until), 'Seu plano está acabando', [
+                'icon' => 'lembrete',
+                'lead' => 'O plano '.$plan?->name.' da conta '.$account->name.' foi cancelado e vai até '.Dates::date($until).', sem renovação. '.$after.' Para continuar com ele, clique em Desfazer cancelamento em Plano e cobrança: a renovação volta como antes.',
+                'details' => [
+                    ['label' => 'Plano', 'value' => (string) $plan?->name],
+                    ['label' => 'Último dia', 'value' => (string) Dates::date($until)],
+                ],
+            ]);
+        });
+    }
+
+    /** Plano cancelado encerrado no fim do período pago (PlanCancellation::end): sino e e-mail. */
+    public function planEnded(Account $account, Subscription $sub, ?Plan $fallback): void
+    {
+        NotificationCenter::safely(function () use ($account, $sub, $fallback) {
+            $plan = $sub->plan;
+            $admins = $this->admins($account);
+            $this->center->send($admins, 'billing.plan_ended', ['plan' => $plan?->name, 'fallback' => $fallback?->name], 'subscription', $sub->id, "plan-ended:{$sub->id}", once: true);
+            $this->mail($admins, 'billing.plan_ended', 'Seu plano no '.config('app.name').' terminou', 'Seu plano terminou', [
+                'icon' => 'lembrete',
+                'lead' => 'O período pago do plano cancelado '.$plan?->name.' da conta '.$account->name.' terminou. '.($fallback
+                    ? 'A conta foi para o plano '.$fallback->name.'. Para voltar aos recursos do '.$plan?->name.', contrate em Plano e cobrança.'
+                    : 'A conta foi suspensa até contratar um plano: entre e contrate em Plano e cobrança. Seus envelopes, documentos e modelos continuam guardados.'),
+            ]);
+        });
+    }
+
+    /** "R$ 29,90". */
+    protected static function money(float $value): string
+    {
+        return 'R$ '.number_format($value, 2, ',', '.');
+    }
+
+    /** "R$ 29,90 por mês" (com o desconto do plano). */
+    protected static function price(Plan $plan): string
+    {
+        return 'R$ '.number_format($plan->effectivePrice(), 2, ',', '.').' por '.($plan->cycle === 'yearly' ? 'ano' : 'mês');
+    }
+
+    /**
+     * E-mail (layout único do Notifier) para quem quer este aviso também por e-mail; falha não interrompe nada. A nota
+     * (`note`) vai no parâmetro próprio do Notifier::plain, não entre as opções.
+     */
+    protected function mail(Collection $users, string $type, string $subject, string $heading, array $options): void
+    {
+        $note = $options['note'] ?? null;
+        unset($options['note']);
+        foreach ($users as $user) {
+            if (! $user->email || ! NotificationCatalog::wants($user, $type, 'email')) {
+                continue;
+            }
+            try {
+                app(Notifier::class)->plain($user->email, $subject, $heading, [], 'Ver planos', route('settings.plan'), $note, $options);
+            } catch (\Throwable $e) {
+                Log::warning('Falha ao mandar o e-mail do aviso da conta', ['type' => $type, 'user_id' => $user->id, 'error' => $e->getMessage()]);
+            }
+        }
     }
 
     /** @return Collection<int, User> */

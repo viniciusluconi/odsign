@@ -28,13 +28,13 @@ import { formatDate, money, relativeTime, todayISO } from '@/lib/format';
 import type { Paginated } from '@/types';
 
 interface Pay { id: number; account: string; account_id: number; value: number; due_date: string; status: string; status_label: string; billing_type: string; description: string | null; invoice_url: string | null; asaas: boolean }
-interface Sub { id: number; account: string; account_id: number; plan: string; plan_id: number | null; status: string; status_label: string; value: number; discount: number; effective: number; courtesy: boolean; billing_type: string | null; next_due_date: string | null; asaas: boolean }
+interface Sub { id: number; account: string; account_id: number; plan: string; plan_id: number | null; status: string; status_label: string; value: number; discount: number; effective: number; courtesy: boolean; billing_type: string | null; next_due_date: string | null; asaas: boolean; trial_ends_at: string | null; canceled_at: string | null; ends_at: string | null }
 const props = defineProps<{
     tab: string;
     payments: Paginated<Pay>;
     subscriptions: Sub[];
     accounts: { id: number; name: string }[];
-    plans: { id: number; name: string; price: string; cycle: string }[];
+    plans: { id: number; name: string; price: string; discount_pct: number; cycle: string }[];
     asaasActive: boolean;
     overdueDays: number;
     reminders: ReminderSettings;
@@ -53,7 +53,13 @@ const pay = useForm({ account_id: null as number | null, value: '' as number | s
 const overdue = useForm({ overdue_days: props.overdueDays });
 const apply = (p: Record<string, unknown>) => router.get(route('superadmin.billing.index'), { tab: 'payments', ...props.filters, ...p } as Record<string, any>, { preserveState: true, replace: true });
 type Tone = 'success' | 'danger' | 'info' | 'neutral' | 'warning';
-const tone = (s: string): Tone => (['received', 'active'].includes(s) ? 'success' : s === 'overdue' ? 'danger' : s === 'courtesy' ? 'info' : s === 'pending' ? 'warning' : 'neutral');
+const tone = (s: string): Tone => (['received', 'active'].includes(s) ? 'success' : s === 'overdue' ? 'danger' : s === 'courtesy' || s === 'trial' ? 'info' : s === 'pending' ? 'warning' : 'neutral');
+/** Escolher o plano na nova assinatura já traz o desconto dele (em reais, como no servidor); dá para mudar. */
+function planChosen(id: unknown) {
+    const p = props.plans.find((x) => x.id === id);
+    if (p) sub.discount = Math.round(Number(p.price) * (p.discount_pct ?? 0)) / 100;
+}
+const chosenPct = computed(() => props.plans.find((x) => x.id === sub.plan_id)?.discount_pct ?? 0);
 const total = computed(() => Object.values(props.counts).reduce((a, b) => a + Number(b), 0));
 const status = computed({ get: () => props.filters.status ?? 'all', set: (v: string) => apply({ status: v === 'all' ? null : v, page: 1 }) });
 const views = computed(() => [
@@ -177,8 +183,10 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
                         <td class="text-right tabular-nums hidden lg:table-cell">{{ money(s.value) }}</td>
                         <td class="text-right text-ink-700 tabular-nums hidden lg:table-cell">{{ s.discount ? `− ${money(s.discount)}` : '—' }}</td>
                         <td class="text-right font-medium tabular-nums">{{ s.courtesy ? 'cortesia' : money(s.effective) }}</td>
-                        <td class="whitespace-nowrap hidden md:table-cell">{{ formatDate(s.next_due_date, false) }}</td>
-                        <td><UiBadge :tone="tone(s.status)">{{ s.status_label }}</UiBadge></td>
+                        <td class="whitespace-nowrap hidden md:table-cell">
+                            {{ s.status === 'trial' ? `teste até ${formatDate(s.trial_ends_at, false)}` : s.canceled_at ? `plano até ${formatDate(s.ends_at, false)}` : formatDate(s.next_due_date, false) }}
+                        </td>
+                        <td><UiBadge v-if="s.canceled_at" tone="warning">Cancelada pelo cliente</UiBadge><UiBadge v-else :tone="tone(s.status)">{{ s.status_label }}</UiBadge></td>
                         <td class="text-right"><UiButton size="sm" variant="secondary" @click="editSub(s)">Alterar</UiButton></td>
                     </tr>
                 </tbody>
@@ -214,8 +222,15 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
         <UiDrawer v-model:open="subDrawer" title="Assinatura da conta">
             <form id="sub-form" class="space-y-4" @submit.prevent="sub.post(route('superadmin.billing.subscribe'), { preserveScroll: true, onSuccess: () => (subDrawer = false) })">
                 <UiSelect v-model="sub.account_id" label="Conta" placeholder="Selecione" :options="accounts.map((a) => ({ value: a.id, label: a.name }))" :error="sub.errors.account_id" />
-                <UiSelect v-model="sub.plan_id" label="Plano" placeholder="Selecione" :options="plans.map((p) => ({ value: p.id, label: `${p.name} — ${money(p.price)}/${p.cycle === 'yearly' ? 'ano' : 'mês'}` }))" :error="sub.errors.plan_id" />
-                <UiInput v-model.number="sub.discount" type="number" step="0.01" min="0" label="Desconto (R$)" :error="sub.errors.discount" />
+                <UiSelect
+                    v-model="sub.plan_id"
+                    label="Plano"
+                    placeholder="Selecione"
+                    :options="plans.map((p) => ({ value: p.id, label: `${p.name} — ${money(p.price)}/${p.cycle === 'yearly' ? 'ano' : 'mês'}${p.discount_pct ? ` (${p.discount_pct}% de desconto)` : ''}` }))"
+                    :error="sub.errors.plan_id"
+                    @update:model-value="planChosen"
+                />
+                <UiInput v-model.number="sub.discount" type="number" step="0.01" min="0" label="Desconto (R$)" :help="chosenPct ? `Preenchido com o desconto do plano (${chosenPct}%).` : undefined" :error="sub.errors.discount" />
                 <UiSwitch v-model="sub.courtesy" label="Cortesia (sem cobrança)" />
                 <UiSelect v-model="sub.billing_type" label="Forma de pagamento" :options="types" :error="sub.errors.billing_type" />
                 <UiInput v-model="sub.next_due_date" type="date" label="Primeiro vencimento" :error="sub.errors.next_due_date" />

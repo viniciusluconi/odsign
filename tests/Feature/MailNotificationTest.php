@@ -526,7 +526,7 @@ class MailNotificationTest extends TestCase
     public function test_footer_links_are_configured_in_superadmin_and_rendered_in_design_order(): void
     {
         $sa = User::factory()->superadmin()->create();
-        $base = ['app_name' => 'OdSign'];
+        $base = ['app_name' => 'ODSign'];
         $this->actingAs($sa)->post(route('superadmin.system.settings'), $base + ['mail_contact_url' => 'javascript:alert(1)', 'mail_report_url' => 'nao-e-link'])
             ->assertSessionHasErrors(['mail_contact_url', 'mail_report_url']);
         $this->post(route('superadmin.system.settings'), $base + ['mail_contact_url' => ' contato@odsign.test ', 'mail_support_url' => 'https://ajuda.odsign.test', 'mail_report_url' => null])

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Account;
 use App\Models\Envelope;
 use App\Models\Payment;
 use App\Models\Plan;
@@ -12,10 +13,14 @@ use App\Models\WhatsappMessage;
 use App\Services\Billing\AsaasClient;
 use App\Services\Billing\AsaasUncertainException;
 use App\Services\Billing\BillingService;
+use App\Services\Billing\PlanCancellation;
+use App\Services\Billing\TrialService;
 use App\Services\Journeys\JourneyService;
 use App\Services\Site\PlanCatalog;
+use App\Support\AuthDomain;
 use App\Support\Dates;
 use App\Support\Phone;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -57,7 +62,7 @@ class CheckoutController extends Controller
             $request->session()->put(self::SESSION, $plan->id);
             $request->session()->put('url.intended', route('settings.plan', ['plano' => $plan->id]));
 
-            return redirect()->route('signup', (float) $plan->price > 0 ? ['plano' => $plan->id] : []);
+            return redirect()->to(AuthDomain::entryUrl('signup', (float) $plan->price > 0 ? ['plano' => $plan->id] : []));
         }
         if (! $user->isAdmin()) {
             return redirect()->route('home')->with('error', 'Só administradores da conta podem contratar ou mudar o plano. Fale com o administrador da sua conta.');
@@ -76,10 +81,16 @@ class CheckoutController extends Controller
         $pending = $account->pendingSubscription?->load('plan');
         $month = now()->startOfMonth();
         $selected = Plan::where('active', true)->where('is_public', true)->find((int) $request->query('plano'));
+        $trials = app(TrialService::class);
+        $trial = $current?->status === 'trial' ? $current : null;
+        $cancellation = app(PlanCancellation::class);
+        $cancelable = $cancellation->cancelable($account);
+        $canceled = $current?->canceledButActive() ? $current : null;
 
         return Inertia::render('Settings/Plan', [
             'account' => ['name' => $account->name, 'has_document' => (bool) preg_replace('/\D/', '', (string) $account->document)],
-            'plan' => $account->plan ? ['id' => $account->plan->id, 'name' => $account->plan->name, 'cycle' => $account->plan->cycle, 'price' => (float) $account->plan->price, 'free' => (float) $account->plan->price <= 0] : null,
+            // Preço do plano atual: o que a assinatura em vigor cobra (com o desconto da época) ou o do plano hoje.
+            'plan' => $account->plan ? ['id' => $account->plan->id, 'name' => $account->plan->name, 'cycle' => $account->plan->cycle, 'price' => $current && in_array($current->status, ['active', 'overdue'], true) ? $current->effectiveValue() : $account->plan->effectivePrice(), 'free' => (float) $account->plan->price <= 0] : null,
             'subscription' => $current && $current->status !== 'canceled' ? [
                 'status' => $current->status,
                 'status_label' => Subscription::STATUS_LABELS[$current->status] ?? $current->status,
@@ -87,11 +98,51 @@ class CheckoutController extends Controller
                 'next_due_date' => $current->next_due_date?->toDateString(),
                 'courtesy' => $current->courtesy,
             ] : null,
+            // Cancelar plano (administrador, plano pago com renovação): a cobrança recorrente para na hora e o plano segue
+            // até o último dia do período pago (ends_at); com a mensalidade vencida (unpaid), até hoje. fallback = o plano
+            // gratuito para onde a conta iria (dias grátis ainda valendo); null = suspensa até contratar.
+            'cancellation' => $cancelable ? [
+                'ends_at' => PlanCancellation::endsAt($cancelable),
+                'unpaid' => PlanCancellation::unpaid($cancelable),
+                'fallback' => TrialService::freePlanFor($account, Carbon::parse(PlanCancellation::endsAt($cancelable))->addDay()->toDateString(), (int) $cancelable->plan_id)?->name,
+                'pending' => $pending?->plan?->name,
+            ] : null,
+            // Plano já cancelado, ainda em vigor: até quando, o que acontece depois e o desfazer (até o último dia), com o
+            // valor e o vencimento da próxima cobrança se a renovação voltar.
+            'canceled' => $canceled ? [
+                'plan' => $canceled->plan?->name,
+                'until' => $canceled->ends_at?->toDateString(),
+                'canceled_at' => $canceled->canceled_at?->toIso8601String(),
+                'fallback' => $cancellation->fallbackPlan($canceled)?->name,
+                'resumable' => (bool) $cancellation->resumable($account),
+                'resume_due' => PlanCancellation::resumeDue($canceled),
+                'value' => $canceled->effectiveValue(),
+            ] : null,
+            // Teste grátis em andamento (com os dias que faltam e para onde a conta volta sem assinar), encerrado sem
+            // assinatura (envios pausados) e se a conta ainda pode começar um.
+            'trial' => $trial ? [
+                'plan_id' => $trial->plan_id,
+                'plan' => $trial->plan?->name,
+                'cycle' => $trial->plan?->cycle,
+                'until' => $trial->trial_ends_at?->toDateString(),
+                'days_left' => $trial->trialDaysLeft(),
+                'fallback' => $trials->fallbackPlan($trial)?->name,
+            ] : null,
+            'trialEnded' => $account->trialEnded() ? ['plan' => $account->plan?->name] : null,
+            // Suspensa aguardando um plano pago (fim do período grátis ou do teste): só reativa contratando.
+            'awaitingPlan' => $account->awaitingPlan() ? ['reason' => $account->setting(Account::AWAITING_PLAN.'.reason'), 'plan' => $account->setting(Account::AWAITING_PLAN.'.plan')] : null,
+            // Período grátis do plano de entrada (só no cadastro, sem renovação): até quando vale ou se já terminou.
+            'freePeriod' => $account->free_until && $account->onFreePlan() && ! $account->freeExempt() ? [
+                'until' => $account->free_until->toDateString(),
+                'days_left' => $account->freeDaysLeft(),
+                'ended' => $account->freeEnded(),
+            ] : null,
+            'trialAvailable' => $trials->accountBlocker($account) === null,
             'pending' => $pending ? [
                 'id' => $pending->id,
                 'plan' => $pending->plan?->name,
                 'cycle' => $pending->plan?->cycle,
-                'value' => (float) $pending->value,
+                'value' => $pending->effectiveValue(),
                 'created_at' => $pending->created_at?->toIso8601String(),
                 'invoice_url' => $this->billing()->firstInvoiceUrl($pending),
             ] : null,
@@ -144,8 +195,10 @@ class CheckoutController extends Controller
             return redirect()->route('settings.plan')->with('error', 'A contratação online está indisponível no momento. Fale com o suporte.');
         }
         $current = $account->subscription;
-        if ((int) $account->plan_id === (int) $plan->id && $current && $current->status !== 'canceled') {
-            return redirect()->route('settings.plan')->with('error', 'Sua conta já está neste plano.');
+        if ((int) $account->plan_id === (int) $plan->id && $current && ! in_array($current->status, ['canceled', 'trial'], true)) {
+            return redirect()->route('settings.plan')->with('error', $current->canceledButActive()
+                ? 'O plano '.$plan->name.' continua com você até '.Dates::date($current->ends_at?->toDateString()).', sem renovação. Para continuar com ele, desfaça o cancelamento em Plano e cobrança.'
+                : 'Sua conta já está neste plano.');
         }
         $offer = collect($this->catalog->toArray()['offers'])
             ->first(fn ($o) => in_array($plan->id, [$o['monthly']['plan_id'] ?? null, $o['yearly']['plan_id'] ?? null], true));
@@ -163,6 +216,8 @@ class CheckoutController extends Controller
             'currentPlan' => $account->plan ? ['name' => $account->plan->name, 'free' => (float) $account->plan->price <= 0] : null,
             'order' => $resume && in_array($resume['state'], ['awaiting', 'processing', 'paid'], true) ? $resume : null,
             'otherPending' => $pending && ! $resume ? ['plan' => $pending->plan?->name, 'cycle' => $pending->plan?->cycle] : null,
+            // No teste grátis: pagar encerra o teste e a assinatura começa no dia.
+            'trial' => $current?->status === 'trial' ? ['plan_id' => $current->plan_id, 'plan' => $current->plan?->name, 'until' => $current->trial_ends_at?->toDateString()] : null,
             'supportUrl' => self::supportUrl(),
             'today' => Dates::today(),
         ]);
@@ -308,7 +363,9 @@ class CheckoutController extends Controller
             'state' => $state,
             'method' => $method,
             'plan' => ['id' => $sub->plan_id, 'name' => $sub->plan?->name, 'cycle' => $sub->plan?->cycle],
-            'value' => (float) $sub->value,
+            'value' => $sub->effectiveValue(),
+            'list_value' => (float) $sub->value,
+            'discount' => (float) $sub->discount,
             'due_date' => $payment?->due_date?->toDateString(),
             'pix' => $open && $method === 'pix' ? $billing->pixFor($payment) : null,
             'boleto' => $open && $method === 'boleto' ? $billing->boletoFor($payment) : null,
@@ -365,6 +422,69 @@ class CheckoutController extends Controller
         }
 
         return [str_pad((string) $month, 2, '0', STR_PAD_LEFT), (string) $year];
+    }
+
+    /** POST /configuracoes/plano/teste: começa o teste grátis do plano (sem cartão, um por conta). */
+    public function trial(Request $request, TrialService $trials): RedirectResponse
+    {
+        $data = $request->validate(['plan_id' => ['required', 'integer']], [], ['plan_id' => 'plano']);
+        $plan = Plan::find((int) $data['plan_id']);
+        if (! $plan) {
+            return redirect()->route('settings.plan')->with('error', 'Escolha um dos planos.');
+        }
+        try {
+            $sub = $trials->start($request->user()->account, $plan);
+        } catch (RuntimeException $e) {
+            return redirect()->route('settings.plan')->with('error', $e->getMessage());
+        } catch (LockTimeoutException) {
+            return redirect()->route('settings.plan')->with('error', 'Estamos ativando o teste. Confira em instantes.');
+        }
+
+        return redirect()->route('settings.plan')->with('success', 'Teste grátis do plano '.$plan->name.' ativado até '.Dates::date($sub->trial_ends_at?->toDateString()).'. Aproveite!');
+    }
+
+    /**
+     * POST /configuracoes/plano/cancelar-plano: o administrador cancela o plano quando quiser. A cobrança recorrente é
+     * cancelada na hora (a assinatura sai do Asaas) e o plano segue até o fim do período pago (PlanCancellation). No
+     * "acessar como", não: cancelar é decisão do próprio cliente.
+     */
+    public function cancelPlan(Request $request, PlanCancellation $cancellation): RedirectResponse
+    {
+        if ($request->session()->has('impersonator_id')) {
+            return redirect()->route('settings.plan')->with('error', 'No acesso como, só o administrador da conta pode cancelar o plano.');
+        }
+        try {
+            $sub = $cancellation->cancel($request->user()->account, $request->user());
+        } catch (RuntimeException $e) {
+            return redirect()->route('settings.plan')->with('error', $e->getMessage());
+        } catch (LockTimeoutException) {
+            return redirect()->route('settings.plan')->with('error', 'Estamos cancelando o plano. Confira em instantes.');
+        }
+
+        return redirect()->route('settings.plan')->with('success', 'Plano '.$sub->plan?->name.' cancelado. A cobrança recorrente já foi cancelada e você continua com acesso ao plano até '.Dates::date($sub->ends_at?->toDateString()).'.');
+    }
+
+    /**
+     * POST /configuracoes/plano/desfazer-cancelamento: até o último dia do plano cancelado, a renovação volta como antes
+     * (PlanCancellation::resume). No "acessar como", não.
+     */
+    public function resumePlan(Request $request, PlanCancellation $cancellation): RedirectResponse
+    {
+        if ($request->session()->has('impersonator_id')) {
+            return redirect()->route('settings.plan')->with('error', 'No acesso como, só o administrador da conta pode desfazer o cancelamento.');
+        }
+        try {
+            [$sub, $viaLink] = $cancellation->resume($request->user()->account, $request->user());
+        } catch (RuntimeException $e) {
+            return redirect()->route('settings.plan')->with('error', $e->getMessage());
+        } catch (LockTimeoutException) {
+            return redirect()->route('settings.plan')->with('error', 'Estamos atualizando o plano. Confira em instantes.');
+        }
+        $due = Dates::date($sub->next_due_date?->toDateString());
+        $value = 'R$ '.number_format($sub->effectiveValue(), 2, ',', '.');
+
+        return redirect()->route('settings.plan')->with('success', 'Cancelamento desfeito. O plano '.$sub->plan?->name.' volta a renovar automaticamente: a próxima cobrança, de '.$value.', vence em '.$due
+            .($viaLink ? ' e chega com um link para pagar (cartão, Pix ou boleto).' : '.'));
     }
 
     /** POST /configuracoes/plano/cancelar: desiste do pedido ainda não pago. */

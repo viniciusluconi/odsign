@@ -36,13 +36,14 @@ class AsaasClient
         }
 
         return Http::baseUrl($this->baseUrl())->acceptJson()->asJson()->connectTimeout(10)->timeout(20)
-            ->withHeaders(['access_token' => $this->key, 'User-Agent' => 'OdSign']);
+            ->withHeaders(['access_token' => $this->key, 'User-Agent' => 'ODSign']);
     }
 
     /**
-     * Toda falha vira RuntimeException com mensagem clara (exibida no painel), sem a API key. Com `$uncertain`, falta
-     * de resposta (tempo esgotado, rede) e erro 5xx viram AsaasUncertainException: o Asaas pode ter processado a
-     * requisição (ex.: cobrança no cartão), então quem chamou não pode repetir às cegas.
+     * Toda falha vira RuntimeException com mensagem clara (exibida no painel), sem a API key: AsaasRequestException,
+     * com o código HTTP (0 = sem resposta). Com `$uncertain`, falta de resposta (tempo esgotado, rede) e erro 5xx viram
+     * AsaasUncertainException: o Asaas pode ter processado a requisição (ex.: cobrança no cartão), então quem chamou não
+     * pode repetir às cegas.
      */
     protected function call(string $method, string $uri, array $data = [], ?int $timeout = null, bool $uncertain = false): array
     {
@@ -51,11 +52,11 @@ class AsaasClient
             $res = ($timeout ? $http->timeout($timeout) : $http)->{$method}($uri, $data);
         } catch (ConnectionException) {
             $message = 'Asaas: sem resposta do servidor (tempo esgotado ou rede indisponível). Tente novamente.';
-            throw $uncertain ? new AsaasUncertainException($message) : new RuntimeException($message);
+            throw $uncertain ? new AsaasUncertainException($message) : new AsaasRequestException($message, 0);
         }
         if (! $res->successful()) {
             $message = 'Asaas: '.$this->hideKey($this->errorMessage($res));
-            throw $uncertain && $res->serverError() ? new AsaasUncertainException($message) : new RuntimeException($message);
+            throw $uncertain && $res->serverError() ? new AsaasUncertainException($message) : new AsaasRequestException($message, $res->status());
         }
         $json = $res->json();
 
@@ -138,9 +139,19 @@ class AsaasClient
         return $this->call('put', "/subscriptions/{$id}", $data);
     }
 
+    /**
+     * Remove a assinatura: encerra a recorrência de vez e, segundo a documentação do Asaas, exclui as cobranças pendentes
+     * ou vencidas dela (as pagas ficam). Resposta: {"deleted": true, "id": "sub_..."}.
+     */
     public function cancelSubscription(string $id): array
     {
         return $this->call('delete', "/subscriptions/{$id}");
+    }
+
+    /** GET /subscriptions/{id} (traz "deleted"); usado para conferir uma remoção que ficou sem resposta. */
+    public function getSubscription(string $id): array
+    {
+        return $this->call('get', "/subscriptions/{$id}");
     }
 
     public function createPayment(array $data): array
@@ -163,8 +174,9 @@ class AsaasClient
         return $this->call('post', "/payments/{$id}/receiveInCash", ['paymentDate' => Dates::today(), 'value' => round($value, 2)]);
     }
 
-    public function subscriptionPayments(string $id): array
+    /** Cobranças da assinatura (até 100 por página: `limit`/`offset`). */
+    public function subscriptionPayments(string $id, array $query = []): array
     {
-        return $this->call('get', "/subscriptions/{$id}/payments");
+        return $this->call('get', "/subscriptions/{$id}/payments", $query);
     }
 }

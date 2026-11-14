@@ -3,6 +3,9 @@
 use App\Services\Ai\AnthropicService;
 use App\Services\Billing\BillingReminders;
 use App\Services\Billing\BillingService;
+use App\Services\Billing\FreePlanService;
+use App\Services\Billing\PlanCancellation;
+use App\Services\Billing\TrialService;
 use App\Services\Docs\OpenApiSpec;
 use App\Services\Docs\ProductReference;
 use App\Services\Journeys\JourneyService;
@@ -59,6 +62,21 @@ Artisan::command('whatsapp:assistant-followups', function (SupportAssistant $ass
     $r = $assistant->followUps();
     $this->info("Assistente do WhatsApp: {$r['nudged']} lembrete(s) de inatividade, {$r['closed']} atendimento(s) encerrado(s).");
 })->purpose('Assistente do WhatsApp: um lembrete quando a pessoa para de responder e o encerramento dos atendimentos parados');
+
+Artisan::command('billing:trials', function (TrialService $trials) {
+    $r = $trials->sweep();
+    $this->info("Teste grátis: {$r['reminded']} aviso(s) de fim e {$r['ended']} teste(s) encerrado(s).");
+})->purpose('Teste grátis dos planos: avisa os administradores 3 dias antes do fim e encerra os testes que acabaram');
+
+Artisan::command('billing:canceled-plans', function (PlanCancellation $plans) {
+    $r = $plans->sweep();
+    $this->info("Planos cancelados: {$r['reminded']} aviso(s) de fim e {$r['ended']} encerrado(s).");
+})->purpose('Planos cancelados pelo cliente: avisa os administradores 3 dias antes do fim do período pago e encerra os que acabaram');
+
+Artisan::command('billing:free-plans', function (FreePlanService $free) {
+    $r = $free->sweep();
+    $this->info("Mês grátis: {$r['reminded']} aviso(s) de fim e {$r['ended']} encerrado(s).");
+})->purpose('Plano gratuito (1 mês por conta, sem renovação): avisa os administradores 3 dias antes do fim e no encerramento');
 
 Artisan::command('billing:sms-reminders', function (BillingReminders $reminders) {
     $sent = $reminders->run();

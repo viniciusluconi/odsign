@@ -56,8 +56,8 @@ class DemoSeeder extends Seeder
         $interno = Plan::firstOrCreate(['name' => 'Interno'], ['price' => 0, 'cycle' => 'monthly', 'active' => false]);
 
         // ------------------------------------------------------------ contas e usuários
-        $platform = Account::create(['name' => 'OdSign Plataforma', 'email' => 'superadmin@odsign.test', 'plan_id' => $interno->id, 'status' => 'active']);
-        $this->user($platform, 'Superadmin OdSign', 'superadmin@odsign.test', 'admin', superadmin: true);
+        $platform = Account::create(['name' => 'ODSign Plataforma', 'email' => 'superadmin@odsign.test', 'plan_id' => $interno->id, 'status' => 'active']);
+        $this->user($platform, 'Superadmin ODSign', 'superadmin@odsign.test', 'admin', superadmin: true);
 
         $demo = Account::create(['name' => 'Demo Consultoria Ltda', 'document' => '12.345.678/0001-90', 'email' => 'financeiro@demo.test', 'plan_id' => $plans['Profissional'], 'status' => 'active',
             'settings' => ['reminders' => ['enabled' => true, 'delay' => 1, 'frequency' => 2], 'expiration' => ['enabled' => true, 'days' => 120, 'warn' => 3]]]);
@@ -262,7 +262,7 @@ class DemoSeeder extends Seeder
         foreach ($history as $i => $st) {
             $due = now()->startOfMonth()->subMonths(($last - $i) * $step)->addDays(9);
             Payment::create(['account_id' => $account->id, 'subscription_id' => $sub->id, 'value' => $value, 'due_date' => $due, 'status' => $st, 'billing_type' => 'PIX',
-                'description' => 'Assinatura OdSign — '.$due->translatedFormat('F/Y'), 'paid_at' => $st === 'received' ? $due->copy()->subDays(1) : null]);
+                'description' => 'Assinatura ODSign — '.$due->translatedFormat('F/Y'), 'paid_at' => $st === 'received' ? $due->copy()->subDays(1) : null]);
         }
     }
 
