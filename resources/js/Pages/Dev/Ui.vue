@@ -51,7 +51,7 @@ const drawer = ref(false);
             </UiCard>
             <UiCard title="Botões">
                 <div class="flex flex-wrap items-center gap-3">
-                    <UiButton variant="primary">Primário</UiButton><UiButton variant="accent">Destaque</UiButton><UiButton>Secundário</UiButton><UiButton variant="ghost">Fantasma</UiButton><UiButton variant="danger">Perigo</UiButton><UiButton variant="link">Link</UiButton>
+                    <UiButton variant="primary">Primário</UiButton><UiButton variant="accent">Destaque</UiButton><UiButton>Secundário</UiButton><UiButton variant="secondary-danger">Secundário de perigo</UiButton><UiButton variant="ghost">Fantasma</UiButton><UiButton variant="danger">Perigo</UiButton><UiButton variant="link">Link</UiButton>
                     <UiButton size="sm">Pequeno</UiButton><UiButton loading variant="primary">Carregando</UiButton><UiButton disabled variant="primary">Desabilitado</UiButton>
                 </div>
             </UiCard>

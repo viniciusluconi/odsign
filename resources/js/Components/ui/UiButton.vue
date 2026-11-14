@@ -5,7 +5,8 @@ import UiSpinner from './UiSpinner.vue';
 
 const props = withDefaults(
     defineProps<{
-        variant?: 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger' | 'link';
+        /** `secondary-danger`: o secundário com texto e ícone em vermelho, para ação destrutiva com Desfazer (Descartar rascunho). */
+        variant?: 'primary' | 'accent' | 'secondary' | 'secondary-danger' | 'ghost' | 'danger' | 'link';
         size?: 'sm' | 'md' | 'lg';
         href?: string;
         method?: 'get' | 'post' | 'put' | 'delete';
@@ -41,6 +42,7 @@ const classes = computed(() => [
         primary: 'bg-brand-900 text-white hover:bg-brand-800 border border-transparent',
         accent: 'bg-accent-600 text-white hover:bg-accent-700 border border-transparent',
         secondary: 'bg-transparent text-ink-900 border border-ink-500 hover:bg-ink-050',
+        'secondary-danger': 'bg-transparent text-danger-600 border border-ink-500 hover:bg-ink-050',
         ghost: 'bg-transparent text-ink-900 border border-transparent hover:bg-ink-050',
         danger: 'bg-danger-600 text-white hover:opacity-90 border border-transparent',
         link: 'bg-transparent text-accent-600 underline-offset-2 hover:underline px-0 h-auto',

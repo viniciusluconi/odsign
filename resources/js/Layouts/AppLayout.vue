@@ -323,10 +323,9 @@ const menu = computed(() => [
             </div>
             <main id="conteudo" class="flex-1"><slot /></main>
             <!-- Com a Ajuda, folga à direita para o botão flutuante não cobrir o texto. -->
-            <footer class="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-t border-ink-100 py-2 pl-4 text-[10px] text-ink-700 sm:pl-6" :class="help ? 'pr-20 sm:pr-24' : 'pr-4 sm:pr-6'">
-                <span>{{ page.props.app.name }} v{{ page.props.app.version }} · {{ user?.account?.name }}</span>
+            <footer class="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-ink-100 py-2 pl-4 text-[10px] text-ink-700 sm:pl-6" :class="help ? 'pr-20 sm:pr-24' : 'pr-4 sm:pr-6'">
+                <span>{{ page.props.app.name }} v{{ page.props.app.version }}</span>
                 <a href="/verificar" class="hover:underline">Verificar autenticidade</a>
-                <span class="w-full sm:ml-auto sm:w-auto">Assinatura eletrônica conforme Lei 14.063/2020 e MP 2.200-2/2001</span>
             </footer>
         </div>
 
