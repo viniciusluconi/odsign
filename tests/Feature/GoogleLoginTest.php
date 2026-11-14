@@ -2,13 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Auth\GoogleController;
+use App\Http\Controllers\Auth\LoginController;
 use App\Models\ActivityLog;
 use App\Models\FeatureOverride;
 use App\Models\Integration;
+use App\Models\LoginHandoff;
 use App\Models\User;
 use App\Models\UserIdentity;
+use App\Services\Auth\GoogleLogin;
 use App\Services\Auth\GoogleOAuth;
+use App\Services\Auth\GoogleProfile;
 use App\Services\FeatureManager;
+use Closure;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -31,13 +38,22 @@ class GoogleLoginTest extends TestCase
 
     protected ?array $tokenError = null;
 
+    /** Sem conexão com o Google (tempo esgotado). */
+    protected bool $offline = false;
+
     protected function setUp(): void
     {
         parent::setUp();
         // Um único stub do Google por teste (o primeiro stub que casa responde): o conteúdo vem das propriedades.
-        Http::fake(['oauth2.googleapis.com/token' => fn () => $this->tokenError
-            ? Http::response($this->tokenError[0], $this->tokenError[1])
-            : Http::response(['access_token' => 'nao-guardado', 'id_token' => self::jwt($this->claims)])]);
+        Http::fake(['oauth2.googleapis.com/token' => function () {
+            if ($this->offline) {
+                throw new ConnectionException('cURL error 28: Operation timed out');
+            }
+
+            return $this->tokenError
+                ? Http::response($this->tokenError[0], $this->tokenError[1])
+                : Http::response(['access_token' => 'nao-guardado', 'id_token' => self::jwt($this->claims)]);
+        }]);
     }
 
     protected function googleReady(): void
@@ -235,5 +251,215 @@ class GoogleLoginTest extends TestCase
         $this->tokenError = [['error' => 'invalid_client'], 401];
         $this->post($this->appUrl('/superadmin/integracoes/google/testar'))->assertSessionHas('error');
         $this->assertFalse((bool) Integration::where('type', 'google')->sole()->last_test_ok);
+
+        // O Client secret nunca volta inteiro: tela mascarada, mensagens e o último erro sem ele.
+        $this->assertStringNotContainsString('GOCSPX-segredo', (string) session('error'));
+        $this->assertStringNotContainsString('GOCSPX-segredo', (string) Integration::where('type', 'google')->sole()->last_error);
+        $this->get($this->appUrl('/superadmin/integracoes'))->assertDontSee('GOCSPX-segredo')
+            ->assertInertia(fn ($p) => $p->where('integrations.google.credentials.client_secret', '••••redo')->where('integrations.google.credentials.client_id', self::CLIENT));
+        // Salvar com o valor mascarado mantém o segredo.
+        $this->put($this->appUrl('/superadmin/integracoes/google'), ['active' => true, 'credentials' => ['client_id' => self::CLIENT, 'client_secret' => '••••redo']])->assertSessionHas('success');
+        $this->assertSame('GOCSPX-segredo', Integration::where('type', 'google')->sole()->credential('client_secret'));
+
+        // Só o Superadmin (fora do "acessar como") mexe na integração.
+        $this->actingAs(User::factory()->create())->post($this->appUrl('/superadmin/integracoes/google/testar'))->assertForbidden();
+        $this->actingAs($sa)->withSession(['impersonator_id' => $sa->id])->post($this->appUrl('/superadmin/integracoes/google/testar'))->assertForbidden();
+    }
+
+    public function test_only_a_valid_id_token_for_this_client_enters_and_google_failures_become_clear_messages(): void
+    {
+        $this->googleReady();
+        $user = User::factory()->create(['last_login_at' => now()->subDay()]);
+        UserIdentity::create(['user_id' => $user->id, 'provider' => 'google', 'subject' => 'sub-1', 'email' => $user->email, 'linked_at' => now()]);
+        $refused = 'O Google não confirmou a entrada. Tente de novo.';
+        foreach ([
+            'outro emissor' => ['iss' => 'https://accounts.evil.test'],
+            'outro Client ID' => ['aud' => '999-outro.apps.googleusercontent.com'],
+            'vencido' => ['exp' => now()->subMinutes(5)->getTimestamp()],
+            'sem sub' => ['sub' => ''],
+            'sem e-mail' => ['email' => ''],
+        ] as $case => $claims) {
+            $this->viaGoogle($claims + ['sub' => 'sub-1', 'email' => $user->email])->assertRedirect(route('login'))->assertSessionHas('error', $refused);
+            $this->assertGuest();
+            $this->assertSame(0, LoginHandoff::count(), $case);
+        }
+
+        // Erro do Google na troca do código e falha de rede: mensagens claras, sem o Client secret.
+        $this->tokenError = [['error' => 'invalid_grant', 'error_description' => 'Bad Request'], 400];
+        $this->viaGoogle(['sub' => 'sub-1', 'email' => $user->email])->assertSessionHas('error', $refused);
+        $this->tokenError = null;
+        $this->offline = true;
+        $this->viaGoogle(['sub' => 'sub-1', 'email' => $user->email])->assertSessionHas('error', 'Não conseguimos falar com o Google agora. Tente de novo em instantes.');
+        $this->assertStringNotContainsString('GOCSPX', (string) session('error'));
+        $this->assertSame(0, LoginHandoff::count());
+
+        // O state vale uma vez: repetir o mesmo retorno não entra.
+        $this->offline = false;
+        $this->startLogin();
+        $go = $this->get(route('google.redirect'))->headers->get('Location');
+        parse_str((string) parse_url($go, PHP_URL_QUERY), $q);
+        $this->claims = ['iss' => 'accounts.google.com', 'aud' => self::CLIENT, 'exp' => now()->addHour()->getTimestamp(), 'sub' => 'sub-1', 'email' => $user->email, 'email_verified' => true];
+        $this->handoffUrl($this->get(route('google.callback', ['state' => $q['state'], 'code' => 'c'])));
+        $this->get(route('google.callback', ['state' => $q['state'], 'code' => 'c']))->assertSessionHas('error', 'A conexão com o Google expirou. Tente de novo.');
+        $this->assertSame(1, LoginHandoff::count());
+
+        // Passados os 10 minutos, o state da ida não vale mais.
+        $this->startLogin();
+        $go = $this->get(route('google.redirect'))->headers->get('Location');
+        parse_str((string) parse_url($go, PHP_URL_QUERY), $q);
+        $this->travel(GoogleController::PENDING_MINUTES + 1)->minutes();
+        $this->get(route('google.callback', ['state' => $q['state'], 'code' => 'c']))->assertSessionHas('error', 'A conexão com o Google expirou. Tente de novo.');
+        $this->assertSame(1, LoginHandoff::count());
+
+        // Nada do Google fica guardado na sessão.
+        $this->assertStringNotContainsString('nao-guardado', (string) json_encode(session()->all()));
+    }
+
+    public function test_suspended_accounts_deleted_users_and_another_google_are_refused_without_a_session(): void
+    {
+        $this->googleReady();
+        $link = fn (User $u, string $sub) => UserIdentity::create(['user_id' => $u->id, 'provider' => 'google', 'subject' => $sub, 'email' => $u->email, 'linked_at' => now()]);
+
+        $suspended = User::factory()->create(['last_login_at' => now()->subDay()]);
+        $suspended->account->update(['status' => 'suspended']);
+        $link($suspended, 'sub-s');
+        $this->viaGoogle(['sub' => 'sub-s', 'email' => $suspended->email])->assertRedirect(route('login'))->assertSessionHas('error', LoginController::NOTICES['suspensa']);
+
+        $deleted = User::factory()->create(['last_login_at' => now()->subDay()]);
+        $link($deleted, 'sub-d');
+        $deleted->delete();
+        $this->viaGoogle(['sub' => 'sub-d', 'email' => $deleted->email])->assertSessionHas('error', 'Não encontramos a conta ligada a este Google. Fale com o suporte.');
+        $gone = User::factory()->create(['last_login_at' => null]);
+        $gone->delete();
+        $this->viaGoogle(['sub' => 'sub-g', 'email' => $gone->email])->assertSessionHas('error', 'Este e-mail pertence a uma conta excluída. Fale com o suporte.');
+        $this->assertFalse(UserIdentity::where('subject', 'sub-g')->exists(), 'excluído não ganha vínculo');
+
+        // Outro Google com o mesmo e-mail (domínio comprado por outra pessoa): o vínculo antigo continua.
+        $ana = User::factory()->create(['last_login_at' => null]);
+        $link($ana, 'sub-antigo');
+        $this->viaGoogle(['sub' => 'sub-novo', 'email' => $ana->email])->assertSessionHas('error', GoogleLogin::OTHER_GOOGLE);
+        $this->assertSame('sub-antigo', $ana->identities()->sole()->subject);
+        $this->assertGuest();
+        $this->assertSame(0, LoginHandoff::count());
+    }
+
+    public function test_on_an_account_awaiting_a_plan_only_the_administrator_enters_with_google(): void
+    {
+        $this->googleReady();
+        $link = fn (User $u, string $sub) => UserIdentity::create(['user_id' => $u->id, 'provider' => 'google', 'subject' => $sub, 'email' => $u->email, 'linked_at' => now()]);
+        // Como no login com senha: o administrador entra só para contratar.
+        $admin = User::factory()->create(['last_login_at' => now()->subDay()]);
+        $admin->account->suspendAwaitingPlan('free');
+        $member = User::factory()->role('sender')->create(['account_id' => $admin->account_id, 'last_login_at' => now()->subDay()]);
+        $link($member, 'sub-m');
+        $link($admin, 'sub-a');
+        $this->viaGoogle(['sub' => 'sub-m', 'email' => $member->email])->assertSessionHas('error', LoginController::NOTICES['plano']);
+        $this->assertGuest();
+        $this->assertSame(0, LoginHandoff::count());
+        $this->get($this->handoffUrl($this->viaGoogle(['sub' => 'sub-a', 'email' => $admin->email])));
+        $this->assertAuthenticatedAs($admin);
+    }
+
+    public function test_concurrent_returns_and_a_google_linked_elsewhere_never_become_errors(): void
+    {
+        $this->googleReady();
+        $this->signupReady();
+        $logins = app(GoogleLogin::class);
+
+        // Dois vínculos iguais ao mesmo tempo: o segundo esbarra no índice único e não muda nada (nem a senha de novo).
+        $profile = GoogleProfile::fromClaims(['sub' => 'sub-r', 'email' => 'rui@empresa.test', 'email_verified' => true]);
+        $rui = User::factory()->create(['email' => 'rui@empresa.test', 'last_login_at' => null]);
+        $this->assertNotNull($logins->link($rui, $profile, fresh: true));
+        $hash = $rui->fresh()->password;
+        $this->assertNull($logins->link($rui->fresh(), $profile, fresh: true));
+        $this->assertSame($hash, $rui->fresh()->password);
+        $this->assertNull($logins->link(User::factory()->create(), $profile), 'o mesmo Google não liga em dois usuários');
+        $this->assertSame(1, UserIdentity::count());
+        $this->assertSame(1, ActivityLog::where('action', 'google_linked')->count());
+
+        // Conta já usada: durante a confirmação, ela ganhou outro Google ou este Google foi ligado a outro usuário.
+        $ana = User::factory()->create(['email' => 'ana@empresa.test', 'password' => '123456', 'last_login_at' => now()->subWeek()]);
+        $this->viaGoogle(['sub' => 'sub-a', 'email' => 'ana@empresa.test'])->assertRedirect(route('google.confirm'));
+        UserIdentity::create(['user_id' => $ana->id, 'provider' => 'google', 'subject' => 'sub-outro', 'email' => 'ana@gmail.com', 'linked_at' => now()]);
+        $this->post(route('google.confirm.password'), ['password' => '123456'])->assertRedirect(route('login'))->assertSessionHas('error', GoogleLogin::OTHER_GOOGLE);
+        $this->assertGuest();
+        $this->assertSame('sub-outro', $ana->identities()->sole()->subject);
+
+        $bia = User::factory()->create(['email' => 'bia@empresa.test', 'password' => '123456', 'last_login_at' => now()->subWeek()]);
+        $this->viaGoogle(['sub' => 'sub-b', 'email' => 'bia@empresa.test'])->assertRedirect(route('google.confirm'));
+        UserIdentity::create(['user_id' => User::factory()->create()->id, 'provider' => 'google', 'subject' => 'sub-b', 'email' => 'bia@empresa.test', 'linked_at' => now()]);
+        $this->post(route('google.confirm.password'), ['password' => '123456'])->assertRedirect(route('login'))->assertSessionHas('error', GoogleLogin::TAKEN);
+        $this->assertSame(0, $bia->identities()->count());
+        $this->assertSame(0, LoginHandoff::count());
+
+        // Cadastro pelo Google: este Google foi ligado a outro usuário antes do código. A conta nasce, sem o vínculo.
+        $this->viaGoogle(['sub' => 'sub-c', 'email' => 'nova@gmail.com', 'given_name' => 'Nova', 'family_name' => 'Pessoa'], 'signup');
+        $this->inertiaPost(route('signup.start'), ['email' => 'nova@gmail.com']);
+        $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa', 'phone' => '(11) 98765-4321'])->assertSessionHasNoErrors();
+        $other = User::factory()->create();
+        UserIdentity::create(['user_id' => $other->id, 'provider' => 'google', 'subject' => 'sub-c', 'email' => 'nova@gmail.com', 'linked_at' => now()]);
+        $this->get($this->handoffUrl($this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()])->assertStatus(409)));
+        $nova = User::where('email', 'nova@gmail.com')->sole();
+        $this->assertAuthenticatedAs($nova);
+        $this->assertSame(0, $nova->identities()->count());
+        $this->assertSame($other->id, UserIdentity::where('subject', 'sub-c')->sole()->user_id);
+        $this->post($this->appUrl('/logout'));
+
+        // Convite que nunca entrou, com o outro retorno gravando o mesmo vínculo no meio: entra, sem erro 500.
+        $lia = User::factory()->create(['email' => 'lia@empresa.test', 'last_login_at' => null]);
+        $racing = new class extends GoogleLogin
+        {
+            public ?Closure $before = null;
+
+            protected function createLink(User $user, GoogleProfile $profile, bool $fresh): UserIdentity
+            {
+                if ($before = $this->before) {
+                    $this->before = null;
+                    $before();
+                }
+
+                return parent::createLink($user, $profile, $fresh);
+            }
+        };
+        $racing->before = fn () => UserIdentity::create(['user_id' => $lia->id, 'provider' => 'google', 'subject' => 'sub-l', 'email' => $lia->email, 'linked_at' => now()]);
+        $this->app->instance(GoogleLogin::class, $racing);
+        $this->get($this->handoffUrl($this->viaGoogle(['sub' => 'sub-l', 'email' => 'lia@empresa.test'])));
+        $this->assertAuthenticatedAs($lia);
+        $this->assertSame(1, $lia->identities()->count());
+    }
+
+    public function test_when_the_google_signup_expires_the_signup_asks_for_a_password_and_does_not_link(): void
+    {
+        $this->googleReady();
+        $this->signupReady();
+        $this->viaGoogle(['sub' => 'sub-6', 'email' => 'lenta@gmail.com', 'given_name' => 'Lenta', 'family_name' => 'Silva'], 'signup');
+        $this->inertiaPost(route('signup.start'), ['email' => 'lenta@gmail.com']);
+        $this->inertiaPost(route('signup.details'), ['first_name' => 'Lenta', 'last_name' => 'Silva', 'phone' => '(11) 98765-4322'])->assertSessionHasNoErrors();
+        $code = $this->lastSmsCode();
+
+        // Passados os 30 minutos da sessão signup.google, o código não cria a conta com a senha que ninguém conhece.
+        $this->travel(31)->minutes();
+        $this->inertiaPost(route('signup.verify'), ['code' => $code])->assertRedirect(route('signup'))->assertSessionHas('error', 'A confirmação do Google expirou. Crie uma senha para concluir o cadastro.');
+        $this->assertFalse(User::where('email', 'lenta@gmail.com')->exists());
+        $this->get(route('signup'))->assertInertia(fn ($p) => $p->where('step', 'details')->where('google', null)->where('email', 'lenta@gmail.com'));
+        $this->inertiaPost(route('signup.details'), ['first_name' => 'Lenta', 'last_name' => 'Silva', 'phone' => '(11) 98765-4322'])->assertSessionHasErrors('password');
+        $this->inertiaPost(route('signup.details'), ['first_name' => 'Lenta', 'last_name' => 'Silva', 'phone' => '(11) 98765-4322', 'password' => 'senha-nova'])->assertSessionHasNoErrors();
+        $this->get($this->handoffUrl($this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()])->assertStatus(409)));
+
+        $user = User::where('email', 'lenta@gmail.com')->sole();
+        $this->assertAuthenticatedAs($user);
+        $this->assertTrue(Hash::check('senha-nova', $user->password));
+        $this->assertSame(0, UserIdentity::count(), 'sem a sessão do Google, nada é vinculado');
+    }
+
+    public function test_unlinking_is_refused_while_impersonating(): void
+    {
+        $this->googleReady();
+        $sa = User::factory()->superadmin()->create();
+        $user = User::factory()->create();
+        UserIdentity::create(['user_id' => $user->id, 'provider' => 'google', 'subject' => 'sub-9', 'email' => 'eu@gmail.com', 'linked_at' => now()]);
+        $this->actingAs($user)->withSession(['impersonator_id' => $sa->id])->delete($this->appUrl('/configuracoes/perfil/google'))->assertForbidden();
+        $this->assertSame(1, UserIdentity::count());
+        $this->assertFalse(ActivityLog::where('action', 'google_unlinked')->exists());
     }
 }

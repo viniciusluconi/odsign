@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\User;
 use App\Models\UserIdentity;
 use App\Services\SignupService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -32,8 +33,17 @@ class GoogleLogin
 
     public const REFUSE = 'refuse';
 
-    /** @return array{0: string, 1: User|null, 2: string|null} [resultado, usuário, mensagem da recusa] */
-    public function resolve(GoogleProfile $profile): array
+    /** O usuário já tem outro Google vinculado (outro "sub"): o vínculo antigo continua valendo. */
+    public const OTHER_GOOGLE = 'Esta conta já está ligada a outra conta do Google. Entre com ela ou com a senha.';
+
+    /** Este Google ("sub") já está ligado a outro usuário. */
+    public const TAKEN = 'Esta conta do Google já está ligada a outro usuário. Continue com o Google de novo para entrar nele.';
+
+    /**
+     * @param  bool  $retry  dois retornos ao mesmo tempo: quem perde a corrida pelo índice único decide de novo (uma vez)
+     * @return array{0: string, 1: User|null, 2: string|null} [resultado, usuário, mensagem da recusa]
+     */
+    public function resolve(GoogleProfile $profile, bool $retry = true): array
     {
         if (! $profile->emailVerified) {
             return [self::REFUSE, null, 'O Google não confirmou este e-mail. Entre com o e-mail e a senha.'];
@@ -61,15 +71,44 @@ class GoogleLogin
         }
         if ($user->identities()->where('provider', UserIdentity::GOOGLE)->exists()) {
             // Já tem outro Google vinculado: o vínculo antigo continua valendo, este não entra.
-            return [self::REFUSE, $user, 'Esta conta já está ligada a outra conta do Google. Entre com ela ou com a senha.'];
+            return [self::REFUSE, $user, self::OTHER_GOOGLE];
         }
         if ($user->last_login_at === null) {
-            $this->link($user, $profile, fresh: true);
+            if (! $this->link($user, $profile, fresh: true)) {
+                // Outro retorno gravou o vínculo antes (índice único): decide de novo pelo que ficou gravado.
+                return $retry ? $this->resolve($profile, false) : [self::REFUSE, $user, self::TAKEN];
+            }
 
             return [self::LOGIN, $user, null];
         }
 
         return [self::CONFIRM, $user, null];
+    }
+
+    /**
+     * Depois da confirmação (senha atual ou código por SMS) de uma conta já usada: confere tudo de novo, porque a conta
+     * pode ter mudado no meio (bloqueio, outro Google vinculado, este Google ligado a outro usuário), e vincula. Devolve a
+     * mensagem da recusa ou null (pode entrar).
+     */
+    public function confirm(User $user, GoogleProfile $profile): ?string
+    {
+        if ($refusal = $this->refusal($user)) {
+            return $refusal;
+        }
+        if ($this->linkedSubject($user) === null) {
+            $this->link($user, $profile);
+        }
+
+        return match ($this->linkedSubject($user)) {
+            $profile->subject => null,
+            null => self::TAKEN,
+            default => self::OTHER_GOOGLE,
+        };
+    }
+
+    protected function linkedSubject(User $user): ?string
+    {
+        return $user->identities()->where('provider', UserIdentity::GOOGLE)->value('subject');
     }
 
     /** Motivo para não entrar (ou null): Superadmin, conta suspensa ou bloqueada, funcionalidade desligada. */
@@ -87,8 +126,20 @@ class GoogleLogin
     /**
      * Vincula o Google ao usuário. $fresh (convite que nunca entrou): a senha vira aleatória e as sessões caem, para só o
      * dono do e-mail ficar com o acesso (dá para criar uma senha em Esqueci minha senha).
+     *
+     * Devolve null, sem mudar nada, quando os índices únicos de user_identities recusam: este Google já ligado a outro
+     * usuário ou este usuário já ligado a outro Google (dois retornos ao mesmo tempo). Nunca vira erro 500.
      */
-    public function link(User $user, GoogleProfile $profile, bool $fresh = false): UserIdentity
+    public function link(User $user, GoogleProfile $profile, bool $fresh = false): ?UserIdentity
+    {
+        try {
+            return $this->createLink($user, $profile, $fresh);
+        } catch (UniqueConstraintViolationException) {
+            return null;
+        }
+    }
+
+    protected function createLink(User $user, GoogleProfile $profile, bool $fresh): UserIdentity
     {
         return DB::transaction(function () use ($user, $profile, $fresh) {
             $identity = UserIdentity::create([

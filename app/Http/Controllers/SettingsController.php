@@ -67,7 +67,7 @@ class SettingsController extends Controller
             ActivityLog::record('google_unlinked', $u, [], $u->activityLabel().' ('.$identity->email.')');
         }
 
-        return back()->with('success', 'Google desvinculado. Para entrar, use o e-mail e a senha.');
+        return back()->with('success', 'Google desvinculado. Para entrar, use o e-mail e a senha (sem senha, crie uma em Esqueci minha senha, no login).');
     }
 
     /** Meu perfil › Comunicações: dicas, novidades e ofertas por WhatsApp e por e-mail (cada mudança fica registrada). */

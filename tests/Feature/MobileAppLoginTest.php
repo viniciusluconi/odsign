@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Auth\GoogleController;
 use App\Models\ApiToken;
 use App\Models\AppLogin;
+use App\Models\Integration;
 use App\Models\User;
 use App\Models\UserDevice;
 use App\Services\Auth\AppLogins;
+use App\Services\Auth\GoogleOAuth;
 use App\Services\PhoneVerification;
 use App\Support\AuthDomain;
 use Illuminate\Support\Str;
@@ -118,6 +121,19 @@ class MobileAppLoginTest extends TestCase
         $this->get($this->openAppLogin($verifier))->assertOk();
         $code = $this->codeFrom((string) $this->inertiaPost(route('login'), ['email' => $user->email, 'password' => '123456'])->headers->get('X-Inertia-Location'));
         $this->postJson($this->appUrl('/api/app/sessions'), ['code' => $code, 'code_verifier' => $verifier])->assertCreated();
+    }
+
+    public function test_the_app_login_hides_google_and_the_direct_address_does_not_go_to_google(): void
+    {
+        Integration::create(['type' => 'google', 'active' => true, 'credentials' => ['client_id' => '123-abc.apps.googleusercontent.com', 'client_secret' => 'GOCSPX-segredo']]);
+        $this->get($this->openAppLogin(Str::random(60)))->assertOk()->assertInertia(fn ($p) => $p->where('google', false));
+        $this->get(route('google.redirect'))->assertRedirect(route('login'))->assertSessionHas('error', 'Entrar com o Google não está disponível no app. Entre com o e-mail e a senha.');
+        $this->assertNull(session(GoogleController::OAUTH), 'nenhuma ida ao Google começa');
+        $this->assertNull(AppLogin::sole()->code_hash);
+
+        // Fora do app, o mesmo navegador vai ao Google normalmente.
+        $this->startLogin();
+        $this->assertStringStartsWith(GoogleOAuth::AUTH_URL, (string) $this->get(route('google.redirect'))->headers->get('Location'));
     }
 
     public function test_an_invalid_request_from_the_app_is_refused(): void

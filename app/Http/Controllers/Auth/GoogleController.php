@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Auth\AppLogins;
 use App\Services\Auth\GoogleLogin;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\GoogleProfile;
@@ -46,6 +47,11 @@ class GoogleController extends Controller
         $from = $request->query('para') === 'cadastro' ? 'signup' : 'login';
         if (! $this->google->configured()) {
             return redirect()->route($from)->with('error', 'Entrar com o Google não está disponível no momento.');
+        }
+        // Login aberto pelo app do celular: o Google não aparece lá (regra 4.8 da App Store) e o endereço direto também
+        // não leva ao Google.
+        if (app(AppLogins::class)->pending($request)) {
+            return redirect()->route('login')->with('error', 'Entrar com o Google não está disponível no app. Entre com o e-mail e a senha.');
         }
         $state = Str::random(32);
         $verifier = Str::random(64);
@@ -181,11 +187,8 @@ class GoogleController extends Controller
     {
         $request->session()->forget(self::PENDING);
         // Conferido de novo: a conta pode ter mudado (bloqueio, outro vínculo) durante a confirmação.
-        if ($refusal = $this->logins->refusal($user)) {
+        if ($refusal = $this->logins->confirm($user, $profile)) {
             return redirect()->route('login')->with('error', $refusal);
-        }
-        if (! $user->identities()->where('provider', 'google')->exists()) {
-            $this->logins->link($user, $profile);
         }
 
         return $this->enter($request, $user);

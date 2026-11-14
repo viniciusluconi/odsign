@@ -673,7 +673,7 @@ class ModuleReviewTest extends TestCase
         $this->bindServices();
 
         $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p
-            ->where('reviews.types', ['asaas', 's3', 'mail', 'webhooks', 'github', 'whatsapp', 'sms', 'freetsa', 'icp_seal'])
+            ->where('reviews.types', ['asaas', 's3', 'mail', 'webhooks', 'github', 'whatsapp', 'sms', 'freetsa', 'icp_seal', 'google'])
             ->where('reviews.aliases', ['smsmais' => 'sms'])
             ->where('reviews.items', [])
             ->where('reviews.running', null)
@@ -737,6 +737,11 @@ class ModuleReviewTest extends TestCase
             $this->assertStringContainsString('O que conferir', $target->guidance);
         }
         $this->assertSame('docs/integracoes/selo-icp-brasil.md', ReviewTarget::find('integration.icp_seal')->docPath);
+        // Continuar com o Google: registro em docs/integracoes/google.md e pontos de partida pelas classes do fluxo.
+        $google = ReviewTarget::find('integration.google');
+        $this->assertSame(['Google (Continuar com o Google)', 'docs/integracoes/google.md'], [$google->name, $google->docPath]);
+        $this->assertContains('GoogleOAuth', $google->terms);
+        $this->assertStringContainsString('LoginHandoffs::complete', $google->guidance);
 
         // Módulos do app sem chave de funcionalidade (aba Outros módulos).
         foreach (AppModuleReviewCatalog::TARGETS as $name => $t) {

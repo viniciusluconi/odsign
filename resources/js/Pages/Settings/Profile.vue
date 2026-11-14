@@ -186,7 +186,7 @@ async function saveSignature() {
             </UiCard>
         </div>
         <UiModal v-model:open="unlinkOpen" title="Desvincular o Google" size="sm">
-            <p class="text-sm">A conta Google <b>{{ logins.google?.email }}</b> deixa de entrar no {{ page.props.app.name }} na hora. Para entrar, use o e-mail e a senha ou vincule de novo com Continuar com o Google.</p>
+            <p class="text-sm">A conta Google <b>{{ logins.google?.email }}</b> deixa de entrar no {{ page.props.app.name }} na hora. Para entrar, use o e-mail e a senha{{ logins.sms ? ', o código por SMS' : '' }} ou vincule de novo com Continuar com o Google. Se você nunca criou uma senha, crie uma em Esqueci minha senha, no login.</p>
             <template #footer>
                 <UiButton variant="ghost" @click="unlinkOpen = false">Cancelar</UiButton>
                 <UiButton variant="danger" :loading="unlinking" @click="unlinkGoogle">Desvincular</UiButton>
