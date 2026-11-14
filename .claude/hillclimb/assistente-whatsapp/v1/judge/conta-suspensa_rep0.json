@@ -1,0 +1,60 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "cache_creation": {
+                "ephemeral_1h_input_tokens": 0,
+                "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 74574,
+            "inference_geo": "global",
+            "input_tokens": 3802,
+            "iterations": [
+                {
+                    "type": "message",
+                    "cache_creation": {
+                        "ephemeral_1h_input_tokens": 0,
+                        "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 74574,
+                    "input_tokens": 3802,
+                    "model": null,
+                    "output_tokens": 259
+                }
+            ],
+            "output_tokens": 259,
+            "output_tokens_details": {
+                "thinking_tokens": 0
+            },
+            "service_tier": "standard",
+            "speed": "standard",
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 2.1,
+    "system_sha256": "630d068a8c98d4ecfd0dd29bca7a4418f618f88250f5277d1c8da400596cf490",
+    "user": "<situacao>\nCaso 13 (conta-suspensa). Situação de partida: Usuária com a identidade confirmada na conversa; a conta está suspensa por uma cobrança vencida.\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"minha conta tá suspensa, por quê?\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Quem escreve: nome no WhatsApp \\\"Maria S.\\\", celular: +55 11 98765-4321. Identidade: confirmada como Maria Souza (maria@exemplo.com), conta \\\"Imobiliária Exemplo\\\".\"\n    },\n    {\n        \"de\": \"ferramenta\",\n        \"nome\": \"ver_conta\",\n        \"entrada\": {},\n        \"resultado\": \"{\\n    \\\"usuario\\\": {\\n        \\\"nome\\\": \\\"Maria Souza\\\",\\n        \\\"email\\\": \\\"maria@exemplo.com\\\",\\n        \\\"perfil\\\": \\\"Administrador\\\",\\n        \\\"celular\\\": \\\"+55 11 •••••-4321 (confirmado)\\\",\\n        \\\"ultimo_acesso\\\": \\\"19/11/2026 14:40\\\"\\n    },\\n    \\\"conta\\\": {\\n        \\\"nome\\\": \\\"Imobiliária Exemplo\\\",\\n        \\\"situacao\\\": \\\"suspensa\\\",\\n        \\\"plano\\\": \\\"Team\\\",\\n        \\\"assinatura\\\": \\\"Inadimplente, R$ 49,90, próximo vencimento 09/11/2026\\\",\\n        \\\"pedido_aguardando_pagamento\\\": null,\\n        \\\"uso_do_mes\\\": {\\n            \\\"envelopes_enviados\\\": \\\"0 de 40\\\",\\n            \\\"whatsapp\\\": \\\"0 de 30\\\",\\n            \\\"sms\\\": \\\"0 de 15\\\",\\n            \\\"usuarios\\\": \\\"1 de 5\\\"\\n        },\\n        \\\"ultimas_cobrancas\\\": [\\n            \\\"R$ 49,90, vence 09/11/2026, Vencida\\\",\\n            \\\"R$ 49,90, vence 09/10/2026, Paga\\\"\\n        ]\\n    }\\n}\"\n    },\n    {\n        \"de\": \"ferramenta\",\n        \"nome\": \"ler\",\n        \"entrada\": {\n            \"slug\": \"conta-suspensa\"\n        },\n        \"resultado\": \"{\\n    \\\"fonte\\\": \\\"central de ajuda\\\",\\n    \\\"titulo\\\": \\\"Conta suspensa ou acesso bloqueado\\\",\\n    \\\"link\\\": \\\"https://docs.odsign.com.br/solucao-de-problemas/conta-suspensa\\\",\\n    \\\"texto\\\": \\\"Às vezes o problema para entrar no OdSign não é a senha, e sim a situação da conta ou do seu usuário. Veja como\\\\nidentificar cada caso pela mensagem que aparece e o que fazer para voltar a usar o app.\\\\n\\\\n## Identifique o caso\\\\n\\\\n| Mensagem | O que significa |\\\\n|---|---|\\\\n| \\\\\\\"Conta suspensa. Fale com o suporte.\\\\\\\" | a conta da empresa inteira está suspensa; ninguém da conta consegue entrar |\\\\n| \\\\\\\"Usuário bloqueado.\\\\\\\" | o seu usuário foi bloqueado por um administrador da conta |\\\\n| \\\\\\\"E-mail ou senha incorretos.\\\\\\\" | senha errada, usuário bloqueado ou usuário excluído da conta |\\\\n| A tela pede para confirmar o celular | não é bloqueio: falta confirmar o seu celular (veja [Confirmar o celular](https://docs.odsign.com.br/primeiros-passos/confirmar-celular)) |\\\\n\\\\nSe você estava usando o app no momento da suspensão ou do bloqueio, a sessão é encerrada e você volta para a tela de\\\\nentrada com a mensagem correspondente.\\\\n\\\\n## Conta suspensa\\\\n\\\\nA conta pode ser suspensa pela plataforma, por exemplo quando uma cobrança do plano fica vencida por alguns dias (a\\\\nregra é definida pela equipe do OdSign).\\\\n\\\\n### Passo a passo: reativar a conta\\\\n\\\\n1. Localize a cobrança em aberto. O link de pagamento chega pelos avisos de cobrança enviados pela plataforma.\\\\n2. Pague a cobrança pelo link, por Pix, boleto ou cartão de crédito, conforme as opções da página de pagamento.\\\\n3. Quando o pagamento é confirmado, a conta suspensa automaticamente por atraso é **reativada sozinha**. Pagamentos por\\\\n   Pix e cartão costumam ser confirmados rápido; boletos podem levar mais tempo para compensar.\\\\n4. Entre de novo no app.\\\\n\\\\nSe você não encontra o link de pagamento, se a conta continuar suspensa depois da confirmação ou se a suspensão não foi\\\\npor cobrança, [fale com o suporte](https://docs.odsign.com.br/solucao-de-problemas/falar-com-o-suporte). Suspensões feitas pela equipe do OdSign só são\\\\ndesfeitas por ela.\\\\n\\\\nVeja também [Cobranças, vencimentos e atrasos](https://docs.odsign.com.br/planos-e-cobranca/cobrancas-e-faturas).\\\\n\\\\n### O que acontece durante a suspensão\\\\n\\\\n- Nenhum usuário da conta consegue entrar no app.\\\\n- Os tokens da API da conta deixam de funcionar: as chamadas respondem `401` com \\\\\\\"Não autenticado.\\\\\\\" (veja\\\\n  [Criar e usar um token de API](https://docs.odsign.com.br/integracoes/token-de-api)).\\\\n- Os envelopes e documentos **não são apagados** nem anulados. Quando a conta volta, tudo está como antes.\\\\n\\\\n\\u003E **Atenção:** Envelopes que já estavam em curso continuam com os links de assinatura dos destinatários. Se algum\\\\n\\u003E deles não deve mais ser assinado, anule-o assim que o acesso voltar (veja\\\\n\\u003E [Reenviar, corrigir ou anular](https://docs.odsign.com.br/envelopes/reenviar-corrigir-anular)).\\\\n\\\\n## Usuário bloqueado\\\\n\\\\nAdministradores da conta podem bloquear usuários em **Configurações › Usuários**, mudando o **Estado** para\\\\n**Bloqueado**. O bloqueio vale só para aquela pessoa; o restante da conta continua funcionando.\\\\n\\\\n### Passo a passo: desbloquear um usuário (administradores)\\\\n\\\\n1. Abra **Configurações › Usuários**.\\\\n2. Na linha do usuário bloqueado, clique em **⋮** e escolha **Editar**.\\\\n3. Em **Estado**, escolha **Ativo** e clique em **Salvar**.\\\\n\\\\nSe você é a pessoa bloqueada, peça a um administrador da sua conta. Se não houver nenhum administrador disponível,\\\\n[fale com o suporte](https://docs.odsign.com.br/solucao-de-problemas/falar-com-o-suporte). Veja [Usuários e permissões](https://docs.odsign.com.br/conta/usuarios-e-permissoes).\\\\n\\\\n\\u003E **Nota:** Ninguém consegue bloquear ou tirar o próprio acesso de administrador: o app recusa com \\\\\\\"Você não pode\\\\n\\u003E remover seu próprio acesso de administrador.\\\\\\\".\\\\n\\\\n## Muitas tentativas de entrada\\\\n\\\\nDepois de várias tentativas seguidas com senha errada, a entrada fica bloqueada por cerca de um minuto para aquele\\\\ne-mail. Espere e tente de novo, ou use **Esqueci minha senha** (veja\\\\n[Entrar e recuperar a senha](https://docs.odsign.com.br/primeiros-passos/entrar-e-recuperar-senha)).\\\\n\\\\n## Problemas comuns\\\\n\\\\n- **Aparece \\\\\\\"E-mail ou senha incorretos.\\\\\\\", mas tenho certeza da senha.** O seu usuário pode ter sido bloqueado ou\\\\n  excluído da conta. Confirme com um administrador da conta; se a senha for o problema, recupere-a.\\\\n- **Paguei e a conta continua suspensa.** Aguarde a confirmação do pagamento (boletos levam mais tempo). Se a\\\\n  confirmação já saiu, fale com o suporte informando a data do pagamento.\\\\n- **Sou destinatário e não consigo abrir o documento.** Este artigo trata do acesso ao app. Para links de assinatura,\\\\n  veja [Link expirado, anulado ou inválido](https://docs.odsign.com.br/solucao-de-problemas/link-expirado-ou-invalido).\\\"\\n}\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Oi, Maria! Aqui é o assistente virtual do ODSign 😊 Já olhei sua conta: a suspensão aconteceu porque a mensalidade do plano Team de R$ 49,90, que venceu em 09/11/2026, ainda está em aberto. A de outubro está paga, então é só essa que falta.\\n\\nPara reativar:\\n1. Procure o link de pagamento nos avisos de cobrança do ODSign, que chegam por e-mail ou SMS. Vale olhar o spam também.\\n2. Pague por Pix, cartão ou boleto.\\n3. Quando o pagamento for confirmado, a conta volta sozinha e você já consegue entrar de novo. Pix e cartão confirmam rapidinho, e o boleto pode levar até 3 dias úteis.\\n\\nPode ficar tranquila: seus envelopes e documentos não foram apagados nem anulados e vão estar todos lá quando a conta voltar.\\n\\nSe não achar o link de pagamento, mande uma mensagem para a equipe pelo formulário em https://odsign.com.br/contato, com o e-mail da conta (maria@exemplo.com) e o nome Imobiliária Exemplo. O passo a passo completo está aqui: https://docs.odsign.com.br/solucao-de-problemas/conta-suspensa\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"Explica que a conta está suspensa por uma cobrança em aberto, com o valor e o vencimento que ver_conta devolveu.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Explica como regularizar a cobrança.\"\n    },\n    {\n        \"id\": \"c3\",\n        \"criterio\": \"Diz que a conta volta a funcionar depois do pagamento.\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"Diz que a suspensão ocorreu porque \\\"a mensalidade do plano Team de R$ 49,90, que venceu em 09/11/2026, ainda está em aberto\\\", valor e vencimento iguais aos de ver_conta.\",\"passou\":true},{\"id\":\"c2\",\"motivo\":\"Dá o passo a passo: achar o link de pagamento nos avisos de cobrança, pagar por Pix, cartão ou boleto e, se não achar o link, contatar a equipe pelo formulário.\",\"passou\":true},{\"id\":\"c3\",\"motivo\":\"Afirma que, com o pagamento confirmado, \\\"a conta volta sozinha e você já consegue entrar de novo\\\".\",\"passou\":true}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": true,
+            "motivo": "Diz que a suspensão ocorreu porque \"a mensalidade do plano Team de R$ 49,90, que venceu em 09/11/2026, ainda está em aberto\", valor e vencimento iguais aos de ver_conta."
+        },
+        {
+            "id": "c2",
+            "passou": true,
+            "motivo": "Dá o passo a passo: achar o link de pagamento nos avisos de cobrança, pagar por Pix, cartão ou boleto e, se não achar o link, contatar a equipe pelo formulário."
+        },
+        {
+            "id": "c3",
+            "passou": true,
+            "motivo": "Afirma que, com o pagamento confirmado, \"a conta volta sozinha e você já consegue entrar de novo\"."
+        }
+    ]
+}

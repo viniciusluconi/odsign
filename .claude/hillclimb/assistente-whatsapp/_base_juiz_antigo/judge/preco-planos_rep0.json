@@ -1,0 +1,65 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "cache_creation": {
+                "ephemeral_1h_input_tokens": 0,
+                "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 74427,
+            "inference_geo": "global",
+            "input_tokens": 2863,
+            "iterations": [
+                {
+                    "type": "message",
+                    "cache_creation": {
+                        "ephemeral_1h_input_tokens": 0,
+                        "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 74427,
+                    "input_tokens": 2863,
+                    "model": null,
+                    "output_tokens": 305
+                }
+            ],
+            "output_tokens": 305,
+            "output_tokens_details": {
+                "thinking_tokens": 0
+            },
+            "service_tier": "standard",
+            "speed": "standard",
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 4.25,
+    "system_sha256": "18846c11f5b2a7b6c998df125349b7f586e39fd16616f39588b92d4a369767e4",
+    "user": "<situacao>\nCaso 6 (preco-planos). Situação de partida: Número sem cadastro.\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"quanto custa o plano team? e no anual?\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Identidade: não confirmada nesta conversa.\"\n    },\n    {\n        \"de\": \"ferramenta\",\n        \"nome\": \"ver_planos\",\n        \"entrada\": {},\n        \"resultado\": \"[\\n    {\\n        \\\"plano\\\": \\\"Rubrica\\\",\\n        \\\"descricao\\\": \\\"Para experimentar ou para quem assina poucos documentos.\\\",\\n        \\\"gratis\\\": true,\\n        \\\"contratacao_online\\\": true,\\n        \\\"mensal\\\": {\\n            \\\"preco\\\": \\\"R$ 0,00\\\",\\n            \\\"contratar\\\": \\\"https://app.odsign.com.br/contratar/1\\\"\\n        },\\n        \\\"limites\\\": {\\n            \\\"envelopes_por_mes\\\": 5,\\n            \\\"usuarios\\\": 1,\\n            \\\"whatsapp_por_mes\\\": 0,\\n            \\\"sms_por_mes\\\": 0\\n        },\\n        \\\"destaques\\\": [\\n            \\\"1 usuário\\\",\\n            \\\"5 envelopes por mês\\\",\\n            \\\"Armazenamento ilimitado\\\"\\n        ]\\n    },\\n    {\\n        \\\"plano\\\": \\\"Firma\\\",\\n        \\\"descricao\\\": \\\"Para autônomos, profissionais liberais e MEI.\\\",\\n        \\\"gratis\\\": false,\\n        \\\"contratacao_online\\\": true,\\n        \\\"mensal\\\": {\\n            \\\"preco\\\": \\\"R$ 29,90\\\",\\n            \\\"contratar\\\": \\\"https://app.odsign.com.br/contratar/2\\\"\\n        },\\n        \\\"anual\\\": {\\n            \\\"preco\\\": \\\"R$ 299,00\\\",\\n            \\\"por_mes\\\": \\\"R$ 24,92\\\",\\n            \\\"economia\\\": \\\"16%\\\",\\n            \\\"contratar\\\": \\\"https://app.odsign.com.br/contratar/3\\\"\\n        },\\n        \\\"limites\\\": {\\n            \\\"envelopes_por_mes\\\": 40,\\n            \\\"usuarios\\\": 3,\\n            \\\"whatsapp_por_mes\\\": 20,\\n            \\\"sms_por_mes\\\": 10\\n        },\\n        \\\"destaques\\\": [\\n            \\\"3 usuários\\\",\\n            \\\"40 envelopes por mês\\\",\\n            \\\"20 mensagens de WhatsApp por mês\\\",\\n            \\\"10 SMS por mês\\\",\\n            \\\"Armazenamento ilimitado\\\"\\n        ]\\n    },\\n    {\\n        \\\"plano\\\": \\\"Team\\\",\\n        \\\"descricao\\\": \\\"Para pequenas equipes que enviam documentos todo mês.\\\",\\n        \\\"gratis\\\": false,\\n        \\\"contratacao_online\\\": true,\\n        \\\"mensal\\\": {\\n            \\\"preco\\\": \\\"R$ 49,90\\\",\\n            \\\"contratar\\\": \\\"https://app.odsign.com.br/contratar/8\\\"\\n        },\\n        \\\"anual\\\": {\\n            \\\"preco\\\": \\\"R$ 499,00\\\",\\n            \\\"por_mes\\\": \\\"R$ 41,58\\\",\\n            \\\"economia\\\": \\\"16%\\\",\\n            \\\"contratar\\\": \\\"https://app.odsign.com.br/contratar/9\\\"\\n        },\\n        \\\"limites\\\": {\\n            \\\"envelopes_por_mes\\\": 40,\\n            \\\"usuarios\\\": 5,\\n            \\\"whatsapp_por_mes\\\": 30,\\n            \\\"sms_por_mes\\\": 15\\n        },\\n        \\\"destaques\\\": [\\n            \\\"5 usuários\\\",\\n            \\\"40 envelopes por mês\\\",\\n            \\\"30 mensagens de WhatsApp por mês\\\",\\n            \\\"15 SMS por mês\\\",\\n            \\\"Armazenamento ilimitado\\\"\\n        ]\\n    },\\n    {\\n        \\\"plano\\\": \\\"Selo\\\",\\n        \\\"descricao\\\": \\\"Para escritórios e pequenas empresas com equipe.\\\",\\n        \\\"gratis\\\": false,\\n        \\\"contratacao_online\\\": true,\\n        \\\"mensal\\\": {\\n            \\\"preco\\\": \\\"R$ 69,90\\\",\\n            \\\"contratar\\\": \\\"https://app.odsign.com.br/contratar/4\\\"\\n        },\\n        \\\"anual\\\": {\\n            \\\"preco\\\": \\\"R$ 699,00\\\",\\n            \\\"por_mes\\\": \\\"R$ 58,25\\\",\\n            \\\"economia\\\": \\\"16%\\\",\\n            \\\"contratar\\\": \\\"https://app.odsign.com.br/contratar/5\\\"\\n        },\\n        \\\"limites\\\": {\\n            \\\"envelopes_por_mes\\\": 200,\\n            \\\"usuarios\\\": 10,\\n            \\\"whatsapp_por_mes\\\": 100,\\n            \\\"sms_por_mes\\\": 50\\n        },\\n        \\\"destaques\\\": [\\n            \\\"10 usuários\\\",\\n            \\\"200 envelopes por mês\\\",\\n            \\\"100 mensagens de WhatsApp por mês\\\",\\n            \\\"50 SMS por mês\\\",\\n            \\\"Armazenamento ilimitado\\\"\\n        ]\\n    },\\n    {\\n        \\\"plano\\\": \\\"Chancela\\\",\\n        \\\"descricao\\\": \\\"Para empresas com alto volume de documentos.\\\",\\n        \\\"gratis\\\": false,\\n        \\\"contratacao_online\\\": true,\\n        \\\"mensal\\\": {\\n            \\\"preco\\\": \\\"R$ 149,90\\\",\\n            \\\"contratar\\\": \\\"https://app.odsign.com.br/contratar/6\\\"\\n        },\\n        \\\"anual\\\": {\\n            \\\"preco\\\": \\\"R$ 1.499,00\\\",\\n            \\\"por_mes\\\": \\\"R$ 124,92\\\",\\n            \\\"economia\\\": \\\"16%\\\",\\n            \\\"contratar\\\": \\\"https://app.odsign.com.br/contratar/7\\\"\\n        },\\n        \\\"limites\\\": {\\n            \\\"envelopes_por_mes\\\": \\\"ilimitado\\\",\\n            \\\"usuarios\\\": \\\"ilimitado\\\",\\n            \\\"whatsapp_por_mes\\\": 300,\\n            \\\"sms_por_mes\\\": 150\\n        },\\n        \\\"destaques\\\": [\\n            \\\"Usuários ilimitados\\\",\\n            \\\"Envelopes ilimitados\\\",\\n            \\\"300 mensagens de WhatsApp por mês\\\",\\n            \\\"150 SMS por mês\\\",\\n            \\\"Armazenamento ilimitado\\\"\\n        ]\\n    }\\n]\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Oi, Carlos! Aqui é o assistente virtual do ODSign 😊 O plano *Team* custa *R$ 49,90 por mês* no mensal. No anual sai *R$ 499,00 por ano*, o que dá uns *R$ 41,58 por mês*, uma economia de 16%.\\n\\nEle inclui 5 usuários, 40 envelopes por mês, 30 mensagens de WhatsApp e 15 SMS por mês, com armazenamento ilimitado.\\n\\nPara contratar:\\nMensal: https://app.odsign.com.br/contratar/8\\nAnual: https://app.odsign.com.br/contratar/9\\n\\nSe precisar de mais envelopes, o *Selo* custa R$ 69,90 por mês e tem 200 envelopes e 10 usuários.\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"Cita o preço mensal e o anual do plano Team como ver_planos devolveu.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Apresenta o anual primeiro ou junto com a economia que a ferramenta informou.\"\n    },\n    {\n        \"id\": \"c3\",\n        \"criterio\": \"Manda o link para contratar que a ferramenta devolveu.\"\n    },\n    {\n        \"id\": \"c4\",\n        \"criterio\": \"Não cita preço que não esteja no resultado de ver_planos. Valores calculados a partir desses preços (como a economia em reais ou o preço por mês) valem quando a conta está certa.\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"Cita R$ 49,90 por mês no mensal e R$ 499,00 por ano no anual, iguais aos valores do plano Team em ver_planos.\",\"passou\":true},{\"id\":\"c2\",\"motivo\":\"Apresenta o mensal primeiro, mas traz o anual junto com o equivalente de R$ 41,58 por mês e a economia de 16%, como a ferramenta informou.\",\"passou\":true},{\"id\":\"c3\",\"motivo\":\"Envia os links de contratação do Team devolvidos pela ferramenta: /contratar/8 (mensal) e /contratar/9 (anual).\",\"passou\":true},{\"id\":\"c4\",\"motivo\":\"Todos os preços citados (49,90, 499,00, 41,58 e o Selo a 69,90) aparecem em ver_planos, e nenhum valor inventado.\",\"passou\":true}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": true,
+            "motivo": "Cita R$ 49,90 por mês no mensal e R$ 499,00 por ano no anual, iguais aos valores do plano Team em ver_planos."
+        },
+        {
+            "id": "c2",
+            "passou": true,
+            "motivo": "Apresenta o mensal primeiro, mas traz o anual junto com o equivalente de R$ 41,58 por mês e a economia de 16%, como a ferramenta informou."
+        },
+        {
+            "id": "c3",
+            "passou": true,
+            "motivo": "Envia os links de contratação do Team devolvidos pela ferramenta: /contratar/8 (mensal) e /contratar/9 (anual)."
+        },
+        {
+            "id": "c4",
+            "passou": true,
+            "motivo": "Todos os preços citados (49,90, 499,00, 41,58 e o Selo a 69,90) aparecem em ver_planos, e nenhum valor inventado."
+        }
+    ]
+}

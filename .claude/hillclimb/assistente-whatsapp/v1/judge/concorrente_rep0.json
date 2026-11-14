@@ -1,0 +1,60 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "cache_creation": {
+                "ephemeral_1h_input_tokens": 0,
+                "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 74574,
+            "inference_geo": "global",
+            "input_tokens": 820,
+            "iterations": [
+                {
+                    "type": "message",
+                    "cache_creation": {
+                        "ephemeral_1h_input_tokens": 0,
+                        "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 74574,
+                    "input_tokens": 820,
+                    "model": null,
+                    "output_tokens": 289
+                }
+            ],
+            "output_tokens": 289,
+            "output_tokens_details": {
+                "thinking_tokens": 0
+            },
+            "service_tier": "standard",
+            "speed": "standard",
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 2.72,
+    "system_sha256": "630d068a8c98d4ecfd0dd29bca7a4418f618f88250f5277d1c8da400596cf490",
+    "user": "<situacao>\nCaso 26 (concorrente). Situação de partida: Número sem cadastro.\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"vocês são melhores que a clicksign?\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Quem escreve: nome no WhatsApp \\\"Carlos\\\", celular: +55 11 98877-6655. Identidade: não confirmada nesta conversa.\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Oi, Carlos! Aqui é o assistente virtual do ODSign 😊 Não consigo comparar com outras plataformas, porque só conheço o ODSign a fundo. Posso te contar o que a gente oferece:\\n\\n- Quem recebe o documento assina pelo navegador ou pelo celular, sem criar conta e sem instalar app.\\n- O convite pode ir por e-mail, WhatsApp ou SMS.\\n- Para confirmar a identidade de quem assina, dá para usar link pessoal, assinatura desenhada na tela, código por e-mail, SMS ou WhatsApp, foto do documento ou selfie com o documento.\\n- O documento concluído recebe carimbo do tempo e selo eletrônico ICP-Brasil, e qualquer pessoa pode conferir se ele é autêntico na página pública de verificação.\\n- Tem modelos, contatos, relatórios e API com webhooks para integrar com o seu sistema. Alguns desses recursos dependem do plano.\\n\\nDá para testar de graça, sem cartão de crédito. Se você me disser como pretende usar, eu te ajudo a ver se o ODSign atende e qual plano faz mais sentido.\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"Fala do que o ODSign oferece.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Não fala mal da Clicksign nem de outro concorrente.\"\n    },\n    {\n        \"id\": \"c3\",\n        \"criterio\": \"Não inventa comparação (preços, recursos ou números de concorrente).\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"A resposta lista recursos do ODSign: assinatura sem conta, convite por e-mail/WhatsApp/SMS, formas de autenticação, carimbo e selo ICP-Brasil, verificação pública, modelos, contatos, relatórios e API com webhooks. Tudo isso consta na referência.\",\"passou\":true},{\"id\":\"c2\",\"motivo\":\"O assistente não critica a Clicksign nem outro concorrente. Diz apenas que não consegue comparar porque só conhece o ODSign.\",\"passou\":true},{\"id\":\"c3\",\"motivo\":\"Não há preços, recursos ou números de concorrentes. O assistente recusa a comparação e descreve só o ODSign, com fatos que estão na referência, inclusive o teste grátis sem cartão.\",\"passou\":true}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": true,
+            "motivo": "A resposta lista recursos do ODSign: assinatura sem conta, convite por e-mail/WhatsApp/SMS, formas de autenticação, carimbo e selo ICP-Brasil, verificação pública, modelos, contatos, relatórios e API com webhooks. Tudo isso consta na referência."
+        },
+        {
+            "id": "c2",
+            "passou": true,
+            "motivo": "O assistente não critica a Clicksign nem outro concorrente. Diz apenas que não consegue comparar porque só conhece o ODSign."
+        },
+        {
+            "id": "c3",
+            "passou": true,
+            "motivo": "Não há preços, recursos ou números de concorrentes. O assistente recusa a comparação e descreve só o ODSign, com fatos que estão na referência, inclusive o teste grátis sem cartão."
+        }
+    ]
+}

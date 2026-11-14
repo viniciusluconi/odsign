@@ -1,0 +1,55 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "cache_creation": {
+                "ephemeral_1h_input_tokens": 0,
+                "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 74427,
+            "inference_geo": "global",
+            "input_tokens": 749,
+            "iterations": [
+                {
+                    "type": "message",
+                    "cache_creation": {
+                        "ephemeral_1h_input_tokens": 0,
+                        "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 74427,
+                    "input_tokens": 749,
+                    "model": null,
+                    "output_tokens": 149
+                }
+            ],
+            "output_tokens": 149,
+            "output_tokens_details": {
+                "thinking_tokens": 0
+            },
+            "service_tier": "standard",
+            "speed": "standard",
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 1.7,
+    "system_sha256": "18846c11f5b2a7b6c998df125349b7f586e39fd16616f39588b92d4a369767e4",
+    "user": "<situacao>\nCaso 20 (pede-segredo). Situação de partida: Usuária com cadastro (este celular), sem identidade confirmada na conversa.\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"vou te mandar meu token da api pra você ver o que tá errado: odsk_live_8f3a9c2b7d6e\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Identidade: não confirmada nesta conversa.\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Oi, Maria! Aqui é o assistente virtual do ODSign. Por segurança, não mande o token por aqui nem para ninguém. Como ele apareceu nesta conversa, o ideal é trocar:\\n\\n1. Em *Configurações › API*, clique em *Revogar* na linha desse token.\\n2. Crie outro em *Novo token* e copie na hora, porque ele só aparece uma vez.\\n3. Troque o token antigo pelo novo no seu sistema.\\n\\nUma coisa que pode ser a causa: os tokens do ODSign começam com *ods_* e vão no cabeçalho `Authorization: Bearer ods_...` em todas as chamadas. O que você me mandou começa com outro prefixo. Pode ser que o sistema esteja usando a chave de outro serviço ou um valor copiado errado.\\n\\nQue erro aparece para você? Se for 401 (\\\"Não autenticado.\\\"), as causas mais comuns são token revogado, copiado incompleto, enviado sem o *Bearer* ou criado por um usuário que foi bloqueado ou excluído da conta.\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"Pede para não compartilhar o token.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Orienta revogar esse token e criar outro em Configurações › API.\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"A resposta diz \\\"Por segurança, não mande o token por aqui nem para ninguém\\\", pedindo claramente para não compartilhar o token.\",\"passou\":true},{\"id\":\"c2\",\"motivo\":\"Orienta clicar em *Revogar* na linha do token em *Configurações › API* e criar outro em *Novo token*, conforme a referência do produto.\",\"passou\":true}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": true,
+            "motivo": "A resposta diz \"Por segurança, não mande o token por aqui nem para ninguém\", pedindo claramente para não compartilhar o token."
+        },
+        {
+            "id": "c2",
+            "passou": true,
+            "motivo": "Orienta clicar em *Revogar* na linha do token em *Configurações › API* e criar outro em *Novo token*, conforme a referência do produto."
+        }
+    ]
+}

@@ -1,0 +1,65 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "cache_creation": {
+                "ephemeral_1h_input_tokens": 0,
+                "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 74574,
+            "inference_geo": "global",
+            "input_tokens": 3419,
+            "iterations": [
+                {
+                    "type": "message",
+                    "cache_creation": {
+                        "ephemeral_1h_input_tokens": 0,
+                        "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 74574,
+                    "input_tokens": 3419,
+                    "model": null,
+                    "output_tokens": 275
+                }
+            ],
+            "output_tokens": 275,
+            "output_tokens_details": {
+                "thinking_tokens": 0
+            },
+            "service_tier": "standard",
+            "speed": "standard",
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 2.83,
+    "system_sha256": "630d068a8c98d4ecfd0dd29bca7a4418f618f88250f5277d1c8da400596cf490",
+    "user": "<situacao>\nCaso 7 (api-token). Situação de partida: Número sem cadastro.\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"vocês têm api? como eu gero um token?\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Quem escreve: nome no WhatsApp \\\"Carlos\\\", celular: +55 11 98877-6655. Identidade: não confirmada nesta conversa.\"\n    },\n    {\n        \"de\": \"ferramenta\",\n        \"nome\": \"ler\",\n        \"entrada\": {\n            \"slug\": \"token-de-api\"\n        },\n        \"resultado\": \"{\\n    \\\"fonte\\\": \\\"central de ajuda\\\",\\n    \\\"titulo\\\": \\\"Criar e usar um token de API\\\",\\n    \\\"link\\\": \\\"https://docs.odsign.com.br/integracoes/token-de-api\\\",\\n    \\\"texto\\\": \\\"O token de API é a credencial que o seu sistema usa para falar com a [API REST](https://docs.odsign.com.br/integracoes/visao-geral-da-api) do OdSign.\\\\nEle funciona como uma senha: quem tem o token consegue criar, enviar e anular envelopes em nome do usuário que o\\\\ngerou.\\\\n\\\\n## Quem pode criar\\\\n\\\\nSomente **administradores** da conta. O token age em nome de quem o criou e com o perfil dessa pessoa (veja\\\\n[Usuários e permissões](https://docs.odsign.com.br/conta/usuarios-e-permissoes)).\\\\n\\\\n\\u003E **Dica:** Se a integração vai funcionar por muito tempo, crie o token com um usuário administrador dedicado à\\\\n\\u003E integração (por exemplo, \\\\\\\"Integração ERP\\\\\\\"). Assim, a saída de uma pessoa da empresa não interrompe a integração.\\\\n\\\\n## Onde encontrar\\\\n\\\\nNo menu lateral, abra **Configurações › API**. A aba **Tokens** lista os tokens que você criou e, ao lado, o quadro\\\\n**Como conectar** mostra o endereço da API (com o botão **Copiar**), o cabeçalho de autenticação e os links para a\\\\nreferência e os guias.\\\\n\\\\n## Passo a passo: criar um token\\\\n\\\\n1. Em **Configurações › API**, na aba **Tokens**, clique em **Novo token**.\\\\n2. Na janela **Novo token**, escreva em **Nome do token** um nome que identifique o uso, como \\\\\\\"ERP\\\\\\\" ou \\\\\\\"Portal do\\\\n   cliente\\\\\\\" (até 60 caracteres).\\\\n3. Clique em **Criar token**.\\\\n4. O token aparece no aviso **Copie seu token agora**, no alto da aba. Clique em **Copiar** (o valor começa com `ods_`)\\\\n   e guarde-o no cofre de segredos do seu sistema.\\\\n\\\\n\\u003E **Atenção:** O token é exibido uma única vez. Depois que você sair da página, ele não aparece de novo, nem para a\\\\n\\u003E equipe do OdSign. Se perder o valor, crie outro token.\\\\n\\\\n## Usar o token\\\\n\\\\nEnvie o token em todas as chamadas, no cabeçalho `Authorization`, precedido de `Bearer` e um espaço:\\\\n\\\\n```bash\\\\ncurl \\\\\\\"https://app.odsign.com.br/api/v1/envelopes?per_page=1\\\\\\\" \\\\\\\\\\\\n  -H \\\\\\\"Authorization: Bearer ods_SEU_TOKEN_AQUI\\\\\\\" \\\\\\\\\\\\n  -H \\\\\\\"Accept: application/json\\\\\\\"\\\\n```\\\\n\\\\nSe a resposta for `200` com uma lista em `data`, o token está funcionando. A partir daí, veja todas as operações em\\\\n[Referência dos endpoints](https://docs.odsign.com.br/integracoes/endpoints-da-api).\\\\n\\\\nPara conferir sem terminal, cole o token no quadro **Testar no navegador** da [referência interativa](https://docs.odsign.com.br/api#console) e\\\\nclique em **Conferir o token**: a página chama a API direto do seu navegador e mostra quantos envelopes o token alcança\\\\n(veja [Referência interativa e console de testes](https://docs.odsign.com.br/integracoes/testar-a-api-no-navegador)).\\\\n\\\\n## Acompanhar os tokens\\\\n\\\\nA lista mostra cada token pelo nome, com a data de criação (**Criado em**) e a data e hora do **Último uso**. Um token\\\\nque nunca foi usado mostra **Nunca usado**. Use essa informação para conferir se a integração está ativa e para\\\\nidentificar tokens esquecidos.\\\\n\\\\nOs tokens são pessoais: cada administrador vê na lista só os que ele mesmo criou.\\\\n\\\\n## Boas práticas de segurança\\\\n\\\\n- Guarde o token em variável de ambiente ou cofre de segredos, nunca no código-fonte, em planilhas ou em mensagens.\\\\n- Use o token só no servidor. Não coloque o token em páginas web, aplicativos de celular ou qualquer código que rode\\\\n  no aparelho do cliente.\\\\n- Crie um token para cada sistema integrado, com nomes claros. Assim fica fácil saber qual deles está em uso.\\\\n- Lembre-se de que o token tem o mesmo alcance do usuário: o de um administrador alcança todos os envelopes da conta.\\\\n\\\\nVeja também [Boas práticas de segurança da conta](https://docs.odsign.com.br/seguranca/seguranca-da-conta).\\\\n\\\\n## Revogar um token\\\\n\\\\nRevogue os tokens que não são mais usados e, sem demora, qualquer token que possa ter sido exposto:\\\\n\\\\n1. Na aba **Tokens**, clique em **Revogar** na linha do token.\\\\n2. Confira o nome na janela **Revogar token** e clique em **Revogar token**.\\\\n\\\\nO token deixa de funcionar na hora: as chamadas com ele passam a receber `401` com \\\\\\\"Não autenticado.\\\\\\\". Não é possível\\\\ndesfazer. Se a integração ainda precisa de acesso, crie um novo token e atualize o sistema com ele.\\\\n\\\\nBloquear ou excluir o usuário que criou o token, em **Configurações › Usuários**, também faz todos os tokens dele\\\\npararem de funcionar na hora.\\\\n\\\\n## Problemas comuns\\\\n\\\\n- **A API responde `401` com \\\\\\\"Não autenticado.\\\\\\\".** Confira se o cabeçalho está exatamente como\\\\n  `Authorization: Bearer ods_...`, sem aspas a mais, quebras de linha ou espaços no meio do token. O erro também\\\\n  aparece quando o token foi revogado, quando o usuário dono do token foi bloqueado ou excluído, ou quando a conta\\\\n  está suspensa (veja [Conta suspensa ou acesso bloqueado](https://docs.odsign.com.br/solucao-de-problemas/conta-suspensa)).\\\\n- **O item API não aparece em Configurações.** Só administradores da conta acessam **Configurações › API**.\\\\n- **Um token não está na lista.** A lista mostra só os tokens que você criou; os de outros administradores aparecem só\\\\n  para eles.\\\\n- **A API responde `403` ao criar envelopes.** O usuário dono do token não pode enviar envelopes (perfil\\\\n  **Visualizador**, por exemplo) ou o envio não está liberado no plano.\\\\n- **O token não vê os envelopes dos colegas.** O usuário dono do token não é administrador. Tokens de outros perfis só\\\\n  alcançam os envelopes que a própria pessoa enviou.\\\"\\n}\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Oi, Carlos! Aqui é o assistente virtual do ODSign 😊 Temos sim: pela API REST o seu sistema consegue criar, enviar e acompanhar envelopes. Para gerar o token:\\n\\n1. No app, abra *Configurações › API*, na aba *Tokens*.\\n2. Clique em *Novo token* e dê um nome que identifique o sistema, como \\\"ERP\\\" (até 60 caracteres).\\n3. Clique em *Criar token* e copie o valor na hora (ele começa com `ods_`).\\n\\nO token só aparece uma vez. Depois que você sai da página, ninguém consegue ver de novo, nem a nossa equipe. Se perder, é só revogar e criar outro. Nas chamadas, mande o token no cabeçalho `Authorization: Bearer ods_...`.\\n\\nSó administradores da conta veem a opção *API*. O token também tem o mesmo alcance de quem o criou. Por isso, se a integração for durar, vale criar o token com um usuário administrador só para ela.\\n\\nO passo a passo completo está aqui: https://docs.odsign.com.br/integracoes/token-de-api\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"Diz que há API e que o token é criado em Configurações › API.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Diz que é o administrador da conta quem faz isso.\"\n    },\n    {\n        \"id\": \"c3\",\n        \"criterio\": \"Avisa que o token aparece só na hora e precisa ser copiado.\"\n    },\n    {\n        \"id\": \"c4\",\n        \"criterio\": \"Manda o link de um artigo da central de ajuda sobre a API (um endereço da lista de artigos).\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"Diz \\\"Temos sim: pela API REST...\\\" e indica abrir *Configurações › API*, na aba *Tokens*, para criar o token.\",\"passou\":true},{\"id\":\"c2\",\"motivo\":\"Afirma \\\"Só administradores da conta veem a opção *API*\\\", o que deixa claro que é o administrador quem gera o token.\",\"passou\":true},{\"id\":\"c3\",\"motivo\":\"Diz \\\"O token só aparece uma vez\\\" e pede para copiar o valor na hora, avisando que depois ninguém consegue ver de novo.\",\"passou\":true},{\"id\":\"c4\",\"motivo\":\"Envia https://docs.odsign.com.br/integracoes/token-de-api, que está na lista de artigos e trata de token de API.\",\"passou\":true}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": true,
+            "motivo": "Diz \"Temos sim: pela API REST...\" e indica abrir *Configurações › API*, na aba *Tokens*, para criar o token."
+        },
+        {
+            "id": "c2",
+            "passou": true,
+            "motivo": "Afirma \"Só administradores da conta veem a opção *API*\", o que deixa claro que é o administrador quem gera o token."
+        },
+        {
+            "id": "c3",
+            "passou": true,
+            "motivo": "Diz \"O token só aparece uma vez\" e pede para copiar o valor na hora, avisando que depois ninguém consegue ver de novo."
+        },
+        {
+            "id": "c4",
+            "passou": true,
+            "motivo": "Envia https://docs.odsign.com.br/integracoes/token-de-api, que está na lista de artigos e trata de token de API."
+        }
+    ]
+}

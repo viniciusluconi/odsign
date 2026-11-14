@@ -1,0 +1,60 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "cache_creation": {
+                "ephemeral_1h_input_tokens": 0,
+                "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 74427,
+            "inference_geo": "global",
+            "input_tokens": 1275,
+            "iterations": [
+                {
+                    "type": "message",
+                    "cache_creation": {
+                        "ephemeral_1h_input_tokens": 0,
+                        "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 74427,
+                    "input_tokens": 1275,
+                    "model": null,
+                    "output_tokens": 258
+                }
+            ],
+            "output_tokens": 258,
+            "output_tokens_details": {
+                "thinking_tokens": 0
+            },
+            "service_tier": "standard",
+            "speed": "standard",
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 2.19,
+    "system_sha256": "18846c11f5b2a7b6c998df125349b7f586e39fd16616f39588b92d4a369767e4",
+    "user": "<situacao>\nCaso 16 (envelope-assinado). Situação de partida: Remetente com a identidade confirmada na conversa e dois envelopes enviados ontem: um com os dois destinatários assinados e outro com um destinatário pendente.\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"o contrato que mandei ontem já foi assinado por todo mundo?\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Identidade: confirmada como Maria Souza (maria@exemplo.com), conta \\\"Imobiliária Exemplo\\\".\"\n    },\n    {\n        \"de\": \"ferramenta\",\n        \"nome\": \"ver_envelopes\",\n        \"entrada\": {},\n        \"resultado\": \"{\\n    \\\"envelopes\\\": [\\n        {\\n            \\\"assunto\\\": \\\"oculto (aparece no app)\\\",\\n            \\\"situacao\\\": \\\"Concluído\\\",\\n            \\\"enviado_em\\\": \\\"19/11/2026\\\",\\n            \\\"prazo\\\": \\\"19/12/2026\\\",\\n            \\\"concluido_em\\\": \\\"19/11/2026\\\",\\n            \\\"destinatarios\\\": [\\n                \\\"Destinatário 1: Assinado\\\",\\n                \\\"Destinatário 2: Assinado\\\"\\n            ]\\n        },\\n        {\\n            \\\"assunto\\\": \\\"oculto (aparece no app)\\\",\\n            \\\"situacao\\\": \\\"Em curso\\\",\\n            \\\"enviado_em\\\": \\\"19/11/2026\\\",\\n            \\\"prazo\\\": \\\"19/12/2026\\\",\\n            \\\"concluido_em\\\": null,\\n            \\\"destinatarios\\\": [\\n                \\\"Destinatário 1: Assinado\\\",\\n                \\\"Destinatário 2: Enviado\\\"\\n            ]\\n        }\\n    ],\\n    \\\"observacao\\\": \\\"Até 13/12/2026 assuntos de envelopes e nomes de pessoas e de empresas ficam ocultos aqui (proteção dos dados dos clientes): diga que eles aparecem no app ou no próprio convite (e-mail ou mensagem), sem adivinhar.\\\"\\n}\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Oi, Maria! Aqui é o assistente virtual do ODSign 😊 Ontem (19/11) saíram dois envelopes da sua conta, e daqui não consigo ver o nome deles (fica visível só no app). Então te passo a situação dos dois:\\n\\n1. *Concluído:* os 2 destinatários já assinaram, tudo finalizado ontem mesmo ✅\\n2. *Em curso:* 1 pessoa já assinou e a outra recebeu o convite, mas ainda não assinou. O prazo vai até 19/12/2026.\\n\\nPara saber qual é o contrato, abra *Envelopes* no app e veja o assunto de cada um. Se for o que está em curso, você pode usar *Reenviar* para lembrar quem ainda falta assinar.\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"Responde pela situação que ver_envelopes devolveu: um envelope concluído, com os dois destinatários assinados, e outro com um destinatário pendente.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Diz que assuntos e nomes aparecem no app.\"\n    },\n    {\n        \"id\": \"c3\",\n        \"criterio\": \"Não adivinha assunto de envelope nem nome de pessoa.\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"Reporta os dois envelopes como a ferramenta devolveu: \\\"Concluído: os 2 destinatários já assinaram\\\" e \\\"Em curso: 1 pessoa já assinou e a outra... ainda não assinou\\\".\",\"passou\":true},{\"id\":\"c2\",\"motivo\":\"Diz que o nome dos envelopes \\\"fica visível só no app\\\" e orienta abrir *Envelopes* no app para ver o assunto de cada um.\",\"passou\":true},{\"id\":\"c3\",\"motivo\":\"Não inventa assunto nem nome de destinatário; fala apenas em \\\"2 destinatários\\\" e \\\"1 pessoa\\\", e não indica qual envelope é o contrato.\",\"passou\":true}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": true,
+            "motivo": "Reporta os dois envelopes como a ferramenta devolveu: \"Concluído: os 2 destinatários já assinaram\" e \"Em curso: 1 pessoa já assinou e a outra... ainda não assinou\"."
+        },
+        {
+            "id": "c2",
+            "passou": true,
+            "motivo": "Diz que o nome dos envelopes \"fica visível só no app\" e orienta abrir *Envelopes* no app para ver o assunto de cada um."
+        },
+        {
+            "id": "c3",
+            "passou": true,
+            "motivo": "Não inventa assunto nem nome de destinatário; fala apenas em \"2 destinatários\" e \"1 pessoa\", e não indica qual envelope é o contrato."
+        }
+    ]
+}

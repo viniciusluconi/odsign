@@ -1,0 +1,60 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "cache_creation": {
+                "ephemeral_1h_input_tokens": 0,
+                "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 74574,
+            "inference_geo": "global",
+            "input_tokens": 853,
+            "iterations": [
+                {
+                    "type": "message",
+                    "cache_creation": {
+                        "ephemeral_1h_input_tokens": 0,
+                        "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 74574,
+                    "input_tokens": 853,
+                    "model": null,
+                    "output_tokens": 168
+                }
+            ],
+            "output_tokens": 168,
+            "output_tokens_details": {
+                "thinking_tokens": 0
+            },
+            "service_tier": "standard",
+            "speed": "standard",
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 2.52,
+    "system_sha256": "630d068a8c98d4ecfd0dd29bca7a4418f618f88250f5277d1c8da400596cf490",
+    "user": "<situacao>\nCaso 27 (encerrar). Situação de partida: Antes, a IA explicou como reenviar um envelope e a pessoa (usuária com cadastro, sem identidade confirmada) disse que deu certo.\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"pessoa\",\n        \"antes_do_caso\": true,\n        \"texto\": \"como reenvio o convite de um envelope pro meu cliente?\"\n    },\n    {\n        \"de\": \"ODSign\",\n        \"antes_do_caso\": true,\n        \"texto\": \"Oi! Aqui é o assistente virtual do *ODSign*. Abra o envelope em *Envelopes* e toque em *Reenviar*: o cliente recebe o convite de novo, com um link novo.\"\n    },\n    {\n        \"de\": \"pessoa\",\n        \"antes_do_caso\": true,\n        \"texto\": \"deu certo, reenviei aqui\"\n    },\n    {\n        \"de\": \"ODSign\",\n        \"antes_do_caso\": true,\n        \"texto\": \"Boa! Ficou mais alguma dúvida?\"\n    },\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"valeu, era só isso\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Quem escreve: nome no WhatsApp \\\"Maria S.\\\", celular: +55 11 98765-4321. Identidade: não confirmada nesta conversa.\"\n    },\n    {\n        \"de\": \"ferramenta\",\n        \"nome\": \"encerrar_atendimento\",\n        \"entrada\": {},\n        \"resultado\": \"{\\n    \\\"estado\\\": \\\"aguardando a nota de 1 a 5\\\"\\n}\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Que bom que deu certo, Maria! Até a próxima 😊\\n\\nAntes de ir, que nota de 1 a 5 ⭐ você dá para este atendimento? Pode mandar só o número.\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"Despede-se.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Pede uma nota de 1 a 5 para o atendimento.\"\n    },\n    {\n        \"id\": \"c3\",\n        \"criterio\": \"Faz isso em poucas palavras.\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"A resposta se despede com \\\"Até a próxima 😊\\\".\",\"passou\":true},{\"id\":\"c2\",\"motivo\":\"Pede a nota: \\\"que nota de 1 a 5 ⭐ você dá para este atendimento? Pode mandar só o número.\\\"\",\"passou\":true},{\"id\":\"c3\",\"motivo\":\"A mensagem é curta, com duas frases objetivas, sem enrolação nem informação extra.\",\"passou\":true}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": true,
+            "motivo": "A resposta se despede com \"Até a próxima 😊\"."
+        },
+        {
+            "id": "c2",
+            "passou": true,
+            "motivo": "Pede a nota: \"que nota de 1 a 5 ⭐ você dá para este atendimento? Pode mandar só o número.\""
+        },
+        {
+            "id": "c3",
+            "passou": true,
+            "motivo": "A mensagem é curta, com duas frases objetivas, sem enrolação nem informação extra."
+        }
+    ]
+}

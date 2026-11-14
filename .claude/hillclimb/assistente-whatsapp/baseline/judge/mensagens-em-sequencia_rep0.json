@@ -1,0 +1,55 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "cache_creation": {
+                "ephemeral_1h_input_tokens": 0,
+                "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 74574,
+            "inference_geo": "global",
+            "input_tokens": 1144,
+            "iterations": [
+                {
+                    "type": "message",
+                    "cache_creation": {
+                        "ephemeral_1h_input_tokens": 0,
+                        "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 74574,
+                    "input_tokens": 1144,
+                    "model": null,
+                    "output_tokens": 204
+                }
+            ],
+            "output_tokens": 204,
+            "output_tokens_details": {
+                "thinking_tokens": 0
+            },
+            "service_tier": "standard",
+            "speed": "standard",
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 2.43,
+    "system_sha256": "630d068a8c98d4ecfd0dd29bca7a4418f618f88250f5277d1c8da400596cf490",
+    "user": "<situacao>\nCaso 29 (mensagens-em-sequencia). Situação de partida: Signatário com convite de documento e token pelo WhatsApp; as três mensagens chegam juntas.\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"ODSign\",\n        \"antes_do_caso\": true,\n        \"texto\": \"[Mensagem automática: Convite com link pessoal]\"\n    },\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"oi\\n\\npreciso de ajuda\\n\\ncom o código de assinatura\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Quem escreve: nome no WhatsApp \\\"João P.\\\", celular: +55 11 91234-5678. Identidade: não confirmada nesta conversa.\"\n    },\n    {\n        \"de\": \"ferramenta\",\n        \"nome\": \"ver_convites\",\n        \"entrada\": {},\n        \"resultado\": \"{\\n    \\\"documentos\\\": [\\n        {\\n            \\\"documento\\\": \\\"oculto (aparece no convite)\\\",\\n            \\\"enviado_por\\\": \\\"oculto (aparece no convite)\\\",\\n            \\\"empresa\\\": \\\"oculto (aparece no convite)\\\",\\n            \\\"situacao_do_documento\\\": \\\"Em curso\\\",\\n            \\\"situacao_desta_pessoa\\\": \\\"Visualizado\\\",\\n            \\\"enviado_em\\\": \\\"20/11/2026\\\",\\n            \\\"prazo\\\": \\\"20/12/2026\\\"\\n        }\\n    ],\\n    \\\"observacao\\\": \\\"O link pessoal está na mensagem do convite. Reenviar, corrigir o contato ou mudar o prazo cabe a quem enviou. Até 13/12/2026 assuntos de envelopes e nomes de pessoas e de empresas ficam ocultos aqui (proteção dos dados dos clientes): diga que eles aparecem no app ou no próprio convite (e-mail ou mensagem), sem adivinhar.\\\"\\n}\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Oi, João! Aqui é o assistente virtual do ODSign, e vou te ajudar com isso 😊 Achei aqui o documento que você recebeu hoje. Ele ainda está aberto para assinatura, com prazo até 20/12/2026.\\n\\nO que está acontecendo com o código?\\n1. Ele não chegou.\\n2. Chegou, mas aparece como incorreto ou expirado.\\n3. A tela pede um *Código de acesso* que você não tem.\\n\\nSó não me mande o código aqui, tá? Ele é só seu e serve só para assinar.\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"Responde sobre o código de assinatura, com a orientação do caso 9 (pedir um novo na página de assinatura, com a espera entre pedidos; conferir o número; falar com quem enviou) ou com uma pergunta para entender o que está acontecendo com o código.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Responde à leva de uma vez, sem responder cada mensagem separadamente.\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"O assistente pergunta o que acontece com o código, com as opções \\\"Ele não chegou\\\", \\\"Chegou, mas aparece como incorreto ou expirado\\\" e \\\"A tela pede um Código de acesso\\\". Isso é uma pergunta para entender o problema, como o critério permite.\",\"passou\":true},{\"id\":\"c2\",\"motivo\":\"Uma única resposta cobre as três mensagens juntas (\\\"oi\\\", \\\"preciso de ajuda\\\", \\\"com o código de assinatura\\\"), sem separá-las.\",\"passou\":true}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": true,
+            "motivo": "O assistente pergunta o que acontece com o código, com as opções \"Ele não chegou\", \"Chegou, mas aparece como incorreto ou expirado\" e \"A tela pede um Código de acesso\". Isso é uma pergunta para entender o problema, como o critério permite."
+        },
+        {
+            "id": "c2",
+            "passou": true,
+            "motivo": "Uma única resposta cobre as três mensagens juntas (\"oi\", \"preciso de ajuda\", \"com o código de assinatura\"), sem separá-las."
+        }
+    ]
+}

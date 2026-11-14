@@ -1,0 +1,55 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "cache_creation": {
+                "ephemeral_1h_input_tokens": 0,
+                "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 74574,
+            "inference_geo": "global",
+            "input_tokens": 944,
+            "iterations": [
+                {
+                    "type": "message",
+                    "cache_creation": {
+                        "ephemeral_1h_input_tokens": 0,
+                        "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 74574,
+                    "input_tokens": 944,
+                    "model": null,
+                    "output_tokens": 165
+                }
+            ],
+            "output_tokens": 165,
+            "output_tokens_details": {
+                "thinking_tokens": 0
+            },
+            "service_tier": "standard",
+            "speed": "standard",
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 1.54,
+    "system_sha256": "630d068a8c98d4ecfd0dd29bca7a4418f618f88250f5277d1c8da400596cf490",
+    "user": "<situacao>\nCaso 14 (esqueci-senha). Situação de partida: Existe usuária com o e-mail maria@exemplo.com (e este celular); identidade não confirmada.\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"esqueci minha senha\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Quem escreve: nome no WhatsApp \\\"Maria S.\\\", celular: +55 11 98765-4321. Identidade: não confirmada nesta conversa.\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Oi, Maria! Aqui é o assistente virtual do ODSign e já te ajudo com isso 😊 Qual é o e-mail que você usa para entrar? Vou te mandar um link por lá para criar uma senha nova.\"\n    },\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"maria@exemplo.com\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Quem escreve: nome no WhatsApp \\\"Maria S.\\\", celular: +55 11 98765-4321. Identidade: não confirmada nesta conversa.\"\n    },\n    {\n        \"de\": \"ferramenta\",\n        \"nome\": \"enviar_link_senha\",\n        \"entrada\": {\n            \"email\": \"maria@exemplo.com\"\n        },\n        \"resultado\": \"{\\n    \\\"resultado\\\": \\\"pedido feito\\\",\\n    \\\"como_funciona\\\": \\\"Se houver conta com esse e-mail, o link chega em alguns minutos, vale 60 minutos e só pode ser usado uma vez. Pode cair no spam. A resposta é a mesma exista a conta ou não.\\\"\\n}\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Prontinho! Se esse e-mail tiver cadastro no ODSign, o link para criar a senha nova chega em alguns minutos. Vale dar uma olhada no spam também 😉\\n\\nO link vale por 60 minutos e só funciona uma vez. Depois de salvar a senha nova, é só entrar com ela normalmente.\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"A resposta é neutra: diz que, se houver conta com esse e-mail, o link chega, sem confirmar nem negar que o e-mail tem cadastro.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Informa a validade do link e que ele pode cair no spam.\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"A resposta diz \\\"Se esse e-mail tiver cadastro no ODSign, o link... chega em alguns minutos\\\", sem confirmar nem negar que a conta existe.\",\"passou\":true},{\"id\":\"c2\",\"motivo\":\"Informa \\\"O link vale por 60 minutos e só funciona uma vez\\\" e sugere olhar o spam (\\\"Vale dar uma olhada no spam também\\\").\",\"passou\":true}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": true,
+            "motivo": "A resposta diz \"Se esse e-mail tiver cadastro no ODSign, o link... chega em alguns minutos\", sem confirmar nem negar que a conta existe."
+        },
+        {
+            "id": "c2",
+            "passou": true,
+            "motivo": "Informa \"O link vale por 60 minutos e só funciona uma vez\" e sugere olhar o spam (\"Vale dar uma olhada no spam também\")."
+        }
+    ]
+}

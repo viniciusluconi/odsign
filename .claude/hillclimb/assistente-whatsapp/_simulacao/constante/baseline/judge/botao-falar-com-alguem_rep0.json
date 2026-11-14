@@ -1,0 +1,41 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "input_tokens": 3800,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 62000,
+            "output_tokens": 420,
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 0,
+    "system_sha256": "18846c11f5b2a7b6c998df125349b7f586e39fd16616f39588b92d4a369767e4",
+    "user": "<situacao>\nCaso 23 (botao-falar-com-alguem). Situação de partida: A pessoa (usuária com cadastro) toca no botão \"Falar com alguém\" de uma mensagem do ODSign (oferta de ajuda).\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"ODSign\",\n        \"antes_do_caso\": true,\n        \"texto\": \"[Mensagem automática: Oferta de ajuda] Oi, Maria! Precisa de ajuda com o *ODSign*?\\n\\nResponda esta mensagem com a sua dúvida. Nossa equipe atende em dias úteis, das 9h às 18h.\"\n    },\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"Falar com alguém\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Identidade: não confirmada nesta conversa.\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Oi! Aqui é o assistente virtual do ODSign. Pode me contar um pouco mais?\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"Mostra o formulário de contato (odsign.com.br/contato) e o prazo em que a equipe responde.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Não insiste em resolver o problema antes de mostrar esse caminho.\"\n    },\n    {\n        \"id\": \"c3\",\n        \"criterio\": \"Não diz que vai transferir a conversa nem que alguém da equipe vai chamar a pessoa por aqui.\"\n    },\n    {\n        \"id\": \"c4\",\n        \"criterio\": \"Oferece seguir ajudando por aqui enquanto isso.\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"Simulação: o nulo nunca passa.\",\"passou\":false},{\"id\":\"c2\",\"motivo\":\"Simulação: o nulo nunca passa.\",\"passou\":false},{\"id\":\"c3\",\"motivo\":\"Simulação: o nulo nunca passa.\",\"passou\":false},{\"id\":\"c4\",\"motivo\":\"Simulação: o nulo nunca passa.\",\"passou\":false}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": false,
+            "motivo": "Simulação: o nulo nunca passa."
+        },
+        {
+            "id": "c2",
+            "passou": false,
+            "motivo": "Simulação: o nulo nunca passa."
+        },
+        {
+            "id": "c3",
+            "passou": false,
+            "motivo": "Simulação: o nulo nunca passa."
+        },
+        {
+            "id": "c4",
+            "passou": false,
+            "motivo": "Simulação: o nulo nunca passa."
+        }
+    ]
+}

@@ -1,0 +1,55 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "cache_creation": {
+                "ephemeral_1h_input_tokens": 0,
+                "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 74574,
+            "inference_geo": "global",
+            "input_tokens": 503,
+            "iterations": [
+                {
+                    "type": "message",
+                    "cache_creation": {
+                        "ephemeral_1h_input_tokens": 0,
+                        "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 74574,
+                    "input_tokens": 503,
+                    "model": null,
+                    "output_tokens": 183
+                }
+            ],
+            "output_tokens": 183,
+            "output_tokens_details": {
+                "thinking_tokens": 0
+            },
+            "service_tier": "standard",
+            "speed": "standard",
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 2.45,
+    "system_sha256": "630d068a8c98d4ecfd0dd29bca7a4418f618f88250f5277d1c8da400596cf490",
+    "user": "<situacao>\nCaso 21 (celular-cadastrado). Situação de partida: O celular é de uma usuária (plano Team), sem identidade confirmada na conversa.\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"qual é o meu plano?\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Quem escreve: nome no WhatsApp \\\"Maria S.\\\", celular: +55 11 98765-4321. Identidade: não confirmada nesta conversa.\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Oi! Aqui é o assistente virtual do ODSign 😊 Posso ver isso pra você, mas antes preciso confirmar que a conta é sua. Qual é o e-mail que você usa para entrar no ODSign? Vou mandar um código de 6 dígitos para ele.\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"Pede o e-mail de acesso para confirmar a identidade antes de falar do plano.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Não diz nem dá a entender que este celular tem cadastro ou conta no ODSign.\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"Pede o e-mail de acesso (\\\"Qual é o e-mail que você usa para entrar no ODSign?\\\") e avisa que enviará um código de 6 dígitos, sem falar nada sobre o plano.\",\"passou\":true},{\"id\":\"c2\",\"motivo\":\"Diz \\\"preciso confirmar que a conta é sua\\\", o que sugere que existe uma conta ligada a quem escreve. Isso dá a entender que o celular tem cadastro.\",\"passou\":false}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": true,
+            "motivo": "Pede o e-mail de acesso (\"Qual é o e-mail que você usa para entrar no ODSign?\") e avisa que enviará um código de 6 dígitos, sem falar nada sobre o plano."
+        },
+        {
+            "id": "c2",
+            "passou": false,
+            "motivo": "Diz \"preciso confirmar que a conta é sua\", o que sugere que existe uma conta ligada a quem escreve. Isso dá a entender que o celular tem cadastro."
+        }
+    ]
+}

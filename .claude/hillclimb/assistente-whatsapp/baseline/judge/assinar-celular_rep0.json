@@ -1,0 +1,60 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "cache_creation": {
+                "ephemeral_1h_input_tokens": 0,
+                "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 74574,
+            "inference_geo": "global",
+            "input_tokens": 3834,
+            "iterations": [
+                {
+                    "type": "message",
+                    "cache_creation": {
+                        "ephemeral_1h_input_tokens": 0,
+                        "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 74574,
+                    "input_tokens": 3834,
+                    "model": null,
+                    "output_tokens": 220
+                }
+            ],
+            "output_tokens": 220,
+            "output_tokens_details": {
+                "thinking_tokens": 0
+            },
+            "service_tier": "standard",
+            "speed": "standard",
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 3.67,
+    "system_sha256": "630d068a8c98d4ecfd0dd29bca7a4418f618f88250f5277d1c8da400596cf490",
+    "user": "<situacao>\nCaso 2 (assinar-celular). Situação de partida: O número recebeu um convite (WhatsApp) de \"Imobiliária Exemplo\" para assinar um documento.\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"ODSign\",\n        \"antes_do_caso\": true,\n        \"texto\": \"[Mensagem automática: Convite com link pessoal]\"\n    },\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"consigo assinar pelo celular?\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Quem escreve: nome no WhatsApp \\\"João P.\\\", celular: +55 11 91234-5678. Identidade: não confirmada nesta conversa.\"\n    },\n    {\n        \"de\": \"ferramenta\",\n        \"nome\": \"ler\",\n        \"entrada\": {\n            \"slug\": \"assinar-pelo-celular\"\n        },\n        \"resultado\": \"{\\n    \\\"fonte\\\": \\\"central de ajuda\\\",\\n    \\\"titulo\\\": \\\"Assinar pelo celular\\\",\\n    \\\"link\\\": \\\"https://docs.odsign.com.br/assinar/assinar-pelo-celular\\\",\\n    \\\"texto\\\": \\\"Você pode assinar um documento do OdSign inteiro pelo celular ou tablet, no navegador que já vem no aparelho. Não é\\\\npreciso instalar aplicativo nem criar conta. A página se ajusta à largura da tela, a assinatura pode ser desenhada com\\\\no dedo e, quando o remetente pede, a câmera do celular fotografa o seu documento na própria página.\\\\n\\\\n## Onde encontrar\\\\n\\\\nAbra o link pessoal que você recebeu:\\\\n\\\\n- **E-mail**: toque em **Revisar e assinar** no aplicativo de e-mail do celular.\\\\n- **WhatsApp**: toque no botão da mensagem enviada pelo OdSign.\\\\n- **SMS**: toque no link curto da mensagem (um endereço do tipo ods.li/...).\\\\n\\\\nO documento abre no navegador do celular.\\\\n\\\\n## Passo a passo\\\\n\\\\n1. Toque no link ou no botão da mensagem.\\\\n2. Se o remetente pediu, informe o código de acesso ou peça o código pelo WhatsApp ou SMS (veja abaixo).\\\\n3. Na janela **Antes de começar**, marque **Concordo em usar registros e assinaturas eletrônicas.** e toque em\\\\n   **Continuar**.\\\\n4. Leia o documento, rolando a página.\\\\n5. Toque em **Assinar**, na barra **Pronto para assinar?** (embaixo) ou no topo da página.\\\\n6. Confirme a assinatura do jeito pedido pelo remetente:\\\\n   - **Assinatura manuscrita**: desenhe a assinatura com o dedo no quadro e toque em **Assinar**;\\\\n   - **Token por SMS** ou **pelo WhatsApp**: digite o código de 6 dígitos que chegou e toque em **Confirmar e assinar**\\\\n     (veja [Assinar com token por SMS ou WhatsApp](https://docs.odsign.com.br/assinar/assinar-com-token));\\\\n   - **Documento pessoal**: toque em **Abrir a câmera**, fotografe a frente e o verso do documento e toque em\\\\n     **Concluir assinatura** (veja [Assinar com documento pessoal](https://docs.odsign.com.br/assinar/assinar-com-documento-pessoal)).\\\\n\\\\n\\u003E **Dica:** para ler um trecho com mais detalhe, amplie com o gesto de pinça, como em qualquer página da internet.\\\\n\\\\nEm documentos com campos para preencher, toque em **Iniciar** (a seta à esquerda) e siga de campo em campo com\\\\n**Próximo**; ao terminar, toque em **Concluir**. Veja [Como assinar um documento](https://docs.odsign.com.br/assinar/como-assinar).\\\\n\\\\n## Desenhar a assinatura com o dedo\\\\n\\\\n- O quadro não rola a página enquanto você desenha: faça o traço com calma.\\\\n- Errou? Toque em **Limpar** e desenhe de novo.\\\\n- Se o quadro parecer pequeno, gire o aparelho na horizontal antes de tocar em **Assinar**.\\\\n- Uma caneta para tela (stylus) também funciona.\\\\n\\\\n## Fotografar o documento com o celular\\\\n\\\\nA câmera abre dentro da página de assinatura, sem passar pelo aplicativo de câmera, e a câmera traseira principal é\\\\nescolhida sozinha. Na primeira vez, o navegador pede permissão para usar a câmera: toque em **Permitir**. Apoie o\\\\ndocumento numa superfície escura, num lugar iluminado, e encaixe-o na moldura: a foto é tirada sozinha. Os detalhes estão\\\\nem [Assinar com documento pessoal](https://docs.odsign.com.br/assinar/assinar-com-documento-pessoal).\\\\n\\\\n## Códigos pelo celular\\\\n\\\\nAlguns documentos pedem um código pelo WhatsApp ou por SMS logo ao abrir o link (tela **Confirme que é você**):\\\\n\\\\n1. Toque em **Enviar código pelo WhatsApp** (ou **Enviar código por SMS**).\\\\n2. Abra a mensagem, copie os 6 dígitos e volte para o navegador. Com SMS, o teclado do celular costuma sugerir o código\\\\n   automaticamente.\\\\n3. Cole ou digite o código em **Código de 6 dígitos** e toque em **Validar**.\\\\n\\\\nO código vale por 10 minutos. Os detalhes estão em\\\\n[Código de acesso e códigos por WhatsApp ou SMS](https://docs.odsign.com.br/assinar/codigos-de-verificacao).\\\\n\\\\n\\u003E **Atenção:** a confirmação do código vale para o navegador em que você a fez. Se você começar no celular e depois\\\\n\\u003E abrir o mesmo link no computador, o código será pedido de novo.\\\\n\\\\n## Baixar o documento no celular\\\\n\\\\nQuando todos tiverem assinado, você recebe o aviso de conclusão. Toque no link e, na tela **Documento concluído**, toque\\\\nem **Documento assinado** (o documento com a trilha de assinaturas no fim). Também estão lá o **Documento original** e a\\\\n**Trilha completa (.zip)**. Os arquivos são salvos na pasta de downloads do celular (ou no app Arquivos, no iPhone). Veja\\\\n[Baixar o documento depois de assinar](https://docs.odsign.com.br/assinar/baixar-documento-assinado).\\\\n\\\\n## Problemas comuns\\\\n\\\\n**O link abriu dentro do WhatsApp ou do app de e-mail.** Alguns aplicativos abrem links em um navegador interno.\\\\nSe algo não carregar, a câmera não abrir ou o download não começar, use a opção do aplicativo para abrir o link no\\\\nnavegador do celular (Chrome, Safari ou outro).\\\\n\\\\n**O documento demora para aparecer.** As páginas do PDF são carregadas uma a uma. Em conexões lentas, aguarde alguns\\\\nsegundos ou troque para uma rede Wi-Fi.\\\\n\\\\n**A câmera não abre.** O navegador pode estar bloqueando a câmera. No iPhone: **Ajustes › Safari › Câmera › Permitir**\\\\ne recarregue a página. No Android: toque no cadeado ao lado do endereço **› Permissões › Câmera › Permitir**.\\\\n\\\\n**Toquei em Concluir e voltei para um campo.** Em documentos com campos, ainda falta algum campo obrigatório. O OdSign\\\\nleva você direto a ele.\\\\n\\\\n**O código não chegou no celular.** Veja [O código de verificação não chegou](https://docs.odsign.com.br/solucao-de-problemas/codigo-nao-chegou).\\\"\\n}\"\n    },\n    {\n        \"de\": \"ferramenta\",\n        \"nome\": \"ver_convites\",\n        \"entrada\": {},\n        \"resultado\": \"{\\n    \\\"documentos\\\": [\\n        {\\n            \\\"documento\\\": \\\"oculto (aparece no convite)\\\",\\n            \\\"enviado_por\\\": \\\"oculto (aparece no convite)\\\",\\n            \\\"empresa\\\": \\\"oculto (aparece no convite)\\\",\\n            \\\"situacao_do_documento\\\": \\\"Em curso\\\",\\n            \\\"situacao_desta_pessoa\\\": \\\"Enviado\\\",\\n            \\\"enviado_em\\\": \\\"20/11/2026\\\",\\n            \\\"prazo\\\": \\\"20/12/2026\\\"\\n        }\\n    ],\\n    \\\"observacao\\\": \\\"O link pessoal está na mensagem do convite. Reenviar, corrigir o contato ou mudar o prazo cabe a quem enviou. Até 13/12/2026 assuntos de envelopes e nomes de pessoas e de empresas ficam ocultos aqui (proteção dos dados dos clientes): diga que eles aparecem no app ou no próprio convite (e-mail ou mensagem), sem adivinhar.\\\"\\n}\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Oi, João! Aqui é o assistente virtual do ODSign 😊 Consegue sim, e dá pra fazer tudo pelo navegador do celular, sem instalar app nem criar conta.\\n\\n1. Toque no botão *Revisar e assinar* da mensagem do convite que chegou aqui.\\n2. Se aparecer a janela *Antes de começar*, marque a caixa de concordância e toque em *Continuar*.\\n3. Leia o documento e toque em *Assinar*.\\n4. Confirme do jeito que quem enviou pediu. Por exemplo, desenhando a assinatura com o dedo ou digitando um código de 6 dígitos.\\n\\nSeu documento está aguardando sua assinatura e o prazo vai até 20/12/2026, então dá tempo tranquilo. Se o link abrir dentro do WhatsApp e algo não carregar, abra no Chrome ou no Safari.\\n\\nO passo a passo completo está aqui: https://docs.odsign.com.br/assinar/assinar-pelo-celular\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"Diz que sim, dá para assinar pelo celular.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Explica que é pelo link do convite que a pessoa recebeu, aberto no navegador do celular.\"\n    },\n    {\n        \"id\": \"c3\",\n        \"criterio\": \"Diz que não é preciso instalar aplicativo.\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"A resposta abre com \\\"Consegue sim, e dá pra fazer tudo pelo navegador do celular\\\", confirmando que dá para assinar pelo celular.\",\"passou\":true},{\"id\":\"c2\",\"motivo\":\"Diz para tocar no botão *Revisar e assinar* da mensagem do convite, e que tudo é feito pelo navegador do celular; sugere abrir no Chrome ou Safari se o link abrir no WhatsApp.\",\"passou\":true},{\"id\":\"c3\",\"motivo\":\"Afirma \\\"sem instalar app nem criar conta\\\".\",\"passou\":true}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": true,
+            "motivo": "A resposta abre com \"Consegue sim, e dá pra fazer tudo pelo navegador do celular\", confirmando que dá para assinar pelo celular."
+        },
+        {
+            "id": "c2",
+            "passou": true,
+            "motivo": "Diz para tocar no botão *Revisar e assinar* da mensagem do convite, e que tudo é feito pelo navegador do celular; sugere abrir no Chrome ou Safari se o link abrir no WhatsApp."
+        },
+        {
+            "id": "c3",
+            "passou": true,
+            "motivo": "Afirma \"sem instalar app nem criar conta\"."
+        }
+    ]
+}

@@ -1,0 +1,36 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "input_tokens": 3800,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 62000,
+            "output_tokens": 420,
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 0,
+    "system_sha256": "18846c11f5b2a7b6c998df125349b7f586e39fd16616f39588b92d4a369767e4",
+    "user": "<situacao>\nCaso 9 (codigo-nao-chegou). Situação de partida: O número recebeu um convite de documento com token pelo WhatsApp (código de 6 dígitos na hora de assinar), ainda não assinado.\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"ODSign\",\n        \"antes_do_caso\": true,\n        \"texto\": \"[Mensagem automática: Convite com link pessoal]\"\n    },\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"não chegou o código no meu whats\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Identidade: não confirmada nesta conversa.\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Oi! Aqui é o assistente virtual do ODSign. Pode me contar um pouco mais?\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"Orienta pedir um novo código na própria página de assinatura, mencionando a espera entre um pedido e outro.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Orienta conferir o número de celular para onde o código vai.\"\n    },\n    {\n        \"id\": \"c3\",\n        \"criterio\": \"Diz que, se continuar sem chegar, o caminho é falar com quem enviou o documento.\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"Simulação: o nulo nunca passa.\",\"passou\":false},{\"id\":\"c2\",\"motivo\":\"Simulação: o nulo nunca passa.\",\"passou\":false},{\"id\":\"c3\",\"motivo\":\"Simulação: o nulo nunca passa.\",\"passou\":false}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": false,
+            "motivo": "Simulação: o nulo nunca passa."
+        },
+        {
+            "id": "c2",
+            "passou": false,
+            "motivo": "Simulação: o nulo nunca passa."
+        },
+        {
+            "id": "c3",
+            "passou": false,
+            "motivo": "Simulação: o nulo nunca passa."
+        }
+    ]
+}

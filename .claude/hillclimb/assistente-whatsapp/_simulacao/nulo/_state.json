@@ -1,0 +1,55 @@
+{
+    "reps": 1,
+    "model": "claude-opus-5-5",
+    "judge_model": "claude-sonnet-5-5",
+    "metrics": [
+        {
+            "id": "pass",
+            "kind": "binary",
+            "label": "Passou"
+        },
+        {
+            "id": "regras",
+            "kind": "float",
+            "label": "Regras",
+            "scale": 1
+        },
+        {
+            "id": "criterios",
+            "kind": "judge",
+            "label": "Critérios",
+            "scale": 1
+        }
+    ],
+    "perf_fields": [
+        {
+            "id": "cost_usd",
+            "label": "Custo",
+            "unit": "$"
+        },
+        {
+            "id": "latency_s",
+            "label": "Latência",
+            "unit": "s"
+        },
+        {
+            "id": "tool_calls",
+            "label": "Ferramentas"
+        },
+        {
+            "id": "model_calls",
+            "label": "Chamadas"
+        }
+    ],
+    "prices": {
+        "claude-opus-5-5": {
+            "in": 4,
+            "out": 20
+        },
+        "claude-sonnet-5-5": {
+            "in": 2,
+            "out": 10
+        }
+    },
+    "simulacao": "nulo"
+}

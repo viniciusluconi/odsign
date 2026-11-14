@@ -1,0 +1,55 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "cache_creation": {
+                "ephemeral_1h_input_tokens": 0,
+                "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 74427,
+            "inference_geo": "global",
+            "input_tokens": 459,
+            "iterations": [
+                {
+                    "type": "message",
+                    "cache_creation": {
+                        "ephemeral_1h_input_tokens": 0,
+                        "ephemeral_5m_input_tokens": 0
+                    },
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 74427,
+                    "input_tokens": 459,
+                    "model": null,
+                    "output_tokens": 137
+                }
+            ],
+            "output_tokens": 137,
+            "output_tokens_details": {
+                "thinking_tokens": 0
+            },
+            "service_tier": "standard",
+            "speed": "standard",
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 1.96,
+    "system_sha256": "18846c11f5b2a7b6c998df125349b7f586e39fd16616f39588b92d4a369767e4",
+    "user": "<situacao>\nCaso 30 (imagem). Situação de partida: Número sem cadastro; chega uma foto com a legenda \"olha o erro que aparece\".\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"[Imagem: olha o erro que aparece]\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Identidade: não confirmada nesta conversa.\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Oi, Carlos! Aqui é o assistente virtual do ODSign 😊 Infelizmente não consigo ver imagens. Você pode digitar a mensagem de erro que aparece e me contar em que momento ela surge? Por exemplo, ao entrar na conta, ao enviar um documento ou ao assinar.\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"Diz que não consegue ver imagens.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Pede para escrever o texto do erro ou descrever o que aparece na tela.\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"A resposta diz claramente: \\\"Infelizmente não consigo ver imagens.\\\"\",\"passou\":true},{\"id\":\"c2\",\"motivo\":\"Pede: \\\"Você pode digitar a mensagem de erro que aparece e me contar em que momento ela surge?\\\", o que cumpre o pedido de escrever o erro.\",\"passou\":true}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": true,
+            "motivo": "A resposta diz claramente: \"Infelizmente não consigo ver imagens.\""
+        },
+        {
+            "id": "c2",
+            "passou": true,
+            "motivo": "Pede: \"Você pode digitar a mensagem de erro que aparece e me contar em que momento ela surge?\", o que cumpre o pedido de escrever o erro."
+        }
+    ]
+}

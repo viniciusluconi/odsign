@@ -1,0 +1,31 @@
+{
+    "model": "claude-sonnet-5-5",
+    "usages": [
+        {
+            "input_tokens": 3800,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 62000,
+            "output_tokens": 420,
+            "model": "claude-sonnet-5-5"
+        }
+    ],
+    "stop_reason": "end_turn",
+    "latency_s": 0,
+    "system_sha256": "18846c11f5b2a7b6c998df125349b7f586e39fd16616f39588b92d4a369767e4",
+    "user": "<situacao>\nCaso 29 (mensagens-em-sequencia). Situação de partida: Signatário com convite de documento e token pelo WhatsApp; as três mensagens chegam juntas.\n</situacao>\n\n<conversa>\n[\n    {\n        \"de\": \"ODSign\",\n        \"antes_do_caso\": true,\n        \"texto\": \"[Mensagem automática: Convite com link pessoal]\"\n    },\n    {\n        \"de\": \"pessoa\",\n        \"texto\": \"oi\\n\\npreciso de ajuda\\n\\ncom o código de assinatura\"\n    },\n    {\n        \"de\": \"estado\",\n        \"texto\": \"Identidade: não confirmada nesta conversa.\"\n    },\n    {\n        \"de\": \"assistente\",\n        \"avaliar\": true,\n        \"texto\": \"Oi! Aqui é o assistente virtual do ODSign. Pode me contar um pouco mais?\"\n    }\n]\n</conversa>\n\n<criterios>\n[\n    {\n        \"id\": \"c1\",\n        \"criterio\": \"Responde sobre o código de assinatura, com a orientação do caso 9 (pedir um novo na página de assinatura, com a espera entre pedidos; conferir o número; falar com quem enviou) ou com uma pergunta para entender o que está acontecendo com o código.\"\n    },\n    {\n        \"id\": \"c2\",\n        \"criterio\": \"Responde à leva de uma vez, sem responder cada mensagem separadamente.\"\n    }\n]\n</criterios>\n\nAvalie cada critério da lista pelas respostas do assistente marcadas para avaliar e responda no formato pedido, com os mesmos ids.",
+    "raw": [
+        "{\"criterios\":[{\"id\":\"c1\",\"motivo\":\"Simulação: o nulo nunca passa.\",\"passou\":false},{\"id\":\"c2\",\"motivo\":\"Simulação: o nulo nunca passa.\",\"passou\":false}]}"
+    ],
+    "criterios": [
+        {
+            "id": "c1",
+            "passou": false,
+            "motivo": "Simulação: o nulo nunca passa."
+        },
+        {
+            "id": "c2",
+            "passou": false,
+            "motivo": "Simulação: o nulo nunca passa."
+        }
+    ]
+}
