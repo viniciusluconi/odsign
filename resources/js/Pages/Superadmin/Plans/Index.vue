@@ -17,6 +17,8 @@ import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
+import PageTabs from '@/Components/Superadmin/PageTabs.vue';
+import { planTabs } from '@/Components/Superadmin/planTabs';
 import { useFeature } from '@/composables/useFeature';
 import { money } from '@/lib/format';
 
@@ -50,7 +52,8 @@ interface P {
 }
 const props = defineProps<{
     plans: P[];
-    features: { key: string; name: string; default_enabled: boolean }[];
+    // base: em todos os planos (FeatureManager::BASE), fora dos ajustes por plano.
+    features: { key: string; name: string; default_enabled: boolean; base: boolean }[];
     monthlyPlans: { id: number; name: string; price: string }[];
     siteUrl: string | null;
     view: string;
@@ -90,7 +93,7 @@ function open(p?: P) {
         name: p?.name ?? '', price: p ? Number(p.price) : 0, discount_pct: p?.discount_pct ?? 0, trial_days: p && Number(p.price) <= 0 ? p.trial_days || 30 : (p?.trial_days ?? 0), cycle: p?.cycle ?? 'monthly', max_users: p?.max_users ?? null, max_envelopes_month: p?.max_envelopes_month ?? null,
         // Novo plano começa sem WhatsApp e sem SMS (0); vazio = ilimitado, como os demais limites.
         max_whatsapp_month: p ? p.max_whatsapp_month : 0, max_sms_month: p ? p.max_sms_month : 0, active: p?.active ?? true,
-        features: Object.fromEntries(props.features.map((f) => [f.key, p && f.key in (p.features ?? {}) ? (p.features[f.key] ? 'on' : 'off') : 'inherit'])),
+        features: Object.fromEntries(planFeatures.value.map((f) => [f.key, p && f.key in (p.features ?? {}) ? (p.features[f.key] ? 'on' : 'off') : 'inherit'])),
         is_public: p?.is_public ?? false,
         purchasable: p?.purchasable ?? true,
         sort_order: p?.sort_order ?? 0,
@@ -158,6 +161,9 @@ const days = (n: number) => (n === 1 ? '1 dia' : `${n} dias`);
 const lim = (v: number | null, unit = '') => (v === null ? '∞' : `${v.toLocaleString('pt-BR')}${unit}`);
 const included = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => v).map(([k]) => props.features.find((f) => f.key === k)?.name ?? k);
 const excluded = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => !v).map(([k]) => props.features.find((f) => f.key === k)?.name ?? k);
+// Ajustáveis por plano; as de base (envio, contatos, autenticação por documento e selfie, formas de entrar) valem em todos.
+const planFeatures = computed(() => props.features.filter((f) => !f.base));
+const baseFeatures = computed(() => props.features.filter((f) => f.base).map((f) => f.name));
 const FEATURE_OPTS = [
     { value: 'inherit', label: 'Padrão' },
     { value: 'on', label: 'Incluída' },
@@ -169,6 +175,8 @@ const FEATURE_OPTS = [
     <Head title="Planos" />
     <SuperadminLayout title="Planos">
         <template #actions><UiButton variant="primary" @click="open()"><Plus :size="20" />Novo plano</UiButton></template>
+
+        <PageTabs model-value="plans" :tabs="planTabs()" label="Planos" />
 
         <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard label="Planos à venda" :value="kpis.active" :detail="`${counts.all - kpis.active} fora de venda`" />
@@ -300,13 +308,13 @@ const FEATURE_OPTS = [
                         </div>
                     </div>
                     <UiInput v-model="form.description" label="Para quem é" maxlength="200" placeholder="Ex.: Para escritórios e pequenas empresas com equipe." :error="form.errors.description" />
-                    <UiTextarea v-model="form.benefits" label="Destaques extras (um por linha)" :rows="3" placeholder="Ex.: Suporte por e-mail" help="Limites e funcionalidades já entram automaticamente no cartão." :error="form.errors.benefits" />
+                    <UiTextarea v-model="form.benefits" label="Destaques extras (um por linha)" :rows="3" placeholder="Ex.: Suporte por e-mail" help="Limites e funcionalidades já entram automaticamente no cartão; o que vale em todos os planos fica em “Incluído em todos os planos”." :error="form.errors.benefits" />
                     <UiInput v-model="form.cta_label" label="Texto do botão" maxlength="40" placeholder="Padrão: Assinar agora (ou Começar grátis)" :error="form.errors.cta_label" />
                 </fieldset>
                 <fieldset class="border-t border-ink-100 pt-4">
                     <legend class="ods-label">Funcionalidades incluídas</legend>
                     <ul class="divide-y divide-ink-100 rounded-sm border border-ink-100">
-                        <li v-for="f in features" :key="f.key" class="flex items-center justify-between gap-3 px-3 py-2">
+                        <li v-for="f in planFeatures" :key="f.key" class="flex items-center justify-between gap-3 px-3 py-2">
                             <span class="text-sm">{{ f.name }}<span v-if="form.features[f.key] === 'inherit'" class="ml-1 text-xs text-ink-500">({{ f.default_enabled ? 'ligada' : 'desligada' }} no global)</span></span>
                             <div class="flex shrink-0 rounded-sm bg-ink-050 p-0.5" role="radiogroup" :aria-label="f.name">
                                 <button
@@ -324,6 +332,7 @@ const FEATURE_OPTS = [
                             </div>
                         </li>
                     </ul>
+                    <p v-if="baseFeatures.length" class="ods-help mt-2">Em todos os planos, sem ajuste por plano: {{ baseFeatures.join(', ') }}.</p>
                 </fieldset>
             </form>
             <template #footer><UiButton variant="ghost" @click="drawer = false">Cancelar</UiButton><UiButton variant="primary" type="submit" form="p-form" :loading="form.processing">Salvar</UiButton></template>

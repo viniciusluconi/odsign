@@ -3,8 +3,10 @@
 namespace App\Services\WhatsApp;
 
 use App\Models\ActivityLog;
+use App\Models\Coupon;
 use App\Models\Envelope;
 use App\Models\Payment;
+use App\Models\Plan;
 use App\Models\Recipient;
 use App\Models\SmsMessage;
 use App\Models\Subscription;
@@ -13,6 +15,7 @@ use App\Models\SupportMessage;
 use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
+use App\Services\Billing\Coupons;
 use App\Services\Docs\DocsRepository;
 use App\Services\Docs\ProductReference;
 use App\Services\Site\PlanCatalog;
@@ -264,19 +267,54 @@ class SupportTools
 
     protected function planList(): array
     {
+        $offers = $this->plans->offers();
+        // Cupons liberados para o assistente (Superadmin › Planos › Cupons): só aparecem no ciclo em que valem; sem nenhum
+        // liberado, a lista sai igual à de antes.
+        $coupons = app(Coupons::class)->forAssistant();
+        $plans = $coupons ? Plan::whereIn('id', collect($offers)->flatMap(fn ($o) => [$o['monthly']['plan_id'] ?? null, $o['yearly']['plan_id'] ?? null])->filter()->all())->get()->keyBy('id') : collect();
+        $couponsFor = fn (?array $cycle) => $cycle && $plans->has($cycle['plan_id']) ? $this->couponsFor($coupons, $plans[$cycle['plan_id']], $cycle['url']) : null;
+
         return array_map(fn ($o) => array_filter([
             'plano' => $o['name'],
             'descricao' => $o['description'],
             'gratis' => $o['free'],
             'duracao_do_gratuito' => $o['free'] ? PlanCatalog::days((int) $o['free_days']).', só no cadastro e uma vez por conta; no fim, sem contratar um plano pago, a conta é suspensa até contratar' : null,
             'contratacao_online' => $o['purchasable'],
-            // Preços já com o desconto do plano; o de tabela e o teste grátis (sem cartão) só quando existem.
-            'mensal' => $o['monthly'] ? array_filter(['preco' => PlanCatalog::money($o['monthly']['price']), ...$this->planExtras($o['monthly']), 'contratar' => $o['monthly']['url']], fn ($v) => $v !== null) : null,
-            'anual' => $o['yearly'] ? array_filter(['preco' => PlanCatalog::money($o['yearly']['price']), 'por_mes' => PlanCatalog::money($o['yearly']['per_month']), 'economia' => $o['yearly']['savings_pct'] ? $o['yearly']['savings_pct'].'%' : null, ...$this->planExtras($o['yearly']), 'contratar' => $o['yearly']['url']], fn ($v) => $v !== null) : null,
+            // Preços já com o desconto do plano; o de tabela, o teste grátis (sem cartão) e os cupons só quando existem.
+            'mensal' => $o['monthly'] ? array_filter(['preco' => PlanCatalog::money($o['monthly']['price']), ...$this->planExtras($o['monthly']), 'cupons_liberados' => $couponsFor($o['monthly']), 'contratar' => $o['monthly']['url']], fn ($v) => $v !== null) : null,
+            'anual' => $o['yearly'] ? array_filter(['preco' => PlanCatalog::money($o['yearly']['price']), 'por_mes' => PlanCatalog::money($o['yearly']['per_month']), 'economia' => $o['yearly']['savings_pct'] ? $o['yearly']['savings_pct'].'%' : null, ...$this->planExtras($o['yearly']), 'cupons_liberados' => $couponsFor($o['yearly']), 'contratar' => $o['yearly']['url']], fn ($v) => $v !== null) : null,
             'limites' => array_map(fn ($v) => $v === null ? 'ilimitado' : $v, ['envelopes_por_mes' => $o['limits']['envelopes'], 'usuarios' => $o['limits']['users'], 'whatsapp_por_mes' => $o['limits']['whatsapp'], 'sms_por_mes' => $o['limits']['sms']]),
             'destaques' => $o['highlights'] ?? null,
             'beneficios' => $o['benefits'] ?: null,
-        ], fn ($v) => $v !== null), $this->plans->offers());
+        ], fn ($v) => $v !== null), $offers);
+    }
+
+    /**
+     * Cupons liberados que valem no plano (ciclo) do catálogo, com o preço final, a validade e a descrição do Superadmin
+     * como orientação de quando oferecer. Null quando nenhum vale.
+     *
+     * @param  list<Coupon>  $coupons
+     */
+    protected function couponsFor(array $coupons, Plan $plan, string $url): ?array
+    {
+        $list = [];
+        foreach ($coupons as $coupon) {
+            $quote = Coupons::quote($plan, $coupon);
+            if (! $coupon->coversPlan($plan) || ! $coupon->coversCycle($plan->cycle) || $quote['value'] < Coupons::MIN_CHARGE) {
+                continue;
+            }
+            $list[] = array_filter([
+                'codigo' => $coupon->code,
+                'desconto' => $coupon->discount_pct.'%'.($quote['plan_discount'] > 0 ? ' sobre o preço já com o desconto do plano' : ''),
+                'preco_com_cupom' => PlanCatalog::money($quote['value']),
+                'valido_ate' => $coupon->ends_at ? Coupons::when($coupon->ends_at) : null,
+                'quando_oferecer' => $coupon->description,
+                'contratar_com_cupom' => $url.'?cupom='.$coupon->code,
+                'regras' => 'Ofereça só conforme "quando_oferecer" e nunca invente outro código. A pessoa digita o código em "Cupom de desconto", na página de pagamento (ou usa o link). Vale uma vez por conta e em todas as renovações enquanto o plano e o ciclo forem mantidos.',
+            ], fn ($v) => $v !== null);
+        }
+
+        return $list ?: null;
     }
 
     /** Desconto e teste grátis de um ciclo do catálogo (vazio quando não há). */

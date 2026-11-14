@@ -60,6 +60,9 @@ const TONES: Record<NotificationTone, string> = {
 };
 
 const all = computed(() => props.groups.flatMap((g) => g.types));
+// Quem não envia envelopes (Visualizador) não vê o texto sobre os destinatários nem a nota do e-mail de abertura.
+const sendsEnvelopes = computed(() => props.groups.some((g) => g.key === 'envelopes'));
+const hasViewed = computed(() => all.value.some((t) => t.key === 'envelope.viewed'));
 const form = useForm({
     app: Object.fromEntries(all.value.map((t) => [t.key, t.app])) as Record<string, boolean>,
     email: Object.fromEntries(all.value.filter((t) => t.email !== null).map((t) => [t.key, !!t.email])) as Record<string, boolean>,
@@ -78,8 +81,9 @@ function save() {
         </template>
         <form class="grid max-w-4xl gap-6" @submit.prevent="save">
             <p class="text-sm text-ink-700">
-                Escolha o que aparece no sino do cabeçalho e o que também chega por e-mail. Os destinatários dos seus envelopes continuam recebendo os convites e avisos de sempre: estas
-                preferências valem só para você.
+                Escolha o que aparece no sino do cabeçalho e o que também chega por e-mail.
+                <template v-if="sendsEnvelopes">Os destinatários dos seus envelopes continuam recebendo os convites e avisos de sempre: estas preferências valem só para você.</template>
+                <template v-else>Estas preferências valem só para você.</template>
             </p>
             <UiAlert v-if="impersonating" tone="warning">As preferências são da própria pessoa: no "acessar como" elas não podem ser alteradas.</UiAlert>
             <UiCard v-for="g in groups" :key="g.key" :title="g.label" :padded="false">
@@ -119,9 +123,12 @@ function save() {
                 </ul>
             </UiCard>
             <p class="text-xs text-ink-700">
-                O aviso por e-mail de abertura do documento também depende da conta, em
-                <Link v-if="$page.props.auth.user?.role === 'admin'" :href="route('settings.account')" class="text-accent-600 hover:underline">Configurações da conta</Link
-                ><template v-else>Configurações da conta (administradores)</template>. As notificações ficam no sino por 90 dias.
+                <template v-if="hasViewed">
+                    O aviso por e-mail de abertura do documento também depende da conta, em
+                    <Link v-if="$page.props.auth.user?.role === 'admin'" :href="route('settings.account')" class="text-accent-600 hover:underline">Configurações da conta</Link
+                    ><template v-else>Configurações da conta (administradores)</template>.
+                </template>
+                As notificações ficam no sino por 90 dias.
             </p>
             <div><UiButton type="submit" variant="primary" :loading="form.processing" :disabled="impersonating">Salvar</UiButton></div>
         </form>

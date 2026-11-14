@@ -4,6 +4,7 @@ namespace App\Services\Billing;
 
 use App\Models\Account;
 use App\Models\ActivityLog;
+use App\Models\Coupon;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
@@ -11,6 +12,7 @@ use App\Services\Journeys\JourneyService;
 use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\PlatformAlerts;
 use App\Support\Dates;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -178,13 +180,19 @@ class BillingService
      * O plano da conta só muda quando essa cobrança é paga (activatePending); até lá a assinatura atual continua
      * valendo. Sem Asaas configurado não há contratação online (não haveria como cobrar).
      *
+     * Cupom de desconto (Coupons): conferido antes de mexer em qualquer coisa e de novo, sob a trava do cupom, na hora de
+     * criar o pedido (o limite de usos conta os pedidos de outras contas aguardando pagamento). Ele incide sobre o preço já
+     * com o desconto do plano, fica gravado no pedido (coupon_id, coupon_discount) e o uso só conta quando o pagamento é
+     * confirmado (activatePending).
+     *
      * @param  array{creditCard: array<string, string>, creditCardHolderInfo: array<string, string>}|null  $card
      * @return array{0: Subscription, 1: Payment|null} o pedido e a 1ª cobrança (null se o Asaas ainda não a gerou:
      *                                                 chega pelo webhook)
      *
      * @throws AsaasUncertainException cartão sem resposta do Asaas: o pedido fica aguardando conferência (reconcile)
+     * @throws CouponException cupom que não pode ser usado (mensagem para a pessoa)
      */
-    public function checkout(Account $account, Plan $plan, string $billingType = 'UNDEFINED', ?array $card = null, ?string $remoteIp = null): array
+    public function checkout(Account $account, Plan $plan, string $billingType = 'UNDEFINED', ?array $card = null, ?string $remoteIp = null, ?string $couponCode = null): array
     {
         if (! $this->asaas->configured()) {
             throw new RuntimeException('A contratação online está indisponível no momento. Fale com o suporte.');
@@ -207,6 +215,9 @@ class BillingService
         if (! preg_replace('/\D/', '', (string) $account->document)) {
             throw new RuntimeException('Informe o CPF ou CNPJ da conta para gerar a cobrança.');
         }
+        // Cupom: conferido antes de substituir um pedido em aberto (recusado, nada muda). A conferência final é na trava.
+        $coupon = trim((string) $couponCode) !== '' ? app(Coupons::class)->check((string) $couponCode, $account, $plan) : null;
+        $quote = Coupons::quote($plan, $coupon);
         if ($pending = $account->pendingSubscription()->first()) {
             // Tentativa no cartão que ficou sem resposta do Asaas: confere antes de criar outra (nada de cobrança dupla).
             if (! $pending->asaas_subscription_id) {
@@ -231,10 +242,10 @@ class BillingService
                     throw new RuntimeException('O pagamento no cartão ainda está sendo confirmado pela operadora. Aguarde alguns minutos antes de tentar de novo.');
                 }
             }
-            // Mesmo plano, mesma forma (Pix ou boleto) e mesmo valor (o desconto do plano pode ter mudado) com cobrança em
-            // aberto: reaproveita em vez de gerar outra.
+            // Mesmo plano, mesma forma (Pix ou boleto), mesmo cupom e mesmo valor (o desconto do plano pode ter mudado) com
+            // cobrança em aberto: reaproveita em vez de gerar outra.
             if ($pending->status === 'pending' && $billingType !== 'CREDIT_CARD' && (int) $pending->plan_id === (int) $plan->id && $pending->billing_type === $billingType
-                && abs($pending->effectiveValue() - $plan->effectivePrice()) < 0.005) {
+                && (int) $pending->coupon_id === (int) $coupon?->id && abs($pending->effectiveValue() - $quote['value']) < 0.005) {
                 $open = $this->firstPayment($pending);
                 if ($open && in_array($open->status, ['pending', 'overdue'], true)) {
                     return [$pending, $open];
@@ -245,22 +256,29 @@ class BillingService
         }
 
         $customer = $this->ensureCustomer($account);
-        // Desconto do plano (Superadmin › Planos): a assinatura guarda o preço de tabela e o desconto, e o Asaas recebe o
-        // valor com desconto, que vale em todas as renovações.
-        $list = round((float) $plan->price, 2);
-        $discount = $plan->discountAmount();
-        $value = round($list - $discount, 2);
+        // Desconto do plano (Superadmin › Planos) e do cupom: a assinatura guarda o preço de tabela, o desconto total e a
+        // parte do cupom, e o Asaas recebe o valor final, que vale em todas as renovações.
+        $list = $quote['list'];
+        $discount = $quote['discount'];
+        $value = $quote['value'];
         // Boleto vence em 3 dias (dá tempo de pagar e compensar); cartão e Pix vencem hoje (cobrança na hora).
         $due = $billingType === 'BOLETO' ? Carbon::parse(Dates::today())->addDays(3)->toDateString() : Dates::today();
-        $sub = Subscription::create([
+        $order = [
             'account_id' => $account->id,
             'plan_id' => $plan->id,
             'status' => 'pending',
             'value' => $list,
             'discount' => $discount,
+            'coupon_id' => $coupon?->id,
+            'coupon_discount' => $quote['coupon_discount'],
             'courtesy' => false,
             'billing_type' => $billingType,
             'next_due_date' => $due,
+        ];
+        $sub = $coupon ? $this->createWithCoupon($coupon, $account, $plan, $order) : Subscription::create($order);
+        $notes = array_filter([
+            $quote['plan_discount'] > 0 ? "{$plan->discount_pct}% de desconto" : null,
+            $coupon ? "cupom {$coupon->code} de {$coupon->discount_pct}%" : null,
         ]);
         $payload = [
             'customer' => $customer,
@@ -268,7 +286,7 @@ class BillingService
             'value' => $value,
             'nextDueDate' => $due,
             'cycle' => $plan->cycle === 'yearly' ? 'YEARLY' : 'MONTHLY',
-            'description' => "Plano {$plan->name}".($discount > 0 ? " ({$plan->discount_pct}% de desconto)" : ''),
+            'description' => "Plano {$plan->name}".($notes ? ' ('.implode(', ', $notes).')' : ''),
             'externalReference' => 'sub:'.$sub->id,
         ];
         try {
@@ -285,9 +303,29 @@ class BillingService
             $sub->delete();
             throw $e;
         }
-        ActivityLog::record('checkout_started', $account, ['plan' => $plan->name, 'value' => $value, 'billing_type' => $billingType], 'Contratação online iniciada: '.$plan->name);
+        ActivityLog::record('checkout_started', $account, array_filter(['plan' => $plan->name, 'value' => $value, 'billing_type' => $billingType, 'coupon' => $coupon?->code]),
+            'Contratação online iniciada: '.$plan->name.($coupon ? ' (cupom '.$coupon->code.')' : ''));
 
         return [$sub, $this->firstPayment($sub)];
+    }
+
+    /**
+     * Cria o pedido com cupom sob a trava do cupom, conferindo de novo (o limite de usos conta os pedidos de outras contas
+     * aguardando pagamento): dois pedidos ao mesmo tempo não passam do limite. A chamada ao Asaas fica fora da trava.
+     *
+     * @throws CouponException
+     */
+    protected function createWithCoupon(Coupon $coupon, Account $account, Plan $plan, array $order): Subscription
+    {
+        try {
+            return Cache::lock('coupon:'.$coupon->id, 10)->block(5, function () use ($coupon, $account, $plan, $order) {
+                app(Coupons::class)->check(Coupon::withTrashed()->find($coupon->id) ?? $coupon, $account, $plan);
+
+                return Subscription::create($order);
+            });
+        } catch (LockTimeoutException) {
+            throw new RuntimeException('Muitas contratações com este cupom agora. Tente de novo em instantes.');
+        }
     }
 
     /**
@@ -468,13 +506,19 @@ class BillingService
         $sub->update(['status' => 'active']);
         $account->update(['plan_id' => $sub->plan_id]);
         ActivityLog::record('checkout_paid', $account, ['plan' => $sub->plan?->name], 'Plano ativado após o pagamento: '.$sub->plan?->name);
+        // Cupom: o uso conta agora, com o pagamento confirmado. Uma falha aqui nunca impede a ativação.
+        try {
+            app(Coupons::class)->redeem($sub);
+        } catch (\Throwable $e) {
+            report($e);
+        }
         // Suspensa aguardando um plano (fim do período grátis ou do teste): o pagamento reativa a conta.
         if ($account->reactivateWithPlan()) {
             ActivityLog::record('reactivated_plan', $account, ['plan' => $sub->plan?->name], 'Reativada após contratar o plano '.$sub->plan?->name, true);
         }
         // Sino: "plano ativado" para os administradores da conta e "plano contratado" para a equipe de cobranças.
         app(AccountAlerts::class)->planActivated($account, $sub->plan, $sub->id);
-        app(PlatformAlerts::class)->checkoutPaid($account, $sub->plan, $sub->id, (float) $payment->value);
+        app(PlatformAlerts::class)->checkoutPaid($account, $sub->plan, $sub->id, (float) $payment->value, $sub->coupon()->value('code'));
         // "Plano ativado" pelo WhatsApp para os administradores (mensagem da conta, na hora).
         JourneyService::safely(fn (JourneyService $j) => $j->triggerAdmins($account->fresh(), 'plan_active', 'sub:'.$sub->id, null, true));
 

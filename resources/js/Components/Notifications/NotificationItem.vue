@@ -5,6 +5,7 @@ import {
     AlarmClock,
     Archive,
     ArchiveRestore,
+    BadgePercent,
     Ban,
     BarChart3,
     Building2,
@@ -40,6 +41,7 @@ const emit = defineEmits<{ navigate: [] }>();
 
 const ICONS: Record<string, Component> = {
     AlarmClock,
+    BadgePercent,
     Ban,
     BarChart3,
     Building2,

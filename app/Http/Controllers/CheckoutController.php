@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Account;
+use App\Models\Coupon;
 use App\Models\Envelope;
 use App\Models\Payment;
 use App\Models\Plan;
@@ -13,6 +14,8 @@ use App\Models\WhatsappMessage;
 use App\Services\Billing\AsaasClient;
 use App\Services\Billing\AsaasUncertainException;
 use App\Services\Billing\BillingService;
+use App\Services\Billing\CouponException;
+use App\Services\Billing\Coupons;
 use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\TrialService;
 use App\Services\Journeys\JourneyService;
@@ -20,6 +23,7 @@ use App\Services\Site\PlanCatalog;
 use App\Support\AuthDomain;
 use App\Support\Dates;
 use App\Support\Phone;
+use App\Support\SignupOrigin;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -50,25 +54,38 @@ class CheckoutController extends Controller
         return app(BillingService::class);
     }
 
-    /** GET /contratar/{plan}: decide o caminho e guarda a escolha para depois do cadastro. */
+    /**
+     * GET /contratar/{plan}: decide o caminho e guarda a escolha para depois do cadastro. Com ?cupom=CODIGO (links da
+     * equipe ou do assistente), o código segue até a página de pagamento, que confere e aplica.
+     */
     public function start(Request $request, Plan $plan): RedirectResponse
     {
         if (! $plan->active || ! $plan->is_public) {
             return $request->user() ? redirect()->route('settings.plan') : redirect()->away(self::siteUrl('/planos'));
         }
         $user = $request->user();
+        $target = array_filter(['plano' => $plan->id, 'cupom' => self::couponParam($request)]);
         if (! $user) {
             // Quem já tem conta e entra pelo login também cai em Plano e cobrança com o plano escolhido.
             $request->session()->put(self::SESSION, $plan->id);
-            $request->session()->put('url.intended', route('settings.plan', ['plano' => $plan->id]));
+            $request->session()->put('url.intended', route('settings.plan', $target));
 
-            return redirect()->to(AuthDomain::entryUrl('signup', (float) $plan->price > 0 ? ['plano' => $plan->id] : []));
+            // A origem (campanha UTM do site e endereço de chegada, SignupOrigin) segue até o cadastro.
+            return redirect()->to(AuthDomain::entryUrl('signup', ((float) $plan->price > 0 ? ['plano' => $plan->id] : []) + SignupOrigin::query($request)));
         }
         if (! $user->isAdmin()) {
             return redirect()->route('home')->with('error', 'Só administradores da conta podem contratar ou mudar o plano. Fale com o administrador da sua conta.');
         }
 
-        return redirect()->route('settings.plan', ['plano' => $plan->id]);
+        return redirect()->route('settings.plan', $target);
+    }
+
+    /** Código de cupom vindo pela URL (?cupom=), normalizado, ou null se o formato não for de cupom. */
+    protected static function couponParam(Request $request): ?string
+    {
+        $code = Coupon::normalize(is_string($request->query('cupom')) ? $request->query('cupom') : null);
+
+        return preg_match(Coupon::CODE_PATTERN, $code) ? $code : null;
     }
 
     /** GET /configuracoes/plano */
@@ -97,6 +114,8 @@ class CheckoutController extends Controller
                 'value' => $current->effectiveValue(),
                 'next_due_date' => $current->next_due_date?->toDateString(),
                 'courtesy' => $current->courtesy,
+                // Cupom da contratação: vale em todas as renovações enquanto plano e ciclo forem mantidos.
+                'coupon' => self::couponInfo($current),
             ] : null,
             // Cancelar plano (administrador, plano pago com renovação): a cobrança recorrente para na hora e o plano segue
             // até o último dia do período pago (ends_at); com a mensalidade vencida (unpaid), até hoje. fallback = o plano
@@ -143,6 +162,7 @@ class CheckoutController extends Controller
                 'plan' => $pending->plan?->name,
                 'cycle' => $pending->plan?->cycle,
                 'value' => $pending->effectiveValue(),
+                'coupon' => self::couponInfo($pending),
                 'created_at' => $pending->created_at?->toIso8601String(),
                 'invoice_url' => $this->billing()->firstInvoiceUrl($pending),
             ] : null,
@@ -165,6 +185,8 @@ class CheckoutController extends Controller
             ]),
             'catalog' => $this->catalog->toArray(),
             'selected' => $selected ? ['plan_id' => $selected->id, 'cycle' => $selected->cycle] : null,
+            // Cupom vindo de um link (?cupom=): segue para a página de pagamento, que confere e aplica.
+            'coupon' => self::couponParam($request),
             'checkoutAvailable' => AsaasClient::fromConfig()->configured(),
             'supportUrl' => self::supportUrl(),
             'today' => Dates::today(),
@@ -218,9 +240,43 @@ class CheckoutController extends Controller
             'otherPending' => $pending && ! $resume ? ['plan' => $pending->plan?->name, 'cycle' => $pending->plan?->cycle] : null,
             // No teste grátis: pagar encerra o teste e a assinatura começa no dia.
             'trial' => $current?->status === 'trial' ? ['plan_id' => $current->plan_id, 'plan' => $current->plan?->name, 'until' => $current->trial_ends_at?->toDateString()] : null,
+            // Cupom vindo de um link (?cupom=): a página confere e aplica ao abrir (mesma conferência do campo).
+            'couponCode' => self::couponParam($request),
             'supportUrl' => self::supportUrl(),
             'today' => Dates::today(),
         ]);
+    }
+
+    /**
+     * POST /configuracoes/plano/cupom (JSON): confere o cupom digitado na página de pagamento para o plano escolhido
+     * (código, ativo, vigência, limite de usos, uma vez por conta, plano e ciclo) e devolve os valores com ele. A conferência
+     * vale de novo ao gerar a cobrança (BillingService::checkout). Limitado por minuto (nada de testar códigos em massa).
+     */
+    public function coupon(Request $request, Coupons $coupons): JsonResponse
+    {
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:40'],
+            'plan_id' => ['required', 'integer'],
+        ], [], ['code' => 'cupom', 'plan_id' => 'plano']);
+        $plan = Plan::find((int) $data['plan_id']);
+        if (! $plan || ! $plan->selfServiceAvailable()) {
+            return response()->json(['message' => 'Escolha um dos planos para contratar.'], 422);
+        }
+        try {
+            $coupon = $coupons->check($data['code'], $request->user()->account, $plan);
+        } catch (CouponException $e) {
+            return response()->json(['message' => $e->getMessage(), 'errors' => ['coupon' => [$e->getMessage()]]], 422);
+        }
+
+        return response()->json(['coupon' => Coupons::summary($plan, $coupon)]);
+    }
+
+    /** Cupom de uma assinatura ou pedido para as telas (código, % e desconto por ciclo), ou null. */
+    protected static function couponInfo(Subscription $sub): ?array
+    {
+        $coupon = $sub->coupon_id ? $sub->coupon : null;
+
+        return $coupon ? ['code' => $coupon->code, 'pct' => (int) $coupon->discount_pct, 'discount' => (float) $sub->coupon_discount] : null;
     }
 
     /**
@@ -257,6 +313,7 @@ class CheckoutController extends Controller
             'holder_postal_code' => [Rule::requiredIf($card), 'nullable', 'string', 'max:10', 'regex:/^\d{5}-?\d{3}$/'],
             'holder_address_number' => [Rule::requiredIf($card), 'nullable', 'string', 'max:10'],
             'holder_phone' => [Rule::requiredIf($card), 'nullable', 'string', 'max:25', Phone::rule()],
+            'coupon' => ['nullable', 'string', 'max:40'],
         ], [
             'card_cvv.regex' => 'O código de segurança tem 3 ou 4 dígitos.',
             'holder_postal_code.regex' => 'Informe um CEP válido (8 dígitos).',
@@ -264,6 +321,7 @@ class CheckoutController extends Controller
             'plan_id' => 'plano', 'method' => 'forma de pagamento', 'document' => 'CPF ou CNPJ', 'card_number' => 'número do cartão',
             'card_expiry' => 'validade', 'card_cvv' => 'código de segurança', 'card_name' => 'nome impresso no cartão',
             'holder_document' => 'CPF ou CNPJ do titular', 'holder_postal_code' => 'CEP', 'holder_address_number' => 'número', 'holder_phone' => 'celular',
+            'coupon' => 'cupom',
         ]);
 
         // Cartões recusados seguidos na mesma conta: pausa (proteção contra teste de cartões).
@@ -303,7 +361,10 @@ class CheckoutController extends Controller
         }
 
         try {
-            [$sub] = $this->billing()->checkout($account, $plan, self::METHODS[$data['method']], $cardData, $request->ip());
+            [$sub] = $this->billing()->checkout($account, $plan, self::METHODS[$data['method']], $cardData, $request->ip(), $data['coupon'] ?? null);
+        } catch (CouponException $e) {
+            // Cupom que deixou de valer (ou digitado sem conferir): nada foi cobrado; o erro volta no campo do cupom.
+            return response()->json(['message' => $e->getMessage(), 'errors' => ['coupon' => [$e->getMessage()]]], 422);
         } catch (AsaasUncertainException) {
             // Sem resposta do Asaas no cartão: a página fica em "confirmando" e consulta a situação (nada de repetir).
             $pending = $account->fresh()->pendingSubscription;
@@ -365,7 +426,9 @@ class CheckoutController extends Controller
             'plan' => ['id' => $sub->plan_id, 'name' => $sub->plan?->name, 'cycle' => $sub->plan?->cycle],
             'value' => $sub->effectiveValue(),
             'list_value' => (float) $sub->value,
+            // Desconto total; a parte do cupom e o cupom à parte (o do plano é a diferença).
             'discount' => (float) $sub->discount,
+            'coupon' => self::couponInfo($sub),
             'due_date' => $payment?->due_date?->toDateString(),
             'pix' => $open && $method === 'pix' ? $billing->pixFor($payment) : null,
             'boleto' => $open && $method === 'boleto' ? $billing->boletoFor($payment) : null,

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Mail\EnvelopeNotification;
 use App\Models\Account;
 use App\Models\AppRelease;
+use App\Models\Coupon;
 use App\Models\Envelope;
 use App\Models\FeatureOverride;
 use App\Models\ModuleReview;
@@ -587,6 +588,33 @@ class NotificationCenterTest extends TestCase
         $this->assertTrue(NotificationCatalog::wants($maria, 'support.reply', 'email'));
         $this->actingAs($maria)->put(route('settings.notifications.update'), ['app' => ['support.reply' => true], 'email' => ['support.reply' => false]])->assertSessionHasNoErrors();
         $this->assertFalse(NotificationCatalog::wants($maria->fresh(), 'support.reply', 'email'));
+    }
+
+    public function test_coupon_notices_reach_the_plans_team_once_per_limit(): void
+    {
+        $plans = User::factory()->superadmin()->create();
+        $noPlans = User::factory()->superadmin()->create();
+        FeatureOverride::create(['feature_key' => 'superadmin.plans', 'scope' => 'user', 'scope_id' => $noPlans->id, 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $coupon = Coupon::create(['code' => 'PARCEIRO', 'discount_pct' => 15, 'max_redemptions' => 50]);
+
+        app(PlatformAlerts::class)->couponExhausted($coupon);
+        app(PlatformAlerts::class)->couponExhausted($coupon);
+        $notice = $this->presented($plans, 'platform.coupon_exhausted');
+        $this->assertSame('O cupom PARCEIRO esgotou', $notice['title']);
+        $this->assertStringStartsWith('Os 50 usos do limite foram confirmados', $notice['body']);
+        $this->assertSame(route('superadmin.coupons.index', [], false), $notice['url']);
+        $this->assertSame('warning', $notice['tone']);
+        $this->assertSame(1, UserNotification::where('type', 'platform.coupon_exhausted')->count(), 'um aviso por limite, só para quem tem o módulo Planos');
+        // Com o limite aumentado e esgotado de novo, outro aviso.
+        $coupon->update(['max_redemptions' => 80]);
+        app(PlatformAlerts::class)->couponExhausted($coupon);
+        $this->assertSame(2, UserNotification::where('user_id', $plans->id)->where('type', 'platform.coupon_exhausted')->count());
+
+        // "Plano contratado" cita o cupom quando houver.
+        $customer = User::factory()->create();
+        app(PlatformAlerts::class)->checkoutPaid($customer->account, Plan::factory()->create(['name' => 'Selo']), 77, 62.91, 'PARCEIRO');
+        $this->assertSame('Pagamento confirmado: R$ 62,91, com o cupom PARCEIRO.', $this->presented($plans, 'platform.checkout_paid')['body']);
     }
 
     public function test_old_notifications_are_pruned(): void

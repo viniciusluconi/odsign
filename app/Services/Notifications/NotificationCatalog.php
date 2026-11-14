@@ -94,6 +94,8 @@ class NotificationCatalog
             'label' => 'Nova conta pelo cadastro', 'description' => 'Cada conta criada pelo cadastro público.'],
         'platform.checkout_paid' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Package', 'tone' => 'success',
             'label' => 'Plano contratado', 'description' => 'Uma conta pagou a contratação online e o plano foi ativado.'],
+        'platform.coupon_exhausted' => ['category' => 'platform', 'audience' => 'team', 'module' => 'plans', 'icon' => 'BadgePercent', 'tone' => 'warning',
+            'label' => 'Cupom esgotado', 'description' => 'O pagamento que fechou o limite de usos de um cupom (Planos › Cupons). Quem já usou continua com o desconto.'],
         'platform.plan_canceled' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Ban', 'tone' => 'warning',
             'label' => 'Plano cancelado por uma conta', 'description' => 'Cada cancelamento feito pelo cliente em Plano e cobrança, com o último dia do plano.'],
         'platform.plan_resumed' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Package', 'tone' => 'success',
@@ -378,8 +380,14 @@ class NotificationCatalog
             'platform.checkout_paid' => [
                 'actor' => $v['account'] ?? null,
                 'title' => ($v['account'] ?? 'Uma conta').' contratou o plano '.($v['plan'] ?? ''),
-                'body' => 'Pagamento confirmado'.(isset($v['value']) ? ': '.self::money($v['value']) : '').'.',
+                'body' => 'Pagamento confirmado'.(isset($v['value']) ? ': '.self::money($v['value']) : '').(! empty($v['coupon']) ? ', com o cupom '.$v['coupon'] : '').'.',
                 'url' => $subjectId ? self::path('superadmin.accounts.show', $subjectId) : null,
+            ],
+            'platform.coupon_exhausted' => [
+                'title' => 'O cupom '.($v['coupon'] ?? '').' esgotou',
+                'body' => ((int) ($v['limit'] ?? 0) === 1 ? 'O único uso do limite foi confirmado' : 'Os '.(int) ($v['limit'] ?? 0).' usos do limite foram confirmados')
+                    .'; ele não vale mais para novas contratações. Para continuar, aumente o limite em Planos › Cupons.',
+                'url' => self::path('superadmin.coupons.index'),
             ],
             'platform.plan_canceled' => [
                 'actor' => $v['account'] ?? null,

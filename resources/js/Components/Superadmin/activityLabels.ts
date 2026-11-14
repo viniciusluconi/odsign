@@ -27,9 +27,10 @@ export const ACTION_LABELS: Record<string, string> = {
     whatsapp_contact: 'salvou o contato na',
     support_offers_accepted: 'registrou o aceite de ofertas pelo WhatsApp na',
     support_offers_declined: 'registrou que não quer ofertas pelo WhatsApp na',
+    coupon_redeemed: 'registrou o uso de cupom na',
 };
 
-export const TARGET_LABELS: Record<string, string> = { User: 'usuário', Account: 'conta', Envelope: 'envelope', Plan: 'plano', Payment: 'cobrança', Subscription: 'assinatura', Integration: 'integração', Contact: 'contato', Folder: 'pasta', SupportConversation: 'conversa do WhatsApp com', ApiToken: 'token da API', Webhook: 'webhook' };
+export const TARGET_LABELS: Record<string, string> = { User: 'usuário', Account: 'conta', Envelope: 'envelope', Plan: 'plano', Coupon: 'cupom', Payment: 'cobrança', Subscription: 'assinatura', Integration: 'integração', Contact: 'contato', Folder: 'pasta', SupportConversation: 'conversa do WhatsApp com', ApiToken: 'token da API', Webhook: 'webhook' };
 
 export type ActionTone = 'success' | 'danger' | 'warning' | 'info' | 'neutral';
 

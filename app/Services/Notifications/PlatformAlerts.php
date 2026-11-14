@@ -4,6 +4,7 @@ namespace App\Services\Notifications;
 
 use App\Models\Account;
 use App\Models\AppRelease;
+use App\Models\Coupon;
 use App\Models\ModuleReview;
 use App\Models\Plan;
 use App\Models\SealCertificate;
@@ -39,11 +40,19 @@ class PlatformAlerts
         ], 'account', $account->id, "signup:{$account->id}", once: true));
     }
 
-    public function checkoutPaid(Account $account, ?Plan $plan, int|string $subscriptionId, ?float $value = null): void
+    public function checkoutPaid(Account $account, ?Plan $plan, int|string $subscriptionId, ?float $value = null, ?string $coupon = null): void
     {
         NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.checkout_paid', array_filter([
-            'account' => $account->name, 'plan' => $plan?->name, 'value' => $value,
+            'account' => $account->name, 'plan' => $plan?->name, 'value' => $value, 'coupon' => $coupon,
         ], fn ($v) => $v !== null), 'account', $account->id, "checkout:{$subscriptionId}", once: true));
+    }
+
+    /** O pagamento confirmado que fechou o limite de usos de um cupom (Coupons::redeem): um aviso por limite. */
+    public function couponExhausted(Coupon $coupon): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.coupon_exhausted', [
+            'coupon' => $coupon->code, 'limit' => (int) $coupon->max_redemptions,
+        ], 'coupon', $coupon->id, 'coupon-exhausted:'.$coupon->id.':'.$coupon->max_redemptions, once: true));
     }
 
     /** Plano cancelado pelo cliente em Plano e cobrança (PlanCancellation::cancel), com o último dia do plano. */

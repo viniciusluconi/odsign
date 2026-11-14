@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { ArrowLeft, Barcode, Check, CircleCheck, Copy, CreditCard, Download, ExternalLink, Lock, QrCode, ShieldCheck } from '@/icons';
+import { ArrowLeft, BadgePercent, Barcode, Check, CircleCheck, Copy, CreditCard, Download, ExternalLink, Lock, QrCode, ShieldCheck } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
@@ -40,7 +40,9 @@ interface Order {
     plan: { id: number; name: string | null; cycle: Cycle | null };
     value: number;
     list_value: number;
+    // Desconto total (plano + cupom); a parte do cupom vem em coupon.discount.
     discount: number;
+    coupon: { code: string; pct: number; discount: number } | null;
     due_date: string | null;
     pix: { image: string | null; payload: string; expires_at: string | null } | null;
     boleto: { line: string; pdf_url: string | null } | null;
@@ -57,9 +59,21 @@ const props = defineProps<{
     order: Order | null;
     otherPending: { plan: string | null; cycle: Cycle | null } | null;
     trial: { plan_id: number; plan: string | null; until: string | null } | null;
+    // Cupom vindo de um link (?cupom=): conferido e aplicado ao abrir.
+    couponCode: string | null;
     supportUrl: string | null;
     today: string;
 }>();
+/** Cupom conferido pelo servidor para um plano: valores por ciclo (desconto do cupom sobre o preço já com o do plano). */
+interface CouponQuote {
+    code: string;
+    pct: number;
+    plan_id: number;
+    list_value: number;
+    plan_discount: number;
+    discount: number;
+    value: number;
+}
 
 // ---- Plano e ciclo (anual é o padrão; só muda se a pessoa escolheu o mensal) ----
 const planId = ref(props.planId);
@@ -114,10 +128,62 @@ watch(
     },
 );
 
+// ---- Cupom de desconto: conferido na hora pelo servidor (e de novo ao gerar a cobrança) ----
+const couponOpen = ref(!!props.couponCode);
+const couponInput = ref(props.couponCode ?? '');
+const coupon = ref<CouponQuote | null>(null);
+const couponError = ref<string | null>(null);
+const couponBusy = ref(false);
+let couponRequest = 0;
+/** O cupom aplicado vale para o plano (ciclo) escolhido agora; ao trocar de ciclo ele é conferido de novo. */
+const applied = computed(() => (coupon.value && coupon.value.plan_id === planId.value ? coupon.value : null));
+async function applyCoupon(code = couponInput.value): Promise<boolean> {
+    const value = code.trim().toUpperCase();
+    couponError.value = null;
+    if (!value) {
+        couponError.value = 'Informe o código do cupom.';
+        return false;
+    }
+    const ticket = ++couponRequest;
+    couponBusy.value = true;
+    try {
+        const res = await http<{ coupon: CouponQuote }>(route('settings.plan.coupon'), 'POST', { code: value, plan_id: planId.value });
+        if (ticket !== couponRequest) return false;
+        coupon.value = res.coupon;
+        couponInput.value = res.coupon.code;
+        return true;
+    } catch (e) {
+        if (ticket !== couponRequest) return false;
+        coupon.value = null;
+        couponError.value = e instanceof HttpError ? (e.errors.coupon?.[0] ?? e.message) : 'Não foi possível conferir o cupom agora. Tente de novo.';
+        return false;
+    } finally {
+        if (ticket === couponRequest) couponBusy.value = false;
+    }
+}
+function removeCoupon() {
+    couponRequest++;
+    coupon.value = null;
+    couponError.value = null;
+    couponInput.value = '';
+    couponBusy.value = false;
+}
+// Trocou o ciclo (Anual/Mensal) com um cupom aplicado, ou recusado só naquele ciclo: confere de novo para o outro plano
+// (voltar ao ciclo em que ele vale o aplica sem outro clique).
+watch(planId, () => {
+    const code = coupon.value?.code ?? (couponError.value ? couponInput.value.trim() : '');
+    if (code) void applyCoupon(code);
+});
+onMounted(() => {
+    if (props.couponCode && !props.order) void applyCoupon(props.couponCode);
+});
+// O que se paga por ciclo: com o cupom aplicado ao plano escolhido, o valor dele.
+const total = computed(() => applied.value?.value ?? price.value);
+
 const cta = computed(() => {
-    if (method.value === 'pix') return `Gerar Pix de ${money(price.value)}`;
-    if (method.value === 'boleto') return `Gerar boleto de ${money(price.value)}`;
-    return `Pagar ${money(price.value)}`;
+    if (method.value === 'pix') return `Gerar Pix de ${money(total.value)}`;
+    if (method.value === 'boleto') return `Gerar boleto de ${money(total.value)}`;
+    return `Pagar ${money(total.value)}`;
 });
 
 function clientErrors(): Record<string, string> {
@@ -147,12 +213,15 @@ async function submit() {
     Object.keys(errors).forEach((k) => delete errors[k]);
     Object.assign(errors, clientErrors());
     if (Object.keys(errors).length) return;
+    // Código digitado sem clicar em Aplicar: confere antes (recusado, nada é enviado e o erro fica no campo).
+    if (couponOpen.value && couponInput.value.trim() && !applied.value && !(await applyCoupon())) return;
     processing.value = true;
     const card = method.value === 'credit_card';
     try {
         const res = await http<{ order: Order | null }>(route('settings.plan.checkout'), 'POST', {
             plan_id: planId.value,
             method: method.value,
+            coupon: applied.value?.code ?? null,
             document: props.account.has_document ? null : form.document,
             ...(card
                 ? {
@@ -172,7 +241,12 @@ async function submit() {
         if (!res.order) failure.value = 'Não foi possível acompanhar o pedido. Atualize a página.';
     } catch (e) {
         if (card) form.card_cvv = '';
-        if (e instanceof HttpError && Object.keys(e.errors).length) {
+        if (e instanceof HttpError && e.errors.coupon?.length) {
+            // O cupom deixou de valer entre a conferência e o pagamento (limite, validade): nada foi cobrado.
+            coupon.value = null;
+            couponOpen.value = true;
+            couponError.value = e.errors.coupon[0];
+        } else if (e instanceof HttpError && Object.keys(e.errors).length) {
             for (const [k, v] of Object.entries(e.errors)) errors[k] = v[0];
         } else {
             failure.value = e instanceof Error ? e.message : 'Não foi possível concluir agora. Tente de novo.';
@@ -226,9 +300,16 @@ onBeforeUnmount(() => timer && clearTimeout(timer));
 function otherMethod() {
     if (!order.value) return;
     const m = order.value.method;
+    // O cupom do pedido (também o retomado ao abrir a página) continua no novo pedido.
+    const code = order.value.coupon?.code;
     method.value = m === 'pix' ? 'credit_card' : m === 'boleto' ? 'pix' : 'pix';
     order.value = null;
     failure.value = null;
+    if (code && !applied.value) {
+        couponOpen.value = true;
+        couponInput.value = code;
+        void applyCoupon(code);
+    }
 }
 function cancelOrder() {
     router.post(route('settings.plan.cancel'));
@@ -249,11 +330,14 @@ function pixExpiry(v: string | null): string | null {
 // Nome base da oferta ("Selo"): o ciclo aparece à parte, sem repetir "Selo Anual anual".
 const orderPlan = computed(() => props.offer.name);
 const shownCycle = computed<Cycle>(() => order.value?.plan.cycle ?? cycle.value);
-const shownPrice = computed(() => order.value?.value ?? price.value);
-// Desconto do plano: o do pedido em aberto (o da época) ou o do ciclo escolhido.
+const shownPrice = computed(() => order.value?.value ?? total.value);
+// Descontos: os do pedido em aberto (os da época) ou os do ciclo escolhido, o do plano e o do cupom em linhas separadas.
 const shownList = computed(() => order.value?.list_value ?? (cycle.value === 'yearly' ? props.offer.yearly?.list_price : props.offer.monthly?.list_price) ?? shownPrice.value);
+const shownCoupon = computed(() => (order.value ? order.value.coupon : applied.value ? { code: applied.value.code, pct: applied.value.pct, discount: applied.value.discount } : null));
 const shownDiscount = computed(() => Math.max(0, Math.round((shownList.value - shownPrice.value) * 100) / 100));
-const shownDiscountPct = computed(() => (shownList.value > 0 ? Math.round((shownDiscount.value / shownList.value) * 100) : 0));
+const shownPlanDiscount = computed(() => Math.max(0, Math.round((shownDiscount.value - (shownCoupon.value?.discount ?? 0)) * 100) / 100));
+const shownPlanDiscountPct = computed(() => (shownList.value > 0 ? Math.round((shownPlanDiscount.value / shownList.value) * 100) : 0));
+const shownPerMonth = computed(() => Math.round((shownPrice.value / 12) * 100) / 100);
 const extBtn = (variant: 'accent' | 'secondary') => [
     'inline-flex h-10 items-center justify-center gap-2 rounded-sm border px-3 text-base font-medium whitespace-nowrap transition-colors duration-100',
     variant === 'accent' ? 'border-transparent bg-accent-600 text-white hover:bg-accent-700' : 'border-ink-500 bg-transparent text-ink-900 hover:bg-ink-050',
@@ -287,34 +371,71 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                             </button>
                         </div>
                     </div>
-                    <dl class="space-y-2 p-5 text-sm">
-                        <div class="flex justify-between gap-4">
-                            <dt>Plano {{ orderPlan }} {{ shownCycle === 'yearly' ? 'anual' : 'mensal' }}</dt>
-                            <dd class="tabular-nums">{{ money(shownDiscount ? shownList : shownPrice) }}</dd>
+                    <div class="space-y-3 p-5 text-sm">
+                        <dl class="space-y-2">
+                            <div class="flex justify-between gap-4">
+                                <dt>Plano {{ orderPlan }} {{ shownCycle === 'yearly' ? 'anual' : 'mensal' }}</dt>
+                                <dd class="tabular-nums">{{ money(shownDiscount ? shownList : shownPrice) }}</dd>
+                            </div>
+                            <div v-if="shownPlanDiscount" class="flex justify-between gap-4 text-success-600">
+                                <dt>Desconto de {{ shownPlanDiscountPct }}%</dt>
+                                <dd class="tabular-nums">−{{ money(shownPlanDiscount) }}</dd>
+                            </div>
+                            <div v-if="shownCoupon" class="flex justify-between gap-4 text-success-600">
+                                <dt>Cupom {{ shownCoupon.code }} ({{ shownCoupon.pct }}%)</dt>
+                                <dd class="tabular-nums">−{{ money(shownCoupon.discount) }}</dd>
+                            </div>
+                            <div v-if="shownCycle === 'yearly' && offer.yearly" class="flex justify-between gap-4 text-ink-700">
+                                <dt>Equivale a</dt>
+                                <dd class="tabular-nums">{{ money(shownPerMonth) }}/mês</dd>
+                            </div>
+                            <div v-if="shownCycle === 'yearly' && offer.yearly?.savings_value" class="flex justify-between gap-4 text-success-600">
+                                <dt>Economia em relação ao mensal</dt>
+                                <dd class="tabular-nums">−{{ money(offer.yearly.savings_value) }}</dd>
+                            </div>
+                        </dl>
+
+                        <!-- Cupom de desconto, em destaque (fundo névoa, raio 8): conferido na hora; com o pedido gerado, fica só a linha acima -->
+                        <div v-if="!order" class="rounded-md bg-accent-100 p-3">
+                            <p v-if="applied" class="flex items-center justify-between gap-3">
+                                <span class="inline-flex min-w-0 items-center gap-1.5"><BadgePercent :size="18" class="shrink-0 text-success-600" /><span class="truncate">Cupom <b class="font-semibold">{{ applied.code }}</b> aplicado</span></span>
+                                <button type="button" class="shrink-0 text-sm font-medium text-accent-600 hover:underline" @click="removeCoupon">Remover</button>
+                            </p>
+                            <button v-else-if="!couponOpen" type="button" class="flex w-full items-center gap-1.5 text-left text-sm font-medium text-accent-600 hover:underline" @click="couponOpen = true">
+                                <BadgePercent :size="18" class="shrink-0" />Tenho um cupom de desconto
+                            </button>
+                            <div v-else class="flex items-start gap-2">
+                                <div class="min-w-0 flex-1">
+                                    <UiInput
+                                        id="ck-coupon"
+                                        v-model="couponInput"
+                                        label="Cupom de desconto"
+                                        maxlength="30"
+                                        autocomplete="off"
+                                        spellcheck="false"
+                                        placeholder="Código do cupom"
+                                        :error="couponError"
+                                        @keydown.enter.prevent="applyCoupon()"
+                                    />
+                                </div>
+                                <UiButton class="mt-6 shrink-0" :loading="couponBusy" @click="applyCoupon()">Aplicar</UiButton>
+                            </div>
                         </div>
-                        <div v-if="shownDiscount" class="flex justify-between gap-4 text-success-600">
-                            <dt>Desconto de {{ shownDiscountPct }}%</dt>
-                            <dd class="tabular-nums">−{{ money(shownDiscount) }}</dd>
-                        </div>
-                        <div v-if="shownCycle === 'yearly' && offer.yearly" class="flex justify-between gap-4 text-ink-700">
-                            <dt>Equivale a</dt>
-                            <dd class="tabular-nums">{{ money(offer.yearly.per_month) }}/mês</dd>
-                        </div>
-                        <div v-if="shownCycle === 'yearly' && offer.yearly?.savings_value" class="flex justify-between gap-4 text-success-600">
-                            <dt>Economia em relação ao mensal</dt>
-                            <dd class="tabular-nums">−{{ money(offer.yearly.savings_value) }}</dd>
-                        </div>
-                        <div class="flex items-baseline justify-between gap-4 border-t border-ink-100 pt-3">
-                            <dt class="text-base font-semibold">Total hoje</dt>
-                            <dd class="font-display text-2xl font-semibold tabular-nums">{{ money(shownPrice) }}</dd>
-                        </div>
+
+                        <dl>
+                            <div class="flex items-baseline justify-between gap-4 border-t border-ink-100 pt-3">
+                                <dt class="text-base font-semibold">Total hoje</dt>
+                                <dd class="font-display text-2xl font-semibold tabular-nums">{{ money(shownPrice) }}</dd>
+                            </div>
+                        </dl>
                         <p class="text-xs text-ink-700">
-                            Depois, {{ money(shownPrice) }} por {{ per(shownCycle) }}<template v-if="shownDiscount"> (com o desconto)</template>, com renovação automática<template v-if="!order"> a partir de {{ formatDate(renewal) }}</template>. Para cancelar, fale com o suporte.
+                            Depois, {{ money(shownPrice) }} por {{ per(shownCycle) }}<template v-if="shownCoupon"> (com {{ shownPlanDiscount ? 'os descontos' : 'o cupom' }}, enquanto você mantiver o plano e o ciclo)</template
+                            ><template v-else-if="shownDiscount"> (com o desconto)</template>, com renovação automática<template v-if="!order"> a partir de {{ formatDate(renewal) }}</template>. Para cancelar, fale com o suporte.
                         </p>
                         <p v-if="trial && !order" class="text-xs text-ink-700">
                             Você está no teste grátis do plano {{ trial.plan }} até {{ formatDate(trial.until) }}. Ao pagar, a assinatura começa hoje e o teste termina.
                         </p>
-                    </dl>
+                    </div>
                     <ul v-if="offer.highlights.length" class="hidden space-y-2 border-t border-ink-100 p-5 text-sm lg:block">
                         <li v-for="h in offer.highlights.slice(0, 5)" :key="h" class="flex gap-2"><Check :size="16" class="mt-0.5 shrink-0 text-accent-600" />{{ h }}</li>
                     </ul>
@@ -567,13 +688,13 @@ const extBtn = (variant: 'accent' | 'secondary') => [
 
                         <!-- Pix -->
                         <div v-else-if="method === 'pix'" class="mt-6 rounded-sm bg-surface-muted p-4 text-sm">
-                            <p>Ao continuar, geramos um QR Code Pix de <b>{{ money(price) }}</b> para você pagar no app do seu banco. A confirmação leva segundos e o plano é ativado na hora.</p>
+                            <p>Ao continuar, geramos um QR Code Pix de <b>{{ money(total) }}</b> para você pagar no app do seu banco. A confirmação leva segundos e o plano é ativado na hora.</p>
                             <p class="mt-2 text-ink-700">Nas renovações, a nova cobrança Pix aparece em Plano e cobrança.</p>
                         </div>
 
                         <!-- Boleto -->
                         <div v-else class="mt-6 rounded-sm bg-surface-muted p-4 text-sm">
-                            <p>Ao continuar, geramos um boleto de <b>{{ money(price) }}</b> com vencimento em 3 dias. O banco leva até 3 dias úteis para confirmar o pagamento; o plano é ativado na confirmação.</p>
+                            <p>Ao continuar, geramos um boleto de <b>{{ money(total) }}</b> com vencimento em 3 dias. O banco leva até 3 dias úteis para confirmar o pagamento; o plano é ativado na confirmação.</p>
                             <p class="mt-2 text-ink-700">Nas renovações, o novo boleto aparece em Plano e cobrança.</p>
                         </div>
                     </section>
@@ -583,7 +704,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                     <div class="space-y-3">
                         <UiButton type="submit" variant="accent" size="lg" block :loading="processing"><Lock v-if="method === 'credit_card'" :size="20" />{{ cta }}</UiButton>
                         <p class="text-center text-xs text-ink-700">
-                            Ao continuar, você autoriza a cobrança de {{ money(price) }} agora e a cada {{ per(cycle) }} até cancelar. O plano muda quando o pagamento for confirmado.
+                            Ao continuar, você autoriza a cobrança de {{ money(total) }} agora e a cada {{ per(cycle) }} até cancelar. O plano muda quando o pagamento for confirmado.
                         </p>
                     </div>
                 </form>

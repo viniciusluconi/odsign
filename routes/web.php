@@ -219,6 +219,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             // Página de pagamento própria (cartão, Pix ou boleto pelo Asaas, sem tokenização nem cartão guardado).
             Route::get('/plano/pagamento', [CheckoutController::class, 'payment'])->name('plan.payment');
             Route::post('/plano/pagamento', [CheckoutController::class, 'pay'])->middleware('throttle:10,1')->name('plan.checkout');
+            // Cupom de desconto digitado na página de pagamento: conferido na hora para o plano escolhido.
+            Route::post('/plano/cupom', [CheckoutController::class, 'coupon'])->middleware('throttle:20,1')->name('plan.coupon');
             Route::get('/plano/pagamento/situacao', [CheckoutController::class, 'status'])->middleware('throttle:60,1')->name('plan.payment.status');
             Route::post('/plano/cancelar', [CheckoutController::class, 'cancel'])->name('plan.cancel');
             // Cancelar o plano (a cobrança recorrente para na hora; o plano segue até o fim do período pago).
@@ -291,6 +293,12 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::put('/planos/{plan}', [Superadmin\PlanController::class, 'update'])->name('plans.update');
             Route::delete('/planos/{plan}', [Superadmin\PlanController::class, 'destroy'])->name('plans.destroy');
             Route::post('/planos/{plan}/restaurar', [Superadmin\PlanController::class, 'restore'])->withTrashed()->name('plans.restore');
+            // Cupons de desconto da contratação online: aba Cupons de Planos (mesma permissão).
+            Route::get('/planos/cupons', [Superadmin\CouponController::class, 'index'])->name('coupons.index');
+            Route::post('/planos/cupons', [Superadmin\CouponController::class, 'store'])->name('coupons.store');
+            Route::put('/planos/cupons/{coupon}', [Superadmin\CouponController::class, 'update'])->name('coupons.update');
+            Route::delete('/planos/cupons/{coupon}', [Superadmin\CouponController::class, 'destroy'])->name('coupons.destroy');
+            Route::post('/planos/cupons/{coupon}/restaurar', [Superadmin\CouponController::class, 'restore'])->withTrashed()->name('coupons.restore');
         });
         Route::middleware('superadmin:billing')->group(function () {
             Route::get('/cobrancas', [Superadmin\BillingController::class, 'index'])->name('billing.index');

@@ -13,8 +13,8 @@ Espelha no Asaas (API v3) as cobranças do Superadmin: clientes, assinaturas dos
 | Superadmin › Cobranças (`/superadmin/cobrancas`, `Superadmin\BillingController`, `Pages/Superadmin/Billing/Index.vue`) | assinaturas (desconto, cortesia, forma de pagamento, 1º vencimento), cobranças avulsas, cancelar, marcar como paga (`receiveInCash`), reenviar link, aba Inadimplência (dias para suspender) |
 | Superadmin › Integrações › Asaas (`Superadmin\IntegrationController`, `Pages/Superadmin/Integrations.vue`) | API key, ambiente, token do webhook, dias para suspensão; teste de conexão; URL do webhook para copiar |
 | `App\Services\IntegrationConfigurator` | integração ativa no painel sobrescreve o `.env` (`ASAAS_API_KEY`, `ASAAS_ENVIRONMENT`, `ASAAS_WEBHOOK_TOKEN`, `ASAAS_SUSPEND_AFTER_DAYS`) |
-| Contratação online (página de pagamento própria) | `CheckoutController::payment/pay/status`, rotas `settings.plan.payment` (GET `/configuracoes/plano/pagamento?plano=`), `settings.plan.checkout` (POST JSON, `throttle:10,1`) e `settings.plan.payment.status` (GET JSON `?pedido=`); tela `Pages/Settings/Checkout.vue`, utilitários `lib/card.ts` e `lib/document.ts`, logotipos das bandeiras em `public/img/card-brands/` (CC0) |
-| Modelos | `Account` (`asaas_customer_id`, `status`, `suspended_at`, `settings.billing_suspended_at`; `subscription` = assinatura em vigor, `pendingSubscription` = pedido da contratação online), `Subscription` (`asaas_subscription_id`, status `active/overdue/canceled/courtesy/pending`, `next_due_date` = próximo vencimento), `Payment` (`asaas_payment_id`, status `pending/received/overdue/canceled/refunded`) |
+| Contratação online (página de pagamento própria) | `CheckoutController::payment/pay/status/coupon`, rotas `settings.plan.payment` (GET `/configuracoes/plano/pagamento?plano=&cupom=`), `settings.plan.checkout` (POST JSON, `throttle:10,1`, campo `coupon`), `settings.plan.coupon` (POST JSON, `throttle:20,1`: confere o cupom para o plano) e `settings.plan.payment.status` (GET JSON `?pedido=`); tela `Pages/Settings/Checkout.vue`, utilitários `lib/card.ts` e `lib/document.ts`, logotipos das bandeiras em `public/img/card-brands/` (CC0) |
+| Modelos | `Account` (`asaas_customer_id`, `status`, `suspended_at`, `settings.billing_suspended_at`; `subscription` = assinatura em vigor, `pendingSubscription` = pedido da contratação online), `Subscription` (`asaas_subscription_id`, status `active/overdue/canceled/courtesy/pending`, `next_due_date` = próximo vencimento; `value` = preço de tabela, `discount` = desconto total por ciclo, `coupon_id`/`coupon_discount` = o cupom e a parte dele), `Payment` (`asaas_payment_id`, status `pending/received/overdue/canceled/refunded`), `Coupon` e `CouponRedemption` (cupons de desconto, `App\Services\Billing\Coupons`) |
 
 ## Regras importantes
 
@@ -78,11 +78,29 @@ retomada). Campos do cartão na ordem número → validade → CVV → nome (Bay
   15 s por pedido, então funciona mesmo sem webhook. Estados: `paid`, `awaiting`, `processing`, `canceled`. Só pedidos
   da própria conta (404 para outras).
 - Renovações pendentes (mensalidades) continuam com o link da cobrança do Asaas na tabela de cobranças.
+- **Cupom de desconto** (14/11/2026, `App\Services\Billing\Coupons`, cadastro em Superadmin › Planos › Cupons; regras
+  de negócio em `docs/estrategia-comercial.md`, seção 6, item 7). Na página de pagamento, **Tenho um cupom de desconto**
+  abre o campo; **Aplicar** chama `settings.plan.coupon`, que confere código (maiúsculas ou minúsculas), ativo, vigência,
+  uma vez por conta, plano (o anual ligado a um mensal conta como o mensal), ciclo, limite de usos e o mínimo de
+  R$ 5,00 por cobrança, e devolve os valores. O link `/contratar/{plano}?cupom=CODIGO` leva o código até a página, que
+  aplica ao abrir. O pagamento manda `coupon`; `checkout` confere de novo antes de substituir um pedido em aberto
+  (recusado, nada muda e o erro volta no campo, `errors.coupon`) e outra vez sob a trava do cupom (`coupon:ID`) na hora
+  de criar o pedido, contando os pedidos de outras contas aguardando pagamento há até 7 dias (`Coupons::HOLD_DAYS`):
+  dois pedidos simultâneos não passam do limite. O pedido grava `value` (tabela), `discount` (plano + cupom),
+  `coupon_id` e `coupon_discount` (o cupom incide sobre o preço já com o desconto do plano, em centavos) e o Asaas recebe
+  o **valor final** na assinatura, com a descrição "Plano X (20% de desconto, cupom CODIGO de 10%)": todas as
+  renovações saem com ele, sem o campo `discount` do Asaas (desconto condicionado ao pagamento até alguns dias antes
+  do vencimento, que se perde com atraso). Reaproveitar o Pix/boleto em aberto exige o mesmo cupom. O uso (`coupon_redemptions`, único por conta e
+  cupom) só é gravado quando a 1ª cobrança é paga (`activatePending` → `Coupons::redeem`, que nunca impede a ativação),
+  com o log `coupon_redeemed` e, se fechou o limite, o aviso `platform.coupon_exhausted`. Cancelar e desfazer mantêm
+  a mesma assinatura (e o valor: a assinatura nova do desfazer recusado usa `effectiveValue()`); trocar de plano ou de
+  ciclo é um pedido novo, sem o cupom.
 
 ## Testes
 
 - `tests/Feature/CheckoutTest.php`: página de pagamento (Pix com QR Code, boleto com linha digitável e PDF, cartão enviado sem token e nada gravado em banco/log/sessão, próximo vencimento um ano depois do plano anual pago, recusa sem efeito e pausa após recusas, cartão sem resposta não repetido e conferido por referência, descarte após 3 min, isolamento entre contas, só administradores). Vencimentos comparados com o dia de Brasília (`Dates::today()`), não com o de UTC.
 - `tests/Feature/AsaasIntegrationTest.php`: cliente (sandbox/produção, container, mensagens de erro sem a chave, timeout), teste de conexão pelo painel (`/myAccount/commercialInfo/`), validação ao salvar, assinatura/avulsa pelo painel com valores em reais, recusa do Asaas sem efeito parcial, troca de plano, baixa manual/cancelamento só de cobranças em aberto, webhook (token, eventos desconhecidos/malformados, espelhamento único, idempotência, fora de ordem, mapeamento de status, vínculo por referência sem cruzar contas, sem tenant), suspensão (dias, conta paga, conta do Superadmin, limite "mais de N dias", cobranças só locais marcadas como vencidas) e reativação (só automática, só depois de quitar tudo, sem contar a cobrança de pedido abandonado), pedido pendente preservado quando o Asaas recusa a assinatura, pedido cancelado nunca como assinatura em vigor (ativação do pedido pago, troca pelo painel e avulsa), uma assinatura em vigor por conta mesmo com duplicadas, próximo vencimento acompanhando as mensalidades, suspensão/reativação no histórico da própria conta, datas no fuso de exibição (dia do pagamento, recebido no mês), agendamento diário.
+- `tests/Feature/CouponTest.php`: cadastro dos cupons no Superadmin (validações, código e desconto fixos, lixeira com Desfazer, permissão de Planos), conferência de cada regra na página de pagamento e pelo link `?cupom=`, valor final no Asaas e nas renovações, uso só com o pagamento, vaga segura pelo pedido (e devolvida ao cancelar, e solta depois de 7 dias), aviso de esgotado uma vez por limite, recusas sem efeito (cupom desligado antes de pagar, cartão recusado), teste grátis, cancelar e desfazer com o cupom, troca de plano sem ele e os cupons liberados para o assistente.
 - `tests/Feature/SuperadminTest.php`: fluxo local de cobranças + webhook + suspensão; cliente no sandbox.
 - Todos com `Http::fake` e `Http::preventStrayRequests()`; a API real nunca é chamada.
 
