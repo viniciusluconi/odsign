@@ -4,8 +4,9 @@ Plano do aplicativo iOS do ODSign: o que ele faz, por que é nativo, como passa 
 construído, testado e publicado **sem um Mac** (GitHub Actions). A parte técnica (endpoints, login, push, código) fica
 em [`docs/modulos/app-ios.md`](modulos/app-ios.md); os comandos, em [`ios/README.md`](../ios/README.md).
 
-Situação em 14/11/2026: backend e app implementados, núcleo testado no Linux; **falta a primeira compilação no macOS**
-(GitHub Actions, depois de escolher o plano de minutos) e tudo o que depende da conta de desenvolvedor da Apple.
+Situação em 14/11/2026: backend e app implementados; o app **compila e passa nos testes no macOS** pelo GitHub Actions
+(Xcode 26.6, testes de unidade e de interface, capturas da loja). Falta tudo o que depende da conta de desenvolvedor da
+Apple (assinatura, TestFlight e envio para revisão).
 
 ## 1. O que o app é
 
