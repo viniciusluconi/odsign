@@ -61,6 +61,11 @@ struct EnvelopesView: View {
         @Bindable var app = app
         NavigationStack(path: $app.envelopesPath) {
             List {
+                // Filtros como primeira linha (uma barra presa acima da lista ficava coberta pelo efeito de borda do iOS 26).
+                FilterBar(selection: $app.envelopesFilter)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
                 if let error = model.error {
                     NoticeBanner(message: error, actionTitle: "Tentar de novo") {
                         Task { await model.reload(app) }
@@ -86,9 +91,6 @@ struct EnvelopesView: View {
                 }
             }
             .listStyle(.plain)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                FilterBar(selection: $app.envelopesFilter)
-            }
             .overlay {
                 if model.loading && model.items.isEmpty {
                     LoadingView()
@@ -98,6 +100,7 @@ struct EnvelopesView: View {
                         title: model.search.isEmpty ? app.envelopesFilter.emptyMessage : "Nada encontrado para “\(model.search)”.",
                         message: model.search.isEmpty ? nil : "Busque pelo assunto ou pelo nome ou e-mail de um destinatário."
                     )
+                    .padding(.top, 60)
                 }
             }
             .searchable(text: $model.search, prompt: "Assunto, nome ou e-mail")
@@ -158,7 +161,6 @@ struct FilterBar: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
         }
-        .background(.bar)
     }
 }
 

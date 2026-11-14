@@ -61,7 +61,13 @@ final class ODSignUITests: XCTestCase {
     func testAccountHasDeletionAndNoPlans() {
         let app = launch()
         app.tabBars.buttons["Conta"].tap()
-        XCTAssertTrue(element(app, containing: "Excluir minha conta").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, containing: "Segurança").waitForExistence(timeout: 5))
+        // O item fica no fim da lista: a lista só cria as linhas visíveis.
+        let deletion = element(app, containing: "Excluir minha conta")
+        for _ in 0..<4 where !deletion.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(deletion.waitForExistence(timeout: 5))
         XCTAssertFalse(element(app, containing: "plano").exists, "o app não fala de plano nem de contratação")
         XCTAssertFalse(element(app, containing: "Plano").exists)
     }

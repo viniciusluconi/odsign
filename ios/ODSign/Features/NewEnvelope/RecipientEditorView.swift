@@ -270,12 +270,12 @@ enum ContactPicker {
         func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
             let name = CNContactFormatter.string(from: contact, style: .fullName) ?? [contact.givenName, contact.familyName].filter { !$0.isEmpty }.joined(separator: " ")
             let mobile = contact.phoneNumbers.first { $0.label == CNLabelPhoneNumberMobile || $0.label == CNLabelPhoneNumberiPhone } ?? contact.phoneNumbers.first
-            let picked = Picked(name: name, email: contact.emailAddresses.first.map { String($0.value) }, phone: mobile?.value.stringValue)
-            DispatchQueue.main.async { self.onPick(picked) }
+            // O seletor chama o delegate na thread principal.
+            onPick(Picked(name: name, email: contact.emailAddresses.first.map { String($0.value) }, phone: mobile?.value.stringValue))
         }
 
         func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
-            DispatchQueue.main.async { self.onPick(nil) }
+            onPick(nil)
         }
     }
 }
