@@ -13,6 +13,7 @@ use App\Services\Consent\MarketingConsent;
 use App\Services\Journeys\JourneyService;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Sms\SmsService;
+use App\Support\SignupOrigin;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use RuntimeException;
@@ -123,7 +124,8 @@ class SignupService
                 'email' => $signup->email,
                 'plan_id' => $plan->id,
                 'status' => 'active',
-                'settings' => ['signup' => ['at' => now()->toIso8601String(), 'marketing_opt_in' => $signup->marketing_opt_in, 'ip' => $signup->ip]],
+                // origin: campanha (UTM) e endereço de onde veio o cadastro (SignupOrigin), para medir anúncios e links.
+                'settings' => ['signup' => ['at' => now()->toIso8601String(), 'marketing_opt_in' => $signup->marketing_opt_in, 'ip' => $signup->ip] + array_filter(['origin' => SignupOrigin::normalize($signup->origin)])],
             ]);
             $user = new User(['account_id' => $account->id, 'name' => $name, 'email' => $signup->email, 'phone' => $signup->phone, 'role' => 'admin', 'status' => 'active']);
             // A senha já está em hash no cadastro (o cast "hashed" não refaz o hash).

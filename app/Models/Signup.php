@@ -15,11 +15,12 @@ class Signup extends Model
 {
     public const TTL_HOURS = 24;
 
-    protected $fillable = ['email', 'first_name', 'last_name', 'company', 'phone', 'password', 'marketing_opt_in', 'ip', 'user_agent', 'user_id', 'phone_verified_at', 'completed_at'];
+    // origin: de onde veio o cadastro (campanha UTM e endereço de chegada), App\Support\SignupOrigin.
+    protected $fillable = ['email', 'first_name', 'last_name', 'company', 'phone', 'password', 'marketing_opt_in', 'ip', 'user_agent', 'origin', 'user_id', 'phone_verified_at', 'completed_at'];
 
     protected $hidden = ['password'];
 
-    protected $casts = ['marketing_opt_in' => 'boolean', 'phone_verified_at' => 'datetime', 'completed_at' => 'datetime', 'password' => 'hashed'];
+    protected $casts = ['marketing_opt_in' => 'boolean', 'origin' => 'array', 'phone_verified_at' => 'datetime', 'completed_at' => 'datetime', 'password' => 'hashed'];
 
     /** Celular sempre só com dígitos e o código do país; inválido vira vazio. */
     protected function phone(): Attribute

@@ -34,7 +34,24 @@
 - Um cartão por plano: o anual é ligado ao mensal pelo campo **Mesmo plano no ciclo mensal** (`plans.monthly_plan_id`).
 - Campos comerciais (Superadmin › Planos › Site e contratação): exibir no site, contratação online, ordem, selo, para quem é,
   destaques extras, texto do botão. As linhas de limites e de funcionalidades ("Tudo do plano anterior, e mais") são automáticas.
-- Comparativo: linhas e textos de ajuda em `config/site.php` (`comparison`), valores sempre dos planos.
+- **Só o que muda de um plano para outro (14/11/2026)**: o cartão mostra os limites (`quotas`: o número em destaque e, numa
+  caixa de destaque `.s-unlimited`, o que é ilimitado no plano, hoje usuários e WhatsApp em todos) e "Tudo do plano anterior,
+  e mais" sem as funcionalidades de base (`FeatureManager::BASE`: envio, contatos, documento pessoal, selfie e as formas de
+  entrar, que não mudam por plano) nem as que valem em todos os planos à venda; o primeiro cartão abre a lista com "Tudo o que
+  vem em todos os planos" (link para `/planos#incluido`).
+- **Incluído em todos os planos** (`/planos#incluido`, `x-site.included`; no app, `Components/Plans/PlanIncluded.vue`): itens
+  de `config/site.php` (`included`) montados por `PlanCatalog::included`. Item com `limit` só aparece quando nenhum plano tem
+  aquele limite; com `feature`, quando a funcionalidade vale em todos os planos à venda (rótulo e ajuda do comparativo quando
+  não informados); funcionalidade do comparativo que passou a valer em todos e não está na lista entra no primeiro grupo.
+- **Destaque dos ilimitados** (`PlanCatalog::unlimited`/`unlimitedPhrase`): o texto do topo de `/planos` e da página inicial,
+  as pílulas abaixo dele, o subtítulo de Plano e cobrança e a pergunta "Pago por usuário ou por mensagem de WhatsApp?" saem
+  só quando todos os planos à venda são ilimitados naquilo (conferido a cada carregamento, nunca texto fixo).
+- Comparativo: linhas e textos de ajuda em `config/site.php` (`comparison`), valores sempre dos planos. Só entra o que muda:
+  limite que nenhum plano inclui some (ex.: SMS zerado em todos) e funcionalidade igual em todos fica de fora (vai para
+  Incluído em todos os planos); grupo vazio some. Coluna do plano com selo em destaque; no computador o cabeçalho com os
+  planos fica preso abaixo do cabeçalho do site, e no celular a tabela rola de lado com a coluna dos recursos fixa. O seletor
+  Anual/Mensal do comparativo só aparece quando algum plano tem anual. No app, o mesmo comparativo abre em **Compare os
+  planos** (`Components/Plans/PlanCompare.vue`), com o plano atual marcado.
 
 ## Contratação
 
@@ -48,6 +65,41 @@
 4. `BillingService::checkout` cria a assinatura no Asaas como pedido **pendente**; a conta só muda de plano quando a 1ª
    cobrança é paga (webhook ou "marcar como paga"). Pedido em aberto pode ser cancelado; cobrança vencida de pedido não suspende a conta.
 5. Sem Asaas configurado, a contratação online fica indisponível (a tela orienta falar com o suporte).
+
+## Origem do cadastro (14/11/2026)
+
+Para medir anúncios e links, o cadastro guarda de onde a pessoa veio, sem cookie:
+
+1. **Campanha (UTM):** quem abre o site ou a central com `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` ou
+   `utm_term` no endereço leva esses parâmetros nos links do próprio site e da central e nos de cadastro e contratação do
+   app (`resources/js/site/campaign.ts`). Nada fica no navegador: a campanha acaba quando a pessoa abre um endereço sem ela.
+2. **Caminho até o cadastro:** o `/cadastro` do site, o `/contratar/{plano}`, o `/cadastro` do app e o desvio do secure.
+   sem o estado (`RequireLoginState`) repassam a UTM e o `ref`: o endereço de onde a pessoa chegou, só domínio e caminho
+   (de outro site, o navegador manda só o domínio; o próprio app e o login não contam).
+3. **Onde fica:** a tela do cadastro guarda a origem na sessão (`App\Support\SignupOrigin`; vale a última campanha, e uma
+   entrada só com o `ref` não apaga a campanha anterior), depois em `signups.origin` (desde a etapa do e-mail, também nos
+   cadastros não concluídos, que somem em 7 dias) e, com a conta criada, em `accounts.settings.signup.origin`.
+4. **Onde ver:** Superadmin › Clientes, quadro Plano e assinatura da conta, linha **Origem do cadastro**
+   (ex.: "youtube · video · teste-30s · de www.youtube.com").
+
+Links de anúncios e de redes sociais devem levar UTM, por exemplo
+`https://odsign.com.br/?utm_source=youtube&utm_medium=video&utm_campaign=teste-30s`. Valores aceitos: letras, números,
+espaço e `. _ - +`, até 100 caracteres (o resto é descartado).
+
+A Política de privacidade descreve isso desde a versão 2.9 (14/11/2026): item **Origem do cadastro** em 3.1, a finalidade
+com legítimo interesse na tabela da seção 4 e, em Cookies (8.1), que a campanha passa só pelo endereço dos links. Guardar
+outro dado de origem exige atualizar a Política antes.
+
+## Referência de mercado para a página de planos (14/11/2026)
+
+Lidas as páginas de preço de Clicksign, ZapSign, Autentique, DocuSign, Dropbox Sign, PandaDoc, Yousign (hoje Youtrust) e Zoho
+Sign (a da D4Sign respondeu 404 e a da signNow só carrega com JavaScript). O que entrou: "Tudo do plano anterior, e mais"
+(Clicksign, ZapSign, DocuSign, PandaDoc, Zoho), números de documentos em destaque no cartão (ZapSign), "Each plan includes"
+(Yousign), selo de destaque e economia do anual no seletor (DocuSign), ajuda em cada linha do comparativo (ZapSign, PandaDoc e
+Dropbox Sign usam dica; aqui o texto fica visível, como na Yousign, porque funciona no toque e no leitor de tela) e perguntas que
+respondem objeções de compra (o que é um envelope, o que acontece no limite, quem assina paga?). O que ficou de fora: comparativo
+de 70 linhas com tudo "Inclui" (DocuSign), tabela sem grupos (Dropbox Sign), faixas promocionais disputando com os preços e
+unidades misturadas (documentos, créditos e assentos).
 
 ## Referência usada (DocuSign, mapeada pelo Chrome em 10–11/11/2026)
 

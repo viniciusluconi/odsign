@@ -17,6 +17,7 @@ use App\Models\WhatsappMessage;
 use App\Services\FeatureManager;
 use App\Services\PhoneVerification;
 use App\Support\Phone;
+use App\Support\SignupOrigin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -102,6 +103,8 @@ class AccountController extends Controller
                 // Suspensa aguardando um plano pago (fim dos dias grátis ou do teste): reativa ao contratar.
                 'awaiting_plan' => $account->awaitingPlan(),
                 'admin_id' => $admin?->id,
+                // Cadastro público: campanha (UTM) e endereço de onde a pessoa veio (SignupOrigin), para medir anúncios.
+                'signup_origin' => SignupOrigin::label($account->settings['signup']['origin'] ?? null),
             ],
             'usage' => [
                 'users' => $users->whereNull('deleted_at')->count(),

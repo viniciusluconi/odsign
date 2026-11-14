@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Auth\LoginHandoffs;
 use App\Support\AuthDomain;
+use App\Support\SignupOrigin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -35,7 +36,10 @@ class LoginEntryController extends Controller
         ])));
     }
 
-    /** /cadastro no app (site, contratação, links salvos): o plano escolhido no site segue junto. */
+    /**
+     * /cadastro no app (site, contratação, links salvos): o plano escolhido no site segue junto, com a origem (campanha
+     * UTM e endereço de onde a pessoa chegou, App\Support\SignupOrigin).
+     */
     public function signup(Request $request): Response
     {
         if ($request->user()) {
@@ -46,7 +50,7 @@ class LoginEntryController extends Controller
         return AuthDomain::away(route('signup', array_filter([
             'state' => $this->handoffs->newState($request),
             'plano' => is_string($plan) && ctype_digit($plan) ? $plan : null,
-        ])));
+        ]) + SignupOrigin::query($request)));
     }
 
     /** /entrar/retorno: o código do secure. abre a sessão no app, na página pedida. */

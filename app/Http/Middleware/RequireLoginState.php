@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Services\Auth\LoginHandoffs;
 use App\Support\AuthDomain;
+use App\Support\SignupOrigin;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -26,6 +27,7 @@ class RequireLoginState
         // Mensagens da tela anterior (ex.: "Senha alterada") sobrevivem ao desvio.
         $request->session()->reflash();
 
-        return AuthDomain::away(AuthDomain::entryUrl($entry === 'signup' ? 'signup' : 'login', Arr::only($request->query(), ['email', 'aviso', 'plano'])));
+        // No cadastro, a origem (campanha UTM e endereço de chegada) também sobrevive ao desvio.
+        return AuthDomain::away(AuthDomain::entryUrl($entry === 'signup' ? 'signup' : 'login', Arr::only($request->query(), ['email', 'aviso', 'plano']) + ($entry === 'signup' ? SignupOrigin::query($request) : [])));
     }
 }

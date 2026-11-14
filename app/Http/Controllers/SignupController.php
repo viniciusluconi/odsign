@@ -15,6 +15,7 @@ use App\Services\SignupService;
 use App\Services\Sms\SmsCodes;
 use App\Support\Dates;
 use App\Support\Phone;
+use App\Support\SignupOrigin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -32,6 +33,9 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 class SignupController extends Controller
 {
     protected const SESSION = 'signup.id';
+
+    /** Sessão: id do cadastro cuja senha é a aleatória do cadastro pelo Google (a pessoa não a conhece). */
+    protected const GOOGLE_PASSWORD = 'signup.google_password';
 
     public function __construct(protected SignupService $signups, protected SmsCodes $codes, protected LoginHandoffs $handoffs) {}
 
@@ -72,7 +76,13 @@ class SignupController extends Controller
             $request->session()->put(CheckoutController::SESSION, $chosen->id);
         }
         $chosen = ($id = $request->session()->get(CheckoutController::SESSION)) ? Plan::where('active', true)->where('is_public', true)->find($id) : null;
+        // De onde veio o cadastro (campanha UTM e endereço de chegada, App\Support\SignupOrigin): na sessão até o
+        // cadastro começar e, depois, no próprio cadastro.
+        SignupOrigin::remember($request);
         $signup = $this->current($request);
+        if ($signup && ! $signup->origin && ($origin = SignupOrigin::stored($request))) {
+            $signup->update(['origin' => $origin]);
+        }
         $google = $this->google($request);
         $pending = $signup?->hasDetails() ? $this->codes->pending('signup', $signup) : null;
         $step = match (true) {
@@ -123,7 +133,7 @@ class SignupController extends Controller
         }
         $signup = $this->current($request);
         if (! $signup || $signup->email !== $email) {
-            $signup = Signup::create(['email' => $email, 'ip' => $request->ip(), 'user_agent' => mb_substr((string) $request->userAgent(), 0, 255)]);
+            $signup = Signup::create(['email' => $email, 'ip' => $request->ip(), 'user_agent' => mb_substr((string) $request->userAgent(), 0, 255), 'origin' => SignupOrigin::stored($request)]);
         }
         $signup->update(['marketing_opt_in' => (bool) ($data['marketing'] ?? false)]);
         $request->session()->put(self::SESSION, $signup->id);
@@ -151,6 +161,11 @@ class SignupController extends Controller
         if ($viaGoogle) {
             // Entra pelo Google: a senha fica aleatória (dá para criar uma em Esqueci minha senha).
             $data['password'] = $signup->password ? null : Str::random(40);
+            if ($data['password'] !== null) {
+                $request->session()->put(self::GOOGLE_PASSWORD, $signup->id);
+            }
+        } else {
+            $request->session()->forget(self::GOOGLE_PASSWORD);
         }
         $phone = (string) Phone::normalize($data['phone']);
         if (! SignupService::brazilianMobile($phone)) {
@@ -183,6 +198,17 @@ class SignupController extends Controller
             return redirect()->route('signup');
         }
         $request->validate(['code' => ['required', 'string', 'max:12']], [], ['code' => 'código']);
+        $google = $this->google($request);
+        $viaGoogle = $google && $google['email'] === $signup->email;
+        if (! $viaGoogle && $request->session()->get(self::GOOGLE_PASSWORD) === $signup->id) {
+            // A sessão do Google venceu (30 minutos) com a senha aleatória: a conta não nasce com uma senha que ninguém
+            // conhece nem com o vínculo. Volta aos dados para criar a senha (o código enviado continua valendo).
+            $signup->forceFill(['password' => null])->save();
+            $request->session()->forget([self::GOOGLE_PASSWORD, GoogleController::SIGNUP]);
+            $request->session()->put('signup.editing', true);
+
+            return redirect()->route('signup')->with('error', 'A confirmação do Google expirou. Crie uma senha para concluir o cadastro.');
+        }
         try {
             $row = $this->codes->verify('signup', $signup, (string) $request->input('code'));
             // O celular confirmado é o que recebeu o código.
@@ -191,11 +217,11 @@ class SignupController extends Controller
         } catch (RuntimeException $e) {
             return back()->withErrors(['code' => $e->getMessage()]);
         }
-        $google = $this->google($request);
-        if ($google && $google['email'] === $user->email) {
+        if ($viaGoogle) {
+            // Este Google já ligado a outro usuário (índice único): a conta fica sem o vínculo, sem erro.
             app(GoogleLogin::class)->link($user, GoogleProfile::fromArray($google));
         }
-        $request->session()->forget([self::SESSION, 'signup.editing', GoogleController::SIGNUP]);
+        $request->session()->forget([self::SESSION, 'signup.editing', GoogleController::SIGNUP, self::GOOGLE_PASSWORD]);
         $welcome = 'Conta criada e celular confirmado. Boas-vindas ao '.config('app.name').'!';
         $chosen = ($id = $request->session()->pull(CheckoutController::SESSION)) ? Plan::find($id) : null;
         // A conta nasce sempre no plano do cadastro (o Starter, "Experimente grátis"), com os dias grátis dele.
@@ -231,7 +257,7 @@ class SignupController extends Controller
     /** "Usar um endereço de e-mail diferente": descarta o cadastro desta sessão. */
     public function restart(Request $request): RedirectResponse
     {
-        $request->session()->forget([self::SESSION, 'signup.editing', GoogleController::SIGNUP]);
+        $request->session()->forget([self::SESSION, 'signup.editing', GoogleController::SIGNUP, self::GOOGLE_PASSWORD]);
 
         return redirect()->route('signup');
     }
