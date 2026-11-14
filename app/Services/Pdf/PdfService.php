@@ -377,7 +377,7 @@ class PdfService
         $pdf->setPrintFooter(false);
         $pdf->SetAutoPageBreak(false);
         $pdf->SetMargins(0, 0, 0);
-        $pdf->SetCreator('OdSign');
+        $pdf->SetCreator('ODSign');
 
         return $pdf;
     }

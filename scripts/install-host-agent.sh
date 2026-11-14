@@ -8,7 +8,7 @@ mkdir -p "$ROOT/storage/app/host/requests/done" "$ROOT/storage/app/host/status"
 
 cat > /etc/systemd/system/odsign-host.service <<UNIT
 [Unit]
-Description=OdSign - nome do host / DNS solicitados pelo painel Superadmin
+Description=ODSign - nome do host / DNS solicitados pelo painel Superadmin
 
 [Service]
 Type=oneshot
@@ -19,7 +19,7 @@ UNIT
 
 cat > /etc/systemd/system/odsign-host.path <<UNIT
 [Unit]
-Description=OdSign - observa pedidos de configuração do host
+Description=ODSign - observa pedidos de configuração do host
 
 [Path]
 PathExistsGlob=$ROOT/storage/app/host/requests/*.req

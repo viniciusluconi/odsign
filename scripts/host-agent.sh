@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Agente de configuração do host do OdSign (roda no HOST, como root, disparado pelo systemd: odsign-host.path).
+# Agente de configuração do host do ODSign (roda no HOST, como root, disparado pelo systemd: odsign-host.path).
 # O painel Superadmin > Configurações > Detalhes da VPS grava storage/app/host/requests/<id>.req com:
 #   op=hostname  value=<nome ou FQDN>
 #   op=dns       value=<servidor1> [servidor2 ...]
@@ -90,7 +90,7 @@ op_hostname() { # op_hostname <fqdn-ou-nome>
 
     step "Impedindo o cloud-init de restaurar o nome antigo no próximo boot"
     mkdir -p "$ETC/cloud/cloud.cfg.d"
-    printf '# Gerado pelo OdSign (Superadmin > Configurações > Detalhes da VPS)\npreserve_hostname: true\nmanage_etc_hosts: false\n' > "$ETC/cloud/cloud.cfg.d/99-odsign-hostname.cfg"
+    printf '# Gerado pelo ODSign (Superadmin > Configurações > Detalhes da VPS)\npreserve_hostname: true\nmanage_etc_hosts: false\n' > "$ETC/cloud/cloud.cfg.d/99-odsign-hostname.cfg"
 
     step "Backup de $ETC/hostname e $ETC/hosts em $BK/$ID/"
     mkdir -p "$BK/$ID"
@@ -119,7 +119,7 @@ op_dns() { # op_dns <servidor>...
 
     step "Impedindo o cloud-init de regravar a rede no próximo boot"
     mkdir -p "$ETC/cloud/cloud.cfg.d"
-    printf '# Gerado pelo OdSign (Superadmin > Configurações > Detalhes da VPS)\nnetwork: {config: disabled}\n' > "$ETC/cloud/cloud.cfg.d/99-odsign-network.cfg"
+    printf '# Gerado pelo ODSign (Superadmin > Configurações > Detalhes da VPS)\nnetwork: {config: disabled}\n' > "$ETC/cloud/cloud.cfg.d/99-odsign-network.cfg"
 
     step "Backup de $ETC/netplan em $BK/$ID/netplan"
     mkdir -p "$BK/$ID"

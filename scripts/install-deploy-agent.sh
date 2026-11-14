@@ -7,7 +7,7 @@ mkdir -p "$ROOT/storage/app/deploy/requests/done" "$ROOT/storage/app/deploy/stat
 
 cat > /etc/systemd/system/odsign-deploy.service <<UNIT
 [Unit]
-Description=OdSign - redeploy solicitado pelo painel Superadmin
+Description=ODSign - redeploy solicitado pelo painel Superadmin
 After=docker.service
 Requires=docker.service
 
@@ -20,7 +20,7 @@ UNIT
 
 cat > /etc/systemd/system/odsign-deploy.path <<UNIT
 [Unit]
-Description=OdSign - observa pedidos de troca de versão
+Description=ODSign - observa pedidos de troca de versão
 
 [Path]
 PathExistsGlob=$ROOT/storage/app/deploy/requests/*.version

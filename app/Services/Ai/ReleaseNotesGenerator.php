@@ -86,7 +86,7 @@ class ReleaseNotesGenerator
 
     protected function system(string $kind): string
     {
-        $common = 'Você redige textos de versão do OdSign, um SaaS brasileiro de assinatura eletrônica de documentos (envelopes, modelos, contatos, '
+        $common = 'Você redige textos de versão do ODSign, um SaaS brasileiro de assinatura eletrônica de documentos (envelopes, modelos, contatos, '
             .'assinatura pública, painel Superadmin com contas, planos, cobranças e integrações). Escreva em português do Brasil, em linguagem clara '
             .'para administradores do sistema, focando no efeito para quem usa o produto e não em detalhes de código (nomes de arquivos, classes ou '
             .'funções só quando não houver outra forma de explicar). Baseie-se apenas nas alterações fornecidas; não invente funcionalidades. '

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Agente de redeploy do OdSign (roda no HOST, como root, disparado pelo systemd: odsign-deploy.path).
+# Agente de redeploy do ODSign (roda no HOST, como root, disparado pelo systemd: odsign-deploy.path).
 # O painel Superadmin > Sistema grava storage/app/deploy/requests/<id>.version (+ <id>.changelog.md);
 # este script troca a versão, recria TODOS os containers do compose e devolve status/log em
 # storage/app/deploy/status/<id>.{status,log}. Em falha, volta à versão anterior.

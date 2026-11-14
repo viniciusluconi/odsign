@@ -20,7 +20,7 @@ use Throwable;
  * Dois caminhos, conforme a conexão da integração Anthropic:
  * - api: laço de ferramentas próprio na API de mensagens ({@see loop()});
  * - subscription: o Claude Code CLI roda uma vez, só com as mesmas ferramentas servidas pelo
- *   servidor MCP do OdSign ({@see ReviewMcpServer}); este processo acompanha o stream-json, o
+ *   servidor MCP do ODSign ({@see ReviewMcpServer}); este processo acompanha o stream-json, o
  *   cancelamento e o prazo ({@see runCli()}).
  */
 class ReviewAgent
@@ -179,7 +179,7 @@ class ReviewAgent
     }
 
     /**
-     * Revisão pela assinatura: uma sessão do Claude Code com as ferramentas do servidor MCP do OdSign.
+     * Revisão pela assinatura: uma sessão do Claude Code com as ferramentas do servidor MCP do ODSign.
      * Quem executa as ferramentas e grava a conclusão (finish) é o servidor MCP, outro processo; aqui
      * fica o acompanhamento: log do andamento, uso de tokens, sinal de vida, cancelamento e prazo.
      */
@@ -368,7 +368,7 @@ class ReviewAgent
             : '';
 
         return <<<TXT
-        Você é um engenheiro sênior revisando {$what} do OdSign (plataforma de assinatura eletrônica em Laravel 13 + Inertia 2 + Vue 3/TypeScript + Tailwind 4). Trabalha direto no código local, na branch main, por meio das ferramentas disponíveis. Escreva em português do Brasil.
+        Você é um engenheiro sênior revisando {$what} do ODSign (plataforma de assinatura eletrônica em Laravel 13 + Inertia 2 + Vue 3/TypeScript + Tailwind 4). Trabalha direto no código local, na branch main, por meio das ferramentas disponíveis. Escreva em português do Brasil.
 
         Objetivo: deixar {$it} ÍNTEGRO, ou seja: sem bugs conhecidos, coerente com o restante do sistema, seguro (autorização, isolamento multi-tenant, validação de entrada, dados sensíveis), coberto por testes nos pontos críticos, com todas as verificações passando e com a integridade registrada na documentação.
 

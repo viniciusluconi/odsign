@@ -109,7 +109,7 @@ class GitAssistant
             'required' => ['commits'],
             'additionalProperties' => false,
         ];
-        $system = 'Você organiza alterações de código em commits git para o OdSign (Laravel 13 + Inertia + Vue 3/TypeScript, SaaS brasileiro de '
+        $system = 'Você organiza alterações de código em commits git para o ODSign (Laravel 13 + Inertia + Vue 3/TypeScript, SaaS brasileiro de '
             .'assinatura eletrônica). Agrupe os arquivos por assunto: cada commit deve representar uma mudança coerente (uma funcionalidade, uma '
             .'correção, um ajuste de layout, documentação, dependências). Separe assuntos independentes em commits diferentes; mantenha juntos '
             .'arquivos que só fazem sentido juntos (backend + frontend + teste da mesma funcionalidade). Use quantos commits forem necessários, sem '
@@ -209,7 +209,7 @@ class GitAssistant
 
         if ($ab['behind'] > 0) {
             $merged = $ab['behind'];
-            $res = $this->git->run(['-c', 'user.name=OdSign', '-c', 'user.email=deploy@odsign.local', 'merge', '--no-edit', "origin/{$branch}"], check: false);
+            $res = $this->git->run(['-c', 'user.name=ODSign', '-c', 'user.email=deploy@odsign.local', 'merge', '--no-edit', "origin/{$branch}"], check: false);
             if (! $res->successful()) {
                 $conflicts = array_filter(explode("\n", $this->git->out(['diff', '--name-only', '--diff-filter=U'])));
                 if (! $conflicts) {
@@ -220,7 +220,7 @@ class GitAssistant
                     foreach ($conflicts as $path) {
                         $resolved[] = $this->resolveConflict($path, $branch);
                     }
-                    $this->git->run(['-c', 'user.name=OdSign', '-c', 'user.email=deploy@odsign.local', 'commit', '--no-edit', '--quiet']);
+                    $this->git->run(['-c', 'user.name=ODSign', '-c', 'user.email=deploy@odsign.local', 'commit', '--no-edit', '--quiet']);
                 } catch (\Throwable $e) {
                     $this->abortMerge();
                     throw new RuntimeException('Conflitos não resolvidos; o merge foi desfeito e nada foi alterado. '.$e->getMessage());
@@ -266,7 +266,7 @@ class GitAssistant
         $theirs = $this->git->out(['log', '-5', '--pretty=format:- %s', "origin/{$branch}", '--', $path]);
 
         $data = $this->ai->json(
-            'Você resolve conflitos de merge git no código do OdSign (Laravel + Vue/TypeScript). Combine as duas versões preservando a intenção '
+            'Você resolve conflitos de merge git no código do ODSign (Laravel + Vue/TypeScript). Combine as duas versões preservando a intenção '
             .'de ambas; quando forem incompatíveis, prefira a versão local (HEAD) e mantenha o que o remoto acrescentou sem quebrar. Devolva o '
             .'arquivo completo resolvido, sem nenhum marcador de conflito (<<<<<<<, =======, >>>>>>>), mantendo a formatação original, e um resumo '
             .'curto em português do que foi decidido.',

@@ -89,8 +89,8 @@ class ReviewMcpServer
                 'initialize' => [
                     'protocolVersion' => in_array($params['protocolVersion'] ?? null, self::PROTOCOL_VERSIONS, true) ? $params['protocolVersion'] : self::PROTOCOL_VERSIONS[0],
                     'capabilities' => ['tools' => new stdClass],
-                    'serverInfo' => ['name' => self::NAME, 'title' => 'OdSign — revisão de módulo', 'version' => '1.0.0'],
-                    'instructions' => 'Ferramentas da revisão de módulo do OdSign. A revisão só termina pela ferramenta finish.',
+                    'serverInfo' => ['name' => self::NAME, 'title' => 'ODSign — revisão de módulo', 'version' => '1.0.0'],
+                    'instructions' => 'Ferramentas da revisão de módulo do ODSign. A revisão só termina pela ferramenta finish.',
                 ],
                 'ping' => new stdClass,
                 'tools/list' => ['tools' => array_map(fn (array $t) => [

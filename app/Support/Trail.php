@@ -251,8 +251,9 @@ final class Trail
     }
 
     /**
-     * SVG da marca como data URI para o DomPDF: sem os metadados e com width/height iguais ao viewBox (a php-svg-lib não
-     * escala o desenho quando width/height diferem do viewBox). Null se o arquivo não existir.
+     * SVG da marca como data URI para o DomPDF: sem os metadados, com width/height iguais ao viewBox (a php-svg-lib não
+     * escala o desenho quando width/height diferem do viewBox) e com os arcos dos caminhos em curvas de Bézier (ela
+     * descarta alguns arcos, e o símbolo saía cortado; ver SvgPath). Null se o arquivo não existir.
      */
     public static function svg(string $path): ?string
     {
@@ -263,6 +264,7 @@ final class Trail
         if (preg_match('/<svg\b[^>]*\bviewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"/', $svg, $box)) {
             $svg = (string) preg_replace_callback('/<svg\b[^>]*>/', fn ($tag) => (string) preg_replace('/^<svg\b/', '<svg width="'.$box[1].'" height="'.$box[2].'"', (string) preg_replace('/\s(?:width|height)="[^"]*"/', '', $tag[0])), $svg, 1);
         }
+        $svg = (string) preg_replace_callback('/(<path\b[^>]*?\sd\s*=\s*)(["\'])(.*?)\2/s', fn ($m) => $m[1].$m[2].SvgPath::withoutArcs($m[3]).$m[2], $svg);
 
         return self::dataUri('image/svg+xml', $svg);
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Agente de verificações do OdSign (roda no HOST, disparado pelo systemd: odsign-checks.path).
+# Agente de verificações do ODSign (roda no HOST, disparado pelo systemd: odsign-checks.path).
 # A revisão de módulo (Superadmin > Funcionalidades > Revisar módulo) roda no container do app, que não
 # tem Node; para as verificações de frontend ela grava storage/app/review/checks/<id>.req com o NOME de
 # uma verificação. Este script só executa os comandos fixos abaixo (nunca o conteúdo do arquivo) e

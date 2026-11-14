@@ -8,7 +8,7 @@ chmod +x "$ROOT/scripts/backup-db.sh"
 
 cat > /etc/systemd/system/odsign-backup-db.service <<UNIT
 [Unit]
-Description=OdSign - backup do banco de produção para o S3
+Description=ODSign - backup do banco de produção para o S3
 After=docker.service
 Requires=docker.service
 
@@ -22,7 +22,7 @@ UNIT
 
 cat > /etc/systemd/system/odsign-backup-db.timer <<UNIT
 [Unit]
-Description=OdSign - backup diário do banco
+Description=ODSign - backup diário do banco
 
 [Timer]
 OnCalendar=*-*-* 06:00:00 UTC

@@ -13,6 +13,7 @@ use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Dates;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Route;
 
 /**
  * Envia as notificações por e-mail do ciclo de vida do envelope e, para quem tem WhatsApp ou SMS como forma de
@@ -27,11 +28,15 @@ class Notifier
 
     /**
      * URL absoluta para e-mails, sempre a partir do APP_URL: nunca do Host/X-Forwarded-Host da requisição
-     * (um cabeçalho forjado não pode desviar links com token para outro domínio).
+     * (um cabeçalho forjado não pode desviar links com token para outro domínio). Rota com domínio próprio (o
+     * endereço do login, como a nova senha) sai nesse domínio, com o esquema do APP_URL.
      */
     public static function url(string $name, mixed $parameters = []): string
     {
-        return rtrim((string) config('app.url'), '/').route($name, $parameters, false);
+        $domain = Route::getRoutes()->getByName($name)?->getDomain();
+        $base = $domain ? (parse_url((string) config('app.url'), PHP_URL_SCHEME) ?: 'https').'://'.$domain : rtrim((string) config('app.url'), '/');
+
+        return $base.route($name, $parameters, false);
     }
 
     /** Mesmo endereço, ignorando maiúsculas e espaços (evita mandar o mesmo aviso duas vezes para a mesma pessoa). */
@@ -308,25 +313,32 @@ class Notifier
     }
 
     /**
-     * Código para confirmar a identidade no atendimento pelo WhatsApp (pedido no chat; a pessoa digita o código lá).
-     * Sai na hora, como o código de assinatura: a falha volta para o chat.
+     * Código para confirmar a identidade no atendimento pelo WhatsApp ou pelo chat do site (pedido no chat; a pessoa
+     * digita o código lá). Sai na hora, como o código de assinatura: a falha volta para o chat.
      *
-     * @param  array<string, string|null>  $values  codigo, nome, minutos e telefone (celular mascarado da conversa)
+     * @param  array<string, string|null>  $values  codigo, nome, minutos, telefone (celular mascarado da conversa do
+     *                                              WhatsApp) e canal ("site" no chat do site)
      */
     public function supportCode(string $to, array $values): void
     {
         $app = config('app.name');
         $phone = $values['telefone'] ?? null;
+        // Chat do site e da central de ajuda (canal "site"): a pessoa digita o código na conversa do site.
+        $site = ($values['canal'] ?? null) === 'site';
         $mail = new EnvelopeNotification(
             'Código para confirmar sua identidade: '.$values['codigo'],
-            'Confirme que é você no WhatsApp',
+            $site ? 'Confirme que é você no chat do site' : 'Confirme que é você no WhatsApp',
             array_filter([
                 ($values['nome'] ?? null) ? "Olá, {$values['nome']}." : null,
-                'Recebemos no WhatsApp do '.$app.($phone ? " (conversa com o número {$phone})" : '').' um pedido de atendimento para a sua conta.',
-                'Para continuar, digite o código acima nessa mesma conversa do WhatsApp.',
+                $site
+                    ? 'Recebemos no chat do site do '.$app.' um pedido de atendimento para a sua conta.'
+                    : 'Recebemos no WhatsApp do '.$app.($phone ? " (conversa com o número {$phone})" : '').' um pedido de atendimento para a sua conta.',
+                $site ? 'Para continuar, digite o código acima nessa mesma conversa do chat do site.' : 'Para continuar, digite o código acima nessa mesma conversa do WhatsApp.',
                 'Se você não pediu atendimento, ignore este e-mail: sem o código, ninguém acessa os dados da sua conta.',
             ]),
-            note: 'Digite este código somente na conversa do WhatsApp em que você pediu atendimento. A equipe do '.$app.' nunca pede este código por telefone, e-mail ou outro número.',
+            note: $site
+                ? 'Digite este código somente na conversa do chat do site em que você pediu atendimento. A equipe do '.$app.' nunca pede este código por telefone, e-mail ou outro canal.'
+                : 'Digite este código somente na conversa do WhatsApp em que você pediu atendimento. A equipe do '.$app.' nunca pede este código por telefone, e-mail ou outro número.',
             icon: 'codigo',
             lead: 'Use este código para confirmar sua identidade no atendimento. Ele vale por '.($values['minutos'] ?? VerificationCodes::TTL_MINUTES).' minutos.',
             code: (string) $values['codigo'],
