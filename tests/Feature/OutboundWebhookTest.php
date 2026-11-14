@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\DeliverWebhook;
 use App\Models\Envelope;
 use App\Models\FeatureOverride;
+use App\Models\Plan;
 use App\Models\Recipient;
 use App\Models\User;
 use App\Models\Webhook;
@@ -83,6 +84,59 @@ class OutboundWebhookTest extends TestCase
         }
     }
 
+    public function test_dispatcher_respects_the_webhooks_feature_of_the_account(): void
+    {
+        Queue::fake();
+        $a = User::factory()->create();
+        $w = $this->webhook($a);
+        $env = (new Envelope)->forceFill(['id' => 78, 'account_id' => $a->account_id, 'subject' => 'Contrato', 'status' => 'sent']);
+        $dispatch = fn () => app(WebhookDispatcher::class)->envelope($env, 'envelope.sent');
+
+        // Plano sem webhooks: os já cadastrados param de receber (sem a funcionalidade a aba nem aparece para desligá-los).
+        $plan = Plan::factory()->create();
+        $a->account->update(['plan_id' => $plan->id]);
+        $planOff = FeatureOverride::create(['feature_key' => 'webhooks', 'scope' => 'plan', 'scope_id' => $plan->id, 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $dispatch();
+        $this->assertSame(0, $w->deliveries()->count());
+
+        // A conta liberada pelo Superadmin vale acima do plano; bloqueada, não recebe.
+        $accountOverride = FeatureOverride::create(['feature_key' => 'webhooks', 'scope' => 'account', 'scope_id' => $a->account_id, 'enabled' => true]);
+        app(FeatureManager::class)->flush();
+        $dispatch();
+        $this->assertSame(1, $w->deliveries()->count());
+
+        $accountOverride->update(['enabled' => false]);
+        $planOff->delete();
+        app(FeatureManager::class)->flush();
+        $dispatch();
+        $this->assertSame(1, $w->deliveries()->count());
+        Queue::assertPushed(DeliverWebhook::class, 1);
+    }
+
+    public function test_dispatch_failure_never_interrupts_the_caller_nor_the_other_webhooks(): void
+    {
+        Queue::fake();
+        $u = User::factory()->create();
+        $broken = $this->webhook($u);
+        $ok = $this->webhook($u);
+        // Banco/fila fora do ar na primeira entrega: as demais seguem e quem disparou não recebe a exceção.
+        $first = true;
+        WebhookDelivery::creating(function () use (&$first) {
+            if ($first) {
+                $first = false;
+                throw new \RuntimeException('banco fora do ar');
+            }
+        });
+        $env = (new Envelope)->forceFill(['id' => 79, 'account_id' => $u->account_id, 'subject' => 'Contrato', 'status' => 'sent']);
+
+        app(WebhookDispatcher::class)->envelope($env, 'envelope.sent');
+
+        $this->assertSame(1, WebhookDelivery::count());
+        $this->assertSame(1, $broken->deliveries()->count() + $ok->deliveries()->count());
+        Queue::assertPushed(DeliverWebhook::class, 1);
+    }
+
     public function test_envelope_lifecycle_fires_sent_and_delivered_events(): void
     {
         Queue::fake([DeliverWebhook::class]);
@@ -128,6 +182,51 @@ class OutboundWebhookTest extends TestCase
         $this->assertSame(200, $d->status_code);
         $this->assertSame(1, $d->attempts);
         $this->assertNull($d->error);
+    }
+
+    public function test_response_is_stored_truncated_and_as_valid_utf8(): void
+    {
+        // Sistema legado respondendo em Latin-1: 2xx é entrega feita, sem erro de gravação nem nova tentativa.
+        Http::fakeSequence('hooks.cliente.test/*')->push("Recebido: a\xE7\xE3o conclu\xEDda", 200)->push(str_repeat('ã', 5000), 200);
+        $w = $this->webhook(User::factory()->create());
+        $latin = $this->delivery($w);
+        $big = $this->delivery($w);
+
+        $job = (new DeliverWebhook($latin->id))->withFakeQueueInteractions();
+        $job->handle();
+        $job->assertNotReleased();
+        $latin->refresh();
+        $this->assertNotNull($latin->delivered_at);
+        $this->assertNull($latin->error);
+        $this->assertTrue(mb_check_encoding($latin->response, 'UTF-8'));
+        $this->assertStringStartsWith('Recebido: a', $latin->response);
+
+        (new DeliverWebhook($big->id))->handle();
+        $big->refresh();
+        $this->assertNotNull($big->delivered_at);
+        $this->assertLessThanOrEqual(DeliverWebhook::RESPONSE_BYTES, strlen($big->response));
+        $this->assertGreaterThan(DeliverWebhook::RESPONSE_BYTES - 4, strlen($big->response));
+        $this->assertTrue(mb_check_encoding($big->response, 'UTF-8'), 'corte sem partir caractere');
+    }
+
+    public function test_unexpected_client_error_gives_a_generic_message_and_retries(): void
+    {
+        Http::fake(['hooks.cliente.test/*' => fn () => throw new \LogicException('detalhe interno /var/www/app.php')]);
+        $d = $this->delivery($this->webhook(User::factory()->create()));
+
+        $job = (new DeliverWebhook($d->id))->withFakeQueueInteractions();
+        $job->handle();
+
+        $job->assertReleased(10);
+        $this->assertSame('Não foi possível enviar a requisição.', $d->fresh()->error);
+    }
+
+    public function test_job_timeout_covers_the_http_timeout_and_stays_below_retry_after(): void
+    {
+        $job = new DeliverWebhook(1);
+        $this->assertGreaterThan(60, $job->timeout);
+        $this->assertLessThan((int) config('queue.connections.database.retry_after'), $job->timeout);
+        $this->assertLessThan((int) config('queue.connections.redis.retry_after'), $job->timeout);
     }
 
     public function test_successful_delivery_is_not_sent_again(): void
@@ -367,7 +466,7 @@ class OutboundWebhookTest extends TestCase
         foreach (['93.184.216.34', '8.8.8.8', '2606:4700:4700::1111'] as $ip) {
             $this->assertTrue(OutboundUrl::isPublic($ip), $ip);
         }
-        foreach (['127.0.0.1', '10.0.0.1', '172.16.5.4', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fe80::1', 'fc00::1', '::ffff:10.0.0.1', '255.255.255.255'] as $ip) {
+        foreach (['127.0.0.1', '10.0.0.1', '172.16.5.4', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fe80::1', 'fc00::1', '::ffff:10.0.0.1', '::ffff:7f00:1', '::ffff:a9fe:a9fe', '::', '255.255.255.255'] as $ip) {
             $this->assertFalse(OutboundUrl::isPublic($ip), $ip);
         }
         $this->assertSame(['curl' => [CURLOPT_RESOLVE => ['hooks.cliente.test:443:93.184.216.34']]], OutboundUrl::pinOptions('https://hooks.cliente.test/x', ['93.184.216.34']));

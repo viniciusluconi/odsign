@@ -7,7 +7,9 @@ use App\Support\OutboundUrl;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Entrega um webhook assinado com HMAC-SHA256 do corpo enviado (cabeçalho X-Signature) e o evento em X-Event.
@@ -21,6 +23,15 @@ class DeliverWebhook implements ShouldQueue
     public int $tries = 3;
 
     public array $backoff = [10, 60, 300];
+
+    /**
+     * Tempo máximo do job no worker: acima do tempo limite HTTP mais alto (60 s, mais a consulta de DNS), para o worker
+     * (padrão 60 s) não matar a entrega no meio sem registrar o erro, e abaixo do retry_after da fila (90 s).
+     */
+    public int $timeout = 75;
+
+    /** Bytes da resposta guardados na entrega (o resto não é lido). */
+    public const RESPONSE_BYTES = 2000;
 
     public function __construct(public int $deliveryId) {}
 
@@ -60,23 +71,51 @@ class DeliverWebhook implements ShouldQueue
                 ->withHeaders(['X-Signature' => $signature, 'X-Event' => $delivery->event])
                 ->withBody($body, 'application/json')
                 ->post($webhook->url);
-            $ok = $res->successful();
-            $delivery->update([
-                'status_code' => $res->status(),
-                'response' => mb_strcut($res->body(), 0, 2000),
-                'error' => $ok ? null : 'HTTP '.$res->status(),
-                'delivered_at' => $ok ? now() : null,
-            ]);
-            if (! $ok) {
-                $this->retry();
-            }
         } catch (\Throwable $e) {
-            $error = $e instanceof ConnectionException
+            // Só a chamada HTTP fica no try: falha ao gravar o resultado não vira "falha de entrega" com texto interno.
+            if (! $e instanceof ConnectionException) {
+                Log::warning('Falha inesperada na entrega de webhook.', ['delivery' => $delivery->id, 'error' => $e::class]);
+            }
+            $delivery->update(['status_code' => null, 'response' => null, 'error' => $e instanceof ConnectionException
                 ? "Sem resposta do servidor (tempo limite de {$timeout} s ou falha de conexão)."
-                : mb_strcut($e->getMessage(), 0, 2000);
-            $delivery->update(['status_code' => null, 'response' => null, 'error' => $error]);
+                : 'Não foi possível enviar a requisição.']);
+            $this->retry();
+
+            return;
+        }
+
+        $ok = $res->successful();
+        $delivery->update([
+            'status_code' => $res->status(),
+            'response' => self::excerpt($res),
+            'error' => $ok ? null : 'HTTP '.$res->status(),
+            'delivered_at' => $ok ? now() : null,
+        ]);
+        if (! $ok) {
             $this->retry();
         }
+    }
+
+    /**
+     * Início da resposta (até RESPONSE_BYTES), sem carregar o corpo inteiro na memória e sempre em UTF-8 válido:
+     * resposta em Latin-1 ou binária não pode impedir a gravação (MySQL recusa UTF-8 inválido) nem gerar reentrega.
+     */
+    protected static function excerpt(Response $res): string
+    {
+        $stream = $res->toPsrResponse()->getBody();
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+        $out = '';
+        while (strlen($out) < self::RESPONSE_BYTES && ! $stream->eof()) {
+            $chunk = $stream->read(self::RESPONSE_BYTES - strlen($out));
+            if ($chunk === '') {
+                break;
+            }
+            $out .= $chunk;
+        }
+
+        return mb_scrub(mb_strcut($out, 0, self::RESPONSE_BYTES, 'UTF-8'), 'UTF-8');
     }
 
     /** Nova tentativa com backoff, só enquanto houver tentativas (a última falha fica registrada, sem ir para failed_jobs). */
