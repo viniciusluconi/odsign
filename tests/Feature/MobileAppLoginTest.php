@@ -1,0 +1,129 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\ApiToken;
+use App\Models\AppLogin;
+use App\Models\User;
+use App\Models\UserDevice;
+use App\Services\Auth\AppLogins;
+use App\Services\PhoneVerification;
+use App\Support\AuthDomain;
+use Illuminate\Support\Str;
+use Tests\Concerns\UsesAuthDomain;
+use Tests\TestCase;
+
+/**
+ * Login do app do celular com o endereço do login (AUTH_DOMAIN): o app abre /app/entrar com o desafio PKCE, a pessoa
+ * entra no secure. (sem Google e sem cadastro) e volta ao app por odsign://entrar com um código que, com o
+ * verificador, vira o token do aparelho (docs/modulos/app-ios.md).
+ */
+class MobileAppLoginTest extends TestCase
+{
+    use UsesAuthDomain;
+
+    /** Abre o login do app como o ASWebAuthenticationSession: devolve o endereço da tela do secure. */
+    protected function openAppLogin(string $verifier, array $query = []): string
+    {
+        $location = $this->get(AuthDomain::appUrl('/app/entrar', $query + ['challenge' => AppLogins::challengeFor($verifier), 'method' => 'S256']))
+            ->assertRedirect()->headers->get('Location');
+        $this->assertSame(self::AUTH_HOST, parse_url($location, PHP_URL_HOST));
+
+        return $location;
+    }
+
+    protected function codeFrom(string $callback): string
+    {
+        $this->assertStringStartsWith(AppLogins::CALLBACK.'?', $callback);
+        parse_str((string) parse_url($callback, PHP_URL_QUERY), $q);
+
+        return (string) ($q['code'] ?? '');
+    }
+
+    public function test_the_app_logs_in_on_secure_and_trades_the_code_and_verifier_for_a_device_token(): void
+    {
+        $user = User::factory()->create(['password' => '123456', 'name' => 'Carla Dias']);
+        $verifier = Str::random(64);
+        $location = $this->openAppLogin($verifier, ['aparelho' => 'iPhone de Carla']);
+
+        // Tela de sempre, sem o Google e sem o cadastro (regra 4.8 da App Store e app sem criação de conta).
+        $this->get($location)->assertOk()->assertInertia(fn ($p) => $p->component('Auth/Login')->where('google', false)->where('signup', false));
+        $response = $this->inertiaPost(route('login'), ['email' => $user->email, 'password' => '123456'])->assertStatus(409);
+        $this->assertGuest(); // nem o secure. nem o app abrem sessão no site
+        $code = $this->codeFrom((string) $response->headers->get('X-Inertia-Location'));
+        $this->assertSame(48, strlen($code));
+        $this->assertSame('password', AppLogin::sole()->method);
+
+        // Sem o verificador certo, o código não vale (e não é gasto).
+        $this->postJson($this->appUrl('/api/app/sessions'), ['code' => $code, 'code_verifier' => Str::random(64)])->assertStatus(422)->assertJsonPath('code', 'expired');
+        $this->assertNull(AppLogin::sole()->consumed_at);
+
+        $token = $this->postJson($this->appUrl('/api/app/sessions'), ['code' => $code, 'code_verifier' => $verifier, 'device' => ['model' => 'iPhone15,2', 'os_version' => '26.1', 'app_version' => '1.0 (7)']])
+            ->assertCreated()
+            ->assertJsonPath('data.user.email', $user->email)
+            ->assertJsonPath('data.capabilities.channels.0.key', 'email')
+            ->json('token');
+        $this->assertStringStartsWith('ods_', $token);
+        $this->assertSame('device', ApiToken::sole()->kind);
+        $device = UserDevice::sole();
+        $this->assertSame(['iPhone de Carla', 'iPhone15,2', '26.1', '1.0 (7)'], [$device->name, $device->model, $device->os_version, $device->app_version]);
+        $this->assertNotNull($user->fresh()->last_login_at);
+
+        // Uso único.
+        $this->postJson($this->appUrl('/api/app/sessions'), ['code' => $code, 'code_verifier' => $verifier])->assertStatus(422);
+
+        // O token do aparelho abre só as rotas do app.
+        $this->getJson($this->appUrl('/api/app/me'), ['Authorization' => "Bearer {$token}"])->assertOk()->assertJsonPath('data.user.name', 'Carla Dias');
+        $this->getJson($this->appUrl('/api/v1/envelopes'), ['Authorization' => "Bearer {$token}"])->assertUnauthorized();
+    }
+
+    public function test_the_code_expires_and_a_new_login_on_the_same_browser_is_a_regular_one(): void
+    {
+        $user = User::factory()->create(['password' => '123456']);
+        $verifier = Str::random(50);
+        $this->get($this->openAppLogin($verifier))->assertOk();
+        $code = $this->codeFrom((string) $this->inertiaPost(route('login'), ['email' => $user->email, 'password' => '123456'])->headers->get('X-Inertia-Location'));
+
+        $this->travel(AppLogins::CODE_SECONDS + 1)->seconds();
+        $this->postJson($this->appUrl('/api/app/sessions'), ['code' => $code, 'code_verifier' => $verifier])->assertStatus(422);
+        $this->travelBack();
+        $this->assertSame(0, ApiToken::count());
+
+        // O estado do app valeu uma vez: o próximo login neste navegador é o do site (o Google volta a aparecer, se pronto).
+        $state = $this->startLogin();
+        $this->assertNotSame('', $state);
+        $this->handoffUrl($this->inertiaPost(route('login'), ['email' => $user->email, 'password' => '123456'])->assertStatus(409));
+    }
+
+    public function test_people_outside_an_active_account_go_back_to_the_app_with_the_reason(): void
+    {
+        $admin = User::factory()->superadmin()->create(['password' => '123456', 'account_id' => null]);
+        $this->get($this->openAppLogin(Str::random(60)))->assertOk();
+        $callback = (string) $this->inertiaPost(route('login'), ['email' => $admin->email, 'password' => '123456'])->headers->get('X-Inertia-Location');
+        $this->assertSame(AppLogins::CALLBACK.'?erro=conta', $callback);
+        $this->assertGuest();
+        $this->assertSame(0, ApiToken::count());
+    }
+
+    public function test_with_phone_confirmation_required_the_app_asks_to_confirm_it_first(): void
+    {
+        $this->mock(PhoneVerification::class, fn ($mock) => $mock->shouldReceive('required')->andReturn(true));
+        $user = User::factory()->create(['password' => '123456', 'phone_verified_at' => null]);
+        $this->get($this->openAppLogin(Str::random(60)))->assertOk();
+        $callback = (string) $this->inertiaPost(route('login'), ['email' => $user->email, 'password' => '123456'])->headers->get('X-Inertia-Location');
+        $this->assertSame(AppLogins::CALLBACK.'?erro=celular', $callback);
+
+        $user->forceFill(['phone_verified_at' => now()])->save();
+        $verifier = Str::random(60);
+        $this->get($this->openAppLogin($verifier))->assertOk();
+        $code = $this->codeFrom((string) $this->inertiaPost(route('login'), ['email' => $user->email, 'password' => '123456'])->headers->get('X-Inertia-Location'));
+        $this->postJson($this->appUrl('/api/app/sessions'), ['code' => $code, 'code_verifier' => $verifier])->assertCreated();
+    }
+
+    public function test_an_invalid_request_from_the_app_is_refused(): void
+    {
+        $this->get(AuthDomain::appUrl('/app/entrar', ['challenge' => 'curto']))->assertStatus(400);
+        $this->get(AuthDomain::appUrl('/app/entrar', ['challenge' => AppLogins::challengeFor(Str::random(60)), 'method' => 'plain']))->assertStatus(400);
+        $this->assertSame(0, AppLogin::count());
+    }
+}

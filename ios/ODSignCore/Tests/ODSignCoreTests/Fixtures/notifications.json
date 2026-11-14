@@ -1,0 +1,47 @@
+{
+    "data": [
+        {
+            "id": 3,
+            "type": "envelope.viewed",
+            "category": "envelopes",
+            "category_label": "Envelopes",
+            "icon": "Eye",
+            "tone": "neutral",
+            "actor": "Ana Souza",
+            "title": "Ana Souza abriu “Contrato de locação”",
+            "body": null,
+            "url": "/envelopes/01a1d74b-a1dc-70f5-8205-1eef9fca5e51",
+            "external": false,
+            "count": 1,
+            "read": true,
+            "seen": true,
+            "archived": false,
+            "created_at": "2026-11-13T23:43:40+00:00",
+            "envelope_id": "01a1d74b-a1dc-70f5-8205-1eef9fca5e51"
+        },
+        {
+            "id": 2,
+            "type": "envelope.signed",
+            "category": "envelopes",
+            "category_label": "Envelopes",
+            "icon": "PenLine",
+            "tone": "accent",
+            "actor": "Bruno Lima",
+            "title": "Bruno Lima assinou “Contrato de locação”",
+            "body": "Aguardando Ana Souza.",
+            "url": "/envelopes/01a1d74b-a1dc-70f5-8205-1eef9fca5e51",
+            "external": false,
+            "count": 1,
+            "read": false,
+            "seen": false,
+            "archived": false,
+            "created_at": "2026-11-13T23:43:40+00:00",
+            "envelope_id": "01a1d74b-a1dc-70f5-8205-1eef9fca5e51"
+        }
+    ],
+    "next": null,
+    "summary": {
+        "unseen": 1,
+        "unread": 1
+    }
+}

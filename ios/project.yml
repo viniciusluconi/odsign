@@ -1,0 +1,142 @@
+# Projeto do app do iPhone, gerado pelo XcodeGen (o .xcodeproj não vai para o git):
+#   cd ios && xcodegen generate
+# No CI, IOS_TEAM_ID e IOS_PROFILE_NAME vêm do ambiente para a assinatura manual do Release (ver ios/README.md).
+name: ODSign
+options:
+  bundleIdPrefix: br.com.odsign
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: pt-BR
+  createIntermediateGroups: true
+  groupSortPosition: top
+  generateEmptyDirectories: false
+
+packages:
+  ODSignCore:
+    path: ODSignCore
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
+    ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: NO
+    STRING_CATALOG_GENERATE_SYMBOLS: NO
+    DEVELOPMENT_TEAM: ${IOS_TEAM_ID}
+
+targets:
+  ODSign:
+    type: application
+    platform: iOS
+    sources:
+      - path: ODSign
+        excludes:
+          - "Supporting/**"
+    dependencies:
+      - package: ODSignCore
+    info:
+      path: ODSign/Supporting/Info.plist
+      properties:
+        CFBundleDisplayName: ODSign
+        CFBundleDevelopmentRegion: pt-BR
+        CFBundleLocalizations: [pt-BR]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.business
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        ODSignBaseURL: https://app.odsign.com.br
+        UIUserInterfaceStyle: Light
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: Symbol
+        UIAppFonts:
+          - Inter-Regular.ttf
+          - Inter-Medium.ttf
+          - Inter-SemiBold.ttf
+          - Inter-Bold.ttf
+          - Outfit-Medium.ttf
+          - Outfit-SemiBold.ttf
+        NSCameraUsageDescription: O ODSign usa a câmera para digitalizar documentos em papel e enviá-los para assinatura.
+        NSFaceIDUsageDescription: Use o Face ID para desbloquear o ODSign.
+        LSSupportsOpeningDocumentsInPlace: false
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Documento PDF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
+          - CFBundleTypeName: Documento do Word
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.microsoft.word.doc, org.openxmlformats.wordprocessingml.document]
+          - CFBundleTypeName: Imagem
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.jpeg, public.png]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.com.odsign.app
+        PRODUCT_NAME: ODSign
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: ODSign/Supporting/ODSign.entitlements
+      configs:
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER: ${IOS_PROFILE_NAME}
+          CODE_SIGN_ENTITLEMENTS: ODSign/Supporting/ODSign-Release.entitlements
+
+  ODSignTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [ODSignTests]
+    dependencies:
+      # O ODSignCore já vem ligado no app (o bundle de testes roda dentro dele): ligar de novo duplica as classes.
+      - target: ODSign
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.com.odsign.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+      configs:
+        Release:
+          CODE_SIGN_STYLE: Automatic
+
+  ODSignUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [ODSignUITests]
+    dependencies:
+      - target: ODSign
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.com.odsign.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+
+schemes:
+  ODSign:
+    build:
+      targets:
+        ODSign: all
+        ODSignTests: [test]
+        ODSignUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - ODSignTests
+        - ODSignUITests
+    archive:
+      config: Release

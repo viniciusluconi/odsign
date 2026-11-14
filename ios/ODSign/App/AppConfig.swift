@@ -1,0 +1,67 @@
+import Foundation
+import ODSignCore
+import UIKit
+
+/// Configuração do app: endereço do servidor, modo de demonstração (testes e capturas) e dados do aparelho.
+enum AppConfig {
+    /// Servidor (chave ODSignBaseURL do Info.plist; o padrão é a produção).
+    static let baseURL: URL = {
+        if let text = Bundle.main.object(forInfoDictionaryKey: "ODSignBaseURL") as? String, !text.isEmpty, let url = URL(string: text) {
+            return url
+        }
+        return URL(string: "https://app.odsign.com.br")!
+    }()
+
+    /// `-ODSignMock`: dados de exemplo, sem rede nem login (testes de interface e capturas da App Store).
+    static var isMock: Bool { ProcessInfo.processInfo.arguments.contains("-ODSignMock") }
+
+    /// `-ODSignScreenshots`: esconde o que muda a cada execução (horário relativo do topo, avisos de permissão).
+    static var isScreenshotRun: Bool { ProcessInfo.processInfo.arguments.contains("-ODSignScreenshots") }
+
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0" }
+    static var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1" }
+
+    @MainActor static var userAgent: String { "ODSign-iOS/\(version) (\(build); iOS \(UIDevice.current.systemVersion))" }
+
+    /// Ambiente do push: o build de desenvolvimento usa o sandbox da Apple; TestFlight e App Store, a produção.
+    static var pushEnvironment: String {
+        #if DEBUG
+        return "sandbox"
+        #else
+        return "production"
+        #endif
+    }
+
+    @MainActor static var deviceName: String { UIDevice.current.name }
+
+    @MainActor static var deviceUpdate: DeviceUpdate {
+        DeviceUpdate(name: deviceName, model: modelIdentifier, osVersion: UIDevice.current.systemVersion, appVersion: "\(version) (\(build))")
+    }
+
+    /// Identificador do modelo (iPhone17,2), para o suporte entender problemas de um aparelho.
+    static var modelIdentifier: String {
+        var info = utsname()
+        uname(&info)
+        return withUnsafeBytes(of: &info.machine) { buffer in
+            String(decoding: buffer.prefix(while: { $0 != 0 }), as: UTF8.self)
+        }
+    }
+}
+
+/// Token do aparelho em memória, lido pelo cliente da API em qualquer thread.
+final class TokenBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var token: String?
+
+    var value: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return token
+    }
+
+    func set(_ value: String?) {
+        lock.lock()
+        token = value
+        lock.unlock()
+    }
+}

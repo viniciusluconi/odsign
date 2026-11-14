@@ -1,0 +1,16 @@
+# Gerados pelo XcodeGen e pelo build
+*.xcodeproj
+ODSign/Supporting/Info.plist
+build/
+DerivedData/
+.build/
+ODSignCore/.build/
+ODSignCore/.swiftpm/
+*.xcresult
+
+# Certificados, chaves e perfis criados pelo scripts/asc.php (vão para os secrets do GitHub, nunca para o git)
+signing/
+*.p8
+*.p12
+*.mobileprovision
+*.cer

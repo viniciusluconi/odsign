@@ -1,0 +1,160 @@
+{
+    "data": {
+        "id": "01a1d74b-a1dc-70f5-8205-1eef9fca5e51",
+        "is_template": false,
+        "template_name": null,
+        "template_description": null,
+        "subject": "Contrato de locação",
+        "message": "Segue o contrato para assinatura.",
+        "status": "sent",
+        "status_label": "Em curso",
+        "editable": false,
+        "signing_order_enabled": true,
+        "current_routing_order": 1,
+        "reminder_enabled": false,
+        "reminder_delay_days": 1,
+        "reminder_frequency_days": 2,
+        "expire_enabled": true,
+        "expire_after_days": 120,
+        "expire_warn_days": 3,
+        "allow_reassign": false,
+        "category": null,
+        "sender": {
+            "name": "Carla Dias",
+            "email": "carla@empresa.test"
+        },
+        "folder": null,
+        "void_reason": null,
+        "final_sha256": null,
+        "original_sha256": "f874bba9171dfefc51e8f6917d1f87b2032cd49005eee499271836d4faec1f47",
+        "has_final": false,
+        "has_certificate": false,
+        "proofs": {
+            "timestamp": null,
+            "seal": null,
+            "package": false
+        },
+        "created_at": "2026-11-13T23:43:40+00:00",
+        "sent_at": "2026-11-13T23:43:40+00:00",
+        "completed_at": null,
+        "voided_at": null,
+        "declined_at": null,
+        "expires_at": "2027-03-13T23:43:40+00:00",
+        "updated_at": "2026-11-13T23:43:40+00:00",
+        "deleted_at": null,
+        "documents": [
+            {
+                "id": 2,
+                "name": "contrato.pdf",
+                "order": 1,
+                "pages": 2,
+                "page_sizes": [
+                    {
+                        "w": 612,
+                        "h": 792
+                    },
+                    {
+                        "w": 612,
+                        "h": 792
+                    }
+                ],
+                "size": 1210,
+                "url": null
+            }
+        ],
+        "recipients": [
+            {
+                "id": 4,
+                "type": "signer",
+                "type_label": "Assinatura obrigatória",
+                "role_name": null,
+                "name": "Bruno Lima",
+                "email": "bruno@empresa.test",
+                "routing_order": 1,
+                "status": "sent",
+                "status_label": "Enviado",
+                "has_access_code": false,
+                "phone": null,
+                "channel": "email",
+                "whatsapp_auth": false,
+                "sms_auth": false,
+                "auth_method": "signature",
+                "auth_label": "Assinatura manuscrita",
+                "require_tax_id": false,
+                "tax_id": null,
+                "private_message": null,
+                "color_index": 0,
+                "sent_at": "2026-11-13T23:43:40+00:00",
+                "delivered_at": null,
+                "signed_at": null,
+                "declined_at": null,
+                "decline_reason": null
+            },
+            {
+                "id": 5,
+                "type": "signer",
+                "type_label": "Assinatura obrigatória",
+                "role_name": null,
+                "name": "Ana Souza",
+                "email": "ana@externo.test",
+                "routing_order": 2,
+                "status": "created",
+                "status_label": "Aguardando",
+                "has_access_code": false,
+                "phone": "5511987654321",
+                "channel": "email",
+                "whatsapp_auth": false,
+                "sms_auth": false,
+                "auth_method": "link",
+                "auth_label": "Link pessoal",
+                "require_tax_id": true,
+                "tax_id": null,
+                "private_message": null,
+                "color_index": 1,
+                "sent_at": null,
+                "delivered_at": null,
+                "signed_at": null,
+                "declined_at": null,
+                "decline_reason": null
+            },
+            {
+                "id": 6,
+                "type": "cc",
+                "type_label": "Apenas cópia",
+                "role_name": null,
+                "name": "Diego Alves",
+                "email": "diego@externo.test",
+                "routing_order": 3,
+                "status": "created",
+                "status_label": "Aguardando",
+                "has_access_code": false,
+                "phone": null,
+                "channel": "email",
+                "whatsapp_auth": false,
+                "sms_auth": false,
+                "auth_method": null,
+                "auth_label": null,
+                "require_tax_id": null,
+                "tax_id": null,
+                "private_message": null,
+                "color_index": 2,
+                "sent_at": null,
+                "delivered_at": null,
+                "signed_at": null,
+                "declined_at": null,
+                "decline_reason": null
+            }
+        ],
+        "permissions": {
+            "manage": true,
+            "send": false,
+            "resend": true,
+            "void": true,
+            "sign": false,
+            "audit": true
+        },
+        "files": [
+            "original"
+        ]
+    }
+}

@@ -1,0 +1,154 @@
+# App do iPhone — módulo técnico
+
+Como o app iOS funciona por dentro: o login do aparelho, a API do app, o push, os Universal Links, a exclusão de conta,
+o código em `ios/` e o caminho até a App Store sem Mac. Estratégia e regras da Apple:
+[`docs/estrategia-app-ios.md`](../estrategia-app-ios.md). Comandos: [`ios/README.md`](../../ios/README.md).
+
+## 1. Login do app (PKCE + código de uso único)
+
+O app nunca vê a senha: abre o login de sempre no navegador do sistema e recebe um token próprio do aparelho.
+
+```
+App                          app.odsign.com.br             secure.odsign.com.br             API do app
+ | PKCE (verificador, desafio S256)
+ |-- ASWebAuthenticationSession (efêmera) --> GET /app/entrar?challenge=…&method=S256&aparelho=…
+ |                             grava app_logins (estado, desafio)
+ |                             302 --> /login?state=…  ---->  tela de login (sem Google e sem cadastro)
+ |                                                            senha ou código por SMS
+ |                                                            LoginHandoffs::complete -> AppLogins::complete
+ | <---------------- odsign://entrar?code=… (ou ?erro=conta|bloqueado|suspensa|plano|celular) ---------------
+ |-- POST /api/app/sessions {code, code_verifier, device} -------------------------------------> AppLogins::exchange
+ | <-- 201 {token, data: me} ------------------------------------------------------------------- token do aparelho
+```
+
+- `App\Services\Auth\AppLogins`: `start` (pedido, 15 min), `pending` (o login em andamento é do app? pelo estado na
+  sessão do secure. ou, sem `AUTH_DOMAIN`, pela marca `login.app` na sessão do app), `complete` (código de 48
+  caracteres, **120 s**, só o hash), `exchange` (confere `BASE64URL(SHA-256(verificador))`, consome uma vez; verificador
+  errado não gasta o código), `refusal` (sem conta ou Superadmin → `conta`; usuário bloqueado; conta aguardando plano ou
+  suspensa: o app segue a regra da API, `isActive`; com a confirmação do celular obrigatória e o celular não confirmado →
+  `celular`, como o `EnsurePhoneVerified` do site).
+- `LoginHandoffs::complete` passa a vez para o `AppLogins` quando há login do app pendente: continua valendo "toda
+  entrada passa por `LoginHandoffs::complete`".
+- Tabela `app_logins` (limpa todo dia com `model:prune`, junto do `login_handoffs`).
+- `LoginController::show` manda `google` e `signup` falsos no login do app (regra 4.8 e app sem cadastro).
+- O desafio é obrigatório e só S256; o esquema `odsign://` não é registrado no Info.plist (o
+  ASWebAuthenticationSession entrega a volta só ao app que abriu; quem interceptar o código sem o verificador não
+  consegue trocá-lo).
+
+## 2. Token do aparelho e API do app
+
+- `api_tokens.kind`: `personal` (Configurações › API, API REST v1) ou `device` (app). `auth.token` aceita só o pessoal
+  e `auth.token:device`, só o do aparelho. Configurações › API lista só os pessoais.
+- Conta ou usuário parado com token do aparelho: **403 `{code: inactive}`** (o app mostra "Acesso suspenso" e continua
+  conectado); o pessoal segue com 401, como antes.
+- `user_devices`: um por token (nome, modelo, iOS, versão do app, token do APNs e ambiente sandbox/production). Sair
+  (`DELETE /api/app/sessions/current`) apaga o token e o aparelho; token de aparelho parado há 180 dias
+  (`ApiToken::DEVICE_IDLE_DAYS`) sai na limpeza diária (`model:prune`, 04:10).
+
+Rotas em `routes/api.php` (nomes `mobile.*`, **fora do contrato público da API v1**, que só cobre `api.*`):
+
+| Método e caminho | O que faz |
+|---|---|
+| `POST /api/app/sessions` | Troca o código e o verificador pelo token (20/min) |
+| `DELETE /api/app/sessions/current` | Sai do app |
+| `GET /api/app/me` | Pessoa, conta, formas de envio e de autenticação disponíveis, formatos, contadores, links |
+| `PUT /api/app/device` | Dados do aparelho e token do push (o mesmo token em outro aparelho é retirado de lá) |
+| `GET /api/app/home` | Números do Início (`MobileEnvelopes::overview`), o que aguarda a pessoa e o recente |
+| `GET /api/app/recipients` | Destinatários dos últimos envelopes (um por e-mail ou celular) |
+| `POST /api/app/account-deletion` | Pedido de exclusão (um por dia vale como o mesmo; 5/min) |
+| `GET /api/app/envelopes?filter=all\|action\|waiting\|completed\|drafts\|ended&q=&page=` | Lista (`MobileEnvelopes`) |
+| `POST /api/app/envelopes` | Novo envelope multipart, sem campos; se o envio falhar, nada fica salvo |
+| `GET /api/app/envelopes/{id}` | Detalhes (`Presenter::envelope`) + `permissions` (manage, send, resend, void, sign, audit) + `files` |
+| `POST …/{id}/send`, `…/resend`, `…/void` | Ações de quem gerencia (remetente ou administrador) |
+| `POST …/{id}/sign` | Link da página de assinatura da própria pessoa (`issueToken(1, keepCurrent: true)`: o link do convite continua valendo) |
+| `GET …/{id}/audit-events` | Histórico (só quem gerencia) |
+| `GET …/{id}/documents/{document}` | PDF do documento enviado |
+| `GET …/{id}/files/signed\|original\|package` | Arquivos da conclusão (`ProofPackage`) |
+| `GET /api/app/notifications?filter=&cursor=`, `GET …/summary`, `POST …/seen`, `POST …/update` | Central de notificações só com os avisos de envelopes, com `envelope_id` |
+
+Regras do app em `App\Support\MobileApp`: tipos de aviso que o app lista (`NOTIFICATION_TYPES`, os de envelopes: os de
+conta, plano e cobrança falam em contratar), mensagens sem caminho de contratação (`neutral`, `neutralReason`, sem a
+palavra "plano"), recusas do login, links públicos e o apple-app-site-association. O `me` não tem plano nem preço.
+
+A forma de envio por destinatário segue as regras do site: e-mail pede e-mail; WhatsApp e SMS pedem celular; o código
+por e-mail só com o envio por e-mail. O app confere antes (`DraftRecipient.problems`) e o servidor de novo.
+
+## 3. Push (APNs)
+
+- `App\Services\Push\ApnsClient`: chave .p8 com JWT ES256 (Team ID e Key ID, renovado a cada 50 min), HTTP/2
+  (`api.push.apple.com` ou sandbox conforme o aparelho), tópico = Bundle ID. Credenciais lidas **na hora do envio**:
+  integração `apns` (Superadmin, quando existir a tela) ou `config/mobile.php` (`IOS_TEAM_ID`, `IOS_BUNDLE_ID`,
+  `APNS_KEY_ID`, `APNS_KEY` com o conteúdo do .p8, aceita `\n` ou base64, ou `APNS_KEY_PATH`).
+- `PushNotifications::queue` é chamado pelo `NotificationCenter::send` para cada aviso gravado que não é informativo
+  (`silent`) e é de envelope; só vai para a fila (`SendPushNotification`) se a pessoa tem aparelho com push. O texto é o
+  do `NotificationCatalog::present`; `badge` = não lidas do app; `thread-id` por envelope; `apns-collapse-id` por
+  aviso; dados `envelope_id`, `notification_id`, `type` (o toque abre o envelope).
+- Resposta `BadDeviceToken`, `Unregistered`, `DeviceTokenNotForTopic` ou `ExpiredToken`: o token sai do aparelho (o app
+  manda outro ao abrir). Sem credenciais, nada sai e nada quebra.
+- O push segue a preferência "no app" de cada tipo (Configurações › Notificações): quem desliga o aviso do sino não
+  recebe o push.
+
+## 4. Universal Links
+
+`GET /.well-known/apple-app-site-association` (registrado em `bootstrap/app.php`, fora do grupo web) responde com
+`applinks` para `/envelopes/*` (menos `/baixar/*` e `/documentos/*`) e `/notificacoes`, e `webcredentials`, a partir de
+`IOS_TEAM_ID` + `IOS_BUNDLE_ID`; sem o Team ID, 404. O app declara `applinks:app.odsign.com.br` nos entitlements. Os
+links de assinatura (`/assinar`, `ods.li`) **não** abrem no app: o signatário segue no navegador.
+
+## 5. Exclusão de conta pelo app
+
+`POST /api/app/account-deletion` registra `account_deletion_requested` no log, avisa os Superadmins com o módulo Contas
+(`platform.account_deletion`, com link para a conta) e manda à pessoa o e-mail "Recebemos o seu pedido" pelo
+`Notifier::plain`. A equipe confere e exclui pelo Superadmin; documentos assinados e trilhas seguem o prazo legal
+(Política de privacidade). No sino do site o aviso usa o ícone `Trash2` (mapa do `NotificationItem.vue`).
+
+## 6. Código em `ios/`
+
+| Pasta | Conteúdo |
+|---|---|
+| `ODSignCore/` | Pacote Swift só com Foundation: modelos da API (`Models`), cliente (`API/APIClient`, erros em português, multipart), PKCE e SHA-256 puro (`Auth`), regras e textos (`Domain`: situações, formas de envio e de autenticação, telefone igual ao `App\Support\Phone`, datas em pt-BR), dados de exemplo e servidor falso (`Mock`). Testes com as respostas reais da API em `Tests/ODSignCoreTests/Fixtures`. |
+| `ODSign/App` | Entrada, `AppModel` (sessão, navegação, push, Face ID), Keychain, configuração. |
+| `ODSign/Design` | Paleta, fontes (Outfit e Inter), ícones Material Symbols, componentes (pílula de situação, cartões, botões raio 8, alertas de canto reto), telas do sistema (Safari, compartilhar, scanner, PDF). |
+| `ODSign/Features` | Login, Início, Envelopes (lista, detalhes, anular, histórico), Enviar (documentos, destinatários, contatos), Notificações, Conta (Face ID, notificações, ajuda, sair, excluir). |
+| `ODSign/Resources` | Catálogo (ícone do app claro/escuro/tingido, logotipos, ícones, cores), fontes e licenças OFL, `PrivacyInfo.xcprivacy`. |
+| `ODSign/Supporting` | Entitlements (push e associated domains; Info.plist gerado pelo XcodeGen). |
+| `ODSignTests`, `ODSignUITests` | Testes no simulador (estado do app; telas com os dados de exemplo e as capturas da loja). |
+| `scripts/brand.php` | Gera fontes, ícones, logotipos e ícone do app a partir dos arquivos do site. |
+| `scripts/asc.php` | Bundle ID, capacidades, certificado e perfil pela API do App Store Connect, e os secrets do GitHub. |
+| `scripts/ci/` | Seleção do Xcode, simulador com barra de status limpa, assinatura no runner, nomes das capturas. |
+| `metadata/` | Textos da página da App Store, notas para a revisão e respostas de privacidade. |
+
+Modo de demonstração: com o argumento `-ODSignMock` o app usa o `MockTransport` (sem rede nem login), base dos testes
+de interface e das capturas.
+
+Contrato entre o servidor e o app: `tests/Feature/MobileAppFixturesTest.php` confere as respostas e, com
+`MOBILE_FIXTURES_OUT=ios/ODSignCore/Tests/ODSignCoreTests/Fixtures`, grava os JSON que os testes do núcleo decodificam.
+Mudou um campo da API do app: rode com a variável e os testes do núcleo.
+
+## 7. Testes
+
+- Servidor: `tests/Feature/MobileAppLoginTest.php` (login com e sem `AUTH_DOMAIN`, PKCE, uso único, prazo, recusas),
+  `MobileAppApiTest.php` (envio sem campos, listas, assinar agora, reenviar, anular, arquivos, notificações só de
+  envelopes, push com JWT conferido e token morto, Universal Links, tokens que não se cruzam, conta suspensa, exclusão,
+  recentes, nada de plano) e `MobileAppFixturesTest.php`; o novo aviso da equipe em `NotificationCenterTest.php`.
+- Núcleo (Linux): `docker run --rm -v "$PWD/ios/ODSignCore":/pkg:ro swift:6.2-noble bash -c 'cp -r /pkg /tmp/p && cd /tmp/p && swift test'`.
+- App (macOS, CI): testes de unidade e de interface no simulador (`.github/workflows/ios.yml`).
+
+## 8. Publicação (passo a passo)
+
+1. **Conta Apple Developer como organização** (Orvya Digital; precisa do número D-U-N-S, gratuito, alguns dias) e o
+   pagamento anual.
+2. **Chave da API do App Store Connect** (Usuários e acesso › Integrações › chave de equipe, papel Admin): baixar o
+   `AuthKey_XXXX.p8` (uma única vez).
+3. `export ASC_KEY_ID=… ASC_ISSUER_ID=… ASC_KEY_PATH=…/AuthKey_XXXX.p8` e, na raiz do repositório:
+   `php ios/scripts/asc.php check`, `bundle`, `certificate`, `profile` e `secrets --gh` (grava os secrets e a variável
+   `IOS_TEAM_ID` no GitHub; sem `--gh`, mostra os nomes para criar à mão).
+4. **App no App Store Connect** (Apps › + › Novo app, Bundle ID `br.com.odsign.app`, SKU `odsign-ios`): a API não cria.
+5. **Chave do push** (Certificates, Identifiers & Profiles › Keys › APNs): no `.env` de produção, `IOS_TEAM_ID`,
+   `APNS_KEY_ID` e `APNS_KEY`; depois `php artisan config:clear` e `optimize`. O mesmo `IOS_TEAM_ID` liga o
+   apple-app-site-association.
+6. **GitHub Actions** › iOS › Run workflow › `testes`: confere a compilação, os testes e baixa as capturas (artefato
+   `capturas-app-store`). Depois `testflight`: o build aparece no TestFlight em 5–30 min; instalar no iPhone e testar.
+7. **Página do app** com os textos de `ios/metadata/pt-BR`, as capturas, as respostas de privacidade, a classificação
+   etária, a conta de demonstração e as notas de `ios/metadata/revisao.md`; **Enviar para revisão**.
+8. Depois de publicado: `IOS_APP_STORE_ID` no `.env` (link "Baixar o app") e a página da central de ajuda.

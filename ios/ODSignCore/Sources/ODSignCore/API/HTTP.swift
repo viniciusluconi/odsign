@@ -1,0 +1,113 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// Quem faz a requisição HTTP: o URLSession no app; um falso nos testes, nas prévias e nas capturas da loja.
+public protocol HTTPTransport: Sendable {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
+}
+
+public struct URLSessionTransport: HTTPTransport {
+    let session: URLSession
+
+    public init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        try await withCheckedThrowingContinuation { continuation in
+            let task = session.dataTask(with: request) { data, response, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let http = response as? HTTPURLResponse {
+                    continuation.resume(returning: (data ?? Data(), http))
+                } else {
+                    continuation.resume(throwing: URLError(.badServerResponse))
+                }
+            }
+            task.resume()
+        }
+    }
+}
+
+/// Erro da API do app, com o texto para a pessoa (as mensagens do servidor já vêm em português).
+public enum APIError: Error, Equatable, Sendable {
+    /// Token inválido ou revogado: o app volta para o login.
+    case unauthorized
+    /// Conta ou usuário parado: o aparelho continua conectado e o app mostra o aviso.
+    case inactive(String)
+    case forbidden(String)
+    case notFound(String)
+    case validation(String, [String: [String]])
+    case rateLimited(String)
+    case server(Int, String)
+    case offline
+    case decoding(String)
+
+    public var message: String {
+        switch self {
+        case .unauthorized: return "Sua sessão terminou. Entre de novo."
+        case .inactive(let text), .forbidden(let text), .notFound(let text), .rateLimited(let text): return text
+        case .validation(let text, let errors): return errors.values.first?.first ?? text
+        case .server(_, let text): return text
+        case .offline: return "Sem conexão com a internet. Confira a rede e tente de novo."
+        case .decoding: return "Não foi possível ler a resposta do servidor. Atualize o app ou tente mais tarde."
+        }
+    }
+
+    /// Erros de um campo do formulário (ex.: "recipients.0.phone").
+    public func errors(for field: String) -> [String] {
+        if case .validation(_, let errors) = self {
+            return errors[field] ?? []
+        }
+        return []
+    }
+}
+
+extension APIError: LocalizedError {
+    public var errorDescription: String? { message }
+}
+
+/// Corpo multipart/form-data, como o formulário do site (arquivos e campos com colchetes, ex.: recipients[0][name]).
+public struct MultipartForm: Sendable {
+    public let boundary: String
+    private(set) var body = Data()
+
+    public init(boundary: String = "ODSign-\(UUID().uuidString)") {
+        self.boundary = boundary
+    }
+
+    public var contentType: String { "multipart/form-data; boundary=\(boundary)" }
+
+    public mutating func add(_ name: String, _ value: String) {
+        body.append(string: "--\(boundary)\r\n")
+        body.append(string: "Content-Disposition: form-data; name=\"\(Self.escape(name))\"\r\n\r\n")
+        body.append(string: value)
+        body.append(string: "\r\n")
+    }
+
+    public mutating func add(_ name: String, file: Data, filename: String, mimeType: String) {
+        body.append(string: "--\(boundary)\r\n")
+        body.append(string: "Content-Disposition: form-data; name=\"\(Self.escape(name))\"; filename=\"\(Self.escape(filename))\"\r\n")
+        body.append(string: "Content-Type: \(mimeType)\r\n\r\n")
+        body.append(file)
+        body.append(string: "\r\n")
+    }
+
+    public func finished() -> Data {
+        var data = body
+        data.append(string: "--\(boundary)--\r\n")
+        return data
+    }
+
+    static func escape(_ text: String) -> String {
+        text.replacingOccurrences(of: "\"", with: "%22").replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
+    }
+}
+
+extension Data {
+    mutating func append(string: String) {
+        append(contentsOf: Array(string.utf8))
+    }
+}

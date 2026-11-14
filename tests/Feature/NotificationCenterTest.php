@@ -13,11 +13,15 @@ use App\Models\Plan;
 use App\Models\Recipient;
 use App\Models\SmsMessage;
 use App\Models\Subscription;
+use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappTemplate;
 use App\Services\Billing\BillingService;
+use App\Services\Billing\FreePlanService;
+use App\Services\Billing\PlanCancellation;
+use App\Services\Billing\TrialService;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
 use App\Services\Notifications\AccountAlerts;
@@ -25,6 +29,8 @@ use App\Services\Notifications\NotificationCatalog;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
 use App\Support\Tenant;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -339,6 +345,138 @@ class NotificationCenterTest extends TestCase
         $this->assertSame(1, UserNotification::where('user_id', $admin->id)->where('type', 'plan.channel_quota')->count());
     }
 
+    public function test_trial_notices_go_to_the_account_admins_in_the_bell_and_by_email(): void
+    {
+        Carbon::setTestNow('2026-11-13 15:00:00');
+        try {
+            $plan = Plan::factory()->create(['name' => 'Firma Teste', 'price' => 29.9, 'trial_days' => 14, 'active' => true, 'is_public' => true, 'purchasable' => true]);
+            $free = Plan::factory()->create(['name' => 'Gratuito', 'price' => 0, 'active' => true]);
+            $admin = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $free->id])->id]);
+            $muted = User::factory()->create(['account_id' => $admin->account_id, 'notification_preferences' => ['email' => ['billing:trial_ending' => false, 'billing:trial_ended' => false]]]);
+            $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
+            $trials = app(TrialService::class);
+            $sub = $trials->start($admin->account, $plan);
+
+            Carbon::setTestNow('2026-11-24 12:00:00');
+            $trials->sweep();
+            $ending = $this->presented($admin, 'billing.trial_ending');
+            $this->assertSame('Seu teste grátis do plano Firma Teste vai até 26/11/2026', $ending['title']);
+            $this->assertSame('Assine para continuar com os recursos do plano sem interrupção. Sem assinatura, a conta volta ao plano Gratuito.', $ending['body']);
+            $this->assertSame(route('settings.plan', [], false), $ending['url']);
+            $this->assertFalse($ending['seen'], 'acende o sino');
+            $this->assertSame(1, UserNotification::where('user_id', $muted->id)->where('type', 'billing.trial_ending')->count(), 'no sino para todos os administradores');
+            $this->assertSame(0, UserNotification::where('user_id', $sender->id)->count(), 'só administradores');
+            Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Seu teste grátis do '.config('app.name').' vai até 26/11/2026');
+            Mail::assertNotQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($muted->email) || $m->hasTo($sender->email));
+
+            Carbon::setTestNow('2026-11-27 12:00:00');
+            $trials->sweep();
+            $ended = $this->presented($admin, 'billing.trial_ended');
+            $this->assertSame('O teste grátis do plano Firma Teste terminou', $ended['title']);
+            $this->assertSame('A conta voltou ao plano Gratuito. Assine o Firma Teste quando quiser em Plano e cobrança.', $ended['body']);
+            Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Seu teste grátis do '.config('app.name').' terminou');
+            $this->assertSame(['billing.trial_ending' => true, 'billing.trial_ended' => true], ['billing.trial_ending' => NotificationCatalog::definition('billing.trial_ending')['email'], 'billing.trial_ended' => NotificationCatalog::definition('billing.trial_ended')['email']]);
+            $this->assertSame('canceled', $sub->fresh()->status);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_free_days_notices_go_to_the_account_admins_in_the_bell_and_by_email(): void
+    {
+        Carbon::setTestNow('2026-11-13 15:00:00');
+        try {
+            $free = Plan::factory()->create(['name' => 'Gratuito', 'price' => 0, 'active' => true]);
+            $admin = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $free->id])->id]);
+            $muted = User::factory()->create(['account_id' => $admin->account_id, 'notification_preferences' => ['email' => ['billing:free_ending' => false, 'billing:free_ended' => false]]]);
+            $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
+            $sweep = app(FreePlanService::class);
+
+            Carbon::setTestNow('2026-12-10 12:00:00');
+            $sweep->sweep();
+            $ending = $this->presented($admin, 'billing.free_ending');
+            $this->assertSame('Seus dias grátis vão até 12/12/2026', $ending['title']);
+            $this->assertSame('O plano Gratuito não é renovado. Contrate um plano para continuar: sem ele, a conta é suspensa no dia seguinte.', $ending['body']);
+            $this->assertSame(route('settings.plan', [], false), $ending['url']);
+            $this->assertSame(1, UserNotification::where('user_id', $muted->id)->where('type', 'billing.free_ending')->count());
+            $this->assertSame(0, UserNotification::where('user_id', $sender->id)->count(), 'só administradores');
+            Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Seu período grátis no '.config('app.name').' vai até 12/12/2026');
+            Mail::assertNotQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($muted->email) || $m->hasTo($sender->email));
+
+            Carbon::setTestNow('2026-12-13 12:00:00');
+            $sweep->sweep();
+            $ended = $this->presented($admin, 'billing.free_ended');
+            $this->assertSame(['Sua conta foi suspensa', 'Os dias grátis do plano Gratuito terminaram. Para reativar a conta, contrate um plano em Plano e cobrança.'], [$ended['title'], $ended['body']]);
+            $this->assertFalse($ended['seen'], 'acende o sino');
+            Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Sua conta no '.config('app.name').' foi suspensa');
+            $this->assertTrue($admin->account->fresh()->awaitingPlan(), 'suspensa até contratar');
+            $this->assertTrue(NotificationCatalog::definition('billing.free_ending')['email'] && NotificationCatalog::definition('billing.free_ended')['email']);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_plan_cancellation_notices_go_to_the_admins_and_the_billing_team(): void
+    {
+        Carbon::setTestNow('2026-11-20 15:00:00');
+        try {
+            config(['services.asaas.key' => '$aact_TESTE', 'services.asaas.environment' => 'sandbox']);
+            Http::fake(['*/subscriptions/sub_9/payments*' => Http::response(['data' => []]), '*/subscriptions/sub_9' => Http::response(['deleted' => true, 'id' => 'sub_9'])]);
+            $plan = Plan::factory()->create(['name' => 'Firma Teste', 'price' => 89.9, 'cycle' => 'monthly', 'active' => true]);
+            $admin = User::factory()->create(['name' => 'Marta Gomes', 'account_id' => Account::factory()->create(['plan_id' => $plan->id, 'asaas_customer_id' => 'cus_9'])->id]);
+            $colleague = User::factory()->create(['account_id' => $admin->account_id, 'notification_preferences' => ['email' => ['billing:plan_canceled' => false, 'billing:plan_ending' => false, 'billing:plan_ended' => false]]]);
+            $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
+            $team = User::factory()->superadmin()->create();
+            Subscription::create(['account_id' => $admin->account_id, 'plan_id' => $plan->id, 'status' => 'active', 'value' => 89.9, 'billing_type' => 'PIX', 'next_due_date' => '2026-12-13', 'asaas_subscription_id' => 'sub_9']);
+            $cancellation = app(PlanCancellation::class);
+
+            $cancellation->cancel($admin->account, $admin);
+            $this->assertSame(0, UserNotification::where('user_id', $admin->id)->count(), 'quem cancelou não recebe aviso da própria ação');
+            $canceled = $this->presented($colleague, 'billing.plan_canceled');
+            $this->assertSame('O plano Firma Teste foi cancelado', $canceled['title']);
+            $this->assertSame('Marta Gomes cancelou. A cobrança recorrente já foi cancelada e a conta continua com o plano até 13/12/2026.', $canceled['body']);
+            $this->assertSame(route('settings.plan', [], false), $canceled['url']);
+            $this->assertFalse($canceled['seen'], 'acende o sino');
+            $this->assertSame(0, UserNotification::where('user_id', $sender->id)->count(), 'só administradores');
+            $this->assertSame($admin->account->name.' cancelou o plano Firma Teste', $this->presented($team, 'platform.plan_canceled')['title'], 'a equipe de cobranças sabe');
+            // E-mail como comprovante para quem cancelou; quem desligou o e-mail deste aviso fica só com o sino.
+            Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Plano Firma Teste cancelado: acesso até 13/12/2026');
+            Mail::assertNotQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($colleague->email) || $m->hasTo($sender->email));
+
+            // Desfeito: os outros administradores e a equipe sabem; quem desfez recebe o comprovante por e-mail.
+            Carbon::setTestNow('2026-11-22 10:00:00');
+            $cancellation->resume($admin->account->fresh(), $admin);
+            $resumed = $this->presented($colleague, 'billing.plan_resumed');
+            $this->assertSame(['A renovação do plano Firma Teste voltou', 'Marta Gomes desfez o cancelamento. A próxima cobrança vence em 13/12/2026.'], [$resumed['title'], $resumed['body']]);
+            $this->assertSame(0, UserNotification::where('user_id', $admin->id)->count(), 'quem desfez não recebe aviso da própria ação');
+            $this->assertSame($admin->account->name.' desfez o cancelamento do plano Firma Teste', $this->presented($team, 'platform.plan_resumed')['title']);
+            $this->assertSame('A renovação voltou; próxima cobrança em 13/12/2026.', $this->presented($team, 'platform.plan_resumed')['body']);
+            Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Renovação do plano Firma Teste de volta: próxima cobrança em 13/12/2026');
+            $this->assertTrue(NotificationCatalog::definition('billing.plan_resumed')['email']);
+
+            // Cancelado de novo: um novo aviso de cancelamento (um por cancelamento).
+            $cancellation->cancel($admin->account->fresh(), $admin);
+            $this->assertSame(2, UserNotification::where('user_id', $colleague->id)->where('type', 'billing.plan_canceled')->count());
+
+            Carbon::setTestNow('2026-12-11 12:00:00');
+            $cancellation->sweep();
+            $ending = $this->presented($admin, 'billing.plan_ending');
+            $this->assertSame('Seu plano Firma Teste vai até 13/12/2026', $ending['title']);
+            Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Seu plano no '.config('app.name').' vai até 13/12/2026');
+
+            Carbon::setTestNow('2026-12-14 12:00:00');
+            $cancellation->sweep();
+            $ended = $this->presented($colleague, 'billing.plan_ended');
+            $this->assertSame(['O plano Firma Teste terminou', 'O período pago do plano cancelado acabou e a conta foi suspensa até contratar um plano em Plano e cobrança.'], [$ended['title'], $ended['body']]);
+            $this->assertSame(
+                ['billing.plan_canceled' => true, 'billing.plan_ending' => true, 'billing.plan_ended' => true],
+                collect(['billing.plan_canceled', 'billing.plan_ending', 'billing.plan_ended'])->mapWithKeys(fn ($t) => [$t => NotificationCatalog::definition($t)['email']])->all(),
+            );
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     public function test_billing_notices_go_to_the_account_admins(): void
     {
         $plan = Plan::factory()->create(['name' => 'Profissional']);
@@ -410,6 +548,45 @@ class NotificationCenterTest extends TestCase
         $this->assertSame('Visitante escreveu pelo Fale conosco: Comercial', $mail['title']);
         $this->assertTrue($mail['external']);
         $this->assertStringStartsWith('mailto:visitante%40site.test?subject=', $mail['url']);
+
+        // Pedido de exclusão da conta feito no app do celular (a App Store exige a opção no app).
+        app(PlatformAlerts::class)->accountDeletion($customer, 'Não uso mais.');
+        $deletion = $this->presented($accounts, 'platform.account_deletion');
+        $this->assertSame('Cliente Novo pediu pelo app a exclusão da conta', $deletion['title']);
+        $this->assertSame($customer->email.' · '.$customer->account->name.' · “Não uso mais.”', $deletion['body']);
+        $this->assertSame(route('superadmin.accounts.show', $customer->account_id, false), $deletion['url']);
+        $this->assertSame('danger', $deletion['tone']);
+        $this->assertSame(0, UserNotification::where('user_id', $noAccounts->id)->where('type', 'platform.account_deletion')->count(), 'sem o módulo Contas');
+    }
+
+    public function test_support_chat_notices_reach_the_team_and_the_person(): void
+    {
+        $team = User::factory()->superadmin()->create();
+        $noIntegrations = User::factory()->superadmin()->create();
+        FeatureOverride::create(['feature_key' => 'superadmin.integrations', 'scope' => 'user', 'scope_id' => $noIntegrations->id, 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $maria = User::factory()->create(['name' => 'Maria Souza']);
+        $conversation = SupportConversation::create(['channel' => 'app', 'user_id' => $maria->id, 'account_id' => $maria->account_id, 'name' => 'Maria Souza']);
+
+        // Equipe (módulo Integrações, que dá acesso ao Atendimento): pedido para falar com a equipe no painel Ajuda.
+        app(PlatformAlerts::class)->supportApp($conversation, 'Quero falar com alguém sobre a cobrança', 'Pedido para falar com a equipe');
+        $notice = $this->presented($team, 'platform.support_app');
+        $this->assertSame('Maria Souza pediu para falar com a equipe no chat do app', $notice['title']);
+        $this->assertSame('“Quero falar com alguém sobre a cobrança”', $notice['body']);
+        $this->assertSame(route('superadmin.support.index', ['conversa' => $conversation->id], false), $notice['url']);
+        $this->assertSame(0, UserNotification::where('user_id', $noIntegrations->id)->count(), 'sem o módulo Integrações');
+        app(PlatformAlerts::class)->supportApp($conversation, 'Alguém aí?', 'Mensagem para a equipe');
+        $this->assertSame('Maria Souza mandou 2 mensagens no chat do app', $this->presented($team, 'platform.support_app')['title'], 'junta o não lido da mesma conversa');
+
+        // A própria pessoa: resposta da equipe no painel (nunca para Superadmin), com a opção de e-mail nas preferências.
+        app(NotificationCenter::class)->send([$maria, $team], 'support.reply', ['actor' => 'Ana', 'text' => 'Oi, Maria! Aqui é a Ana.'], 'conversation', $conversation->id, 'support-reply:'.$conversation->id);
+        $reply = $this->presented($maria, 'support.reply');
+        $this->assertSame('Ana respondeu no painel Ajuda', $reply['title']);
+        $this->assertSame(route('home', ['ajuda' => 1], false), $reply['url']);
+        $this->assertSame(0, UserNotification::where('user_id', $team->id)->where('type', 'support.reply')->count());
+        $this->assertTrue(NotificationCatalog::wants($maria, 'support.reply', 'email'));
+        $this->actingAs($maria)->put(route('settings.notifications.update'), ['app' => ['support.reply' => true], 'email' => ['support.reply' => false]])->assertSessionHasNoErrors();
+        $this->assertFalse(NotificationCatalog::wants($maria->fresh(), 'support.reply', 'email'));
     }
 
     public function test_old_notifications_are_pruned(): void

@@ -1,0 +1,8 @@
+{
+    "message": "The motivo field is required.",
+    "errors": {
+        "reason": [
+            "The motivo field is required."
+        ]
+    }
+}

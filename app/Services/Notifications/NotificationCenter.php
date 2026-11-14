@@ -4,6 +4,7 @@ namespace App\Services\Notifications;
 
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Services\Push\PushNotifications;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -60,14 +61,24 @@ class NotificationCenter
                 continue;
             }
             $seen[$user->id] = true;
-            $count += $this->deliver($user, $type, $def, $data, $subjectType, $subjectId === null ? null : (string) $subjectId, $group, $once) ? 1 : 0;
+            $notification = $this->deliver($user, $type, $def, $data, $subjectType, $subjectId === null ? null : (string) $subjectId, $group, $once);
+            if ($notification) {
+                $count++;
+                // No app do celular, o aviso que acende o sino também chega como push (só os de envelopes; ver MobileApp).
+                if (! $def['silent']) {
+                    self::safely(fn () => PushNotifications::queue($notification));
+                }
+            }
         }
 
         return $count;
     }
 
-    /** @param  array<string, mixed>  $def */
-    protected function deliver(User $user, string $type, array $def, array $data, ?string $subjectType, ?string $subjectId, ?string $group, bool $once): bool
+    /**
+     * @param  array<string, mixed>  $def
+     * @return UserNotification|null o aviso gravado ou atualizado (null: o "once" já tinha gravado)
+     */
+    protected function deliver(User $user, string $type, array $def, array $data, ?string $subjectType, ?string $subjectId, ?string $group, bool $once): ?UserNotification
     {
         return DB::transaction(function () use ($user, $type, $def, $data, $subjectType, $subjectId, $group, $once) {
             // Informativo (silent): entra na lista já visto e lido, sem acender o sino nem contar nas não lidas.
@@ -76,15 +87,16 @@ class NotificationCenter
                 $same = UserNotification::where('user_id', $user->id)->where('group_key', $group)->where('type', $type);
                 if ($once) {
                     if ($same->exists()) {
-                        return false;
+                        return null;
                     }
                 } elseif ($open = $same->when(! $silent, fn ($q) => $q->whereNull('read_at'))->whereNull('archived_at')->where('created_at', '>=', now()->subDays(self::GROUP_DAYS))->latest('id')->lockForUpdate()->first()) {
                     $open->forceFill(['data' => self::merge($open->data ?? [], $data), 'created_at' => now(), 'seen_at' => $silent])->save();
 
-                    return true;
+                    return $open;
                 }
             }
-            UserNotification::create([
+
+            return UserNotification::create([
                 'user_id' => $user->id,
                 'type' => $type,
                 'category' => $def['category'],
@@ -95,8 +107,6 @@ class NotificationCenter
                 'seen_at' => $silent,
                 'read_at' => $silent,
             ]);
-
-            return true;
         });
     }
 
@@ -125,10 +135,14 @@ class NotificationCenter
         return $merged;
     }
 
-    /** @return array{unseen: int, unread: int} contador do sino e não lidas da caixa de entrada */
-    public function summary(User $user): array
+    /**
+     * @param  list<string>|null  $types  só estes tipos (o app do celular lista só os de envelopes)
+     * @return array{unseen: int, unread: int} contador do sino e não lidas da caixa de entrada
+     */
+    public function summary(User $user, ?array $types = null): array
     {
         $row = UserNotification::where('user_id', $user->id)->whereNull('archived_at')->whereNull('read_at')
+            ->when($types !== null, fn ($q) => $q->whereIn('type', $types ?: ['']))
             ->selectRaw('count(*) as unread, sum(case when seen_at is null then 1 else 0 end) as unseen')->first();
 
         return ['unseen' => (int) ($row->unseen ?? 0), 'unread' => (int) ($row->unread ?? 0)];
@@ -138,11 +152,12 @@ class NotificationCenter
      * Uma página da lista, do mais recente para o mais antigo. O cursor ("segundos-id" do último item) não repete nem
      * pula itens quando chegam avisos novos entre uma página e outra.
      *
+     * @param  list<string>|null  $types  só estes tipos
      * @return array{items: list<array<string, mixed>>, next: string|null}
      */
-    public function feed(User $user, string $filter = 'all', ?string $category = null, ?string $cursor = null, int $limit = self::PAGE): array
+    public function feed(User $user, string $filter = 'all', ?string $category = null, ?string $cursor = null, int $limit = self::PAGE, ?array $types = null): array
     {
-        $q = UserNotification::where('user_id', $user->id);
+        $q = UserNotification::where('user_id', $user->id)->when($types !== null, fn ($w) => $w->whereIn('type', $types ?: ['']));
         match ($filter) {
             'unread' => $q->whereNull('archived_at')->whereNull('read_at'),
             'archived' => $q->whereNotNull('archived_at'),
@@ -166,10 +181,14 @@ class NotificationCenter
         ];
     }
 
-    /** Abriu o painel (ou a página): zera o contador do sino. Os itens continuam não lidos. */
-    public function markSeen(User $user): int
+    /**
+     * Abriu o painel (ou a página): zera o contador do sino. Os itens continuam não lidos.
+     *
+     * @param  list<string>|null  $types  só estes tipos (no app do celular, os que ele lista)
+     */
+    public function markSeen(User $user, ?array $types = null): int
     {
-        return UserNotification::where('user_id', $user->id)->whereNull('seen_at')->update(['seen_at' => now()]);
+        return UserNotification::where('user_id', $user->id)->whereNull('seen_at')->when($types !== null, fn ($q) => $q->whereIn('type', $types ?: ['']))->update(['seen_at' => now()]);
     }
 
     /**
@@ -177,14 +196,15 @@ class NotificationCenter
      * (archive), na categoria quando informada.
      *
      * @param  list<int>|null  $ids
+     * @param  list<string>|null  $types  só estes tipos (no app do celular, os que ele lista)
      * @return list<int> avisos alterados (o "Desfazer" do front usa a lista)
      */
-    public function apply(User $user, string $action, ?array $ids = null, ?string $category = null): array
+    public function apply(User $user, string $action, ?array $ids = null, ?string $category = null, ?array $types = null): array
     {
         if (! in_array($action, self::ACTIONS, true)) {
             throw new \InvalidArgumentException("Ação desconhecida: {$action}");
         }
-        $q = UserNotification::where('user_id', $user->id);
+        $q = UserNotification::where('user_id', $user->id)->when($types !== null, fn ($w) => $w->whereIn('type', $types ?: ['']));
         if ($ids !== null) {
             $q->whereIn('id', array_slice(array_map('intval', $ids), 0, 500));
         } elseif (in_array($action, ['read', 'archive'], true)) {

@@ -1,0 +1,268 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\Mobile\AccountController;
+use App\Mail\EnvelopeNotification;
+use App\Models\ActivityLog;
+use App\Models\ApiToken;
+use App\Models\Envelope;
+use App\Models\User;
+use App\Models\UserDevice;
+use App\Models\UserNotification;
+use App\Services\Auth\AppLogins;
+use App\Services\Notifications\NotificationCenter;
+use App\Services\Push\ApnsClient;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/**
+ * API do app do celular (docs/modulos/app-ios.md): login sem o endereço do login, envelopes (enviar sem campos, listas,
+ * detalhes, assinar agora, reenviar, anular), central de notificações só com os avisos de envelopes, push pela Apple e
+ * o arquivo dos Universal Links.
+ */
+class MobileAppApiTest extends TestCase
+{
+    /** Token do aparelho, como o login do app cria. */
+    protected function device(User $user, array $attributes = []): string
+    {
+        [$token, $plain] = ApiToken::issue($user, 'App do celular (iPhone)', 'device');
+        UserDevice::create(['user_id' => $user->id, 'api_token_id' => $token->id, 'name' => 'iPhone'] + $attributes);
+
+        return $plain;
+    }
+
+    protected function as(string $token): static
+    {
+        return $this->withHeaders(['Authorization' => "Bearer {$token}", 'Accept' => 'application/json']);
+    }
+
+    public function test_without_the_login_address_the_app_login_happens_on_the_app_itself(): void
+    {
+        $user = User::factory()->create(['password' => '123456']);
+        $verifier = Str::random(64);
+        $this->get('/app/entrar?method=S256&challenge='.AppLogins::challengeFor($verifier))->assertRedirect(route('login'));
+        $this->get(route('login'))->assertOk()->assertInertia(fn ($p) => $p->where('google', false)->where('signup', false));
+
+        $callback = (string) $this->post(route('login'), ['email' => $user->email, 'password' => '123456'])->assertRedirect()->headers->get('Location');
+        $this->assertGuest();
+        $this->assertStringStartsWith(AppLogins::CALLBACK.'?code=', $callback);
+        parse_str((string) parse_url($callback, PHP_URL_QUERY), $q);
+
+        $token = $this->postJson('/api/app/sessions', ['code' => $q['code'], 'code_verifier' => $verifier])->assertCreated()->json('token');
+        $this->as($token)->deleteJson('/api/app/sessions/current')->assertNoContent();
+        $this->as($token)->getJson('/api/app/me')->assertUnauthorized();
+        $this->assertSame(0, UserDevice::count());
+    }
+
+    public function test_sender_sends_follows_and_manages_an_envelope_from_the_app(): void
+    {
+        $sender = User::factory()->create(['name' => 'Carla Dias']);
+        $colleague = User::factory()->role('sender')->create(['account_id' => $sender->account_id, 'name' => 'Bruno Lima', 'email' => 'bruno@empresa.test']);
+        $token = $this->device($sender);
+
+        // Envio pelo WhatsApp sem o celular: nada é criado.
+        $this->as($token)->post('/api/app/envelopes', ['subject' => 'Contrato', 'files' => [$this->fixturePdf()], 'recipients' => [['name' => 'Ana', 'channel' => 'whatsapp']]])
+            ->assertStatus(422)->assertJsonValidationErrors(['recipients.0.phone']);
+        $this->assertSame(0, Envelope::withoutGlobalScopes()->count());
+
+        $created = $this->as($token)->post('/api/app/envelopes', [
+            'subject' => 'Contrato de locação',
+            'message' => 'Segue o contrato para assinatura.',
+            'signing_order' => '1',
+            'files' => [$this->fixturePdf()],
+            'recipients' => [
+                ['name' => 'Bruno Lima', 'email' => 'bruno@empresa.test', 'channel' => 'email', 'auth_method' => 'link'],
+                ['name' => 'Ana Souza', 'email' => 'ana@externo.test', 'channel' => 'email', 'auth_method' => 'email', 'require_tax_id' => '1'],
+            ],
+        ])->assertCreated()
+            ->assertJsonPath('data.status', 'sent')
+            ->assertJsonPath('data.permissions.manage', true)
+            ->assertJsonPath('data.permissions.void', true)
+            ->assertJsonPath('data.permissions.sign', false)
+            ->assertJsonPath('data.files', ['original'])
+            ->assertJsonPath('data.recipients.1.auth_method', 'email')
+            ->assertJsonPath('data.recipients.1.require_tax_id', true)
+            ->assertJsonPath('data.documents.0.url', null);
+        $id = $created->json('data.id');
+        $documentId = $created->json('data.documents.0.id');
+
+        $this->as($token)->getJson('/api/app/envelopes?filter=waiting')->assertOk()->assertJsonPath('data.0.id', $id)->assertJsonPath('meta.total', 1);
+        $this->as($token)->getJson('/api/app/envelopes?q='.urlencode('locação'))->assertJsonPath('meta.total', 1);
+        $this->as($token)->getJson('/api/app/envelopes?q=inexistente')->assertJsonPath('meta.total', 0);
+        $this->as($token)->getJson('/api/app/home')->assertOk()->assertJsonPath('data.overview.waiting', 1)->assertJsonPath('data.overview.action', 0);
+        $pdf = $this->as($token)->get("/api/app/envelopes/{$id}/documents/{$documentId}")->assertOk();
+        $this->assertSame('application/pdf', $pdf->headers->get('Content-Type'));
+        $this->as($token)->getJson("/api/app/envelopes/{$id}/audit-events")->assertOk()->assertJsonPath('data.0.action', fn ($a) => is_string($a));
+
+        // O colega é o primeiro a assinar: o envelope aparece para ele em "Para você assinar".
+        $bruno = $this->device($colleague);
+        $this->as($bruno)->getJson('/api/app/home')->assertJsonPath('data.overview.action', 1)->assertJsonPath('data.tasks.0.waiting_for', 'me');
+        $this->as($bruno)->getJson('/api/app/envelopes?filter=action')->assertJsonPath('meta.total', 1);
+        $this->as($bruno)->getJson("/api/app/envelopes/{$id}")->assertOk()->assertJsonPath('data.permissions.manage', false)->assertJsonPath('data.permissions.sign', true);
+        $this->as($bruno)->getJson("/api/app/envelopes/{$id}/audit-events")->assertForbidden();
+        $url = $this->as($bruno)->postJson("/api/app/envelopes/{$id}/sign")->assertOk()->json('data.url');
+        $this->assertStringContainsString('/assinar/', $url);
+        $this->as($bruno)->postJson("/api/app/envelopes/{$id}/void", ['reason' => 'Não'])->assertForbidden();
+
+        $this->as($token)->postJson("/api/app/envelopes/{$id}/sign")->assertNotFound();
+        $this->as($token)->postJson("/api/app/envelopes/{$id}/resend")->assertOk()->assertJsonPath('data.status', 'sent');
+        $this->as($token)->postJson("/api/app/envelopes/{$id}/void", [])->assertStatus(422)->assertJsonValidationErrors('reason');
+        $this->as($token)->postJson("/api/app/envelopes/{$id}/void", ['reason' => 'Valor errado'])->assertOk()->assertJsonPath('data.status', 'voided')->assertJsonPath('data.permissions.void', false);
+        $this->as($token)->getJson("/api/app/envelopes/{$id}/files/signed")->assertNotFound();
+    }
+
+    public function test_the_app_lists_only_envelope_notices_with_the_envelope_to_open(): void
+    {
+        $user = User::factory()->create();
+        $center = app(NotificationCenter::class);
+        $envelopeId = (string) Str::uuid();
+        $center->send($user, 'envelope.signed', ['envelope' => 'Contrato', 'actor' => 'Ana Souza', 'pending' => ['Bruno Lima']], 'envelope', $envelopeId);
+        // Aviso do plano fala em contratar: fica só no site (regra 3.1.3(f) da App Store).
+        $center->send($user, 'plan.limit_warning', ['used' => 8, 'limit' => 10, 'month' => '2026-11'], 'account', (string) $user->account_id);
+        $token = $this->device($user);
+
+        $this->as($token)->getJson('/api/app/notifications')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.type', 'envelope.signed')
+            ->assertJsonPath('data.0.title', 'Ana Souza assinou “Contrato”')
+            ->assertJsonPath('data.0.envelope_id', $envelopeId)
+            ->assertJsonPath('summary', ['unseen' => 1, 'unread' => 1]);
+        $this->as($token)->getJson('/api/app/me')->assertJsonPath('data.notifications', ['unseen' => 1, 'unread' => 1]);
+
+        $this->as($token)->postJson('/api/app/notifications/seen')->assertJsonPath('data.unseen', 0);
+        $this->assertSame(1, $center->summary($user)['unseen'], 'o aviso do plano continua aceso no sino do site');
+        $this->as($token)->postJson('/api/app/notifications/update', ['action' => 'read', 'all' => true])->assertJsonPath('data.unread', 0);
+        $this->assertSame(1, $center->summary($user)['unread']);
+    }
+
+    public function test_envelope_notices_reach_the_phone_through_apns_and_dead_tokens_are_dropped(): void
+    {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+        openssl_pkey_export($key, $pem);
+        $public = openssl_pkey_get_details($key)['key'];
+        config(['mobile.ios.team_id' => 'ABCDE12345', 'mobile.ios.bundle_id' => 'br.com.odsign.app', 'mobile.apns.key_id' => 'KEY1234567', 'mobile.apns.key' => str_replace("\n", '\n', $pem)]);
+        $this->assertTrue(app(ApnsClient::class)->configured(), 'a chave colada com \n no .env vale');
+
+        $user = User::factory()->create();
+        $token = $this->device($user);
+        $pushToken = str_repeat('ab', 32);
+        $this->as($token)->putJson('/api/app/device', ['push_token' => strtoupper($pushToken), 'push_environment' => 'sandbox', 'app_version' => '1.0 (3)'])
+            ->assertOk()->assertJsonPath('data.push_registered', true);
+        Http::fake(['api.sandbox.push.apple.com/*' => Http::sequence()->push('', 200, ['apns-id' => 'A1'])->push(['reason' => 'Unregistered'], 410)]);
+
+        $center = app(NotificationCenter::class);
+        $envelopeId = (string) Str::uuid();
+        $center->send($user, 'envelope.completed', ['envelope' => 'Contrato'], 'envelope', $envelopeId);
+        Http::assertSent(function (HttpRequest $request) use ($public, $pushToken, $envelopeId) {
+            [$header, $claims, $signature] = explode('.', substr((string) $request->header('authorization')[0], 7));
+            $decode = fn (string $v) => base64_decode(strtr($v, '-_', '+/'));
+            $verified = openssl_verify("{$header}.{$claims}", self::joseToDer($decode($signature)), $public, OPENSSL_ALGO_SHA256) === 1;
+
+            return str_ends_with($request->url(), "/3/device/{$pushToken}")
+                && $verified
+                && json_decode($decode($header), true) === ['alg' => 'ES256', 'kid' => 'KEY1234567']
+                && json_decode($decode($claims), true)['iss'] === 'ABCDE12345'
+                && $request->header('apns-topic')[0] === 'br.com.odsign.app'
+                && $request['aps']['alert']['title'] === '“Contrato” foi concluído'
+                && $request['aps']['badge'] === 1
+                && $request['envelope_id'] === $envelopeId;
+        });
+
+        // Informativo (abertura) não vai ao celular.
+        $center->send($user, 'envelope.viewed', ['envelope' => 'Contrato', 'actor' => 'Ana Souza'], 'envelope', $envelopeId);
+        Http::assertSentCount(1);
+
+        // App apagado: a Apple responde Unregistered e o token sai do aparelho.
+        $center->send($user, 'envelope.declined', ['envelope' => 'Outro', 'actor' => 'Ana Souza', 'reason' => 'Valor'], 'envelope', (string) Str::uuid());
+        Http::assertSentCount(2);
+        $this->assertNull(UserDevice::sole()->push_token);
+        $this->assertNotNull(UserDevice::sole()->push_failed_at);
+    }
+
+    public function test_account_deletion_request_recent_recipients_and_no_plan_talk(): void
+    {
+        Mail::fake();
+        $team = User::factory()->superadmin()->create(['account_id' => null]);
+        $user = User::factory()->create(['name' => 'Carla Dias']);
+        $token = $this->device($user);
+
+        $me = $this->as($token)->getJson('/api/app/me')->assertOk()->json('data');
+        $this->assertArrayNotHasKey('plan', $me['account'], 'o app não fala de plano');
+        $this->assertStringNotContainsStringIgnoringCase('plano', json_encode($me['capabilities'], JSON_UNESCAPED_UNICODE));
+
+        $this->as($token)->postJson('/api/app/account-deletion', ['reason' => 'Não uso mais.'])->assertOk()
+            ->assertJsonPath('message', AccountController::DELETION_MESSAGE);
+        $this->as($token)->postJson('/api/app/account-deletion')->assertOk();
+        $this->assertSame(1, ActivityLog::where('action', 'account_deletion_requested')->where('target_id', $user->id)->count(), 'o mesmo pedido no mesmo dia');
+        $this->assertSame(1, UserNotification::where('user_id', $team->id)->where('type', 'platform.account_deletion')->count());
+        Mail::assertQueued(EnvelopeNotification::class, 1);
+
+        $this->as($token)->post('/api/app/envelopes', ['subject' => 'Contrato', 'files' => [$this->fixturePdf()], 'recipients' => [
+            ['name' => 'Ana Souza', 'email' => 'ana@externo.test', 'channel' => 'email', 'auth_method' => 'email'],
+            ['name' => 'Ana Souza', 'email' => 'ANA@externo.test', 'channel' => 'email', 'auth_method' => 'link'],
+        ]])->assertCreated();
+        $this->as($token)->getJson('/api/app/recipients')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Ana Souza')->assertJsonPath('data.0.channel', 'email');
+    }
+
+    public function test_universal_links_file_and_device_tokens_out_of_the_api_settings(): void
+    {
+        $this->get('/.well-known/apple-app-site-association')->assertNotFound();
+        config(['mobile.ios.team_id' => 'ABCDE12345']);
+        $this->get('/.well-known/apple-app-site-association')->assertOk()
+            ->assertJsonPath('applinks.details.0.appIDs.0', 'ABCDE12345.br.com.odsign.app')
+            ->assertJsonPath('webcredentials.apps.0', 'ABCDE12345.br.com.odsign.app');
+
+        $user = User::factory()->create();
+        $this->device($user);
+        $this->actingAs($user)->get(route('settings.api'))->assertOk()->assertInertia(fn ($p) => $p->has('tokens', 0));
+    }
+
+    public function test_tokens_do_not_cross_and_a_suspended_account_keeps_the_phone_connected_but_blocked(): void
+    {
+        $user = User::factory()->create();
+        $token = $this->device($user);
+        [, $personal] = ApiToken::issue($user, 'Integração');
+        $this->as($personal)->getJson('/api/app/me')->assertUnauthorized();
+        $this->as($token)->getJson('/api/v1/envelopes')->assertUnauthorized();
+
+        $user->account->update(['status' => 'suspended']);
+        $this->as($token)->getJson('/api/app/me')->assertForbidden()->assertJsonPath('code', 'inactive');
+        $this->as($personal)->getJson('/api/v1/envelopes')->assertUnauthorized();
+        $this->assertSame(1, UserDevice::count(), 'o aparelho continua conectado para quando a conta voltar');
+    }
+
+    public function test_idle_device_tokens_are_pruned_and_personal_ones_stay(): void
+    {
+        $user = User::factory()->create();
+        $this->device($user);
+        [$personal] = ApiToken::issue($user, 'Integração');
+        $this->travel(ApiToken::DEVICE_IDLE_DAYS + 1)->days();
+        $fresh = $this->device($user);
+        $this->artisan('model:prune', ['--model' => [ApiToken::class]])->assertSuccessful();
+        $this->assertSame(2, ApiToken::count(), 'o aparelho parado saiu; o novo e o pessoal ficaram');
+        $this->assertTrue(ApiToken::whereKey($personal->id)->exists());
+        $this->assertSame(1, UserDevice::count());
+        $this->as($fresh)->getJson('/api/app/me')->assertOk();
+    }
+
+    /** Assinatura do JWS (R || S) de volta para DER, para o openssl_verify. */
+    protected static function joseToDer(string $jose): string
+    {
+        $int = function (string $v): string {
+            $v = ltrim($v, "\x00");
+            if ($v === '' || ord($v[0]) > 0x7F) {
+                $v = "\x00".$v;
+            }
+
+            return "\x02".chr(strlen($v)).$v;
+        };
+        $body = $int(substr($jose, 0, 32)).$int(substr($jose, 32, 32));
+
+        return "\x30".chr(strlen($body)).$body;
+    }
+}

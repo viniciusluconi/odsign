@@ -1,0 +1,26 @@
+{
+    "data": [
+        {
+            "id": "01a1d74b-a1dc-70f5-8205-1eef9fca5e51",
+            "subject": "Contrato de locação",
+            "status": "sent",
+            "status_label": "Em curso",
+            "recipients": "Bruno Lima, Ana Souza, Diego Alves",
+            "progress": 0,
+            "waiting_for": "Bruno Lima",
+            "sender": "Carla Dias",
+            "sender_id": 1,
+            "sender_avatar_url": null,
+            "folder_id": null,
+            "updated_at": "2026-11-13T23:43:40+00:00",
+            "expires_at": "2027-03-13T23:43:40+00:00",
+            "deleted": false
+        }
+    ],
+    "meta": {
+        "page": 1,
+        "per_page": 20,
+        "total": 1,
+        "last_page": 1
+    }
+}

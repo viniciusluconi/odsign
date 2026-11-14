@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\EnvelopeApiController;
+use App\Http\Controllers\Mobile;
 use App\Services\Site\PlanCatalog;
 use Illuminate\Support\Facades\Route;
 
@@ -19,3 +20,31 @@ Route::prefix('v1')->middleware(['auth.token', 'throttle:api'])->name('api.')->g
 // Catálogo público de planos (mesmos dados do site odsign.com.br/planos, vindos de Superadmin › Planos).
 Route::get('/public/plans', fn (PlanCatalog $catalog) => response()->json($catalog->toArray(), 200, ['Cache-Control' => 'public, max-age=60'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))
     ->middleware('throttle:60,1')->name('api.public.plans');
+
+// App do celular (docs/modulos/app-ios.md): rotas do próprio app, fora do contrato público da API v1. O login é pelo
+// navegador do sistema com PKCE (App\Services\Auth\AppLogins); depois, o token do aparelho (auth.token:device).
+Route::prefix('app')->name('mobile.')->group(function () {
+    Route::post('/sessions', [Mobile\SessionController::class, 'store'])->middleware('throttle:20,1')->name('sessions.store');
+    Route::middleware(['auth.token:device', 'throttle:api'])->group(function () {
+        Route::delete('/sessions/current', [Mobile\SessionController::class, 'destroy'])->name('sessions.destroy');
+        Route::get('/me', [Mobile\AccountController::class, 'me'])->name('me');
+        Route::put('/device', [Mobile\AccountController::class, 'device'])->name('device');
+        Route::get('/home', [Mobile\AccountController::class, 'home'])->name('home');
+        Route::get('/recipients', [Mobile\AccountController::class, 'recipients'])->name('recipients');
+        Route::post('/account-deletion', [Mobile\AccountController::class, 'requestDeletion'])->middleware('throttle:5,1')->name('account-deletion');
+        Route::get('/envelopes', [Mobile\EnvelopeController::class, 'index'])->name('envelopes.index');
+        Route::post('/envelopes', [Mobile\EnvelopeController::class, 'store'])->middleware('throttle:20,1')->name('envelopes.store');
+        Route::get('/envelopes/{envelope}', [Mobile\EnvelopeController::class, 'show'])->name('envelopes.show');
+        Route::post('/envelopes/{envelope}/send', [Mobile\EnvelopeController::class, 'send'])->name('envelopes.send');
+        Route::post('/envelopes/{envelope}/resend', [Mobile\EnvelopeController::class, 'resend'])->name('envelopes.resend');
+        Route::post('/envelopes/{envelope}/void', [Mobile\EnvelopeController::class, 'void'])->name('envelopes.void');
+        Route::post('/envelopes/{envelope}/sign', [Mobile\EnvelopeController::class, 'sign'])->name('envelopes.sign');
+        Route::get('/envelopes/{envelope}/audit-events', [Mobile\EnvelopeController::class, 'audit'])->name('envelopes.audit');
+        Route::get('/envelopes/{envelope}/documents/{document}', [Mobile\EnvelopeController::class, 'document'])->name('envelopes.document');
+        Route::get('/envelopes/{envelope}/files/{kind}', [Mobile\EnvelopeController::class, 'file'])->name('envelopes.file');
+        Route::get('/notifications', [Mobile\NotificationController::class, 'index'])->name('notifications.index');
+        Route::get('/notifications/summary', [Mobile\NotificationController::class, 'summary'])->name('notifications.summary');
+        Route::post('/notifications/seen', [Mobile\NotificationController::class, 'seen'])->name('notifications.seen');
+        Route::post('/notifications/update', [Mobile\NotificationController::class, 'update'])->name('notifications.update');
+    });
+});

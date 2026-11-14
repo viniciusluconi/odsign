@@ -1,0 +1,163 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+import XCTest
+@testable import ODSignCore
+
+/// Guarda as requisições e devolve uma resposta pronta.
+final class RecordingTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _requests: [URLRequest] = []
+    let status: Int
+    let body: Data
+    let headers: [String: String]
+
+    init(status: Int = 200, body: String = "{}", headers: [String: String] = ["Content-Type": "application/json"]) {
+        self.status = status
+        self.body = Data(body.utf8)
+        self.headers = headers
+    }
+
+    var requests: [URLRequest] {
+        lock.withLock { _requests }
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        lock.withLock { _requests.append(request) }
+        return (body, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!)
+    }
+}
+
+struct FailingTransport: HTTPTransport {
+    let error: Error
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        throw error
+    }
+}
+
+final class APIClientTests: XCTestCase {
+    let base = URL(string: "https://app.odsign.com.br")!
+
+    func testRequestsCarryTheDeviceTokenAndTheAppPath() async throws {
+        let transport = RecordingTransport(body: #"{"data":{"unseen":0,"unread":2}}"#)
+        let client = APIClient(baseURL: base, transport: transport, userAgent: "ODSign-iOS/1.0", token: { "ods_token" })
+        let summary = try await client.notificationSummary()
+        XCTAssertEqual(summary.unread, 2)
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.url?.absoluteString, "https://app.odsign.com.br/api/app/notifications/summary")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer ods_token")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/json")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "ODSign-iOS/1.0")
+    }
+
+    func testListQueryAndJSONBodies() async throws {
+        let transport = RecordingTransport(body: #"{"data":[],"meta":{"page":2,"per_page":20,"total":21,"last_page":2}}"#)
+        let client = APIClient(baseURL: base, transport: transport, token: { nil })
+        let page = try await client.envelopes(filter: .waiting, search: "locação", page: 2)
+        XCTAssertEqual(page.meta.total, 21)
+        let url = try XCTUnwrap(transport.requests.first?.url)
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items.first { $0.name == "filter" }?.value, "waiting")
+        XCTAssertEqual(items.first { $0.name == "q" }?.value, "locação")
+        XCTAssertEqual(items.first { $0.name == "page" }?.value, "2")
+        XCTAssertNil(transport.requests.first?.value(forHTTPHeaderField: "Authorization"))
+
+        let exchange = RecordingTransport(status: 201, body: String(decoding: try JSONCoding.encoder().encode(SessionResponse(token: "ods_x", data: SampleData.me)), as: UTF8.self))
+        let session = try await APIClient(baseURL: base, transport: exchange, token: { nil }).exchange(code: "c", verifier: "v", device: DeviceUpdate(name: "iPhone", appVersion: "1.0 (1)"))
+        XCTAssertEqual(session.token, "ods_x")
+        let body = try XCTUnwrap(exchange.requests.first?.httpBody)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(json["code_verifier"] as? String, "v")
+        XCTAssertEqual((json["device"] as? [String: Any])?["app_version"] as? String, "1.0 (1)")
+        XCTAssertNil((json["device"] as? [String: Any])?["push_token"], "o que é nil não vai")
+    }
+
+    func testErrorsAndOffline() async {
+        let client = APIClient(baseURL: base, transport: RecordingTransport(status: 422, body: #"{"message":"The given data was invalid.","errors":{"reason":["Informe o motivo."]}}"#), token: { "t" })
+        do {
+            _ = try await client.void(id: "x", reason: "")
+            XCTFail("esperava erro")
+        } catch let error as APIError {
+            XCTAssertEqual(error.message, "Informe o motivo.")
+        } catch {
+            XCTFail("erro inesperado: \(error)")
+        }
+        let offline = APIClient(baseURL: base, transport: FailingTransport(error: URLError(.notConnectedToInternet)), token: { "t" })
+        do {
+            _ = try await offline.me()
+            XCTFail("esperava erro")
+        } catch let error as APIError {
+            XCTAssertEqual(error, .offline)
+        } catch {
+            XCTFail("erro inesperado: \(error)")
+        }
+    }
+
+    func testMultipartFormOfANewEnvelope() {
+        var draft = EnvelopeDraft(subject: " Contrato ", message: "Olá", signingOrder: true)
+        draft.files = [UploadFile(filename: "Contrato \"final\".pdf", mimeType: "application/pdf", data: Data("PDF".utf8))]
+        draft.recipients = [
+            DraftRecipient(name: "Ana", email: "ana@x.com.br", phone: "(11) 98765-4321", channel: .whatsapp, authMethod: .selfie, requireTaxId: false),
+            DraftRecipient(name: "Diego", email: "diego@x.com.br", kind: .cc),
+        ]
+        let body = String(decoding: draft.multipartForm(boundary: "B").finished(), as: UTF8.self)
+        XCTAssertTrue(body.contains("name=\"subject\"\r\n\r\nContrato\r\n"))
+        XCTAssertTrue(body.contains("name=\"send\"\r\n\r\n1\r\n"))
+        XCTAssertTrue(body.contains("name=\"signing_order\"\r\n\r\n1\r\n"))
+        XCTAssertTrue(body.contains("name=\"recipients[0][phone]\"\r\n\r\n+5511987654321\r\n"))
+        XCTAssertTrue(body.contains("name=\"recipients[0][auth_method]\"\r\n\r\nselfie\r\n"))
+        XCTAssertTrue(body.contains("name=\"recipients[0][require_tax_id]\"\r\n\r\n0\r\n"))
+        XCTAssertTrue(body.contains("name=\"recipients[1][type]\"\r\n\r\ncc\r\n"))
+        XCTAssertTrue(body.contains("name=\"recipients[1][routing_order]\"\r\n\r\n2\r\n"))
+        XCTAssertFalse(body.contains("recipients[1][auth_method]"), "quem só recebe a cópia não tem autenticação")
+        XCTAssertTrue(body.contains("filename=\"Contrato %22final%22.pdf\""))
+        XCTAssertTrue(body.hasSuffix("--B--\r\n"))
+    }
+
+    func testFilenameFromContentDisposition() {
+        XCTAssertEqual(APIClient.filename(from: "attachment; filename=\"Contrato assinado.pdf\""), "Contrato assinado.pdf")
+        XCTAssertEqual(APIClient.filename(from: "inline; filename=contrato.pdf; size=3"), "contrato.pdf")
+        XCTAssertNil(APIClient.filename(from: "attachment"))
+    }
+
+    func testMockServerFlow() async throws {
+        let client = APIClient(baseURL: base, transport: MockTransport(), token: { "ods_exemplo_do_app" })
+        let me = try await client.me()
+        XCTAssertEqual(me.user.name, "Carla Dias")
+        let home = try await client.home()
+        XCTAssertEqual(home.tasks.count, 1)
+        let action = try await client.envelopes(filter: .action)
+        XCTAssertEqual(action.data.first?.isWaitingForMe, true)
+        let mine = try await client.envelopes(filter: .waiting, search: "vértice")
+        XCTAssertEqual(mine.data.count, 1)
+        let id = try XCTUnwrap(mine.data.first?.id)
+        let detail = try await client.envelope(id: id)
+        XCTAssertTrue(detail.permissions.void)
+        let voided = try await client.void(id: id, reason: "Teste")
+        XCTAssertEqual(voided.envelopeStatus, .voided)
+        let signing = try await client.signingURL(id: action.data[0].id)
+        XCTAssertTrue(signing.absoluteString.contains("/assinar/"))
+        let file = try await client.file(envelopeId: id, kind: .original)
+        XCTAssertTrue(file.filename.hasSuffix(".pdf"))
+        XCTAssertTrue(String(decoding: file.data.prefix(8), as: UTF8.self).hasPrefix("%PDF-1.4"))
+
+        var draft = EnvelopeDraft(subject: "Novo contrato pelo app")
+        draft.files = [UploadFile(filename: "a.pdf", mimeType: "application/pdf", data: SampleData.pdf)]
+        draft.recipients = [DraftRecipient(name: "Ana", email: "ana@x.com.br")]
+        let created = try await client.createEnvelope(draft)
+        XCTAssertEqual(created.subject, "Novo contrato pelo app")
+        let all = try await client.envelopes(filter: .all)
+        XCTAssertEqual(all.data.first?.id, created.id)
+
+        let notifications = try await client.notifications(filter: .unread)
+        XCTAssertEqual(notifications.summary.unread, 3)
+        let seen = try await client.markNotificationsSeen()
+        XCTAssertEqual(seen.unseen, 0)
+        let update = try await client.updateNotifications(.read)
+        XCTAssertEqual(update.data.unread, 0)
+        let message = try await client.requestAccountDeletion(reason: nil)
+        XCTAssertTrue(message.contains("15 dias"))
+    }
+}

@@ -1,0 +1,183 @@
+# App do iPhone (ios/, docs/modulos/app-ios.md).
+#
+# - Núcleo (ODSignCore) no Linux: a cada push ou pull request que mexe em ios/ (minutos de Linux, baratos).
+# - App no simulador (macOS): testes de unidade e de interface e as capturas da App Store. Só quando disparado à mão
+#   (Actions › iOS › Run workflow) ou por uma tag ios-v*: o minuto de macOS custa cerca de 10 vezes o de Linux.
+# - TestFlight: build Release assinado e enviado ao App Store Connect, com "testflight" no disparo manual ou na tag.
+#
+# Secrets (criados por ios/scripts/asc.php): IOS_DIST_CERT_BASE64, IOS_DIST_KEY_BASE64, IOS_PROFILE_BASE64,
+# ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY_BASE64. Variável: IOS_TEAM_ID.
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+    tags: ['ios-v*']
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: O que rodar
+        type: choice
+        options: [testes, testflight]
+        default: testes
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  XCODE_VERSION: '26.6'
+
+jobs:
+  core:
+    name: Núcleo (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Testes do ODSignCore
+        working-directory: ios/ODSignCore
+        run: swift test
+
+  app:
+    name: App no simulador
+    needs: core
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/ios-v')
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Xcode
+        run: ios/scripts/ci/select-xcode.sh
+      - name: XcodeGen
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+      - name: Testes no iPhone 17 Pro (capturas de 6,3")
+        run: |
+          mkdir -p build
+          UDID="$(ios/scripts/ci/simulator.sh 'iPhone 17 Pro')"
+          if ! xcodebuild test -project ios/ODSign.xcodeproj -scheme ODSign -destination "id=$UDID" \
+              -resultBundlePath build/iphone-17-pro.xcresult CODE_SIGNING_ALLOWED=NO > build/iphone-17-pro.log 2>&1; then
+            grep -E 'error:|failed|Failing tests' build/iphone-17-pro.log | head -80
+            tail -60 build/iphone-17-pro.log
+            exit 1
+          fi
+          grep -E '^Test Suite .*(passed|failed)|Executed' build/iphone-17-pro.log | tail -10
+      - name: Capturas no iPhone 17 Pro Max (6,9")
+        run: |
+          UDID="$(ios/scripts/ci/simulator.sh 'iPhone 17 Pro Max')"
+          if ! xcodebuild test -project ios/ODSign.xcodeproj -scheme ODSign -destination "id=$UDID" \
+              -only-testing:ODSignUITests/ODSignUITests/testMainScreensWithSampleData \
+              -resultBundlePath build/iphone-17-pro-max.xcresult CODE_SIGNING_ALLOWED=NO > build/iphone-17-pro-max.log 2>&1; then
+            tail -60 build/iphone-17-pro-max.log
+            exit 1
+          fi
+      - name: Exportar as capturas
+        if: always()
+        run: |
+          for device in iphone-17-pro iphone-17-pro-max; do
+            if [ -d "build/$device.xcresult" ]; then
+              mkdir -p "build/raw/$device"
+              xcrun xcresulttool export attachments --path "build/$device.xcresult" --output-path "build/raw/$device" || true
+              python3 ios/scripts/ci/screenshots.py "build/raw/$device" "build/capturas/$device" || true
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-app-store
+          path: build/capturas
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: resultados-dos-testes
+          path: |
+            build/*.xcresult
+            build/*.log
+          if-no-files-found: ignore
+
+  testflight:
+    name: TestFlight
+    needs: app
+    if: (github.event_name == 'workflow_dispatch' && inputs.lane == 'testflight') || startsWith(github.ref, 'refs/tags/ios-v')
+    runs-on: macos-26
+    timeout-minutes: 60
+    environment: app-store
+    steps:
+      - uses: actions/checkout@v5
+      - name: Xcode
+        run: ios/scripts/ci/select-xcode.sh
+      - name: Certificado e perfil
+        env:
+          IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
+          IOS_DIST_CERT_BASE64: ${{ secrets.IOS_DIST_CERT_BASE64 }}
+          IOS_DIST_KEY_BASE64: ${{ secrets.IOS_DIST_KEY_BASE64 }}
+          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+        run: ios/scripts/ci/install-signing.sh
+      - name: XcodeGen (assinatura manual do Release)
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+      - name: Archive
+        run: |
+          mkdir -p build
+          BUILD_NUMBER=$(( ${{ github.run_number }} + 100 ))
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          if ! xcodebuild archive -project ios/ODSign.xcodeproj -scheme ODSign -configuration Release \
+              -destination 'generic/platform=iOS' -archivePath build/ODSign.xcarchive \
+              CURRENT_PROJECT_VERSION="$BUILD_NUMBER" OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN_PATH" > build/archive.log 2>&1; then
+            grep -E 'error:' build/archive.log | head -60
+            tail -60 build/archive.log
+            exit 1
+          fi
+      - name: Enviar ao App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+        run: |
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          echo "$ASC_PRIVATE_KEY_BASE64" | base64 --decode > "$KEY"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$IOS_TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict><key>br.com.odsign.app</key><string>$IOS_PROFILE_NAME</string></dict>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          STATUS=0
+          xcodebuild -exportArchive -archivePath build/ODSign.xcarchive -exportPath build/export \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" > build/export.log 2>&1 || STATUS=$?
+          rm -f "$KEY"
+          tail -40 build/export.log
+          test "$STATUS" -eq 0
+          echo "Build $BUILD_NUMBER enviado. Ele aparece no TestFlight depois do processamento da Apple (de 5 a 30 minutos)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Símbolos (dSYM) para os relatórios de falha
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsym-${{ env.BUILD_NUMBER }}
+          path: build/ODSign.xcarchive/dSYMs
+          if-no-files-found: ignore
+      - name: Limpar o keychain
+        if: always()
+        run: security delete-keychain "$KEYCHAIN_PATH" || true

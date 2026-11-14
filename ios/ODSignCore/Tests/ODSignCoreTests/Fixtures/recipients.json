@@ -1,0 +1,25 @@
+{
+    "data": [
+        {
+            "name": "Diego Alves",
+            "email": "diego@externo.test",
+            "phone": null,
+            "channel": "email",
+            "auth_method": null
+        },
+        {
+            "name": "Ana Souza",
+            "email": "ana@externo.test",
+            "phone": "5511987654321",
+            "channel": "email",
+            "auth_method": "link"
+        },
+        {
+            "name": "Bruno Lima",
+            "email": "bruno@empresa.test",
+            "phone": null,
+            "channel": "email",
+            "auth_method": "signature"
+        }
+    ]
+}

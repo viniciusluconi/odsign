@@ -1,0 +1,111 @@
+import Foundation
+import XCTest
+@testable import ODSignCore
+
+/// Telefone (as regras de App\Support\Phone), formatação em português e as regras do novo envelope.
+final class DomainTests: XCTestCase {
+    func testPhoneNormalizeLikeTheServer() {
+        XCTAssertEqual(PhoneNumber.normalize("(11) 98765-4321"), "5511987654321")
+        XCTAssertEqual(PhoneNumber.normalize("011 98765-4321"), "5511987654321")
+        XCTAssertEqual(PhoneNumber.normalize("+55 11 98765-4321"), "5511987654321")
+        XCTAssertEqual(PhoneNumber.normalize("61 3333-4444"), "556133334444")
+        XCTAssertEqual(PhoneNumber.normalize("+351 912 345 678"), "351912345678")
+        XCTAssertEqual(PhoneNumber.normalize("0044 20 7946 0958"), "442079460958")
+        XCTAssertNil(PhoneNumber.normalize("11 8765-43210"), "celular com 9 dígitos começa com 9")
+        XCTAssertNil(PhoneNumber.normalize("(10) 98765-4321"), "DDD inválido")
+        XCTAssertEqual(PhoneNumber.normalize("01 98765-4321"), "551987654321", "o 0 da frente é a discagem nacional, como no servidor")
+        XCTAssertNil(PhoneNumber.normalize("12345"))
+        XCTAssertNil(PhoneNumber.normalize(""))
+    }
+
+    func testPhoneFormatting() {
+        XCTAssertEqual(PhoneNumber.format("5511987654321"), "+55 11 98765-4321")
+        XCTAssertEqual(PhoneNumber.format("556133334444"), "+55 61 3333-4444")
+        XCTAssertEqual(PhoneNumber.format("351912345678"), "+351912345678")
+        XCTAssertEqual(PhoneNumber.typing("1198765"), "(11) 9876-5")
+        XCTAssertEqual(PhoneNumber.typing("11987654321"), "(11) 98765-4321")
+        XCTAssertEqual(PhoneNumber.typing("+351 91"), "+35191")
+    }
+
+    func testEmail() {
+        XCTAssertTrue(EmailAddress.isValid("ana@externo.com.br"))
+        XCTAssertFalse(EmailAddress.isValid("ana@externo"))
+        XCTAssertFalse(EmailAddress.isValid("ana externo@x.com"))
+        XCTAssertFalse(EmailAddress.isValid("@x.com"))
+    }
+
+    func testRelativeDatesAndExpiry() {
+        Formatting.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
+        let now = JSONCoding.parseDate("2026-11-13T15:00:00-03:00")!
+        XCTAssertEqual(Formatting.relative(now.addingTimeInterval(-30), now: now), "agora")
+        XCTAssertEqual(Formatting.relative(now.addingTimeInterval(-5 * 60), now: now), "há 5 min")
+        XCTAssertEqual(Formatting.relative(now.addingTimeInterval(-3 * 3600), now: now), "há 3 h")
+        XCTAssertEqual(Formatting.relative(now.addingTimeInterval(-20 * 3600), now: now), "ontem")
+        XCTAssertEqual(Formatting.relative(now.addingTimeInterval(-3 * 86_400), now: now), "há 3 dias")
+        XCTAssertEqual(Formatting.relative(JSONCoding.parseDate("2026-10-01T10:00:00-03:00"), now: now), "01/10/2026")
+        XCTAssertEqual(Formatting.dateTime(now), "13/11/2026 às 15:00")
+        XCTAssertEqual(Formatting.expiry(now.addingTimeInterval(3600), now: now), "Expira hoje")
+        XCTAssertEqual(Formatting.expiry(now.addingTimeInterval(86_400), now: now), "Expira amanhã")
+        XCTAssertEqual(Formatting.expiry(now.addingTimeInterval(3 * 86_400), now: now), "Expira em 3 dias")
+        XCTAssertEqual(Formatting.expiry(now.addingTimeInterval(-86_400), now: now), "Expirou em 12/11/2026")
+        XCTAssertTrue(Formatting.isExpiringSoon(now.addingTimeInterval(2 * 86_400), now: now))
+        XCTAssertFalse(Formatting.isExpiringSoon(now.addingTimeInterval(20 * 86_400), now: now))
+    }
+
+    func testSizesPagesAndBadges() {
+        XCTAssertEqual(Formatting.fileSize(286_720), "280 KB")
+        XCTAssertEqual(Formatting.fileSize(1_258_291), "1,2 MB")
+        XCTAssertEqual(Formatting.pages(1), "1 página")
+        XCTAssertEqual(Formatting.pages(4), "4 páginas")
+        XCTAssertNil(Formatting.badge(0))
+        XCTAssertEqual(Formatting.badge(150), "99+")
+    }
+
+    func testStatusesKeepTheSiteNames() {
+        XCTAssertEqual(EnvelopeStatus.delivered.label, "Em curso")
+        XCTAssertEqual(EnvelopeStatus.completed.tone, .success)
+        XCTAssertEqual(EnvelopeStatus.voided.label, "Anulado")
+        XCTAssertTrue(EnvelopeStatus.correct.isInProgress)
+        XCTAssertEqual(RecipientStatus.declined.label, "Recusou")
+        XCTAssertTrue(RecipientStatus.completed.isDone)
+    }
+
+    func testDraftRules() {
+        let caps = SampleData.me.capabilities
+        var draft = EnvelopeDraft()
+        XCTAssertEqual(draft.problems(capabilities: caps).first, "Adicione pelo menos um documento.")
+
+        draft.files = [UploadFile(filename: "Contrato.pdf", mimeType: "application/pdf", data: SampleData.pdf)]
+        draft.subject = "Contrato"
+        draft.recipients = [DraftRecipient(name: "Ana", channel: .whatsapp, authMethod: .email)]
+        let problems = draft.problems(capabilities: caps)
+        XCTAssertTrue(problems.contains("Informe um celular válido com DDD para Ana."))
+        XCTAssertTrue(problems.contains("O código por e-mail só funciona com o envio por e-mail."))
+
+        draft.recipients = [DraftRecipient(name: "Ana", phone: "(11) 98765-4321", channel: .whatsapp, authMethod: .whatsapp)]
+        XCTAssertEqual(draft.problems(capabilities: caps), [])
+
+        draft.recipients = [DraftRecipient(name: "Diego", email: "diego@x.com.br", kind: .cc)]
+        XCTAssertEqual(draft.problems(capabilities: caps), ["Adicione pelo menos uma pessoa que assina."])
+
+        var noWhatsApp = caps.channels
+        noWhatsApp[1] = CapabilityOption(key: "whatsapp", label: "WhatsApp", available: false, reason: "O envio pelo WhatsApp não está disponível para esta conta.")
+        let limited = Capabilities(authMethods: caps.authMethods, channels: noWhatsApp, fileTypes: ["pdf"], maxFiles: 1, maxFileMb: 1)
+        draft.recipients = [DraftRecipient(name: "Ana", phone: "(11) 98765-4321", channel: .whatsapp)]
+        draft.files.append(UploadFile(filename: "foto.heic", mimeType: "image/heic", data: Data(count: 2 * 1024 * 1024)))
+        let more = draft.problems(capabilities: limited)
+        XCTAssertTrue(more.contains("O envio pelo WhatsApp não está disponível para esta conta."))
+        XCTAssertTrue(more.contains("Envie até 1 documentos por envelope."))
+        XCTAssertTrue(more.contains("foto.heic passa de 1 MB."))
+        XCTAssertTrue(more.contains { $0.hasPrefix("foto.heic: formato não aceito") })
+    }
+
+    func testRecentRecipientFillsTheForm() {
+        let recent = RecentRecipient(name: "Ana Souza", email: nil, phone: "5511987654321", channel: "whatsapp", authMethod: "selfie")
+        let recipient = DraftRecipient(recent: recent)
+        XCTAssertEqual(recipient.phone, "(11) 98765-4321")
+        XCTAssertEqual(recipient.normalizedPhone, "5511987654321")
+        XCTAssertEqual(recipient.channel, .whatsapp)
+        XCTAssertEqual(recipient.authMethod, .selfie)
+    }
+}

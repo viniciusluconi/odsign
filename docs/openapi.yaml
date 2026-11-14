@@ -1,11 +1,11 @@
 # Gerado por php artisan api:spec a partir de App\Services\Docs\OpenApiSpec. Não edite à mão.
 openapi: "3.1.0"
 info:
-  title: "OdSign API"
+  title: "ODSign API"
   version: "1.0.0"
   summary: "Envie documentos para assinatura eletrônica, acompanhe e baixe o documento assinado a partir dos seus sistemas."
   description: |-
-    API REST do OdSign: crie envelopes com documentos e destinatários, escolha como cada pessoa confirma a
+    API REST do ODSign: crie envelopes com documentos e destinatários, escolha como cada pessoa confirma a
     assinatura, envie, acompanhe, anule e baixe o documento assinado, a trilha de assinaturas e as provas
     de integridade. Os eventos chegam ao seu sistema pelos webhooks de saída (seção `webhooks`).
 
@@ -21,7 +21,7 @@ info:
     Guias, exemplos completos e boas práticas: https://docs.odsign.com.br/integracoes.
   termsOfService: "https://odsign.com.br/termos-de-uso"
   contact:
-    name: "Suporte OdSign"
+    name: "Suporte ODSign"
     url: "https://odsign.com.br/contato"
 servers:
   - url: "https://app.odsign.com.br/api/v1"
