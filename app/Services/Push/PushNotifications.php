@@ -7,13 +7,17 @@ use App\Models\UserDevice;
 use App\Models\UserNotification;
 use App\Services\Notifications\NotificationCatalog;
 use App\Services\Notifications\NotificationCenter;
+use App\Support\LegalInfo;
 use App\Support\MobileApp;
+use App\Support\SiteKit;
 use Illuminate\Support\Facades\Log;
 
 /**
  * Push do app do celular: o mesmo aviso da central de notificações (texto do NotificationCatalog), só para os tipos que
  * o app lista (MobileApp::NOTIFICATION_TYPES) e para os aparelhos da pessoa com o push permitido. Sai pela fila, depois
- * de gravado o aviso; o número no ícone do app é o de não lidas que o app mostra.
+ * de gravado o aviso; o número no ícone do app é o de não lidas que o app mostra. O texto passa pela Apple (APNs): até
+ * a Apple valer como suboperadora (LegalInfo::appleSubprocessor, aviso de 30 dias do Acordo de tratamento de dados),
+ * vai só o tipo do aviso, sem o assunto do envelope nem os nomes; o app mostra o resto ao abrir.
  */
 class PushNotifications
 {
@@ -43,7 +47,7 @@ class PushNotifications
         $envelopeId = MobileApp::envelopeIdFromUrl($text['url'] ?? null);
         $payload = [
             'aps' => [
-                'alert' => array_filter(['title' => $text['title'], 'body' => $text['body'] ?? null]),
+                'alert' => self::alert($notification, $text),
                 'sound' => 'default',
                 'badge' => app(NotificationCenter::class)->summary($user, MobileApp::NOTIFICATION_TYPES)['unread'],
                 'thread-id' => $envelopeId ? "envelope-{$envelopeId}" : $notification->type,
@@ -71,5 +75,20 @@ class PushNotifications
         }
 
         return $sent;
+    }
+
+    /**
+     * Título e texto da notificação no iPhone.
+     *
+     * @param  array{title: string, body?: ?string}  $text
+     * @return array{title: string, body?: string}
+     */
+    public static function alert(UserNotification $notification, array $text): array
+    {
+        if (LegalInfo::appleSubprocessor()) {
+            return array_filter(['title' => $text['title'], 'body' => $text['body'] ?? null]);
+        }
+
+        return ['title' => NotificationCatalog::definition($notification->type)['label'], 'body' => 'Toque para ver no '.SiteKit::name().'.'];
     }
 }

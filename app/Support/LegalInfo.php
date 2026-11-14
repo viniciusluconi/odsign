@@ -16,9 +16,9 @@ use Illuminate\Support\Facades\Cache;
 class LegalInfo
 {
     /** Versão e vigência dos documentos legais (mude ao publicar uma nova versão). */
-    public const VERSION = '2.6';
+    public const VERSION = '2.9';
 
-    public const EFFECTIVE = '13/11/2026';
+    public const EFFECTIVE = '14/11/2026';
 
     /**
      * Suboperador novo com o aviso prévio de 30 dias do Acordo de tratamento de dados (item 7.2): a Anthropic, para o
@@ -27,10 +27,29 @@ class LegalInfo
      */
     public const ANTHROPIC_SUBPROCESSOR_FROM = '2026-12-13';
 
+    /**
+     * Suboperador novo, com o mesmo aviso de 30 dias: a Apple, pelo serviço de notificações (APNs) do app para iPhone,
+     * publicada em 14/11/2026. Até essa data o push não leva Dados do Cliente: só o tipo do aviso, sem o assunto do
+     * envelope nem os nomes (PushNotifications).
+     */
+    public const APPLE_SUBPROCESSOR_FROM = '2026-12-14';
+
     /** A Anthropic já vale como suboperadora dos Dados do Cliente (passou o aviso de 30 dias)? */
     public static function anthropicSubprocessor(): bool
     {
-        return now()->timezone(Dates::tz())->toDateString() >= self::ANTHROPIC_SUBPROCESSOR_FROM;
+        return self::reached(self::ANTHROPIC_SUBPROCESSOR_FROM);
+    }
+
+    /** A Apple já vale como suboperadora (o push pode levar o assunto e os nomes)? */
+    public static function appleSubprocessor(): bool
+    {
+        return self::reached(self::APPLE_SUBPROCESSOR_FROM);
+    }
+
+    /** O dia (aaaa-mm-dd) já chegou no fuso de exibição? */
+    protected static function reached(string $date): bool
+    {
+        return now()->timezone(Dates::tz())->toDateString() >= $date;
     }
 
     /** @return array{company: ?string, cnpj: ?string, address: ?string, dpo_name: ?string, dpo_email: ?string, privacy_url: string, report: ?string, report_url: ?string, version: string, effective: string} */

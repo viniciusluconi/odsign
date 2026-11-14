@@ -8,7 +8,7 @@ use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 /**
- * Anthropic (assistente virtual do atendimento pelo WhatsApp, desde a versão 2.2 pelo chat do app e desde a 2.3 pelo chat do site; na 2.4, os cookies do site; na 2.5, o chat do site com nome e WhatsApp; na 2.6, onde o assistente se identifica em cada canal) nos documentos legais do site: na Política de
+ * Anthropic (assistente virtual do atendimento pelo WhatsApp, desde a versão 2.2 pelo chat do app e desde a 2.3 pelo chat do site; na 2.4, os cookies do site; na 2.5, o chat do site com nome e WhatsApp; na 2.6, onde o assistente se identifica em cada canal; na 2.7, o app para iPhone, em LegalIosAppTest; na 2.8, o CPF ou CNPJ de quem assina e a agenda de contatos, em LegalContactsTest, e a selfie com documento, em LegalSelfieTest) nos documentos legais do site: na Política de
  * privacidade (dados, finalidades, compartilhamento e transferência internacional) e no Acordo de tratamento de dados,
  * como suboperadora só depois do aviso de 30 dias do item 7.2. Antes da data, assunto e nomes dos envelopes não vão
  * à API; os avisos de envelope vão só pelo tipo; a região de inferência não é fixada (Estados Unidos e outros países).
@@ -20,12 +20,12 @@ class LegalAnthropicTest extends TestCase
     /** Local das chamadas sem região de inferência fixada, nas duas tabelas da Política e na do Acordo. */
     protected string $local = '<td>Estados Unidos e outros países onde a Anthropic opera</td>';
 
-    public function test_privacy_policy_shows_the_assistant_and_anthropic_in_version_2_6(): void
+    public function test_privacy_policy_shows_the_assistant_and_anthropic_in_the_current_version(): void
     {
-        $this->assertSame('2.6', LegalInfo::VERSION);
+        $this->assertSame('2.9', LegalInfo::VERSION);
 
         $this->get("{$this->site}/privacidade")->assertOk()
-            ->assertSee('Versão 2.6')->assertSee('Vigente desde 13/11/2026')
+            ->assertSee('Versão 2.9')->assertSee('Vigente desde 14/11/2026')
             ->assertSee('3.4. Atendimento pelo WhatsApp, pelo chat do app e pelo chat do site')->assertSee('assistente virtual')
             // Onde o assistente se identifica: no WhatsApp, na primeira resposta; nos chats do app e do site, no título da janela.
             ->assertSee('identificada como assistente virtual: no WhatsApp, na primeira resposta; no chat do app e no do site, no título da janela da conversa')
@@ -78,7 +78,7 @@ class LegalAnthropicTest extends TestCase
         $this->assertSame('13/12/2026', Dates::date(LegalInfo::ANTHROPIC_SUBPROCESSOR_FROM));
 
         $this->get("{$this->site}/tratamento-de-dados")->assertOk()
-            ->assertSee('Versão 2.6')
+            ->assertSee('Versão 2.9')
             // A conversa do atendimento é dado da Operadora como controladora, salvo os trechos de envelope citados.
             ->assertSee('as conversas do atendimento pelo WhatsApp, pelo chat do app (botão Ajuda) e pelo chat do site e da central de ajuda com Usuários, Destinatários e visitantes, exceto os dados de envelopes que o assistente virtual consultar e citar nas respostas, que continuam sendo Dados do Cliente')
             ->assertSee('no WhatsApp e no chat do site, o assistente virtual só consulta os envelopes depois de confirmar a identidade do Usuário por um código enviado ao e-mail dele')

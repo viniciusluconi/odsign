@@ -13,7 +13,10 @@ use App\Models\UserNotification;
 use App\Services\Auth\AppLogins;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Push\ApnsClient;
+use App\Support\Dates;
+use App\Support\LegalInfo;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -141,6 +144,8 @@ class MobileAppApiTest extends TestCase
 
     public function test_envelope_notices_reach_the_phone_through_apns_and_dead_tokens_are_dropped(): void
     {
+        // Com a Apple já valendo como suboperadora, o push leva o texto do aviso (antes, só o tipo: teste abaixo).
+        $this->travelTo(Carbon::parse(LegalInfo::APPLE_SUBPROCESSOR_FROM.' 00:00:00', Dates::tz()));
         $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
         openssl_pkey_export($key, $pem);
         $public = openssl_pkey_get_details($key)['key'];
@@ -181,6 +186,30 @@ class MobileAppApiTest extends TestCase
         Http::assertSentCount(2);
         $this->assertNull(UserDevice::sole()->push_token);
         $this->assertNotNull(UserDevice::sole()->push_failed_at);
+    }
+
+    public function test_push_carries_only_the_notice_type_until_apple_is_a_subprocessor(): void
+    {
+        $this->travelTo(Carbon::parse(LegalInfo::APPLE_SUBPROCESSOR_FROM.' 00:00:00', Dates::tz())->subSecond());
+        $this->assertFalse(LegalInfo::appleSubprocessor());
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+        openssl_pkey_export($key, $pem);
+        config(['mobile.ios.team_id' => 'ABCDE12345', 'mobile.ios.bundle_id' => 'br.com.odsign.app', 'mobile.apns.key_id' => 'KEY1234567', 'mobile.apns.key' => $pem]);
+        $user = User::factory()->create();
+        $token = $this->device($user);
+        $this->as($token)->putJson('/api/app/device', ['push_token' => str_repeat('cd', 32), 'push_environment' => 'production'])->assertOk();
+        Http::fake(['api.push.apple.com/*' => Http::response('', 200, ['apns-id' => 'A1'])]);
+
+        $envelopeId = (string) Str::uuid();
+        app(NotificationCenter::class)->send($user, 'envelope.signed', ['envelope' => 'Contrato Sigiloso', 'actor' => 'Ana Souza', 'pending' => ['Bruno Lima']], 'envelope', $envelopeId);
+        Http::assertSent(fn (HttpRequest $request) => $request['aps']['alert'] === ['title' => 'Destinatário assinou', 'body' => 'Toque para ver no ODSign.']
+            && $request['envelope_id'] === $envelopeId
+            && ! str_contains($request->body(), 'Contrato Sigiloso') && ! str_contains($request->body(), 'Ana Souza'));
+        Http::assertSentCount(1);
+
+        // À meia-noite de Brasília do dia publicado, o texto completo passa a ir.
+        $this->travelTo(Carbon::parse(LegalInfo::APPLE_SUBPROCESSOR_FROM.' 00:00:00', Dates::tz()));
+        $this->assertTrue(LegalInfo::appleSubprocessor());
     }
 
     public function test_account_deletion_request_recent_recipients_and_no_plan_talk(): void

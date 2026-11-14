@@ -1,8 +1,9 @@
 # Privacidade do app (App Store Connect › Privacidade do app)
 
 Respostas do questionário de "etiquetas de privacidade", iguais ao `ios/ODSign/Resources/PrivacyInfo.xcprivacy`.
-Revisar com o encarregado (DPO) e com a Política de privacidade antes de publicar (ela deve citar o app: o token do push
-e os dados do aparelho são dados novos; ver pendências).
+Iguais à Política de privacidade 2.7 (seção 3.1, **App para iPhone**, e as linhas da Apple nas seções 6 e 7) e ao
+Acordo de tratamento de dados (Apple como suboperadora das notificações a partir de 14/12/2026; até lá o push leva só o
+tipo do aviso). Revisar com o encarregado (DPO) antes de publicar.
 
 **Rastreamento:** não. O app não usa SDK de terceiros, anúncios nem medição.
 
