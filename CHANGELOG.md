@@ -1,5 +1,37 @@
 # Histórico de versões
 
+## [1.0.7] — 13/11/2026
+
+### Notas da revisão
+
+A 1.0.7 amplia o acesso e o atendimento. O login ganha endereço próprio, com entrada pelo Google ou por código SMS. O Superadmin continua entrando só por e-mail. Chega o app do iPhone, com avisos de envelopes por push. O Atendimento passa a reunir o WhatsApp e os chats do app e do site, todos respondidos pelo assistente de IA.
+
+Os planos ganham desconto, dias de teste e um período grátis que suspende a conta ao fim. O cliente pode cancelar a renovação e manter o plano até o fim do período pago. O site pede consentimento de cookies, e a gravação do resultado na entrega de webhooks foi corrigida.
+
+No deploy, rode as migrações e configure AUTH_DOMAIN e o login com Google. Revise também o Caddy e o docker-compose e suba o worker da fila própria da IA.
+
+### Alterações realizadas
+
+- Lançamento do app do iPhone, com login seguro e avisos de envelopes por notificação push
+- Login em endereço próprio, com entrada pelo Google ou por código SMS e abertura da sessão do app por repasse de uso único
+- Restrição do Superadmin à entrada e à recuperação de senha somente por e-mail
+- Novo Atendimento, que reúne as conversas do WhatsApp e os chats do app e do site, todos respondidos pelo assistente de IA
+- Registro de leads vindos do chat do site e medição do custo do assistente de IA no Atendimento
+- Processamento do assistente de IA em fila própria, com nova tentativa quando a conversa está travada
+- Identificação de contatos do WhatsApp sem número pelo BSUID
+- Desconto percentual e dias de teste grátis nos planos
+- Período grátis no plano gratuito de entrada, com suspensão da conta ao fim até a contratação de um plano
+- Cancelamento da renovação pelo cliente, com o plano mantido até o fim do período pago
+- Aviso de consentimento de cookies no site
+- Atualização das páginas legais, que passam a citar a Anthropic como suboperadora
+- Correção da gravação do resultado na entrega de webhooks e tempo limite próprio para o envio
+- Inclusão do painel Ajuda no layout do app e nova organização da barra lateral
+- Ajustes de layout em campos, cartões, avisos e telas de envelopes e assinatura
+- Atualização da central de ajuda e dos guias sobre login, planos, Atendimento e app do iPhone
+- Avaliação automatizada das respostas do assistente de IA, para comparar versões das instruções
+- Padronização da grafia ODSign em serviços e scripts
+- Atualização das dependências do PHP e do front-end
+
 ## [1.0.6] — 12/11/2026
 
 ### Notas da revisão
