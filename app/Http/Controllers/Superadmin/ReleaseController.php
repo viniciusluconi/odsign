@@ -11,10 +11,16 @@ use App\Services\Deploy\ReleaseService;
 use App\Services\Git\GitAssistant;
 use App\Services\Git\GitRepository;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 class ReleaseController extends Controller
 {
+    /** Um commit ou push por vez no repositório (dois cliques, duas abas ou dois superadmins não se misturam). */
+    public const GIT_LOCK = 'superadmin:git-operation';
+
+    public const GIT_BUSY = 'Já há um commit ou push em andamento no repositório. Aguarde terminar e tente de novo.';
+
     public function __construct(protected ReleaseService $releases) {}
 
     public function store(Request $request)
@@ -82,12 +88,18 @@ class ReleaseController extends Controller
     public function commit(Request $request)
     {
         @set_time_limit(600);
+        $lock = Cache::lock(self::GIT_LOCK, 900);
+        if (! $lock->get()) {
+            return response()->json(['message' => self::GIT_BUSY], 409);
+        }
         try {
             $result = app(GitAssistant::class, ['git' => app(GitRepository::class), 'ai' => app(AnthropicService::class)])->commit($request->user());
         } catch (\Throwable $e) {
             report($e);
 
             return response()->json(['message' => 'Não foi possível fazer o commit: '.Str::limit($e->getMessage(), 400)], 422);
+        } finally {
+            $lock->release();
         }
         ActivityLog::record('git_commit', null, ['commits' => array_column($result['commits'], 'message')], count($result['commits']).' commit(s) pelo painel');
 
@@ -98,12 +110,18 @@ class ReleaseController extends Controller
     public function push()
     {
         @set_time_limit(900);
+        $lock = Cache::lock(self::GIT_LOCK, 900);
+        if (! $lock->get()) {
+            return response()->json(['message' => self::GIT_BUSY], 409);
+        }
         try {
             $result = app(GitAssistant::class, ['git' => app(GitRepository::class), 'ai' => app(AnthropicService::class)])->sync();
         } catch (\Throwable $e) {
             report($e);
 
             return response()->json(['message' => 'Não foi possível sincronizar com o GitHub: '.Str::limit($e->getMessage(), 500)], 422);
+        } finally {
+            $lock->release();
         }
         ActivityLog::record('git_push', null, ['merged' => $result['merged'], 'pushed' => $result['pushed'], 'resolved' => array_column($result['resolved'], 'path')], $result['message']);
 

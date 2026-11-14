@@ -311,7 +311,7 @@ function copyWebhook() {
                             <p class="text-xs text-ink-700">O remetente definido em Configurações gerais › E-mail, quando preenchido, tem prioridade sobre este.</p>
                         </template>
                         <template v-else-if="current.type === 'github'">
-                            <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read and write no repositório." />
+                            <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read and write no repositório. Só é enviado para o github.com (origin por HTTPS)." />
                             <dl class="grid grid-cols-1 gap-3 rounded-sm border border-ink-100 bg-surface-muted p-3 text-sm sm:grid-cols-2">
                                 <div><dt class="text-xs text-ink-700">Repositório (origin)</dt><dd class="font-medium tabular-nums text-xs break-all">{{ gitRemote?.url ?? 'sem remote origin' }}</dd></div>
                                 <div><dt class="text-xs text-ink-700">Branch atual</dt><dd class="font-medium tabular-nums text-xs">{{ gitRemote?.branch ?? '—' }}</dd></div>

@@ -19,6 +19,12 @@ class GitRepository
     /** Status de `git status --porcelain` que indicam arquivo em conflito (não mesclado). */
     public const UNMERGED = ['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'];
 
+    /**
+     * Único endereço que recebe o token: o cabeçalho vai com escopo de URL (http.<url>.extraHeader), então um origin
+     * apontando para outro host (ou um redirecionamento) nunca o recebe.
+     */
+    public const AUTH_URL = 'https://github.com/';
+
     public function __construct(protected ?string $path = null, protected ?string $token = null) {}
 
     public static function fromIntegration(): self
@@ -53,10 +59,11 @@ class GitRepository
     public function run(array $args, bool $auth = false, int $timeout = 60, bool $check = true): ProcessResult
     {
         $base = ['git', '-c', 'safe.directory=*', '-c', 'core.quotePath=false', '-c', 'credential.helper='];
-        $env = ['GIT_TERMINAL_PROMPT' => '0', 'LC_ALL' => 'C'];
+        // Caminhos sempre literais: um arquivo chamado "*.txt" ou ":(exclude)x" não vira padrão de pathspec.
+        $env = ['GIT_TERMINAL_PROMPT' => '0', 'LC_ALL' => 'C', 'GIT_LITERAL_PATHSPECS' => '1'];
         if ($auth && $this->token) {
             // Pelo ambiente (git >= 2.31), não por "-c": a linha de comando aparece no `ps` e na mensagem de tempo limite.
-            $env += ['GIT_CONFIG_COUNT' => '1', 'GIT_CONFIG_KEY_0' => 'http.extraHeader', 'GIT_CONFIG_VALUE_0' => 'Authorization: Basic '.base64_encode('x-access-token:'.$this->token)];
+            $env += ['GIT_CONFIG_COUNT' => '1', 'GIT_CONFIG_KEY_0' => 'http.'.self::AUTH_URL.'.extraHeader', 'GIT_CONFIG_VALUE_0' => 'Authorization: Basic '.base64_encode('x-access-token:'.$this->token)];
         }
         try {
             $res = Process::path($this->path())->timeout($timeout)->env($env)->run([...$base, ...$args]);
@@ -91,9 +98,15 @@ class GitRepository
         return trim($this->run($args, $auth, $timeout)->output());
     }
 
+    /**
+     * Nome exato do branch atual ("HEAD" quando destacado). Não usa `rev-parse --abbrev-ref`, que devolve "heads/main"
+     * quando existe uma tag "main" (o push criaria refs/heads/heads/main no GitHub) e falha num branch ainda sem commits.
+     */
     public function branch(): string
     {
-        return $this->out(['rev-parse', '--abbrev-ref', 'HEAD']);
+        $ref = trim($this->run(['symbolic-ref', '--quiet', 'HEAD'], check: false)->output());
+
+        return str_starts_with($ref, 'refs/heads/') ? substr($ref, strlen('refs/heads/')) : 'HEAD';
     }
 
     public function remoteUrl(): ?string
@@ -101,6 +114,12 @@ class GitRepository
         $url = trim($this->run(['remote', 'get-url', 'origin'], check: false)->output());
 
         return $url !== '' ? self::stripUrlCredentials($url) : null;
+    }
+
+    /** O origin é do GitHub por HTTPS (o único endereço para onde o token vai, AUTH_URL). */
+    public function remoteIsGitHub(): bool
+    {
+        return str_starts_with(strtolower((string) $this->remoteUrl()), self::AUTH_URL);
     }
 
     /** Remove usuário/senha/token embutidos em URLs (https://user:token@host/...). */
@@ -145,6 +164,9 @@ class GitRepository
         }
         if (! $this->validBranch($this->branch())) {
             return 'O repositório não está em um branch (HEAD destacado ou nome inválido). Faça checkout do branch no servidor antes de sincronizar.';
+        }
+        if (! $this->run(['rev-parse', '--verify', '--quiet', 'HEAD'], check: false)->successful()) {
+            return 'O repositório ainda não tem nenhum commit. Faça o primeiro commit no servidor antes de sincronizar.';
         }
 
         return $this->localProblem();
@@ -203,7 +225,7 @@ class GitRepository
         if (! $remote) {
             return ['ahead' => (int) $this->out(['rev-list', '--count', 'HEAD']), 'behind' => 0, 'remote' => false];
         }
-        [$ahead, $behind] = array_map('intval', preg_split('/\s+/', $this->out(['rev-list', '--left-right', '--count', "HEAD...origin/{$branch}"])));
+        [$ahead, $behind] = array_map('intval', preg_split('/\s+/', $this->out(['rev-list', '--left-right', '--count', "HEAD...refs/remotes/origin/{$branch}"])));
 
         return ['ahead' => $ahead, 'behind' => $behind, 'remote' => true];
     }
@@ -218,24 +240,32 @@ class GitRepository
         if (! $this->isRepo()) {
             return ['repo' => false, 'error' => 'O diretório do aplicativo não é um repositório git.'];
         }
-        $error = $this->problem();
-        if (! $error && $fetch) {
-            try {
-                $this->fetch();
-            } catch (\Throwable $e) {
-                $error = ! $this->hasToken() && preg_match('/Username|Authentication|could not read|403|401/i', $e->getMessage())
-                    ? 'O GitHub pediu autenticação. Configure o token em Integrações › GitHub.'
-                    : 'Não foi possível consultar o GitHub: '.$this->clean($e->getMessage());
+        $error = null;
+        try {
+            $error = $this->problem();
+            if (! $error && $fetch) {
+                try {
+                    $this->fetch();
+                } catch (\Throwable $e) {
+                    $error = ! $this->hasToken() && preg_match('/Username|Authentication|could not read|403|401/i', $e->getMessage())
+                        ? 'O GitHub pediu autenticação. Configure o token em Integrações › GitHub.'
+                        : 'Não foi possível consultar o GitHub: '.$this->clean($e->getMessage());
+                }
             }
+            $pending = $this->pending();
+            $ab = $this->aheadBehind();
+            $head = $this->out(['log', '-1', '--pretty=format:%h %s']);
+        } catch (\Throwable $e) {
+            // Repositório que não dá para ler (sem commits, git falhando): a situação mostra o motivo e a troca de versão
+            // fica bloqueada, em vez de um erro 500 no modal.
+            return ['repo' => false, 'error' => $error ?: 'Não foi possível ler o repositório: '.$this->clean($e->getMessage()), 'token' => $this->hasToken()];
         }
-        $pending = $this->pending();
-        $ab = $this->aheadBehind();
 
         return [
             'repo' => true,
             'branch' => $this->branch(),
             'remote_url' => $this->remoteUrl(),
-            'head' => $this->out(['log', '-1', '--pretty=format:%h %s']),
+            'head' => $head,
             'pending' => count($pending),
             'files' => array_slice(array_map(fn ($f) => $f['status'].' '.$f['path'], $pending), 0, 50),
             ...$ab,

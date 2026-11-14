@@ -45,6 +45,11 @@ class GitAssistant
         if (! $this->git->validBranch($this->git->branch())) {
             throw new RuntimeException('O repositório não está em um branch (HEAD destacado). Faça checkout do branch no servidor antes de commitar.');
         }
+        // Arquivo de ambiente fora do .gitignore (.env.local, .env.staging...) iria com as credenciais para o GitHub.
+        $env = array_values(array_filter(array_column($pending, 'path'), fn ($p) => self::isEnvFile($p)));
+        if ($env) {
+            throw new RuntimeException('Arquivo(s) de ambiente com credenciais não entram em commit: '.implode(', ', array_slice($env, 0, 5)).'. Inclua no .gitignore ou remova do diretório no servidor.');
+        }
         if (! $this->ai->configured()) {
             throw new RuntimeException('Configure a integração com a Anthropic em Integrações para gerar os commits.');
         }
@@ -165,10 +170,8 @@ class GitAssistant
     /** @param  array{status: string, path: string, from: string|null}  $f */
     protected function fileSummary(array $f): string
     {
-        foreach (self::PRIVATE_PATHS as $p) {
-            if (str_starts_with($f['path'], $p)) {
-                return '(conteúdo não enviado)';
-            }
+        if (self::isPrivate($f['path'])) {
+            return '(conteúdo não enviado)';
         }
         if ($f['status'] === '??') {
             $full = $this->git->path().'/'.$f['path'];
@@ -182,6 +185,26 @@ class GitAssistant
         $diff = $this->git->run(['diff', '--no-color', '-U1', 'HEAD', '--', $f['path']], check: false)->output();
 
         return strlen($diff) > self::FILE_DIFF_LIMIT ? mb_strcut($diff, 0, self::FILE_DIFF_LIMIT)."\n(diff cortado)" : $diff;
+    }
+
+    /** Conteúdo que não vai para a IA (PRIVATE_PATHS e qualquer arquivo de ambiente). */
+    public static function isPrivate(string $path): bool
+    {
+        foreach (self::PRIVATE_PATHS as $p) {
+            if (str_starts_with($path, $p)) {
+                return true;
+            }
+        }
+
+        return self::isEnvFile($path);
+    }
+
+    /** .env, .env.local, config/.env.staging... (o .env.example, sem credenciais, pode ser versionado). */
+    public static function isEnvFile(string $path): bool
+    {
+        $name = strtolower(basename($path));
+
+        return ($name === '.env' || str_starts_with($name, '.env.')) && $name !== '.env.example';
     }
 
     /**
@@ -209,16 +232,17 @@ class GitAssistant
 
         if ($ab['behind'] > 0) {
             $merged = $ab['behind'];
-            $res = $this->git->run(['-c', 'user.name=ODSign', '-c', 'user.email=deploy@odsign.local', 'merge', '--no-edit', "origin/{$branch}"], check: false);
+            $res = $this->git->run(['-c', 'user.name=ODSign', '-c', 'user.email=deploy@odsign.local', 'merge', '--no-edit', "refs/remotes/origin/{$branch}"], check: false);
             if (! $res->successful()) {
-                $conflicts = array_filter(explode("\n", $this->git->out(['diff', '--name-only', '--diff-filter=U'])));
+                // Caminho => status (UU, AA, UD...): só conflito de conteúdo vai para a IA.
+                $conflicts = collect($this->git->pending())->filter(fn ($f) => in_array($f['status'], GitRepository::UNMERGED, true))->pluck('status', 'path')->all();
                 if (! $conflicts) {
                     $this->abortMerge();
                     throw new RuntimeException('Falha ao integrar o GitHub: '.$this->git->clean($res->errorOutput() ?: $res->output()));
                 }
                 try {
-                    foreach ($conflicts as $path) {
-                        $resolved[] = $this->resolveConflict($path, $branch);
+                    foreach ($conflicts as $path => $status) {
+                        $resolved[] = $this->resolveConflict((string) $path, $status, $branch);
                     }
                     $this->git->run(['-c', 'user.name=ODSign', '-c', 'user.email=deploy@odsign.local', 'commit', '--no-edit', '--quiet']);
                 } catch (\Throwable $e) {
@@ -252,18 +276,23 @@ class GitAssistant
     }
 
     /** @return array{path: string, summary: string} */
-    protected function resolveConflict(string $path, string $branch): array
+    protected function resolveConflict(string $path, string $status, string $branch): array
     {
         $full = $this->git->path().'/'.$path;
-        if (! is_file($full)) {
+        // Excluído de um lado e alterado do outro (UD/DU/AU/UA/DD): o git deixa o arquivo sem marcadores e a IA
+        // "resolveria" desfazendo a exclusão sem ninguém decidir.
+        if (! in_array($status, ['UU', 'AA'], true) || ! is_file($full)) {
             throw new RuntimeException("{$path}: conflito de exclusão/renomeação precisa de resolução manual.");
+        }
+        if (self::isPrivate($path)) {
+            throw new RuntimeException("{$path}: arquivo privado (o conteúdo não é enviado para a IA) precisa de resolução manual.");
         }
         $content = (string) file_get_contents($full);
         if (strlen($content) > self::CONFLICT_FILE_LIMIT || str_contains($content, "\0")) {
             throw new RuntimeException("{$path}: arquivo grande ou binário precisa de resolução manual.");
         }
         $ours = $this->git->out(['log', '-5', '--pretty=format:- %s', 'HEAD', '--', $path]);
-        $theirs = $this->git->out(['log', '-5', '--pretty=format:- %s', "origin/{$branch}", '--', $path]);
+        $theirs = $this->git->out(['log', '-5', '--pretty=format:- %s', "refs/remotes/origin/{$branch}", '--', $path]);
 
         $data = $this->ai->json(
             'Você resolve conflitos de merge git no código do ODSign (Laravel + Vue/TypeScript). Combine as duas versões preservando a intenção '

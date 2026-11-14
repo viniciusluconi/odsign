@@ -516,6 +516,8 @@ class IntegrationController extends Controller
                     abort_unless($git->hasToken(), 422, 'Informe o token.');
                     abort_unless($git->isRepo(), 422, 'O diretório do aplicativo não é um repositório git.');
                     abort_unless($git->remoteUrl(), 422, 'O repositório não tem remote "origin".');
+                    // O token só vai para GitRepository::AUTH_URL: com outro origin o teste passaria sem usá-lo.
+                    abort_unless($git->remoteIsGitHub(), 422, 'O remote "origin" ('.$git->remoteUrl().') não é do GitHub por HTTPS; o token só é enviado para '.GitRepository::AUTH_URL.'.');
                     $git->run(['ls-remote', '--heads', 'origin'], auth: true, timeout: 30);
                     $ok = true;
                     $msg = 'Acesso confirmado a '.$git->remoteUrl().'.';

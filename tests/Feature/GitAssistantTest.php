@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Superadmin\ReleaseController;
 use App\Models\Integration;
 use App\Models\User;
 use App\Services\Ai\AnthropicService;
 use App\Services\Git\GitAssistant;
 use App\Services\Git\GitRepository;
 use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
@@ -210,17 +212,23 @@ class GitAssistantTest extends TestCase
         Process::assertRan(fn (PendingProcess $p) => in_array('ls-remote', (array) $p->command, true)
             && ! str_contains(implode(' ', (array) $p->command), 'ghp_segredo123')
             && ! str_contains(implode(' ', (array) $p->command), base64_encode('x-access-token:ghp_segredo123'))
-            && ($p->environment['GIT_CONFIG_KEY_0'] ?? null) === 'http.extraHeader'
+            && ($p->environment['GIT_CONFIG_KEY_0'] ?? null) === 'http.https://github.com/.extraHeader'
             && ($p->environment['GIT_CONFIG_VALUE_0'] ?? null) === $header);
         Process::assertRan(fn (PendingProcess $p) => in_array('status', (array) $p->command, true) && ! isset($p->environment['GIT_CONFIG_VALUE_0']));
     }
 
-    public function test_git_reads_the_auth_header_from_the_environment(): void
+    public function test_git_reads_the_auth_header_from_the_environment_only_for_github(): void
     {
         $repo = new GitRepository($this->local, 'ghp_segredo123');
+        $header = 'Authorization: Basic '.base64_encode('x-access-token:ghp_segredo123');
+        $for = fn (string $url, bool $auth = true) => $repo->run(['config', '--get-urlmatch', 'http.extraHeader', $url], auth: $auth, check: false);
 
-        $this->assertSame('Authorization: Basic '.base64_encode('x-access-token:ghp_segredo123'), $repo->out(['config', '--get', 'http.extraHeader'], auth: true));
-        $this->assertFalse($repo->run(['config', '--get', 'http.extraHeader'], check: false)->successful());
+        $this->assertSame($header, trim($for('https://github.com/org/repo.git')->output()));
+        // Outro host (origin trocado, redirecionamento ou domínio parecido) nunca recebe o token.
+        $this->assertFalse($for('https://gitlab.example.com/org/repo.git')->successful());
+        $this->assertFalse($for('https://github.com.evil.example/org/repo.git')->successful());
+        $this->assertFalse($for('http://github.com/org/repo.git')->successful());
+        $this->assertFalse($for('https://github.com/org/repo.git', false)->successful());
         $this->assertStringNotContainsString('ghp_segredo123', (string) file_get_contents("{$this->local}/.git/config"));
     }
 
@@ -340,12 +348,161 @@ class GitAssistantTest extends TestCase
         $this->post(route('superadmin.integrations.test', 'github'))->assertSessionHas('error', 'Falha: Informe o token.');
 
         Integration::updateOrCreate(['type' => 'github'], ['credentials' => ['token' => 'ghp_segredo123'], 'active' => false]);
-        $this->post(route('superadmin.integrations.test', 'github'))->assertSessionHas('success', "Acesso confirmado a {$this->remote}.");
+        // origin fora do GitHub: o token não seria enviado, então o teste não pode dizer que deu certo.
+        $this->post(route('superadmin.integrations.test', 'github'))
+            ->assertSessionHas('error', "Falha: O remote \"origin\" ({$this->remote}) não é do GitHub por HTTPS; o token só é enviado para https://github.com/.");
+        $this->assertFalse(Integration::where('type', 'github')->value('last_test_ok'));
+
+        // origin no GitHub (sem rede: só o ls-remote é simulado; o resto do git roda de verdade no repositório temporário).
+        $this->sh($this->local, 'git remote set-url origin https://github.com/org/repo.git');
+        Process::fake(['*ls-remote*' => Process::result("abc123\trefs/heads/main\n")]);
+        $this->post(route('superadmin.integrations.test', 'github'))->assertSessionHas('success', 'Acesso confirmado a https://github.com/org/repo.git.');
         $this->assertTrue(Integration::where('type', 'github')->value('last_test_ok'));
+        Process::assertRan(fn (PendingProcess $p) => in_array('ls-remote', (array) $p->command, true)
+            && ! str_contains(implode(' ', (array) $p->command), 'ghp_segredo123')
+            && ($p->environment['GIT_CONFIG_VALUE_0'] ?? null) === 'Authorization: Basic '.base64_encode('x-access-token:ghp_segredo123'));
+
+        Process::fake(['*ls-remote*' => Process::result('', "remote: Invalid username or password.\nfatal: Authentication failed for 'https://x-access-token:ghp_segredo123@github.com/org/repo.git/'", 128)]);
+        $this->post(route('superadmin.integrations.test', 'github'))->assertSessionHas('error', fn ($m) => str_contains($m, 'Authentication failed') && ! str_contains($m, 'ghp_segredo123'));
+        $this->assertStringNotContainsString('ghp_segredo123', (string) Integration::where('type', 'github')->value('last_error'));
 
         $this->sh($this->local, 'git remote remove origin');
         $this->post(route('superadmin.integrations.test', 'github'))->assertSessionHas('error', 'Falha: O repositório não tem remote "origin".');
         $this->assertFalse(Integration::where('type', 'github')->value('last_test_ok'));
+    }
+
+    public function test_branch_is_the_exact_name_even_with_a_tag_of_the_same_name(): void
+    {
+        // Com a tag "main", `rev-parse --abbrev-ref HEAD` devolvia "heads/main" e o push criava refs/heads/heads/main.
+        $this->sh($this->local, 'git tag main');
+        file_put_contents("{$this->local}/novo.txt", "x\n");
+        $this->sh($this->local, 'git add . && git commit -qm "Novo arquivo"');
+        $repo = $this->repo();
+
+        $this->assertSame('main', $repo->branch());
+        $this->assertSame(['ahead' => 1, 'behind' => 0, 'remote' => true], $repo->aheadBehind());
+        $this->assertSame(1, (new GitAssistant($repo, $this->ai([])))->sync()['pushed']);
+        $this->assertSame('main', $this->sh($this->tmp, "git --git-dir={$this->remote} for-each-ref --format='%(refname:short)' refs/heads"));
+        $this->assertNull($repo->releaseBlocker());
+    }
+
+    public function test_modify_delete_conflict_is_never_sent_to_the_ai(): void
+    {
+        // O GitHub excluiu o arquivo e aqui ele foi alterado: o git deixa o arquivo sem marcadores na árvore.
+        $this->sh($this->tmp, "git clone -q {$this->remote} outro");
+        $this->config("{$this->tmp}/outro");
+        $this->sh("{$this->tmp}/outro", 'git rm -q app.txt && git commit -qm "Remove app" && git push -q origin main');
+        file_put_contents("{$this->local}/app.txt", "linha 1 LOCAL\nlinha 2\nlinha 3\n");
+        $this->sh($this->local, 'git commit -qam "Mudança local"');
+        $head = $this->sh($this->local, 'git rev-parse HEAD');
+
+        $ai = $this->ai([['content' => "linha 1 LOCAL\nlinha 2\nlinha 3\n", 'summary' => 'Mantive o arquivo.']]);
+        try {
+            (new GitAssistant($this->repo(), $ai))->sync();
+            $this->fail('Deveria pedir resolução manual.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('app.txt: conflito de exclusão/renomeação precisa de resolução manual', $e->getMessage());
+        }
+        $this->assertSame([], $ai->prompts);
+        $this->assertSame($head, $this->sh($this->local, 'git rev-parse HEAD'));
+        $this->assertFileDoesNotExist("{$this->local}/.git/MERGE_HEAD");
+        $this->assertSame("linha 1 LOCAL\nlinha 2\nlinha 3\n", file_get_contents("{$this->local}/app.txt"));
+        $this->assertSame('Remove app', $this->sh($this->tmp, "git --git-dir={$this->remote} log -1 --pretty=format:%s main"));
+    }
+
+    public function test_private_file_in_conflict_is_never_sent_to_the_ai(): void
+    {
+        mkdir("{$this->local}/docs/engenharia-reversa", 0777, true);
+        file_put_contents("{$this->local}/docs/engenharia-reversa/notas.md", "base\n");
+        $this->sh($this->local, 'git add . && git commit -qm "Notas" && git push -q origin main');
+        $this->sh($this->tmp, "git clone -q {$this->remote} outro");
+        $this->config("{$this->tmp}/outro");
+        file_put_contents("{$this->tmp}/outro/docs/engenharia-reversa/notas.md", "SEGREDO REMOTO\n");
+        $this->sh("{$this->tmp}/outro", 'git commit -qam "Notas remotas" && git push -q origin main');
+        file_put_contents("{$this->local}/docs/engenharia-reversa/notas.md", "SEGREDO LOCAL\n");
+        $this->sh($this->local, 'git commit -qam "Notas locais"');
+        $head = $this->sh($this->local, 'git rev-parse HEAD');
+
+        $ai = $this->ai([['content' => "resolvido\n", 'summary' => '']]);
+        try {
+            (new GitAssistant($this->repo(), $ai))->sync();
+            $this->fail('Deveria pedir resolução manual.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('arquivo privado', $e->getMessage());
+        }
+        $this->assertSame([], $ai->prompts);
+        $this->assertSame($head, $this->sh($this->local, 'git rev-parse HEAD'));
+        $this->assertSame("SEGREDO LOCAL\n", file_get_contents("{$this->local}/docs/engenharia-reversa/notas.md"));
+    }
+
+    public function test_commit_refuses_environment_files(): void
+    {
+        file_put_contents("{$this->local}/.env.local", "APP_KEY=segredo\n");
+        file_put_contents("{$this->local}/novo.txt", "x\n");
+        $ai = $this->ai([['commits' => [['subject' => 'Tudo', 'body' => '', 'files' => ['.env.local', 'novo.txt']]]]]);
+
+        try {
+            (new GitAssistant($this->repo(), $ai))->commit($this->sa);
+            $this->fail('Deveria recusar o arquivo de ambiente.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('Arquivo(s) de ambiente com credenciais não entram em commit: .env.local', $e->getMessage());
+        }
+        $this->assertSame([], $ai->prompts);
+        $this->assertSame('Inicial', $this->sh($this->local, 'git log -1 --pretty=format:%s'));
+        $this->assertCount(2, $this->repo()->pending());
+        $this->assertTrue(GitAssistant::isEnvFile('config/.env.staging'));
+        $this->assertFalse(GitAssistant::isEnvFile('.env.example'));
+        $this->assertFalse(GitAssistant::isEnvFile('docs/env.md'));
+    }
+
+    public function test_commit_treats_paths_literally(): void
+    {
+        // Sem pathspec literal, "add -- *.txt" levaria também o b.txt (e qualquer .txt) para o primeiro commit.
+        file_put_contents("{$this->local}/*.txt", "estrela\n");
+        file_put_contents("{$this->local}/b.txt", "b\n");
+        $ai = $this->ai([['commits' => [
+            ['subject' => 'Adiciona estrela', 'body' => '', 'files' => ['*.txt']],
+            ['subject' => 'Adiciona b', 'body' => '', 'files' => ['b.txt']],
+        ]]]);
+
+        $result = (new GitAssistant($this->repo(), $ai))->commit($this->sa);
+
+        $this->assertSame(['Adiciona estrela', 'Adiciona b'], array_column($result['commits'], 'message'));
+        $this->assertSame('*.txt', $this->sh($this->local, 'git show --name-only --pretty=format: HEAD~1'));
+        $this->assertSame('b.txt', $this->sh($this->local, 'git show --name-only --pretty=format: HEAD'));
+    }
+
+    public function test_repository_without_commits_reports_instead_of_failing(): void
+    {
+        $empty = "{$this->tmp}/vazio";
+        $this->sh($this->tmp, "git init -q -b main vazio && git -C vazio remote add origin {$this->remote} && git -C vazio fetch -q origin");
+        $repo = new GitRepository($empty, 'token-de-teste');
+
+        $this->assertSame('main', $repo->branch());
+        $this->assertSame(['repo' => false, 'error' => 'O repositório ainda não tem nenhum commit. Faça o primeiro commit no servidor antes de sincronizar.', 'token' => true], $repo->status());
+        $this->assertStringContainsString('nenhum commit', $repo->releaseBlocker());
+
+        config(['services.github.require_sync' => true]);
+        $this->app->instance(GitRepository::class, $repo);
+        $this->getJson(route('superadmin.system.git'))->assertOk()->assertJsonPath('repo', false)->assertJsonPath('error', fn ($m) => str_contains($m, 'nenhum commit'));
+        $this->post(route('superadmin.system.releases.store'), ['version' => '9.0.0', 'notes' => 'n', 'changes' => 'c'])->assertSessionHasErrors('version');
+    }
+
+    public function test_only_one_git_operation_at_a_time(): void
+    {
+        $this->app->instance(GitRepository::class, $this->repo());
+        $lock = Cache::lock(ReleaseController::GIT_LOCK, 900);
+        $this->assertTrue($lock->get());
+        file_put_contents("{$this->local}/x.txt", "x\n");
+
+        $this->postJson(route('superadmin.system.git.commit'))->assertStatus(409)->assertJsonPath('message', ReleaseController::GIT_BUSY);
+        $this->postJson(route('superadmin.system.git.push'))->assertStatus(409)->assertJsonPath('message', ReleaseController::GIT_BUSY);
+        $this->assertSame([['status' => '??', 'path' => 'x.txt', 'from' => null]], $this->repo()->pending());
+
+        $lock->release();
+        // Liberada (também depois de uma falha), a próxima operação roda normalmente.
+        $this->postJson(route('superadmin.system.git.push'))->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'Fazer commit'));
+        $this->assertTrue(Cache::lock(ReleaseController::GIT_LOCK, 900)->get());
     }
 
     protected function pushConflictFromAnotherClone(): void

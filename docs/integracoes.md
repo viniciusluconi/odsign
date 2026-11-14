@@ -48,7 +48,7 @@ Eventos `envelope.sent|delivered|completed|declined|voided`, `recipient.sent|del
 - Detalhes: [integracoes/freetsa.md](integracoes/freetsa.md) e [integracoes/selo-icp-brasil.md](integracoes/selo-icp-brasil.md).
 
 ## GitHub (código-fonte)
-Commit (mensagens pela IA) e push pelo painel no modal "Alterar versão"; com `RELEASE_REQUIRE_GIT=true` (padrão) a troca de versão exige o código igual ao `origin`. O token vai só no ambiente da chamada autenticada (nunca na linha de comando, no `.git/config` ou em mensagens).
+Commit (mensagens pela IA) e push pelo painel no modal "Alterar versão"; com `RELEASE_REQUIRE_GIT=true` (padrão) a troca de versão exige o código igual ao `origin`. O token vai só no ambiente da chamada autenticada e só para `https://github.com/` (nunca na linha de comando, no `.git/config`, em mensagens ou para outro host); o **Testar** recusa `origin` que não seja do GitHub por HTTPS.
 - Detalhes, regras e registro de integridade: [integracoes/github.md](integracoes/github.md).
 
 ## WhatsApp (Cloud API da Meta)
