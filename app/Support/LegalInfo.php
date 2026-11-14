@@ -16,9 +16,22 @@ use Illuminate\Support\Facades\Cache;
 class LegalInfo
 {
     /** Versão e vigência dos documentos legais (mude ao publicar uma nova versão). */
-    public const VERSION = '2.0';
+    public const VERSION = '2.6';
 
-    public const EFFECTIVE = '11/11/2026';
+    public const EFFECTIVE = '13/11/2026';
+
+    /**
+     * Suboperador novo com o aviso prévio de 30 dias do Acordo de tratamento de dados (item 7.2): a Anthropic, para o
+     * atendimento pelo assistente virtual, publicada em 13/11/2026. Até essa data o assistente não manda à API dados
+     * de envelopes e destinatários (Dados do Cliente): as ferramentas mascaram assuntos, nomes e empresas.
+     */
+    public const ANTHROPIC_SUBPROCESSOR_FROM = '2026-12-13';
+
+    /** A Anthropic já vale como suboperadora dos Dados do Cliente (passou o aviso de 30 dias)? */
+    public static function anthropicSubprocessor(): bool
+    {
+        return now()->timezone(Dates::tz())->toDateString() >= self::ANTHROPIC_SUBPROCESSOR_FROM;
+    }
 
     /** @return array{company: ?string, cnpj: ?string, address: ?string, dpo_name: ?string, dpo_email: ?string, privacy_url: string, report: ?string, report_url: ?string, version: string, effective: string} */
     public static function get(): array

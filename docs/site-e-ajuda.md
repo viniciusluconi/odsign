@@ -16,7 +16,7 @@
 | Referência interativa da API (`docs.odsign.com.br/api`) e contrato OpenAPI (`/api/openapi.json`, `/api/openapi.yaml`, liberados para qualquer origem) | `App\Services\Docs\OpenApiSpec` (contrato, montado das constantes do código; `php artisan api:spec` grava `docs/openapi.yaml`), `App\Services\Docs\ApiReference` (seções, tabelas e exemplos em cURL/PHP/Node.js/Python), view `resources/views/docs/api.blade.php` e o console `resources/js/site/apiConsole.ts` (módulo à parte, chama a API pelo navegador com o token digitado; CORS em `config/cors.php`). Nos artigos, `[texto](api:)` ou `api:#operationId` |
 | Documentos legais (`/termos-de-uso`, `/privacidade`, `/tratamento-de-dados`; `/termos` e `/suboperadores` redirecionam) | views em `resources/views/site/legal`, layout `components/site/legal.blade.php` (navegação, "Nesta página", versão); prestador, CNPJ e encarregado de `App\Support\LegalInfo` (`config('site.legal')`, `.env` `LEGAL_*`; sem razão social e CNPJ, os do certificado do selo ativo), também no rodapé do site. Versão e vigência em `LegalInfo::VERSION`/`EFFECTIVE` |
 | Sitemaps e robots por domínio | `App\Http\Controllers\Site\SeoController` (o `public/robots.txt` estático foi removido para não sobrepor) |
-| CSS/JS próprios, mesmos tokens do app | `resources/css/site.css` (+ `theme.css` compartilhado com `app.css`), `resources/js/site.ts` (sem Vue) |
+| CSS/JS próprios, mesmos tokens do app | `resources/css/site.css` (+ `theme.css` compartilhado com `app.css`), `resources/js/site.ts` (sem Vue; a exceção é a ilha do chat, `resources/js/site/chat.ts`, baixada no primeiro clique no botão, com os componentes do app e a lista `@source` dela no `site.css`) |
 | Ícones (Material Symbols Rounded, peso 500, em SVG para Blade) | `resources/site/icons.php`, gerado por `node scripts/icons/build.mjs` a partir de `scripts/icons/map.json` (o mesmo mapa do app) |
 | Marca | `App\Support\SiteKit`: nome (`config('app.name')`, vindo de Superadmin › Configurações gerais), logotipo e favicon enviados no Superadmin |
 | Capturas reais do app (dados de demonstração) | `public/media/docs/*.webp`, `public/media/site/*.webp`, geradas por `scripts/docs-screenshots` |
@@ -57,7 +57,7 @@ Verificado nas páginas públicas (sem copiar marca, textos ou imagens):
   "Economize até X% com o plano anual", cartão destacado com "MAIS POPULAR" (borda 2,4 px), preço grande com "/mês" e "R$ X
   cobrado anualmente", quarto cartão de contato com vendas, comparativo com cabeçalho fixo (`position: sticky`) e grupos em
   `<details>`, perguntas frequentes em `<details>`. A escolha do visitante ficava salva entre visitas; aqui não (regra do Anual).
-- **Site**: barra utilitária superior, menu principal com megamenus de 3 colunas (título + descrição curta), CTAs à direita
+- **Site**: barra utilitária superior, menu principal com megamenus de 3 colunas (título + descrição curta; abrem ao passar o mouse, com 120 ms para abrir e 200 ms para fechar, e no clique pelo teclado e no toque), CTAs à direita
   (falar com vendas, comprar, teste grátis), rodapé em colunas, link "Pular para o conteúdo", `canonical`, `hreflang`, Open
   Graph e JSON-LD (Organization, WebSite, WebPage). Tipografia: H1 80 px peso 300, H2 40 px, botões 14–16 px peso 600, raio 8 px.
 - **Página de produto**: subnavegação da página, hero em duas colunas, blocos alternados texto/imagem, recursos relacionados e
@@ -69,8 +69,9 @@ Verificado nas páginas públicas (sem copiar marca, textos ou imagens):
 Inferências (não verificáveis só pelo navegador): uso de design tokens internos e CDN de imagens; o comportamento mobile não
 pôde ser medido (a janela do navegador não redimensionou).
 
-Diferenças propositais: paleta e tipografia do OdSign (Museo Sans servida pelo app, só as cores oficiais), botões de periodicidade com `aria-pressed`
-(o de referência não informava o estado), comparativo em `<table>` semântica, sem cookies no site.
+Diferenças propositais: paleta e tipografia do ODSign (as mesmas fontes do app, Inter e Outfit, servidas pelo próprio build desde
+13/11/2026; antes, Museo Sans; só as cores oficiais), botões de periodicidade com `aria-pressed` (o de referência não informava o
+estado), comparativo em `<table>` semântica. Cookies: só os necessários, com aviso e Preferências de cookies (`App\Support\SiteCookies`).
 
 ## Manutenção
 
