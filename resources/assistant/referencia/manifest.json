@@ -1,8 +1,8 @@
 {
     "api-e-webhooks": {
-        "hash": "4940a3cda9d6d57c6697bb6b8e6c14b1",
-        "summary": "Configurações › API: criar e revogar tokens de acesso à API REST e configurar, testar e acompanhar os webhooks de saída da conta.",
-        "generated_at": "2026-11-13T22:45:02+00:00",
+        "hash": "8a4d107d60e7a9e596fe8671dfaea7f2",
+        "summary": "Como criar e revogar tokens da API REST e configurar, testar e acompanhar webhooks de saída em Configurações › API.",
+        "generated_at": "2026-11-14T05:05:49+00:00",
         "sources": [
             "resources/js/Pages/Settings/Api.vue",
             "resources/js/Components/Settings/ApiTokens.vue",
@@ -38,9 +38,9 @@
         ]
     },
     "conta-e-usuarios": {
-        "hash": "c9f001da795b7be51b6adb5a43c0b981",
-        "summary": "Configurações da conta (empresa, plano e padrões de lembrete, expiração e aviso de abertura) e gestão de usuários: incluir, editar, bloquear, excluir e restaura",
-        "generated_at": "2026-11-13T22:42:30+00:00",
+        "hash": "10fc617bf5f23f75df1b133ce4db7451",
+        "summary": "Dados da empresa, padrões de lembrete e expiração dos envelopes, e como adicionar, editar, bloquear, excluir e restaurar usuários da conta.",
+        "generated_at": "2026-11-14T05:03:19+00:00",
         "sources": [
             "resources/js/Pages/Settings/Account.vue",
             "resources/js/Pages/Settings/Users.vue",
@@ -49,7 +49,7 @@
     },
     "contatos": {
         "hash": "1fddf0e1483d2dbda574dcc7d56f4700",
-        "summary": "Como ver, pesquisar, adicionar, editar, compartilhar, eliminar e restaurar contatos, sozinhos ou em lote, e quem pode alterar cada um.",
+        "summary": "Como ver, pesquisar, adicionar, editar, eliminar e restaurar os contatos da conta (nome, e-mail, celular, CPF ou CNPJ e empresa), sozinhos ou em lote, e como eles se completam no envio e na assinatura.",
         "generated_at": "2026-11-13T05:06:23+00:00",
         "sources": [
             "resources/js/Pages/Contacts/Index.vue",
@@ -57,9 +57,9 @@
         ]
     },
     "entrar-cadastro-senha": {
-        "hash": "9507d40bef7091e711da82b419ed8be7",
-        "summary": "Como entrar no ODSign (senha, Google ou código por SMS), criar a conta grátis, recuperar a senha e confirmar ou trocar o celular.",
-        "generated_at": "2026-11-13T22:47:58+00:00",
+        "hash": "506c88432fe0224a8a6c7b6b42c8a9b2",
+        "summary": "Como entrar (senha, Google ou SMS), criar conta grátis, recuperar a senha e confirmar ou trocar o celular, com avisos, erros e soluções.",
+        "generated_at": "2026-11-14T05:07:11+00:00",
         "sources": [
             "resources/js/Pages/Auth/ForgotPassword.vue",
             "resources/js/Pages/Auth/GoogleConfirm.vue",
@@ -112,9 +112,9 @@
         ]
     },
     "inicio-e-navegacao": {
-        "hash": "16991119fae5e60306ed095cd439ceca",
-        "summary": "Tela Início (tarefas, atividade e visão geral), menu lateral, cabeçalho, criação de pasta e busca global de envelopes, modelos e contatos.",
-        "generated_at": "2026-11-13T22:36:03+00:00",
+        "hash": "f8e946e8e478ff9e6267e18d5767feea",
+        "summary": "Tela Início (tarefas, atividade e visão geral), menu lateral, busca global, criação de pasta, cabeçalho, aviso de comunicações e rodapé.",
+        "generated_at": "2026-11-14T05:01:14+00:00",
         "sources": [
             "resources/js/Pages/Home.vue",
             "resources/js/Layouts/AppLayout.vue",
@@ -133,9 +133,9 @@
         ]
     },
     "notificacoes": {
-        "hash": "a5295ae5febc403234efb7c3e4a9e4ff",
-        "summary": "Sino do cabeçalho, página Notificações e Configurações › Notificações: avisos, marcar como lida, arquivar, tipos e preferências no app e por e-mail.",
-        "generated_at": "2026-11-13T22:50:21+00:00",
+        "hash": "15ef027679e8c608b0ff6510430eb9f4",
+        "summary": "Sino de notificações, página Notificações e Configurações › Notificações: tipos de aviso, ações, preferências por perfil e dúvidas comuns.",
+        "generated_at": "2026-11-14T05:08:13+00:00",
         "sources": [
             "resources/js/Components/Notifications/NotificationBell.vue",
             "resources/js/Components/Notifications/NotificationItem.vue",
@@ -147,9 +147,9 @@
         ]
     },
     "perfil-e-assinatura": {
-        "hash": "dbaae3d4bf0578d5e4e68dc7b076d277",
-        "summary": "Página Meu perfil: foto, dados pessoais, celular, preferências de comunicação, assinatura salva, formas de entrar e troca de senha.",
-        "generated_at": "2026-11-13T22:41:41+00:00",
+        "hash": "abf17b005a2c2119bce84a0f2c70e075",
+        "summary": "Meu perfil: foto, dados pessoais, celular, comunicações por WhatsApp e e-mail, assinatura salva, formas de entrar (Google, SMS) e troca de senha.",
+        "generated_at": "2026-11-14T05:02:18+00:00",
         "sources": [
             "resources/js/Pages/Settings/Profile.vue",
             "resources/js/Components/SignatureAdopt.vue",
@@ -157,9 +157,9 @@
         ]
     },
     "plano-e-cobranca": {
-        "hash": "dba282c19a28e3e0c24357bcd1ae27e7",
-        "summary": "Plano e cobrança: plano atual, uso do mês, planos, teste grátis, contratação por cartão, Pix ou boleto, pedidos pendentes, cobranças e erros.",
-        "generated_at": "2026-11-13T22:44:03+00:00",
+        "hash": "33fe4d8d30ab129ca636275281fa3639",
+        "summary": "Plano e cobrança no ODSign: plano atual, uso, planos, teste grátis, contratação por cartão, Pix ou boleto, cobranças, cancelamento e mensagens.",
+        "generated_at": "2026-11-14T05:04:48+00:00",
         "sources": [
             "resources/js/Pages/Settings/Plan.vue",
             "resources/js/Pages/Settings/Checkout.vue",
@@ -168,9 +168,9 @@
         ]
     },
     "planos-limites-funcionalidades": {
-        "hash": "2747baeae3633a8a70f2a33634f6af16",
-        "summary": "Planos do ODSign: limites de usuários, envelopes, WhatsApp e SMS, funcionalidades por plano, ciclos mensal e anual, teste grátis e plano gratuito.",
-        "generated_at": "2026-11-13T22:51:16+00:00",
+        "hash": "3c9f2ec23f7f2d8dc2f10fb384be16fa",
+        "summary": "Planos, limites mensais, funcionalidades de cada plano, período e teste grátis, ciclos mensal e anual, e o que acontece quando o período grátis acaba.",
+        "generated_at": "2026-11-14T05:09:12+00:00",
         "sources": [
             "app/Services/FeatureManager.php",
             "app/Models/Plan.php",

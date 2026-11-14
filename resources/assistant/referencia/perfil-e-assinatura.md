@@ -1,133 +1,121 @@
 # Meu perfil, assinatura salva e comunicações
 
 ## Para que serve
-Nesta página cada pessoa cuida dos **próprios** dados de acesso e de assinatura: foto, nome, e-mail, fuso horário, celular, recebimento de dicas e novidades, assinatura salva, formas de entrar e senha.
+É a página pessoal de cada usuário, com o título **Perfil e assinatura**. Nela a pessoa cuida da própria foto, nome, e-mail, fuso horário e celular. Também escolhe se quer receber dicas e novidades, cria ou troca a assinatura salva, vê as formas de entrar na conta e altera a senha.
 
-- **Onde fica:** em **Meu perfil**. A página tem o título **Perfil e assinatura**.
-- **Quem pode usar:** qualquer perfil (administrador, remetente e visualizador). Cada pessoa altera apenas os próprios dados. Para mudar dados de outro usuário da conta, é preciso usar a área de usuários, que é do administrador.
-- Nenhum item desta página depende de plano. A única exceção é o login com Google, que só aparece quando está disponível para a sua conta.
+- Fica nas configurações, em **Meu perfil**.
+- Cada pessoa altera apenas os próprios dados.
+- A página é igual para todos os perfis de acesso (administrador, remetente e visualizador).
 
 ## Foto de perfil
-- Clique na foto, ou nas iniciais se ainda não houver foto, para **enviar** ou **trocar** a imagem. A tela mostra: "Clique na foto para enviar uma." ou "Clique na foto para trocá-la."
+- Clique na foto (ou nas iniciais, se ainda não houver foto) para escolher uma imagem. O texto da tela diz **Clique na foto para enviar uma.** ou **Clique na foto para trocá-la.**
 - Formatos aceitos: **JPG, PNG ou WebP, até 5 MB**. A imagem é recortada em quadrado.
-- O envio começa assim que você escolhe o arquivo. Não existe botão de salvar.
-- Para apagar a foto, clique no **X** no canto da foto (dica: **Remover foto**). A remoção acontece na hora.
-- Se o arquivo for recusado, o motivo aparece em vermelho logo abaixo do texto de orientação. Em geral, basta escolher outro arquivo dentro do formato e do tamanho aceitos.
+- O envio começa assim que você escolhe o arquivo. Não há botão de salvar, e um indicador aparece sobre a foto enquanto ela é enviada.
+- Para tirar a foto, use o botão **X** no canto da foto (dica **Remover foto**). Depois disso, voltam a aparecer as iniciais.
+- Se o arquivo for recusado, uma mensagem em vermelho aparece abaixo das instruções. Nesse caso, confira o formato e o tamanho e tente outra imagem.
 
 ## Dados pessoais
-| Campo | Regras |
-|---|---|
-| **Nome** | Obrigatório, até 150 caracteres. |
-| **E-mail** | Obrigatório, deve ser um e-mail válido e não pode estar em uso por outro usuário. É também o e-mail usado para entrar com senha. |
-| **Fuso horário** | Opções: America/Sao_Paulo, America/Manaus, America/Belem, America/Fortaleza, America/Recife, America/Cuiaba, America/Rio_Branco, America/Noronha, UTC e Europe/Lisbon. |
-
-- Clique em **Salvar**. A mensagem de sucesso é "Perfil atualizado."
-- Se houver erro, ele aparece embaixo do campo. Exemplo: e-mail já usado por outra pessoa. Corrija o campo e salve de novo.
+- **Nome**: obrigatório, até 150 caracteres.
+- **E-mail**: obrigatório, até 190 caracteres. Não pode ser um e-mail já usado por outro usuário da plataforma. É também o e-mail usado para entrar com senha.
+- **Fuso horário**: escolha entre America/Sao_Paulo, America/Manaus, America/Belem, America/Fortaleza, America/Recife, America/Cuiaba, America/Rio_Branco, America/Noronha, UTC e Europe/Lisbon.
+- Clique em **Salvar**. Se der certo, aparece **Perfil atualizado.**
+- Se algum campo estiver errado, por exemplo um e-mail inválido ou já em uso, o aviso aparece embaixo do próprio campo.
 
 ## Celular (WhatsApp)
-A tela muda conforme a plataforma esteja ou não enviando códigos de confirmação.
+O celular é usado para códigos de verificação e para recuperar a senha pelo WhatsApp. O cartão pode aparecer de dois jeitos.
 
-**Quando o envio de códigos está ativo:**
-- Aparece o número cadastrado, ou "Nenhum celular cadastrado", com o selo **Confirmado** ou **Não confirmado**.
-- Texto exibido: "Usado para códigos de verificação e para recuperar a senha pelo WhatsApp. Trocar o número pede um código enviado ao novo número."
+**Quando a plataforma envia códigos de confirmação:**
+- O cartão mostra o número cadastrado ou **Nenhum celular cadastrado**.
+- Quando há número, aparece também a etiqueta **Confirmado** ou **Não confirmado**.
 - O botão muda conforme a situação:
-  - **Adicionar celular**, quando não há número.
-  - **Confirmar número**, quando o número ainda não foi confirmado.
+  - **Adicionar celular**, quando não há número;
+  - **Confirmar número**, quando o número ainda não foi confirmado;
   - **Alterar número**, quando o número já está confirmado.
-- O botão abre a tela de confirmação. Lá, o código é enviado ao número informado.
+- O botão leva à tela de confirmação. Para trocar o número, é preciso informar um código enviado ao novo número.
 
-**Quando o envio de códigos não está ativo:**
-- Aparece o campo **Celular** com o aviso "A confirmação pelo WhatsApp fica disponível quando a plataforma ativar o envio de códigos."
-- Digite o número e clique em **Salvar**. A mensagem é "Celular atualizado." O número fica **não confirmado**.
-- Para remover o celular, deixe o campo vazio e salve.
-
-**Erro:** "Confirme o novo número pelo código enviado ao celular."
-- Aparece quando o envio de códigos foi ativado enquanto a página estava aberta.
-- **Como resolver:** recarregue a página e use o botão **Adicionar celular**, **Alterar número** ou **Confirmar número**.
+**Quando a plataforma ainda não envia códigos:**
+- Aparece o campo **Celular**, com o aviso **A confirmação pelo WhatsApp fica disponível quando a plataforma ativar o envio de códigos.**
+- Digite o número e clique em **Salvar**. Se der certo, aparece **Celular atualizado.** O número fica sem confirmação.
+- Para retirar o número, deixe o campo vazio e salve.
+- Se aparecer **Confirme o novo número pelo código enviado ao celular.**, o envio de códigos foi ativado nesse meio-tempo. Recarregue a página e use o botão de confirmação.
 
 ## Comunicações
-Esta seção controla o recebimento de **dicas, novidades e ofertas do ODSign**.
+Aqui você escolhe se quer receber dicas, novidades e ofertas do ODSign. As mensagens da sua conta, como pagamentos e plano, continuam chegando mesmo com as opções desligadas.
 
 - Há duas chaves: **Pelo WhatsApp** e **Por e-mail**.
-- Abaixo de cada chave aparece a situação atual:
-  - "Autorizado em (data) (origem).", quando está ligada.
-  - "Desligado.", quando está desligada.
-- O botão **Salvar preferências** só fica ativo depois que você muda alguma chave. A mensagem é "Preferências de comunicação salvas."
-- **Importante:** as mensagens da sua conta, como pagamentos e o plano, **continuam chegando mesmo com as chaves desligadas**.
+- Abaixo de cada chave aparece **Autorizado em (data) (origem).** ou **Desligado.**
+- Mude as chaves e clique em **Salvar preferências**. O botão só fica ativo depois de alguma mudança.
+- Se der certo, aparece **Preferências de comunicação salvas.**
 - Cada mudança fica registrada com data e origem.
-- A autorização é sempre da própria pessoa. Ninguém consegue alterá-la acessando a conta em seu nome. Nesse caso as chaves aparecem travadas, com o aviso: "O aceite é da própria pessoa: não dá para alterar no 'acessar como'."
 
-**Aviso dentro do app:**
-- Também pode aparecer um aviso perguntando se você quer receber as comunicações.
-- **Quero receber** liga WhatsApp e e-mail ao mesmo tempo. A mensagem é "Pronto! Você vai receber dicas e novidades do ODSign."
-- **Agora não** faz o aviso não aparecer mais. A mensagem é "Tudo bem. Você pode mudar isso em Meu perfil › Comunicações."
+**Aviso no app:** algumas pessoas veem um convite para receber as comunicações.
+- **Quero receber** liga WhatsApp e e-mail ao mesmo tempo e mostra **Pronto! Você vai receber dicas e novidades do ODSign.**
+- **Agora não** fecha o aviso, que não volta a aparecer, e mostra **Tudo bem. Você pode mudar isso em Meu perfil › Comunicações.**
 
-## Assinatura
-- O cartão mostra a assinatura salva.
-- Se ainda não houver uma, aparece: "Nenhuma assinatura salva. Ela será criada na primeira vez que você assinar."
-- O botão é **Criar assinatura** ou **Alterar assinatura**. Ele abre a janela **Sua assinatura**.
+**Acesso por outra pessoa:** se a conta estiver sendo acessada por outra pessoa pelo recurso "acessar como", as chaves ficam bloqueadas e aparece **O aceite é da própria pessoa: não dá para alterar no "acessar como".** Só o próprio usuário, entrando com o próprio acesso, pode mudar.
 
-### Campos da janela
-- **Nome completo**: obrigatório, até 150 caracteres. Vem preenchido com o nome da assinatura salva ou com o nome do perfil.
-- **Iniciais**: obrigatório, até 10 caracteres. Vêm preenchidas automaticamente a partir do nome e podem ser editadas.
+## Assinatura salva
+- O cartão **Assinatura** mostra a assinatura atual.
+- Se ainda não houver uma, aparece **Nenhuma assinatura salva. Ela será criada na primeira vez que você assinar.**
+- Clique em **Criar assinatura** ou **Alterar assinatura** para abrir a janela **Sua assinatura**.
 
-### Abas para criar a assinatura
-- **Selecionar estilo**: escolha um dos estilos prontos. Cada opção mostra uma prévia com "Assinado eletronicamente", seu nome e suas iniciais.
-- **Desenhar**:
-  - Desenhe no quadro com o mouse, o dedo ou uma caneta.
-  - **Limpar** apaga o desenho.
-  - Se você trocar de aba, o desenho é apagado.
-- **Carregar**:
-  - Clique em **Carregar a sua assinatura** e escolha uma imagem: **GIF, JPG, PNG ou BMP · até 3 MB**.
-  - Uma prévia aparece no quadro.
-
-### Salvar
-- Clique em **Salvar assinatura**. A mensagem é "Assinatura salva."
+**Na janela Sua assinatura:**
+- Preencha os campos (a tela pede: **Confirme seu nome, iniciais e assinatura.**):
+  - **Nome completo**: obrigatório, até 150 caracteres;
+  - **Iniciais**: obrigatório, até 10 caracteres.
+- Escolha a forma da assinatura em uma das abas:
+  - **Selecionar estilo**: lista de estilos de letra com prévia do nome (com a marca "Assinado eletronicamente") e das iniciais. Marque o estilo desejado.
+  - **Desenhar**: assine no quadro. O texto da tela diz **Use o mouse, o dedo ou uma caneta.** O botão **Limpar** apaga o desenho para recomeçar.
+  - **Carregar**: clique em **Carregar a sua assinatura** e escolha uma imagem (**GIF, JPG, PNG ou BMP · até 3 MB**). Uma prévia aparece no quadro.
+- As iniciais (rubrica) são geradas a partir do texto digitado no campo **Iniciais**.
+- Clique em **Salvar assinatura**. Se der certo, aparece **Assinatura salva.** e a janela fecha.
 - **Cancelar** fecha a janela sem salvar.
-- Vale a forma da **aba que estiver aberta** no momento de salvar.
-- A nova assinatura passa a ser a sua assinatura padrão.
+- A assinatura nova passa a ser a padrão e substitui a anterior.
 
-### Erros e como resolver
+**Mensagens de erro e como resolver:**
+
 | Mensagem | Como resolver |
 |---|---|
-| "Informe nome completo e iniciais." | Preencha os dois campos. |
-| "Desenhe sua assinatura no quadro." | Você está na aba **Desenhar** com o quadro vazio. Desenhe antes de salvar. |
-| "Escolha uma imagem da sua assinatura." | Você está na aba **Carregar** sem imagem. Escolha um arquivo. |
-| "Imagem inválida." | A imagem tem mais de 3 MB ou não pôde ser lida. Use outro arquivo nos formatos aceitos ou crie a assinatura em **Selecionar estilo** ou **Desenhar**. |
+| **Informe nome completo e iniciais.** | Preencha os dois campos. |
+| **Desenhe sua assinatura no quadro.** | Na aba **Desenhar**, assine antes de salvar. |
+| **Escolha uma imagem da sua assinatura.** | Na aba **Carregar**, selecione um arquivo. |
+| **Imagem inválida.** | A imagem não pôde ser lida ou passou de 3 MB. Use outro arquivo dentro dos formatos aceitos, ou desenhe ou escolha um estilo. |
 
-Se a imagem escolhida em **Carregar** não puder ser aberta, o motivo aparece em vermelho abaixo do quadro.
+Se a imagem não puder ser lida já ao ser carregada, uma mensagem aparece abaixo do quadro. Nesse caso, tente outro arquivo.
 
 ## Formas de entrar
-Este cartão lista as formas que você pode usar para acessar o ODSign.
+Este cartão mostra as formas de acesso disponíveis para você.
 
-- **E-mail e senha**: sempre aparece, com o seu e-mail.
-- **Google**: aparece quando o login com Google está disponível para você.
-  - Se já estiver vinculado: "Vinculado a (e-mail) desde (data)."
-  - Se não estiver: "Não vinculado. Use Continuar com o Google no login para vincular." O vínculo é feito na tela de login, não aqui.
-- **Código por SMS**: aparece quando essa forma de entrar vale para você. Texto exibido: "No celular confirmado (número parcialmente oculto), pelo Receber código por SMS do login."
+**E-mail e senha:** sempre aparece, com o seu e-mail.
 
-### Desvincular o Google
-1. Clique em **Desvincular**. Abre a janela **Desvincular o Google**.
-2. A janela explica que a conta Google deixa de entrar no ODSign na hora.
-3. Confirme em **Desvincular** ou desista em **Cancelar**.
+**Google:** aparece só quando o login com Google está disponível para a sua conta, ou quando já existe vínculo.
+- **Vinculado a (e-mail) desde (data).**: a conta Google já está vinculada.
+- **Não vinculado. Use Continuar com o Google no login para vincular.**: o vínculo é feito na tela de login, não nesta página.
+- **Desvincular** abre a janela **Desvincular o Google**, que explica que a conta Google deixa de entrar na hora.
+  - Para confirmar, clique em **Desvincular**. Aparece **Google desvinculado. Para entrar, use o e-mail e a senha (sem senha, crie uma em Esqueci minha senha, no login).**
+  - Quem criou a conta ou entrou só pelo Google não tem uma senha conhecida: depois de desvincular, entra pelo código por SMS (quando disponível) ou cria uma senha em **Esqueci minha senha**, no login.
+  - Para desistir, clique em **Cancelar**.
+  - O desvínculo vale na hora e não tem como desfazer. Para voltar a usar o Google, vincule de novo com **Continuar com o Google** no login.
+  - O botão **Desvincular** não aparece quando a conta está sendo acessada por outra pessoa pelo "acessar como".
 
-- A mensagem de sucesso é "Google desvinculado. Para entrar, use o e-mail e a senha."
-- **Não há como desfazer.** Para voltar a usar o Google, clique em **Continuar com o Google** no login.
-- O botão não aparece quando alguém está acessando a conta em seu nome.
+**Código por SMS:** aparece só quando essa forma vale para você. O texto é **No celular confirmado (número parcialmente oculto), pelo Receber código por SMS do login.** O código é pedido na própria tela de login.
 
 ## Senha
-- Campos: **Senha atual**, **Nova senha** e **Confirmar**. A tela informa o tamanho mínimo da senha.
-- O botão **Alterar senha** fica desativado enquanto a nova senha não atende às regras. O motivo aparece embaixo do campo.
-- Depois de salvar, a mensagem é "Senha alterada." e os campos são limpos.
+- Preencha **Senha atual**, **Nova senha** e **Confirmar**.
+- A **Nova senha** precisa ter o mínimo de caracteres indicado abaixo do campo.
+- Enquanto a nova senha não atender às regras, um aviso aparece no campo e o botão **Alterar senha** fica bloqueado.
+- Clique em **Alterar senha**. Se der certo, aparece **Senha alterada.** e os campos são limpos.
 
-**Erros e como resolver:**
-- **"Senha atual incorreta."**: digite a senha que você usa hoje para entrar. Se não lembrar, saia e use a recuperação de senha na tela de login.
-- **Confirmação diferente da nova senha:** um erro aparece no campo **Nova senha**. Digite a mesma senha nos dois campos.
+**Mensagens de erro e como resolver:**
+- **Senha atual incorreta.**: digite a senha que você usa hoje para entrar.
+- Aviso no campo **Nova senha** sobre a confirmação: a confirmação precisa ser idêntica à nova senha.
 
 ## Dúvidas comuns
-- **Troquei o e-mail. E agora?** Você passa a entrar com o novo e-mail e a mesma senha.
-- **Desliguei as comunicações, mas recebi mensagem sobre pagamento.** É normal. Mensagens da conta, como pagamentos e plano, continuam chegando.
-- **Salvei e a assinatura ficou diferente da que eu fiz.** Vale a aba aberta no momento de salvar. Abra **Alterar assinatura**, fique na aba desejada e salve de novo.
-- **Não tenho assinatura salva. Preciso criar antes de assinar?** Não. Ela é criada na primeira vez que você assinar. Se preferir, crie antes aqui.
-- **Não aparece a opção Google ou Código por SMS.** Essas formas de entrar só aparecem quando estão disponíveis para você. O **Código por SMS** exige celular confirmado.
-- **O suporte pode mudar minhas preferências de comunicação ou desvincular meu Google?** Não. Essas ações só podem ser feitas pela própria pessoa.
+- **Troquei o e-mail; como entro agora?** Com o novo e-mail e a mesma senha.
+- **Desliguei as comunicações e ainda recebo mensagens.** Avisos da conta, como pagamentos e plano, continuam chegando. Só dicas, novidades e ofertas deixam de ser enviadas.
+- **Cliquei em "Agora não" no aviso e mudei de ideia.** Ligue as chaves em **Meu perfil › Comunicações** e clique em **Salvar preferências**.
+- **Não tenho assinatura salva; consigo assinar mesmo assim?** Sim. Ela é criada na primeira vez que você assina, e depois pode ser trocada aqui.
+- **Troquei a assinatura; o que muda?** A nova passa a ser a padrão.
+- **Não vejo a opção Google ou Código por SMS.** Essas formas só aparecem quando estão disponíveis para a sua conta. O SMS exige um celular confirmado.
+- **Desvinculei o Google sem querer.** Entre com e-mail e senha, ou vincule de novo usando **Continuar com o Google** no login.
+- **Meu celular aparece como Não confirmado.** Clique em **Confirmar número** e informe o código recebido. Se o botão não aparecer, a confirmação ainda não está disponível na plataforma.

@@ -17,9 +17,7 @@ O título da etapa no topo é **Configurar envelope**, ou **Configurar modelo** 
 - Quem não tem acesso ao envelope vê: "Você não tem acesso a este envelope."
 
 ## Barra superior
-- **Ícone de engrenagem (Opções):**
-  - **Opções avançadas** abre a janela de lembretes e expiração.
-  - **Descartar rascunho** (ou **Descartar modelo**) apaga o rascunho e volta para a lista. Lá aparece a opção **Desfazer**, caso tenha sido por engano.
+- **Descartar rascunho** (ou **Descartar modelo**), à esquerda do botão de envio (no celular, só o ícone da lixeira): apaga o rascunho e volta para a lista. Lá aparece a opção **Desfazer**, caso tenha sido por engano. Não aparece ao corrigir um envelope já enviado.
 - **Enviar para assinatura**, **Enviar correções** ou **Salvar modelo**: confere os campos e, se estiver tudo certo, salva e envia de uma vez. No modelo, apenas salva.
 - **Fechar a tela:** guarda o rascunho como está, sem conferir os campos. Nada é perdido.
 
@@ -65,7 +63,12 @@ Clique no título da seção para abrir ou recolher.
   - Ao desmarcar, todos voltam para a ordem 1.
 
 ### Campos de cada destinatário
-- **Nome**: obrigatório no envelope. Se o plano inclui contatos, aparecem sugestões enquanto você digita. Escolher um contato preenche nome e e-mail e coloca a forma de envio em **E-mail**.
+- **Nome**: obrigatório no envelope. Se o plano inclui contatos, aparecem sugestões enquanto você digita (a partir da segunda letra): os contatos da conta, marcados como **Contato**, e as pessoas dos seus envios recentes, marcadas como **Envio recente**. Escolher uma sugestão preenche nome, e-mail e celular; com e-mail, a forma de envio fica em **E-mail**, e contato só com celular vai por **WhatsApp** ou **SMS**, quando disponíveis.
+  - Logo abaixo do nome aparece **Já está nos contatos** quando o destinatário usa um contato: o escolhido nas sugestões ou, ao sair do campo **Nome**, o único contato com exatamente esse nome (o e-mail e o celular vazios são preenchidos com os dele). Trocar o nome, ou digitar outro e-mail ou celular, desfaz a ligação.
+  - Para quem não está nos contatos aparece a caixa **Adicionar aos contatos**, já marcada: ao clicar em **Enviar para assinatura**, a pessoa entra nos contatos da conta com nome, e-mail e celular. Desmarque para não guardar. A própria pessoa que envia não entra sozinha nos contatos.
+  - No envio, quem tem o mesmo nome (e o mesmo e-mail ou celular, ou nenhum) de um contato fica ligado a ele, sem duplicar; o contato ganha o e-mail ou o celular que ainda não tinha.
+  - Quando o envelope pede o CPF ou CNPJ, o número que a pessoa digita para assinar vai para o contato ligado a ela, se ele ainda não tem um.
+  - Em modelos, essas opções não aparecem.
 - **Função** (só em modelos): obrigatória, por exemplo "Cliente" ou "Testemunha". No modelo, o **Nome** é opcional.
 - **Código de acesso**: aparece quando o plano permite, ou quando o destinatário já tem um código (vindo de um modelo ou de uma cópia).
   - A dica explica: "O destinatário precisa digitar este código para abrir o documento. Combine o código com ele."

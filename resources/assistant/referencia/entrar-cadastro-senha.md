@@ -1,175 +1,223 @@
 # Entrar, criar conta, recuperar a senha e confirmar o celular
 
 ## Para que serve
-Estas telas cuidam do acesso ao ODSign:
-- entrar com e-mail e senha, com o Google ou com um código por SMS;
-- criar uma conta nova pelo **Experimente grátis**;
-- recuperar a senha por e-mail, WhatsApp ou SMS;
-- confirmar o celular, ou trocar o número em **Meu perfil**.
 
-Qualquer pessoa pode usar estas telas, seja administrador, remetente ou visualizador. A única diferença por perfil aparece quando o período grátis da conta termina (veja "Avisos ao entrar").
+Estas telas dão acesso ao ODSign. Nelas o cliente pode:
+- entrar com e-mail e senha, com a conta Google ou com um código por SMS;
+- criar uma conta grátis em 3 etapas;
+- recuperar a senha por e-mail, WhatsApp ou SMS;
+- confirmar o celular, quando a plataforma exige, ou trocar o número cadastrado.
+
+As regras valem igualmente para os perfis **administrador**, **remetente** e **visualizador**.
 
 ## Tela "Entrar"
-Subtítulo: "Use seu e-mail e senha para acessar."
-- **E-mail** e **Senha**: os dados de acesso.
-- **Manter conectado**: já vem marcado e mantém a pessoa conectada naquele aparelho.
-- **Esqueci minha senha**: abre a tela **Recuperar senha**.
-- **Entrar**: entra no app.
-- **Continuar com o Google** e **Receber código por SMS**: aparecem apenas quando essas opções estão disponíveis.
-- **Não tem uma conta? Experimente grátis**: aparece apenas quando o cadastro público está aberto.
 
-### Avisos ao entrar
-- "**E-mail ou senha incorretos.**": confira o e-mail e a senha. Se não lembrar a senha, use **Esqueci minha senha**.
-- "**Sua tentativa de entrar expirou. Entre de novo.**": a entrada demorou demais. Basta fazer o login outra vez.
-- "**Conta suspensa. Fale com o suporte.**": a conta está suspensa. É preciso falar com o suporte.
-- "**Usuário bloqueado.**": o seu usuário foi bloqueado. Fale com o administrador da sua conta.
-- "**A conta está suspensa porque o período grátis terminou. Peça ao administrador da conta para contratar um plano.**": nesse caso, só o administrador consegue entrar, para contratar um plano. Remetentes e visualizadores aguardam a contratação.
+Subtítulo: "Use seu e-mail e senha para acessar."
+
+- **E-mail** e **Senha**: os dados de acesso.
+- **Manter conectado**: já vem marcado. Mantém a pessoa conectada no aparelho.
+- **Esqueci minha senha**: abre a recuperação de senha.
+- **Entrar**: confere os dados e abre o app.
+- **Continuar com o Google**: aparece quando o recurso está disponível.
+- **Receber código por SMS**: aparece quando o recurso está disponível. Envia o código para o e-mail digitado no campo **E-mail**, por isso o e-mail precisa ser preenchido antes.
+- "Não tem uma conta? **Experimente grátis**": aparece quando o cadastro público está aberto e leva à criação de conta.
+
+No login aberto pelo app de celular não aparecem o **Experimente grátis** nem o **Continuar com o Google**.
+
+### Avisos e erros ao entrar
+
+| Mensagem | O que significa / como resolver |
+|---|---|
+| **E-mail ou senha incorretos.** | Confira os dados. Se não lembrar a senha, use **Esqueci minha senha**. |
+| **Conta suspensa. Fale com o suporte.** | A conta está suspensa. É preciso falar com o suporte. |
+| **Usuário bloqueado.** | O acesso deste usuário foi bloqueado. Peça ao administrador da conta para verificar. |
+| **A conta está suspensa até contratar um plano. Peça ao administrador da conta para contratar um plano.** | Só o administrador consegue entrar, para contratar um plano. Os demais usuários aguardam a contratação. |
+| **Sua tentativa de entrar expirou. Entre de novo.** | A entrada demorou demais. Basta entrar novamente. |
 
 ## Entrar com código por SMS
-1. Digite o seu e-mail no campo **E-mail** da tela de login.
-2. Toque em **Receber código por SMS**.
-3. Na tela **Digite o código**, aparece o aviso: "Se (e-mail) estiver cadastrado com um celular confirmado, enviamos um código por SMS. Ele vale por (N) minutos."
-4. Preencha **Código de 6 dígitos**. O campo aceita só números, e o botão **Entrar** só é liberado com os 6 dígitos.
-5. O que você escolheu em **Manter conectado** continua valendo.
 
-Outras opções na tela do código:
-- **Reenviar em N s** / **Reenviar código**: permite pedir um novo código depois da contagem.
+Requisitos:
+- a conta precisa ter um celular já confirmado;
+- o recurso precisa estar liberado para a conta.
+
+Como funciona:
+1. Digite o e-mail na tela **Entrar** e toque em **Receber código por SMS**.
+2. Abre a tela "Digite o código", com o aviso: "Se **(e-mail)** estiver cadastrado com um celular confirmado, enviamos um código por SMS. Ele vale por (X) minutos."
+3. Preencha **Código de 6 dígitos**. O campo aceita só números, e o botão **Entrar** só fica ativo com os 6 dígitos.
+4. A escolha de **Manter conectado** feita na tela anterior é mantida.
+
+Outras opções da tela:
+- **Reenviar código**: fica bloqueado por alguns segundos e mostra "Reenviar em N s".
 - **Entrar com a senha**: volta ao login com o e-mail já preenchido.
 
-Regras:
-- Funciona apenas para quem tem celular confirmado na conta e quando essa forma de entrar está liberada para a conta.
-- A tela mostra sempre a mesma mensagem e não confirma se o e-mail existe.
-- Se você demorar muito, a tela do código fecha e volta ao login.
-
 Erros:
-- "**Código incorreto ou expirado. Confira o código ou peça um novo.**": confira os dígitos ou toque em **Reenviar código**.
-- "**Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora ou entre com a senha.**": existe um limite de pedidos por hora. Espere ou entre com a senha.
+- **Código incorreto ou expirado. Confira o código ou peça um novo.**: confira o código digitado ou toque em **Reenviar código**.
+- **Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora ou entre com a senha.**: aguarde uma hora ou entre com a senha.
+
+Por segurança, a mensagem é sempre a mesma, exista ou não a conta. Se o SMS não chegar, é provável que o e-mail não tenha celular confirmado ou que o recurso não esteja liberado. Nesse caso, entre com a senha.
 
 ## Continuar com o Google
-**Conta Google já ligada a uma conta ODSign:** a pessoa entra direto.
 
-**Primeira vez com o Google numa conta que já existe:** aparece a tela **Confirme que é você**, com o subtítulo "Primeira entrada com o Google nesta conta."
-- O aviso mostra qual conta Google será ligada a qual conta ODSign.
-- **Senha atual** + **Confirmar e entrar**: confirma com a senha.
-- **Receber código por SMS em (número)**: aparece apenas se a conta tiver celular confirmado.
-  - Depois de enviado, preencha **Código de 6 dígitos**. O texto de ajuda diz: "Enviado por SMS para (número). Vale por N minutos."
-  - Toque em **Confirmar com o código**.
-  - **Reenviar código** fica liberado depois de 60 segundos.
-- **Voltar para o login**: cancela a ligação.
-- Essa confirmação é feita só uma vez. Depois, basta tocar em **Continuar com o Google**.
+Ao tocar em **Continuar com o Google**, a pessoa escolhe a conta Google. Depois disso, uma de três coisas acontece:
+- **Entra direto**, se o Google já estiver ligado à conta ODSign.
+- **Pede uma confirmação única** (veja abaixo), na primeira vez em que o Google é usado numa conta que já existe.
+- **Segue para o cadastro**, com o e-mail do Google, quando for o caso.
 
-**E-mail do Google sem conta no ODSign:** a pessoa é levada ao cadastro com o e-mail do Google já preenchido.
+Erros possíveis:
+- **Entrar com o Google não está disponível no momento.**
+- **A conexão com o Google expirou. Tente de novo.**
+- **Entrada com o Google cancelada.**: a pessoa recusou o acesso na tela do Google.
+- **O Google não confirmou a entrada. Tente de novo.**
 
-Mensagens e como resolver:
-- "**Entrar com o Google não está disponível no momento.**": use e-mail e senha.
-- "**A conexão com o Google expirou. Tente de novo.**" / "**O Google não confirmou a entrada. Tente de novo.**": repita o processo.
-- "**Entrada com o Google cancelada.**": a pessoa recusou o acesso na tela do Google. Basta tentar de novo e autorizar.
-- "**Senha incorreta.**": digite a senha atual do ODSign, não a senha do Google.
-- "**A confirmação expirou. Entre de novo com o Google.**": a confirmação tem prazo de alguns minutos. Recomece pelo **Continuar com o Google**.
-- "**O código por SMS não está disponível para esta conta. Use a senha.**": confirme com a senha.
+Em todos os casos, tente de novo ou entre com e-mail e senha.
 
-## Recuperar a senha
-Para chegar aqui: **Esqueci minha senha**, na tela de login.
+### Tela "Confirme que é você" (primeira vez com o Google)
 
-Opções da tela:
-- **E-mail** + **Enviar link por e-mail**.
-  - Aparece a mensagem: "Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha."
-  - O link abre a tela **Criar nova senha**.
-- **Receber código pelo WhatsApp** / **Receber código por SMS**.
-  - Aparecem apenas quando esses canais estão disponíveis.
-  - Ficam liberados depois que você digita o e-mail.
-  - Funcionam só para contas com celular confirmado.
-- **Voltar para o login**.
+Subtítulo: "Primeira entrada com o Google nesta conta." O aviso explica que, para ligar a conta Google à conta ODSign, é preciso confirmar uma vez.
 
-Na tela do código (**Digite o código**):
-1. Preencha **Código de 6 dígitos** e toque em **Continuar**.
-2. Você vai para a tela **Criar nova senha**.
-3. Também há **Reenviar código** e **Receber o link por e-mail**.
-4. Se o código não servir, aparece: "**Código incorreto ou expirado. Confira o código ou peça um novo.**"
+Formas de confirmar:
+- **Com a senha**: preencha **Senha atual** e toque em **Confirmar e entrar**.
+- **Com um código por SMS**: aparece **Receber código por SMS em (número parcialmente oculto)** quando a conta tem celular confirmado. Depois de pedir o código:
+  - preencha **Código de 6 dígitos** e toque em **Confirmar com o código**;
+  - use **Reenviar código** se precisar de um novo.
 
-Na tela **Criar nova senha**:
-- Preencha **E-mail**, **Nova senha** (com o mínimo de caracteres indicado na tela) e **Confirmar senha**.
-- Toque em **Salvar senha**.
-- Se der certo, você volta ao login com a mensagem "**Senha alterada. Entre com a nova senha.**"
-- "**Link inválido ou expirado. Solicite outro.**": peça um novo link ou código.
+**Voltar para o login** cancela a ligação com o Google.
 
-## Criar conta (Experimente grátis)
-A conta só é criada depois que o código do celular é confirmado.
-
-### 1/3 E-mail
-Título: "Experimente o ODSign gratuitamente". A tela informa: "Sem exigência de cartão de crédito".
-- **E-mail**. No cadastro pelo Google, o campo vem travado com a ajuda "Confirmado pelo Google. Você vai entrar com a sua conta Google."
-- Caixa opcional e desmarcada: "Quero receber dicas, novidades e ofertas do ODSign por e-mail e WhatsApp. Posso cancelar quando quiser."
-- **Começar agora**: ao tocar, você aceita os **Termos de Uso** e a **Política de Privacidade**.
-- A opção **Continuar com o Google** também aparece aqui.
-- Uma linha abaixo mostra o plano inicial, os dias grátis e os limites de envelopes e usuários.
-- Se a pessoa escolheu um plano pago no site, aparece: "Você escolheu o plano (nome)… Crie sua conta e conclua a contratação em seguida."
-- Se o cadastro estiver fechado: "**O cadastro está indisponível no momento. Tente de novo mais tarde ou fale com o suporte.**"
-
-**E-mail já usado:** aparece "Bem-vindo(a) de volta!", com as opções:
-- **Continuar para o login**;
-- **Esqueci minha senha**;
-- **Usar um endereço de e-mail diferente**.
-
-Um e-mail que já foi usado em alguma conta não serve para um novo cadastro, mesmo que o usuário tenha sido removido.
-
-### 2/3 Seus dados
-Título: "Vamos começar!"
-- **Nome** e **Sobrenome** (obrigatórios).
-- **Celular** (obrigatório): precisa ser um celular brasileiro com DDD, porque recebe o código por SMS.
-- **Empresa (opcional)**: será o nome da conta. Se ficar vazio, a conta recebe o seu nome.
-- **Crie uma senha**: obrigatória, com o mínimo indicado na tela. Não aparece no cadastro pelo Google.
-- **Próximo**: envia o código por SMS.
+Depois de confirmar, o Google fica ligado à conta e, nas próximas vezes, a entrada é direta.
 
 Erros:
-- "**Informe o nome.**", "**Informe o sobrenome.**" e "**Informe o celular com DDD.**": preencha o campo indicado.
-- "**Informe um celular brasileiro com DDD (11 dígitos), que recebe SMS.**": use um celular do Brasil. Telefone fixo ou número estrangeiro não é aceito.
-- "**Este celular já está confirmado em outra conta. Entre com ela ou use outro número.**"
-- "**Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora.**" / "**Muitos códigos pedidos para este celular. Tente de novo amanhã ou use outro número.**": há limite de envios por conexão e por número.
-- "**O cadastro está indisponível no momento. Tente mais tarde.**"
+- **Senha incorreta.**: digite a senha atual correta ou use o código por SMS, se disponível.
+- **A confirmação expirou. Entre de novo com o Google.**: a confirmação precisa ser feita em até 10 minutos. Comece de novo pelo **Continuar com o Google**.
+- **O código por SMS não está disponível para esta conta. Use a senha.**
 
-### 3/3 Confirme seu celular
-- Digite o **Código de 6 dígitos** recebido por SMS. Ele vale pelos minutos indicados na tela.
-- Toque em **Confirmar e entrar**.
-- **Reenviar código**: pede um novo código.
-- **Alterar celular**: volta para a etapa 2. O código enviado ao número anterior deixa de valer.
-- **Usar um endereço de e-mail diferente**: descarta o cadastro em andamento.
+## Recuperar a senha
 
-### Depois do código certo
-- A conta é criada no plano do cadastro, com os dias grátis desse plano.
-- Quem fez o cadastro vira o **administrador** da conta.
-- A mensagem de boas-vindas é: "Conta criada e celular confirmado. Boas-vindas ao ODSign!". Quando houver, ela informa até quando o plano é grátis.
-- A pessoa recebe uma mensagem de boas-vindas pelo WhatsApp.
-- Se escolheu um plano pago no site, vai para **Plano e cobrança** para concluir a contratação. A conta sempre começa no plano do cadastro.
-- Possíveis erros nesta etapa:
-  - "**Este e-mail já tem uma conta. Entre com ele ou recupere a senha.**"
-  - o aviso de celular já confirmado em outra conta;
-  - o aviso de cadastro indisponível.
-- Quem se cadastrou pelo Google entra pelo Google. Para ter uma senha, basta usar **Esqueci minha senha**.
+Caminho: tela **Entrar** › **Esqueci minha senha**. Tela "Recuperar senha".
+
+1. Preencha **E-mail**.
+2. Escolha como receber:
+   - **Enviar link por e-mail**: aparece a mensagem "Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha."
+   - **Receber código pelo WhatsApp** ou **Receber código por SMS**: aparecem quando estão disponíveis e só ficam ativos com o e-mail preenchido. Funcionam apenas se a conta tiver celular confirmado.
+
+**Voltar para o login** retorna à tela de entrada.
+
+### Tela do código
+
+Título "Digite o código". O aviso informa o canal usado e o prazo de validade.
+
+- Preencha **Código de 6 dígitos** e toque em **Continuar**.
+- **Reenviar código**: pede um novo código, após a contagem "Reenviar em N s".
+- **Receber o link por e-mail**: volta à recuperação para usar o e-mail.
+
+Erro: **Código incorreto ou expirado. Confira o código ou peça um novo.**
+
+### Tela "Criar nova senha"
+
+Abre pelo link do e-mail ou depois do código certo.
+
+- **E-mail**: o e-mail da conta.
+- **Nova senha**: deve ter o mínimo de caracteres indicado na tela.
+- **Confirmar senha**: precisa ser igual à nova senha.
+- **Salvar senha**: só fica ativo quando as senhas estão válidas e iguais.
+
+Resultados:
+- Sucesso: volta ao login com **Senha alterada. Entre com a nova senha.** Outros aparelhos em que a pessoa usou **Manter conectado** podem pedir para entrar de novo.
+- Erro **Link inválido ou expirado. Solicite outro.**: peça um novo link ou código em **Esqueci minha senha**.
+
+Como as respostas são sempre iguais, não chegar nada geralmente indica um e-mail digitado errado ou, no caso do código, uma conta sem celular confirmado.
+
+## Criar conta ("Experimente grátis")
+
+Pode ser aberto pelo link **Experimente grátis** no login ou pelo site. Tem 3 etapas, e a conta só é criada depois do código certo na etapa 3.
+
+### Etapa 1: e-mail
+
+Título "Experimente o ODSign gratuitamente" e a frase "Sem exigência de cartão de crédito".
+
+- **E-mail**: o e-mail da nova conta.
+- Caixa **Quero receber dicas, novidades e ofertas do ODSign por e-mail e WhatsApp. Posso cancelar quando quiser.**: vem desmarcada e é opcional.
+- Texto de aceite: ao tocar em **Começar agora**, a pessoa concorda com os **Termos de Uso** e a **Política de Privacidade** (com links, quando configurados).
+- **Começar agora**: avança para a etapa 2.
+- **Continuar com o Google**: cadastra usando a conta Google.
+- Abaixo, uma linha resume o plano inicial, por exemplo: "Plano (nome) grátis: (N) envelope(s) por mês, (N) usuário(s)." Também pode indicar "grátis por (N) dias" ou "envelopes ilimitados".
+- No topo, "Já tem uma conta? **Entrar**".
+
+Situações especiais na etapa 1:
+- **Plano escolhido no site**: aparece o aviso "Você escolheu o plano (nome) (mensal/anual, preço). Crie sua conta e conclua a contratação em seguida."
+- **Cadastro fechado**: aparece **O cadastro está indisponível no momento. Tente de novo mais tarde ou fale com o suporte.**
+- **E-mail que já tem conta**: aparece "Bem-vindo(a) de volta!", com as opções **Continuar para o login**, **Esqueci minha senha** e **Usar um endereço de e-mail diferente**.
+- **Cadastro pelo Google**: o e-mail fica travado, com a nota "Confirmado pelo Google. Você vai entrar com a sua conta Google."
+
+### Etapa 2 (2 / 3): "Vamos começar!"
+
+- **Nome** e **Sobrenome**: obrigatórios.
+- **Celular**: obrigatório. Deve ser um celular brasileiro com DDD, que receba SMS. O código de confirmação chega por SMS, e as mensagens da conta chegam pelo WhatsApp.
+- **Empresa (opcional)**: vira o nome da conta. Se ficar vazio, é usado o nome da pessoa.
+- **Crie uma senha**: tem um mínimo de caracteres indicado na tela. Não aparece no cadastro pelo Google.
+- **Próximo**: envia o código por SMS e passa para a etapa 3.
+- Abaixo, aparece "E-mail da conta: (e-mail)", com "(entra com o Google)" quando for o caso.
+
+Erros da etapa 2:
+- **Informe o nome.** / **Informe o sobrenome.** / **Informe o celular com DDD.**: preencha o campo indicado.
+- **Informe um celular brasileiro com DDD (11 dígitos), que recebe SMS.**: números fixos ou estrangeiros não são aceitos no cadastro.
+- **Este celular já está confirmado em outra conta. Entre com ela ou use outro número.**
+- **Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora.**
+- **Muitos códigos pedidos para este celular. Tente de novo amanhã ou use outro número.**
+- **O cadastro está indisponível no momento. Tente mais tarde.**
+
+### Etapa 3 (3 / 3): "Confirme seu celular"
+
+A tela mostra o número parcialmente oculto para onde o código de 6 dígitos foi enviado por SMS.
+
+- Preencha **Código de 6 dígitos**. A tela informa a validade do código.
+- **Confirmar e entrar**: cria a conta e abre o app.
+- **Reenviar código**: pede um novo código, após a contagem.
+- **Alterar celular**: volta à etapa 2. Ao trocar o número, o código anterior deixa de valer.
+- **Usar um endereço de e-mail diferente**: aparece nas etapas 2 e 3 e descarta o cadastro em andamento.
+
+Erros possíveis na etapa 3:
+- **Este e-mail já tem uma conta. Entre com ele ou recupere a senha.**
+- **Este celular já está confirmado em outra conta. Entre com ela ou use outro número.**
+- **O cadastro está indisponível no momento. Tente mais tarde.**
+
+### Depois de criar a conta
+
+- A conta é criada no plano do cadastro e a pessoa vira **administrador** dela.
+- Aparece "Conta criada e celular confirmado. Boas-vindas ao ODSign!". Quando houver dias grátis, a mensagem acrescenta "Seu plano (nome) é grátis até (data)."
+- Se um plano pago foi escolhido no site, a pessoa vai para **Plano e cobrança** com ele selecionado e a mensagem "Agora é só concluir a contratação do plano escolhido."
+- Uma mensagem de boas-vindas é enviada pelo WhatsApp.
+- Quem se cadastrou pelo Google não tem senha própria, mas pode criar uma em **Esqueci minha senha**.
 - Cadastros não concluídos são apagados depois de 7 dias.
 
 ## Confirmar ou trocar o celular
-A tela **Confirme seu celular** aparece antes de liberar o app, quando a plataforma exige o celular confirmado. Em **Meu perfil**, a mesma tela aparece como **Alterar celular**.
-- Quando há duas opções, escolha receber o código por WhatsApp ou por SMS.
-- **Celular** / **Novo celular**: informe com DDD. Fora do Brasil, comece com + e o código do país.
-- **Enviar código pelo WhatsApp** / **Enviar código por SMS**.
-- Depois do envio, preencha **Código de 6 dígitos** e toque em **Confirmar**. Também há **Reenviar código** e **Usar outro número**.
-- Na parte de baixo da tela:
-  - **Sair**, na confirmação obrigatória;
-  - **Cancelar e voltar ao perfil**, na troca de número.
-- O número novo só passa a valer depois do código certo. Até lá, continua valendo o número atual.
-- Se der certo, aparece "**Celular confirmado. Tudo pronto!**" ou, na troca, "**Celular alterado e confirmado.**"
 
-Erros:
-- "**Este número já está confirmado na sua conta.**": não é preciso confirmar de novo.
-- "**O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.**"
-- "**Peça um código para continuar.**": toque em enviar código antes de confirmar.
+Esta tela aparece em dois casos:
+- **Confirmação no acesso**: quando a plataforma exige o celular confirmado antes de liberar o app. Título "Confirme seu celular".
+- **Troca de número**: em **Meu perfil**. Título "Alterar celular", com o número atual e o aviso de que o novo número só vale depois do código.
+
+Como funciona:
+1. Escolha o canal, WhatsApp ou SMS, quando houver mais de uma opção.
+2. Preencha **Celular** (ou **Novo celular**). A dica diz: "Com DDD. Fora do Brasil, comece com + e o código do país."
+3. Toque em **Enviar código pelo WhatsApp** ou **Enviar código por SMS**.
+4. Preencha **Código de 6 dígitos** e toque em **Confirmar**. O número só é gravado depois do código certo.
+
+Outras opções:
+- **Reenviar código**: pede um novo código, após a contagem.
+- **Usar outro número**: volta ao campo do celular.
+- No rodapé: **Cancelar e voltar ao perfil** (na troca de número) ou **Sair** (na confirmação obrigatória).
+
+Mensagens:
+- **Código enviado pelo WhatsApp para (número)** ou **Código enviado por SMS para (número)**: o código foi enviado.
+- **Celular confirmado. Tudo pronto!**: libera o app.
+- **Celular alterado e confirmado.**: volta para **Meu perfil**.
+- **O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.**: aguarde e tente de novo.
+- **Este número já está confirmado na sua conta.**: o número já é o atual. Informe outro número.
+- **Peça um código para continuar.**: toque em enviar ou **Reenviar código** antes de confirmar.
 
 ## Dúvidas comuns
-- **O código não chegou.**
-  - Espere a contagem e toque em **Reenviar código**.
-  - O código só é enviado se o e-mail estiver cadastrado e tiver celular confirmado.
-  - Se não der certo, use a senha ou o link por e-mail.
-- **"Receber código por SMS" ou "Continuar com o Google" não aparecem.** Essas opções nem sempre estão disponíveis. Use e-mail e senha.
-- **Quero cadastrar um celular de fora do Brasil.** No cadastro só é aceito celular brasileiro. Depois, em **Meu perfil**, é possível informar um número de fora do Brasil, começando com +.
-- **Escolhi um plano pago no site e a conta começou no plano grátis.** Isso é o esperado. Conclua a contratação em **Plano e cobrança**.
+
+- **Não chegou o código por SMS ou WhatsApp ao entrar ou recuperar a senha.** O código só vai para contas com celular confirmado. Confira o e-mail digitado, aguarde a contagem e use **Reenviar código**, ou use a senha ou o link por e-mail.
+- **Posso cadastrar com número de fora do Brasil?** No cadastro, não: só celular brasileiro. Na troca de número em **Meu perfil**, pode, começando com + e o código do país.
+- **Preciso de cartão para testar?** Não. A tela diz "Sem exigência de cartão de crédito".
+- **O e-mail já tem conta, mas não lembro a senha.** Na tela "Bem-vindo(a) de volta!", toque em **Esqueci minha senha**.
+- **Funcionário não consegue entrar porque a conta aguarda plano.** Só o administrador entra nesse caso, para contratar um plano.
