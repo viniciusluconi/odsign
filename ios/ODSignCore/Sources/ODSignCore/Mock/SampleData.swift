@@ -89,7 +89,7 @@ public enum SampleData {
         let mine = seed.sender == me.user.name
         let recipients = seed.people.enumerated().map { index, person in
             Recipient(
-                id: 100 + index, type: "signer", typeLabel: "Assinatura obrigatória", name: person.0, email: person.1, routingOrder: index + 1,
+                id: 100 + index, type: "signer", typeLabel: "Assina", name: person.0, email: person.1, routingOrder: index + 1,
                 status: person.2.rawValue, statusLabel: person.2.label,
                 phone: person.3 == .email ? nil : "55119876543\(index)\(index)", channel: person.3.rawValue,
                 authMethod: person.4.rawValue, authLabel: person.4.label, requireTaxId: true, taxId: person.2.isDone ? "123.456.789-09" : nil,

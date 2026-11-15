@@ -7,6 +7,7 @@ use App\Models\Envelope;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Services\Identity\IdDocumentService;
+use App\Services\SignerAttachments;
 use App\Services\Storage\DocumentStorageException;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -174,6 +175,12 @@ final class Trail
         return "GMT {$offset} ({$name})";
     }
 
+    /** Tamanho de arquivo: "845 KB", "2,4 MB". */
+    public static function size(int $bytes): string
+    {
+        return $bytes >= 1048576 ? number_format($bytes / 1048576, 1, ',', '.').' MB' : max(1, (int) round($bytes / 1024)).' KB';
+    }
+
     /** SHA-256 abreviado para os anexos: "3f9a2c71e5…b84d0e19". */
     public static function shortHash(?string $sha): string
     {
@@ -215,10 +222,60 @@ final class Trail
         return $parts ? implode(' · ', $parts) : null;
     }
 
-    /** Rótulo do selo: ninguém assina aqui com o próprio certificado ICP-Brasil, então nunca é "Assinado digitalmente". */
+    /**
+     * Rótulo do selo: ninguém assina aqui com o próprio certificado ICP-Brasil, então nunca é "Assinado digitalmente". As
+     * ações de "assinar como" (aprovar, homologar, acusar recebimento) têm rótulo próprio.
+     */
     public static function sealLabel(Recipient $r): string
     {
-        return $r->type === 'viewer' ? 'Visualização registrada' : 'Assinado eletronicamente';
+        if ($r->type === 'viewer') {
+            return 'Visualização registrada';
+        }
+
+        return match ($r->signKind()) {
+            'approve' => 'Aprovado eletronicamente',
+            'ratify' => 'Homologado eletronicamente',
+            'receipt' => 'Recebimento confirmado',
+            default => 'Assinado eletronicamente',
+        };
+    }
+
+    /** "Assinou como parte e fiador", "Aprovou o documento"...; null sem papel. */
+    public static function roleLine(Recipient $r): ?string
+    {
+        if (! $r->signAsLabel()) {
+            return null;
+        }
+
+        return match ($r->signKind()) {
+            'approve' => 'Aprovou o documento',
+            'ratify' => 'Homologou o documento',
+            'receipt' => 'Acusou o recebimento do documento',
+            default => 'Assinou como '.mb_strtolower($r->signAsLabel()),
+        };
+    }
+
+    /** "Rubricou as 12 páginas (iniciais MSS) em 15/11/2026 10:02:11"; null sem rubrica. */
+    public static function initialsLine(Recipient $r, Envelope $e, string $tz): ?string
+    {
+        if (! $r->initialsAllPages() || ! $r->initialed_at) {
+            return null;
+        }
+        $pages = (int) $e->documents->sum('pages');
+
+        return 'Rubricou '.($pages === 1 ? 'a página' : "as {$pages} páginas").' (iniciais '.$r->initialsText().') em '.self::datetime($r->initialed_at, $tz);
+    }
+
+    /** "RG ou CNH (2 arquivos), Comprovante de residência (1 arquivo)"; null sem documentos enviados. */
+    public static function attachmentsLine(Recipient $r): ?string
+    {
+        $files = $r->relationLoaded('attachments') ? $r->attachments : $r->attachments()->get();
+        if ($files->isEmpty()) {
+            return null;
+        }
+        $names = collect(SignerAttachments::requests($r))->pluck('name', 'id');
+
+        return $files->groupBy('request_id')->map(fn ($group, $id) => ($names[$id] ?? 'Documento').' ('.$group->count().' '.($group->count() === 1 ? 'arquivo' : 'arquivos').')')->implode(', ');
     }
 
     /** Método no selo (nomes do handoff): "Código por SMS", "Documento pessoal fotografado", "Assinatura desenhada na tela"… */
@@ -274,6 +331,7 @@ final class Trail
         'opened', 'consented', 'signed', 'declined', 'downloaded', 'access_code_verified', 'access_code_failed',
         'whatsapp_verified', 'sms_verified', 'whatsapp_code_failed', 'sms_code_failed', 'whatsapp_code_sent', 'sms_code_sent',
         'email_code_sent', 'email_code_failed', 'identity_document_captured', 'signature_token_verified', 'tax_id_informed',
+        'initialed', 'attachment_uploaded', 'attachment_removed',
     ];
 
     /** Nome de cada download na trilha (a descrição guarda o tipo técnico). */

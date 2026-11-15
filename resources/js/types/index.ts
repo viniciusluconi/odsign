@@ -67,6 +67,17 @@ export interface RecipientInfo {
     /** CPF ou CNPJ pedido antes de assinar (null: quem não assina ou destinatário anterior à opção) e o número informado. */
     require_tax_id: boolean | null;
     tax_id: string | null;
+    /** Papéis na assinatura ("assinar como"): códigos, o texto livre de "Outro" e o nome para mostrar ("Parte e fiador"). */
+    sign_as: string[];
+    sign_as_label: string | null;
+    sign_as_text: string | null;
+    /** Rubricar todas as páginas e quando a pessoa rubricou. */
+    initials: boolean;
+    initialed_at: string | null;
+    /** Documentos pedidos a quem assina. */
+    attachment_requests: AttachmentRequestInfo[];
+    /** Documentos enviados por quem assina (só para quem gerencia o envelope, na página de detalhes). */
+    attachments?: RecipientAttachmentInfo[];
     /**
      * Só na tela Preparar: contato da agenda ligado ao destinatário (o escolhido ou o de mesmo nome) com o nome do
      * destinatário (trocar o nome no campo desfaz a ligação) e a opção "Adicionar aos contatos" (null: sem decisão gravada).
@@ -89,6 +100,42 @@ export interface RecipientInfo {
 }
 
 export type AuthMethod = 'link' | 'signature' | 'email' | 'sms' | 'whatsapp' | 'document' | 'selfie';
+
+export interface AttachmentRequestInfo {
+    id: string;
+    name: string;
+    help: string | null;
+    required: boolean;
+}
+
+/** Arquivo que quem assina enviou para um documento pedido (página de assinatura). */
+export interface SignerFileInfo {
+    id: number;
+    name: string;
+    size: number;
+    mime: string;
+    uploaded_at: string | null;
+}
+
+/** Documento pedido pelo remetente, com os arquivos já enviados (página de assinatura). */
+export interface SignerRequestInfo {
+    id: string;
+    name: string;
+    help: string | null;
+    required: boolean;
+    files: SignerFileInfo[];
+}
+
+export interface RecipientAttachmentInfo {
+    id: number;
+    request: string;
+    name: string;
+    mime: string;
+    size: number;
+    sha256: string;
+    uploaded_at: string | null;
+    url: string;
+}
 
 export interface IdentityDocumentInfo {
     id: number;

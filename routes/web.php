@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LoginEntryController;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\AvatarController;
+use App\Http\Controllers\BatchController;
 use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ContactController;
@@ -78,6 +79,9 @@ Route::prefix('assinar/{token}')->middleware('throttle:signing')->name('signing.
     Route::post('/token/enviar', [SigningController::class, 'tokenSend'])->name('token.send');
     Route::post('/documento-pessoal', [SigningController::class, 'identityCapture'])->middleware('throttle:20,1')->name('identity.store');
     Route::get('/qrcode', [SigningController::class, 'qrCode'])->name('qrcode');
+    // Documentos pedidos pelo remetente, enviados antes de assinar (a rubrica vai junto com a assinatura, em finish).
+    Route::post('/documentos-pedidos', [SigningController::class, 'attachmentStore'])->middleware('throttle:30,1')->name('attachments.store');
+    Route::delete('/documentos-pedidos/{attachment}', [SigningController::class, 'attachmentDestroy'])->whereNumber('attachment')->name('attachments.destroy');
     Route::post('/recusar', [SigningController::class, 'decline'])->name('decline');
     Route::get('/baixar/{kind}', [SigningController::class, 'download'])->name('download');
     Route::get('/documento-assinado', [SigningController::class, 'finalDocument'])->name('final');
@@ -163,6 +167,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::post('/envelopes/{envelope}/restaurar', [EnvelopeController::class, 'restore'])->withTrashed()->name('envelopes.restore');
     // Na lixeira (soft delete) os arquivos continuam guardados: a tela do envelope eliminado segue baixando e mostrando.
     Route::get('/envelopes/{envelope}/baixar/{kind}', [EnvelopeController::class, 'download'])->withTrashed()->name('envelopes.download');
+    Route::get('/envelopes/{envelope}/documentos-enviados/{attachment}', [EnvelopeController::class, 'attachment'])->withTrashed()->middleware('throttle:60,1')->name('envelopes.attachments.show');
     Route::get('/envelopes/{envelope}/documentos-pessoais/{identityDocument}', [EnvelopeController::class, 'identityDocument'])->withTrashed()->middleware('throttle:60,1')->name('envelopes.identity');
     Route::post('/envelopes/{envelope}/provas/{kind}/reprocessar', [EnvelopeController::class, 'retryProof'])->middleware('throttle:20,1')->name('envelopes.proofs.retry');
 
@@ -181,11 +186,24 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::delete('/modelos/{template}', [TemplateController::class, 'destroy'])->name('templates.destroy');
         Route::post('/modelos/{template}/restaurar', [TemplateController::class, 'restore'])->withTrashed()->name('templates.restore');
     });
+    // Envio em massa por planilha, a partir de um modelo (um envelope por linha, pela fila).
+    Route::middleware(['feature:templates', 'feature:bulk_send', 'can:send'])->group(function () {
+        Route::get('/envios-em-massa', [BatchController::class, 'index'])->name('batches.index');
+        Route::get('/envios-em-massa/{batch}', [BatchController::class, 'show'])->whereNumber('batch')->name('batches.show');
+        Route::post('/envios-em-massa/{batch}/cancelar', [BatchController::class, 'cancel'])->whereNumber('batch')->name('batches.cancel');
+        Route::post('/envios-em-massa/{batch}/anular', [BatchController::class, 'void'])->whereNumber('batch')->name('batches.void');
+        Route::get('/envios-em-massa/{batch}/relatorio', [BatchController::class, 'report'])->whereNumber('batch')->name('batches.report');
+        Route::get('/modelos/{template}/envio-em-massa', [BatchController::class, 'create'])->name('batches.create');
+        Route::get('/modelos/{template}/envio-em-massa/planilha', [BatchController::class, 'sample'])->name('batches.sample');
+        Route::post('/modelos/{template}/envio-em-massa/conferir', [BatchController::class, 'preview'])->middleware('throttle:20,1')->name('batches.preview');
+        Route::post('/modelos/{template}/envio-em-massa', [BatchController::class, 'store'])->middleware('throttle:10,1')->name('batches.store');
+    });
 
     // Pastas e contatos
     Route::post('/pastas', [FolderController::class, 'store'])->middleware('feature:folders')->name('folders.store');
     Route::put('/pastas/{folder}', [FolderController::class, 'update'])->name('folders.update');
     Route::delete('/pastas/{folder}', [FolderController::class, 'destroy'])->name('folders.destroy');
+    Route::post('/pastas/{folder}/restaurar', [FolderController::class, 'restore'])->withTrashed()->name('folders.restore');
     Route::middleware('feature:contacts')->group(function () {
         Route::get('/contatos', [ContactController::class, 'index'])->name('contacts.index');
         Route::get('/contatos/buscar', [ContactController::class, 'search'])->name('contacts.search');
@@ -197,6 +215,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     });
 
     Route::get('/relatorios', ReportController::class)->middleware('feature:reports')->name('reports.index');
+    Route::get('/relatorios/exportar', [ReportController::class, 'export'])->middleware('feature:reports')->name('reports.export');
 
     // Configurações
     Route::prefix('configuracoes')->name('settings.')->group(function () {

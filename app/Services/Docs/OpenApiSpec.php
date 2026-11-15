@@ -8,6 +8,7 @@ use App\Models\Envelope;
 use App\Models\Field;
 use App\Models\Recipient;
 use App\Models\Webhook;
+use App\Services\SignerAttachments;
 use App\Support\SiteKit;
 
 /**
@@ -362,6 +363,25 @@ class OpenApiSpec
             'EnvelopeStatus' => ['type' => 'string', 'enum' => array_keys(Envelope::STATUS_LABELS), 'description' => 'Estado do envelope: '.$enumDoc(['created' => 'rascunho', 'sent' => 'em curso, ninguém abriu ainda', 'delivered' => 'em curso, alguém já abriu', 'correct' => 'em correção pelo remetente', 'completed' => 'concluído', 'declined' => 'recusado', 'voided' => 'anulado', 'expired' => 'expirado']).'.'],
             'RecipientStatus' => ['type' => 'string', 'enum' => array_keys(Recipient::STATUS_LABELS), 'description' => 'Estado do destinatário: '.$enumDoc(['created' => 'aguardando a vez', 'sent' => 'convite enviado', 'delivered' => 'abriu o documento', 'signed' => 'assinou (ou visualizou, se viewer)', 'completed' => 'cópia entregue na conclusão (cc)', 'declined' => 'recusou']).'.'],
             'RecipientType' => ['type' => 'string', 'enum' => array_keys(Recipient::TYPES), 'description' => 'Papel: '.$enumDoc(['signer' => 'assinatura obrigatória', 'in_person_signer' => 'assinatura presencial', 'cc' => 'apenas cópia (recebe o documento na conclusão)', 'viewer' => 'apenas visualização (precisa abrir, não assina)']).'.'],
+            'SignAs' => ['type' => 'string', 'enum' => array_keys(Recipient::SIGN_AS), 'description' => 'Papel na assinatura ("assinar como", os códigos da Clicksign): '.$enumDoc(collect(Recipient::SIGN_AS)->map(fn ($o) => $o['label'].($o['kind'] === 'sign' ? '' : ' (ação: troca o botão de assinar e o verbo da trilha)'))->all()).'.'],
+            'AttachmentRequest' => [
+                'type' => 'object',
+                'properties' => [
+                    'id' => ['type' => 'string', 'description' => 'Identificador do pedido.'],
+                    'name' => ['type' => 'string'],
+                    'help' => ['type' => ['string', 'null'], 'description' => 'Instrução para quem assina.'],
+                    'required' => ['type' => 'boolean', 'description' => 'Sem ele, não dá para assinar.'],
+                ],
+            ],
+            'AttachmentRequestInput' => [
+                'type' => 'object',
+                'required' => ['name'],
+                'properties' => [
+                    'name' => ['type' => 'string', 'maxLength' => 80, 'description' => 'Nome do documento (ex.: `RG ou CNH (frente e verso)`).'],
+                    'help' => ['type' => 'string', 'maxLength' => 200, 'description' => 'Instrução opcional.'],
+                    'required' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 1],
+                ],
+            ],
             'AuthMethod' => ['type' => 'string', 'enum' => array_keys(Recipient::AUTH_METHODS), 'description' => 'Forma de autenticação de quem assina: '.$enumDoc(['link' => 'só o acesso pelo link pessoal e a confirmação na tela', 'signature' => 'assinatura manuscrita desenhada na tela', 'email' => 'token de 6 dígitos enviado ao e-mail na hora de assinar (exige `channel=email`)', 'sms' => 'token de 6 dígitos por SMS (exige `phone`)', 'whatsapp' => 'token de 6 dígitos pelo WhatsApp (exige `phone`)', 'document' => 'fotos da frente e do verso de um documento oficial com foto, pela câmera do navegador (conforme o plano)', 'selfie' => 'selfie com um documento oficial com foto ao lado do rosto, pela câmera da frente do navegador (conforme o plano)']).'.'],
             'Channel' => ['type' => 'string', 'enum' => array_keys(Recipient::CHANNELS), 'description' => 'Forma de envio do convite e dos lembretes. Com `whatsapp` ou `sms` (exige `phone`), a mensagem sai pelo número da plataforma e conta na cota do plano.'],
             'EnvelopeSummary' => [
@@ -477,6 +497,12 @@ class OpenApiSpec
                     'auth_label' => ['type' => ['string', 'null'], 'description' => 'Nome da forma de autenticação ('.implode(', ', Recipient::AUTH_METHODS).').'],
                     'require_tax_id' => ['type' => ['boolean', 'null'], 'description' => 'Pede o CPF ou o CNPJ antes de assinar. `null` para quem não assina e para quem foi criado sem a opção (não é perguntado).'],
                     'tax_id' => ['type' => ['string', 'null'], 'description' => 'CPF ou CNPJ informado pelo signatário, com a pontuação (`123.456.789-09`, `12.345.678/0001-95` ou o CNPJ alfanumérico `12.ABC.345/01DE-35`).'],
+                    'sign_as' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/SignAs'], 'description' => 'Papéis na assinatura ("assinar como"). Vazio = assina sem papel.'],
+                    'sign_as_label' => ['type' => ['string', 'null'], 'description' => 'Texto do papel `other`.'],
+                    'sign_as_text' => ['type' => ['string', 'null'], 'description' => 'Os papéis como aparecem na trilha (`Parte e fiador`, `Testemunha`, `Aprovar`).'],
+                    'initials' => ['type' => 'boolean', 'description' => 'Rubrica todas as páginas (um clique antes de assinar; as iniciais saem no canto de cada página do documento assinado).'],
+                    'initialed_at' => $date('Quando rubricou as páginas.'),
+                    'attachment_requests' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/AttachmentRequest'], 'description' => 'Documentos pedidos a quem assina, enviados antes de assinar. Os arquivos ficam no app, com quem gerencia o envelope; a trilha lista o nome e o SHA-256 de cada um.'],
                     'private_message' => ['type' => ['string', 'null']],
                     'color_index' => ['type' => ['integer', 'null'], 'description' => 'Cor do destinatário no app.'],
                     'sent_at' => $date('Convite enviado.'),
@@ -582,6 +608,10 @@ class OpenApiSpec
                     'channel' => ['$ref' => '#/components/schemas/Channel'],
                     'auth_method' => ['$ref' => '#/components/schemas/AuthMethod'],
                     'require_tax_id' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 0, 'description' => '`1`: o signatário digita o CPF ou o CNPJ (com conferência dos dígitos) antes de assinar, e o número vai para a trilha de assinaturas. Na tela Preparar do app a opção vem marcada.'],
+                    'sign_as' => ['type' => 'array', 'maxItems' => Recipient::MAX_SIGN_AS, 'items' => ['$ref' => '#/components/schemas/SignAs'], 'description' => 'Papéis na assinatura, como `recipients[0][sign_as][]=party` e `recipients[0][sign_as][]=surety` (parte e fiador). Até '.Recipient::MAX_SIGN_AS.' qualificações, ou uma ação sozinha (`approve`, `ratify`, `receipt`). `witness` sempre pede o CPF.'],
+                    'sign_as_label' => ['type' => 'string', 'maxLength' => 60, 'description' => 'Texto do papel `other` (ex.: `Síndico`).'],
+                    'initials' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 0, 'description' => '`1`: rubrica todas as páginas antes de assinar.'],
+                    'attachment_requests' => ['type' => 'array', 'maxItems' => SignerAttachments::MAX_REQUESTS, 'items' => ['$ref' => '#/components/schemas/AttachmentRequestInput'], 'description' => 'Documentos pedidos a quem assina, como `recipients[0][attachment_requests][0][name]=Comprovante de residência` (conforme o plano).'],
                     'whatsapp_auth' => ['type' => 'integer', 'enum' => [0, 1], 'description' => 'Opção antiga: código pelo WhatsApp para abrir (precisa de `phone`).'],
                     'sms_auth' => ['type' => 'integer', 'enum' => [0, 1], 'description' => 'Opção antiga: código por SMS para abrir (precisa de `phone`).'],
                 ],
@@ -768,7 +798,7 @@ class OpenApiSpec
                 'name' => 'Maria Souza', 'email' => 'maria@exemplo.com.br', 'routing_order' => 1,
                 'status' => $delivered ? 'delivered' : 'sent', 'status_label' => Recipient::STATUS_LABELS[$delivered ? 'delivered' : 'sent'],
                 'has_access_code' => false, 'phone' => null, 'channel' => 'email', 'whatsapp_auth' => false, 'sms_auth' => false,
-                'auth_method' => 'email', 'auth_label' => Recipient::AUTH_METHODS['email'], 'require_tax_id' => true, 'tax_id' => null, 'private_message' => null, 'color_index' => 0,
+                'auth_method' => 'email', 'auth_label' => Recipient::AUTH_METHODS['email'], 'require_tax_id' => true, 'tax_id' => null, 'sign_as' => ['party'], 'sign_as_label' => null, 'sign_as_text' => 'Parte', 'initials' => false, 'initialed_at' => null, 'attachment_requests' => [], 'private_message' => null, 'color_index' => 0,
                 'sent_at' => '2026-11-11T13:05:12+00:00', 'delivered_at' => $delivered ? '2026-11-11T13:40:02+00:00' : null,
                 'signed_at' => null, 'declined_at' => null, 'decline_reason' => null,
             ]],

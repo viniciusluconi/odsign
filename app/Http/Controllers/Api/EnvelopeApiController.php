@@ -8,6 +8,7 @@ use App\Models\Field;
 use App\Models\Recipient;
 use App\Services\EnvelopeService;
 use App\Services\Proofs\ProofPackage;
+use App\Services\SignerAttachments;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
 use App\Support\Phone;
@@ -62,7 +63,9 @@ class EnvelopeApiController extends Controller
      * fields[i][recipient_index|document_index|type|page|x|y|width|height|required]; send=true envia em seguida.
      * auth_method (link|signature|email|sms|whatsapp|document|selfie): assinatura na trilha de assinaturas, sem campos; sem ele, cada
      * signatário precisa de um campo de assinatura (como antes). require_tax_id=1: o signatário digita o CPF ou o CNPJ
-     * antes de assinar (sem ele, não é perguntado; na tela Preparar a opção vem marcada).
+     * antes de assinar (sem ele, não é perguntado; na tela Preparar a opção vem marcada). sign_as[] (códigos de
+     * Recipient::SIGN_AS; "other" com sign_as_label): papel na assinatura; initials=1: rubricar todas as páginas;
+     * attachment_requests[j][name|help|required]: documentos pedidos a quem assina.
      */
     public function store(Request $request)
     {
@@ -84,6 +87,14 @@ class EnvelopeApiController extends Controller
             'recipients.*.channel' => ['nullable', 'in:email,whatsapp,sms'],
             'recipients.*.auth_method' => ['nullable', Rule::in(array_keys(Recipient::AUTH_METHODS))],
             'recipients.*.require_tax_id' => ['nullable', 'boolean'],
+            'recipients.*.sign_as' => ['nullable', 'array', 'max:'.Recipient::MAX_SIGN_AS],
+            'recipients.*.sign_as.*' => ['string', Rule::in(array_keys(Recipient::SIGN_AS))],
+            'recipients.*.sign_as_label' => ['nullable', 'string', 'max:60'],
+            'recipients.*.initials' => ['nullable', 'boolean'],
+            'recipients.*.attachment_requests' => ['nullable', 'array', 'max:'.SignerAttachments::MAX_REQUESTS],
+            'recipients.*.attachment_requests.*.name' => ['nullable', 'string', 'max:80'],
+            'recipients.*.attachment_requests.*.help' => ['nullable', 'string', 'max:200'],
+            'recipients.*.attachment_requests.*.required' => ['nullable', 'boolean'],
             'fields' => ['nullable', 'array'],
             'fields.*.recipient_index' => ['required', 'integer', 'min:0'],
             'fields.*.document_index' => ['nullable', 'integer', 'min:0'],
@@ -101,7 +112,11 @@ class EnvelopeApiController extends Controller
         try {
             $e->update(['subject' => $data['subject'], 'message' => $data['message'] ?? null]);
             $docs = collect($request->file('files'))->map(fn ($f) => $this->service->addDocument($e, $f))->values();
-            $this->service->syncRecipients($e, collect($data['recipients'])->map(fn ($r, $i) => ['type' => $r['type'] ?? 'signer', 'name' => $r['name'], 'email' => $r['email'], 'routing_order' => $r['routing_order'] ?? $i + 1, 'phone' => $r['phone'] ?? null, 'whatsapp_auth' => (bool) ($r['whatsapp_auth'] ?? false), 'sms_auth' => (bool) ($r['sms_auth'] ?? false)] + (isset($r['channel']) ? ['channel' => $r['channel']] : []) + (isset($r['auth_method']) ? ['auth_method' => $r['auth_method']] : []) + (isset($r['require_tax_id']) ? ['require_tax_id' => $r['require_tax_id']] : []))->all(), (bool) ($data['signing_order'] ?? false));
+            $this->service->syncRecipients($e, collect($data['recipients'])->map(fn ($r, $i) => ['type' => $r['type'] ?? 'signer', 'name' => $r['name'], 'email' => $r['email'], 'routing_order' => $r['routing_order'] ?? $i + 1, 'phone' => $r['phone'] ?? null, 'whatsapp_auth' => (bool) ($r['whatsapp_auth'] ?? false), 'sms_auth' => (bool) ($r['sms_auth'] ?? false)]
+                + (isset($r['channel']) ? ['channel' => $r['channel']] : []) + (isset($r['auth_method']) ? ['auth_method' => $r['auth_method']] : []) + (isset($r['require_tax_id']) ? ['require_tax_id' => $r['require_tax_id']] : [])
+                // Papel na assinatura, rubrica e documentos pedidos (documentos só com a funcionalidade do plano).
+                + (isset($r['sign_as']) ? ['sign_as' => $r['sign_as'], 'sign_as_label' => $r['sign_as_label'] ?? null] : []) + (isset($r['initials']) ? ['initials' => $r['initials']] : [])
+                + (isset($r['attachment_requests']) && feature('signer_attachments') ? ['attachment_requests' => $r['attachment_requests']] : []))->all(), (bool) ($data['signing_order'] ?? false));
             $recipients = $e->recipients()->orderBy('id')->get()->values();
             $fields = collect($data['fields'] ?? [])->map(function ($f) use ($recipients, $docs) {
                 $def = Field::TYPES[$f['type']];

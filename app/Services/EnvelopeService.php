@@ -63,7 +63,7 @@ class EnvelopeService
 
     public function addDocument(Envelope $envelope, UploadedFile $file): Document
     {
-        $this->assertEditable($envelope);
+        $this->assertDocumentsEditable($envelope);
         $pdfPath = $this->converter->toPdf($file);
         $base = "envelopes/{$envelope->account_id}/{$envelope->id}/".Str::random(12);
         $originalExt = strtolower($file->getClientOriginalExtension() ?: 'bin');
@@ -107,7 +107,7 @@ class EnvelopeService
 
     public function removeDocument(Envelope $envelope, Document $doc): void
     {
-        $this->assertEditable($envelope);
+        $this->assertDocumentsEditable($envelope);
         // Remoção definitiva (rascunho/correção, sem desfazer): registro primeiro, depois os arquivos.
         // Se o disco falhar, sobra um arquivo órfão (fica no log), nunca um documento apontando para arquivo apagado.
         $doc->delete();
@@ -119,6 +119,7 @@ class EnvelopeService
 
     public function reorderDocuments(Envelope $envelope, array $ids): void
     {
+        $this->assertDocumentsEditable($envelope);
         foreach (array_values($ids) as $i => $id) {
             $envelope->documents()->whereKey($id)->update(['order' => $i + 1]);
         }
@@ -140,7 +141,10 @@ class EnvelopeService
         // Contatos escolhidos que são mesmo da conta do envelope (e não foram eliminados).
         $contactIds = collect($items)->pluck('contact_id')->map(fn ($id) => filter_var($id, FILTER_VALIDATE_INT) ?: null)->filter()->unique()->values();
         $contacts = $contactIds->isEmpty() ? [] : Contact::query()->where('account_id', $envelope->account_id)->whereIn('id', $contactIds)->pluck('id')->all();
-        DB::transaction(function () use ($envelope, $items, $signingOrder, $contacts) {
+        // Correção com assinaturas: ninguém pendente passa à frente de quem já assinou (a ordem mínima é a do último que
+        // assinou; a mesma ordem vale como "em paralelo").
+        $floor = $envelope->status === 'correct' ? max(1, (int) $envelope->recipients()->whereIn('status', ['signed', 'completed'])->max('routing_order')) : 1;
+        DB::transaction(function () use ($envelope, $items, $signingOrder, $contacts, $floor) {
             $keep = [];
             foreach (array_values($items) as $i => $item) {
                 $data = [
@@ -148,7 +152,7 @@ class EnvelopeService
                     'name' => $item['name'] ?? null,
                     'email' => isset($item['email']) ? mb_strtolower(trim($item['email'])) : null,
                     'role_name' => $item['role_name'] ?? null,
-                    'routing_order' => $signingOrder ? max(1, (int) ($item['routing_order'] ?? $i + 1)) : 1,
+                    'routing_order' => $signingOrder ? max($floor, (int) ($item['routing_order'] ?? $i + 1)) : 1,
                     'private_message' => $item['private_message'] ?? null,
                     'color_index' => $i % 6,
                 ];
@@ -187,7 +191,31 @@ class EnvelopeService
                 if (array_key_exists('save_contact', $item)) {
                     $data['save_contact'] = $item['save_contact'] === null ? null : filter_var($item['save_contact'], FILTER_VALIDATE_BOOLEAN);
                 }
+                $signer = in_array($data['type'], Recipient::SIGNER_TYPES, true);
                 $recipient = ! empty($item['id']) ? $envelope->recipients()->whereKey($item['id'])->first() : null;
+                // Papéis na assinatura ("assinar como"): só quem assina; "Outro" leva o texto livre. Ausente mantém o atual.
+                $roles = $recipient && $signer ? $recipient->signAs() : [];
+                if (array_key_exists('sign_as', $item)) {
+                    $label = Str::limit(trim((string) ($item['sign_as_label'] ?? '')), 60, '');
+                    $roles = $signer ? Recipient::cleanSignAs($item['sign_as'], $label) : [];
+                    $data['sign_as'] = $roles ?: null;
+                    $data['sign_as_label'] = in_array('other', $roles, true) ? $label : null;
+                }
+                // Testemunha sempre informa o CPF antes de assinar (também quando o pedido não traz os papéis).
+                if (in_array('witness', $roles, true)) {
+                    $item['require_tax_id'] = true;
+                }
+                // Rubricar todas as páginas e documentos pedidos: só quem assina. Ausentes mantêm os atuais.
+                if (array_key_exists('initials', $item)) {
+                    $data['initials'] = $signer && filter_var($item['initials'], FILTER_VALIDATE_BOOLEAN) ? true : null;
+                }
+                if (array_key_exists('attachment_requests', $item)) {
+                    $requests = $signer ? SignerAttachments::normalize($item['attachment_requests']) : [];
+                    $data['attachment_requests'] = $requests ?: null;
+                }
+                if (! $signer) {
+                    $data += ['sign_as' => null, 'sign_as_label' => null, 'initials' => null, 'attachment_requests' => null];
+                }
                 // CPF ou CNPJ antes de assinar: só quem assina. Preparar sempre manda a opção (marcada por padrão); sem ela
                 // no pedido (API sem require_tax_id), quem entra fica sem decisão (nulo: não é perguntado, e Preparar a
                 // mostra marcada) e quem já estava mantém a sua.
@@ -222,17 +250,35 @@ class EnvelopeService
                     if ($recipient->tax_id && ($reset || (array_key_exists('require_tax_id', $data) && $data['require_tax_id'] !== true))) {
                         $data['tax_id'] = null;
                     }
+                    // Documentos enviados valem para a mesma pessoa e para os pedidos que continuam na lista.
+                    if ($reset) {
+                        app(SignerAttachments::class)->forget($recipient);
+                    } elseif (array_key_exists('attachment_requests', $data)) {
+                        app(SignerAttachments::class)->forget($recipient, collect($data['attachment_requests'] ?? [])->pluck('id')->all());
+                    }
+                    if ($envelope->status === 'correct') {
+                        $this->logCorrection($envelope, $recipient, $data);
+                    }
                     $recipient->update($data);
                 } else {
                     $recipient = $envelope->recipients()->create($data);
+                    if ($envelope->status === 'correct') {
+                        $this->audit->log($envelope, 'recipient_added', 'Correção: '.auth()->user()?->name." incluiu {$recipient->name} [{$recipient->contactLabel()}]".$this->roleSuffix($recipient), $recipient);
+                    }
                 }
                 $keep[] = $recipient->id;
             }
             $removed = $envelope->recipients()->whereNotIn('id', $keep)->whereNotIn('status', ['signed', 'completed', 'declined']);
-            // Quem sai do envelope leva as fotos do documento pessoal: a exclusão em massa apagaria só os registros (chave
-            // estrangeira), e os arquivos cifrados ficariam no armazenamento sem dono.
-            foreach ((clone $removed)->whereHas('identityDocuments')->get() as $gone) {
-                app(IdDocumentService::class)->forget($gone);
+            // Quem sai do envelope leva as fotos do documento pessoal e os documentos enviados: a exclusão em massa apagaria
+            // só os registros (chave estrangeira), e os arquivos cifrados ficariam no armazenamento sem dono.
+            foreach ((clone $removed)->get() as $gone) {
+                if ($gone->identityDocuments()->exists()) {
+                    app(IdDocumentService::class)->forget($gone);
+                }
+                app(SignerAttachments::class)->forget($gone);
+                if ($envelope->status === 'correct') {
+                    $this->audit->log($envelope, 'recipient_removed', 'Correção: '.auth()->user()?->name." retirou {$gone->name} [{$gone->contactLabel()}] do envelope");
+                }
             }
             $removed->delete();
             $envelope->update(['signing_order_enabled' => $signingOrder]);
@@ -421,9 +467,15 @@ class EnvelopeService
         if ($errors = $this->sendErrors($envelope)) {
             throw ValidationException::withMessages(['envelope' => $errors]);
         }
-        $this->assertMonthlyLimit($envelope);
-
         $corrected = $envelope->status === 'correct';
+        // A correção não é um envelope novo: não conta de novo no limite do mês (com o limite cheio, travaria o reenvio).
+        if (! $corrected) {
+            $this->assertMonthlyLimit($envelope);
+        }
+
+        // Sem assinaturas a correção pode ter trocado os documentos: o original passa a ser o novo conjunto. Com alguma
+        // assinatura, os documentos não mudam (assertDocumentsEditable) e o resumo do original fica o mesmo.
+        $signedAny = $envelope->recipients->contains(fn (Recipient $r) => in_array($r->status, ['signed', 'completed'], true));
         $original = $this->pdf->merge($envelope->documents->map(fn ($d) => $this->storage->get($d->pdf_path))->all());
         $envelope->forceFill([
             'status' => 'sent',
@@ -432,7 +484,7 @@ class EnvelopeService
             'expires_at' => $envelope->expire_enabled ? now()->addDays($envelope->expire_after_days) : null,
             // Novo prazo (envio ou reenvio corrigido): o aviso "expira em breve" vale para ele.
             'expire_warned' => false,
-            'original_sha256' => $envelope->original_sha256 ?? hash('sha256', $original),
+            'original_sha256' => $envelope->original_sha256 && ($signedAny || ! $corrected) ? $envelope->original_sha256 : hash('sha256', $original),
         ])->save();
 
         $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, [], $envelope->original_sha256);
@@ -520,16 +572,123 @@ class EnvelopeService
         app(EnvelopeAlerts::class)->voided($envelope, auth()->user());
     }
 
-    /** Volta o envelope para edição (somente enquanto ninguém assinou). */
+    /**
+     * Volta o envelope para edição, também depois de alguém assinar (como a Clicksign e a Docusign): quem já assinou fica
+     * travado e mantém a assinatura; os pendentes podem ser trocados, retirados ou incluídos, e o prazo, os lembretes e a
+     * mensagem mudam. Os documentos só mudam enquanto ninguém assinou (assertDocumentsEditable). Durante a correção
+     * ninguém assina; ao enviar, os pendentes da vez recebem o convite de novo.
+     */
     public function correct(Envelope $envelope): void
     {
         if (! $envelope->isInProgress() || $envelope->status === 'correct') {
             throw ValidationException::withMessages(['envelope' => 'Só é possível corrigir envelopes em curso.']);
         }
-        if ($envelope->recipients()->whereIn('status', ['signed', 'completed'])->exists()) {
-            throw ValidationException::withMessages(['envelope' => 'Já há assinaturas neste envelope. Anule e envie uma cópia corrigida.']);
-        }
         $envelope->update(['status' => 'correct', 'status_changed_at' => now()]);
+        $this->audit->log($envelope, 'correction_started', (auth()->user()?->name ?? 'O remetente').' abriu o envelope para correção');
+    }
+
+    /** Já há assinatura no envelope (em correção, os documentos ficam travados). */
+    public function hasSignatures(Envelope $envelope): bool
+    {
+        return $envelope->recipients()->whereIn('status', ['signed', 'completed'])->exists();
+    }
+
+    /**
+     * Registra na trilha o que a correção mudou num destinatário que ainda não assinou: quem mudou, o quê, de e para
+     * (celulares sempre parcialmente ocultos).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected function logCorrection(Envelope $envelope, Recipient $r, array $data): void
+    {
+        $changes = [];
+        $text = fn ($v) => is_string($v) && trim($v) !== '' ? trim($v) : '—';
+        if (array_key_exists('name', $data) && $text($data['name']) !== $text($r->name)) {
+            $changes[] = 'nome de '.$text($r->name).' para '.$text($data['name']);
+        }
+        if (array_key_exists('email', $data) && ! Notifier::sameEmail($r->email, $data['email']) && ($r->email || $data['email'])) {
+            $changes[] = 'e-mail de '.$text($r->email).' para '.$text($data['email']);
+        }
+        if (array_key_exists('phone', $data) && $r->phone !== $data['phone'] && ($r->phone || $data['phone'])) {
+            $changes[] = 'celular de '.($r->phone ? Phone::mask($r->phone) : '—').' para '.($data['phone'] ? Phone::mask($data['phone']) : '—');
+        }
+        if (array_key_exists('channel', $data) && $r->channel() !== $data['channel']) {
+            $changes[] = 'forma de envio de '.Recipient::CHANNELS[$r->channel()].' para '.(Recipient::CHANNELS[$data['channel']] ?? $data['channel']);
+        }
+        if (array_key_exists('auth_method', $data) && $data['auth_method'] && $r->authMethod() !== $data['auth_method']) {
+            $changes[] = 'forma de autenticação de '.($r->authLabel() ?? '—').' para '.Recipient::AUTH_METHODS[$data['auth_method']];
+        }
+        if ($r->type !== $data['type']) {
+            $changes[] = 'participação de “'.(Recipient::TYPES[$r->type] ?? $r->type).'” para “'.(Recipient::TYPES[$data['type']] ?? $data['type']).'”';
+        }
+        if ((int) $r->routing_order !== (int) $data['routing_order']) {
+            $changes[] = 'ordem de '.$r->routing_order.' para '.$data['routing_order'];
+        }
+        if (array_key_exists('sign_as', $data)) {
+            $after = (new Recipient(['type' => $data['type'], 'sign_as' => $data['sign_as'], 'sign_as_label' => $data['sign_as_label'] ?? null]))->signAsLabel();
+            if ($after !== $r->signAsLabel()) {
+                $changes[] = 'papel de '.($r->signAsLabel() ?? 'Assinar').' para '.($after ?? 'Assinar');
+            }
+        }
+        if (array_key_exists('initials', $data) && (bool) $data['initials'] !== $r->initialsAllPages()) {
+            $changes[] = $data['initials'] ? 'passou a rubricar todas as páginas' : 'deixou de rubricar as páginas';
+        }
+        if (array_key_exists('attachment_requests', $data)) {
+            $before = collect(SignerAttachments::requests($r))->pluck('name')->all();
+            $after = collect($data['attachment_requests'] ?? [])->pluck('name')->all();
+            if ($before !== $after) {
+                $changes[] = 'documentos pedidos: '.($after ? implode(', ', $after) : 'nenhum');
+            }
+        }
+        if (array_key_exists('require_tax_id', $data) && $data['require_tax_id'] !== null && (bool) $data['require_tax_id'] !== (bool) $r->require_tax_id) {
+            $changes[] = $data['require_tax_id'] ? 'passou a pedir o CPF ou CNPJ' : 'deixou de pedir o CPF ou CNPJ';
+        }
+        if (array_key_exists('access_code', $data)) {
+            $changes[] = $data['access_code'] ? 'código de acesso definido' : 'código de acesso removido';
+        }
+        if (array_key_exists('private_message', $data) && $text($data['private_message']) !== $text($r->private_message)) {
+            $changes[] = 'mensagem privada alterada';
+        }
+        if ($changes) {
+            $this->audit->log($envelope, 'recipient_corrected', 'Correção: '.(auth()->user()?->name ?? 'O remetente')." alterou {$r->name}: ".implode('; ', $changes), $r);
+        }
+    }
+
+    /**
+     * Mudanças do envelope numa correção (assunto, mensagem, prazo e lembretes), na trilha.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function logEnvelopeCorrection(Envelope $envelope, array $data): void
+    {
+        if ($envelope->status !== 'correct') {
+            return;
+        }
+        $changes = [];
+        if (array_key_exists('subject', $data) && (string) $data['subject'] !== (string) $envelope->subject) {
+            $changes[] = 'assunto de “'.$envelope->subject.'” para “'.$data['subject'].'”';
+        }
+        if (array_key_exists('message', $data) && trim((string) $data['message']) !== trim((string) $envelope->message)) {
+            $changes[] = 'mensagem alterada';
+        }
+        if ((array_key_exists('expire_enabled', $data) && (bool) $data['expire_enabled'] !== (bool) $envelope->expire_enabled)
+            || (array_key_exists('expire_after_days', $data) && (int) $data['expire_after_days'] !== (int) $envelope->expire_after_days)) {
+            $changes[] = ($data['expire_enabled'] ?? $envelope->expire_enabled) ? 'prazo de '.($data['expire_after_days'] ?? $envelope->expire_after_days).' dias a partir do reenvio' : 'sem prazo de expiração';
+        }
+        if ((array_key_exists('reminder_enabled', $data) && (bool) $data['reminder_enabled'] !== (bool) $envelope->reminder_enabled)
+            || (array_key_exists('reminder_frequency_days', $data) && (int) $data['reminder_frequency_days'] !== (int) $envelope->reminder_frequency_days)
+            || (array_key_exists('reminder_delay_days', $data) && (int) $data['reminder_delay_days'] !== (int) $envelope->reminder_delay_days)) {
+            $changes[] = ($data['reminder_enabled'] ?? $envelope->reminder_enabled) ? 'lembretes automáticos alterados' : 'lembretes automáticos desligados';
+        }
+        if ($changes) {
+            $this->audit->log($envelope, 'envelope_corrected', 'Correção: '.(auth()->user()?->name ?? 'O remetente').' alterou o envelope: '.implode('; ', $changes));
+        }
+    }
+
+    /** " como testemunha" para o registro da inclusão. */
+    protected function roleSuffix(Recipient $r): string
+    {
+        return $r->signAsLabel() ? ', papel: '.$r->signAsLabel() : '';
     }
 
     public function softDelete(Envelope $envelope): void
@@ -617,6 +776,11 @@ class EnvelopeService
                     'auth_method' => $r->getAttributes()['auth_method'] ?? null,
                     // A opção do CPF ou CNPJ vai junto; o número digitado por quem assinou o original, nunca.
                     'require_tax_id' => $r->getAttributes()['require_tax_id'] ?? null,
+                    // Papéis, rubrica e documentos pedidos seguem na cópia; os arquivos enviados, nunca.
+                    'sign_as' => $r->sign_as,
+                    'sign_as_label' => $r->sign_as_label,
+                    'initials' => $r->initials,
+                    'attachment_requests' => $r->attachment_requests,
                     // Contato da agenda e a opção "Adicionar aos contatos" seguem na cópia dentro da mesma conta.
                     'contact_id' => $source->account_id === $copy->account_id ? $r->contact_id : null,
                     'save_contact' => $r->save_contact,
@@ -652,6 +816,45 @@ class EnvelopeService
     {
         if (! $envelope->isEditable()) {
             throw ValidationException::withMessages(['envelope' => 'Envelope enviado não pode ser alterado. Use "Corrigir".']);
+        }
+    }
+
+    /** Documentos só mudam no rascunho, no modelo e na correção sem nenhuma assinatura. */
+    protected function assertDocumentsEditable(Envelope $envelope): void
+    {
+        $this->assertEditable($envelope);
+        if ($envelope->status === 'correct' && $this->hasSignatures($envelope)) {
+            throw ValidationException::withMessages(['envelope' => 'Já há assinaturas neste envelope: os documentos não podem mudar. Para trocar um documento, anule o envelope e envie uma cópia corrigida.']);
+        }
+    }
+
+    /** Envelopes que a conta ainda pode enviar neste mês (null = sem limite; 0 também quando o plano está parado). */
+    public function remainingThisMonth(?Account $account): ?int
+    {
+        $limit = $account?->limit('max_envelopes_month');
+        if ($limit === null) {
+            return null;
+        }
+        $sent = Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)
+            ->whereNotNull('sent_at')->where('sent_at', '>=', now()->startOfMonth())->count();
+
+        return max(0, $limit - $sent);
+    }
+
+    /**
+     * Apaga de vez um rascunho que nunca saiu (linha do envio em massa que falhou): os arquivos copiados do modelo e o
+     * registro, sem passar pela lixeira.
+     */
+    public function discardDraft(Envelope $envelope): void
+    {
+        if ($envelope->sent_at || ! $envelope->isDraft()) {
+            return;
+        }
+        $envelope->loadMissing('documents');
+        $paths = $envelope->documents->flatMap(fn (Document $d) => array_filter([$d->pdf_path, $d->original_path]))->all();
+        $envelope->forceDelete();
+        foreach ($paths as $path) {
+            $this->storage->delete($path);
         }
     }
 

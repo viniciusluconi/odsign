@@ -17,11 +17,12 @@ class Recipient extends Model
 {
     use HasFactory;
 
+    /** Como a pessoa participa (Preparar mostra no campo Papel; "presencial" só chega pela API e assina como os outros). */
     public const TYPES = [
-        'signer' => 'Assinatura obrigatória',
-        'in_person_signer' => 'Assinatura presencial',
-        'cc' => 'Apenas cópia',
-        'viewer' => 'Apenas visualização',
+        'signer' => 'Assina',
+        'in_person_signer' => 'Assina presencialmente',
+        'cc' => 'Recebe uma cópia',
+        'viewer' => 'Só visualiza',
     ];
 
     public const STATUS_LABELS = [
@@ -37,10 +38,71 @@ class Recipient extends Model
 
     protected $hidden = ['token_hash', 'access_code', 'tax_id'];
 
+    /**
+     * Papéis de quem assina ("assinar como", Preparar e API `sign_as`), com os códigos da Clicksign (quem migra leva os
+     * mesmos). Vazio = "Assinar", sem papel. Qualificações (`kind` sign) só entram no texto ("assinou como parte e
+     * fiador") e se somam, até MAX_SIGN_AS; as ações (approve, ratify, receipt) ficam sozinhas e trocam o verbo do botão
+     * e da trilha, com a mesma autenticação. "Outro" usa o texto livre de sign_as_label. Testemunha exige o CPF.
+     */
+    public const SIGN_AS = [
+        'party' => ['label' => 'Parte', 'kind' => 'sign'],
+        'contractor' => ['label' => 'Contratante', 'kind' => 'sign'],
+        'contractee' => ['label' => 'Contratada', 'kind' => 'sign'],
+        'witness' => ['label' => 'Testemunha', 'kind' => 'sign'],
+        'surety' => ['label' => 'Fiador', 'kind' => 'sign'],
+        'guarantor' => ['label' => 'Avalista', 'kind' => 'sign'],
+        'joint_debtor' => ['label' => 'Devedor solidário', 'kind' => 'sign'],
+        'co_responsible' => ['label' => 'Responsável solidário', 'kind' => 'sign'],
+        'lessor' => ['label' => 'Locador', 'kind' => 'sign'],
+        'lessee' => ['label' => 'Locatário', 'kind' => 'sign'],
+        'seller' => ['label' => 'Vendedor', 'kind' => 'sign'],
+        'buyer' => ['label' => 'Comprador', 'kind' => 'sign'],
+        'transferor' => ['label' => 'Cedente', 'kind' => 'sign'],
+        'transferee' => ['label' => 'Cessionário', 'kind' => 'sign'],
+        'service_provider' => ['label' => 'Prestador(a) de serviços', 'kind' => 'sign'],
+        'employer' => ['label' => 'Empregador(a)', 'kind' => 'sign'],
+        'employee' => ['label' => 'Empregado(a)', 'kind' => 'sign'],
+        'legal_representative' => ['label' => 'Representante legal', 'kind' => 'sign'],
+        'attorney' => ['label' => 'Procurador', 'kind' => 'sign'],
+        'intervening' => ['label' => 'Interveniente', 'kind' => 'sign'],
+        'consenting_intervenor' => ['label' => 'Interveniente anuente', 'kind' => 'sign'],
+        'consenting' => ['label' => 'Anuente', 'kind' => 'sign'],
+        'issuer' => ['label' => 'Emitente', 'kind' => 'sign'],
+        'endorser' => ['label' => 'Endossante', 'kind' => 'sign'],
+        'other' => ['label' => 'Outro', 'kind' => 'sign'],
+        'approve' => ['label' => 'Aprovar', 'kind' => 'approve'],
+        'ratify' => ['label' => 'Homologar', 'kind' => 'ratify'],
+        'receipt' => ['label' => 'Acusar recebimento', 'kind' => 'receipt'],
+    ];
+
+    /** Qualificações por pessoa (ex.: parte e fiador, como a Clicksign permite). */
+    public const MAX_SIGN_AS = 3;
+
+    /**
+     * Papéis válidos, na ordem escolhida: só códigos conhecidos, sem repetir, uma ação sozinha ou até MAX_SIGN_AS
+     * qualificações; "Outro" só com o texto ($label).
+     *
+     * @return list<string>
+     */
+    public static function cleanSignAs(mixed $keys, ?string $label = null): array
+    {
+        $keys = collect(is_array($keys) ? $keys : (is_string($keys) && $keys !== '' ? explode(',', $keys) : []))
+            ->map(fn ($k) => is_string($k) ? trim($k) : null)
+            ->filter(fn ($k) => $k && isset(self::SIGN_AS[$k]) && ($k !== 'other' || filled($label)))
+            ->unique()->values();
+        $action = $keys->first(fn ($k) => self::SIGN_AS[$k]['kind'] !== 'sign');
+
+        return $action ? [$action] : $keys->take(self::MAX_SIGN_AS)->all();
+    }
+
     protected $casts = [
         'whatsapp_auth' => 'boolean',
         'sms_auth' => 'boolean',
         'require_tax_id' => 'boolean',
+        'sign_as' => 'array',
+        'initials' => 'boolean',
+        'initialed_at' => 'datetime',
+        'attachment_requests' => 'array',
         'save_contact' => 'boolean',
         'sent_at' => 'datetime',
         'delivered_at' => 'datetime',
@@ -188,7 +250,108 @@ class Recipient extends Model
      */
     public function requiresTaxId(): bool
     {
-        return $this->signs() && $this->require_tax_id === true;
+        // Testemunha sempre informa o CPF (a trilha identifica quem testemunhou).
+        return $this->signs() && ($this->require_tax_id === true || $this->isWitness());
+    }
+
+    /**
+     * Papéis escolhidos (códigos de SIGN_AS) de quem assina; vazio = "Assinar", sem papel.
+     *
+     * @return list<string>
+     */
+    public function signAs(): array
+    {
+        return $this->signs() ? self::cleanSignAs($this->sign_as, $this->attributes['sign_as_label'] ?? null) : [];
+    }
+
+    /** @return list<string> nomes dos papéis ("Parte", "Fiador", o texto livre de "Outro") */
+    public function signAsLabels(): array
+    {
+        return array_map(fn ($k) => $k === 'other' ? (string) $this->attributes['sign_as_label'] : self::SIGN_AS[$k]['label'], $this->signAs());
+    }
+
+    /** "Parte e fiador", "Testemunha", "Aprovar"; null sem papel. */
+    public function signAsLabel(): ?string
+    {
+        $labels = $this->signAsLabels();
+        if (! $labels) {
+            return null;
+        }
+        $rest = array_map(fn ($l) => mb_strtolower($l), array_slice($labels, 1));
+
+        return $labels[0].($rest ? (count($rest) > 1 ? ', '.implode(', ', array_slice($rest, 0, -1)).' e '.end($rest) : ' e '.$rest[0]) : '');
+    }
+
+    /** sign (assinatura), approve (aprovação), ratify (homologação) ou receipt (confirmação de recebimento). */
+    public function signKind(): string
+    {
+        $first = $this->signAs()[0] ?? null;
+
+        return $first ? self::SIGN_AS[$first]['kind'] : 'sign';
+    }
+
+    public function isWitness(): bool
+    {
+        return in_array('witness', $this->signAs(), true);
+    }
+
+    /**
+     * Frase da trilha para a parte concluída: "assinou o envelope como parte e fiador", "aprovou o envelope",
+     * "homologou o envelope", "acusou o recebimento do envelope", "visualizou e concluiu o envelope".
+     */
+    public function signedSentence(): string
+    {
+        if ($this->type === 'viewer') {
+            return 'visualizou e concluiu o envelope';
+        }
+
+        return match ($this->signKind()) {
+            'approve' => 'aprovou o envelope',
+            'ratify' => 'homologou o envelope',
+            'receipt' => 'acusou o recebimento do envelope',
+            default => 'assinou o envelope'.$this->signAsPhrase(),
+        };
+    }
+
+    /** Verbo do botão e da página de assinatura: "Assinar", "Aprovar", "Homologar", "Acusar recebimento". */
+    public function actionLabel(): string
+    {
+        return match ($this->signKind()) {
+            'approve' => 'Aprovar',
+            'ratify' => 'Homologar',
+            'receipt' => 'Acusar recebimento',
+            default => 'Assinar',
+        };
+    }
+
+    /** " como parte e fiador" (minúsculas), para juntar às frases da trilha; vazio sem papel e nas ações. */
+    public function signAsPhrase(): string
+    {
+        $label = $this->signAsLabel();
+
+        return $label && $this->signKind() === 'sign' ? ' como '.mb_strtolower($label) : '';
+    }
+
+    /** Rubricar todas as páginas dos documentos (só quem assina; a rubrica sai na margem de cada página na conclusão). */
+    public function initialsAllPages(): bool
+    {
+        return $this->signs() && $this->initials === true;
+    }
+
+    /** Iniciais da rubrica: a primeira letra de até três nomes ("Maria da Silva Souza" → "MSS"), sem "da", "de"... */
+    public function initialsText(): string
+    {
+        $words = collect(preg_split('/\s+/u', trim((string) $this->name)) ?: [])
+            ->filter(fn ($w) => $w !== '' && ! in_array(mb_strtolower($w), ['da', 'das', 'de', 'do', 'dos', 'e'], true))->values();
+        $picked = $words->count() > 3 ? collect([$words->first(), $words->get(1), $words->last()]) : $words;
+
+        return mb_strtoupper($picked->map(fn ($w) => mb_substr($w, 0, 1))->implode('')) ?: '—';
+    }
+
+    /** Documentos enviados por quem assina (pedidos em Preparar). */
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(RecipientAttachment::class)->orderBy('id');
     }
 
     /** "CPF: 123.456.789-09" ou "CNPJ: 12.345.678/0001-95" (vazio sem número informado). */

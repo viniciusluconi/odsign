@@ -46,6 +46,15 @@ class AuditEvent extends Model
         'timestamped' => 'Carimbo do tempo (FreeTSA)',
         'sealed' => 'Selo eletrônico ICP-Brasil',
         'document_sealed' => 'Documento assinado com certificado ICP-Brasil',
+        'correction_started' => 'Correção aberta',
+        'recipient_corrected' => 'Destinatário corrigido',
+        'recipient_added' => 'Destinatário incluído',
+        'recipient_removed' => 'Destinatário retirado',
+        'envelope_corrected' => 'Envelope corrigido',
+        'initialed' => 'Páginas rubricadas',
+        'attachment_uploaded' => 'Documento enviado',
+        'attachment_removed' => 'Documento retirado',
+        'attachment_viewed' => 'Documento enviado visualizado',
     ];
 
     protected $guarded = ['id'];

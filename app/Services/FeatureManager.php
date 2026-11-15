@@ -22,6 +22,12 @@ class FeatureManager
      */
     public const BASE = ['envelopes.send', 'contacts', 'auth_document', 'auth_selfie', 'login.google', 'login.sms'];
 
+    /**
+     * Funcionalidades que dependem de outra: só valem com ela ligada (no app, no site e em Plano e cobrança). O envio em
+     * massa parte de um modelo.
+     */
+    public const REQUIRES = ['bulk_send' => 'templates'];
+
     public const CATALOG = [
         // área app
         ['key' => 'envelopes.send', 'name' => 'Enviar envelopes', 'area' => 'app'],
@@ -36,6 +42,8 @@ class FeatureManager
         ['key' => 'reminders', 'name' => 'Lembretes automáticos', 'area' => 'app'],
         ['key' => 'docx_conversion', 'name' => 'Conversão DOCX → PDF', 'area' => 'app'],
         ['key' => 'folders', 'name' => 'Pastas', 'area' => 'app'],
+        ['key' => 'signer_attachments', 'name' => 'Documentos pedidos a quem assina', 'area' => 'app'],
+        ['key' => 'bulk_send', 'name' => 'Envio em massa por planilha', 'area' => 'app'],
         // Formas de entrar no endereço do login (conferidas depois que a pessoa é identificada; o Superadmin nunca usa).
         ['key' => 'login.google', 'name' => 'Entrar com o Google', 'area' => 'app'],
         ['key' => 'login.sms', 'name' => 'Entrar com código por SMS', 'area' => 'app'],
@@ -60,6 +68,9 @@ class FeatureManager
     public function enabled(string $key, ?User $user = null): bool
     {
         $user ??= auth()->user();
+        if (isset(self::REQUIRES[$key]) && ! $this->enabled(self::REQUIRES[$key], $user)) {
+            return false;
+        }
         $data = $this->data();
         if (! array_key_exists($key, $data['features'])) {
             return true; // chave desconhecida não bloqueia
@@ -88,6 +99,9 @@ class FeatureManager
      */
     public function enabledForAccount(string $key, ?Account $account): bool
     {
+        if (isset(self::REQUIRES[$key]) && ! $this->enabledForAccount(self::REQUIRES[$key], $account)) {
+            return false;
+        }
         $data = $this->data();
         if (! array_key_exists($key, $data['features'])) {
             return true; // chave desconhecida não bloqueia
@@ -129,9 +143,16 @@ class FeatureManager
         $data = $this->data();
         $keys = collect(self::CATALOG)->where('area', 'app')->pluck('key');
 
-        return $keys->filter(fn ($k) => array_key_exists($k, $data['features']))
+        $plan = $keys->filter(fn ($k) => array_key_exists($k, $data['features']))
             ->mapWithKeys(fn ($k) => [$k => self::isBase($k) ? $data['features'][$k] : ($data['overrides']["plan:{$planId}:{$k}"] ?? $data['features'][$k])])
             ->all();
+        foreach (self::REQUIRES as $key => $required) {
+            if (isset($plan[$key]) && ! ($plan[$required] ?? true)) {
+                $plan[$key] = false;
+            }
+        }
+
+        return $plan;
     }
 
     public function flush(): void

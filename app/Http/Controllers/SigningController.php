@@ -6,9 +6,11 @@ use App\Models\Document;
 use App\Models\Field;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
+use App\Models\RecipientAttachment;
 use App\Services\AuditLogger;
 use App\Services\Identity\IdDocumentService;
 use App\Services\Proofs\ProofPackage;
+use App\Services\SignerAttachments;
 use App\Services\SigningService;
 use App\Services\SignupService;
 use App\Services\Sms\SmsCodes;
@@ -76,6 +78,12 @@ class SigningController extends Controller
             'auth' => $state === 'sign' && ! $locked ? $this->signing->authState($r, $token) : null,
             // CPF ou CNPJ pedido antes de assinar (opção do remetente; null quando não pediu).
             'taxId' => $state === 'sign' && ! $locked ? $this->signing->taxIdState($r) : null,
+            // Papel na assinatura ("assinar como") e o verbo do botão (Assinar, Aprovar, Homologar, Acusar recebimento).
+            'signAs' => $r->signs() ? ['label' => $r->signAsLabel(), 'kind' => $r->signKind(), 'action' => $r->actionLabel(), 'witness' => $r->isWitness()] : null,
+            // Rubrica de todas as páginas, confirmada junto com a assinatura (null quando o remetente não pediu).
+            'initials' => $state === 'sign' && ! $locked ? $this->signing->initialsState($r) : null,
+            // Documentos pedidos pelo remetente, com os arquivos já enviados (nomes e tamanhos, nunca o conteúdo).
+            'attachments' => $state === 'sign' && ! $locked ? app(SignerAttachments::class)->state($r) : [],
             'envelope' => [
                 'id' => $e->id,
                 'subject' => $e->subject,
@@ -279,8 +287,9 @@ class SigningController extends Controller
     public function finish(Request $request, string $token)
     {
         $r = $this->signing->resolve($token);
-        $request->validate(['code' => ['nullable', 'string', 'max:12']]);
-        $this->signing->finish($r, $request->input('code'));
+        $request->validate(['code' => ['nullable', 'string', 'max:12'], 'initials' => ['nullable', 'boolean']]);
+        // "initials": a pessoa confirmou, na janela da assinatura, a rubrica das páginas pedida pelo remetente.
+        $this->signing->finish($r, $request->input('code'), $request->boolean('initials'));
 
         return redirect()->route('signing.show', $token);
     }
@@ -309,6 +318,40 @@ class SigningController extends Controller
         $this->signing->saveTaxId($r, $data['tax_id']);
 
         return response()->json($this->signing->taxIdState($r->fresh()));
+    }
+
+    /**
+     * Arquivo de um documento pedido pelo remetente (PDF, JPG ou PNG, até 10 MB), enviado antes de assinar. Volta a lista
+     * dos pedidos com os arquivos.
+     */
+    public function attachmentStore(Request $request, string $token, SignerAttachments $attachments)
+    {
+        $r = $this->signing->resolve($token);
+        $data = $request->validate([
+            'request_id' => ['required', 'string', 'max:20'],
+            'file' => ['required', 'file', 'max:'.RecipientAttachment::MAX_KB, 'mimetypes:'.implode(',', array_keys(RecipientAttachment::MIMES))],
+        ], [
+            'file.max' => 'O arquivo passa de 10 MB. Envie um arquivo menor (fotos do celular costumam ter 2 a 5 MB).',
+            'file.mimetypes' => 'Envie o documento em PDF, JPG ou PNG.',
+            'file.uploaded' => 'Não foi possível receber o arquivo. Tente de novo; o limite é de 10 MB.',
+        ], ['file' => 'arquivo']);
+        $this->signing->assertCanAct($r);
+        // O termo avisa que os documentos ficam com o remetente: sem o aceite, nada é guardado.
+        if (! $r->consent_at) {
+            throw ValidationException::withMessages(['consent' => 'Aceite o termo de uso de assinatura eletrônica antes de enviar documentos.']);
+        }
+        $attachments->store($r, $data['request_id'], $request->file('file'));
+
+        return response()->json(['attachments' => $attachments->state($r)]);
+    }
+
+    public function attachmentDestroy(string $token, int $attachment, SignerAttachments $attachments)
+    {
+        $r = $this->signing->resolve($token);
+        $this->signing->assertCanAct($r);
+        $attachments->delete($r, $r->attachments()->findOrFail($attachment));
+
+        return response()->json(['attachments' => $attachments->state($r)]);
     }
 
     /**

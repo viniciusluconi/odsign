@@ -16,7 +16,7 @@
     $tz = $envelope->sender?->timezone ?: \App\Support\Dates::tz();
     $at = fn ($d) => Trail::datetime($d, $tz);
     $storage = app(\App\Services\Storage\DocumentStorage::class);
-    $envelope->loadMissing(['recipients.identityDocuments', 'documents', 'auditEvents', 'sender', 'fields']);
+    $envelope->loadMissing(['recipients.identityDocuments', 'recipients.attachments', 'documents', 'auditEvents', 'sender', 'fields']);
     $id = strtoupper($envelope->id);
     $app = config('app.name');
     $generated = $completedAt ?? now();
@@ -63,6 +63,8 @@
     };
     $sigs = $people->mapWithKeys(fn ($r) => [$r->id => $signature($r)]);
     $annexes = $people->filter(fn ($r) => $r->identityDocuments->isNotEmpty() || $sigs[$r->id]);
+    // Documentos pedidos a quem assina: a trilha lista nome e SHA-256; os arquivos ficam só com o remetente.
+    $uploads = $people->flatMap(fn ($r) => $r->attachments->map(fn ($a) => ['who' => $r->name, 'what' => collect(\App\Services\SignerAttachments::requests($r))->firstWhere('id', $a->request_id)['name'] ?? 'Documento', 'file' => $a]));
     $images = $annexes->sum(fn ($r) => $r->identityDocuments->count() + ($sigs[$r->id] ? 1 : 0));
     $plural = fn (int $n, string $one, string $many) => $n.' '.($n === 1 ? $one : $many);
 @endphp
@@ -263,8 +265,11 @@
                 <div class="n">{{ $r->name }}</div>
                 @if ($rc = Trail::roleContact($r))<div class="rc">{{ $rc }}</div>@endif
                 <table class="kv">
+                    @if ($role = Trail::roleLine($r))<tr><td class="k">Papel</td><td class="md v">{{ $role }}</td></tr>@endif
                     <tr><td class="k">Autenticação</td><td class="md v">{{ $auth }}</td></tr>
                     @if ($r->tax_id)<tr><td class="k">{{ \App\Support\TaxId::label($r->tax_id) }}</td><td class="md v">{{ \App\Support\TaxId::format($r->tax_id) }}</td></tr>@endif
+                    @if ($rub = Trail::initialsLine($r, $envelope, $tz))<tr><td class="k">Rubrica</td><td class="md v">{{ $rub }}</td></tr>@endif
+                    @if ($docsSent = Trail::attachmentsLine($r))<tr><td class="k">Documentos</td><td class="md v">{{ $docsSent }}</td></tr>@endif
                     @unless ($isTrail)<tr><td class="k">Método</td><td class="md v">{{ $r->methodLabel() }}</td></tr>@endunless
                     <tr><td class="k">{{ $viewer ? 'Visualizou em' : 'Assinou em' }}</td><td class="md v">{{ $at($r->signed_at) }}</td></tr>
                     @if ($r->signed_ip)<tr><td class="k">IP</td><td class="md v">{{ $r->signed_ip }}</td></tr>@endif
@@ -329,6 +334,22 @@
             @endif
         </div>
     @endunless
+
+    @if ($uploads->isNotEmpty())
+        <div class="keep">
+            <table class="h2"><tr><td><h2>Documentos enviados pelos participantes</h2></td><td class="r">{{ $plural($uploads->count(), 'arquivo', 'arquivos') }}</td></tr></table>
+            <p class="intro">Pedidos pelo remetente e enviados antes da assinatura. Os arquivos ficam guardados no envelope, com acesso só do remetente e dos administradores da conta; o SHA-256 identifica cada um.</p>
+        </div>
+        <table class="log">
+            @foreach ($uploads as $u)
+                <tr>
+                    <td class="t">{{ $at($u['file']->created_at) }}</td>
+                    <td class="d"><b>{{ $u['who'] }}</b> · {{ $u['what'] }} · {{ $u['file']->name }} ({{ \App\Support\Trail::size($u['file']->size) }})<br><span class="muted">SHA-256 <span class="md">{{ $u['file']->sha256 }}</span></span></td>
+                    <td class="ip">{{ $u['file']->ip ?? '—' }}</td>
+                </tr>
+            @endforeach
+        </table>
+    @endif
 
     <div class="keep">
         <table class="h2"><tr><td><h2>Certificação e validade jurídica</h2></td></tr></table>

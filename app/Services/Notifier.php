@@ -97,7 +97,18 @@ class Notifier
     {
         $sender = $e->sender;
         $viewer = $r->type === 'viewer';
-        $verb = $viewer ? 'visualizar' : 'assinar';
+        // Papel na assinatura: as ações trocam o verbo ("para você aprovar"); as qualificações vão nos detalhes.
+        $verb = $viewer ? 'visualizar' : match ($r->signKind()) {
+            'approve' => 'aprovar',
+            'ratify' => 'homologar',
+            'receipt' => 'confirmar o recebimento',
+            default => 'assinar',
+        };
+        $extra = array_values(array_filter([
+            $r->signAsLabel() && $r->signKind() === 'sign' ? ['label' => 'Você assina como', 'value' => $r->signAsLabel()] : null,
+            $r->initialsAllPages() ? ['label' => 'Rubrica', 'value' => 'Todas as páginas, junto com a assinatura'] : null,
+            ($requests = SignerAttachments::requests($r)) ? ['label' => 'Documentos pedidos', 'value' => implode(', ', array_column($requests, 'name'))] : null,
+        ]));
         $prefix = $reminder ? 'Lembrete: ' : ($corrected ? 'Corrigido: ' : '');
         $this->send($r->email, new EnvelopeNotification(
             $prefix.$e->subject,
@@ -107,21 +118,21 @@ class Notifier
                 default => "{$sender->name} enviou um documento para você {$verb}",
             },
             [($corrected ? "{$sender->name} corrigiu “{$e->subject}”" : "{$sender->name} enviou “{$e->subject}”")." para você {$verb}."],
-            $viewer ? 'Revisar documento' : ($reminder ? 'Assinar agora' : 'Revisar e assinar'),
+            $viewer ? 'Revisar documento' : ($verb !== 'assinar' ? 'Revisar e '.($verb === 'confirmar o recebimento' ? 'confirmar' : $verb) : ($reminder ? 'Assinar agora' : 'Revisar e assinar')),
             $r->signingUrl($token),
             self::DO_NOT_FORWARD,
             $sender->email,
             icon: $reminder ? 'lembrete' : 'assinar',
             lead: match (true) {
                 $reminder => "{$sender->name} ainda aguarda você {$verb} “{$e->subject}”.",
-                $corrected => 'O remetente corrigiu o documento. Revise a versão atualizada pelo botão abaixo.',
+                $corrected => 'O remetente corrigiu o envelope. Revise a versão atualizada pelo botão abaixo; o link anterior deixou de valer.',
                 default => $viewer ? 'Abra o documento pelo botão abaixo, sem precisar criar uma conta.' : 'Revise o documento e assine em poucos minutos, sem precisar criar uma conta.',
             },
             fromName: $sender->name,
             fromEmail: $sender->email,
             messages: [...self::message('Mensagem do remetente', $e->message), ...self::message('Mensagem para você', $r->private_message)],
-            details: self::details($e, $viewer ? 'Aguardando sua visualização' : 'Aguardando sua assinatura', null,
-                $e->expires_at ? [['label' => 'Disponível até', 'value' => Dates::date($e->expires_at)]] : []),
+            details: self::details($e, $viewer ? 'Aguardando sua visualização' : ($verb === 'assinar' ? 'Aguardando sua assinatura' : 'Aguardando você '.$verb), null,
+                [...$extra, ...($e->expires_at ? [['label' => 'Disponível até', 'value' => Dates::date($e->expires_at)]] : [])]),
         ));
         $this->mobile($reminder ? 'signing_reminder' : 'signing_invite', $e, $r, $token,
             audit: $reminder ? 'Lembrete' : ($resent ? 'Convite reenviado' : 'Convite'));

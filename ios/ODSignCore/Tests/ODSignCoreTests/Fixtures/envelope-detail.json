@@ -66,7 +66,7 @@
             {
                 "id": 4,
                 "type": "signer",
-                "type_label": "Assinatura obrigatória",
+                "type_label": "Assina",
                 "role_name": null,
                 "name": "Bruno Lima",
                 "email": "bruno@empresa.test",
@@ -93,7 +93,7 @@
             {
                 "id": 5,
                 "type": "signer",
-                "type_label": "Assinatura obrigatória",
+                "type_label": "Assina",
                 "role_name": null,
                 "name": "Ana Souza",
                 "email": "ana@externo.test",
@@ -120,7 +120,7 @@
             {
                 "id": 6,
                 "type": "cc",
-                "type_label": "Apenas cópia",
+                "type_label": "Recebe uma cópia",
                 "role_name": null,
                 "name": "Diego Alves",
                 "email": "diego@externo.test",

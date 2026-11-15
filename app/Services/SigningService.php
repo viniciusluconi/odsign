@@ -305,6 +305,20 @@ class SigningService
         return (string) ob_get_clean();
     }
 
+    /** Estado da rubrica para a tela (null quando o remetente não pediu). */
+    public function initialsState(Recipient $r): ?array
+    {
+        if (! $r->initialsAllPages()) {
+            return null;
+        }
+
+        // A data da prévia é a mesma que sai no canto das páginas (o fuso de quem enviou, como no PdfService).
+        $tz = $r->envelope->sender?->timezone ?: Dates::tz();
+
+        return ['text' => $r->initialsText(), 'pages' => (int) $r->envelope->documents->sum('pages'), 'done' => (bool) $r->initialed_at,
+            'date' => ($r->initialed_at?->copy() ?? now())->timezone($tz)->format('d/m/Y')];
+    }
+
     /** @return array<int,string> campos obrigatórios pendentes */
     public function missing(Recipient $r): array
     {
@@ -320,7 +334,7 @@ class SigningService
      * ao celular; documento pessoal, a frente e o verso aceitos; selfie com documento, a selfie aceita. Antes de tudo,
      * o CPF ou CNPJ, quando o remetente pediu.
      */
-    public function finish(Recipient $r, ?string $code = null): void
+    public function finish(Recipient $r, ?string $code = null, bool $initials = false): void
     {
         $this->assertCanAct($r);
         if ($r->type !== 'viewer' && $missing = $this->missing($r)) {
@@ -330,11 +344,27 @@ class SigningService
         if ($r->requiresTaxId() && ! TaxId::valid($r->tax_id)) {
             throw ValidationException::withMessages(['tax_id' => 'Informe seu CPF ou CNPJ para assinar.']);
         }
+        // Documentos pedidos pelo remetente e a rubrica das páginas, antes da forma de autenticação.
+        if ($missing = app(SignerAttachments::class)->missing($r)) {
+            throw ValidationException::withMessages(['attachments' => 'Envie '.(count($missing) === 1 ? 'o documento pedido' : 'os documentos pedidos').': '.implode(', ', $missing).'.']);
+        }
+        // Rubrica de todas as páginas (opção do remetente): a pessoa a confirma na mesma janela da assinatura, que mostra as
+        // iniciais; ela fica registrada junto com a assinatura, nunca sozinha.
+        $rubricate = $r->initialsAllPages() && ! $r->initialed_at;
+        if ($rubricate && ! $initials) {
+            throw ValidationException::withMessages(['initials' => 'Confirme a rubrica das páginas para assinar.']);
+        }
+        if ($rubricate && ! $r->consent_at) {
+            throw ValidationException::withMessages(['consent' => 'Aceite o termo de uso de assinatura eletrônica antes de assinar.']);
+        }
         $this->authenticate($r, $code);
         $e = $r->envelope;
         $tz = $e->sender?->timezone ?: Dates::tz();
 
-        DB::transaction(function () use ($r, $tz) {
+        DB::transaction(function () use ($r, $tz, $rubricate) {
+            if ($rubricate) {
+                $r->update(['initialed_at' => now()]);
+            }
             foreach ($r->fields()->whereIn('type', Field::AUTO)->get() as $f) {
                 $f->update(['value' => match ($f->type) {
                     'date_signed' => now()->timezone($tz)->format('d/m/Y'),
@@ -355,9 +385,12 @@ class SigningService
         // Agenda de contatos da conta: o CPF ou CNPJ que a pessoa digitou vai para o contato ligado a ela, se ainda não tem.
         app(ContactBook::class)->signed($r);
 
-        $verb = $r->type === 'viewer' ? 'visualizou e concluiu' : 'assinou';
+        if ($rubricate) {
+            $pages = (int) $e->documents->sum('pages');
+            $this->audit->log($e, 'initialed', "{$r->name} rubricou ".($pages === 1 ? 'a página' : "as {$pages} páginas").' do documento (iniciais '.$r->initialsText().')', $r, ['pages' => $pages]);
+        }
         $how = $r->authLabel() ? ' ('.mb_strtolower($r->authLabel()).')' : '';
-        $this->audit->log($e, 'signed', "{$r->name} {$verb} o envelope{$how}", $r, array_filter(['signature_type' => $r->signature_type, 'auth_method' => $r->authMethod()]));
+        $this->audit->log($e, 'signed', "{$r->name} {$r->signedSentence()}{$how}", $r, array_filter(['signature_type' => $r->signature_type, 'auth_method' => $r->authMethod(), 'sign_as' => $r->signAs() ?: null]));
         $this->webhooks->envelope($e, 'recipient.signed', $r);
         try {
             $this->envelopes->activateRoutingOrder($e->fresh());

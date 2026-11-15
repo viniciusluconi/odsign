@@ -234,7 +234,7 @@ paths:
                   recipients:
                     - id: 2051
                       type: "signer"
-                      type_label: "Assinatura obrigatória"
+                      type_label: "Assina"
                       role_name: null
                       name: "Maria Souza"
                       email: "maria@exemplo.com.br"
@@ -250,6 +250,13 @@ paths:
                       auth_label: "Token por e-mail"
                       require_tax_id: true
                       tax_id: null
+                      sign_as:
+                        - "party"
+                      sign_as_label: null
+                      sign_as_text: "Parte"
+                      initials: false
+                      initialed_at: null
+                      attachment_requests: []
                       private_message: null
                       color_index: 0
                       sent_at: "2026-11-11T13:05:12+00:00"
@@ -381,7 +388,7 @@ paths:
                   recipients:
                     - id: 2051
                       type: "signer"
-                      type_label: "Assinatura obrigatória"
+                      type_label: "Assina"
                       role_name: null
                       name: "Maria Souza"
                       email: "maria@exemplo.com.br"
@@ -397,6 +404,13 @@ paths:
                       auth_label: "Token por e-mail"
                       require_tax_id: true
                       tax_id: null
+                      sign_as:
+                        - "party"
+                      sign_as_label: null
+                      sign_as_text: "Parte"
+                      initials: false
+                      initialed_at: null
+                      attachment_requests: []
                       private_message: null
                       color_index: 0
                       sent_at: "2026-11-11T13:05:12+00:00"
@@ -508,7 +522,7 @@ paths:
                   recipients:
                     - id: 2051
                       type: "signer"
-                      type_label: "Assinatura obrigatória"
+                      type_label: "Assina"
                       role_name: null
                       name: "Maria Souza"
                       email: "maria@exemplo.com.br"
@@ -524,6 +538,13 @@ paths:
                       auth_label: "Token por e-mail"
                       require_tax_id: true
                       tax_id: null
+                      sign_as:
+                        - "party"
+                      sign_as_label: null
+                      sign_as_text: "Parte"
+                      initials: false
+                      initialed_at: null
+                      attachment_requests: []
                       private_message: null
                       color_index: 0
                       sent_at: "2026-11-11T13:05:12+00:00"
@@ -697,7 +718,7 @@ paths:
                   recipients:
                     - id: 2051
                       type: "signer"
-                      type_label: "Assinatura obrigatória"
+                      type_label: "Assina"
                       role_name: null
                       name: "Maria Souza"
                       email: "maria@exemplo.com.br"
@@ -713,6 +734,13 @@ paths:
                       auth_label: "Token por e-mail"
                       require_tax_id: true
                       tax_id: null
+                      sign_as:
+                        - "party"
+                      sign_as_label: null
+                      sign_as_text: "Parte"
+                      initials: false
+                      initialed_at: null
+                      attachment_requests: []
                       private_message: null
                       color_index: 0
                       sent_at: "2026-11-11T13:05:12+00:00"
@@ -1434,6 +1462,73 @@ components:
         - "cc"
         - "viewer"
       description: "Papel: `signer` = assinatura obrigatória; `in_person_signer` = assinatura presencial; `cc` = apenas cópia (recebe o documento na conclusão); `viewer` = apenas visualização (precisa abrir, não assina)."
+    SignAs:
+      type: "string"
+      enum:
+        - "party"
+        - "contractor"
+        - "contractee"
+        - "witness"
+        - "surety"
+        - "guarantor"
+        - "joint_debtor"
+        - "co_responsible"
+        - "lessor"
+        - "lessee"
+        - "seller"
+        - "buyer"
+        - "transferor"
+        - "transferee"
+        - "service_provider"
+        - "employer"
+        - "employee"
+        - "legal_representative"
+        - "attorney"
+        - "intervening"
+        - "consenting_intervenor"
+        - "consenting"
+        - "issuer"
+        - "endorser"
+        - "other"
+        - "approve"
+        - "ratify"
+        - "receipt"
+      description: "Papel na assinatura (\"assinar como\", os códigos da Clicksign): `party` = Parte; `contractor` = Contratante; `contractee` = Contratada; `witness` = Testemunha; `surety` = Fiador; `guarantor` = Avalista; `joint_debtor` = Devedor solidário; `co_responsible` = Responsável solidário; `lessor` = Locador; `lessee` = Locatário; `seller` = Vendedor; `buyer` = Comprador; `transferor` = Cedente; `transferee` = Cessionário; `service_provider` = Prestador(a) de serviços; `employer` = Empregador(a); `employee` = Empregado(a); `legal_representative` = Representante legal; `attorney` = Procurador; `intervening` = Interveniente; `consenting_intervenor` = Interveniente anuente; `consenting` = Anuente; `issuer` = Emitente; `endorser` = Endossante; `other` = Outro; `approve` = Aprovar (ação: troca o botão de assinar e o verbo da trilha); `ratify` = Homologar (ação: troca o botão de assinar e o verbo da trilha); `receipt` = Acusar recebimento (ação: troca o botão de assinar e o verbo da trilha)."
+    AttachmentRequest:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          description: "Identificador do pedido."
+        name:
+          type: "string"
+        help:
+          type:
+            - "string"
+            - "null"
+          description: "Instrução para quem assina."
+        required:
+          type: "boolean"
+          description: "Sem ele, não dá para assinar."
+    AttachmentRequestInput:
+      type: "object"
+      required:
+        - "name"
+      properties:
+        name:
+          type: "string"
+          maxLength: 80
+          description: "Nome do documento (ex.: `RG ou CNH (frente e verso)`)."
+        help:
+          type: "string"
+          maxLength: 200
+          description: "Instrução opcional."
+        required:
+          type: "integer"
+          enum:
+            - 0
+            - 1
+          default: 1
     AuthMethod:
       type: "string"
       enum:
@@ -1780,6 +1875,35 @@ components:
             - "string"
             - "null"
           description: "CPF ou CNPJ informado pelo signatário, com a pontuação (`123.456.789-09`, `12.345.678/0001-95` ou o CNPJ alfanumérico `12.ABC.345/01DE-35`)."
+        sign_as:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/SignAs"
+          description: "Papéis na assinatura (\"assinar como\"). Vazio = assina sem papel."
+        sign_as_label:
+          type:
+            - "string"
+            - "null"
+          description: "Texto do papel `other`."
+        sign_as_text:
+          type:
+            - "string"
+            - "null"
+          description: "Os papéis como aparecem na trilha (`Parte e fiador`, `Testemunha`, `Aprovar`)."
+        initials:
+          type: "boolean"
+          description: "Rubrica todas as páginas (um clique antes de assinar; as iniciais saem no canto de cada página do documento assinado)."
+        initialed_at:
+          type:
+            - "string"
+            - "null"
+          format: "date-time"
+          description: "Quando rubricou as páginas."
+        attachment_requests:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/AttachmentRequest"
+          description: "Documentos pedidos a quem assina, enviados antes de assinar. Os arquivos ficam no app, com quem gerencia o envelope; a trilha lista o nome e o SHA-256 de cada um."
         private_message:
           type:
             - "string"
@@ -2033,6 +2157,15 @@ components:
             - "timestamped"
             - "sealed"
             - "document_sealed"
+            - "correction_started"
+            - "recipient_corrected"
+            - "recipient_added"
+            - "recipient_removed"
+            - "envelope_corrected"
+            - "initialed"
+            - "attachment_uploaded"
+            - "attachment_removed"
+            - "attachment_viewed"
           description: "Ação registrada (veja `action_label`)."
         action_label:
           type: "string"
@@ -2149,6 +2282,29 @@ components:
             - 1
           default: 0
           description: "`1`: o signatário digita o CPF ou o CNPJ (com conferência dos dígitos) antes de assinar, e o número vai para a trilha de assinaturas. Na tela Preparar do app a opção vem marcada."
+        sign_as:
+          type: "array"
+          maxItems: 3
+          items:
+            "$ref": "#/components/schemas/SignAs"
+          description: "Papéis na assinatura, como `recipients[0][sign_as][]=party` e `recipients[0][sign_as][]=surety` (parte e fiador). Até 3 qualificações, ou uma ação sozinha (`approve`, `ratify`, `receipt`). `witness` sempre pede o CPF."
+        sign_as_label:
+          type: "string"
+          maxLength: 60
+          description: "Texto do papel `other` (ex.: `Síndico`)."
+        initials:
+          type: "integer"
+          enum:
+            - 0
+            - 1
+          default: 0
+          description: "`1`: rubrica todas as páginas antes de assinar."
+        attachment_requests:
+          type: "array"
+          maxItems: 10
+          items:
+            "$ref": "#/components/schemas/AttachmentRequestInput"
+          description: "Documentos pedidos a quem assina, como `recipients[0][attachment_requests][0][name]=Comprovante de residência` (conforme o plano)."
         whatsapp_auth:
           type: "integer"
           enum:

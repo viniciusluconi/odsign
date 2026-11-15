@@ -105,6 +105,8 @@ return [
         ],
         'Envio e assinatura' => [
             ['feature' => 'templates', 'label' => 'Modelos reutilizáveis', 'help' => 'Documentos, papéis e configurações prontos para reenviar em segundos.'],
+            ['feature' => 'bulk_send', 'label' => 'Envio em massa por planilha', 'help' => 'Um modelo para muitas pessoas de uma vez: cada linha da planilha vira um envelope.'],
+            ['feature' => 'signer_attachments', 'label' => 'Documentos pedidos a quem assina', 'help' => 'RG, comprovante de residência e outros arquivos enviados antes de assinar, só para quem pediu.'],
             ['feature' => 'reminders', 'label' => 'Lembretes automáticos e validade', 'help' => 'Avisos para quem ainda não assinou e prazo para o envelope expirar.'],
             ['feature' => 'docx_conversion', 'label' => 'Conversão de Word (DOCX) em PDF', 'help' => 'Envie o arquivo do Word e o ODSign converte para PDF.'],
         ],
@@ -140,6 +142,9 @@ return [
             'Envio e gestão' => [
                 ['feature' => 'envelopes.send', 'label' => 'Envio de documentos para assinatura', 'help' => 'Vários documentos e destinatários por envelope, com ou sem ordem de assinatura.'],
                 ['label' => 'Assinatura pelo computador ou celular', 'help' => 'Quem assina não precisa de conta nem de aplicativo.'],
+                ['label' => 'Papel na assinatura e testemunhas', 'help' => 'Parte, testemunha, fiador, locador e outros papéis na trilha de assinaturas, ou aprovar e acusar o recebimento.'],
+                ['label' => 'Rubrica em todas as páginas', 'help' => 'A rubrica vai junto com a assinatura, e as iniciais saem no canto de cada página do documento assinado.'],
+                ['feature' => 'signer_attachments', 'label' => 'Documentos pedidos a quem assina', 'help' => 'RG, comprovante de residência e outros arquivos enviados antes de assinar, só para quem pediu.'],
                 ['feature' => 'templates'],
                 ['feature' => 'reminders'],
                 ['feature' => 'docx_conversion'],
@@ -147,6 +152,7 @@ return [
                 ['feature' => 'folders'],
                 ['feature' => 'reports'],
                 ['feature' => 'bulk_actions'],
+                ['feature' => 'bulk_send', 'label' => 'Envio em massa por planilha', 'help' => 'Um modelo para muitas pessoas de uma vez: cada linha da planilha vira um envelope.'],
                 ['label' => 'API REST', 'help' => 'Crie e acompanhe envelopes a partir dos seus sistemas.'],
                 ['feature' => 'webhooks'],
             ],

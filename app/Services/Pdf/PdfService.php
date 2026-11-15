@@ -4,13 +4,16 @@ namespace App\Services\Pdf;
 
 use App\Models\Envelope;
 use App\Models\Field;
+use App\Models\Recipient;
 use App\Services\Storage\DocumentStorage;
+use App\Support\Dates;
 use Barryvdh\DomPDF\Facade\Pdf as DomPdf;
 use Carbon\CarbonInterface;
 use Dompdf\Canvas;
 use Dompdf\Dompdf as DompdfEngine;
 use Dompdf\FontMetrics;
 use Dompdf\Frame;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 
 class PdfService
@@ -85,9 +88,14 @@ class PdfService
      */
     public function renderFinal(Envelope $envelope, ?CarbonInterface $completedAt = null, ?array $icp = null): string
     {
-        $envelope->loadMissing(['documents', 'fields.recipient', 'recipients']);
+        $envelope->loadMissing(['documents', 'fields.recipient', 'recipients', 'sender']);
         $pdf = $this->newPdf();
         $temps = [];
+        // Quem rubricou todas as páginas (opção do remetente; um clique antes de assinar), na ordem do envelope.
+        $initialers = $envelope->recipients
+            ->filter(fn (Recipient $r) => $r->initialsAllPages() && $r->initialed_at && in_array($r->status, ['signed', 'completed'], true))
+            ->sortBy([['routing_order', 'asc'], ['signed_at', 'asc']])->values();
+        $tz = $envelope->sender?->timezone ?: Dates::tz();
 
         try {
             foreach ($envelope->documents as $doc) {
@@ -101,8 +109,9 @@ class PdfService
                     $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
                     $pdf->useTemplate($tpl);
 
-                    if ($envelope->envelope_id_stamping) {
-                        $this->stamp($pdf, $envelope, (float) $size['height']);
+                    $stampRight = $envelope->envelope_id_stamping ? $this->stamp($pdf, $envelope, (float) $size['height']) : 0.0;
+                    if ($initialers->isNotEmpty()) {
+                        $this->initials($pdf, $initialers, (float) $size['width'], (float) $size['height'], $stampRight, $tz);
                     }
 
                     foreach ($byPage->get($i, collect()) as $field) {
@@ -139,8 +148,9 @@ class PdfService
      * Carimbo do envelope no canto inferior esquerdo de cada página, no estilo do "selo em linha" da identidade visual
      * (odsign_selo_linha: linhas de cima e da esquerda em nanquim, símbolo de 10 px e texto de 9 px, medidas em px a
      * 96 px/pol.): o nome do sistema e o ID do envelope, sobre fundo branco para não se misturar ao conteúdo da página.
+     * Devolve a borda direita do carimbo (as rubricas não passam por cima dele).
      */
-    protected function stamp(OdsFpdi $pdf, Envelope $envelope, float $pageHeight): void
+    protected function stamp(OdsFpdi $pdf, Envelope $envelope, float $pageHeight): float
     {
         $this->brandFonts($pdf);
         $px = 0.75; // 1 px em pontos
@@ -170,6 +180,52 @@ class PdfService
         $pdf->SetTextColor(60, 66, 88); // texto secundário dos documentos
         $pdf->SetFont('museosans300', '', $size);
         $pdf->Cell($w2, 12 * $px, $rest, 0, 0, 'L', false, '', 0, false, 'T', 'M');
+        $pdf->setCellPaddings($paddings['L'], $paddings['T'], $paddings['R'], $paddings['B']);
+
+        return $x + $w;
+    }
+
+    /**
+     * Rubricas eletrônicas no canto inferior direito da página, uma por pessoa que rubricou, da direita para a esquerda e
+     * na mesma linha de base do carimbo do envelope (subindo uma linha quando não cabem ao lado dele): o selo em linha da
+     * identidade visual, com as iniciais em destaque e a data da rubrica. A trilha diz quem rubricou e quando.
+     *
+     * @param  Collection<int, Recipient>  $people
+     */
+    protected function initials(OdsFpdi $pdf, Collection $people, float $pageWidth, float $pageHeight, float $stampRight, string $tz): void
+    {
+        $this->brandFonts($pdf);
+        $px = 0.75;
+        $w = 78 * $px;
+        $h = 34 * $px;
+        $gap = 4;
+        $right = $pageWidth - 18;
+        $left = max(18.0, $stampRight + 8);
+        $perRow = max(1, (int) floor(($right - $left + $gap) / ($w + $gap)));
+        $paddings = $pdf->getCellPaddings();
+        $pdf->setCellPaddings(0, 0, 0, 0);
+        foreach ($people->values() as $i => $r) {
+            $row = intdiv($i, $perRow);
+            $col = $i % $perRow;
+            $x = $right - ($col + 1) * $w - $col * $gap;
+            $y = $pageHeight - 16 - $h - $row * ($h + $gap);
+            if ($row > 0 && $x < 18) {
+                $x = 18;
+            }
+            $pdf->SetFillColor(255, 255, 255);
+            $pdf->Rect($x, $y, $w, $h, 'F');
+            $pdf->SetLineStyle(['width' => $px, 'cap' => 'butt', 'join' => 'miter', 'dash' => 0, 'color' => [14, 19, 47]]);
+            $pdf->Line($x, $y + $px / 2, $x + $w, $y + $px / 2);
+            $pdf->Line($x + $px / 2, $y, $x + $px / 2, $y + $h);
+            $pdf->SetTextColor(14, 19, 47); // nanquim
+            $pdf->SetFont('museosans700', '', 12 * $px);
+            $pdf->SetXY($x + 7 * $px, $y + 4 * $px);
+            $pdf->Cell($w - 10 * $px, 15 * $px, $r->initialsText(), 0, 0, 'L', false, '', 1, false, 'T', 'M');
+            $pdf->SetTextColor(87, 93, 111); // grafite
+            $pdf->SetFont('museosans500', '', 7 * $px);
+            $pdf->SetXY($x + 7 * $px, $y + 20 * $px);
+            $pdf->Cell($w - 10 * $px, 9 * $px, 'Rubrica · '.$r->initialed_at->copy()->timezone($tz)->format('d/m/Y'), 0, 0, 'L', false, '', 1, false, 'T', 'M');
+        }
         $pdf->setCellPaddings($paddings['L'], $paddings['T'], $paddings['R'], $paddings['B']);
     }
 

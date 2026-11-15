@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, nextTick, reactive, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, ChevronDown, X, Info, Mail, MessageSquareText, PenLine, IdCard, Send, Link2, MailCheck, ScanFace, Contact } from '@/icons';
+import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, ChevronDown, X, Info, Mail, MessageSquareText, PenLine, IdCard, Send, Link2, MailCheck, ScanFace, Contact, FilePlus2, Plus, Lock, Clock } from '@/icons';
 import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -14,10 +14,11 @@ import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
+import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiAutocomplete, { type Suggestion } from '@/Components/ui/UiAutocomplete.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
-import { normalizePhone, phoneError, phoneFieldValue } from '@/lib/phone';
+import { formatPhone, normalizePhone, phoneError, phoneFieldValue } from '@/lib/phone';
 import { http } from '@/lib/http';
 import { toast } from '@/lib/toast';
 import { bytes } from '@/lib/format';
@@ -27,7 +28,6 @@ import type { AuthMethod, DocumentInfo, EnvelopeInfo, RecipientType } from '@/ty
 
 const props = defineProps<{
     envelope: EnvelopeInfo;
-    recipientTypes: Record<RecipientType, string>;
     accessCodeEnabled: boolean;
     /** Formas de autenticação: assinatura manuscrita sempre; token por SMS/WhatsApp e documento pessoal quando prontos. */
     authMethods: Record<AuthMethod, { label: string; available: boolean; reason: string | null }>;
@@ -38,6 +38,13 @@ const props = defineProps<{
     remindersEnabled: boolean;
     docxEnabled: boolean;
     categories: string[];
+    /** Papéis de quem assina ("assinar como"): qualificações (kind sign) e ações (aprovar, homologar, acusar recebimento). */
+    signAsOptions: { value: string; label: string; kind: 'sign' | 'approve' | 'ratify' | 'receipt' }[];
+    /** Documentos pedidos a quem assina (funcionalidade do plano) e as sugestões de nomes. */
+    attachmentsEnabled: boolean;
+    attachmentSuggestions: string[];
+    /** Correção com assinaturas: os documentos não mudam. */
+    documentsLocked: boolean;
 }>();
 
 const page = usePage();
@@ -73,7 +80,8 @@ interface RecipientForm {
     /** Apagar o código já salvo (o campo vazio mantém o atual). */
     clearCode: boolean;
     /** Mostra o campo "Mensagem privada" (aberto quando já há mensagem). */
-    showMessage: boolean;
+    /** "Mais opções" aberto (CPF, rubrica, documentos pedidos, código de acesso e mensagem privada). */
+    showOptions: boolean;
     locked: boolean;
     /** Contato da agenda escolhido nas sugestões (ou ligado num envio): o CPF ou CNPJ digitado ao assinar vai para ele. */
     contact_id: number | null;
@@ -83,9 +91,22 @@ interface RecipientForm {
     contact_phone: string;
     /** "Adicionar aos contatos" (marcado por padrão): no envio, quem ainda não está na agenda entra nela. */
     save_contact: boolean;
+    /** Papéis na assinatura ("assinar como"); vazio = "Assinar". "other" usa o texto de sign_as_label. */
+    sign_as: string[];
+    sign_as_label: string;
+    /** Rubricar todas as páginas (um clique antes de assinar; as iniciais saem no canto de cada página). */
+    initials: boolean;
+    /** Documentos pedidos a quem assina, enviados antes de assinar. */
+    attachment_requests: AttachmentRequest[];
+}
+interface AttachmentRequest {
+    id?: string;
+    name: string;
+    help: string;
+    required: boolean;
 }
 let seq = 0;
-const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, private_message: '', channel: 'email', phone: '', auth_method: 'signature', require_tax_id: true, clearCode: false, showMessage: false, locked: false, contact_id: null, contact_name: '', contact_email: '', contact_phone: '', save_contact: true });
+const blank = (order: number): RecipientForm => ({ key: `n${++seq}`, type: 'signer', name: '', email: '', role_name: '', routing_order: order, access_code: null, has_access_code: false, private_message: '', channel: 'email', phone: '', auth_method: 'signature', require_tax_id: true, clearCode: false, showOptions: false, locked: false, contact_id: null, contact_name: '', contact_email: '', contact_phone: '', save_contact: true, sign_as: [], sign_as_label: '', initials: false, attachment_requests: [] });
 const form = reactive({
     template_name: props.envelope.template_name ?? '',
     template_description: props.envelope.template_description ?? '',
@@ -109,10 +130,12 @@ const form = reactive({
               auth_method: r.auth_method ?? (r.whatsapp_auth ? 'whatsapp' : r.sms_auth ? 'sms' : 'signature'),
               // Sem a opção gravada (rascunho ou modelo anterior a ela): marcada, como para quem entra agora.
               require_tax_id: r.require_tax_id ?? true,
-              clearCode: false, showMessage: !!r.private_message,
+              clearCode: false, showOptions: false,
               locked: ['signed', 'completed', 'declined'].includes(r.status),
               // Agenda de contatos: o contato ligado e a opção de adicionar (sem decisão gravada, marcada).
               contact_id: r.contact_id ?? null, contact_name: r.contact_name ?? '', contact_email: r.contact_email ?? '', contact_phone: r.contact_phone ?? '', save_contact: r.save_contact ?? true,
+              sign_as: [...(r.sign_as ?? [])], sign_as_label: r.sign_as_label ?? '', initials: !!r.initials,
+              attachment_requests: (r.attachment_requests ?? []).map((a) => ({ id: a.id, name: a.name, help: a.help ?? '', required: a.required })),
           }))
         : [blank(1)],
 });
@@ -281,6 +304,7 @@ function validate(): boolean {
         const m = signs(r) ? props.authMethods[r.auth_method] : null;
         if (m && !m.available) e[`r${i}.auth`] = `${m.label} está indisponível: ${m.reason ?? 'escolha outra forma.'}`;
         else if (signs(r) && r.auth_method === 'email' && emailTokenBlocked(r)) e[`r${i}.auth`] = 'O token por e-mail exige o e-mail como forma de envio.';
+        if (signs(r) && r.sign_as.includes('other') && !r.sign_as_label.trim()) e[`r${i}.sign_as`] = 'Escreva o papel desta pessoa.';
     });
     if (!form.recipients.length) e.recipients = 'Adicione pelo menos um destinatário.';
     errors.value = e;
@@ -304,6 +328,13 @@ function payload(extra: Record<string, boolean>) {
                 // Agenda de contatos: o contato ligado (vale só com o mesmo nome) e "Adicionar aos contatos", usados no envio.
                 contact_id: linked(r) ? r.contact_id : null,
                 save_contact: r.save_contact,
+                // Papéis ("assinar como"), rubrica e documentos pedidos: só quem assina.
+                sign_as: signs(r) ? r.sign_as.filter(Boolean) : [],
+                sign_as_label: signs(r) && r.sign_as.includes('other') ? r.sign_as_label.trim() || null : null,
+                initials: signs(r) ? r.initials : false,
+                ...(props.attachmentsEnabled || r.attachment_requests.length
+                    ? { attachment_requests: signs(r) ? r.attachment_requests.map((a) => ({ id: a.id, name: a.name.trim(), help: a.help.trim() || null, required: a.required })).filter((a) => a.name) : [] }
+                    : {}),
                 // O código pelo celular para abrir o documento virou o token pedido na hora de assinar.
                 whatsapp_auth: false,
                 sms_auth: false,
@@ -314,12 +345,20 @@ function payload(extra: Record<string, boolean>) {
         ...extra,
     };
 }
-/** "Enviar para assinatura" salva e envia de uma vez (no modelo, só salva); fechar guarda o rascunho. */
-function save(send: boolean) {
+/**
+ * "Enviar para assinatura" salva e envia de uma vez (no modelo, só salva); fechar guarda o rascunho. Na correção, o envio
+ * pede confirmação com quem recebe o convite de novo.
+ */
+function save(send: boolean, confirmed = false) {
     if (send && !validate()) {
         toast('Revise os campos destacados.', 'error');
         return;
     }
+    if (send && isCorrection && !confirmed) {
+        confirmOpen.value = true;
+        return;
+    }
+    confirmOpen.value = false;
     saving.value = true;
     router.put(route('envelopes.update', props.envelope.id), payload(send ? { send: true } : { close: true }) as any, {
         onError: (errs) => {
@@ -336,6 +375,18 @@ function discard() {
 // ---------------------------------------------------------------- WhatsApp e SMS da plataforma
 const whatsappOn = computed(() => !isTemplate && !!props.whatsapp?.available);
 const smsOn = computed(() => !isTemplate && !!props.sms?.available);
+/** A cota do mês só aparece quando alguém recebe ou confirma por aquele canal. */
+const usesWhatsApp = computed(() => form.recipients.some((r) => r.channel === 'whatsapp' || (signs(r) && r.auth_method === 'whatsapp')));
+const usesSms = computed(() => form.recipients.some((r) => r.channel === 'sms' || (signs(r) && r.auth_method === 'sms')));
+// ---------------------------------------------------------------- lembretes e expiração
+const days = (n: number) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
+/** Resumo na linha "Lembretes e expiração" (a janela abre no Alterar). */
+const remindersSummary = computed(() =>
+    [
+        props.remindersEnabled && form.reminder_enabled ? `Lembretes a cada ${days(form.reminder_frequency_days)}` : 'Sem lembretes',
+        form.expire_enabled ? `expira em ${days(form.expire_after_days)}` : 'não expira',
+    ].join(' · '),
+);
 /**
  * WhatsApp ou SMS como forma de envio só quando o convite por esse canal está pronto e incluído no plano (o
  * destinatário já salvo assim mantém a opção).
@@ -351,14 +402,15 @@ function setChannel(r: RecipientForm, v?: string | number | null) {
 // ---------------------------------------------------------------- forma de autenticação
 const signs = (r: RecipientForm) => r.type === 'signer' || r.type === 'in_person_signer';
 const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: WhatsAppIcon, document: IdCard, selfie: ScanFace };
+/** Uma linha embaixo da forma de autenticação: o que a pessoa faz para assinar. */
 const AUTH_HELP: Record<AuthMethod, string> = {
-    link: 'A pessoa assina pelo link pessoal que recebe pela forma de envio, sem outra confirmação.',
-    email: 'Na hora de assinar, a pessoa recebe um código de 6 dígitos por e-mail e o digita para confirmar.',
-    signature: 'A pessoa desenha a assinatura na tela, com o dedo, o mouse ou uma caneta.',
-    sms: 'Na hora de assinar, a pessoa recebe um código de 6 dígitos por SMS e o digita para confirmar.',
-    whatsapp: 'Na hora de assinar, a pessoa recebe um código de 6 dígitos pelo WhatsApp e o digita para confirmar.',
-    document: 'A pessoa fotografa a frente e o verso de um documento pessoal com foto pela câmera do navegador.',
-    selfie: 'A pessoa tira uma selfie segurando um documento com foto ao lado do rosto, pela câmera da frente do celular ou do computador.',
+    link: 'Assina pelo link pessoal, sem outra confirmação.',
+    email: 'Confirma com um código de 6 dígitos enviado por e-mail.',
+    signature: 'Desenha a assinatura na tela, com o dedo ou o mouse.',
+    sms: 'Confirma com um código de 6 dígitos enviado por SMS.',
+    whatsapp: 'Confirma com um código de 6 dígitos enviado pelo WhatsApp.',
+    document: 'Fotografa a frente e o verso de um documento com foto.',
+    selfie: 'Tira uma selfie segurando um documento com foto.',
 };
 /** Token por e-mail vai para o e-mail da forma de envio: quem recebe pelo celular não tem e-mail no envelope. */
 const emailTokenBlocked = (r: RecipientForm) => !isTemplate && r.channel !== 'email';
@@ -383,10 +435,116 @@ const AUTH_KEYS: AuthMethod[] = ['link', 'signature', 'email', 'sms', 'whatsapp'
 function setAuth(r: RecipientForm, v?: string | number | null) {
     r.auth_method = AUTH_KEYS.includes(v as AuthMethod) ? (v as AuthMethod) : 'signature';
 }
+// ---------------------------------------------------------------- papel na assinatura ("assinar como")
+const ROLE_KIND = Object.fromEntries(props.signAsOptions.map((o) => [o.value, o.kind]));
+const isAction = (v?: string) => !!v && ROLE_KIND[v] !== undefined && ROLE_KIND[v] !== 'sign';
+/**
+ * Campo Papel: "Assinar" (sem papel, o placeholder), as qualificações, as ações e, no fim, quem não assina (recebe uma
+ * cópia ou só visualiza), que antes era um campo Tipo à parte.
+ */
+const AS_CC = 'type:cc';
+const AS_VIEWER = 'type:viewer';
+const firstRoleOptions = computed(() => [
+    ...props.signAsOptions.map((o) => ({ value: o.value, label: o.label })),
+    { value: AS_CC, label: 'Só recebe uma cópia' },
+    { value: AS_VIEWER, label: 'Só visualiza' },
+]);
+const firstRoleValue = (r: RecipientForm) => (r.type === 'cc' ? AS_CC : r.type === 'viewer' ? AS_VIEWER : r.sign_as[0] || null);
+/** Papéis a mais (até três): só qualificações, sem repetir as já escolhidas. */
+const moreRoleOptions = (r: RecipientForm, idx: number) =>
+    props.signAsOptions.filter((o) => o.kind === 'sign' && (r.sign_as[idx] === o.value || !r.sign_as.includes(o.value))).map((o) => ({ value: o.value, label: o.label }));
+function setRole(r: RecipientForm, idx: number, v?: string | number | null) {
+    const value = v ? String(v) : '';
+    if (idx === 0) {
+        if (value === AS_CC || value === AS_VIEWER) {
+            r.type = value === AS_CC ? 'cc' : 'viewer';
+            r.sign_as = [];
+            return;
+        }
+        if (!signs(r)) r.type = 'signer';
+        // Ação (aprovar, homologar, acusar recebimento) fica sozinha; "Assinar" tira todos os papéis.
+        r.sign_as = !value ? [] : isAction(value) ? [value] : [value, ...r.sign_as.slice(1).filter((x) => x && x !== value && !isAction(x))];
+    } else {
+        r.sign_as[idx] = value;
+        r.sign_as = r.sign_as.filter((x, i) => i === 0 || (x && r.sign_as.indexOf(x) === i));
+    }
+    // Testemunha sempre informa o CPF.
+    if (r.sign_as.includes('witness')) r.require_tax_id = true;
+}
+const canAddRole = (r: RecipientForm) => r.sign_as.length > 0 && r.sign_as.length < 3 && !isAction(r.sign_as[0]) && !r.sign_as.includes('');
+function addRole(r: RecipientForm) {
+    if (canAddRole(r)) r.sign_as.push('');
+}
+function removeRole(r: RecipientForm, idx: number) {
+    r.sign_as.splice(idx, 1);
+}
+const isWitness = (r: RecipientForm) => r.sign_as.includes('witness');
+// ---------------------------------------------------------------- "Mais opções" de cada destinatário
+/** Resumo do que está ligado, ao lado de "Mais opções" fechado. */
+const optionChips = (r: RecipientForm) =>
+    [
+        signs(r) && (r.require_tax_id || isWitness(r)) ? 'Pede CPF' : null,
+        signs(r) && r.initials ? 'Rubrica' : null,
+        signs(r) && r.attachment_requests.length ? (r.attachment_requests.length === 1 ? '1 documento pedido' : `${r.attachment_requests.length} documentos pedidos`) : null,
+        r.access_code || (r.has_access_code && !r.clearCode) ? 'Código de acesso' : null,
+        r.private_message.trim() ? 'Mensagem privada' : null,
+    ].filter((c): c is string => !!c);
+/** Abre sozinho quando há erro num campo de dentro (o código de acesso, por exemplo). */
+const optionsOpen = (r: RecipientForm, i: number) => r.showOptions || !!errors.value[`recipients.${i}.access_code`] || !!errors.value[`recipients.${i}.private_message`];
+// ---------------------------------------------------------------- documentos pedidos a quem assina
+const docsFor = ref<RecipientForm | null>(null);
+/** Rascunho da janela: showHelp abre o campo de instrução daquele documento. */
+const docsDraft = ref<(AttachmentRequest & { showHelp?: boolean })[]>([]);
+const docsOpen = computed({ get: () => !!docsFor.value, set: (v: boolean) => !v && (docsFor.value = null) });
+const MAX_REQUESTS = 10;
+function openDocs(r: RecipientForm) {
+    docsFor.value = r;
+    // Sem pedidos ainda: a janela abre só com as sugestões (um clique em cada) e "Outro documento".
+    docsDraft.value = r.attachment_requests.map((a) => ({ ...a }));
+}
+function addDocRequest(name = '') {
+    const empty = docsDraft.value.findIndex((a) => !a.name.trim());
+    if (empty >= 0) {
+        if (name) docsDraft.value[empty].name = name;
+    } else if (docsDraft.value.length < MAX_REQUESTS) {
+        docsDraft.value.push({ name, help: '', required: true });
+    }
+    // "Outro documento": o cursor vai para o campo vazio.
+    if (!name) {
+        const idx = empty >= 0 ? empty : docsDraft.value.length - 1;
+        void nextTick(() => document.getElementById(`doc-name-${idx}`)?.focus());
+    }
+}
+function saveDocs() {
+    if (!docsFor.value) return;
+    docsFor.value.attachment_requests = docsDraft.value.map((a) => ({ id: a.id, name: a.name.trim(), help: a.help.trim(), required: a.required })).filter((a) => a.name);
+    docsFor.value = null;
+}
+const unusedSuggestions = computed(() => props.attachmentSuggestions.filter((s) => !docsDraft.value.some((a) => a.name.trim().toLowerCase() === s.toLowerCase())));
+// ---------------------------------------------------------------- correção
+const isCorrection = props.envelope.status === 'correct';
+const confirmOpen = ref(false);
+/** Na correção com assinaturas, ninguém pendente fica antes de quem já assinou (o servidor confere de novo). */
+// Correção: quem já assinou, concluiu ou recusou fica como está (o servidor também não muda).
+const lockedStatus = (r: RecipientForm) => props.envelope.recipients.find((x) => x.id === r.id)?.status;
+const lockedLabel = (r: RecipientForm) => (lockedStatus(r) === 'declined' ? 'Recusou' : signs(r) ? 'Já assinou' : 'Já concluiu');
+const ROLE_LABEL = Object.fromEntries(props.signAsOptions.map((o) => [o.value, o.label]));
+/** Contato e papel de quem já assinou, numa linha (ex.: "diego@empresa.com · Parte e fiador"). */
+const lockedDetails = (r: RecipientForm) => {
+    const roles = r.sign_as.map((v) => (v === 'other' ? r.sign_as_label || 'Outro' : ROLE_LABEL[v] ?? v));
+    const words = roles.map((x, i) => (i === 0 ? x : x.toLowerCase()));
+    const role = words.length > 1 ? `${words.slice(0, -1).join(', ')} e ${words[words.length - 1]}` : (words[0] ?? null);
+    return [r.channel === 'email' ? r.email : formatPhone(r.phone), role].filter(Boolean).join(' · ');
+};
+const orderFloor = computed(() => Math.max(1, ...form.recipients.filter((r) => r.locked).map((r) => r.routing_order)));
+const pendingRecipients = computed(() => form.recipients.filter((r) => !r.locked && (signs(r) || r.type === 'viewer')));
+const nextOrder = computed(() => Math.min(...pendingRecipients.value.map((r) => (form.signing_order_enabled ? r.routing_order : 1))));
+/** Quem recebe o convite (de novo) ao enviar as correções: os pendentes da próxima vez. */
+const willInvite = computed(() => pendingRecipients.value.filter((r) => (form.signing_order_enabled ? r.routing_order : 1) === nextOrder.value));
+const keptSignatures = computed(() => form.recipients.filter((r) => r.locked));
 const sendLabel = computed(() => (isTemplate ? 'Salvar modelo' : props.envelope.status === 'correct' ? 'Enviar correções' : 'Enviar para assinatura'));
 const discardLabel = isTemplate ? 'Descartar modelo' : 'Descartar rascunho';
 const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Configurar envelope' }]);
-const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([value, label]) => ({ value, label })));
 </script>
 
 <template>
@@ -400,7 +558,9 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
 
         <div class="h-full overflow-y-auto">
             <div class="mx-auto max-w-[1040px] px-6 py-8">
-                <UiAlert v-if="envelope.status === 'correct'" tone="accent" class="mb-6">Você está corrigindo um envelope enviado. Ao reenviar, os destinatários pendentes recebem um novo link.</UiAlert>
+                <UiAlert v-if="envelope.status === 'correct'" tone="accent" class="mb-6" title="Corrigindo um envelope enviado">
+                    Ninguém consegue assinar enquanto a correção está aberta.<template v-if="documentsLocked"> Quem já assinou e os documentos ficam como estão.</template><template v-else-if="keptSignatures.length"> Quem já assinou fica como está.</template> Ao enviar as correções, quem ainda não assinou recebe um novo convite.
+                </UiAlert>
                 <UiAlert v-if="errors.envelope" tone="danger" class="mb-6" title="Não foi possível enviar">{{ errors.envelope }}</UiAlert>
 
                 <section v-if="isTemplate" class="mb-6 grid grid-cols-1 gap-4 rounded-lg border border-ink-100 bg-white p-6 md:grid-cols-2">
@@ -414,37 +574,52 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                         <h2 class="text-2xl font-semibold">Adicionar documentos</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.docs }" />
                     </button>
                     <UiCollapse id="secao-docs" :open="sections.docs">
-                        <div>
-                            <div class="flex flex-wrap gap-4">
-                                <div v-for="(d, i) in documents" :key="d.id" class="flex w-44 flex-col rounded-lg border border-ink-100 bg-white p-3">
-                                    <a :href="d.url" target="_blank" class="flex h-40 items-center justify-center rounded-sm bg-ink-050"><FileText :size="40" class="text-ink-500" /></a>
-                                    <p class="mt-2 truncate text-sm font-medium" v-tooltip.truncated="d.name">{{ d.name }}</p>
-                                    <p class="text-xs text-ink-700">{{ d.pages }} pág. · {{ bytes(d.size) }}</p>
-                                    <div class="mt-2 flex justify-between">
-                                        <div class="flex">
-                                            <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === 0" aria-label="Mover para cima" @click="moveDoc(i, -1)"><ArrowUp :size="18" /></button>
-                                            <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === documents.length - 1" aria-label="Mover para baixo" @click="moveDoc(i, 1)"><ArrowDown :size="18" /></button>
-                                        </div>
-                                        <button type="button" class="rounded-sm p-1 text-danger-600 hover:bg-danger-100" :aria-label="`Eliminar ${d.name}`" @click="removeDoc(d)"><Trash2 :size="18" /></button>
+                        <div class="space-y-3">
+                            <!-- Uma linha por documento, com o nome inteiro: abre o PDF, muda a ordem ou elimina -->
+                            <ul v-if="documents.length" class="divide-y divide-linha-tabela rounded-lg border border-ink-100 bg-white">
+                                <li v-for="(d, i) in documents" :key="d.id" class="flex items-center gap-3 px-3 py-3 sm:px-4">
+                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-ink-050"><FileText :size="20" class="text-ink-500" aria-hidden="true" /></span>
+                                    <div class="min-w-0 flex-1">
+                                        <a :href="d.url" target="_blank" class="line-clamp-2 font-medium break-words hover:underline sm:line-clamp-1" v-tooltip.truncated="d.name">{{ d.name }}</a>
+                                        <p class="text-xs text-ink-700">{{ d.pages }} {{ d.pages === 1 ? 'página' : 'páginas' }} · {{ bytes(d.size) }}</p>
                                     </div>
-                                </div>
-                                <label
-                                    class="flex min-h-[230px] flex-1 cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed p-6 text-center transition-colors"
-                                    :class="dragOver ? 'border-accent-600 bg-accent-100' : 'border-ink-300 bg-ink-050 hover:border-ink-500'"
-                                    @dragover.prevent="dragOver = true"
-                                    @dragleave.prevent="dragOver = false"
-                                    @drop.prevent="upload($event.dataTransfer?.files ?? null)"
-                                >
-                                    <UiSpinner v-if="uploading" size="lg" />
-                                    <template v-else>
-                                        <span class="flex h-12 w-12 items-center justify-center rounded-sm bg-ink-100"><Upload :size="24" /></span>
-                                        <span>Arraste os arquivos aqui ou</span>
-                                        <span class="inline-flex h-10 items-center rounded-sm bg-accent-600 px-4 font-medium text-white">Carregar</span>
-                                        <span class="text-xs text-ink-700">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB</span>
-                                    </template>
-                                    <input type="file" class="sr-only" multiple :accept="accept" @change="upload(($event.target as HTMLInputElement).files)" />
-                                </label>
-                            </div>
+                                    <p v-if="documentsLocked" v-tooltip="'Já há assinaturas: para trocar um documento, anule o envelope e envie uma cópia corrigida.'" class="flex shrink-0 items-center gap-1.5 text-xs text-ink-700"><Lock :size="16" class="shrink-0 text-ink-500" aria-hidden="true" />Assinado, não muda</p>
+                                    <div v-else class="flex shrink-0 items-center">
+                                        <template v-if="documents.length > 1">
+                                            <button type="button" class="rounded-sm p-2 hover:bg-ink-050 disabled:opacity-30" :disabled="i === 0" :aria-label="`Mover ${d.name} para cima`" v-tooltip="'Mover para cima'" @click="moveDoc(i, -1)"><ArrowUp :size="20" /></button>
+                                            <button type="button" class="rounded-sm p-2 hover:bg-ink-050 disabled:opacity-30" :disabled="i === documents.length - 1" :aria-label="`Mover ${d.name} para baixo`" v-tooltip="'Mover para baixo'" @click="moveDoc(i, 1)"><ArrowDown :size="20" /></button>
+                                        </template>
+                                        <button type="button" class="rounded-sm p-2 text-danger-600 hover:bg-danger-100" :aria-label="`Eliminar ${d.name}`" v-tooltip="'Eliminar'" @click="removeDoc(d)"><Trash2 :size="20" /></button>
+                                    </div>
+                                </li>
+                            </ul>
+                            <!-- Área de envio: grande enquanto não há documento; depois, uma faixa para carregar mais -->
+                            <label
+                                v-if="!documentsLocked"
+                                class="flex cursor-pointer items-center justify-center rounded-lg border-2 border-dashed text-center transition-colors"
+                                :class="[
+                                    dragOver ? 'border-accent-600 bg-accent-100' : 'border-ink-300 bg-ink-050 hover:border-ink-500',
+                                    documents.length ? 'min-h-[72px] flex-wrap gap-x-3 gap-y-2 px-4 py-3' : 'min-h-[230px] flex-col gap-3 p-6',
+                                ]"
+                                @dragover.prevent="dragOver = true"
+                                @dragleave.prevent="dragOver = false"
+                                @drop.prevent="upload($event.dataTransfer?.files ?? null)"
+                            >
+                                <UiSpinner v-if="uploading" :size="documents.length ? 'md' : 'lg'" />
+                                <template v-else-if="documents.length">
+                                    <Upload :size="20" class="shrink-0 text-ink-700" aria-hidden="true" />
+                                    <span class="hidden sm:inline">Arraste mais arquivos aqui ou</span>
+                                    <span class="inline-flex h-8 items-center rounded-sm bg-accent-600 px-3 text-sm font-medium text-white">Carregar<span class="sm:hidden">&nbsp;mais documentos</span></span>
+                                    <span class="hidden text-xs text-ink-700 md:inline">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB</span>
+                                </template>
+                                <template v-else>
+                                    <span class="flex h-12 w-12 items-center justify-center rounded-sm bg-ink-100"><Upload :size="24" /></span>
+                                    <span>Arraste os arquivos aqui ou</span>
+                                    <span class="inline-flex h-10 items-center rounded-sm bg-accent-600 px-4 font-medium text-white">Carregar</span>
+                                    <span class="text-xs text-ink-700">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB</span>
+                                </template>
+                                <input type="file" class="sr-only" multiple :accept="accept" @change="upload(($event.target as HTMLInputElement).files)" />
+                            </label>
                             <p v-if="errors.documents" class="ods-error">{{ errors.documents }}</p>
                         </div>
                     </UiCollapse>
@@ -463,18 +638,33 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                             </div>
                             <div v-for="(r, i) in form.recipients" :key="r.key" class="relative flex rounded-lg border border-ink-100 bg-white" :aria-label="r.name || `Destinatário ${i + 1}`" role="group">
                                 <div class="w-2 shrink-0 rounded-l-lg" :style="{ background: tokens.color.recipientBorder[i % tokens.color.recipientBorder.length] }" />
-                                <div class="min-w-0 flex-1 p-4 sm:p-5">
-                                    <div class="flex items-start gap-4">
-                                        <div v-if="form.signing_order_enabled" class="w-16 shrink-0 sm:w-20">
-                                            <UiInput v-model.number="r.routing_order" label="Ordem" type="number" min="1" max="50" :disabled="r.locked" @change="sortRecipients" />
+                                <!-- Correção: quem já assinou aparece resumido, sem campos (fica como está) -->
+                                <div v-if="r.locked" class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 p-4 sm:px-5">
+                                    <span v-if="form.signing_order_enabled" v-tooltip="'Ordem de assinatura'" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-canto-sm bg-ink-050 text-sm font-medium tabular-nums">{{ r.routing_order }}</span>
+                                    <div class="min-w-[12rem] flex-1">
+                                        <p class="truncate font-medium" v-tooltip.truncated="r.name">{{ r.name }}</p>
+                                        <p class="truncate text-sm text-ink-700" v-tooltip.truncated="lockedDetails(r)">{{ lockedDetails(r) }}</p>
+                                    </div>
+                                    <UiBadge :tone="lockedStatus(r) === 'declined' ? 'rascunho' : 'selo'"><Lock :size="16" aria-hidden="true" />{{ lockedLabel(r) }}</UiBadge>
+                                </div>
+                                <div v-else class="min-w-0 flex-1 p-4 sm:p-5">
+                                    <!-- No celular, a ordem fica acima dos campos e o X no canto: os campos usam a largura toda -->
+                                    <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
+                                        <div v-if="form.signing_order_enabled" class="w-24 shrink-0 sm:w-20">
+                                            <UiInput v-model.number="r.routing_order" label="Ordem" type="number" :min="orderFloor" max="50" @change="() => { if (r.routing_order < orderFloor) r.routing_order = orderFloor; sortRecipients(); }" />
                                         </div>
                                         <div class="min-w-0 flex-1 space-y-4">
-                                            <!-- Linha 1: nome (ou função, no modelo), código de acesso e papel -->
-                                            <div class="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,2fr)_minmax(0,2fr)]">
-                                                <div v-if="isTemplate" :class="['sm:col-span-2 lg:col-span-1', { 'lg:col-span-2': !showCode(r) }]">
-                                                    <UiInput v-model="r.role_name" label="Função" required placeholder="Ex.: Cliente, Testemunha" :error="errors[`r${i}.role_name`]" :disabled="r.locked" />
+                                            <!--
+                                                Os quatro campos essenciais numa grade de duas colunas, alinhados: quem é e por onde recebe o
+                                                convite; como participa e como confirma a assinatura. O resto fica em "Mais opções".
+                                            -->
+                                            <div class="grid grid-cols-1 gap-x-3 gap-y-4 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
+                                                <!-- No modelo: a função e, embaixo, o nome de quem já é conhecido (opcional) -->
+                                                <div v-if="isTemplate" class="space-y-4">
+                                                    <UiInput v-model="r.role_name" label="Função" required placeholder="Ex.: Cliente, Testemunha" :error="errors[`r${i}.role_name`]" />
+                                                    <UiAutocomplete :id="`rname-${r.key}`" v-model="r.name" label="Nome (opcional)" :fetcher="fetchContacts" @select="(s) => pickContact(r, s)" />
                                                 </div>
-                                                <div v-else :class="['sm:col-span-2 lg:col-span-1', { 'lg:col-span-2': !showCode(r) }]" @focusout="autoLink(r)">
+                                                <div v-else @focusout="autoLink(r)">
                                                     <UiAutocomplete
                                                         :id="`rname-${r.key}`"
                                                         v-model="r.name"
@@ -484,47 +674,17 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                                         :error="errors[`r${i}.name`] || errors[`recipients.${i}.name`]"
                                                         @select="(s) => pickContact(r, s)"
                                                     />
-                                                    <!-- Agenda de contatos: quem veio dela fica ligado (o CPF ou CNPJ digitado ao assinar vai para o contato); quem não está entra no envio, com a opção marcada. -->
-                                                    <template v-if="contactsOn && !r.locked">
-                                                        <p v-if="linked(r)" class="mt-1.5 flex items-center gap-1.5 text-xs text-ink-700"><Contact :size="16" class="shrink-0 text-ink-500" aria-hidden="true" />Já está nos contatos</p>
-                                                        <UiCheckbox v-else-if="!isSelf(r)" v-model="r.save_contact" class="mt-2" label="Adicionar aos contatos" />
-                                                    </template>
                                                 </div>
-                                                <div v-if="showCode(r)">
-                                                    <div class="mb-1 flex items-center gap-1.5">
-                                                        <label :for="`rcode-${r.key}`" class="text-sm leading-6 font-medium">Código de acesso</label>
-                                                        <UiTooltip text="O destinatário precisa digitar este código para abrir o documento. Combine o código com ele."><button type="button" class="text-accent-600" aria-label="Sobre o código de acesso"><Info :size="16" aria-hidden="true" /></button></UiTooltip>
-                                                    </div>
-                                                    <UiInput
-                                                        :id="`rcode-${r.key}`"
-                                                        v-model="r.access_code"
-                                                        autocomplete="off"
-                                                        maxlength="50"
-                                                        :disabled="r.locked || !accessCodeEnabled"
-                                                        :error="errors[`recipients.${i}.access_code`]"
-                                                        :help="accessCodeEnabled ? undefined : r.clearCode ? 'O código será removido ao salvar.' : 'Seu plano não permite definir ou trocar o código; você pode removê-lo.'"
-                                                        :placeholder="r.has_access_code && !r.clearCode ? '•••••• (manter atual)' : undefined"
-                                                    />
-                                                    <button v-if="r.has_access_code && !r.clearCode && !r.access_code && !r.locked" type="button" class="mt-1 text-xs text-accent-600 hover:underline" @click="r.clearCode = true">Remover código</button>
-                                                </div>
-                                                <div>
-                                                    <span class="ods-label invisible" aria-hidden="true">Papel</span>
-                                                    <UiSelect v-model="r.type" :options="typeOptions" aria-label="Papel do destinatário" :disabled="r.locked" />
-                                                </div>
-                                            </div>
-
-                                            <!-- Linha 2: forma de envio (e-mail, WhatsApp ou SMS), forma de autenticação e, no modelo, o nome opcional -->
-                                            <div class="flex flex-wrap items-start gap-x-3 gap-y-4">
-                                                <UiAutocomplete v-if="isTemplate" :id="`rname-${r.key}`" v-model="r.name" class="w-full sm:w-64" label="Nome" :fetcher="fetchContacts" @select="(s) => pickContact(r, s)" />
-                                                <div class="w-full sm:w-[460px]" role="group" :aria-labelledby="`rsend-${r.key}`">
+                                                <div role="group" :aria-labelledby="`rsend-${r.key}`">
                                                     <span :id="`rsend-${r.key}`" class="ods-label">Forma de envio<span v-if="!isTemplate" class="text-danger-600"> *</span></span>
-                                                    <div class="flex items-start gap-2.5">
+                                                    <!-- No celular, o e-mail ou o celular embaixo da forma de envio, com a largura toda -->
+                                                    <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-2.5">
                                                         <UiSelect
                                                             :model-value="r.channel"
-                                                            class="w-[124px] shrink-0 sm:w-[160px]"
+                                                            class="w-full shrink-0 sm:w-[164px]"
                                                             :options="channelOptions(r)"
                                                             aria-label="Forma de envio"
-                                                            :disabled="r.locked || channelOptions(r).length < 2"
+                                                            :disabled="channelOptions(r).length < 2"
                                                             @update:model-value="(v) => setChannel(r, v)"
                                                         />
                                                         <div class="min-w-0 flex-1">
@@ -533,7 +693,6 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                                                 v-model="r.phone"
                                                                 :aria-label="r.channel === 'sms' ? 'Celular (SMS)' : 'Celular (WhatsApp)'"
                                                                 :error="errors[`r${i}.phone`] || errors[`recipients.${i}.phone`]"
-                                                                :disabled="r.locked"
                                                             />
                                                             <UiInput
                                                                 v-else
@@ -542,25 +701,47 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                                                 aria-label="E-mail"
                                                                 placeholder="nome@empresa.com.br"
                                                                 :error="errors[`r${i}.email`] || errors[`recipients.${i}.email`]"
-                                                                :disabled="r.locked"
                                                             />
                                                         </div>
                                                     </div>
                                                 </div>
-
+                                                <!-- Papel: assinar (com até três qualificações, como parte e fiador), uma ação (aprovar, homologar, acusar recebimento) ou não assinar (cópia, visualização) -->
+                                                <div role="group" :aria-labelledby="`rrole-${r.key}`">
+                                                    <div class="flex items-center gap-1.5">
+                                                        <span :id="`rrole-${r.key}`" class="ods-label">Papel</span>
+                                                        <UiTooltip text="Como a pessoa participa. O papel aparece para quem assina e na trilha de assinaturas (ex.: assinou como testemunha); Aprovar, Homologar e Acusar recebimento trocam o botão de assinar pela ação. Testemunhas informam o CPF; pela Lei 14.620/2023, elas são dispensáveis no título executivo eletrônico, mas continuam aceitas.">
+                                                            <button type="button" class="mb-1 text-accent-600" aria-label="Sobre o papel"><Info :size="16" aria-hidden="true" /></button>
+                                                        </UiTooltip>
+                                                    </div>
+                                                    <div class="space-y-2">
+                                                        <div v-for="(role, ri) in (signs(r) && r.sign_as.length ? r.sign_as : [''])" :key="`${r.key}-role-${ri}`" class="flex items-start gap-1.5">
+                                                            <UiSelect
+                                                                :model-value="ri === 0 ? firstRoleValue(r) : role || null"
+                                                                class="min-w-0 flex-1"
+                                                                :options="ri === 0 ? firstRoleOptions : moreRoleOptions(r, ri)"
+                                                                :placeholder="ri === 0 ? 'Assinar' : 'Escolha o papel'"
+                                                                :aria-label="ri === 0 ? 'Papel' : `Papel ${ri + 1}`"
+                                                                :error="ri === 0 ? errors[`r${i}.sign_as`] : undefined"
+                                                                @update:model-value="(v) => setRole(r, ri, v)"
+                                                            />
+                                                            <button v-if="ri > 0" type="button" class="mt-1 shrink-0 rounded-sm p-1 text-ink-700 hover:bg-ink-050" :aria-label="`Tirar o papel ${ri + 1}`" @click="removeRole(r, ri)"><X :size="20" /></button>
+                                                        </div>
+                                                        <UiInput v-if="signs(r) && r.sign_as.includes('other')" :id="`rrole-other-${r.key}`" v-model="r.sign_as_label" aria-label="Qual papel?" placeholder="Qual papel? Ex.: Síndico" maxlength="60" />
+                                                        <button v-if="signs(r) && canAddRole(r)" type="button" class="inline-flex items-center gap-1 text-sm text-accent-600 hover:underline" @click="addRole(r)"><Plus :size="16" aria-hidden="true" />Adicionar papel</button>
+                                                    </div>
+                                                </div>
                                                 <!-- Forma de autenticação (mesmo formato da forma de envio): só para quem assina -->
-                                                <div v-if="signs(r)" class="w-full sm:w-[460px]" role="group" :aria-labelledby="`rauth-${r.key}`">
+                                                <div v-if="signs(r)" role="group" :aria-labelledby="`rauth-${r.key}`">
                                                     <div class="flex items-center gap-1.5">
                                                         <span :id="`rauth-${r.key}`" class="ods-label">Forma de autenticação<span v-if="!isTemplate" class="text-danger-600"> *</span></span>
                                                         <UiTooltip :text="authTooltip"><button type="button" class="mb-1 text-accent-600" aria-label="Sobre a forma de autenticação"><Info :size="16" aria-hidden="true" /></button></UiTooltip>
                                                     </div>
-                                                    <div class="flex items-start gap-2.5">
+                                                    <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-2.5">
                                                         <UiSelect
                                                             :model-value="r.auth_method"
-                                                            :class="needsAuthPhone(r) ? 'w-[200px] shrink-0' : 'w-full'"
+                                                            :class="needsAuthPhone(r) ? 'w-full shrink-0 sm:w-[200px]' : 'w-full'"
                                                             :options="authOptions(r)"
                                                             aria-label="Forma de autenticação"
-                                                            :disabled="r.locked"
                                                             :error="errors[`r${i}.auth`] || errors[`recipients.${i}.auth_method`]"
                                                             @update:model-value="(v) => setAuth(r, v)"
                                                         />
@@ -569,38 +750,86 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                                                                 v-model="r.phone"
                                                                 :aria-label="r.auth_method === 'sms' ? 'Celular que recebe o token por SMS' : 'Celular que recebe o token pelo WhatsApp'"
                                                                 :error="errors[`r${i}.auth_phone`] || errors[`recipients.${i}.phone`]"
-                                                                :disabled="r.locked"
                                                             />
                                                         </div>
                                                     </div>
-                                                    <p class="ods-help mt-1">{{ AUTH_HELP[r.auth_method] }}<template v-if="(r.auth_method === 'sms' || r.auth_method === 'whatsapp') && r.channel !== 'email'"> O código vai para o mesmo celular da forma de envio.</template></p>
-                                                    <!-- CPF ou CNPJ antes de assinar: marcado por padrão; desmarque para quem não tem CPF (estrangeiro, por exemplo) -->
-                                                    <UiCheckbox
-                                                        v-model="r.require_tax_id"
-                                                        class="mt-3"
-                                                        label="Pedir CPF ou CNPJ antes de assinar"
-                                                        description="A pessoa digita o número, com a pontuação automática, e ele vai para a trilha de assinaturas."
-                                                        :disabled="r.locked"
-                                                    />
+                                                    <p class="ods-help mt-1">{{ AUTH_HELP[r.auth_method] }}<template v-if="(r.auth_method === 'sms' || r.auth_method === 'whatsapp') && r.channel !== 'email'"> Vai para o mesmo celular do convite.</template></p>
                                                 </div>
                                             </div>
 
-                                            <div v-if="r.showMessage" class="max-w-[700px]">
-                                                <UiInput v-model="r.private_message" label="Mensagem privada" maxlength="1000" />
+                                            <!-- Mais opções: o que é opcional fica recolhido, com o resumo do que está ligado -->
+                                            <div>
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <button type="button" class="inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline" :aria-expanded="optionsOpen(r, i)" :aria-controls="`ropts-${r.key}`" @click="r.showOptions = !optionsOpen(r, i)">
+                                                        <ChevronDown :size="18" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': optionsOpen(r, i) }" aria-hidden="true" />{{ optionsOpen(r, i) ? 'Menos opções' : 'Mais opções' }}
+                                                    </button>
+                                                    <template v-if="!optionsOpen(r, i)">
+                                                        <span v-for="c in optionChips(r)" :key="c" class="inline-flex h-7 items-center rounded-sm bg-ink-050 px-2.5 text-xs text-ink-700">{{ c }}</span>
+                                                    </template>
+                                                </div>
+                                                <div v-if="optionsOpen(r, i)" :id="`ropts-${r.key}`" class="mt-3 space-y-4 border-l-2 border-ink-100 pl-4">
+                                                    <template v-if="signs(r)">
+                                                        <!-- CPF ou CNPJ antes de assinar: marcado por padrão; desmarque para quem não tem CPF (estrangeiro, por exemplo). Testemunha sempre informa. -->
+                                                        <div>
+                                                            <UiCheckbox
+                                                                :model-value="r.require_tax_id || isWitness(r)"
+                                                                label="Pedir CPF ou CNPJ antes de assinar"
+                                                                :description="isWitness(r) ? 'Sempre pedido para testemunhas.' : 'O número vai para a trilha de assinaturas.'"
+                                                                :disabled="isWitness(r)"
+                                                                @update:model-value="(v?: boolean) => (r.require_tax_id = !!v)"
+                                                            />
+                                                        </div>
+                                                        <!-- Rubrica: confirmada junto com a assinatura; as iniciais saem no canto de cada página do documento assinado -->
+                                                        <div><UiCheckbox v-model="r.initials" label="Rubricar todas as páginas" description="As iniciais saem no canto de cada página do documento assinado." /></div>
+                                                        <!-- Documentos pedidos a quem assina (RG, comprovante de residência...), enviados antes de assinar -->
+                                                        <div v-if="attachmentsEnabled || r.attachment_requests.length">
+                                                            <p class="text-sm font-medium">Documentos pedidos</p>
+                                                            <ul v-if="r.attachment_requests.length" class="mt-1.5 flex flex-wrap gap-1.5">
+                                                                <li v-for="a in r.attachment_requests" :key="a.id ?? a.name" class="inline-flex min-h-8 items-center gap-1.5 rounded-sm bg-ink-050 px-3 py-1 text-sm">
+                                                                    {{ a.name }}<span v-if="!a.required" class="text-xs text-ink-700">(opcional)</span>
+                                                                </li>
+                                                            </ul>
+                                                            <button type="button" class="mt-1.5 inline-flex items-center gap-1.5 text-sm text-accent-600 hover:underline" @click="openDocs(r)">
+                                                                <FilePlus2 :size="18" aria-hidden="true" />{{ r.attachment_requests.length ? 'Alterar documentos pedidos' : 'Pedir documentos (RG, comprovante…)' }}
+                                                            </button>
+                                                        </div>
+                                                    </template>
+                                                    <div v-if="showCode(r)" class="max-w-xs">
+                                                        <div class="mb-1 flex items-center gap-1.5">
+                                                            <label :for="`rcode-${r.key}`" class="text-sm leading-6 font-medium">Código de acesso</label>
+                                                            <UiTooltip text="O destinatário precisa digitar este código para abrir o documento. Combine o código com ele."><button type="button" class="text-accent-600" aria-label="Sobre o código de acesso"><Info :size="16" aria-hidden="true" /></button></UiTooltip>
+                                                        </div>
+                                                        <UiInput
+                                                            :id="`rcode-${r.key}`"
+                                                            v-model="r.access_code"
+                                                            autocomplete="off"
+                                                            maxlength="50"
+                                                            :disabled="!accessCodeEnabled"
+                                                            :error="errors[`recipients.${i}.access_code`]"
+                                                            :help="accessCodeEnabled ? undefined : r.clearCode ? 'O código será removido ao salvar.' : 'Seu plano não permite definir ou trocar o código; você pode removê-lo.'"
+                                                            :placeholder="r.has_access_code && !r.clearCode ? '•••••• (manter atual)' : 'Opcional'"
+                                                        />
+                                                        <button v-if="r.has_access_code && !r.clearCode && !r.access_code" type="button" class="mt-1 text-xs text-accent-600 hover:underline" @click="r.clearCode = true">Remover código</button>
+                                                    </div>
+                                                    <div class="max-w-[700px]">
+                                                        <UiInput :id="`rmsg-${r.key}`" v-model="r.private_message" label="Mensagem privada (opcional)" maxlength="1000" placeholder="Só esta pessoa vê, no convite e na página de assinatura" :error="errors[`recipients.${i}.private_message`]" />
+                                                    </div>
+                                                    <!-- Agenda de contatos: quem veio dela fica ligado (o CPF ou CNPJ digitado ao assinar vai para o contato); quem não está entra no envio, com a opção marcada. -->
+                                                    <template v-if="contactsOn">
+                                                        <p v-if="linked(r)" class="flex items-center gap-1.5 text-sm text-ink-700"><Contact :size="18" class="shrink-0 text-ink-500" aria-hidden="true" />Já está nos contatos</p>
+                                                        <div v-else-if="!isSelf(r)"><UiCheckbox v-model="r.save_contact" label="Adicionar aos contatos" description="No envio, a pessoa entra na agenda da conta." /></div>
+                                                    </template>
+                                                </div>
                                             </div>
-                                            <button v-else type="button" class="text-sm text-accent-600 hover:underline" @click="r.showMessage = true">Adicionar mensagem privada</button>
                                         </div>
-                                        <button v-if="form.recipients.length > 1 && !r.locked" type="button" class="mt-7 shrink-0 rounded-sm p-2 text-ink-700 hover:bg-ink-050" :aria-label="`Remover destinatário ${i + 1}`" @click="removeRecipient(i)"><X :size="20" /></button>
+                                        <button v-if="form.recipients.length > 1" type="button" class="absolute top-2 right-2 shrink-0 rounded-sm p-2 text-ink-700 hover:bg-ink-050 sm:static sm:mt-7" :aria-label="`Remover destinatário ${i + 1}`" @click="removeRecipient(i)"><X :size="20" /></button>
                                     </div>
                                 </div>
                             </div>
                             <p v-if="errors.recipients" class="ods-error">{{ errors.recipients }}</p>
-                            <p v-if="whatsappOn && whatsapp && whatsapp.limit !== null" class="text-xs text-ink-700">WhatsApp do seu plano: {{ whatsapp.used }} de {{ whatsapp.limit }} mensagens usadas neste mês{{ whatsapp.remaining === 0 ? ' (esgotado: os avisos seguem só por e-mail)' : '' }}.</p>
-                            <p v-if="smsOn && sms && sms.limit !== null" class="text-xs text-ink-700">SMS do seu plano: {{ sms.used }} de {{ sms.limit }} usados neste mês{{ sms.remaining === 0 ? ' (esgotado: novos envios por SMS ficam indisponíveis até o próximo mês)' : '' }}.</p>
-                            <div class="flex flex-wrap gap-3">
-                                <UiButton variant="secondary" @click="addRecipient"><UserPlus :size="20" />Adicionar destinatário</UiButton>
-                                <UiButton variant="secondary" @click="advanced = true"><Mail :size="20" />Lembretes e expiração</UiButton>
-                            </div>
+                            <p v-if="whatsappOn && whatsapp && whatsapp.limit !== null && usesWhatsApp" class="text-xs text-ink-700">WhatsApp do seu plano: {{ whatsapp.used }} de {{ whatsapp.limit }} mensagens usadas neste mês{{ whatsapp.remaining === 0 ? ' (esgotado: os avisos seguem só por e-mail)' : '' }}.</p>
+                            <p v-if="smsOn && sms && sms.limit !== null && usesSms" class="text-xs text-ink-700">SMS do seu plano: {{ sms.used }} de {{ sms.limit }} usados neste mês{{ sms.remaining === 0 ? ' (esgotado: novos envios por SMS ficam indisponíveis até o próximo mês)' : '' }}.</p>
+                            <UiButton variant="secondary" @click="addRecipient"><UserPlus :size="20" />Adicionar destinatário</UiButton>
                         </div>
                     </UiCollapse>
                 </section>
@@ -614,8 +843,22 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
                         <div class="max-w-[1120px] space-y-4">
                             <UiInput id="subject" v-model="form.subject" label="Assunto" :required="!isTemplate" maxlength="100" :counter="100" :error="errors.subject" />
                             <UiTextarea id="message" v-model="form.message" label="Mensagem" maxlength="10000" :counter="10000" :rows="5" placeholder="Escreva uma mensagem para os destinatários" />
-                            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
                                 <UiSelect v-model="form.category" label="Categoria" :options="categories.map((c) => ({ value: c, label: c }))" placeholder="-- Selecione --" />
+                                <!-- Lembretes e expiração: o resumo do que vale, e a janela para mudar -->
+                                <div>
+                                    <span class="ods-label" aria-hidden="true">Lembretes e expiração</span>
+                                    <button
+                                        type="button"
+                                        class="flex h-10 w-full items-center gap-2 rounded-md border border-ink-500 bg-white pr-3 pl-3 text-left hover:bg-ink-050"
+                                        :aria-label="`Lembretes e expiração: ${remindersSummary}. Alterar`"
+                                        @click="advanced = true"
+                                    >
+                                        <Clock :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
+                                        <span class="min-w-0 flex-1 truncate">{{ remindersSummary }}</span>
+                                        <span class="shrink-0 text-sm font-medium text-accent-600">Alterar</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </UiCollapse>
@@ -623,28 +866,72 @@ const typeOptions = computed(() => Object.entries(props.recipientTypes).map(([va
             </div>
         </div>
 
-        <UiModal v-model:open="advanced" title="Opções avançadas" size="md">
-            <div class="space-y-6">
-                <div>
-                    <h3 class="font-medium">Lembretes</h3>
-                    <p class="text-sm text-ink-700">Os destinatários recebem e-mails até assinarem ou recusarem.</p>
-                    <UiSwitch v-model="form.reminder_enabled" class="mt-2" label="Ativar lembretes automáticos" :disabled="!remindersEnabled" />
-                    <div v-if="form.reminder_enabled" class="mt-3 grid grid-cols-2 gap-3">
-                        <UiInput v-model.number="form.reminder_delay_days" type="number" min="1" max="60" label="Dias até o 1º lembrete" />
-                        <UiInput v-model.number="form.reminder_frequency_days" type="number" min="1" max="60" label="Dias entre lembretes" />
+        <!-- Os mesmos nomes e a mesma arrumação dos padrões em Configurações › Conta -->
+        <UiModal v-model:open="advanced" title="Lembretes e expiração" size="md">
+            <div class="-my-4 divide-y divide-linha-tabela">
+                <div class="py-4">
+                    <UiSwitch v-model="form.reminder_enabled" label="Lembretes automáticos" description="Quem ainda não assinou recebe um lembrete pela forma de envio, até assinar ou recusar." :disabled="!remindersEnabled" />
+                    <div v-if="form.reminder_enabled" class="mt-3 grid grid-cols-2 gap-3 sm:pl-12">
+                        <UiInput id="adv-reminder-delay" v-model.number="form.reminder_delay_days" type="number" min="1" max="60" inputmode="numeric" label="Primeiro após (dias)" />
+                        <UiInput id="adv-reminder-frequency" v-model.number="form.reminder_frequency_days" type="number" min="1" max="60" inputmode="numeric" label="Repetir a cada (dias)" />
                     </div>
                 </div>
-                <div>
-                    <h3 class="font-medium">Expiração</h3>
-                    <p class="text-sm text-ink-700">Depois de expirar, os destinatários não conseguem ver nem assinar.</p>
-                    <UiSwitch v-model="form.expire_enabled" class="mt-2" label="O envelope expira" />
-                    <div v-if="form.expire_enabled" class="mt-3 grid grid-cols-2 gap-3">
-                        <UiInput v-model.number="form.expire_after_days" type="number" min="1" max="365" label="Dias até expirar" />
-                        <UiInput v-model.number="form.expire_warn_days" type="number" min="0" max="60" label="Avisar dias antes (0 = não)" />
+                <div class="py-4">
+                    <UiSwitch v-model="form.expire_enabled" label="Prazo de validade" description="Depois do prazo, os destinatários não conseguem ver nem assinar." />
+                    <div v-if="form.expire_enabled" class="mt-3 grid grid-cols-2 gap-3 sm:pl-12">
+                        <UiInput id="adv-expire-days" v-model.number="form.expire_after_days" type="number" min="1" max="365" inputmode="numeric" label="Expira após (dias)" />
+                        <UiInput id="adv-expire-warn" v-model.number="form.expire_warn_days" type="number" min="0" max="60" inputmode="numeric" label="Avisar antes (dias)" help="0 desliga o aviso." />
                     </div>
                 </div>
             </div>
             <template #footer><UiButton variant="primary" @click="advanced = false">Concluir</UiButton></template>
+        </UiModal>
+
+        <!-- Documentos pedidos a quem assina: as sugestões entram com um clique; cada documento numa linha -->
+        <UiModal v-model:open="docsOpen" :title="`Documentos pedidos a ${docsFor?.name || 'quem assina'}`" size="md">
+            <p class="text-sm text-ink-700">A pessoa envia os documentos antes de assinar, em PDF, JPG ou PNG. Só você e os administradores da conta abrem os arquivos.</p>
+            <div v-if="unusedSuggestions.length && docsDraft.length < MAX_REQUESTS" class="mt-4">
+                <p class="text-sm font-medium">Sugestões</p>
+                <div class="mt-2 flex flex-wrap gap-1.5">
+                    <button v-for="sg in unusedSuggestions" :key="sg" type="button" class="inline-flex h-8 items-center gap-1 rounded-sm bg-ink-050 px-3 text-sm hover:bg-ink-100" @click="addDocRequest(sg)"><Plus :size="16" aria-hidden="true" />{{ sg }}</button>
+                </div>
+            </div>
+            <ul v-if="docsDraft.length" class="mt-4 divide-y divide-linha-tabela border-y border-linha-tabela">
+                <li v-for="(a, ai) in docsDraft" :key="ai" class="py-3">
+                    <!-- No celular, o nome na largura toda e, embaixo, Obrigatório e a lixeira -->
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <div class="min-w-[15rem] flex-1"><UiInput :id="`doc-name-${ai}`" v-model="a.name" aria-label="Nome do documento" maxlength="80" placeholder="Ex.: Comprovante de residência" /></div>
+                        <UiCheckbox v-model="a.required" label="Obrigatório" />
+                        <button type="button" class="ml-auto shrink-0 rounded-sm p-2 text-ink-700 hover:bg-ink-050 sm:ml-0" :aria-label="`Tirar ${a.name || 'este documento'}`" @click="docsDraft.splice(ai, 1)"><Trash2 :size="20" /></button>
+                    </div>
+                    <div v-if="a.help || a.showHelp" class="mt-2 sm:mr-12"><UiInput :id="`doc-help-${ai}`" v-model="a.help" aria-label="Instrução para a pessoa" maxlength="200" placeholder="Instrução (opcional). Ex.: dos últimos 3 meses" /></div>
+                    <button v-else type="button" class="mt-1 text-xs text-accent-600 hover:underline" @click="a.showHelp = true">Adicionar instrução</button>
+                </li>
+            </ul>
+            <UiButton v-if="docsDraft.length < MAX_REQUESTS" variant="secondary" size="sm" class="mt-4" @click="addDocRequest()"><Plus :size="18" />Outro documento</UiButton>
+            <template #footer>
+                <UiButton variant="ghost" @click="docsFor = null">Cancelar</UiButton>
+                <UiButton variant="primary" @click="saveDocs">Salvar documentos</UiButton>
+            </template>
+        </UiModal>
+
+        <!-- Correção: confirmação antes de enviar -->
+        <UiModal v-model:open="confirmOpen" title="Enviar as correções?" size="md">
+            <div class="space-y-3 text-sm">
+                <template v-if="pendingRecipients.length">
+                    <p>Ao enviar, {{ willInvite.length === 1 ? 'esta pessoa recebe' : 'estas pessoas recebem' }} um novo convite agora (o link anterior deixa de valer):</p>
+                    <ul class="list-disc space-y-1 pl-5">
+                        <li v-for="r in willInvite" :key="r.key"><b>{{ r.name || 'Sem nome' }}</b> · {{ r.channel === 'email' ? r.email : r.phone }}</li>
+                    </ul>
+                    <p v-if="pendingRecipients.length > willInvite.length" class="text-ink-700">Quem vem depois na ordem recebe o convite na sua vez.</p>
+                </template>
+                <UiAlert v-else tone="warning">Todas as pessoas que ficaram no envelope já assinaram: ao enviar, o envelope será concluído com essas assinaturas.</UiAlert>
+                <p v-if="keptSignatures.length" class="text-ink-700">{{ keptSignatures.length === 1 ? '1 pessoa já assinou e mantém a assinatura' : `${keptSignatures.length} pessoas já assinaram e mantêm as assinaturas` }}. Cada mudança fica registrada no histórico do envelope.</p>
+            </div>
+            <template #footer>
+                <UiButton variant="ghost" @click="confirmOpen = false">Voltar</UiButton>
+                <UiButton variant="accent" :loading="saving" @click="save(true, true)"><Send :size="20" />Enviar correções</UiButton>
+            </template>
         </UiModal>
     </FocusLayout>
 </template>

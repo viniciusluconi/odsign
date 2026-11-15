@@ -8,6 +8,7 @@ use App\Models\Envelope;
 use App\Models\EnvelopeProof;
 use App\Models\Field;
 use App\Models\Recipient;
+use App\Services\SignerAttachments;
 
 /** Converte models em arrays enxutos para as páginas Inertia e a API. */
 class Presenter
@@ -159,6 +160,15 @@ class Presenter
             // CPF ou CNPJ antes de assinar (null: quem não assina ou destinatário anterior à opção) e o número informado.
             'require_tax_id' => $r->signs() ? $r->require_tax_id : null,
             'tax_id' => $r->tax_id ? TaxId::format($r->tax_id) : null,
+            // Papéis na assinatura ("assinar como"): os códigos, o texto livre de "Outro" e o nome para mostrar.
+            'sign_as' => $r->signAs(),
+            'sign_as_label' => in_array('other', $r->signAs(), true) ? $r->sign_as_label : null,
+            'sign_as_text' => $r->signAsLabel(),
+            // Rubricar todas as páginas e quando a pessoa rubricou.
+            'initials' => $r->initialsAllPages(),
+            'initialed_at' => self::date($r->initialed_at),
+            // Documentos pedidos a quem assina (os arquivos enviados só aparecem para quem gerencia o envelope).
+            'attachment_requests' => SignerAttachments::requests($r),
             'private_message' => $r->private_message,
             'color_index' => $r->color_index,
             'sent_at' => self::date($r->sent_at),
