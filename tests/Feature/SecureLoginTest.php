@@ -144,7 +144,8 @@ class SecureLoginTest extends TestCase
         $user->account->update(['status' => 'suspended']);
         $this->actingAs($user)->get($this->appUrl('/'))->assertRedirect($this->appUrl('/entrar', ['aviso' => 'suspensa']));
         $this->assertGuest();
-        $this->get(route('login', ['state' => str_repeat('a', 40), 'aviso' => 'suspensa']))->assertInertia(fn ($p) => $p->where('flash.error', 'Conta suspensa. Fale com o suporte.'));
+        // O aviso fica fixo no cartão (prop notice), não num toast que some.
+        $this->get(route('login', ['state' => str_repeat('a', 40), 'aviso' => 'suspensa']))->assertInertia(fn ($p) => $p->where('notice.text', 'Conta suspensa. Fale com o suporte.')->where('notice.tone', 'warning')->where('flash.error', null));
 
         // Bloqueado entre a senha e o retorno: o código não abre a sessão.
         $other = User::factory()->create(['password' => '123456']);

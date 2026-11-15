@@ -324,6 +324,8 @@ class GoogleLoginTest extends TestCase
         $suspended->account->update(['status' => 'suspended']);
         $link($suspended, 'sub-s');
         $this->viaGoogle(['sub' => 'sub-s', 'email' => $suspended->email])->assertRedirect(route('login'))->assertSessionHas('error', LoginController::NOTICES['suspensa']);
+        // Na tela de entrada, o motivo fica fixo no cartão (prop notice), sem o toast que some.
+        $this->get(route('login', ['state' => str_repeat('a', 40)]))->assertInertia(fn ($p) => $p->where('notice.text', LoginController::NOTICES['suspensa'])->where('notice.tone', 'warning')->where('flash.error', null));
 
         $deleted = User::factory()->create(['last_login_at' => now()->subDay()]);
         $link($deleted, 'sub-d');

@@ -47,10 +47,12 @@ class LoginController extends Controller
     public function show(Request $request): Response
     {
         $email = $request->query('email');
+        // Aviso fixo no cartão, não um toast que some em segundos: o ?aviso= (tentativa expirada, conta suspensa,
+        // bloqueada ou aguardando plano) ou o motivo que outro fluxo trouxe para cá (ex.: Continuar com o Google recusado).
         $notice = $request->query('aviso');
-        if (is_string($notice) && isset(self::NOTICES[$notice])) {
-            $request->session()->now('error', self::NOTICES[$notice]);
-        }
+        $text = is_string($notice) && isset(self::NOTICES[$notice]) ? self::NOTICES[$notice] : null;
+        $flashed = $request->session()->pull('error');
+        $text ??= is_string($flashed) && $flashed !== '' ? $flashed : null;
 
         // Login aberto pelo app do celular (AppLogins): sem o cadastro e sem o Google (no app, a regra 4.8 da App Store
         // pediria também "Iniciar sessão com a Apple"; ver docs/estrategia-app-ios.md).
@@ -58,6 +60,7 @@ class LoginController extends Controller
 
         return Inertia::render('Auth/Login', [
             'status' => session('status'),
+            'notice' => $text ? ['text' => $text, 'tone' => $notice === 'expirou' ? 'info' : 'warning'] : null,
             'email' => is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null,
             // Cadastro público disponível: o login mostra o "Experimente grátis".
             'signup' => ! $fromApp && app(SignupService::class)->available(),
