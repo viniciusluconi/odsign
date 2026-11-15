@@ -75,16 +75,17 @@ function time(t: number): string {
 </script>
 
 <template>
-    <div class="@container rounded-lg border border-ink-100 bg-white px-5 py-4">
+    <div class="@container rounded-lg border border-ink-100 bg-white px-4 py-3 sm:px-5 sm:py-4">
+        <!-- Estreito (duas colunas no celular), o gráfico desce para baixo do valor e ocupa a largura toda. -->
         <div class="flex items-baseline justify-between gap-2">
             <p class="truncate text-sm text-ink-700">{{ label }}</p>
-            <p v-if="hovered" class="shrink-0 text-xs text-ink-700 tabular-nums"><span class="font-medium text-ink-900">{{ fmt(hovered.v) }}</span> · {{ time(hovered.t) }}</p>
+            <p v-if="hovered" class="shrink-0 text-xs text-ink-700 tabular-nums"><span class="font-medium text-ink-900">{{ fmt(hovered.v) }}</span><span class="hidden @[13rem]:inline"> · {{ time(hovered.t) }}</span></p>
         </div>
-        <div class="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3">
+        <div class="mt-1 grid grid-cols-1 items-end gap-x-3 @[13rem]:grid-cols-[minmax(0,1fr)_auto]">
             <p class="truncate font-display text-2xl font-semibold tabular-nums @[16rem]:text-3xl" :class="tone.text">
                 {{ display.num }}<span v-if="display.unit" class="ml-1 text-sm font-medium">{{ display.unit }}</span>
             </p>
-            <div class="relative h-9 w-16 self-end @[13rem]:w-24 @[16rem]:row-span-2 @[16rem]:h-10 @[18rem]:w-32">
+            <div class="relative mt-1.5 h-8 w-full @[13rem]:mt-0 @[13rem]:h-9 @[13rem]:w-24 @[13rem]:self-end @[16rem]:row-span-2 @[16rem]:h-10 @[18rem]:w-32">
                 <svg :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" class="h-full w-full overflow-visible" role="img" :aria-label="`Histórico de ${label}`" @pointermove="onMove" @pointerleave="hover = null">
                     <defs>
                         <linearGradient :id="gradId" x1="0" y1="0" x2="0" y2="1">
@@ -104,7 +105,7 @@ function time(t: number): string {
                     :style="{ left: `${(marker.x / W) * 100}%`, top: `${(marker.y / H) * 100}%` }"
                 />
             </div>
-            <p v-if="detail" class="col-span-2 truncate text-xs text-ink-700 @[16rem]:col-span-1" v-tooltip.truncated="detail">{{ detail }}</p>
+            <p v-if="detail" class="mt-1 truncate text-xs text-ink-700 @[13rem]:col-span-2 @[13rem]:mt-0 @[16rem]:col-span-1" v-tooltip.truncated="detail">{{ detail }}</p>
         </div>
     </div>
 </template>

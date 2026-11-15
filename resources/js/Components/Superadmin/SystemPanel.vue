@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
-import { ChevronDown, CloudUpload, GitCommitHorizontal, RefreshCw, Rocket, Settings, Sparkles } from '@/icons';
+import { ChevronDown, CloudUpload, GitCommitHorizontal, RefreshCw, Rocket, Sparkles } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -65,6 +65,7 @@ export interface SystemData {
 }
 const props = defineProps<{ data: SystemData }>();
 const d = computed(() => props.data);
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
 
 // ---------------------------------------------------------------- status dos serviços
 const names: Record<string, string> = {
@@ -83,7 +84,7 @@ const dotClass: Record<Dot, string> = {
 };
 const services = computed(() => {
     const list = Object.entries(d.value.health).map(([k, c]) => {
-        const queue = k === 'queue' ? `${c.pending ?? 0} pendente(s), ${c.failed ?? 0} falho(s)` : '';
+        const queue = k === 'queue' ? `${plural(c.pending ?? 0, 'pendente', 'pendentes')} · ${(c.failed ?? 0).toLocaleString('pt-BR')} com falha` : '';
         const state: Dot = c.ok === null ? 'off' : !c.ok ? 'fail' : k === 'queue' && c.failed ? 'warn' : 'ok';
         return {
             key: k,
@@ -140,13 +141,16 @@ function clearErrors() {
         router.delete(route('superadmin.system.errors.clear'), { preserveScroll: true });
     }
 }
-const actionItems = computed(() =>
-    Object.entries(d.value.actions).map(([key, label]) => ({
+/** Ações do sistema e, por último, o atalho para Configurações (nome, marca e VPS), que saiu do cabeçalho do cartão. */
+const actionItems = computed(() => [
+    ...Object.entries(d.value.actions).map(([key, label]) => ({
         label,
         action: () => run(key),
         disabled: (key === 'maintenance-on' && d.value.details.maintenance) || (key === 'maintenance-off' && !d.value.details.maintenance),
     })),
-);
+    { divider: true, label: '' },
+    { label: 'Configurações gerais', action: () => router.visit(route('superadmin.settings.general')) },
+]);
 
 // ---------------------------------------------------------------- troca de versão + redeploy
 function nextPatch(v: string): string {
@@ -207,8 +211,8 @@ async function gitAction(kind: 'commit' | 'push') {
     if (kind === 'push') {
         const g = git.value!;
         const text = g.behind
-            ? `O GitHub tem ${g.behind} commit(s) que não estão aqui. Eles serão integrados (conflitos resolvidos pela IA) e o resultado enviado para origin/${g.branch}. Continuar?`
-            : `Enviar ${g.ahead || 'os'} commit(s) para origin/${g.branch}?`;
+            ? `O GitHub tem ${plural(g.behind, 'commit que não está aqui. Ele será integrado', 'commits que não estão aqui. Eles serão integrados')} (conflitos resolvidos pela IA) e o resultado enviado para origin/${g.branch}. Continuar?`
+            : `Enviar ${g.ahead ? plural(g.ahead, 'commit', 'commits') : 'os commits'} para origin/${g.branch}?`;
         if (!window.confirm(text)) return;
     }
     gitBusy.value = kind;
@@ -216,7 +220,7 @@ async function gitAction(kind: 'commit' | 'push') {
     try {
         if (kind === 'commit') {
             const res = await http<{ message: string; commits: { sha: string; message: string; files: number }[] }>(route('superadmin.system.git.commit'), 'POST');
-            gitMessage.value = { tone: 'success', text: res.message, items: res.commits.map((c) => `${c.sha} ${c.message} (${c.files} arquivo(s))`) };
+            gitMessage.value = { tone: 'success', text: res.message, items: res.commits.map((c) => `${c.sha} ${c.message} (${plural(c.files, 'arquivo', 'arquivos')})`) };
         } else {
             const res = await http<{ message: string; resolved: { path: string; summary: string }[] }>(route('superadmin.system.git.push'), 'POST');
             gitMessage.value = { tone: 'success', text: res.message, items: res.resolved.map((r) => `${r.path}: ${r.summary}`) };
@@ -319,7 +323,6 @@ const showGitFiles = ref(false);
             <UiCard title="Sistema" :padded="false">
                 <template #actions>
                     <div class="flex flex-wrap items-center gap-2">
-                        <Link :href="route('superadmin.settings.general')" class="inline-flex h-8 items-center gap-1.5 rounded-sm px-3 text-sm font-medium hover:bg-ink-050"><Settings :size="18" /> Configurações</Link>
                         <UiDropdown :items="actionItems" label="Ações do sistema">
                             <UiButton size="sm" variant="secondary">Ações <ChevronDown :size="18" /></UiButton>
                         </UiDropdown>
@@ -458,9 +461,9 @@ const showGitFiles = ref(false);
                             <ul class="mt-2 space-y-1 text-sm text-ink-700">
                                 <li>Último commit: <span class="font-medium tabular-nums text-xs text-ink-900">{{ git.head }}</span></li>
                                 <li>
-                                    <span :class="git.pending ? 'font-medium text-warning-600' : ''">{{ git.pending ? `${git.pending} alteração(ões) sem commit` : 'Nenhuma alteração sem commit' }}</span>
-                                    · {{ git.remote ? `${git.ahead} commit(s) a enviar` : 'branch ainda não existe no GitHub' }}
-                                    <template v-if="git.behind"> · <span class="font-medium text-warning-600">{{ git.behind }} commit(s) do GitHub a integrar</span></template>
+                                    <span :class="git.pending ? 'font-medium text-warning-600' : ''">{{ git.pending ? `${plural(git.pending, 'alteração', 'alterações')} sem commit` : 'Nenhuma alteração sem commit' }}</span>
+                                    · {{ git.remote ? `${plural(git.ahead ?? 0, 'commit', 'commits')} a enviar` : 'branch ainda não existe no GitHub' }}
+                                    <template v-if="git.behind"> · <span class="font-medium text-warning-600">{{ plural(git.behind, 'commit', 'commits') }} do GitHub a integrar</span></template>
                                 </li>
                             </ul>
                             <div v-if="git.files?.length" class="mt-2 text-xs">

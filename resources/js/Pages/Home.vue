@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { FilePlus2, PenLine, LayoutTemplate } from '@/icons';
+import { ChevronRight, FilePlus2, PenLine, LayoutTemplate, Mail } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -11,51 +12,81 @@ import { relativeTime } from '@/lib/format';
 import { useFeature } from '@/composables/useFeature';
 import type { EnvelopeRow } from '@/types';
 
-defineProps<{ tasks: EnvelopeRow[]; activity: EnvelopeRow[]; overview: { waiting: number; expiring: number; completed: number } }>();
+const props = defineProps<{ tasks: EnvelopeRow[]; activity: EnvelopeRow[]; overview: { waiting: number; expiring: number; completed: number } }>();
 const page = usePage();
 const { has } = useFeature();
 const start = () => router.post(route('envelopes.store'));
+const canSend = computed(() => has('envelopes.send') && page.props.auth.user?.role !== 'viewer');
+// Saudação curta com o primeiro nome (o nome inteiro quebrava em duas linhas no celular).
+const firstName = computed(() => (page.props.auth.user?.name ?? '').trim().split(/\s+/)[0] ?? '');
+const overviewRows = computed(() => [
+    { label: 'Aguardando outras pessoas', value: props.overview.waiting, href: route('envelopes.index', { folder: 'inprogress', sender: 'me' }) },
+    { label: 'Expiram em breve', value: props.overview.expiring, href: route('envelopes.index', { folder: 'expiring' }) },
+    { label: 'Concluídos (6 meses)', value: props.overview.completed, href: route('envelopes.index', { folder: 'completed' }) },
+]);
 </script>
 
 <template>
     <Head title="Início" />
     <AppLayout>
-        <!-- Faixa de boas-vindas sem fundo próprio (transparente sobre o fundo da página), texto nanquim e os botões padrão do app. -->
-        <section class="bg-transparent px-4 py-8 text-ink-900 sm:px-8 sm:py-10">
-            <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6">
-                <h1 class="min-w-0 text-2xl leading-8 font-semibold break-words sm:text-[32px] sm:leading-10">Bem-vindo(a) de volta, {{ page.props.auth.user?.name }}</h1>
-                <div class="flex flex-wrap gap-3">
-                    <UiButton v-if="has('envelopes.send') && page.props.auth.user?.role !== 'viewer'" variant="primary" size="lg" @click="start"><FilePlus2 :size="20" />Enviar para assinatura</UiButton>
-                    <UiButton v-if="has('templates')" variant="secondary" size="lg" :href="route('templates.index')"><LayoutTemplate :size="20" />Usar modelo</UiButton>
+        <div class="mx-auto max-w-6xl px-4 py-6 sm:px-8 lg:py-8">
+            <!-- Título e atalhos alinhados com os cartões; no celular, os botões na largura toda, o principal em cima. -->
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <h1 class="min-w-0 text-2xl leading-8 font-semibold break-words sm:text-[32px] sm:leading-10">{{ firstName ? `Olá, ${firstName}` : 'Olá' }}</h1>
+                <div v-if="canSend || has('templates')" class="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:gap-3">
+                    <UiButton v-if="has('templates')" variant="secondary" :href="route('templates.index')"><LayoutTemplate :size="20" />Usar modelo</UiButton>
+                    <UiButton v-if="canSend" variant="primary" @click="start"><FilePlus2 :size="20" />Enviar para assinatura</UiButton>
                 </div>
             </div>
-        </section>
-        <div class="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-6 sm:px-8 sm:py-8 lg:grid-cols-3">
-            <div class="min-w-0 space-y-6 lg:col-span-2">
-                <UiCard title="Tarefas" :padded="false">
-                    <UiEmptyState v-if="!tasks.length" title="Você não tem documentos para assinar" description="Quando alguém enviar um documento para você, ele aparecerá aqui.">
+
+            <!-- Até 1280 px, uma coluna: Tarefas, Visão geral e Atividade recente; na tela larga, a Visão geral fica na coluna da direita (com o menu lateral aberto, ela ficaria estreita demais antes disso). -->
+            <div class="mt-6 grid grid-cols-1 gap-6 lg:mt-8 xl:grid-cols-3">
+                <UiCard title="Tarefas" :padded="false" class="min-w-0 xl:col-span-2">
+                    <template v-if="tasks.length >= 5" #actions>
+                        <Link :href="route('envelopes.index', { folder: 'action' })" class="text-sm font-medium text-accent-600 hover:underline">Ver todas</Link>
+                    </template>
+                    <UiEmptyState v-if="!tasks.length" title="Nada para você assinar" description="Quando alguém enviar um documento para você, ele aparece aqui.">
                         <template #icon><PenLine :size="28" /></template>
                     </UiEmptyState>
                     <ul v-else class="divide-y divide-ink-100">
-                        <li v-for="t in tasks" :key="t.id" class="flex items-center justify-between gap-4 px-5 py-4">
-                            <div class="flex min-w-0 items-center gap-3">
-                                <UiAvatar :name="t.sender" :src="t.sender_avatar_url" :color-index="t.sender_id" size="md" />
-                                <div class="min-w-0">
-                                    <p class="truncate font-medium">{{ t.subject }}</p>
-                                    <p class="text-xs text-ink-700">De {{ t.sender }} · {{ relativeTime(t.updated_at) }}</p>
-                                </div>
+                        <li v-for="t in tasks" :key="t.id" class="flex items-center gap-3 px-4 py-4 sm:gap-4 sm:px-5">
+                            <UiAvatar :name="t.sender" :src="t.sender_avatar_url" :color-index="t.sender_id" size="md" />
+                            <div class="min-w-0 flex-1">
+                                <p class="line-clamp-2 font-medium break-words">{{ t.subject }}</p>
+                                <p class="truncate text-xs text-ink-700">De {{ t.sender }} · {{ relativeTime(t.updated_at) }}</p>
                             </div>
-                            <UiButton variant="primary" @click="router.post(route('envelopes.sign-now', t.id))">Assinar</UiButton>
+                            <UiButton variant="primary" class="shrink-0" @click="router.post(route('envelopes.sign-now', t.id))">Assinar</UiButton>
                         </li>
                     </ul>
                 </UiCard>
-                <UiCard title="Atividade recente" :padded="false">
-                    <UiEmptyState v-if="!activity.length" title="Nenhum envelope ainda" description="Envie seu primeiro documento para assinatura." />
+
+                <UiCard title="Visão geral" :padded="false" class="xl:col-start-3 xl:row-span-2 xl:row-start-1 xl:self-start">
+                    <ul class="divide-y divide-ink-100">
+                        <li v-for="o in overviewRows" :key="o.label">
+                            <Link :href="o.href" class="flex items-center justify-between gap-4 px-4 py-3.5 hover:bg-ink-050 sm:px-5">
+                                <span class="min-w-0">{{ o.label }}</span>
+                                <span class="flex shrink-0 items-center gap-2">
+                                    <span class="font-display text-2xl font-semibold tabular-nums">{{ o.value }}</span>
+                                    <ChevronRight :size="16" class="text-ink-500" aria-hidden="true" />
+                                </span>
+                            </Link>
+                        </li>
+                    </ul>
+                </UiCard>
+
+                <UiCard title="Atividade recente" :padded="false" class="min-w-0 xl:col-span-2">
+                    <template v-if="activity.length" #actions>
+                        <Link :href="route('envelopes.index')" class="text-sm font-medium text-accent-600 hover:underline">Ver todos</Link>
+                    </template>
+                    <UiEmptyState v-if="!activity.length" title="Nenhum envelope ainda" :description="canSend ? 'Envie seu primeiro documento para assinatura e acompanhe aqui quem já assinou.' : 'Os envelopes enviados por você ou para você aparecem aqui.'">
+                        <template #icon><Mail :size="28" /></template>
+                    </UiEmptyState>
                     <ul v-else class="divide-y divide-ink-100">
                         <li v-for="a in activity" :key="a.id">
-                            <Link :href="route('envelopes.show', a.id)" class="flex items-center justify-between gap-4 px-5 py-4 hover:bg-ink-050">
-                                <div class="min-w-0">
-                                    <p class="truncate font-medium">{{ a.subject }}</p>
+                            <!-- Celular: a situação embaixo do nome, que fica com a largura toda. -->
+                            <Link :href="route('envelopes.show', a.id)" class="flex flex-col items-start gap-2 px-4 py-4 hover:bg-ink-050 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5">
+                                <div class="w-full min-w-0 sm:w-auto sm:flex-1">
+                                    <p class="truncate font-medium" v-tooltip.truncated="a.subject">{{ a.subject }}</p>
                                     <p class="text-xs text-ink-700">{{ relativeTime(a.updated_at) }}</p>
                                 </div>
                                 <UiStatus :status="a.status" :label="a.status_label" :progress="a.progress" :waiting-for="a.waiting_for" />
@@ -64,13 +95,6 @@ const start = () => router.post(route('envelopes.store'));
                     </ul>
                 </UiCard>
             </div>
-            <UiCard title="Visão geral">
-                <dl class="space-y-4">
-                    <Link :href="route('envelopes.index', { folder: 'inprogress', sender: 'me' })" class="flex items-center justify-between rounded-sm p-2 hover:bg-ink-050"><dt>Aguardando outras pessoas</dt><dd class="font-display text-2xl font-semibold">{{ overview.waiting }}</dd></Link>
-                    <Link :href="route('envelopes.index', { folder: 'expiring' })" class="flex items-center justify-between rounded-sm p-2 hover:bg-ink-050"><dt>Expiram em breve</dt><dd class="font-display text-2xl font-semibold">{{ overview.expiring }}</dd></Link>
-                    <Link :href="route('envelopes.index', { folder: 'completed' })" class="flex items-center justify-between rounded-sm p-2 hover:bg-ink-050"><dt>Concluídos (6 meses)</dt><dd class="font-display text-2xl font-semibold">{{ overview.completed }}</dd></Link>
-                </dl>
-            </UiCard>
         </div>
     </AppLayout>
 </template>

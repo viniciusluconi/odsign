@@ -72,6 +72,12 @@ const balanceCard = (key: string) => {
     return { value: providerBalance(p), detail: p.snapshot.fetched_at ? `${extra}atualizado ${relativeTime(p.snapshot.fetched_at)}` : 'ainda não consultado' };
 };
 const deliveredPct = computed(() => (props.kpis.month_total ? Math.round((props.kpis.delivered / props.kpis.month_total) * 100) : 0));
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const monthDetail = computed(() => {
+    const k = props.kpis;
+    if (!k.month_total) return 'nenhum envio neste mês';
+    return `${plural(k.month_parts, 'parte', 'partes')} · ${deliveredPct.value}% entregues · ${plural(k.failed, 'falha', 'falhas')}${k.fallback ? ` · ${k.fallback} pela reserva` : ''}`;
+});
 
 const refreshing = ref(false);
 const refresh = () => router.post(route('superadmin.sms.refresh'), {}, { preserveScroll: true, onStart: () => (refreshing.value = true), onFinish: () => (refreshing.value = false) });
@@ -95,10 +101,10 @@ const primaryLimit = computed(() => {
             <UiButton :loading="refreshing" :disabled="!anyKey" @click="refresh"><RefreshCw :size="20" />Atualizar saldos</UiButton>
         </template>
 
-        <section v-if="!anyKey" class="mb-6 flex flex-wrap items-start gap-5 rounded-lg border border-ink-100 bg-white p-6">
-            <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><MessageSquareText :size="28" /></span>
-            <div class="min-w-0 flex-1">
-                <h2 class="text-2xl font-semibold">Conecte o SMS da plataforma</h2>
+        <section v-if="!anyKey" class="mb-6 flex flex-wrap items-start gap-5 rounded-lg border border-ink-100 bg-white p-4 sm:p-6">
+            <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><MessageSquareText :size="24" /></span>
+            <div class="min-w-[14rem] flex-1">
+                <h2 class="text-xl font-semibold">Conecte o SMS da plataforma</h2>
                 <p class="mt-1 max-w-2xl text-sm text-ink-700">
                     O {{ appName }} envia o código do cadastro público, códigos de confirmação e de recuperação de senha, convites e avisos de documento (forma de envio SMS) e os lembretes de cobrança pela SMS Mais, com a Comtele como reserva
                     automática. É uma única conta da plataforma: contas e usuários não conectam o próprio SMS. A quantidade de envios de cada conta segue o plano.
@@ -118,12 +124,7 @@ const primaryLimit = computed(() => {
             <StatCard label="Ordem de envio" :value="routeCard.value" :detail="routeCard.detail" :tone="routeCard.tone" :icon="routeCard.icon" />
             <StatCard label="Saldo SMS Mais" :value="balanceCard('smsmais').value" :detail="balanceCard('smsmais').detail" />
             <StatCard label="Saldo Comtele" :value="balanceCard('comtele').value" :detail="balanceCard('comtele').detail" />
-            <StatCard
-                label="SMS no mês"
-                :value="kpis.month_total"
-                :detail="kpis.month_total ? `${kpis.month_parts} parte(s) · ${deliveredPct}% entregues · ${kpis.failed} falha(s)${kpis.fallback ? ` · ${kpis.fallback} pela reserva` : ''}` : 'nenhum envio neste mês'"
-                :tone="kpis.failed || kpis.uncertain ? 'warning' : 'default'"
-            />
+            <StatCard label="SMS no mês" :value="kpis.month_total" :detail="monthDetail" :tone="kpis.failed || kpis.uncertain ? 'warning' : 'default'" />
         </div>
 
         <PageTabs v-model="tab" :tabs="tabs" label="SMS" />

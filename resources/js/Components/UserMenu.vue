@@ -4,18 +4,30 @@ import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiDropdown, { type MenuItem } from '@/Components/ui/UiDropdown.vue';
 import type { AuthUser } from '@/types';
 
-// Gatilho do menu do usuário no cabeçalho (app e superadmin): avatar + nome + chevron.
+// Gatilho do menu do usuário no cabeçalho (app e superadmin): avatar + nome + chevron. Abaixo do lg (celular e tablet),
+// só o avatar e o chevron, para o cabeçalho não apertar a busca e o sino; o nome nunca quebra linha (corta com "…").
 defineProps<{ user: AuthUser; items: MenuItem[] }>();
 </script>
 
 <template>
     <UiDropdown :items="items" label="Perfil">
         <template #default="{ open }">
-            <button type="button" class="flex items-center gap-2 rounded-full py-1 pr-2 pl-1 text-sm text-ink-700 hover:bg-ink-050" :aria-label="`Perfil de ${user.name}`" :aria-expanded="open">
+            <button
+                type="button"
+                class="flex h-10 min-w-0 items-center gap-2 rounded-full py-1 pr-2 pl-1 text-sm text-ink-700 hover:bg-ink-050"
+                :aria-label="`Perfil de ${user.name}`"
+                aria-haspopup="menu"
+                :aria-expanded="open"
+            >
                 <UiAvatar :name="user.name" :text="user.initials" :src="user.avatar_url" :color-index="user.id" size="sm" />
-                <span class="hidden sm:inline">{{ user.name }}</span>
-                <ChevronDown :size="16" class="transition-transform" :class="{ 'rotate-180': open }" aria-hidden="true" />
+                <span v-tooltip.truncated.bottom="user.name" class="hidden max-w-[12rem] truncate lg:block">{{ user.name }}</span>
+                <ChevronDown :size="16" class="shrink-0 transition-transform" :class="{ 'rotate-180': open }" aria-hidden="true" />
             </button>
+        </template>
+        <!-- Quem está conectado, no topo do menu (no tablet e no celular o nome não aparece no cabeçalho). -->
+        <template #header>
+            <p class="truncate text-sm font-semibold text-ink-900">{{ user.name }}</p>
+            <p v-if="user.email" class="truncate text-xs text-ink-700">{{ user.email }}</p>
         </template>
     </UiDropdown>
 </template>

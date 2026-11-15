@@ -13,6 +13,7 @@ export function envelopeMenu(
     }
     return [
         { label: 'Continuar editando', action: () => router.visit(route('envelopes.prepare', e.id)), hidden: e.status !== 'created' || !opts.canManage },
+        { label: 'Continuar correção', action: () => router.visit(route('envelopes.prepare', e.id)), hidden: e.status !== 'correct' || !opts.canManage },
         { label: 'Reenviar', action: post('envelopes.resend'), hidden: !inProgress || e.status === 'correct' || !opts.canManage },
         { label: 'Corrigir', action: post('envelopes.correct'), hidden: !inProgress || e.status === 'correct' || !opts.canManage },
         { label: 'Baixar documento', action: () => (window.location.href = route('envelopes.download', [e.id, e.status === 'completed' ? 'signed' : 'original'])) },

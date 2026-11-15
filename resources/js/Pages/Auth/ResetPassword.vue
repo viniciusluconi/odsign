@@ -16,9 +16,9 @@ const confirmErr = computed(() => (form.password_confirmation ? confirmError(for
     <Head title="Nova senha" />
     <AuthLayout title="Criar nova senha">
         <form class="space-y-4" @submit.prevent="form.post(route('password.update'))">
-            <UiInput id="email" v-model="form.email" label="E-mail" type="email" required :error="form.errors.email" />
-            <UiInput id="password" v-model="form.password" label="Nova senha" type="password" required :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" :error="form.errors.password || localError" />
-            <UiInput id="password_confirmation" v-model="form.password_confirmation" label="Confirmar senha" type="password" required :error="confirmErr" />
+            <UiInput id="email" v-model="form.email" label="E-mail" type="email" autocomplete="username" required :error="form.errors.email" />
+            <UiInput id="password" v-model="form.password" label="Nova senha" type="password" autocomplete="new-password" required :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" :error="form.errors.password || localError" />
+            <UiInput id="password_confirmation" v-model="form.password_confirmation" label="Confirmar senha" type="password" autocomplete="new-password" required :error="confirmErr" />
             <UiButton type="submit" variant="primary" block :loading="form.processing" :disabled="!!localError || !!confirmErr">Salvar senha</UiButton>
         </form>
     </AuthLayout>

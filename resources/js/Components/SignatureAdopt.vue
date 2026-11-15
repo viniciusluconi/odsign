@@ -145,10 +145,14 @@ defineExpose({ produce });
         />
         <div class="mt-4 min-h-[180px]">
             <div v-if="tab === 'style'" class="grid gap-2" role="radiogroup" aria-label="Estilo da assinatura">
-                <label v-for="f in SIGNATURE_FONTS" :key="f.key" class="flex cursor-pointer items-center gap-4 rounded-sm border px-4 py-2" :class="font === f.key ? 'border-accent-600 bg-accent-100' : 'border-ink-100 hover:border-ink-500'">
-                    <input v-model="font" type="radio" name="sig-font" :value="f.key" class="accent-accent-600" />
-                    <span class="border-t-[1.5px] border-l-[1.5px] border-nanquim pt-1 pl-3"><span class="block text-[9px] font-bold tracking-[0.1em] text-ink-700 uppercase">Assinado eletronicamente</span><span :class="f.cls" class="text-3xl leading-tight">{{ fullName || 'Seu nome' }}</span></span>
-                    <span :class="f.cls" class="ml-auto text-2xl">{{ ini }}</span>
+                <!-- Celular: nome longo quebra a linha em vez de alargar a janela; as iniciais ficam à direita. -->
+                <label v-for="f in SIGNATURE_FONTS" :key="f.key" class="flex cursor-pointer items-center gap-3 rounded-sm border px-3 py-2 sm:gap-4 sm:px-4" :class="font === f.key ? 'border-accent-600 bg-accent-100' : 'border-ink-100 hover:border-ink-500'">
+                    <input v-model="font" type="radio" name="sig-font" :value="f.key" class="shrink-0 accent-accent-600" />
+                    <span class="min-w-0 border-t-[1.5px] border-l-[1.5px] border-nanquim pt-1 pl-3"
+                        ><span class="block text-[9px] font-bold tracking-[0.1em] text-ink-700 uppercase">Assinado eletronicamente</span
+                        ><span :class="f.cls" class="block text-2xl leading-tight break-words sm:text-3xl">{{ fullName || 'Seu nome' }}</span></span
+                    >
+                    <span :class="f.cls" class="ml-auto shrink-0 text-2xl">{{ ini }}</span>
                 </label>
             </div>
             <div v-else-if="tab === 'draw'">

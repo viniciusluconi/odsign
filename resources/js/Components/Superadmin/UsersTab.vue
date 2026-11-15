@@ -4,7 +4,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { MoreVertical, Plus, X } from '@/icons';
+import { MoreVertical, Plus } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -38,10 +38,20 @@ const moveOpen = ref(false);
 const moveTo = ref<number | null>(null);
 const apply = (p: Record<string, unknown>) => router.get(route('superadmin.users.index'), { ...props.filters, ...p } as Record<string, any>, { preserveState: true, replace: true, onSuccess: () => (selected.value = []) });
 let t: ReturnType<typeof setTimeout> | undefined;
+let skipSearch = false;
 watch(q, (v) => {
     clearTimeout(t);
+    if (skipSearch) return void (skipSearch = false);
     t = setTimeout(() => apply({ q: v, page: 1 }), 350);
 });
+const filtered = computed(() => !!props.filters.q || !!props.filters.account || !!props.filters.role || props.filters.view !== 'all');
+/** Limpa busca, situação, conta e papel num pedido só (sem o segundo pedido da busca). */
+function clearFilters() {
+    if (q.value) skipSearch = true;
+    q.value = '';
+    apply({ q: '', view: 'all', account: null, role: null, page: 1 });
+}
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
 const view = computed({ get: () => props.filters.view, set: (v: string) => apply({ view: v, page: 1 }) });
 function open(u?: UserRow) {
     editing.value = u ?? null;
@@ -52,7 +62,10 @@ function bulk(action: string, extra: Record<string, unknown> = {}) {
     router.post(route('superadmin.users.bulk'), { action, ids: selected.value, ...extra } as Record<string, any>, { preserveScroll: true, onSuccess: () => ((selected.value = []), (moveOpen.value = false)) });
 }
 const allChecked = computed({ get: () => !!props.users.data.length && selected.value.length === props.users.data.length, set: (v: boolean) => (selected.value = v ? props.users.data.map((u) => u.id) : []) });
-const filteredAccount = computed(() => props.accounts.find((a) => a.id === Number(props.filters.account)));
+function openMove() {
+    moveTo.value = null;
+    moveOpen.value = true;
+}
 const views = computed(() => [
     { key: 'all', label: 'Todos', count: props.counts.all },
     { key: 'active', label: 'Ativos', count: props.counts.active },
@@ -68,65 +81,74 @@ const sorts = [
 </script>
 
 <template>
-    <UiFilterBar class="mb-4">
-        <SearchInput v-model="q" placeholder="Nome ou e-mail" width="w-72" />
+    <UiFilterBar>
+        <SearchInput v-model="q" placeholder="Nome ou e-mail" width="w-full sm:w-72" />
         <ViewPills v-model="view" :views="views" />
         <UiFilterMenu label="Conta" placeholder="Todas" :model-value="filters.account ? Number(filters.account) : null" :options="[{ value: null, label: 'Todas as contas' }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]" @update:model-value="(v) => apply({ account: v, page: 1 })" />
         <UiFilterMenu label="Papel" :model-value="filters.role" :options="[{ value: null, label: 'Todos os papéis' }, ...Object.entries(roles).map(([value, label]) => ({ value, label }))]" @update:model-value="(v) => apply({ role: v, page: 1 })" />
         <UiFilterMenu label="Ordenar" :model-value="filters.sort" :options="sorts" @update:model-value="(v) => apply({ sort: v, page: 1 })" />
+        <button v-if="filtered" type="button" class="text-sm text-accent-600 hover:underline" @click="clearFilters">Limpar filtros</button>
     </UiFilterBar>
-    <p v-if="filteredAccount" class="mb-3 inline-flex items-center gap-2 rounded-full bg-info-100 px-3 py-1 text-sm text-info-600">
-        Conta: <b>{{ filteredAccount.name }}</b>
-        <button type="button" class="-m-1 rounded-full p-1 hover:bg-info-600/10" aria-label="Remover filtro de conta" @click="apply({ account: null, page: 1 })"><X :size="16" /></button>
-    </p>
-    <div v-if="selected.length" class="mb-3 flex flex-wrap items-center gap-2 rounded-sm bg-accent-100 px-4 py-2 text-sm">
-        <b>{{ selected.length }} selecionado(s)</b>
-        <template v-if="filters.view === 'deleted'"><UiButton size="sm" @click="bulk('restore')">Restaurar</UiButton></template>
+    <div v-if="selected.length" class="mt-4 flex flex-wrap items-center gap-2 rounded-sm bg-accent-100 px-4 py-2 text-sm">
+        <span class="mr-1 font-semibold">{{ plural(selected.length, 'selecionado', 'selecionados') }}</span>
+        <UiButton v-if="filters.view === 'deleted'" size="sm" @click="bulk('restore')">Restaurar</UiButton>
         <template v-else>
-            <UiButton size="sm" @click="bulk('block')">Bloquear</UiButton><UiButton size="sm" @click="bulk('unblock')">Desbloquear</UiButton>
-            <UiButton size="sm" @click="moveOpen = true">Mover de conta</UiButton><UiButton size="sm" @click="bulk('logout')">Encerrar sessões</UiButton><UiButton size="sm" @click="bulk('delete')">Excluir</UiButton>
+            <UiButton size="sm" @click="bulk('block')">Bloquear</UiButton>
+            <UiButton size="sm" @click="bulk('unblock')">Desbloquear</UiButton>
+            <UiButton size="sm" @click="openMove">Mover de conta</UiButton>
+            <UiButton size="sm" @click="bulk('logout')">Encerrar sessões</UiButton>
+            <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')">Excluir</UiButton>
         </template>
-        <button type="button" class="ml-auto text-ink-700 hover:underline" @click="selected = []">Limpar seleção</button>
+        <button type="button" class="ml-auto text-accent-600 hover:underline" @click="selected = []">Limpar seleção</button>
     </div>
     <UiDataTable>
         <table v-if="users.data.length" class="ods-table">
-            <thead><tr><th class="w-10"><input v-model="allChecked" type="checkbox" class="accent-accent-600" aria-label="Selecionar tudo" /></th><th>Usuário</th><th class="hidden md:table-cell">Conta</th><th class="hidden lg:table-cell">Papel</th><th class="hidden sm:table-cell">Situação</th><th class="hidden lg:table-cell">Último acesso</th><th class="w-12"></th></tr></thead>
+            <thead><tr><th class="w-10"><input v-model="allChecked" type="checkbox" class="accent-accent-600" aria-label="Selecionar tudo" /></th><th>Usuário</th><th class="hidden md:table-cell">Conta</th><th class="hidden xl:table-cell">Papel</th><th class="hidden sm:table-cell">Situação</th><th class="hidden lg:table-cell">Último acesso</th><th class="w-12"><span class="sr-only">Ações</span></th></tr></thead>
             <tbody>
                 <tr v-for="u in users.data" :key="u.id" :class="{ 'opacity-60': u.deleted }">
                     <td><input v-model="selected" type="checkbox" :value="u.id" class="accent-accent-600" :aria-label="`Selecionar ${u.name}`" /></td>
-                    <td class="w-full max-w-0 md:w-auto md:max-w-none">
+                    <!-- A célula do usuário encolhe em qualquer largura: as colunas que aparecem com a tela cabem sem rolar de lado. -->
+                    <td class="w-full max-w-0">
                         <div class="flex items-center gap-3">
                             <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
                             <div class="min-w-0">
-                                <Link :href="route('superadmin.users.show', u.id)" class="font-medium hover:underline">{{ u.name }}</Link>
+                                <Link :href="route('superadmin.users.show', u.id)" class="block truncate font-medium hover:underline">{{ u.name }}</Link>
                                 <p class="truncate text-xs text-ink-700">{{ u.email }}</p>
-                                <!-- Celular: conta e situação abaixo do nome (as colunas ficam escondidas). -->
-                                <p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-700 md:hidden">
-                                    <span class="truncate">{{ u.account ?? 'sem conta' }}</span><UiBadge class="sm:hidden" :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge>
+                                <!-- Até o computador largo: o papel abaixo do nome (no celular, também a conta e a situação). -->
+                                <p class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-ink-700 xl:hidden">
+                                    <span class="max-w-full truncate md:hidden">{{ u.account ?? 'sem conta' }} ·</span><span>{{ roles[u.role] }}</span><UiBadge class="sm:hidden" :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge>
                                 </p>
                             </div>
                         </div>
                     </td>
-                    <td class="hidden md:table-cell">
+                    <td class="hidden whitespace-nowrap md:table-cell">
                         <Link v-if="u.account && canAccounts" :href="route('superadmin.accounts.show', u.account_id!)" class="hover:underline">{{ u.account }}</Link>
                         <span v-else>{{ u.account ?? '—' }}</span>
                     </td>
-                    <td class="hidden lg:table-cell">{{ roles[u.role] }}</td>
-                    <td class="hidden sm:table-cell"><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
+                    <td class="hidden whitespace-nowrap xl:table-cell">{{ roles[u.role] }}</td>
+                    <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
                     <td class="whitespace-nowrap text-ink-700 hidden lg:table-cell" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
                     <td><UiDropdown :items="userMenu(u, me, { edit: () => open(u), detail: true })"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
                 </tr>
             </tbody>
         </table>
-        <UiEmptyState v-else title="Nenhum usuário encontrado" :description="filters.q ? 'Ajuste a busca ou os filtros.' : 'Superadmins ficam em Equipe, não nesta lista.'">
-            <UiButton v-if="!filters.q && filters.view !== 'deleted'" variant="primary" @click="open()"><Plus :size="20" />Novo usuário</UiButton>
+        <UiEmptyState v-else-if="filters.view === 'deleted' && !filters.q && !filters.account && !filters.role" title="A lixeira está vazia" description="Usuários excluídos ficam aqui e podem ser restaurados." />
+        <UiEmptyState v-else-if="filtered" title="Nenhum usuário encontrado" description="Nenhum usuário com essa busca ou esses filtros.">
+            <UiButton @click="clearFilters">Limpar filtros</UiButton>
+        </UiEmptyState>
+        <UiEmptyState v-else title="Nenhum usuário ainda" description="Os usuários das contas de clientes aparecem aqui. A equipe Superadmin fica em Equipe.">
+            <UiButton variant="primary" @click="open()"><Plus :size="20" />Novo usuário</UiButton>
         </UiEmptyState>
     </UiDataTable>
     <UiPagination :meta="users.meta" @page="(n) => apply({ page: n })" />
 
     <UserFormDrawer v-model:open="drawer" :user="editing" :accounts="accounts" :roles="roles" :account-id="filters.account ? Number(filters.account) : null" />
-    <UiModal v-model:open="moveOpen" title="Mover para a conta" size="sm">
-        <UiSelect v-model="moveTo" label="Conta de destino" :options="accounts.map((a) => ({ value: a.id, label: a.name }))" placeholder="Selecione" />
-        <template #footer><UiButton variant="primary" :disabled="!moveTo" @click="bulk('move', { account_id: moveTo })">Mover</UiButton></template>
+    <UiModal v-model:open="moveOpen" title="Mover para outra conta" size="sm">
+        <p class="mb-4 text-sm text-ink-700">{{ plural(selected.length, 'usuário selecionado vai', 'usuários selecionados vão') }} para a conta escolhida.</p>
+        <UiSelect id="move-account" v-model="moveTo" label="Conta de destino" :options="accounts.map((a) => ({ value: a.id, label: a.name }))" placeholder="Selecione" />
+        <template #footer>
+            <UiButton variant="ghost" @click="moveOpen = false">Cancelar</UiButton>
+            <UiButton variant="primary" :disabled="!moveTo" @click="bulk('move', { account_id: moveTo })">Mover</UiButton>
+        </template>
     </UiModal>
 </template>

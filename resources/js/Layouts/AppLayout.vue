@@ -112,9 +112,17 @@ const items = computed<NavItem[]>(() => {
                 label: 'Modelos',
                 icon: LayoutTemplate,
                 href: route('templates.index'),
-                active: pathname.value.startsWith('/modelos'),
+                active: pathname.value.startsWith('/modelos') || pathname.value.startsWith('/envios-em-massa'),
                 hidden: !has('templates'),
-                children: [tplView('all', 'Todos os modelos'), tplView('mine', 'Meus modelos'), tplView('deleted', 'Eliminados')],
+                children: [
+                    tplView('all', 'Todos os modelos'),
+                    tplView('mine', 'Meus modelos'),
+                    tplView('deleted', 'Eliminados'),
+                    // Envio em massa por planilha (parte de um modelo): para quem envia, com a funcionalidade no plano.
+                    ...(has('bulk_send') && has('envelopes.send') && user.value?.role !== 'viewer'
+                        ? [{ key: 'batches', label: 'Envios em massa', href: route('batches.index'), active: pathname.value.startsWith('/envios-em-massa') || pathname.value.endsWith('/envio-em-massa') }]
+                        : []),
+                ],
             },
             { key: 'reports', label: 'Relatórios', icon: BarChart3, href: route('reports.index'), active: pathname.value.startsWith('/relatorios'), hidden: !has('reports') },
             { key: 'contacts', label: 'Contatos', icon: Contact, href: route('contacts.index'), active: pathname.value.startsWith('/contatos'), hidden: !has('contacts') },

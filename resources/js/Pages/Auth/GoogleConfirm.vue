@@ -4,7 +4,6 @@ import { Head, router, useForm } from '@inertiajs/vue3';
 import { MessageSquareText } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import GoogleIcon from '@/Components/icons/GoogleIcon.vue';
-import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 
@@ -35,25 +34,27 @@ const cancel = () => router.post(route('google.confirm.cancel'));
 <template>
     <Head title="Confirme que é você" />
     <AuthLayout title="Confirme que é você" subtitle="Primeira entrada com o Google nesta conta.">
-        <UiAlert tone="info" class="mb-5">
-            <span class="flex items-start gap-2">
-                <GoogleIcon :size="20" class="shrink-0" />
-                <span>Para ligar a conta Google <b>{{ googleEmail }}</b> à sua conta <b>{{ email }}</b>, confirme uma vez com a senha atual{{ sms ? ' ou com um código por SMS' : '' }}. Depois, é só continuar com o Google.</span>
-            </span>
-        </UiAlert>
+        <div class="mb-5 flex items-start gap-3 rounded-canto bg-accent-100 p-3 text-sm">
+            <GoogleIcon :size="20" class="shrink-0" />
+            <p class="min-w-0">
+                Para ligar a conta Google <b class="break-all">{{ googleEmail }}</b> à sua conta <b class="break-all">{{ email }}</b>, confirme uma vez com a senha atual{{ sms ? ' ou com um código por SMS' : '' }}. Depois, é só continuar com o Google.
+            </p>
+        </div>
         <form class="space-y-4" @submit.prevent="confirmPassword">
             <UiInput id="password" v-model="passwordForm.password" label="Senha atual" type="password" autocomplete="current-password" required autofocus :error="passwordForm.errors.password" />
             <UiButton type="submit" variant="primary" block :loading="passwordForm.processing">Confirmar e entrar</UiButton>
         </form>
         <template v-if="sms">
             <div class="my-5 flex items-center gap-3 text-xs text-ink-700" aria-hidden="true"><span class="h-px flex-1 bg-ink-100" />ou<span class="h-px flex-1 bg-ink-100" /></div>
-            <UiButton v-if="!sent" variant="secondary" block :loading="sending" @click="sendCode"><MessageSquareText :size="20" />Receber código por SMS em {{ sms }}</UiButton>
+            <UiButton v-if="!sent" variant="secondary" block :loading="sending" @click="sendCode"><MessageSquareText v-if="!sending" :size="20" />Receber código por SMS em {{ sms }}</UiButton>
             <form v-else class="space-y-4" @submit.prevent="confirmCode">
                 <UiInput id="code" :model-value="codeForm.code" label="Código de 6 dígitos" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required class="text-center text-2xl tracking-[0.5em] tabular-nums" :error="codeForm.errors.code" :help="`Enviado por SMS para ${sms}. Vale por ${ttl} minutos.`" @update:model-value="onlyDigits" />
                 <UiButton type="submit" variant="secondary" block :loading="codeForm.processing" :disabled="codeForm.code.length !== 6">Confirmar com o código</UiButton>
                 <button type="button" class="text-sm text-accent-600 hover:underline disabled:text-ink-500 disabled:no-underline" :disabled="wait > 0 || sending" @click="sendCode">{{ wait > 0 ? `Reenviar em ${wait} s` : 'Reenviar código' }}</button>
             </form>
         </template>
-        <p class="mt-6 text-center"><button type="button" class="text-sm text-accent-600 hover:underline" @click="cancel">Voltar para o login</button></p>
+        <template #below>
+            <button type="button" class="text-accent-600 hover:underline" @click="cancel">Voltar para o login</button>
+        </template>
     </AuthLayout>
 </template>

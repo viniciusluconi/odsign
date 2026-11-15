@@ -13,7 +13,7 @@ export interface Suggestion {
     contact_id?: number | null;
 }
 
-const props = defineProps<{ label?: string; error?: string | null; required?: boolean; placeholder?: string; fetcher: (q: string) => Promise<Suggestion[]>; id?: string }>();
+const props = defineProps<{ label?: string; error?: string | null; required?: boolean; placeholder?: string; fetcher: (q: string) => Promise<Suggestion[]>; id?: string; disabled?: boolean }>();
 const model = defineModel<string | null>();
 const emit = defineEmits<{ select: [s: Suggestion] }>();
 const items = ref<Suggestion[]>([]);
@@ -23,7 +23,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 watch(model, (q) => {
     clearTimeout(timer);
-    if (!q || q.length < 2) {
+    if (!q || q.length < 2 || props.disabled) {
         items.value = [];
         return;
     }
@@ -70,7 +70,8 @@ function onKey(e: KeyboardEvent) {
                 :aria-expanded="open"
                 autocomplete="off"
                 :placeholder="placeholder"
-                class="h-10 w-full rounded-md border bg-white px-3"
+                :disabled="disabled"
+                class="h-10 w-full rounded-md border bg-white px-3 disabled:opacity-50"
                 :class="error ? 'border-danger-600' : 'border-ink-500'"
                 @keydown="onKey"
                 @blur="onBlur"

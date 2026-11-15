@@ -11,7 +11,7 @@ import UiSelect from '@/Components/ui/UiSelect.vue';
 import { PASSWORD_MIN } from '@/lib/validation';
 import type { Option, UserRow } from './types';
 
-/** Criar/editar usuário de cliente. Conceder Superadmin fica na página Equipe. */
+/** Criar/editar usuário de cliente: quem é, onde fica (conta e papel lado a lado) e a senha. Conceder Superadmin fica na página Equipe. */
 const props = defineProps<{ user: UserRow | null; accounts: Option[]; roles: Record<string, string>; accountId?: number | null }>();
 const open = defineModel<boolean>('open', { default: false });
 const form = useForm({ name: '', email: '', phone: '', account_id: null as number | null, role: 'sender', status: 'active', password: '' });
@@ -34,18 +34,39 @@ function submit() {
 
 <template>
     <UiDrawer v-model:open="open" :title="user ? 'Editar usuário' : 'Novo usuário'">
-        <form id="u-form" class="space-y-4" @submit.prevent="submit">
-            <UiInput v-model="form.name" label="Nome" required :error="form.errors.name" />
-            <UiInput v-model="form.email" label="E-mail" type="email" required :error="form.errors.email" />
+        <form id="u-form" class="space-y-5" @submit.prevent="submit">
+            <UiInput id="u-name" v-model="form.name" label="Nome" required :error="form.errors.name" />
+            <UiInput id="u-email" v-model="form.email" label="E-mail" type="email" required :error="form.errors.email" />
             <div>
-                <UiPhoneInput v-model="form.phone" label="Celular (WhatsApp)" :required="phoneRequired && !user" :error="form.errors.phone" :help="user?.phone && normalizePhone(form.phone) !== user.phone ? 'Trocar o número pede uma nova confirmação pelo WhatsApp.' : 'A pessoa confirma o número com um código pelo WhatsApp no primeiro acesso.'" />
-                <UiBadge v-if="user?.phone" class="mt-1" :tone="user.phone_verified ? 'success' : 'warning'">{{ user.phone_verified ? 'Celular confirmado' : 'Celular não confirmado' }}</UiBadge>
+                <UiPhoneInput
+                    id="u-phone"
+                    v-model="form.phone"
+                    label="Celular (WhatsApp)"
+                    :required="phoneRequired && !user"
+                    :error="form.errors.phone"
+                    :help="user?.phone && normalizePhone(form.phone) !== user.phone ? 'Trocar o número pede uma nova confirmação pelo WhatsApp.' : 'A pessoa confirma o número com um código pelo WhatsApp no primeiro acesso.'"
+                />
+                <UiBadge v-if="user?.phone" class="mt-1.5" :tone="user.phone_verified ? 'success' : 'warning'">{{ user.phone_verified ? 'Celular confirmado' : 'Celular não confirmado' }}</UiBadge>
             </div>
-            <UiSelect v-model="form.account_id" label="Conta" :disabled="!!accountId && !user" :options="accounts.map((a) => ({ value: a.id, label: a.name }))" :error="form.errors.account_id" />
-            <UiSelect v-model="form.role" label="Papel na conta" :options="Object.entries(roles).map(([value, label]) => ({ value, label }))" />
-            <UiSelect v-if="user" v-model="form.status" label="Situação" :options="[{ value: 'active', label: 'Ativo' }, { value: 'blocked', label: 'Bloqueado' }]" />
-            <UiInput v-model="form.password" :label="user ? 'Definir nova senha (opcional)' : 'Senha'" type="password" :required="!user" :help="`Mínimo de ${PASSWORD_MIN} caracteres. Sem convite: o usuário já pode entrar.`" :error="form.errors.password" />
+            <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+                <UiSelect id="u-account" v-model="form.account_id" label="Conta" :disabled="!!accountId && !user" :options="accounts.map((a) => ({ value: a.id, label: a.name }))" :error="form.errors.account_id" />
+                <UiSelect id="u-role" v-model="form.role" label="Papel na conta" :options="Object.entries(roles).map(([value, label]) => ({ value, label }))" :error="form.errors.role" />
+            </div>
+            <UiSelect v-if="user" id="u-status" v-model="form.status" label="Situação" :options="[{ value: 'active', label: 'Ativo' }, { value: 'blocked', label: 'Bloqueado' }]" :error="form.errors.status" />
+            <UiInput
+                id="u-password"
+                v-model="form.password"
+                :label="user ? 'Nova senha (opcional)' : 'Senha'"
+                type="password"
+                autocomplete="new-password"
+                :required="!user"
+                :help="user ? `Em branco, a senha atual continua. Mínimo de ${PASSWORD_MIN} caracteres.` : `Mínimo de ${PASSWORD_MIN} caracteres. A pessoa já pode entrar com ela, sem convite.`"
+                :error="form.errors.password"
+            />
         </form>
-        <template #footer><UiButton variant="ghost" @click="open = false">Cancelar</UiButton><UiButton variant="primary" type="submit" form="u-form" :loading="form.processing">Salvar</UiButton></template>
+        <template #footer>
+            <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>
+            <UiButton variant="primary" type="submit" form="u-form" :loading="form.processing">{{ user ? 'Salvar' : 'Criar usuário' }}</UiButton>
+        </template>
     </UiDrawer>
 </template>

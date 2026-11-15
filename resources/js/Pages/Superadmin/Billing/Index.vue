@@ -4,7 +4,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { AlarmClock, CircleAlert, MessageSquareText, MoreVertical, Plus, Receipt, Repeat, X, Building2 } from '@/icons';
+import { AlarmClock, CircleAlert, MessageSquareText, MoreVertical, Plus, Receipt, Repeat, Building2 } from '@/icons';
 import BillingReminders, { type ReminderSettings } from '@/Components/Superadmin/BillingReminders.vue';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
@@ -72,7 +72,6 @@ const views = computed(() => [
 ]);
 /** Só pendentes e vencidas podem ser pagas/canceladas (o backend recusa as demais). */
 const settled = (p: Pay) => !['pending', 'overdue'].includes(p.status);
-const filteredAccount = computed(() => props.accounts.find((a) => a.id === Number(props.filters.account)));
 const tabs = computed(() => [
     { key: 'payments', label: 'Faturas', icon: Receipt, count: total.value },
     { key: 'subscriptions', label: 'Assinaturas', icon: Repeat, count: props.subscriptions.length },
@@ -92,7 +91,9 @@ const payMenu = (p: Pay) => [
     { divider: true, label: '', hidden: settled(p) },
     { label: 'Cancelar cobrança', danger: true, action: () => router.post(route('superadmin.billing.cancel', p.id), {}, { preserveScroll: true }), hidden: settled(p) },
 ];
+const editingSub = ref<Sub | null>(null);
 const editSub = (s?: Sub) => {
+    editingSub.value = s ?? null;
     // Plano pelo id (nomes de plano podem se repetir); fora de venda, fica para escolher.
     sub.defaults({ account_id: s?.account_id ?? null, plan_id: props.plans.find((p) => p.id === s?.plan_id)?.id ?? null, discount: s?.discount ?? 0, courtesy: s?.courtesy ?? false, billing_type: types.find((t) => t.value === s?.billing_type)?.value ?? 'UNDEFINED', next_due_date: s?.next_due_date ?? today });
     sub.reset();
@@ -100,67 +101,91 @@ const editSub = (s?: Sub) => {
     subDrawer.value = true;
 };
 const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < today;
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
+const typeLabel = (v: string | null) => types.find((t) => t.value === v)?.label ?? '';
+/** Próximo marco da assinatura: fim do teste, fim do plano cancelado ou o vencimento. */
+const subDue = (s: Sub) => (s.status === 'trial' ? `teste até ${formatDate(s.trial_ends_at, false)}` : s.canceled_at ? `plano até ${formatDate(s.ends_at, false)}` : formatDate(s.next_due_date, false));
+const clearFilters = () => apply({ status: null, account: null, page: 1 });
 </script>
 
 <template>
     <Head title="Cobranças" />
     <SuperadminLayout title="Cobranças">
-        <template #actions>
-            <UiButton variant="secondary" @click="editSub()"><Repeat :size="20" />Nova assinatura</UiButton>
-            <UiButton variant="primary" @click="payDrawer = true"><Plus :size="20" />Cobrança avulsa</UiButton>
+        <!-- Ações da aba: em Faturas a principal é a cobrança avulsa; em Assinaturas, a nova assinatura. As abas de ajuste não têm. -->
+        <template v-if="tab === 'payments' || tab === 'subscriptions'" #actions>
+            <template v-if="tab === 'payments'">
+                <UiButton @click="editSub()"><Repeat :size="20" />Nova assinatura</UiButton>
+                <UiButton variant="primary" @click="payDrawer = true"><Plus :size="20" />Cobrança avulsa</UiButton>
+            </template>
+            <template v-else>
+                <UiButton @click="payDrawer = true"><Plus :size="20" />Cobrança avulsa</UiButton>
+                <UiButton variant="primary" @click="editSub()"><Repeat :size="20" />Nova assinatura</UiButton>
+            </template>
         </template>
 
         <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <StatCard label="Receita mensal recorrente" :value="money(stats.mrr)" :detail="`${stats.subscriptions} assinatura(s) pagante(s) · ${stats.courtesy} cortesia(s)`" tone="accent" />
-            <StatCard label="Recebido no mês" :value="money(stats.received_month)" :detail="`${stats.received_month_count} pagamento(s) confirmado(s)`" tone="success" :href="route('superadmin.billing.index', { status: 'received' })" />
-            <StatCard label="A receber" :value="money(stats.pending_value)" :detail="`${counts.pending ?? 0} cobrança(s) pendente(s)`" :href="route('superadmin.billing.index', { status: 'pending' })" />
-            <StatCard label="Vencidas" :value="money(stats.overdue_value)" :detail="`${stats.overdue_count} cobrança(s) em atraso`" :tone="stats.overdue_count ? 'danger' : 'default'" :icon="stats.overdue_count ? CircleAlert : undefined" :href="route('superadmin.billing.index', { status: 'overdue' })" />
+            <StatCard label="Receita recorrente" :value="money(stats.mrr)" :detail="`por mês · ${plural(stats.subscriptions, 'pagante', 'pagantes')}${stats.courtesy ? ` · ${plural(stats.courtesy, 'cortesia', 'cortesias')}` : ''}`" tone="accent" />
+            <StatCard label="Recebido no mês" :value="money(stats.received_month)" :detail="plural(stats.received_month_count, 'pagamento', 'pagamentos')" tone="success" :href="route('superadmin.billing.index', { status: 'received' })" />
+            <StatCard label="A receber" :value="money(stats.pending_value)" :detail="plural(counts.pending ?? 0, 'pendente', 'pendentes')" :href="route('superadmin.billing.index', { status: 'pending' })" />
+            <StatCard label="Vencidas" :value="money(stats.overdue_value)" :detail="`${stats.overdue_count.toLocaleString('pt-BR')} em atraso`" :tone="stats.overdue_count ? 'danger' : 'default'" :icon="stats.overdue_count ? CircleAlert : undefined" :href="route('superadmin.billing.index', { status: 'overdue' })" />
         </div>
 
         <UiAlert v-if="!asaasActive" tone="warning" class="mb-5">
-            Asaas desligado: cobranças são registradas apenas localmente.
+            Asaas desligado: as cobranças ficam só registradas aqui (sem Pix, boleto ou cartão e sem baixa automática).
             <Link v-if="has('superadmin.integrations')" :href="route('superadmin.integrations.index', { tab: 'asaas' })" class="font-medium underline">Configurar o Asaas</Link>
-            para emitir Pix/boleto/cartão e receber status por webhook.
         </UiAlert>
 
         <PageTabs v-model="tab" :tabs="tabs" label="Cobranças" />
 
         <!-- Faturas -->
         <template v-if="tab === 'payments'">
-            <UiFilterBar class="mb-4">
+            <UiFilterBar>
                 <ViewPills v-model="status" :views="views" />
                 <UiFilterMenu label="Conta" placeholder="Todas" :model-value="filters.account ? Number(filters.account) : null" :options="[{ value: null, label: 'Todas as contas' }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]" @update:model-value="(v) => apply({ account: v, page: 1 })" />
+                <button v-if="filters.status || filters.account" type="button" class="text-sm text-accent-600 hover:underline" @click="clearFilters">Limpar filtros</button>
             </UiFilterBar>
-            <p v-if="filteredAccount" class="mb-3 inline-flex items-center gap-2 rounded-full bg-info-100 px-3 py-1 text-sm text-info-600">
-                Conta: <b>{{ filteredAccount.name }}</b>
-                <button type="button" class="-m-1 rounded-full p-1 hover:bg-info-600/10" aria-label="Remover filtro de conta" @click="apply({ account: null, page: 1 })"><X :size="16" /></button>
-            </p>
             <UiDataTable>
                 <table v-if="payments.data.length" class="ods-table">
-                    <thead><tr><th>Conta</th><th class="hidden lg:table-cell">Descrição</th><th class="text-right">Valor</th><th class="hidden md:table-cell">Vencimento</th><th class="hidden lg:table-cell">Forma</th><th>Situação</th><th class="w-12"></th></tr></thead>
+                    <thead><tr><th>Conta</th><th class="hidden xl:table-cell">Descrição</th><th class="text-right">Valor</th><th class="hidden md:table-cell">Vencimento</th><th class="hidden xl:table-cell">Forma</th><th class="hidden sm:table-cell">Situação</th><th class="w-12"><span class="sr-only">Ações</span></th></tr></thead>
                     <tbody>
                         <tr v-for="p in payments.data" :key="p.id">
-                            <td>
+                            <td class="w-full max-w-0 xl:w-auto xl:max-w-none">
                                 <div class="flex items-center gap-3">
                                     <UiIconAvatar :icon="Building2" :color-index="p.account_id" size="md" />
-                                    <Link v-if="has('superadmin.accounts')" :href="route('superadmin.accounts.show', p.account_id)" class="font-medium hover:underline">{{ p.account }}</Link>
-                                    <span v-else class="font-medium">{{ p.account }}</span>
+                                    <div class="min-w-0">
+                                        <Link v-if="has('superadmin.accounts')" :href="route('superadmin.accounts.show', p.account_id)" class="block truncate font-medium hover:underline">{{ p.account }}</Link>
+                                        <span v-else class="block truncate font-medium">{{ p.account }}</span>
+                                        <!-- Tablet: a descrição abaixo do nome (a coluna entra no computador largo) -->
+                                        <p v-if="p.description" class="hidden truncate text-xs text-ink-700 md:block xl:hidden">{{ p.description }}</p>
+                                        <!-- Celular: vencimento e situação abaixo do nome -->
+                                        <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-ink-700 md:hidden">
+                                            <span>Vence {{ formatDate(p.due_date, false) }}</span>
+                                            <span v-if="p.status === 'overdue' || isLate(p.due_date, p.status)" class="text-danger-600">{{ relativeTime(p.due_date) }}</span>
+                                            <UiBadge class="sm:hidden" :tone="tone(p.status)">{{ p.status_label }}</UiBadge>
+                                        </p>
+                                    </div>
                                 </div>
                             </td>
-                            <td class="hidden lg:table-cell">{{ p.description ?? '—' }} <UiBadge v-if="p.asaas" tone="info">Asaas</UiBadge></td>
-                            <td class="text-right font-medium tabular-nums">{{ money(p.value) }}</td>
-                            <td class="whitespace-nowrap hidden md:table-cell">
+                            <td class="hidden xl:table-cell">
+                                <span class="block max-w-xs">{{ p.description ?? '—' }}</span>
+                                <UiBadge v-if="p.asaas" tone="info" class="mt-1">Asaas</UiBadge>
+                            </td>
+                            <td class="text-right font-medium whitespace-nowrap tabular-nums">{{ money(p.value) }}</td>
+                            <td class="hidden whitespace-nowrap md:table-cell">
                                 {{ formatDate(p.due_date, false) }}
                                 <span v-if="p.status === 'overdue' || isLate(p.due_date, p.status)" class="block text-xs text-danger-600">{{ relativeTime(p.due_date) }}</span>
                             </td>
-                            <td class="text-ink-700 hidden lg:table-cell">{{ types.find((t) => t.value === p.billing_type)?.label }}</td>
-                            <td><UiBadge :tone="tone(p.status)">{{ p.status_label }}</UiBadge></td>
-                            <td><UiDropdown :items="payMenu(p)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Ações da cobrança"><MoreVertical :size="24" /></button></UiDropdown></td>
+                            <td class="hidden whitespace-nowrap text-ink-700 xl:table-cell">{{ typeLabel(p.billing_type) }}</td>
+                            <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="tone(p.status)">{{ p.status_label }}</UiBadge></td>
+                            <td><UiDropdown :items="payMenu(p)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações da cobrança de ${p.account}`"><MoreVertical :size="24" /></button></UiDropdown></td>
                         </tr>
                     </tbody>
                 </table>
-                <UiEmptyState v-else title="Nenhuma cobrança" :description="filters.status || filters.account ? 'Ajuste os filtros.' : 'Crie uma assinatura ou uma cobrança avulsa.'">
-                    <UiButton v-if="!filters.status && !filters.account" variant="primary" @click="payDrawer = true"><Plus :size="20" />Cobrança avulsa</UiButton>
+                <UiEmptyState v-else-if="filters.status || filters.account" title="Nenhuma cobrança encontrada" description="Nenhuma cobrança com esses filtros.">
+                    <UiButton @click="clearFilters">Limpar filtros</UiButton>
+                </UiEmptyState>
+                <UiEmptyState v-else title="Nenhuma cobrança ainda" description="Assine uma conta em um plano para gerar as cobranças recorrentes ou crie uma cobrança avulsa.">
+                    <UiButton variant="primary" @click="payDrawer = true"><Plus :size="20" />Cobrança avulsa</UiButton>
                 </UiEmptyState>
             </UiDataTable>
             <UiPagination :meta="payments.meta" @page="(n) => apply({ page: n })" />
@@ -169,25 +194,32 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
         <!-- Assinaturas -->
         <UiDataTable v-else-if="tab === 'subscriptions'">
             <table v-if="subscriptions.length" class="ods-table">
-                <thead><tr><th>Conta</th><th class="hidden md:table-cell">Plano</th><th class="text-right hidden lg:table-cell">Valor</th><th class="text-right hidden lg:table-cell">Desconto</th><th class="text-right">Efetivo/ciclo</th><th class="hidden md:table-cell">Próximo venc.</th><th>Situação</th><th class="w-24"></th></tr></thead>
+                <thead><tr><th>Conta</th><th class="hidden xl:table-cell">Plano</th><th class="text-right">Valor/ciclo</th><th class="hidden md:table-cell">Próximo venc.</th><th class="hidden sm:table-cell">Situação</th><th class="w-24"><span class="sr-only">Ações</span></th></tr></thead>
                 <tbody>
                     <tr v-for="s in subscriptions" :key="s.id">
-                        <td>
+                        <td class="w-full max-w-0 xl:w-auto xl:max-w-none">
                             <div class="flex items-center gap-3">
                                 <UiIconAvatar :icon="Building2" :color-index="s.account_id" size="md" />
-                                <Link v-if="has('superadmin.accounts')" :href="route('superadmin.accounts.show', s.account_id)" class="font-medium hover:underline">{{ s.account }}</Link>
-                                <span v-else class="font-medium">{{ s.account }}</span>
+                                <div class="min-w-0">
+                                    <Link v-if="has('superadmin.accounts')" :href="route('superadmin.accounts.show', s.account_id)" class="block truncate font-medium hover:underline">{{ s.account }}</Link>
+                                    <span v-else class="block truncate font-medium">{{ s.account }}</span>
+                                    <!-- Até o computador largo: o plano abaixo do nome (no celular, também o próximo marco e a situação) -->
+                                    <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-ink-700 xl:hidden">
+                                        <span>{{ s.plan }}<span class="md:hidden"> · {{ subDue(s) }}</span></span>
+                                        <UiBadge v-if="s.canceled_at" class="sm:hidden" tone="warning">Cancelada pelo cliente</UiBadge>
+                                        <UiBadge v-else class="sm:hidden" :tone="tone(s.status)">{{ s.status_label }}</UiBadge>
+                                    </p>
+                                </div>
                             </div>
                         </td>
-                        <td class="hidden md:table-cell"><UiBadge tone="info">{{ s.plan }}</UiBadge> <UiBadge v-if="s.asaas" tone="neutral">Asaas</UiBadge></td>
-                        <td class="text-right tabular-nums hidden lg:table-cell">{{ money(s.value) }}</td>
-                        <td class="text-right text-ink-700 tabular-nums hidden lg:table-cell">{{ s.discount ? `− ${money(s.discount)}` : '—' }}</td>
-                        <td class="text-right font-medium tabular-nums">{{ s.courtesy ? 'cortesia' : money(s.effective) }}</td>
-                        <td class="whitespace-nowrap hidden md:table-cell">
-                            {{ s.status === 'trial' ? `teste até ${formatDate(s.trial_ends_at, false)}` : s.canceled_at ? `plano até ${formatDate(s.ends_at, false)}` : formatDate(s.next_due_date, false) }}
+                        <td class="hidden whitespace-nowrap xl:table-cell"><UiBadge tone="info">{{ s.plan }}</UiBadge><UiBadge v-if="s.asaas" tone="neutral" class="ml-1">Asaas</UiBadge></td>
+                        <td class="text-right whitespace-nowrap tabular-nums">
+                            <span class="font-medium">{{ s.courtesy ? 'cortesia' : money(s.effective) }}</span>
+                            <span v-if="s.discount && !s.courtesy" class="block text-xs text-ink-500"><s>{{ money(s.value) }}</s> · −{{ money(s.discount) }}</span>
                         </td>
-                        <td><UiBadge v-if="s.canceled_at" tone="warning">Cancelada pelo cliente</UiBadge><UiBadge v-else :tone="tone(s.status)">{{ s.status_label }}</UiBadge></td>
-                        <td class="text-right"><UiButton size="sm" variant="secondary" @click="editSub(s)">Alterar</UiButton></td>
+                        <td class="hidden whitespace-nowrap md:table-cell">{{ subDue(s) }}</td>
+                        <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge v-if="s.canceled_at" tone="warning">Cancelada pelo cliente</UiBadge><UiBadge v-else :tone="tone(s.status)">{{ s.status_label }}</UiBadge></td>
+                        <td class="text-right"><UiButton size="sm" @click="editSub(s)">Alterar</UiButton></td>
                     </tr>
                 </tbody>
             </table>
@@ -200,29 +232,35 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
         <BillingReminders v-else-if="tab === 'reminders'" :reminders="reminders" />
 
         <!-- Inadimplência -->
-        <div v-else class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <UiCard title="Suspensão automática" class="lg:col-span-2">
-                <form class="space-y-4" @submit.prevent="overdue.put(route('superadmin.billing.settings'), { preserveScroll: true })">
-                    <p class="text-sm text-ink-700">Suspender automaticamente contas com cobrança vencida há mais de N dias. A conta é reativada sozinha quando não restar cobrança vencida (paga ou cancelada); contas suspensas manualmente e a conta da equipe do Superadmin não são afetadas.</p>
-                    <UiInput v-model.number="overdue.overdue_days" type="number" min="0" max="120" label="Dias de atraso para suspender" help="0 desliga a suspensão automática." class="max-w-xs" :error="overdue.errors.overdue_days" />
-                    <div class="border-t border-ink-100 pt-4"><UiButton type="submit" variant="primary" :loading="overdue.processing">Salvar</UiButton></div>
-                </form>
-            </UiCard>
+        <div v-else class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+            <form class="lg:col-span-2" @submit.prevent="overdue.put(route('superadmin.billing.settings'), { preserveScroll: true })">
+                <UiCard title="Suspensão automática" description="Suspende a conta com cobrança vencida há mais dias do que o informado. Ela volta sozinha quando não restar cobrança vencida (paga ou cancelada).">
+                    <div class="max-w-xs">
+                        <UiInput id="overdue-days" v-model.number="overdue.overdue_days" type="number" min="0" max="120" label="Dias de atraso para suspender" help="0 desliga a suspensão automática." :error="overdue.errors.overdue_days" />
+                    </div>
+                    <p class="ods-help mt-4">Contas suspensas à mão e a conta da equipe do Superadmin ficam de fora.</p>
+                    <template #footer>
+                        <span v-if="overdue.isDirty" class="text-sm text-ink-700">Há alterações não salvas.</span>
+                        <UiButton type="submit" variant="primary" :loading="overdue.processing" :disabled="!overdue.isDirty">Salvar</UiButton>
+                    </template>
+                </UiCard>
+            </form>
             <UiCard title="Situação atual">
                 <dl class="space-y-2.5 text-sm">
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Suspensão automática</dt><dd><UiBadge :tone="overdueDays ? 'success' : 'neutral'">{{ overdueDays ? `após ${overdueDays} dia(s)` : 'desligada' }}</UiBadge></dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Suspensão automática</dt><dd><UiBadge :tone="overdueDays ? 'success' : 'neutral'">{{ overdueDays ? `após ${plural(overdueDays, 'dia', 'dias')}` : 'desligada' }}</UiBadge></dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-700">Cobranças vencidas</dt><dd class="tabular-nums">{{ stats.overdue_count }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-700">Valor em atraso</dt><dd class="tabular-nums">{{ money(stats.overdue_value) }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-700">Asaas</dt><dd>{{ asaasActive ? 'ativo' : 'desligado' }}</dd></div>
                 </dl>
-                <p class="mt-4 text-xs text-ink-700">A verificação roda diariamente pelo agendador (<code>billing:suspend-overdue</code>).</p>
+                <p class="ods-help mt-4">A verificação roda todo dia pelo agendador (<code>billing:suspend-overdue</code>).</p>
             </UiCard>
         </div>
 
-        <UiDrawer v-model:open="subDrawer" title="Assinatura da conta">
-            <form id="sub-form" class="space-y-4" @submit.prevent="sub.post(route('superadmin.billing.subscribe'), { preserveScroll: true, onSuccess: () => (subDrawer = false) })">
-                <UiSelect v-model="sub.account_id" label="Conta" placeholder="Selecione" :options="accounts.map((a) => ({ value: a.id, label: a.name }))" :error="sub.errors.account_id" />
+        <UiDrawer v-model:open="subDrawer" :title="editingSub ? `Assinatura · ${editingSub.account}` : 'Nova assinatura'">
+            <form id="sub-form" class="space-y-5" @submit.prevent="sub.post(route('superadmin.billing.subscribe'), { preserveScroll: true, onSuccess: () => (subDrawer = false) })">
+                <UiSelect id="sub-account" v-model="sub.account_id" label="Conta" placeholder="Selecione" :options="accounts.map((a) => ({ value: a.id, label: a.name }))" :error="sub.errors.account_id" />
                 <UiSelect
+                    id="sub-plan"
                     v-model="sub.plan_id"
                     label="Plano"
                     placeholder="Selecione"
@@ -230,20 +268,26 @@ const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < to
                     :error="sub.errors.plan_id"
                     @update:model-value="planChosen"
                 />
-                <UiInput v-model.number="sub.discount" type="number" step="0.01" min="0" label="Desconto (R$)" :help="chosenPct ? `Preenchido com o desconto do plano (${chosenPct}%).` : undefined" :error="sub.errors.discount" />
-                <UiSwitch v-model="sub.courtesy" label="Cortesia (sem cobrança)" />
-                <UiSelect v-model="sub.billing_type" label="Forma de pagamento" :options="types" :error="sub.errors.billing_type" />
-                <UiInput v-model="sub.next_due_date" type="date" label="Primeiro vencimento" :error="sub.errors.next_due_date" />
+                <UiSwitch v-model="sub.courtesy" label="Cortesia" description="A conta usa o plano sem pagar: nenhuma cobrança é gerada." />
+                <div class="sm:w-1/2 sm:pr-1.5">
+                    <UiInput id="sub-discount" v-model.number="sub.discount" type="number" step="0.01" min="0" label="Desconto (R$)" :help="chosenPct ? `Preenchido com o desconto do plano (${chosenPct}%).` : 'Por ciclo, sobre o preço do plano.'" :error="sub.errors.discount" />
+                </div>
+                <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+                    <UiSelect id="sub-type" v-model="sub.billing_type" label="Forma de pagamento" :options="types" :error="sub.errors.billing_type" />
+                    <UiInput id="sub-due" v-model="sub.next_due_date" type="date" label="Primeiro vencimento" :error="sub.errors.next_due_date" />
+                </div>
             </form>
-            <template #footer><UiButton variant="ghost" @click="subDrawer = false">Cancelar</UiButton><UiButton variant="primary" type="submit" form="sub-form" :loading="sub.processing">Salvar</UiButton></template>
+            <template #footer><UiButton variant="ghost" @click="subDrawer = false">Cancelar</UiButton><UiButton variant="primary" type="submit" form="sub-form" :loading="sub.processing">{{ editingSub ? 'Salvar' : 'Criar assinatura' }}</UiButton></template>
         </UiDrawer>
         <UiDrawer v-model:open="payDrawer" title="Cobrança avulsa">
-            <form id="pay-form" class="space-y-4" @submit.prevent="pay.post(route('superadmin.billing.one-off'), { preserveScroll: true, onSuccess: () => ((payDrawer = false), pay.reset()) })">
-                <UiSelect v-model="pay.account_id" label="Conta" placeholder="Selecione" :options="accounts.map((a) => ({ value: a.id, label: a.name }))" :error="pay.errors.account_id" />
-                <UiInput v-model="pay.value" type="number" step="0.01" min="1" label="Valor (R$)" required :error="pay.errors.value" />
-                <UiInput v-model="pay.due_date" type="date" label="Vencimento" required :error="pay.errors.due_date" />
-                <UiInput v-model="pay.description" label="Descrição" required :error="pay.errors.description" />
-                <UiSelect v-model="pay.billing_type" label="Forma de pagamento" :options="types" :error="pay.errors.billing_type" />
+            <form id="pay-form" class="space-y-5" @submit.prevent="pay.post(route('superadmin.billing.one-off'), { preserveScroll: true, onSuccess: () => ((payDrawer = false), pay.reset()) })">
+                <UiSelect id="pay-account" v-model="pay.account_id" label="Conta" placeholder="Selecione" :options="accounts.map((a) => ({ value: a.id, label: a.name }))" :error="pay.errors.account_id" />
+                <UiInput id="pay-description" v-model="pay.description" label="Descrição" required placeholder="Ex.: Implantação e treinamento" :error="pay.errors.description" />
+                <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+                    <UiInput id="pay-value" v-model="pay.value" type="number" step="0.01" min="1" label="Valor (R$)" required :error="pay.errors.value" />
+                    <UiInput id="pay-due" v-model="pay.due_date" type="date" label="Vencimento" required :error="pay.errors.due_date" />
+                </div>
+                <UiSelect id="pay-type" v-model="pay.billing_type" label="Forma de pagamento" :options="types" :error="pay.errors.billing_type" />
             </form>
             <template #footer><UiButton variant="ghost" @click="payDrawer = false">Cancelar</UiButton><UiButton variant="primary" type="submit" form="pay-form" :loading="pay.processing">Criar cobrança</UiButton></template>
         </UiDrawer>

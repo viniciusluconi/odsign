@@ -67,14 +67,16 @@ function start() {
     emailForm.post(route('signup.start'), { preserveScroll: true });
 }
 const restart = () => !blocked() && router.post(route('signup.restart'));
+/** "1 envelope", "5 envelopes": plural certo, nunca "envelope(s)". */
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const planLine = computed(() => {
     const p = props.plan;
     if (!p) return null;
-    const envelopes = p.max_envelopes_month === null ? 'envelopes ilimitados' : `${p.max_envelopes_month} envelope(s) por mês`;
+    const envelopes = p.max_envelopes_month === null ? 'envelopes ilimitados' : `${count(p.max_envelopes_month, 'envelope', 'envelopes')} por mês`;
     // Plano do cadastro com teste grátis: a conta já começa nele, pelos dias do teste.
     // Plano de entrada (o Starter): grátis pelos dias dele, só no cadastro.
-    const free = p.free_days ? `grátis por ${p.free_days === 1 ? '1 dia' : `${p.free_days} dias`}` : 'grátis';
-    return `Plano ${p.name} ${free}: ${envelopes}${p.max_users ? `, ${p.max_users} usuário(s)` : ''}.`;
+    const free = p.free_days ? `grátis por ${count(p.free_days, 'dia', 'dias')}` : 'grátis';
+    return `Plano ${p.name} ${free}: ${envelopes}${p.max_users ? `, ${count(p.max_users, 'usuário', 'usuários')}` : ''}.`;
 });
 
 // ---------------------------------------------------------------- 2/3 dados
@@ -120,6 +122,8 @@ const editPhone = () => !blocked() && router.post(route('signup.edit'));
 const codeError = computed(() => codeForm.errors.code || ((page.props.errors ?? {}) as Record<string, string>).code);
 
 const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dados', code: 'Confirme seu celular' })[props.step]);
+/** Etapa do cartão (2 ou 3 de 3): a primeira é a página limpa do e-mail. */
+const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
 </script>
 
 <template>
@@ -168,7 +172,8 @@ const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dad
                         <UiInput v-else id="email" v-model="emailForm.email" label="E-mail" type="email" autocomplete="email" required autofocus :error="emailForm.errors.email || emailLocal" @blur="emailTouched = true" />
                         <!-- Armadilha para robôs: pessoas não veem nem preenchem este campo. -->
                         <input v-model="emailForm.website" type="text" name="website" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true" />
-                        <UiCheckbox v-model="emailForm.marketing" :label="`Quero receber dicas, novidades e ofertas do ${appName} por e-mail e WhatsApp. Posso cancelar quando quiser.`" />
+                        <!-- Mesmo texto gravado como prova do aceite (MarketingConsent::text); o "e-mail" sem quebra no hífen -->
+                        <UiCheckbox v-model="emailForm.marketing">Quero receber dicas, novidades e ofertas do {{ appName }} por <span class="whitespace-nowrap">e-mail</span> e WhatsApp. Posso cancelar quando quiser.</UiCheckbox>
                         <p class="text-xs leading-5 text-ink-700">
                             Ao selecionar Começar agora, você concorda com os
                             <a v-if="termsUrl" :href="termsUrl" target="_blank" rel="noopener" class="text-accent-600 underline">Termos de Uso</a><template v-else>Termos de Uso</template>
@@ -190,26 +195,29 @@ const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dad
             <div class="relative z-10 flex min-h-screen items-center justify-center p-4 sm:p-8">
                 <div role="dialog" aria-modal="true" aria-labelledby="signup-title" class="grid grid-cols-1 w-full max-w-4xl overflow-hidden rounded-lg bg-white shadow-modal md:grid-cols-2">
                     <div class="flex min-h-[520px] flex-col p-6 sm:p-10">
-                        <p class="text-xs font-medium text-ink-700 tabular-nums">{{ step === 'details' ? '2 / 3' : '3 / 3' }}</p>
+                        <!-- Etapa 2 ou 3 de 3: a barra mostra o quanto falta -->
+                        <div class="flex items-center gap-3">
+                            <span class="flex gap-1" aria-hidden="true"><span v-for="i in 3" :key="i" class="h-1 w-6 rounded-full" :class="i <= stepNumber ? 'bg-accent-600' : 'bg-ink-100'" /></span>
+                            <p class="text-xs font-medium text-ink-700 tabular-nums">Etapa {{ stepNumber }} de 3</p>
+                        </div>
 
                         <template v-if="step === 'details'">
-                            <h1 id="signup-title" class="mt-3 text-[32px] leading-10 font-semibold">Vamos começar!</h1>
-                            <p class="mt-2 text-ink-700">Vamos começar pelo básico. Insira suas informações abaixo.</p>
+                            <h1 id="signup-title" class="mt-4 text-[32px] leading-10 font-semibold">Vamos começar!</h1>
+                            <p class="mt-2 text-ink-700">Conte um pouco sobre você.</p>
                             <form class="mt-6 space-y-4" novalidate @submit.prevent="next">
-                                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
                                     <UiInput id="first_name" v-model="detailsForm.first_name" label="Nome" autocomplete="given-name" required autofocus :error="detailsForm.errors.first_name || local.first_name" />
                                     <UiInput id="last_name" v-model="detailsForm.last_name" label="Sobrenome" autocomplete="family-name" required :error="detailsForm.errors.last_name || local.last_name" />
                                 </div>
                                 <UiPhoneInput id="phone" v-model="detailsForm.phone" label="Celular" required :error="detailsForm.errors.phone || local.phone" :help="`Com DDD. Enviaremos um código por SMS para confirmar. Pelo WhatsApp, você recebe as mensagens da sua conta no ${appName}.`" />
-                                <UiInput id="company" v-model="detailsForm.company" label="Empresa (opcional)" autocomplete="organization" :error="detailsForm.errors.company" help="Nome da conta. Vazio: usamos o seu nome." />
+                                <UiInput id="company" v-model="detailsForm.company" label="Empresa (opcional)" autocomplete="organization" :error="detailsForm.errors.company" help="Vira o nome da conta. Em branco, usamos o seu nome." />
                                 <UiInput v-if="!google" id="password" v-model="detailsForm.password" label="Crie uma senha" type="password" autocomplete="new-password" required :error="detailsForm.errors.password || local.password" :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" />
                                 <UiButton type="submit" variant="primary" size="lg" block :loading="detailsForm.processing">Próximo<ArrowRight :size="20" /></UiButton>
                             </form>
-                            <p class="mt-4 text-xs text-ink-700">E-mail da conta: <b class="text-ink-900">{{ email }}</b><template v-if="google"> (entra com o Google)</template></p>
                         </template>
 
                         <template v-else>
-                            <h1 id="signup-title" class="mt-3 text-[32px] leading-10 font-semibold">Confirme seu celular</h1>
+                            <h1 id="signup-title" class="mt-4 text-[32px] leading-10 font-semibold">Confirme seu celular</h1>
                             <p class="mt-2 text-ink-700">Enviamos um código de 6 dígitos por SMS para <b class="text-ink-900 tabular-nums">{{ masked }}</b>. Digite-o para liberar o acesso.</p>
                             <form class="mt-6 space-y-4" @submit.prevent="verify">
                                 <UiInput
@@ -227,14 +235,20 @@ const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dad
                                     @update:model-value="onlyDigits"
                                 />
                                 <UiButton type="submit" variant="primary" size="lg" block :loading="codeForm.processing" :disabled="codeForm.code.length !== 6">Confirmar e entrar</UiButton>
-                                <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                                <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
                                     <button type="button" class="text-accent-600 hover:underline disabled:text-ink-500 disabled:no-underline" :disabled="wait > 0 || resending" @click="resend">{{ wait > 0 ? `Reenviar em ${wait} s` : 'Reenviar código' }}</button>
                                     <button type="button" class="text-accent-600 hover:underline" @click="editPhone">Alterar celular</button>
                                 </div>
                             </form>
                         </template>
 
-                        <div class="mt-auto pt-8"><button type="button" class="text-sm text-accent-600 hover:underline" @click="restart">Usar um endereço de e-mail diferente</button></div>
+                        <!-- O e-mail da conta e como trocá-lo, juntos no pé da coluna -->
+                        <div class="mt-auto pt-8">
+                            <div class="space-y-1 border-t border-ink-100 pt-4 text-sm">
+                                <p class="text-ink-700">E-mail da conta: <b class="font-medium break-all text-ink-900">{{ email }}</b><template v-if="google"> (entra com o Google)</template></p>
+                                <button type="button" class="text-accent-600 hover:underline" @click="restart">Usar um endereço de e-mail diferente</button>
+                            </div>
+                        </div>
                     </div>
                     <SignupIllustration class="hidden md:flex" :variant="step" :app-name="appName" :ttl="ttl" :masked="masked" :plan="plan" />
                 </div>

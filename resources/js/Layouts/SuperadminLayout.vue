@@ -11,7 +11,9 @@ import { useFeature } from '@/composables/useFeature';
 import { useMobileNav } from '@/composables/useMobileNav';
 import { useSidebar } from '@/composables/useSidebar';
 
-defineProps<{ title: string }>();
+/** `title`: o título da página. `back`: link de voltar acima do título nas páginas de detalhe (ex.: uma conta), que
+ * então mostram o próprio cabeçalho; com ele, o título da seção (ex.: Clientes) não aparece em cima. */
+defineProps<{ title: string; back?: { href: string; label: string } }>();
 const page = usePage();
 const user = computed(() => page.props.auth.user);
 const menu = [
@@ -157,7 +159,8 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
             </header>
             <main class="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:p-8">
                 <!-- Título e botões da página no conteúdo, como no app (o cabeçalho fica com o sino e o menu do usuário). -->
-                <UiPageHeader :title="title" class="mb-6"><slot name="actions" /></UiPageHeader>
+                <Link v-if="back" :href="back.href" class="mb-4 inline-flex items-center gap-1 text-sm text-ink-700 hover:text-ink-900"><ArrowLeft :size="18" />{{ back.label }}</Link>
+                <UiPageHeader v-else :title="title" class="mb-6"><slot name="actions" /></UiPageHeader>
                 <slot />
             </main>
         </div>

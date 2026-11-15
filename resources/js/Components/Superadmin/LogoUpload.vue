@@ -42,7 +42,7 @@ function clear() {
         <!-- A própria prévia é o botão de enviar/trocar; ao passar o mouse (ou no foco por teclado) mostra a ação. -->
         <button
             type="button"
-            class="group relative flex h-11 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-sm border border-dashed transition-colors"
+            class="group relative flex h-11 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-dashed transition-colors"
             :class="[dark ? 'border-white/30 bg-brand-950 hover:border-white/70' : 'border-ink-500 bg-surface-muted hover:border-ink-900', favicon ? 'w-11' : 'min-w-28 px-2.5']"
             :aria-label="`${preview ? 'Trocar' : 'Enviar'} ${label.toLowerCase()}`"
             v-tooltip="preview ? 'Trocar imagem' : 'Enviar imagem'"

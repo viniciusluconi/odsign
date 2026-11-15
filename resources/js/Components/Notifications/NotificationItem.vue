@@ -25,6 +25,7 @@ import {
     Receipt,
     Rocket,
     SearchCheck,
+    Send,
     Trash2,
     TriangleAlert,
 } from '@/icons';
@@ -61,6 +62,7 @@ const ICONS: Record<string, Component> = {
     Receipt,
     Rocket,
     SearchCheck,
+    Send,
     Trash2,
     TriangleAlert,
 };
@@ -108,10 +110,11 @@ function open() {
                 <template v-if="showCategory && n.category_label"> · {{ n.category_label }}</template>
             </p>
         </div>
+        <!-- Na tela de toque (sem passar o mouse), os botões ficam sempre à vista e um pouco maiores, para o dedo acertar. -->
         <div v-if="!readonly" class="relative z-10 -mr-1.5 flex shrink-0 items-start gap-0.5">
             <button
                 type="button"
-                class="flex h-[26px] w-[26px] items-center justify-center rounded-sm hover:bg-ink-100"
+                class="flex h-[26px] w-[26px] items-center justify-center rounded-sm hover:bg-ink-100 [@media(hover:none)]:h-8 [@media(hover:none)]:w-8"
                 :aria-label="n.read ? 'Marcar como não lida' : 'Marcar como lida'"
                 v-tooltip="n.read ? 'Marcar como não lida' : 'Marcar como lida'"
                 @click="toggleRead(n)"
@@ -123,7 +126,7 @@ function open() {
             </button>
             <button
                 type="button"
-                class="flex h-[26px] w-[26px] items-center justify-center rounded-sm text-ink-700 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-ink-100 hover:text-ink-900 [@media(hover:none)]:opacity-100"
+                class="flex h-[26px] w-[26px] items-center justify-center rounded-sm text-ink-700 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-ink-100 hover:text-ink-900 [@media(hover:none)]:h-8 [@media(hover:none)]:w-8 [@media(hover:none)]:opacity-100"
                 :aria-label="n.archived ? 'Devolver à caixa de entrada' : 'Arquivar'"
                 v-tooltip="n.archived ? 'Devolver à caixa de entrada' : 'Arquivar'"
                 @click="setArchived(n, !n.archived)"

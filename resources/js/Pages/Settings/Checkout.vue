@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, BadgePercent, Barcode, Check, CircleCheck, Copy, CreditCard, Download, ExternalLink, Lock, QrCode, ShieldCheck } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
@@ -338,10 +338,7 @@ const shownDiscount = computed(() => Math.max(0, Math.round((shownList.value - s
 const shownPlanDiscount = computed(() => Math.max(0, Math.round((shownDiscount.value - (shownCoupon.value?.discount ?? 0)) * 100) / 100));
 const shownPlanDiscountPct = computed(() => (shownList.value > 0 ? Math.round((shownPlanDiscount.value / shownList.value) * 100) : 0));
 const shownPerMonth = computed(() => Math.round((shownPrice.value / 12) * 100) / 100);
-const extBtn = (variant: 'accent' | 'secondary') => [
-    'inline-flex h-10 items-center justify-center gap-2 rounded-sm border px-3 text-base font-medium whitespace-nowrap transition-colors duration-100',
-    variant === 'accent' ? 'border-transparent bg-accent-600 text-white hover:bg-accent-700' : 'border-ink-500 bg-transparent text-ink-900 hover:bg-ink-050',
-];
+const appName = computed(() => usePage().props.app.name);
 </script>
 
 <template>
@@ -430,7 +427,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                         </dl>
                         <p class="text-xs text-ink-700">
                             Depois, {{ money(shownPrice) }} por {{ per(shownCycle) }}<template v-if="shownCoupon"> (com {{ shownPlanDiscount ? 'os descontos' : 'o cupom' }}, enquanto você mantiver o plano e o ciclo)</template
-                            ><template v-else-if="shownDiscount"> (com o desconto)</template>, com renovação automática<template v-if="!order"> a partir de {{ formatDate(renewal) }}</template>. Para cancelar, fale com o suporte.
+                            ><template v-else-if="shownDiscount"> (com o desconto)</template>, com renovação automática<template v-if="!order"> a partir de {{ formatDate(renewal) }}</template>. Dá para cancelar quando quiser, em Plano e cobrança.
                         </p>
                         <p v-if="trial && !order" class="text-xs text-ink-700">
                             Você está no teste grátis do plano {{ trial.plan }} até {{ formatDate(trial.until) }}. Ao pagar, a assinatura começa hoje e o teste termina.
@@ -453,7 +450,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                 <section v-if="order?.state === 'paid'" class="rounded-lg border border-ink-100 bg-white p-8 text-center">
                     <CircleCheck :size="48" filled class="mx-auto text-success-600" />
                     <h2 class="mt-4 text-2xl font-semibold">Pagamento confirmado</h2>
-                    <p class="mt-2 text-ink-700">Seu plano <b class="text-ink-900">{{ orderPlan }}</b> já está ativo. Obrigado por escolher o ODSign!</p>
+                    <p class="mt-2 text-ink-700">Seu plano <b class="text-ink-900">{{ orderPlan }}</b> já está ativo. Obrigado por escolher o {{ appName }}!</p>
                     <div class="mt-6 flex flex-wrap justify-center gap-2">
                         <UiButton variant="accent" :href="route('home')">Começar a usar</UiButton>
                         <UiButton :href="route('settings.plan')">Ver plano e cobrança</UiButton>
@@ -520,7 +517,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                         </div>
                         <div class="flex flex-wrap gap-2">
                             <UiButton variant="accent" @click="copy(order.boleto.line, 'Código do boleto')"><Copy :size="20" />Copiar código</UiButton>
-                            <a v-if="order.boleto.pdf_url" :href="order.boleto.pdf_url" target="_blank" rel="noopener" :class="extBtn('secondary')"><Download :size="20" />Baixar boleto (PDF)</a>
+                            <UiButton v-if="order.boleto.pdf_url" :href="order.boleto.pdf_url" external target="_blank" rel="noopener"><Download :size="20" />Baixar boleto (PDF)</UiButton>
                         </div>
                     </div>
                     <UiAlert v-else tone="warning" class="mt-5">
@@ -542,7 +539,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                     <h2 class="text-lg font-semibold">Pedido aguardando pagamento</h2>
                     <p class="mt-2 text-sm text-ink-700">Este pedido foi criado antes da nova página de pagamento. Pague pela cobrança já emitida ou escolha uma forma de pagamento aqui.</p>
                     <div class="mt-4 flex flex-wrap gap-2">
-                        <a v-if="order.invoice_url" :href="order.invoice_url" target="_blank" rel="noopener" :class="extBtn('accent')"><ExternalLink :size="20" />Abrir a cobrança</a>
+                        <UiButton v-if="order.invoice_url" variant="accent" :href="order.invoice_url" external target="_blank" rel="noopener"><ExternalLink :size="20" />Abrir a cobrança</UiButton>
                         <UiButton @click="otherMethod">Escolher forma de pagamento</UiButton>
                     </div>
                 </section>
@@ -565,20 +562,21 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                                 <dd class="font-medium tabular-nums">{{ account.document }}</dd>
                             </div>
                         </dl>
-                        <UiInput
-                            v-if="!account.has_document"
-                            id="ck-document"
-                            :model-value="form.document"
-                            class="mt-4"
-                            label="CPF ou CNPJ da conta"
-                            required
-                            inputmode="numeric"
-                            autocomplete="off"
-                            placeholder="000.000.000-00"
-                            :error="errors.document"
-                            help="Vai na cobrança como pagador."
-                            @update:model-value="(v) => onDoc('document', String(v ?? ''))"
-                        />
+                        <!-- A class do UiInput vai para o campo: o espaço acima fica num envoltório. -->
+                        <div v-if="!account.has_document" class="mt-4 sm:max-w-xs">
+                            <UiInput
+                                id="ck-document"
+                                :model-value="form.document"
+                                label="CPF ou CNPJ da conta"
+                                required
+                                inputmode="numeric"
+                                autocomplete="off"
+                                placeholder="000.000.000-00"
+                                :error="errors.document"
+                                help="Vai na cobrança como pagador."
+                                @update:model-value="(v) => onDoc('document', String(v ?? ''))"
+                            />
+                        </div>
                     </section>
 
                     <section class="rounded-lg border border-ink-100 bg-white p-6">
@@ -682,7 +680,7 @@ const extBtn = (variant: 'accent' | 'secondary') => [
                             </div>
                             <p class="flex gap-2 rounded-sm bg-surface-muted p-3 text-xs text-ink-700">
                                 <Lock :size="16" class="shrink-0 text-accent-600" />
-                                <span>Os dados do cartão seguem por conexão segura direto para o Asaas, que processa o pagamento. O ODSign não guarda o número do cartão nem o código de segurança.</span>
+                                <span>Os dados do cartão seguem por conexão segura direto para o Asaas, que processa o pagamento. O {{ appName }} não guarda o número do cartão nem o código de segurança.</span>
                             </p>
                         </div>
 

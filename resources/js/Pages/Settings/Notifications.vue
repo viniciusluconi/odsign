@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type Component } from 'vue';
+import { computed, watch, type Component } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import {
     AlarmClock,
@@ -68,9 +68,24 @@ const form = useForm({
     email: Object.fromEntries(all.value.filter((t) => t.email !== null).map((t) => [t.key, !!t.email])) as Record<string, boolean>,
 });
 
+// Salva a cada mudança (sem botão no fim da página): uma gravação por vez, e a mudança feita durante uma gravação sai logo
+// depois dela, com o estado final de todas as preferências.
+let again = false;
 function save() {
-    form.put(route('settings.notifications.update'), { preserveScroll: true });
+    if (form.processing) {
+        again = true;
+        return;
+    }
+    form.put(route('settings.notifications.update'), {
+        preserveScroll: true,
+        onFinish: () => {
+            if (!again) return;
+            again = false;
+            save();
+        },
+    });
 }
+watch(() => [form.app, form.email], save, { deep: true });
 </script>
 
 <template>
@@ -79,21 +94,19 @@ function save() {
         <template #actions>
             <UiButton variant="ghost" :href="route('notifications.index')">Ver notificações</UiButton>
         </template>
-        <form class="grid max-w-4xl gap-6" @submit.prevent="save">
-            <p class="text-sm text-ink-700">
-                Escolha o que aparece no sino do cabeçalho e o que também chega por e-mail.
-                <template v-if="sendsEnvelopes">Os destinatários dos seus envelopes continuam recebendo os convites e avisos de sempre: estas preferências valem só para você.</template>
-                <template v-else>Estas preferências valem só para você.</template>
-            </p>
+        <template #description>
+            Escolha o que aparece no sino do cabeçalho e o que também chega por e-mail. Cada mudança é salva na hora e vale só para você.
+            <template v-if="sendsEnvelopes">Os destinatários dos seus envelopes continuam recebendo os convites e avisos de sempre.</template>
+        </template>
+        <div class="grid max-w-4xl grid-cols-1 gap-6">
             <UiAlert v-if="impersonating" tone="warning">As preferências são da própria pessoa: no "acessar como" elas não podem ser alteradas.</UiAlert>
-            <UiCard v-for="g in groups" :key="g.key" :title="g.label" :padded="false">
-                <p class="px-4 pt-4 text-sm text-ink-700 sm:px-5">{{ g.description }}</p>
-                <div class="mt-2 hidden grid-cols-[1fr_96px_96px] gap-4 border-b border-ink-100 px-5 pb-2 text-xs font-semibold text-ink-700 sm:grid">
+            <UiCard v-for="g in groups" :key="g.key" :title="g.label" :description="g.description" :padded="false">
+                <div class="hidden grid-cols-[1fr_96px_96px] gap-4 border-b border-ink-100 px-5 pt-3 pb-2 text-xs font-semibold text-ink-700 sm:grid">
                     <span>Notificação</span>
                     <span class="text-center">No app</span>
                     <span class="text-center">Por e-mail</span>
                 </div>
-                <ul class="divide-y divide-ink-100">
+                <ul class="divide-y divide-linha-tabela">
                     <li v-for="t in g.types" :key="t.key" class="relative grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3.5 sm:grid-cols-[1fr_96px_96px] sm:items-center sm:px-5">
                         <div class="col-span-2 flex min-w-0 items-start gap-3 sm:col-span-1">
                             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full" :class="TONES[t.tone]" aria-hidden="true"><component :is="ICONS[t.icon] ?? Info" :size="16" :filled="SITUATION.has(t.icon)" /></span>
@@ -130,7 +143,6 @@ function save() {
                 </template>
                 As notificações ficam no sino por 90 dias.
             </p>
-            <div><UiButton type="submit" variant="primary" :loading="form.processing" :disabled="impersonating">Salvar</UiButton></div>
-        </form>
+        </div>
     </SettingsLayout>
 </template>

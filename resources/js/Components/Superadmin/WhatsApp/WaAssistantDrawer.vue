@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Link, useForm } from '@inertiajs/vue3';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
+import UiCollapse from '@/Components/ui/UiCollapse.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
-import { Star } from '@/icons';
+import { ChevronDown, Star } from '@/icons';
 import type { WaAssistant, WaChatStats } from './types';
 
 /**
@@ -17,6 +18,9 @@ import type { WaAssistant, WaChatStats } from './types';
  */
 const props = defineProps<{ assistant: WaAssistant; stats: WaChatStats; supportHours: string }>();
 const pct = (n: number, d: number) => `${d ? Math.round((n / d) * 100) : 0}%`;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** "O que ele faz": texto longo, recolhido até pedir. */
+const aboutOpen = ref(false);
 const open = defineModel<boolean>('open', { default: false });
 
 const values = () => ({
@@ -66,7 +70,7 @@ const referenceHelp = computed(
             <UiSwitch
                 v-model="form.site_enabled"
                 label="Chat do site e da central de ajuda"
-                description="O botão de conversa aparece no site e na central de ajuda, com a mesma IA, e as conversas entram neste Chat. Antes da primeira mensagem a pessoa informa nome e e-mail (sem conferência); dados da conta só com o código no e-mail. A resposta da equipe aparece no chat e vai para o e-mail informado."
+                description="O botão de conversa aparece no site e na central de ajuda, com a mesma IA, e as conversas entram neste Chat. O próprio assistente pergunta o nome e o WhatsApp (sem conferência); dados da conta só com o código no e-mail da conta. A resposta da equipe aparece no chat e, fora dele, vai pelo WhatsApp informado."
             />
             <div v-if="form.site_enabled" class="max-w-xs">
                 <UiInput
@@ -93,19 +97,19 @@ const referenceHelp = computed(
                 <p class="font-medium">Últimos 30 dias</p>
                 <ul class="mt-2 space-y-1 text-ink-700">
                     <li v-if="stats.rating_avg !== null" class="flex items-center gap-1">
-                        <Star :size="18" filled class="shrink-0 text-warning-600" aria-hidden="true" />Nota média {{ stats.rating_avg.toLocaleString('pt-BR') }} ({{ stats.ratings }} nota(s), {{ pct(stats.rating_good, stats.ratings) }} com 4 ou 5)
+                        <Star :size="18" filled class="shrink-0 text-warning-600" aria-hidden="true" />Nota média {{ stats.rating_avg.toLocaleString('pt-BR') }} ({{ plural(stats.ratings, 'nota', 'notas') }}, {{ pct(stats.rating_good, stats.ratings) }} com 4 ou 5)
                     </li>
-                    <li v-if="stats.closed">{{ stats.closed }} atendimento(s) encerrado(s), {{ pct(stats.resolved_by_ai, stats.closed) }} resolvidos pela IA</li>
+                    <li v-if="stats.closed">{{ plural(stats.closed, 'atendimento encerrado', 'atendimentos encerrados') }}, {{ pct(stats.resolved_by_ai, stats.closed) }} resolvidos pela IA</li>
                     <li v-if="stats.reopened_24h">{{ stats.reopened_24h }} voltaram em até 24 h</li>
                     <li v-if="usage.total">
-                        Custo estimado da IA no WhatsApp: {{ usage.cost_label }} em {{ usage.responses }} resposta(s) enviada(s)<template v-if="usage.per_response">, {{ usage.per_response }} por resposta</template
+                        Custo estimado da IA no WhatsApp: {{ usage.cost_label }} em {{ plural(usage.responses, 'resposta enviada', 'respostas enviadas') }}<template v-if="usage.per_response">, {{ usage.per_response }} por resposta</template
                         ><template v-if="usage.per_closed"> e {{ usage.per_closed }} por atendimento encerrado</template>
                     </li>
                     <li v-if="appUsage?.total">
-                        No chat do app: {{ appUsage.cost_label }} em {{ appUsage.responses }} resposta(s) enviada(s)<template v-if="appUsage.per_response">, {{ appUsage.per_response }} por resposta</template>
+                        No chat do app: {{ appUsage.cost_label }} em {{ plural(appUsage.responses, 'resposta enviada', 'respostas enviadas') }}<template v-if="appUsage.per_response">, {{ appUsage.per_response }} por resposta</template>
                     </li>
                     <li v-if="siteUsage?.total">
-                        No chat do site: {{ siteUsage.cost_label }} em {{ siteUsage.responses }} resposta(s) enviada(s)<template v-if="siteUsage.per_response">, {{ siteUsage.per_response }} por resposta</template>
+                        No chat do site: {{ siteUsage.cost_label }} em {{ plural(siteUsage.responses, 'resposta enviada', 'respostas enviadas') }}<template v-if="siteUsage.per_response">, {{ siteUsage.per_response }} por resposta</template>
                     </li>
                 </ul>
                 <p v-if="usage.total || appUsage?.total || siteUsage?.total" class="mt-2 text-xs text-ink-700">
@@ -113,33 +117,39 @@ const referenceHelp = computed(
                 </p>
             </div>
 
-            <div class="rounded-md border border-ink-100 p-4 text-sm">
-                <p class="font-medium">O que ele faz</p>
-                <ul class="mt-2 list-disc space-y-1 pl-5 text-ink-700">
-                    <li>Conversa de forma natural e resolve o atendimento do começo ao fim, sem passar para a equipe. Enquanto escreve, a pessoa vê "digitando…".</li>
-                    <li>
-                        A quem pede para falar com alguém (ou toca em Falar com alguém ou Quero ajuda), mostra o formulário de contato do site e o horário da equipe, sem prometer transferir a conversa, e segue ajudando por
-                        ali.
-                    </li>
-                    <li>Conhece o app pela referência do produto, gerada do próprio código (telas, botões, regras, limites e mensagens de erro, atualizada todo dia quando o código muda), além da central de ajuda e dos planos e preços de Superadmin › Planos.</li>
-                    <li>Envia o link para criar uma nova senha ao e-mail da conta, como em "Esqueci minha senha".</li>
-                    <li>Antes de falar de plano, cobranças, uso ou envelopes, confirma a identidade com um código de 6 dígitos enviado ao e-mail da conta.</li>
-                    <li>Mostra a quem recebeu um documento a situação dos convites enviados para aquele número.</li>
-                    <li>Se a pessoa parar de responder, manda uma única mensagem depois de {{ assistant.followup_minutes }} min perguntando se ficou alguma dúvida ou se pode encerrar; sem resposta, encerra {{ assistant.close_minutes / 60 }} h depois.</li>
-                    <li>Ao final, pergunta se pode encerrar e pede uma nota de 1 a 5 estrelas, que aparece na conversa e nos números do Chat.</li>
-                </ul>
-                <p class="mt-2 text-ink-700">Ele não altera dados, plano, cobrança nem envelopes, e só fala do ODSign (regra da Meta para IA no WhatsApp). Para o que ele não executa (reembolso, cancelamento, dados pessoais), explica o caminho. A equipe pode assumir qualquer conversa: a IA para de responder nela.</p>
-                <p class="mt-2 text-ink-700">
-                    No chat do app, a identidade é a sessão (sem código), a IA sabe em que tela a pessoa está e não manda lembrete de inatividade. Quem pede alguém da equipe avisa vocês no sino e por e-mail; a IA continua
-                    atendendo até alguém assumir. O Superadmin e o "acessar como" não usam o chat.
-                </p>
-                <p class="mt-2 text-ink-700">
-                    No chat do site, a pessoa não está logada: o nome e o e-mail do formulário não confirmam nada, e a IA só fala da conta depois do código no e-mail da conta, como no WhatsApp. Ela sabe em que página do site ou
-                    da central de ajuda a pessoa está, não vê convites e não manda lembrete de inatividade. Quem pede alguém da equipe avisa vocês no sino e por e-mail.
-                </p>
-                <p v-if="assistant.customer_data_from" class="mt-2 text-ink-700">
-                    Assuntos de envelopes e nomes de quem enviou ou recebeu documentos (e das empresas) só vão para a IA a partir de {{ assistant.customer_data_from }} (aviso de 30 dias do Acordo de tratamento de dados): até lá ela os vê ocultos e indica o app ou o convite.
-                </p>
+            <div class="rounded-md border border-ink-100 text-sm">
+                <button type="button" class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left font-medium" :aria-expanded="aboutOpen" aria-controls="wa-assistant-about" @click="aboutOpen = !aboutOpen">
+                    O que ele faz<ChevronDown :size="20" class="shrink-0 text-ink-500 transition-transform duration-200" :class="{ 'rotate-180': aboutOpen }" />
+                </button>
+                <UiCollapse id="wa-assistant-about" :open="aboutOpen">
+                    <div class="px-4 pb-4">
+                        <ul class="list-disc space-y-1 pl-5 text-ink-700">
+                            <li>Conversa de forma natural e resolve o atendimento do começo ao fim, sem passar para a equipe. Enquanto escreve, a pessoa vê "digitando…".</li>
+                            <li>
+                                A quem pede para falar com alguém (ou toca em Falar com alguém ou Quero ajuda), mostra o formulário de contato do site e o horário da equipe, sem prometer transferir a conversa, e segue ajudando por
+                                ali.
+                            </li>
+                            <li>Conhece o app pela referência do produto, gerada do próprio código (telas, botões, regras, limites e mensagens de erro, atualizada todo dia quando o código muda), além da central de ajuda e dos planos e preços de Superadmin › Planos.</li>
+                            <li>Envia o link para criar uma nova senha ao e-mail da conta, como em "Esqueci minha senha".</li>
+                            <li>Antes de falar de plano, cobranças, uso ou envelopes, confirma a identidade com um código de 6 dígitos enviado ao e-mail da conta.</li>
+                            <li>Mostra a quem recebeu um documento a situação dos convites enviados para aquele número.</li>
+                            <li>Se a pessoa parar de responder, manda uma única mensagem depois de {{ assistant.followup_minutes }} min perguntando se ficou alguma dúvida ou se pode encerrar; sem resposta, encerra {{ assistant.close_minutes / 60 }} h depois.</li>
+                            <li>Ao final, pergunta se pode encerrar e pede uma nota de 1 a 5 estrelas, que aparece na conversa e nos números do Chat.</li>
+                        </ul>
+                        <p class="mt-2 text-ink-700">Ele não altera dados, plano, cobrança nem envelopes, e só fala do ODSign (regra da Meta para IA no WhatsApp). Para o que ele não executa (reembolso, cancelamento, dados pessoais), explica o caminho. A equipe pode assumir qualquer conversa: a IA para de responder nela.</p>
+                        <p class="mt-2 text-ink-700">
+                            No chat do app, a identidade é a sessão (sem código), a IA sabe em que tela a pessoa está e não manda lembrete de inatividade. Quem pede alguém da equipe avisa vocês no sino e por e-mail; a IA continua
+                            atendendo até alguém assumir. O Superadmin e o "acessar como" não usam o chat.
+                        </p>
+                        <p class="mt-2 text-ink-700">
+                            No chat do site, a pessoa não está logada: o nome e o WhatsApp informados não confirmam nada, e a IA só fala da conta depois do código no e-mail da conta, como no WhatsApp. Ela sabe em que página do site ou
+                            da central de ajuda a pessoa está, não vê convites e não manda lembrete de inatividade. Quem pede alguém da equipe avisa vocês no sino e por e-mail.
+                        </p>
+                        <p v-if="assistant.customer_data_from" class="mt-2 text-ink-700">
+                            Assuntos de envelopes e nomes de quem enviou ou recebeu documentos (e das empresas) só vão para a IA a partir de {{ assistant.customer_data_from }} (aviso de 30 dias do Acordo de tratamento de dados): até lá ela os vê ocultos e indica o app ou o convite.
+                        </p>
+                    </div>
+                </UiCollapse>
             </div>
 
             <UiTextarea

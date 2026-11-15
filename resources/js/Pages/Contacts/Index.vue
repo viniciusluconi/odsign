@@ -6,7 +6,7 @@ import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiSortHeader from '@/Components/ui/UiSortHeader.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { MoreVertical } from '@/icons';
+import { Contact as ContactIcon, MoreVertical } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -14,8 +14,9 @@ import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiDropdown, { type MenuItem } from '@/Components/ui/UiDropdown.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
+import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import { formatPhone, phoneFieldValue } from '@/lib/phone';
 import { maskTaxId } from '@/lib/taxId';
 import type { Paginated } from '@/types';
@@ -75,6 +76,21 @@ function submit() {
     if (editing.value) form.put(route('contacts.update', editing.value.id), opts);
     else form.post(route('contacts.store'), opts);
 }
+const selectedText = computed(() => (selected.value.length === 1 ? '1 selecionado' : `${selected.value.length} selecionados`));
+const menu = (c: Contact): MenuItem[] =>
+    c.deleted_at
+        ? [{ label: 'Restaurar', action: () => router.post(route('contacts.restore', c.id)) }]
+        : [
+              { label: 'Editar', action: () => open(c) },
+              { divider: true, label: '' },
+              { label: 'Eliminar', danger: true, action: () => router.delete(route('contacts.destroy', c.id), { preserveScroll: true }) },
+          ];
+/** Lista vazia: o texto muda com a busca e com a visão (eliminados); sem nada, o botão para cadastrar o primeiro. */
+const empty = computed(() => {
+    if (props.filters.q) return { title: 'Nenhum contato encontrado', description: 'Tente outro nome, e-mail, celular ou empresa.', add: false };
+    if (props.filters.view === 'deleted') return { title: 'Nenhum contato eliminado', description: 'Os contatos eliminados ficam aqui e podem ser restaurados.', add: false };
+    return { title: 'Nenhum contato', description: 'Contatos agilizam o preenchimento de destinatários e são de todos os usuários da conta.', add: true };
+});
 </script>
 
 <template>
@@ -89,45 +105,56 @@ function submit() {
                 <UiFilterMenu label="Exibir" :model-value="filters.view === 'deleted' ? 'deleted' : 'all'" :options="[{ value: 'all', label: 'Ativos' }, { value: 'deleted', label: 'Eliminados' }]" @update:model-value="(v) => apply({ view: v })" />
             </UiFilterBar>
             <div v-if="selected.length" class="mt-4 flex flex-wrap items-center gap-3 rounded-sm bg-accent-100 px-4 py-2 text-sm">
-                <span class="font-semibold">{{ selected.length }} selecionado(s)</span>
+                <span class="font-semibold">{{ selectedText }}</span>
                 <UiButton v-if="filters.view === 'deleted'" size="sm" variant="secondary" :disabled="bulking" @click="bulk('restore')">Restaurar</UiButton>
-                <UiButton v-else size="sm" variant="secondary" :disabled="bulking" @click="bulk('delete')">Eliminar</UiButton>
+                <UiButton v-else size="sm" variant="secondary-danger" :disabled="bulking" @click="bulk('delete')">Eliminar</UiButton>
                 <button type="button" class="ml-auto text-accent-600 hover:underline" @click="selected = []">Limpar seleção</button>
             </div>
-            <UiDataTable :meta="contacts.meta" @page="(n) => apply({ page: n })">
-            <table v-if="contacts.data.length" class="ods-table">
-                <thead>
-                    <tr>
-                        <th class="w-10"><UiCheckbox v-model="allChecked" :indeterminate="someChecked" :disabled="!selectable.length" aria-label="Selecionar todos" /></th>
-                        <UiSortHeader label="Nome" :direction="dirOf('name')" @sort="sortBy('name')" />
-                        <UiSortHeader label="E-mail" class="hidden md:table-cell" :direction="dirOf('email')" @sort="sortBy('email')" />
-                        <UiSortHeader label="Celular" class="hidden md:table-cell" :direction="dirOf('phone')" @sort="sortBy('phone')" />
-                        <th class="hidden xl:table-cell">CPF ou CNPJ</th>
-                        <UiSortHeader label="Empresa" class="hidden lg:table-cell" :direction="dirOf('company')" @sort="sortBy('company')" />
-                        <th class="w-12"><span class="sr-only">Ações</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="c in contacts.data" :key="c.id" :class="{ 'bg-accent-100/40': selected.includes(c.id) }">
-                        <td><input v-model="selected" type="checkbox" :value="c.id" class="h-4 w-4 accent-accent-600" :aria-label="`Selecionar ${c.name}`" /></td>
-                        <td class="w-full max-w-0 md:w-auto md:max-w-none">
-                            <span class="block truncate">{{ c.name }}</span>
-                            <!-- Celular: e-mail e celular abaixo do nome (as colunas ficam escondidas). -->
-                            <span v-if="c.email || c.phone" class="block truncate text-xs text-ink-700 md:hidden">{{ [c.email, formatPhone(c.phone)].filter(Boolean).join(' · ') }}</span>
-                        </td>
-                        <td class="hidden md:table-cell">{{ c.email ?? '—' }}</td>
-                        <td class="hidden whitespace-nowrap md:table-cell">{{ c.phone ? formatPhone(c.phone) : '—' }}</td>
-                        <td class="hidden whitespace-nowrap xl:table-cell">{{ c.tax_id ?? '—' }}</td>
-                        <td class="hidden lg:table-cell">{{ c.company ?? '—' }}</td>
-                        <td>
-                            <UiDropdown :items="c.deleted_at ? [{ label: 'Restaurar', action: () => router.post(route('contacts.restore', c.id)) }] : [{ label: 'Editar', action: () => open(c) }, { label: 'Eliminar', danger: true, action: () => router.delete(route('contacts.destroy', c.id), { preserveScroll: true }) }]">
-                                <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${c.name}`"><MoreVertical :size="24" /></button>
-                            </UiDropdown>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-            <UiEmptyState v-else title="Nenhum contato" description="Contatos agilizam o preenchimento de destinatários e são de todos os usuários da conta." />
+            <UiDataTable :meta="contacts.data.length || contacts.meta.current_page > 1 ? contacts.meta : null" @page="(n) => apply({ page: n })">
+                <table v-if="contacts.data.length" class="ods-table">
+                    <thead>
+                        <tr>
+                            <th class="w-10"><UiCheckbox v-model="allChecked" :indeterminate="someChecked" :disabled="!selectable.length" aria-label="Selecionar todos" /></th>
+                            <UiSortHeader label="Nome" :direction="dirOf('name')" @sort="sortBy('name')" />
+                            <UiSortHeader label="E-mail" class="hidden md:table-cell" :direction="dirOf('email')" @sort="sortBy('email')" />
+                            <UiSortHeader label="Celular" class="hidden xl:table-cell" :direction="dirOf('phone')" @sort="sortBy('phone')" />
+                            <th class="hidden min-[1400px]:table-cell">CPF ou CNPJ</th>
+                            <UiSortHeader label="Empresa" class="hidden xl:table-cell" :direction="dirOf('company')" @sort="sortBy('company')" />
+                            <th class="w-12"><span class="sr-only">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="c in contacts.data" :key="c.id" :class="{ 'bg-accent-100/40': selected.includes(c.id) }">
+                            <td><input v-model="selected" type="checkbox" :value="c.id" class="h-4 w-4 accent-accent-600" :aria-label="`Selecionar ${c.name}`" /></td>
+                            <td class="w-full max-w-0 md:w-auto md:max-w-none">
+                                <div class="flex min-w-0 items-center gap-3">
+                                    <UiAvatar :name="c.name" :color-index="c.id" size="md" />
+                                    <div class="min-w-0">
+                                        <!-- O nome abre o cadastro para editar (eliminado: só Restaurar, no menu). -->
+                                        <button v-if="!c.deleted_at" type="button" class="block max-w-full truncate text-left hover:underline" @click="open(c)">{{ c.name }}</button>
+                                        <span v-else class="block truncate">{{ c.name }}</span>
+                                        <!-- Celular e tablet: e-mail e celular abaixo do nome, um por linha (as colunas ficam escondidas; com o avatar, a tabela só mostra todas as colunas na tela larga). -->
+                                        <span v-if="c.email" class="block truncate text-xs text-ink-700 md:hidden">{{ c.email }}</span>
+                                        <span v-if="c.phone" class="block truncate text-xs text-ink-700 tabular-nums xl:hidden">{{ formatPhone(c.phone) }}</span>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="hidden md:table-cell">{{ c.email ?? '—' }}</td>
+                            <td class="hidden whitespace-nowrap xl:table-cell">{{ c.phone ? formatPhone(c.phone) : '—' }}</td>
+                            <td class="hidden whitespace-nowrap min-[1400px]:table-cell">{{ c.tax_id ?? '—' }}</td>
+                            <td class="hidden xl:table-cell">{{ c.company ?? '—' }}</td>
+                            <td>
+                                <UiDropdown :items="menu(c)" :label="`Ações para ${c.name}`">
+                                    <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${c.name}`"><MoreVertical :size="24" /></button>
+                                </UiDropdown>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+                <UiEmptyState v-else :title="empty.title" :description="empty.description">
+                    <template #icon><ContactIcon :size="28" /></template>
+                    <UiButton v-if="empty.add" variant="primary" @click="open()">Adicionar contato</UiButton>
+                </UiEmptyState>
             </UiDataTable>
         </div>
         <UiDrawer v-model:open="drawer" :title="editing ? 'Editar contato' : 'Adicionar contato'">
@@ -144,9 +171,10 @@ function submit() {
                     spellcheck="false"
                     placeholder="000.000.000-00"
                     :error="form.errors.tax_id"
-                    help="Também é preenchido sozinho quando a pessoa digita o número ao assinar um envelope enviado a ela."
+                    help="Preenchido sozinho quando a pessoa informa o número ao assinar."
                 />
                 <UiInput id="contact-company" v-model="form.company" label="Empresa" maxlength="150" :error="form.errors.company" />
+                <p class="text-xs text-ink-700">O contato fica disponível para todos os usuários da conta.</p>
             </form>
             <template #footer>
                 <UiButton variant="ghost" @click="drawer = false">Cancelar</UiButton>

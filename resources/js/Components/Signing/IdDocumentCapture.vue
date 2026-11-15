@@ -5,6 +5,7 @@ import { Camera, CircleCheck, CreditCard, Flashlight, FlashlightOff, IdCard, Rot
 import UiButton from '@/Components/ui/UiButton.vue';
 import CameraErrorPanel from '@/Components/Signing/CameraErrorPanel.vue';
 import CaptureHandoff from '@/Components/Signing/CaptureHandoff.vue';
+import InitialsNote from '@/Components/Signing/InitialsNote.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { http } from '@/lib/http';
 import {
@@ -40,6 +41,10 @@ const props = defineProps<{
     front: Captured | null;
     back: Captured | null;
     handoffUrl: string;
+    /** Botão da confirmação final (padrão "Concluir assinatura"; "Rubricar e assinar" com a rubrica junto). */
+    confirmLabel?: string;
+    /** Rubrica pedida pelo remetente: a prévia vai na confirmação final, junto com a assinatura. */
+    initials?: { text: string; pages: number; date: string } | null;
 }>();
 const emit = defineEmits<{ close: []; done: [] }>();
 
@@ -290,55 +295,64 @@ const tone = computed(() => (rejection.value ? 'danger' : ready.value ? 'success
         <!-- Introdução: tipo do documento e orientações -->
         <div v-if="step === 'intro' || step === 'done' || step === 'error' || step === 'handoff'" class="flex flex-1 items-start justify-center overflow-y-auto bg-surface-muted p-4 text-ink-900 sm:items-center">
             <div class="relative w-full max-w-lg rounded-lg border border-ink-100 bg-white p-6 sm:p-8">
-                <button type="button" class="absolute top-3 right-3 rounded-sm p-2 hover:bg-ink-050" aria-label="Fechar" @click="close"><X :size="24" /></button>
+                <button type="button" class="absolute top-3 right-3 flex h-10 w-10 items-center justify-center rounded-md hover:bg-ink-050" aria-label="Fechar" @click="close"><X :size="24" /></button>
 
                 <template v-if="step === 'intro'">
                     <IdCard :size="32" class="mb-3 text-accent-600" />
-                    <h2 class="text-xl font-semibold">Fotografe seu documento pessoal</h2>
+                    <h2 class="pr-10 text-xl font-semibold">Fotografe seu documento pessoal</h2>
                     <p class="mt-1 text-sm text-ink-700">{{ sender }} pediu a foto de um documento oficial com foto para confirmar sua assinatura. A foto é tirada aqui mesmo, pela câmera do navegador: primeiro a frente, depois o verso.</p>
 
                     <fieldset class="mt-5">
                         <legend class="ods-label">Qual documento você vai usar?</legend>
                         <div class="grid gap-2">
-                            <label v-for="(label, key) in types" :key="key" class="flex items-center gap-3 rounded-sm border px-4 py-3 text-sm" :class="docType === key ? 'border-accent-600 bg-accent-100' : 'border-ink-100 hover:border-ink-500'">
-                                <input v-model="docType" type="radio" name="doc-type" :value="key" class="accent-accent-600" />
+                            <label
+                                v-for="(label, key) in types"
+                                :key="key"
+                                :for="`doc-type-${key}`"
+                                class="flex min-h-12 items-center gap-3 rounded-md border px-4 py-2.5 text-sm transition-colors"
+                                :class="docType === key ? 'border-accent-600 bg-accent-100' : 'border-ink-100 hover:border-ink-500'"
+                            >
+                                <input :id="`doc-type-${key}`" v-model="docType" type="radio" name="doc-type" :value="key" class="h-4 w-4 shrink-0 accent-accent-600" />
                                 <span>{{ label }}</span>
                             </label>
                         </div>
                     </fieldset>
 
-                    <div v-if="sides.front || sides.back" class="mt-5 space-y-1 text-sm">
-                        <p v-if="sides.front" class="flex items-center gap-2 text-success-600"><CircleCheck :size="18" filled class="shrink-0" />Frente reconhecida</p>
-                        <p v-if="sides.back" class="flex items-center gap-2 text-success-600"><CircleCheck :size="18" filled class="shrink-0" />Verso reconhecido</p>
+                    <div v-if="sides.front || sides.back" class="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                        <p v-if="sides.front" class="flex items-center gap-1.5 text-success-600"><CircleCheck :size="18" filled class="shrink-0" />Frente reconhecida</p>
+                        <p v-if="sides.back" class="flex items-center gap-1.5 text-success-600"><CircleCheck :size="18" filled class="shrink-0" />Verso reconhecido</p>
                     </div>
 
                     <div class="mt-5 flex flex-col gap-3 sm:flex-row">
-                        <UiButton variant="primary" :loading="opening" class="sm:flex-1" @click="start()"><Camera :size="20" />Abrir a câmera</UiButton>
+                        <UiButton variant="primary" :loading="opening" class="sm:flex-1" @click="start()"><Camera v-if="!opening" :size="20" />Abrir a câmera</UiButton>
                         <UiButton v-if="!mobile" variant="secondary" @click="step = 'handoff'"><Smartphone :size="20" />Continuar no celular</UiButton>
                     </div>
 
-                    <p class="ods-label mt-6">Dicas para a foto sair na primeira</p>
-                    <ul class="space-y-2 text-sm text-ink-700">
-                        <li class="flex gap-2"><CreditCard :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />Use o documento original, fora do plástico.</li>
-                        <li class="flex gap-2"><Sun :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />Fique num lugar iluminado, sem reflexo sobre o documento.</li>
-                        <li class="flex gap-2"><ScanLine :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />Coloque-o sobre uma superfície escura, encaixe-o inteiro na moldura e toque em Tirar a foto.</li>
-                    </ul>
+                    <div class="mt-6 rounded-md bg-ink-050 p-4">
+                        <p class="ods-label">Dicas para a foto sair na primeira</p>
+                        <ul class="space-y-2 text-sm text-ink-700">
+                            <li class="flex gap-2"><CreditCard :size="18" class="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />Use o documento original, fora do plástico.</li>
+                            <li class="flex gap-2"><Sun :size="18" class="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />Fique num lugar iluminado, sem reflexo sobre o documento.</li>
+                            <li class="flex gap-2"><ScanLine :size="18" class="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />Coloque-o sobre uma superfície escura, encaixe-o inteiro na moldura e toque em Tirar a foto.</li>
+                        </ul>
+                    </div>
                     <p class="mt-4 flex gap-2 text-xs text-ink-700"><ShieldCheck :size="16" class="shrink-0" aria-hidden="true" />As fotos ficam guardadas com segurança e são anexadas à trilha de assinaturas do documento assinado, que as partes recebem.</p>
                 </template>
 
                 <template v-else-if="step === 'done'">
                     <CircleCheck :size="48" filled class="mb-3 text-success-600" />
-                    <h2 class="text-xl font-semibold">Documento reconhecido</h2>
+                    <h2 class="pr-10 text-xl font-semibold">Documento reconhecido</h2>
                     <p class="mt-1 text-sm text-ink-700">A frente e o verso foram reconhecidos como documento pessoal. Conclua para registrar sua assinatura.</p>
                     <div class="mt-5 grid grid-cols-2 gap-3">
-                        <div v-for="s in ['front', 'back'] as const" :key="s" class="rounded-sm border border-ink-100 p-2 text-center">
-                            <img v-if="sides[s]?.preview" :src="sides[s]!.preview" :alt="s === 'front' ? 'Frente do documento' : 'Verso do documento'" class="aspect-[1.586] w-full rounded-[2px] object-cover" />
-                            <div v-else class="flex aspect-[1.586] w-full items-center justify-center rounded-[2px] bg-ink-050"><IdCard :size="28" class="text-ink-500" /></div>
+                        <div v-for="s in ['front', 'back'] as const" :key="s" class="rounded-md border border-ink-100 p-2 text-center">
+                            <img v-if="sides[s]?.preview" :src="sides[s]!.preview" :alt="s === 'front' ? 'Frente do documento' : 'Verso do documento'" class="aspect-[1.586] w-full rounded-sm object-cover" />
+                            <div v-else class="flex aspect-[1.586] w-full items-center justify-center rounded-sm bg-ink-050"><IdCard :size="28" class="text-ink-500" /></div>
                             <p class="mt-2 text-xs font-medium">{{ s === 'front' ? 'Frente' : 'Verso' }}<span v-if="sides[s]?.recognized" class="font-normal text-ink-700"> · {{ sides[s]!.recognized }}</span></p>
                             <button type="button" class="mt-1 inline-flex items-center gap-1 text-xs text-accent-600 hover:underline" @click="redo(s)"><RotateCcw :size="16" />Fotografar de novo</button>
                         </div>
                     </div>
-                    <UiButton variant="accent" block class="mt-6" @click="emit('done')">Concluir assinatura</UiButton>
+                    <InitialsNote v-if="initials" class="mt-5" :text="initials.text" :pages="initials.pages" :date="initials.date" />
+                    <UiButton variant="accent" size="lg" block class="mt-6" @click="emit('done')">{{ confirmLabel ?? 'Concluir assinatura' }}</UiButton>
                 </template>
 
                 <CaptureHandoff

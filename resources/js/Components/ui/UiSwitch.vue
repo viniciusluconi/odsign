@@ -1,5 +1,6 @@
 <script setup lang="ts">
-defineProps<{ label?: string; description?: string; disabled?: boolean }>();
+/** `aria-label` vai para o botão do interruptor (sem texto visível, é o nome dele para o leitor de tela). */
+defineProps<{ label?: string; description?: string; disabled?: boolean; ariaLabel?: string }>();
 const model = defineModel<boolean>();
 </script>
 
@@ -8,6 +9,7 @@ const model = defineModel<boolean>();
         <button
             type="button"
             role="switch"
+            :aria-label="ariaLabel"
             :aria-checked="!!model"
             :disabled="disabled"
             class="relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200"

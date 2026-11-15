@@ -108,7 +108,7 @@ function sendTest() {
                 <p class="ods-label">Prévia</p>
                 <div class="rounded-lg rounded-tl-sm bg-accent-100 px-4 py-3 text-sm whitespace-pre-line text-ink-900">{{ preview }}</div>
                 <p class="mt-1.5 text-xs" :class="size.segments > 2 ? 'text-warning-600' : 'text-ink-700'">
-                    {{ size.chars }} caracteres · {{ size.segments }} parte(s) de até {{ size.per_segment }}{{ size.unicode ? ' (com acentos ou símbolos: Unicode)' : '' }}. Cada parte é cobrada como um SMS.
+                    {{ size.chars }} caracteres · {{ size.segments }} {{ size.segments === 1 ? 'parte' : 'partes' }} de até {{ size.per_segment }}{{ size.unicode ? ' (com acentos ou símbolos: Unicode)' : '' }}. Cada parte é cobrada como um SMS.
                 </p>
                 <p v-if="overLimit && limit" class="mt-1 text-xs text-warning-600">
                     Acima de {{ limit.max }} caracteres: a {{ limit.label }} (sem SMS longo contratado) não aceita, então {{ limit.fallback ? `este texto sai pela ${limit.fallback}` : 'ele só sai com um provedor de reserva pronto' }}. Com links e nomes reais o texto pode ficar maior que a prévia.
@@ -119,7 +119,9 @@ function sendTest() {
                 <legend class="ods-label px-1">Enviar teste</legend>
                 <p class="mb-3 text-xs text-ink-700">Envia o texto salvo com os valores de exemplo (e um código aleatório, nas ações de código). Funciona com a ação desligada.</p>
                 <div class="flex flex-wrap items-start gap-3">
-                    <UiPhoneInput v-model="test.phone" aria-label="Celular para o teste" class="min-w-[220px] flex-1" :error="test.errors.phone" />
+                    <div class="min-w-[220px] flex-1">
+                        <UiPhoneInput v-model="test.phone" aria-label="Celular para o teste" :error="test.errors.phone" />
+                    </div>
                     <UiButton :loading="test.processing" :disabled="!test.phone || form.isDirty" @click="sendTest"><Send :size="20" />Enviar teste</UiButton>
                 </div>
                 <p v-if="form.isDirty" class="mt-2 text-xs text-ink-700">Salve as alterações antes de testar.</p>

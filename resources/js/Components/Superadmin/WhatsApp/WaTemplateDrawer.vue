@@ -218,7 +218,9 @@ const headerModes = [
             </fieldset>
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <UiInput id="wa-name" :model-value="form.name" label="Nome do modelo" required class="sm:col-span-2" placeholder="lembrete_assinatura" :disabled="editing" :error="form.errors.name" help="Minúsculas, números e _. Não aparece para quem recebe." @update:model-value="slug" />
+                <div class="sm:col-span-2">
+                    <UiInput id="wa-name" :model-value="form.name" label="Nome do modelo" required placeholder="lembrete_assinatura" :disabled="editing" :error="form.errors.name" help="Minúsculas, números e _. Não aparece para quem recebe." @update:model-value="slug" />
+                </div>
                 <UiSelect v-model="form.language" label="Idioma" :options="languages" :disabled="editing" :error="form.errors.language" />
             </div>
 
@@ -239,7 +241,9 @@ const headerModes = [
             <template v-else>
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <UiSelect v-model="headerMode" label="Cabeçalho" :options="headerModes" :error="(form.errors as Record<string, string | undefined>).header_image" />
-                    <UiInput v-if="headerMode === 'text'" v-model="form.header" label="Texto do cabeçalho" class="sm:col-span-2" maxlength="60" :counter="60" :error="form.errors.header" />
+                    <div v-if="headerMode === 'text'" class="sm:col-span-2">
+                        <UiInput v-model="form.header" label="Texto do cabeçalho" maxlength="60" :counter="60" :error="form.errors.header" />
+                    </div>
                     <p v-else-if="headerMode === 'image'" class="self-end text-xs text-ink-700 sm:col-span-2">A imagem vai para a Meta como amostra na hora de enviar para análise (1200×628 px, identidade visual oficial).</p>
                 </div>
                 <div>
@@ -257,10 +261,12 @@ const headerModes = [
                         <p class="text-sm font-medium">Botões</p>
                         <span class="text-xs text-ink-700 tabular-nums">{{ form.buttons.length }}/3</span>
                     </div>
-                    <div v-for="(b, i) in form.buttons" :key="i" class="flex flex-wrap items-end gap-2">
+                    <div v-for="(b, i) in form.buttons" :key="i" class="flex flex-wrap items-start gap-2">
                         <UiSelect v-model="b.type" label="Tipo" :options="buttonTypes" class="w-full sm:w-56" />
-                        <UiInput v-model="b.text" label="Texto do botão" maxlength="25" :counter="25" class="min-w-[180px] flex-1" />
-                        <UiButton icon variant="ghost" :aria-label="`Remover o botão ${i + 1}`" @click="form.buttons.splice(i, 1)"><X :size="24" /></UiButton>
+                        <div class="min-w-[180px] flex-1">
+                            <UiInput v-model="b.text" label="Texto do botão" maxlength="25" :counter="25" />
+                        </div>
+                        <UiButton icon variant="ghost" class="mt-6" :aria-label="`Remover o botão ${i + 1}`" @click="form.buttons.splice(i, 1)"><X :size="24" /></UiButton>
                     </div>
                     <p v-if="buttonError" class="text-xs text-danger-600">{{ buttonError }}</p>
                     <UiButton size="sm" :disabled="form.buttons.length >= 3" @click="addButton"><Plus :size="18" />Adicionar botão</UiButton>

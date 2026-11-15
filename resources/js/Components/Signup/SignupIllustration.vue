@@ -8,14 +8,16 @@ import { BadgeCheck, CreditCard, FileSignature, MessageSquareText, ShieldCheck }
  */
 const props = defineProps<{ variant: 'details' | 'code'; appName: string; ttl: number; masked?: string | null; plan?: { name: string; max_users: number | null; max_envelopes_month: number | null } | null }>();
 
+/** "1 envelope", "5 envelopes": plural certo, nunca "envelope(s)". */
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const perks = computed(() => [
     {
         icon: FileSignature,
         text: props.plan
-            ? `Plano ${props.plan.name}: ${props.plan.max_envelopes_month === null ? 'envelopes ilimitados' : `${props.plan.max_envelopes_month} envelope(s) por mês`}${props.plan.max_users ? `, ${props.plan.max_users} usuário(s)` : ''}`
+            ? `Plano ${props.plan.name}: ${props.plan.max_envelopes_month === null ? 'envelopes ilimitados' : `${count(props.plan.max_envelopes_month, 'envelope', 'envelopes')} por mês`}${props.plan.max_users ? `, ${count(props.plan.max_users, 'usuário', 'usuários')}` : ''}`
             : 'Envie documentos para assinatura eletrônica',
     },
-    { icon: ShieldCheck, text: 'Trilha de auditoria e certificado de conclusão em cada documento' },
+    { icon: ShieldCheck, text: 'Trilha de assinaturas anexada a cada documento assinado' },
     { icon: CreditCard, text: 'Sem cartão de crédito' },
 ]);
 </script>

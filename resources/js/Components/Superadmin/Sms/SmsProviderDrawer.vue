@@ -58,14 +58,10 @@ const docs = computed(() => (props.provider?.key === 'smsmais' ? 'https://www.sm
 
             <UiAlert v-if="provider.sandbox" tone="warning">Token de homologação (sbx_): nada é cobrado e só o celular verificado da conta na SMS Mais recebe SMS de verdade. Troque pelo token de produção antes de abrir para os clientes.</UiAlert>
 
-            <form class="space-y-4" @submit.prevent="save">
+            <form id="sms-provider-form" class="space-y-4" @submit.prevent="save">
                 <UiSwitch v-model="form.active" label="Ativa no painel" description="Ligada: usa as credenciais abaixo no lugar do .env. Desligada: volta ao .env deste servidor, se houver." />
                 <SmsProviderFields v-model:credentials="form.credentials" :type="provider.integration" :apis="apis" :errors="errors" />
                 <p class="text-xs text-ink-700">Segredos aparecem mascarados; para mantê-los, deixe o valor como está.</p>
-                <div class="flex flex-wrap gap-2">
-                    <UiButton variant="primary" type="submit" :loading="form.processing">Salvar</UiButton>
-                    <UiButton :loading="testing" :disabled="form.isDirty" @click="test">Testar conexão</UiButton>
-                </div>
                 <p v-if="form.isDirty" class="text-xs text-ink-700">Salve antes de testar: o teste usa as credenciais salvas.</p>
             </form>
 
@@ -84,5 +80,9 @@ const docs = computed(() => (props.provider?.key === 'smsmais' ? 'https://www.sm
                 <a :href="docs" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm text-accent-600 hover:underline">Documentação da {{ provider.label }}<ExternalLink :size="16" /></a>
             </section>
         </div>
+        <template v-if="provider" #footer>
+            <UiButton :loading="testing" :disabled="form.isDirty" @click="test">Testar conexão</UiButton>
+            <UiButton variant="primary" type="submit" form="sms-provider-form" :loading="form.processing">Salvar</UiButton>
+        </template>
     </UiDrawer>
 </template>

@@ -93,7 +93,7 @@ async function submit() {
                     :placeholder="isCnpj ? '00.000.000/0000-00' : '000.000.000-00'"
                     :aria-invalid="feedback.tone === 'error'"
                     aria-describedby="sign-tax-id-help"
-                    class="h-14 w-full rounded-sm border bg-white px-4 pr-12 text-center text-2xl tracking-wide text-ink-900 tabular-nums placeholder:text-ink-500"
+                    class="h-14 w-full rounded-md border bg-white px-12 text-center text-2xl tracking-wide text-ink-900 tabular-nums placeholder:text-ink-500"
                     :class="feedback.tone === 'error' ? 'border-danger-600' : valid ? 'border-success-600' : 'border-ink-500'"
                     @input="onInput"
                 />

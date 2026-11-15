@@ -254,19 +254,23 @@ function when(iso: string | null) {
                 <template v-else>
                 <div class="flex items-center gap-3 px-4 pt-3">
                     <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><Bot :size="20" /></span>
-                    <p class="flex min-w-0 flex-1 flex-wrap items-center gap-2 font-medium">
+                    <!-- O selo não quebra em duas linhas: com a coluna estreita (340 px), desce inteiro para baixo do título. -->
+                    <p class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 font-medium">
                         Assistente de IA
-                        <UiBadge v-if="anyActive" tone="success" v-tooltip="activeWhere">Ligado</UiBadge>
+                        <UiBadge v-if="anyActive" tone="success" class="whitespace-nowrap" v-tooltip="activeWhere">Ligado</UiBadge>
                         <UiBadge
                             v-else-if="chat.assistant.enabled || chat.assistant.app?.enabled || chat.assistant.site?.enabled"
                             v-tooltip="chat.assistant.issues[0] ?? chat.assistant.app?.issues[0] ?? chat.assistant.site?.issues[0] ?? (chat.assistant.site?.over_budget ? 'Teto de gasto do dia atingido no chat do site' : undefined)"
                             tone="warning"
+                            class="whitespace-nowrap"
                             >Ligado, sem responder</UiBadge
                         >
-                        <UiBadge v-else tone="neutral">Desligado</UiBadge>
+                        <UiBadge v-else tone="neutral" class="whitespace-nowrap">Desligado</UiBadge>
                     </p>
-                    <UiButton icon variant="ghost" aria-label="Nova conversa" v-tooltip="'Nova conversa'" :disabled="!configured" @click="panel = 'new'"><MessageSquarePlus :size="24" /></UiButton>
-                    <UiButton icon variant="ghost" aria-label="Configurar o assistente de IA" v-tooltip="'Configurar'" @click="drawer = true"><Settings2 :size="24" /></UiButton>
+                    <div class="-mr-2 flex shrink-0">
+                        <UiButton icon variant="ghost" aria-label="Nova conversa" v-tooltip="'Nova conversa'" :disabled="!configured" @click="panel = 'new'"><MessageSquarePlus :size="24" /></UiButton>
+                        <UiButton icon variant="ghost" aria-label="Configurar o assistente de IA" v-tooltip="'Configurar'" @click="drawer = true"><Settings2 :size="24" /></UiButton>
+                    </div>
                 </div>
                 <div class="px-4 pt-3 pb-2">
                     <SearchInput v-model="q" pill placeholder="Nome, celular, e-mail" width="w-full" />

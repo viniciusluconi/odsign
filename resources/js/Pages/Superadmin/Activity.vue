@@ -4,7 +4,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { History } from '@/icons';
+import { ChevronRight, History } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -69,44 +69,59 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
     <Head title="Log de atividades" />
     <SuperadminLayout title="Log de atividades">
         <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <StatCard label="Eventos hoje" :value="kpis.today" :detail="`${kpis.week} nos últimos 7 dias`" tone="accent" :href="route('superadmin.activity', { period: 'today' })" />
-            <StatCard label="Pessoas ativas" :value="kpis.actors_30d" detail="autores de eventos em 30 dias" />
-            <StatCard label="Exclusões em 7 dias" :value="kpis.deletes_week" :tone="kpis.deletes_week ? 'danger' : 'default'" :href="route('superadmin.activity', { type: 'deletes', period: '7d' })" />
-            <StatCard label="“Acessar como” em 30 dias" :value="kpis.impersonations_30d" detail="sessões abertas em nome de clientes" :tone="kpis.impersonations_30d ? 'warning' : 'default'" :href="route('superadmin.activity', { q: 'impersonate_start', period: '30d' })" />
+            <StatCard label="Eventos hoje" :value="kpis.today" :detail="`${kpis.week.toLocaleString('pt-BR')} nos últimos 7 dias`" tone="accent" :href="route('superadmin.activity', { period: 'today' })" />
+            <StatCard label="Pessoas ativas" :value="kpis.actors_30d" detail="com eventos em 30 dias" />
+            <StatCard label="Exclusões" :value="kpis.deletes_week" detail="nos últimos 7 dias" :tone="kpis.deletes_week ? 'danger' : 'default'" :href="route('superadmin.activity', { type: 'deletes', period: '7d' })" />
+            <StatCard label="“Acessar como”" :value="kpis.impersonations_30d" detail="sessões nos últimos 30 dias" :tone="kpis.impersonations_30d ? 'warning' : 'default'" :href="route('superadmin.activity', { q: 'impersonate_start', period: '30d' })" />
         </div>
 
-        <UiFilterBar class="mb-4">
-            <SearchInput v-model="q" placeholder="Ação, alvo, descrição ou IP" width="w-72" />
+        <UiFilterBar>
+            <SearchInput v-model="q" placeholder="Ação, alvo, descrição ou IP" width="w-full sm:w-72" />
             <ViewPills v-model="type" :views="views" label="Tipo" />
             <UiFilterMenu label="Pessoa" placeholder="Todas" :model-value="filters.user ? Number(filters.user) : null" :options="[{ value: null, label: 'Todas as pessoas' }, ...users.map((u) => ({ value: u.id, label: u.name }))]" @update:model-value="(v) => apply({ user: v, page: 1 })" />
             <UiFilterMenu label="Período" :model-value="filters.period" :options="periods" @update:model-value="(v) => apply({ period: v, page: 1 })" />
         </UiFilterBar>
 
+        <!-- Celular: quem, a ação e quando numa célula só; o alvo (com os campos alterados) entra no tablet e a data e o IP no computador largo. A linha inteira abre os detalhes. -->
         <UiDataTable>
             <table v-if="logs.data.length" class="ods-table">
-                <thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th class="hidden md:table-cell">Alvo</th><th class="hidden lg:table-cell">Campos</th><th class="hidden lg:table-cell">IP</th></tr></thead>
+                <thead><tr><th class="hidden xl:table-cell">Quando</th><th>Quem</th><th class="hidden sm:table-cell">Ação</th><th class="hidden md:table-cell">Alvo</th><th class="hidden 2xl:table-cell">IP</th><th class="w-12"><span class="sr-only">Detalhes</span></th></tr></thead>
                 <tbody>
                     <tr v-for="l in logs.data" :key="l.id" class="cursor-pointer" @click="show(l)">
-                        <td class="whitespace-nowrap" v-tooltip="formatDate(l.created_at)">{{ relativeTime(l.created_at) }}<span class="block text-xs text-ink-500">{{ formatDate(l.created_at) }}</span></td>
-                        <td>
+                        <td class="hidden whitespace-nowrap xl:table-cell">{{ relativeTime(l.created_at) }}<span class="block text-xs text-ink-500">{{ formatDate(l.created_at) }}</span></td>
+                        <td class="w-full max-w-0">
                             <div class="flex items-center gap-3">
                                 <UiAvatar :name="l.user" :src="l.avatar_url" :color-index="l.user_id ?? 0" size="md" />
-                                <div class="min-w-0"><p class="font-medium">{{ l.user }}</p><p v-if="l.email" class="truncate text-xs text-ink-700">{{ l.email }}</p></div>
+                                <div class="min-w-0">
+                                    <p class="truncate font-medium">{{ l.user }}</p>
+                                    <p v-if="l.email" class="max-w-[14rem] truncate text-xs text-ink-700">{{ l.email }}</p>
+                                    <!-- Celular: a ação e quando, abaixo do nome (as colunas ficam escondidas). -->
+                                    <p class="mt-0.5 text-xs text-ink-700 sm:hidden">
+                                        <span class="font-medium text-ink-900">{{ ACTION_LABELS[l.action] ?? l.action }}</span><span v-if="l.impersonated" class="text-warning-600"> · via “acessar como”</span> · {{ relativeTime(l.created_at) }}
+                                    </p>
+                                </div>
                             </div>
                         </td>
-                        <td>
-                            <UiBadge :tone="actionTone(l.action)">{{ ACTION_LABELS[l.action] ?? l.action }}</UiBadge>
-                            <UiBadge v-if="l.impersonated" tone="warning" class="ml-1">acessar como</UiBadge>
+                        <td class="hidden sm:table-cell">
+                            <div class="flex flex-col items-start gap-1">
+                                <UiBadge :tone="actionTone(l.action)" class="whitespace-nowrap">{{ ACTION_LABELS[l.action] ?? l.action }}</UiBadge>
+                                <UiBadge v-if="l.impersonated" tone="warning" class="whitespace-nowrap">acessar como</UiBadge>
+                                <span class="text-xs whitespace-nowrap text-ink-500 xl:hidden" v-tooltip="formatDate(l.created_at)">{{ relativeTime(l.created_at) }}</span>
+                            </div>
                         </td>
-                        <td class="max-w-xs hidden md:table-cell">
+                        <td class="hidden md:table-cell">
                             <template v-if="l.action !== 'login'">
-                                <span class="text-ink-700">{{ l.target_type ? (TARGET_LABELS[l.target_type] ?? l.target_type) : '' }}</span>
-                                <Link v-if="targetHref(l)" :href="targetHref(l)!" class="ml-1 font-medium hover:underline" @click.stop>{{ l.description }}</Link>
-                                <span v-else class="ml-1 font-medium">{{ l.description }}</span>
+                                <!-- Endereço longo (ex.: URL de webhook) quebra a linha em vez de alargar a tabela. -->
+                                <p class="max-w-xs [overflow-wrap:anywhere]">
+                                    <span class="text-ink-700">{{ l.target_type ? (TARGET_LABELS[l.target_type] ?? l.target_type) : '' }}</span>
+                                    <Link v-if="targetHref(l)" :href="targetHref(l)!" class="ml-1 font-medium hover:underline" @click.stop>{{ l.description }}</Link>
+                                    <span v-else class="ml-1 font-medium">{{ l.description }}</span>
+                                </p>
+                                <p v-if="l.changes" v-tooltip.truncated="Object.keys(l.changes).join(', ')" class="mt-0.5 max-w-xs truncate font-mono text-xs text-ink-500">{{ Object.keys(l.changes).join(', ') }}</p>
                             </template>
                         </td>
-                        <td class="max-w-[14rem] truncate font-mono text-xs text-ink-700 hidden lg:table-cell">{{ l.changes ? Object.keys(l.changes).join(', ') : '' }}</td>
-                        <td class="font-medium tabular-nums text-xs text-ink-700 hidden lg:table-cell">{{ l.ip }}</td>
+                        <td class="hidden text-xs font-medium whitespace-nowrap text-ink-700 tabular-nums 2xl:table-cell">{{ l.ip }}</td>
+                        <td><button type="button" class="rounded-sm p-2 text-ink-500 hover:bg-ink-050 hover:text-ink-900" :aria-label="`Ver detalhes do evento de ${l.user}`" @click.stop="show(l)"><ChevronRight :size="20" /></button></td>
                     </tr>
                 </tbody>
             </table>
@@ -125,7 +140,7 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                 </div>
                 <dl class="space-y-2.5 text-sm">
                     <div class="flex justify-between gap-3"><dt class="text-ink-700">Ação</dt><dd class="font-mono text-xs">{{ detail.action }}</dd></div>
-                    <div v-if="detail.target_type" class="flex justify-between gap-3"><dt class="text-ink-700">Alvo</dt><dd>{{ detail.target_type }} #{{ detail.target_id }}</dd></div>
+                    <div v-if="detail.target_type" class="flex justify-between gap-3"><dt class="text-ink-700">Alvo</dt><dd class="text-right">{{ TARGET_LABELS[detail.target_type] ?? detail.target_type }}<span v-if="detail.target_id" class="tabular-nums">{{ ` #${detail.target_id}` }}</span></dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-700">IP</dt><dd class="font-medium tabular-nums text-xs">{{ detail.ip ?? '—' }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-700">Via “acessar como”</dt><dd>{{ detail.impersonated ? 'sim' : 'não' }}</dd></div>
                 </dl>

@@ -32,54 +32,67 @@ function toggle(a: SmsAction, value: boolean) {
     router.put(route('superadmin.sms.actions.update', a.key), { active: value, body: a.body }, { preserveScroll: true });
 }
 const off = computed(() => props.actions.filter((a) => !a.active).length);
+const parts = (n: number) => `${n} ${n === 1 ? 'parte' : 'partes'}`;
 const enabling = ref(false);
 const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, { preserveScroll: true, onStart: () => (enabling.value = true), onFinish: () => (enabling.value = false) });
 </script>
 
 <template>
-    <div class="space-y-6">
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink-100 bg-white px-5 py-4">
-            <p class="max-w-3xl text-sm text-ink-700">
+    <div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink-100 bg-white px-4 py-4 sm:px-5">
+            <p class="min-w-[12rem] flex-1 text-sm text-ink-700">
                 No SMS não há modelo para aprovar: cada ação usa o texto abaixo (o padrão foi adaptado das mensagens do WhatsApp). Clique numa ação para editar o texto, ver a prévia com o número de partes e enviar um teste.
             </p>
             <UiButton v-if="off" :loading="enabling" @click="enableAll"><Power :size="20" />Ligar todas ({{ off }})</UiButton>
         </div>
-        <section v-for="g in groups" :key="g.key">
-            <h2 class="mb-2 font-sans text-sm font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</h2>
-            <UiDataTable>
-                <table class="ods-table">
-                    <thead><tr><th>Ação</th><th class="hidden md:table-cell">Texto</th><th class="hidden sm:table-cell">Situação</th><th class="hidden text-right lg:table-cell">No mês</th><th>Ligada</th></tr></thead>
-                    <tbody>
-                        <tr v-for="a in g.items" :key="a.key">
-                            <td>
-                                <button type="button" class="flex items-center gap-3 text-left" @click="emit('configure', a)">
-                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="icon(a)" :size="20" /></span>
-                                    <span class="min-w-0">
-                                        <span class="block font-medium hover:underline">{{ a.label }}</span>
-                                        <span class="hidden max-w-sm text-xs text-ink-700 sm:block">{{ a.description }}</span>
-                                        <!-- Celular: situação abaixo do nome (as colunas ficam escondidas). -->
-                                        <span class="mt-1 block sm:hidden"><UiBadge :tone="state(a).tone"><component :is="state(a).icon" :size="16" filled class="shrink-0" />{{ state(a).label }}</UiBadge></span>
-                                    </span>
-                                </button>
-                            </td>
-                            <td class="hidden max-w-sm md:table-cell">
-                                <span class="line-clamp-2 text-xs text-ink-700">{{ a.preview }}</span>
-                                <span class="mt-0.5 block text-xs text-ink-500">{{ a.measure.chars }} caracteres · {{ a.measure.segments }} parte(s){{ a.body ? ' · texto próprio' : '' }}</span>
-                                <span v-if="a.length_note" class="mt-0.5 block text-xs text-warning-600">{{ a.length_note }}</span>
-                            </td>
-                            <td class="hidden sm:table-cell">
-                                <UiTooltip v-if="state(a).detail" :text="state(a).detail">
-                                    <UiBadge :tone="state(a).tone"><component :is="state(a).icon" :size="16" filled class="shrink-0" />{{ state(a).label }}</UiBadge>
-                                </UiTooltip>
-                                <UiBadge v-else :tone="state(a).tone"><component :is="state(a).icon" :size="16" filled class="shrink-0" />{{ state(a).label }}</UiBadge>
-                                <span v-if="!a.quota" class="mt-1 block text-xs text-ink-500">não conta na cota</span>
-                            </td>
-                            <td class="hidden text-right tabular-nums lg:table-cell">{{ a.sent_month }}</td>
-                            <td><UiSwitch :model-value="a.active" :aria-label="`Ligar ${a.label}`" @update:model-value="(v) => toggle(a, !!v)" /></td>
-                        </tr>
-                    </tbody>
-                </table>
-            </UiDataTable>
-        </section>
+        <!-- Uma tabela só, com o título de cada grupo numa linha: as colunas ficam alinhadas entre os grupos. -->
+        <UiDataTable class="!mt-0">
+            <table class="ods-table">
+                <thead>
+                    <tr>
+                        <th>Ação</th>
+                        <th class="hidden xl:table-cell">Texto</th>
+                        <th class="hidden sm:table-cell">Situação</th>
+                        <th class="hidden xl:table-cell">No mês</th>
+                        <th class="w-20">Ligada</th>
+                    </tr>
+                </thead>
+                <tbody v-for="(g, gi) in groups" :key="g.key">
+                    <tr>
+                        <th colspan="5" scope="rowgroup" class="bg-white tracking-wide text-ink-700 uppercase"><span class="block" :class="{ 'pt-4': gi > 0 }">{{ g.label }}</span></th>
+                    </tr>
+                    <tr v-for="a in g.items" :key="a.key">
+                        <td class="w-full max-w-0">
+                            <button type="button" class="flex w-full items-center gap-3 text-left" @click="emit('configure', a)">
+                                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="icon(a)" :size="20" /></span>
+                                <span class="min-w-0">
+                                    <span class="block font-medium hover:underline">{{ a.label }}</span>
+                                    <span class="hidden max-w-md text-xs text-ink-700 sm:block">{{ a.description }}</span>
+                                    <!-- Sob o nome, o que as colunas escondidas mostrariam: situação (celular), tamanho do texto e envios do mês. -->
+                                    <span class="mt-1 block sm:hidden"><UiBadge :tone="state(a).tone" class="whitespace-nowrap"><component :is="state(a).icon" :size="16" filled class="shrink-0" />{{ state(a).label }}</UiBadge></span>
+                                    <span class="mt-0.5 block text-xs text-ink-500 xl:hidden">{{ a.measure.chars }} caracteres · {{ parts(a.measure.segments) }}{{ a.body ? ' · texto próprio' : '' }} · {{ a.sent_month }} no mês</span>
+                                    <span v-if="a.length_note" class="mt-0.5 block text-xs text-warning-600 xl:hidden">{{ a.length_note }}</span>
+                                </span>
+                            </button>
+                        </td>
+                        <td class="hidden xl:table-cell">
+                            <!-- Largura limitada no próprio texto (max-width na célula não vale para a tabela). -->
+                            <span class="line-clamp-2 max-w-xs text-xs text-ink-700">{{ a.preview }}</span>
+                            <span class="mt-0.5 block text-xs text-ink-500">{{ a.measure.chars }} caracteres · {{ parts(a.measure.segments) }}{{ a.body ? ' · texto próprio' : '' }}</span>
+                            <span v-if="a.length_note" class="mt-0.5 block max-w-xs text-xs text-warning-600">{{ a.length_note }}</span>
+                        </td>
+                        <td class="hidden sm:table-cell">
+                            <UiTooltip v-if="state(a).detail" :text="state(a).detail">
+                                <UiBadge :tone="state(a).tone" class="whitespace-nowrap"><component :is="state(a).icon" :size="16" filled class="shrink-0" />{{ state(a).label }}</UiBadge>
+                            </UiTooltip>
+                            <UiBadge v-else :tone="state(a).tone" class="whitespace-nowrap"><component :is="state(a).icon" :size="16" filled class="shrink-0" />{{ state(a).label }}</UiBadge>
+                            <span v-if="!a.quota" class="mt-1 block text-xs whitespace-nowrap text-ink-500">não conta na cota</span>
+                        </td>
+                        <td class="hidden tabular-nums xl:table-cell">{{ a.sent_month }}</td>
+                        <td><UiSwitch :model-value="a.active" :aria-label="`Ligar ${a.label}`" @update:model-value="(v) => toggle(a, !!v)" /></td>
+                    </tr>
+                </tbody>
+            </table>
+        </UiDataTable>
     </div>
 </template>

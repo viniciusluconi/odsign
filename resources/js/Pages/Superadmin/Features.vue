@@ -128,13 +128,13 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
         <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
             <StatCard label="Funcionalidades do app" :value="`${kpis.app} de ${kpis.appTotal}`" detail="ligadas no padrão global" tone="accent" />
             <StatCard label="Módulos do Superadmin" :value="`${kpis.sa} de ${kpis.saTotal}`" detail="ligados no padrão global" />
-            <StatCard label="Ajustes por plano e conta" :value="kpis.planAccount" :detail="`${kpis.plan} por plano · ${kpis.account} por conta`" />
+            <StatCard label="Ajustes por plano e conta" :value="kpis.planAccount" :detail="`${kpis.plan} por plano · ${kpis.account} por conta`" class="col-span-2 sm:col-span-1" />
         </div>
 
         <PageTabs v-model="tab" :tabs="tabs" label="Funcionalidades" />
 
         <UiFilterBar class="mb-4">
-            <SearchInput v-model="q" placeholder="Nome ou chave" width="w-72" />
+            <SearchInput v-model="q" placeholder="Nome ou chave" width="w-full sm:w-72" />
             <ViewPills v-if="tab !== 'others'" v-model="state" :views="pillViews" />
         </UiFilterBar>
 
@@ -150,34 +150,39 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
                 <thead>
                     <tr>
                         <th>Módulo</th>
-                        <th class="w-44">Últ. revisão</th>
-                        <th class="w-44"><span class="sr-only">Ações</span></th>
+                        <th class="hidden w-44 md:table-cell">Últ. revisão</th>
+                        <th class="w-12 sm:w-44"><span class="sr-only">Ações</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr v-for="o in otherRows" :key="o.key">
-                        <td>
+                        <td class="w-full max-w-0">
                             <div class="flex items-center gap-3">
-                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><Blocks :size="20" /></span>
+                                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><Blocks :size="20" /></span>
                                 <div class="min-w-0">
                                     <p class="font-medium">{{ o.name }}</p>
                                     <p class="text-xs text-ink-700">{{ o.description }}</p>
-                                    <p class="font-mono text-xs text-ink-500">{{ o.key }}</p>
+                                    <p class="truncate font-mono text-xs text-ink-500">{{ o.key }}</p>
+                                    <!-- Celular: a última revisão sob o nome (a coluna fica escondida). -->
+                                    <button v-if="reviewOf(o.key)" type="button" class="mt-1 flex flex-wrap items-center gap-2 text-left md:hidden" :aria-label="`Ver revisão de ${o.name}`" @click="openReview(o)">
+                                        <UiBadge :tone="TONE[reviewOf(o.key)!.status] ?? 'neutral'">{{ reviewOf(o.key)!.status_label }}</UiBadge>
+                                        <span v-if="reviewOf(o.key)!.last_review_at" class="text-xs text-ink-700">{{ reviewOf(o.key)!.last_review_at }}</span>
+                                    </button>
                                 </div>
                             </div>
                         </td>
-                        <td>
+                        <td class="hidden md:table-cell">
                             <button v-if="reviewOf(o.key)" type="button" class="flex flex-col items-start gap-1 text-left" :aria-label="`Ver revisão de ${o.name}`" @click="openReview(o)">
                                 <UiBadge :tone="TONE[reviewOf(o.key)!.status] ?? 'neutral'">{{ reviewOf(o.key)!.status_label }}</UiBadge>
                                 <span v-if="reviewOf(o.key)!.last_review_at" class="text-xs text-ink-700">{{ reviewOf(o.key)!.last_review_at }}</span>
                             </button>
                             <span v-else class="text-xs text-ink-500">nunca</span>
                         </td>
-                        <td>
+                        <td class="text-right">
                             <UiTooltip v-if="blockedReason(o)" :text="blockedReason(o)!">
-                                <UiButton size="sm" disabled><Sparkles :size="18" />Revisar módulo</UiButton>
+                                <UiButton size="sm" variant="ghost" disabled :aria-label="`Revisar módulo ${o.name}`"><Sparkles :size="18" /><span class="hidden sm:inline">Revisar módulo</span></UiButton>
                             </UiTooltip>
-                            <UiButton v-else size="sm" @click="confirming = o"><Sparkles :size="18" />Revisar módulo</UiButton>
+                            <UiButton v-else size="sm" variant="ghost" :aria-label="`Revisar módulo ${o.name}`" @click="confirming = o"><Sparkles :size="18" /><span class="hidden sm:inline">Revisar módulo</span></UiButton>
                         </td>
                     </tr>
                 </tbody>
@@ -191,39 +196,52 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
                 <thead>
                     <tr>
                         <th>Funcionalidade</th>
-                        <th>Ajustes específicos</th>
-                        <th class="w-48">Padrão global</th>
-                        <th v-if="reviews && showLastReview" class="w-44">Últ. revisão</th>
-                        <th v-if="reviews" class="w-44"><span class="sr-only">Ações</span></th>
+                        <th class="hidden md:table-cell">Ajustes específicos</th>
+                        <th class="sm:w-40">Padrão global</th>
+                        <th v-if="reviews && showLastReview" class="hidden w-44 xl:table-cell">Últ. revisão</th>
+                        <th v-if="reviews" class="w-12 sm:w-44"><span class="sr-only">Ações</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr v-for="f in rows" :key="f.key">
-                        <td>
+                        <td class="w-full max-w-0">
                             <div class="flex items-center gap-3">
-                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" :class="f.enabled ? 'bg-accent-100 text-accent-600' : 'bg-ink-050 text-ink-500'"><component :is="f.area === 'superadmin' ? ShieldCheck : ToggleRight" :size="20" :filled="f.enabled" /></span>
-                                <div class="min-w-0"><p class="font-medium">{{ label(f) }}</p><p class="font-mono text-xs text-ink-700">{{ f.key }}</p></div>
+                                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full" :class="f.enabled ? 'bg-accent-100 text-accent-600' : 'bg-ink-050 text-ink-500'"><component :is="f.area === 'superadmin' ? ShieldCheck : ToggleRight" :size="20" :filled="f.enabled" /></span>
+                                <div class="min-w-0">
+                                    <p class="font-medium">{{ label(f) }}</p>
+                                    <p class="truncate font-mono text-xs text-ink-700">{{ f.key }}</p>
+                                    <!-- Sob o nome, o que as colunas escondidas mostrariam: ajustes por plano e conta e a última revisão. -->
+                                    <div v-if="Object.keys(f.overrides ?? {}).length" class="mt-1 flex flex-wrap gap-1 md:hidden">
+                                        <UiBadge v-for="(n, s) in f.overrides" :key="s" tone="info">{{ n }} por {{ SCOPE[s] ?? s }}</UiBadge>
+                                    </div>
+                                    <button v-if="reviews && reviewOf(f.key)" type="button" class="mt-1 flex flex-wrap items-center gap-2 text-left xl:hidden" :aria-label="`Ver revisão de ${label(f)}`" @click="openReview(f)">
+                                        <UiBadge :tone="TONE[reviewOf(f.key)!.status] ?? 'neutral'">{{ reviewOf(f.key)!.status_label }}</UiBadge>
+                                        <span v-if="reviewOf(f.key)!.last_review_at" class="text-xs text-ink-700">{{ reviewOf(f.key)!.last_review_at }}</span>
+                                    </button>
+                                </div>
                             </div>
                         </td>
-                        <td>
+                        <td class="hidden md:table-cell">
                             <div class="flex flex-wrap gap-1">
                                 <UiBadge v-for="(n, s) in f.overrides" :key="s" tone="info">{{ n }} por {{ SCOPE[s] ?? s }}</UiBadge>
                                 <span v-if="!Object.keys(f.overrides ?? {}).length" class="text-xs text-ink-500">nenhum</span>
                             </div>
                         </td>
-                        <td><UiSwitch :model-value="f.enabled" :label="f.enabled ? 'Ligada' : 'Desligada'" :aria-label="f.name" @update:model-value="(v) => toggle(f.key, v)" /></td>
-                        <td v-if="reviews && showLastReview">
+                        <td>
+                            <UiSwitch :model-value="f.enabled" :aria-label="f.name" @update:model-value="(v) => toggle(f.key, v)"><span class="sr-only sm:not-sr-only sm:whitespace-nowrap">{{ f.enabled ? 'Ligada' : 'Desligada' }}</span></UiSwitch>
+                        </td>
+                        <td v-if="reviews && showLastReview" class="hidden xl:table-cell">
                             <button v-if="reviewOf(f.key)" type="button" class="flex flex-col items-start gap-1 text-left" :aria-label="`Ver revisão de ${label(f)}`" @click="openReview(f)">
                                 <UiBadge :tone="TONE[reviewOf(f.key)!.status] ?? 'neutral'">{{ reviewOf(f.key)!.status_label }}</UiBadge>
                                 <span v-if="reviewOf(f.key)!.last_review_at" class="text-xs text-ink-700">{{ reviewOf(f.key)!.last_review_at }}</span>
                             </button>
                             <span v-else class="text-xs text-ink-500">nunca</span>
                         </td>
-                        <td v-if="reviews">
+                        <td v-if="reviews" class="text-right">
                             <UiTooltip v-if="blockedReason(f)" :text="blockedReason(f)!">
-                                <UiButton size="sm" disabled><Sparkles :size="18" />Revisar módulo</UiButton>
+                                <UiButton size="sm" variant="ghost" disabled :aria-label="`Revisar módulo ${label(f)}`"><Sparkles :size="18" /><span class="hidden sm:inline">Revisar módulo</span></UiButton>
                             </UiTooltip>
-                            <UiButton v-else size="sm" @click="confirming = f"><Sparkles :size="18" />Revisar módulo</UiButton>
+                            <UiButton v-else size="sm" variant="ghost" :aria-label="`Revisar módulo ${label(f)}`" @click="confirming = f"><Sparkles :size="18" /><span class="hidden sm:inline">Revisar módulo</span></UiButton>
                         </td>
                     </tr>
                 </tbody>

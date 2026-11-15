@@ -18,6 +18,12 @@ export function formatDate(iso: string | null | undefined, withTime = true): str
     return withTime ? `${date} | ${timeFmt.format(d)}` : date;
 }
 
+/** Data e hora para usar dentro de uma frase ("Assinado em 11/11/2026 às 10:17"), sem a barra das tabelas. */
+export function formatDateTime(iso: string | null | undefined): string {
+    const s = formatDate(iso);
+    return s.includes(' | ') ? s.replace(' | ', ' às ') : s;
+}
+
 /** HH:mm ou HH:mm:ss (24 h, GMT-3) a partir de Date, ISO ou timestamp em ms. */
 export function formatTime(value: Date | string | number, seconds = false): string {
     const d = value instanceof Date ? value : new Date(value);

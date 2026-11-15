@@ -85,6 +85,8 @@ onBeforeUnmount(() => {
                 :style="pos"
                 @keydown.esc="close"
             >
+                <!-- Topo informativo opcional (ex.: nome e e-mail no menu do usuário), fora dos itens clicáveis. -->
+                <div v-if="$slots.header" class="mb-1 border-b border-ink-100 px-4 pt-2 pb-3"><slot name="header" /></div>
                 <template v-for="(i, idx) in items" :key="idx">
                     <div v-if="i.divider && !i.hidden" class="my-1 border-t border-ink-100" />
                     <button
@@ -92,7 +94,7 @@ onBeforeUnmount(() => {
                         type="button"
                         role="menuitem"
                         :disabled="i.disabled"
-                        class="block w-full px-4 py-2 text-left text-sm hover:bg-ink-050 disabled:opacity-40"
+                        class="block w-full px-4 py-2.5 text-left text-sm hover:bg-ink-050 disabled:opacity-40"
                         :class="i.danger ? 'text-danger-600' : 'text-ink-900'"
                         @click="run(i)"
                     >

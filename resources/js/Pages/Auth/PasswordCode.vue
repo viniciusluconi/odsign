@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { MessageCircle, MessageSquareText } from '@/icons';
+import { MessageSquareText } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
+import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 
@@ -23,15 +24,15 @@ const onlyDigits = (v: string | number | null | undefined) => (form.code = Strin
 
 <template>
     <Head :title="sms ? 'Código por SMS' : 'Código pelo WhatsApp'" />
-    <AuthLayout title="Digite o código" :subtitle="`Criar uma nova senha com o código enviado ${sms ? 'por SMS' : 'pelo WhatsApp'}.`">
-        <div class="mb-4 flex items-start gap-3 rounded-sm bg-accent-100 p-3 text-sm">
-            <component :is="sms ? MessageSquareText : MessageCircle" :size="20" class="shrink-0 text-accent-600" />
-            <span>Se <b>{{ email }}</b> estiver cadastrado com um celular confirmado, enviamos um código {{ sms ? 'por SMS' : 'pelo WhatsApp' }}. Ele vale por {{ ttl }} minutos.</span>
+    <AuthLayout title="Digite o código" subtitle="Para criar uma nova senha.">
+        <div class="mb-5 flex items-start gap-3 rounded-canto bg-accent-100 p-3 text-sm">
+            <component :is="sms ? MessageSquareText : WhatsAppIcon" :size="20" class="shrink-0 text-accent-600" />
+            <p class="min-w-0">Se <b class="break-all">{{ email }}</b> estiver cadastrado com um celular confirmado, enviamos um código {{ sms ? 'por SMS' : 'pelo WhatsApp' }}. Ele vale por {{ ttl }} minutos.</p>
         </div>
         <form class="space-y-4" @submit.prevent="form.post(route('password.code.verify'))">
             <UiInput id="code" :model-value="form.code" label="Código de 6 dígitos" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus class="text-center text-2xl tracking-[0.5em] tabular-nums" :error="form.errors.code" @update:model-value="onlyDigits" />
             <UiButton type="submit" variant="primary" block :loading="form.processing" :disabled="form.code.length !== 6">Continuar</UiButton>
-            <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
                 <button type="button" class="text-accent-600 hover:underline disabled:text-ink-500 disabled:no-underline" :disabled="wait > 0 || resending" @click="resend">{{ wait > 0 ? `Reenviar em ${wait} s` : 'Reenviar código' }}</button>
                 <Link :href="route('password.request')" class="text-accent-600 hover:underline">Receber o link por e-mail</Link>
             </div>

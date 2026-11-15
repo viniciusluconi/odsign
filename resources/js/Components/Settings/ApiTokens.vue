@@ -16,8 +16,9 @@ import type { ApiDocs, ApiToken } from './types';
 
 /**
  * Aba Tokens de Configurações › API: tokens pessoais (cada um age em nome de quem o criou, com o mesmo papel), criados
- * numa janela, exibidos uma única vez num aviso fixo (com Copiar) e revogados com confirmação (sem Desfazer: um token
- * revogado por vazamento não pode voltar). Ao lado, o endereço da API, o cabeçalho de autenticação e a ajuda.
+ * numa janela (aberta pelo botão do cabeçalho da página, `openCreate`, ou pelo estado vazio), exibidos uma única vez num
+ * aviso fixo (com Copiar) e revogados com confirmação (sem Desfazer: um token revogado por vazamento não pode voltar). Ao
+ * lado, o endereço da API, o cabeçalho de autenticação e a ajuda.
  */
 const props = defineProps<{ tokens: ApiToken[]; newToken: string | null; apiUrl: string; docs: ApiDocs | null }>();
 const appName = computed(() => usePage().props.app.name);
@@ -61,15 +62,14 @@ const links = computed(() =>
         : [],
 );
 const lastUse = (t: ApiToken) => (t.last_used_at ? formatDate(t.last_used_at) : 'Nunca usado');
+// Novo token: o botão fica no cabeçalho da página (Pages/Settings/Api.vue), que abre a janela por aqui.
+defineExpose({ openCreate });
 </script>
 
 <template>
     <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div class="min-w-0 space-y-4 xl:col-span-2">
-            <div class="flex flex-wrap items-center gap-3">
-                <p class="min-w-[12rem] flex-1 text-sm text-ink-700">Com um token, o seu sistema cria, envia e acompanha envelopes pela API em seu nome. Os tokens são pessoais: aqui aparecem só os que você criou.</p>
-                <UiButton variant="primary" @click="openCreate"><Plus :size="20" />Novo token</UiButton>
-            </div>
+            <p class="text-sm text-ink-700">Os tokens são pessoais: cada um age em seu nome, com o seu papel, e aqui aparecem só os que você criou.</p>
             <UiAlert v-if="newToken" tone="success" title="Copie seu token agora">
                 <p class="mt-1">Ele não será exibido de novo, nem para a equipe do {{ appName }}. Guarde-o no cofre de segredos do sistema que vai usar a API.</p>
                 <UiCopyField class="mt-3" :value="newToken" what="Token" />

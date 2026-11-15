@@ -163,8 +163,10 @@ function sendTest() {
             <div class="space-y-3 rounded-sm border border-ink-100 p-4">
                 <p class="text-sm font-medium">Enviar teste</p>
                 <p class="text-xs text-ink-700">Usa o modelo salvo com dados de exemplo (vale com a ação desligada; precisa de modelo aprovado). Não conta em nenhuma cota.</p>
-                <form class="flex flex-wrap items-end gap-2" @submit.prevent="sendTest">
-                    <UiPhoneInput v-model="test.phone" label="Celular" size="sm" class="min-w-[220px] flex-1" :error="test.errors.phone" />
+                <form class="flex flex-wrap items-start gap-2" @submit.prevent="sendTest">
+                    <div class="min-w-[220px] flex-1">
+                        <UiPhoneInput v-model="test.phone" aria-label="Celular para o teste" size="sm" :error="test.errors.phone" />
+                    </div>
                     <UiButton type="submit" size="sm" :loading="test.processing" :disabled="!action.template_id"><Send :size="18" />Enviar teste</UiButton>
                 </form>
             </div>

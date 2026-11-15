@@ -101,7 +101,7 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                     <div><dt class="text-xs text-ink-700">Emissor (AC)</dt><dd>{{ cert.issuer_name }}</dd></div>
                     <div>
                         <dt class="text-xs text-ink-700">Validade</dt>
-                        <dd>{{ formatDate(cert.not_before, false) }} a {{ formatDate(cert.not_after, false) }}<span v-if="daysLeft !== null && daysLeft >= 0 && daysLeft <= 30" class="text-warning-600"> · vence em {{ daysLeft }} dia(s)</span></dd>
+                        <dd>{{ formatDate(cert.not_before, false) }} a {{ formatDate(cert.not_after, false) }}<span v-if="daysLeft !== null && daysLeft >= 0 && daysLeft <= 30" class="text-warning-600"> · {{ daysLeft === 0 ? 'vence hoje' : daysLeft === 1 ? 'vence em 1 dia' : `vence em ${daysLeft} dias` }}</span></dd>
                     </div>
                     <div>
                         <dt class="text-xs text-ink-700">Situação de revogação</dt>
@@ -113,10 +113,11 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                     <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Impressão SHA-256 do certificado</dt><dd class="font-medium tabular-nums text-xs break-all">{{ cert.fingerprint_sha256 }}</dd></div>
                     <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Políticas</dt><dd class="font-medium tabular-nums text-xs break-all">{{ cert.policy_oids.join(', ') || '—' }}</dd></div>
                 </dl>
+                <!-- Remover fica afastado das outras ações (à direita no computador). -->
                 <div class="mt-4 flex flex-wrap gap-2 border-t border-ink-100 pt-4">
                     <UiButton v-if="!replacing" variant="secondary" size="sm" @click="replacing = true"><Upload :size="18" />Substituir certificado</UiButton>
-                    <UiButton variant="ghost" size="sm" @click="removeOpen = true"><Trash2 :size="18" />Remover</UiButton>
                     <UiButton v-if="seal.has_sample" variant="ghost" size="sm" :href="route('superadmin.integrations.seal.sample')"><Download :size="18" />PDF do último teste</UiButton>
+                    <UiButton variant="secondary-danger" size="sm" class="sm:ml-auto" @click="removeOpen = true"><Trash2 :size="18" />Remover</UiButton>
                 </div>
             </template>
             <p v-else class="text-sm text-ink-700">Nenhum certificado enviado. O selo só pode ser ativado depois que um certificado ICP-Brasil do CNPJ da operadora, selo eletrônico em software (SE-S) ou e-CNPJ A1, passar em todas as conferências.</p>
@@ -127,9 +128,9 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                     <input id="seal-file" ref="fileInput" type="file" accept=".pfx,.p12,application/x-pkcs12" class="block w-full text-sm file:mr-3 file:rounded-sm file:border file:border-ink-500 file:bg-white file:px-3 file:py-1.5 file:text-sm" @change="pick" />
                 </UiField>
                 <UiInput id="seal-password" v-model="form.password" type="password" label="Senha do arquivo" autocomplete="new-password" :error="form.errors.password" help="Usada só para abrir o arquivo; fica cifrada no cofre do selo e nunca é exibida." />
-                <div class="flex gap-2">
-                    <UiButton variant="primary" type="submit" :loading="form.processing" :disabled="!form.certificate || !form.password">Validar e ativar</UiButton>
+                <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                     <UiButton v-if="cert" variant="ghost" @click="((replacing = false), form.reset())">Cancelar</UiButton>
+                    <UiButton variant="primary" type="submit" :loading="form.processing" :disabled="!form.certificate || !form.password">Validar e ativar</UiButton>
                 </div>
             </form>
         </UiCard>

@@ -5,7 +5,7 @@ import type { PlanComparison } from './plans';
 
 /**
  * Comparativo dos planos (Plano e cobrança, como no site): só o que muda de um plano para outro, com o plano atual
- * marcado. Rola de lado dentro da caixa no celular.
+ * marcado. Rola de lado dentro da caixa no celular, com a coluna dos recursos parada à esquerda.
  */
 defineProps<{ plans: { key: string; name: string; badge: string | null; current: boolean }[]; comparison: PlanComparison }>();
 </script>
@@ -16,7 +16,7 @@ defineProps<{ plans: { key: string; name: string; badge: string | null; current:
             <caption class="sr-only">Comparativo do que muda entre os planos</caption>
             <thead>
                 <tr>
-                    <th scope="col" class="w-[34%]"><span class="sr-only">Recurso</span></th>
+                    <th scope="col" class="sticky left-0 z-[1] w-[34%] bg-white"><span class="sr-only">Recurso</span></th>
                     <th v-for="p in plans" :key="p.key" scope="col" class="text-center whitespace-normal" :class="{ 'bg-accent-100': p.badge }">
                         <span class="block text-sm font-semibold text-ink-900">{{ p.name }}</span>
                         <UiBadge v-if="p.current" tone="success" class="mt-1">Seu plano</UiBadge>
@@ -25,10 +25,12 @@ defineProps<{ plans: { key: string; name: string; badge: string | null; current:
             </thead>
             <tbody v-for="(rows, group) in comparison" :key="group">
                 <tr>
-                    <th scope="colgroup" :colspan="plans.length + 1" class="bg-ink-050 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ group }}</th>
+                    <th scope="colgroup" :colspan="plans.length + 1" class="bg-ink-050 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">
+                        <span class="sticky left-2.5 inline-block sm:left-4">{{ group }}</span>
+                    </th>
                 </tr>
                 <tr v-for="row in rows" :key="row.label">
-                    <th scope="row" class="font-normal whitespace-normal">
+                    <th scope="row" class="sticky left-0 z-[1] bg-white font-normal whitespace-normal">
                         <span class="block text-sm font-medium text-ink-900">{{ row.label }}</span>
                         <span v-if="row.help" class="block text-xs text-ink-700">{{ row.help }}</span>
                     </th>

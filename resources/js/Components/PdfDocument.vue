@@ -4,6 +4,8 @@ import { onBeforeUnmount, onMounted, ref, shallowRef, watch, nextTick } from 'vu
 // Math.sumPrecise...) e quebra no Safari/iOS antes mesmo de baixar o PDF. A legacy traz os polyfills.
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import { FileText, RotateCcw } from '@/icons';
+import UiButton from './ui/UiButton.vue';
 import UiSpinner from './ui/UiSpinner.vue';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -70,12 +72,18 @@ onBeforeUnmount(() => void doc.value?.cleanup());
 
 <template>
     <div class="flex flex-col items-center gap-6">
-        <div v-if="loading" class="py-16"><UiSpinner size="lg" /></div>
-        <p v-if="error" class="py-10 text-danger-600">{{ error }}</p>
+        <div v-if="loading" class="py-16"><UiSpinner size="lg" label="Carregando o documento" /></div>
+        <!-- Falha ao abrir (rede instável no celular, por exemplo): o motivo e como tentar de novo, sem recarregar a página -->
+        <div v-if="error" class="mx-4 flex max-w-sm flex-col items-center rounded-lg border border-ink-100 bg-white px-6 py-8 text-center" role="alert">
+            <FileText :size="32" class="text-ink-500" aria-hidden="true" />
+            <p class="mt-3 font-medium">{{ error }}</p>
+            <p class="mt-1 text-sm text-ink-700">Confira a sua conexão e tente de novo.</p>
+            <UiButton variant="secondary" class="mt-4" @click="load"><RotateCcw :size="20" />Tentar de novo</UiButton>
+        </div>
         <div
             v-for="(s, i) in sizes"
             :key="i"
-            class="relative bg-white shadow-[0_1px_4px_rgba(14,19,47,0.2)]"
+            class="relative bg-white shadow-sm ring-1 ring-ink-100"
             :style="{ width: `${s.w * scale}px`, height: `${s.h * scale}px` }"
             :data-page="i + 1"
             :data-document="documentId"

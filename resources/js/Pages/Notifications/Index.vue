@@ -8,6 +8,7 @@ import UiTabs from '@/Components/ui/UiTabs.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
+import UiAlert from '@/Components/ui/UiAlert.vue';
 import NotificationList from '@/Components/Notifications/NotificationList.vue';
 import { archiveRead, markAllRead, markSeen, summary, useNotificationFeed, type NotificationFilter } from '@/lib/notifications';
 
@@ -50,17 +51,20 @@ onMounted(() => {
     <Head title="Notificações" />
     <AppLayout>
         <div class="px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
+            <!-- Cabeçalho só com as preferências; as ações sobre a lista ficam na linha do filtro, logo acima dela. -->
             <UiPageHeader title="Notificações" class="max-w-4xl">
-                <UiButton v-if="!readonly" size="sm" variant="secondary" :disabled="!summary.unread" @click="markAllRead(category)"><CheckCheck :size="18" />Marcar todas como lidas</UiButton>
-                <UiButton v-if="!readonly && filter !== 'archived'" size="sm" variant="ghost" @click="archiveRead(category)"><Archive :size="18" />Arquivar lidas</UiButton>
                 <UiButton size="sm" variant="ghost" :href="route('settings.notifications')"><Settings :size="18" />Preferências</UiButton>
             </UiPageHeader>
             <div class="mt-6 max-w-4xl">
                 <UiTabs v-model="filter" :tabs="tabs" />
-                <div v-if="categories.length > 1" class="mt-4 flex flex-wrap items-center gap-2">
-                    <UiFilterMenu v-model="category" label="Categoria" :options="categoryOptions" placeholder="Todas as categorias" />
+                <div v-if="categories.length > 1 || !readonly" class="mt-4 flex flex-wrap items-center gap-2">
+                    <UiFilterMenu v-if="categories.length > 1" v-model="category" label="Categoria" :options="categoryOptions" placeholder="Todas as categorias" />
+                    <div v-if="!readonly" class="ml-auto flex flex-wrap items-center gap-1">
+                        <UiButton size="sm" variant="ghost" :disabled="!summary.unread" @click="markAllRead(category)"><CheckCheck :size="18" />Marcar todas como lidas</UiButton>
+                        <UiButton v-if="filter !== 'archived'" size="sm" variant="ghost" @click="archiveRead(category)"><Archive :size="18" />Arquivar lidas</UiButton>
+                    </div>
                 </div>
-                <p v-if="readonly" class="mt-4 text-sm text-ink-700">No "acessar como" as notificações ficam só para leitura: nada é marcado como lido ou arquivado.</p>
+                <UiAlert v-if="readonly" tone="info" class="mt-4">No "acessar como" as notificações ficam só para leitura: nada é marcado como lido ou arquivado.</UiAlert>
                 <UiCard :padded="false" class="mt-4 py-1">
                     <NotificationList :feed="feed" :readonly="readonly" show-category @retry="load()" @more="more()" />
                 </UiCard>

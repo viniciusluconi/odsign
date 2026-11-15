@@ -39,6 +39,11 @@ const rows = computed(() => {
     return live.value.filter((t) => (view.value === 'all' || GROUPS[view.value].includes(t.status)) && (!term || t.name.includes(term) || t.preview.body.toLowerCase().includes(term)));
 });
 const actionLabel = (key: string) => props.actions.find((a) => a.key === key)?.label ?? key;
+/** Sob o nome, o que as colunas escondidas mostrariam (categoria e atualização até o xl; qualidade e uso até o 2xl). */
+const usedLabel = (t: WaTemplate) => (t.used_by.length ? `usado em ${t.used_by.length === 1 ? '1 ação' : `${t.used_by.length} ações`}` : 'sem ação');
+const qualityLabel = (t: WaTemplate) => (t.quality && t.quality_label ? `qualidade ${t.quality_label.toLowerCase()}` : null);
+const metaFull = (t: WaTemplate) => [t.category_label, qualityLabel(t), usedLabel(t), t.updated_at ? relativeTime(t.updated_at) : null].filter(Boolean).join(' · ');
+const metaWide = (t: WaTemplate) => [qualityLabel(t), usedLabel(t)].filter(Boolean).join(' · ');
 
 const viewing = ref<WaTemplate | null>(null);
 const viewOpen = computed({ get: () => !!viewing.value, set: (v) => !v && (viewing.value = null) });
@@ -66,40 +71,42 @@ const menu = (t: WaTemplate) => [
 <template>
     <div>
         <UiFilterBar class="mb-4">
-            <SearchInput v-model="q" placeholder="Nome ou texto" width="w-72" />
+            <SearchInput v-model="q" placeholder="Nome ou texto" width="w-full sm:w-72" />
             <ViewPills v-model="view" :views="views" />
-            <UiButton v-if="missingRecommended" class="ml-auto" :disabled="!configured" @click="emit('recommended')"><Sparkles :size="20" />Criar recomendados ({{ missingRecommended }})</UiButton>
+            <UiButton v-if="missingRecommended" class="sm:ml-auto" :disabled="!configured" @click="emit('recommended')"><Sparkles :size="20" />Criar recomendados ({{ missingRecommended }})</UiButton>
         </UiFilterBar>
 
         <UiDataTable>
             <table v-if="rows.length" class="ods-table">
-                <thead><tr><th>Modelo</th><th class="hidden md:table-cell">Categoria</th><th>Situação</th><th class="hidden lg:table-cell">Qualidade</th><th class="hidden lg:table-cell">Usado em</th><th class="hidden md:table-cell">Atualizado</th><th class="w-12"></th></tr></thead>
+                <thead><tr><th>Modelo</th><th class="hidden xl:table-cell">Categoria</th><th>Situação</th><th class="hidden 2xl:table-cell">Qualidade</th><th class="hidden 2xl:table-cell">Usado em</th><th class="hidden xl:table-cell">Atualizado</th><th class="w-12"><span class="sr-only">Ações</span></th></tr></thead>
                 <tbody>
                     <tr v-for="t in rows" :key="t.id">
-                        <td class="w-full max-w-0 md:w-auto md:max-w-none">
+                        <td class="w-full max-w-0">
                             <button type="button" class="flex w-full items-center gap-3 text-left" @click="viewing = t">
                                 <UiIconAvatar :icon="t.category === 'AUTHENTICATION' ? KeyRound : MessageSquareText" :color-index="t.id" size="md" />
                                 <span class="min-w-0">
-                                    <span class="block font-medium hover:underline">{{ t.name }}</span>
-                                    <span class="block max-w-xs truncate text-xs text-ink-700">{{ t.language_label }} · {{ t.preview.body }}</span>
+                                    <span class="block truncate font-medium hover:underline">{{ t.name }}</span>
+                                    <span class="block truncate text-xs text-ink-700">{{ t.language_label }} · {{ t.preview.body }}</span>
+                                    <span class="block truncate text-xs text-ink-500 xl:hidden">{{ metaFull(t) }}</span>
+                                    <span class="hidden truncate text-xs text-ink-500 xl:block 2xl:hidden">{{ metaWide(t) }}</span>
                                 </span>
                             </button>
                         </td>
-                        <td class="hidden md:table-cell"><UiBadge :tone="t.category === 'MARKETING' ? 'warning' : 'neutral'">{{ t.category_label }}</UiBadge></td>
+                        <td class="hidden xl:table-cell"><UiBadge :tone="t.category === 'MARKETING' ? 'warning' : 'neutral'">{{ t.category_label }}</UiBadge></td>
                         <td>
                             <UiTooltip v-if="t.rejected_reason || t.status_detail" :text="[t.rejected_reason, t.status_detail].filter(Boolean).join(' · ')">
-                                <UiBadge :tone="TEMPLATE_TONE[t.status] ?? 'neutral'">{{ t.status_label }}</UiBadge>
+                                <UiBadge :tone="TEMPLATE_TONE[t.status] ?? 'neutral'" class="whitespace-nowrap">{{ t.status_label }}</UiBadge>
                             </UiTooltip>
-                            <UiBadge v-else :tone="TEMPLATE_TONE[t.status] ?? 'neutral'">{{ t.status_label }}</UiBadge>
+                            <UiBadge v-else :tone="TEMPLATE_TONE[t.status] ?? 'neutral'" class="whitespace-nowrap">{{ t.status_label }}</UiBadge>
                         </td>
-                        <td class="hidden lg:table-cell"><UiBadge v-if="t.quality" :tone="QUALITY[t.quality]?.tone ?? 'neutral'">{{ t.quality_label }}</UiBadge><span v-else class="text-xs text-ink-500">—</span></td>
-                        <td class="hidden lg:table-cell">
+                        <td class="hidden 2xl:table-cell"><UiBadge v-if="t.quality" :tone="QUALITY[t.quality]?.tone ?? 'neutral'">{{ t.quality_label }}</UiBadge><span v-else class="text-xs text-ink-500">—</span></td>
+                        <td class="hidden 2xl:table-cell">
                             <div class="flex max-w-[220px] flex-wrap gap-1">
                                 <UiBadge v-for="a in t.used_by" :key="a" tone="accent">{{ actionLabel(a) }}</UiBadge>
                                 <span v-if="!t.used_by.length" class="text-xs text-ink-500">—</span>
                             </div>
                         </td>
-                        <td class="whitespace-nowrap text-ink-700 hidden md:table-cell" v-tooltip="formatDate(t.updated_at)">{{ t.updated_at ? relativeTime(t.updated_at) : '—' }}</td>
+                        <td class="hidden whitespace-nowrap text-ink-700 xl:table-cell" v-tooltip="formatDate(t.updated_at)">{{ t.updated_at ? relativeTime(t.updated_at) : '—' }}</td>
                         <td><UiDropdown :items="menu(t)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${t.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
                     </tr>
                 </tbody>
@@ -133,7 +140,7 @@ const menu = (t: WaTemplate) => [
                 <p v-if="!viewing.form" class="text-xs text-ink-700">Este modelo usa recursos que o editor não monta (mídia, vários botões ou outro link): edite-o pelo WhatsApp Manager.</p>
             </div>
             <template v-if="viewing" #footer>
-                <UiButton variant="danger" :disabled="viewing.status === 'DISABLED'" @click="removing = viewing">Excluir</UiButton>
+                <UiButton variant="secondary-danger" class="sm:mr-auto" :disabled="viewing.status === 'DISABLED'" @click="removing = viewing">Excluir</UiButton>
                 <UiButton v-if="viewing.form" @click="emit('duplicate', viewing)">Duplicar</UiButton>
                 <UiButton v-if="editable(viewing)" variant="primary" @click="emit('edit', viewing)">Editar</UiButton>
             </template>

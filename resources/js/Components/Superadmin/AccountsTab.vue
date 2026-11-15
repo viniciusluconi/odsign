@@ -31,10 +31,22 @@ const drawer = ref(false);
 const editing = ref<AccountRow | null>(null);
 const apply = (p: Record<string, unknown>) => router.get(route('superadmin.accounts.index'), { ...props.filters, ...p } as Record<string, any>, { preserveState: true, replace: true, onSuccess: () => (selected.value = []) });
 let t: ReturnType<typeof setTimeout> | undefined;
+let skipSearch = false;
 watch(q, (v) => {
     clearTimeout(t);
+    if (skipSearch) return void (skipSearch = false);
     t = setTimeout(() => apply({ q: v, page: 1 }), 350);
 });
+const filtered = computed(() => !!props.filters.q || !!props.filters.plan || props.filters.view !== 'all');
+/** Limpa busca, situação e plano num pedido só (sem o segundo pedido da busca). */
+function clearFilters() {
+    if (q.value) skipSearch = true;
+    q.value = '';
+    apply({ q: '', view: 'all', plan: null, page: 1 });
+}
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
+const hasCustomLimits = (a: AccountRow) => Object.values(a.custom_limits ?? {}).some((v) => v !== null);
+const statusOf = (a: AccountRow) => (a.deleted ? { label: 'Excluída', tone: 'neutral' as const } : a.status === 'active' ? { label: 'Ativa', tone: 'success' as const } : { label: 'Suspensa', tone: 'danger' as const });
 const view = computed({ get: () => props.filters.view, set: (v: string) => apply({ view: v, page: 1 }) });
 function open(a?: AccountRow) {
     editing.value = a ?? null;
@@ -50,7 +62,7 @@ const menu = (a: AccountRow) =>
     a.deleted
         ? [{ label: 'Restaurar', action: post('superadmin.accounts.restore', a.id) }]
         : [
-              { label: 'Abrir visão 360°', action: () => router.visit(route('superadmin.accounts.show', a.id)) },
+              { label: 'Abrir conta', action: () => router.visit(route('superadmin.accounts.show', a.id)) },
               { label: 'Editar', action: () => open(a) },
               { label: 'Ver usuários', hidden: !props.canUsers, action: () => router.visit(route('superadmin.users.index', { account: a.id })) },
               { divider: true, label: '' },
@@ -72,52 +84,67 @@ const sorts = [
 </script>
 
 <template>
-    <UiFilterBar class="mb-4">
-        <SearchInput v-model="q" placeholder="Nome, e-mail ou CPF/CNPJ" width="w-72" />
+    <UiFilterBar>
+        <SearchInput v-model="q" placeholder="Nome, e-mail ou CPF/CNPJ" width="w-full sm:w-72" />
         <ViewPills v-model="view" :views="views" />
         <UiFilterMenu label="Plano" placeholder="Todos" :model-value="filters.plan ? Number(filters.plan) : null" :options="[{ value: null, label: 'Todos os planos' }, ...plans.map((p) => ({ value: p.id, label: p.name }))]" @update:model-value="(v) => apply({ plan: v, page: 1 })" />
         <UiFilterMenu label="Ordenar" :model-value="filters.sort" :options="sorts" @update:model-value="(v) => apply({ sort: v, page: 1 })" />
+        <button v-if="filtered" type="button" class="text-sm text-accent-600 hover:underline" @click="clearFilters">Limpar filtros</button>
     </UiFilterBar>
-    <div v-if="selected.length" class="mb-3 flex items-center gap-2 rounded-sm bg-accent-100 px-4 py-2 text-sm">
-        <b>{{ selected.length }} selecionada(s)</b>
-        <template v-if="filters.view === 'deleted'"><UiButton size="sm" @click="bulk('restore')">Restaurar</UiButton></template>
-        <template v-else><UiButton size="sm" @click="bulk('suspend')">Suspender</UiButton><UiButton size="sm" @click="bulk('activate')">Reativar</UiButton><UiButton size="sm" @click="bulk('delete')">Excluir</UiButton></template>
-        <button type="button" class="ml-auto text-ink-700 hover:underline" @click="selected = []">Limpar seleção</button>
+    <div v-if="selected.length" class="mt-4 flex flex-wrap items-center gap-2 rounded-sm bg-accent-100 px-4 py-2 text-sm">
+        <span class="mr-1 font-semibold">{{ plural(selected.length, 'selecionada', 'selecionadas') }}</span>
+        <UiButton v-if="filters.view === 'deleted'" size="sm" @click="bulk('restore')">Restaurar</UiButton>
+        <template v-else>
+            <UiButton size="sm" @click="bulk('suspend')">Suspender</UiButton>
+            <UiButton size="sm" @click="bulk('activate')">Reativar</UiButton>
+            <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')">Excluir</UiButton>
+        </template>
+        <button type="button" class="ml-auto text-accent-600 hover:underline" @click="selected = []">Limpar seleção</button>
     </div>
     <UiDataTable>
         <table v-if="accounts.data.length" class="ods-table">
             <thead>
-                <tr><th class="w-10"><input v-model="allChecked" type="checkbox" class="accent-accent-600" aria-label="Selecionar tudo" /></th><th>Conta</th><th class="hidden md:table-cell">Plano</th><th class="text-right hidden lg:table-cell">Usuários</th><th class="text-right hidden lg:table-cell">Envelopes/mês</th><th class="hidden md:table-cell">Última atividade</th><th class="hidden sm:table-cell">Situação</th><th class="hidden xl:table-cell">Cliente desde</th><th class="w-12"></th></tr>
+                <tr><th class="w-10"><input v-model="allChecked" type="checkbox" class="accent-accent-600" aria-label="Selecionar tudo" /></th><th>Conta</th><th class="hidden md:table-cell">Plano</th><th class="hidden text-right xl:table-cell">Usuários</th><th class="hidden text-right xl:table-cell">Envelopes/mês</th><th class="hidden md:table-cell">Atividade</th><th class="hidden sm:table-cell">Situação</th><th class="w-12"><span class="sr-only">Ações</span></th></tr>
             </thead>
             <tbody>
                 <tr v-for="a in accounts.data" :key="a.id" :class="{ 'opacity-60': a.deleted }">
                     <td><input v-model="selected" type="checkbox" :value="a.id" class="accent-accent-600" :aria-label="`Selecionar ${a.name}`" /></td>
-                    <td class="w-full max-w-0 md:w-auto md:max-w-none">
+                    <!-- A célula da conta encolhe em qualquer largura: as colunas que aparecem com a tela cabem sem rolar de lado. -->
+                    <td class="w-full max-w-0">
                         <div class="flex items-center gap-3">
                             <UiIconAvatar :icon="Building2" :color-index="a.id" size="md" />
                             <div class="min-w-0">
-                                <Link :href="route('superadmin.accounts.show', a.id)" class="font-medium hover:underline">{{ a.name }}</Link>
+                                <Link :href="route('superadmin.accounts.show', a.id)" class="block truncate font-medium hover:underline">{{ a.name }}</Link>
                                 <p class="truncate text-xs text-ink-700">{{ a.email ?? 'sem e-mail' }}{{ a.document ? ` · ${a.document}` : '' }}</p>
                                 <!-- Celular: plano e situação abaixo do nome (as colunas ficam escondidas). -->
                                 <p class="mt-1 flex flex-wrap items-center gap-1.5 md:hidden">
                                     <UiBadge v-if="a.plan" tone="info">{{ a.plan }}</UiBadge>
-                                    <UiBadge class="sm:hidden" :tone="a.deleted ? 'neutral' : a.status === 'active' ? 'success' : 'danger'">{{ a.deleted ? 'Excluída' : a.status === 'active' ? 'Ativa' : 'Suspensa' }}</UiBadge>
+                                    <UiBadge class="sm:hidden" :tone="statusOf(a).tone">{{ statusOf(a).label }}</UiBadge>
                                 </p>
                             </div>
                         </div>
                     </td>
-                    <td class="hidden md:table-cell"><UiBadge v-if="a.plan" tone="info">{{ a.plan }}</UiBadge><span v-else class="text-ink-500">—</span><span v-if="Object.values(a.custom_limits ?? {}).some((v) => v !== null)" class="ml-1 text-xs text-ink-500" v-tooltip="'Possui limites personalizados'">*</span></td>
-                    <td class="text-right tabular-nums hidden lg:table-cell">{{ a.users_count }}</td>
-                    <td class="text-right tabular-nums hidden lg:table-cell">{{ a.envelopes_month }}</td>
-                    <td class="whitespace-nowrap text-ink-700 hidden md:table-cell" v-tooltip="formatDate(a.last_activity_at)">{{ a.last_activity_at ? relativeTime(a.last_activity_at) : 'nunca' }}</td>
-                    <td class="hidden sm:table-cell"><UiBadge :tone="a.deleted ? 'neutral' : a.status === 'active' ? 'success' : 'danger'">{{ a.deleted ? 'Excluída' : a.status === 'active' ? 'Ativa' : 'Suspensa' }}</UiBadge></td>
-                    <td class="whitespace-nowrap hidden xl:table-cell">{{ formatDate(a.created_at, false) }}</td>
+                    <td class="hidden whitespace-nowrap md:table-cell">
+                        <UiBadge v-if="a.plan" tone="info">{{ a.plan }}</UiBadge><span v-else class="text-ink-500">Sem plano</span>
+                        <span v-if="hasCustomLimits(a)" class="mt-0.5 block text-xs text-ink-500">limites próprios</span>
+                    </td>
+                    <td class="hidden text-right tabular-nums xl:table-cell">{{ a.users_count }}</td>
+                    <td class="hidden text-right tabular-nums xl:table-cell">{{ a.envelopes_month }}</td>
+                    <td class="hidden whitespace-nowrap md:table-cell">
+                        <span class="text-ink-700" v-tooltip="formatDate(a.last_activity_at)">{{ a.last_activity_at ? relativeTime(a.last_activity_at) : 'nunca' }}</span>
+                        <span class="block text-xs text-ink-500">cliente desde {{ formatDate(a.created_at, false) }}</span>
+                    </td>
+                    <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="statusOf(a).tone">{{ statusOf(a).label }}</UiBadge></td>
                     <td><UiDropdown :items="menu(a)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${a.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
                 </tr>
             </tbody>
         </table>
-        <UiEmptyState v-else title="Nenhuma conta encontrada" :description="filters.q ? 'Ajuste a busca ou os filtros.' : 'Crie a primeira conta de cliente.'">
-            <UiButton v-if="!filters.q && filters.view !== 'deleted'" variant="primary" @click="open()"><Plus :size="20" />Nova conta</UiButton>
+        <UiEmptyState v-else-if="filters.view === 'deleted' && !filters.q && !filters.plan" title="A lixeira está vazia" description="Contas excluídas ficam aqui e podem ser restauradas." />
+        <UiEmptyState v-else-if="filtered" title="Nenhuma conta encontrada" description="Nenhuma conta com essa busca ou esses filtros.">
+            <UiButton @click="clearFilters">Limpar filtros</UiButton>
+        </UiEmptyState>
+        <UiEmptyState v-else title="Nenhuma conta ainda" description="Crie a conta de um cliente para dar acesso ao ODSign à equipe dele.">
+            <UiButton variant="primary" @click="open()"><Plus :size="20" />Nova conta</UiButton>
         </UiEmptyState>
     </UiDataTable>
     <UiPagination :meta="accounts.meta" @page="(n) => apply({ page: n })" />

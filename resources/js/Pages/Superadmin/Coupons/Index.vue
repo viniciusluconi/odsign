@@ -3,7 +3,6 @@ import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { BadgePercent, MoreVertical, Plus } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
-import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
@@ -81,6 +80,8 @@ const views = computed(() => [
 const plansLabel = (c: Coupon) => (c.plan_ids.length ? c.plan_names.join(', ') || 'Planos excluídos' : 'Todos os planos');
 const cyclesLabel = (c: Coupon) => (c.cycles.length === 1 ? (c.cycles[0] === 'yearly' ? 'Só no anual' : 'Só no mensal') : 'Mensal e anual');
 const usesLabel = (c: Coupon) => (c.max_redemptions === null ? `${c.used}` : `${c.used} / ${c.max_redemptions}`);
+/** "3 usos", "1 de 10 usos" (texto do celular, sem a coluna Usos). */
+const usesText = (c: Coupon) => (c.max_redemptions === null ? `${c.used} ${c.used === 1 ? 'uso' : 'usos'}` : `${c.used} de ${c.max_redemptions} ${c.max_redemptions === 1 ? 'uso' : 'usos'}`);
 const until = (c: Coupon) => (c.ends_at ? `até ${formatDate(c.ends_at, false)}` : 'sem prazo');
 
 // ---- Gaveta: novo ou editar ----
@@ -182,7 +183,8 @@ const menu = (c: Coupon) =>
 
         <PageTabs model-value="coupons" :tabs="planTabs()" label="Planos" />
 
-        <UiFilterBar class="mb-4"><ViewPills v-model="view" :views="views" /></UiFilterBar>
+        <!-- Sem nenhum cupom (nem na lixeira), o filtro não tem o que filtrar. -->
+        <UiFilterBar v-if="counts.all || counts.deleted"><ViewPills v-model="view" :views="views" /></UiFilterBar>
 
         <UiDataTable>
             <table v-if="coupons.length" class="ods-table">
@@ -191,10 +193,10 @@ const menu = (c: Coupon) =>
                         <th>Cupom</th>
                         <th class="hidden sm:table-cell">Desconto</th>
                         <th class="hidden md:table-cell">Planos</th>
-                        <th class="hidden md:table-cell">Válido até</th>
+                        <th class="hidden xl:table-cell">Válido até</th>
                         <th class="hidden text-right md:table-cell">Usos</th>
                         <th>Situação</th>
-                        <th class="w-12"></th>
+                        <th class="w-12"><span class="sr-only">Ações</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -204,10 +206,11 @@ const menu = (c: Coupon) =>
                                 <UiIconAvatar :icon="BadgePercent" :color-index="c.id" size="md" />
                                 <span class="min-w-0">
                                     <span class="block font-medium break-all tabular-nums hover:underline">{{ c.code }}</span>
-                                    <span v-if="c.description" v-tooltip.truncated="c.description" class="block truncate text-xs text-ink-700">{{ c.description }}</span>
-                                    <!-- Celular e tablet: o que as colunas escondidas mostram -->
-                                    <span class="block text-xs text-ink-700 md:hidden"
-                                        ><span class="sm:hidden">{{ c.discount_pct }}% · </span>{{ plansLabel(c) }} · {{ until(c) }} · {{ usesLabel(c) }} uso(s)<span v-if="c.assistant && !c.deleted" class="sm:hidden"> · assistente</span></span
+                                    <span v-if="c.description" v-tooltip.truncated="c.description" class="block truncate text-xs text-ink-700 md:max-w-[16rem]">{{ c.description }}</span>
+                                    <!-- Até o computador largo: o que as colunas escondidas mostram (a validade entra só no xl) -->
+                                    <span class="block text-xs text-ink-700 xl:hidden"
+                                        ><span class="sm:hidden">{{ c.discount_pct }}% · </span><span class="md:hidden">{{ plansLabel(c) }} · </span>{{ until(c) }}<span class="md:hidden"> · {{ usesText(c) }}</span
+                                        ><span v-if="c.assistant && !c.deleted" class="sm:hidden"> · assistente</span></span
                                     >
                                 </span>
                             </button>
@@ -217,7 +220,7 @@ const menu = (c: Coupon) =>
                             <span class="block">{{ plansLabel(c) }}</span>
                             <span class="block text-xs text-ink-700">{{ cyclesLabel(c) }}</span>
                         </td>
-                        <td class="hidden whitespace-nowrap text-sm md:table-cell">
+                        <td class="hidden whitespace-nowrap text-sm xl:table-cell">
                             <span class="block">{{ c.ends_at ? formatDate(c.ends_at) : 'Sem prazo' }}</span>
                             <span v-if="c.starts_at && c.status === 'scheduled'" class="block text-xs text-ink-700">a partir de {{ formatDate(c.starts_at) }}</span>
                         </td>
@@ -225,7 +228,7 @@ const menu = (c: Coupon) =>
                             <span class="block">{{ usesLabel(c) }}</span>
                             <span v-if="c.held && !c.deleted" class="block text-xs text-ink-700">{{ c.held }} aguardando pagamento</span>
                         </td>
-                        <td>
+                        <td class="whitespace-nowrap">
                             <div class="flex flex-col items-start gap-1">
                                 <UiBadge :tone="STATUS[c.status].tone">{{ STATUS[c.status].label }}</UiBadge>
                                 <span v-if="c.assistant && !c.deleted" class="hidden sm:block"><UiBadge tone="accent">Assistente</UiBadge></span>
@@ -237,7 +240,7 @@ const menu = (c: Coupon) =>
                     </tr>
                 </tbody>
             </table>
-            <UiEmptyState v-else :title="view === 'deleted' ? 'A lixeira está vazia' : view === 'all' ? 'Nenhum cupom cadastrado' : 'Nenhum cupom aqui'" :description="view === 'deleted' ? 'Cupons excluídos aparecem aqui.' : 'Cupons dão desconto na contratação de um plano, no checkout.'">
+            <UiEmptyState v-else :title="view === 'deleted' ? 'A lixeira está vazia' : view === 'all' ? 'Nenhum cupom ainda' : 'Nenhum cupom aqui'" :description="view === 'deleted' ? 'Cupons excluídos ficam aqui e podem ser restaurados.' : 'Crie um código de desconto para a pessoa informar na página de pagamento ao contratar um plano.'">
                 <template #icon><BadgePercent :size="28" /></template>
                 <UiButton v-if="view !== 'deleted'" variant="primary" @click="open()"><Plus :size="20" />Novo cupom</UiButton>
             </UiEmptyState>
@@ -246,24 +249,28 @@ const menu = (c: Coupon) =>
             O uso conta quando o pagamento é confirmado; um pedido aguardando pagamento segura a vaga do limite por até 7 dias. Desativar, mudar a validade ou excluir não muda quem já assina com o cupom.
         </p>
 
+        <!-- Cadastro do cupom em seções: o desconto, onde vale, quando vale e o assistente. -->
         <UiDrawer v-model:open="drawer" :title="editing ? `Editar cupom · ${editing.code}` : 'Novo cupom'" wide>
-            <form id="coupon-form" class="space-y-5" novalidate @submit.prevent="submit">
-                <UiAlert tone="info">O desconto vale para todas as renovações enquanto o plano e o ciclo forem mantidos. Ele incide sobre o preço já com o desconto do plano.</UiAlert>
-                <UiInput
-                    id="coupon-code"
-                    :model-value="form.code"
-                    label="Código"
-                    required
-                    maxlength="30"
-                    autocomplete="off"
-                    spellcheck="false"
-                    :disabled="!!editing"
-                    :error="form.errors.code"
-                    help="De 3 a 30 letras, números, hífen ou sublinhado. Não muda depois de criar."
-                    @update:model-value="onCode"
-                />
-                <div>
+            <form id="coupon-form" class="space-y-6" novalidate @submit.prevent="submit">
+                <section class="space-y-5" aria-labelledby="coupon-sec-discount">
+                    <div>
+                        <h3 id="coupon-sec-discount" class="text-base font-semibold">Desconto</h3>
+                        <p class="text-sm text-ink-700">Incide sobre o preço já com o desconto do plano e vale em todas as renovações, enquanto o plano e o ciclo forem mantidos.</p>
+                    </div>
                     <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+                        <UiInput
+                            id="coupon-code"
+                            :model-value="form.code"
+                            label="Código"
+                            required
+                            maxlength="30"
+                            autocomplete="off"
+                            spellcheck="false"
+                            :disabled="!!editing"
+                            :error="form.errors.code"
+                            :help="editing ? 'O código não muda depois de criar.' : 'De 3 a 30 letras, números, hífen ou sublinhado. Não muda depois de criar.'"
+                            @update:model-value="onCode"
+                        />
                         <UiInput
                             id="coupon-pct"
                             v-model="form.discount_pct"
@@ -275,48 +282,60 @@ const menu = (c: Coupon) =>
                             required
                             :disabled="!!editing"
                             :error="form.errors.discount_pct"
-                            :help="`Percentual, até ${maxPct}%. Não muda depois de criar.`"
+                            :help="editing ? 'O desconto não muda depois de criar.' : `Até ${maxPct}%. Não muda depois de criar.`"
                         />
-                        <UiInput id="coupon-limit" v-model="form.max_redemptions" type="number" min="1" step="1" label="Limite de usos" :error="form.errors.max_redemptions" help="Em branco, sem limite. Cada conta usa o cupom uma vez." />
                     </div>
-                    <p v-if="pct > 0 && examples.length" class="mt-2 text-xs text-ink-700">
+                    <p v-if="pct > 0 && examples.length" class="rounded-canto-sm bg-ink-050 px-3 py-2.5 text-xs text-ink-700">
                         Ex.: {{ examples[0].label }} de <span class="tabular-nums">{{ money(examples[0].from) }}</span> por
                         <b class="font-medium text-ink-900 tabular-nums">{{ money(examples[0].to) }}</b>, em todas as renovações.
                         <template v-if="tooLow.length"> Em {{ tooLow.map((e) => e.label).join(', ') }} a cobrança ficaria abaixo de {{ money(minCharge) }} e o cupom é recusado.</template>
                     </p>
-                </div>
-                <UiInput id="coupon-description" v-model="form.description" label="Descrição" maxlength="200" :error="form.errors.description" help="Uso interno; também orienta o assistente quando o cupom é liberado para ele." />
-                <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
-                    <UiInput id="coupon-starts" v-model="form.starts_at" type="datetime-local" label="Válido a partir de" :error="form.errors.starts_at" help="Horário de Brasília. Em branco, já vale." />
-                    <UiInput id="coupon-ends" v-model="form.ends_at" type="datetime-local" label="Válido até" :error="form.errors.ends_at" help="Inclusive o minuto informado. Em branco, sem prazo." />
-                </div>
-                <fieldset>
-                    <legend class="ods-label">Planos</legend>
-                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <UiCheckbox
-                            v-for="p in plans"
-                            :key="p.id"
-                            :model-value="form.plan_ids.includes(p.id)"
-                            :label="p.name"
-                            :description="p.active ? undefined : 'Fora de venda'"
-                            @update:model-value="(v) => toggle(form.plan_ids, p.id, !!v)"
-                        />
+                </section>
+
+                <section class="space-y-5 border-t border-ink-100 pt-6" aria-labelledby="coupon-sec-where">
+                    <h3 id="coupon-sec-where" class="text-base font-semibold">Onde vale</h3>
+                    <fieldset>
+                        <legend class="ods-label">Planos</legend>
+                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <UiCheckbox
+                                v-for="p in plans"
+                                :key="p.id"
+                                :model-value="form.plan_ids.includes(p.id)"
+                                :label="p.name"
+                                :description="p.active ? undefined : 'Fora de venda'"
+                                @update:model-value="(v) => toggle(form.plan_ids, p.id, !!v)"
+                            />
+                        </div>
+                        <p v-if="form.errors.plan_ids" class="ods-error">{{ form.errors.plan_ids }}</p>
+                        <p v-else class="ods-help mt-1">Sem nenhum marcado, vale para todos. O plano gratuito e o Interno ficam de fora.</p>
+                    </fieldset>
+                    <fieldset>
+                        <legend class="ods-label">Ciclos</legend>
+                        <div class="flex flex-wrap gap-x-6 gap-y-2">
+                            <UiCheckbox v-for="c in CYCLES" :key="c.value" :model-value="form.cycles.includes(c.value)" :label="c.label" @update:model-value="(v) => toggle(form.cycles, c.value, !!v)" />
+                        </div>
+                        <p v-if="form.errors.cycles" class="ods-error">{{ form.errors.cycles }}</p>
+                        <p v-else class="ods-help mt-1">Sem nenhum marcado, vale para os dois.</p>
+                    </fieldset>
+                </section>
+
+                <section class="space-y-5 border-t border-ink-100 pt-6" aria-labelledby="coupon-sec-when">
+                    <h3 id="coupon-sec-when" class="text-base font-semibold">Validade e limite</h3>
+                    <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+                        <UiInput id="coupon-starts" v-model="form.starts_at" type="datetime-local" label="Válido a partir de" :error="form.errors.starts_at" help="Horário de Brasília. Em branco, já vale." />
+                        <UiInput id="coupon-ends" v-model="form.ends_at" type="datetime-local" label="Válido até" :error="form.errors.ends_at" help="Inclusive o minuto informado. Em branco, sem prazo." />
                     </div>
-                    <p v-if="form.errors.plan_ids" class="mt-1 text-xs text-danger-600">{{ form.errors.plan_ids }}</p>
-                    <p class="ods-help mt-1">Sem nenhum marcado, vale para todos. Plano gratuito e o Interno ficam de fora.</p>
-                </fieldset>
-                <fieldset>
-                    <legend class="ods-label">Ciclos</legend>
-                    <div class="flex flex-wrap gap-x-6 gap-y-2">
-                        <UiCheckbox v-for="c in CYCLES" :key="c.value" :model-value="form.cycles.includes(c.value)" :label="c.label" @update:model-value="(v) => toggle(form.cycles, c.value, !!v)" />
+                    <div class="sm:w-1/2 sm:pr-1.5">
+                        <UiInput id="coupon-limit" v-model="form.max_redemptions" type="number" min="1" step="1" label="Limite de usos" placeholder="Sem limite" :error="form.errors.max_redemptions" help="Cada conta usa o cupom uma vez." />
                     </div>
-                    <p v-if="form.errors.cycles" class="mt-1 text-xs text-danger-600">{{ form.errors.cycles }}</p>
-                    <p class="ods-help mt-1">Sem nenhum marcado, vale para os dois.</p>
-                </fieldset>
-                <div class="space-y-4 border-t border-ink-100 pt-4">
+                </section>
+
+                <section class="space-y-5 border-t border-ink-100 pt-6" aria-labelledby="coupon-sec-use">
+                    <h3 id="coupon-sec-use" class="text-base font-semibold">Uso</h3>
+                    <UiInput id="coupon-description" v-model="form.description" label="Descrição" maxlength="200" :error="form.errors.description" help="Uso interno; também orienta o assistente quando o cupom é liberado para ele." />
                     <UiSwitch v-model="form.assistant" label="Liberar para o assistente" description="O assistente de IA (WhatsApp, chat do app e do site) pode oferecer este cupom, seguindo a descrição." />
                     <UiSwitch v-model="form.active" label="Cupom ativo" description="Desligado, não vale para novas contratações. Quem já usou continua com o desconto." />
-                </div>
+                </section>
             </form>
             <template #footer>
                 <UiButton variant="ghost" @click="drawer = false">Cancelar</UiButton>

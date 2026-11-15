@@ -129,15 +129,18 @@ body {
 .font-sig-5 { font-family: 'Caveat', cursive; font-weight: 500; }
 
 /* Tabela padrão (cabeçalho 12/600, células 14/400). Identidade visual v2: linhas com no mínimo 52 px, divisória
-   linha-tabela e algarismos tabulares nas datas, valores e contagens. */
-.ods-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.ods-table th { font-size: 12px; font-weight: 600; line-height: 18px; text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--ink-100); white-space: nowrap; }
-.ods-table td { font-size: 14px; line-height: 19.6px; height: 52px; padding: 10px 16px; border-bottom: 1px solid var(--linha-tabela); vertical-align: middle; }
-.ods-table tbody tr:hover { background: var(--ink-050); }
-/* Celular: menos recuo nas células, para as colunas não se espremerem. */
-@media (max-width: 639px) {
-    .ods-table th { padding: 10px 10px; }
-    .ods-table td { padding: 10px 10px; }
+   linha-tabela e algarismos tabulares nas datas, valores e contagens. Na camada components: as classes utilitárias das
+   células (text-right nas colunas de números, whitespace-nowrap, text-xs, align-top...) valem por cima destes padrões. */
+@layer components {
+    .ods-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .ods-table th { font-size: 12px; font-weight: 600; line-height: 18px; text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--ink-100); white-space: nowrap; }
+    .ods-table td { font-size: 14px; line-height: 19.6px; height: 52px; padding: 10px 16px; border-bottom: 1px solid var(--linha-tabela); vertical-align: middle; }
+    .ods-table tbody tr:hover { background: var(--ink-050); }
+    /* Celular: menos recuo nas células, para as colunas não se espremerem. */
+    @media (max-width: 639px) {
+        .ods-table th { padding: 10px 10px; }
+        .ods-table td { padding: 10px 10px; }
+    }
 }
 
 /* Rótulo, ajuda e erro dos campos (.ods-label, .ods-help, .ods-error): em fields.css, importado lá em cima. */

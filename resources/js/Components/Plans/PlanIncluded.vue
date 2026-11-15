@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { Check } from '@/icons';
-import UiCard from '@/Components/ui/UiCard.vue';
 import type { PlanIncluded } from './plans';
 import { planIcon } from './planIcons';
 
-/** "Incluído em todos os planos" (Plano e cobrança, como no site): os destaques (ilimitados em todos) e as listas. */
+/**
+ * "Incluído em todos os planos" (Plano e cobrança, como no site): os destaques (ilimitados em todos) e as listas. Só o
+ * conteúdo: o cartão, com o título e a abertura (recolhido por padrão), fica em Pages/Settings/Plan.vue.
+ */
 defineProps<{ included: PlanIncluded }>();
 </script>
 
 <template>
-    <UiCard title="Incluído em todos os planos">
+    <div>
         <ul v-if="included.highlights.length" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <li v-for="h in included.highlights" :key="h.label" class="flex gap-3 rounded-canto bg-accent-100 p-3">
                 <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-white text-accent-600"><component :is="planIcon(h.key)" :size="20" /></span>
@@ -19,7 +21,7 @@ defineProps<{ included: PlanIncluded }>();
                 </div>
             </li>
         </ul>
-        <div v-if="Object.keys(included.groups).length" class="grid grid-cols-1 gap-x-8 gap-y-5 md:grid-cols-3" :class="{ 'mt-5': included.highlights.length }">
+        <div v-if="Object.keys(included.groups).length" class="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3" :class="{ 'mt-5': included.highlights.length }">
             <section v-for="(items, group) in included.groups" :key="group" :aria-label="String(group)">
                 <h4 class="border-b border-ink-100 pb-2 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ group }}</h4>
                 <ul class="mt-3 space-y-2.5 text-sm">
@@ -33,5 +35,5 @@ defineProps<{ included: PlanIncluded }>();
                 </ul>
             </section>
         </div>
-    </UiCard>
+    </div>
 </template>

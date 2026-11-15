@@ -158,11 +158,11 @@ watch(
                 <pre v-if="active.log" class="mt-2 max-h-64 overflow-auto rounded-sm bg-brand-950 p-3 text-[11px] leading-relaxed text-white/90">{{ active.log }}</pre>
             </div>
 
-            <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
-                <div class="space-y-6 lg:col-span-2">
+            <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
+                <div class="space-y-6 xl:col-span-2">
                     <UiCard title="Rede e identificação" :padded="false">
                         <dl class="divide-y divide-ink-100 text-sm">
-                            <div class="flex items-center justify-between gap-4 px-5 py-3">
+                            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 sm:px-5">
                                 <dt class="shrink-0 text-ink-700">Nome do host</dt>
                                 <dd class="flex min-w-0 items-center gap-1.5">
                                     <span class="truncate" v-tooltip.truncated="vps.hostname ?? undefined">{{ vps.hostname ?? '—' }}</span>
@@ -172,7 +172,7 @@ watch(
                                     <UiTooltip :text="editHint"><UiButton size="sm" variant="ghost" :disabled="!canEdit" @click="openHost"><Pencil :size="18" /> Editar</UiButton></UiTooltip>
                                 </dd>
                             </div>
-                            <div class="flex items-center justify-between gap-4 px-5 py-3">
+                            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 sm:px-5">
                                 <dt class="shrink-0 text-ink-700">DNS</dt>
                                 <dd class="flex min-w-0 items-center gap-1.5">
                                     <span v-if="vps.dns.length" class="flex min-w-0 flex-wrap justify-end gap-1">
@@ -182,7 +182,7 @@ watch(
                                     <UiTooltip :text="editHint"><UiButton size="sm" variant="ghost" :disabled="!canEdit" @click="openDns"><Pencil :size="18" /> Editar</UiButton></UiTooltip>
                                 </dd>
                             </div>
-                            <div v-for="ip in [{ k: 'IPv4', v: vps.ipv4 }, { k: 'IPv6', v: vps.ipv6 }].filter((x) => x.v)" :key="ip.k" class="flex items-center justify-between gap-4 px-5 py-3">
+                            <div v-for="ip in [{ k: 'IPv4', v: vps.ipv4 }, { k: 'IPv6', v: vps.ipv6 }].filter((x) => x.v)" :key="ip.k" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 sm:px-5">
                                 <dt class="shrink-0 text-ink-700">{{ ip.k }}</dt>
                                 <dd class="flex min-w-0 items-center gap-1.5">
                                     <span class="truncate" v-tooltip.truncated="ip.v!">{{ ip.v }}</span>
@@ -198,7 +198,7 @@ watch(
                     <UiCard title="Sistema" :padded="false">
                         <template #actions><span class="inline-flex items-center gap-1 text-xs text-ink-500"><Lock :size="16" /> Somente leitura</span></template>
                         <dl class="divide-y divide-ink-100 text-sm">
-                            <div v-for="r in systemRows" :key="r.label" class="flex items-center justify-between gap-4 px-5 py-3" v-tooltip="r.hint">
+                            <div v-for="r in systemRows" :key="r.label" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 sm:px-5" v-tooltip="r.hint">
                                 <dt class="shrink-0 text-ink-700">{{ r.label }}</dt>
                                 <dd class="min-w-0 truncate">{{ r.value }}</dd>
                             </div>
@@ -209,7 +209,7 @@ watch(
                 <UiCard title="Histórico de alterações" :padded="false">
                     <ul v-if="requests.length" class="divide-y divide-ink-100 text-sm">
                         <li v-for="r in requests" :key="r.id">
-                            <button type="button" class="flex w-full items-start gap-2 px-5 py-3 text-left hover:bg-ink-050" :aria-expanded="expanded === r.id" @click="expanded = expanded === r.id ? null : r.id">
+                            <button type="button" class="flex w-full items-start gap-2 px-4 py-3 text-left hover:bg-ink-050 sm:px-5" :aria-expanded="expanded === r.id" @click="expanded = expanded === r.id ? null : r.id">
                                 <span class="min-w-0 flex-1">
                                     <span class="block font-medium">{{ r.label }}</span>
                                     <span class="block truncate font-medium tabular-nums text-xs text-ink-700">{{ r.value }}</span>
@@ -218,10 +218,10 @@ watch(
                                 <UiBadge :tone="tone[r.status]">{{ r.status_label }}</UiBadge>
                                 <ChevronDown v-if="r.log" :size="16" class="mt-0.5 shrink-0 text-ink-500 transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" />
                             </button>
-                            <UiCollapse v-if="r.log" :open="expanded === r.id"><pre class="mx-5 mb-3 max-h-72 overflow-auto rounded-sm bg-brand-950 p-3 text-[11px] leading-relaxed text-white/90">{{ r.log }}</pre></UiCollapse>
+                            <UiCollapse v-if="r.log" :open="expanded === r.id"><pre class="mx-4 mb-3 sm:mx-5 max-h-72 overflow-auto rounded-sm bg-brand-950 p-3 text-[11px] leading-relaxed text-white/90">{{ r.log }}</pre></UiCollapse>
                         </li>
                     </ul>
-                    <p v-else class="p-5 text-sm text-ink-700">Nenhuma alteração feita pelo painel.</p>
+                    <p v-else class="p-4 text-sm text-ink-700 sm:p-5">Nenhuma alteração feita pelo painel.</p>
                 </UiCard>
             </div>
         </div>

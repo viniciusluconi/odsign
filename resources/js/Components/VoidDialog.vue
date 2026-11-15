@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, useId, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import UiModal from './ui/UiModal.vue';
 import UiButton from './ui/UiButton.vue';
@@ -10,6 +10,7 @@ const props = defineProps<{ envelopeId: string | null }>();
 const open = defineModel<boolean>('open', { default: false });
 const preset = ref<string>('Uma ou mais partes recusaram os termos');
 const form = useForm({ reason: '' });
+const labelId = useId();
 const options = [
     { value: 'Uma ou mais partes recusaram os termos', label: 'Uma ou mais partes recusaram os termos' },
     { value: 'É necessário atualizar e reenviar o documento', label: 'É necessário atualizar e reenviar o documento' },
@@ -27,11 +28,12 @@ function submit() {
 <template>
     <UiModal v-model:open="open" title="Anular envelope" size="md">
         <p class="text-sm text-ink-700">
-            Ao anular, as assinaturas pendentes são canceladas. Quem já assinou recebe um e-mail com o motivo; quem ainda não assinou perde o acesso ao documento.
+            Ao anular, as assinaturas pendentes são canceladas. Quem já assinou recebe um e-mail com o motivo; quem ainda não assinou perde o acesso ao documento. Não dá para desfazer.
         </p>
-        <p class="mt-4 mb-2 text-sm font-medium">Motivo da anulação *</p>
-        <UiRadio v-model="preset" name="void-reason" :options="options" />
-        <UiTextarea v-if="preset === 'other'" v-model="form.reason" class="mt-3" :counter="200" maxlength="200" :rows="3" :error="form.errors.reason" placeholder="Descreva o motivo" />
+        <!-- O rótulo nomeia o grupo de opções para o leitor de tela; o asterisco no vermelho dos campos obrigatórios. -->
+        <p :id="labelId" class="mt-5 mb-2 text-sm font-medium">Motivo da anulação<span class="text-danger-600"> *</span></p>
+        <UiRadio v-model="preset" name="void-reason" :options="options" :aria-labelledby="labelId" />
+        <UiTextarea v-if="preset === 'other'" v-model="form.reason" class="mt-3" :counter="200" maxlength="200" :rows="3" :error="form.errors.reason" placeholder="Descreva o motivo" aria-label="Outro motivo" />
         <p v-else-if="form.errors.reason" class="ods-error">{{ form.errors.reason }}</p>
         <template #footer>
             <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>

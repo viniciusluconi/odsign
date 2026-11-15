@@ -10,7 +10,7 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import { formatDate, money } from '@/lib/format';
-import { TEMPLATE_TONE, type WaJourneys } from './types';
+import { TEMPLATE_TONE, type WaJourneySend, type WaJourneyStep, type WaJourneys } from './types';
 
 /**
  * Superadmin › WhatsApp › Jornadas (docs/estrategia-whatsapp.md): boas-vindas, ativação, limite do plano, pedido e
@@ -47,6 +47,23 @@ const checklist = computed(() => [
 const marketingReady = computed(() => checklist.value.every((c) => c.ok));
 const budgetPct = computed(() => (props.journeys.settings.budget > 0 ? Math.min(100, Math.round((props.journeys.budget_used / props.journeys.settings.budget) * 100)) : 0));
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : '');
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/**
+ * Etapas em telas estreitas (com o menu lateral aberto, até o 2xl): só enviadas, lidas, cliques, custo e conversões
+ * ficam em colunas; as demais contagens vão em uma linha sob o nome, só as que não são zero.
+ */
+const extras = (s: WaJourneyStep) =>
+    [
+        s.scheduled ? plural(s.scheduled, 'agendada', 'agendadas') : null,
+        s.replied ? plural(s.replied, 'resposta', 'respostas') : null,
+        s.optouts ? plural(s.optouts, 'saída', 'saídas') : null,
+        s.control ? `${s.control} no grupo de controle` : null,
+        s.skipped ? plural(s.skipped, 'não enviada', 'não enviadas') : null,
+    ]
+        .filter(Boolean)
+        .join(' · ');
+/** Detalhe de uma etapa enviada: motivo (ou cliques) e a resposta. */
+const detail = (r: WaJourneySend) => [r.reason ?? (r.clicks ? plural(r.clicks, 'clique', 'cliques') : ''), r.reply ? `respondeu "${r.reply}"` : ''].filter(Boolean).join(' · ');
 const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'neutral'> = { scheduled: 'info', sent: 'success', control: 'neutral', skipped: 'warning', failed: 'danger' };
 </script>
 
@@ -90,7 +107,7 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
 
         <UiCard title="Modelos das jornadas">
             <template #actions>
-                <UiButton size="sm" variant="primary" :disabled="!configured || !missing" @click="confirmCreate = true">{{ missing ? `Criar ${missing} modelo(s)` : 'Todos criados' }}</UiButton>
+                <UiButton size="sm" variant="primary" :disabled="!configured || !missing" @click="confirmCreate = true">{{ missing ? `Criar ${plural(missing, 'modelo', 'modelos')}` : 'Todos criados' }}</UiButton>
             </template>
             <ul class="grid grid-cols-1 gap-x-6 gap-y-2 md:grid-cols-2">
                 <li v-for="t in journeys.templates" :key="t.name" class="flex items-center justify-between gap-3 text-sm">
@@ -115,14 +132,14 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
             </div>
             <template #footer>
                 <UiButton variant="ghost" @click="confirmCreate = false">Cancelar</UiButton>
-                <UiButton variant="primary" :loading="creating" @click="createTemplates">Criar {{ missing }} modelo(s)</UiButton>
+                <UiButton variant="primary" :loading="creating" @click="createTemplates">Criar {{ plural(missing, 'modelo', 'modelos') }}</UiButton>
             </template>
         </UiModal>
 
         <UiCard title="Ajustes">
-            <form class="space-y-4" @submit.prevent="save">
+            <form id="wa-journeys-form" class="space-y-4" @submit.prevent="save">
                 <UiSwitch v-model="form.enabled" label="Jornadas ligadas" description="Desligadas, nenhuma etapa é criada nem enviada (nem as boas-vindas)." />
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     <UiInput v-model.number="form.budget" type="number" min="0" step="1" label="Orçamento de marketing (R$/mês)" :error="form.errors.budget" help="Atingido, o marketing para até o próximo mês." />
                     <UiInput v-model.number="form.cost_marketing" type="number" min="0" step="0.0001" label="Custo por mensagem de marketing (R$)" :error="form.errors.cost_marketing" help="Tabela da Meta para o Brasil (confira no WhatsApp Manager)." />
                     <UiInput v-model.number="form.cost_utility" type="number" min="0" step="0.0001" label="Custo por mensagem da conta (R$)" :error="form.errors.cost_utility" />
@@ -130,75 +147,89 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
                     <UiInput v-model="form.support_hours" label="Horário de atendimento" maxlength="80" :error="form.errors.support_hours" help="Usado nas respostas automáticas." />
                     <UiInput v-model="form.review_url" type="url" label="Link de avaliação (opcional)" placeholder="Endereço com https" :error="form.errors.review_url" help="Enviado a quem responde &quot;Gostei muito&quot; ou dá 9 ou 10." />
                 </div>
-                <UiButton type="submit" variant="primary" :loading="form.processing" :disabled="!form.isDirty">Salvar ajustes</UiButton>
             </form>
+            <template #footer>
+                <span v-if="form.isDirty" class="text-center text-sm text-ink-700">Há alterações não salvas.</span>
+                <UiButton type="submit" form="wa-journeys-form" variant="primary" :loading="form.processing" :disabled="!form.isDirty">Salvar ajustes</UiButton>
+            </template>
         </UiCard>
 
         <UiCard title="Etapas · últimos 90 dias" :padded="false">
-            <div class="overflow-x-auto">
+            <div class="relative overflow-x-auto">
                 <table class="ods-table">
                     <thead>
                         <tr>
                             <th>Etapa</th>
-                            <th>Tipo</th>
-                            <th class="text-right">Agendadas</th>
-                            <th class="text-right">Enviadas</th>
-                            <th class="text-right">Lidas</th>
-                            <th class="text-right">Cliques</th>
-                            <th class="text-right">Respostas</th>
-                            <th class="text-right">Saídas</th>
-                            <th class="text-right">Controle</th>
-                            <th class="text-right">Não enviadas</th>
-                            <th class="text-right">Custo</th>
-                            <th class="text-right">Conversões</th>
+                            <th class="hidden 2xl:table-cell">Tipo</th>
+                            <th class="hidden 2xl:table-cell">Agendadas</th>
+                            <th>Enviadas</th>
+                            <th class="hidden sm:table-cell">Lidas</th>
+                            <th class="hidden sm:table-cell">Cliques</th>
+                            <th class="hidden 2xl:table-cell">Respostas</th>
+                            <th class="hidden 2xl:table-cell">Saídas</th>
+                            <th class="hidden 2xl:table-cell">Controle</th>
+                            <th class="hidden 2xl:table-cell">Não enviadas</th>
+                            <th class="hidden xl:table-cell">Custo</th>
+                            <th>Conversões</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr v-for="s in journeys.steps" :key="s.key">
-                            <td>
+                            <td class="w-full max-w-0">
                                 <p class="font-medium">{{ s.label }}</p>
-                                <p class="text-xs" :class="s.ready ? 'text-success-600' : 'text-ink-700'">{{ s.ready ? 'pronta' : 'sem modelo aprovado ou desligada' }}</p>
+                                <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                                    <UiBadge :tone="s.kind === 'marketing' ? 'accent' : 'neutral'" class="2xl:hidden">{{ s.kind === 'marketing' ? 'Marketing' : 'Conta' }}</UiBadge>
+                                    <span :class="s.ready ? 'text-success-600' : 'text-ink-700'">{{ s.ready ? 'pronta' : 'sem modelo aprovado ou desligada' }}</span>
+                                </p>
+                                <!-- Sob o nome, o que as colunas escondidas mostrariam (só o que não é zero). -->
+                                <p v-if="extras(s)" class="mt-0.5 text-xs text-ink-700 2xl:hidden">{{ extras(s) }}</p>
+                                <p v-if="s.sent + s.failed" class="mt-0.5 text-xs text-ink-700 sm:hidden">{{ plural(s.read, 'lida', 'lidas') }} · {{ plural(s.clicked, 'clique', 'cliques') }}</p>
+                                <p v-if="s.cost" class="mt-0.5 text-xs text-ink-700 xl:hidden">Custo {{ money(s.cost) }}</p>
                             </td>
-                            <td><UiBadge :tone="s.kind === 'marketing' ? 'accent' : 'neutral'">{{ s.kind === 'marketing' ? 'Marketing' : 'Conta' }}</UiBadge></td>
-                            <td class="text-right tabular-nums">{{ s.scheduled }}</td>
-                            <td class="text-right tabular-nums">{{ s.sent }}<span v-if="s.failed" class="block text-xs text-danger-600">{{ s.failed }} falha(s)</span></td>
-                            <td class="text-right tabular-nums">{{ s.read }}<span v-if="s.sent + s.failed" class="block text-xs text-ink-700">{{ pct(s.read, s.sent + s.failed) }}</span></td>
-                            <td class="text-right tabular-nums">{{ s.clicked }}<span v-if="s.sent" class="block text-xs text-ink-700">{{ pct(s.clicked, s.sent) }}</span></td>
-                            <td class="text-right tabular-nums">{{ s.replied }}</td>
-                            <td class="text-right tabular-nums" :class="s.optouts ? 'text-warning-600' : ''">{{ s.optouts }}</td>
-                            <td class="text-right tabular-nums">{{ s.control }}</td>
-                            <td class="text-right tabular-nums">{{ s.skipped }}</td>
-                            <td class="text-right whitespace-nowrap tabular-nums">{{ money(s.cost) }}</td>
+                            <td class="hidden 2xl:table-cell"><UiBadge :tone="s.kind === 'marketing' ? 'accent' : 'neutral'">{{ s.kind === 'marketing' ? 'Marketing' : 'Conta' }}</UiBadge></td>
+                            <td class="hidden text-right tabular-nums 2xl:table-cell">{{ s.scheduled }}</td>
+                            <td class="text-right tabular-nums">{{ s.sent }}<span v-if="s.failed" class="block text-xs whitespace-nowrap text-danger-600">{{ plural(s.failed, 'falha', 'falhas') }}</span></td>
+                            <td class="hidden text-right tabular-nums sm:table-cell">{{ s.read }}<span v-if="s.sent + s.failed" class="block text-xs text-ink-700">{{ pct(s.read, s.sent + s.failed) }}</span></td>
+                            <td class="hidden text-right tabular-nums sm:table-cell">{{ s.clicked }}<span v-if="s.sent" class="block text-xs text-ink-700">{{ pct(s.clicked, s.sent) }}</span></td>
+                            <td class="hidden text-right tabular-nums 2xl:table-cell">{{ s.replied }}</td>
+                            <td class="hidden text-right tabular-nums 2xl:table-cell" :class="s.optouts ? 'text-warning-600' : ''">{{ s.optouts }}</td>
+                            <td class="hidden text-right tabular-nums 2xl:table-cell">{{ s.control }}</td>
+                            <td class="hidden text-right tabular-nums 2xl:table-cell">{{ s.skipped }}</td>
+                            <td class="hidden text-right whitespace-nowrap tabular-nums xl:table-cell">{{ money(s.cost) }}</td>
                             <td class="text-right tabular-nums">{{ s.conversions }}</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
-            <p class="border-t border-ink-100 px-5 py-3 text-xs text-ink-700">Conversão: pagamento recebido na mesma conta até 7 dias depois do envio; nas etapas do chat do site, cadastro com o mesmo celular até 14 dias depois. Custo estimado pelos valores dos ajustes.</p>
+            <p class="border-t border-ink-100 px-4 py-3 text-xs text-ink-700 sm:px-5">Conversão: pagamento recebido na mesma conta até 7 dias depois do envio; nas etapas do chat do site, cadastro com o mesmo celular até 14 dias depois. Custo estimado pelos valores dos ajustes.</p>
         </UiCard>
 
         <UiCard title="Últimas etapas" :padded="false">
-            <div v-if="journeys.recent.length" class="overflow-x-auto">
+            <div v-if="journeys.recent.length" class="relative overflow-x-auto">
                 <table class="ods-table">
-                    <thead><tr><th>Quando</th><th>Etapa</th><th>Pessoa</th><th>Situação</th><th>Detalhe</th></tr></thead>
+                    <thead><tr><th class="hidden md:table-cell">Quando</th><th>Etapa</th><th class="hidden sm:table-cell">Pessoa</th><th>Situação</th><th class="hidden 2xl:table-cell">Detalhe</th></tr></thead>
                     <tbody>
                         <tr v-for="r in journeys.recent" :key="r.id">
-                            <td class="text-xs whitespace-nowrap text-ink-700">{{ formatDate(r.sent_at ?? r.due_at) }}</td>
-                            <td class="font-medium">{{ r.step_label }}</td>
-                            <td>
+                            <td class="hidden text-xs whitespace-nowrap text-ink-700 md:table-cell">{{ formatDate(r.sent_at ?? r.due_at) }}</td>
+                            <td class="w-full max-w-0">
+                                <p class="font-medium">{{ r.step_label }}</p>
+                                <!-- Sob a etapa, o que as colunas escondidas mostrariam: quando (celular), a pessoa e o detalhe. -->
+                                <p class="text-xs text-ink-700 md:hidden">{{ formatDate(r.sent_at ?? r.due_at) }}</p>
+                                <p class="truncate text-xs text-ink-700 sm:hidden">{{ r.user ?? '—' }}<template v-if="r.account"> · {{ r.account.name }}</template><template v-else-if="r.lead"> · contato do chat do site</template></p>
+                                <p v-if="detail(r)" class="text-xs text-ink-700 2xl:hidden">{{ detail(r) }}</p>
+                            </td>
+                            <td class="hidden sm:table-cell">
                                 <p>{{ r.user ?? '—' }}</p>
                                 <p v-if="r.account" class="text-xs text-ink-700">{{ r.account.name }}</p>
                                 <p v-else-if="r.lead" class="text-xs text-ink-700">Contato do chat do site</p>
                             </td>
-                            <td><UiBadge :tone="STATUS_TONE[r.status] ?? 'neutral'">{{ r.status_label }}</UiBadge></td>
-                            <td class="max-w-md text-xs text-ink-700">
-                                {{ r.reason ?? (r.clicks ? `${r.clicks} clique(s)` : '') }}<span v-if="r.reply"> · respondeu "{{ r.reply }}"</span>
-                            </td>
+                            <td><UiBadge :tone="STATUS_TONE[r.status] ?? 'neutral'" class="whitespace-nowrap">{{ r.status_label }}</UiBadge></td>
+                            <td class="hidden text-xs text-ink-700 2xl:table-cell"><span class="block max-w-xs">{{ detail(r) }}</span></td>
                         </tr>
                     </tbody>
                 </table>
             </div>
-            <p v-else class="px-5 py-8 text-center text-sm text-ink-700">Nenhuma etapa ainda. Elas aparecem aqui quando as jornadas estiverem ligadas.</p>
+            <p v-else class="px-4 py-8 text-center text-sm text-ink-700 sm:px-5">Nenhuma etapa ainda. Elas aparecem aqui quando as jornadas estiverem ligadas.</p>
         </UiCard>
     </div>
 </template>

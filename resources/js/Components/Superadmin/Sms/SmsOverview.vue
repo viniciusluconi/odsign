@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { ArrowDown, ArrowUp, CircleCheck, CircleDashed, RefreshCw } from '@/icons';
+import { ArrowDown, ArrowUp, CircleCheck, CircleDashed, Settings2 } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -28,6 +28,7 @@ const steps = computed(() => [
     { done: props.providers.filter((p) => p.has_key && p.webhook.status).every((p) => !!p.webhook.last_event_at) && props.providers.some((p) => p.has_key), text: 'Cadastre a URL do webhook de entrega no painel de cada provedor.' },
     { done: ready.value > 0, text: 'Revise os textos e ligue as ações em Mensagens.' },
 ]);
+const allDone = computed(() => steps.value.every((s) => s.done));
 
 // ---------------------------------------------------------------- ordem e liga/desliga
 const saving = ref(false);
@@ -52,8 +53,6 @@ const resume = (p: SmsProvider) => router.post(route('superadmin.sms.providers.r
 const routes = computed(() => comtele.value?.snapshot.routes ?? []);
 const using = ref<number | null>(null);
 const useRoute = (id: number) => router.post(route('superadmin.sms.routes.use', id), {}, { preserveScroll: true, onStart: () => (using.value = id), onFinish: () => (using.value = null) });
-const refreshing = ref(false);
-const refresh = () => router.post(route('superadmin.sms.refresh'), {}, { preserveScroll: true, onStart: () => (refreshing.value = true), onFinish: () => (refreshing.value = false) });
 
 const strip = ref(props.stripAccents);
 function toggleStrip(v: boolean) {
@@ -64,19 +63,21 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
 </script>
 
 <template>
-    <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
-        <div class="space-y-6 lg:col-span-2">
-            <UiCard :padded="false">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 px-5 py-4">
-                    <div>
-                        <h2 class="text-base font-semibold">Provedores de envio</h2>
-                        <p class="text-xs text-ink-700">Todos os SMS da plataforma saem pelo primeiro provedor pronto; o seguinte é a reserva automática.</p>
-                    </div>
-                    <UiButton size="sm" :loading="refreshing" :disabled="!providers.some((p) => p.has_key)" @click="refresh"><RefreshCw :size="18" />Atualizar saldos</UiButton>
-                </div>
-                <UiDataTable class="!rounded-none !border-0">
+    <!-- Duas colunas só do xl: no lg, com o menu lateral aberto, a tabela de provedores ficaria espremida. -->
+    <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
+        <div class="space-y-6 xl:col-span-2">
+            <UiCard title="Provedores de envio" description="Todos os SMS da plataforma saem pelo primeiro provedor pronto; o seguinte é a reserva automática." :padded="false">
+                <UiDataTable class="!mt-0">
                     <table class="ods-table">
-                        <thead><tr><th class="w-24">Ordem</th><th>Provedor</th><th>Situação</th><th class="text-right">Saldo</th><th class="text-right">No mês</th><th>Usar</th><th class="w-28"></th></tr></thead>
+                        <thead>
+                            <tr>
+                                <th class="w-24">Ordem</th>
+                                <th>Provedor</th>
+                                <th class="hidden sm:table-cell">Situação</th>
+                                <th>Usar</th>
+                                <th class="hidden w-12 sm:table-cell"><span class="sr-only">Configurar</span></th>
+                            </tr>
+                        </thead>
                         <tbody>
                             <tr v-for="(p, i) in providers" :key="p.key">
                                 <td>
@@ -86,42 +87,47 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                                         <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === providers.length - 1 || saving" :aria-label="`Descer ${p.label} na ordem`" @click="move(i, 1)"><ArrowDown :size="18" /></button>
                                     </div>
                                 </td>
-                                <td>
-                                    <span class="flex flex-wrap items-center gap-1.5 font-medium">
-                                        {{ p.label }}
+                                <td class="w-full max-w-0">
+                                    <span class="flex flex-wrap items-center gap-1.5">
+                                        <button type="button" class="font-medium hover:underline" :aria-label="`Configurar ${p.label}`" @click="emit('configure', p)">{{ p.label }}</button>
                                         <UiBadge :tone="i === 0 ? 'accent' : 'neutral'">{{ i === 0 ? 'Principal' : 'Reserva' }}</UiBadge>
                                         <UiBadge v-if="p.sandbox" tone="warning">Homologação</UiBadge>
                                     </span>
                                     <span class="block text-xs text-ink-700">{{ sourceLabel(p) }}{{ p.max_chars ? ` · até ${p.max_chars} caracteres` : '' }}</span>
+                                    <!-- Celular: situação (e a pausa) sob o nome. Saldo e envios do mês sempre aqui (os totais estão nos indicadores). -->
+                                    <span class="mt-1 block sm:hidden"><UiBadge :tone="providerState(p).tone" class="whitespace-nowrap">{{ providerState(p).label }}</UiBadge></span>
+                                    <span v-if="p.paused" class="mt-1 block text-xs text-ink-700 sm:hidden">
+                                        até {{ formatTime(p.paused.until) }} ·
+                                        <button type="button" class="text-accent-600 hover:underline" @click="resume(p)">Retomar agora</button>
+                                    </span>
+                                    <span class="mt-0.5 block text-xs text-ink-700 tabular-nums">
+                                        Saldo {{ providerBalance(p) }}<template v-if="p.snapshot.sms !== null && p.snapshot.sms !== undefined"> (≈ {{ p.snapshot.sms.toLocaleString('pt-BR') }} SMS)</template> · {{ p.month }} no mês
+                                    </span>
                                 </td>
-                                <td>
+                                <td class="hidden sm:table-cell">
                                     <UiTooltip :text="providerState(p).detail">
-                                        <UiBadge :tone="providerState(p).tone">{{ providerState(p).label }}</UiBadge>
+                                        <UiBadge :tone="providerState(p).tone" class="whitespace-nowrap">{{ providerState(p).label }}</UiBadge>
                                     </UiTooltip>
                                     <span v-if="p.paused" class="mt-1 block text-xs text-ink-700">
                                         até {{ formatTime(p.paused.until) }} ·
                                         <button type="button" class="text-accent-600 hover:underline" @click="resume(p)">Retomar agora</button>
                                     </span>
                                 </td>
-                                <td class="text-right tabular-nums">
-                                    <span class="block">{{ providerBalance(p) }}</span>
-                                    <span v-if="p.snapshot.sms !== null && p.snapshot.sms !== undefined" class="block text-xs text-ink-700">≈ {{ p.snapshot.sms.toLocaleString('pt-BR') }} SMS</span>
-                                    <span v-else-if="p.snapshot.fetched_at" class="block text-xs text-ink-500">{{ relativeTime(p.snapshot.fetched_at) }}</span>
-                                </td>
-                                <td class="text-right tabular-nums">{{ p.month }}</td>
                                 <td><UiSwitch :model-value="p.enabled" :disabled="saving" :aria-label="`Usar ${p.label} no envio`" @update:model-value="(v) => toggle(p, !!v)" /></td>
-                                <td class="text-right"><UiButton size="sm" @click="emit('configure', p)">Configurar</UiButton></td>
+                                <td class="hidden text-right sm:table-cell">
+                                    <UiButton icon size="sm" variant="ghost" :aria-label="`Configurar ${p.label}`" v-tooltip="'Configurar'" @click="emit('configure', p)"><Settings2 :size="18" /></UiButton>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
                 </UiDataTable>
-                <p class="border-t border-ink-100 px-5 py-3 text-xs text-ink-700">
+                <p class="border-t border-ink-100 px-4 py-3 text-xs text-ink-700 sm:px-5">
                     Recusa certa do principal (fora do ar, tempo de conexão esgotado, credencial recusada, sem saldo ou texto acima do limite) passa o SMS para a reserva na hora, e o principal fica alguns minutos em pausa. Quando não dá para saber se o
                     principal aceitou (sem resposta depois do envio), o SMS não é reenviado por outro provedor: fica "Sem confirmação" até a consulta da situação ou o webhook esclarecer.
                 </p>
             </UiCard>
 
-            <UiCard title="Primeiros passos">
+            <UiCard v-if="!allDone" title="Primeiros passos">
                 <ol class="space-y-2.5">
                     <li v-for="(s, i) in steps" :key="i" class="flex items-start gap-3 text-sm">
                         <component :is="s.done ? CircleCheck : CircleDashed" :size="18" :filled="s.done" class="mt-px shrink-0" :class="s.done ? 'text-success-600' : 'text-ink-500'" />
@@ -134,19 +140,23 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                 </div>
             </UiCard>
 
-            <UiCard v-if="comtele?.has_key" :padded="false">
-                <div class="border-b border-ink-100 px-5 py-4">
-                    <h2 class="text-base font-semibold">Rotas de envio da Comtele</h2>
-                    <p class="text-xs text-ink-700">{{ comtele.api === 'legacy' ? 'O Painel Antigo não usa rotas: os SMS saem pela rota padrão da conta.' : 'Rotas contratadas na Comtele. Os SMS que saem pela Comtele usam a rota escolhida.' }}</p>
-                </div>
-                <UiDataTable v-if="routes.length" class="!rounded-none !border-0">
+            <UiCard
+                v-if="comtele?.has_key"
+                title="Rotas de envio da Comtele"
+                :description="comtele.api === 'legacy' ? 'O Painel Antigo não usa rotas: os SMS saem pela rota padrão da conta.' : 'Rotas contratadas na Comtele. Os SMS que saem pela Comtele usam a rota escolhida.'"
+                :padded="false"
+            >
+                <UiDataTable v-if="routes.length" class="!mt-0">
                     <table class="ods-table">
-                        <thead><tr><th>Rota</th><th>Produto</th><th class="text-right">Tarifa</th><th class="w-40"></th></tr></thead>
+                        <thead><tr><th>Rota</th><th class="hidden sm:table-cell">Produto</th><th class="hidden sm:table-cell">Tarifa</th><th class="w-32"><span class="sr-only">Usar</span></th></tr></thead>
                         <tbody>
                             <tr v-for="r in routes" :key="r.id">
-                                <td><span class="block font-medium">{{ r.name }}</span><span class="block text-xs text-ink-700">ID {{ r.id }}</span></td>
-                                <td class="text-sm text-ink-700">{{ r.product || '—' }}</td>
-                                <td class="text-right text-sm tabular-nums">{{ r.price !== null ? money(r.price) : '—' }}</td>
+                                <td class="w-full max-w-0">
+                                    <span class="block font-medium">{{ r.name }}</span>
+                                    <span class="block text-xs text-ink-700">ID {{ r.id }}<span class="sm:hidden"> · {{ r.product || '—' }} · {{ r.price !== null ? money(r.price) : '—' }}</span></span>
+                                </td>
+                                <td class="hidden text-sm text-ink-700 sm:table-cell">{{ r.product || '—' }}</td>
+                                <td class="hidden text-sm whitespace-nowrap tabular-nums sm:table-cell">{{ r.price !== null ? money(r.price) : '—' }}</td>
                                 <td class="text-right">
                                     <UiBadge v-if="comtele.route === r.id" tone="success">Em uso</UiBadge>
                                     <UiButton v-else size="sm" :loading="using === r.id" @click="useRoute(r.id)">Usar esta</UiButton>
@@ -155,7 +165,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                         </tbody>
                     </table>
                 </UiDataTable>
-                <p v-else class="px-5 py-6 text-sm text-ink-700">Nenhuma rota carregada. Clique em Atualizar saldos ou teste a conexão da Comtele.</p>
+                <p v-else class="px-4 py-6 text-sm text-ink-700 sm:px-5">Nenhuma rota carregada. Clique em Atualizar saldos (no alto da página) ou teste a conexão da Comtele.</p>
             </UiCard>
 
             <UiCard title="Texto do SMS">

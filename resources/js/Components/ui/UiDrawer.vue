@@ -15,7 +15,8 @@ const open = defineModel<boolean>('open', { default: false });
                         <button type="button" class="-m-2 shrink-0 rounded-sm p-2 hover:bg-ink-050" aria-label="Fechar" @click="open = false"><X :size="24" /></button>
                     </header>
                     <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6"><slot /></div>
-                    <footer v-if="$slots.footer" class="flex flex-wrap justify-end gap-3 border-t border-ink-100 px-4 py-4 sm:px-6"><slot name="footer" /></footer>
+                    <!-- Celular: botões empilhados na largura toda, a ação principal (a última) em cima. -->
+                    <footer v-if="$slots.footer" class="flex flex-col-reverse gap-2 border-t border-ink-100 px-4 py-3 sm:flex-row sm:flex-wrap sm:justify-end sm:gap-3 sm:px-6 sm:py-4 [&>*]:max-sm:w-full"><slot name="footer" /></footer>
                 </aside>
             </div>
         </Transition>

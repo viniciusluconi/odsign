@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useForm, usePage } from '@inertiajs/vue3';
+import { ChevronDown } from '@/icons';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
+import UiCollapse from '@/Components/ui/UiCollapse.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
@@ -17,10 +19,27 @@ interface Editable {
     plan_id: number | null;
     custom_limits: Record<string, number | null>;
 }
+/**
+ * Cadastro da conta: o essencial (nome, documento, e-mail de cobrança e plano) à vista; os limites personalizados
+ * recolhidos, com o resumo do que vale; na conta nova, o administrador (opcional) numa seção à parte.
+ */
 const props = defineProps<{ account: Editable | null; plans: Option[] }>();
 const open = defineModel<boolean>('open', { default: false });
 const form = useForm({ name: '', document: '', email: '', plan_id: null as number | null, custom_limits: { max_users: null as number | null, max_envelopes_month: null as number | null, max_whatsapp_month: null as number | null, max_sms_month: null as number | null }, admin_name: '', admin_email: '', admin_phone: '', admin_password: '' });
 const phoneRequired = computed(() => !!usePage().props.platform?.phone_required);
+
+const LIMITS = [
+    { key: 'max_users', label: 'Usuários', short: 'usuários' },
+    { key: 'max_envelopes_month', label: 'Envelopes por mês', short: 'envelopes/mês' },
+    { key: 'max_whatsapp_month', label: 'WhatsApp por mês', short: 'WhatsApp/mês' },
+    { key: 'max_sms_month', label: 'SMS por mês', short: 'SMS/mês' },
+] as const;
+/** Campo numérico vazio chega como '' (v-model.number): conta como "do plano". */
+const customLimits = computed(() => LIMITS.filter((l) => form.custom_limits[l.key] !== null && String(form.custom_limits[l.key]) !== ''));
+const limitsSummary = computed(() => (customLimits.value.length ? customLimits.value.map((l) => `${Number(form.custom_limits[l.key]).toLocaleString('pt-BR')} ${l.short}`).join(' · ') : 'Usa os limites do plano'));
+const showLimits = ref(false);
+/** Abre sozinho com erro num limite. */
+const limitsOpen = computed(() => showLimits.value || LIMITS.some((l) => !!form.errors[`custom_limits.${l.key}`]));
 
 watch(open, (v) => {
     if (!v) return;
@@ -32,6 +51,7 @@ watch(open, (v) => {
     });
     form.reset();
     form.clearErrors();
+    showLimits.value = false;
 });
 function submit() {
     const o = { preserveScroll: true, onSuccess: () => (open.value = false) };
@@ -42,22 +62,46 @@ function submit() {
 
 <template>
     <UiDrawer v-model:open="open" :title="account ? 'Editar conta' : 'Nova conta'">
-        <form id="acc-form" class="space-y-4" @submit.prevent="submit">
-            <UiInput v-model="form.name" label="Nome" required :error="form.errors.name" />
-            <div class="grid grid-cols-2 gap-3"><UiInput v-model="form.document" label="CPF/CNPJ" :error="form.errors.document" /><UiInput v-model="form.email" label="E-mail de cobrança" type="email" :error="form.errors.email" /></div>
-            <UiSelect v-model="form.plan_id" label="Plano" placeholder="Sem plano" :options="plans.map((p) => ({ value: p.id, label: p.name }))" />
-            <fieldset>
-                <legend class="ods-label">Limites personalizados (vazio = do plano)</legend>
-                <div class="grid grid-cols-2 gap-2 sm:grid-cols-4"><UiInput v-model.number="form.custom_limits.max_users" type="number" min="0" label="Usuários" size="sm" /><UiInput v-model.number="form.custom_limits.max_envelopes_month" type="number" min="0" label="Envelopes/mês" size="sm" /><UiInput v-model.number="form.custom_limits.max_whatsapp_month" type="number" min="0" label="WhatsApp/mês" size="sm" :error="form.errors['custom_limits.max_whatsapp_month']" /><UiInput v-model.number="form.custom_limits.max_sms_month" type="number" min="0" label="SMS/mês" size="sm" :error="form.errors['custom_limits.max_sms_month']" /></div>
-            </fieldset>
-            <fieldset v-if="!account" class="space-y-3 border-t border-ink-100 pt-4">
-                <legend class="ods-label">Administrador da conta (opcional)</legend>
-                <UiInput v-model="form.admin_name" label="Nome" />
-                <UiInput v-model="form.admin_email" label="E-mail" type="email" :error="form.errors.admin_email" />
-                <UiPhoneInput v-model="form.admin_phone" label="Celular (WhatsApp)" :required="phoneRequired && !!form.admin_email" :error="form.errors.admin_phone" help="Confirmado pela própria pessoa no primeiro acesso." />
-                <UiInput v-model="form.admin_password" label="Senha" type="password" :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" :error="form.errors.admin_password" />
-            </fieldset>
+        <form id="acc-form" class="space-y-5" @submit.prevent="submit">
+            <UiInput id="acc-name" v-model="form.name" label="Nome" required :error="form.errors.name" />
+            <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+                <UiInput id="acc-document" v-model="form.document" label="CPF ou CNPJ" :error="form.errors.document" />
+                <UiInput id="acc-email" v-model="form.email" label="E-mail de cobrança" type="email" :error="form.errors.email" />
+            </div>
+            <UiSelect id="acc-plan" v-model="form.plan_id" label="Plano" placeholder="Sem plano" :options="plans.map((p) => ({ value: p.id, label: p.name }))" :error="form.errors.plan_id" help="Define os limites e as funcionalidades da conta." />
+
+            <!-- Limites personalizados: recolhidos, com o resumo do que vale -->
+            <div>
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <button type="button" class="inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline" :aria-expanded="limitsOpen" aria-controls="acc-limits" @click="showLimits = !limitsOpen">
+                        <ChevronDown :size="18" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': limitsOpen }" aria-hidden="true" />Limites personalizados
+                    </button>
+                    <span v-if="!limitsOpen" class="text-sm text-ink-700">{{ limitsSummary }}</span>
+                </div>
+                <UiCollapse id="acc-limits" :open="limitsOpen">
+                    <div class="mt-3 border-l-2 border-ink-100 pl-4">
+                        <div class="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
+                            <UiInput v-for="l in LIMITS" :id="`acc-${l.key}`" :key="l.key" v-model.number="form.custom_limits[l.key]" type="number" min="0" :label="l.label" placeholder="Do plano" :error="form.errors[`custom_limits.${l.key}`]" />
+                        </div>
+                        <p class="ods-help mt-2">Em branco, vale o limite do plano.</p>
+                    </div>
+                </UiCollapse>
+            </div>
+
+            <section v-if="!account" class="space-y-5 border-t border-ink-100 pt-5" aria-labelledby="acc-admin-title">
+                <div>
+                    <h3 id="acc-admin-title" class="text-base font-semibold">Administrador da conta</h3>
+                    <p class="text-sm text-ink-700">Opcional: já cria o acesso de quem vai cuidar da conta.</p>
+                </div>
+                <UiInput id="acc-admin-name" v-model="form.admin_name" label="Nome" :error="form.errors.admin_name" />
+                <UiInput id="acc-admin-email" v-model="form.admin_email" label="E-mail" type="email" :required="!!form.admin_name" :error="form.errors.admin_email" />
+                <UiPhoneInput id="acc-admin-phone" v-model="form.admin_phone" label="Celular (WhatsApp)" :required="phoneRequired && !!form.admin_email" :error="form.errors.admin_phone" help="Confirmado pela própria pessoa no primeiro acesso." />
+                <UiInput id="acc-admin-password" v-model="form.admin_password" label="Senha" type="password" autocomplete="new-password" :required="!!form.admin_email" :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" :error="form.errors.admin_password" />
+            </section>
         </form>
-        <template #footer><UiButton variant="ghost" @click="open = false">Cancelar</UiButton><UiButton variant="primary" type="submit" form="acc-form" :loading="form.processing">Salvar</UiButton></template>
+        <template #footer>
+            <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>
+            <UiButton variant="primary" type="submit" form="acc-form" :loading="form.processing">{{ account ? 'Salvar' : 'Criar conta' }}</UiButton>
+        </template>
     </UiDrawer>
 </template>

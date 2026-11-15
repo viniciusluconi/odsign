@@ -43,6 +43,7 @@ const views = computed(() => [
 const when = (m: SmsMessage) => (m.delivered_at ? `entregue ${formatTime(m.delivered_at)}` : m.sent_at ? `enviado ${formatTime(m.sent_at)}` : '');
 /** Tentativas por provedor, em uma linha cada (tooltip do provedor). */
 const attempts = (m: SmsMessage) => m.attempts.map((a) => `${a.provider} ${ATTEMPT_LABELS[a.outcome ?? ''] ?? a.outcome ?? ''}${a.at ? ` às ${formatTime(a.at)}` : ''}${a.detail ? `: ${a.detail}` : ''}`).join('\n');
+const parts = (n: number) => `${n} ${n === 1 ? 'parte' : 'partes'}`;
 const checking = ref<number | null>(null);
 const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.check', m.id), {}, { preserveScroll: true, onStart: () => (checking.value = m.id), onFinish: () => (checking.value = null) });
 </script>
@@ -50,31 +51,36 @@ const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.chec
 <template>
     <div>
         <UiFilterBar class="mb-4">
-            <SearchInput v-model="q" placeholder="Celular, conta ou texto" width="w-72" />
+            <SearchInput v-model="q" placeholder="Celular, conta ou texto" width="w-full sm:w-72" />
             <ViewPills v-model="view" :views="views" />
             <UiFilterMenu label="Ação" placeholder="Todas" :model-value="filters.action" :options="[{ value: null, label: 'Todas as ações' }, ...actions.map((a) => ({ value: a.key, label: a.label }))]" @update:model-value="(v) => apply({ action: v, page: 1 })" />
             <UiFilterMenu label="Provedor" placeholder="Todos" :model-value="filters.provider" :options="[{ value: null, label: 'Todos os provedores' }, ...providers.map((p) => ({ value: p.key, label: p.label }))]" @update:model-value="(v) => apply({ provider: v, page: 1 })" />
         </UiFilterBar>
         <UiDataTable>
             <table v-if="messages.data.length" class="ods-table">
-                <thead><tr><th>Data</th><th>Para</th><th>Conta</th><th>Mensagem</th><th>Situação</th></tr></thead>
+                <thead><tr><th class="hidden md:table-cell">Data</th><th>Para</th><th class="hidden xl:table-cell">Conta</th><th class="hidden 2xl:table-cell">Mensagem</th><th>Situação</th></tr></thead>
                 <tbody>
                     <tr v-for="m in messages.data" :key="m.id">
-                        <td class="whitespace-nowrap text-ink-700">{{ formatDate(m.created_at) }}</td>
-                        <td>
+                        <td class="hidden whitespace-nowrap text-ink-700 md:table-cell">{{ formatDate(m.created_at) }}</td>
+                        <td class="w-full max-w-0">
                             <span class="block tabular-nums">{{ m.to || '—' }}</span>
-                            <span v-if="m.who" class="block text-xs text-ink-700">{{ m.who }}</span>
+                            <span v-if="m.who" class="block truncate text-xs text-ink-700">{{ m.who }}</span>
+                            <!-- Sob o número, o que as colunas escondidas mostrariam: a mensagem, a data (celular) e a conta. -->
+                            <span class="mt-1 block truncate text-sm font-medium 2xl:hidden">{{ m.action_label }}</span>
+                            <span v-if="m.body" class="block truncate text-xs text-ink-700 2xl:hidden" v-tooltip.truncated="m.body">{{ parts(m.segments) }} · {{ m.body }}</span>
+                            <span class="block truncate text-xs text-ink-700 xl:hidden"><span class="md:hidden">{{ formatDate(m.created_at) }}<template v-if="m.account"> · </template></span>{{ m.account?.name }}</span>
+                            <span v-if="m.reply" class="mt-1 flex items-start gap-1 text-xs text-accent-600 2xl:hidden"><MessageSquareReply :size="16" class="shrink-0" /><span class="min-w-0 break-words">Resposta: {{ m.reply }}</span></span>
                         </td>
-                        <td>
+                        <td class="hidden xl:table-cell">
                             <Link v-if="m.account && has('superadmin.accounts')" :href="route('superadmin.accounts.show', m.account.id)" class="hover:underline">{{ m.account.name }}</Link>
                             <span v-else-if="m.account">{{ m.account.name }}</span>
                             <span v-else class="text-xs text-ink-500">Plataforma</span>
                             <span v-if="m.counts_quota && m.account" class="block text-xs text-ink-500">conta na cota</span>
                         </td>
-                        <td class="max-w-md">
+                        <td class="hidden 2xl:table-cell">
                             <span class="block font-medium">{{ m.action_label }}</span>
-                            <span v-if="m.body" class="line-clamp-2 text-xs text-ink-700" v-tooltip.truncated="m.body">{{ m.body }}</span>
-                            <span v-if="m.body" class="block text-xs text-ink-500">{{ m.segments }} parte(s)</span>
+                            <span v-if="m.body" class="line-clamp-2 max-w-xs text-xs text-ink-700" v-tooltip.truncated="m.body">{{ m.body }}</span>
+                            <span v-if="m.body" class="block text-xs text-ink-500">{{ parts(m.segments) }}</span>
                             <span v-if="m.reply" class="mt-1 flex items-start gap-1 text-xs text-accent-600"><MessageSquareReply :size="16" class="shrink-0" />Resposta: {{ m.reply }}</span>
                         </td>
                         <td>
@@ -98,6 +104,6 @@ const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.chec
                 <template #icon><MessageSquareText :size="28" /></template>
             </UiEmptyState>
         </UiDataTable>
-        <UiPagination :meta="messages.meta" @page="(n) => apply({ page: n })" />
+        <UiPagination v-if="messages.data.length" :meta="messages.meta" @page="(n) => apply({ page: n })" />
     </div>
 </template>

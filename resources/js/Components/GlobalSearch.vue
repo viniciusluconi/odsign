@@ -190,7 +190,8 @@ onBeforeUnmount(() => {
             @keydown="onKey"
             @focus="open = true"
         />
-        <div v-if="showPanel" id="busca-global" role="listbox" class="absolute inset-x-0 z-40 mt-1 max-h-[70vh] overflow-y-auto rounded-sm border border-ink-100 bg-white py-1 shadow-menu">
+        <!-- Do tablet para cima, o painel é mais largo que o campo: o nome do envelope cabe ao lado da situação. -->
+        <div v-if="showPanel" id="busca-global" role="listbox" class="absolute inset-x-0 z-40 mt-1 max-h-[70vh] overflow-y-auto rounded-sm border border-ink-100 bg-white py-1 shadow-menu md:right-auto md:w-[480px]">
             <div v-if="ready && loading && !results" class="flex items-center gap-2 px-3 py-3 text-sm text-ink-700"><UiSpinner size="sm" />Pesquisando…</div>
             <p v-else-if="ready && !groups.length && !loading" class="px-3 py-3 text-sm text-ink-700">Nenhum resultado para “{{ q.trim() }}”.</p>
             <div v-for="g in groups" :key="g.key" role="group" :aria-label="g.label" class="py-1">

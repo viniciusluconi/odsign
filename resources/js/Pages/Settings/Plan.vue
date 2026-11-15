@@ -138,12 +138,6 @@ function resumePlan() {
     });
 }
 const blockedReason = (): string | null => (props.checkoutAvailable ? null : 'A contratação online está indisponível no momento. Fale com o suporte.');
-/** Link externo (Asaas, suporte) com o visual do UiButton: o Link do Inertia não serve para outro domínio. */
-const extBtn = (variant: 'accent' | 'secondary', size: 'sm' | 'md') => [
-    'inline-flex items-center justify-center gap-2 rounded-sm font-medium whitespace-nowrap transition-colors duration-100 border',
-    size === 'sm' ? 'h-8 px-3 text-sm' : 'h-10 px-3 text-base',
-    variant === 'accent' ? 'bg-accent-600 text-white hover:bg-accent-700 border-transparent' : 'bg-transparent text-ink-900 border-ink-500 hover:bg-ink-050',
-];
 const cycleLabel = (c: string | null) => (c === 'yearly' ? 'anual' : 'mensal');
 const pctYearly = computed(() => props.catalog.max_savings_pct);
 
@@ -155,14 +149,26 @@ const comparison = computed(() => props.catalog.comparison ?? {});
 const hasComparison = computed(() => offers.value.length > 1 && Object.keys(comparison.value).length > 0);
 const compareOpen = ref(false);
 const comparePlans = computed(() => offers.value.map((o) => ({ key: o.key, name: o.name, badge: o.badge, current: isCurrent(o) })));
+// "Incluído em todos os planos" fica recolhido (é igual em todos e não muda a escolha); o link do cartão abre e leva até ele.
+const includedOpen = ref(false);
+const includedCount = computed(() => (included.value ? included.value.highlights.length + Object.values(included.value.groups).reduce((n, items) => n + items.length, 0) : 0));
 function showIncluded() {
+    includedOpen.value = true;
     document.getElementById('incluido-planos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+
+// Cobranças: as 3 mais recentes e as que esperam pagamento; o resto abre em "Ver todas".
+const PAYMENTS_SHOWN = 3;
+const allPayments = ref(false);
+const visiblePayments = computed(() => (allPayments.value ? props.payments : props.payments.filter((p, i) => i < PAYMENTS_SHOWN || p.status === 'pending' || p.status === 'overdue')));
+const morePayments = computed(() => props.payments.length > visiblePayments.value.length || allPayments.value);
+const paymentTone = (status: string): 'success' | 'danger' | 'warning' | 'neutral' => (status === 'received' ? 'success' : status === 'overdue' ? 'danger' : status === 'pending' ? 'warning' : 'neutral');
+const subscriptionTone = computed<'success' | 'danger' | 'info'>(() => (props.subscription?.status === 'active' ? 'success' : props.subscription?.status === 'overdue' ? 'danger' : 'info'));
 </script>
 
 <template>
     <Head title="Plano e cobrança" />
-    <SettingsLayout title="Plano e cobrança">
+    <SettingsLayout title="Plano e cobrança" width="max-w-6xl">
         <div class="grid max-w-6xl grid-cols-1 gap-6">
             <UiAlert v-if="pending" tone="warning" title="Aguardando pagamento">
                 <p>
@@ -170,7 +176,7 @@ function showIncluded() {
                     seu plano atual continua valendo.
                 </p>
                 <div class="mt-3 flex flex-wrap gap-2">
-                    <Link :href="route('settings.plan.payment')" :class="extBtn('accent', 'sm')"><CreditCard :size="18" />Pagar agora</Link>
+                    <UiButton variant="accent" size="sm" :href="route('settings.plan.payment')"><CreditCard :size="18" />Pagar agora</UiButton>
                     <UiButton variant="ghost" size="sm" @click="cancelPending">Cancelar pedido</UiButton>
                 </div>
             </UiAlert>
@@ -195,7 +201,7 @@ function showIncluded() {
                     {{ trial.fallback ? `volta ao plano ${trial.fallback}` : 'para de enviar envelopes' }} no fim do teste. Ao assinar, a cobrança começa no dia e o teste termina.
                 </p>
                 <div v-if="checkoutAvailable" class="mt-3">
-                    <Link :href="route('settings.plan.payment', { plano: trial.plan_id })" :class="extBtn('accent', 'sm')"><CreditCard :size="18" />Assinar agora</Link>
+                    <UiButton variant="accent" size="sm" :href="route('settings.plan.payment', { plano: trial.plan_id })"><CreditCard :size="18" />Assinar agora</UiButton>
                 </div>
             </UiAlert>
             <UiAlert v-else-if="awaitingPlan" tone="danger" title="Conta suspensa">
@@ -225,7 +231,7 @@ function showIncluded() {
             </UiAlert>
 
             <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                <UiCard title="Plano atual" class="lg:col-span-1">
+                <UiCard title="Plano atual">
                     <p class="font-display text-2xl font-semibold">{{ plan?.name ?? 'Sem plano' }}</p>
                     <p v-if="plan" class="mt-1 text-sm text-ink-700">
                         <template v-if="awaitingPlan">Conta suspensa até contratar um plano pago</template>
@@ -234,40 +240,101 @@ function showIncluded() {
                         <template v-else-if="plan.free">Gratuito</template>
                         <template v-else>{{ money(plan.price) }} por {{ plan.cycle === 'yearly' ? 'ano' : 'mês' }}</template>
                     </p>
-                    <div v-if="subscription" class="mt-4 space-y-1 text-sm">
-                        <p v-if="canceled">Assinatura: <UiBadge tone="warning">Cancelada</UiBadge></p>
-                        <p v-else>Assinatura: <UiBadge :tone="subscription.status === 'active' ? 'success' : subscription.status === 'overdue' ? 'danger' : 'info'">{{ subscription.status_label }}</UiBadge></p>
-                        <p v-if="trial" class="text-ink-700">Até {{ formatDate(trial.until) }}, sem cobrança</p>
-                        <p v-else-if="canceled" class="text-ink-700">Acesso até {{ formatDate(canceled.until) }}, sem renovação</p>
-                        <p v-else-if="subscription.next_due_date && !subscription.courtesy" class="text-ink-700">Próximo vencimento: {{ formatDate(subscription.next_due_date) }}</p>
-                        <p v-if="subscription.coupon && !trial" class="text-ink-700">Cupom {{ subscription.coupon.code }} ({{ subscription.coupon.pct }}% de desconto), em todas as renovações deste plano e ciclo</p>
-                    </div>
+                    <dl v-if="subscription" class="mt-4 space-y-2 border-t border-linha-tabela pt-4 text-sm">
+                        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                            <dt class="text-ink-700">Assinatura</dt>
+                            <dd>
+                                <UiBadge v-if="canceled" tone="warning">Cancelada</UiBadge>
+                                <UiBadge v-else :tone="subscriptionTone">{{ subscription.status_label }}</UiBadge>
+                            </dd>
+                        </div>
+                        <div v-if="trial" class="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                            <dt class="text-ink-700">Teste grátis até</dt>
+                            <dd class="font-medium tabular-nums">{{ formatDate(trial.until) }}</dd>
+                        </div>
+                        <div v-else-if="canceled" class="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                            <dt class="text-ink-700">Acesso até</dt>
+                            <dd class="font-medium tabular-nums">{{ formatDate(canceled.until) }}</dd>
+                        </div>
+                        <div v-else-if="subscription.next_due_date && !subscription.courtesy" class="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                            <dt class="text-ink-700">Próximo vencimento</dt>
+                            <dd class="font-medium tabular-nums">{{ formatDate(subscription.next_due_date) }}</dd>
+                        </div>
+                        <div v-if="subscription.coupon && !trial" class="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                            <dt class="text-ink-700">Cupom</dt>
+                            <dd class="font-medium">
+                                {{ subscription.coupon.code }} ({{ subscription.coupon.pct }}% de desconto)
+                                <span class="block text-xs font-normal text-ink-700">Vale em todas as renovações deste plano e ciclo.</span>
+                            </dd>
+                        </div>
+                    </dl>
                     <p v-else-if="trialEnded" class="mt-4 text-sm text-ink-700">Teste grátis encerrado: envio de envelopes pausado até assinar.</p>
                     <div v-if="cancellation && !impersonating" class="mt-4">
                         <UiButton variant="ghost" size="sm" class="-ml-3" @click="cancelOpen = true">Cancelar plano</UiButton>
                     </div>
                 </UiCard>
-                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-2">
-                    <UsageMeter label="Envelopes enviados neste mês" :value="usage.envelopes.used" :max="usage.envelopes.limit" />
+                <div class="grid grid-cols-2 content-start gap-3 sm:gap-4 lg:col-span-2">
+                    <UsageMeter label="Envelopes neste mês" :value="usage.envelopes.used" :max="usage.envelopes.limit" />
                     <UsageMeter label="Usuários" :value="usage.users.used" :max="usage.users.limit" />
                     <UsageMeter label="WhatsApp neste mês" :value="usage.whatsapp.used" :max="usage.whatsapp.limit === 0 ? 0 : usage.whatsapp.limit" />
                     <UsageMeter label="SMS neste mês" :value="usage.sms.used" :max="usage.sms.limit === 0 ? 0 : usage.sms.limit" />
                 </div>
             </div>
 
+            <!-- Cobranças logo abaixo do plano atual: as recentes e as que esperam pagamento à vista, o resto em "Ver todas". -->
+            <UiCard v-if="payments.length" title="Cobranças" :padded="false">
+                <div class="relative overflow-x-auto">
+                    <table class="ods-table">
+                        <thead>
+                            <tr>
+                                <th>Descrição</th>
+                                <th class="hidden sm:table-cell">Vencimento</th>
+                                <th class="text-right">Valor</th>
+                                <th class="hidden md:table-cell">Situação</th>
+                                <th class="w-0"><span class="sr-only">Pagamento</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="p in visiblePayments" :key="p.id">
+                                <td class="w-full max-w-0 sm:w-auto sm:max-w-none">
+                                    <p v-tooltip.truncated="p.description ?? ''" class="truncate sm:whitespace-normal">{{ p.description ?? '—' }}</p>
+                                    <!-- Celular e tablet: vencimento e situação abaixo da descrição (as colunas ficam escondidas). -->
+                                    <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-700 md:hidden">
+                                        <span class="tabular-nums sm:hidden">Vence em {{ formatDate(p.due_date) }}</span>
+                                        <UiBadge :tone="paymentTone(p.status)">{{ p.status_label }}</UiBadge>
+                                    </p>
+                                </td>
+                                <td class="hidden whitespace-nowrap sm:table-cell">{{ formatDate(p.due_date) }}</td>
+                                <td class="text-right whitespace-nowrap tabular-nums">{{ money(p.value) }}</td>
+                                <td class="hidden md:table-cell"><UiBadge :tone="paymentTone(p.status)">{{ p.status_label }}</UiBadge></td>
+                                <td class="text-right whitespace-nowrap">
+                                    <Link v-if="p.checkout" :href="route('settings.plan.payment')" class="text-sm font-medium text-accent-600 hover:underline">Pagar</Link>
+                                    <a v-else-if="p.invoice_url" :href="p.invoice_url" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline"
+                                        >Pagar<ExternalLink :size="16" aria-hidden="true" /><span class="sr-only"> (abre em outra aba)</span></a
+                                    >
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <template v-if="morePayments" #footer>
+                    <UiButton variant="ghost" size="sm" :aria-expanded="allPayments" @click="allPayments = !allPayments">{{ allPayments ? 'Mostrar menos' : `Ver todas as ${payments.length} cobranças` }}</UiButton>
+                </template>
+            </UiCard>
+
             <section aria-labelledby="planos-titulo">
-                <div class="mb-4 flex flex-wrap items-end justify-between gap-4">
-                    <div>
+                <div class="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+                    <div class="min-w-[12rem] flex-1">
                         <h2 id="planos-titulo" class="text-xl font-semibold">Planos</h2>
                         <p class="text-sm text-ink-700">
                             <b v-if="allUnlimited" class="font-semibold text-accent-600">{{ allUnlimited }} em todos os planos. </b>Preços em reais. A renovação é automática no fim de cada ciclo.
                         </p>
                     </div>
-                    <div v-if="hasYearly" class="flex flex-col items-end gap-1">
-                        <span v-if="pctYearly" class="rounded-sm bg-success-100 px-2 py-0.5 text-xs font-semibold text-success-600">Economize até {{ pctYearly }}% no plano anual</span>
+                    <div v-if="hasYearly" class="flex w-full flex-col gap-1 sm:w-auto sm:items-end">
+                        <span v-if="pctYearly" class="self-start rounded-sm bg-success-100 px-2 py-0.5 text-xs font-semibold text-success-600 sm:self-end">Economize até {{ pctYearly }}% no plano anual</span>
                         <div class="flex rounded-sm border border-ink-100 bg-ink-050 p-0.5" role="group" aria-label="Periodicidade da cobrança">
-                            <button type="button" class="rounded-sm px-4 py-1.5 text-sm" :class="cycle === 'yearly' ? 'bg-white font-semibold shadow-sm' : 'text-ink-700'" :aria-pressed="cycle === 'yearly'" @click="cycle = 'yearly'">Anual</button>
-                            <button type="button" class="rounded-sm px-4 py-1.5 text-sm" :class="cycle === 'monthly' ? 'bg-white font-semibold shadow-sm' : 'text-ink-700'" :aria-pressed="cycle === 'monthly'" @click="cycle = 'monthly'">Mensal</button>
+                            <button type="button" class="flex-1 rounded-sm px-4 py-2 text-sm sm:flex-none sm:py-1.5" :class="cycle === 'yearly' ? 'bg-white font-semibold shadow-sm' : 'text-ink-700'" :aria-pressed="cycle === 'yearly'" @click="cycle = 'yearly'">Anual</button>
+                            <button type="button" class="flex-1 rounded-sm px-4 py-2 text-sm sm:flex-none sm:py-1.5" :class="cycle === 'monthly' ? 'bg-white font-semibold shadow-sm' : 'text-ink-700'" :aria-pressed="cycle === 'monthly'" @click="cycle = 'monthly'">Mensal</button>
                         </div>
                     </div>
                 </div>
@@ -329,13 +396,14 @@ function showIncluded() {
                         <div class="mt-4">
                             <UiButton v-if="isCurrentExact(o)" block disabled>Plano atual</UiButton>
                             <UiButton v-else-if="o.free" block disabled>Só no cadastro</UiButton>
-                            <a v-else-if="!o.purchasable && supportUrl" :href="supportUrl" target="_blank" rel="noopener" :class="[extBtn('secondary', 'md'), 'w-full']">Fale com a gente</a>
+                            <UiButton v-else-if="!o.purchasable && supportUrl" block :href="supportUrl" external target="_blank" rel="noopener">Fale com a gente</UiButton>
                             <UiButton v-else-if="!o.purchasable" block disabled>Fale com a gente</UiButton>
                             <template v-else-if="trialFor(o)">
                                 <UiButton block variant="accent" @click="trialOffer = o">Testar grátis por {{ days(trialFor(o)) }}</UiButton>
                                 <button v-if="!blockedReason()" type="button" class="mt-2 w-full text-center text-sm font-medium text-accent-600 hover:underline" @click="choose(o)">ou contratar agora</button>
                             </template>
-                            <UiTooltip v-else-if="blockedReason()" :text="blockedReason()" class="block">
+                            <!-- w-full: o envoltório da dica é inline-flex; sem a largura, o botão desabilitado não ocupa o cartão. -->
+                            <UiTooltip v-else-if="blockedReason()" :text="blockedReason()" class="w-full">
                                 <UiButton block variant="accent" disabled>{{ buysCurrent && isCurrent(o) ? 'Assinar este plano' : paidNow ? 'Mudar para este plano' : 'Contratar' }}</UiButton>
                             </UiTooltip>
                             <UiButton v-else block variant="accent" @click="choose(o)">{{ buysCurrent && isCurrent(o) ? 'Assinar este plano' : paidNow || isCurrent(o) ? 'Mudar para este plano' : 'Contratar' }}</UiButton>
@@ -346,7 +414,7 @@ function showIncluded() {
                             <p class="mt-4 text-xs font-semibold text-ink-700">{{ o.previous ? `Tudo do ${o.previous}, e mais:` : 'Inclui:' }}</p>
                             <ul class="mt-2 space-y-2 text-sm">
                                 <li v-if="!o.previous && hasIncluded" class="flex gap-2">
-                                    <Check :size="18" class="shrink-0 text-accent-600" /><button type="button" class="text-left font-medium text-accent-600 hover:underline" @click="showIncluded">Tudo o que vem em todos os planos</button>
+                                    <Check :size="18" class="shrink-0 text-accent-600" /><button type="button" class="text-left font-medium text-accent-600 hover:underline" aria-controls="incluido-conteudo" @click="showIncluded">Tudo o que vem em todos os planos</button>
                                 </li>
                                 <li v-for="x in [...o.extras, ...o.benefits]" :key="x" class="flex gap-2"><Check :size="18" class="shrink-0 text-accent-600" />{{ x }}</li>
                             </ul>
@@ -357,47 +425,39 @@ function showIncluded() {
                     O pagamento é feito aqui mesmo, por cartão de crédito, Pix ou boleto, processado com segurança pelo Asaas. O novo plano é ativado automaticamente quando o pagamento é confirmado.
                 </p>
 
-                <div v-if="hasIncluded && included" id="incluido-planos" class="mt-6 scroll-mt-24"><PlanIncluded :included="included" /></div>
+                <!-- O que é igual em todos os planos e o comparativo: recolhidos, cada um abre no próprio cabeçalho. -->
+                <div v-if="(hasIncluded && included) || hasComparison" class="mt-6 grid grid-cols-1 gap-4">
+                    <UiCard v-if="hasIncluded && included" id="incluido-planos" class="scroll-mt-24" :padded="false">
+                        <h3 class="text-base font-semibold">
+                            <button type="button" class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5" :aria-expanded="includedOpen" aria-controls="incluido-conteudo" @click="includedOpen = !includedOpen">
+                                <span class="min-w-0">
+                                    <span class="block">Incluído em todos os planos</span>
+                                    <span class="block font-sans text-sm font-normal text-ink-700">O que vem em qualquer plano: {{ includedCount === 1 ? '1 recurso' : `${includedCount} recursos` }}.</span>
+                                </span>
+                                <ChevronDown :size="20" class="shrink-0 text-ink-500 transition-transform duration-200" :class="{ 'rotate-180': includedOpen }" aria-hidden="true" />
+                            </button>
+                        </h3>
+                        <UiCollapse id="incluido-conteudo" :open="includedOpen">
+                            <div class="border-t border-ink-100 p-4 sm:p-5"><PlanIncluded :included="included" /></div>
+                        </UiCollapse>
+                    </UiCard>
 
-                <UiCard v-if="hasComparison" class="mt-6" :padded="false">
-                    <button
-                        type="button"
-                        class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5"
-                        :aria-expanded="compareOpen"
-                        aria-controls="comparativo-planos"
-                        @click="compareOpen = !compareOpen"
-                    >
-                        <span>
-                            <span class="block text-base font-semibold">Compare os planos</span>
-                            <span class="block text-sm text-ink-700">Só o que muda de um plano para outro.</span>
-                        </span>
-                        <ChevronDown :size="20" class="shrink-0 text-ink-500 transition-transform duration-200" :class="{ 'rotate-180': compareOpen }" />
-                    </button>
-                    <UiCollapse id="comparativo-planos" :open="compareOpen">
-                        <div class="border-t border-ink-100"><PlanCompare :plans="comparePlans" :comparison="comparison" /></div>
-                    </UiCollapse>
-                </UiCard>
-            </section>
-
-            <UiCard v-if="payments.length" title="Cobranças" :padded="false">
-                <div class="relative overflow-x-auto">
-                    <table class="ods-table">
-                        <thead><tr><th>Descrição</th><th>Vencimento</th><th class="text-right">Valor</th><th>Situação</th><th class="w-24"></th></tr></thead>
-                        <tbody>
-                            <tr v-for="p in payments" :key="p.id">
-                                <td>{{ p.description ?? '—' }}</td>
-                                <td class="whitespace-nowrap">{{ formatDate(p.due_date) }}</td>
-                                <td class="text-right tabular-nums">{{ money(p.value) }}</td>
-                                <td><UiBadge :tone="p.status === 'received' ? 'success' : p.status === 'overdue' ? 'danger' : p.status === 'pending' ? 'warning' : 'neutral'">{{ p.status_label }}</UiBadge></td>
-                                <td class="text-right">
-                                    <Link v-if="p.checkout" :href="route('settings.plan.payment')" class="text-sm font-medium text-accent-600 hover:underline">Pagar</Link>
-                                    <a v-else-if="p.invoice_url" :href="p.invoice_url" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline">Pagar<ExternalLink :size="16" /></a>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
+                    <UiCard v-if="hasComparison" :padded="false">
+                        <h3 class="text-base font-semibold">
+                            <button type="button" class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5" :aria-expanded="compareOpen" aria-controls="comparativo-planos" @click="compareOpen = !compareOpen">
+                                <span class="min-w-0">
+                                    <span class="block">Compare os planos</span>
+                                    <span class="block font-sans text-sm font-normal text-ink-700">Só o que muda de um plano para outro.</span>
+                                </span>
+                                <ChevronDown :size="20" class="shrink-0 text-ink-500 transition-transform duration-200" :class="{ 'rotate-180': compareOpen }" aria-hidden="true" />
+                            </button>
+                        </h3>
+                        <UiCollapse id="comparativo-planos" :open="compareOpen">
+                            <div class="border-t border-ink-100"><PlanCompare :plans="comparePlans" :comparison="comparison" /></div>
+                        </UiCollapse>
+                    </UiCard>
                 </div>
-            </UiCard>
+            </section>
         </div>
 
         <UiModal v-model:open="cancelOpen" :title="`Cancelar o plano ${plan?.name ?? ''}?`" size="md">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { router, useForm, usePage } from '@inertiajs/vue3';
-import { Plus, Webhook } from '@/icons';
+import { MoreVertical, Plus, Webhook } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -9,6 +9,7 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
+import UiDropdown from '@/Components/ui/UiDropdown.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -19,8 +20,9 @@ import type { ApiDocs, WebhookDelivery, WebhookEvent, WebhookRow } from './types
 
 /**
  * Aba Webhooks de Configurações › API (funcionalidade `webhooks` do plano): webhooks da conta com as últimas 10 entregas,
- * criar/editar numa gaveta (eventos com a descrição da referência da API), testar (`test.ping`), excluir com Desfazer e
- * o segredo exibido uma única vez num aviso fixo. Ao lado, como as entregas chegam e a ajuda.
+ * criar (botão do cabeçalho da página, `openCreate`) e editar numa gaveta (eventos com a descrição da referência da API),
+ * testar (`test.ping`), editar e excluir com Desfazer no menu ⋮ e o segredo exibido uma única vez num aviso fixo. Ao lado,
+ * como as entregas chegam e a ajuda.
  */
 const props = defineProps<{ webhooks: WebhookRow[]; events: WebhookEvent[]; newSecret: string | null; timeout: number; docs: ApiDocs | null }>();
 const appName = computed(() => usePage().props.app.name);
@@ -56,6 +58,8 @@ function destroy(w: WebhookRow) {
     router.delete(route('settings.webhooks.destroy', w.id), { preserveScroll: true });
 }
 
+defineExpose({ openCreate: () => open() });
+
 const status = (d: WebhookDelivery) => (d.delivered_at ? { tone: 'success' as const, label: 'Entregue' } : d.error ? { tone: 'danger' as const, label: 'Falhou' } : { tone: 'neutral' as const, label: 'Pendente' });
 const links = computed(() =>
     props.docs
@@ -71,10 +75,7 @@ const links = computed(() =>
 <template>
     <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div class="min-w-0 space-y-4 xl:col-span-2">
-            <div class="flex flex-wrap items-center gap-3">
-                <p class="min-w-[12rem] flex-1 text-sm text-ink-700">Os webhooks avisam o seu sistema na hora em que um envelope é enviado, aberto, assinado, recusado, anulado ou concluído. Valem para toda a conta.</p>
-                <UiButton variant="primary" @click="open()"><Plus :size="20" />Novo webhook</UiButton>
-            </div>
+            <p class="text-sm text-ink-700">Os webhooks valem para toda a conta: cada um recebe só os eventos escolhidos, como envelope enviado, assinado ou concluído.</p>
             <UiAlert v-if="newSecret" tone="success" title="Copie o segredo do webhook agora">
                 <p class="mt-1">Ele não será exibido de novo. Use-o para conferir a assinatura <code>X-Signature</code> das entregas.</p>
                 <UiCopyField class="mt-3" :value="newSecret" what="Segredo" />
@@ -89,16 +90,24 @@ const links = computed(() =>
                 <div class="flex flex-wrap items-start gap-3 px-4 py-4 sm:px-5">
                     <UiIconAvatar :icon="Webhook" :color-index="w.id" size="md" />
                     <div class="min-w-[12rem] flex-1">
-                        <p class="text-sm font-medium break-all">{{ w.url }}</p>
-                        <div class="mt-2 flex flex-wrap gap-1">
+                        <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+                            <span class="break-all">{{ w.url }}</span>
                             <UiBadge :tone="w.active ? 'success' : 'neutral'">{{ w.active ? 'Ativo' : 'Inativo' }}</UiBadge>
-                            <UiBadge v-for="e in w.events" :key="e" tone="info">{{ e }}</UiBadge>
+                        </p>
+                        <div class="mt-2 flex flex-wrap gap-1">
+                            <UiBadge v-for="e in w.events" :key="e">{{ e }}</UiBadge>
                         </div>
                     </div>
-                    <div class="flex flex-wrap gap-2">
-                        <UiButton size="sm" variant="secondary" :loading="testing === w.id" @click="test(w)">Testar</UiButton>
-                        <UiButton size="sm" variant="ghost" @click="open(w)">Editar</UiButton>
-                        <UiButton size="sm" variant="ghost" @click="destroy(w)">Excluir</UiButton>
+                    <div class="flex items-center gap-1">
+                        <UiButton size="sm" :loading="testing === w.id" @click="test(w)">Testar</UiButton>
+                        <UiDropdown
+                            :items="[
+                                { label: 'Editar', action: () => open(w) },
+                                { label: 'Excluir', danger: true, action: () => destroy(w) },
+                            ]"
+                        >
+                            <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Mais ações do webhook ${w.url}`"><MoreVertical :size="24" /></button>
+                        </UiDropdown>
                     </div>
                 </div>
                 <div class="border-t border-ink-100">
@@ -111,8 +120,8 @@ const links = computed(() =>
                                     <th class="hidden sm:table-cell">Evento</th>
                                     <th>Situação</th>
                                     <th class="hidden md:table-cell">HTTP</th>
-                                    <th class="hidden md:table-cell">Tentativas</th>
-                                    <th class="hidden md:table-cell">Erro</th>
+                                    <th class="hidden text-right 2xl:table-cell">Tentativas</th>
+                                    <th class="hidden 2xl:table-cell">Erro</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -125,11 +134,13 @@ const links = computed(() =>
                                     <td class="hidden sm:table-cell">{{ d.event }}</td>
                                     <td>
                                         <UiBadge :tone="status(d).tone">{{ status(d).label }}</UiBadge>
-                                        <p v-if="d.error" class="mt-1 text-xs text-danger-600 md:hidden">{{ d.error }}</p>
+                                        <!-- Até 2xl (com o menu e a coluna Como funciona ao lado): tentativas e erro embaixo da situação. -->
+                                        <p v-if="d.attempts > 1" class="mt-1 text-xs text-ink-700 2xl:hidden">{{ d.attempts }} tentativas</p>
+                                        <p v-if="d.error" class="mt-1 text-xs text-danger-600 2xl:hidden">{{ d.error }}</p>
                                     </td>
                                     <td class="hidden md:table-cell">{{ d.status_code ?? '—' }}</td>
-                                    <td class="hidden md:table-cell">{{ d.attempts }}</td>
-                                    <td class="hidden text-danger-600 md:table-cell">{{ d.error ?? '' }}</td>
+                                    <td class="hidden text-right 2xl:table-cell">{{ d.attempts }}</td>
+                                    <td class="hidden text-danger-600 2xl:table-cell">{{ d.error ?? '' }}</td>
                                 </tr>
                             </tbody>
                         </table>

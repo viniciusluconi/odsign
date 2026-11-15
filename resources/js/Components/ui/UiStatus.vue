@@ -11,7 +11,8 @@ import UiBadge from '@/Components/ui/UiBadge.vue';
  */
 type Tone = 'neutral' | 'success' | 'danger' | 'warning' | 'info' | 'accent' | 'selo' | 'rascunho';
 const props = defineProps<{ status: string; label: string; progress?: number; waitingFor?: string | null }>();
-const inProgress = computed(() => ['sent', 'delivered', 'correct'].includes(props.status));
+// Em correção ninguém assina: a pílula "A corrigir" no lugar da barra com "Aguardando Fulano".
+const inProgress = computed(() => ['sent', 'delivered'].includes(props.status));
 const BADGES: Record<string, { icon: unknown; tone: Tone }> = {
     completed: { icon: CircleCheck, tone: 'selo' },
     declined: { icon: CircleX, tone: 'danger' },

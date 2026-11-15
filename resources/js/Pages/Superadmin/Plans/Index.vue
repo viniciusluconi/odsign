@@ -158,9 +158,21 @@ const discounted = computed(() => {
 const paid = computed(() => Number(form.price) > 0);
 const per = (cycle: string) => (cycle === 'yearly' ? 'ano' : 'mês');
 const days = (n: number) => (n === 1 ? '1 dia' : `${n} dias`);
-const lim = (v: number | null, unit = '') => (v === null ? '∞' : `${v.toLocaleString('pt-BR')}${unit}`);
+const count = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
+/** Limites do plano em texto (vazio = ilimitado; 0 em WhatsApp e SMS = não incluído). */
+const limits = (p: P) => [
+    p.max_users === null ? 'Usuários ilimitados' : count(p.max_users, 'usuário', 'usuários'),
+    p.max_envelopes_month === null ? 'Envelopes ilimitados' : `${count(p.max_envelopes_month, 'envelope', 'envelopes')}/mês`,
+    p.max_whatsapp_month === null ? 'WhatsApp ilimitado' : p.max_whatsapp_month === 0 ? 'Sem WhatsApp' : `${p.max_whatsapp_month.toLocaleString('pt-BR')} WhatsApp/mês`,
+    p.max_sms_month === null ? 'SMS ilimitado' : p.max_sms_month === 0 ? 'Sem SMS' : `${p.max_sms_month.toLocaleString('pt-BR')} SMS/mês`,
+];
 const included = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => v).map(([k]) => props.features.find((f) => f.key === k)?.name ?? k);
 const excluded = (p: P) => Object.entries(p.features ?? {}).filter(([, v]) => !v).map(([k]) => props.features.find((f) => f.key === k)?.name ?? k);
+const situation = (p: P) => (p.deleted ? { label: 'Excluído', tone: 'neutral' as const } : p.active ? { label: 'À venda', tone: 'success' as const } : { label: 'Fora de venda', tone: 'warning' as const });
+/** Textos do cartão só com "Exibir no site" (ou com erro num deles, para o erro não ficar escondido). */
+const showSite = computed(() => form.is_public || !!(form.errors.monthly_plan_id || form.errors.sort_order || form.errors.badge || form.errors.description || form.errors.benefits || form.errors.cta_label || form.errors.purchasable));
+/** Embaixo da situação: "No site", com o selo do cartão, quando o plano à venda aparece na página de planos. */
+const siteNote = (p: P) => (!p.deleted && p.active && p.is_public ? ['No site', p.badge].filter(Boolean).join(' · ') : '');
 // Ajustáveis por plano; as de base (envio, contatos, autenticação por documento e selfie, formas de entrar) valem em todos.
 const planFeatures = computed(() => props.features.filter((f) => !f.base));
 const baseFeatures = computed(() => props.features.filter((f) => f.base).map((f) => f.name));
@@ -179,143 +191,129 @@ const FEATURE_OPTS = [
         <PageTabs model-value="plans" :tabs="planTabs()" label="Planos" />
 
         <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <StatCard label="Planos à venda" :value="kpis.active" :detail="`${counts.all - kpis.active} fora de venda`" />
-            <StatCard label="Contas com plano" :value="kpis.accounts" :detail="`${kpis.without_plan} conta(s) sem plano`" :href="has('superadmin.accounts') ? route('superadmin.accounts.index') : undefined" />
-            <StatCard label="Receita prevista/mês" :value="money(kpis.forecast)" detail="preço de tabela × contas (anuais ÷ 12)" tone="accent" />
+            <StatCard label="Planos à venda" :value="kpis.active" :detail="`${(counts.all - kpis.active).toLocaleString('pt-BR')} fora de venda`" />
+            <StatCard label="Contas com plano" :value="kpis.accounts" :detail="`${count(kpis.without_plan, 'conta', 'contas')} sem plano`" :href="has('superadmin.accounts') ? route('superadmin.accounts.index') : undefined" />
+            <StatCard label="Receita prevista" :value="money(kpis.forecast)" detail="por mês, preço de tabela (anuais ÷ 12)" tone="accent" />
             <StatCard label="Ticket médio" :value="money(kpis.ticket)" detail="por conta com plano, ao mês" />
         </div>
 
-        <UiFilterBar class="mb-4"><ViewPills v-model="view" :views="views" /></UiFilterBar>
+        <UiFilterBar><ViewPills v-model="view" :views="views" /></UiFilterBar>
 
         <UiDataTable>
             <table v-if="plans.length" class="ods-table">
-                <thead><tr><th>Plano</th><th class="text-right">Preço</th><th class="hidden lg:table-cell">Limites</th><th class="hidden lg:table-cell">Funcionalidades</th><th class="text-right hidden md:table-cell">Contas</th><th class="hidden sm:table-cell">Situação</th><th class="w-12"></th></tr></thead>
+                <thead><tr><th>Plano</th><th class="text-right">Preço</th><th class="hidden xl:table-cell">Limites</th><th class="hidden xl:table-cell">Funcionalidades</th><th class="hidden text-right md:table-cell">Contas</th><th class="hidden sm:table-cell">Situação</th><th class="w-12"><span class="sr-only">Ações</span></th></tr></thead>
                 <tbody>
                     <tr v-for="p in plans" :key="p.id" :class="{ 'opacity-60': p.deleted }">
-                        <td>
-                            <button type="button" class="flex items-center gap-3 text-left" :disabled="p.deleted" @click="open(p)">
+                        <td class="w-full max-w-0 sm:w-auto sm:max-w-none">
+                            <button type="button" class="flex w-full min-w-0 items-center gap-3 text-left" :disabled="p.deleted" @click="open(p)">
                                 <UiIconAvatar :icon="Package" :color-index="p.id" size="md" />
-                                <span><span class="block font-medium hover:underline">{{ p.name }}</span><span class="block text-xs text-ink-700">{{ p.cycle === 'yearly' ? 'Anual' : 'Mensal' }}</span></span>
+                                <span class="min-w-0">
+                                    <span class="block truncate font-medium hover:underline">{{ p.name }}</span>
+                                    <!-- Celular: a situação junto do ciclo (a coluna fica escondida). -->
+                                    <span class="block text-xs text-ink-700">{{ p.cycle === 'yearly' ? 'Anual' : 'Mensal' }}<span class="sm:hidden"> · {{ situation(p).label }}</span></span>
+                                </span>
                             </button>
                         </td>
                         <td class="text-right whitespace-nowrap">
-                            <span class="font-medium tabular-nums">{{ money(p.discount_pct ? p.effective : p.price) }}</span><span class="text-xs text-ink-700">/{{ per(p.cycle) }}</span>
-                            <span v-if="p.discount_pct" class="block text-xs text-ink-500 tabular-nums"><s>{{ money(p.price) }}</s> · −{{ p.discount_pct }}%</span>
-                            <span v-if="p.cycle === 'yearly'" class="block text-xs text-ink-500">≈ {{ money(p.monthly) }}/mês</span>
+                            <template v-if="p.free_days">
+                                <span class="font-medium">Grátis</span>
+                                <span class="block text-xs text-ink-500">por {{ days(p.free_days) }}</span>
+                            </template>
+                            <template v-else>
+                                <span class="font-medium tabular-nums">{{ money(p.discount_pct ? p.effective : p.price) }}</span><span class="text-xs text-ink-700">/{{ per(p.cycle) }}</span>
+                                <span v-if="p.discount_pct" class="block text-xs text-ink-500 tabular-nums"><s>{{ money(p.price) }}</s> · −{{ p.discount_pct }}%</span>
+                                <span v-if="p.cycle === 'yearly'" class="block text-xs text-ink-500 tabular-nums">≈ {{ money(p.monthly) }}/mês</span>
+                                <span v-if="p.trial_days && Number(p.price) > 0" class="block text-xs text-ink-500">teste grátis de {{ days(p.trial_days) }}</span>
+                            </template>
                         </td>
-                        <td class="text-xs whitespace-nowrap text-ink-700 hidden lg:table-cell">
-                            <span class="block">{{ lim(p.max_users) }} usuário(s)</span>
-                            <span class="block">{{ lim(p.max_envelopes_month) }} envelope(s)/mês</span>
-                            <span class="block">{{ p.max_whatsapp_month === 0 ? 'sem WhatsApp' : `${lim(p.max_whatsapp_month)} WhatsApp/mês` }}</span>
-                            <span class="block">{{ p.max_sms_month === 0 ? 'sem SMS' : `${lim(p.max_sms_month)} SMS/mês` }}</span>
+                        <td class="hidden xl:table-cell">
+                            <ul class="space-y-0.5 text-xs whitespace-nowrap text-ink-700">
+                                <li v-for="l in limits(p)" :key="l">{{ l }}</li>
+                            </ul>
                         </td>
-                        <td class="hidden lg:table-cell">
-                            <div class="flex max-w-xs flex-wrap gap-1">
-                                <UiBadge v-for="n in included(p)" :key="`i-${n}`" tone="success">{{ n }}</UiBadge>
-                                <UiBadge v-for="n in excluded(p)" :key="`e-${n}`" tone="neutral"><s>{{ n }}</s></UiBadge>
-                                <span v-if="!included(p).length && !excluded(p).length" class="text-xs text-ink-500">padrão global</span>
+                        <td class="hidden xl:table-cell">
+                            <div class="max-w-xs space-y-0.5 text-xs text-ink-700">
+                                <p v-if="included(p).length"><span class="text-ink-500">Inclui:</span> {{ included(p).join(', ') }}</p>
+                                <p v-if="excluded(p).length"><span class="text-ink-500">Sem:</span> {{ excluded(p).join(', ') }}</p>
+                                <p v-if="!included(p).length && !excluded(p).length" class="text-ink-500">Padrão</p>
                             </div>
                         </td>
-                        <td class="text-right tabular-nums hidden md:table-cell">
+                        <td class="hidden text-right whitespace-nowrap tabular-nums md:table-cell">
                             <Link v-if="has('superadmin.accounts') && p.accounts_count" :href="route('superadmin.accounts.index', { plan: p.id })" class="hover:underline">{{ p.accounts_count }}</Link>
                             <span v-else>{{ p.accounts_count }}</span>
                         </td>
-                        <td class="hidden sm:table-cell">
-                            <div class="flex flex-col items-start gap-1">
-                                <UiBadge :tone="p.deleted ? 'neutral' : p.active ? 'success' : 'warning'">{{ p.deleted ? 'Excluído' : p.active ? 'À venda' : 'Fora de venda' }}</UiBadge>
-                                <UiBadge v-if="!p.deleted && p.active && p.is_public" tone="info">No site{{ p.badge ? ` · ${p.badge}` : '' }}</UiBadge>
-                                <UiBadge v-if="!p.deleted && p.discount_pct" tone="success">{{ p.discount_pct }}% de desconto</UiBadge>
-                                <UiBadge v-if="!p.deleted && p.free_days" tone="neutral">Grátis por {{ days(p.free_days) }}</UiBadge>
-                                <UiBadge v-else-if="!p.deleted && p.trial_days && Number(p.price) > 0" tone="neutral">Teste de {{ days(p.trial_days) }}</UiBadge>
-                            </div>
+                        <td class="hidden whitespace-nowrap sm:table-cell">
+                            <UiBadge :tone="situation(p).tone">{{ situation(p).label }}</UiBadge>
+                            <span v-if="siteNote(p)" class="mt-1 block text-xs whitespace-nowrap text-ink-700">{{ siteNote(p) }}</span>
                         </td>
                         <td><UiDropdown :items="menu(p)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${p.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
                     </tr>
                 </tbody>
             </table>
-            <UiEmptyState v-else title="Nenhum plano aqui" :description="view === 'deleted' ? 'A lixeira está vazia.' : 'Crie planos com preço, ciclo, limites e funcionalidades.'">
+            <UiEmptyState v-else :title="view === 'deleted' ? 'A lixeira está vazia' : 'Nenhum plano aqui'" :description="view === 'deleted' ? 'Planos excluídos ficam aqui e podem ser restaurados.' : 'Crie planos com preço, ciclo, limites e funcionalidades.'">
                 <UiButton v-if="view !== 'deleted'" variant="primary" @click="open()"><Plus :size="20" />Novo plano</UiButton>
             </UiEmptyState>
         </UiDataTable>
-        <p class="mt-3 text-xs text-ink-700">Planos fora de venda continuam valendo para as contas que já os usam. Limites vazios = ilimitado.</p>
+        <p v-if="plans.length" class="mt-3 text-xs text-ink-700">Planos fora de venda continuam valendo para as contas que já os usam.</p>
 
+        <!-- Cadastro do plano em quatro seções: preço, limites, funcionalidades e venda/site (os textos do cartão só com "Exibir no site"). -->
         <UiDrawer v-model:open="drawer" :title="editing ? `Editar plano · ${editing.name}` : 'Novo plano'" wide>
-            <form id="p-form" class="space-y-5" @submit.prevent="submit">
-                <UiInput v-model="form.name" label="Nome" required :error="form.errors.name" />
-                <div class="grid grid-cols-2 gap-3"><UiInput v-model="form.price" type="number" step="0.01" min="0" label="Preço (R$)" required :error="form.errors.price" /><UiSelect v-model="form.cycle" label="Ciclo" :options="[{ value: 'monthly', label: 'Mensal' }, { value: 'yearly', label: 'Anual' }]" /></div>
-                <p v-if="!paid" class="text-xs text-ink-700">
-                    Plano gratuito é o de entrada do cadastro (Experimente grátis): vale os dias abaixo, só no cadastro e uma vez por conta. No fim, sem um plano pago, a conta é
-                    suspensa e só volta contratando outro plano. O plano Interno, da operação, e as contas com cortesia ficam de fora.
-                </p>
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                        <UiInput id="plan-discount" v-model="form.discount_pct" type="number" step="1" min="0" max="99" label="Desconto (%)" :disabled="!paid" :error="form.errors.discount_pct" />
-                        <p class="mt-1 text-xs text-ink-700">
-                            <template v-if="!paid">Plano gratuito não tem desconto.</template>
-                            <template v-else-if="Number(form.discount_pct) > 0"><b class="font-medium text-ink-900 tabular-nums">{{ money(discounted) }}</b>/{{ per(form.cycle) }} com desconto, em todas as renovações. Mudar depois não altera quem já assina.</template>
-                            <template v-else>0 = sem desconto. Vale para quem contratar enquanto ele estiver no plano, em todas as renovações.</template>
-                        </p>
+            <form id="p-form" class="space-y-6" @submit.prevent="submit">
+                <section class="space-y-5" aria-labelledby="plan-sec-price">
+                    <h3 id="plan-sec-price" class="text-base font-semibold">Preço</h3>
+                    <UiInput id="plan-name" v-model="form.name" label="Nome" required :error="form.errors.name" />
+                    <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+                        <UiInput id="plan-price" v-model="form.price" type="number" step="0.01" min="0" label="Preço (R$)" required :error="form.errors.price" />
+                        <UiSelect id="plan-cycle" v-model="form.cycle" label="Ciclo" :options="[{ value: 'monthly', label: 'Mensal' }, { value: 'yearly', label: 'Anual' }]" :error="form.errors.cycle" />
                     </div>
-                    <div>
-                        <UiInput id="plan-trial" v-model="form.trial_days" type="number" step="1" :min="paid ? 0 : 1" max="365" :label="paid ? 'Teste grátis (dias)' : 'Duração (dias)'" :error="form.errors.trial_days" />
-                        <p class="mt-1 text-xs text-ink-700">
-                            <template v-if="!paid">Por quantos dias o plano gratuito vale para a conta, contando o dia do cadastro.</template>
-                            <template v-else>0 = o plano não oferece teste. Sem cartão e um por conta: no fim, sem assinatura, a conta volta ao gratuito (se os dias grátis dela ainda valerem) ou é suspensa até contratar.</template>
-                        </p>
-                    </div>
-                </div>
-                <fieldset>
-                    <legend class="ods-label">Limites (vazio = ilimitado)</legend>
-                    <div class="grid grid-cols-2 gap-2"><UiInput v-model.number="form.max_users" type="number" min="0" label="Usuários" size="sm" /><UiInput v-model.number="form.max_envelopes_month" type="number" min="0" label="Envelopes/mês" size="sm" /></div>
-                    <p class="mt-1 text-xs text-ink-700">Armazenamento é ilimitado em todos os planos.</p>
-                </fieldset>
-                <fieldset class="rounded-sm border border-ink-100 p-3">
-                    <legend class="ods-label px-1">Envios pelo WhatsApp</legend>
-                    <div class="flex flex-wrap items-start gap-4">
-                        <UiInput v-model.number="form.max_whatsapp_month" type="number" min="0" label="Mensagens por mês" size="sm" class="w-44" :error="form.errors.max_whatsapp_month" />
-                        <p class="min-w-[220px] flex-1 pt-6 text-xs text-ink-700">0 = não incluído · vazio = ilimitado. Contam convites, lembretes, avisos de expiração e conclusão e o código do signatário, enviados pelo WhatsApp da plataforma. Confirmação do celular e recuperação de senha não contam.</p>
-                    </div>
-                </fieldset>
-                <fieldset class="rounded-sm border border-ink-100 p-3">
-                    <legend class="ods-label px-1">Envios por SMS</legend>
-                    <div class="flex flex-wrap items-start gap-4">
-                        <UiInput v-model.number="form.max_sms_month" type="number" min="0" label="SMS por mês" size="sm" class="w-44" :error="form.errors.max_sms_month" />
-                        <p class="min-w-[220px] flex-1 pt-6 text-xs text-ink-700">0 = não incluído (esconde a forma de envio SMS) · vazio = ilimitado. Contam convites, lembretes e avisos de envelope e o código do signatário por SMS. Código do cadastro, confirmação do celular, recuperação de senha e lembretes de cobrança não contam.</p>
-                    </div>
-                </fieldset>
-                <UiSwitch v-model="form.active" label="À venda" description="Disponível para novas assinaturas." />
-                <fieldset class="space-y-4 border-t border-ink-100 pt-4">
-                    <legend class="ods-label">Site e contratação</legend>
-                    <p class="text-xs text-ink-700">
-                        Controla o cartão deste plano em odsign.com.br/planos e em Configurações › Plano e cobrança do app. Preço, limites e funcionalidades vêm dos campos acima; a economia do anual é calculada pelos preços.
-                        <a v-if="siteUrl" :href="siteUrl" target="_blank" rel="noopener" class="text-accent-600 hover:underline">Ver no site</a>
-                    </p>
-                    <UiSwitch v-model="form.is_public" label="Exibir no site" description="Aparece na página de planos e no app (só planos à venda)." />
-                    <UiSwitch v-model="form.purchasable" label="Contratação online" description="Desligado, o botão leva para o contato com a equipe." />
-                    <UiSelect
-                        v-if="form.cycle === 'yearly'"
-                        v-model="form.monthly_plan_id"
-                        label="Mesmo plano no ciclo mensal"
-                        :options="[{ value: '', label: 'Nenhum (só anual)' }, ...monthlyPlans.filter((m) => m.id !== editing?.id).map((m) => ({ value: m.id, label: `${m.name} · ${money(m.price)}/mês` }))]"
-                        :error="form.errors.monthly_plan_id"
-                        help="Mensal e anual viram um cartão só, com o seletor Anual/Mensal. Os textos abaixo valem do plano mensal."
-                    />
-                    <div class="grid grid-cols-2 gap-3">
-                        <UiInput v-model="form.sort_order" type="number" min="0" label="Ordem" size="sm" help="Menor aparece primeiro." :error="form.errors.sort_order" />
+                    <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
                         <div>
-                            <UiInput v-model="form.badge" label="Selo" size="sm" maxlength="40" list="plan-badges" placeholder="Ex.: Mais popular" :error="form.errors.badge" />
-                            <datalist id="plan-badges"><option v-for="b in BADGES" :key="b" :value="b" /></datalist>
+                            <UiInput id="plan-discount" v-model="form.discount_pct" type="number" step="1" min="0" max="99" label="Desconto (%)" :disabled="!paid" :error="form.errors.discount_pct" />
+                            <p v-if="!form.errors.discount_pct" class="ods-help mt-1">
+                                <template v-if="!paid">Plano gratuito não tem desconto.</template>
+                                <template v-else-if="Number(form.discount_pct) > 0"><b class="font-medium text-ink-900 tabular-nums">{{ money(discounted) }}</b>/{{ per(form.cycle) }} com desconto, em todas as renovações. Mudar depois não altera quem já assina.</template>
+                                <template v-else>0 = sem desconto. Vale para quem contratar enquanto ele estiver no plano, em todas as renovações.</template>
+                            </p>
+                        </div>
+                        <div>
+                            <UiInput id="plan-trial" v-model="form.trial_days" type="number" step="1" :min="paid ? 0 : 1" max="365" :label="paid ? 'Teste grátis (dias)' : 'Duração (dias)'" :error="form.errors.trial_days" />
+                            <p v-if="!form.errors.trial_days" class="ods-help mt-1">
+                                <template v-if="!paid">Por quantos dias o plano gratuito vale para a conta, contando o dia do cadastro.</template>
+                                <template v-else>0 = sem teste. Sem cartão e um por conta: no fim, sem assinatura, a conta volta ao gratuito (se os dias grátis dela ainda valerem) ou é suspensa até contratar.</template>
+                            </p>
                         </div>
                     </div>
-                    <UiInput v-model="form.description" label="Para quem é" maxlength="200" placeholder="Ex.: Para escritórios e pequenas empresas com equipe." :error="form.errors.description" />
-                    <UiTextarea v-model="form.benefits" label="Destaques extras (um por linha)" :rows="3" placeholder="Ex.: Suporte por e-mail" help="Limites e funcionalidades já entram automaticamente no cartão; o que vale em todos os planos fica em “Incluído em todos os planos”." :error="form.errors.benefits" />
-                    <UiInput v-model="form.cta_label" label="Texto do botão" maxlength="40" placeholder="Padrão: Assinar agora (ou Começar grátis)" :error="form.errors.cta_label" />
-                </fieldset>
-                <fieldset class="border-t border-ink-100 pt-4">
-                    <legend class="ods-label">Funcionalidades incluídas</legend>
-                    <ul class="divide-y divide-ink-100 rounded-sm border border-ink-100">
-                        <li v-for="f in planFeatures" :key="f.key" class="flex items-center justify-between gap-3 px-3 py-2">
-                            <span class="text-sm">{{ f.name }}<span v-if="form.features[f.key] === 'inherit'" class="ml-1 text-xs text-ink-500">({{ f.default_enabled ? 'ligada' : 'desligada' }} no global)</span></span>
+                    <p v-if="!paid" class="rounded-canto-sm bg-ink-050 px-3 py-2.5 text-xs text-ink-700">
+                        Plano gratuito é o de entrada do cadastro (Experimente grátis): vale os dias acima, só no cadastro e uma vez por conta. No fim, sem um plano pago, a conta é suspensa e só volta contratando outro plano. O
+                        plano Interno, da operação, e as contas com cortesia ficam de fora.
+                    </p>
+                </section>
+
+                <section class="space-y-5 border-t border-ink-100 pt-6" aria-labelledby="plan-sec-limits">
+                    <div>
+                        <h3 id="plan-sec-limits" class="text-base font-semibold">Limites</h3>
+                        <p class="text-sm text-ink-700">Em branco, ilimitado. O armazenamento é ilimitado em todos os planos.</p>
+                    </div>
+                    <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+                        <UiInput id="plan-users" v-model.number="form.max_users" type="number" min="0" label="Usuários" placeholder="Ilimitado" :error="form.errors.max_users" />
+                        <UiInput id="plan-envelopes" v-model.number="form.max_envelopes_month" type="number" min="0" label="Envelopes por mês" placeholder="Ilimitado" :error="form.errors.max_envelopes_month" />
+                        <UiInput id="plan-whatsapp" v-model.number="form.max_whatsapp_month" type="number" min="0" label="WhatsApp por mês" placeholder="Ilimitado" help="0 = não incluído." :error="form.errors.max_whatsapp_month" />
+                        <UiInput id="plan-sms" v-model.number="form.max_sms_month" type="number" min="0" label="SMS por mês" placeholder="Ilimitado" help="0 = não incluído (a forma de envio SMS some)." :error="form.errors.max_sms_month" />
+                    </div>
+                    <p class="ods-help">
+                        No WhatsApp e no SMS da plataforma contam convites, lembretes, avisos de envelope e o código de quem assina. Não contam o código do cadastro, a confirmação do celular, a recuperação de senha e os
+                        lembretes de cobrança.
+                    </p>
+                </section>
+
+                <section class="space-y-3 border-t border-ink-100 pt-6" aria-labelledby="plan-sec-features">
+                    <div>
+                        <h3 id="plan-sec-features" class="text-base font-semibold">Funcionalidades</h3>
+                        <p class="text-sm text-ink-700">Padrão segue o ajuste global de cada funcionalidade.</p>
+                    </div>
+                    <ul class="divide-y divide-ink-100 rounded-md border border-ink-100">
+                        <li v-for="f in planFeatures" :key="f.key" class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2">
+                            <span class="min-w-[10rem] flex-1 text-sm">{{ f.name }}<span v-if="form.features[f.key] === 'inherit'" class="ml-1 text-xs text-ink-500">({{ f.default_enabled ? 'ligada' : 'desligada' }} no global)</span></span>
                             <div class="flex shrink-0 rounded-sm bg-ink-050 p-0.5" role="radiogroup" :aria-label="f.name">
                                 <button
                                     v-for="o in FEATURE_OPTS"
@@ -332,10 +330,44 @@ const FEATURE_OPTS = [
                             </div>
                         </li>
                     </ul>
-                    <p v-if="baseFeatures.length" class="ods-help mt-2">Em todos os planos, sem ajuste por plano: {{ baseFeatures.join(', ') }}.</p>
-                </fieldset>
+                    <p v-if="baseFeatures.length" class="ods-help">Em todos os planos, sem ajuste por plano: {{ baseFeatures.join(', ') }}.</p>
+                </section>
+
+                <section class="space-y-5 border-t border-ink-100 pt-6" aria-labelledby="plan-sec-site">
+                    <div>
+                        <h3 id="plan-sec-site" class="text-base font-semibold">Venda e site</h3>
+                        <p class="text-sm text-ink-700">
+                            O cartão do plano em odsign.com.br/planos e em Configurações › Plano e cobrança do app. Preço, limites e funcionalidades entram sozinhos; a economia do anual sai dos preços.
+                            <a v-if="siteUrl" :href="siteUrl" target="_blank" rel="noopener" class="text-accent-600 hover:underline">Ver no site</a>
+                        </p>
+                    </div>
+                    <UiSwitch v-model="form.active" label="À venda" description="Disponível para novas assinaturas. Fora de venda, continua valendo para quem já usa." />
+                    <UiSwitch v-model="form.is_public" label="Exibir no site" description="Aparece na página de planos e no app (só planos à venda)." />
+                    <template v-if="showSite">
+                        <UiSwitch v-model="form.purchasable" label="Contratação online" description="Desligado, o botão leva para o contato com a equipe." />
+                        <UiSelect
+                            v-if="form.cycle === 'yearly'"
+                            id="plan-monthly"
+                            v-model="form.monthly_plan_id"
+                            label="Mesmo plano no ciclo mensal"
+                            :options="[{ value: '', label: 'Nenhum (só anual)' }, ...monthlyPlans.filter((m) => m.id !== editing?.id).map((m) => ({ value: m.id, label: `${m.name} · ${money(m.price)}/mês` }))]"
+                            :error="form.errors.monthly_plan_id"
+                            help="Mensal e anual viram um cartão só, com o seletor Anual/Mensal. Os textos abaixo valem do plano mensal."
+                        />
+                        <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
+                            <UiInput id="plan-order" v-model="form.sort_order" type="number" min="0" label="Ordem" help="Menor aparece primeiro." :error="form.errors.sort_order" />
+                            <div>
+                                <UiInput id="plan-badge" v-model="form.badge" label="Selo" maxlength="40" list="plan-badges" placeholder="Ex.: Mais popular" :error="form.errors.badge" />
+                                <datalist id="plan-badges"><option v-for="b in BADGES" :key="b" :value="b" /></datalist>
+                            </div>
+                        </div>
+                        <UiInput id="plan-description" v-model="form.description" label="Para quem é" maxlength="200" placeholder="Ex.: Para escritórios e pequenas empresas com equipe." :error="form.errors.description" />
+                        <UiTextarea id="plan-benefits" v-model="form.benefits" label="Destaques extras (um por linha)" :rows="3" placeholder="Ex.: Suporte por e-mail" help="Limites e funcionalidades já entram no cartão; o que vale em todos os planos fica em “Incluído em todos os planos”." :error="form.errors.benefits" />
+                        <UiInput id="plan-cta" v-model="form.cta_label" label="Texto do botão" maxlength="40" placeholder="Padrão: Assinar agora (ou Começar grátis)" :error="form.errors.cta_label" />
+                    </template>
+                </section>
             </form>
-            <template #footer><UiButton variant="ghost" @click="drawer = false">Cancelar</UiButton><UiButton variant="primary" type="submit" form="p-form" :loading="form.processing">Salvar</UiButton></template>
+            <template #footer><UiButton variant="ghost" @click="drawer = false">Cancelar</UiButton><UiButton variant="primary" type="submit" form="p-form" :loading="form.processing">{{ editing ? 'Salvar' : 'Criar plano' }}</UiButton></template>
         </UiDrawer>
     </SuperadminLayout>
 </template>
