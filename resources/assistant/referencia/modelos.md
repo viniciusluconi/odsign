@@ -1,85 +1,74 @@
 # Modelos de envelope
 
 ## Para que serve
-
-Um modelo guarda **documentos, funções e as formas de envio e de autenticação**. Assim, o cliente pode reaproveitar essa preparação em novos envios sem montar tudo de novo.
+Um modelo guarda documentos, funções e as formas de envio e de autenticação. Assim você reaproveita tudo isso em novos envios, sem precisar montar o envelope do zero a cada vez.
 
 ## Onde fica
-
-A área se chama **Modelos**. O título da página muda conforme a visão aberta:
-
-- **Todos os modelos**: lista geral de modelos.
-- **Meus modelos**: só os modelos em que a pessoa é a proprietária.
-- **Eliminados**: modelos que foram eliminados e ainda podem ser restaurados.
+Na área **Modelos**. A página tem três listas, e o título no topo mostra qual delas está aberta:
+- **Todos os modelos**: todos os modelos da conta.
+- **Meus modelos**: só os modelos dos quais você é o proprietário.
+- **Eliminados**: modelos que foram eliminados e que ainda podem ser restaurados.
 
 ## O que aparece na lista
-
-Cada linha mostra:
-
-- **Nome**: o nome do modelo e, abaixo, a descrição, se houver. Um modelo sem nome aparece como **Modelo sem título**.
-- **Funções**: etiquetas com as funções dos destinatários do modelo, por exemplo o papel de cada assinante.
-- **Proprietário**: foto ou iniciais e o nome de quem é dono do modelo.
-- **Usos**: quantas vezes o modelo foi utilizado.
-- **Última alteração**: data da última mudança no modelo.
+Cada linha é um modelo e traz:
+- **Nome**: o nome do modelo, com a descrição logo abaixo, se houver. Um modelo sem nome aparece como "Modelo sem título".
+- **Funções**: as funções dos destinatários definidas no modelo, como etiquetas.
+- **Proprietário**: foto e nome de quem é dono do modelo.
+- **Usos**: quantas vezes o modelo foi usado.
+- **Última alteração**: a data da última mudança no modelo.
 
 Detalhes da lista:
-
-- Os modelos alterados mais recentemente aparecem primeiro.
-- São exibidos **25 modelos por página**. Use a paginação no fim da lista para ver os demais.
-- Em telas menores, como o celular, algumas colunas ficam ocultas. Nesse caso, as funções aparecem logo abaixo do nome do modelo.
+- Os modelos aparecem do alterado mais recentemente para o mais antigo.
+- Cada página mostra 25 modelos. Use a paginação no fim da lista para ver os demais.
+- No celular, algumas colunas ficam ocultas. As **Funções** aparecem abaixo do nome. **Proprietário** e **Usos** só aparecem em telas maiores.
 
 ## Pesquisar
+- Digite no campo **Pesquisar modelos**. A lista se atualiza sozinha enquanto você digita.
+- A pesquisa procura no **nome** e na **descrição** do modelo. Ela não procura pelo nome das funções nem do proprietário.
 
-- Digite no campo **Pesquisar modelos**.
-- A busca procura o texto no **nome** e na **descrição** do modelo.
-- O resultado aparece sozinho, logo após parar de digitar, sem precisar apertar botão.
-- A pesquisa vale para a visão aberta no momento (**Todos os modelos**, **Meus modelos** ou **Eliminados**).
+## Botões do topo
+- **Criar modelo**: cria um modelo novo e abre a tela de preparação, onde você adiciona documentos, funções, campos e as configurações de envio e autenticação.
+- **Envios em massa**: abre a lista de envios em massa. Esse botão só aparece quando todas as condições abaixo são atendidas:
+  - o plano da conta inclui envio em massa;
+  - você tem permissão para enviar envelopes;
+  - seu perfil não é **visualizador**.
 
-## Criar modelo
+## Ações de cada modelo
+**Utilizar** (botão na linha):
+- Cria um **novo envelope** a partir do modelo e abre a tela de preparação.
+- Aparece o aviso: **"Modelo aplicado. Preencha os destinatários e envie."**
+- O modelo original não é alterado.
+- O botão fica desabilitado se o modelo não tem nenhum documento.
 
-1. Clique em **Criar modelo** no topo da página. O mesmo botão aparece quando a lista está vazia.
-2. O ODSign cria um modelo novo em branco e abre a tela de preparação.
-3. Na preparação, adicione documentos, funções e as configurações de envio e autenticação.
+Menu de três pontinhos (**Mais ações**):
+- **Enviar em massa**: inicia um envio por planilha, que gera um envelope por linha. Só aparece se o modelo tem pelo menos um documento e se você atende às mesmas condições do botão **Envios em massa**.
+- **Editar**: abre o próprio modelo para alteração. As mudanças valem para os próximos usos.
+- **Copiar**: cria um novo modelo igual ao original e o abre para edição. Aparece o aviso **"Cópia do modelo criada."**
+- **Eliminar**: remove o modelo da lista e o leva para **Eliminados**.
+  - Aparece o aviso **"Modelo eliminado."** com a opção **Desfazer**, que traz o modelo de volta na hora.
+  - Só o **proprietário** do modelo ou um **administrador** consegue eliminar.
 
-## Utilizar um modelo
+Na lista **Eliminados**:
+- O único item do menu é **Restaurar**. Ele devolve o modelo às listas normais e mostra **"Modelo restaurado."**
+- Só o proprietário ou um administrador consegue restaurar.
+- Modelos eliminados não têm o botão **Utilizar**.
 
-1. Clique em **Utilizar** na linha do modelo.
-2. O ODSign cria um **novo envelope** a partir do modelo e abre a tela de preparação.
-3. Aparece a mensagem: **"Modelo aplicado. Preencha os destinatários e envie."**
-4. Preencha os destinatários e faça o envio.
-
-Importante:
-
-- O envelope criado é uma cópia. As mudanças feitas nesse envelope **não alteram o modelo**.
-- O botão **Utilizar** fica **desativado (cinza)** quando o modelo não tem nenhum documento. Para resolver, abra o modelo em **Editar** e adicione pelo menos um documento.
-- Modelos eliminados não têm o botão **Utilizar**. É preciso restaurá-los antes.
-
-## Menu de mais ações (⋮)
-
-O botão de três pontinhos em cada linha abre estas opções:
-
-- **Editar**: abre o próprio modelo na tela de preparação para alterar documentos, funções e configurações.
-- **Copiar**: cria um novo modelo idêntico e já o abre na tela de preparação. Aparece a mensagem **"Cópia do modelo criada."** O modelo original continua igual.
-- **Eliminar** (em vermelho): tira o modelo da lista.
-  - Aparece a mensagem **"Modelo eliminado."** com o botão **Desfazer**, que traz o modelo de volta na hora.
-  - O modelo passa a aparecer na visão **Eliminados**.
-
-Na visão **Eliminados**, o menu tem só a opção **Restaurar**. Ela devolve o modelo à lista normal e mostra a mensagem **"Modelo restaurado."**
-
-## Permissões
-
-- **Eliminar** e **Restaurar** (inclusive pelo **Desfazer**) só podem ser feitos por:
-  - um **administrador** da conta, ou
-  - o **proprietário** do modelo.
-- Se outra pessoa tentar, o sistema recusa a ação por falta de permissão. Para resolver, peça ao proprietário do modelo ou a um administrador.
-- Esta tela não mostra restrições por perfil para **Utilizar**, **Editar** e **Copiar**. Não confirme nem negue limites para essas ações com base apenas nesta página.
+## Lista vazia
+Quando não há modelos para mostrar, aparece **"Nenhum modelo"** com o botão **Criar modelo**. Isso também acontece quando:
+- a pesquisa não encontra nada;
+- a lista **Eliminados** está vazia.
 
 ## Dúvidas comuns
+- **O botão Utilizar está cinza ou não clica.** O modelo não tem documentos. Abra **Editar**, adicione pelo menos um documento e tente de novo.
+- **Não vejo Envios em massa nem Enviar em massa.** Pode ser um destes motivos:
+  - o plano não inclui envio em massa;
+  - seu perfil é visualizador;
+  - você não tem permissão de envio;
+  - no caso de **Enviar em massa**, o modelo não tem documentos.
 
-- **"O botão Utilizar está cinza."** O modelo não tem documentos. Use **Editar** e adicione um documento.
-- **"Meu modelo sumiu."** Ele pode ter sido eliminado. Veja a visão **Eliminados** e use **Restaurar**. Confira também se há algum texto no campo de pesquisa filtrando a lista.
-- **"Apareceu 'Nenhum modelo'."** Ainda não há modelos nessa visão ou a pesquisa não encontrou resultados. Apague o texto da pesquisa ou clique em **Criar modelo**.
-- **"Editei o envelope e o modelo não mudou."** Está correto: **Utilizar** gera uma cópia. Para mudar o modelo, use **Editar** no próprio modelo.
-- **"Quero um modelo parecido com outro."** Use **Copiar** e ajuste a cópia.
-- **"Não consigo eliminar um modelo."** Só o administrador ou o proprietário do modelo pode eliminá-lo.
-- **"Qual a diferença entre Todos os modelos e Meus modelos?"** **Meus modelos** mostra só aqueles em que a pessoa aparece como **Proprietário**.
+  Para liberar a permissão ou o recurso, fale com o administrador da conta.
+- **Não consigo eliminar ou restaurar um modelo.** Essas ações são permitidas apenas ao proprietário do modelo ou a um administrador. Peça a um deles.
+- **Eliminei um modelo sem querer.** Clique em **Desfazer** no aviso logo após eliminar. Se o aviso já sumiu, abra **Eliminados** e use **Restaurar** no menu de três pontinhos.
+- **Se eu mudar o envelope criado com Utilizar, o modelo muda?** Não. **Utilizar** cria um envelope separado. Para mudar o modelo, use **Editar**.
+- **Qual a diferença entre Copiar e Utilizar?** **Copiar** cria outro **modelo**. **Utilizar** cria um **envelope** para envio.
+- **Não encontro um modelo na pesquisa.** A busca considera só o nome e a descrição. Confira também se você está na lista certa: **Meus modelos** mostra apenas os modelos dos quais você é proprietário, e os eliminados ficam em **Eliminados**.
