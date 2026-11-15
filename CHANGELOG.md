@@ -1,5 +1,41 @@
 # Histórico de versões
 
+## [1.0.8] — 14/11/2026
+
+### Notas da revisão
+
+A 1.0.8 traz cupons de desconto e transforma Contatos em agenda da conta. Os cupons ficam em Superadmin › Planos › Cupons, com validade, limite de usos, planos e ciclos, e valem em todas as renovações. Os contatos passam a ser de toda a conta, com celular e CPF ou CNPJ, e se ligam aos destinatários em Preparar.
+
+Os planos mostram só o que muda entre eles, e o Superadmin exibe a origem do cadastro, com a campanha UTM e o endereço de chegada. O login com o Google e as operações git do painel ficaram mais seguros, e os documentos legais passam à versão 2.9.
+
+No deploy, rode as migrações de cupons, contatos e origem do cadastro. Antes de cada envio à Apple, renove a conta de revisão com php artisan ios:review-account.
+
+### Alterações realizadas
+
+- Cupons de desconto na contratação online, cadastrados em Superadmin › Planos › Cupons com validade, limite de usos, planos e ciclos
+- Aplicação do cupom na página de pagamento ou pelo link ?cupom=, com o desconto valendo em todas as renovações do plano
+- Oferta de cupons liberados pelo assistente de IA e aviso à equipe quando um cupom se esgota
+- Transformação de Contatos em agenda da conta, compartilhada por todos os usuários, com celular, CPF ou CNPJ e só o nome obrigatório
+- Ligação de cada destinatário ao contato em Preparar e opção Adicionar aos contatos, que cadastra a pessoa no envio
+- Preenchimento do CPF ou CNPJ do contato com o número digitado pelo signatário na assinatura
+- Busca de contatos também por celular e CPF ou CNPJ, com o número mascarado no log de atividades
+- Nova apresentação dos planos no site e em Plano e cobrança, só com o que muda entre eles e a seção Incluído em todos os planos
+- Destaque de usuários e WhatsApp ilimitados quando valem em todos os planos à venda, com pergunta frequente própria
+- Funcionalidades de base fixas em todos os planos, sem ajuste por plano em Superadmin › Planos
+- Registro da origem do cadastro, com campanha UTM e endereço de chegada, sem cookie e exibida no detalhe da conta no Superadmin
+- Pedido de criação de senha no cadastro pelo Google com a confirmação vencida, em vez de criar conta com senha aleatória
+- Reforço do vínculo do login com o Google, conferido de novo após a confirmação e sem erro em acessos simultâneos
+- Bloqueio da entrada pelo Google quando há um login do app do iPhone pendente
+- Proteção do token do GitHub no painel do Superadmin, enviado só para github.com, e conferência do remote no teste da integração
+- Commit e push pelo painel um por vez e sem arquivos de ambiente, com correção do nome do branch, dos caminhos e dos conflitos de exclusão
+- Atualização dos documentos legais para a versão 2.9, com a Apple como suboperadora do push, os contatos, a selfie e a origem do cadastro
+- Envio das notificações push só com o tipo do aviso, sem assunto nem nomes, até o fim do aviso de 30 dias
+- Comando ios:review-account, que cria ou renova a conta de demonstração para a revisão da Apple
+- Ajustes no botão e no layout do app
+- Atualização da central de ajuda e da referência do assistente sobre contatos, cupons, planos e capturas de tela
+- Registro da primeira compilação do app iOS no GitHub Actions e atualização das pendências do app
+- Agenda de publicações do Instagram e plano do canal do YouTube na documentação de marketing
+
 ## [1.0.7] — 13/11/2026
 
 ### Notas da revisão
