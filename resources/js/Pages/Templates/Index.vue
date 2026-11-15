@@ -2,17 +2,19 @@
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
-import { ref, watch } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { MoreVertical, LayoutTemplate } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiDropdown, { type MenuItem } from '@/Components/ui/UiDropdown.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDate } from '@/lib/format';
+import { useFeature } from '@/composables/useFeature';
 import type { Paginated } from '@/types';
 
 interface Tpl { id: string; name: string; description: string | null; owner: string | null; owner_id: number | null; owner_avatar_url: string | null; roles: string[]; documents: number; uses: number; created_at: string; updated_at: string; deleted: boolean }
@@ -29,14 +31,29 @@ const views = [
     { key: 'mine', label: 'Meus modelos' },
     { key: 'deleted', label: 'Eliminados' },
 ];
-const menu = (tpl: Tpl) =>
-    tpl.deleted
-        ? [{ label: 'Restaurar', action: () => router.post(route('templates.restore', tpl.id)) }]
-        : [
-              { label: 'Editar', action: () => router.visit(route('envelopes.prepare', tpl.id)) },
-              { label: 'Copiar', action: () => router.post(route('templates.duplicate', tpl.id)) },
-              { label: 'Eliminar', action: () => router.delete(route('templates.destroy', tpl.id)), danger: true },
-          ];
+const { has } = useFeature();
+const user = usePage().props.auth.user;
+/** Envio em massa por planilha (um envelope por linha): funcionalidade do plano, para quem envia. */
+const bulkOn = has('bulk_send') && has('envelopes.send') && user?.role !== 'viewer';
+/** Editar, eliminar e restaurar: quem criou o modelo e os administradores (a mesma regra do servidor). */
+const canManage = (tpl: Tpl) => user?.role === 'admin' || tpl.owner_id === user?.id;
+const create = () => router.post(route('templates.store'));
+// Eliminado: só Restaurar, como botão na linha (sem o menu).
+const menu = (tpl: Tpl): MenuItem[] => [
+    ...(bulkOn && tpl.documents ? [{ label: 'Enviar em massa', action: () => router.visit(route('batches.create', tpl.id)) }] : []),
+    { label: 'Editar', action: () => router.visit(route('envelopes.prepare', tpl.id)), hidden: !canManage(tpl) },
+    { label: 'Copiar', action: () => router.post(route('templates.duplicate', tpl.id)) },
+    { divider: true, label: '', hidden: !canManage(tpl) },
+    { label: 'Eliminar', action: () => router.delete(route('templates.destroy', tpl.id)), danger: true, hidden: !canManage(tpl) },
+];
+/** Lista vazia: o texto muda com a busca e com a visão (meus modelos, eliminados). */
+const empty = computed(() => {
+    if (props.filters.q) return { title: 'Nenhum modelo encontrado', description: 'Tente outro termo de pesquisa.', create: false };
+    if (props.filters.view === 'deleted') return { title: 'Nenhum modelo eliminado', description: 'Os modelos eliminados ficam aqui e podem ser restaurados.', create: false };
+    if (props.filters.view === 'mine') return { title: 'Você ainda não criou modelos', description: 'Modelos guardam documentos, funções e as formas de envio e de autenticação para reutilizar em novos envios.', create: true };
+    return { title: 'Nenhum modelo', description: 'Modelos guardam documentos, funções e as formas de envio e de autenticação para reutilizar em novos envios.', create: true };
+});
+const time = (iso: string) => formatDate(iso).split('| ')[1] ?? '';
 </script>
 
 <template>
@@ -45,38 +62,55 @@ const menu = (tpl: Tpl) =>
         <div class="flex min-h-[calc(100vh-112px)]">
             <section class="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
                 <UiPageHeader :title="views.find((v) => v.key === filters.view)?.label ?? 'Modelos'">
-                    <UiButton variant="primary" @click="router.post(route('templates.store'))">Criar modelo</UiButton>
+                    <UiButton v-if="bulkOn" variant="secondary" :href="route('batches.index')">Envios em massa</UiButton>
+                    <UiButton variant="primary" @click="create">Criar modelo</UiButton>
                 </UiPageHeader>
                 <UiFilterBar class="mt-6"><UiSearchInput v-model="q" class="w-full sm:w-72" placeholder="Pesquisar modelos" /></UiFilterBar>
-                <UiDataTable :meta="templates.meta" @page="(n) => apply({ page: n })">
-                <table v-if="templates.data.length" class="ods-table">
-                    <thead><tr><th>Nome</th><th class="hidden md:table-cell">Funções</th><th class="hidden lg:table-cell">Proprietário</th><th class="hidden lg:table-cell">Usos</th><th class="hidden md:table-cell">Última alteração</th><th class="sm:w-40"><span class="sr-only">Ações</span></th></tr></thead>
-                    <tbody>
-                        <tr v-for="tpl in templates.data" :key="tpl.id">
-                            <td>
-                                <p class="text-base">{{ tpl.name }}</p>
-                                <p v-if="tpl.description" class="text-xs text-ink-700">{{ tpl.description }}</p>
-                                <div v-if="tpl.roles.length" class="mt-1.5 flex flex-wrap gap-1 md:hidden"><UiBadge v-for="r in tpl.roles" :key="r">{{ r }}</UiBadge></div>
-                            </td>
-                            <td class="hidden md:table-cell"><div class="flex flex-wrap gap-1"><UiBadge v-for="r in tpl.roles" :key="r">{{ r }}</UiBadge></div></td>
-                            <td class="hidden lg:table-cell">
-                                <span v-if="tpl.owner" class="flex items-center gap-3"><UiAvatar :name="tpl.owner" :src="tpl.owner_avatar_url" :color-index="tpl.owner_id ?? 0" size="md" />{{ tpl.owner }}</span>
-                            </td>
-                            <td class="hidden lg:table-cell">{{ tpl.uses }}</td>
-                            <td class="hidden md:table-cell">{{ formatDate(tpl.updated_at) }}</td>
-                            <td>
-                                <div class="flex justify-end gap-2">
-                                    <UiButton v-if="!tpl.deleted" variant="secondary" :disabled="!tpl.documents" @click="router.post(route('templates.use', tpl.id))">Utilizar</UiButton>
-                                    <UiDropdown :items="menu(tpl)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Mais ações - ${tpl.name}`"><MoreVertical :size="24" /></button></UiDropdown>
-                                </div>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-                <UiEmptyState v-else title="Nenhum modelo" description="Modelos guardam documentos, funções e as formas de envio e de autenticação para reutilizar em novos envios.">
-                    <template #icon><LayoutTemplate :size="28" /></template>
-                    <UiButton variant="primary" @click="router.post(route('templates.store'))">Criar modelo</UiButton>
-                </UiEmptyState>
+                <UiDataTable :meta="templates.data.length || templates.meta.current_page > 1 ? templates.meta : null" @page="(n) => apply({ page: n })">
+                    <table v-if="templates.data.length" class="ods-table">
+                        <thead>
+                            <tr>
+                                <th>Nome</th>
+                                <th class="hidden md:table-cell">Funções</th>
+                                <th class="hidden xl:table-cell">Proprietário</th>
+                                <th class="hidden xl:table-cell">Usos</th>
+                                <th class="hidden lg:table-cell">Última alteração</th>
+                                <th class="sm:w-40"><span class="sr-only">Ações</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="tpl in templates.data" :key="tpl.id">
+                                <td class="w-full max-w-0">
+                                    <!-- O nome abre o modelo para editar (como o nome do envelope abre o envelope), para quem pode editá-lo. -->
+                                    <Link v-if="!tpl.deleted && canManage(tpl)" :href="route('envelopes.prepare', tpl.id)" class="block text-base break-words hover:underline">{{ tpl.name }}</Link>
+                                    <p v-else class="text-base break-words">{{ tpl.name }}</p>
+                                    <p v-if="tpl.description" class="line-clamp-2 text-xs text-ink-700">{{ tpl.description }}</p>
+                                    <div v-if="tpl.roles.length" class="mt-1.5 flex flex-wrap gap-1 md:hidden"><UiBadge v-for="r in tpl.roles" :key="r">{{ r }}</UiBadge></div>
+                                </td>
+                                <td class="hidden md:table-cell"><div class="flex flex-wrap gap-1"><UiBadge v-for="r in tpl.roles" :key="r" class="whitespace-nowrap">{{ r }}</UiBadge></div></td>
+                                <td class="hidden xl:table-cell">
+                                    <span v-if="tpl.owner" class="flex items-center gap-3 whitespace-nowrap"><UiAvatar :name="tpl.owner" :src="tpl.owner_avatar_url" :color-index="tpl.owner_id ?? 0" size="md" />{{ tpl.owner }}</span>
+                                </td>
+                                <td class="hidden xl:table-cell">{{ tpl.uses }}</td>
+                                <td class="hidden whitespace-nowrap lg:table-cell">{{ formatDate(tpl.updated_at, false) }}<br /><span class="text-xs text-ink-700">{{ time(tpl.updated_at) }}</span></td>
+                                <td>
+                                    <div class="flex items-center justify-end gap-2">
+                                        <template v-if="tpl.deleted"><UiButton v-if="canManage(tpl)" variant="secondary" @click="router.post(route('templates.restore', tpl.id))">Restaurar</UiButton></template>
+                                        <template v-else>
+                                            <UiTooltip :text="tpl.documents ? null : 'Adicione um documento ao modelo para usá-lo'">
+                                                <UiButton variant="secondary" :disabled="!tpl.documents" @click="router.post(route('templates.use', tpl.id))">Utilizar</UiButton>
+                                            </UiTooltip>
+                                            <UiDropdown :items="menu(tpl)" :label="`Mais ações para ${tpl.name}`"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Mais ações para ${tpl.name}`"><MoreVertical :size="24" /></button></UiDropdown>
+                                        </template>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <UiEmptyState v-else :title="empty.title" :description="empty.description">
+                        <template #icon><LayoutTemplate :size="28" /></template>
+                        <UiButton v-if="empty.create" variant="primary" @click="create">Criar modelo</UiButton>
+                    </UiEmptyState>
                 </UiDataTable>
             </section>
         </div>

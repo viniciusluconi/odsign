@@ -1,0 +1,222 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Jobs\VoidEnvelopeBatch;
+use App\Models\Envelope;
+use App\Models\EnvelopeBatch;
+use App\Models\EnvelopeBatchRow;
+use App\Services\BulkSend;
+use App\Services\EnvelopeService;
+use App\Support\Dates;
+use App\Support\Phone;
+use App\Support\Presenter;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * Envio em massa por planilha (Modelos › Enviar em massa): planilha de exemplo do modelo, conferência linha a linha,
+ * envio pela fila e acompanhamento do lote. Só quem envia; o lote é de quem o criou (e dos administradores da conta).
+ */
+class BatchController extends Controller
+{
+    public function __construct(protected BulkSend $bulk, protected EnvelopeService $envelopes) {}
+
+    protected function template(Envelope $template): Envelope
+    {
+        abort_unless($template->is_template && ! $template->trashed(), 404);
+
+        return $template;
+    }
+
+    protected function authorizeBatch(EnvelopeBatch $batch): void
+    {
+        $u = auth()->user();
+        abort_unless($u->isAdmin() || $batch->user_id === $u->id, 403, 'Você não tem acesso a este envio em massa.');
+    }
+
+    public function index(Request $request): Response
+    {
+        $u = $request->user();
+        $q = EnvelopeBatch::query()->with('user')->latest();
+        if (! $u->isAdmin()) {
+            $q->where('user_id', $u->id);
+        }
+        $page = $q->paginate(25)->withQueryString();
+
+        return Inertia::render('Batches/Index', [
+            'batches' => [
+                'data' => collect($page->items())->map(fn (EnvelopeBatch $b) => $this->row($b))->values(),
+                'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+            ],
+        ]);
+    }
+
+    public function create(Envelope $template): Response
+    {
+        $this->template($template);
+        $account = auth()->user()->account;
+
+        return Inertia::render('Batches/Create', [
+            'template' => [
+                'id' => $template->id,
+                'name' => $template->template_name ?: 'Modelo sem título',
+                'subject' => $template->subject,
+                'documents' => $template->documents()->count(),
+            ],
+            'roles' => collect($this->bulk->roles($template))->map(fn ($r) => [
+                'label' => $r['label'],
+                'type' => $r['type'],
+                'fixed' => $r['fixed'],
+                'name' => $r['fixed'] ? $r['name'] : null,
+                'contact' => $r['fixed'] ? ($r['email'] ?: Phone::format($r['phone'])) : null,
+                'channel' => $r['channel'],
+            ])->values(),
+            'headers' => $this->bulk->headers($template),
+            'remaining' => $this->envelopes->remainingThisMonth($account),
+            'maxRows' => EnvelopeBatch::MAX_ROWS,
+        ]);
+    }
+
+    public function sample(Envelope $template): StreamedResponse
+    {
+        $this->template($template);
+        $csv = $this->bulk->sampleCsv($template);
+        $name = Str::slug($template->template_name ?: 'modelo').'-envio-em-massa.csv';
+
+        return response()->streamDownload(function () use ($csv) {
+            echo $csv;
+        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /** Confere a planilha e devolve a prévia (nada é enviado); a prévia fica guardada para a confirmação. */
+    public function preview(Request $request, Envelope $template)
+    {
+        $this->template($template);
+        $request->validate(['file' => ['required', 'file', 'max:'.(BulkSend::MAX_BYTES / 1024), 'mimes:csv,txt']], [
+            'file.mimes' => 'Envie a planilha em CSV (no Excel: Salvar como › CSV).',
+            'file.max' => 'A planilha passa de 2 MB.',
+        ], ['file' => 'planilha']);
+        $preview = $this->bulk->parse($template, (string) file_get_contents($request->file('file')->getRealPath()), $request->user()->account);
+        $token = $this->bulk->remember($template, $request->user(), $preview);
+
+        return response()->json([
+            'token' => $token,
+            'valid' => $preview['valid'],
+            'invalid' => $preview['invalid'],
+            'warnings' => $preview['warnings'],
+            'remaining' => $preview['remaining'],
+            'rows' => collect($preview['rows'])->map(fn ($r) => [
+                'line' => $r['line'],
+                'people' => collect($r['people'])->map(fn ($p) => ['role' => $p['role'], 'name' => $p['name'], 'contact' => $p['channel'] === 'email' ? $p['email'] : Phone::format($p['phone']), 'channel' => $p['channel']])->values(),
+                'subject' => $r['subject'],
+                'errors' => $r['errors'],
+                'warnings' => $r['warnings'],
+            ])->values(),
+        ]);
+    }
+
+    public function store(Request $request, Envelope $template)
+    {
+        $this->template($template);
+        $data = $request->validate(['token' => ['required', 'string', 'size:32'], 'save_contacts' => ['boolean']]);
+        try {
+            $batch = $this->bulk->create($template, $request->user(), $data['token'], ['save_contacts' => $data['save_contacts'] ?? true]);
+        } catch (ValidationException $e) {
+            return back()->withErrors(['token' => collect($e->errors())->flatten()->first()]);
+        }
+
+        return redirect()->route('batches.show', $batch)->with('success', $batch->total === 1 ? 'Envio em massa iniciado: 1 envelope na fila.' : "Envio em massa iniciado: {$batch->total} envelopes na fila.");
+    }
+
+    public function show(EnvelopeBatch $batch): Response
+    {
+        $this->authorizeBatch($batch);
+        $batch->load('user');
+        $rows = $batch->rows()->with('envelope')->get();
+
+        return Inertia::render('Batches/Show', [
+            'batch' => $this->row($batch) + [
+                'pending' => $rows->where('status', 'pending')->count(),
+                'canceled' => $rows->where('status', 'canceled')->count(),
+                'in_progress' => $rows->filter(fn (EnvelopeBatchRow $r) => $r->envelope?->isInProgress())->count(),
+                'completed' => $rows->filter(fn (EnvelopeBatchRow $r) => $r->envelope?->status === 'completed')->count(),
+                'save_contacts' => (bool) ($batch->options['save_contacts'] ?? true),
+                'template_id' => $batch->template_id,
+            ],
+            'rows' => $rows->map(fn (EnvelopeBatchRow $r) => [
+                'id' => $r->id,
+                'line' => $r->line,
+                'status' => $r->status,
+                'status_label' => EnvelopeBatchRow::STATUS_LABELS[$r->status] ?? $r->status,
+                'error' => $r->error,
+                'people' => collect($r->data['people'] ?? [])->map(fn ($p) => ['role' => $p['role'] ?? '', 'name' => $p['name'] ?? '', 'contact' => ($p['channel'] ?? 'email') === 'email' ? ($p['email'] ?? '') : Phone::format($p['phone'] ?? null)])->values(),
+                'envelope' => $r->envelope ? ['id' => $r->envelope->id, 'status' => $r->envelope->status, 'status_label' => $r->envelope->statusLabel()] : null,
+            ])->values(),
+        ]);
+    }
+
+    public function cancel(EnvelopeBatch $batch)
+    {
+        $this->authorizeBatch($batch);
+        abort_unless($batch->isRunning(), 422, 'Este envio já terminou.');
+        $count = $this->bulk->cancel($batch);
+
+        return back()->with('success', $count ? ($count === 1 ? '1 envelope que faltava foi cancelado.' : "{$count} envelopes que faltavam foram cancelados.").' Os já enviados seguem; para pará-los, anule.' : 'Envio cancelado.');
+    }
+
+    /** Anula, pela fila, os envelopes do lote que ainda estão em curso (o motivo vai para cada um). */
+    public function void(Request $request, EnvelopeBatch $batch)
+    {
+        $this->authorizeBatch($batch);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:200']], ['reason.required' => 'Informe o motivo da anulação.']);
+        if ($batch->isRunning()) {
+            $this->bulk->cancel($batch);
+        }
+        VoidEnvelopeBatch::dispatch($batch->id, $request->user()->id, $data['reason']);
+
+        return back()->with('success', 'Os envelopes em curso deste envio estão sendo anulados. Atualize a página em alguns instantes.');
+    }
+
+    /** Relatório do lote em CSV (abre no Excel): linha, situação, pessoas, envelope e motivo. */
+    public function report(EnvelopeBatch $batch): StreamedResponse
+    {
+        $this->authorizeBatch($batch);
+        $rows = $batch->rows()->with('envelope')->get();
+
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Linha', 'Situação', 'Pessoas', 'Envelope', 'Situação do envelope', 'Motivo'], ';');
+            foreach ($rows as $r) {
+                $people = collect($r->data['people'] ?? [])->map(fn ($p) => ($p['role'] ?? '').': '.($p['name'] ?? '').' <'.(($p['channel'] ?? 'email') === 'email' ? ($p['email'] ?? '') : Phone::format($p['phone'] ?? null)).'>')->implode(' | ');
+                fputcsv($out, [$r->line, EnvelopeBatchRow::STATUS_LABELS[$r->status] ?? $r->status, $people, $r->envelope_id ? strtoupper($r->envelope_id) : '', $r->envelope?->statusLabel() ?? '', $r->error ?? ''], ';');
+            }
+            fclose($out);
+        }, 'envio-em-massa-'.$batch->id.'-'.now(Dates::tz())->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /** @return array<string, mixed> */
+    protected function row(EnvelopeBatch $b): array
+    {
+        return [
+            'id' => $b->id,
+            'name' => $b->name,
+            'status' => $b->status,
+            'status_label' => $b->statusLabel(),
+            'running' => $b->isRunning(),
+            'total' => $b->total,
+            'sent' => $b->sent,
+            'failed' => $b->failed,
+            'user' => $b->user?->name,
+            'user_id' => $b->user_id,
+            'user_avatar_url' => $b->user?->avatarUrl(),
+            'created_at' => Presenter::date($b->created_at),
+            'finished_at' => Presenter::date($b->finished_at),
+        ];
+    }
+}

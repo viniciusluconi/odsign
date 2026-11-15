@@ -62,6 +62,8 @@ class NotificationCatalog
             'label' => 'Envelope anulado por outra pessoa', 'description' => 'Quando um administrador da conta anula um envelope que você enviou.'],
         'envelope.delivery_failed' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'TriangleAlert', 'tone' => 'danger',
             'label' => 'Convite não entregue', 'description' => 'O convite ou o lembrete pelo WhatsApp ou SMS não chegou ao destinatário (número inválido, cota do plano esgotada...).'],
+        'envelope.batch_done' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Send', 'tone' => 'success',
+            'label' => 'Envio em massa concluído', 'description' => 'Quando um envio em massa por planilha termina, com quantos envelopes saíram e quantos ficaram de fora.'],
         'plan.limit_warning' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'BarChart3', 'tone' => 'warning',
             'label' => '80% dos envelopes do mês', 'description' => 'Uma vez por mês, quando a conta usa 80% dos envelopes do plano.'],
         'plan.limit_reached' => ['category' => 'account', 'audience' => 'admin', 'icon' => 'BarChart3', 'tone' => 'danger',
@@ -306,6 +308,14 @@ class NotificationCatalog
                     ! empty($v['quota']) ? 'Corrija a forma de envio para e-mail ou fale com o administrador da conta.' : 'Confira o celular e reenvie pelo envelope.',
                 ]),
                 'url' => $envelopeUrl,
+            ],
+            'envelope.batch_done' => [
+                'title' => 'Envio em massa concluído: '.(int) ($v['sent'] ?? 0).' de '.(int) ($v['total'] ?? 0).' '.((int) ($v['total'] ?? 0) === 1 ? 'envelope enviado' : 'envelopes enviados'),
+                'body' => (int) ($v['failed'] ?? 0) > 0
+                    ? self::clip((string) ($v['name'] ?? ''), 90).': '.(int) $v['failed'].' '.((int) $v['failed'] === 1 ? 'linha não saiu' : 'linhas não saíram').'. Veja o motivo de cada uma.'
+                    : self::clip((string) ($v['name'] ?? ''), 90).': todas as linhas saíram.',
+                'url' => $subjectId ? self::path('batches.show', $subjectId) : null,
+                'tone' => (int) ($v['failed'] ?? 0) > 0 ? 'warning' : 'success',
             ],
             'plan.limit_warning' => [
                 'title' => 'A conta usou '.($v['used'] ?? 0).' de '.($v['limit'] ?? 0).' envelopes de '.self::month($v['month'] ?? null),

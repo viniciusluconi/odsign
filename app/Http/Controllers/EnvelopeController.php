@@ -4,22 +4,26 @@ namespace App\Http\Controllers;
 
 use App\Models\Contact;
 use App\Models\Envelope;
+use App\Models\EnvelopeBatch;
 use App\Models\Folder;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
+use App\Models\RecipientAttachment;
 use App\Services\AuditLogger;
 use App\Services\ContactBook;
 use App\Services\EnvelopeService;
 use App\Services\Identity\IdDocumentService;
 use App\Services\Proofs\ProofManager;
 use App\Services\Proofs\ProofPackage;
+use App\Services\SignerAttachments;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\WhatsApp\WhatsAppService;
-use App\Support\Dates;
+use App\Support\EnvelopeCsv;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -73,6 +77,10 @@ class EnvelopeController extends Controller
             default => str_starts_with($folder, 'f') && ctype_digit(substr($folder, 1)) ? $q->where('folder_id', (int) substr($folder, 1)) : null,
         };
 
+        // Envelopes de um envio em massa (Envios em massa › Ver envelopes).
+        if ($batch = (int) $request->input('lote')) {
+            $q->where('batch_id', $batch);
+        }
         if ($s = trim((string) $request->input('q'))) {
             $q->where(fn ($w) => $w->where('subject', 'like', "%{$s}%")->orWhere('id', $s)
                 ->orWhereHas('recipients', fn ($r) => $r->where('name', 'like', "%{$s}%")->orWhere('email', 'like', "%{$s}%")));
@@ -96,8 +104,13 @@ class EnvelopeController extends Controller
         return $q->orderBy($sort, $dir);
     }
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
+        // Pasta que não existe mais (eliminada) ou não é sua: volta para Todos os envelopes.
+        $folder = (string) $request->input('folder', 'all');
+        if (str_starts_with($folder, 'f') && ctype_digit(substr($folder, 1)) && ! Folder::whereKey((int) substr($folder, 1))->where('user_id', $request->user()->id)->exists()) {
+            return redirect()->route('envelopes.index');
+        }
         $perPage = in_array((int) $request->input('per_page'), [5, 10, 25, 50], true) ? (int) $request->input('per_page') : 25;
         $page = $this->query($request)->paginate($perPage)->withQueryString();
         $u = $request->user();
@@ -116,7 +129,10 @@ class EnvelopeController extends Controller
                 'sort' => $request->input('sort', 'updated_at'),
                 'dir' => $request->input('dir', 'desc'),
                 'per_page' => $perPage,
+                'lote' => ($batch = (int) $request->input('lote')) ? $batch : null,
             ],
+            // Nome do envio em massa filtrado (chip "Envio em massa" na lista).
+            'batch' => ($batch = (int) $request->input('lote')) ? EnvelopeBatch::query()->whereKey($batch)->value('name') : null,
             'folders' => Folder::where('user_id', $u->id)->orderBy('name')->get(['id', 'name']),
             'counts' => [
                 'drafts' => Envelope::envelopes()->where('sender_id', $u->id)->where('status', 'created')->count(),
@@ -127,18 +143,7 @@ class EnvelopeController extends Controller
 
     public function export(Request $request): StreamedResponse
     {
-        $rows = $this->query($request)->limit(5000)->get();
-
-        return response()->streamDownload(function () use ($rows) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['ID', 'Assunto', 'Estado', 'Remetente', 'Destinatários', 'Enviado em', 'Concluído em', 'Última alteração'], ';');
-            foreach ($rows as $e) {
-                fputcsv($out, [$e->id, $e->subject, $e->statusLabel(), $e->sender?->name, $e->recipients->map(fn ($r) => "{$r->name} <{$r->email}>")->implode(', '),
-                    Dates::dateTime($e->sent_at), Dates::dateTime($e->completed_at), Dates::dateTime($e->updated_at)], ';');
-            }
-            fclose($out);
-        }, 'envelopes-'.now(Dates::tz())->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return EnvelopeCsv::download($this->query($request)->limit(5000)->get());
     }
 
     public function store(Request $request)
@@ -151,7 +156,7 @@ class EnvelopeController extends Controller
     public function show(Envelope $envelope): Response
     {
         $this->authorizeView($envelope);
-        $envelope->load(['auditEvents', 'documents', 'recipients.identityDocuments', 'sender']);
+        $envelope->load(['auditEvents', 'documents', 'recipients.identityDocuments', 'recipients.attachments', 'sender']);
         $u = auth()->user();
         $myRecipient = $envelope->recipients->first(fn (Recipient $r) => $r->email === $u->email && in_array($r->status, ['sent', 'delivered'], true) && $r->routing_order === $envelope->current_routing_order);
 
@@ -163,6 +168,8 @@ class EnvelopeController extends Controller
         $presented['recipients'] = collect($presented['recipients'])->map(function (array $row) use ($envelope, $photos) {
             $r = $envelope->recipients->firstWhere('id', $row['id']);
 
+            $requests = $r ? collect(SignerAttachments::requests($r))->pluck('name', 'id') : collect();
+
             return $row + ['identity_documents' => $photos && $r ? $r->identityDocuments->map(fn (IdentityDocument $d) => [
                 'id' => $d->id,
                 'side' => $d->side,
@@ -171,7 +178,18 @@ class EnvelopeController extends Controller
                 'sha256' => $d->sha256,
                 'captured_at' => Presenter::date($d->created_at),
                 'url' => route('envelopes.identity', [$envelope->id, $d->id]),
-            ])->values()->all() : []];
+            ])->values()->all() : [],
+                // Documentos enviados por quem assina: mesma regra das fotos (quem gerencia, fora do "acessar como").
+                'attachments' => $photos && $r ? $r->attachments->map(fn (RecipientAttachment $a) => [
+                    'id' => $a->id,
+                    'request' => $requests[$a->request_id] ?? 'Documento',
+                    'name' => $a->name,
+                    'mime' => $a->mime,
+                    'size' => $a->size,
+                    'sha256' => $a->sha256,
+                    'uploaded_at' => Presenter::date($a->created_at),
+                    'url' => route('envelopes.attachments.show', [$envelope->id, $a->id]),
+                ])->values()->all() : []];
         })->all();
 
         return Inertia::render('Envelopes/Show', [
@@ -204,7 +222,6 @@ class EnvelopeController extends Controller
 
         return Inertia::render('Envelopes/Prepare', [
             'envelope' => $this->withContacts($envelope, Presenter::envelope($envelope)),
-            'recipientTypes' => Recipient::TYPES,
             'accessCodeEnabled' => feature('access_code'),
             // Formas de autenticação: assinatura manuscrita sempre; token por SMS/WhatsApp e documento pessoal quando prontos.
             'authMethods' => collect($this->service->authOptions($envelope->account))->map(fn ($o, $key) => ['label' => Recipient::AUTH_METHODS[$key]] + $o)->all(),
@@ -214,6 +231,11 @@ class EnvelopeController extends Controller
             'sms' => app(SmsService::class)->senderOptions($envelope->account),
             'remindersEnabled' => feature('reminders'),
             'docxEnabled' => feature('docx_conversion'),
+            // Papéis ("assinar como"), documentos pedidos a quem assina e a correção com assinaturas (documentos travados).
+            'signAsOptions' => collect(Recipient::SIGN_AS)->map(fn ($o, $key) => ['value' => $key, 'label' => $o['label'], 'kind' => $o['kind']])->values(),
+            'attachmentsEnabled' => feature('signer_attachments'),
+            'attachmentSuggestions' => SignerAttachments::SUGGESTIONS,
+            'documentsLocked' => $envelope->status === 'correct' && $this->service->hasSignatures($envelope),
             'categories' => ['Contrato de prestação de serviços', 'Contrato de trabalho', 'Acordo de confidencialidade (NDA)', 'Contrato de compra e venda', 'Locação', 'Procuração', 'Termo de adesão', 'Outro'],
         ]);
     }
@@ -283,10 +305,22 @@ class EnvelopeController extends Controller
             'recipients.*.require_tax_id' => ['nullable', 'boolean'],
             'recipients.*.contact_id' => ['nullable', 'integer'],
             'recipients.*.save_contact' => ['nullable', 'boolean'],
+            // Papéis ("assinar como"), rubrica de todas as páginas e documentos pedidos a quem assina.
+            'recipients.*.sign_as' => ['nullable', 'array', 'max:'.Recipient::MAX_SIGN_AS],
+            'recipients.*.sign_as.*' => ['string', Rule::in(array_keys(Recipient::SIGN_AS))],
+            'recipients.*.sign_as_label' => ['nullable', 'string', 'max:60'],
+            'recipients.*.initials' => ['nullable', 'boolean'],
+            'recipients.*.attachment_requests' => ['nullable', 'array', 'max:'.SignerAttachments::MAX_REQUESTS],
+            'recipients.*.attachment_requests.*.id' => ['nullable', 'string', 'max:20'],
+            'recipients.*.attachment_requests.*.name' => ['nullable', 'string', 'max:80'],
+            'recipients.*.attachment_requests.*.help' => ['nullable', 'string', 'max:200'],
+            'recipients.*.attachment_requests.*.required' => ['nullable', 'boolean'],
         ]);
         if (! $envelope->isEditable()) {
             return back()->with('error', 'Envelope enviado não pode ser alterado.');
         }
+        // Correção: assunto, mensagem, prazo e lembretes alterados entram na trilha (os destinatários, no syncRecipients).
+        $this->service->logEnvelopeCorrection($envelope, collect($data)->except('recipients')->all());
         if (array_key_exists('recipients', $data)) {
             // Sem a funcionalidade não se define nem troca código; remover um já existente (vindo de modelo/cópia ou
             // de antes de mudar de plano) continua permitido, para o remetente não ficar com uma exigência que não vê.
@@ -316,6 +350,10 @@ class EnvelopeController extends Controller
             app(ContactBook::class)->remember($envelope->fresh(), $request->user());
 
             return redirect()->route('envelopes.index', ['sender' => 'me'])->with('success', $corrected ? 'Correções enviadas aos destinatários.' : 'Envelope enviado para assinatura.');
+        }
+        // Fechar uma correção guarda o que foi mudado e volta para o envelope (ninguém assina até as correções saírem).
+        if ($request->boolean('close') && $envelope->status === 'correct') {
+            return redirect()->route('envelopes.show', $envelope)->with('success', 'Correção salva. Os destinatários só voltam a assinar depois de você enviar as correções.');
         }
         if ($request->boolean('close') || ($request->boolean('send') && $envelope->is_template)) {
             return redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index', $envelope->is_template ? [] : ['folder' => 'drafts'])->with('success', $envelope->is_template ? 'Modelo salvo.' : 'Rascunho salvo.');
@@ -519,6 +557,30 @@ class EnvelopeController extends Controller
         return response($photo, 200, [
             'Content-Type' => 'image/jpeg',
             'Content-Disposition' => 'inline; filename="'.($identityDocument->side === 'selfie' ? 'selfie-com-documento' : 'documento-'.$identityDocument->side).'.jpg"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /**
+     * Documento enviado por quem assina (cifrado no armazenamento): só para o remetente ou administrador, e nunca no
+     * "acessar como" do Superadmin. Cada abertura vai para a trilha do envelope.
+     */
+    public function attachment(Request $request, Envelope $envelope, RecipientAttachment $attachment, SignerAttachments $attachments)
+    {
+        $this->authorizeManage($envelope);
+        abort_if($this->impersonating(), 403, 'Os documentos enviados por quem assina não podem ser vistos no "acessar como": a visualização ficaria registrada na trilha do envelope em nome de quem foi acessado.');
+        abort_unless($attachment->envelope_id === $envelope->id, 404);
+        $attachment->loadMissing('recipient');
+        // Lido antes de registrar: com o armazenamento fora do ar (503) a trilha não ganha uma abertura que não houve.
+        $content = $attachments->read($attachment);
+        $item = collect(SignerAttachments::requests($attachment->recipient))->firstWhere('id', $attachment->request_id);
+        $download = $request->boolean('baixar');
+        app(AuditLogger::class)->log($envelope, 'attachment_viewed', auth()->user()->name.($download ? ' baixou' : ' abriu').' o documento “'.($item['name'] ?? 'Documento').'” ('.$attachment->name.') enviado por '.$attachment->recipient?->name);
+
+        return response($content, 200, [
+            'Content-Type' => $attachment->mime,
+            'Content-Disposition' => ($download ? 'attachment' : 'inline').'; filename="'.addcslashes($attachment->name, '"\\').'"',
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);

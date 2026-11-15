@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\AppRelease;
 use App\Models\Coupon;
 use App\Models\Envelope;
+use App\Models\EnvelopeBatch;
 use App\Models\FeatureOverride;
 use App\Models\ModuleReview;
 use App\Models\Payment;
@@ -26,6 +27,7 @@ use App\Services\Billing\TrialService;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
 use App\Services\Notifications\AccountAlerts;
+use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifications\NotificationCatalog;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
@@ -289,6 +291,21 @@ class NotificationCenterTest extends TestCase
         $own = $this->sendEnvelope($sender, [$this->signer('Ana Souza', 'ana@externo.test')]);
         $this->actingAs($sender)->post(route('envelopes.void', $own), ['reason' => 'Errei o arquivo'])->assertSessionHasNoErrors();
         $this->assertSame(1, UserNotification::where('type', 'envelope.voided')->count());
+    }
+
+    public function test_bulk_send_done_reaches_the_sender_once_with_the_lines_that_did_not_go(): void
+    {
+        $sender = User::factory()->role('sender')->create();
+        Tenant::set($sender->account_id);
+        $batch = EnvelopeBatch::create(['user_id' => $sender->id, 'name' => 'Prestação de serviços · 15/11/2026 10:00', 'status' => 'done', 'total' => 50, 'sent' => 48, 'failed' => 2]);
+        Tenant::clear();
+        app(EnvelopeAlerts::class)->batchDone($batch);
+        app(EnvelopeAlerts::class)->batchDone($batch);
+        $this->assertSame(1, UserNotification::where('type', 'envelope.batch_done')->count(), 'um aviso por lote');
+        $done = $this->presented($sender, 'envelope.batch_done');
+        $this->assertSame('Envio em massa concluído: 48 de 50 envelopes enviados', $done['title']);
+        $this->assertSame('Prestação de serviços · 15/11/2026 10:00: 2 linhas não saíram. Veja o motivo de cada uma.', $done['body']);
+        $this->assertSame('warning', $done['tone']);
     }
 
     public function test_monthly_envelope_limit_warns_the_admins_once(): void

@@ -3,6 +3,7 @@
 namespace App\Services\Notifications;
 
 use App\Models\Envelope;
+use App\Models\EnvelopeBatch;
 use App\Models\Recipient;
 use App\Models\SmsMessage;
 use App\Models\User;
@@ -27,6 +28,17 @@ class EnvelopeAlerts
     public const DELIVERY_WINDOW_HOURS = 48;
 
     public function __construct(protected NotificationCenter $center) {}
+
+    /** Envio em massa terminou: sino de quem iniciou, com quantos saíram e quantos ficaram de fora. */
+    public function batchDone(EnvelopeBatch $batch): void
+    {
+        NotificationCenter::safely(function () use ($batch) {
+            $user = $batch->user;
+            if ($user) {
+                $this->center->send($user, 'envelope.batch_done', ['name' => $batch->name, 'total' => $batch->total, 'sent' => $batch->sent, 'failed' => $batch->failed], 'envelope_batch', $batch->id, "batch:{$batch->id}", once: true);
+            }
+        });
+    }
 
     public function viewed(Envelope $e, Recipient $r): void
     {
