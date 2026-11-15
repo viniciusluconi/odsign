@@ -3,21 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Models\Envelope;
+use App\Support\EnvelopeCsv;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
 {
     public function __invoke(Request $request): Response
     {
-        $days = in_array((int) $request->input('days'), [7, 30, 90, 365], true) ? (int) $request->input('days') : 30;
-        $from = now()->subDays($days)->startOfDay();
-        $q = Envelope::envelopes()->where('created_at', '>=', $from);
-        if (! $request->user()->isAdmin()) {
-            $q->where('sender_id', $request->user()->id);
-        }
+        [$days, $q] = $this->period($request);
 
         $byStatus = (clone $q)->select('status', DB::raw('count(*) as total'))->groupBy('status')->pluck('total', 'status');
         $completed = (clone $q)->where('status', 'completed')->whereNotNull('sent_at')->get(['sent_at', 'completed_at']);
@@ -49,5 +47,32 @@ class ReportController extends Controller
             ],
             'series' => $series->values(),
         ]);
+    }
+
+    /**
+     * Exportar CSV dos Relatórios: exatamente os envelopes contados na tela (o mesmo período, pela data de criação, e o
+     * mesmo recorte: o administrador vê a conta, os demais só o que enviaram), no formato da lista de envelopes.
+     */
+    public function export(Request $request): StreamedResponse
+    {
+        [$days, $q] = $this->period($request);
+
+        return EnvelopeCsv::download($q->with(['recipients', 'sender'])->latest()->limit(5000)->get(), "relatorio-{$days}-dias");
+    }
+
+    /**
+     * Período do relatório (7, 30, 90 ou 365 dias; 30 por padrão) e os envelopes dele.
+     *
+     * @return array{0: int, 1: Builder<Envelope>}
+     */
+    protected function period(Request $request): array
+    {
+        $days = in_array((int) $request->input('days'), [7, 30, 90, 365], true) ? (int) $request->input('days') : 30;
+        $q = Envelope::envelopes()->where('created_at', '>=', now()->subDays($days)->startOfDay());
+        if (! $request->user()->isAdmin()) {
+            $q->where('sender_id', $request->user()->id);
+        }
+
+        return [$days, $q];
     }
 }
