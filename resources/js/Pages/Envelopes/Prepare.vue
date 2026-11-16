@@ -335,9 +335,9 @@ function payload(extra: Record<string, boolean>) {
                 sign_as: signs(r) ? r.sign_as.filter(Boolean) : [],
                 sign_as_label: signs(r) && r.sign_as.includes('other') ? r.sign_as_label.trim() || null : null,
                 initials: signs(r) ? r.initials : false,
-                ...(props.attachmentsEnabled || r.attachment_requests.length
-                    ? { attachment_requests: signs(r) ? r.attachment_requests.map((a) => ({ id: a.id, name: a.name.trim(), help: a.help.trim() || null, required: a.required })).filter((a) => a.name) : [] }
-                    : {}),
+                // Sempre na lista (também vazia): sem a funcionalidade, tirar o último pedido que veio de modelo ou cópia
+                // precisa chegar ao servidor, que não aceita pedido novo nesse caso.
+                attachment_requests: signs(r) ? r.attachment_requests.map((a) => ({ id: a.id, name: a.name.trim(), help: a.help.trim() || null, required: a.required })).filter((a) => a.name) : [],
                 // O código pelo celular para abrir o documento virou o token pedido na hora de assinar.
                 whatsapp_auth: false,
                 sms_auth: false,
@@ -893,7 +893,9 @@ const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Confi
         <!-- Documentos pedidos a quem assina: as sugestões entram com um clique; cada documento numa linha -->
         <UiModal v-model:open="docsOpen" :title="`Documentos pedidos a ${docsFor?.name || 'quem assina'}`" size="md">
             <p class="text-sm text-ink-700">A pessoa envia os documentos antes de assinar, em PDF, JPG ou PNG. Só você e os administradores da conta abrem os arquivos.</p>
-            <div v-if="unusedSuggestions.length && docsDraft.length < MAX_REQUESTS" class="mt-4">
+            <!-- Sem a funcionalidade no plano: os pedidos que vieram do modelo ou da cópia ficam como estão ou saem -->
+            <UiAlert v-if="!attachmentsEnabled" tone="warning" class="mt-3">O plano da conta não inclui pedir documentos. Você pode manter ou tirar os que vieram do modelo ou da cópia.</UiAlert>
+            <div v-if="attachmentsEnabled && unusedSuggestions.length && docsDraft.length < MAX_REQUESTS" class="mt-4">
                 <p class="text-sm font-medium">Sugestões</p>
                 <div class="mt-2 flex flex-wrap gap-1.5">
                     <button v-for="sg in unusedSuggestions" :key="sg" type="button" class="inline-flex h-8 items-center gap-1 rounded-sm bg-ink-050 px-3 text-sm hover:bg-ink-100" @click="addDocRequest(sg)"><Plus :size="16" aria-hidden="true" />{{ sg }}</button>
@@ -903,15 +905,15 @@ const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Confi
                 <li v-for="(a, ai) in docsDraft" :key="ai" class="py-3">
                     <!-- No celular, o nome na largura toda e, embaixo, Obrigatório e a lixeira -->
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                        <div class="min-w-[15rem] flex-1"><UiInput :id="`doc-name-${ai}`" v-model="a.name" aria-label="Nome do documento" maxlength="80" placeholder="Ex.: Comprovante de residência" /></div>
-                        <UiCheckbox v-model="a.required" label="Obrigatório" />
+                        <div class="min-w-[15rem] flex-1"><UiInput :id="`doc-name-${ai}`" v-model="a.name" aria-label="Nome do documento" maxlength="80" placeholder="Ex.: Comprovante de residência" :disabled="!attachmentsEnabled" /></div>
+                        <UiCheckbox v-model="a.required" label="Obrigatório" :disabled="!attachmentsEnabled" />
                         <button type="button" class="ml-auto shrink-0 rounded-sm p-2 text-ink-700 hover:bg-ink-050 sm:ml-0" :aria-label="`Tirar ${a.name || 'este documento'}`" @click="docsDraft.splice(ai, 1)"><Trash2 :size="20" /></button>
                     </div>
-                    <div v-if="a.help || a.showHelp" class="mt-2 sm:mr-12"><UiInput :id="`doc-help-${ai}`" v-model="a.help" aria-label="Instrução para a pessoa" maxlength="200" placeholder="Instrução (opcional). Ex.: dos últimos 3 meses" /></div>
-                    <button v-else type="button" class="mt-1 text-xs text-accent-600 hover:underline" @click="a.showHelp = true">Adicionar instrução</button>
+                    <div v-if="a.help || a.showHelp" class="mt-2 sm:mr-12"><UiInput :id="`doc-help-${ai}`" v-model="a.help" aria-label="Instrução para a pessoa" maxlength="200" placeholder="Instrução (opcional). Ex.: dos últimos 3 meses" :disabled="!attachmentsEnabled" /></div>
+                    <button v-else-if="attachmentsEnabled" type="button" class="mt-1 text-xs text-accent-600 hover:underline" @click="a.showHelp = true">Adicionar instrução</button>
                 </li>
             </ul>
-            <UiButton v-if="docsDraft.length < MAX_REQUESTS" variant="secondary" size="sm" class="mt-4" @click="addDocRequest()"><Plus :size="18" />Outro documento</UiButton>
+            <UiButton v-if="attachmentsEnabled && docsDraft.length < MAX_REQUESTS" variant="secondary" size="sm" class="mt-4" @click="addDocRequest()"><Plus :size="18" />Outro documento</UiButton>
             <template #footer>
                 <UiButton variant="ghost" @click="docsFor = null">Cancelar</UiButton>
                 <UiButton variant="primary" @click="saveDocs">Salvar documentos</UiButton>

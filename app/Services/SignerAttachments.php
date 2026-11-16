@@ -123,9 +123,7 @@ class SignerAttachments
         if (! $request) {
             throw ValidationException::withMessages(['file' => 'Este documento não foi pedido.']);
         }
-        if ($r->attachments()->where('request_id', $requestId)->count() >= RecipientAttachment::MAX_FILES) {
-            throw ValidationException::withMessages(['file' => 'Envie no máximo '.RecipientAttachment::MAX_FILES.' arquivos para cada documento.']);
-        }
+        $this->assertRoom($r, $requestId);
         $mime = (string) $file->getMimeType();
         if (! isset(RecipientAttachment::MIMES[$mime])) {
             throw ValidationException::withMessages(['file' => 'Envie o documento em PDF, JPG ou PNG.']);
@@ -139,21 +137,40 @@ class SignerAttachments
         $e = $r->envelope;
         $ext = $mime === 'application/pdf' ? 'pdf' : ($mime === 'image/png' ? 'png' : 'jpg');
         $path = "envelopes/{$e->account_id}/{$e->id}/attachments/{$r->id}-".Str::random(16).".{$ext}.enc";
-        $this->storage->put($path, Crypt::encryptString($bytes));
         $name = self::fileName($file->getClientOriginalName(), $ext);
-        $attachment = $r->attachments()->create([
-            'envelope_id' => $r->envelope_id,
-            'request_id' => $requestId,
-            'path' => $path,
-            'name' => $name,
-            'mime' => $mime,
-            'size' => strlen($bytes),
-            'sha256' => hash('sha256', $bytes),
-            'ip' => request()?->ip(),
-        ]);
+        // Contagem e gravação sob a trava da linha do destinatário: dois envios ao mesmo tempo não passam do limite.
+        $attachment = DB::transaction(function () use ($r, $requestId, $path, $name, $mime, $bytes) {
+            Recipient::whereKey($r->id)->lockForUpdate()->first();
+            $this->assertRoom($r, $requestId);
+            $this->storage->put($path, Crypt::encryptString($bytes));
+            try {
+                return $r->attachments()->create([
+                    'envelope_id' => $r->envelope_id,
+                    'request_id' => $requestId,
+                    'path' => $path,
+                    'name' => $name,
+                    'mime' => $mime,
+                    'size' => strlen($bytes),
+                    'sha256' => hash('sha256', $bytes),
+                    'ip' => request()?->ip(),
+                ]);
+            } catch (\Throwable $ex) {
+                $this->storage->delete($path); // sem registro, o arquivo cifrado não fica sem dono
+
+                throw $ex;
+            }
+        });
         $this->audit->log($e, 'attachment_uploaded', "{$r->name} enviou o documento pedido “{$request['name']}” ({$name}, SHA-256 ".substr($attachment->sha256, 0, 16).'…)', $r, ['request_id' => $requestId, 'attachment_id' => $attachment->id]);
 
         return $attachment;
+    }
+
+    /** @throws ValidationException quando o pedido já tem o máximo de arquivos */
+    protected function assertRoom(Recipient $r, string $requestId): void
+    {
+        if ($r->attachments()->where('request_id', $requestId)->count() >= RecipientAttachment::MAX_FILES) {
+            throw ValidationException::withMessages(['file' => 'Envie no máximo '.RecipientAttachment::MAX_FILES.' arquivos para cada documento.']);
+        }
     }
 
     /** Tira um arquivo enviado (só antes de assinar). */

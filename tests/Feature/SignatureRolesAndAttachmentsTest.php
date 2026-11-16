@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\AuditEvent;
 use App\Models\Envelope;
+use App\Models\Feature;
 use App\Models\Recipient;
 use App\Models\RecipientAttachment;
 use App\Models\User;
+use App\Services\FeatureManager;
 use App\Services\Pdf\OdsFpdi;
 use App\Services\Pdf\PdfService;
 use App\Services\SignerAttachments;
@@ -179,6 +181,131 @@ class SignatureRolesAndAttachmentsTest extends TestCase
         $this->assertStringContainsString('abriu o documento “Comprovante de residência”', AuditEvent::where('action', 'attachment_viewed')->value('description'));
         $other = User::factory()->create(['account_id' => $sender->account_id, 'role' => 'sender']);
         $this->actingAs($other)->get(route('envelopes.attachments.show', [$env, $file]))->assertForbidden();
+    }
+
+    public function test_requested_documents_stay_with_their_envelope_signer_and_account(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        [$a, $b] = $this->send($env, [
+            $this->signer(['attachment_requests' => [['name' => 'RG ou CNH (frente e verso)']]]),
+            $this->signer(['name' => 'João Teste', 'email' => 'joao@teste.test', 'attachment_requests' => [['name' => 'Procuração', 'required' => false]]]),
+        ]);
+        [$ra, $rb] = $env->recipients()->orderBy('id')->get()->all();
+        $idA = SignerAttachments::requests($ra)[0]['id'];
+        $idB = SignerAttachments::requests($rb)[0]['id'];
+
+        $this->post(route('signing.consent', $a));
+        // Até 5 arquivos por documento pedido; o sexto é recusado.
+        foreach (range(1, RecipientAttachment::MAX_FILES) as $i) {
+            $this->postJson(route('signing.attachments.store', $a), ['request_id' => $idA, 'file' => UploadedFile::fake()->createWithContent("página {$i}.pdf", "%PDF-1.4\n%teste {$i}")])->assertOk();
+        }
+        $this->postJson(route('signing.attachments.store', $a), ['request_id' => $idA, 'file' => UploadedFile::fake()->createWithContent('a mais.pdf', "%PDF-1.4\n%a mais")])
+            ->assertStatus(422)->assertJsonPath('errors.file.0', 'Envie no máximo 5 arquivos para cada documento.');
+        // O pedido de outra pessoa não vale pelo link desta, e um arquivo que diz ser PDF sem ser também não.
+        $this->postJson(route('signing.attachments.store', $a), ['request_id' => $idB, 'file' => UploadedFile::fake()->createWithContent('p.pdf', "%PDF-1.4\n%x")])
+            ->assertStatus(422)->assertJsonPath('errors.file.0', 'Este documento não foi pedido.');
+        $this->assertSame(RecipientAttachment::MAX_FILES, RecipientAttachment::where('recipient_id', $ra->id)->count());
+
+        // Quem assina só retira os próprios arquivos.
+        $mine = RecipientAttachment::where('recipient_id', $ra->id)->first();
+        $this->post(route('signing.consent', $b));
+        $this->deleteJson(route('signing.attachments.destroy', [$b, $mine->id]))->assertNotFound();
+        $this->post(route('signing.finish', $a))->assertSessionHasNoErrors();
+        // Depois de assinar, nada muda.
+        $this->deleteJson(route('signing.attachments.destroy', [$a, $mine->id]))->assertStatus(422)->assertJsonValidationErrors('envelope');
+        $this->postJson(route('signing.attachments.store', $a), ['request_id' => $idA, 'file' => UploadedFile::fake()->createWithContent('p.pdf', "%PDF-1.4\n%x")])->assertStatus(422);
+        $this->assertSame(RecipientAttachment::MAX_FILES, RecipientAttachment::where('recipient_id', $ra->id)->count());
+
+        // O remetente abre o arquivo pelo envelope dele, com o nome em UTF-8 (e um nome só em ASCII de reserva).
+        $this->actingAs($sender)->get(route('envelopes.attachments.show', [$env, $mine]).'?baixar=1')->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Content-Disposition', "attachment; filename=\"pagina 1.pdf\"; filename*=utf-8''p%C3%A1gina%201.pdf");
+        $this->assertStringContainsString('baixou o documento “RG ou CNH (frente e verso)” (página 1.pdf) enviado por Maria Teste', AuditEvent::where('action', 'attachment_viewed')->value('description'));
+        // Arquivo de outro envelope pelo endereço deste: não existe aqui.
+        $other = $this->draft($sender);
+        $this->get(route('envelopes.attachments.show', [$other, $mine]))->assertNotFound();
+        // No "acessar como" do Superadmin, nunca (a abertura entraria no histórico em nome de quem foi acessado).
+        $admin = User::factory()->superadmin()->create();
+        $this->withSession(['impersonator_id' => $admin->id]);
+        $this->get(route('envelopes.attachments.show', [$env, $mine]))->assertForbidden();
+        $this->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->where('envelope.recipients.0.attachments', []));
+        $this->assertSame(1, AuditEvent::where('action', 'attachment_viewed')->count());
+        session()->forget('impersonator_id');
+        $this->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->count('envelope.recipients.0.attachments', RecipientAttachment::MAX_FILES));
+
+        // Outra conta: o envelope nem existe para ela.
+        $stranger = User::factory()->create();
+        $this->assertNotSame($sender->account_id, $stranger->account_id);
+        $this->actingAs($stranger)->get(route('envelopes.attachments.show', [$env, $mine]))->assertNotFound();
+        $this->assertSame(1, AuditEvent::where('action', 'attachment_viewed')->count());
+    }
+
+    public function test_correction_drops_files_of_renamed_or_removed_requests_and_logs_the_change(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        [$t] = $this->send($env, [$this->signer(['attachment_requests' => [['name' => 'RG'], ['name' => 'Comprovante de residência'], ['name' => 'CPF']]])]);
+        $r = $env->recipients()->first();
+        $requests = SignerAttachments::requests($r);
+        $this->post(route('signing.consent', $t));
+        foreach ($requests as $req) {
+            $this->postJson(route('signing.attachments.store', $t), ['request_id' => $req['id'], 'file' => UploadedFile::fake()->createWithContent("{$req['name']}.pdf", "%PDF-1.4\n%{$req['name']}")])->assertOk();
+        }
+        $paths = RecipientAttachment::orderBy('id')->pluck('path', 'request_id');
+
+        // Correção: o RG fica como está, o comprovante vira outro documento (renomeado) e o CPF passa a ser opcional.
+        $this->actingAs($sender)->post(route('envelopes.correct', $env))->assertRedirect();
+        $this->put(route('envelopes.update', $env), ['recipients' => [$this->signer(['id' => $r->id, 'attachment_requests' => [
+            ['id' => $requests[0]['id'], 'name' => 'RG', 'required' => true],
+            ['id' => $requests[1]['id'], 'name' => 'Conta de luz', 'required' => true],
+            ['id' => $requests[2]['id'], 'name' => 'cpf', 'required' => false],
+        ]])]])->assertSessionHasNoErrors();
+
+        $this->assertSame([$requests[0]['id'], $requests[2]['id']], RecipientAttachment::orderBy('id')->pluck('request_id')->all(), 'o arquivo do pedido renomeado sai; mudar só maiúsculas ou o obrigatório, não');
+        $this->assertFalse(app(DocumentStorage::class)->exists($paths[$requests[1]['id']]), 'o arquivo cifrado também sai do disco');
+        $this->assertSame(['Conta de luz'], app(SignerAttachments::class)->missing($r->fresh()));
+        $this->assertStringContainsString('documentos pedidos: RG, Conta de luz, cpf (opcional)', AuditEvent::where('action', 'recipient_corrected')->value('description'));
+
+        // Só o obrigatório muda: também vai para o histórico.
+        $this->put(route('envelopes.update', $env), ['recipients' => [$this->signer(['id' => $r->id, 'attachment_requests' => [
+            ['id' => $requests[0]['id'], 'name' => 'RG', 'required' => false],
+            ['id' => $requests[1]['id'], 'name' => 'Conta de luz', 'required' => true],
+            ['id' => $requests[2]['id'], 'name' => 'cpf', 'required' => false],
+        ]])]])->assertSessionHasNoErrors();
+        $this->assertStringContainsString('documentos pedidos: RG (opcional), Conta de luz, cpf (opcional)', AuditEvent::where('action', 'recipient_corrected')->latest('id')->value('description'));
+        $this->assertSame(2, RecipientAttachment::count());
+    }
+
+    public function test_without_the_feature_prepare_keeps_or_removes_requests_but_never_adds_one(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        // Pedido que veio de um modelo ou de antes de mudar de plano.
+        $this->put(route('envelopes.update', $env), ['recipients' => [$this->signer(['attachment_requests' => [['name' => 'RG'], ['name' => 'CPF']]])]])->assertSessionHasNoErrors();
+        $r = $env->recipients()->first();
+        $requests = SignerAttachments::requests($r);
+
+        Feature::where('key', 'signer_attachments')->update(['default_enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('attachmentsEnabled', false)->where('envelope.recipients.0.attachment_requests.0.name', 'RG'));
+
+        // Pedido novo e pedido mudado não entram; tirar um entra.
+        $this->put(route('envelopes.update', $env), ['recipients' => [$this->signer(['id' => $r->id, 'attachment_requests' => [
+            ['id' => $requests[0]['id'], 'name' => 'Outro nome', 'required' => false],
+            ['name' => 'Comprovante de renda'],
+            ['id' => 'abcdefgh', 'name' => 'Inventado'],
+        ]])]])->assertSessionHasNoErrors();
+        $this->assertSame([['id' => $requests[0]['id'], 'name' => 'RG', 'help' => null, 'required' => true]], SignerAttachments::requests($r->fresh()));
+        // Tirar o último também (Preparar manda a lista vazia).
+        $this->put(route('envelopes.update', $env), ['recipients' => [$this->signer(['id' => $r->id, 'attachment_requests' => []])]])->assertSessionHasNoErrors();
+        $this->assertNull($r->fresh()->attachment_requests);
+        // Quem entra agora também não recebe pedido.
+        $this->put(route('envelopes.update', $env), ['recipients' => [
+            $this->signer(['id' => $r->id, 'attachment_requests' => []]),
+            $this->signer(['name' => 'Novo', 'email' => 'novo@teste.test', 'attachment_requests' => [['name' => 'RG']]]),
+        ]])->assertSessionHasNoErrors();
+        $this->assertSame([null, null], $env->recipients()->orderBy('id')->pluck('attachment_requests')->all());
     }
 
     public function test_image_metadata_strip_keeps_only_the_orientation_and_drops_png_text(): void

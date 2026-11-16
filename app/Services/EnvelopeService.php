@@ -260,11 +260,14 @@ class EnvelopeService
                     if ($recipient->tax_id && ($reset || (array_key_exists('require_tax_id', $data) && $data['require_tax_id'] !== true))) {
                         $data['tax_id'] = null;
                     }
-                    // Documentos enviados valem para a mesma pessoa e para os pedidos que continuam na lista.
+                    // Documentos enviados valem para a mesma pessoa e para os pedidos que continuam na lista com o mesmo nome
+                    // (o pedido renomeado é outro documento: o arquivo de antes não vale por ele, nem na trilha).
                     if ($reset) {
                         app(SignerAttachments::class)->forget($recipient);
                     } elseif (array_key_exists('attachment_requests', $data)) {
-                        app(SignerAttachments::class)->forget($recipient, collect($data['attachment_requests'] ?? [])->pluck('id')->all());
+                        $names = collect(SignerAttachments::requests($recipient))->mapWithKeys(fn ($a) => [$a['id'] => mb_strtolower($a['name'])]);
+                        app(SignerAttachments::class)->forget($recipient, collect($data['attachment_requests'] ?? [])
+                            ->filter(fn ($a) => $names->get($a['id']) === mb_strtolower($a['name']))->pluck('id')->values()->all());
                     }
                     if ($envelope->status === 'correct') {
                         $this->logCorrection($envelope, $recipient, $data);
@@ -448,8 +451,8 @@ class EnvelopeService
             };
         };
         $document = match (true) {
+            // Sem dependência no servidor: desde 16/11/2026 qualquer foto é aceita, sem o reconhecimento pelo texto (OCR).
             ! feature('auth_document') => ['available' => false, 'reason' => 'não está incluída no seu plano.'],
-            ! app(IdDocumentService::class)->available() => ['available' => false, 'reason' => 'o reconhecimento de documentos não está instalado no servidor.'],
             default => ['available' => true, 'reason' => null],
         };
         $selfie = match (true) {
@@ -644,8 +647,10 @@ class EnvelopeService
             $changes[] = $data['initials'] ? 'passou a rubricar todas as páginas' : 'deixou de rubricar as páginas';
         }
         if (array_key_exists('attachment_requests', $data)) {
-            $before = collect(SignerAttachments::requests($r))->pluck('name')->all();
-            $after = collect($data['attachment_requests'] ?? [])->pluck('name')->all();
+            // Com "(opcional)": deixar um documento obrigatório (ou opcional) também é mudança do pedido.
+            $label = fn (array $a) => $a['name'].($a['required'] ? '' : ' (opcional)');
+            $before = collect(SignerAttachments::requests($r))->map($label)->all();
+            $after = collect($data['attachment_requests'] ?? [])->map($label)->all();
             if ($before !== $after) {
                 $changes[] = 'documentos pedidos: '.($after ? implode(', ', $after) : 'nenhum');
             }

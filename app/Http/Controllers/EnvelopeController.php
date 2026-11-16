@@ -25,10 +25,12 @@ use App\Support\Presenter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EnvelopeController extends Controller
@@ -332,6 +334,21 @@ class EnvelopeController extends Controller
                 }
                 unset($r);
             }
+            // Documentos pedidos, com a mesma regra: sem a funcionalidade não se pede documento novo nem se muda um pedido;
+            // manter ou tirar os que já estavam (vindos de modelo/cópia ou de antes de mudar de plano) continua permitido.
+            if (! feature('signer_attachments')) {
+                $current = $envelope->recipients()->get()->keyBy('id');
+                foreach ($data['recipients'] as &$r) {
+                    if (! array_key_exists('attachment_requests', $r)) {
+                        continue;
+                    }
+                    $before = ($prev = $current->get((int) ($r['id'] ?? 0))) ? collect(SignerAttachments::requests($prev))->keyBy('id') : collect();
+                    $r['attachment_requests'] = collect($r['attachment_requests'] ?? [])
+                        ->map(fn ($a) => is_array($a) && is_string($a['id'] ?? null) ? $before->get($a['id']) : null)
+                        ->filter()->unique('id')->values()->all();
+                }
+                unset($r);
+            }
             $this->service->syncRecipients($envelope, $data['recipients'], (bool) ($data['signing_order_enabled'] ?? $envelope->signing_order_enabled));
         }
         $envelope->update(collect($data)->except('recipients')->all());
@@ -577,10 +594,13 @@ class EnvelopeController extends Controller
         $item = collect(SignerAttachments::requests($attachment->recipient))->firstWhere('id', $attachment->request_id);
         $download = $request->boolean('baixar');
         app(AuditLogger::class)->log($envelope, 'attachment_viewed', auth()->user()->name.($download ? ' baixou' : ' abriu').' o documento “'.($item['name'] ?? 'Documento').'” ('.$attachment->name.') enviado por '.$attachment->recipient?->name);
+        // O nome vem de quem assina (acentos, "%"): vai em UTF-8 no filename*, com um nome só em ASCII como reserva.
+        $name = trim((string) preg_replace('/[\x00-\x1F\x7F\/\\\\"%]+/u', ' ', (string) $attachment->name)) ?: 'documento';
+        $fallback = trim((string) preg_replace('/[^\x20-\x7E]+|[\/\\\\"%]+/', '', Str::ascii($name))) ?: 'documento';
 
         return response($content, 200, [
             'Content-Type' => $attachment->mime,
-            'Content-Disposition' => ($download ? 'attachment' : 'inline').'; filename="'.addcslashes($attachment->name, '"\\').'"',
+            'Content-Disposition' => HeaderUtils::makeDisposition($download ? 'attachment' : 'inline', $name, $fallback),
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
