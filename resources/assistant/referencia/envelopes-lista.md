@@ -1,158 +1,151 @@
 # Lista de envelopes, pastas e ações em lote
 
 ## Para que serve
-Esta é a tela principal da área **Envelopes**. Nela você pode:
-- ver os envelopes que enviou ou recebeu;
-- pesquisar e filtrar;
-- organizar os envelopes em pastas;
-- exportar a lista;
-- agir sobre cada envelope ou sobre vários de uma vez.
+É a área **Envelopes**, onde o cliente acompanha todos os envelopes que enviou ou recebeu. Nela é possível:
+- pesquisar e filtrar envelopes;
+- abrir, assinar, reenviar, corrigir, baixar, copiar, anular ou eliminar um envelope;
+- organizar envelopes em pastas pessoais;
+- aplicar ações em vários envelopes de uma vez;
+- exportar a lista em CSV.
 
-O título da página mostra a visão aberta no momento. Pode ser uma das visões fixas ou o nome de uma pasta sua.
+O título da página mostra a pasta que está aberta.
 
-## Visões fixas
-- **Todos os envelopes**: todos os envelopes que você pode ver.
-- **Ação necessária**: envelopes em andamento em que você é destinatário e ainda falta a sua parte.
-- **Rascunhos**: envelopes criados e ainda não enviados.
-- **Em curso**: envelopes enviados e ainda não finalizados.
-- **Concluídos**: envelopes finalizados.
-- **Expiram em breve**: envelopes em andamento com data de expiração nos próximos 7 dias.
-- **Eliminados**: envelopes que foram eliminados e ainda podem ser restaurados.
+## Pastas do sistema
+- **Todos os envelopes**: tudo o que a pessoa pode ver.
+- **Ação necessária**: envelopes em andamento em que você é destinatário e ainda não assinou.
+- **Rascunhos**: envelopes começados e ainda não enviados.
+- **Em curso**: envelopes enviados que ainda estão em andamento, inclusive os que estão em correção.
+- **Concluídos**: envelopes assinados por todos.
+- **Expiram em breve**: envelopes em andamento com prazo de expiração nos próximos 7 dias.
+- **Eliminados**: envelopes eliminados. Daqui eles podem ser restaurados.
 
 ## Quem vê o quê (perfis)
-- **Administrador**: vê os envelopes de toda a conta e pode alterar qualquer envelope.
-- **Remetente**: vê apenas os envelopes que enviou ou recebeu. O filtro **Remetente** não aparece para este perfil. Só altera os envelopes que ele mesmo enviou.
-- **Visualizador**: vê os envelopes de toda a conta e não tem o botão **Enviar para assinatura**. Pode abrir, baixar, copiar e ver o histórico. As ações de alteração valem apenas para envelopes que ele mesmo enviou. São elas: **Reenviar**, **Corrigir**, **Anular**, **Eliminar**, **Restaurar** e **Mover para pasta**.
+- **Administrador**: vê os envelopes de toda a conta e pode alterar qualquer um deles.
+- **Remetente**: vê apenas os envelopes que enviou e os que recebeu. Pode alterar apenas os que ele mesmo enviou. O filtro **Remetente** não aparece para esse perfil.
+- **Visualizador**: vê os envelopes de toda a conta, mas não envia. O botão **Enviar para assinatura** não aparece para ele, e ele não altera envelopes de outras pessoas.
+- O botão **Enviar para assinatura** também depende de o plano permitir o envio de envelopes.
 
 ## Botões do topo
 - **Enviar para assinatura**: cria um rascunho e abre a tela de preparação do envelope.
-  - Aparece só se o seu plano permitir envio.
-  - Não aparece para o perfil visualizador.
-- **Exportar CSV**: baixa uma planilha com os envelopes do filtro atual.
-  - Inclui todas as páginas do resultado, até 5.000 envelopes.
-  - Não depende da seleção feita na lista.
-  - Colunas: ID, Assunto, Estado, Remetente, Destinatários, Enviado em, Concluído em e Última alteração.
-  - Os dados são separados por ponto e vírgula e o arquivo abre no Excel com acentos corretos.
-- **Excluir pasta**: aparece apenas quando uma pasta sua está aberta. Veja a seção "Pastas".
+- **Exportar CSV**: baixa uma planilha com os envelopes da pasta e dos filtros atuais. O limite é de 5.000 envelopes por exportação. A planilha não depende dos envelopes que estão selecionados.
+- **Excluir pasta**: aparece apenas dentro de uma pasta criada por você (veja "Pastas pessoais").
 
 ## Pesquisa e filtros
-- **Pesquisar envelopes**: procura pelo nome do envelope, pelo nome ou e-mail de um destinatário, ou pelo ID exato do envelope. O resultado atualiza sozinho assim que você para de digitar.
-- **Data**: filtra pela data da última alteração do envelope.
-  - Opções: **Últimas 24 horas**, **Últimos 7 dias**, **Últimos 30 dias**, **Últimos 6 meses**, **Últimos 12 meses** e **Qualquer data**.
-  - O padrão é **Últimos 6 meses**.
-- **Remetente**: escolha entre **Enviados por mim** e **Todos os remetentes**. Disponível para administrador e visualizador.
-- **Estado**: permite marcar mais de uma opção ao mesmo tempo. Opções: **Em curso**, **Concluído**, **Recusado**, **Anulado**, **Expirado** e **Rascunho**.
-- **Envio em massa: (nome)**: aparece quando você chega à lista pelos envelopes de um envio em massa.
-  - Clicar no nome abre o envio em massa.
-  - O "x" remove esse filtro.
-- **Limpar filtros**: aparece quando há pesquisa, estado marcado ou data diferente do padrão.
-  - Volta a pesquisa e o estado para vazio e a data para 6 meses.
-  - Não altera o filtro **Remetente** nem o de envio em massa.
+- **Pesquisar envelopes**: busca pelo nome do envelope, pelo nome ou e-mail de um destinatário, ou pelo código exato do envelope. A lista se atualiza sozinha logo depois que você para de digitar.
+- **Data**: considera a data da última alteração do envelope. As opções são:
+  - **Últimas 24 horas**
+  - **Últimos 7 dias**
+  - **Últimos 30 dias**
+  - **Últimos 6 meses** (é o padrão)
+  - **Últimos 12 meses**
+  - **Qualquer data**
+- **Remetente** (somente para administrador e visualizador): **Enviados por mim** ou **Todos os remetentes**.
+- **Estado**: permite marcar mais de uma opção entre **Em curso**, **Concluído**, **Recusado**, **Anulado**, **Expirado** e **Rascunho**.
+- Filtro **Envio em massa: (nome)**: aparece quando você chega à lista pelos envelopes de um envio em massa.
+  - Clique nele para abrir o envio em massa.
+  - Clique no X para remover o filtro.
+- **Limpar filtros**: apaga a pesquisa e o estado, e volta a data para **Últimos 6 meses**. Ele não remove o filtro de envio em massa (que sai pelo X) nem muda o filtro **Remetente**.
 
 ## A tabela
-Cada linha mostra:
-- **Nome**: o nome do envelope. Clicar nele abre os detalhes. Logo abaixo aparece "Para:" com os destinatários.
-- **Estado**: a situação atual, com o andamento e de quem se espera a ação.
-- **Última alteração**: data e hora da última mudança.
+- Colunas:
+  - **Nome**, com a linha "Para:" listando os destinatários;
+  - **Estado**, com o andamento das assinaturas;
+  - **Última alteração**.
+- Para ordenar, clique em **Nome**, **Estado** ou **Última alteração**. O primeiro clique ordena do maior para o menor; o segundo clique inverte. Sem escolha, a lista vem dos alterados mais recentemente para os mais antigos.
+- Clique no nome do envelope para abrir os detalhes.
+- No celular, o estado aparece embaixo do nome. Quando falta a sua assinatura, o botão **Assinar** também aparece ali.
+- Paginação: 5, 10, 25 (padrão) ou 50 envelopes por página.
 
-Ordenação:
-- Clique em **Nome**, **Estado** ou **Última alteração** para ordenar. Clique de novo para inverter a ordem.
-- O padrão é pela alteração mais recente primeiro.
+## Botão principal de cada envelope
+O botão ao lado de cada envelope muda conforme a situação:
 
-Itens por página:
-- Escolha entre 5, 10, 25 ou 50. O padrão é 25.
-
-No celular:
-- O estado aparece abaixo do nome e a coluna de data fica oculta.
-- O botão principal da linha também fica oculto. Use o menu ⋮.
-
-## Botão principal de cada linha
-O botão muda conforme a situação do envelope:
-
-| Situação do envelope | Botão | O que faz |
+| Situação | Botão | O que acontece |
 |---|---|---|
-| Eliminado | **Restaurar** | Devolve o envelope à lista ("Restaurado.") |
-| Rascunho | **Editar** | Abre a preparação |
-| Aguardando a sua assinatura | **Assinar** (destacado) | Abre a assinatura |
-| Enviado, aguardando outros | **Reenviar** | Reenvia aos destinatários pendentes ("**"(nome)" foi reenviado aos destinatários.**") |
-| Concluído | **Baixar** | Baixa o documento assinado, com a trilha de assinaturas |
-| Recusado, anulado, expirado etc. | **Copiar** | Cria uma cópia como rascunho e abre a preparação ("Cópia criada como rascunho.") |
+| Eliminado | **Restaurar** | O envelope volta. Aviso: "Restaurado." |
+| Rascunho | **Editar** | Abre a preparação do envelope. |
+| Em correção | **Corrigir** | Volta para a tela de correção. |
+| Falta a sua assinatura | **Assinar** (em destaque) | Abre a assinatura do documento. |
+| Enviado, aguardando outras pessoas | **Reenviar** | Reenvia aos destinatários. Aviso: ""(nome do envelope)" foi reenviado aos destinatários." |
+| Concluído | **Baixar** | Baixa o documento assinado (o documento com a trilha de assinaturas). |
+| Recusado, anulado ou expirado | **Copiar** | Cria uma cópia como rascunho. |
 
-## Menu ⋮ (mais ações)
-- **Continuar editando**: para rascunhos.
-- **Reenviar**: para envelopes em andamento.
-- **Corrigir**: para envelopes em andamento.
-  - Abre a preparação com o aviso "Faça as correções e envie novamente."
-  - Os destinatários só voltam a assinar depois que você enviar as correções.
-- **Baixar documento**: baixa o documento assinado, se o envelope estiver concluído. Nos demais casos, baixa o documento original.
-- **Copiar**: cria um rascunho igual ao envelope.
-- **Salvar como modelo**: cria um modelo a partir do envelope ("Modelo criado a partir do envelope."). Aparece só se o seu plano incluir modelos.
-- **Histórico**: abre os detalhes do envelope com o histórico.
-- **Anular**: para envelopes em andamento, inclusive os que estão em correção.
-- **Eliminar**: para envelopes que não estão em andamento.
-  - Mostra a mensagem "Envelope eliminado." com o botão **Desfazer**.
-- Em envelopes eliminados, o menu mostra apenas **Restaurar**.
+## Menu de mais ações (⋮)
+- **Continuar editando**: aparece em rascunhos.
+- **Continuar correção**: aparece em envelopes em correção.
+- **Reenviar**: aparece em envelopes enviados e ainda em andamento.
+- **Corrigir**: aparece em envelopes enviados e ainda em andamento. Abre a preparação com o aviso "Faça as correções e envie novamente."
+- **Baixar documento**: baixa o documento assinado se o envelope estiver concluído. Nos outros casos, baixa o documento original. Cada download fica registrado no histórico do envelope.
+- **Copiar**: cria um rascunho com o mesmo conteúdo e o abre. Aviso: "Cópia criada como rascunho."
+- **Salvar como modelo**: aparece apenas se o plano incluir modelos. Aviso: "Modelo criado a partir do envelope."
+- **Histórico**: abre os detalhes do envelope já mostrando o histórico.
+- **Anular**: aparece em envelopes em andamento, inclusive em correção (veja a seção seguinte).
+- **Eliminar**: aparece em envelopes que não estão em andamento.
+  - O efeito é imediato.
+  - Aviso: "Envelope eliminado.", com o botão **Desfazer**.
+  - O envelope vai para **Eliminados**.
+- Num envelope eliminado, o menu mostra apenas **Restaurar**.
 
-As opções **Continuar editando**, **Reenviar**, **Corrigir**, **Anular**, **Eliminar** e **Restaurar** só aparecem para o administrador ou para quem enviou o envelope.
+As opções **Continuar editando**, **Continuar correção**, **Reenviar**, **Corrigir**, **Anular**, **Eliminar** e **Restaurar** só aparecem para o administrador ou para quem enviou o envelope.
 
-## Anular envelope
-Ao clicar em **Anular**, abre a janela **Anular envelope**. Ela avisa que:
-- as assinaturas pendentes serão canceladas;
-- quem já assinou recebe um e-mail com o motivo;
-- quem ainda não assinou perde o acesso ao documento.
+## Anular um envelope
+Ao escolher **Anular**, abre a janela **Anular envelope**, com este aviso: "Ao anular, as assinaturas pendentes são canceladas. Quem já assinou recebe um e-mail com o motivo; quem ainda não assinou perde o acesso ao documento. Não dá para desfazer."
 
-Como preencher:
-1. Em **Motivo da anulação \***, escolha uma opção:
-   - **Uma ou mais partes recusaram os termos**
-   - **É necessário atualizar e reenviar o documento**
-   - **Outro motivo**
-2. Se escolher **Outro motivo**, descreva o motivo em até 200 caracteres. O botão **Anular** só fica ativo depois que o campo é preenchido.
-3. Clique em **Anular** para confirmar, ou em **Cancelar** para desistir.
-
-Depois de confirmar, aparece a mensagem "**"(nome)" foi anulado.**"
-
-Se aparecer "**Informe o motivo da anulação.**", escolha ou escreva um motivo e tente de novo.
+- **Motivo da anulação** é obrigatório. As opções são:
+  - **Uma ou mais partes recusaram os termos**
+  - **É necessário atualizar e reenviar o documento**
+  - **Outro motivo**: abre um campo **Descreva o motivo**, com até 200 caracteres. O botão **Anular** só fica ativo depois que o motivo é preenchido.
+- Ao confirmar em **Anular**, aparece o aviso ""(nome do envelope)" foi anulado." Para desistir, use **Cancelar**.
+- Erro "Informe o motivo da anulação.": escolha um motivo ou descreva o seu em **Outro motivo**.
 
 ## Ações em lote
-1. Marque as caixas das linhas desejadas. A caixa **Selecionar tudo** marca apenas os envelopes da página atual.
-2. Uma barra mostra "**N selecionado(s)**" com as ações disponíveis:
-   - Na visão **Eliminados**: **Restaurar**. Mensagem: "N envelope(s) restaurado(s)."
-   - Nas demais visões:
-     - **Mover para pasta**: aparece só se o seu plano incluir pastas. Mensagem: "N envelope(s) movido(s)."
-     - **Eliminar**: mensagem "N envelope(s) eliminado(s)." com o botão **Desfazer**.
-   - **Limpar seleção**: desmarca tudo.
+1. Marque a caixa ao lado de cada envelope. A caixa **Selecionar tudo** marca todos os envelopes da página atual.
+2. Aparece uma barra com "1 selecionado" ou "N selecionados" e os botões:
+   - fora de **Eliminados**: **Mover para pasta** (apenas se o plano incluir pastas) e **Eliminar**;
+   - em **Eliminados**: **Restaurar**;
+   - **Limpar seleção**, que desmarca tudo.
 
 Regras:
-- Quem não é administrador só altera em lote os envelopes que enviou. Os demais selecionados são ignorados, por isso o número na mensagem pode ser menor que o de selecionados.
-- Envelopes em andamento não são eliminados. A mensagem acrescenta: "**M em curso não foram alterados (anule antes).**" Para resolver, anule esses envelopes e elimine depois.
-- Ao trocar de página ou de filtro, a seleção mantém apenas os envelopes que continuam visíveis.
+- O limite é de até 500 envelopes por ação.
+- Quem não é administrador altera apenas os envelopes que enviou. Os demais selecionados são ignorados, e por isso o número no aviso pode ser menor que o de selecionados. Um visualizador, por exemplo, normalmente verá "0 envelope(s) eliminado(s)."
+- Envelopes em andamento não são eliminados. É preciso anulá-los antes.
 
-## Pastas
-- As pastas são pessoais: cada usuário vê apenas as próprias pastas.
-- O nome da pasta é obrigatório e pode ter até 80 caracteres.
-  - Ao criar, a pasta abre e aparece a mensagem "Pasta criada."
-  - Ao renomear, aparece a mensagem "Pasta renomeada."
-- A janela **Mover para pasta**:
-  - lista as suas pastas;
-  - tem a opção **Remover da pasta**;
-  - mostra "Crie uma pasta primeiro." se você ainda não tiver nenhuma.
-- Um envelope fica em uma pasta por vez. Movê-lo para outra pasta tira ele da anterior.
-- **Excluir pasta** apaga a pasta na hora, sem pedir confirmação.
-  - Os envelopes não são apagados.
-  - Aparece a mensagem "Pasta eliminada. Os envelopes continuam em "Todos"."
+Avisos:
+- "N envelope(s) eliminado(s).", com o botão **Desfazer**, que restaura os envelopes.
+- "N envelope(s) restaurado(s)."
+- "N envelope(s) movido(s)."
+- Quando algum envelope foi pulado, o aviso acrescenta: "N em curso não foram alterados (anule antes)." Para resolver, anule esses envelopes e repita a ação.
+
+## Pastas pessoais
+- As pastas são de cada usuário: só você vê e organiza as suas.
+- O nome da pasta é obrigatório e tem até 80 caracteres.
+  - Ao criar, aparece o aviso "Pasta criada." e a pasta abre.
+  - Ao renomear, aparece o aviso "Pasta renomeada."
+- **Mover para pasta** abre uma janela com a lista das suas pastas. Clique em uma pasta para mover os envelopes selecionados para ela.
+  - **Remover da pasta** tira os envelopes da pasta.
+  - Se você ainda não tem pastas, a janela mostra "Crie uma pasta primeiro."
+- Um envelope colocado numa pasta continua aparecendo também em **Todos os envelopes**.
+- **Excluir pasta** (dentro da pasta):
+  - Vale na hora, sem pedido de confirmação.
+  - Aviso: "Pasta eliminada. Os envelopes continuam em "Todos os envelopes".", com o botão **Desfazer**.
+  - Os envelopes não são apagados. Se a pasta for restaurada, eles voltam com ela, e aparece o aviso "Pasta restaurada."
+- Ao tentar abrir uma pasta eliminada ou que não é sua, você é levado para **Todos os envelopes**.
 
 ## Lista vazia
-- Com pesquisa ativa, aparece "**Nenhum resultado**" com a dica "Tente outro termo ou limpe os filtros."
-- Sem pesquisa, aparece "**Nenhum envelope aqui**" com a dica "Envie um documento para assinatura para começar." e o botão **Enviar para assinatura**, se o seu perfil e o seu plano permitirem.
+- Com filtros ativos: "Nenhum resultado – Tente outro termo ou limpe os filtros.", com o botão **Limpar filtros**.
+- Em **Eliminados**: "Nenhum envelope eliminado – Os envelopes eliminados ficam aqui e podem ser restaurados."
+- Em **Ação necessária**: "Nada para você assinar – Quando alguém enviar um documento para você, ele aparece aqui."
+- Em **Rascunhos**: "Nenhum rascunho – Os envelopes que você começa a preparar e ainda não enviou ficam aqui."
+- Nas outras pastas: "Nenhum envelope aqui – Envie um documento para assinatura para começar."
+- Em **Rascunhos** e nas outras pastas, quem pode enviar vê também o botão **Enviar para assinatura**.
 
-## Mensagens de erro
-- "**Você não tem permissão para alterar este envelope.**": apenas o administrador ou quem enviou o envelope pode editar, reenviar, corrigir, anular, eliminar ou restaurar. Peça a essa pessoa ou a um administrador da conta.
-- "**Você não tem acesso a este envelope.**": o envelope não está visível para o seu perfil. O perfil remetente vê apenas o que enviou ou recebeu.
+## Mensagens de erro de permissão
+- "Você não tem permissão para alterar este envelope.": aparece ao tentar editar, corrigir, reenviar, anular, eliminar ou restaurar um envelope que você não enviou, sem ser administrador. Peça a ação a quem enviou o envelope ou a um administrador da conta.
+- "Você não tem acesso a este envelope.": aparece ao tentar ver, copiar ou baixar um envelope que não aparece na sua lista. Peça acesso a um administrador ou a quem enviou o envelope.
 
 ## Dúvidas comuns
-- **Não encontro um envelope antigo.** O filtro **Data** começa em **Últimos 6 meses**. Escolha **Qualquer data** e confira também os filtros **Estado** e **Remetente**.
-- **Não vejo os envelopes dos colegas.** O perfil remetente vê apenas os próprios envelopes. Administrador e visualizador podem escolher **Todos os remetentes**.
-- **Não consigo eliminar um envelope em andamento.** É preciso anulá-lo antes.
-- **Não aparece Mover para pasta ou Salvar como modelo.** Essas opções dependem do plano contratado.
-- **Eliminei por engano.** Clique em **Desfazer** logo após eliminar, ou abra **Eliminados** e use **Restaurar**.
-- **Não vejo a pasta de um colega.** As pastas são individuais de cada usuário.
+- **"Meu envelope antigo sumiu."** O filtro **Data** começa em **Últimos 6 meses**. Mude para **Últimos 12 meses** ou **Qualquer data**.
+- **"Não vejo envelopes dos colegas."** O remetente vê apenas os próprios envelopes e os que recebeu. O administrador e o visualizador precisam escolher **Todos os remetentes** no filtro **Remetente**.
+- **"Não consigo eliminar um envelope."** Envelopes em andamento não podem ser eliminados. Use **Anular** primeiro.
+- **"Eliminei sem querer."** Clique em **Desfazer** no aviso. Se o aviso já sumiu, abra **Eliminados** e use **Restaurar**.
+- **"Não aparece Mover para pasta / Salvar como modelo."** Esses recursos dependem do plano da conta.
+- **"Excluí a pasta e perdi os envelopes?"** Não. Eles continuam em **Todos os envelopes**.

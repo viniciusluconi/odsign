@@ -1,111 +1,132 @@
 # Dados da conta e usuários
 
-## Para que serve
+Esta área tem duas páginas dentro de **Configurações**:
 
-Esta área reúne duas telas de **Configurações**:
+- **Conta**: dados da empresa, plano atual e padrões dos envelopes novos.
+- **Usuários**: as pessoas da equipe que entram na conta.
 
-- **Configurações da conta**: dados da empresa, plano atual e padrões dos envelopes (lembretes, expiração e aviso de abertura).
-- **Usuários**: as pessoas que acessam a conta, com o papel e o estado de cada uma.
+Outros assuntos ficam em outros lugares:
 
-Se alguém não encontra essas opções no menu, o papel dela pode não dar acesso a essas telas. Nesse caso, a pessoa deve falar com um administrador da conta.
+- Os dados de cada pessoa (nome, e-mail, senha, celular, assinatura) ficam em **Meu perfil**.
+- Os tokens da API e os webhooks ficam em **Configurações › API**.
 
-Os tokens de acesso à API e os webhooks não ficam aqui. Eles ficam em **Configurações › API**.
+## Conta: para que serve
 
-## Configurações da conta
+Na tela **Configurações da conta** você cadastra os dados da empresa e define como os envelopes novos saem por padrão. Para gravar qualquer mudança, clique em **Salvar**. A mensagem de confirmação é: "Configurações da conta salvas."
 
-### Bloco Empresa
+## Conta: cartão Empresa
 
-- **Nome**: obrigatório, com até 150 caracteres.
-- **CPF/CNPJ**: opcional, com até 20 caracteres.
-- **E-mail de cobrança**: opcional. Se for preenchido, precisa ser um e-mail válido.
-- **Plano atual**: mostra o nome do plano da conta. Se não houver plano, aparece "—". O link **Plano e cobrança** leva à tela do plano.
+- **Nome**: obrigatório, até 150 caracteres.
+- **CPF ou CNPJ**: opcional, até 20 caracteres.
+- **E-mail de cobrança**: opcional. A ajuda do campo diz "Recebe as cobranças do plano.". Ele é diferente do e-mail de login dos usuários.
+- **Plano atual**: mostra o nome do plano contratado, ou **Sem plano**.
+- **Ver plano e cobrança**: leva à página de plano e cobrança, onde você vê o plano ou muda de plano.
 
-### Bloco Padrões dos envelopes
+## Conta: cartão Padrões dos envelopes
 
-**Lembretes**
-- **Lembretes automáticos ligados por padrão**: vem desligado se nunca foi alterado.
-- **Dias até o 1º**: quantos dias esperar até o primeiro lembrete. Aceita de 1 a 60. O padrão é 1.
-- **Intervalo (dias)**: dias entre um lembrete e o seguinte. Aceita de 1 a 60. O padrão é 2.
+O aviso do cartão diz: "Valem para os envelopes novos. Em cada envelope, dá para mudar em Lembretes e expiração."
 
-**Expiração**
-- **Envelopes expiram**: vem ligado se nunca foi alterado.
-- **Dias até expirar**: aceita de 1 a 365. O padrão é 120.
-- **Avisar dias antes**: quantos dias antes da expiração o aviso é dado. Aceita de 0 a 60. O padrão é 3.
+Os envelopes já enviados não mudam quando você altera estes padrões.
 
-**Aviso de abertura**
-- **Avisar o remetente por e-mail quando o destinatário abrir o documento**: vem ligado se nunca foi alterado.
+**Lembretes automáticos** (vem desligado)
+- Com a opção ligada, os envelopes novos saem com lembretes para quem ainda não assinou.
+- **Primeiro após (dias)**: de 1 a 60. O padrão é 1.
+- **Repetir a cada (dias)**: de 1 a 60. O padrão é 2.
 
-### Salvar
+**Prazo de validade** (vem ligado)
+- Com a opção ligada, os envelopes novos têm um prazo para serem concluídos.
+- **Expira após (dias)**: de 1 a 365. O padrão é 120.
+- **Avisar antes (dias)**: de 0 a 60. O padrão é 3. A ajuda do campo diz "0 desliga o aviso."
 
-- Clique em **Salvar**. A confirmação é: "Configurações da conta salvas."
-- Se o **Nome** ficar vazio ou algum número estiver fora dos limites, a tela mostra o erro no campo e não salva. Corrija o valor e salve de novo.
+**Aviso de abertura** (vem ligado)
+- O remetente recebe um e-mail quando cada destinatário abre o documento.
 
-## Usuários
+Os campos de dias só aparecem com a opção ligada. Se você desligar a opção, os números ficam guardados para quando ela for ligada de novo.
 
-### O que aparece na tela
+Se um número estiver fora do limite, o campo aparece com uma mensagem de erro abaixo dele, mesmo com a opção desligada. Para resolver, corrija o valor para dentro da faixa permitida e clique em **Salvar**.
 
-- **Exibir**: escolha entre **Ativos** (todos os usuários não excluídos, inclusive os bloqueados) e **Excluídos**.
-- **Contador**: mostra "X usuário(s)" da lista exibida. Quando o plano tem limite de usuários, aparece também "· limite do plano: N".
-- **Colunas da tabela**:
-  - **Nome**: foto ou iniciais, nome, e-mail e celular. Se o celular ainda não foi confirmado pela pessoa, aparece **(não confirmado)**.
-  - **Papel**.
-  - **Estado**: **Ativo** ou **Bloqueado**.
-  - **Último acesso**.
-- **No celular**: algumas colunas ficam escondidas. O papel e o estado aparecem abaixo do nome.
-- **Menu de ações** (botão de três pontinhos em cada linha):
-  - Na lista de ativos: **Editar** e **Excluir**.
-  - Na lista de excluídos: **Restaurar**.
+## Usuários: para que serve
 
-### Adicionar usuário
+Na página **Usuários** você cadastra e gerencia quem usa a conta. Essa gestão é tarefa do administrador.
+
+## Usuários: papéis
+
+- **Administrador**: cuida de toda a conta: usuários, plano e cobrança, API e os envelopes de todos.
+- **Remetente**: envia envelopes e vê os que enviou e os que recebeu. É o papel já escolhido ao adicionar alguém.
+- **Visualizador**: acompanha e baixa os envelopes de toda a conta, sem enviar.
+
+## Usuários: a lista
+
+- **Exibir**: escolha **Ativos** ou **Excluídos**.
+- **Contador**: mostra, por exemplo, "3 de 5 usuários do plano" quando o plano tem limite, ou só "3 usuários" quando não tem. Na lista de excluídos aparece, por exemplo, "2 usuários excluídos".
+- **Colunas**: **Nome**, **Papel**, **Estado** e **Último acesso**.
+  - Abaixo do nome aparecem o e-mail e o celular.
+  - **(você)** marca o seu próprio usuário.
+  - **(não confirmado)** indica que a pessoa ainda não confirmou o celular.
+  - O **Estado** aparece como **Ativo** ou **Bloqueado**.
+  - O **Último acesso** mostra a data ou **Nunca entrou**.
+  - No celular, algumas colunas somem e o papel e o estado aparecem abaixo do nome.
+- **Lista vazia**:
+  - Em **Ativos**: "Nenhum usuário – Adicione as pessoas da sua equipe que vão usar a conta."
+  - Em **Excluídos**: "Nenhum usuário excluído – Quem você excluir aparece aqui e pode ser restaurado."
+- **Menu de três pontos de cada linha**: **Editar** e **Excluir**. Na lista de excluídos, o menu traz **Restaurar**.
+
+## Adicionar usuário
 
 1. Clique em **Adicionar usuário**.
-2. Preencha o painel:
-   - **Nome**: obrigatório, com até 150 caracteres.
-   - **E-mail**: obrigatório. Não pode já estar em uso por outro usuário.
-   - **Celular (WhatsApp)**: é obrigatório quando a plataforma exige confirmação do celular pelo WhatsApp. Abaixo do campo aparece: "A pessoa confirma o número com um código pelo WhatsApp no primeiro acesso."
-   - **Papel**: vem preenchido como remetente. Pode ser trocado por outro papel da lista.
-   - **Senha**: obrigatória. O tamanho mínimo aparece na ajuda do campo ("Mínimo de … caracteres.").
-3. Clique em **Salvar**, ou em **Cancelar** para fechar sem salvar.
+2. Preencha os campos:
+   - **Nome**: obrigatório.
+   - **E-mail**: obrigatório. É o login da pessoa e não pode estar em uso por outro usuário.
+   - **Celular (WhatsApp)**: pode ser obrigatório. A pessoa confirma o número com um código pelo WhatsApp no primeiro acesso.
+   - **Papel**: abaixo do campo aparece o que o papel escolhido pode fazer.
+   - **Senha**: obrigatória. Respeite o mínimo de caracteres indicado abaixo do campo.
+3. Clique em **Salvar**. A mensagem de confirmação é: "Usuário criado." Para fechar sem salvar, clique em **Cancelar**.
 
-O que acontece depois:
-- A confirmação é "Usuário criado."
-- O usuário já nasce **Ativo**, com o e-mail considerado confirmado.
-- Combine com a pessoa o e-mail e a senha definidos, para que ela consiga entrar.
+O usuário já nasce **Ativo**. Importante: "O ODSign não envia convite: passe o e-mail e a senha à pessoa por um canal seguro."
 
-### Limite de usuários do plano
+## Editar usuário
 
-- Se a conta já atingiu o limite do plano, aparece "Limite de N usuários do plano atingido." e o usuário não é criado.
-- Usuários bloqueados continuam contando no limite. Usuários excluídos não contam.
-- Para resolver, há duas saídas:
-  - Excluir um usuário que não é mais usado.
-  - Mudar de plano em **Plano e cobrança**.
+Os campos são os mesmos do cadastro, com estas diferenças:
 
-### Editar usuário
+- **Estado**: escolha **Ativo** ou **Bloqueado**. A ajuda do campo diz "Bloqueado não entra, mas os envelopes dele continuam na conta."
+- **Nova senha (opcional)**: se ficar vazio, a senha não muda. Use este campo quando a pessoa esquecer a senha.
+- **Celular**: trocar o número pede uma nova confirmação pelo WhatsApp.
 
-Em **⋮ › Editar** você pode alterar:
+Ao salvar, a mensagem de confirmação é: "Usuário atualizado."
 
-- **Nome**, **E-mail**, **Celular (WhatsApp)** e **Papel**.
-- **Estado**: **Ativo** ou **Bloqueado**. Use **Bloqueado** para suspender o acesso da pessoa sem excluí-la.
-- **Nova senha (opcional)**: se ficar em branco, a senha atual não muda.
+Quando você edita o próprio usuário, o **Papel** fica travado com o aviso "Você não pode tirar o seu próprio acesso de administrador." e o campo **Estado** não aparece.
 
-Regras importantes:
-- Se você trocar o celular, aparece o aviso "Trocar o número pede uma nova confirmação pelo WhatsApp."
-- Ao salvar, a confirmação é "Usuário atualizado."
-- Você não pode tirar de si mesmo o papel de administrador nem bloquear o próprio usuário. Se tentar, aparece "Você não pode remover seu próprio acesso de administrador." Para isso, outro administrador precisa fazer a alteração.
+## Excluir e restaurar
 
-### Excluir e restaurar
+- **Excluir** é imediato. A mensagem é "Usuário excluído." e traz o botão **Desfazer**.
+- A pessoa excluída vai para **Exibir › Excluídos**. Para trazê-la de volta, use **Restaurar**. A mensagem é: "Usuário restaurado."
+- Você não consegue excluir a si mesmo: a opção nem aparece no seu usuário.
 
-- **⋮ › Excluir** tira o usuário da lista de ativos. A confirmação é "Usuário excluído." e vem acompanhada do botão **Desfazer**, que reverte na hora.
-- Não é possível excluir o próprio usuário. Se tentar, aparece "Você não pode excluir a si mesmo."
-- Para trazer alguém de volta depois:
-  1. Em **Exibir**, escolha **Excluídos**.
-  2. No usuário, clique em **⋮ › Restaurar**.
-  3. A confirmação é "Usuário restaurado."
+## Limite de usuários do plano
+
+- **Quem conta no limite**: os usuários da lista **Ativos**, incluindo os bloqueados. Os excluídos não contam.
+- **Ao atingir o limite**: o contador fica destacado e o botão **Adicionar usuário** fica desativado. Passando o mouse sobre o botão, aparece: "O plano permite até N usuários. Para adicionar mais, mude de plano em Plano e cobrança."
+
+## Mensagens de erro e como resolver
+
+- **"Limite de N usuários do plano atingido."**
+  - Exclua um usuário que não usa mais a conta. Bloquear não libera vaga.
+  - Ou mude de plano em **Plano e cobrança**.
+- **"Você não pode remover seu próprio acesso de administrador."**
+  - Peça a outro administrador para fazer a alteração.
+- **"Você não pode excluir a si mesmo."**
+  - Outro administrador precisa fazer a exclusão.
+- **Erro no campo E-mail**
+  - O e-mail já pertence a outro usuário. Use outro e-mail.
+- **Erro no campo Senha**
+  - A senha não atende ao mínimo de caracteres indicado abaixo do campo.
 
 ## Dúvidas comuns
 
-- **"Bloqueei alguém, mas o contador não diminuiu."** É o esperado: usuários bloqueados continuam na lista de **Ativos** e contam no limite do plano. Para liberar a vaga, é preciso excluir o usuário.
-- **"Não consigo usar o e-mail de uma pessoa."** Esse e-mail já está cadastrado em outro usuário. Use outro e-mail ou verifique se a pessoa já tem acesso.
-- **"Aparece (não confirmado) ao lado do celular."** A pessoa ainda não confirmou o número com o código enviado pelo WhatsApp. Isso é feito no primeiro acesso dela, ou depois de o número ser trocado.
-- **"Como mudo meu próprio nome, e-mail ou senha?"** Pela sua própria tela de perfil, em **Meu perfil**.
-- **"Onde estão os tokens da API?"** Em **Configurações › API**.
+- **"Adicionei a pessoa e ela não recebeu e-mail."** Não existe convite automático. Envie o e-mail de login e a senha por um canal seguro.
+- **"A pessoa esqueceu a senha."** Em **Editar**, defina uma **Nova senha (opcional)** e passe a ela por um canal seguro.
+- **"Bloquear ou excluir?"**
+  - **Bloquear**: impede a entrada, mantém os envelopes da pessoa na conta e continua contando no limite.
+  - **Excluir**: libera a vaga, e a pessoa pode ser restaurada depois.
+- **"Mudei os lembretes e um envelope enviado não mudou."** Os padrões valem só para envelopes novos. Para ajustar um envelope específico, use **Lembretes e expiração** no próprio envelope.
+- **"O celular aparece (não confirmado)."** A pessoa confirma o número pelo código no WhatsApp no primeiro acesso, ou depois de o número ser trocado.

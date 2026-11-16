@@ -1,137 +1,145 @@
 # Início, menu e busca
 
 ## Para que serve
-A tela **Início** é a primeira tela depois do login. Ela mostra o que você precisa assinar, seus envelopes mais recentes e um resumo dos seus envios. Em todas as telas do app você também tem o menu lateral, o cabeçalho com a busca, as notificações, o menu do usuário e o botão de ajuda.
+- **Início** é a primeira tela depois de entrar no ODSign. Ela mostra o que você precisa assinar, um resumo dos seus envelopes e o que aconteceu por último.
+- O menu principal e a busca do topo aparecem em todas as telas do app.
+- Para voltar ao Início, clique em **Início** no menu ou no logotipo do ODSign.
 
-Para chegar ao Início, clique em **Início** no menu ou no logotipo.
+## Tela Início
 
-## Faixa de boas-vindas
-- No topo aparece **Bem-vindo(a) de volta,** seguido do seu nome.
-- **Enviar para assinatura**: começa um novo envelope. Esse botão só aparece quando:
-  - o plano da conta permite enviar envelopes;
-  - seu perfil não é visualizador.
-- **Usar modelo**: abre a lista de **Modelos**. Só aparece se o plano inclui modelos.
+### Saudação e atalhos
+- No topo aparece **Olá, [primeiro nome]**. Se o perfil não tiver nome, aparece só **Olá**.
+- **Enviar para assinatura** começa um novo envelope. O botão só aparece se o plano permitir enviar envelopes e o seu perfil não for visualizador.
+- **Usar modelo** abre a lista de modelos. Só aparece se o plano incluir modelos.
+- No celular, os botões ocupam a largura toda e **Enviar para assinatura** fica em cima.
 
-## Tarefas
-Mostra os documentos que estão esperando a **sua** assinatura.
-- Aparecem até 5 documentos, os mais recentes primeiro.
-- O documento só entra na lista quando:
-  - foi enviado para o e-mail da sua conta;
-  - é a sua vez na ordem de assinatura.
-- Cada item mostra:
-  - o assunto do documento;
-  - **De** e o nome de quem enviou;
-  - há quanto tempo o envelope foi atualizado.
-- **Assinar**: abre o documento direto para você assinar.
-- Quando não há nada pendente, aparece **Você não tem documentos para assinar**, com o texto "Quando alguém enviar um documento para você, ele aparecerá aqui."
+### Tarefas
+- Mostra até 5 documentos que esperam a sua assinatura agora. Entram só os documentos enviados para o mesmo e-mail com que você entra no ODSign e em que já chegou a sua vez na ordem de assinatura.
+- Cada linha mostra a foto ou as iniciais de quem enviou, o assunto e **De [remetente] · [há quanto tempo]**.
+- **Assinar** abre o documento para você assinar.
+- **Ver todas** aparece quando a lista mostra 5 tarefas. Ele leva à pasta **Ação necessária** de **Envelopes**.
+- Quando não há nada pendente, aparece **Nada para você assinar**, com a frase "Quando alguém enviar um documento para você, ele aparece aqui."
 
-## Atividade recente
-Mostra os 5 envelopes mais recentes que você enviou ou recebeu.
-- Rascunhos não aparecem aqui.
-- Cada item mostra o assunto, há quanto tempo foi atualizado e a situação do envelope (com o andamento e de quem ele está aguardando, quando houver).
-- Clique no item para abrir o envelope.
-- Sem envelopes, aparece **Nenhum envelope ainda**, com o texto "Envie seu primeiro documento para assinatura."
+### Visão geral
+Cada linha mostra um número. Clique na linha para abrir a lista correspondente.
+- **Aguardando outras pessoas**: envelopes enviados por você que ainda esperam assinaturas. Abre **Em curso**, filtrado pelos envelopes enviados por você.
+- **Expiram em breve**: envelopes enviados por você, ainda pendentes, que expiram nos próximos 7 dias. Abre a pasta **Expiram em breve**.
+- **Concluídos (6 meses)**: envelopes enviados por você ou para você que foram concluídos nos últimos 6 meses. Abre a pasta **Concluídos**.
+- Em telas largas, este quadro fica na coluna da direita. Em telas menores, fica entre **Tarefas** e **Atividade recente**.
 
-## Visão geral
-Mostra três números. Clique em cada um para abrir a pasta correspondente em **Envelopes**:
-- **Aguardando outras pessoas**: envelopes enviados por você que ainda estão em andamento. Abre **Em curso**, filtrado pelos seus envios.
-- **Expiram em breve**: envelopes enviados por você, ainda em andamento, que expiram em até 7 dias. Abre **Expiram em breve**.
-- **Concluídos (6 meses)**: envelopes que você enviou ou recebeu e que foram concluídos nos últimos 6 meses. Abre **Concluídos**.
+### Atividade recente
+- Mostra os 5 envelopes enviados por você ou para você que tiveram movimentação mais recente. Rascunhos não entram.
+- Cada linha mostra o assunto, há quanto tempo houve a última movimentação e a situação do envelope, com o andamento e de quem ainda se espera ação.
+- Clique na linha para abrir o envelope.
+- **Ver todos** abre a lista completa de **Envelopes**.
+- Quando a lista está vazia, aparece **Nenhum envelope ainda**, com uma destas frases:
+  - Para quem pode enviar: "Envie seu primeiro documento para assinatura e acompanhe aqui quem já assinou."
+  - Para os demais: "Os envelopes enviados por você ou para você aparecem aqui."
 
-O número do card e a lista da pasta podem não bater. Isso acontece porque a pasta tem critérios próprios. Por exemplo, a pasta **Concluídos** não se limita aos últimos 6 meses.
+## Menu principal
 
-## Menu lateral
-Os itens do menu são estes:
+### Itens do menu
 - **Início**
 - **Envelopes**:
-  - **Todos os envelopes**, **Ação necessária**, **Rascunhos**, **Em curso**, **Concluídos**, **Expiram em breve** e **Eliminados**.
-  - Se o plano inclui pastas, suas pastas aparecem logo abaixo, junto com a opção **Nova pasta**.
-  - Os números ao lado de **Ação necessária** e **Rascunhos** só aparecem quando você está na tela de Envelopes.
-- **Modelos** (se o plano inclui modelos):
-  - **Todos os modelos**, **Meus modelos** e **Eliminados**.
-  - **Envios em massa**: aparece se o plano inclui envio em massa e permite enviar envelopes, e se seu perfil não é visualizador.
-- **Relatórios** (se o plano inclui relatórios).
-- **Contatos** (se o plano inclui contatos).
+  - **Todos os envelopes**
+  - **Ação necessária**
+  - **Rascunhos**
+  - **Em curso**
+  - **Concluídos**
+  - **Expiram em breve**
+  - **Eliminados**
+  - As pastas criadas na conta e o botão **Nova pasta**, se o plano incluir pastas.
+- **Modelos**, se o plano incluir modelos:
+  - **Todos os modelos**
+  - **Meus modelos**
+  - **Eliminados**
+  - **Envios em massa**, se o plano incluir envio em massa e permitir enviar envelopes, e o seu perfil não for visualizador.
+- **Relatórios**, se o plano incluir relatórios.
+- **Contatos**, se o plano incluir contatos e o seu usuário pertencer a uma conta.
 - **Configurações**:
-  - **Perfil e assinatura** e **Notificações**: para todos os perfis.
-  - **Conta**, **Plano e cobrança**, **Usuários** e **API**: só para administradores.
+  - **Perfil e assinatura** e **Notificações**, para todos os perfis.
+  - **Conta**, **Plano e cobrança**, **Usuários** e **API**, só para administradores.
 
-Como o menu funciona:
-- Só um grupo fica aberto por vez. Ao abrir a tela, o grupo da página atual já aparece aberto.
-- No computador, **Recolher o menu** deixa só os ícones:
-  - passe o mouse sobre um ícone para ver o nome;
-  - clicar num grupo leva à primeira página dele;
-  - **Expandir o menu** mostra os nomes de novo;
-  - a escolha fica guardada no navegador.
-- No celular, o botão de menu no canto superior (**Abrir menu** / **Fechar menu**) abre o menu em tela cheia.
+### Como o menu funciona
+- **Envelopes**, **Modelos** e **Configurações** são grupos. Clique no nome para abrir ou fechar o grupo. Só um grupo fica aberto por vez. Ao entrar numa tela, o grupo dela já aparece aberto.
+- A página atual fica destacada.
+- Os números ao lado de **Ação necessária** e **Rascunhos** só aparecem quando você está na lista de Envelopes.
 
-## Criar uma pasta
-1. No menu, abra **Envelopes** e clique em **Nova pasta**.
-2. Preencha **Nome da pasta**. O campo é obrigatório e aceita até 80 caracteres.
-3. Clique em **Criar**. O botão fica desativado enquanto o nome estiver vazio. Para desistir, clique em **Cancelar**.
+### Recolher o menu (computador)
+- **Recolher o menu**, no rodapé do menu, deixa só os ícones. Passe o mouse sobre um ícone para ver o nome.
+- Com o menu recolhido, clicar num grupo leva direto à primeira página dele. Por exemplo, **Configurações** abre **Perfil e assinatura**.
+- **Expandir o menu** mostra os nomes de novo.
+- A escolha fica salva no navegador que você está usando.
 
-Depois de criada, a janela fecha e a pasta aparece na lista de **Envelopes**. Essa opção só existe se o plano inclui pastas.
+### Menu no celular
+- O botão de menu (três tracinhos), no canto esquerdo do topo, abre o menu em tela cheia. Para fechar, toque no **X**.
+- Abrir o menu fecha a busca, e abrir a busca fecha o menu.
 
-## Cabeçalho
-- **Busca**: campo **Digite / para pesquisar** (veja a seção abaixo). No celular, toque na lupa (**Pesquisar**) para abrir o campo abaixo do cabeçalho. O menu e a busca do celular não ficam abertos ao mesmo tempo.
+## Nova pasta
+- Fica em **Envelopes** > **Nova pasta** e só aparece se o plano incluir pastas.
+- Abre a janela **Nova pasta**, com o campo **Nome da pasta**. O campo é obrigatório e aceita até 80 caracteres.
+- **Criar** só fica disponível depois que você digita um nome. Ao criar, a janela fecha e a pasta passa a aparecer no grupo **Envelopes**.
+- **Cancelar** fecha a janela sem criar a pasta.
+
+## Topo da tela
+- **Busca**: veja a seção abaixo.
 - **Sino**: abre as notificações.
-- **Menu do usuário**:
-  - **Meu perfil**;
-  - **Configurações da conta** (só para administradores);
-  - **Sair**.
+- **Menu do usuário** (sua foto ou suas iniciais):
+  - **Meu perfil** abre **Perfil e assinatura**.
+  - **Configurações da conta** aparece só para administradores.
+  - **Sair** encerra a sessão.
 
-## Busca global
-Pesquisa envelopes, modelos e contatos de uma só vez.
-- **Atalho**: aperte **/** para ir direto ao campo. O atalho não funciona enquanto você digita em outro campo ou com uma janela aberta.
-- **Mínimo**: digite pelo menos 2 caracteres. Enquanto a busca roda, aparece **Pesquisando…**.
-
-O que cada grupo encontra (até 5 resultados por grupo):
-- **Envelopes**:
-  - Busca pelo assunto, pelo número de identificação do envelope (completo e exato) ou pelo nome ou e-mail dos destinatários.
-  - Inclui envelopes em qualquer situação, mas só os que você tem acesso.
-  - Cada resultado mostra o assunto (ou "(sem assunto)"), os destinatários e a situação.
-  - Clicar abre o envelope.
-- **Modelos** (se o plano inclui modelos):
-  - Busca pelo nome ou pela descrição.
-  - Modelos sem nome aparecem como "Modelo sem título".
-  - Clicar abre o modelo para preparar um envio.
-- **Contatos** (se o plano inclui contatos):
-  - Busca entre todos os contatos da conta.
-  - Cada resultado mostra o nome, o e-mail (ou o telefone) e a empresa.
-  - Clicar abre a tela **Contatos** já filtrada por esse contato.
-- **Ver todos**: abre a lista completa daquele grupo, já filtrada pelo termo. Nos envelopes, a lista considera todas as datas.
-
-Se nada for encontrado, aparece **Nenhum resultado para "termo"**.
-
-**Teclado**:
-- setas para cima e para baixo: escolhem um resultado;
-- **Enter**: abre o resultado escolhido (ou o primeiro);
-- **Esc**: fecha a lista. Apertar **Esc** de novo sai do campo.
-
-**Recentes**:
-- Com o campo vazio, aparecem os últimos itens que você abriu pela busca, até 6. O texto digitado não fica guardado.
-- Os recentes ficam salvos só neste navegador, para o seu usuário.
-- Para tirar um item da lista, clique no **X** ao lado dele.
-
-## Aviso de comunicações
-Pode aparecer uma vez, abaixo do cabeçalho, o aviso: "Quer receber dicas, novidades e ofertas do ODSign pelo WhatsApp e por e-mail? Você pode cancelar quando quiser."
-- **Quero receber**: ativa o recebimento pelo WhatsApp e por e-mail.
-- **Agora não**: o aviso não aparece de novo.
+## Aviso de dicas e novidades
+- Pode aparecer uma faixa abaixo do topo, uma única vez, com o texto: "Quer receber dicas, novidades e ofertas do ODSign pelo WhatsApp e por e-mail? Você pode cancelar quando quiser."
+- **Quero receber** ativa o recebimento pelo WhatsApp e pelo e-mail.
+- **Agora não** fecha o aviso, e ele não é exibido de novo.
 
 ## Rodapé e ajuda
-- O rodapé mostra o nome e a versão do app.
-- **Verificar autenticidade**: confere se um documento é autêntico.
-- O botão flutuante de ajuda, no canto da tela, abre o chat do atendimento e a central de ajuda. Ele mostra um aviso quando há mensagens não lidas.
+- O rodapé mostra a versão do ODSign e o link **Verificar autenticidade**, que abre a página de verificação de documentos.
+- No canto da tela há um botão flutuante de ajuda. Ele abre o chat com o atendimento e a central de ajuda, e indica quando há mensagens não lidas.
+
+## Busca
+
+### Onde fica
+- **Computador e tablet**: campo no topo, com o texto **Digite / para pesquisar**. Ao apertar **/** fora de outro campo, o cursor vai direto para a busca. O atalho não funciona com uma janela aberta.
+- **Celular**: toque na lupa (**Pesquisar**) para abrir o campo abaixo do topo. Toque no **X** para fechar. A busca também fecha quando você muda de página.
+
+### Como pesquisar
+- Digite pelo menos 2 caracteres. Enquanto procura, aparece **Pesquisando…**.
+- Os resultados vêm em até três grupos, com no máximo 5 itens em cada:
+  - **Envelopes**: busca pelo assunto, pelo número de identificação do envelope (completo) ou pelo nome ou e-mail de um destinatário. Entram envelopes em qualquer situação entre os que você pode ver. Cada resultado mostra o assunto (ou **(sem assunto)**), os destinatários e a situação. Clique para abrir o envelope.
+  - **Modelos** (se o plano incluir): busca pelo nome ou pela descrição do modelo. Um modelo sem nome aparece como **Modelo sem título**. Clique para começar um envio a partir do modelo.
+  - **Contatos** (se o plano incluir e você pertencer a uma conta): busca entre todos os contatos da conta. Cada resultado mostra o e-mail ou o telefone e a empresa. Clique para abrir a lista de **Contatos** já filtrada por esse contato.
+- **Ver todos**, em cada grupo, abre a lista completa com o mesmo texto já pesquisado. Para envelopes, a lista abre com qualquer período de data.
+- Se nada for encontrado, aparece **Nenhum resultado para "[texto]".**
+
+### Teclado
+- Setas para cima e para baixo: escolhem um resultado.
+- **Enter**: abre o resultado escolhido ou, se nenhum estiver escolhido, o primeiro da lista.
+- **Esc**: fecha a lista. Um segundo **Esc** tira o cursor do campo.
+
+### Recentes
+- Com o campo vazio, ao clicar nele aparecem os **Recentes**: os últimos 6 itens que você abriu pela busca. O texto que você digitou não fica guardado.
+- O **X** ao lado de um item o remove da lista.
+- A lista fica guardada só no navegador em que você está e é separada para cada usuário. Itens de recursos que não estão no plano não aparecem.
+- Abrir uma lista por **Ver todos** não cria item em **Recentes**.
 
 ## Dúvidas comuns
-- **"Não vejo Enviar para assinatura."** Seu perfil é visualizador ou o plano não permite envio. Peça a um administrador para mudar seu perfil ou revisar o plano.
-- **"Sumiram Modelos, Relatórios, Contatos, Envios em massa ou Nova pasta."** Esses itens dependem do plano. **Envios em massa** também não aparece para o perfil visualizador.
+- **"Não vejo o botão Enviar para assinatura."** O seu perfil é visualizador ou o plano não permite enviar envelopes. Fale com o administrador da conta.
+- **"Um documento para assinar não aparece em Tarefas."** Veja estas causas possíveis:
+  - Ainda não chegou a sua vez na ordem de assinatura.
+  - O documento foi enviado para outro e-mail, diferente do que você usa para entrar.
+  - Já existem 5 tarefas mais recentes na lista. Confira em **Envelopes** > **Ação necessária**.
+- **"Um envelope em que sou destinatário não aparece em Atividade recente."** Ele só aparece quando o documento chega até você na ordem de assinatura.
+- **"Os números ao lado de Ação necessária e Rascunhos sumiram."** Eles só aparecem quando você está na lista de Envelopes.
+- **"Falta um item no menu (Modelos, Relatórios, Contatos, Envios em massa, pastas)."** Esses itens dependem do plano. **Envios em massa** também depende do perfil, e **Contatos** exige que o usuário pertença a uma conta.
 - **"Não vejo Conta, Plano e cobrança, Usuários ou API."** Essas opções são exclusivas de administradores.
-- **"Recebi um documento, mas ele não está em Tarefas."** Confira três pontos:
-  - se o documento foi enviado para o mesmo e-mail da sua conta;
-  - se já é a sua vez na ordem de assinatura;
-  - se ele está entre os 5 mais recentes. Se não estiver, procure em **Envelopes**.
-- **"Meu rascunho não aparece em Atividade recente."** Rascunhos não aparecem ali. Veja em **Envelopes** > **Rascunhos**.
-- **"A busca não acha nada."** Digite pelo menos 2 caracteres. Para buscar pelo número do envelope, use o número completo. Só aparecem envelopes que você tem acesso.
-- **"Meus recentes sumiram."** Eles ficam só no navegador onde foram salvos. Em outro navegador, em outro aparelho ou numa janela anônima, eles não aparecem.
-- **"O menu ficou só com ícones."** Clique em **Expandir o menu**, na parte de baixo do menu.
+- **"A busca não encontra nada."**
+  - Digite pelo menos 2 caracteres.
+  - Para envelopes, o número de identificação precisa estar completo.
+  - Cada grupo mostra só 5 resultados. Use **Ver todos** para ver o restante.
+  - Se a internet oscilar, a busca pode mostrar "Nenhum resultado". Tente de novo.
+- **"Meus Recentes sumiram."** Eles ficam só no navegador em que você abriu os itens. Em outro navegador, em outro aparelho ou em janela anônima, a lista aparece vazia.
+- **"O número da Visão geral não bate com o da pasta."**
+  - **Aguardando outras pessoas** e **Expiram em breve** contam só os envelopes enviados por você.
+  - **Concluídos (6 meses)** conta só os últimos 6 meses.
