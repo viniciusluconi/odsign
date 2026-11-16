@@ -194,6 +194,26 @@ class OAuthServerTest extends TestCase
         $this->assertSame(0, OauthAuthorization::whereNotNull('code_hash')->count());
     }
 
+    public function test_superadmin_who_is_admin_of_an_account_connects_it_with_the_api_scoped_to_that_account(): void
+    {
+        // Como no token pessoal: o Superadmin da plataforma que é administrador de uma conta conecta por ela.
+        $sa = $this->admin(['is_superadmin' => true, 'role' => 'admin']);
+        $other = $this->admin(['email' => 'outra@conta.test']);
+        $verifier = Str::random(64);
+        $this->actingAs($sa)->get($this->authorizeUrl($verifier))->assertOk()->assertInertia(fn ($p) => $p->where('refusal', null));
+        auth()->guard('web')->logout();
+
+        $tokens = $this->connect($sa);
+        $this->assertSame($sa->account_id, OauthConnection::withoutGlobalScopes()->sole()->account_id);
+        $this->getJson('/api/v1/account', $this->bearer($tokens['access_token']))->assertOk()
+            ->assertJsonPath('data.account.id', $sa->account_id)->assertJsonPath('data.user.role', 'admin');
+        $this->assertNotSame($sa->account_id, $other->account_id);
+
+        // Superadmin sem perfil de administrador na conta segue recusado pelo perfil.
+        $viewer = $this->admin(['is_superadmin' => true, 'role' => 'viewer', 'email' => 'sa-visualizador@conta.test']);
+        $this->actingAs($viewer)->get($this->authorizeUrl($verifier))->assertOk()->assertInertia(fn ($p) => $p->where('refusal.code', 'role'));
+    }
+
     public function test_guest_is_sent_to_login_or_signup_and_comes_back_to_the_consent(): void
     {
         $user = $this->admin(['password' => '123456', 'email' => 'ana@frutuoso.test']);

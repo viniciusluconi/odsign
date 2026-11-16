@@ -72,12 +72,15 @@ O token pessoal vale por todos. Sem `scope` no pedido, valem os permitidos ao ap
 
 ## Recusas na tela de consentimento
 
-Reaproveitam o `AppLogins::refusal()` e acrescentam o "acessar como" e o perfil (D4, decisão de 16/11/2026: só o
-Administrador autoriza, porque alcança todos os envelopes e gerencia as integrações).
+`OAuthServer::refusal()`, com as regras do login do app (`AppLogins::refusal()`), o "acessar como" e o perfil (D4, decisão
+de 16/11/2026: só o Administrador autoriza, porque alcança todos os envelopes e gerencia as integrações). Diferente do
+app do iPhone, o Superadmin que é administrador de uma conta conecta por ela, como no token pessoal: a API fica no
+escopo da conta de quem autorizou (`AuthenticateToken`). A recusa ao Superadmin com conta, herdada do app, impediu a
+primeira conexão do Orvya em produção (16/11/2026).
 
 | Situação | O que a pessoa vê |
 |---|---|
-| Superadmin sem conta | "Este usuário não pertence a uma conta" |
+| Usuário sem conta (o Superadmin só da plataforma) | "Este usuário não pertence a uma conta" |
 | "Acessar como" | "Indisponível no acessar como" (Permitir vira `access_denied`; `prompt=login` não derruba a sessão) |
 | Remetente e Visualizador | "Só um administrador pode conectar", com o perfil e a orientação de pedir a um administrador |
 | Conta aguardando plano | a recusa com **Ir para Plano e cobrança** (`oauth.*` está em `SetTenant::AWAITING_PLAN_ROUTES`) |
@@ -118,6 +121,7 @@ eventos e um segredo próprios (`oauth_clients.events_url` e `events_secret`, ci
 | Revogação nos dois lados | RFC 7009 §2 | `test_revoke_drops_the_connection_...`, `OAuthEventsTest` |
 | Consentimento sempre exibido; sem moldura (`X-Frame-Options: DENY`, `frame-ancestors 'none'`) e sem cache | RFC 9700 §4.16 | `test_consent_shows_the_app_account_user_plan_and_permissions` |
 | Recusa no "acessar como" e para quem não é administrador | D4 | `test_refusals_for_superadmin_impersonation_...` |
+| Superadmin administrador de uma conta conecta por ela, com a API no escopo da conta | token pessoal | `test_superadmin_who_is_admin_of_an_account_...` |
 | Nenhuma volta aberta: o pedido guardado só leva ao `/oauth/authorize` do próprio app (`LoginHandoffs::appPath`) | RFC 9700 §4.11 | `test_guest_is_sent_to_login_or_signup_...` |
 | Login pela janela com `AUTH_DOMAIN` ligado e desligado, cadastro (também pelo Google) e celular voltando ao consentimento | — | `OAuthLoginFlowTest`, `OAuthServerTest` |
 | Limitadores nas rotas novas e balde por conexão na API | — | `test_each_connection_has_its_own_rate_limit_bucket` |

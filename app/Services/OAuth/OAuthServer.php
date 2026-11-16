@@ -11,6 +11,7 @@ use App\Models\OauthRefreshToken;
 use App\Models\User;
 use App\Services\Auth\AppLogins;
 use App\Services\Auth\LoginHandoffs;
+use App\Services\PhoneVerification;
 use App\Support\AuthDomain;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -202,17 +203,26 @@ class OAuthServer
         return AuthDomain::appUrl($path);
     }
 
-    /** Por que esta pessoa não pode autorizar agora (chave de REFUSALS) ou null. */
+    /**
+     * Por que esta pessoa não pode autorizar agora (chave de REFUSALS) ou null. O Superadmin da plataforma que é
+     * administrador de uma conta conecta por ela, como no token pessoal: a API fica no escopo da conta de quem autorizou
+     * (AuthenticateToken). Sem conta, não há o que conectar. O login do app do iPhone (AppLogins) segue recusando o
+     * Superadmin.
+     */
     public function refusal(User $user, ?Request $request = null): ?string
     {
         if ($request?->hasSession() && $request->session()->has('impersonator_id')) {
             return 'impersonating';
         }
-        if ($refusal = AppLogins::refusal($user)) {
-            return $refusal;
-        }
 
-        return $user->role === 'admin' ? null : 'role';
+        return match (true) {
+            ! $user->account_id => 'conta',
+            $user->status === 'blocked' => 'bloqueado',
+            ! $user->isActive() => $user->account?->awaitingPlan() ? 'plano' : 'suspensa',
+            ! $user->phone_verified_at && app(PhoneVerification::class)->required() => 'celular',
+            $user->role !== 'admin' => 'role',
+            default => null,
+        };
     }
 
     /**
