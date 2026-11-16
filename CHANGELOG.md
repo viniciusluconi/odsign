@@ -1,5 +1,30 @@
 # Histórico de versões
 
+## [1.0.11] — 16/11/2026
+
+### Notas da revisão
+
+A 1.0.11 deixa de recusar documentos reais, como o verso da CNH, na autenticação por documento pessoal. Qualquer foto da frente e do verso é aceita, sem reconhecimento pelo texto (OCR), e a forma fica disponível mesmo sem o Tesseract. A tela de assinatura não muda, e a trilha deixa de dizer "reconhecido".
+
+Sem a funcionalidade no plano, só é possível manter ou tirar os documentos pedidos vindos de modelo ou cópia. Renomear um pedido na correção apaga os arquivos já enviados para ele. Na API, quem recebe pelo WhatsApp ou SMS dispensa o e-mail e precisa do celular.
+
+Sem migração nem configuração nova. A Política de privacidade e o Acordo de tratamento de dados ainda citam o OCR do documento pessoal.
+
+### Alterações realizadas
+
+- Aceite de qualquer foto da frente e do verso na autenticação por documento pessoal, sem conferência de luz, foco, enquadramento, lado, foto repetida nem reconhecimento pelo texto (OCR), que recusava documentos reais como o verso da CNH
+- Disponibilidade do documento pessoal em Preparar, no envio e na assinatura mesmo sem o reconhecimento de documentos instalado no servidor, com a tela de assinatura inalterada
+- Trilha de assinaturas, comprovante e histórico sem a menção "reconhecido como documento de identificação", com o tipo de documento escolhido por quem assina
+- Dispensa do e-mail na API para quem recebe pelo WhatsApp ou SMS, com o celular obrigatório nesses canais e mensagens de erro em português
+- Restrição dos documentos pedidos sem a funcionalidade no plano: só é possível manter ou tirar os pedidos vindos de modelo ou cópia, sem pedir novos nem alterá-los, também no servidor
+- Janela de documentos pedidos em Preparar sem a funcionalidade com aviso, sem sugestões nem Outro documento e com os campos bloqueados, e gravação da retirada do último pedido
+- Exclusão dos arquivos já enviados para um documento pedido renomeado na correção, que antes passavam a valer pelo novo pedido, inclusive na trilha
+- Registro no histórico da correção quando um documento pedido passa a ser obrigatório ou opcional
+- Limite de 5 arquivos por documento pedido respeitado também em envios simultâneos, sem arquivo guardado quando o registro falha
+- Nome com acentos preservado ao abrir ou baixar os documentos enviados por quem assina
+- Atualização do contrato da API e dos artigos Endpoints da API e Fluxo de assinatura pela API
+- Atualização dos artigos da central de ajuda sobre documento pessoal, forma de autenticação, documentos pedidos, correção e segurança, e da referência do assistente
+
 ## [1.0.10] — 16/11/2026
 
 ### Notas da revisão
