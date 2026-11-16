@@ -16,10 +16,11 @@ use Illuminate\Support\Str;
 
 /**
  * Autenticação por documento pessoal: recebe a foto da frente ou do verso tirada pela câmera do navegador (sem
- * galeria nem aplicativo de câmera: a página só envia quadros do vídeo ao vivo, recortados pela moldura), confere a
- * qualidade, reconhece o documento pelo texto impresso (OCR local, IdDocumentClassifier) e guarda só as fotos aceitas,
- * cifradas. Não verifica a identidade da pessoa: confirma que há um documento de identificação na imagem, do lado
- * pedido.
+ * galeria nem aplicativo de câmera: a página só envia quadros do vídeo ao vivo, recortados pela moldura) e a guarda
+ * cifrada, sem os metadados do arquivo. Desde 16/11/2026 qualquer foto é aceita (decisão de produto: o reconhecimento
+ * pelo texto impresso recusava documentos reais, como o verso da CNH): o servidor não confere a qualidade nem reconhece
+ * o documento, o lado ou a foto repetida. A tela de assinatura segue igual, com a moldura, as orientações ao vivo e as
+ * mesmas mensagens. Não verifica a identidade da pessoa.
  *
  * Selfie com documento (captureSelfie): a mesma ideia com a câmera frontal. A foto tem o rosto na moldura oval e o
  * documento na moldura ao lado; o servidor acha o rosto (FaceDetector) e o documento junto dele (bordas retas do
@@ -36,9 +37,6 @@ class IdDocumentService
 
     /** Largura usada no OCR (texto pequeno dos documentos precisa de ~10 px por letra). */
     public const OCR_WIDTH = 1800;
-
-    /** Nitidez mínima (variância do laplaciano na versão reduzida); abaixo disso a foto está tremida ou fora de foco. */
-    public const SHARPNESS_MIN = 40;
 
     /** Selfie: nitidez mínima da foto inteira (rosto e parede lisa têm bem menos detalhe que um documento). */
     public const SELFIE_SHARPNESS_MIN = 12;
@@ -58,12 +56,6 @@ class IdDocumentService
         protected FaceDetector $faces,
     ) {}
 
-    /** O reconhecimento de documentos está instalado (Tesseract com português). */
-    public function available(): bool
-    {
-        return $this->ocr->available();
-    }
-
     /** A selfie com documento depende só do detector de rosto; o reconhecimento do texto, quando instalado, é um extra. */
     public function selfieAvailable(): bool
     {
@@ -71,7 +63,9 @@ class IdDocumentService
     }
 
     /**
-     * Confere e, se for um documento, guarda a foto do lado informado (substitui a anterior do mesmo lado).
+     * Guarda a foto do lado informado (substitui a anterior do mesmo lado). Qualquer foto tirada pela câmera da página
+     * é aceita, sem conferir luz, foco, enquadramento, tamanho, o documento, o lado ou a foto repetida: só o arquivo que
+     * não abre como imagem volta (a página manda de novo). O limite de tentativas continua, contra abuso.
      *
      * @param  array<string, mixed>  $client  dados da captura informados pelo navegador (câmera, resolução, medidas)
      * @return array{accepted: bool, side: string, message: string, reason?: string, recognized?: string, captured_at?: string}
@@ -83,61 +77,17 @@ class IdDocumentService
             return $this->reject($r, $side, 'Muitas tentativas seguidas. Tente de novo em '.max(1, (int) ceil(RateLimiter::availableIn($key) / 60)).' min.', 'rate_limit', log: false);
         }
         RateLimiter::hit($key, 3600);
-        if (! $this->available()) {
-            return ['accepted' => false, 'side' => $side, 'message' => 'A verificação de documentos está indisponível no momento. Tente de novo mais tarde.', 'reason' => 'unavailable'];
-        }
 
         $raw = (string) @file_get_contents($file->getRealPath());
         $img = $raw !== '' ? @imagecreatefromstring($raw) : false;
         if (! $img instanceof GdImage) {
             return $this->reject($r, $side, 'Não conseguimos ler a foto. Tente de novo.', 'unreadable');
         }
-        $w = imagesx($img);
-        $h = imagesy($img);
-        if (min($w, $h) < 300) {
-            return $this->reject($r, $side, 'A foto ficou pequena. Aproxime o documento da câmera.', 'small');
-        }
-        if ($w / $h < 1.2 || $w / $h > 2.2) {
-            return $this->reject($r, $side, 'Fotografe o documento deitado, encaixado na moldura.', 'ratio');
-        }
-        if ($w > self::MAX_WIDTH) {
+        if (imagesx($img) > self::MAX_WIDTH) {
             $img = imagescale($img, self::MAX_WIDTH, -1, IMG_BICUBIC) ?: $img;
-            [$w, $h] = [imagesx($img), imagesy($img)];
         }
 
-        $quality = $this->analyzer->analyze($img);
-        $problem = match (true) {
-            $quality['brightness'] < 45 => ['A foto ficou escura. Procure um lugar mais iluminado.', 'dark'],
-            // Documentos de fundo claro (CIN, verso da CNH) passam de 230 de média: o reflexo é medido pelos pixels estourados.
-            $quality['brightness'] > 248 || $quality['glare'] > 0.12 => ['Há reflexo ou luz demais na foto. Incline um pouco o documento.', 'glare'],
-            $quality['contrast'] < 12 || $quality['density'] < 0.01 => ['Não encontramos um documento na foto. Encaixe o documento inteiro na moldura.', 'blank'],
-            $quality['sharpness'] < self::SHARPNESS_MIN => ['A foto ficou tremida ou fora de foco. Segure firme e tente de novo.', 'blur'],
-            default => null,
-        };
-        if ($problem) {
-            return $this->reject($r, $side, $problem[0], $problem[1], $quality);
-        }
-
-        $verdict = $this->recognize($img);
-        $summary = ['score' => $verdict['score'], 'side' => $verdict['side'], 'type' => $verdict['type'], 'mrz' => $verdict['mrz']];
-        if (! $verdict['document']) {
-            return $this->reject($r, $side, 'Não reconhecemos um documento pessoal nesta foto. Use o documento original, fora do plástico, inteiro na moldura e com boa luz.', 'not_document', $quality + ['ocr' => $summary]);
-        }
-        if ($quality['sides'] < 2 && $verdict['score'] < 8) {
-            return $this->reject($r, $side, 'Encaixe o documento inteiro na moldura, sem cortar as bordas.', 'framing', $quality + ['ocr' => $summary]);
-        }
-        // Lado trocado só quando o reconhecimento tem certeza (diferença clara entre os marcadores de frente e de verso).
-        if ($verdict['side'] && $verdict['side'] !== $side && abs($verdict['front_score'] - $verdict['back_score']) >= 3) {
-            return $this->reject($r, $side, $side === 'back'
-                ? 'Esta foto parece ser a frente do documento. Vire o documento e fotografe o verso.'
-                : 'Esta foto parece ser o verso do documento. Fotografe primeiro a frente (o lado com a sua foto).', 'wrong_side', $quality + ['ocr' => $summary]);
-        }
-        $other = $r->identityDocuments()->where('side', $side === 'front' ? 'back' : 'front')->first();
-        if ($other && ImageAnalyzer::distance($other->analysis['quality']['hash'] ?? null, $quality['hash']) <= 6) {
-            return $this->reject($r, $side, 'Esta foto está igual à do outro lado. Vire o documento e fotografe '.($side === 'back' ? 'o verso' : 'a frente').'.', 'duplicate', $quality + ['ocr' => $summary]);
-        }
-
-        return $this->store($r, $side, $type, $img, $quality, $verdict, $client);
+        return $this->store($r, $side, $type, $img, [], $this->emptyVerdict(), $client);
     }
 
     /**
@@ -462,9 +412,9 @@ class IdDocumentService
         }
 
         $what = match ($side) {
-            'back' => 'Verso do documento pessoal de '.$r->name.' fotografado pela câmera e reconhecido como documento de identificação',
+            'back' => 'Verso do documento pessoal de '.$r->name.' fotografado pela câmera do navegador',
             'selfie' => 'Selfie de '.$r->name.' com o documento pessoal tirada pela câmera frontal, com o rosto detectado e o documento ao lado',
-            default => 'Frente do documento pessoal de '.$r->name.' fotografada pela câmera e reconhecida como documento de identificação',
+            default => 'Frente do documento pessoal de '.$r->name.' fotografada pela câmera do navegador',
         };
         $this->audit->log($e, 'identity_document_captured', "{$what} ({$doc->typeLabel()})", $r, [
             'side' => $side, 'document_type' => $type, 'recognized_type' => $doc->recognized_type, 'score' => $verdict['score'],

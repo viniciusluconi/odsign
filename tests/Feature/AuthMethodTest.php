@@ -134,7 +134,6 @@ class AuthMethodTest extends TestCase
 
     public function test_prepare_sends_directly_without_fields_and_keeps_auth_only_for_signers(): void
     {
-        $this->fakeOcr();
         $sender = User::factory()->create();
         $env = $this->draft($sender);
         $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p
@@ -179,12 +178,11 @@ class AuthMethodTest extends TestCase
         $this->assertStringContainsString('O token por SMS está indisponível', $errors);
         $this->assertSame('created', $env->fresh()->status);
 
-        // Documento pessoal sem o reconhecimento instalado (Tesseract ausente): não envia.
-        Process::fake(['*' => Process::result('', '', 127)]);
-        // A disponibilidade fica 10 min em cache: o envio acima já guardou a do servidor (Tesseract instalado ou não).
+        // Documento pessoal não depende do reconhecimento pelo texto (OCR): envia mesmo sem o Tesseract instalado.
+        Process::fake(['*--list-langs*' => Process::result('', '', 127)]);
         Cache::forget('identity.tesseract.available');
-        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasErrors('envelope');
-        $this->assertStringContainsString('A autenticação por documento pessoal está indisponível', session('errors')->get('envelope')[0]);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
+        $this->assertSame('sent', $env->fresh()->status);
     }
 
     public function test_api_without_auth_method_still_requires_a_signature_field_and_with_it_does_not(): void
@@ -197,6 +195,28 @@ class AuthMethodTest extends TestCase
         $this->post('/api/v1/envelopes', ['subject' => 'Com forma', 'files' => [$this->fixturePdf()], 'recipients' => [['name' => 'Ana', 'email' => 'ana@teste.test', 'auth_method' => 'signature']], 'send' => 1], $headers)
             ->assertCreated();
         $this->assertSame('sent', Envelope::where('subject', 'Com forma')->value('status'));
+    }
+
+    public function test_api_does_not_require_the_email_of_who_receives_by_sms_or_whatsapp(): void
+    {
+        $this->smsReady();
+        $plan = Plan::factory()->create(['max_sms_month' => 10]);
+        $user = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id]);
+        [, $token] = ApiToken::issue($user, 'teste');
+        $headers = ['Authorization' => "Bearer {$token}", 'Accept' => 'application/json'];
+
+        // Recebe por SMS, sem e-mail: o envelope é criado e enviado (como na tela Preparar).
+        $this->post('/api/v1/envelopes', ['subject' => 'Por SMS', 'files' => [$this->fixturePdf()], 'recipients' => [['name' => 'Ana', 'channel' => 'sms', 'phone' => '(11) 99234-5678', 'auth_method' => 'link']], 'send' => 1], $headers)
+            ->assertCreated()->assertJsonPath('data.recipients.0.email', null)->assertJsonPath('data.recipients.0.channel', 'sms');
+        $this->assertSame('sent', Envelope::where('subject', 'Por SMS')->value('status'));
+        $this->assertSame(1, SmsMessage::where('action', 'signing_invite')->count(), 'convite pelo SMS');
+
+        // Pelo WhatsApp ou SMS, o obrigatório é o celular; por e-mail (o padrão), o e-mail continua obrigatório.
+        $this->post('/api/v1/envelopes', ['subject' => 'Sem celular', 'files' => [$this->fixturePdf()], 'recipients' => [['name' => 'Ana', 'channel' => 'whatsapp', 'auth_method' => 'link']]], $headers)
+            ->assertStatus(422)->assertJsonPath('errors', ['recipients.0.phone' => ['Informe o celular (phone) de quem recebe pelo WhatsApp ou SMS.']]);
+        $this->post('/api/v1/envelopes', ['subject' => 'Sem e-mail', 'files' => [$this->fixturePdf()], 'recipients' => [['name' => 'Ana', 'phone' => '11992345678', 'auth_method' => 'link']]], $headers)
+            ->assertStatus(422)->assertJsonValidationErrors(['recipients.0.email' => 'Informe o e-mail do destinatário ou envie pelo WhatsApp ou SMS']);
+        $this->assertFalse(Envelope::whereIn('subject', ['Sem celular', 'Sem e-mail'])->exists(), 'recusados antes do rascunho');
     }
 
     // ---------------------------------------------------------------- assinatura manuscrita e folha de assinaturas
@@ -392,9 +412,10 @@ class AuthMethodTest extends TestCase
 
     // ---------------------------------------------------------------- documento pessoal
 
-    public function test_identity_document_front_and_back_are_recognized_stored_encrypted_and_shown_only_to_the_sender(): void
+    public function test_identity_document_front_and_back_are_accepted_stored_encrypted_and_shown_only_to_the_sender(): void
     {
-        $this->fakeOcr([self::CNH_FRONT, self::CNH_BACK]);
+        // Tesseract "instalado" lendo um contrato: se o reconhecimento ainda rodasse, as fotos seriam recusadas.
+        $this->fakeOcr([self::CONTRACT, self::CONTRACT, self::CONTRACT, self::CONTRACT]);
         $sender = User::factory()->create();
         $env = $this->draft($sender);
         $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
@@ -417,8 +438,11 @@ class AuthMethodTest extends TestCase
         $jpeg = Crypt::decryptString($stored);
         $this->assertStringStartsWith("\xFF\xD8\xFF", $jpeg);
         $this->assertSame($docs[0]->sha256, hash('sha256', $jpeg));
-        $this->assertArrayNotHasKey('text', $docs[0]->analysis['recognition'], 'o texto lido do documento não é guardado');
-        $this->assertContains('CARTEIRA NACIONAL DE HABILITACAO', $docs[0]->analysis['recognition']['markers']);
+        // Qualquer foto é aceita, sem ler o texto: o tipo é o escolhido por quem assina.
+        Process::assertNothingRan();
+        $this->assertSame([null, 'cnh'], [$docs[0]->recognized_type, $docs[0]->document_type]);
+        $this->assertSame([], $docs[0]->analysis['recognition']['markers']);
+        $this->assertStringContainsString('Frente do documento pessoal de Maria Teste fotografada pela câmera do navegador (CNH)', AuditEvent::where('action', 'identity_document_captured')->orderBy('id')->value('description'));
 
         $this->post(route('signing.finish', $t))->assertRedirect(route('signing.show', $t));
         $env->refresh();
@@ -428,6 +452,8 @@ class AuthMethodTest extends TestCase
         $html = view('pdf.certificate', ['envelope' => $env->fresh(), 'mode' => 'trail', 'completedAt' => $env->completed_at])->render();
         $this->assertStringContainsString('Anexos', $html);
         $this->assertStringContainsString('CNH · frente', $html);
+        $this->assertStringContainsString('Documento pessoal (CNH): frente e verso fotografados pela câmera do navegador', $html);
+        $this->assertStringNotContainsString('reconhecid', (string) $r->fresh()->authEvidence());
         $this->assertStringContainsString(Trail::shortHash($docs[0]->sha256), $html, 'SHA-256 abreviado de cada foto');
         $this->assertStringContainsString('data:image/jpeg;base64,', $html);
 
@@ -439,9 +465,9 @@ class AuthMethodTest extends TestCase
         $this->actingAs($other)->get(route('envelopes.identity', [$env, $docs[0]]))->assertForbidden();
     }
 
-    public function test_identity_capture_rejects_non_documents_wrong_side_and_duplicates(): void
+    public function test_identity_capture_accepts_any_photo_on_either_side(): void
     {
-        $this->fakeOcr([self::CONTRACT, self::CONTRACT, self::CNH_BACK, self::CNH_FRONT, self::CNH_BACK]);
+        $this->fakeOcr([self::CONTRACT, self::CONTRACT]);
         $sender = User::factory()->create();
         $env = $this->draft($sender);
         $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
@@ -449,28 +475,25 @@ class AuthMethodTest extends TestCase
         auth()->logout();
         $this->post(route('signing.consent', $t));
 
-        // Contrato (nas duas leituras, normal e de cabeça para baixo): não é documento pessoal.
-        $this->capture($t, 'front', $this->cardPhoto('front'))->assertOk()->assertJson(['accepted' => false, 'reason' => 'not_document']);
-        // Verso enviado como frente.
-        $this->capture($t, 'front', $this->cardPhoto('back', 3))->assertOk()->assertJson(['accepted' => false, 'reason' => 'wrong_side']);
-        $this->capture($t, 'front', $this->cardPhoto('front'))->assertOk()->assertJson(['accepted' => true]);
-        // A mesma foto da frente enviada como verso.
-        $this->capture($t, 'back', $this->cardPhoto('front'))->assertOk()->assertJson(['accepted' => false, 'reason' => 'duplicate']);
-        $this->assertSame(1, IdentityDocument::count(), 'fotos recusadas não são guardadas');
-
-        // Imagem vazia, sem documento: recusada antes do OCR.
-        $blank = imagecreatetruecolor(1200, 760);
-        imagefill($blank, 0, 0, imagecolorallocate($blank, 200, 190, 180));
+        // Foto vazia, escura, pequena e em pé (antes recusadas): aceita.
+        $blank = imagecreatetruecolor(240, 320);
+        imagefill($blank, 0, 0, imagecolorallocate($blank, 8, 8, 8));
         $path = tempnam(sys_get_temp_dir(), 'blank').'.jpg';
         imagejpeg($blank, $path);
-        $this->capture($t, 'back', new UploadedFile($path, 'back.jpg', 'image/jpeg', null, true))->assertOk()->assertJson(['accepted' => false, 'reason' => 'blank']);
-        // Só existe para a forma "documento pessoal" e só aceita imagem.
+        $this->capture($t, 'front', new UploadedFile($path, 'front.jpg', 'image/jpeg', null, true))->assertOk()->assertJson(['accepted' => true, 'side' => 'front']);
+        // O verso como frente e a mesma foto nos dois lados também valem (a foto nova substitui a anterior do lado).
+        $this->capture($t, 'front', $this->cardPhoto('back', 3))->assertOk()->assertJson(['accepted' => true, 'side' => 'front']);
+        $this->capture($t, 'back', $this->cardPhoto('back', 3))->assertOk()->assertJson(['accepted' => true, 'side' => 'back']);
+        $this->assertSame(['front', 'back'], IdentityDocument::orderBy('id')->pluck('side')->all(), 'uma foto por lado');
+        Process::assertNothingRan();
+        // Só aceita imagem.
         $this->post(route('signing.identity.store', $t), ['side' => 'back', 'document_type' => 'cnh', 'image' => $this->fixturePdf()], ['Accept' => 'application/json'])->assertStatus(422);
+        $this->post(route('signing.finish', $t))->assertRedirect(route('signing.show', $t));
+        $this->assertSame('completed', $env->fresh()->status);
     }
 
     public function test_changing_the_auth_method_in_a_correction_discards_identity_photos(): void
     {
-        $this->fakeOcr([self::CNH_FRONT]);
         $sender = User::factory()->create();
         $env = $this->draft($sender);
         $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
@@ -488,7 +511,6 @@ class AuthMethodTest extends TestCase
 
     public function test_removing_the_recipient_in_a_correction_deletes_the_photo_files_too(): void
     {
-        $this->fakeOcr([self::CNH_FRONT]);
         $sender = User::factory()->create();
         $env = $this->draft($sender);
         $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document']), $this->signer(['name' => 'João Teste', 'email' => 'joao@teste.test'])])->assertSessionHasNoErrors();
@@ -507,7 +529,6 @@ class AuthMethodTest extends TestCase
 
     public function test_photo_files_survive_when_the_transaction_that_discarded_them_is_rolled_back(): void
     {
-        $this->fakeOcr([self::CNH_FRONT]);
         $sender = User::factory()->create();
         $env = $this->draft($sender);
         $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
@@ -533,7 +554,6 @@ class AuthMethodTest extends TestCase
 
     public function test_identity_capture_requires_the_term_and_refuses_oversized_images_before_decoding(): void
     {
-        $this->fakeOcr([self::CNH_FRONT]);
         $sender = User::factory()->create();
         $env = $this->draft($sender);
         $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
@@ -557,7 +577,6 @@ class AuthMethodTest extends TestCase
 
     public function test_identity_photos_are_not_shown_in_the_superadmin_acessar_como(): void
     {
-        $this->fakeOcr([self::CNH_FRONT]);
         $sender = User::factory()->create();
         $env = $this->draft($sender);
         $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();

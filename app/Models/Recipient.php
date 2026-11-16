@@ -427,7 +427,8 @@ class Recipient extends Model
         $front = $docs->firstWhere('side', 'front');
         $type = $front?->typeLabel();
 
-        return 'Documento pessoal'.($type ? " ({$type})" : '').': frente e verso fotografados pela câmera do navegador e reconhecidos como documento de identificação';
+        // Qualquer foto é aceita desde 16/11/2026 (sem reconhecimento): o tipo é o escolhido por quem assina.
+        return 'Documento pessoal'.($type ? " ({$type})" : '').': frente e verso fotografados pela câmera do navegador';
     }
 
     /** O tipo reconhecido pelo texto impresso, quando lido; senão, o que o signatário escolheu. */

@@ -7,8 +7,9 @@ use Illuminate\Support\Facades\Process;
 
 /**
  * OCR local com o Tesseract (pacotes tesseract-ocr e tesseract-ocr-por da imagem do app, docker/php/Dockerfile):
- * a foto do documento nunca sai do servidor. Sem o Tesseract com o idioma português, a autenticação por documento
- * pessoal fica indisponível (não é oferecida em Preparar).
+ * a foto do documento nunca sai do servidor. Usado só na selfie com documento, como extra (o tipo lido vai para a
+ * trilha; sem leitura, a selfie vale do mesmo jeito). O documento pessoal (frente e verso) não passa por ele: desde
+ * 16/11/2026 aceita qualquer foto.
  */
 class TesseractOcr
 {

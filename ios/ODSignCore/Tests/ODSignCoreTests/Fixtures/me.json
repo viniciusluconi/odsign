@@ -48,8 +48,8 @@
                 {
                     "key": "document",
                     "label": "Documento pessoal",
-                    "available": false,
-                    "reason": "o reconhecimento de documentos não está instalado no servidor."
+                    "available": true,
+                    "reason": null
                 },
                 {
                     "key": "selfie",

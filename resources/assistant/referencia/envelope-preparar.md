@@ -98,7 +98,7 @@ A tela ocupa a janela toda. Ela tem três seções que abrem e fecham com um cli
   - "o envio de códigos por SMS ainda não foi ativado na plataforma."
   - "o limite mensal por SMS do seu plano foi atingido."
   - "não está incluída no seu plano." (documento pessoal ou selfie)
-  - "o reconhecimento de documentos não está instalado no servidor." / "a detecção de rosto não está instalada no servidor."
+  - "a detecção de rosto não está instalada no servidor." (selfie)
 
 ### Mais opções
 Clique em **Mais opções** para abrir e em **Menos opções** para fechar. Fechado, ele mostra um resumo do que está ligado: **Pede CPF**, **Rubrica**, **1 documento pedido**, **Código de acesso**, **Mensagem privada**.

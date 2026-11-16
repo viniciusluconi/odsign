@@ -6,11 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Foto aceita do documento pessoal de um signatário (frente ou verso), capturada pela câmera do navegador e
- * reconhecida como documento de identificação, ou a selfie com o documento (side = 'selfie', forma de autenticação
+ * Foto do documento pessoal de um signatário (frente ou verso), tirada pela câmera do navegador (desde 16/11/2026
+ * qualquer foto é aceita, sem reconhecimento), ou a selfie com o documento (side = 'selfie', forma de autenticação
  * "Selfie com documento"), tirada pela câmera frontal com o rosto detectado e o documento ao lado. O arquivo fica
- * cifrado (IdDocumentService::read); a análise guarda só os marcadores reconhecidos, a posição do rosto e a qualidade
- * da imagem, nunca o texto lido do documento.
+ * cifrado (IdDocumentService::read); a análise guarda os dados da captura e, na selfie, os marcadores reconhecidos, a
+ * posição do rosto e a qualidade da imagem, nunca o texto lido do documento.
  */
 class IdentityDocument extends Model
 {
@@ -26,7 +26,7 @@ class IdentityDocument extends Model
         'other' => 'Outro documento oficial com foto',
     ];
 
-    /** Nome curto do tipo reconhecido na imagem (comprovante e trilha de assinaturas). */
+    /** Nome curto do tipo (comprovante e trilha de assinaturas): o reconhecido na selfie ou o escolhido pelo signatário. */
     public const RECOGNIZED = [
         'rg' => 'RG/CIN',
         'cnh' => 'CNH',

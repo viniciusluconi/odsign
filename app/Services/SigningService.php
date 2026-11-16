@@ -534,7 +534,8 @@ class SigningService
         if ($method === 'document') {
             $docs = $r->identityDocuments()->get()->keyBy('side');
             $state['document'] = [
-                'available' => app(IdDocumentService::class)->available(),
+                // Sempre disponível (qualquer foto é aceita, sem nada a instalar no servidor); a tela ainda confere o campo.
+                'available' => true,
                 'types' => IdentityDocument::TYPES,
                 'front' => $this->capturedSide($docs->get('front')),
                 'back' => $this->capturedSide($docs->get('back')),
