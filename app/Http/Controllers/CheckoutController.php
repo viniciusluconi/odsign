@@ -4,13 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Account;
 use App\Models\Coupon;
-use App\Models\Envelope;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Setting;
-use App\Models\SmsMessage;
 use App\Models\Subscription;
-use App\Models\WhatsappMessage;
+use App\Services\Billing\AccountUsage;
 use App\Services\Billing\AsaasClient;
 use App\Services\Billing\AsaasUncertainException;
 use App\Services\Billing\BillingService;
@@ -96,7 +94,6 @@ class CheckoutController extends Controller
         $request->session()->forget(self::SESSION);
         $current = $account->subscription;
         $pending = $account->pendingSubscription?->load('plan');
-        $month = now()->startOfMonth();
         $selected = Plan::where('active', true)->where('is_public', true)->find((int) $request->query('plano'));
         $trials = app(TrialService::class);
         $trial = $current?->status === 'trial' ? $current : null;
@@ -166,12 +163,8 @@ class CheckoutController extends Controller
                 'created_at' => $pending->created_at?->toIso8601String(),
                 'invoice_url' => $this->billing()->firstInvoiceUrl($pending),
             ] : null,
-            'usage' => [
-                'envelopes' => ['used' => Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)->whereNotNull('sent_at')->where('sent_at', '>=', $month)->count(), 'limit' => $account->limit('max_envelopes_month')],
-                'users' => ['used' => $account->users()->count(), 'limit' => $account->limit('max_users')],
-                'whatsapp' => ['used' => WhatsappMessage::countingQuota($account->id)->count(), 'limit' => $account->limit('max_whatsapp_month')],
-                'sms' => ['used' => SmsMessage::countingQuota($account->id)->count(), 'limit' => $account->limit('max_sms_month')],
-            ],
+            // Uso do mês: a mesma conta do GET /api/v1/account e da tela de consentimento dos aplicativos.
+            'usage' => app(AccountUsage::class)->usage($account),
             'payments' => $account->payments()->latest('due_date')->limit(12)->get()->map(fn ($p) => [
                 'id' => $p->id,
                 'description' => $p->description,

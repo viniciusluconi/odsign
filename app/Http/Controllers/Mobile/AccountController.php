@@ -9,13 +9,11 @@ use App\Models\Envelope;
 use App\Models\Recipient;
 use App\Models\User;
 use App\Models\UserDevice;
-use App\Services\EnvelopeService;
 use App\Services\Mobile\MobileEnvelopes;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
-use App\Services\Sms\SmsService;
-use App\Services\WhatsApp\WhatsAppService;
+use App\Services\SendingCapabilities;
 use App\Support\MobileApp;
 use App\Support\Presenter;
 use Illuminate\Http\JsonResponse;
@@ -30,7 +28,7 @@ use Illuminate\Validation\Rule;
 class AccountController extends Controller
 {
     /** Formatos aceitos no envio (os do site; .doc e .docx só com a conversão no plano). */
-    public const FILE_TYPES = ['pdf', 'jpg', 'jpeg', 'png'];
+    public const FILE_TYPES = SendingCapabilities::FILE_TYPES;
 
     public const DELETION_MESSAGE = 'Recebemos o seu pedido de exclusão da conta. A equipe do ODSign confirma pelo seu e-mail em até 15 dias. Documentos assinados e trilhas de assinatura podem ser guardados pelo prazo exigido em lei.';
 
@@ -43,15 +41,6 @@ class AccountController extends Controller
     public static function payload(User $user): array
     {
         $account = $user->account;
-        $authOptions = app(EnvelopeService::class)->authOptions($account);
-        $whatsapp = app(WhatsAppService::class)->senderOptions($account);
-        $sms = app(SmsService::class)->senderOptions($account);
-        $channel = fn (string $key, string $label, string $via, array $o) => [
-            'key' => $key,
-            'label' => $label,
-            'available' => (bool) ($o['available'] && $o['invite']),
-            'reason' => $o['available'] && $o['invite'] ? null : "O envio {$via} não está disponível para esta conta.",
-        ];
 
         return [
             'user' => [
@@ -64,17 +53,8 @@ class AccountController extends Controller
                 'can_send' => $user->can('send'),
             ],
             'account' => ['id' => $account?->id, 'name' => $account?->name],
-            'capabilities' => [
-                'auth_methods' => collect($authOptions)->map(fn ($o, $key) => ['key' => $key, 'label' => Recipient::AUTH_METHODS[$key] ?? $key, 'available' => $o['available'], 'reason' => MobileApp::neutralReason($o['reason'])])->values()->all(),
-                'channels' => [
-                    ['key' => 'email', 'label' => 'E-mail', 'available' => true, 'reason' => null],
-                    $channel('whatsapp', 'WhatsApp', 'pelo WhatsApp', $whatsapp),
-                    $channel('sms', 'SMS', 'por SMS', $sms),
-                ],
-                'file_types' => feature('docx_conversion', $user) ? [...self::FILE_TYPES, 'doc', 'docx'] : self::FILE_TYPES,
-                'max_files' => 10,
-                'max_file_mb' => 25,
-            ],
+            // As mesmas regras do GET /api/v1/account, com os motivos neutros (sem a palavra "plano", MobileApp).
+            'capabilities' => app(SendingCapabilities::class)->forUser($user, neutral: true),
             'notifications' => app(NotificationCenter::class)->summary($user, MobileApp::NOTIFICATION_TYPES),
             'links' => MobileApp::links(),
         ];
