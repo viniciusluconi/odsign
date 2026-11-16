@@ -2228,7 +2228,7 @@ components:
           items:
             type: "string"
             format: "binary"
-          description: "De 1 a 10 arquivos PDF, JPG, PNG, DOC ou DOCX, até 25 MB cada. Imagens viram páginas em PDF; Word é convertido para PDF quando a conversão está disponível."
+          description: "De 1 a 10 arquivos PDF, JPG, PNG, DOC ou DOCX, até 25 MB cada. Imagens viram páginas em PDF; DOC e DOCX são convertidos para PDF só quando a conversão está incluída no plano da conta (sem ela, 422)."
         recipients:
           type: "array"
           minItems: 1

@@ -64,11 +64,21 @@ class EnvelopeService
     public function addDocument(Envelope $envelope, UploadedFile $file): Document
     {
         $this->assertDocumentsEditable($envelope);
-        $pdfPath = $this->converter->toPdf($file);
+        // Conversão que falha ou PDF que não se lê (corrompido, protegido sem o qpdf): erro do arquivo, nunca 500, nos três
+        // canais (tela, API e app).
+        try {
+            $pdfPath = $this->converter->toPdf($file);
+        } catch (\RuntimeException $e) {
+            throw ValidationException::withMessages(['files' => $e->getMessage()]);
+        }
         $base = "envelopes/{$envelope->account_id}/{$envelope->id}/".Str::random(12);
         $originalExt = strtolower($file->getClientOriginalExtension() ?: 'bin');
         try {
-            $info = $this->pdf->inspect($pdfPath);
+            try {
+                $info = $this->pdf->inspect($pdfPath);
+            } catch (\Exception) {
+                throw ValidationException::withMessages(['files' => 'Não foi possível ler o arquivo '.$file->getClientOriginalName().'. Confira se ele abre no computador, salve de novo como PDF e envie outra vez.']);
+            }
             $pdfBytes = (string) file_get_contents($pdfPath);
         } finally {
             // PDF convertido/normalizado é temporário (o upload em si o PHP apaga sozinho).

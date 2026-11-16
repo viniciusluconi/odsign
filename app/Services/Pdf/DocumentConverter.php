@@ -2,25 +2,42 @@
 
 namespace App\Services\Pdf;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Str;
 use RuntimeException;
+use Symfony\Component\Process\ExecutableFinder;
 
 /**
- * Converte uploads para PDF: PDF (normalizado), imagens (TCPDF) e DOC/DOCX/ODT/RTF/TXT (Gotenberg/LibreOffice).
+ * Converte uploads para PDF: PDF (normalizado), imagens (TCPDF) e DOC/DOCX/ODT/RTF/TXT (Gotenberg ou, sem ele, o
+ * LibreOffice instalado no servidor). Os formatos de texto só entram com a funcionalidade docx_conversion, conferida
+ * por quem chama (validação do upload, pela extensão do nome e pelo conteúdo). As mensagens de erro vão à tela, então
+ * não citam nomes internos: o detalhe fica no log.
  */
 class DocumentConverter
 {
-    public const OFFICE = ['doc', 'docx', 'odt', 'rtf', 'txt', 'xls', 'xlsx', 'ppt', 'pptx'];
+    /** Formatos de texto convertidos (os mesmos da tela Preparar e da central de ajuda; a API e o app aceitam doc e docx). */
+    public const OFFICE = ['doc', 'docx', 'odt', 'rtf', 'txt'];
 
     public const IMAGES = ['jpg', 'jpeg', 'png'];
+
+    /** Tempo máximo de uma conversão (segundos). */
+    public const TIMEOUT = 120;
+
+    public const FAILED = 'Falha ao converter o documento para PDF. Abra o arquivo no editor de texto, salve como PDF e envie o PDF.';
+
+    public const UNAVAILABLE = 'A conversão de DOCX para PDF está indisponível no momento. Envie o documento em PDF ou tente mais tarde.';
 
     public function __construct(protected PdfService $pdf) {}
 
     /** @return string caminho temporário de um PDF pronto */
     public function toPdf(UploadedFile $file): string
     {
-        $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension());
+        $ext = strtolower($file->getClientOriginalExtension() ?: (string) $file->extension());
         $src = $file->getRealPath();
 
         if ($ext === 'pdf') {
@@ -30,7 +47,7 @@ class DocumentConverter
             return $this->pdf->imageToPdf($src);
         }
         if (in_array($ext, self::OFFICE, true)) {
-            $converted = $this->office($src, $file->getClientOriginalName());
+            $converted = $this->office($src, $ext);
             $normalized = $this->pdf->normalize($converted);
             if ($normalized !== $converted) {
                 @unlink($converted); // intermediário temporário
@@ -42,36 +59,88 @@ class DocumentConverter
         throw new RuntimeException('Formato não suportado. Envie PDF, DOCX ou imagem.');
     }
 
-    protected function office(string $path, string $name): string
+    /**
+     * Converte pelo Gotenberg (GOTENBERG_URL) ou pelo LibreOffice local. O arquivo vai sempre como "documento.<ext>":
+     * o nome digitado por quem envia não chega ao conversor nem ao disco.
+     */
+    protected function office(string $path, string $ext): string
     {
+        $name = 'documento.'.$ext;
         $url = rtrim((string) config('services.gotenberg.url'), '/');
         if ($url) {
-            $res = Http::timeout(120)
-                ->attach('files', fopen($path, 'r'), $name)
-                ->post($url.'/forms/libreoffice/convert');
-            if (! $res->successful()) {
-                throw new RuntimeException('Falha ao converter o documento (Gotenberg '.$res->status().').');
+            return $this->gotenberg($url, $path, $name);
+        }
+        if ($soffice = $this->soffice()) {
+            return $this->libreOffice($soffice, $path, $name);
+        }
+
+        Log::warning('Conversão de documento para PDF sem GOTENBERG_URL e sem LibreOffice no servidor.');
+
+        throw new RuntimeException(self::UNAVAILABLE);
+    }
+
+    protected function gotenberg(string $url, string $path, string $name): string
+    {
+        $stream = fopen($path, 'r');
+        try {
+            $res = Http::timeout(self::TIMEOUT)->attach('files', $stream, $name)->post($url.'/forms/libreoffice/convert');
+        } catch (ConnectionException $e) {
+            Log::warning('Conversão de documento: Gotenberg fora do ar.', ['error' => $e->getMessage()]);
+
+            throw new RuntimeException(self::UNAVAILABLE);
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+        if (! $res->successful() || ! str_starts_with($res->body(), '%PDF')) {
+            Log::warning('Conversão de documento recusada pelo Gotenberg.', ['status' => $res->status()]);
+
+            throw new RuntimeException(self::FAILED);
+        }
+        $out = $this->pdf->tempFile('odc');
+        file_put_contents($out, $res->body());
+
+        return $out;
+    }
+
+    /**
+     * LibreOffice local, numa pasta temporária própria (com o perfil dentro: duas conversões ao mesmo tempo com o
+     * perfil padrão falham), apagada no fim, com a cópia do documento.
+     */
+    protected function libreOffice(string $soffice, string $path, string $name): string
+    {
+        $dir = sys_get_temp_dir().'/odc'.Str::random(16);
+        File::ensureDirectoryExists($dir);
+        try {
+            copy($path, $dir.'/'.$name);
+            try {
+                $result = Process::timeout(self::TIMEOUT)->path($dir)->env(['HOME' => $dir])->run([
+                    $soffice, '-env:UserInstallation=file://'.$dir.'/perfil', '--headless', '--convert-to', 'pdf', '--outdir', $dir, $dir.'/'.$name,
+                ]);
+                $ok = $result->successful();
+            } catch (\Throwable $e) {
+                Log::warning('Conversão de documento: LibreOffice não terminou.', ['error' => $e->getMessage()]);
+                $ok = false;
+            }
+            $pdf = $dir.'/'.pathinfo($name, PATHINFO_FILENAME).'.pdf';
+            if (! $ok || ! is_file($pdf) || ! str_starts_with((string) file_get_contents($pdf, false, null, 0, 4), '%PDF')) {
+                Log::warning('Conversão de documento recusada pelo LibreOffice.');
+
+                throw new RuntimeException(self::FAILED);
             }
             $out = $this->pdf->tempFile('odc');
-            file_put_contents($out, $res->body());
+            File::copy($pdf, $out);
 
             return $out;
+        } finally {
+            File::deleteDirectory($dir);
         }
+    }
 
-        // Alternativa: LibreOffice instalado localmente.
-        $soffice = trim((string) @shell_exec('command -v soffice 2>/dev/null'));
-        if ($soffice) {
-            $dir = sys_get_temp_dir().'/odc'.uniqid();
-            @mkdir($dir);
-            $copy = $dir.'/'.basename($name);
-            copy($path, $copy);
-            shell_exec(escapeshellcmd($soffice).' --headless --convert-to pdf --outdir '.escapeshellarg($dir).' '.escapeshellarg($copy).' 2>&1');
-            $pdf = $dir.'/'.pathinfo($copy, PATHINFO_FILENAME).'.pdf';
-            if (is_file($pdf)) {
-                return $pdf;
-            }
-        }
-
-        throw new RuntimeException('Conversão de DOCX indisponível: configure GOTENBERG_URL.');
+    /** Caminho do LibreOffice instalado no servidor (null = não há). */
+    protected function soffice(): ?string
+    {
+        return (new ExecutableFinder)->find('soffice');
     }
 }

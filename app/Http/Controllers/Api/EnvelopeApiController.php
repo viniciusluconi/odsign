@@ -15,12 +15,16 @@ use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /** API REST própria — contrato documentado em docs/openapi.yaml. */
 class EnvelopeApiController extends Controller
 {
     /** Tipos aceitos em GET /envelopes/{id}/documents/{kind} (a referência da API lê esta lista). */
     public const DOCUMENT_KINDS = ['signed', 'original', 'package', 'final', 'certificate', 'timestamp'];
+
+    /** Formatos aceitos em POST /envelopes (doc e docx entram com a funcionalidade docx_conversion). */
+    public const FILE_TYPES = ['pdf', 'jpg', 'jpeg', 'png'];
 
     public function __construct(protected EnvelopeService $service) {}
 
@@ -70,12 +74,15 @@ class EnvelopeApiController extends Controller
     public function store(Request $request)
     {
         abort_unless($request->user()->can('send'), 403, 'O usuário dono deste token não pode enviar envelopes (perfil sem envio ou envio não incluído no plano).');
+        // DOC e DOCX só com a conversão no plano (a mesma regra da tela e do app), conferidos pelo conteúdo e pelo nome.
+        $types = feature('docx_conversion', $request->user()) ? [...self::FILE_TYPES, 'doc', 'docx'] : self::FILE_TYPES;
+        $unsupported = 'Formato não suportado. Use: '.implode(', ', $types).'.';
         $data = $request->validate([
             'subject' => ['required', 'string', 'max:100'],
             'message' => ['nullable', 'string', 'max:10000'],
             'signing_order' => ['boolean'],
             'files' => ['required', 'array', 'min:1', 'max:10'],
-            'files.*' => ['file', 'max:25600', 'mimes:pdf,jpg,jpeg,png,doc,docx'],
+            'files.*' => ['file', 'max:25600', 'mimes:'.implode(',', $types), 'extensions:'.implode(',', $types)],
             'recipients' => ['required', 'array', 'min:1', 'max:50'],
             'recipients.*.name' => ['required', 'string', 'max:150'],
             'recipients.*.email' => ['required', 'email'],
@@ -106,6 +113,10 @@ class EnvelopeApiController extends Controller
             'fields.*.height' => ['nullable', 'numeric', 'min:8'],
             'fields.*.required' => ['nullable', 'boolean'],
             'send' => ['boolean'],
+        ], [
+            'files.*.mimes' => $unsupported,
+            'files.*.extensions' => $unsupported,
+            'files.*.max' => 'Arquivo acima de 25 MB.',
         ]);
 
         $e = $this->service->createDraft($request->user());
@@ -132,9 +143,10 @@ class EnvelopeApiController extends Controller
             if ($request->boolean('send')) {
                 $this->service->send($e->fresh());
             }
-        } catch (DocumentStorageException $ex) {
-            // Armazenamento fora do ar (503): o cliente não recebe o id, então o rascunho pela metade não fica nos
-            // Rascunhos do usuário nem os arquivos já gravados no disco. Já enviado (falha depois, na conclusão), fica.
+        } catch (ValidationException|DocumentStorageException $ex) {
+            // Armazenamento fora do ar (503) ou arquivo recusado (422, ex.: conversão do DOCX que falhou): o cliente não
+            // recebe o id, então o rascunho pela metade não fica nos Rascunhos do usuário nem os arquivos já gravados no
+            // disco. Já enviado (falha depois, na conclusão), fica.
             if ($e->fresh()?->isDraft()) {
                 foreach ($e->documents()->get() as $doc) {
                     $this->service->removeDocument($e, $doc);

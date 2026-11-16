@@ -19,10 +19,13 @@ class DocumentController extends Controller
     {
         abort_unless($request->user()->isAdmin() || $envelope->sender_id === $request->user()->id, 403);
         $exts = ['pdf', ...DocumentConverter::IMAGES, ...(feature('docx_conversion') ? DocumentConverter::OFFICE : [])];
+        // Conteúdo (mimes) e nome (extensions): o conversor escolhe o caminho pela extensão do nome, então um PDF chamado
+        // ".docx" não pode chegar à conversão com a funcionalidade desligada.
+        $unsupported = 'Formato não suportado. Use: '.implode(', ', $exts).'.';
         $request->validate([
             'files' => ['required', 'array', 'max:10'],
-            'files.*' => ['file', 'max:25600', 'mimes:'.implode(',', $exts)],
-        ], ['files.*.mimes' => 'Formato não suportado. Use: '.implode(', ', $exts).'.', 'files.*.max' => 'Arquivo acima de 25 MB.']);
+            'files.*' => ['file', 'max:25600', 'mimes:'.implode(',', $exts), 'extensions:'.implode(',', $exts)],
+        ], ['files.*.mimes' => $unsupported, 'files.*.extensions' => $unsupported, 'files.*.max' => 'Arquivo acima de 25 MB.']);
 
         $docs = [];
         foreach ($request->file('files') as $file) {

@@ -67,12 +67,14 @@ class EnvelopeController extends Controller
         $user = $request->user();
         abort_unless($user->can('send'), 403, 'O seu perfil não envia envelopes. Fale com o administrador da conta.');
         $types = feature('docx_conversion', $user) ? [...AccountController::FILE_TYPES, 'doc', 'docx'] : AccountController::FILE_TYPES;
+        $unsupported = 'Formato não suportado. Use: '.implode(', ', $types).'.';
         $data = $request->validate([
             'subject' => ['required', 'string', 'max:100'],
             'message' => ['nullable', 'string', 'max:10000'],
             'signing_order' => ['nullable', 'boolean'],
             'files' => ['required', 'array', 'min:1', 'max:10'],
-            'files.*' => ['file', 'max:25600', 'mimes:'.implode(',', $types)],
+            // Conteúdo e nome: o conversor escolhe o caminho pela extensão do nome.
+            'files.*' => ['file', 'max:25600', 'mimes:'.implode(',', $types), 'extensions:'.implode(',', $types)],
             'recipients' => ['required', 'array', 'min:1', 'max:50'],
             'recipients.*.name' => ['required', 'string', 'max:150'],
             'recipients.*.email' => ['nullable', 'email', 'max:190'],
@@ -83,7 +85,11 @@ class EnvelopeController extends Controller
             'recipients.*.require_tax_id' => ['nullable', 'boolean'],
             'recipients.*.routing_order' => ['nullable', 'integer', 'min:1', 'max:50'],
             'send' => ['nullable', 'boolean'],
-        ], [], ['subject' => 'assunto', 'message' => 'mensagem', 'files' => 'documentos', 'recipients' => 'destinatários']);
+        ], [
+            'files.*.mimes' => $unsupported,
+            'files.*.extensions' => $unsupported,
+            'files.*.max' => 'Arquivo acima de 25 MB.',
+        ], ['subject' => 'assunto', 'message' => 'mensagem', 'files' => 'documentos', 'recipients' => 'destinatários']);
         $errors = [];
         foreach ($data['recipients'] as $i => $r) {
             $channel = $r['channel'] ?? 'email';
