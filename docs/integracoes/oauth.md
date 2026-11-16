@@ -1,7 +1,7 @@
 # Aplicativos conectados (OAuth 2.0)
 
 Servidor de autorização próprio para que sistemas de outras empresas se conectem a uma conta do ODSign com um botão
-"Conectar com o ODSign", sem token colado à mão. O primeiro cliente é o Orvya. Implementação sem pacote de OAuth, no
+"Conectar com ODSign", sem token colado à mão. O primeiro cliente é o Orvya. Implementação sem pacote de OAuth, no
 desenho do login do app do iPhone (`AppLogins`) e sobre o mesmo login (`LoginHandoffs`), com clientes, escopos e
 consentimento genéricos, para servir também ao MCP remoto e a Zapier, Make, n8n e Pluga
 (`docs/estrategia-concorrencia.md` §2.6). A API v1 com token pessoal e os webhooks da conta continuam como estão.

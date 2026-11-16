@@ -34,7 +34,7 @@ function toggle(c: OAuthClientRow) {
 </script>
 
 <template>
-    <UiCard title="Aplicativos OAuth" description="Sistemas que se conectam às contas pelo botão Conectar com o ODSign (como o Orvya). Cadastro e troca do segredo: php artisan oauth:client." class="mt-6">
+    <UiCard title="Aplicativos OAuth" description="Sistemas que se conectam às contas pelo botão Conectar com ODSign (como o Orvya). Cadastro e troca do segredo: php artisan oauth:client." class="mt-6">
         <UiEmptyState v-if="!clients.length" title="Nenhum aplicativo cadastrado" description="Cadastre com php artisan oauth:client: o segredo aparece uma única vez.">
             <template #icon><Plug :size="28" /></template>
         </UiEmptyState>

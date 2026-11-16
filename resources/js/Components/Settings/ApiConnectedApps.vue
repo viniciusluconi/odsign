@@ -12,7 +12,7 @@ import type { ConnectedApp } from './types';
 
 /**
  * Aba Aplicativos conectados de Configurações › API: sistemas de outras empresas que um administrador
- * conectou à conta pelo botão "Conectar com o ODSign" de cada um (OAuth). Mostra quem conectou, quando, as permissões e
+ * conectou à conta pelo botão "Conectar com ODSign" de cada um (OAuth). Mostra quem conectou, quando, as permissões e
  * o último uso, e Desconectar (com confirmação, sem Desfazer: os tokens param na hora e o aplicativo é avisado).
  * Vale em qualquer plano.
  */
