@@ -6,12 +6,15 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Jobs\DeliverWebhook;
 use App\Models\ActivityLog;
 use App\Models\ApiToken;
+use App\Models\OauthConnection;
 use App\Models\User;
 use App\Models\UserIdentity;
 use App\Models\Webhook;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Docs\OpenApiSpec;
+use App\Services\OAuth\OAuthConnections;
+use App\Services\OAuth\OAuthServer;
 use App\Services\PhoneVerification;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
@@ -315,8 +318,9 @@ class SettingsController extends Controller
 
     /**
      * Configurações › API: aba Tokens (tokens pessoais de acesso à API REST: cada um age em nome de quem o criou, com o
-     * mesmo papel) e aba Webhooks (da conta, só com a funcionalidade `webhooks`; sem ela, a aba não aparece e as rotas de
-     * escrita recusam). A aba vem de `?tab=webhooks`. Token e segredo novos chegam uma única vez, pela sessão.
+     * mesmo papel), aba Webhooks (da conta, só com a funcionalidade `webhooks`; sem ela, a aba não aparece e as rotas de
+     * escrita recusam) e aba Aplicativos conectados (OAuth, em qualquer plano). A aba vem de `?tab=webhooks` ou
+     * `?tab=aplicativos`. Token e segredo novos chegam uma única vez, pela sessão.
      */
     public function api(Request $request): Response
     {
@@ -325,8 +329,14 @@ class SettingsController extends Controller
         $webhooks = feature('webhooks', $user);
         $docs = 'https://'.config('site.docs_domain');
 
+        $tab = $request->query('tab');
+
         return Inertia::render('Settings/Api', [
-            'tab' => $webhooks && $request->query('tab') === 'webhooks' ? 'webhooks' : 'tokens',
+            'tab' => match (true) {
+                $webhooks && $tab === 'webhooks' => 'webhooks',
+                $tab === 'aplicativos' => 'aplicativos',
+                default => 'tokens',
+            },
             'apiUrl' => rtrim((string) config('app.url'), '/').'/api/v1',
             'tokens' => ApiToken::personal()->where('user_id', $user->id)->latest()->latest('id')->get()->map(fn (ApiToken $t) => [
                 'id' => $t->id, 'name' => $t->name, 'created_at' => $t->created_at?->toIso8601String(), 'last_used_at' => $t->last_used_at?->toIso8601String(),
@@ -339,6 +349,15 @@ class SettingsController extends Controller
             // Mesmo texto da referência da API e do guia de webhooks.
             'events' => array_map(fn (string $e) => ['key' => $e, 'description' => OpenApiSpec::EVENT_DESCRIPTIONS[$e] ?? null], Webhook::EVENTS),
             'newSecret' => $webhooks ? session('newWebhookSecret') : null,
+            // Aplicativos conectados (OAuth): quem conectou, quando, as permissões e o último uso.
+            'connections' => OauthConnection::where('account_id', $accountId)->whereNull('revoked_at')->with(['client', 'user'])->latest()->latest('id')->get()->map(fn (OauthConnection $c) => [
+                'id' => $c->id,
+                'app' => ['name' => $c->client?->name, 'logo_url' => $c->client?->logo_url, 'homepage_url' => $c->client?->homepage_url],
+                'connected_by' => $c->user?->name,
+                'connected_at' => $c->created_at?->toIso8601String(),
+                'last_used_at' => $c->last_used_at?->toIso8601String(),
+                'scopes' => collect($c->scopes ?? [])->filter(fn ($s) => isset(OAuthServer::SCOPES[$s]))->map(fn ($s) => ['key' => $s, 'label' => OAuthServer::SCOPES[$s]['label']])->values(),
+            ]),
             'webhookTimeout' => min(60, max(1, (int) config('services.webhooks.timeout', 10))),
             // Central de ajuda e referência da API (com o site desligado, os domínios não respondem).
             'docs' => config('site.enabled') ? [
@@ -356,6 +375,19 @@ class SettingsController extends Controller
 
         // Token exibido uma única vez, num aviso fixo da página (não em toast, que some antes de copiar).
         return $this->toApi()->with('success', 'Token criado. Copie agora: ele não será exibido de novo.')->with('newToken', $plain);
+    }
+
+    /**
+     * Desconectar um aplicativo (OAuth): os tokens dele deixam de valer na hora, sem Desfazer, e ele é avisado
+     * (connection.revoked) para apagar as credenciais. Para voltar, conecte de novo pelo aplicativo.
+     */
+    public function destroyConnection(Request $request, OauthConnection $oauthConnection, OAuthConnections $connections)
+    {
+        abort_unless((int) $oauthConnection->account_id === $this->apiAccountId($request), 404);
+        $name = $oauthConnection->client?->name ?? 'Aplicativo';
+        $connections->revoke($oauthConnection, 'admin', $request->user());
+
+        return $this->toApi('aplicativos')->with('success', "{$name} desconectado. Ele não acessa mais a conta.");
     }
 
     /** Revogar vale na hora e sem Desfazer: um token revogado por vazamento não pode voltar. Só os próprios tokens. */

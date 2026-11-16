@@ -269,6 +269,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::get('/api', [SettingsController::class, 'api'])->name('api');
             Route::post('/api/tokens', [SettingsController::class, 'storeToken'])->name('tokens.store');
             Route::delete('/api/tokens/{apiToken}', [SettingsController::class, 'destroyToken'])->name('tokens.destroy');
+            Route::delete('/api/aplicativos/{oauthConnection}', [SettingsController::class, 'destroyConnection'])->name('connections.destroy');
             Route::middleware('feature:webhooks')->group(function () {
                 Route::post('/api/webhooks', [SettingsController::class, 'storeWebhook'])->name('webhooks.store');
                 Route::put('/api/webhooks/{webhook}', [SettingsController::class, 'updateWebhook'])->name('webhooks.update');
@@ -344,6 +345,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::middleware('superadmin:integrations')->group(function () {
             Route::get('/integracoes', [Superadmin\IntegrationController::class, 'index'])->name('integrations.index');
             Route::put('/integracoes/{type}', [Superadmin\IntegrationController::class, 'update'])->name('integrations.update');
+            Route::post('/integracoes/oauth/{oauthClient}/ativo', [Superadmin\OAuthClientController::class, 'toggle'])->name('integrations.oauth.toggle');
             Route::post('/integracoes/{type}/testar', [Superadmin\IntegrationController::class, 'test'])->middleware('throttle:30,1')->name('integrations.test');
             // Selo eletrônico ICP-Brasil: certificado .pfx/.p12 da operadora (multipart) e PDF de exemplo do teste.
             Route::post('/integracoes/selo/certificado', [Superadmin\SealCertificateController::class, 'store'])->middleware('throttle:10,1')->name('integrations.seal.store');

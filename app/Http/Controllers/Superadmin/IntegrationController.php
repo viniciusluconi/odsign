@@ -118,6 +118,8 @@ class IntegrationController extends Controller
             'anthropicModes' => collect(AnthropicService::MODES)->map(fn ($m, $value) => ['value' => $value] + $m)->values(),
             'anthropicEfforts' => collect(AnthropicService::EFFORTS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'tab' => $request->input('tab', 'overview'),
+            // Aplicativos conectados (OAuth): cadastrados pelo php artisan oauth:client.
+            'oauthClients' => fn () => OAuthClientController::overview(),
             'freetsa' => FreeTsa::publicInfo() + ['test_pending' => Cache::has(TestFreeTsa::PENDING_KEY), 'test_result' => Cache::get('proofs:freetsa:test-result'), 'tries' => (int) config('proofs.freetsa.tries'), 'min_interval_ms' => (int) config('proofs.freetsa.min_interval_ms')],
             'seal' => [
                 'certificate' => SealCertificate::current()?->publicData(),

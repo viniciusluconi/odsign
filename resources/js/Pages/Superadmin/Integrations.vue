@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, CircleAlert, CircleCheck, CircleMinus, Clock, Cr
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import ModuleReviewDrawer from '@/Components/Superadmin/ModuleReviewDrawer.vue';
+import OAuthClients, { type OAuthClientRow } from '@/Components/Superadmin/OAuthClients.vue';
 import SmsProviderFields from '@/Components/Superadmin/Sms/SmsProviderFields.vue';
 import SealCertificatePanel, { type SealInfo } from '@/Components/Superadmin/Proofs/SealCertificatePanel.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
@@ -30,7 +31,7 @@ type Tone = 'success' | 'danger' | 'warning' | 'neutral';
 interface ReviewInfo { id: number; status: string; status_label: string; last_review_at: string | null; available_at: string | null; available_at_label: string | null }
 interface Reviews { items: Record<string, ReviewInfo>; running: string | null; types: string[]; aliases: Record<string, string>; blockers: string[] }
 interface FreeTsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
-const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; whatsappWebhookUrl: string; smsWebhookUrl: string | null; smsMaisWebhookUrl: string | null; smsApis: { value: string; label: string }[]; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; reviews: Reviews | null; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string } }>();
+const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; whatsappWebhookUrl: string; smsWebhookUrl: string | null; smsMaisWebhookUrl: string | null; smsApis: { value: string; label: string }[]; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; reviews: Reviews | null; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; oauthClients: OAuthClientRow[] }>();
 
 /** Grupos da visão geral, na ordem em que aparecem. */
 const GROUPS = [
@@ -284,6 +285,7 @@ const smsHook = computed(() => (current.value?.type === 'sms' ? props.smsWebhook
                 </table>
             </UiDataTable>
             <p class="mt-3 text-xs text-ink-700">Credenciais ficam cifradas no banco e aparecem mascaradas. Quando ativas no painel, têm prioridade sobre o <code>.env</code>.</p>
+            <OAuthClients :clients="oauthClients" />
         </template>
 
         <!-- Página de uma integração -->

@@ -39,3 +39,13 @@ export interface ApiDocs {
     signature: string;
     events: string;
 }
+
+/** Aplicativo conectado à conta pelo OAuth (aba Aplicativos conectados). */
+export interface ConnectedApp {
+    id: number;
+    app: { name: string | null; logo_url: string | null; homepage_url: string | null };
+    connected_by: string | null;
+    connected_at: string | null;
+    last_used_at: string | null;
+    scopes: { key: string; label: string }[];
+}
