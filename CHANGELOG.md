@@ -1,5 +1,43 @@
 # Histórico de versões
 
+## [1.0.9] — 15/11/2026
+
+### Notas da revisão
+
+A 1.0.9 amplia a assinatura e traz o envio em massa. Quem assina pode ter um papel (parte, testemunha, aprovar, homologar...), rubricar todas as páginas e enviar documentos pedidos em PDF, JPG ou PNG. A correção passa a valer também depois de assinaturas: quem já assinou fica como está, e cada mudança entra na trilha.
+
+Em Modelos › Envios em massa, cada linha de uma planilha CSV vira um envelope, enviado em fila, com aviso no sino ao terminar. Pastas eliminadas podem ser restauradas, os Relatórios exportam CSV e os avisos do login ficam fixos no cartão.
+
+No deploy, rode a migração nova e mantenha o worker da fila ativo. Envio em massa e documentos pedidos dependem da funcionalidade do plano.
+
+### Alterações realizadas
+
+- Papéis na assinatura (parte, testemunha, fiador, contratante e outros), com até três qualificações por pessoa e o texto livre em Outro
+- Ações Aprovar, Homologar e Acusar recebimento, que trocam o verbo do botão, do convite e da trilha, e CPF sempre pedido à testemunha
+- Rubrica de todas as páginas, confirmada na mesma janela da assinatura, com as iniciais e a data no canto inferior direito de cada página
+- Documentos pedidos a quem assina, até 10 por pessoa, em PDF, JPG ou PNG de até 10 MB, com até 5 arquivos por pedido e os obrigatórios antes de assinar
+- Guarda cifrada dos documentos enviados, com as fotos sem metadados, só o aceite do termo libera o envio
+- Acesso aos documentos enviados só para o remetente e os administradores, nunca no acessar como, com cada abertura registrada no histórico
+- Lista dos documentos enviados pelos participantes na trilha de assinaturas, com nome e SHA-256 de cada um
+- Correção também depois de assinaturas, com quem já assinou travado, os documentos inalterados e nenhum pendente à frente de quem assinou
+- Registro na trilha de cada mudança da correção: abertura, destinatário corrigido, incluído ou retirado, e assunto, mensagem, prazo e lembretes alterados
+- Reenvio das correções sem contar de novo no limite do mês, pílula A corrigir e botão Continuar correção no topo do envelope
+- Envio em massa por planilha em Modelos › Envios em massa, com um envelope por linha a partir do modelo
+- Planilha de exemplo com as colunas das funções do modelo, leitura do CSV do Excel em português, até 500 linhas e 2 MB, e conferência linha a linha antes de enviar
+- Envio do lote pela fila, com o limite do plano conferido antes e durante e aviso no sino ao terminar
+- Acompanhamento do lote com cancelamento do que falta, anulação dos envelopes em curso, relatório em CSV e filtro do lote na lista de envelopes
+- Opção de cadastrar nos contatos as pessoas da planilha do envio em massa
+- Papel, rubrica e documentos pedidos também na API, com a documentação OpenAPI atualizada
+- Restauração da pasta eliminada pelo Desfazer, com os envelopes de volta nela, e retorno a Todos os envelopes ao abrir uma pasta que não existe mais
+- Exportação em CSV nos Relatórios, com os mesmos envelopes contados na tela
+- Aviso fixo no cartão de login para tentativa expirada, conta suspensa ou Google recusado, no lugar do toast
+- Simplificação de Preparar, com os documentos em lista, o campo Papel no lugar de Tipo e as opções extras do destinatário em Mais opções
+- Exibição da cota de WhatsApp e SMS só quando alguém usa o canal, e lembretes e expiração resumidos numa linha
+- Resumo na assinatura do que vem depois de Assinar, com os passos de documentos e CPF abertos só quando faltam
+- Ajustes de layout no celular e no computador: janelas como folha, rodapés empilhados, abas roláveis, tabelas sem rolagem com o menu aberto e preferências salvas a cada mudança
+- Voltar à lista pelo navegador nas páginas de detalhe do Superadmin e revisão das telas do painel
+- Atualização da central de ajuda e da referência do assistente, com artigos novos sobre papel, rubrica, documentos pedidos e envio em massa, e capturas de tela refeitas
+
 ## [1.0.8] — 14/11/2026
 
 ### Notas da revisão
