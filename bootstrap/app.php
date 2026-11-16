@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureFeature;
 use App\Http\Middleware\EnsureInstalled;
 use App\Http\Middleware\EnsurePhoneVerified;
 use App\Http\Middleware\EnsureSuperadmin;
+use App\Http\Middleware\EnsureTokenScope;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireLoginState;
 use App\Http\Middleware\SecureHeaders;
@@ -16,6 +17,8 @@ use App\Http\Middleware\SiteHeaders;
 use App\Models\ApiToken;
 use App\Models\AppLogin;
 use App\Models\LoginHandoff;
+use App\Models\OauthAuthorization;
+use App\Models\OauthRefreshToken;
 use App\Services\Storage\DocumentStorageException;
 use App\Support\AuthDomain;
 use Illuminate\Console\Scheduling\Schedule;
@@ -57,6 +60,8 @@ return Application::configure(basePath: dirname(__DIR__))
                 });
             }
             Route::middleware('api')->prefix('api')->group(base_path('routes/api.php'));
+            // Troca de código, renovação e revogação do OAuth (aplicativos conectados): servidor a servidor, sem sessão.
+            Route::middleware('api')->group(base_path('routes/oauth.php'));
             Route::get('/up', HealthCheck::class);
             // Universal Links do app do iPhone (endereços de envelope abrem no app); sem o Team ID, 404.
             Route::get('/.well-known/apple-app-site-association', SiteAssociationController::class)->name('mobile.aasa');
@@ -84,6 +89,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'feature' => EnsureFeature::class,
             'tenant' => SetTenant::class,
             'auth.token' => AuthenticateToken::class,
+            'scope' => EnsureTokenScope::class,
             'phone.verified' => EnsurePhoneVerified::class,
             'login.state' => RequireLoginState::class,
         ]);
@@ -115,9 +121,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('billing:canceled-plans')->dailyAt('12:00')->withoutOverlapping();
         $schedule->command('sms:sync')->hourly();
         $schedule->command('signup:prune')->dailyAt('04:00');
-        // Repasses do login (código de uso único do secure. para o app) e logins do app do celular com mais de um dia;
-        // tokens do app do celular parados há 180 dias.
-        $schedule->command('model:prune', ['--model' => [LoginHandoff::class, AppLogin::class, ApiToken::class]])->dailyAt('04:10');
+        // Repasses do login (código de uso único do secure. para o app), logins do app do celular e pedidos de autorização
+        // OAuth com mais de um dia; tokens do app do celular parados há 180 dias, access tokens OAuth vencidos e refresh
+        // tokens vencidos, gastos ou revogados.
+        $schedule->command('model:prune', ['--model' => [LoginHandoff::class, AppLogin::class, ApiToken::class, OauthAuthorization::class, OauthRefreshToken::class]])->dailyAt('04:10');
         // Sino: convites pelo celular que não chegaram e certificado do selo vencendo; de madrugada, a limpeza (90 dias).
         $schedule->command('notifications:sweep')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('notifications:prune')->dailyAt('04:30');

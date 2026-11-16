@@ -18,7 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
 class SetTenant
 {
     /** Rotas abertas ao administrador de conta suspensa aguardando um plano pago. */
-    public const AWAITING_PLAN_ROUTES = ['settings.plan', 'settings.plan.*', 'logout', 'support.*', 'notifications.*', 'impersonate.stop'];
+    // oauth.*: a tela de consentimento mostra ao administrador por que o aplicativo não pode ser conectado (e volta a ele).
+    public const AWAITING_PLAN_ROUTES = ['settings.plan', 'settings.plan.*', 'logout', 'support.*', 'notifications.*', 'impersonate.stop', 'oauth.*'];
 
     public function handle(Request $request, Closure $next): Response
     {

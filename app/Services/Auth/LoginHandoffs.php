@@ -4,6 +4,7 @@ namespace App\Services\Auth;
 
 use App\Models\LoginHandoff;
 use App\Models\User;
+use App\Services\OAuth\OAuthServer;
 use App\Support\AuthDomain;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -106,6 +107,12 @@ class LoginHandoffs
             $request->session()->regenerate();
             foreach ($flash as $key => $message) {
                 $request->session()->flash($key, $message);
+            }
+            // Pedido de autorização de um aplicativo (OAuth) feito antes de entrar: volta ao consentimento.
+            if ($pending = app(OAuthServer::class)->takePending($request)) {
+                $request->session()->forget('url.intended');
+
+                return redirect()->to($pending);
             }
             if ($intended !== null) {
                 $request->session()->forget('url.intended');

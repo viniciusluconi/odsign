@@ -10,10 +10,13 @@ info:
     de integridade. Os eventos chegam ao seu sistema pelos webhooks de saída (seção `webhooks`).
 
     - **Autenticação:** token pessoal no cabeçalho `Authorization: Bearer ods_...`, criado por um
-      administrador em Configurações › API, aba Tokens.
+      administrador em Configurações › API, aba Tokens, ou o access token de um aplicativo conectado
+      pelo OAuth 2.0 (`Bearer odat_...`, só com os escopos autorizados; veja o guia de aplicativos
+      conectados).
     - **Formato:** JSON em UTF-8 (envie `Accept: application/json`); a criação de envelope é
       `multipart/form-data` (arquivos); downloads devolvem o próprio arquivo.
-    - **Limite de uso:** 120 requisições por minuto por usuário (cabeçalhos `X-RateLimit-*`).
+    - **Limite de uso:** 120 requisições por minuto (cabeçalhos `X-RateLimit-*`); cada aplicativo
+      conectado tem o próprio limite.
     - **Não há ambiente de testes separado:** as chamadas agem na conta real. Para testar sem enviar
       nada, crie rascunhos (`send` ausente ou `0`): eles não saem para ninguém e não contam no limite
       mensal de envelopes.
@@ -29,6 +32,8 @@ servers:
 security:
   - token: []
 tags:
+  - name: "Conta"
+    description: "A conta e o usuário do token, o plano, os limites e o uso do mês e as formas disponíveis no envio."
   - name: "Envelopes"
     description: "Criar, listar e detalhar envelopes (documentos + destinatários)."
   - name: "Envio"
@@ -38,9 +43,132 @@ tags:
   - name: "Documentos"
     description: "Downloads do envelope concluído: documento assinado, original, trilha completa e provas."
 paths:
+  "/account":
+    get:
+      operationId: "getAccount"
+      tags:
+        - "Conta"
+      security:
+        - token: []
+        - oauth:
+            - "account:read"
+      summary: "Conta, plano e uso"
+      description: |-
+        A conta e o usuário do token, o plano com a situação (ativo, em teste, gratuito até, cancelado
+        com acesso até, aguardando plano), os limites e o uso do mês de envelopes, WhatsApp, SMS e
+        usuários, as formas de envio e de autenticação disponíveis agora (`available` e o motivo em
+        `reason`) e as funcionalidades do plano que mudam o envio. Nos limites, `null` é ilimitado e `0`
+        é não incluído no plano.
+
+        Serve para mostrar e orientar no seu sistema: o envio confere tudo de novo, porque o plano pode
+        mudar entre a leitura e o envio.
+      responses:
+        "200":
+          description: "Conta, plano e uso do mês."
+          headers:
+            X-RateLimit-Limit:
+              "$ref": "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              "$ref": "#/components/headers/X-RateLimit-Remaining"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "data"
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/AccountInfo"
+              example:
+                data:
+                  account:
+                    id: 42
+                    name: "Silva & Souza Advogados"
+                  user:
+                    id: 7
+                    name: "Ana Souza"
+                    email: "ana@silvaesouza.com.br"
+                    role: "admin"
+                    role_label: "Administrador"
+                  plan:
+                    id: 2
+                    name: "Business"
+                    cycle: "monthly"
+                    free: false
+                    status: "active"
+                    status_label: "Ativo"
+                    until: null
+                  usage:
+                    envelopes:
+                      used: 37
+                      limit: 140
+                      remaining: 103
+                    users:
+                      used: 4
+                      limit: null
+                      remaining: null
+                    whatsapp:
+                      used: 12
+                      limit: null
+                      remaining: null
+                    sms:
+                      used: 0
+                      limit: 0
+                      remaining: 0
+                  capabilities:
+                    channels:
+                      - key: "email"
+                        label: "E-mail"
+                        available: true
+                        reason: null
+                      - key: "whatsapp"
+                        label: "WhatsApp"
+                        available: true
+                        reason: null
+                      - key: "sms"
+                        label: "SMS"
+                        available: false
+                        reason: "O envio por SMS não está incluído no plano."
+                    auth_methods:
+                      - key: "link"
+                        label: "Link pessoal"
+                        available: true
+                        reason: null
+                      - key: "sms"
+                        label: "Token por SMS"
+                        available: false
+                        reason: "O envio de códigos por SMS não está incluído no seu plano."
+                    file_types:
+                      - "pdf"
+                      - "jpg"
+                      - "jpeg"
+                      - "png"
+                      - "doc"
+                      - "docx"
+                    max_files: 10
+                    max_file_mb: 25
+                  features:
+                    signer_attachments: true
+                    docx_conversion: true
+                    reminders: false
+                    templates: true
+                    access_code: false
+                  links:
+                    plan: "https://app.odsign.com.br/configuracoes/plano"
+                    connected_apps: "https://app.odsign.com.br/configuracoes/api?tab=aplicativos"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
   "/envelopes":
     get:
       operationId: "listEnvelopes"
+      security:
+        - token: []
+        - oauth:
+            - "envelopes:read"
       tags:
         - "Envelopes"
       summary: "Listar envelopes"
@@ -123,6 +251,10 @@ paths:
           "$ref": "#/components/responses/TooManyRequests"
     post:
       operationId: "createEnvelope"
+      security:
+        - token: []
+        - oauth:
+            - "envelopes:write"
       tags:
         - "Envelopes"
       summary: "Criar envelope (e enviar)"
@@ -295,6 +427,10 @@ paths:
   "/envelopes/{id}":
     get:
       operationId: "getEnvelope"
+      security:
+        - token: []
+        - oauth:
+            - "envelopes:read"
       tags:
         - "Envelopes"
       summary: "Detalhar envelope"
@@ -430,6 +566,10 @@ paths:
   "/envelopes/{id}/send":
     post:
       operationId: "sendEnvelope"
+      security:
+        - token: []
+        - oauth:
+            - "envelopes:write"
       tags:
         - "Envio"
       summary: "Enviar rascunho"
@@ -567,6 +707,10 @@ paths:
   "/envelopes/{id}/resend":
     post:
       operationId: "resendEnvelope"
+      security:
+        - token: []
+        - oauth:
+            - "envelopes:write"
       tags:
         - "Envio"
       summary: "Reenviar o convite"
@@ -611,6 +755,10 @@ paths:
   "/envelopes/{id}/void":
     post:
       operationId: "voidEnvelope"
+      security:
+        - token: []
+        - oauth:
+            - "envelopes:write"
       tags:
         - "Envio"
       summary: "Anular envelope"
@@ -763,6 +911,10 @@ paths:
   "/envelopes/{id}/audit-events":
     get:
       operationId: "listAuditEvents"
+      security:
+        - token: []
+        - oauth:
+            - "envelopes:read"
       tags:
         - "Auditoria"
       summary: "Trilha de auditoria"
@@ -856,6 +1008,10 @@ paths:
   "/envelopes/{id}/documents/{kind}":
     get:
       operationId: "downloadDocument"
+      security:
+        - token: []
+        - oauth:
+            - "documents:read"
       tags:
         - "Documentos"
       summary: "Baixar documento"
@@ -1315,6 +1471,25 @@ components:
         (exibido uma única vez). Age em nome do usuário que o criou e com o perfil dele: administrador
         alcança todos os envelopes da conta; os demais perfis, só os que enviaram. Token revogado, usuário
         bloqueado ou excluído e conta suspensa invalidam o token na hora (`401`).
+    oauth:
+      type: "oauth2"
+      description: |-
+        Access token de um aplicativo conectado (Authorization Code com PKCE S256, só para aplicativos
+        cadastrados pela equipe). Vale 1 hora, age em nome do administrador que autorizou e só com os
+        escopos autorizados (`403` com `code: insufficient_scope` fora deles). Renove com o refresh
+        token, que é rotativo. Token vencido, revogado ou de aplicativo desconectado: `401` com
+        `WWW-Authenticate: Bearer error="invalid_token"`. Conta ou usuário parados: `403` com
+        `code: inactive` ou `awaiting_plan`, sem desconectar.
+      flows:
+        authorizationCode:
+          authorizationUrl: "https://app.odsign.com.br/oauth/authorize"
+          tokenUrl: "https://app.odsign.com.br/oauth/token"
+          refreshUrl: "https://app.odsign.com.br/oauth/token"
+          scopes:
+            "account:read": "Ver a conta e o plano"
+            "envelopes:read": "Ver os envelopes"
+            "envelopes:write": "Criar e enviar envelopes"
+            "documents:read": "Baixar os documentos"
   headers:
     X-RateLimit-Limit:
       description: "Requisições permitidas por minuto para este usuário (120)."
@@ -1351,7 +1526,7 @@ components:
           example:
             message: "Não autenticado."
     Forbidden:
-      description: "O token é válido, mas o usuário não pode fazer esta operação (envelope de outro remetente sem ser administrador, ou perfil sem envio)."
+      description: "O token é válido, mas o usuário não pode fazer esta operação (envelope de outro remetente sem ser administrador, ou perfil sem envio). Com o token de um aplicativo conectado, também a falta do escopo (`code: insufficient_scope`) e a conta ou o usuário parados (`code: inactive` ou `awaiting_plan`)."
       headers:
         X-RateLimit-Limit:
           "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -1418,6 +1593,13 @@ components:
         message:
           type: "string"
           description: "Resumo do problema, para exibir ou registrar."
+        code:
+          type: "string"
+          enum:
+            - "insufficient_scope"
+            - "inactive"
+            - "awaiting_plan"
+          description: "Só no 403 de um aplicativo conectado: escopo que falta, conta ou usuário parados ou conta aguardando a contratação de um plano."
         errors:
           type: "object"
           description: "Só no 422: lista de mensagens por campo. A chave é o caminho do campo (`subject`, `files.0`, `recipients.1.email`) ou `envelope` (pendências do envio). As mensagens de validação de formato vêm em inglês; as pendências do envio, em português."
@@ -1432,6 +1614,175 @@ components:
       properties:
         message:
           type: "string"
+    Usage:
+      type: "object"
+      required:
+        - "used"
+        - "limit"
+        - "remaining"
+      properties:
+        used:
+          type: "integer"
+          description: "Usado no mês (envelopes enviados, mensagens) ou usuários da conta."
+        limit:
+          type:
+            - "integer"
+            - "null"
+          description: "`null` = ilimitado; `0` = não incluído no plano (ou pausado até contratar)."
+        remaining:
+          type:
+            - "integer"
+            - "null"
+          description: "O que ainda cabe; `null` = ilimitado."
+    Availability:
+      type: "object"
+      required:
+        - "key"
+        - "label"
+        - "available"
+        - "reason"
+      properties:
+        key:
+          type: "string"
+        label:
+          type: "string"
+        available:
+          type: "boolean"
+        reason:
+          type:
+            - "string"
+            - "null"
+          description: "Por que não está disponível (plano, limite do mês ou plataforma)."
+    AccountInfo:
+      type: "object"
+      required:
+        - "account"
+        - "user"
+        - "plan"
+        - "usage"
+        - "capabilities"
+        - "features"
+        - "links"
+      properties:
+        account:
+          type: "object"
+          properties:
+            id:
+              type: "integer"
+            name:
+              type: "string"
+        user:
+          type: "object"
+          properties:
+            id:
+              type: "integer"
+            name:
+              type: "string"
+            email:
+              type: "string"
+            role:
+              type: "string"
+              enum:
+                - "admin"
+                - "sender"
+                - "viewer"
+            role_label:
+              type: "string"
+        plan:
+          type: "object"
+          properties:
+            id:
+              type:
+                - "integer"
+                - "null"
+            name:
+              type:
+                - "string"
+                - "null"
+            cycle:
+              type:
+                - "string"
+                - "null"
+              enum:
+                - "monthly"
+                - "yearly"
+                - null
+            free:
+              type: "boolean"
+            status:
+              type: "string"
+              enum:
+                - "active"
+                - "trial"
+                - "free"
+                - "free_ended"
+                - "canceled"
+                - "overdue"
+                - "awaiting_plan"
+                - "suspended"
+            status_label:
+              type: "string"
+            until:
+              type:
+                - "string"
+                - "null"
+              format: "date"
+              description: "Último dia do teste grátis, dos dias grátis ou do acesso do plano cancelado."
+        usage:
+          type: "object"
+          properties:
+            envelopes:
+              "$ref": "#/components/schemas/Usage"
+            whatsapp:
+              "$ref": "#/components/schemas/Usage"
+            sms:
+              "$ref": "#/components/schemas/Usage"
+            users:
+              "$ref": "#/components/schemas/Usage"
+        capabilities:
+          type: "object"
+          properties:
+            channels:
+              type: "array"
+              items:
+                "$ref": "#/components/schemas/Availability"
+            auth_methods:
+              type: "array"
+              items:
+                "$ref": "#/components/schemas/Availability"
+            file_types:
+              type: "array"
+              items:
+                type: "string"
+            max_files:
+              type: "integer"
+            max_file_mb:
+              type: "integer"
+        features:
+          type: "object"
+          description: "Funcionalidades do plano que mudam o envio."
+          properties:
+            signer_attachments:
+              type: "boolean"
+            docx_conversion:
+              type: "boolean"
+            reminders:
+              type: "boolean"
+            templates:
+              type: "boolean"
+            access_code:
+              type: "boolean"
+        links:
+          type: "object"
+          properties:
+            plan:
+              type: "string"
+              format: "uri"
+              description: "Plano e cobrança no app."
+            connected_apps:
+              type: "string"
+              format: "uri"
+              description: "Aplicativos conectados, em Configurações › API."
     EnvelopeStatus:
       type: "string"
       enum:

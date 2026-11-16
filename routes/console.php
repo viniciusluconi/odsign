@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\OauthClient;
 use App\Services\Ai\AnthropicService;
 use App\Services\Billing\BillingReminders;
 use App\Services\Billing\BillingService;
@@ -13,6 +14,7 @@ use App\Services\Mobile\ReviewAccount;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
+use App\Services\OAuth\OAuthServer;
 use App\Services\Proofs\ProofManager;
 use App\Services\Proofs\Seal\DevPki;
 use App\Services\Proofs\SealService;
@@ -168,3 +170,73 @@ Artisan::command('seal:dev-credential {--cnpj=} {--password=senha-dev-123} {--ou
     $this->line('PFX: '.$files['seal.p12'].' · senha: '.$this->option('password').' · CNPJ: '.$cnpj);
     $this->line('LCRs e AIA ficam em '.DevPki::HOST.' (endereço fictício): sirva '.$out.'/pki por HTTP ou use os testes automatizados.');
 })->purpose('Gera uma PKI fictícia de desenvolvimento para testar o selo (recusado em produção)');
+
+Artisan::command('oauth:client {name? : Nome do aplicativo, como aparece na tela de consentimento}
+    {--redirect=* : Endereço de retorno exato (repita a opção para mais de um)}
+    {--scopes= : Escopos separados por vírgula (padrão: todos)}
+    {--events-url= : URL dos eventos do aplicativo (opcional; gera o segredo dos eventos)}
+    {--logo= : URL https do logotipo} {--homepage= : Página do aplicativo} {--privacy= : Política de privacidade} {--terms= : Termos de uso}
+    {--list : Lista os aplicativos cadastrados}
+    {--rotate= : client_id do aplicativo cujo segredo será trocado}', function () {
+    if ($this->option('list')) {
+        $clients = OauthClient::withCount(['connections' => fn ($q) => $q->whereNull('revoked_at')])->orderBy('name')->get();
+        $this->table(['Aplicativo', 'client_id', 'Ativo', 'Conexões', 'Retorno', 'Eventos'], $clients->map(fn (OauthClient $c) => [
+            $c->name, $c->client_id, $c->active ? 'sim' : 'não', $c->connections_count, implode("\n", $c->redirect_uris ?? []), $c->events_url ?? '—',
+        ]));
+
+        return 0;
+    }
+    if ($id = $this->option('rotate')) {
+        $client = OauthClient::where('client_id', $id)->first();
+        if (! $client) {
+            $this->error('Aplicativo não encontrado.');
+
+            return 1;
+        }
+        $this->warn('Novo client_secret (mostrado só agora; o anterior parou de valer): '.$client->rotateSecret());
+
+        return 0;
+    }
+    // Endereços públicos em https (http só para localhost, no desenvolvimento), sem usuário, senha nem fragmento.
+    $url = function (?string $value, bool $local = false): ?string {
+        $parts = $value !== null ? parse_url($value) : false;
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        $ok = is_array($parts) && $host !== '' && ! isset($parts['user']) && ! isset($parts['pass']) && ! isset($parts['fragment'])
+            && ($scheme === 'https' || ($local && $scheme === 'http' && in_array($host, ['localhost', '127.0.0.1'], true)));
+
+        return $ok ? $value : null;
+    };
+    $name = trim((string) $this->argument('name'));
+    $redirects = array_values(array_unique(array_filter((array) $this->option('redirect'))));
+    $scopes = $this->option('scopes') ? array_values(array_unique(array_map('trim', explode(',', (string) $this->option('scopes'))))) : array_keys(OAuthServer::SCOPES);
+    $errors = array_filter([
+        $name === '' || mb_strlen($name) > 100 ? 'Informe o nome do aplicativo (até 100 caracteres).' : null,
+        ! $redirects ? 'Informe ao menos um --redirect.' : null,
+        array_filter($redirects, fn ($r) => $url($r, true) === null) ? 'Endereço de retorno inválido: use https (http só para localhost), sem fragmento.' : null,
+        array_diff($scopes, array_keys(OAuthServer::SCOPES)) ? 'Escopo desconhecido. Use: '.implode(', ', array_keys(OAuthServer::SCOPES)).'.' : null,
+        $this->option('events-url') && $url($this->option('events-url')) === null ? 'URL dos eventos inválida: use https.' : null,
+        array_filter(['logo', 'homepage', 'privacy', 'terms'], fn ($o) => $this->option($o) && $url($this->option($o)) === null) ? 'Logotipo e páginas precisam ser endereços https.' : null,
+    ]);
+    if ($errors) {
+        foreach ($errors as $error) {
+            $this->error($error);
+        }
+
+        return 1;
+    }
+    [$client, $secret, $eventsSecret] = OauthClient::register([
+        'name' => $name, 'redirect_uris' => $redirects, 'scopes' => $scopes, 'events_url' => $this->option('events-url') ?: null,
+        'logo_url' => $this->option('logo') ?: null, 'homepage_url' => $this->option('homepage') ?: null,
+        'privacy_url' => $this->option('privacy') ?: null, 'terms_url' => $this->option('terms') ?: null,
+    ]);
+    $this->info("Aplicativo {$client->name} cadastrado.");
+    $this->line('client_id: '.$client->client_id);
+    $this->warn('client_secret (mostrado só agora): '.$secret);
+    if ($eventsSecret) {
+        $this->warn('Segredo dos eventos do aplicativo (mostrado só agora): '.$eventsSecret);
+    }
+    $this->line('Guarde os segredos no cofre do aplicativo. Ativar e desativar: Superadmin › Integrações › Aplicativos OAuth.');
+
+    return 0;
+})->purpose('Cadastra um aplicativo OAuth (aplicativos conectados), lista os cadastrados ou troca o segredo');

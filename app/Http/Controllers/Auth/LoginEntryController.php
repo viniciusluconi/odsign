@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Auth\LoginHandoffs;
+use App\Services\OAuth\OAuthServer;
 use App\Support\AuthDomain;
 use App\Support\SignupOrigin;
 use Illuminate\Http\RedirectResponse;
@@ -71,6 +72,13 @@ class LoginEntryController extends Controller
             if (in_array($key, ['success', 'error'], true) && is_string($message)) {
                 $request->session()->flash($key, $message);
             }
+        }
+        // Pedido de autorização de um aplicativo (OAuth) feito antes de entrar ou de criar a conta: volta ao
+        // consentimento, à frente do destino do cadastro, do Google e do código por SMS (a mensagem de boas-vindas segue).
+        if ($pending = app(OAuthServer::class)->takePending($request)) {
+            $request->session()->forget('url.intended');
+
+            return redirect()->to($pending);
         }
         if ($handoff->intended) {
             $request->session()->forget('url.intended');

@@ -13,6 +13,7 @@ use App\Services\FeatureManager;
 use App\Services\Git\GitRepository;
 use App\Services\IntegrationConfigurator;
 use App\Services\Journeys\JourneyService;
+use App\Services\OAuth\OAuthServer;
 use App\Services\Support\SiteSupport;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -51,7 +52,11 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('login', fn (Request $r) => Limit::perMinute(5)->by(strtolower((string) $r->input('email')).'|'.$r->ip()));
         RateLimiter::for('signing', fn (Request $r) => Limit::perMinute(60)->by($r->ip()));
-        RateLimiter::for('api', fn (Request $r) => Limit::perMinute(120)->by($r->user()?->id ?: $r->ip()));
+        // API v1 e app: 120 por minuto; o aplicativo conectado (OAuth) tem o balde da conexão, achado pelo próprio access
+        // token (o limitador roda antes do auth.token), para não disputar com o uso da pessoa nem com outro aplicativo.
+        RateLimiter::for('api', fn (Request $r) => Limit::perMinute(120)->by(($c = OAuthServer::connectionIdFor($r)) ? 'oauth:'.$c : ($r->user()?->id ?: $r->ip())));
+        // Troca de código, renovação e revogação do OAuth: por aplicativo e IP.
+        RateLimiter::for('oauth-token', fn (Request $r) => Limit::perMinute(60)->by('oauth-token:'.mb_substr((string) ($r->getUser() ?: $r->input('client_id')), 0, 64).'|'.$r->ip()));
         // Painel Ajuda: a consulta da conversa (a cada 2 s esperando a IA) e o envio, em baldes próprios por pessoa.
         RateLimiter::for('support-poll', fn (Request $r) => Limit::perMinute(90)->by('support-poll:'.($r->user()?->id ?: $r->ip())));
         RateLimiter::for('support-send', fn (Request $r) => [

@@ -1,20 +1,23 @@
 <?php
 
+use App\Http\Controllers\Api\AccountApiController;
 use App\Http\Controllers\Api\EnvelopeApiController;
 use App\Http\Controllers\Mobile;
 use App\Services\Site\PlanCatalog;
 use Illuminate\Support\Facades\Route;
 
-// API REST própria (ver docs/openapi.yaml). Autenticação: Bearer token pessoal (Configurações › API), sempre de uma conta.
-Route::prefix('v1')->middleware(['auth.token', 'throttle:api'])->name('api.')->group(function () {
-    Route::get('/envelopes', [EnvelopeApiController::class, 'index'])->name('envelopes.index');
-    Route::post('/envelopes', [EnvelopeApiController::class, 'store'])->name('envelopes.store');
-    Route::get('/envelopes/{envelope}', [EnvelopeApiController::class, 'show'])->name('envelopes.show');
-    Route::post('/envelopes/{envelope}/send', [EnvelopeApiController::class, 'send'])->name('envelopes.send');
-    Route::post('/envelopes/{envelope}/resend', [EnvelopeApiController::class, 'resend'])->name('envelopes.resend');
-    Route::post('/envelopes/{envelope}/void', [EnvelopeApiController::class, 'void'])->name('envelopes.void');
-    Route::get('/envelopes/{envelope}/audit-events', [EnvelopeApiController::class, 'audit'])->name('envelopes.audit');
-    Route::get('/envelopes/{envelope}/documents/{kind}', [EnvelopeApiController::class, 'download'])->name('envelopes.download');
+// API REST própria (ver docs/openapi.yaml). Autenticação: Bearer token pessoal (Configurações › API) ou o access token
+// de um aplicativo conectado (OAuth, só com os escopos autorizados), sempre de uma conta.
+Route::prefix('v1')->middleware(['auth.token:personal,oauth', 'throttle:api'])->name('api.')->group(function () {
+    Route::get('/account', [AccountApiController::class, 'show'])->middleware('scope:account:read')->name('account.show');
+    Route::get('/envelopes', [EnvelopeApiController::class, 'index'])->middleware('scope:envelopes:read')->name('envelopes.index');
+    Route::post('/envelopes', [EnvelopeApiController::class, 'store'])->middleware('scope:envelopes:write')->name('envelopes.store');
+    Route::get('/envelopes/{envelope}', [EnvelopeApiController::class, 'show'])->middleware('scope:envelopes:read')->name('envelopes.show');
+    Route::post('/envelopes/{envelope}/send', [EnvelopeApiController::class, 'send'])->middleware('scope:envelopes:write')->name('envelopes.send');
+    Route::post('/envelopes/{envelope}/resend', [EnvelopeApiController::class, 'resend'])->middleware('scope:envelopes:write')->name('envelopes.resend');
+    Route::post('/envelopes/{envelope}/void', [EnvelopeApiController::class, 'void'])->middleware('scope:envelopes:write')->name('envelopes.void');
+    Route::get('/envelopes/{envelope}/audit-events', [EnvelopeApiController::class, 'audit'])->middleware('scope:envelopes:read')->name('envelopes.audit');
+    Route::get('/envelopes/{envelope}/documents/{kind}', [EnvelopeApiController::class, 'download'])->middleware('scope:documents:read')->name('envelopes.download');
 });
 
 // Catálogo público de planos (mesmos dados do site odsign.com.br/planos, vindos de Superadmin › Planos).

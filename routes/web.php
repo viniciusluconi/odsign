@@ -19,6 +19,7 @@ use App\Http\Controllers\InstallController;
 use App\Http\Controllers\JourneyLinkController;
 use App\Http\Controllers\Mobile;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OAuth\AuthorizeController as OAuthAuthorizeController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
@@ -57,6 +58,15 @@ if (AuthDomain::enabled()) {
     Route::group([], base_path('routes/secure.php'));
 }
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
+
+// Aplicativos conectados (OAuth 2.0, App\Services\OAuth\OAuthServer): o pedido do aplicativo e a tela de consentimento.
+// Sem sessão, o pedido fica guardado e a pessoa entra (ou cria a conta) antes; a troca do código e a renovação ficam em
+// routes/oauth.php.
+Route::get('/oauth/authorize', [OAuthAuthorizeController::class, 'show'])->middleware(['phone.verified', 'throttle:30,1'])->name('oauth.authorize');
+Route::middleware(['auth', 'throttle:30,1'])->group(function () {
+    Route::post('/oauth/authorize', [OAuthAuthorizeController::class, 'decide'])->name('oauth.decide');
+    Route::post('/oauth/authorize/outra-conta', [OAuthAuthorizeController::class, 'switchAccount'])->name('oauth.switch');
+});
 // App do celular: o login abre no navegador do sistema com o desafio PKCE e volta ao app por odsign:// (AppLogins).
 Route::get('/app/entrar', [Mobile\LoginController::class, 'start'])->middleware('throttle:20,1')->name('mobile.login');
 

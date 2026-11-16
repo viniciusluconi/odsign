@@ -2,12 +2,16 @@
 
 namespace App\Services\Docs;
 
+use App\Http\Controllers\Api\AccountApiController;
 use App\Http\Controllers\Api\EnvelopeApiController;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\Field;
 use App\Models\Recipient;
+use App\Models\User;
 use App\Models\Webhook;
+use App\Services\Billing\AccountUsage;
+use App\Services\OAuth\OAuthServer;
 use App\Services\SignerAttachments;
 use App\Support\SiteKit;
 
@@ -60,10 +64,13 @@ class OpenApiSpec
                     de integridade. Os eventos chegam ao seu sistema pelos webhooks de saída (seção `webhooks`).
 
                     - **Autenticação:** token pessoal no cabeçalho `Authorization: Bearer ods_...`, criado por um
-                      administrador em Configurações › API, aba Tokens.
+                      administrador em Configurações › API, aba Tokens, ou o access token de um aplicativo conectado
+                      pelo OAuth 2.0 (`Bearer odat_...`, só com os escopos autorizados; veja o guia de aplicativos
+                      conectados).
                     - **Formato:** JSON em UTF-8 (envie `Accept: application/json`); a criação de envelope é
                       `multipart/form-data` (arquivos); downloads devolvem o próprio arquivo.
-                    - **Limite de uso:** 120 requisições por minuto por usuário (cabeçalhos `X-RateLimit-*`).
+                    - **Limite de uso:** 120 requisições por minuto (cabeçalhos `X-RateLimit-*`); cada aplicativo
+                      conectado tem o próprio limite.
                     - **Não há ambiente de testes separado:** as chamadas agem na conta real. Para testar sem enviar
                       nada, crie rascunhos (`send` ausente ou `0`): eles não saem para ninguém e não contam no limite
                       mensal de envelopes.
@@ -76,6 +83,7 @@ class OpenApiSpec
             'servers' => [['url' => self::baseUrl(), 'description' => 'Produção']],
             'security' => [['token' => []]],
             'tags' => [
+                ['name' => 'Conta', 'description' => 'A conta e o usuário do token, o plano, os limites e o uso do mês e as formas disponíveis no envio.'],
                 ['name' => 'Envelopes', 'description' => 'Criar, listar e detalhar envelopes (documentos + destinatários).'],
                 ['name' => 'Envio', 'description' => 'Enviar um rascunho, reenviar o convite e anular um envelope em curso.'],
                 ['name' => 'Auditoria', 'description' => 'Trilha de auditoria: cada ação registrada no envelope, com data, IP e origem.'],
@@ -95,6 +103,23 @@ class OpenApiSpec
                             alcança todos os envelopes da conta; os demais perfis, só os que enviaram. Token revogado, usuário
                             bloqueado ou excluído e conta suspensa invalidam o token na hora (`401`).
                             MD),
+                    ],
+                    'oauth' => [
+                        'type' => 'oauth2',
+                        'description' => self::md(<<<'MD'
+                            Access token de um aplicativo conectado (Authorization Code com PKCE S256, só para aplicativos
+                            cadastrados pela equipe). Vale 1 hora, age em nome do administrador que autorizou e só com os
+                            escopos autorizados (`403` com `code: insufficient_scope` fora deles). Renove com o refresh
+                            token, que é rotativo. Token vencido, revogado ou de aplicativo desconectado: `401` com
+                            `WWW-Authenticate: Bearer error="invalid_token"`. Conta ou usuário parados: `403` com
+                            `code: inactive` ou `awaiting_plan`, sem desconectar.
+                            MD),
+                        'flows' => ['authorizationCode' => [
+                            'authorizationUrl' => self::appUrl().'/oauth/authorize',
+                            'tokenUrl' => self::appUrl().'/oauth/token',
+                            'refreshUrl' => self::appUrl().'/oauth/token',
+                            'scopes' => array_map(fn (array $s) => $s['label'], OAuthServer::SCOPES),
+                        ]],
                     ],
                 ],
                 'headers' => [
@@ -121,11 +146,33 @@ class OpenApiSpec
         ]];
         $errors = fn (string ...$codes) => collect($codes)->mapWithKeys(fn ($c) => [$c => ['$ref' => '#/components/responses/'.self::RESPONSE_REFS[$c]]])->all();
         $envelopeData = ['type' => 'object', 'required' => ['data'], 'properties' => ['data' => ['$ref' => '#/components/schemas/Envelope']]];
+        // Token pessoal (todos os escopos) ou o access token de um aplicativo conectado com o escopo da operação.
+        $security = fn (string $scope) => [['token' => []], ['oauth' => [$scope]]];
 
         return [
+            '/account' => [
+                'get' => [
+                    'operationId' => 'getAccount',
+                    'tags' => ['Conta'],
+                    'security' => $security('account:read'),
+                    'summary' => 'Conta, plano e uso',
+                    'description' => self::md(<<<'MD'
+                        A conta e o usuário do token, o plano com a situação (ativo, em teste, gratuito até, cancelado
+                        com acesso até, aguardando plano), os limites e o uso do mês de envelopes, WhatsApp, SMS e
+                        usuários, as formas de envio e de autenticação disponíveis agora (`available` e o motivo em
+                        `reason`) e as funcionalidades do plano que mudam o envio. Nos limites, `null` é ilimitado e `0`
+                        é não incluído no plano.
+
+                        Serve para mostrar e orientar no seu sistema: o envio confere tudo de novo, porque o plano pode
+                        mudar entre a leitura e o envio.
+                        MD),
+                    'responses' => $ok('Conta, plano e uso do mês.', ['type' => 'object', 'required' => ['data'], 'properties' => ['data' => ['$ref' => '#/components/schemas/AccountInfo']]], ['data' => self::exampleAccount()]) + $errors('401', '403', '429'),
+                ],
+            ],
             '/envelopes' => [
                 'get' => [
                     'operationId' => 'listEnvelopes',
+                    'security' => $security('envelopes:read'),
                     'tags' => ['Envelopes'],
                     'summary' => 'Listar envelopes',
                     'description' => self::md(<<<'MD'
@@ -146,6 +193,7 @@ class OpenApiSpec
                 ],
                 'post' => [
                     'operationId' => 'createEnvelope',
+                    'security' => $security('envelopes:write'),
                     'tags' => ['Envelopes'],
                     'summary' => 'Criar envelope (e enviar)',
                     'description' => self::md(<<<'MD'
@@ -200,6 +248,7 @@ class OpenApiSpec
             '/envelopes/{id}' => [
                 'get' => [
                     'operationId' => 'getEnvelope',
+                    'security' => $security('envelopes:read'),
                     'tags' => ['Envelopes'],
                     'summary' => 'Detalhar envelope',
                     'description' => self::md(<<<'MD'
@@ -215,6 +264,7 @@ class OpenApiSpec
             '/envelopes/{id}/send' => [
                 'post' => [
                     'operationId' => 'sendEnvelope',
+                    'security' => $security('envelopes:write'),
                     'tags' => ['Envio'],
                     'summary' => 'Enviar rascunho',
                     'description' => self::md(<<<'MD'
@@ -230,6 +280,7 @@ class OpenApiSpec
             '/envelopes/{id}/resend' => [
                 'post' => [
                     'operationId' => 'resendEnvelope',
+                    'security' => $security('envelopes:write'),
                     'tags' => ['Envio'],
                     'summary' => 'Reenviar o convite',
                     'description' => self::md(<<<'MD'
@@ -245,6 +296,7 @@ class OpenApiSpec
             '/envelopes/{id}/void' => [
                 'post' => [
                     'operationId' => 'voidEnvelope',
+                    'security' => $security('envelopes:write'),
                     'tags' => ['Envio'],
                     'summary' => 'Anular envelope',
                     'description' => self::md(<<<'MD'
@@ -264,6 +316,7 @@ class OpenApiSpec
             '/envelopes/{id}/audit-events' => [
                 'get' => [
                     'operationId' => 'listAuditEvents',
+                    'security' => $security('envelopes:read'),
                     'tags' => ['Auditoria'],
                     'summary' => 'Trilha de auditoria',
                     'description' => self::md(<<<'MD'
@@ -279,6 +332,7 @@ class OpenApiSpec
             '/envelopes/{id}/documents/{kind}' => [
                 'get' => [
                     'operationId' => 'downloadDocument',
+                    'security' => $security('documents:read'),
                     'tags' => ['Documentos'],
                     'summary' => 'Baixar documento',
                     'description' => self::md(<<<'MD'
@@ -325,7 +379,7 @@ class OpenApiSpec
 
         return [
             'Unauthorized' => $error('Token ausente, inválido, de usuário bloqueado ou excluído, ou de conta suspensa.', ['message' => 'Não autenticado.']),
-            'Forbidden' => $error('O token é válido, mas o usuário não pode fazer esta operação (envelope de outro remetente sem ser administrador, ou perfil sem envio).', ['message' => 'Este token não tem acesso a este envelope: só o remetente e os administradores da conta o gerenciam.']),
+            'Forbidden' => $error('O token é válido, mas o usuário não pode fazer esta operação (envelope de outro remetente sem ser administrador, ou perfil sem envio). Com o token de um aplicativo conectado, também a falta do escopo (`code: insufficient_scope`) e a conta ou o usuário parados (`code: inactive` ou `awaiting_plan`).', ['message' => 'Este token não tem acesso a este envelope: só o remetente e os administradores da conta o gerenciam.']),
             'NotFound' => $error('Envelope inexistente ou de outra conta, endpoint errado, tipo de documento inválido ou documento ainda não concluído.', ['message' => 'Envelope não encontrado.']),
             'ValidationError' => $error('Dados inválidos (`errors` traz a lista por campo) ou pendências que impedem a operação (`errors.envelope`).', ['message' => 'Escolha a forma de autenticação de Maria Souza.', 'errors' => ['envelope' => ['Escolha a forma de autenticação de Maria Souza.']]]),
             'TooManyRequests' => $error('Limite de 120 requisições por minuto atingido. Espere `Retry-After` segundos.', ['message' => 'Limite de requisições atingido. Tente de novo em 42 s.'], self::rateHeaders() + [
@@ -356,10 +410,57 @@ class OpenApiSpec
                 'required' => ['message'],
                 'properties' => [
                     'message' => ['type' => 'string', 'description' => 'Resumo do problema, para exibir ou registrar.'],
+                    'code' => ['type' => 'string', 'enum' => ['insufficient_scope', 'inactive', 'awaiting_plan'], 'description' => 'Só no 403 de um aplicativo conectado: escopo que falta, conta ou usuário parados ou conta aguardando a contratação de um plano.'],
                     'errors' => ['type' => 'object', 'description' => 'Só no 422: lista de mensagens por campo. A chave é o caminho do campo (`subject`, `files.0`, `recipients.1.email`) ou `envelope` (pendências do envio). As mensagens de validação de formato vêm em inglês; as pendências do envio, em português.', 'additionalProperties' => ['type' => 'array', 'items' => ['type' => 'string']]],
                 ],
             ],
             'Message' => ['type' => 'object', 'required' => ['message'], 'properties' => ['message' => ['type' => 'string']]],
+            'Usage' => [
+                'type' => 'object',
+                'required' => ['used', 'limit', 'remaining'],
+                'properties' => [
+                    'used' => ['type' => 'integer', 'description' => 'Usado no mês (envelopes enviados, mensagens) ou usuários da conta.'],
+                    'limit' => ['type' => ['integer', 'null'], 'description' => '`null` = ilimitado; `0` = não incluído no plano (ou pausado até contratar).'],
+                    'remaining' => ['type' => ['integer', 'null'], 'description' => 'O que ainda cabe; `null` = ilimitado.'],
+                ],
+            ],
+            'Availability' => [
+                'type' => 'object',
+                'required' => ['key', 'label', 'available', 'reason'],
+                'properties' => [
+                    'key' => ['type' => 'string'],
+                    'label' => ['type' => 'string'],
+                    'available' => ['type' => 'boolean'],
+                    'reason' => ['type' => ['string', 'null'], 'description' => 'Por que não está disponível (plano, limite do mês ou plataforma).'],
+                ],
+            ],
+            'AccountInfo' => [
+                'type' => 'object',
+                'required' => ['account', 'user', 'plan', 'usage', 'capabilities', 'features', 'links'],
+                'properties' => [
+                    'account' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string']]],
+                    'user' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'email' => ['type' => 'string'], 'role' => ['type' => 'string', 'enum' => array_keys(User::ROLES)], 'role_label' => ['type' => 'string']]],
+                    'plan' => ['type' => 'object', 'properties' => [
+                        'id' => ['type' => ['integer', 'null']],
+                        'name' => ['type' => ['string', 'null']],
+                        'cycle' => ['type' => ['string', 'null'], 'enum' => ['monthly', 'yearly', null]],
+                        'free' => ['type' => 'boolean'],
+                        'status' => ['type' => 'string', 'enum' => array_keys(AccountUsage::STATUS_LABELS)],
+                        'status_label' => ['type' => 'string'],
+                        'until' => ['type' => ['string', 'null'], 'format' => 'date', 'description' => 'Último dia do teste grátis, dos dias grátis ou do acesso do plano cancelado.'],
+                    ]],
+                    'usage' => ['type' => 'object', 'properties' => collect(['envelopes', 'whatsapp', 'sms', 'users'])->mapWithKeys(fn ($k) => [$k => ['$ref' => '#/components/schemas/Usage']])->all()],
+                    'capabilities' => ['type' => 'object', 'properties' => [
+                        'channels' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Availability']],
+                        'auth_methods' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Availability']],
+                        'file_types' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'max_files' => ['type' => 'integer'],
+                        'max_file_mb' => ['type' => 'integer'],
+                    ]],
+                    'features' => ['type' => 'object', 'description' => 'Funcionalidades do plano que mudam o envio.', 'properties' => collect(AccountApiController::FEATURES)->mapWithKeys(fn ($k) => [$k => ['type' => 'boolean']])->all()],
+                    'links' => ['type' => 'object', 'properties' => ['plan' => ['type' => 'string', 'format' => 'uri', 'description' => 'Plano e cobrança no app.'], 'connected_apps' => ['type' => 'string', 'format' => 'uri', 'description' => 'Aplicativos conectados, em Configurações › API.']]],
+                ],
+            ],
             'EnvelopeStatus' => ['type' => 'string', 'enum' => array_keys(Envelope::STATUS_LABELS), 'description' => 'Estado do envelope: '.$enumDoc(['created' => 'rascunho', 'sent' => 'em curso, ninguém abriu ainda', 'delivered' => 'em curso, alguém já abriu', 'correct' => 'em correção pelo remetente', 'completed' => 'concluído', 'declined' => 'recusado', 'voided' => 'anulado', 'expired' => 'expirado']).'.'],
             'RecipientStatus' => ['type' => 'string', 'enum' => array_keys(Recipient::STATUS_LABELS), 'description' => 'Estado do destinatário: '.$enumDoc(['created' => 'aguardando a vez', 'sent' => 'convite enviado', 'delivered' => 'abriu o documento', 'signed' => 'assinou (ou visualizou, se viewer)', 'completed' => 'cópia entregue na conclusão (cc)', 'declined' => 'recusou']).'.'],
             'RecipientType' => ['type' => 'string', 'enum' => array_keys(Recipient::TYPES), 'description' => 'Papel: '.$enumDoc(['signer' => 'assinatura obrigatória', 'in_person_signer' => 'assinatura presencial', 'cc' => 'apenas cópia (recebe o documento na conclusão)', 'viewer' => 'apenas visualização (precisa abrir, não assina)']).'.'],
@@ -744,6 +845,35 @@ class OpenApiSpec
                 },
                 'routing_order' => 1,
             ] : null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function exampleAccount(): array
+    {
+        $usage = fn (int $used, ?int $limit) => ['used' => $used, 'limit' => $limit, 'remaining' => $limit === null ? null : max(0, $limit - $used)];
+
+        return [
+            'account' => ['id' => 42, 'name' => 'Silva & Souza Advogados'],
+            'user' => ['id' => 7, 'name' => 'Ana Souza', 'email' => 'ana@silvaesouza.com.br', 'role' => 'admin', 'role_label' => 'Administrador'],
+            'plan' => ['id' => 2, 'name' => 'Business', 'cycle' => 'monthly', 'free' => false, 'status' => 'active', 'status_label' => 'Ativo', 'until' => null],
+            'usage' => ['envelopes' => $usage(37, 140), 'users' => $usage(4, null), 'whatsapp' => $usage(12, null), 'sms' => $usage(0, 0)],
+            'capabilities' => [
+                'channels' => [
+                    ['key' => 'email', 'label' => 'E-mail', 'available' => true, 'reason' => null],
+                    ['key' => 'whatsapp', 'label' => 'WhatsApp', 'available' => true, 'reason' => null],
+                    ['key' => 'sms', 'label' => 'SMS', 'available' => false, 'reason' => 'O envio por SMS não está incluído no plano.'],
+                ],
+                'auth_methods' => [
+                    ['key' => 'link', 'label' => Recipient::AUTH_METHODS['link'] ?? 'link', 'available' => true, 'reason' => null],
+                    ['key' => 'sms', 'label' => Recipient::AUTH_METHODS['sms'] ?? 'sms', 'available' => false, 'reason' => 'O envio de códigos por SMS não está incluído no seu plano.'],
+                ],
+                'file_types' => ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx'],
+                'max_files' => 10,
+                'max_file_mb' => 25,
+            ],
+            'features' => ['signer_attachments' => true, 'docx_conversion' => true, 'reminders' => false, 'templates' => true, 'access_code' => false],
+            'links' => ['plan' => self::appUrl().'/configuracoes/plano', 'connected_apps' => self::appUrl().'/configuracoes/api?tab=aplicativos'],
         ];
     }
 
