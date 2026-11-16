@@ -69,7 +69,8 @@ class EnvelopeApiController extends Controller
      * signatário precisa de um campo de assinatura (como antes). require_tax_id=1: o signatário digita o CPF ou o CNPJ
      * antes de assinar (sem ele, não é perguntado; na tela Preparar a opção vem marcada). sign_as[] (códigos de
      * Recipient::SIGN_AS; "other" com sign_as_label): papel na assinatura; initials=1: rubricar todas as páginas;
-     * attachment_requests[j][name|help|required]: documentos pedidos a quem assina.
+     * attachment_requests[j][name|help|required]: documentos pedidos a quem assina. Quem recebe pelo WhatsApp ou SMS
+     * (channel=whatsapp|sms) dispensa o e-mail e precisa do phone; os demais, o e-mail (a forma de envio padrão).
      */
     public function store(Request $request)
     {
@@ -85,10 +86,11 @@ class EnvelopeApiController extends Controller
             'files.*' => ['file', 'max:25600', 'mimes:'.implode(',', $types), 'extensions:'.implode(',', $types)],
             'recipients' => ['required', 'array', 'min:1', 'max:50'],
             'recipients.*.name' => ['required', 'string', 'max:150'],
-            'recipients.*.email' => ['required', 'email'],
+            // E-mail só para quem recebe por e-mail (o padrão): pelo WhatsApp ou SMS basta o celular, como na tela Preparar.
+            'recipients.*.email' => ['nullable', 'required_unless:recipients.*.channel,whatsapp,sms', 'email'],
             'recipients.*.type' => ['nullable', Rule::in(array_keys(Recipient::TYPES))],
             'recipients.*.routing_order' => ['nullable', 'integer', 'min:1'],
-            'recipients.*.phone' => ['nullable', 'string', 'max:30', Phone::rule()],
+            'recipients.*.phone' => ['nullable', 'required_if:recipients.*.channel,whatsapp,sms', 'string', 'max:30', Phone::rule()],
             'recipients.*.whatsapp_auth' => ['nullable', 'boolean'],
             'recipients.*.sms_auth' => ['nullable', 'boolean'],
             'recipients.*.channel' => ['nullable', 'in:email,whatsapp,sms'],
@@ -117,13 +119,15 @@ class EnvelopeApiController extends Controller
             'files.*.mimes' => $unsupported,
             'files.*.extensions' => $unsupported,
             'files.*.max' => 'Arquivo acima de 25 MB.',
+            'recipients.*.email.required_unless' => 'Informe o e-mail do destinatário ou envie pelo WhatsApp ou SMS (channel=whatsapp ou sms, com phone).',
+            'recipients.*.phone.required_if' => 'Informe o celular (phone) de quem recebe pelo WhatsApp ou SMS.',
         ]);
 
         $e = $this->service->createDraft($request->user());
         try {
             $e->update(['subject' => $data['subject'], 'message' => $data['message'] ?? null]);
             $docs = collect($request->file('files'))->map(fn ($f) => $this->service->addDocument($e, $f))->values();
-            $this->service->syncRecipients($e, collect($data['recipients'])->map(fn ($r, $i) => ['type' => $r['type'] ?? 'signer', 'name' => $r['name'], 'email' => $r['email'], 'routing_order' => $r['routing_order'] ?? $i + 1, 'phone' => $r['phone'] ?? null, 'whatsapp_auth' => (bool) ($r['whatsapp_auth'] ?? false), 'sms_auth' => (bool) ($r['sms_auth'] ?? false)]
+            $this->service->syncRecipients($e, collect($data['recipients'])->map(fn ($r, $i) => ['type' => $r['type'] ?? 'signer', 'name' => $r['name'], 'email' => $r['email'] ?? null, 'routing_order' => $r['routing_order'] ?? $i + 1, 'phone' => $r['phone'] ?? null, 'whatsapp_auth' => (bool) ($r['whatsapp_auth'] ?? false), 'sms_auth' => (bool) ($r['sms_auth'] ?? false)]
                 + (isset($r['channel']) ? ['channel' => $r['channel']] : []) + (isset($r['auth_method']) ? ['auth_method' => $r['auth_method']] : []) + (isset($r['require_tax_id']) ? ['require_tax_id' => $r['require_tax_id']] : [])
                 // Papel na assinatura, rubrica e documentos pedidos (documentos só com a funcionalidade do plano).
                 + (isset($r['sign_as']) ? ['sign_as' => $r['sign_as'], 'sign_as_label' => $r['sign_as_label'] ?? null] : []) + (isset($r['initials']) ? ['initials' => $r['initials']] : [])

@@ -383,7 +383,7 @@ class OpenApiSpec
                 ],
             ],
             'AuthMethod' => ['type' => 'string', 'enum' => array_keys(Recipient::AUTH_METHODS), 'description' => 'Forma de autenticação de quem assina: '.$enumDoc(['link' => 'só o acesso pelo link pessoal e a confirmação na tela', 'signature' => 'assinatura manuscrita desenhada na tela', 'email' => 'token de 6 dígitos enviado ao e-mail na hora de assinar (exige `channel=email`)', 'sms' => 'token de 6 dígitos por SMS (exige `phone`)', 'whatsapp' => 'token de 6 dígitos pelo WhatsApp (exige `phone`)', 'document' => 'fotos da frente e do verso de um documento oficial com foto, pela câmera do navegador (conforme o plano)', 'selfie' => 'selfie com um documento oficial com foto ao lado do rosto, pela câmera da frente do navegador (conforme o plano)']).'.'],
-            'Channel' => ['type' => 'string', 'enum' => array_keys(Recipient::CHANNELS), 'description' => 'Forma de envio do convite e dos lembretes. Com `whatsapp` ou `sms` (exige `phone`), a mensagem sai pelo número da plataforma e conta na cota do plano.'],
+            'Channel' => ['type' => 'string', 'enum' => array_keys(Recipient::CHANNELS), 'description' => 'Forma de envio do convite e dos lembretes. Com `whatsapp` ou `sms` (exige `phone` e dispensa o `email`), a mensagem sai pelo número da plataforma e conta na cota do plano.'],
             'EnvelopeSummary' => [
                 'type' => 'object',
                 'description' => 'Item da listagem (resumo).',
@@ -598,13 +598,13 @@ class OpenApiSpec
             ],
             'RecipientInput' => [
                 'type' => 'object',
-                'required' => ['name', 'email'],
+                'required' => ['name'],
                 'properties' => [
                     'name' => ['type' => 'string', 'maxLength' => 150],
-                    'email' => ['type' => 'string', 'format' => 'email', 'description' => 'Obrigatório na API, mesmo para quem recebe pelo celular.'],
+                    'email' => ['type' => 'string', 'format' => 'email', 'description' => 'Obrigatório para quem recebe por e-mail (`channel=email`, o padrão). Quem recebe pelo WhatsApp ou SMS (`channel=whatsapp` ou `sms`) dispensa o e-mail.'],
                     'type' => ['$ref' => '#/components/schemas/RecipientType'],
                     'routing_order' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Ordem de assinatura (padrão: a posição na lista). Vale com `signing_order=1`.'],
-                    'phone' => ['type' => 'string', 'maxLength' => 30, 'description' => 'Celular com DDD (`11987654321`); fora do Brasil, `+` e o código do país.'],
+                    'phone' => ['type' => 'string', 'maxLength' => 30, 'description' => 'Celular com DDD (`11987654321`); fora do Brasil, `+` e o código do país. Obrigatório com `channel=whatsapp` ou `sms`.'],
                     'channel' => ['$ref' => '#/components/schemas/Channel'],
                     'auth_method' => ['$ref' => '#/components/schemas/AuthMethod'],
                     'require_tax_id' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 0, 'description' => '`1`: o signatário digita o CPF ou o CNPJ (com conferência dos dígitos) antes de assinar, e o número vai para a trilha de assinaturas. Na tela Preparar do app a opção vem marcada.'],

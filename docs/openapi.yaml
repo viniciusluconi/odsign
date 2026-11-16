@@ -1546,7 +1546,7 @@ components:
         - "email"
         - "whatsapp"
         - "sms"
-      description: "Forma de envio do convite e dos lembretes. Com `whatsapp` ou `sms` (exige `phone`), a mensagem sai pelo número da plataforma e conta na cota do plano."
+      description: "Forma de envio do convite e dos lembretes. Com `whatsapp` ou `sms` (exige `phone` e dispensa o `email`), a mensagem sai pelo número da plataforma e conta na cota do plano."
     EnvelopeSummary:
       type: "object"
       description: "Item da listagem (resumo)."
@@ -2252,7 +2252,6 @@ components:
       type: "object"
       required:
         - "name"
-        - "email"
       properties:
         name:
           type: "string"
@@ -2260,7 +2259,7 @@ components:
         email:
           type: "string"
           format: "email"
-          description: "Obrigatório na API, mesmo para quem recebe pelo celular."
+          description: "Obrigatório para quem recebe por e-mail (`channel=email`, o padrão). Quem recebe pelo WhatsApp ou SMS (`channel=whatsapp` ou `sms`) dispensa o e-mail."
         type:
           "$ref": "#/components/schemas/RecipientType"
         routing_order:
@@ -2270,7 +2269,7 @@ components:
         phone:
           type: "string"
           maxLength: 30
-          description: "Celular com DDD (`11987654321`); fora do Brasil, `+` e o código do país."
+          description: "Celular com DDD (`11987654321`); fora do Brasil, `+` e o código do país. Obrigatório com `channel=whatsapp` ou `sms`."
         channel:
           "$ref": "#/components/schemas/Channel"
         auth_method:
