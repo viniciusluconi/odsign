@@ -1,5 +1,34 @@
 # Histórico de versões
 
+## [1.0.10] — 16/11/2026
+
+### Notas da revisão
+
+A 1.0.10 corrige falhas de segurança e estabilidade. A agenda de Contatos passa a exigir uma conta. Usuários sem conta, como o Superadmin, viam os contatos de todas as contas; agora Contatos some do menu, da busca global e de Preparar, e o acesso direto é negado. A pesquisa "0" passa a filtrar.
+
+DOC e DOCX só entram com a conversão no plano, também na API e no app. Planilhas e apresentações deixam de ser aceitas. Falhas na conversão viram aviso no arquivo, sem erro 500. Na assinatura, duas selfies ao mesmo tempo não dão mais erro, e a rubrica pendente sempre aparece antes de concluir.
+
+Sem migração. Integrações que enviam DOCX sem a funcionalidade no plano passam a receber erro 422. Sem GOTENBERG_URL, a conversão usa o LibreOffice do servidor.
+
+### Alterações realizadas
+
+- Restrição da agenda de Contatos a usuários com conta, com acesso negado, Contatos fora do menu, da busca global e de Preparar para quem não tem conta, como o Superadmin, que via os contatos de todas as contas
+- Conferência da conversão de DOC e DOCX no plano também na API, que aceitava esses formatos sem a funcionalidade, com erro 422 para quem não a tem
+- Validação dos arquivos pelo conteúdo e pela extensão do nome na tela, na API e no app, impedindo que um PDF renomeado para .docx seja convertido sem a funcionalidade
+- Fim do aceite de planilhas e apresentações (XLS, XLSX, PPT e PPTX), com os mesmos formatos de texto oferecidos na tela e na central de ajuda
+- Aviso de erro no próprio arquivo, em vez de erro 500, quando a conversão falha, o conversor está fora do ar ou o PDF não pode ser lido
+- Mensagens de arquivo em português e sem nomes técnicos internos, com formato não suportado e limite de 25 MB também na API e no app
+- Exclusão pela API do rascunho incompleto quando um arquivo enviado é recusado
+- Conversão pelo LibreOffice do servidor quando o Gotenberg não está configurado, com tempo limite de 120 segundos, conversões simultâneas sem conflito e arquivos temporários sempre apagados
+- Envio ao conversor sem o nome original do arquivo e conferência de que o resultado devolvido é de fato um PDF
+- Correção do erro ao gravar duas selfies ou fotos do documento ao mesmo tempo, como no computador e no celular, que agora mantêm a última foto
+- Exibição das iniciais antes de concluir quando a selfie já foi aceita e a rubrica está pendente
+- Correção da pesquisa "0" na lista de Contatos e nas sugestões de Preparar, que agora filtra os resultados
+- Restauração repetida de um contato sem novo registro no log de atividades
+- Menção a CPF e CNPJ na mensagem de pesquisa sem resultado em Contatos e Restaurar pelo menu da linha sem voltar ao topo da página
+- Atualização da documentação da API e dos artigos da central de ajuda sobre conversão de arquivos, endpoints, funcionalidades do plano e Contatos
+- Atualização da referência do assistente a partir das telas atuais
+
 ## [1.0.9] — 15/11/2026
 
 ### Notas da revisão
