@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\LogsActivity;
+use App\Services\WebhookDispatcher;
 use App\Support\Dates;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -49,6 +50,12 @@ class Account extends Model
             $plan = Plan::withTrashed()->find($account->plan_id);
             if ($plan?->freeLimited()) {
                 $account->free_until = self::freeUntilFrom(Dates::today(), $plan->freeDays());
+            }
+        });
+        // Aplicativos conectados (OAuth) são avisados quando o plano, os limites ou a situação da conta mudam.
+        static::updated(function (Account $account) {
+            if ($account->wasChanged(['plan_id', 'status', 'custom_limits'])) {
+                app(WebhookDispatcher::class)->accountChanged($account);
             }
         });
     }

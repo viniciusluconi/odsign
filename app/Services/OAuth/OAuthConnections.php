@@ -7,11 +7,14 @@ use App\Models\ApiToken;
 use App\Models\OauthConnection;
 use App\Models\OauthRefreshToken;
 use App\Models\User;
+use App\Services\Notifications\AccountAlerts;
+use App\Services\WebhookDispatcher;
 use Illuminate\Support\Facades\Auth;
 
 /**
  * Ciclo de vida dos aplicativos conectados: conectar (troca do código) e desconectar (na conta, pelo próprio
- * aplicativo ou pela detecção de reuso), com o registro no log de atividades.
+ * aplicativo ou pela detecção de reuso), com o registro no log de atividades, o aviso aos administradores da conta
+ * (sino) e, quando a desconexão não parte do aplicativo, o evento connection.revoked para ele.
  */
 class OAuthConnections
 {
@@ -33,12 +36,14 @@ class OAuthConnections
             Auth::setUser($user);
         }
         try {
-            ActivityLog::record('oauth_connected', $connection, ['scopes' => $connection->scopes], ($user?->name ?? 'Alguém').' conectou o aplicativo '.$connection->activityLabel());
+            // Na tela do log: "<pessoa> conectou o aplicativo <nome>".
+            ActivityLog::record('oauth_connected', $connection, ['scopes' => $connection->scopes], $connection->activityLabel());
         } finally {
             if ($previous) {
                 Auth::setUser($previous);
             }
         }
+        app(AccountAlerts::class)->appConnected($connection);
     }
 
     /**
@@ -57,9 +62,12 @@ class OAuthConnections
         OauthRefreshToken::where('oauth_connection_id', $connection->id)->whereNull('revoked_at')->update(['revoked_at' => $now]);
         $connection->refresh();
         $label = $connection->activityLabel();
-        ActivityLog::record('oauth_disconnected', $connection, ['reason' => $reason], $by
-            ? $by->name.' desconectou o aplicativo '.$label
-            : 'Aplicativo '.$label.' desconectado ('.(self::REASONS[$reason] ?? $reason).')', system: $by === null);
+        ActivityLog::record('oauth_disconnected', $connection, ['reason' => $reason], $by ? $label : $label.' ('.(self::REASONS[$reason] ?? $reason).')', system: $by === null);
+        // O aplicativo que desconectou já sabe; nos outros casos ele é avisado para apagar as credenciais.
+        if ($reason !== 'client') {
+            app(WebhookDispatcher::class)->connectionRevoked($connection, $reason);
+        }
+        app(AccountAlerts::class)->appDisconnected($connection, $by, $reason);
 
         return true;
     }

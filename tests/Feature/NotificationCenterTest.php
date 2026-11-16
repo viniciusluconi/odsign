@@ -10,6 +10,8 @@ use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
 use App\Models\FeatureOverride;
 use App\Models\ModuleReview;
+use App\Models\OauthClient;
+use App\Models\OauthConnection;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Recipient;
@@ -31,6 +33,7 @@ use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifications\NotificationCatalog;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
+use App\Services\OAuth\OAuthConnections;
 use App\Support\Tenant;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -632,6 +635,32 @@ class NotificationCenterTest extends TestCase
         $customer = User::factory()->create();
         app(PlatformAlerts::class)->checkoutPaid($customer->account, Plan::factory()->create(['name' => 'Selo']), 77, 62.91, 'PARCEIRO');
         $this->assertSame('Pagamento confirmado: R$ 62,91, com o cupom PARCEIRO.', $this->presented($plans, 'platform.checkout_paid')['body']);
+    }
+
+    public function test_connected_app_notices_reach_the_other_admins_of_the_account(): void
+    {
+        $admin = User::factory()->create(['name' => 'Ana Souza']);
+        $colleague = User::factory()->create(['account_id' => $admin->account_id, 'name' => 'Bruno Lima']);
+        $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
+        [$client] = OauthClient::register(['name' => 'Orvya', 'redirect_uris' => ['https://app.orvya.test/cb'], 'scopes' => ['account:read']]);
+        $connection = OauthConnection::create(['oauth_client_id' => $client->id, 'account_id' => $admin->account_id, 'user_id' => $admin->id, 'scopes' => ['account:read']]);
+
+        app(OAuthConnections::class)->connected($connection);
+        $on = $this->presented($colleague, 'account.app_connected');
+        $this->assertSame(['Ana Souza conectou o aplicativo Orvya', '/configuracoes/api?tab=aplicativos'], [$on['title'], $on['url']]);
+        $this->assertSame(0, UserNotification::where('user_id', $admin->id)->count(), 'quem autorizou não recebe aviso da própria ação');
+
+        app(OAuthConnections::class)->revoke($connection, 'admin', $colleague);
+        $off = $this->presented($admin, 'account.app_disconnected');
+        $this->assertSame('O aplicativo Orvya foi desconectado', $off['title']);
+        $this->assertStringStartsWith('Bruno Lima desconectou.', (string) $off['body']);
+        $this->assertSame(0, UserNotification::where('user_id', $colleague->id)->where('type', 'account.app_disconnected')->count());
+        $this->assertSame(0, UserNotification::where('user_id', $sender->id)->count(), 'só administradores');
+
+        // Desconexão por segurança (sem autor): todos os administradores, com o motivo.
+        $again = OauthConnection::create(['oauth_client_id' => $client->id, 'account_id' => $admin->account_id, 'user_id' => $admin->id, 'scopes' => ['account:read']]);
+        app(OAuthConnections::class)->revoke($again, 'reuse');
+        $this->assertStringStartsWith('Por segurança', (string) $this->presented($colleague, 'account.app_disconnected')['body']);
     }
 
     public function test_old_notifications_are_pruned(): void

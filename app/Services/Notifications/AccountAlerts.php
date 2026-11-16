@@ -4,6 +4,7 @@ namespace App\Services\Notifications;
 
 use App\Models\Account;
 use App\Models\Envelope;
+use App\Models\OauthConnection;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
@@ -269,6 +270,38 @@ class AccountAlerts
                 Log::warning('Falha ao mandar o e-mail do aviso da conta', ['type' => $type, 'user_id' => $user->id, 'error' => $e->getMessage()]);
             }
         }
+    }
+
+    /**
+     * Aplicativo conectado à conta (OAuth): sino para os outros administradores (quem autorizou acabou de ver a tela de
+     * consentimento).
+     */
+    public function appConnected(OauthConnection $connection): void
+    {
+        NotificationCenter::safely(function () use ($connection) {
+            $account = Account::find($connection->account_id);
+            if (! $account) {
+                return;
+            }
+            $others = $this->admins($account)->reject(fn (User $u) => (int) $u->id === (int) $connection->user_id);
+            $this->center->send($others, 'account.app_connected', ['app' => $connection->client?->name, 'by' => $connection->user?->name], 'oauth_connection', $connection->id, 'app-connected:'.$connection->id, once: true);
+        });
+    }
+
+    /**
+     * Aplicativo desconectado: sino para os administradores (menos quem desconectou na tela), com o motivo quando foi o
+     * próprio aplicativo ou a segurança do ODSign.
+     */
+    public function appDisconnected(OauthConnection $connection, ?User $by, string $reason): void
+    {
+        NotificationCenter::safely(function () use ($connection, $by, $reason) {
+            $account = Account::find($connection->account_id);
+            if (! $account) {
+                return;
+            }
+            $admins = $this->admins($account)->reject(fn (User $u) => $by && (int) $u->id === (int) $by->id);
+            $this->center->send($admins, 'account.app_disconnected', ['app' => $connection->client?->name, 'by' => $by?->name, 'reason' => $reason], 'oauth_connection', $connection->id, 'app-disconnected:'.$connection->id, once: true);
+        });
     }
 
     /** @return Collection<int, User> */

@@ -15,6 +15,10 @@ use Illuminate\Support\Facades\Log;
  * Entrega um webhook assinado com HMAC-SHA256 do corpo enviado (cabeçalho X-Signature) e o evento em X-Event.
  * Até 3 tentativas com backoff; entrega já feita, webhook excluído ou desligado não são (re)enviados.
  * Só envia para endereços públicos (OutboundUrl), sem seguir redirecionamentos.
+ *
+ * Evento do aplicativo (entrega com oauth_connection_id): vai à URL de eventos do aplicativo conectado, assinado com o
+ * segredo dos eventos dele, com o id da entrega em X-Delivery e o momento do envio em X-Timestamp. Aplicativo
+ * desativado ou conexão desfeita não recebem mais nada, menos o próprio connection.revoked.
  */
 class DeliverWebhook implements ShouldQueue
 {
@@ -37,20 +41,19 @@ class DeliverWebhook implements ShouldQueue
 
     public function handle(): void
     {
-        $delivery = WebhookDelivery::with('webhook')->find($this->deliveryId);
-        $webhook = $delivery?->webhook;
+        $delivery = WebhookDelivery::with(['webhook', 'connection.client'])->find($this->deliveryId);
+        $target = $delivery && ! $delivery->delivered_at ? self::target($delivery) : null;
         // Reentrega da fila depois do sucesso, webhook excluído ou desligado após o evento: nada a enviar.
-        // O teste manual (test.ping) vale também para webhook desligado.
-        if (! $delivery || ! $webhook || $delivery->delivered_at || $webhook->trashed()
-            || (! $webhook->active && $delivery->event !== 'test.ping')) {
+        if (! $target) {
             return;
         }
+        [$url, $secret, $headers] = $target;
         $body = json_encode($delivery->payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $signature = hash_hmac('sha256', $body, (string) $webhook->secret);
+        $signature = hash_hmac('sha256', $body, $secret);
         $delivery->increment('attempts');
 
         try {
-            $ips = OutboundUrl::check($webhook->url);
+            $ips = OutboundUrl::check($url);
         } catch (\InvalidArgumentException $e) {
             // Endereço interno/reservado (ex.: DNS trocado depois do cadastro): bloqueado, sem novas tentativas.
             $delivery->update(['status_code' => null, 'response' => null, 'error' => $e->getMessage()]);
@@ -67,10 +70,10 @@ class DeliverWebhook implements ShouldQueue
         try {
             $res = Http::timeout($timeout)
                 ->withoutRedirecting()
-                ->withOptions(OutboundUrl::pinOptions($webhook->url, $ips))
-                ->withHeaders(['X-Signature' => $signature, 'X-Event' => $delivery->event])
+                ->withOptions(OutboundUrl::pinOptions($url, $ips))
+                ->withHeaders(['X-Signature' => $signature, 'X-Event' => $delivery->event] + $headers)
                 ->withBody($body, 'application/json')
-                ->post($webhook->url);
+                ->post($url);
         } catch (\Throwable $e) {
             // Só a chamada HTTP fica no try: falha ao gravar o resultado não vira "falha de entrega" com texto interno.
             if (! $e instanceof ConnectionException) {
@@ -94,6 +97,32 @@ class DeliverWebhook implements ShouldQueue
         if (! $ok) {
             $this->retry();
         }
+    }
+
+    /**
+     * Para onde vai a entrega: endereço, segredo e cabeçalhos a mais, ou null quando não há mais o que enviar.
+     *
+     * @return array{0: string, 1: string, 2: array<string, string>}|null
+     */
+    protected static function target(WebhookDelivery $delivery): ?array
+    {
+        if ($delivery->oauth_connection_id) {
+            $connection = $delivery->connection;
+            $client = $connection?->client;
+            if (! $client || ! $client->active || ! $client->events_url || ! $client->events_secret
+                || ($connection->revoked_at && $delivery->event !== 'connection.revoked')) {
+                return null;
+            }
+
+            return [$client->events_url, (string) $client->events_secret, ['X-Delivery' => (string) $delivery->id, 'X-Timestamp' => (string) now()->getTimestamp()]];
+        }
+        $webhook = $delivery->webhook;
+        // O teste manual (test.ping) vale também para webhook desligado.
+        if (! $webhook || $webhook->trashed() || (! $webhook->active && $delivery->event !== 'test.ping')) {
+            return null;
+        }
+
+        return [$webhook->url, (string) $webhook->secret, []];
     }
 
     /**
