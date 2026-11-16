@@ -12,12 +12,14 @@ use App\Models\User;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
 use App\Services\Identity\FaceDetector;
+use App\Services\Identity\IdDocumentService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\TaxId;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 /**
@@ -370,6 +372,64 @@ class TaxIdAndSelfieTest extends TestCase
         $this->captureSelfie($t, $this->selfiePhoto(), 'rg', [])->assertOk()->assertJson(['accepted' => true]);
         $this->assertSame('left', IdentityDocument::sole()->analysis['card']['source']);
         $this->assertSame(1, IdentityDocument::count(), 'a nova selfie substitui a anterior');
+    }
+
+    public function test_selfie_capture_is_only_for_the_selfie_signer_while_signing_and_tolerates_malformed_guides(): void
+    {
+        $this->fakeOcr();
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [
+            $this->signer(['auth_method' => 'selfie', 'require_tax_id' => false]),
+            $this->signer(['name' => 'Bia Documento', 'email' => 'bia@teste.test', 'auth_method' => 'document', 'require_tax_id' => false]),
+            $this->signer(['name' => 'Caio Link', 'email' => 'caio@teste.test', 'auth_method' => 'link', 'require_tax_id' => false]),
+        ])->assertSessionHasNoErrors();
+        [$maria, $bia, $caio] = $env->recipients()->orderBy('id')->get()->all();
+        [$tm, $tb, $tc] = [$maria->issueToken(), $bia->issueToken(), $caio->issueToken()];
+        auth()->logout();
+        foreach ([$tm, $tb, $tc] as $t) {
+            $this->post(route('signing.consent', $t));
+        }
+
+        // Documento pessoal: só frente e verso; link pessoal: não guarda fotos (a rota nem existe para ele).
+        $this->post(route('signing.identity.store', $tb), ['side' => 'selfie', 'document_type' => 'cnh', 'image' => $this->selfiePhoto()], ['Accept' => 'application/json'])
+            ->assertStatus(422)->assertJsonValidationErrors('side');
+        $this->captureSelfie($tc, $this->selfiePhoto())->assertNotFound();
+        $this->assertSame(0, IdentityDocument::count());
+
+        // Moldura do documento sem sentido e meta que não é JSON: ignoradas (o servidor procura dos dois lados do rosto).
+        $this->captureSelfie($tm, $this->selfiePhoto(), 'cnh', ['card' => 'x', 'face' => [1]])->assertOk()->assertJson(['accepted' => true]);
+        $this->assertNotSame('guide', IdentityDocument::sole()->analysis['card']['source']);
+        $this->post(route('signing.identity.store', $tm), ['side' => 'selfie', 'document_type' => 'cnh', 'image' => $this->selfiePhoto(), 'meta' => '{quebrado'], ['Accept' => 'application/json'])
+            ->assertOk()->assertJson(['accepted' => true]);
+        $this->assertSame(1, IdentityDocument::where('recipient_id', $maria->id)->count(), 'a nova selfie substitui a anterior');
+
+        // Depois de assinar, a selfie não muda mais.
+        $this->post(route('signing.finish', $tm))->assertSessionHasNoErrors();
+        $this->assertSame('signed', $maria->fresh()->status);
+        $sha = IdentityDocument::sole()->sha256;
+        $this->captureSelfie($tm, $this->selfiePhoto())->assertStatus(422)->assertJsonValidationErrors('envelope');
+        $this->assertSame($sha, IdentityDocument::sole()->sha256);
+    }
+
+    public function test_selfie_attempts_are_limited_per_signer(): void
+    {
+        $this->noOcr();
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'selfie', 'require_tax_id' => false])])->assertSessionHasNoErrors();
+        $r = $env->recipients()->first();
+        $t = $r->issueToken();
+        auth()->logout();
+        $this->post(route('signing.consent', $t));
+
+        for ($i = 0; $i < IdDocumentService::MAX_ATTEMPTS; $i++) {
+            RateLimiter::hit("identity-capture:{$r->id}", 3600);
+        }
+        $this->captureSelfie($t, $this->selfiePhoto())->assertOk()->assertJson(['accepted' => false, 'reason' => 'rate_limit'])
+            ->assertJsonPath('message', fn ($m) => str_starts_with($m, 'Muitas tentativas seguidas.'));
+        $this->assertSame(0, IdentityDocument::count(), 'nada guardado além do limite');
+        $this->assertSame(0, AuditEvent::where('envelope_id', $env->id)->where('action', 'identity_document_captured')->count());
     }
 
     public function test_switching_between_document_and_selfie_in_a_correction_discards_the_photos(): void

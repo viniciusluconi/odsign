@@ -427,9 +427,14 @@ class IdDocumentService
             'capture' => collect($client)->only(['source', 'auto', 'camera', 'facing', 'video', 'crop', 'metrics', 'attempt', 'device', 'guides', 'mirrored', 'layout'])->all(),
         ] + $extra;
 
-        $old = $r->identityDocuments()->where('side', $side)->first();
+        $old = null;
         try {
-            $doc = DB::transaction(function () use ($r, $old, $side, $type, $verdict, $path, $sha, $img, $jpeg, $analysis, $request) {
+            $doc = DB::transaction(function () use ($r, &$old, $side, $type, $verdict, $path, $sha, $img, $jpeg, $analysis, $request) {
+                // Uma gravação por signatário de cada vez: duas fotos do mesmo lado ao mesmo tempo (o computador e o
+                // celular do "Continuar no celular", ou dois toques) esbarrariam no unique(recipient_id, side) e a
+                // segunda daria erro 500; com a trava, a segunda substitui a primeira, como uma foto nova.
+                Recipient::whereKey($r->id)->lockForUpdate()->first();
+                $old = $r->identityDocuments()->where('side', $side)->first();
                 $old?->delete();
 
                 return $r->identityDocuments()->create([

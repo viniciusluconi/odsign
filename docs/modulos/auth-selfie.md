@@ -26,7 +26,7 @@ oferecem a foto do rosto com o documento; a orientação de captura segue o padr
 | Onde | O quê |
 |---|---|
 | `App\Services\Identity\FaceDetector` | Porte em PHP do pico (cascata de árvores com comparações de pares de pixels, Markuš et al. 2013): `detect($img, $width, $minFraction, $minScore)` devolve os rostos de frente (centro, lado, pontuação), do maior para o menor, numa versão reduzida da imagem; `available()` = cascata legível e GD. ~0,2–0,5 s por selfie no servidor (PHP 8.3, com ou sem JIT). Não reconhece nem compara pessoas. |
-| `IdDocumentService::captureSelfie()` | Limite de 30 tentativas/hora (o mesmo do documento); GD lê a foto (menor lado ≥ 360 px, proporção 0,45–2,4) e reduz a 1600 px; recusa escura (`dark`, média < 40); acha o rosto (`FACE_WIDTH` = 360, rostos ≥ 12% do menor lado), ignorando os que ficam dentro da moldura do documento (a foto do titular impressa); recusa sem rosto (`no_face`), rosto pequeno (`face_small`, < `SELFIE_FACE_MIN` = 18% da largura), luz atrás (`backlight`), rosto escuro (`face_dark`) e tremida (`blur`, nitidez < `SELFIE_SHARPNESS_MIN` = 12); procura o documento (`findCard`): na moldura informada pela página (`meta.guides.card`, frações da foto, só diz onde procurar) e, sem ela ou sem documento nela, dos dois lados do rosto; documento = ao menos 2 bordas retas do cartão (`ImageAnalyzer::analyze`, bordas junto às margens da zona e, sem 2, até 42% para dentro) com conteúdo, ou um rosto pequeno dentro da zona (a foto do titular, ≥ 8% do menor lado da zona). Com o Tesseract instalado, lê a zona do documento (uma leitura): marcadores oficiais registram o tipo e contam como documento; sem leitura, nada é recusado por isso. Recusa sem documento (`no_document`). Aceita: `store()` (JPEG 90 sem EXIF, SHA-256, `Crypt`, substituição numa transação) e `identity_document_captured` ("Selfie de … com o documento pessoal tirada pela câmera frontal, com o rosto detectado e o documento ao lado (tipo)"). Recusada: nada guardado, trilha intacta, `Log::warning` só com as medidas (inclusive `face` e `card`). |
+| `IdDocumentService::captureSelfie()` | Limite de 30 tentativas/hora (o mesmo do documento); GD lê a foto (menor lado ≥ 360 px, proporção 0,45–2,4) e reduz a 1600 px; recusa escura (`dark`, média < 40); acha o rosto (`FACE_WIDTH` = 360, rostos ≥ 12% do menor lado), ignorando os que ficam dentro da moldura do documento (a foto do titular impressa); recusa sem rosto (`no_face`), rosto pequeno (`face_small`, < `SELFIE_FACE_MIN` = 18% da largura), luz atrás (`backlight`), rosto escuro (`face_dark`) e tremida (`blur`, nitidez < `SELFIE_SHARPNESS_MIN` = 12); procura o documento (`findCard`): na moldura informada pela página (`meta.guides.card`, frações da foto, só diz onde procurar) e, sem ela ou sem documento nela, dos dois lados do rosto; documento = ao menos 2 bordas retas do cartão (`ImageAnalyzer::analyze`, bordas junto às margens da zona e, sem 2, até 42% para dentro) com conteúdo, ou um rosto pequeno dentro da zona (a foto do titular, ≥ 8% do menor lado da zona). Com o Tesseract instalado, lê a zona do documento (uma leitura): marcadores oficiais registram o tipo e contam como documento; sem leitura, nada é recusado por isso. Recusa sem documento (`no_document`). Aceita: `store()` (JPEG 90 sem EXIF, SHA-256, `Crypt`, substituição numa transação com a linha do signatário travada: duas fotos ao mesmo tempo, do computador e do celular, ficam com a última, sem erro no `unique(recipient_id, side)`) e `identity_document_captured` ("Selfie de … com o documento pessoal tirada pela câmera frontal, com o rosto detectado e o documento ao lado (tipo)"). Recusada: nada guardado, trilha intacta, `Log::warning` só com as medidas (inclusive `face` e `card`). |
 | `IdDocumentService::selfieAvailable()` | Só o detector (o OCR é extra). |
 | `SigningController::identityCapture` | Mesma rota (`signing.identity.store`): para `selfie`, `side` precisa ser `selfie`; para `document`, frente ou verso. Termo aceito antes (mensagem própria da selfie); mesma validação do arquivo. `qrCode` vale para as duas formas (continuar no celular). |
 | `SigningService` | `authenticate()`: `selfie` exige a selfie aceita (erro em `selfie`). `authState()`: `selfie` com `available`, `types`, `photo` (tipo, rótulo e data) e `handoff_url`. |
@@ -65,6 +65,9 @@ oferecem a foto do rosto com o documento; a orientação de captura segue o padr
 - **Sem captura automática**: a foto só sai pelo botão **Tirar a foto**, liberado com as duas molduras boas ou depois de
   3 s (o servidor decide). O vídeo pausa em "Verificando a selfie…"; recusa = mensagem e **Tentar de novo**; aceita =
   **Selfie aceita** com a miniatura, **Tirar de novo** e **Concluir assinatura**.
+- **Assinar com a selfie já aceita** (janela fechada antes de concluir, ou selfie tirada no celular): conclui direto; com
+  a rubrica pendente, abre a janela em **Selfie aceita**, que mostra as iniciais junto do botão final (a rubrica nunca é
+  confirmada sem aparecer; `finish()` de `Pages/Signing/Show.vue`).
 - **Recorte** (`captureSelfie`): as duas molduras com 10%/12% de folga, do quadro sem espelhar, JPEG 0,92 de até 1600 px
   no lado maior, com `guides` (rosto e cartão em frações da foto, já no sentido da foto) e as medidas em `meta`.
 - Reaproveitado do documento pessoal: `CameraErrorPanel.vue` (erros da câmera e como permitir), `CaptureHandoff.vue`
@@ -107,9 +110,45 @@ vez a oval (antes, cortado pela borda do quadro, o rosto não era achado).
 `tests/Feature/TaxIdAndSelfieTest.php`: detector (rosto e foto do titular em selfie desenhada com GD; nada numa imagem
 vazia), selfie aceita, cifrada, nos Anexos, vista pelo remetente com registro (com OCR simulado lendo a CNH), recusas
 (sem rosto, rosto pequeno, sem documento, escura) sem guardar nem registrar, aceita sem OCR e sem a moldura informada,
-troca selfie → documento na correção descarta a foto, funcionalidade desligada.
+só o signatário da selfie envia a selfie (documento pessoal: 422 em `side`; link pessoal: 404), moldura e `meta`
+malformados ignorados, nada muda depois de assinar (422 `envelope`), limite de 30 tentativas por hora (`rate_limit`, nada
+guardado nem registrado), troca selfie → documento na correção descarta a foto, funcionalidade desligada.
 
 ## Integridade
+
+### Revisão do módulo (15/11/2026 14:24)
+
+Revisados: rotas `signing.identity.store` e `signing.qrcode`, `SigningController::identityCapture`, `IdDocumentService`
+(`captureSelfie`, `findCard`, `hintRect`, `store`, `reject`), `FaceDetector`, `SigningService` (`authenticate`,
+`authState`), `EnvelopeService` (`authOptions`, `sendErrors`, `syncRecipients`), `EnvelopeController`
+(`show`/`identityDocument`: só remetente ou administrador, nunca no "acessar como", documento preso ao envelope),
+`Recipient`/`IdentityDocument`, a trilha (`pdf/certificate.blade.php`), `FeatureManager` (base em todos os planos) e, no
+frontend, `SelfieCapture.vue`, `selfieCapture.ts`, `faceDetect.ts`, `idCapture.ts`, `Signing/Show.vue`,
+`Envelopes/Show.vue` e `Envelopes/Prepare.vue`.
+
+Achados e correções:
+
+1. **Rubrica confirmada sem aparecer** (média, corrigido): com a selfie já aceita e a rubrica pendente, **Assinar**
+   concluía direto e mandava `initials`, sem a janela com as iniciais. Agora abre `SelfieCapture` em **Selfie aceita**,
+   com as iniciais e o botão final. O mesmo caso existe no documento pessoal, fora deste módulo: anotado em
+   `docs/pendencias.md` para a revisão do `auth_document`.
+2. **Duas fotos ao mesmo tempo davam erro 500** (baixa, corrigido): a selfie anterior era lida fora da transação; duas
+   gravações simultâneas do mesmo signatário (computador e celular do "Continuar no celular") esbarravam no
+   `unique(recipient_id, side)`. `store()` trava a linha do signatário e procura a anterior dentro da transação (vale
+   também para a frente e o verso do documento pessoal, que usam o mesmo `store()`).
+3. **Testes ausentes** (baixa, corrigido): sem cobertura para a selfie enviada por quem não usa a selfie, para moldura e
+   `meta` malformados, para a captura depois de assinar e para o limite de tentativas. Dois testes novos em
+   `TaxIdAndSelfieTest`.
+
+Sem problema encontrado: autorização e isolamento (link pessoal com `assertCanAct`, termo antes de guardar, fotos só para
+quem gerencia o envelope, fora da API, dos webhooks e do "acessar como"), validação do arquivo (tipo, 8 MB, até 4000 px
+lidos do cabeçalho), moldura do navegador só como pista (`hintRect` recusa valores fora do quadro), recusas fora da trilha e
+o log só com medidas.
+
+Verificações executadas: `php artisan test` (661 passando, 1 ignorado; `TaxIdAndSelfieTest` com 13 testes), `vue-tsc
+--noEmit`, `eslint resources/js`, `vendor/bin/pint --test`, `vite build` e `sanitize-evidence --check`, todas passando.
+
+Status: **íntegro**.
 
 ### Implantação (12/11/2026)
 

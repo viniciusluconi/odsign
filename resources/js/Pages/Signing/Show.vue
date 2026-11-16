@@ -457,8 +457,10 @@ function finish() {
         captureOpen.value = true;
         return;
     }
-    if (method.value === 'selfie' && !props.auth?.selfie?.photo) {
-        if (!props.auth?.selfie?.available) return toast('A verificação da selfie está indisponível no momento. Tente de novo mais tarde.', 'error');
+    // Selfie já aceita (janela fechada antes de concluir, ou tirada no celular): com a rubrica pendente, a câmera abre
+    // em "Selfie aceita", que mostra as iniciais junto do botão final; a rubrica nunca é confirmada sem aparecer.
+    if (method.value === 'selfie' && (!props.auth?.selfie?.photo || initialsPending.value)) {
+        if (!props.auth?.selfie?.photo && !props.auth?.selfie?.available) return toast('A verificação da selfie está indisponível no momento. Tente de novo mais tarde.', 'error');
         selfieOpen.value = true;
         return;
     }
