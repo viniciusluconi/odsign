@@ -45,8 +45,9 @@ class SearchController extends Controller
                 'url' => route('envelopes.prepare', $t),
             ]);
 
-        // Contatos: todos os da conta (a agenda não tem contato pessoal).
-        $contacts = ! feature('contacts') ? collect() : Contact::query()->search($s)
+        // Contatos: todos os da conta (a agenda não tem contato pessoal). Sem conta não há agenda: sem o tenant, o escopo
+        // por conta não vale e a busca traria os contatos de todas as contas.
+        $contacts = ! feature('contacts') || ! $u->account_id ? collect() : Contact::query()->where('account_id', $u->account_id)->search($s)
             ->orderBy('name')->limit(self::LIMIT)->get()
             ->map(fn (Contact $c) => [
                 'id' => $c->id,

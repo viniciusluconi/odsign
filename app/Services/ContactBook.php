@@ -25,7 +25,7 @@ class ContactBook
 {
     public function remember(Envelope $envelope, User $user): void
     {
-        if ($envelope->is_template || ! feature('contacts', $user)) {
+        if ($envelope->is_template || ! $envelope->account_id || ! feature('contacts', $user)) {
             return;
         }
         foreach ($envelope->recipients()->get() as $recipient) {

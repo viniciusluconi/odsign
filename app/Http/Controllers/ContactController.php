@@ -6,7 +6,9 @@ use App\Models\Contact;
 use App\Models\Recipient;
 use App\Support\Phone;
 use App\Support\TaxId;
+use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -16,10 +18,23 @@ use Inertia\Response;
  * Agenda de contatos da conta: todos os usuários da conta veem, usam, editam, eliminam e restauram qualquer contato
  * (não há contato pessoal). Só o nome é obrigatório.
  */
-class ContactController extends Controller
+class ContactController extends Controller implements HasMiddleware
 {
     /** Colunas ordenáveis da lista. */
     public const SORTS = ['name', 'email', 'phone', 'company'];
+
+    /**
+     * A agenda é sempre de uma conta. Sem conta (ex.: Superadmin da plataforma) não há tenant e o escopo por conta não
+     * vale: a lista, a edição e as sugestões alcançariam os contatos de todas as contas (e cadastrar falharia).
+     */
+    public static function middleware(): array
+    {
+        return [function (Request $request, Closure $next) {
+            abort_unless($request->user()?->account_id, 403, 'Os contatos pertencem a uma conta.');
+
+            return $next($request);
+        }];
+    }
 
     /** Ações em lote nos contatos selecionados: eliminar (com Desfazer) e restaurar. */
     public function bulk(Request $request)
@@ -51,7 +66,8 @@ class ContactController extends Controller
         if ($request->input('view') === 'deleted') {
             $q->onlyTrashed();
         }
-        if ($s = trim((string) $request->input('q'))) {
+        // Comparado com '' (e não pela verdade do texto): a pesquisa "0" também filtra.
+        if (($s = trim((string) $request->input('q'))) !== '') {
             $q->search($s);
         }
         // Ordenação por coluna (A–Z por padrão); o id desempata para a paginação não repetir nem pular contatos.
@@ -72,12 +88,13 @@ class ContactController extends Controller
     public function search(Request $request)
     {
         $s = trim((string) $request->input('q'));
-        $contacts = Contact::query()->when($s, fn ($q) => $q->search($s, company: false))
+        $typed = $s !== '';
+        $contacts = Contact::query()->when($typed, fn ($q) => $q->search($s, company: false))
             ->orderBy('name')->orderBy('id')->limit(8)->get()
             ->map(fn (Contact $c) => ['contact_id' => $c->id, 'name' => $c->name, 'email' => $c->email, 'phone' => $c->phone]);
         $like = '%'.addcslashes($s, '%_\\').'%';
         $recent = Recipient::query()->whereHas('envelope', fn ($e) => $e->where('sender_id', $request->user()->id))
-            ->when($s, fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('email', 'like', $like)))
+            ->when($typed, fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('email', 'like', $like)))
             ->whereNotNull('email')->whereNotNull('name')->latest('id')->limit(20)->get(['name', 'email'])
             ->map(fn (Recipient $r) => ['contact_id' => null, 'name' => $r->name, 'email' => $r->email, 'phone' => null]);
 
@@ -109,7 +126,10 @@ class ContactController extends Controller
 
     public function restore(Contact $contact)
     {
-        $contact->restore();
+        // Desfazer clicado duas vezes (ou contato já restaurado em outra aba): nada muda e o log não ganha um "restaurado".
+        if ($contact->trashed()) {
+            $contact->restore();
+        }
 
         return back()->with('success', 'Contato restaurado.');
     }
@@ -121,7 +141,7 @@ class ContactController extends Controller
             'name' => ['required', 'string', 'max:150'],
             'email' => ['nullable', 'email', 'max:190'],
             'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
-            'tax_id' => ['nullable', 'string', 'max:30', function (string $attribute, mixed $value, \Closure $fail) {
+            'tax_id' => ['nullable', 'string', 'max:30', function (string $attribute, mixed $value, Closure $fail) {
                 if (! TaxId::valid((string) $value)) {
                     $fail(match (TaxId::kind((string) $value)) {
                         'cpf' => 'CPF inválido. Confira os números.',

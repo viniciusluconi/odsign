@@ -163,13 +163,15 @@ const showCode = (r: RecipientForm) => props.accessCodeEnabled || r.has_access_c
 function removeRecipient(i: number) {
     form.recipients.splice(i, 1);
 }
+/** A agenda é da conta: sem conta (Superadmin da plataforma) não há sugestões nem "Adicionar aos contatos". */
+const hasBook = computed(() => has('contacts') && !!page.props.auth.user?.account);
 async function fetchContacts(q: string): Promise<Suggestion[]> {
-    if (!has('contacts')) return [];
+    if (!hasBook.value) return [];
     return http<Suggestion[]>(route('contacts.search', { q }));
 }
 // ---------------------------------------------------------------- agenda de contatos
 /** "Adicionar aos contatos" e "Já está nos contatos": só no envelope (o modelo define funções) e com a funcionalidade. */
-const contactsOn = computed(() => !isTemplate && has('contacts'));
+const contactsOn = computed(() => !isTemplate && hasBook.value);
 /** Nome para comparar com o do contato: sem acentos, sem diferença de maiúsculas e com um espaço entre as palavras. */
 const nameKey = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const differs = (mine: string, theirs: string) => !!mine && !!theirs && mine !== theirs;
@@ -234,6 +236,7 @@ async function autoLink(r: RecipientForm) {
 
 // ---------------------------------------------------------------- documentos
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+// Os formatos de texto são os de DocumentConverter::OFFICE (o servidor confere o conteúdo e a extensão do nome).
 const accept = computed(() => ['.pdf', '.png', '.jpg', '.jpeg', ...(props.docxEnabled ? ['.doc', '.docx', '.odt', '.rtf', '.txt'] : [])].join(','));
 async function upload(files: FileList | File[] | null) {
     if (!files || !files.length) return;

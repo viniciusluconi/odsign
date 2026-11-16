@@ -79,7 +79,7 @@ function submit() {
 const selectedText = computed(() => (selected.value.length === 1 ? '1 selecionado' : `${selected.value.length} selecionados`));
 const menu = (c: Contact): MenuItem[] =>
     c.deleted_at
-        ? [{ label: 'Restaurar', action: () => router.post(route('contacts.restore', c.id)) }]
+        ? [{ label: 'Restaurar', action: () => router.post(route('contacts.restore', c.id), {}, { preserveScroll: true }) }]
         : [
               { label: 'Editar', action: () => open(c) },
               { divider: true, label: '' },
@@ -87,7 +87,7 @@ const menu = (c: Contact): MenuItem[] =>
           ];
 /** Lista vazia: o texto muda com a busca e com a visão (eliminados); sem nada, o botão para cadastrar o primeiro. */
 const empty = computed(() => {
-    if (props.filters.q) return { title: 'Nenhum contato encontrado', description: 'Tente outro nome, e-mail, celular ou empresa.', add: false };
+    if (props.filters.q) return { title: 'Nenhum contato encontrado', description: 'Tente outro nome, e-mail, celular, CPF, CNPJ ou empresa.', add: false };
     if (props.filters.view === 'deleted') return { title: 'Nenhum contato eliminado', description: 'Os contatos eliminados ficam aqui e podem ser restaurados.', add: false };
     return { title: 'Nenhum contato', description: 'Contatos agilizam o preenchimento de destinatários e são de todos os usuários da conta.', add: true };
 });

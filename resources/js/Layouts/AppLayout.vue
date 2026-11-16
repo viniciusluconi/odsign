@@ -125,7 +125,7 @@ const items = computed<NavItem[]>(() => {
                 ],
             },
             { key: 'reports', label: 'Relatórios', icon: BarChart3, href: route('reports.index'), active: pathname.value.startsWith('/relatorios'), hidden: !has('reports') },
-            { key: 'contacts', label: 'Contatos', icon: Contact, href: route('contacts.index'), active: pathname.value.startsWith('/contatos'), hidden: !has('contacts') },
+            { key: 'contacts', label: 'Contatos', icon: Contact, href: route('contacts.index'), active: pathname.value.startsWith('/contatos'), hidden: !has('contacts') || !user.value?.account },
             {
                 key: 'settings',
                 label: 'Configurações',

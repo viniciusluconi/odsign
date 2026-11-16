@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ActivityLog;
 use App\Models\Contact;
 use App\Models\User;
 use Tests\TestCase;
@@ -55,5 +56,50 @@ class ContactListTest extends TestCase
         $this->assertSame(0, Contact::onlyTrashed()->count());
         $this->post(route('contacts.bulk'), ['action' => 'share', 'ids' => $ids])->assertSessionHasErrors('action');
         $this->post(route('contacts.bulk'), ['action' => 'apagar-tudo', 'ids' => $ids])->assertSessionHasErrors('action');
+
+        // Restaurar (também o eliminado) de outra conta: não existe para quem não é dela.
+        $foreign->delete();
+        $this->post(route('contacts.restore', $foreign->id))->assertNotFound();
+        $this->assertSoftDeleted($foreign);
+    }
+
+    public function test_a_user_without_an_account_has_no_contact_book(): void
+    {
+        $owner = User::factory()->create();
+        $contact = Contact::create(['account_id' => $owner->account_id, 'user_id' => $owner->id, 'name' => 'Ana Lima', 'email' => 'ana@x.test']);
+        // Sem conta (Superadmin da plataforma) não há tenant: sem a barreira, o escopo por conta não valeria.
+        $sa = User::factory()->superadmin()->create(['account_id' => null]);
+        $this->actingAs($sa);
+
+        $this->get(route('contacts.index'))->assertForbidden();
+        $this->getJson(route('contacts.search', ['q' => 'Ana']))->assertForbidden();
+        $this->post(route('contacts.store'), ['name' => 'Sem conta'])->assertForbidden();
+        $this->put(route('contacts.update', $contact), ['name' => 'Trocado'])->assertForbidden();
+        $this->delete(route('contacts.destroy', $contact))->assertForbidden();
+        $this->post(route('contacts.bulk'), ['action' => 'delete', 'ids' => [$contact->id]])->assertForbidden();
+        $this->post(route('contacts.restore', $contact->id))->assertForbidden();
+        $this->getJson(route('search', ['q' => 'Ana']))->assertOk()->assertJsonCount(0, 'contacts');
+
+        $this->assertSame(['Ana Lima', null], [$contact->fresh()->name, $contact->fresh()->deleted_at]);
+        $this->assertSame(1, Contact::withoutGlobalScopes()->count());
+    }
+
+    public function test_searching_for_zero_filters_and_restoring_twice_logs_once(): void
+    {
+        $user = User::factory()->create();
+        Contact::create(['account_id' => $user->account_id, 'user_id' => $user->id, 'name' => 'Loja 10', 'email' => 'loja@x.test']);
+        Contact::create(['account_id' => $user->account_id, 'user_id' => $user->id, 'name' => 'Ana', 'email' => 'ana@x.test']);
+        $this->actingAs($user);
+
+        $names = fn (array $query) => collect($this->get(route('contacts.index', $query))->viewData('page')['props']['contacts']['data'])->pluck('name')->all();
+        $this->assertSame(['Loja 10'], $names(['q' => '0']), 'o texto "0" também é pesquisa');
+        $this->assertSame(['Loja 10'], array_column($this->getJson(route('contacts.search', ['q' => '0']))->assertOk()->json(), 'name'));
+
+        $ana = Contact::firstWhere('name', 'Ana');
+        $this->delete(route('contacts.destroy', $ana))->assertSessionHas('undo');
+        $this->post(route('contacts.restore', $ana->id))->assertSessionHas('success', 'Contato restaurado.');
+        $this->post(route('contacts.restore', $ana->id))->assertSessionHas('success', 'Contato restaurado.');
+        $this->assertNotSoftDeleted($ana);
+        $this->assertSame(1, ActivityLog::where('target_type', 'Contact')->where('target_id', $ana->id)->where('action', 'restored')->count());
     }
 }
