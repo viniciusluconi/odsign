@@ -15,6 +15,8 @@ Avisa os sistemas dos clientes sobre o ciclo de vida dos envelopes (envio, visua
 | `App\Services\IntegrationConfigurator` | integração ativa aplica `services.webhooks.timeout` (fallback `WEBHOOK_TIMEOUT` do `.env`, padrão 10 s) |
 | Modelos | `Webhook` (`BelongsToAccount`, soft delete, `secret` cifrado e oculto, `events` = lista de `Webhook::EVENTS`), `WebhookDelivery` (`event`, `payload`, `status_code`, `attempts`, `response` até 2000 bytes, `error`, `delivered_at`) |
 
+Os eventos do aplicativo (aplicativos conectados pelo OAuth, [oauth.md](oauth.md)) usam o mesmo dispatcher, a mesma tabela de entregas (`webhook_deliveries.oauth_connection_id`, sem `webhook_id`) e o mesmo job, com a URL e o segredo do aplicativo, em qualquer plano.
+
 ## Regras importantes
 
 - **Isolamento**: o dispatcher roda sem escopo de tenant (link público, jobs) e filtra explicitamente `account_id` = conta do envelope; webhook sem conta não recebe nada. As telas usam sempre a conta do usuário (usuário sem conta, como o Superadmin da plataforma, recebe 403) e webhook de outra conta dá 404 em editar, testar, excluir e restaurar.

@@ -42,6 +42,12 @@ Eventos `envelope.sent|delivered|completed|declined|voided`, `recipient.sent|del
 - Excluir tem Desfazer; o botão Testar envia um `test.ping` assinado (até 10 por minuto).
 - Detalhes, regras e registro de integridade: [integracoes/webhooks.md](integracoes/webhooks.md).
 
+## Aplicativos conectados (OAuth 2.0)
+Sistemas de outras empresas (o primeiro é o Orvya) se conectam a uma conta pelo botão "Conectar com o ODSign": Authorization Code com PKCE S256, consentimento de um administrador, access token de 1 h com escopos e refresh token rotativo. Não usam a tabela `integrations`: o aplicativo é cadastrado com `php artisan oauth:client` (o segredo aparece uma única vez) e ligado ou desligado em Superadmin › Integrações, na lista Aplicativos OAuth.
+- As contas veem e desconectam os aplicativos em Configurações › API, aba Aplicativos conectados, em qualquer plano.
+- Os eventos do aplicativo vão à URL de eventos dele, assinados com o segredo dele, pelo mesmo `DeliverWebhook` dos webhooks (também sem a funcionalidade `webhooks`).
+- Detalhes, regras e referências: [integracoes/oauth.md](integracoes/oauth.md).
+
 ## Provas do envelope (FreeTSA e selo ICP-Brasil)
 - Independentes: o carimbo FreeTSA cobre os bytes exatos do contrato final (o documento com a trilha de assinaturas no fim); o selo PAdES cobre o comprovante. Uma não espera a outra; cada falha tem o próprio motivo e Reprocessar na página do envelope.
 - Downloads da tela: **Documento assinado** (`signed`), **Documento original** (`original`) e **Trilha completa (.zip)** (`package`: documento assinado, original, comprovante selado quando emitido, `.tsr` com os certificados públicos e LEIA-ME). `final`, `certificate` e `timestamp` continuam nas rotas e na API; nos envelopes anteriores à trilha sem prova emitida, `signed` junta o contrato final e o comprovante.
