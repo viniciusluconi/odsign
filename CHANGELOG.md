@@ -1,5 +1,19 @@
 # Histórico de versões
 
+## [1.0.12] — 16/11/2026
+
+### Notas da revisão
+
+A 1.0.12 não traz mudanças de funcionamento. A única alteração desde a última publicação é o registro da versão 1.0.11 no histórico de versões, com a atualização do número da versão.
+
+Para quem usa o sistema, nada muda: telas, envios, assinatura, API e painel Superadmin seguem como na 1.0.11.
+
+Não há migração nem configuração nova, e o deploy não exige nenhum cuidado especial.
+
+### Alterações realizadas
+
+- Registro da versão 1.0.11 no histórico de versões, com a atualização do número da versão
+
 ## [1.0.11] — 16/11/2026
 
 ### Notas da revisão
