@@ -172,8 +172,8 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                         <UiInput v-else id="email" v-model="emailForm.email" label="E-mail" type="email" autocomplete="email" required autofocus :error="emailForm.errors.email || emailLocal" @blur="emailTouched = true" />
                         <!-- Armadilha para robôs: pessoas não veem nem preenchem este campo. -->
                         <input v-model="emailForm.website" type="text" name="website" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true" />
-                        <!-- Mesmo texto gravado como prova do aceite (MarketingConsent::text); o "e-mail" sem quebra no hífen -->
-                        <UiCheckbox v-model="emailForm.marketing">Quero receber dicas, novidades e ofertas do {{ appName }} por <span class="whitespace-nowrap">e-mail</span> e WhatsApp. Posso cancelar quando quiser.</UiCheckbox>
+                        <!-- Mesmo texto gravado como prova do aceite (MarketingConsent::emailText); o "e-mail" sem quebra no hífen -->
+                        <UiCheckbox v-model="emailForm.marketing">Quero receber dicas, novidades e ofertas do {{ appName }} por <span class="whitespace-nowrap">e-mail</span>. Posso cancelar quando quiser.</UiCheckbox>
                         <p class="text-xs leading-5 text-ink-700">
                             Ao selecionar Começar agora, você concorda com os
                             <a v-if="termsUrl" :href="termsUrl" target="_blank" rel="noopener" class="text-accent-600 underline">Termos de Uso</a><template v-else>Termos de Uso</template>

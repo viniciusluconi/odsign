@@ -137,7 +137,7 @@ class GoogleController extends Controller
     }
 
     /** POST /google/vincular/codigo */
-    public function confirmCode(Request $request, SmsCodes $codes): HttpResponse
+    public function confirmCode(Request $request, SmsCodes $codes, SmsService $sms): HttpResponse
     {
         [$user, $profile] = $this->pending($request) ?? [null, null];
         if (! $user) {
@@ -145,6 +145,10 @@ class GoogleController extends Controller
         }
         $request->validate(['code' => ['required', 'string', 'max:12']], [], ['code' => 'código']);
         try {
+            // Código pedido antes de o SMS deixar de valer para esta pessoa (login.sms desligada, celular trocado) não confirma.
+            if (! $this->smsAvailable($user, $sms)) {
+                throw new RuntimeException('O código por SMS não está disponível para esta conta. Use a senha.');
+            }
             $codes->verify('login', $user, (string) $request->input('code'));
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['code' => $e->getMessage()]);
@@ -206,8 +210,9 @@ class GoogleController extends Controller
         return $user ? [$user, GoogleProfile::fromArray((array) ($pending['profile'] ?? []))] : null;
     }
 
+    /** O código por SMS confirma só quando ele mesmo valeria para entrar (LoginController::smsAllowed, com login.sms). */
     protected function smsAvailable(User $user, SmsService $sms): bool
     {
-        return $user->phone && $user->phone_verified_at && $sms->ready('login_code');
+        return LoginController::smsAllowed($user, $sms);
     }
 }

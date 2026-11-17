@@ -2,11 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Auth\LoginController;
+use App\Models\Account;
 use App\Models\ActivityLog;
+use App\Models\FeatureOverride;
+use App\Models\LoginHandoff;
 use App\Models\SmsMessage;
 use App\Models\User;
+use App\Services\FeatureManager;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
+use App\Services\Verification\VerificationCodes;
 use Tests\Concerns\UsesAuthDomain;
 use Tests\TestCase;
 
@@ -64,6 +70,70 @@ class SmsLoginTest extends TestCase
         }
         $this->assertSame([], $this->smsTexts());
         $this->assertGuest();
+    }
+
+    public function test_nothing_is_sent_with_the_feature_off_or_to_who_cannot_sign_in(): void
+    {
+        $this->smsReady(['login_code']);
+        $this->startLogin();
+        $off = $this->person();
+        app(FeatureManager::class)->sync();
+        FeatureOverride::create(['scope' => 'user', 'scope_id' => $off->id, 'feature_key' => 'login.sms', 'enabled' => false]);
+        $accountOff = $this->person();
+        FeatureOverride::create(['scope' => 'account', 'scope_id' => $accountOff->account_id, 'feature_key' => 'login.sms', 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $blocked = $this->person(['status' => 'blocked']);
+        $suspended = $this->person(['role' => 'sender', 'account_id' => Account::factory()->create(['status' => 'suspended'])->id]);
+
+        foreach ([$off, $accountOff, $blocked, $suspended] as $user) {
+            $this->inertiaPost(route('login.sms'), ['email' => $user->email])->assertRedirect(route('login.code'))->assertSessionHasNoErrors();
+            $this->inertiaPost(route('login.code.verify'), ['code' => '123456'])->assertSessionHasErrors(['code' => 'Código incorreto ou expirado. Confira o código ou peça um novo.']);
+        }
+        $this->assertSame([], $this->smsTexts());
+        $this->assertSame(0, LoginHandoff::count());
+        $this->assertGuest();
+    }
+
+    public function test_the_resend_keeps_the_keep_signed_in_choice_and_only_the_last_code_works(): void
+    {
+        $this->smsReady(['login_code']);
+        $this->startLogin();
+        $user = $this->person();
+
+        $this->inertiaPost(route('login.sms'), ['email' => $user->email, 'remember' => false])->assertRedirect(route('login.code'));
+        $first = $this->lastSmsCode();
+        // Reenvio da tela do código (só o e-mail), depois do intervalo de 60 s.
+        $this->travel(VerificationCodes::RESEND_SECONDS + 1)->seconds();
+        $this->inertiaPost(route('login.sms'), ['email' => $user->email])->assertRedirect(route('login.code'))->assertSessionHasNoErrors();
+        $second = $this->lastSmsCode();
+        $this->assertCount(2, $this->smsTexts());
+
+        if ($first !== $second) {
+            $this->inertiaPost(route('login.code.verify'), ['code' => $first])->assertSessionHasErrors('code');
+        }
+        $response = $this->inertiaPost(route('login.code.verify'), ['code' => $second])->assertStatus(409);
+        $this->assertFalse(LoginHandoff::sole()->remember, 'o reenvio não liga o "Manter conectado" desmarcado');
+        $this->get($this->handoffUrl($response))->assertRedirect($this->appUrl('/'));
+        $this->assertAuthenticatedAs($user);
+        // O código vale uma vez e a tela do código some com ele.
+        $this->assertNull(session(LoginController::SMS_SESSION));
+    }
+
+    public function test_the_code_screen_needs_a_recent_request(): void
+    {
+        $this->smsReady(['login_code']);
+        $this->startLogin();
+        $this->get(route('login.code'))->assertRedirect(route('login'));
+
+        $user = $this->person();
+        $this->inertiaPost(route('login.sms'), ['email' => $user->email]);
+        $code = $this->lastSmsCode();
+        $this->get(route('login.code'))->assertOk();
+        // Passado o prazo do pedido, a tela volta ao login e o código não entra.
+        $this->travel(VerificationCodes::TTL_MINUTES + 6)->minutes();
+        $this->get(route('login.code'))->assertRedirect(route('login'));
+        $this->inertiaPost(route('login.code.verify'), ['code' => $code])->assertSessionHasErrors('code');
+        $this->assertSame(0, LoginHandoff::count());
     }
 
     public function test_requests_per_connection_are_limited_for_everyone(): void

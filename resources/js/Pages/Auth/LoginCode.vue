@@ -14,8 +14,18 @@ let timer: ReturnType<typeof setInterval> | undefined;
 onMounted(() => (timer = setInterval(() => (wait.value = Math.max(0, wait.value - 1)), 1000)));
 onBeforeUnmount(() => clearInterval(timer));
 const resending = ref(false);
+// O "Manter conectado" escolhido no login fica no servidor; o limite por conexão volta como erro do e-mail e aparece no código.
 function resend() {
-    router.post(route('login.sms'), { email: props.email }, { onStart: () => (resending.value = true), onFinish: () => ((resending.value = false), (wait.value = props.resendIn)) });
+    form.clearErrors();
+    router.post(
+        route('login.sms'),
+        { email: props.email },
+        {
+            onStart: () => (resending.value = true),
+            onError: (errors) => errors.email && form.setError('code', errors.email),
+            onFinish: () => ((resending.value = false), (wait.value = props.resendIn)),
+        },
+    );
 }
 const onlyDigits = (v: string | number | null | undefined) => (form.code = String(v ?? '').replace(/\D/g, '').slice(0, 6));
 </script>

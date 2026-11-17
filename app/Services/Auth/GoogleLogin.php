@@ -4,8 +4,10 @@ namespace App\Services\Auth;
 
 use App\Http\Controllers\Auth\LoginController;
 use App\Models\ActivityLog;
+use App\Models\FeatureOverride;
 use App\Models\User;
 use App\Models\UserIdentity;
+use App\Services\FeatureManager;
 use App\Services\SignupService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -15,12 +17,14 @@ use Illuminate\Support\Str;
  * Quem entra com o Google (docs/estrategia-login.md, seção 4.3):
  *
  * - "sub" já vinculado: entra no usuário do vínculo (o e-mail trocado no Google não muda o do ODSign);
- * - sem vínculo, com o e-mail de um usuário que nunca entrou (convite de administrador): vincula e troca a senha por uma
- *   aleatória, para só o dono do e-mail ficar com o acesso;
- * - sem vínculo, com o e-mail de um usuário que já entrou: confirma uma vez com a senha atual ou o código por SMS. Isso
- *   barra a conta criada antes com o e-mail de outra pessoa (o cadastro não confirma o e-mail) e o domínio de empresa
- *   que expirou e foi comprado por outra pessoa (mesmo e-mail, outro "sub");
- * - sem usuário com o e-mail: cadastro com nome e e-mail preenchidos (celular e código por SMS continuam);
+ * - sem vínculo, com o e-mail de um usuário que nunca entrou e sem celular confirmado (convite de administrador):
+ *   vincula e troca a senha por uma aleatória, para só o dono do e-mail ficar com o acesso (invited);
+ * - sem vínculo, com o e-mail de um usuário que já entrou ou com celular confirmado: confirma uma vez com a senha atual
+ *   ou o código por SMS. Isso barra a conta criada antes com o e-mail de outra pessoa (o cadastro não confirma o e-mail,
+ *   mesmo quando o repasse ao app não foi seguido) e o domínio de empresa que expirou e foi comprado por outra pessoa
+ *   (mesmo e-mail, outro "sub");
+ * - sem usuário com o e-mail: cadastro com nome e e-mail preenchidos (celular e código por SMS continuam), só com a
+ *   funcionalidade ligada no padrão global;
  * - e-mail não confirmado pelo Google, Superadmin, conta suspensa e Entrar com o Google desligado: recusa.
  */
 class GoogleLogin
@@ -38,6 +42,9 @@ class GoogleLogin
 
     /** Este Google ("sub") já está ligado a outro usuário. */
     public const TAKEN = 'Esta conta do Google já está ligada a outro usuário. Continue com o Google de novo para entrar nele.';
+
+    /** E-mail sem conta com Entrar com o Google desligado no padrão global: não cria conta pelo Google. */
+    public const SIGNUP_OFF = 'Criar a conta com o Google não está disponível. Use o cadastro com e-mail e senha.';
 
     /**
      * @param  bool  $retry  dois retornos ao mesmo tempo: quem perde a corrida pelo índice único decide de novo (uma vez)
@@ -59,9 +66,12 @@ class GoogleLogin
         }
         $user = User::withTrashed()->where('email', $profile->email)->first();
         if (! $user) {
-            return app(SignupService::class)->available()
-                ? [self::SIGNUP, null, null]
-                : [self::REFUSE, null, 'Não encontramos uma conta com '.$profile->email.'. Fale com o administrador da sua empresa.'];
+            return match (true) {
+                ! app(SignupService::class)->available() => [self::REFUSE, null, 'Não encontramos uma conta com '.$profile->email.'. Fale com o administrador da sua empresa.'],
+                // A conta nova nasce sem ajustes: vale o padrão global da funcionalidade.
+                ! $this->forNewAccounts() => [self::REFUSE, null, self::SIGNUP_OFF],
+                default => [self::SIGNUP, null, null],
+            };
         }
         if ($user->trashed()) {
             return [self::REFUSE, null, 'Este e-mail pertence a uma conta excluída. Fale com o suporte.'];
@@ -73,7 +83,7 @@ class GoogleLogin
             // Já tem outro Google vinculado: o vínculo antigo continua valendo, este não entra.
             return [self::REFUSE, $user, self::OTHER_GOOGLE];
         }
-        if ($user->last_login_at === null) {
+        if (self::invited($user)) {
             if (! $this->link($user, $profile, fresh: true)) {
                 // Outro retorno gravou o vínculo antes (índice único): decide de novo pelo que ficou gravado.
                 return $retry ? $this->resolve($profile, false) : [self::REFUSE, $user, self::TAKEN];
@@ -104,6 +114,33 @@ class GoogleLogin
             null => self::TAKEN,
             default => self::OTHER_GOOGLE,
         };
+    }
+
+    /**
+     * Convite de administrador que nunca entrou: liga o Google sem confirmação. Celular confirmado sem nunca ter entrado
+     * é o cadastro público em que o repasse ao app não foi seguido: quem cadastrou conhece a senha e recebe o código por
+     * SMS, então o dono do e-mail confirma como numa conta já usada (senão, quem cadastrou com o e-mail de outra pessoa
+     * continuaria entrando pelo código no próprio celular).
+     */
+    public static function invited(User $user): bool
+    {
+        return $user->last_login_at === null && $user->phone_verified_at === null;
+    }
+
+    /** Entrar com o Google no padrão global (Superadmin › Funcionalidades): o que vale para a conta que vai nascer. */
+    public function forNewAccounts(): bool
+    {
+        return app(FeatureManager::class)->enabledForAccount('login.google', null);
+    }
+
+    /**
+     * Botão Continuar com o Google na tela de entrada (ninguém identificado ainda): integração pronta e a funcionalidade
+     * ligada no padrão global ou em alguma conta ou usuário (o ajuste de plano não vale para as de base).
+     */
+    public function offered(): bool
+    {
+        return app(GoogleOAuth::class)->configured() && ($this->forNewAccounts()
+            || FeatureOverride::where('feature_key', 'login.google')->whereIn('scope', ['account', 'user'])->where('enabled', true)->exists());
     }
 
     protected function linkedSubject(User $user): ?string

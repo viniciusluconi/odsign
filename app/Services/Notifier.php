@@ -14,6 +14,7 @@ use App\Support\Dates;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 
 /**
  * Envia as notificações por e-mail do ciclo de vida do envelope e, para quem tem WhatsApp ou SMS como forma de
@@ -33,10 +34,24 @@ class Notifier
      */
     public static function url(string $name, mixed $parameters = []): string
     {
-        $domain = Route::getRoutes()->getByName($name)?->getDomain();
-        $base = $domain ? (parse_url((string) config('app.url'), PHP_URL_SCHEME) ?: 'https').'://'.$domain : rtrim((string) config('app.url'), '/');
+        return self::base($name).route($name, $parameters, false);
+    }
 
-        return $base.route($name, $parameters, false);
+    /**
+     * Como url(), para uma rota assinada com prazo (assinatura relativa: vale no domínio da rota sem depender do Host da
+     * requisição; conferida com hasValidRelativeSignature).
+     */
+    public static function signedUrl(string $name, \DateTimeInterface $expiration, array $parameters = []): string
+    {
+        return self::base($name).URL::temporarySignedRoute($name, $expiration, $parameters, false);
+    }
+
+    /** Esquema e domínio do link: o domínio próprio da rota (o endereço do login) ou o APP_URL. */
+    protected static function base(string $name): string
+    {
+        $domain = Route::getRoutes()->getByName($name)?->getDomain();
+
+        return $domain ? (parse_url((string) config('app.url'), PHP_URL_SCHEME) ?: 'https').'://'.$domain : rtrim((string) config('app.url'), '/');
     }
 
     /** Mesmo endereço, ignorando maiúsculas e espaços (evita mandar o mesmo aviso duas vezes para a mesma pessoa). */
@@ -168,7 +183,7 @@ class Notifier
 
     public function completed(Envelope $e, ?Recipient $r, ?string $url, ?string $token = null): void
     {
-        // O remetente pode desligar este e-mail em Configurações › Notificações (o aviso no sino continua).
+        // O remetente pode desligar este e-mail em Configurações › Preferências de notificação (o aviso no sino continua).
         if (! $r && ! NotificationCatalog::emailEnabled($e->sender, 'envelope.completed')) {
             return;
         }

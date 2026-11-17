@@ -46,3 +46,11 @@ Route::middleware('guest')->group(function () {
     Route::post('/google/vincular/codigo', [GoogleController::class, 'confirmCode'])->middleware('throttle:10,1')->name('google.confirm.code');
     Route::post('/google/vincular/cancelar', [GoogleController::class, 'cancel'])->name('google.confirm.cancel');
 });
+
+// Link para criar a senha (convite de usuário, "Enviar link para criar nova senha" e Meu perfil; App\Services\Auth\
+// PasswordLinks): assinado, vale por 7 dias e uma vez só. Fora do guest: sem o endereço do login, abre também com a sessão
+// do app aberta (o link de Meu perfil chega com a pessoa conectada); depois de criar, a entrada é pelo login.
+Route::middleware('throttle:20,1')->group(function () {
+    Route::get('/criar-senha/{user}/{stamp}', [PasswordController::class, 'createForm'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->name('password.create');
+    Route::post('/criar-senha/{user}/{stamp}', [PasswordController::class, 'create'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->name('password.create.store');
+});

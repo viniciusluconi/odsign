@@ -103,6 +103,10 @@ basta, e "Encerrar sessões" e o bloqueio continuam como estão.
   - `routes/secure.php` traz o login, o cadastro, o "esqueci a senha" (e-mail, WhatsApp, SMS) e a nova senha. Ele é
     registrado em `bootstrap/app.php` com `->domain()` antes do `web.php` e mantém os nomes de rota: `route('login')`
     passa a dar a URL do `secure.`.
+  - Desde 17/11/2026, também o link para criar a senha (`/criar-senha/{user}/{marca}`, `App\Services\Auth\PasswordLinks`):
+    convite de usuário, "Enviar link para criar nova senha" do administrador e "Não sabe a senha atual?" de Meu perfil.
+    Rota assinada com assinatura relativa (`Notifier::signedUrl`), 7 dias, uso único pela marca da senha atual, fora
+    do `guest`; depois de criar a senha, a pessoa entra pelo login (o `secure.` não tem o estado do app nesse caminho).
   - Um curinga no fim do arquivo, como o `/{any}` do site, manda qualquer outro caminho para o app. O `fallback` do
     Laravel não serve, porque roda depois das rotas sem domínio do `web.php`.
   - No app, `/login`, `/cadastro`, `/esqueci-senha` e `/redefinir-senha/{token}` passam a redirecionar para o
@@ -169,9 +173,9 @@ basta, e "Encerrar sessões" e o bloqueio continuam como estão.
 | Situação | O que acontece |
 |---|---|
 | `sub` do Google já vinculado | Entra no usuário do vínculo. O `sub` não muda, e um e-mail trocado no Google não muda o do ODSign. |
-| Sem vínculo, e-mail confirmado pelo Google e usuário com esse e-mail **que nunca entrou** (convite de administrador) | Vincula e troca a senha por uma aleatória, para que só o dono do e-mail tenha acesso. |
-| Sem vínculo, e-mail confirmado e usuário **que já entrou** | Pede uma vez a senha atual ou o código por SMS no celular confirmado, e só então vincula. Quem não tem nem uma coisa nem outra fala com o suporte, porque o e-mail pode ter sido cadastrado por outra pessoa. |
-| Sem usuário com esse e-mail | Vai ao cadastro com nome e e-mail preenchidos (e-mail travado e `email_verified_at` gravado). Celular e código por SMS continuam obrigatórios. A senha não é pedida: fica aleatória, e dá para criar uma em **Esqueci minha senha**. |
+| Sem vínculo, e-mail confirmado pelo Google e usuário com esse e-mail **que nunca entrou e sem celular confirmado** (convite de administrador) | Vincula e troca a senha por uma aleatória, para que só o dono do e-mail tenha acesso. |
+| Sem vínculo, e-mail confirmado e usuário **que já entrou** ou **com celular confirmado** (desde 16/11/2026: o cadastro público em que o repasse ao app não foi seguido também nunca entrou) | Pede uma vez a senha atual ou o código por SMS no celular confirmado (só quando o código por SMS vale para entrar, `login.sms`), e só então vincula. Quem não tem nem uma coisa nem outra fala com o suporte, porque o e-mail pode ter sido cadastrado por outra pessoa. |
+| Sem usuário com esse e-mail | Vai ao cadastro com nome e e-mail preenchidos (e-mail travado e `email_verified_at` gravado), só com `login.google` ligada no padrão global (a conta nova não tem ajustes). Celular e código por SMS continuam obrigatórios. A senha não é pedida: fica aleatória, e dá para criar uma em **Esqueci minha senha**. |
 | E-mail não confirmado pelo Google | Recusa. |
 | Superadmin | Recusa: o Superadmin entra só com e-mail e senha. |
 | Conta suspensa ou bloqueada | Mesmas mensagens do login com senha. |

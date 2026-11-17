@@ -87,10 +87,10 @@ class SignupOriginTest extends TestCase
     /** Política de privacidade 2.9: o dado, a finalidade com a base legal e a campanha que viaja sem cookie. */
     public function test_privacy_policy_explains_the_signup_origin(): void
     {
-        $this->assertSame('2.9', LegalInfo::VERSION);
+        $this->assertSame('2.10', LegalInfo::VERSION);
 
         $this->get('http://'.config('site.domain').'/privacidade')->assertOk()
-            ->assertSee('Versão 2.9')->assertSee('Vigente desde 14/11/2026')
+            ->assertSee('Versão 2.10')->assertSee('Vigente desde 16/11/2026')
             ->assertSeeInOrder([
                 '3.1. Clientes e usuários da plataforma',
                 '<li id="origem-do-cadastro"><strong>Origem do cadastro:</strong>',

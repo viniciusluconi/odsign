@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Auth\PasswordLinks;
 use App\Services\PhoneVerification;
 use App\Services\Verification\VerificationCodes;
 use Illuminate\Auth\Events\PasswordReset;
@@ -117,5 +118,44 @@ class PasswordController extends Controller
         return $status === Password::PASSWORD_RESET
             ? redirect()->route('login')->with('status', 'Senha alterada. Entre com a nova senha.')
             : back()->withErrors(['email' => 'Link inválido ou expirado. Solicite outro.']);
+    }
+
+    /**
+     * Link para criar a senha (convite ou "Enviar link para criar nova senha", PasswordLinks): a mesma tela da nova
+     * senha, com o e-mail fixo. Link vencido, já usado (a senha mudou), de usuário bloqueado ou excluído: a tela explica
+     * e leva à recuperação de senha.
+     */
+    public function createForm(Request $request, int $user, string $stamp): Response
+    {
+        $target = $this->linkUser($request, $user, $stamp);
+
+        return Inertia::render('Auth/ResetPassword', [
+            'token' => '',
+            'email' => $target?->email ?? '',
+            'action' => $target ? $request->getRequestUri() : null,
+            'invite' => $target ? PasswordLinks::isInvite($target) : false,
+        ]);
+    }
+
+    public function create(Request $request, int $user, string $stamp): RedirectResponse
+    {
+        $target = $this->linkUser($request, $user, $stamp);
+        if (! $target) {
+            return back()->with('error', 'Este link para criar a senha não vale mais.');
+        }
+        $data = $request->validate(['password' => ['required', 'confirmed', PasswordRule::defaults()]]);
+        // A senha nova muda a marca do link: este e os demais links enviados deixam de valer. Abrir o link confirma o e-mail.
+        $target->forceFill(['password' => $data['password'], 'remember_token' => Str::random(60), 'email_verified_at' => $target->email_verified_at ?? now()])->save();
+        event(new PasswordReset($target));
+
+        return redirect()->route('login', ['email' => $target->email])->with('status', 'Senha criada. Entre com o seu e-mail e a nova senha.');
+    }
+
+    /** Dono do link, se o link ainda vale: assinatura e prazo, marca da senha atual e usuário ativo. */
+    protected function linkUser(Request $request, int $id, string $stamp): ?User
+    {
+        $user = User::query()->find($id);
+
+        return $user && $user->status === 'active' && $request->hasValidRelativeSignature() && PasswordLinks::valid($user, $stamp) ? $user : null;
     }
 }

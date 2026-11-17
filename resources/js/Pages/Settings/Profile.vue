@@ -45,11 +45,13 @@ function unlinkGoogle() {
 }
 
 // Comunicações: dicas, novidades e ofertas por canal, salvas a cada mudança (cada mudança fica registrada: data, origem e
-// IP). Uma gravação por vez: a mudança feita durante uma gravação sai logo depois dela, com o estado final.
+// IP). Uma gravação por vez: a mudança feita durante uma gravação sai logo depois dela, com o estado final. O WhatsApp
+// fica ligado até a pessoa pedir para parar; o e-mail, só com o aceite.
 const comms = useForm({ whatsapp: props.communications.whatsapp, email: props.communications.email });
 const sinceLabel = (c: 'whatsapp' | 'email') => {
     const s = props.communications.since[c];
-    return s ? `Autorizado em ${formatDateTime(s.at)} (${s.source}).` : 'Desligado.';
+    if (s) return `Autorizado em ${formatDateTime(s.at)} (${s.source}).`;
+    return c === 'whatsapp' && props.communications.whatsapp ? 'Ligado. Para parar, desligue aqui ou responda SAIR no WhatsApp.' : 'Desligado.';
 };
 let commsAgain = false;
 function saveComms() {
@@ -107,6 +109,11 @@ function openPassword() {
 }
 function savePassword() {
     pw.put(route('settings.password.update'), { preserveScroll: true, onSuccess: () => ((pwOpen.value = false), pw.reset()) });
+}
+// Sem a senha atual (quem entrou pelo Google tem uma aleatória): o link para criar uma nova vai para o e-mail da pessoa.
+const linkSending = ref(false);
+function sendPasswordLink() {
+    router.post(route('settings.password.link'), {}, { preserveScroll: true, onStart: () => (linkSending.value = true), onSuccess: () => (pwOpen.value = false), onFinish: () => (linkSending.value = false) });
 }
 
 // Sem WhatsApp da plataforma para enviar o código, o celular é editado direto (fica "não confirmado").
@@ -254,7 +261,13 @@ async function saveSignature() {
 
         <UiModal v-model:open="pwOpen" title="Alterar senha" size="sm">
             <form id="password-form" class="space-y-4" @submit.prevent="savePassword">
-                <UiInput id="pw-current" v-model="pw.current_password" label="Senha atual" type="password" required autocomplete="current-password" :error="pw.errors.current_password" />
+                <div>
+                    <UiInput id="pw-current" v-model="pw.current_password" label="Senha atual" type="password" required autocomplete="current-password" :error="pw.errors.current_password" />
+                    <p v-if="!communications.impersonating" class="mt-1.5 text-xs text-ink-700">
+                        Não sabe a senha atual?
+                        <button type="button" class="text-left font-medium text-accent-600 hover:underline disabled:opacity-40" :disabled="linkSending" @click="sendPasswordLink">Receba um link por e-mail para criar uma nova</button>
+                    </p>
+                </div>
                 <UiInput id="pw-new" v-model="pw.password" label="Nova senha" type="password" required autocomplete="new-password" :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" :error="pw.errors.password || pwErr" />
                 <UiInput id="pw-confirm" v-model="pw.password_confirmation" label="Confirme a nova senha" type="password" required autocomplete="new-password" :error="pw.errors.password_confirmation" />
             </form>
@@ -266,7 +279,7 @@ async function saveSignature() {
         <UiModal v-model:open="unlinkOpen" title="Desvincular o Google" size="sm">
             <p class="text-sm">
                 A conta Google <b>{{ logins.google?.email }}</b> deixa de entrar no {{ appName }} na hora. Para entrar, use o e-mail e a senha{{ logins.sms ? ', o código por SMS' : '' }} ou vincule de novo com Continuar com o
-                Google. Se você nunca criou uma senha, crie uma em Esqueci minha senha, no login.
+                Google. Se você nunca criou uma senha, crie uma antes: em Alterar senha, peça o link por e-mail.
             </p>
             <template #footer>
                 <UiButton variant="ghost" @click="unlinkOpen = false">Cancelar</UiButton>

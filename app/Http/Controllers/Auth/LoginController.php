@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Auth\AppLogins;
-use App\Services\Auth\GoogleOAuth;
+use App\Services\Auth\GoogleLogin;
 use App\Services\Auth\LoginHandoffs;
 use App\Services\SignupService;
 use App\Services\Sms\SmsCodes;
@@ -65,7 +65,7 @@ class LoginController extends Controller
             // Cadastro público disponível: o login mostra o "Experimente grátis".
             'signup' => ! $fromApp && app(SignupService::class)->available(),
             // Outras formas de entrar, quando prontas (cada conta ainda passa pelas funcionalidades login.google e login.sms).
-            'google' => ! $fromApp && app(GoogleOAuth::class)->configured(),
+            'google' => ! $fromApp && app(GoogleLogin::class)->offered(),
             'sms' => app(SmsService::class)->ready('login_code'),
         ]);
     }
@@ -100,7 +100,11 @@ class LoginController extends Controller
         }
         RateLimiter::hit($key, 3600);
         $email = mb_strtolower(trim($data['email']));
-        $request->session()->put(self::SMS_SESSION, ['email' => $email, 'remember' => $request->boolean('remember', true), 'at' => now()->getTimestamp()]);
+        // O reenvio da tela do código não traz o "Manter conectado": vale o escolhido no login para o mesmo e-mail.
+        $previous = $this->smsPending($request);
+        $remember = $request->has('remember') ? $request->boolean('remember')
+            : ($previous && $previous['email'] === $email ? (bool) ($previous['remember'] ?? true) : true);
+        $request->session()->put(self::SMS_SESSION, ['email' => $email, 'remember' => $remember, 'at' => now()->getTimestamp()]);
         $user = User::where('email', $email)->where('status', 'active')->first();
         if ($user && self::smsAllowed($user, $sms)) {
             try {

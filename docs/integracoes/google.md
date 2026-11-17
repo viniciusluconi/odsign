@@ -21,9 +21,9 @@ decisões: `docs/estrategia-login.md` (fase 2).
 | Situação | Resultado |
 |---|---|
 | `sub` já vinculado (`user_identities`) | entra; e-mail trocado no Google não muda o do ODSign |
-| sem vínculo, e-mail de um usuário que **nunca entrou** (convite) | vincula e troca a senha por uma aleatória |
-| sem vínculo, e-mail de um usuário que **já entrou** | `GET /google/vincular`: confirma uma vez com a senha atual ou o código por SMS (`login_code`) |
-| sem usuário com o e-mail | cadastro público com nome e e-mail do Google (e-mail travado, sem senha; celular e código por SMS mantidos); sem cadastro público, recusa |
+| sem vínculo, e-mail de um usuário que **nunca entrou e sem celular confirmado** (convite, `GoogleLogin::invited`) | vincula e troca a senha por uma aleatória |
+| sem vínculo, e-mail de um usuário que **já entrou** ou **com celular confirmado** (cadastro público sem o repasse ao app seguido) | `GET /google/vincular`: confirma uma vez com a senha atual ou o código por SMS (`login_code`, só quando ele vale para entrar: `LoginController::smsAllowed`, com `login.sms`) |
+| sem usuário com o e-mail | cadastro público com nome e e-mail do Google (e-mail travado, sem senha; celular e código por SMS mantidos); sem cadastro público ou com `login.google` desligada no padrão global (`GoogleLogin::forNewAccounts`), recusa |
 | e-mail não confirmado pelo Google, Superadmin, bloqueado, excluído, conta suspensa (na conta aguardando plano, só o administrador entra), `login.google` desligada, outro Google já vinculado | recusa, com a mensagem na tela de entrada (as mesmas do login com senha) e nenhuma sessão |
 | login aberto pelo app do iPhone (`AppLogins`) | o botão não aparece e o endereço direto `/google` volta ao login, sem ir ao Google |
 
@@ -67,7 +67,7 @@ com "A confirmação do Google expirou. Crie uma senha para concluir o cadastro.
 | `SettingsController::unlinkGoogle` | Configurações › Perfil › **Formas de entrar** › **Desvincular** (vale na hora; não no "acessar como"; a janela lembra o código por SMS e o Esqueci minha senha para quem nunca criou senha) |
 | Tabela `user_identities` | `user_id`, `provider`, `subject` (único com o provedor), e-mail e `hosted_domain` do vínculo, `linked_at`, `last_used_at` |
 | Tela | `Components/Auth/LoginAlternatives.vue` (botão no padrão do Google), `Components/icons/GoogleIcon.vue` (o "G" oficial em cores: exceção registrada no CLAUDE.md), `Pages/Auth/GoogleConfirm.vue` |
-| Funcionalidade | `login.google` (padrão ligada; usuário > conta > plano > global) |
+| Funcionalidade | `login.google` (de base: usuário > conta > global, o plano não muda; o botão do login aparece com o padrão global ligado ou alguma conta ou usuário com ela ligada, `GoogleLogin::offered`; o do cadastro, só com o padrão global) |
 
 ## Testes
 
@@ -91,6 +91,9 @@ corridas nos índices únicos (convite, confirmação e cadastro); cadastro com 
   avisar que uma conta foi invadida.
 
 ## Integridade
+
+A revisão do módulo `login.google` de 16/11/2026 20:31 (convite só sem celular confirmado, padrão global no cadastro e
+nos botões, confirmação por SMS presa a `login.sms`) está em `docs/modulos/login-google.md`.
 
 ### Revisão de 14/11/2026 16:36 — status: ÍNTEGRO
 

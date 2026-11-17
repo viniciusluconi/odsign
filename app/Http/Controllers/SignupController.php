@@ -99,7 +99,8 @@ class SignupController extends Controller
             'details' => $signup ? ['first_name' => $signup->first_name ?? ($google['given_name'] ?? null), 'last_name' => $signup->last_name ?? ($google['family_name'] ?? null), 'company' => $signup->company, 'phone' => $signup->phone] : null,
             // Cadastro pelo Google: e-mail travado (já confirmado) e sem senha.
             'google' => $google ? ['email' => $google['email'], 'name' => $google['name'] ?? ''] : null,
-            'googleLogin' => app(GoogleOAuth::class)->configured(),
+            // A conta que vai nascer segue o padrão global de Entrar com o Google.
+            'googleLogin' => app(GoogleOAuth::class)->configured() && app(GoogleLogin::class)->forNewAccounts(),
             'masked' => $signup?->phone ? Phone::mask($signup->phone) : null,
             'resendIn' => $signup ? $this->codes->cooldown('signup', $signup) : 0,
             'ttl' => SmsCodes::TTL_MINUTES,

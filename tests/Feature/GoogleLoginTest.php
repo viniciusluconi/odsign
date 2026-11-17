@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Models\ActivityLog;
+use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Models\Integration;
 use App\Models\LoginHandoff;
@@ -452,6 +453,82 @@ class GoogleLoginTest extends TestCase
         $this->assertAuthenticatedAs($user);
         $this->assertTrue(Hash::check('senha-nova', $user->password));
         $this->assertSame(0, UserIdentity::count(), 'sem a sessão do Google, nada é vinculado');
+    }
+
+    public function test_a_signup_that_never_entered_with_a_confirmed_phone_is_not_taken_as_an_invite(): void
+    {
+        // Cadastro público com o e-mail de outra pessoa e o celular de quem cadastrou, sem seguir o repasse ao app
+        // (last_login_at nulo): o Google do dono do e-mail não entra direto, senão quem cadastrou seguiria entrando pelo
+        // código no próprio celular.
+        $this->googleReady();
+        $user = User::factory()->create(['email' => 'vitima@gmail.com', 'password' => '123456', 'last_login_at' => null, 'phone' => '5511987654321', 'phone_verified_at' => now()]);
+        $this->assertFalse(GoogleLogin::invited($user));
+
+        $this->viaGoogle(['sub' => 'sub-v', 'email' => 'vitima@gmail.com'])->assertRedirect(route('google.confirm'));
+        $this->assertSame(0, UserIdentity::count(), 'nada é vinculado sem a confirmação');
+        $this->assertTrue(Hash::check('123456', $user->fresh()->password), 'a senha não é trocada');
+        $this->assertSame(0, LoginHandoff::count());
+        $this->assertGuest();
+
+        // O convite de verdade (nunca entrou, sem celular confirmado) continua entrando direto.
+        $this->assertTrue(GoogleLogin::invited(User::factory()->create(['last_login_at' => null, 'phone' => '5511912345678'])));
+    }
+
+    public function test_with_the_global_default_off_google_creates_no_account_and_the_button_follows_the_overrides(): void
+    {
+        $this->googleReady();
+        $this->signupReady();
+        app(FeatureManager::class)->sync();
+        Feature::where('key', 'login.google')->update(['default_enabled' => false]);
+        app(FeatureManager::class)->flush();
+
+        $state = $this->startLogin();
+        $this->get(route('login', ['state' => $state]))->assertInertia(fn ($p) => $p->where('google', false));
+        $this->get($this->get($this->appUrl('/cadastro'))->headers->get('Location'))->assertInertia(fn ($p) => $p->where('googleLogin', false));
+
+        // Mesmo pelo endereço direto, o e-mail sem conta não vira cadastro pelo Google.
+        $this->viaGoogle(['sub' => 'sub-n', 'email' => 'nova@gmail.com'], 'signup')->assertRedirect(route('signup'))->assertSessionHas('error', GoogleLogin::SIGNUP_OFF);
+        $this->assertNull(session(GoogleController::SIGNUP));
+        $this->assertFalse(User::where('email', 'nova@gmail.com')->exists());
+
+        // Uma conta com a funcionalidade ligada: o botão volta ao login e só ela entra pelo Google.
+        $on = User::factory()->create(['last_login_at' => now()->subDay()]);
+        $off = User::factory()->create(['last_login_at' => now()->subDay()]);
+        UserIdentity::create(['user_id' => $on->id, 'provider' => 'google', 'subject' => 'sub-on', 'email' => $on->email, 'linked_at' => now()]);
+        UserIdentity::create(['user_id' => $off->id, 'provider' => 'google', 'subject' => 'sub-off', 'email' => $off->email, 'linked_at' => now()]);
+        FeatureOverride::create(['scope' => 'account', 'scope_id' => $on->account_id, 'feature_key' => 'login.google', 'enabled' => true]);
+        app(FeatureManager::class)->flush();
+        $state = $this->startLogin();
+        $this->get(route('login', ['state' => $state]))->assertInertia(fn ($p) => $p->where('google', true));
+        $this->viaGoogle(['sub' => 'sub-off', 'email' => $off->email])->assertSessionHas('error', 'Entrar com o Google não está liberado para a sua conta. Entre com o e-mail e a senha.');
+        // Mais de 5 logins no mesmo segundo descartariam o estado mais novo (LoginHandoffs::MAX_STATES).
+        $this->travel(1)->seconds();
+        $this->get($this->handoffUrl($this->viaGoogle(['sub' => 'sub-on', 'email' => $on->email])));
+        $this->assertAuthenticatedAs($on);
+    }
+
+    public function test_the_sms_confirmation_follows_the_login_sms_feature(): void
+    {
+        $this->googleReady();
+        $this->smsReady(['login_code']);
+        app(FeatureManager::class)->sync();
+        $user = User::factory()->create(['email' => 'ana@empresa.test', 'password' => '123456', 'last_login_at' => now()->subWeek(), 'phone' => '5511987654321', 'phone_verified_at' => now()]);
+        FeatureOverride::create(['scope' => 'user', 'scope_id' => $user->id, 'feature_key' => 'login.sms', 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+
+        // Sem o código por SMS para entrar, ele também não confirma o vínculo: só a senha.
+        $this->viaGoogle(['sub' => 'sub-3', 'email' => 'ana@empresa.test'])->assertRedirect(route('google.confirm'));
+        $this->get(route('google.confirm'))->assertInertia(fn ($p) => $p->where('sms', null)->where('resendIn', 0));
+        $this->post(route('google.confirm.sms'))->assertRedirect(route('google.confirm'))->assertSessionHas('error');
+        $this->assertSame([], $this->smsTexts());
+        $this->post(route('google.confirm.code'), ['code' => '123456'])->assertSessionHasErrors('code');
+        $this->assertSame(0, UserIdentity::count());
+
+        FeatureOverride::query()->delete();
+        app(FeatureManager::class)->flush();
+        $this->get(route('google.confirm'))->assertInertia(fn ($p) => $p->where('sms', '+55 11 •••••-4321'));
+        $this->post(route('google.confirm.sms'))->assertSessionHas('success');
+        $this->assertCount(1, $this->smsTexts());
     }
 
     public function test_unlinking_is_refused_while_impersonating(): void

@@ -17,24 +17,40 @@ import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiDropdown from '@/Components/ui/UiDropdown.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
-import { formatDate } from '@/lib/format';
-import { PASSWORD_MIN } from '@/lib/validation';
+import { formatDate, formatDateTime } from '@/lib/format';
 
-interface U { id: number; name: string; email: string; phone: string | null; phone_verified: boolean; avatar_url: string | null; role: string; status: string; last_login_at: string | null; deleted_at: string | null }
-const props = defineProps<{ users: U[]; roles: Record<string, string>; view: string; limit: number | null }>();
+/**
+ * Usuários da conta. Convidar pede só nome, e-mail e papel: a pessoa recebe por e-mail o convite com o link para criar a
+ * própria senha (vale por `linkDays` dias e uma vez só). Ninguém define a senha de outra pessoa: na edição, o
+ * administrador envia o link para criar uma nova (ou reenvia o convite, para quem ainda não entrou).
+ */
+interface U {
+    id: number;
+    name: string;
+    email: string;
+    phone: string | null;
+    phone_verified: boolean;
+    avatar_url: string | null;
+    role: string;
+    status: string;
+    last_login_at: string | null;
+    /** Último convite enviado e a situação dele (só para quem ainda não entrou). */
+    invited_at: string | null;
+    invite: 'sent' | 'expired' | null;
+    deleted_at: string | null;
+}
+const props = defineProps<{ users: U[]; roles: Record<string, string>; view: string; limit: number | null; linkDays: number }>();
 const page = usePage();
 const appName = computed(() => page.props.app.name);
 const meId = computed(() => page.props.auth.user?.id);
 const drawer = ref(false);
 const editing = ref<U | null>(null);
-const form = useForm({ name: '', email: '', phone: '', role: 'sender', status: 'active', password: '' });
-/** Pré-cadastro: com a confirmação pelo WhatsApp obrigatória, o celular é pedido aqui e confirmado pela pessoa no 1º acesso. */
-const phoneRequired = computed(() => !!page.props.platform?.phone_required);
+const form = useForm({ name: '', email: '', phone: '', role: 'sender', status: 'active' });
 // O próprio administrador não tira o próprio acesso nem se exclui (o servidor também recusa).
 const editingSelf = computed(() => !!editing.value && editing.value.id === meId.value);
 function open(u?: U) {
     editing.value = u ?? null;
-    form.defaults({ name: u?.name ?? '', email: u?.email ?? '', phone: u?.phone ?? '', role: u?.role ?? 'sender', status: u?.status ?? 'active', password: '' });
+    form.defaults({ name: u?.name ?? '', email: u?.email ?? '', phone: u?.phone ?? '', role: u?.role ?? 'sender', status: u?.status ?? 'active' });
     form.reset();
     form.clearErrors();
     drawer.value = true;
@@ -52,20 +68,44 @@ const ROLE_HELP: Record<string, string> = {
     viewer: 'Acompanha e baixa os envelopes de toda a conta, sem enviar.',
 };
 
+// ---------------------------------------------------------------- link para criar a senha
+/** Quem nunca entrou recebe o convite (de novo); quem já entrou, o link para criar uma nova senha. */
+const neverIn = (u: U) => !u.last_login_at;
+const linkLabel = (u: U) => (neverIn(u) ? (u.invited_at ? 'Reenviar convite' : 'Enviar convite') : 'Enviar link para criar nova senha');
+const sending = ref<number | null>(null);
+function sendLink(u: U) {
+    router.post(route('settings.users.password-link', u.id), {}, { preserveScroll: true, preserveState: true, onStart: () => (sending.value = u.id), onFinish: () => (sending.value = null) });
+}
+const passwordHelp = computed(() => {
+    const u = editing.value;
+    if (!u) return '';
+    if (u.status !== 'active') return 'Usuário bloqueado não recebe o link. Desbloqueie antes de enviar.';
+    if (neverIn(u)) return `A pessoa ainda não entrou. O convite leva o link para ela criar a própria senha (vale por ${props.linkDays} dias).`;
+    return `Só a pessoa conhece a senha. Ela recebe por e-mail um link para criar uma nova (vale por ${props.linkDays} dias); a atual continua valendo até lá.`;
+});
+
 const deleted = computed(() => props.view === 'deleted');
 // Limite do plano: conta só os usuários da lista Ativos (os excluídos não contam; os bloqueados, sim).
 const atLimit = computed(() => !deleted.value && props.limit !== null && props.users.length >= props.limit);
 const countLabel = computed(() => {
     const n = props.users.length;
-    if (deleted.value) return n === 1 ? '1 usuário excluído' : `${n} usuários excluídos`;
+    if (deleted.value) return n === 1 ? '1 usuário na lixeira' : `${n} usuários na lixeira`;
     if (props.limit !== null) return `${n} de ${props.limit} ${props.limit === 1 ? 'usuário' : 'usuários'} do plano`;
     return n === 1 ? '1 usuário' : `${n} usuários`;
 });
-const status = (u: U) => (u.status === 'active' ? { tone: 'success' as const, label: 'Ativo' } : { tone: 'danger' as const, label: 'Bloqueado' });
+/** Situação: bloqueado; convite enviado ou vencido (quem ainda não entrou); ativo. */
+function status(u: U): { tone: 'success' | 'danger' | 'warning' | 'accent'; label: string; tip: string | null } {
+    if (u.status !== 'active') return { tone: 'danger', label: 'Bloqueado', tip: null };
+    const sent = u.invited_at ? `Enviado em ${formatDateTime(u.invited_at)}.` : '';
+    if (u.invite === 'sent') return { tone: 'accent', label: 'Convite enviado', tip: `${sent} O link vale por ${props.linkDays} dias.` };
+    if (u.invite === 'expired') return { tone: 'warning', label: 'Convite vencido', tip: `${sent} O link venceu: reenvie o convite pelo menu de ações.` };
+    return { tone: 'success', label: 'Ativo', tip: null };
+}
 function actions(u: U) {
     if (u.deleted_at) return [{ label: 'Restaurar', action: () => router.post(route('settings.users.restore', u.id)) }];
     return [
         { label: 'Editar', action: () => open(u) },
+        { label: linkLabel(u), hidden: !neverIn(u) || u.status !== 'active', action: () => sendLink(u) },
         { label: 'Excluir', danger: true, hidden: u.id === meId.value, action: () => router.delete(route('settings.users.destroy', u.id), { preserveScroll: true }) },
     ];
 }
@@ -75,17 +115,17 @@ function actions(u: U) {
     <Head title="Usuários" />
     <SettingsLayout title="Usuários" width="max-w-5xl">
         <template #actions>
-            <UiTooltip v-if="atLimit" :text="`O plano permite até ${limit} ${limit === 1 ? 'usuário' : 'usuários'}. Para adicionar mais, mude de plano em Plano e cobrança.`">
-                <UiButton variant="primary" disabled>Adicionar usuário</UiButton>
+            <UiTooltip v-if="atLimit" :text="`O plano permite até ${limit} ${limit === 1 ? 'usuário' : 'usuários'}. Para convidar mais, mude de plano em Plano e cobrança.`">
+                <UiButton variant="primary" disabled>Convidar usuário</UiButton>
             </UiTooltip>
-            <UiButton v-else variant="primary" @click="open()">Adicionar usuário</UiButton>
+            <UiButton v-else variant="primary" @click="open()">Convidar usuário</UiButton>
         </template>
         <UiFilterBar class="max-w-5xl">
-            <UiFilterMenu label="Exibir" :model-value="deleted ? 'deleted' : 'all'" :options="[{ value: 'all', label: 'Ativos' }, { value: 'deleted', label: 'Excluídos' }]" @update:model-value="(v) => router.get(route('settings.users'), { view: v })" />
+            <UiFilterMenu label="Exibir" :model-value="deleted ? 'deleted' : 'all'" :options="[{ value: 'all', label: 'Ativos' }, { value: 'deleted', label: 'Lixeira' }]" @update:model-value="(v) => router.get(route('settings.users'), { view: v })" />
             <span class="ml-auto text-sm text-ink-700" :class="{ 'font-medium text-warning-600': atLimit }">{{ countLabel }}</span>
         </UiFilterBar>
         <UiDataTable class="max-w-5xl">
-            <UiEmptyState v-if="!users.length" :title="deleted ? 'Nenhum usuário excluído' : 'Nenhum usuário'" :description="deleted ? 'Quem você excluir aparece aqui e pode ser restaurado.' : 'Adicione as pessoas da sua equipe que vão usar a conta.'">
+            <UiEmptyState v-if="!users.length" :title="deleted ? 'A lixeira está vazia' : 'Nenhum usuário'" :description="deleted ? 'Os usuários excluídos ficam aqui e podem ser restaurados.' : 'Convide as pessoas da sua equipe que vão usar a conta.'">
                 <template #icon><UsersIcon :size="28" /></template>
             </UiEmptyState>
             <table v-else class="ods-table">
@@ -93,7 +133,7 @@ function actions(u: U) {
                     <tr>
                         <th>Nome</th>
                         <th class="hidden md:table-cell">Papel</th>
-                        <th class="hidden sm:table-cell">Estado</th>
+                        <th class="hidden sm:table-cell">Situação</th>
                         <th class="hidden lg:table-cell">Último acesso</th>
                         <th class="w-12"><span class="sr-only">Ações</span></th>
                     </tr>
@@ -108,15 +148,15 @@ function actions(u: U) {
                                     <p class="truncate text-xs text-ink-700">
                                         {{ u.email }}<template v-if="u.phone"> · <span class="tabular-nums">{{ formatPhone(u.phone) }}</span><span v-if="!u.phone_verified" class="text-warning-600"> (não confirmado)</span></template>
                                     </p>
-                                    <!-- Celular: papel e estado abaixo do nome (as colunas ficam escondidas). -->
+                                    <!-- Celular: papel e situação abaixo do nome (as colunas ficam escondidas). -->
                                     <p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-700 md:hidden">
-                                        {{ roles[u.role] }}<UiBadge class="sm:hidden" :tone="status(u).tone">{{ status(u).label }}</UiBadge>
+                                        {{ roles[u.role] }}<UiBadge v-tooltip="status(u).tip" class="sm:hidden" :tone="status(u).tone">{{ status(u).label }}</UiBadge>
                                     </p>
                                 </div>
                             </div>
                         </td>
                         <td class="hidden md:table-cell">{{ roles[u.role] }}</td>
-                        <td class="hidden sm:table-cell"><UiBadge :tone="status(u).tone">{{ status(u).label }}</UiBadge></td>
+                        <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge v-tooltip="status(u).tip" :tone="status(u).tone">{{ status(u).label }}</UiBadge></td>
                         <td class="hidden whitespace-nowrap lg:table-cell" :class="{ 'text-ink-700': !u.last_login_at }">{{ u.last_login_at ? formatDate(u.last_login_at) : 'Nunca entrou' }}</td>
                         <td>
                             <UiDropdown :items="actions(u)">
@@ -127,17 +167,17 @@ function actions(u: U) {
                 </tbody>
             </table>
         </UiDataTable>
-        <UiDrawer v-model:open="drawer" :title="editing ? 'Editar usuário' : 'Adicionar usuário'">
+        <UiDrawer v-model:open="drawer" :title="editing ? 'Editar usuário' : 'Convidar usuário'">
             <form id="user-form" class="space-y-4" @submit.prevent="submit">
                 <UiInput id="user-name" v-model="form.name" label="Nome" required :error="form.errors.name" />
-                <UiInput id="user-email" v-model="form.email" label="E-mail" type="email" required help="É o login da pessoa." :error="form.errors.email" />
+                <UiInput id="user-email" v-model="form.email" label="E-mail" type="email" required :help="editing ? 'É o login da pessoa.' : 'É o login da pessoa. O convite vai para este e-mail.'" :error="form.errors.email" />
                 <UiPhoneInput
+                    v-if="editing"
                     id="user-phone"
                     v-model="form.phone"
                     label="Celular (WhatsApp)"
-                    :required="phoneRequired && !editing"
                     :error="form.errors.phone"
-                    :help="editing && editing.phone && normalizePhone(form.phone) !== editing.phone ? 'Trocar o número pede uma nova confirmação pelo WhatsApp.' : 'A pessoa confirma o número com um código pelo WhatsApp no primeiro acesso.'"
+                    :help="editing.phone && normalizePhone(form.phone) !== editing.phone ? 'Trocar o número pede uma nova confirmação pelo WhatsApp.' : 'A pessoa confirma o número com um código pelo WhatsApp.'"
                 />
                 <UiSelect
                     id="user-role"
@@ -148,11 +188,19 @@ function actions(u: U) {
                     :help="editingSelf ? 'Você não pode tirar o seu próprio acesso de administrador.' : ROLE_HELP[form.role]"
                     :error="form.errors.role"
                 />
-                <UiSelect v-if="editing && !editingSelf" id="user-status" v-model="form.status" label="Estado" :options="[{ value: 'active', label: 'Ativo' }, { value: 'blocked', label: 'Bloqueado' }]" help="Bloqueado não entra, mas os envelopes dele continuam na conta." />
-                <UiInput id="user-password" v-model="form.password" :label="editing ? 'Nova senha (opcional)' : 'Senha'" type="password" autocomplete="new-password" :required="!editing" :help="editing ? `Vazio, a senha não muda. Mínimo de ${PASSWORD_MIN} caracteres.` : `Mínimo de ${PASSWORD_MIN} caracteres.`" :error="form.errors.password" />
-                <p v-if="!editing" class="text-xs text-ink-700">O {{ appName }} não envia convite: passe o e-mail e a senha à pessoa por um canal seguro.</p>
+                <UiSelect v-if="editing && !editingSelf" id="user-status" v-model="form.status" label="Situação" :options="[{ value: 'active', label: 'Ativo' }, { value: 'blocked', label: 'Bloqueado' }]" help="Bloqueado não entra, mas os envelopes dele continuam na conta." />
+                <p v-if="!editing" class="text-xs text-ink-700">O {{ appName }} envia um convite para o e-mail da pessoa, com um link para ela criar a própria senha. O link vale por {{ linkDays }} dias.</p>
+                <!-- A senha é só da pessoa: no lugar de digitá-la, o link para criar uma nova (ou o convite de novo). -->
+                <div v-if="editing" class="border-t border-linha-tabela pt-4">
+                    <p class="text-sm font-medium text-ink-900">Senha</p>
+                    <p class="mt-1 text-xs text-ink-700">{{ passwordHelp }}</p>
+                    <UiButton v-if="editing.status === 'active'" size="sm" class="mt-3" :loading="sending === editing.id" @click="sendLink(editing)">{{ linkLabel(editing) }}</UiButton>
+                </div>
             </form>
-            <template #footer><UiButton variant="ghost" @click="drawer = false">Cancelar</UiButton><UiButton variant="primary" type="submit" form="user-form" :loading="form.processing">Salvar</UiButton></template>
+            <template #footer>
+                <UiButton variant="ghost" @click="drawer = false">Cancelar</UiButton>
+                <UiButton variant="primary" type="submit" form="user-form" :loading="form.processing">{{ editing ? 'Salvar' : 'Enviar convite' }}</UiButton>
+            </template>
         </UiDrawer>
     </SettingsLayout>
 </template>

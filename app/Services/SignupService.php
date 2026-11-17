@@ -132,13 +132,13 @@ class SignupService
             $user->forceFill(['password' => $signup->getAttributes()['password'], 'phone_verified_at' => now()])->save();
             $signup->forceFill(['user_id' => $user->id, 'completed_at' => now(), 'phone_verified_at' => now()])->save();
             ActivityLog::record('signup', $account, ['plan' => $plan->name], 'Cadastro público: '.$account->name);
-            // Aceite de dicas, novidades e ofertas (caixa desmarcada do 1/3), com a prova; quem não marcou já respondeu.
+            // Aceite das dicas, novidades e ofertas por e-mail (caixa desmarcada do 1/3), com a prova; marcando ou não, já
+            // respondeu (o aviso do app não aparece). O WhatsApp vale sem aceite, até a pessoa pedir para parar.
             $consent = app(MarketingConsent::class);
             if ($signup->marketing_opt_in) {
-                $consent->grant($user, ['whatsapp', 'email'], 'signup', MarketingConsent::text(), $signup->ip, $signup->user_agent);
-            } else {
-                $consent->dismiss($user);
+                $consent->grant($user, ['email'], 'signup', MarketingConsent::emailText(), $signup->ip, $signup->user_agent);
             }
+            $consent->prompted($user);
 
             return $user;
         });

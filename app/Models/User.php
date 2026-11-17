@@ -31,6 +31,8 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
+            // Último convite com o link para criar a senha (App\Services\Auth\PasswordLinks).
+            'invited_at' => 'datetime',
             'password' => 'hashed',
             'phone_verified_at' => 'datetime',
             'is_superadmin' => 'boolean',
@@ -38,7 +40,9 @@ class User extends Authenticatable
             'marketing_email_at' => 'datetime',
             'marketing_prompted_at' => 'datetime',
             'marketing_paused_until' => 'datetime',
+            'marketing_whatsapp_stopped_at' => 'datetime',
             'notification_preferences' => 'array',
+            'onboarding_dismissed_at' => 'datetime',
         ];
     }
 

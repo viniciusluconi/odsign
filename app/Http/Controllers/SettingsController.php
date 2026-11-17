@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\UserIdentity;
 use App\Models\Webhook;
 use App\Services\Auth\GoogleOAuth;
+use App\Services\Auth\PasswordLinks;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Docs\OpenApiSpec;
 use App\Services\OAuth\OAuthConnections;
@@ -70,7 +71,7 @@ class SettingsController extends Controller
             ActivityLog::record('google_unlinked', $u, [], $u->activityLabel().' ('.$identity->email.')');
         }
 
-        return back()->with('success', 'Google desvinculado. Para entrar, use o e-mail e a senha (sem senha, crie uma em Esqueci minha senha, no login).');
+        return back()->with('success', 'Google desvinculado. Para entrar, use o e-mail e a senha (sem senha, crie uma em Alterar senha, pelo link por e-mail).');
     }
 
     /** Meu perfil › Comunicações: dicas, novidades e ofertas por WhatsApp e por e-mail (cada mudança fica registrada). */
@@ -86,7 +87,10 @@ class SettingsController extends Controller
         return back()->with('success', 'Preferências de comunicação salvas.');
     }
 
-    /** Aviso no app: "Quero receber" liga WhatsApp e e-mail; "Agora não" não pergunta de novo (o perfil continua disponível). */
+    /**
+     * Aviso no app: "Quero receber" liga WhatsApp e e-mail; "Agora não" é pedir para não receber pelo WhatsApp (o e-mail
+     * já depende do aceite) e não pergunta de novo (o perfil continua disponível).
+     */
     public function answerCommunicationsPrompt(Request $request, MarketingConsent $consent)
     {
         abort_if($request->session()->has('impersonator_id'), 403, 'O aceite é da própria pessoa: não pode ser dado no "acessar como".');
@@ -95,7 +99,7 @@ class SettingsController extends Controller
         if ($data['accept']) {
             $consent->grant($u, ['whatsapp', 'email'], 'banner', MarketingConsent::text(), $request->ip(), $request->userAgent());
         } else {
-            $consent->dismiss($u);
+            $consent->decline($u, $request->ip(), $request->userAgent());
         }
 
         return back()->with('success', $data['accept'] ? 'Pronto! Você vai receber dicas e novidades do '.config('app.name').'.' : 'Tudo bem. Você pode mudar isso em Meu perfil › Comunicações.');
@@ -144,6 +148,21 @@ class SettingsController extends Controller
         return back()->with('success', 'Senha alterada.');
     }
 
+    /**
+     * "Não sabe a senha atual?" (Alterar senha): o mesmo link do convite, no e-mail da pessoa, para criar uma nova sem a
+     * atual (quem entrou pelo Google tem uma senha aleatória). Não vale no "acessar como": a senha é da própria pessoa.
+     */
+    public function sendOwnPasswordLink(Request $request, PasswordLinks $links)
+    {
+        abort_if($request->session()->has('impersonator_id'), 403, 'A senha é da própria pessoa: o link não pode ser pedido no "acessar como".');
+        $u = $request->user();
+        if (! $links->send($u, $u)) {
+            return back()->with('error', 'Um link acabou de ser enviado para o seu e-mail. Aguarde um minuto para pedir de novo.');
+        }
+
+        return back()->with('success', "Enviamos para {$u->email} um link para criar uma nova senha. Ele vale por ".PasswordLinks::DAYS.' dias.');
+    }
+
     public function saveSignature(Request $request, DocumentStorage $storage)
     {
         $data = $request->validate([
@@ -175,7 +194,7 @@ class SettingsController extends Controller
         return back()->with('success', 'Assinatura salva.');
     }
 
-    // ---------------------------------------------------------------- conta
+    // ---------------------------------------------------------------- dados da empresa (a conta e os padrões dos envelopes)
     public function account(Request $request): Response
     {
         $a = $request->user()->account;
@@ -186,9 +205,8 @@ class SettingsController extends Controller
                 'document' => $a->document,
                 'email' => $a->email,
                 'plan' => $a->plan?->name,
-                'reminders' => ['enabled' => (bool) $a->setting('reminders.enabled', false), 'delay' => (int) $a->setting('reminders.delay', 1), 'frequency' => (int) $a->setting('reminders.frequency', 2)],
+                'reminders' => ['enabled' => (bool) $a->setting('reminders.enabled', true), 'delay' => (int) $a->setting('reminders.delay', 1), 'frequency' => (int) $a->setting('reminders.frequency', 2)],
                 'expiration' => ['enabled' => (bool) $a->setting('expiration.enabled', true), 'days' => (int) $a->setting('expiration.days', 120), 'warn' => (int) $a->setting('expiration.warn', 3)],
-                'notify_viewed' => (bool) $a->setting('notify.viewed', true),
             ],
         ]);
     }
@@ -205,19 +223,18 @@ class SettingsController extends Controller
             'expiration.enabled' => ['boolean'],
             'expiration.days' => ['integer', 'min:1', 'max:365'],
             'expiration.warn' => ['integer', 'min:0', 'max:60'],
-            'notify_viewed' => ['boolean'],
         ]);
         $a = $request->user()->account;
         $a->update([
             'name' => $data['name'], 'document' => $data['document'] ?? null, 'email' => $data['email'] ?? null,
+            // O aviso de abertura saiu daqui: é só a preferência de cada remetente (Preferências de notificação).
             'settings' => array_merge($a->settings ?? [], [
                 'reminders' => $data['reminders'] ?? [],
                 'expiration' => $data['expiration'] ?? [],
-                'notify' => ['viewed' => (bool) ($data['notify_viewed'] ?? true)],
             ]),
         ]);
 
-        return back()->with('success', 'Configurações da conta salvas.');
+        return back()->with('success', 'Dados da empresa salvos.');
     }
 
     // ---------------------------------------------------------------- usuários da conta
@@ -229,32 +246,44 @@ class SettingsController extends Controller
         }
 
         return Inertia::render('Settings/Users', [
-            'users' => $q->orderBy('name')->get(['id', 'name', 'email', 'phone', 'phone_verified_at', 'avatar_path', 'role', 'status', 'last_login_at', 'deleted_at'])
-                ->map(fn (User $u) => $u->only(['id', 'name', 'email', 'phone', 'role', 'status', 'last_login_at', 'deleted_at']) + ['avatar_url' => $u->avatarUrl(), 'phone_verified' => (bool) $u->phone_verified_at]),
+            'users' => $q->orderBy('name')->get(['id', 'name', 'email', 'phone', 'phone_verified_at', 'avatar_path', 'role', 'status', 'last_login_at', 'invited_at', 'deleted_at'])
+                ->map(fn (User $u) => $u->only(['id', 'name', 'email', 'phone', 'role', 'status', 'last_login_at', 'deleted_at']) + [
+                    'avatar_url' => $u->avatarUrl(),
+                    'phone_verified' => (bool) $u->phone_verified_at,
+                    // Quem ainda não entrou: o último convite e se o link dele ainda vale (PasswordLinks::DAYS). Na lixeira, nada.
+                    'invited_at' => $u->invited_at?->toIso8601String(),
+                    'invite' => $u->trashed() ? null : PasswordLinks::inviteStatus($u),
+                ]),
             'roles' => User::ROLES,
             'view' => $request->input('view', 'all'),
             'limit' => $request->user()->account->limit('max_users'),
+            'linkDays' => PasswordLinks::DAYS,
         ]);
     }
 
-    public function storeUser(Request $request)
+    /**
+     * Convidar usuário: só nome, e-mail e papel. A pessoa recebe por e-mail o convite com o link para criar a própria
+     * senha (PasswordLinks) e, se a plataforma exigir, confirma o celular no primeiro acesso.
+     */
+    public function storeUser(Request $request, PasswordLinks $links)
     {
         $account = $request->user()->account;
         $limit = $account->limit('max_users');
         if ($limit !== null && $account->users()->count() >= $limit) {
             return back()->with('error', "Limite de {$limit} usuários do plano atingido.");
         }
+        // O e-mail é o login e o destino do convite: sem espaços e em minúsculas.
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', 'max:190', 'unique:users,email'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
-            // Pré-cadastro: o celular é confirmado pela própria pessoa (código no WhatsApp) no primeiro acesso.
-            'phone' => [app(PhoneVerification::class)->required() ? 'required' : 'nullable', 'string', 'max:30', Phone::rule()],
-            'password' => ['required', Password::defaults()],
-        ], [], ['phone' => 'celular']);
-        User::create($data + ['account_id' => $account->id, 'status' => 'active', 'email_verified_at' => now()]);
+        ]);
+        // Senha aleatória até a pessoa criar a dela pelo link do convite (ninguém a conhece).
+        $user = User::create($data + ['account_id' => $account->id, 'status' => 'active', 'password' => Str::random(40)]);
+        $links->send($user, $request->user());
 
-        return back()->with('success', 'Usuário criado.');
+        return back()->with('success', "Convite enviado para {$user->email}.");
     }
 
     public function updateUser(Request $request, User $user)
@@ -266,17 +295,29 @@ class SettingsController extends Controller
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             'status' => ['required', 'in:active,blocked'],
             'phone' => ['nullable', 'string', 'max:30', Phone::rule()],
-            'password' => ['nullable', Password::defaults()],
         ], [], ['phone' => 'celular']);
         if ($user->id === $request->user()->id && ($data['role'] !== 'admin' || $data['status'] !== 'active')) {
             return back()->with('error', 'Você não pode remover seu próprio acesso de administrador.');
         }
-        if (empty($data['password'])) {
-            unset($data['password']);
-        }
+        // A senha é só da pessoa: no lugar de defini-la, o administrador envia o link para criar uma nova.
         $user->update($data);
 
         return back()->with('success', 'Usuário atualizado.');
+    }
+
+    /** Reenviar convite (quem nunca entrou) ou "Enviar link para criar nova senha" (quem já entrou). */
+    public function sendPasswordLink(Request $request, User $user, PasswordLinks $links)
+    {
+        abort_unless($user->account_id === $request->user()->account_id, 404);
+        if ($user->status !== 'active') {
+            return back()->with('error', 'Usuário bloqueado não recebe o link. Desbloqueie antes de enviar.');
+        }
+        $invite = PasswordLinks::isInvite($user);
+        if (! $links->send($user, $request->user())) {
+            return back()->with('error', "Um link acabou de ser enviado para {$user->email}. Aguarde um minuto para enviar de novo.");
+        }
+
+        return back()->with('success', $invite ? "Convite reenviado para {$user->email}." : "Link para criar nova senha enviado para {$user->email}.");
     }
 
     public function destroyUser(Request $request, User $user)

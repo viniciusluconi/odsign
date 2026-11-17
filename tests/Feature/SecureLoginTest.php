@@ -7,6 +7,7 @@ use App\Models\LoginHandoff;
 use App\Models\Plan;
 use App\Models\User;
 use App\Services\Auth\LoginHandoffs;
+use App\Services\Auth\PasswordLinks;
 use App\Services\Notifier;
 use App\Support\AuthDomain;
 use Illuminate\Support\Carbon;
@@ -197,6 +198,28 @@ class SecureLoginTest extends TestCase
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+    public function test_password_link_opens_on_the_login_address_and_ends_on_the_login(): void
+    {
+        $user = User::factory()->create(['email' => 'convite@empresa.test']);
+        $url = PasswordLinks::url($user);
+        // Link do convite no endereço do login, com o esquema do APP_URL; no app o caminho não existe.
+        $scheme = parse_url((string) config('app.url'), PHP_URL_SCHEME);
+        $this->assertStringStartsWith("{$scheme}://".self::AUTH_HOST.'/criar-senha/'.$user->id.'/', $url);
+        $this->get($url)->assertOk()->assertInertia(fn ($p) => $p->component('Auth/ResetPassword')->where('invite', true)->where('email', 'convite@empresa.test'));
+        $this->get($this->appUrl((string) parse_url($url, PHP_URL_PATH)))->assertNotFound();
+
+        // Sem o estado, o login passa antes pelo app (o desvio de sempre, com o e-mail); aqui o estado já está na sessão.
+        $this->get(route('login', ['email' => 'convite@empresa.test']))->assertRedirect($this->appUrl('/entrar', ['email' => 'convite@empresa.test']));
+        $this->startLogin(['email' => 'convite@empresa.test']);
+        $this->inertiaPost($url, ['password' => 'segredo1', 'password_confirmation' => 'segredo1'])->assertRedirect(route('login', ['email' => 'convite@empresa.test']));
+        $this->assertGuest(); // o secure. não abre sessão: a pessoa entra pelo login
+        $this->get(route('login', ['email' => 'convite@empresa.test']))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('Auth/Login')->where('email', 'convite@empresa.test')->where('status', 'Senha criada. Entre com o seu e-mail e a nova senha.'));
+        $response = $this->inertiaPost(route('login'), ['email' => 'convite@empresa.test', 'password' => 'segredo1'])->assertStatus(409);
+        $this->get($this->handoffUrl($response))->assertRedirect($this->appUrl('/'));
+        $this->assertAuthenticatedAs($user);
     }
 
     public function test_intended_page_never_leaves_the_app(): void
