@@ -263,6 +263,7 @@ class WhatsAppBsuidTest extends TestCase
 
         $this->assertSame('optout', WhatsappReply::sole()->intent);
         $this->assertNull($user->fresh()->marketing_whatsapp_at, 'sem número, sai quem recebeu a mensagem respondida');
+        $this->assertTrue(app(MarketingConsent::class)->stopped(null, self::BSUID), 'a conversa do BSUID também guarda o pedido');
         $confirm = collect($this->sent('text'))->last();
         $this->assertSame(self::BSUID, $confirm['recipient']);
         $this->assertStringContainsString('não vai mais receber dicas e ofertas', $confirm['text']['body']);

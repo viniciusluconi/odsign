@@ -14,6 +14,7 @@ use App\Models\WhatsappMessage;
 use App\Models\WhatsappTemplate;
 use App\Services\AuditLogger;
 use App\Services\Journeys\JourneyService;
+use App\Services\Notifications\PlatformAlerts;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Dates;
 use App\Support\Phone;
@@ -32,6 +33,12 @@ use RuntimeException;
  */
 class WhatsAppService
 {
+    /** Classificação de qualidade dos números na Meta, da melhor para a pior (UNKNOWN e NA: sem avaliação, não contam). */
+    public const QUALITY_RANK = ['GREEN' => 3, 'YELLOW' => 2, 'RED' => 1];
+
+    /** Última classificação conhecida de cada número (id => GREEN|YELLOW|RED), para notar a queda na sincronização. */
+    public const QUALITY_SEEN = 'whatsapp.number_quality';
+
     /** @var array<string, WhatsappAction|null> */
     protected array $actions = [];
 
@@ -104,7 +111,7 @@ class WhatsAppService
         }
         $issues = [];
         if (! $this->configured()) {
-            $issues[] = 'Conecte a conta WhatsApp Business em Integrações › WhatsApp.';
+            $issues[] = 'Conecte a conta WhatsApp Business em Superadmin › WhatsApp › Conexão.';
         }
         $action = $this->action($key);
         $template = $action?->template;
@@ -617,6 +624,7 @@ class WhatsAppService
                 $snapshot['token'] = ['valid' => false, 'error' => $e->getMessage()];
             }
             $snapshot['numbers'] = $client->phoneNumbers();
+            $this->watchQuality($snapshot['numbers']);
             try {
                 $snapshot['subscribed'] = count($client->subscribedApps()) > 0;
             } catch (MetaApiException) {
@@ -628,6 +636,39 @@ class WhatsAppService
         Setting::put('whatsapp.snapshot', json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
         return $snapshot;
+    }
+
+    /**
+     * Queda da classificação de qualidade de um número (alta → média ou baixa, média → baixa): avisa a equipe com o módulo
+     * Integrações (platform.whatsapp_quality). O webhook phone_number_quality_update da Meta não traz a classificação (só
+     * a mudança de capacidade de envio), então a comparação é feita a cada leitura dos números (Sincronizar, Testar
+     * conexão e whatsapp:sync, de hora em hora) com a última classificação conhecida. Número sem avaliação não muda a
+     * referência; o primeiro registro de cada número não avisa.
+     *
+     * @param  list<array<string, mixed>>  $numbers  números como a Graph API devolve
+     */
+    public function watchQuality(array $numbers): void
+    {
+        $seen = json_decode((string) Setting::get(self::QUALITY_SEEN, ''), true);
+        $seen = is_array($seen) ? $seen : [];
+        $sender = (string) ($this->credentials()['phone_number_id'] ?? '');
+        $changed = false;
+        foreach ($numbers as $n) {
+            $id = (string) ($n['id'] ?? '');
+            $now = strtoupper((string) ($n['quality_rating'] ?? ''));
+            if ($id === '' || ! isset(self::QUALITY_RANK[$now]) || ($seen[$id] ?? null) === $now) {
+                continue;
+            }
+            $before = $seen[$id] ?? null;
+            if (isset(self::QUALITY_RANK[$before]) && self::QUALITY_RANK[$now] < self::QUALITY_RANK[$before]) {
+                app(PlatformAlerts::class)->whatsappQuality($id, (string) (($n['display_phone_number'] ?? '') ?: $id), $before, $now, $id === $sender, $id === $this->relationshipNumberId());
+            }
+            $seen[$id] = $now;
+            $changed = true;
+        }
+        if ($changed) {
+            Setting::put(self::QUALITY_SEEN, json_encode($seen));
+        }
     }
 
     /** @return array<string, mixed> */
@@ -831,7 +872,8 @@ class WhatsAppService
                 app(WhatsAppChat::class)->learn($message, is_string($s['recipient_id'] ?? null) ? (string) preg_replace('/\D+/', '', $s['recipient_id']) : null, $bsuid);
             }
             if (($data['status'] ?? null) === 'failed') {
-                // Etapa de jornada: 131049 tenta de novo em 24 h; 131050 (pessoa parou as ofertas) tira o aceite.
+                // 131050 (a pessoa parou as ofertas no WhatsApp) tira o número do marketing; etapa de jornada com 131049
+                // tenta de novo em 24 h.
                 try {
                     app(JourneyService::class)->deliveryFailed($message);
                 } catch (\Throwable $e) {

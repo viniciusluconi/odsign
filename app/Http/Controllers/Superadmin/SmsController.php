@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Superadmin\Concerns\ListsFailedSends;
 use App\Models\Integration;
 use App\Models\Setting;
 use App\Models\SmsAction;
@@ -22,12 +23,15 @@ use Inertia\Response;
 use RuntimeException;
 
 /**
- * Superadmin › SMS: os provedores (SMS Mais principal e Comtele reserva: ordem, liga/desliga, pausa, saldo,
- * credenciais e webhook), a rota da Comtele, o texto de cada ação da plataforma e o histórico de envios.
- * As credenciais são salvas pelas rotas de Integrações (mesma validação, cifra e teste).
+ * Superadmin › SMS, com tudo do canal num lugar só (as mesmas abas do WhatsApp): Visão geral (provedores, ordem,
+ * liga/desliga, pausa, saldo e a rota da Comtele), Mensagens (o texto de cada ação da plataforma), Histórico, Envios com
+ * falha e Conexão (credenciais e webhook de cada provedor, salvas e testadas pelas rotas de Integrações, com a mesma
+ * validação, cifra e teste).
  */
 class SmsController extends Controller
 {
+    use ListsFailedSends;
+
     public function __construct(protected SmsService $sms) {}
 
     public function index(Request $request): Response
@@ -45,6 +49,8 @@ class SmsController extends Controller
             'actions' => fn () => $this->actions(),
             'messages' => fn () => $this->messages($request),
             'filters' => ['status' => $request->input('status', 'all'), 'action' => $request->input('action'), 'provider' => $request->input('provider'), 'q' => (string) $request->input('q', '')],
+            'failures' => fn () => $this->failures($request),
+            'failureFilters' => $this->failureFilters($request),
             'kpis' => [
                 'month_total' => (int) $monthly->except(['skipped'])->sum('total'),
                 'month_parts' => (int) $monthly->except(['skipped', 'failed', 'canceled'])->sum('parts'),
@@ -82,6 +88,7 @@ class SmsController extends Controller
                 'configured' => $client->configured(),
                 'has_key' => $client->hasKey(),
                 'source' => $providers->source($key),
+                'env_available' => IntegrationController::envFallback()[$integration] ?? false,
                 'active' => $saved['active'],
                 'credentials' => $saved['credentials'],
                 'last_test_ok' => $saved['last_test_ok'],
@@ -210,6 +217,32 @@ class SmsController extends Controller
         ])->values()];
     }
 
+    /**
+     * Aba Envios com falha: os SMS que o provedor recusou (com o motivo) ou que nem saíram (cota do plano, ação desligada,
+     * nenhum provedor pronto), no período, com a ação, o destino mascarado, a conta e o provedor.
+     *
+     * @return array{meta: array<string, int>, data: list<array<string, mixed>>}
+     */
+    protected function failures(Request $request): array
+    {
+        $filters = $this->failureFilters($request);
+        $since = $this->failureSince($filters['period']);
+        $page = SmsMessage::with('account:id,name')->whereIn('status', $filters['failure'] === 'skipped' ? ['skipped', 'canceled'] : ['failed'])
+            ->when($since, fn ($q) => $q->where('created_at', '>=', $since))
+            ->latest('id')->paginate(25)->withQueryString();
+
+        return ['meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()], 'data' => collect($page->items())->map(fn (SmsMessage $m) => [
+            'id' => $m->id,
+            'at' => ($m->failed_at ?? $m->created_at)?->toIso8601String(),
+            'action_label' => SmsActions::label($m->action),
+            'to' => Phone::mask($m->to),
+            'account' => $m->account ? ['id' => $m->account->id, 'name' => $m->account->name] : null,
+            'code' => $m->provider_status,
+            'error' => $m->error ?: $m->status_detail,
+            'provider' => $m->provider ? SmsProviders::label($m->provider) : null,
+        ])->values()->all()];
+    }
+
     // ---------------------------------------------------------------- provedores
 
     /** Saldo (e rotas da Comtele) de todos os provedores com credencial. */
@@ -271,7 +304,7 @@ class SmsController extends Controller
         return back()->with('success', $text);
     }
 
-    /** Escolhe a rota de envio da Comtele (grava em Integrações › Comtele). Só aceita rotas da própria conta. */
+    /** Escolhe a rota de envio da Comtele (grava nas credenciais da Comtele). Só aceita rotas da própria conta. */
     public function useRoute(int $id)
     {
         $routes = collect($this->sms->snapshot('comtele')['routes'] ?? []);
@@ -282,7 +315,7 @@ class SmsController extends Controller
         app(IntegrationConfigurator::class)->apply();
         $name = $routes->firstWhere('id', $id)['name'] ?? $id;
 
-        return back()->with($i->active ? 'success' : 'error', $i->active ? "Os SMS da Comtele passam a sair pela rota {$name}." : "Rota {$name} salva, mas a integração está desligada em Integrações › Comtele (o envio segue pelo .env).");
+        return back()->with($i->active ? 'success' : 'error', $i->active ? "Os SMS da Comtele passam a sair pela rota {$name}." : "Rota {$name} salva, mas a Comtele está desligada em SMS › Conexão (o envio segue pelo .env).");
     }
 
     public function settings(Request $request)

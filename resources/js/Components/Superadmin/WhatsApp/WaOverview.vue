@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Link, router, useForm } from '@inertiajs/vue3';
-import { ChevronDown, CircleAlert, CircleCheck, CircleDashed, Webhook } from '@/icons';
+import { router, useForm } from '@inertiajs/vue3';
+import { CircleAlert, CircleCheck, CircleDashed, Webhook } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -9,10 +9,12 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import { formatDate, relativeTime } from '@/lib/format';
-import CopyField from './CopyField.vue';
 import { NUMBER_STATUS, QUALITY, tierLabel, type WaAction, type WaConnection, type WaNumber, type WaTemplate } from './types';
 
-/** Visão geral: primeiros passos, números conectados, conta WhatsApp Business e webhook. */
+/**
+ * Visão geral: primeiros passos, números conectados e conta WhatsApp Business. As credenciais, o teste e o webhook
+ * ficam na aba Conexão. Trocar o número que envia pede confirmação, com o que muda.
+ */
 const props = defineProps<{ connection: WaConnection; templates: WaTemplate[]; actions: WaAction[]; recommended: { name: string; exists: boolean }[]; relationshipNumberId?: string | null }>();
 const emit = defineEmits<{ tab: [key: string]; recommended: [] }>();
 
@@ -20,6 +22,7 @@ const snap = computed(() => props.connection.snapshot);
 const numbers = computed(() => snap.value.numbers ?? []);
 const sender = computed(() => numbers.value.find((n) => n.id === props.connection.phone_number_id) ?? null);
 const webhookOk = computed(() => !!props.connection.webhook.last_event_at);
+const label = (n: WaNumber | null) => n?.display_phone_number || n?.id || '';
 const steps = computed(() => [
     {
         title: 'Conectar a conta da Meta',
@@ -48,7 +51,14 @@ const refreshing = ref(false);
 const refresh = () => router.post(route('superadmin.whatsapp.sync'), {}, { preserveScroll: true, onStart: () => (refreshing.value = true), onFinish: () => (refreshing.value = false) });
 const subscribing = ref(false);
 const subscribe = () => router.post(route('superadmin.whatsapp.subscribe'), {}, { preserveScroll: true, onStart: () => (subscribing.value = true), onFinish: () => (subscribing.value = false) });
-const useNumber = (n: WaNumber) => router.post(route('superadmin.whatsapp.numbers.use', n.id), {}, { preserveScroll: true });
+// "Usar este": todos os envios automáticos passam a sair do outro número na hora; confirma com o que muda.
+const switching = ref<WaNumber | null>(null);
+const switchOpen = computed({ get: () => !!switching.value, set: (v) => !v && (switching.value = null) });
+const using = ref(false);
+function useNumber() {
+    if (!switching.value) return;
+    router.post(route('superadmin.whatsapp.numbers.use', switching.value.id), {}, { preserveScroll: true, onStart: () => (using.value = true), onFinish: () => ((using.value = false), (switching.value = null)) });
+}
 const useRelationship = (n: WaNumber) => router.post(route('superadmin.whatsapp.numbers.relationship', n.id), {}, { preserveScroll: true });
 
 const registering = ref<WaNumber | null>(null);
@@ -59,8 +69,6 @@ function register() {
     pinForm.post(route('superadmin.whatsapp.numbers.register', registering.value.id), { preserveScroll: true, onSuccess: () => ((registering.value = null), pinForm.reset()) });
 }
 const needsRegister = (n: WaNumber) => n.status && n.status !== 'CONNECTED' && n.platform_type !== 'CLOUD_API';
-/** Lista dos eventos do webhook (longa): recolhida até pedir. */
-const showFields = ref(false);
 
 const tokenInfo = computed(() => {
     const t = snap.value.token;
@@ -111,10 +119,10 @@ const alertEvent = computed(() => {
                         <p class="text-xs text-ink-700">{{ s.text }}</p>
                     </div>
                     <template v-if="!s.done">
-                        <UiButton v-if="i === 0" size="sm" :href="route('superadmin.integrations.index', { tab: 'whatsapp' })">Abrir Integrações</UiButton>
+                        <UiButton v-if="i === 0" size="sm" @click="emit('tab', 'conexao')">Abrir a conexão</UiButton>
                         <UiButton v-else-if="i === 1" size="sm" :loading="subscribing" :disabled="!connection.configured" @click="subscribe"><Webhook :size="18" />Configurar webhook</UiButton>
                         <UiButton v-else-if="i === 2" size="sm" :disabled="!connection.configured" @click="emit('recommended')">Criar modelos recomendados</UiButton>
-                        <UiButton v-else size="sm" @click="emit('tab', 'actions')">Ver ações</UiButton>
+                        <UiButton v-else size="sm" @click="emit('tab', 'actions')">Ver mensagens</UiButton>
                     </template>
                 </li>
             </ol>
@@ -149,7 +157,7 @@ const alertEvent = computed(() => {
                                     <span class="flex flex-col items-end gap-1">
                                         <UiBadge v-if="n.id === connection.phone_number_id" tone="accent">Envia as mensagens</UiBadge>
                                         <UiButton v-else-if="needsRegister(n)" size="sm" @click="registering = n">Registrar</UiButton>
-                                        <UiButton v-else size="sm" variant="ghost" @click="useNumber(n)">Usar este</UiButton>
+                                        <UiButton v-else size="sm" variant="ghost" @click="switching = n">Usar este</UiButton>
                                         <UiBadge v-if="n.id === relationshipNumberId" tone="success" v-tooltip="'Boas-vindas, jornadas e respostas dos clientes saem por este número.'">Relacionamento</UiBadge>
                                         <UiButton v-else-if="!needsRegister(n)" size="sm" variant="ghost" @click="useRelationship(n)">Usar para relacionamento</UiButton>
                                     </span>
@@ -176,27 +184,27 @@ const alertEvent = computed(() => {
                         <div class="flex justify-between gap-3"><dt class="text-ink-700">Graph API</dt><dd>{{ connection.api_version }}</dd></div>
                     </dl>
                     <p v-else class="text-sm text-ink-700">{{ connection.configured ? 'Clique em Sincronizar para ler a conta.' : 'Sem conexão.' }}</p>
-                    <Link :href="route('superadmin.integrations.index', { tab: 'whatsapp' })" class="mt-4 inline-block text-sm text-accent-600 hover:underline">Credenciais em Integrações</Link>
-                </UiCard>
-
-                <UiCard title="Webhook">
-                    <div class="mb-3 flex items-start gap-2 text-sm">
-                        <component :is="webhookOk ? CircleCheck : CircleAlert" :size="18" filled class="mt-px shrink-0" :class="webhookOk ? 'text-success-600' : 'text-warning-600'" />
-                        <p>{{ webhookOk ? `Último evento ${relativeTime(connection.webhook.last_event_at)}.` : 'Nenhum evento recebido ainda.' }}<span v-if="snap.subscribed === false" class="block text-xs text-warning-600">O app não está inscrito na conta WhatsApp Business.</span></p>
-                    </div>
-                    <div class="space-y-3">
-                        <CopyField label="URL de retorno (callback)" :value="connection.webhook.url" />
-                        <CopyField label="Token de verificação" :value="connection.webhook.verify_token" mono />
-                    </div>
-                    <button v-if="connection.webhook.fields.length" type="button" class="mt-3 inline-flex items-center gap-1 text-xs text-accent-600 hover:underline" :aria-expanded="showFields" @click="showFields = !showFields">
-                        {{ showFields ? 'Ocultar os eventos' : `Ver os ${connection.webhook.fields.length} eventos do webhook` }}<ChevronDown :size="16" class="transition-transform" :class="{ 'rotate-180': showFields }" />
-                    </button>
-                    <p v-if="showFields" class="mt-1 text-xs break-words text-ink-700">{{ connection.webhook.fields.join(', ') }}.</p>
-                    <UiButton class="mt-3 w-full" size="sm" :loading="subscribing" :disabled="!connection.configured" @click="subscribe"><Webhook :size="18" />{{ connection.app_ready ? 'Configurar automaticamente' : 'Inscrever o app na conta' }}</UiButton>
-                    <p v-if="!connection.app_ready" class="mt-2 text-xs text-ink-700">Com o ID e o segredo do app em Integrações, o endereço e os eventos também são configurados na Meta por aqui.</p>
+                    <button type="button" class="mt-4 inline-block text-sm text-accent-600 hover:underline" @click="emit('tab', 'conexao')">Credenciais, teste e webhook na aba Conexão</button>
                 </UiCard>
             </div>
         </div>
+
+        <UiModal v-model:open="switchOpen" :title="`Enviar pelo número ${label(switching)}?`" size="sm">
+            <div class="space-y-3 text-sm">
+                <p>
+                    Códigos de confirmação, convites, lembretes e avisos dos envelopes de todas as contas passam a sair de <b class="font-medium">{{ label(switching) }}</b
+                    >{{ sender ? `, no lugar de ${label(sender)}` : '' }}. Quem já recebia do número atual vê as novas mensagens numa conversa separada no WhatsApp.
+                </p>
+                <p class="text-ink-700">
+                    As conversas do Atendimento continuam respondendo pelo número que recebeu a última mensagem de cada pessoa{{ relationshipNumberId ? ' e o relacionamento segue pelo número dele' : '' }}. Os modelos aprovados valem para os
+                    números da mesma conta WhatsApp Business. Para voltar, clique em Usar este no número de antes.
+                </p>
+            </div>
+            <template #footer>
+                <UiButton variant="ghost" @click="switching = null">Cancelar</UiButton>
+                <UiButton variant="primary" :loading="using" @click="useNumber">Enviar por este número</UiButton>
+            </template>
+        </UiModal>
 
         <UiModal v-model:open="registerOpen" :title="`Registrar ${registering?.display_phone_number ?? ''}`" size="sm">
             <form id="wa-pin" class="space-y-3" @submit.prevent="register">

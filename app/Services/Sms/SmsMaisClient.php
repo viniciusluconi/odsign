@@ -110,7 +110,7 @@ class SmsMaisClient implements SmsProvider
     protected function call(string $method, string $uri, array $data = [], array $headers = []): mixed
     {
         if (! $this->token) {
-            throw new SmsException('Informe o token da SMS Mais em Integrações › SMS Mais.');
+            throw new SmsException('Informe o token da SMS Mais em Superadmin › SMS › Conexão.');
         }
         try {
             $res = Http::baseUrl(self::BASE_URL)->acceptJson()->asJson()->connectTimeout(5)->timeout(20)

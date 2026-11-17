@@ -323,15 +323,18 @@ class WhatsAppIntegrationTest extends TestCase
         $this->actingAs($sa)->get(route('home'))->assertOk();
     }
 
-    public function test_admin_pre_registration_asks_for_the_phone_when_confirmation_is_required(): void
+    public function test_admin_invite_does_not_ask_for_the_phone_and_the_person_confirms_it_on_the_first_access(): void
     {
         $this->whatsappReady();
         $admin = User::factory()->create(['phone' => '5511900000001', 'phone_verified_at' => now()]);
-        $this->actingAs($admin)->post(route('settings.users.store'), ['name' => 'Nova', 'email' => 'nova@teste.test', 'role' => 'sender', 'password' => '123456'])->assertSessionHasErrors('phone');
-        $this->post(route('settings.users.store'), ['name' => 'Nova', 'email' => 'nova@teste.test', 'role' => 'sender', 'password' => '123456', 'phone' => '(21) 99999-8888'])->assertSessionHasNoErrors();
+        // Convite: só nome, e-mail e papel, também com a confirmação do celular obrigatória.
+        $this->actingAs($admin)->post(route('settings.users.store'), ['name' => 'Nova', 'email' => 'nova@teste.test', 'role' => 'sender'])->assertSessionHasNoErrors();
         $created = User::where('email', 'nova@teste.test')->first();
-        $this->assertSame('5521999998888', $created->phone);
+        $this->assertNull($created->phone);
         $this->assertNull($created->phone_verified_at);
+        // No primeiro acesso, a própria pessoa informa e confirma o número.
+        $this->actingAs($created)->get(route('home'))->assertRedirect(route('phone.show'));
+        $this->get(route('phone.show'))->assertInertia(fn ($p) => $p->where('step', 'phone')->where('phone', null));
     }
 
     // ---------------------------------------------------------------- recuperação de senha

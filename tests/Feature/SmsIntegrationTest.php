@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Account;
+use App\Models\ActivityLog;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\Integration;
@@ -168,7 +169,7 @@ class SmsIntegrationTest extends TestCase
     public function test_status_lists_what_is_missing_and_compose_masks_secrets(): void
     {
         $sms = app(SmsService::class);
-        $this->assertContains('Conecte um provedor de SMS (SMS Mais ou Comtele) em Integrações.', $sms->status('signing_invite')['issues']);
+        $this->assertContains('Conecte um provedor de SMS (SMS Mais ou Comtele) em Superadmin › SMS › Conexão.', $sms->status('signing_invite')['issues']);
         Integration::create(['type' => 'sms', 'active' => true, 'credentials' => ['api_key' => self::KEY, 'api' => 'v4']]);
         $sms->forget(); // credenciais lidas uma vez por instância (por requisição ou job)
         $this->assertContains('Escolha a rota de envio da Comtele em Superadmin › SMS.', $sms->status('signing_invite')['issues']);
@@ -204,7 +205,10 @@ class SmsIntegrationTest extends TestCase
         $this->post(route('superadmin.integrations.test', 'sms'))->assertSessionHas('success');
         $this->assertSame(17, (int) $i->fresh()->credential('route'));
         $this->assertTrue(app(SmsService::class)->configured());
-        $this->get(route('superadmin.integrations.index', ['tab' => 'sms']))->assertInertia(fn ($p) => $p->where('integrations.sms.credentials.api_key', '••••5555')->where('smsWebhookUrl', fn ($url) => str_ends_with($url, '/webhooks/sms/'.$i->credential('webhook_token'))));
+        // As credenciais e o webhook ficam na aba Conexão de Superadmin › SMS (o antigo Integrações › Comtele leva para lá).
+        $this->get(route('superadmin.integrations.index', ['tab' => 'sms']))->assertRedirect(route('superadmin.sms.index', ['tab' => 'conexao']));
+        $this->get(route('superadmin.sms.index', ['tab' => 'conexao']))->assertInertia(fn ($p) => $p->where('providers', fn ($list) => ($comtele = collect($list)->firstWhere('key', 'comtele'))
+            && $comtele['credentials']['api_key'] === '••••5555' && str_ends_with((string) $comtele['webhook']['url'], '/webhooks/sms/'.$i->credential('webhook_token'))));
 
         $this->put(route('superadmin.integrations.update', 'sms'), ['active' => true, 'credentials' => ['api_key' => '••••5555', 'api' => 'v4', 'route' => 99]]);
         $this->post(route('superadmin.integrations.test', 'sms'))->assertSessionHas('error');
@@ -324,7 +328,7 @@ class SmsIntegrationTest extends TestCase
         $this->assertSame(40, strlen($new));
         $this->webhook(['messageStatus' => 'Delivered'])->assertNotFound();
         $this->webhook(['messageStatus' => 'Delivered'], $new)->assertNoContent();
-        $this->get(route('superadmin.integrations.index', ['tab' => 'sms']))->assertInertia(fn ($p) => $p->where('integrations.sms.credentials.webhook_token', '••••'.substr($new, -4)));
+        $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p->where('integrations.sms.credentials.webhook_token', '••••'.substr($new, -4)));
     }
 
     public function test_webhook_is_refused_without_a_configured_token(): void
@@ -458,11 +462,17 @@ class SmsIntegrationTest extends TestCase
         $plan = Plan::factory()->create(['name' => 'Starter', 'price' => 0]);
         $sa = User::factory()->superadmin()->create();
         $this->actingAs($sa)->get(route('superadmin.settings.general'))->assertInertia(fn ($p) => $p->where('settings.signup_enabled', false)->where('signup.url', route('signup'))->has('signup.issues'));
-        $this->post(route('superadmin.system.settings'), ['app_name' => 'ODSign', 'signup_enabled' => true, 'signup_plan_id' => $plan->id, 'signup_terms_url' => 'nao-e-url'])->assertSessionHasErrors('signup_terms_url');
-        $this->post(route('superadmin.system.settings'), ['app_name' => 'ODSign', 'signup_enabled' => true, 'signup_plan_id' => $plan->id, 'signup_terms_url' => 'https://odsign.test/termos', 'signup_privacy_url' => null])->assertSessionHas('success');
+        $this->post(route('superadmin.system.settings'), ['app_name' => 'ODSign', 'signup_enabled' => true, 'signup_terms_url' => 'nao-e-url'])->assertSessionHasErrors('signup_terms_url');
+        // O plano das novas contas é escolhido em Planos (módulo Planos); Configurações gerais ignora o campo antigo.
+        $this->put(route('superadmin.plans.signup'), ['plan_id' => $plan->id])->assertSessionHas('success');
+        $this->assertTrue(ActivityLog::where('action', 'signup_plan_changed')->where('target_id', $plan->id)->exists());
+        $this->post(route('superadmin.system.settings'), ['app_name' => 'ODSign', 'signup_enabled' => true, 'signup_plan_id' => null, 'signup_terms_url' => 'https://odsign.test/termos', 'signup_privacy_url' => null])->assertSessionHas('success');
         $signup = app(SignupService::class);
         $this->assertTrue($signup->enabled());
         $this->assertSame($plan->id, $signup->plan()->id);
+        $this->get(route('superadmin.plans.index'))->assertInertia(fn ($p) => $p->where('signup.plan_id', $plan->id)->where('signup.default_plan', 'Starter'));
+        $this->get(route('superadmin.settings.general'))->assertInertia(fn ($p) => $p->where('signup.default_plan', 'Starter')->missing('settings.signup_plan_id'));
+        $this->put(route('superadmin.plans.signup'), ['plan_id' => Plan::factory()->create(['active' => false])->id])->assertSessionHasErrors('plan_id');
         $this->assertSame('https://odsign.test/termos', $signup->termsUrl());
         // Salvar sem os campos do cadastro (outra tela/versão) não desliga o cadastro.
         $this->post(route('superadmin.system.settings'), ['app_name' => 'ODSign'])->assertSessionHas('success');

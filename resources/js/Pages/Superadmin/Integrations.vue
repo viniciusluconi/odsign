@@ -2,12 +2,11 @@
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, ArrowRight, CircleAlert, CircleCheck, CircleMinus, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, MessagesSquare, MoreVertical, Sparkles, Stamp, Webhook } from '@/icons';
+import { ArrowLeft, CircleAlert, CircleCheck, CircleMinus, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, MessagesSquare, MoreVertical, Sparkles, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import ModuleReviewDrawer from '@/Components/Superadmin/ModuleReviewDrawer.vue';
 import OAuthClients, { type OAuthClientRow } from '@/Components/Superadmin/OAuthClients.vue';
-import SmsProviderFields from '@/Components/Superadmin/Sms/SmsProviderFields.vue';
 import SealCertificatePanel, { type SealInfo } from '@/Components/Superadmin/Proofs/SealCertificatePanel.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import UiAlert from '@/Components/ui/UiAlert.vue';
@@ -31,7 +30,7 @@ type Tone = 'success' | 'danger' | 'warning' | 'neutral';
 interface ReviewInfo { id: number; status: string; status_label: string; last_review_at: string | null; available_at: string | null; available_at_label: string | null }
 interface Reviews { items: Record<string, ReviewInfo>; running: string | null; types: string[]; aliases: Record<string, string>; blockers: string[] }
 interface FreeTsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
-const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; whatsappWebhookUrl: string; smsWebhookUrl: string | null; smsMaisWebhookUrl: string | null; smsApis: { value: string; label: string }[]; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; reviews: Reviews | null; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; oauthClients: OAuthClientRow[] }>();
+const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; reviews: Reviews | null; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; oauthClients: OAuthClientRow[] }>();
 
 /** Grupos da visão geral, na ordem em que aparecem. */
 const GROUPS = [
@@ -42,12 +41,16 @@ const GROUPS = [
 ] as const;
 type GroupKey = (typeof GROUPS)[number]['key'];
 
-/** Catálogo exibido: grupo, nome, descrição e ícone de cada integração (na ordem dos grupos). */
-const CATALOG: { type: string; group: GroupKey; name: string; title: string; description: string; icon: Component }[] = [
+/**
+ * Catálogo exibido: grupo, nome, descrição e ícone de cada integração (na ordem dos grupos). Com `page`, a integração tem
+ * a página no próprio canal (WhatsApp e SMS, aba Conexão, com credenciais, teste e webhook): aqui ficam só a situação, o
+ * teste, o liga/desliga e a revisão, e Configurar leva para lá.
+ */
+const CATALOG: { type: string; group: GroupKey; name: string; title: string; description: string; icon: Component; page?: string }[] = [
     { type: 'mail', group: 'messages', name: 'E-mail', title: 'E-mail (SMTP ou SES)', description: 'Convites de assinatura, lembretes, redefinição de senha e notificações.', icon: Mail },
-    { type: 'whatsapp', group: 'messages', name: 'WhatsApp', title: 'WhatsApp (Cloud API da Meta)', description: 'WhatsApp da plataforma: códigos de verificação, convites com link pessoal, lembretes e recuperação de senha.', icon: MessageCircle },
-    { type: 'smsmais', group: 'messages', name: 'SMS Mais', title: 'SMS Mais (SMS)', description: 'Provedor principal do SMS da plataforma: código do cadastro público, códigos de acesso, convites e avisos (forma de envio SMS) e lembretes de cobrança.', icon: MessageSquareText },
-    { type: 'sms', group: 'messages', name: 'Comtele', title: 'Comtele (SMS)', description: 'Reserva automática do SMS da plataforma quando o principal recusa ou está fora do ar (ordem e liga/desliga em Superadmin › SMS).', icon: MessagesSquare },
+    { type: 'whatsapp', group: 'messages', name: 'WhatsApp', title: 'WhatsApp (Cloud API da Meta)', description: 'WhatsApp da plataforma: códigos, convites com link pessoal e lembretes. Credenciais em WhatsApp › Conexão.', icon: MessageCircle, page: 'superadmin.whatsapp.index' },
+    { type: 'smsmais', group: 'messages', name: 'SMS Mais', title: 'SMS Mais (SMS)', description: 'Provedor principal do SMS da plataforma: códigos, convites, avisos e lembretes de cobrança. Credenciais em SMS › Conexão.', icon: MessageSquareText, page: 'superadmin.sms.index' },
+    { type: 'sms', group: 'messages', name: 'Comtele', title: 'Comtele (SMS)', description: 'Reserva automática do SMS da plataforma quando o principal recusa ou está fora do ar. Credenciais em SMS › Conexão.', icon: MessagesSquare, page: 'superadmin.sms.index' },
     { type: 'asaas', group: 'platform', name: 'Asaas', title: 'Asaas (cobranças)', description: 'Assinaturas, cobranças avulsas, boleto/PIX e suspensão automática por inadimplência.', icon: CreditCard },
     { type: 's3', group: 'platform', name: 'Armazenamento S3', title: 'Armazenamento S3 / compatível', description: 'Documentos e PDFs assinados em AWS S3, MinIO, Cloudflare R2, Wasabi e similares.', icon: HardDrive },
     { type: 'google', group: 'platform', name: 'Google', title: 'Google (Continuar com o Google)', description: 'Entrar e criar conta com a conta Google no endereço do login, pelo OAuth com PKCE: só nome e e-mail, nenhum token guardado.', icon: LogIn },
@@ -69,20 +72,19 @@ watch(
 const page = usePage();
 /** Erro de validação de um campo das credenciais (ex.: ambiente ou dias do Asaas). */
 const credError = (f: string) => ((page.props.errors ?? {}) as Record<string, string>)[`credentials.${f}`];
-/** Campos do SMS (SMS Mais e Comtele) vêm do componente compartilhado com Superadmin › SMS. */
-function setSmsCredentials(c: Record<string, unknown>) {
-    if (current.value) forms[current.value.type].credentials = c as Record<string, string | null>;
-}
-/** Erros de validação das credenciais (campos do SMS). */
-const credErrors = computed(() => (page.props.errors ?? {}) as Record<string, string>);
 /** Erro do destinatário do e-mail de teste. */
 const testToError = computed(() => ((page.props.errors ?? {}) as Record<string, string>).to);
 
 const anthropicMode = computed(() => forms.anthropic?.credentials.mode || 'api');
 const icpBrand = computed(() => [true, 1, '1', 'true'].includes(forms.icp_seal?.credentials.icp_brand as never));
 
-// Lista → página da integração: cada troca entra no histórico (Voltar volta à lista).
-const tab = useTabUrl(props.tab, ['overview', ...CATALOG.map((c) => c.type)], 'overview', { push: true });
+// Lista → página da integração: cada troca entra no histórico (Voltar volta à lista). WhatsApp e SMS abrem no próprio canal.
+const tab = useTabUrl(props.tab, ['overview', ...CATALOG.filter((c) => !c.page).map((c) => c.type)], 'overview', { push: true });
+function configure(t: string) {
+    const c = CATALOG.find((x) => x.type === t);
+    if (c?.page) router.visit(route(c.page, { tab: 'conexao' }));
+    else tab.value = t;
+}
 // Da lista para a integração (e de volta) a página troca inteira: volta ao topo, como numa página nova.
 watch(tab, () => window.scrollTo(0, 0));
 
@@ -99,10 +101,40 @@ const test = (t: string) => {
     testing.value = true;
     router.post(route('superadmin.integrations.test', t), { to: testTo.value, url: testUrl.value }, { preserveScroll: true, preserveState: true, onFinish: () => (testing.value = false) });
 };
-const toggle = (t: string) => {
+const flip = (t: string) => {
     forms[t].active = !forms[t].active;
     save(t);
 };
+// Desligar para a integração na hora (cobranças, arquivos, envios...): confirma com o que muda. Ligar não pede.
+const turningOff = ref<string | null>(null);
+const offOpen = computed({ get: () => !!turningOff.value, set: (v) => !v && (turningOff.value = null) });
+const toggle = (t: string) => (forms[t].active ? (turningOff.value = t) : flip(t));
+function confirmOff() {
+    if (turningOff.value) flip(turningOff.value);
+    turningOff.value = null;
+}
+/** O que deixa de funcionar ao desligar cada integração sem a configuração do .env deste servidor. */
+const OFF_IMPACT: Record<string, string> = {
+    mail: 'nenhum e-mail da plataforma sai: convites, lembretes, códigos, redefinição de senha e avisos.',
+    whatsapp: 'nada mais sai pelo WhatsApp: códigos, convites, lembretes e avisos de todas as contas e as respostas do Atendimento.',
+    smsmais: 'os SMS saem só pela Comtele, se ela estiver pronta; sem ela, nenhum SMS da plataforma sai.',
+    sms: 'a Comtele deixa de ser a reserva: se a SMS Mais recusar ou sair do ar, os SMS não saem.',
+    asaas: 'param as cobranças, os links de pagamento, a contratação online e a suspensão por inadimplência.',
+    s3: 'os documentos voltam para o disco deste servidor, e os que já estão no S3 ficam inacessíveis pelo ODSign.',
+    google: 'o botão Continuar com o Google some do login e do cadastro; quem entrava por ele usa a senha (ou Esqueci minha senha) ou o código por SMS.',
+    freetsa: 'os envelopes concluídos a partir de agora saem sem o carimbo do tempo (os já carimbados não mudam).',
+    icp_seal: 'os envelopes concluídos a partir de agora saem sem o selo ICP-Brasil da operadora e a trilha diz só "eletronicamente" (os já selados não mudam).',
+    webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
+    github: 'o push do código para o GitHub pelo painel (antes da troca de versão) para de funcionar.',
+    anthropic: 'param a IA do Superadmin (notas da versão, commits e revisão de módulos) e o assistente do Atendimento, que volta às respostas automáticas.',
+};
+const offText = computed(() => {
+    const t = turningOff.value;
+    if (!t) return '';
+    if (t === 'mail' && props.envFallback.mail) return 'Os e-mails da plataforma (convites, lembretes, códigos e redefinição de senha) passam a sair pela configuração do .env deste servidor. Confira se ela entrega de verdade antes de desligar.';
+    if (props.envFallback[t] && !['freetsa', 'icp_seal', 'webhooks'].includes(t)) return 'As credenciais desta tela deixam de valer e o ODSign volta a usar a configuração do .env deste servidor.';
+    return `${['freetsa', 'icp_seal', 'webhooks'].includes(t) ? 'Ao desligar,' : 'Sem a configuração no .env deste servidor,'} ${OFF_IMPACT[t] ?? 'ela para de funcionar até você ligar de novo.'}`;
+});
 
 /** Situação resumida (badge, cor e detalhe). */
 function status(i: I): { label: string; tone: Tone; detail: string; icon: Component } {
@@ -142,7 +174,7 @@ const activeHelp = computed(() => {
     return props.envFallback[c.type] ? 'Desligada: usa a configuração do .env deste servidor.' : 'Desligada: não há configuração no .env deste servidor.';
 });
 const rowMenu = (t: string) => [
-    { label: 'Configurar', action: () => (tab.value = t) },
+    { label: CATALOG.find((c) => c.type === t)?.page ? 'Configurar no canal' : 'Configurar', action: () => configure(t) },
     { label: 'Testar conexão', action: () => test(t) },
     { divider: true, label: '' },
     { label: forms[t].active ? 'Desligar' : 'Ligar', action: () => toggle(t) },
@@ -219,8 +251,6 @@ const openReview = (t: string) => {
     if (r) drawer.value = { id: r.id, name: nameOf(t) };
 };
 const REVIEW_TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integro: 'success', nao_integro: 'danger', error: 'danger', running: 'info', canceled: 'neutral' };
-/** Endereço do webhook do SMS da integração aberta (Comtele ou SMS Mais). */
-const smsHook = computed(() => (current.value?.type === 'sms' ? props.smsWebhookUrl : props.smsMaisWebhookUrl));
 </script>
 
 <template>
@@ -255,7 +285,7 @@ const smsHook = computed(() => (current.value?.type === 'sms' ? props.smsWebhook
                             <!-- Célula principal encolhe (w-full max-w-0): com o menu lateral aberto, a área do conteúdo fica mais
                                  estreita no lg do que no md. A fonte sai da própria situação (Ativa/Via .env/Desligada). -->
                             <td class="w-full max-w-0">
-                                <button type="button" class="flex w-full items-center gap-3 text-left" @click="tab = x.type">
+                                <button type="button" class="flex w-full items-center gap-3 text-left" @click="configure(x.type)">
                                     <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="x.icon" :size="20" /></span>
                                     <span class="min-w-0">
                                         <span class="block font-medium hover:underline">{{ x.name }}</span>
@@ -366,25 +396,6 @@ const smsHook = computed(() => (current.value?.type === 'sms' ? props.smsWebhook
                                 <div><dt class="text-xs text-ink-700">Branch atual</dt><dd class="text-xs font-medium tabular-nums">{{ gitRemote?.branch ?? '—' }}</dd></div>
                             </dl>
                         </template>
-                        <template v-else-if="current.type === 'whatsapp'">
-                            <p class="text-sm text-ink-700">Um único WhatsApp da plataforma, usado por todas as contas (ninguém conecta o próprio). Use um token permanente de usuário do sistema do Gerenciador de Negócios da Meta.</p>
-                            <UiInput v-model="forms.whatsapp.credentials.token" label="Token de acesso (usuário do sistema)" placeholder="EAAG..." autocomplete="off" help="Permissões: whatsapp_business_management e whatsapp_business_messaging (e business_management)." :error="credError('token')" />
-                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <UiInput v-model="forms.whatsapp.credentials.waba_id" label="ID da conta WhatsApp Business" inputmode="numeric" autocomplete="off" :error="credError('waba_id')" />
-                                <UiInput v-model="forms.whatsapp.credentials.phone_number_id" label="ID do número que envia" inputmode="numeric" autocomplete="off" help="Depois do teste, troque o número em Superadmin › WhatsApp." :error="credError('phone_number_id')" />
-                            </div>
-                            <div class="grid grid-cols-1 gap-3 border-t border-ink-100 pt-4 sm:grid-cols-2">
-                                <UiInput v-model="forms.whatsapp.credentials.app_id" label="ID do app (Meta for Developers)" inputmode="numeric" autocomplete="off" :error="credError('app_id')" />
-                                <UiInput v-model="forms.whatsapp.credentials.app_secret" label="Segredo do app" autocomplete="off" help="Confere a assinatura dos webhooks (X-Hub-Signature-256)." :error="credError('app_secret')" />
-                            </div>
-                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <UiInput v-model="forms.whatsapp.credentials.verify_token" label="Token de verificação do webhook" autocomplete="off" help="Vazio: gerado ao salvar." :error="credError('verify_token')" />
-                                <UiInput v-model="forms.whatsapp.credentials.api_version" label="Versão da Graph API" placeholder="v27.0" :error="credError('api_version')" />
-                            </div>
-                        </template>
-                        <template v-else-if="current.type === 'sms' || current.type === 'smsmais'">
-                            <SmsProviderFields :credentials="forms[current.type].credentials" :type="current.type" :apis="smsApis" :errors="credErrors" @update:credentials="setSmsCredentials" />
-                        </template>
                         <template v-else-if="current.type === 'anthropic'">
                             <UiField label="Conexão usada">
                                 <UiRadio v-model="forms.anthropic.credentials.mode" name="anthropic-mode" :options="anthropicModes" />
@@ -480,30 +491,6 @@ const smsHook = computed(() => (current.value?.type === 'sms' ? props.smsWebhook
                         </div>
                     </UiCard>
 
-                    <template v-if="current.type === 'whatsapp'">
-                        <UiCard title="Webhook do WhatsApp">
-                            <p class="mb-3 text-sm text-ink-700">No app da Meta (WhatsApp › Configuração), use esta URL de retorno e o token de verificação salvo ao lado, ou configure automaticamente em Superadmin › WhatsApp.</p>
-                            <UiCopyField :value="whatsappWebhookUrl" what="Endereço" compact />
-                        </UiCard>
-                        <UiCard title="Modelos, ações e números">
-                            <p class="text-sm text-ink-700">Crie e acompanhe os modelos de mensagem, escolha o modelo de cada ação e veja os números conectados e o histórico de envios.</p>
-                            <UiButton class="mt-3 w-full" variant="secondary" :href="route('superadmin.whatsapp.index')">Abrir WhatsApp<ArrowRight :size="20" /></UiButton>
-                        </UiCard>
-                    </template>
-                    <template v-if="current.type === 'sms' || current.type === 'smsmais'">
-                        <UiCard :title="current.type === 'sms' ? 'Webhook da Comtele' : 'Webhook da SMS Mais'">
-                            <template v-if="smsHook">
-                                <p v-if="current.type === 'sms'" class="mb-3 text-sm text-ink-700">No portal da Comtele, cadastre esta URL como webhook de status e de respostas. O token secreto vai na própria URL (a Comtele não assina os avisos): não a compartilhe.</p>
-                                <p v-else class="mb-3 text-sm text-ink-700">No painel da SMS Mais, em API &amp; Integrações, cadastre esta URL no webhook de entrega (deixe o token de lá vazio ou use o mesmo do fim da URL). O token secreto vai na própria URL: não a compartilhe.</p>
-                                <UiCopyField :value="smsHook" what="Endereço" compact />
-                            </template>
-                            <p v-else class="text-sm text-ink-700">Salve a integração para gerar a URL do webhook.</p>
-                        </UiCard>
-                        <UiCard title="Ordem de envio, mensagens e histórico">
-                            <p class="text-sm text-ink-700">Defina o provedor principal e a reserva, {{ current.type === 'sms' ? 'escolha a rota de envio da Comtele, ' : '' }}revise o texto de cada mensagem e acompanhe as entregas.</p>
-                            <UiButton class="mt-3 w-full" variant="secondary" :href="route('superadmin.sms.index')">Abrir SMS<ArrowRight :size="20" /></UiButton>
-                        </UiCard>
-                    </template>
                     <UiCard v-if="current.type === 'asaas'" title="Webhook do Asaas">
                         <p class="mb-3 text-sm text-ink-700">Cole esta URL no painel do Asaas, com o mesmo token configurado ao lado.</p>
                         <UiCopyField :value="webhookUrl" what="Endereço" compact />
@@ -521,6 +508,17 @@ const smsHook = computed(() => (current.value?.type === 'sms' ? props.smsWebhook
             </div>
             <SealCertificatePanel v-if="current.type === 'icp_seal'" :seal="seal" class="mt-6" />
         </template>
+
+        <UiModal v-model:open="offOpen" :title="`Desligar ${turningOff ? nameOf(turningOff) : ''} no painel?`" size="sm">
+            <div class="space-y-3 text-sm">
+                <p>{{ offText }}</p>
+                <p class="text-ink-700">As credenciais continuam salvas; para voltar, ligue de novo.</p>
+            </div>
+            <template #footer>
+                <UiButton variant="ghost" @click="turningOff = null">Cancelar</UiButton>
+                <UiButton variant="danger" :loading="saving" @click="confirmOff">Desligar</UiButton>
+            </template>
+        </UiModal>
 
         <UiModal v-model:open="confirmOpen" :title="`Revisar integração · ${confirming ? nameOf(confirming) : ''}`">
             <div class="space-y-3 text-sm">

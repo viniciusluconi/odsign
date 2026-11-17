@@ -26,12 +26,14 @@ export interface SmsProvider {
     key: 'smsmais' | 'comtele';
     label: string;
     position: number;
-    /** Tipo da integração em Superadmin › Integrações ("sms" é a Comtele). */
+    /** Tipo da integração (rotas de Integrações; "sms" é a Comtele). */
     integration: string;
     enabled: boolean;
     configured: boolean;
     has_key: boolean;
     source: 'panel' | 'env' | null;
+    /** O .env deste servidor tem credenciais deste provedor (valem com a integração desligada no painel). */
+    env_available: boolean;
     active: boolean;
     credentials: Record<string, string | boolean | number | null>;
     last_test_ok: boolean | null;

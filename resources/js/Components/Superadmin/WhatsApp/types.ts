@@ -165,10 +165,12 @@ export interface WaJourneys {
     number: WaNumber | null;
     portfolio_limit: number | 'unlimited' | null;
     budget_used: number;
-    consents: number;
+    /** Usuários que pediram para parar o marketing pelo WhatsApp (de users, os ativos sem Superadmin). */
+    stopped: number;
     users: number;
-    /** Contatos do chat do site com o aceite das ofertas dado no chat. */
-    lead_consents: number;
+    /** Contatos do chat do site com WhatsApp e, deles, os que responderam "Agora não" ou pediram para parar. */
+    leads: number;
+    lead_stopped: number;
     steps: WaJourneyStep[];
     recent: WaJourneySend[];
 }
@@ -205,6 +207,10 @@ export interface WaConnection {
     configured: boolean;
     active: boolean;
     env: boolean;
+    /** Aba Conexão: credenciais com os segredos mascarados (IntegrationController::presented). */
+    credentials: Record<string, string | null>;
+    /** O .env deste servidor tem um WhatsApp completo (vale com a integração desligada no painel). */
+    env_available: boolean;
     last_test_ok: boolean | null;
     last_error: string | null;
     tested_at: string | null;
@@ -263,13 +269,13 @@ export interface WaChatDetail extends WaChatRow {
     /** App: a tela de onde a pessoa escreveu; app e site: a última consulta do chat. */
     screen: string | null;
     last_seen_at: string | null;
-    /** Site: o nome e o WhatsApp informados no chat, o aceite das ofertas, o aviso da resposta e a origem. */
+    /** Site: o nome e o WhatsApp informados no chat, a resposta às ofertas, o aviso da resposta e a origem. */
     site: WaSiteInfo | null;
 }
 
 /**
  * Chat do site: o que a pessoa informou no chat (sem conferência; nas conversas antigas, o formulário com e-mail), o
- * aceite das ofertas, como a resposta da equipe chega a quem saiu do chat e de onde a conversa começou.
+ * resposta às ofertas, como a resposta da equipe chega a quem saiu do chat e de onde a conversa começou.
  */
 export interface WaSiteInfo {
     name: string | null;
@@ -278,7 +284,7 @@ export interface WaSiteInfo {
     company: string | null;
     /** A identidade do contato já foi confirmada pelo código no e-mail como de um usuário (nesta conversa ou em outra). */
     contact_user: { id: number; name: string; email: string; at: string | null } | null;
-    /** Dicas e ofertas pelo WhatsApp: aceitou, não quis ou ainda não respondeu (null). */
+    /** Dicas e ofertas pelo WhatsApp: aceitou, pediu para parar ("Agora não", SAIR...) ou não respondeu (null: recebe). */
     offers: 'accepted' | 'declined' | null;
     offers_at: string | null;
     /** Fora do chat, a resposta da equipe vai pelo WhatsApp, pelo e-mail (conversas antigas) ou não chega (modelo não aprovado). */
@@ -348,9 +354,30 @@ export interface WaChatList {
     counts: WaChatCounts;
 }
 
+/**
+ * Resumo da conta ao lado da conversa (WhatsAppChat::summary), pelos módulos de quem vê: a conta e o uso só com Contas,
+ * a cobrança vencida só com Cobranças. Null: a conversa não é de nenhum usuário.
+ */
+export interface WaChatSummary {
+    user: {
+        id: number;
+        name: string;
+        email: string;
+        last_login_at: string | null;
+        /** session: logado no app; verified: código no e-mail; hint: só o mesmo celular (não confirmado). */
+        identity: 'session' | 'verified' | 'hint';
+        can_impersonate: boolean;
+    };
+    /** status: a situação do plano (AccountUsage::status: active, trial, free, free_ended, canceled, overdue, awaiting_plan, suspended) ou deleted. */
+    account: { id: number; name: string; active: boolean; plan: string | null; status: string; status_label: string; envelopes: { used: number; limit: number | null } } | null;
+    /** oldest_due: data pura (aaaa-mm-dd) da cobrança vencida mais antiga; days: há quantos dias venceu. */
+    billing: { account_id: number; overdue_count: number; overdue_total: number; oldest_due: string | null; days: number | null } | null;
+}
+
 export interface WaChatThread {
     conversation: WaChatDetail;
     counts: WaChatCounts;
+    summary: WaChatSummary | null;
     items: WaChatItem[];
     has_more: boolean;
 }
@@ -436,7 +463,7 @@ export interface WaChatTemplate {
     /** Texto com os {{…}} do modelo (a prévia troca pelo que a equipe digita). */
     preview: WaPreviewData;
     fields: { key: string; name: string; component: 'header' | 'body' | 'button'; label: string; hint: string; value: string }[];
-    /** Motivo para não enviar a este número (marketing sem aceite). */
+    /** Motivo para não enviar a este número (marketing para quem pediu para parar ou só aparece como signatário). */
     blocked: string | null;
 }
 
@@ -457,12 +484,17 @@ export function modeBadge(c: Pick<WaChatRow, 'mode' | 'assignee'>, assistantActi
     return c.assignee.id === me ? { label: 'Com você', tone: 'success' } : { label: c.assignee.name, tone: 'info' };
 }
 
-/** Aba Chat (WhatsAppController::chat). */
+/** Filas da triagem do Atendimento (?fila=, WhatsAppChat::QUEUES). */
+export type WaChatQueue = 'aguardando' | 'comigo' | 'nao-lidas';
+
+/** Superadmin › Atendimento (WhatsAppChatController::screen). */
 export interface WaChat extends WaChatList {
     assistant: WaAssistant;
     stats: WaChatStats;
     support_hours: string;
     open: number | null;
+    /** Fila do link (?fila=); null: todas. */
+    queue: WaChatQueue | null;
     me: number;
     quick_replies: WaQuickReply[];
     media: WaMediaRules;

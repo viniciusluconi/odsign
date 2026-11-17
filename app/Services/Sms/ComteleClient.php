@@ -110,7 +110,7 @@ class ComteleClient implements SmsProvider
     protected function http(): PendingRequest
     {
         if (! $this->key) {
-            throw new SmsException('Informe a API key da Comtele em Integrações › Comtele.');
+            throw new SmsException('Informe a API key da Comtele em Superadmin › SMS › Conexão.');
         }
 
         return Http::baseUrl(self::BASE_URLS[$this->api])->acceptJson()->asJson()->connectTimeout(5)->timeout(20)

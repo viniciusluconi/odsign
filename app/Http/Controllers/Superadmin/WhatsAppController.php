@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Superadmin\Concerns\ListsFailedSends;
 use App\Models\Integration;
 use App\Models\Setting;
 use App\Models\SupportContact;
@@ -29,12 +30,15 @@ use Inertia\Response;
 use RuntimeException;
 
 /**
- * Superadmin › WhatsApp: números conectados, modelos (criar, ver, editar, excluir, sincronizar), modelo de cada
- * ação da plataforma e jornadas. As conversas (tudo o que foi enviado e recebido) ficam em Superadmin › Atendimento
- * (WhatsAppChatController). As credenciais ficam em Integrações › WhatsApp.
+ * Superadmin › WhatsApp, com tudo do canal num lugar só (as mesmas abas do SMS): Visão geral (números conectados e conta),
+ * Mensagens (o modelo de cada ação da plataforma), Modelos (criar, ver, editar, excluir, sincronizar), Jornadas, Envios
+ * com falha e Conexão (credenciais, teste e webhook; salvas e testadas pelas rotas de Integrações, com a mesma validação
+ * e cifra). As conversas (tudo o que foi enviado e recebido) ficam em Superadmin › Atendimento (WhatsAppChatController).
  */
 class WhatsAppController extends Controller
 {
+    use ListsFailedSends;
+
     public function __construct(protected WhatsAppService $whatsapp) {}
 
     public function index(Request $request): Response|RedirectResponse
@@ -56,6 +60,9 @@ class WhatsAppController extends Controller
                 'configured' => $this->whatsapp->configured(),
                 'active' => (bool) $integration?->active,
                 'env' => ! $integration?->active && $this->whatsapp->configured(),
+                // Aba Conexão: as credenciais com os segredos mascarados e se o .env deste servidor tem um WhatsApp.
+                'credentials' => IntegrationController::presented('whatsapp')['credentials'],
+                'env_available' => IntegrationController::envFallback()['whatsapp'],
                 'last_test_ok' => $integration?->last_test_ok,
                 'last_error' => $integration?->last_error,
                 'tested_at' => $integration?->last_tested_at?->toIso8601String(),
@@ -92,8 +99,38 @@ class WhatsAppController extends Controller
             'brandImage' => WhatsAppActions::headerImageUrl(TemplateBuilder::BRAND_IMAGE),
             'relationshipNumberId' => $this->whatsapp->relationshipNumberId(),
             'journeys' => fn () => $this->journeys(),
+            'failures' => fn () => $this->failures($request),
+            'failureFilters' => $this->failureFilters($request),
             'appName' => config('app.name'),
         ]);
+    }
+
+    /**
+     * Aba Envios com falha: as mensagens que a Meta recusou (com o código e o texto do erro) ou que nem saíram, no
+     * período, com a ação, o destino mascarado, a conta e a conversa do Atendimento.
+     *
+     * @return array{meta: array<string, int>, data: list<array<string, mixed>>}
+     */
+    protected function failures(Request $request): array
+    {
+        $filters = $this->failureFilters($request);
+        $since = $this->failureSince($filters['period']);
+        $page = WhatsappMessage::with('account:id,name')->where('status', $filters['failure'])
+            ->when($since, fn ($q) => $q->where('created_at', '>=', $since))
+            ->latest('id')->paginate(25)->withQueryString();
+
+        return ['meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()], 'data' => collect($page->items())->map(fn (WhatsappMessage $m) => [
+            'id' => $m->id,
+            'at' => ($m->failed_at ?? $m->created_at)?->toIso8601String(),
+            'action_label' => WhatsAppActions::label($m->action),
+            'template' => $m->template_name,
+            // Quem usa nome de usuário no WhatsApp pode não ter número: o destino é o BSUID, que não vai para a tela.
+            'to' => MetaClient::isBsuid($m->to) ? 'Nome de usuário do WhatsApp' : Phone::mask($m->to),
+            'account' => $m->account ? ['id' => $m->account->id, 'name' => $m->account->name] : null,
+            'code' => $m->error_code,
+            'error' => $m->error,
+            'conversation_id' => $m->conversation_id,
+        ])->values()->all()];
     }
 
     /** Aba Jornadas: ajustes, número de relacionamento, condições do marketing e resultados por etapa. */
@@ -117,10 +154,12 @@ class WhatsAppController extends Controller
             'number' => $this->whatsapp->relationshipNumber(),
             'portfolio_limit' => $limit === PHP_INT_MAX ? 'unlimited' : $limit,
             'budget_used' => $journeys->budgetUsed(),
-            'consents' => User::whereNotNull('marketing_whatsapp_at')->where('is_superadmin', false)->count(),
+            // O marketing vai para todos, menos quem pediu para parar (MarketingConsent).
+            'stopped' => User::whereNotNull('marketing_whatsapp_stopped_at')->where('is_superadmin', false)->where('status', 'active')->count(),
             'users' => User::where('is_superadmin', false)->where('status', 'active')->count(),
-            // Quem conversou pelo chat do site e aceitou as ofertas ali (as etapas lead_* só vão para quem não tem cadastro).
-            'lead_consents' => SupportContact::whereNotNull('marketing_whatsapp_at')->whereNotNull('phone')->count(),
+            // Quem conversou pelo chat do site (as etapas lead_* só vão para quem não tem cadastro).
+            'leads' => SupportContact::whereNotNull('phone')->count(),
+            'lead_stopped' => SupportContact::whereNotNull('phone')->whereNotNull('marketing_whatsapp_stopped_at')->count(),
             'steps' => $journeys->stats(),
             'recent' => $journeys->recent(),
         ];
@@ -293,7 +332,7 @@ class WhatsAppController extends Controller
         // Integração desligada no painel: o envio segue pelo .env (WHATSAPP_PHONE_NUMBER_ID), não por esta escolha.
         return $i->active
             ? back()->with('success', 'Número escolhido para enviar as mensagens.')
-            : back()->with('error', 'Número salvo em Integrações › WhatsApp, mas a integração está desligada'.($this->whatsapp->configured() ? ': as mensagens continuam saindo pelas credenciais do .env' : '').'. Ligue a integração para usar este número.');
+            : back()->with('error', 'Número salvo, mas a integração está desligada em WhatsApp › Conexão'.($this->whatsapp->configured() ? ': as mensagens continuam saindo pelas credenciais do .env' : '').'. Ligue a integração para usar este número.');
     }
 
     public function register(Request $request, string $id)

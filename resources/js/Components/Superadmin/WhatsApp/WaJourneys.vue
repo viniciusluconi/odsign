@@ -14,8 +14,8 @@ import { TEMPLATE_TONE, type WaJourneySend, type WaJourneyStep, type WaJourneys 
 
 /**
  * Superadmin › WhatsApp › Jornadas (docs/estrategia-whatsapp.md): boas-vindas, ativação, limite do plano, pedido e
- * plano para os usuários da plataforma. Mensagens da conta saem sempre; marketing só com aceite, pelo número de
- * relacionamento, depois da verificação da empresa, dentro do teto, do horário e do orçamento.
+ * plano para os usuários da plataforma. Mensagens da conta saem sempre; marketing para quem não pediu para parar, pelo
+ * número de relacionamento, depois da verificação da empresa, dentro do teto, do horário e do orçamento.
  */
 const props = defineProps<{ journeys: WaJourneys; configured: boolean }>();
 const emit = defineEmits<{ tab: [string] }>();
@@ -40,7 +40,7 @@ const verified = computed(() => limit.value === 'unlimited' || (typeof limit.val
 const readySteps = computed(() => props.journeys.steps.filter((s) => s.ready).length);
 const checklist = computed(() => [
     { ok: props.journeys.settings.enabled, label: 'Jornadas ligadas', detail: props.journeys.settings.enabled ? 'o agendador processa a cada 5 minutos' : 'nada é enviado enquanto estiver desligado' },
-    { ok: readySteps.value > 0, label: 'Modelos aprovados e ações ligadas', detail: `${readySteps.value} de ${props.journeys.steps.length} etapas prontas (Ações › Relacionamento com clientes)` },
+    { ok: readySteps.value > 0, label: 'Modelos aprovados e ações ligadas', detail: `${readySteps.value} de ${props.journeys.steps.length} etapas prontas (Mensagens › Relacionamento com clientes)` },
     { ok: !!props.journeys.number, label: 'Número de relacionamento', detail: props.journeys.number ? `${props.journeys.number.display_phone_number ?? props.journeys.number.id}${props.journeys.number.verified_name ? ' · ' + props.journeys.number.verified_name : ''}` : 'sem ele, só as mensagens da conta saem (pelo número dos convites)' },
     { ok: verified.value, label: 'Verificação da empresa na Meta', detail: limit.value === null ? 'limite do portfólio desconhecido: atualize em Visão geral' : `limite do portfólio: ${limit.value === 'unlimited' ? 'ilimitado' : `${limit.value.toLocaleString('pt-BR')} pessoas por dia`}${verified.value ? '' : ' (o marketing só sai acima de 250)'}` },
 ]);
@@ -70,8 +70,8 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
 <template>
     <div class="space-y-6">
         <UiAlert v-if="!marketingReady" tone="info" title="Marketing ainda não sai">
-            As mensagens da conta (boas-vindas, pedido, cartão recusado e plano ativado) saem assim que as jornadas estiverem ligadas e os modelos aprovados. As de marketing também precisam do aceite da pessoa, do
-            número de relacionamento e da verificação da empresa na Meta (com 250 pessoas por dia, a vaga fica para os convites e códigos de assinatura).
+            As mensagens da conta (boas-vindas, pedido, cartão recusado e plano ativado) saem assim que as jornadas estiverem ligadas e os modelos aprovados. As de marketing não vão para quem pediu para parar e também
+            precisam do número de relacionamento e da verificação da empresa na Meta (com 250 pessoas por dia, a vaga fica para os convites e códigos de assinatura).
         </UiAlert>
 
         <div class="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_380px]">
@@ -87,7 +87,7 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
                 </ul>
                 <div class="mt-3 flex flex-wrap gap-2">
                     <UiButton size="sm" variant="ghost" @click="emit('tab', 'overview')">Escolher o número</UiButton>
-                    <UiButton size="sm" variant="ghost" @click="emit('tab', 'actions')">Ver as ações</UiButton>
+                    <UiButton size="sm" variant="ghost" @click="emit('tab', 'actions')">Ver as mensagens</UiButton>
                 </div>
             </UiCard>
 
@@ -97,8 +97,8 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
                         <div class="flex justify-between gap-3"><dt class="text-ink-700">Orçamento de marketing</dt><dd class="font-medium tabular-nums">{{ money(journeys.budget_used) }} de {{ money(journeys.settings.budget) }}</dd></div>
                         <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-100"><div class="h-full rounded-full" :class="budgetPct >= 90 ? 'bg-warning-600' : 'bg-accent-600'" :style="{ width: `${budgetPct}%` }" /></div>
                     </div>
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Pessoas com aceite pelo WhatsApp</dt><dd class="font-medium tabular-nums">{{ journeys.consents }} de {{ journeys.users }}</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Contatos do chat do site com aceite</dt><dd class="font-medium tabular-nums">{{ journeys.lead_consents }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Pessoas que pediram para parar</dt><dd class="font-medium tabular-nums">{{ journeys.stopped }} de {{ journeys.users }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Contatos do chat do site que não querem ofertas</dt><dd class="font-medium tabular-nums">{{ journeys.lead_stopped }} de {{ journeys.leads }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-700">Teto por pessoa</dt><dd class="font-medium">4 a cada 30 dias</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-ink-700">Horário do marketing</dt><dd class="text-right font-medium">dias úteis 9h–19h, sábado 9h–13h</dd></div>
                 </dl>
@@ -128,7 +128,7 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
         <UiModal v-model:open="confirmCreate" title="Criar os modelos das jornadas" size="md">
             <div class="space-y-3 text-sm">
                 <p>Os modelos que faltam vão para a análise da Meta (de minutos a 24 h) e cada ação de relacionamento fica ligada ao seu. Nada é enviado antes de a Meta aprovar e de as jornadas estarem ligadas.</p>
-                <p class="text-ink-700">A imagem da boas-vindas é enviada como amostra (é preciso o ID do app em Integrações › WhatsApp).</p>
+                <p class="text-ink-700">A imagem da boas-vindas é enviada como amostra (é preciso o ID do app em WhatsApp › Conexão).</p>
             </div>
             <template #footer>
                 <UiButton variant="ghost" @click="confirmCreate = false">Cancelar</UiButton>

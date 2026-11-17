@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, History, LayoutGrid, ListChecks, MessageSquareText, RefreshCw } from '@/icons';
+import { CircleAlert, CircleCheck, History, LayoutGrid, ListChecks, MessageSquareText, Plug, RefreshCw, TriangleAlert } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
+import ChannelFailures, { type FailedSend, type FailureFilters } from '@/Components/Superadmin/ChannelFailures.vue';
 import PageTabs from '@/Components/Superadmin/PageTabs.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import SmsActionDrawer from '@/Components/Superadmin/Sms/SmsActionDrawer.vue';
 import SmsActions from '@/Components/Superadmin/Sms/SmsActions.vue';
+import SmsConnection from '@/Components/Superadmin/Sms/SmsConnection.vue';
 import SmsMessages from '@/Components/Superadmin/Sms/SmsMessages.vue';
 import SmsOverview from '@/Components/Superadmin/Sms/SmsOverview.vue';
-import SmsProviderDrawer from '@/Components/Superadmin/Sms/SmsProviderDrawer.vue';
 import { providerBalance, providerState, type SmsAction, type SmsFilters, type SmsKpis, type SmsMessage, type SmsProvider, type SmsVariable } from '@/Components/Superadmin/Sms/types';
 import UiButton from '@/Components/ui/UiButton.vue';
 import { formatTime, relativeTime } from '@/lib/format';
@@ -19,7 +20,9 @@ import type { Paginated } from '@/types';
 /**
  * Superadmin › SMS: SMS da plataforma, exclusivo do Superadmin, com a SMS Mais como provedor principal e a Comtele
  * como reserva automática. Contas e usuários não conectam o próprio SMS: todos os envios saem daqui. A quantidade
- * de cada conta segue o plano.
+ * de cada conta segue o plano. Tudo do canal num lugar só, com as mesmas abas do WhatsApp: Visão geral · Mensagens
+ * (?tab=actions) · Histórico (?tab=messages) · Envios com falha (?tab=falhas) · Conexão (credenciais e webhook de cada
+ * provedor; ?tab=conexao, e o antigo Integrações › SMS Mais e › Comtele leva para cá).
  */
 const props = defineProps<{
     tab: string;
@@ -33,10 +36,12 @@ const props = defineProps<{
     variables: SmsVariable[];
     examples: Record<string, string>;
     groups: Record<string, string>;
+    failures: Paginated<FailedSend>;
+    failureFilters: FailureFilters;
     appName: string;
 }>();
 
-const tab = useTabUrl(props.tab, ['overview', 'actions', 'messages']);
+const tab = useTabUrl(props.tab, ['overview', 'actions', 'messages', 'falhas', 'conexao']);
 const readyActions = computed(() => props.actions.filter((a) => a.ready).length);
 const usable = computed(() => props.providers.filter((p) => p.configured && p.enabled));
 const anyKey = computed(() => props.providers.some((p) => p.has_key));
@@ -44,9 +49,11 @@ const tabs = computed(() => {
     const first = usable.value[0];
     const tone = !anyKey.value ? ('neutral' as const) : !first ? ('warning' as const) : providerState(first).tone === 'success' ? ('success' as const) : ('warning' as const);
     return [
-        { key: 'overview', label: 'Visão geral', icon: LayoutGrid, tone },
+        { key: 'overview', label: 'Visão geral', icon: LayoutGrid },
         { key: 'actions', label: 'Mensagens', icon: ListChecks, count: readyActions.value },
         { key: 'messages', label: 'Histórico', icon: History, count: props.kpis.uncertain || undefined },
+        { key: 'falhas', label: 'Envios com falha', icon: TriangleAlert, count: props.kpis.failed || undefined },
+        { key: 'conexao', label: 'Conexão', icon: Plug, tone },
     ];
 });
 
@@ -84,10 +91,13 @@ const refresh = () => router.post(route('superadmin.sms.refresh'), {}, { preserv
 
 const configuring = ref<SmsAction | null>(null);
 const drawerOpen = computed({ get: () => !!configuring.value, set: (v) => !v && (configuring.value = null) });
-/** Gaveta do provedor pela chave: acompanha as props depois de salvar ou testar. */
-const editingKey = ref<string | null>(null);
-const editing = computed(() => props.providers.find((p) => p.key === editingKey.value) ?? null);
-const providerOpen = computed({ get: () => !!editing.value, set: (v) => !v && (editingKey.value = null) });
+/** Configurar um provedor: abre a aba Conexão no formulário dele. */
+const focus = ref<string | null>(null);
+function configure(key: string) {
+    focus.value = null;
+    tab.value = 'conexao';
+    nextTick(() => (focus.value = key));
+}
 const primaryLimit = computed(() => {
     const [first, ...rest] = usable.value;
     return first?.max_chars ? { label: first.label, max: first.max_chars, fallback: rest.find((p) => p.max_chars === null)?.label ?? null } : null;
@@ -110,12 +120,12 @@ const primaryLimit = computed(() => {
                     automática. É uma única conta da plataforma: contas e usuários não conectam o próprio SMS. A quantidade de envios de cada conta segue o plano.
                 </p>
                 <ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-ink-700">
-                    <li>No painel da SMS Mais, copie o token em Configurações › API; cole aqui em Configurar SMS Mais, salve e teste (o teste traz o saldo).</li>
-                    <li>Na Comtele (Painel Novo), gere a chave em Configurações › Chaves de API; cole em Configurar Comtele, teste e escolha a rota.</li>
+                    <li>No painel da SMS Mais, copie o token em Configurações › API; cole na aba Conexão, em SMS Mais, salve e teste (o teste traz o saldo).</li>
+                    <li>Na Comtele (Painel Novo), gere a chave em Configurações › Chaves de API; cole na aba Conexão, em Comtele, teste e escolha a rota na Visão geral.</li>
                     <li>Cadastre a URL do webhook de cada provedor e ligue as mensagens.</li>
                 </ol>
                 <div class="mt-4 flex flex-wrap gap-3">
-                    <UiButton v-for="p in providers" :key="p.key" :variant="p.position === 1 ? 'primary' : 'secondary'" @click="editingKey = p.key">Configurar {{ p.label }}</UiButton>
+                    <UiButton v-for="p in providers" :key="p.key" :variant="p.position === 1 ? 'primary' : 'secondary'" @click="configure(p.key)">Configurar {{ p.label }}</UiButton>
                 </div>
             </div>
         </section>
@@ -124,16 +134,17 @@ const primaryLimit = computed(() => {
             <StatCard label="Ordem de envio" :value="routeCard.value" :detail="routeCard.detail" :tone="routeCard.tone" :icon="routeCard.icon" />
             <StatCard label="Saldo SMS Mais" :value="balanceCard('smsmais').value" :detail="balanceCard('smsmais').detail" />
             <StatCard label="Saldo Comtele" :value="balanceCard('comtele').value" :detail="balanceCard('comtele').detail" />
-            <StatCard label="SMS no mês" :value="kpis.month_total" :detail="monthDetail" :tone="kpis.failed || kpis.uncertain ? 'warning' : 'default'" />
+            <StatCard label="SMS no mês" :value="kpis.month_total" :detail="monthDetail" :tone="kpis.failed || kpis.uncertain ? 'warning' : 'default'" :href="route('superadmin.sms.index', { tab: 'falhas', period: 'month' })" />
         </div>
 
         <PageTabs v-model="tab" :tabs="tabs" label="SMS" />
 
-        <SmsOverview v-if="tab === 'overview'" :providers="providers" :actions="actions" :strip-accents="stripAccents" @tab="(t) => (tab = t)" @configure="(p) => (editingKey = p.key)" />
+        <SmsOverview v-if="tab === 'overview'" :providers="providers" :actions="actions" :strip-accents="stripAccents" @tab="(t) => (tab = t)" @configure="(p) => configure(p.key)" />
         <SmsActions v-else-if="tab === 'actions'" :actions="actions" @configure="(a) => (configuring = a)" />
-        <SmsMessages v-else :messages="messages" :filters="filters" :actions="actions" :providers="providers" :kpis="kpis" />
+        <SmsMessages v-else-if="tab === 'messages'" :messages="messages" :filters="filters" :actions="actions" :providers="providers" :kpis="kpis" />
+        <ChannelFailures v-else-if="tab === 'falhas'" :rows="failures" :filters="failureFilters" route-name="superadmin.sms.index" provider="provedor" />
+        <SmsConnection v-else :providers="providers" :apis="comteleApis" :focus="focus" />
 
         <SmsActionDrawer v-model:open="drawerOpen" :action="configuring" :variables="variables" :examples="examples" :strip-accents="stripAccents" :limit="primaryLimit" />
-        <SmsProviderDrawer v-model:open="providerOpen" :provider="editing" :apis="comteleApis" />
     </SuperadminLayout>
 </template>

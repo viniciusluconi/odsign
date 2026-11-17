@@ -33,6 +33,7 @@ use App\Services\WhatsApp\MetaClient;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\AuthDomain;
 use App\Support\Cnpj;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -96,15 +97,21 @@ class IntegrationController extends Controller
         ];
     }
 
-    public function index(Request $request): Response
+    /**
+     * Integrações com a página no próprio canal (Superadmin › WhatsApp e › SMS, aba Conexão): a lista de Integrações só
+     * mostra a situação delas e leva para lá; os links antigos (?tab=whatsapp, smsmais, sms) também.
+     */
+    public const CHANNEL_PAGES = ['whatsapp' => 'superadmin.whatsapp.index', 'smsmais' => 'superadmin.sms.index', 'sms' => 'superadmin.sms.index'];
+
+    public function index(Request $request): Response|RedirectResponse
     {
+        if ($page = self::CHANNEL_PAGES[(string) $request->input('tab')] ?? null) {
+            return redirect()->route($page, ['tab' => 'conexao']);
+        }
+
         return Inertia::render('Superadmin/Integrations', [
             'integrations' => collect(array_keys(self::FIELDS))->mapWithKeys(fn ($type) => [$type => self::presented($type)]),
             'webhookUrl' => route('webhooks.asaas'),
-            'whatsappWebhookUrl' => route('webhooks.whatsapp'),
-            'smsWebhookUrl' => app(SmsService::class)->webhookUrl('comtele'),
-            'smsMaisWebhookUrl' => app(SmsService::class)->webhookUrl('smsmais'),
-            'smsApis' => collect(ComteleClient::APIS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'webhookTestUrl' => route('webhooks.test-receiver'),
             // Continuar com o Google: endereço de retorno e domínio para cadastrar no Google Cloud.
             'google' => ['redirect_uri' => GoogleOAuth::redirectUri(), 'origin' => AuthDomain::root(), 'domain' => config('site.domain')],

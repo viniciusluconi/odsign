@@ -483,7 +483,7 @@ class MetaClient
     public function uploadSample(string $contents, string $fileName, string $mime = 'image/png'): string
     {
         if (! $this->appId) {
-            throw new MetaApiException('Informe o ID do app da Meta em Integrações › WhatsApp para enviar a imagem do cabeçalho.');
+            throw new MetaApiException('Informe o ID do app da Meta em Superadmin › WhatsApp › Conexão para enviar a imagem do cabeçalho.');
         }
         $session = $this->call('post', $this->appId.'/uploads', [], ['file_name' => $fileName, 'file_length' => strlen($contents), 'file_type' => $mime]);
         $id = (string) ($session['id'] ?? '');

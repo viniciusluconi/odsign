@@ -12,8 +12,8 @@ import { formatTime, money, relativeTime } from '@/lib/format';
 import { providerBalance, providerState, type SmsAction, type SmsProvider } from './types';
 
 /**
- * Visão geral do SMS: provedores na ordem de envio (principal e reserva, liga/desliga, pausa, saldo e
- * credenciais), primeiros passos, rotas da Comtele e remoção de acentos.
+ * Visão geral do SMS: provedores na ordem de envio (principal e reserva, liga/desliga, pausa e saldo), primeiros
+ * passos, rotas da Comtele e remoção de acentos. Configurar leva à aba Conexão, com as credenciais de cada um.
  */
 const props = defineProps<{ providers: SmsProvider[]; actions: SmsAction[]; stripAccents: boolean }>();
 const emit = defineEmits<{ tab: [t: string]; configure: [p: SmsProvider] }>();
@@ -191,7 +191,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                     <div class="flex justify-between gap-3"><dt class="text-ink-700">Webhook</dt><dd>{{ !p.webhook.status ? 'não disponível' : p.webhook.last_event_at ? `último aviso ${relativeTime(p.webhook.last_event_at)}` : 'nenhum aviso ainda' }}</dd></div>
                 </dl>
                 <p v-if="p.snapshot.error" class="mt-3 text-xs break-words text-danger-600">{{ p.snapshot.error }}</p>
-                <UiButton class="mt-4 w-full" variant="secondary" @click="emit('configure', p)">Credenciais e webhook</UiButton>
+                <UiButton class="mt-4 w-full" variant="secondary" @click="emit('configure', p)">Credenciais e webhook na Conexão</UiButton>
             </UiCard>
 
             <UiCard title="Como funciona">
@@ -199,7 +199,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                     <li>Códigos (cadastro, celular, senha e signatário) saem na hora; avisos e lembretes vão pela fila, que tenta de novo quando os dois provedores estão fora do ar.</li>
                     <li>A SMS Mais não envia em dobro o mesmo identificador: um SMS sem confirmação é conferido pela consulta da situação e só sai de novo se ela não o recebeu.</li>
                     <li>A Comtele não tem essa consulta: um SMS dela sem confirmação aguarda o webhook e nunca é repetido sozinho.</li>
-                    <li>Credenciais ficam cifradas no banco e as mesmas valem em Superadmin › Integrações.</li>
+                    <li>Credenciais e webhooks de cada provedor ficam na aba Conexão, cifrados no banco.</li>
                 </ul>
             </UiCard>
         </div>

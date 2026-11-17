@@ -168,7 +168,7 @@ class SmsService
         return match (true) {
             $noRoute => 'Escolha a rota de envio da Comtele em Superadmin › SMS.',
             $off => 'Ligue um provedor de SMS em Superadmin › SMS.',
-            default => 'Conecte um provedor de SMS (SMS Mais ou Comtele) em Integrações.',
+            default => 'Conecte um provedor de SMS (SMS Mais ou Comtele) em Superadmin › SMS › Conexão.',
         };
     }
 

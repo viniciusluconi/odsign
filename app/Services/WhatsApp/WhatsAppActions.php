@@ -18,7 +18,7 @@ use App\Support\ShortLink;
  *
  * Relacionamento (docs/estrategia-whatsapp.md): para usuários da plataforma, pelas jornadas de App\Services\Journeys
  * (boas-vindas, primeiro envio, limite do plano, pedido e plano), e para quem conversou pelo chat do site e não se
- * cadastrou (as etapas lead_*, só com o aceite dado no chat). As de marketing exigem o aceite da pessoa; nenhuma conta
+ * cadastrou (as etapas lead_*). As de marketing não vão para quem pediu para parar (MarketingConsent); nenhuma conta
  * na cota do plano.
  *
  * Atendimento: a resposta da equipe no chat do site vai pelo WhatsApp informado no chat quando a pessoa saiu dele
@@ -85,7 +85,7 @@ final class WhatsAppActions
      * force: sai mesmo com a cota esgotada (o código do signatário de um envelope já enviado não pode travar a assinatura).
      * fallback: ação usada quando esta não está pronta (nenhuma usa hoje; o mecanismo fica para ações futuras).
      * keywords: trechos do nome do modelo usados na associação automática; avoid: trechos que descartam o modelo.
-     * kind (relacionamento): account = mensagem da conta (contrato, sem aceite); marketing = só com o aceite da pessoa.
+     * kind (relacionamento): account = mensagem da conta (contrato, sem aceite); marketing = menos para quem pediu para parar.
      *
      * @var array<string, array{group: string, label: string, description: string, category: string, variables: list<string>, quota: bool, force?: bool, recommended?: string, fallback?: string, keywords: list<string>, avoid?: list<string>, kind?: string}>
      */
@@ -113,7 +113,7 @@ final class WhatsAppActions
         'signing_code' => [
             'group' => 'signing',
             'label' => 'Código do signatário',
-            'description' => 'Token de assinatura (forma de autenticação "Token pelo WhatsApp", pedido na hora de assinar) e, em envelopes antigos, código para abrir o documento.',
+            'description' => 'Token de assinatura (forma de autenticação "Código pelo WhatsApp", pedido na hora de assinar) e, em envelopes antigos, código para abrir o documento.',
             'category' => 'AUTHENTICATION',
             'variables' => ['codigo', 'nome', 'remetente', 'empresa', 'documento'],
             'quota' => true,
@@ -188,7 +188,7 @@ final class WhatsAppActions
         'first_send' => [
             'group' => 'relationship',
             'label' => 'Dica do primeiro envio',
-            'description' => '2 dias depois do cadastro, às 10h, se a conta ainda não enviou nada. Só com aceite.',
+            'description' => '2 dias depois do cadastro, às 10h, se a conta ainda não enviou nada. Não vai para quem pediu para parar.',
             'category' => 'MARKETING',
             'kind' => 'marketing',
             'variables' => ['nome', 'rastreio'],
@@ -199,7 +199,7 @@ final class WhatsAppActions
         'help_offer' => [
             'group' => 'relationship',
             'label' => 'Oferta de ajuda',
-            'description' => '7 dias depois do cadastro sem nenhum envio, ou 60 dias sem envios numa conta que já usou. Só com aceite.',
+            'description' => '7 dias depois do cadastro sem nenhum envio, ou 60 dias sem envios numa conta que já usou. Não vai para quem pediu para parar.',
             'category' => 'MARKETING',
             'kind' => 'marketing',
             'variables' => ['nome', 'rastreio'],
@@ -210,7 +210,7 @@ final class WhatsAppActions
         'first_completion' => [
             'group' => 'relationship',
             'label' => 'Primeira conclusão',
-            'description' => '1 hora depois do primeiro envelope concluído da conta, com a pergunta "Como foi a experiência?". Só com aceite.',
+            'description' => '1 hora depois do primeiro envelope concluído da conta, com a pergunta "Como foi a experiência?". Não vai para quem pediu para parar.',
             'category' => 'MARKETING',
             'kind' => 'marketing',
             'variables' => ['nome', 'tempo'],
@@ -221,7 +221,7 @@ final class WhatsAppActions
         'limit_warning' => [
             'group' => 'relationship',
             'label' => '80% do limite do plano',
-            'description' => 'Quando a conta chega a 80% dos envelopes do mês e há um plano acima. Para administradores, com aceite.',
+            'description' => 'Quando a conta chega a 80% dos envelopes do mês e há um plano acima. Para administradores que não pediram para parar.',
             'category' => 'MARKETING',
             'kind' => 'marketing',
             'variables' => ['nome', 'usados', 'total', 'plano', 'preco', 'proximo', 'proximo_limite', 'rastreio'],
@@ -232,7 +232,7 @@ final class WhatsAppActions
         'limit_reached' => [
             'group' => 'relationship',
             'label' => 'Limite do plano atingido',
-            'description' => 'Quando a conta usa todos os envelopes do mês e há um plano acima. Para administradores, com aceite.',
+            'description' => 'Quando a conta usa todos os envelopes do mês e há um plano acima. Para administradores que não pediram para parar.',
             'category' => 'MARKETING',
             'kind' => 'marketing',
             'variables' => ['nome', 'total', 'plano', 'data', 'proximo', 'proximo_limite', 'preco', 'rastreio'],
@@ -276,7 +276,7 @@ final class WhatsAppActions
         'lead_followup' => [
             'group' => 'relationship',
             'label' => 'Contato do site: retorno',
-            'description' => '1 dia depois da primeira conversa no chat do site, às 10h, para quem aceitou as ofertas no chat e não tem cadastro: pergunta se resolveu e convida para criar a conta grátis.',
+            'description' => '1 dia depois da primeira conversa no chat do site, às 10h, para quem não respondeu "Agora não" às ofertas no chat e não tem cadastro: pergunta se resolveu e convida para criar a conta grátis.',
             'category' => 'MARKETING',
             'kind' => 'marketing',
             'variables' => ['nome', 'rastreio'],
@@ -287,7 +287,7 @@ final class WhatsAppActions
         'lead_how' => [
             'group' => 'relationship',
             'label' => 'Contato do site: como funciona',
-            'description' => '4 dias depois da primeira conversa no chat do site, para quem aceitou as ofertas e ainda não tem cadastro: o que o ODSign resolve, com o link para a central de ajuda e para criar a conta.',
+            'description' => '4 dias depois da primeira conversa no chat do site, para quem não pediu para parar e ainda não tem cadastro: o que o ODSign resolve, com o link para a central de ajuda e para criar a conta.',
             'category' => 'MARKETING',
             'kind' => 'marketing',
             'variables' => ['nome', 'rastreio'],
@@ -298,7 +298,7 @@ final class WhatsAppActions
         'lead_plans' => [
             'group' => 'relationship',
             'label' => 'Contato do site: planos',
-            'description' => '9 dias depois da primeira conversa no chat do site, para quem aceitou as ofertas e ainda não tem cadastro: o plano grátis e o preço do pago mais barato (de Superadmin › Planos).',
+            'description' => '9 dias depois da primeira conversa no chat do site, para quem não pediu para parar e ainda não tem cadastro: o plano grátis e o preço do pago mais barato (de Superadmin › Planos).',
             'category' => 'MARKETING',
             'kind' => 'marketing',
             'variables' => ['nome', 'limite_gratis', 'preco_inicial', 'rastreio'],
@@ -495,7 +495,7 @@ final class WhatsAppActions
                 'body' => "Olá, {{nome}}! Pagamento confirmado: o plano {{plano}} já está ativo no *ODSign*.\n\nAgora você tem {{recursos}}. Obrigado pela confiança!",
                 'buttons' => [$track('Abrir o ODSign')],
             ],
-            // Quem conversou pelo chat do site, aceitou as ofertas e não se cadastrou (docs/estrategia-whatsapp.md, seção 12).
+            // Quem conversou pelo chat do site, não pediu para parar e não se cadastrou (docs/estrategia-whatsapp.md, seção 12).
             'odsign_lead_retorno' => [
                 'label' => 'Contato do site: retorno',
                 'category' => 'MARKETING',
