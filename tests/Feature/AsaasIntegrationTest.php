@@ -531,7 +531,7 @@ class AsaasIntegrationTest extends TestCase
         $this->hook('PAYMENT_RECEIVED', ['id' => 'pay_3', 'customer' => 'cus_2', 'subscription' => 'sub_2', 'value' => 299, 'dueDate' => '2026-11-11', 'status' => 'RECEIVED'])->assertOk();
         $this->assertSame(['active', '2027-11-11'], [$order->fresh()->status, $order->fresh()->next_due_date->toDateString()]);
         $this->get(route('superadmin.billing.index', ['tab' => 'subscriptions']))
-            ->assertInertia(fn ($p) => $p->where('subscriptions', fn ($subs) => collect($subs)->firstWhere('id', $order->id)['next_due_date'] === '2027-11-11'));
+            ->assertInertia(fn ($p) => $p->where('subscriptions.data', fn ($subs) => collect($subs)->firstWhere('id', $order->id)['next_due_date'] === '2027-11-11'));
     }
 
     public function test_abandoned_checkout_charge_does_not_block_reactivation(): void

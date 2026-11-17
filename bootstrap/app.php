@@ -8,6 +8,7 @@ use App\Http\Middleware\EnsureInstalled;
 use App\Http\Middleware\EnsurePhoneVerified;
 use App\Http\Middleware\EnsureSuperadmin;
 use App\Http\Middleware\EnsureTokenScope;
+use App\Http\Middleware\ExpireImpersonation;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireLoginState;
 use App\Http\Middleware\SecureHeaders;
@@ -77,6 +78,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*');
         $middleware->web(append: [
             EnsureInstalled::class,
+            ExpireImpersonation::class,
             SetTenant::class,
             HandleInertiaRequests::class,
             AppHeaders::class,

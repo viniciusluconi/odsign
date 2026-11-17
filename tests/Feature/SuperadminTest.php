@@ -147,8 +147,9 @@ class SuperadminTest extends TestCase
 
     public function test_system_page_and_predefined_actions(): void
     {
-        $this->get(route('superadmin.system.index'))->assertRedirect(route('superadmin.dashboard'));
-        $this->get(route('superadmin.dashboard'))->assertInertia(fn ($p) => $p->has('system.health')->has('system.details')->missing('system.vps')->missing('system.settings')->has('system.integrations', 12)->where('system.ai.configured', false)->has('system.releases')->has('system.actions'));
+        // O sistema fica em Configurações › Sistema (antes, no Painel).
+        $this->get(route('superadmin.system.index'))->assertRedirect(route('superadmin.settings.system'));
+        $this->get(route('superadmin.settings.system'))->assertInertia(fn ($p) => $p->has('system.health')->has('system.details')->missing('system.vps')->missing('system.settings')->has('system.integrations', 12)->where('system.ai.configured', false)->has('system.releases')->has('system.actions'));
         $this->post(route('superadmin.system.action', 'clear-cache'))->assertSessionHas('success');
         $this->post(route('superadmin.system.action', 'rm-rf'))->assertNotFound();
     }
@@ -162,10 +163,10 @@ class SuperadminTest extends TestCase
         // A linha de outro ambiente (como a suíte de testes no log de produção) não entra nos erros deste.
         file_put_contents($dir.'/logs/laravel.log', "[2026-01-01 10:00:00] testing.ERROR: Falhou algo\n[2026-01-01 10:00:01] local.ERROR: Erro de outro ambiente\n");
 
-        $this->get(route('superadmin.dashboard'))->assertInertia(fn ($p) => $p->has('system.errors', 1)->where('system.errors.0.message', 'Falhou algo'));
+        $this->get(route('superadmin.settings.system'))->assertInertia(fn ($p) => $p->has('system.errors', 1)->where('system.errors.0.message', 'Falhou algo'));
         $this->delete(route('superadmin.system.errors.clear'))->assertSessionHas('success');
         $this->assertSame('', file_get_contents($dir.'/logs/laravel.log'));
-        $this->get(route('superadmin.dashboard'))->assertInertia(fn ($p) => $p->has('system.errors', 0));
+        $this->get(route('superadmin.settings.system'))->assertInertia(fn ($p) => $p->has('system.errors', 0));
         $this->assertDatabaseHas('activity_log', ['action' => 'system_clear-errors']);
 
         @unlink($dir.'/logs/laravel.log');
@@ -328,7 +329,7 @@ class SuperadminTest extends TestCase
 
         file_put_contents("$dir/deploy/status/{$r->id}.status", "success\n");
         file_put_contents("$dir/VERSION", "1.0.1\n");
-        $this->get(route('superadmin.dashboard'))->assertInertia(fn ($p) => $p->where('system.releases.0.status', 'success')->where('system.details.app_version', '1.0.1')->where('app.version', '1.0.1'));
+        $this->get(route('superadmin.settings.system'))->assertInertia(fn ($p) => $p->where('system.releases.0.status', 'success')->where('system.details.app_version', '1.0.1')->where('app.version', '1.0.1'));
         $this->assertNotNull($r->fresh()->finished_at);
     }
 
@@ -345,9 +346,9 @@ class SuperadminTest extends TestCase
         $this->assertFileDoesNotExist("$dir/deploy/requests/{$r->id}.version");
     }
 
-    public function test_dashboard_exposes_vps_resources(): void
+    public function test_system_settings_expose_vps_resources(): void
     {
-        $this->get(route('superadmin.dashboard'))->assertOk()
+        $this->get(route('superadmin.settings.system'))->assertOk()
             ->assertInertia(fn ($p) => $p->has('resources.cpu')->has('resources.memory')->has('resources.disk')->has('resources.history'));
         $this->getJson(route('superadmin.resources'))->assertOk()->assertJsonStructure(['cpu' => ['percent', 'cores'], 'memory' => ['percent', 'used_mb', 'total_mb'], 'disk' => ['percent', 'used_gb', 'total_gb'], 'network' => ['rx_bps', 'tx_bps', 'rx_total', 'tx_total', 'interface'], 'history']);
     }
@@ -360,11 +361,12 @@ class SuperadminTest extends TestCase
         $this->get(route('superadmin.dashboard'))->assertOk()->assertInertia(fn ($p) => $p->missing('stats')->missing('activity'));
     }
 
-    public function test_dashboard_hides_system_block_without_system_module(): void
+    public function test_today_panel_without_system_module_has_no_system_data(): void
     {
         \DB::table('feature_overrides')->insert(['scope' => 'user', 'scope_id' => $this->sa->id, 'feature_key' => 'superadmin.system', 'enabled' => false, 'created_at' => now(), 'updated_at' => now()]);
         app(FeatureManager::class)->flush();
-        $this->get(route('superadmin.dashboard'))->assertOk()->assertInertia(fn ($p) => $p->has('resources')->where('system', null));
+        $this->get(route('superadmin.dashboard'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/Dashboard')->has('kpis')->has('attention')->missing('resources')->missing('system'));
+        $this->get(route('superadmin.settings.system'))->assertForbidden();
     }
 
     public function test_customers_users_tab_lists_only_client_users(): void
@@ -404,7 +406,7 @@ class SuperadminTest extends TestCase
         $this->get(route('superadmin.team.candidates', ['q' => substr($u->email, 0, 5)]))->assertJsonFragment(['id' => $u->id]);
         $this->post(route('superadmin.team.store'), ['user_id' => $u->id, 'modules' => ['superadmin.accounts', 'superadmin.users']])->assertSessionHas('success');
         $this->assertTrue($u->fresh()->is_superadmin);
-        $this->get(route('superadmin.team.index'))->assertInertia(fn ($p) => $p->component('Superadmin/Team/Index')->has('members', 2)->has('modules', 7));
+        $this->get(route('superadmin.team.index'))->assertInertia(fn ($p) => $p->component('Superadmin/Team/Index')->has('members', 2)->has('modules', 8));
 
         // Permissões limitadas por módulo
         $this->actingAs($u->fresh());
@@ -450,6 +452,7 @@ class SuperadminTest extends TestCase
         $this->assertDatabaseHas('feature_overrides', ['feature_key' => 'webhooks', 'scope' => 'user', 'scope_id' => $u->id, 'enabled' => false]);
         $this->get(route('superadmin.features.index'))->assertInertia(fn ($p) => $p->missing('userOverrides')->missing('users'));
 
-        $this->get(route('superadmin.activity', ['type' => 'deletes', 'period' => 'all']))->assertInertia(fn ($p) => $p->where('filters.type', 'deletes')->has('counts.access')->has('kpis.today')->has('users'));
+        // O filtro Pessoa busca no servidor (sem a lista de todos os autores de 30 dias).
+        $this->get(route('superadmin.activity', ['type' => 'deletes', 'period' => 'all']))->assertInertia(fn ($p) => $p->where('filters.type', 'deletes')->has('counts.access')->has('counts.team')->has('kpis.today')->missing('users'));
     }
 }

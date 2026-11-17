@@ -15,8 +15,9 @@ import UiTabs from '@/Components/ui/UiTabs.vue';
 import ActivityTimeline from '@/Components/Superadmin/ActivityTimeline.vue';
 import FeatureOverrides from '@/Components/Superadmin/FeatureOverrides.vue';
 import UserFormDrawer from '@/Components/Superadmin/UserFormDrawer.vue';
+import ImpersonateDialog, { type ImpersonateTarget } from '@/Components/Superadmin/ImpersonateDialog.vue';
 import { userMenu, userStatus } from '@/Components/Superadmin/userActions';
-import type { ActivityItem, CustomerCan, FeatureRow, Option, UserRow } from '@/Components/Superadmin/types';
+import type { ActivityItem, CustomerCan, FeatureRow, UserRow } from '@/Components/Superadmin/types';
 import { formatDate, relativeTime } from '@/lib/format';
 import { formatPhone } from '@/lib/phone';
 
@@ -26,13 +27,13 @@ const props = defineProps<{
     sessions: { id: string; ip: string | null; agent: string; last_activity: string }[];
     features: FeatureRow[];
     activity: ActivityItem[];
-    accounts: Option[];
     roles: Record<string, string>;
     can: CustomerCan;
 }>();
 const me = computed(() => usePage().props.auth.user?.id);
 const tab = ref('activity');
 const editOpen = ref(false);
+const impersonating = ref<ImpersonateTarget | null>(null);
 const status = computed(() => userStatus(props.user));
 const canImpersonate = computed(() => !props.user.deleted && props.user.status === 'active' && props.user.id !== me.value && !props.user.is_superadmin);
 const menu = computed(() => [
@@ -49,7 +50,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
 
 <template>
     <Head :title="user.name" />
-    <SuperadminLayout title="Clientes" :back="{ href: route('superadmin.users.index'), label: 'Usuários' }">
+    <SuperadminLayout title="Clientes" :back="{ href: route('superadmin.users.index'), label: 'Clientes' }">
         <!-- Cabeçalho do usuário: no celular, os botões descem para uma linha própria (Editar só com o ícone ao lado do Acessar como). -->
         <section class="mb-6 flex flex-col gap-4 rounded-lg border border-ink-100 bg-white p-4 sm:flex-row sm:items-start sm:p-6">
             <div class="flex min-w-0 flex-1 items-start gap-4">
@@ -70,7 +71,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                 </div>
             </div>
             <div class="flex shrink-0 items-center gap-2">
-                <UiButton v-if="canImpersonate" class="flex-1 sm:flex-none" @click="router.post(route('superadmin.impersonate', user.id))"><LogIn :size="20" />Acessar como</UiButton>
+                <UiButton v-if="canImpersonate" class="flex-1 sm:flex-none" @click="impersonating = user"><LogIn :size="20" />Acessar como</UiButton>
                 <UiButton v-if="!user.deleted" @click="editOpen = true"><Pencil :size="20" />Editar</UiButton>
                 <UiDropdown :items="menu" label="Mais ações do usuário"><UiButton icon aria-label="Mais ações"><MoreHorizontal :size="24" /></UiButton></UiDropdown>
             </div>
@@ -134,11 +135,12 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                     </UiDataTable>
                 </template>
                 <UiCard v-else title="Funcionalidades do usuário">
-                    <FeatureOverrides :features="features" hint="O ajuste do usuário vale sobre os outros: usuário > conta > plano > padrão da plataforma." @save="saveFeatures" />
+                    <FeatureOverrides :features="features" hint="O ajuste do usuário vale sobre os outros: usuário > conta > plano > padrão da plataforma." :context="{ scope: 'user', plan: user.plan, accountId: user.account_id }" @save="saveFeatures" />
                 </UiCard>
             </div>
         </div>
 
-        <UserFormDrawer v-model:open="editOpen" :user="user" :accounts="accounts" :roles="roles" />
+        <UserFormDrawer v-model:open="editOpen" :user="user" :roles="roles" />
+        <ImpersonateDialog v-model:target="impersonating" />
     </SuperadminLayout>
 </template>

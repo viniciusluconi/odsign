@@ -59,8 +59,15 @@ const props = defineProps<{
     view: string;
     counts: Record<string, number>;
     kpis: { active: number; accounts: number; without_plan: number; forecast: number; ticket: number };
+    signup: { plan_id: number | null; default_plan: string | null; plans: { id: number; name: string; price: string; cycle: string }[] };
 }>();
 const { has } = useFeature();
+// Plano das novas contas do cadastro público (Experimente grátis): salva ao escolher.
+const signupOptions = computed(() => [
+    { value: null, label: `Padrão: plano gratuito à venda${props.signup.default_plan && !props.signup.plan_id ? ` (${props.signup.default_plan})` : ''}` },
+    ...props.signup.plans.map((p) => ({ value: p.id, label: `${p.name} · ${Number(p.price) ? `${money(p.price)}/${p.cycle === 'yearly' ? 'ano' : 'mês'}` : 'grátis'}` })),
+]);
+const saveSignupPlan = (id: string | number | null | undefined) => router.put(route('superadmin.plans.signup'), { plan_id: id ?? null }, { preserveScroll: true, preserveState: true });
 const drawer = ref(false);
 const editing = ref<P | null>(null);
 const form = useForm({
@@ -195,6 +202,15 @@ const FEATURE_OPTS = [
             <StatCard label="Contas com plano" :value="kpis.accounts" :detail="`${count(kpis.without_plan, 'conta', 'contas')} sem plano`" :href="has('superadmin.accounts') ? route('superadmin.accounts.index') : undefined" />
             <StatCard label="Receita prevista" :value="money(kpis.forecast)" detail="por mês, preço de tabela (anuais ÷ 12)" tone="accent" />
             <StatCard label="Ticket médio" :value="money(kpis.ticket)" detail="por conta com plano, ao mês" />
+        </div>
+
+        <!-- Plano em que começam as contas criadas pelo cadastro público (antes em Configurações gerais). -->
+        <div class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-ink-100 bg-white px-4 py-3 sm:px-5">
+            <div class="min-w-[12rem] flex-1">
+                <p class="text-sm font-medium">Plano das novas contas do cadastro</p>
+                <p class="text-xs text-ink-700">Quem se cadastra pelo Experimente grátis começa neste plano. Só planos à venda.</p>
+            </div>
+            <UiSelect class="w-full sm:w-80" :model-value="signup.plan_id" aria-label="Plano das novas contas do cadastro" :options="signupOptions" @update:model-value="saveSignupPlan" />
         </div>
 
         <UiFilterBar><ViewPills v-model="view" :views="views" /></UiFilterBar>

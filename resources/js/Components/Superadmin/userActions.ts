@@ -12,14 +12,14 @@ export function userStatus(u: Pick<UserRow, 'deleted' | 'status' | 'account_susp
     return { label: 'Ativo', tone: 'success' };
 }
 
-/** Ações de um usuário de cliente, iguais na lista, na conta e no detalhe. */
-export function userMenu(u: UserRow, me: number | undefined, opts: { edit: () => void; detail?: boolean }): MenuItem[] {
+/** Ações de um usuário de cliente, iguais na lista, na conta e no detalhe. `impersonate`: abre a confirmação do "Acessar como". */
+export function userMenu(u: UserRow, me: number | undefined, opts: { edit: () => void; detail?: boolean; impersonate?: (u: UserRow) => void }): MenuItem[] {
     const post = (name: string) => () => router.post(route(name, u.id), {}, { preserveScroll: true });
     if (u.deleted) return [{ label: 'Restaurar', action: post('superadmin.users.restore') }];
     return [
         { label: 'Ver perfil', hidden: !opts.detail, action: () => router.visit(route('superadmin.users.show', u.id)) },
         { label: 'Editar', action: opts.edit },
-        { label: 'Acessar como', hidden: u.id === me || u.status !== 'active' || u.is_superadmin, action: post('superadmin.impersonate') },
+        { label: 'Acessar como', hidden: u.id === me || u.status !== 'active' || u.is_superadmin, action: opts.impersonate ? () => opts.impersonate!(u) : post('superadmin.impersonate') },
         { divider: true, label: '' },
         { label: 'Enviar link de senha', action: post('superadmin.users.reset-link') },
         { label: 'Encerrar sessões', action: post('superadmin.users.sessions') },

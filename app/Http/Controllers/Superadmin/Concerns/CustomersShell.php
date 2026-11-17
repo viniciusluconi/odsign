@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\User;
+use App\Support\SuperadminModules;
 use Illuminate\Http\Request;
 
 /**
@@ -33,6 +34,11 @@ trait CustomersShell
                 'accounts' => feature('superadmin.accounts', $user),
                 'users' => feature('superadmin.users', $user),
                 'team' => feature('superadmin.team', $user),
+                // Página da conta: trocar plano, cortesia e cobranças (Cobranças), conversas (Atendimento) e onde mudar
+                // as funcionalidades (Planos).
+                'billing' => feature('superadmin.billing', $user),
+                'plans' => feature('superadmin.plans', $user),
+                'support' => SuperadminModules::canSupport($user),
             ],
         ];
     }

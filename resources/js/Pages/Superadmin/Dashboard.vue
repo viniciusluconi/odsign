@@ -1,74 +1,54 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { Head } from '@inertiajs/vue3';
+import { computed, type Component } from 'vue';
+import { Head, Link } from '@inertiajs/vue3';
+import { AlarmClock, Ban, BarChart3, ChevronRight, CircleCheck, Clock, FileKey, Headset, MessageCircle, MessageSquareText, Plug, Receipt, TriangleAlert } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
-import ResourceCard from '@/Components/ResourceCard.vue';
-import SystemPanel, { type SystemData } from '@/Components/Superadmin/SystemPanel.vue';
-import { http } from '@/lib/http';
+import StatCard from '@/Components/StatCard.vue';
+import UiCard from '@/Components/ui/UiCard.vue';
+import { money } from '@/lib/format';
 
-interface Resources {
-    cpu: { percent: number | null; cores: number | null; load: number[] | null };
-    memory: { percent: number | null; used_mb: number | null; total_mb: number | null };
-    disk: { percent: number | null; used_gb: number | null; total_gb: number | null };
-    network: { rx_bps: number | null; tx_bps: number | null; rx_total: number | null; tx_total: number | null; interface: string | null; host: boolean };
-    history: { t: number; cpu: number | null; mem: number | null; disk: number | null; rx: number | null; tx: number | null }[];
-}
-const props = defineProps<{
-    resources: Resources;
-    system: SystemData | null;
-}>();
+interface Kpi { key: string; label: string; value: number; detail: string | null; href: string | null; money?: boolean }
+interface Attention { key: string; label: string; count: number; detail: string | null; href: string; tone: 'danger' | 'warning'; icon: string }
 
-const res = ref<Resources>(props.resources);
-let timer: ReturnType<typeof setInterval> | undefined;
-async function refresh() {
-    if (document.hidden) return;
-    try {
-        res.value = await http<Resources>(route('superadmin.resources'));
-    } catch {
-        // mantém a última amostra; tenta de novo no próximo ciclo
-    }
-}
-onMounted(() => (timer = setInterval(refresh, 5000)));
-onBeforeUnmount(() => clearInterval(timer));
-
-const series = (k: 'cpu' | 'mem' | 'disk' | 'rx' | 'tx') => res.value.history.map((h) => ({ t: h.t, v: h[k] }));
-const gb = (mb: number | null) => (mb === null ? '—' : (mb / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 }));
-const num = (v: number | null) => (v === null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }));
-const cpuDetail = computed(() => {
-    const c = res.value.cpu;
-    const cores = c.cores ? `${c.cores} vCPU${c.cores > 1 ? 's' : ''}` : 'vCPUs';
-    return c.load?.length ? `${cores} · carga ${c.load.map((l) => l.toLocaleString('pt-BR')).join(' / ')}` : cores;
-});
-const memDetail = computed(() => `${gb(res.value.memory.used_mb)} de ${gb(res.value.memory.total_mb)} GB`);
-function bytes(v: number, suffix = ''): string {
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    let i = 0;
-    while (v >= 1024 && i < units.length - 1) {
-        v /= 1024;
-        i++;
-    }
-    return `${v.toLocaleString('pt-BR', { maximumFractionDigits: v < 10 && i ? 1 : 0 })} ${units[i]}${suffix}`;
-}
-const rate = (v: number) => bytes(v, '/s');
-const netDetail = (total: number | null) => {
-    const n = res.value.network;
-    const parts = [total === null ? null : `${bytes(total)} desde o boot`, n.interface ? (n.host ? n.interface : `${n.interface} (container)`) : null];
-    return parts.filter(Boolean).join(' · ');
-};
-const diskDetail = computed(() => `${num(res.value.disk.used_gb)} de ${num(res.value.disk.total_gb)} GB`);
+/**
+ * Hoje: os indicadores curtos e o que precisa de atenção agora, conforme os módulos de quem vê; cada item leva à lista já
+ * filtrada. Uso da VPS, saúde e versões ficam em Configurações › Sistema.
+ */
+const props = defineProps<{ kpis: Kpi[]; attention: Attention[] }>();
+const ICONS: Record<string, Component> = { AlarmClock, Ban, BarChart3, Clock, FileKey, Headset, MessageCircle, MessageSquareText, Plug, Receipt, TriangleAlert };
+const TONES = { danger: 'bg-danger-100 text-danger-600', warning: 'bg-warning-100 text-warning-600' } as const;
+/** Celular: 2 colunas; computador: uma linha com todos (até 4). */
+const grid = computed(() => (props.kpis.length >= 4 ? 'xl:grid-cols-4' : props.kpis.length === 3 ? 'xl:grid-cols-3' : ''));
 </script>
 
 <template>
-    <Head title="Superadmin" />
-    <SuperadminLayout title="Painel">
-        <!-- Celular: vCPUs na largura toda e o resto em pares. Tablet: os três percentuais numa linha e o tráfego na outra. -->
-        <div class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-6 xl:grid-cols-5">
-            <ResourceCard class="col-span-2 xl:col-span-1" label="vCPUs" :value="res.cpu.percent" :detail="cpuDetail" :points="series('cpu')" />
-            <ResourceCard class="md:col-span-2 xl:col-span-1" label="Memória RAM" :value="res.memory.percent" :detail="memDetail" :points="series('mem')" />
-            <ResourceCard class="md:col-span-2 xl:col-span-1" label="Armazenamento" :value="res.disk.percent" :detail="diskDetail" :points="series('disk')" />
-            <ResourceCard class="md:col-span-3 xl:col-span-1" label="Tráfego de entrada" :value="res.network.rx_bps" :detail="netDetail(res.network.rx_total)" :points="series('rx')" :format="rate" />
-            <ResourceCard class="md:col-span-3 xl:col-span-1" label="Tráfego de saída" :value="res.network.tx_bps" :detail="netDetail(res.network.tx_total)" :points="series('tx')" :format="rate" />
+    <Head title="Hoje" />
+    <SuperadminLayout title="Hoje">
+        <div v-if="kpis.length" class="mb-6 grid grid-cols-2 gap-3 sm:gap-4" :class="grid">
+            <StatCard v-for="(k, i) in kpis" :key="k.key" :label="k.label" :value="k.money ? money(k.value) : k.value.toLocaleString('pt-BR')" :detail="k.detail" :href="k.href ?? undefined" :tone="i === 0 ? 'accent' : 'default'" />
         </div>
-        <SystemPanel v-if="system" :data="system" />
+
+        <UiCard title="Precisa de atenção" :padded="false">
+            <ul v-if="attention.length" class="divide-y divide-linha-tabela">
+                <li v-for="a in attention" :key="a.key">
+                    <Link :href="a.href" class="flex min-h-[64px] items-center gap-3 px-4 py-3 hover:bg-ink-050 sm:px-5">
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full" :class="TONES[a.tone]"><component :is="ICONS[a.icon] ?? TriangleAlert" :size="20" /></span>
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-sm font-medium text-ink-900">{{ a.label }}</span>
+                            <span v-if="a.detail" class="block text-xs text-ink-700">{{ a.detail }}</span>
+                        </span>
+                        <span class="font-display text-xl font-semibold tabular-nums" :class="a.tone === 'danger' ? 'text-danger-600' : 'text-warning-600'">{{ a.count.toLocaleString('pt-BR') }}</span>
+                        <ChevronRight :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
+                    </Link>
+                </li>
+            </ul>
+            <div v-else class="flex items-center gap-3 px-4 py-6 sm:px-5">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-success-100 text-success-600"><CircleCheck :size="20" filled /></span>
+                <div>
+                    <p class="text-sm font-medium">Tudo em dia</p>
+                    <p class="text-xs text-ink-700">Nada pede atenção nas áreas que você acompanha.</p>
+                </div>
+            </div>
+        </UiCard>
     </SuperadminLayout>
 </template>

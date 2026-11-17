@@ -15,6 +15,7 @@ import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import PageTabs from '@/Components/Superadmin/PageTabs.vue';
+import CouponUsesDrawer from '@/Components/Superadmin/CouponUsesDrawer.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { planTabs } from '@/Components/Superadmin/planTabs';
 import { formatDate, money } from '@/lib/format';
@@ -164,11 +165,16 @@ async function copy(c: Coupon) {
         toast('Não foi possível copiar. Selecione o código e copie.', 'error');
     }
 }
+const usesOf = ref<Coupon | null>(null);
 const menu = (c: Coupon) =>
     c.deleted
-        ? [{ label: 'Restaurar', action: () => router.post(route('superadmin.coupons.restore', c.id), {}, { preserveScroll: true }) }]
+        ? [
+              { label: 'Ver usos', hidden: !c.used && !c.held, action: () => (usesOf.value = c) },
+              { label: 'Restaurar', action: () => router.post(route('superadmin.coupons.restore', c.id), {}, { preserveScroll: true }) },
+          ]
         : [
               { label: 'Editar', action: () => open(c) },
+              { label: 'Ver usos', action: () => (usesOf.value = c) },
               { label: 'Copiar código', action: () => copy(c) },
               { label: c.active ? 'Desativar' : 'Ativar', action: () => router.put(route('superadmin.coupons.update', c.id), { active: !c.active }, { preserveScroll: true }) },
               { divider: true, label: '' },
@@ -225,8 +231,10 @@ const menu = (c: Coupon) =>
                             <span v-if="c.starts_at && c.status === 'scheduled'" class="block text-xs text-ink-700">a partir de {{ formatDate(c.starts_at) }}</span>
                         </td>
                         <td class="hidden text-right whitespace-nowrap tabular-nums md:table-cell">
-                            <span class="block">{{ usesLabel(c) }}</span>
-                            <span v-if="c.held && !c.deleted" class="block text-xs text-ink-700">{{ c.held }} aguardando pagamento</span>
+                            <button type="button" class="text-right hover:underline" :aria-label="`Ver os usos do cupom ${c.code}`" @click="usesOf = c">
+                                <span class="block">{{ usesLabel(c) }}</span>
+                                <span v-if="c.held && !c.deleted" class="block text-xs text-ink-700">{{ c.held }} aguardando pagamento</span>
+                            </button>
                         </td>
                         <td class="whitespace-nowrap">
                             <div class="flex flex-col items-start gap-1">
@@ -342,5 +350,6 @@ const menu = (c: Coupon) =>
                 <UiButton variant="primary" type="submit" form="coupon-form" :loading="form.processing">{{ editing ? 'Salvar' : 'Criar cupom' }}</UiButton>
             </template>
         </UiDrawer>
+        <CouponUsesDrawer :coupon="usesOf" @close="usesOf = null" />
     </SuperadminLayout>
 </template>

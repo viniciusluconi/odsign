@@ -17,7 +17,8 @@ defineProps<{
     can: CustomerCan;
     filters: any;
     counts: Record<string, number>;
-    accounts?: Paginated<AccountRow> | Option[];
+    accounts?: Paginated<AccountRow>;
+    signalViews?: Record<string, string>;
     plans?: Option[];
     users?: Paginated<UserRow>;
     roles?: Record<string, string>;
@@ -34,7 +35,7 @@ const usersTab = ref<InstanceType<typeof UsersTab> | null>(null);
             <UiButton v-else variant="primary" @click="usersTab?.create()"><Plus :size="20" />Novo usuário</UiButton>
         </template>
         <CustomersHeader :kpis="kpis" :can="can" :tab="tab" />
-        <AccountsTab v-if="tab === 'accounts'" ref="accountsTab" :accounts="accounts as Paginated<AccountRow>" :plans="plans ?? []" :filters="filters" :counts="counts" :can-users="can.users" />
-        <UsersTab v-else ref="usersTab" :users="users!" :accounts="accounts as Option[]" :roles="roles ?? {}" :filters="filters" :counts="counts" :can-accounts="can.accounts" />
+        <AccountsTab v-if="tab === 'accounts'" ref="accountsTab" :accounts="accounts!" :plans="plans ?? []" :filters="filters" :counts="counts" :signal-views="signalViews ?? {}" :can-users="can.users" />
+        <UsersTab v-else ref="usersTab" :users="users!" :roles="roles ?? {}" :filters="filters" :counts="counts" :can-accounts="can.accounts" />
     </SuperadminLayout>
 </template>

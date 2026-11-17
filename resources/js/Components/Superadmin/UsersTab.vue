@@ -12,20 +12,21 @@ import UiDropdown from '@/Components/ui/UiDropdown.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiPagination from '@/Components/ui/UiPagination.vue';
-import UiSelect from '@/Components/ui/UiSelect.vue';
 import { formatDate, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 import UserFormDrawer from './UserFormDrawer.vue';
+import ImpersonateDialog, { type ImpersonateTarget } from './ImpersonateDialog.vue';
 import SearchInput from './SearchInput.vue';
 import ViewPills from './ViewPills.vue';
+import RemotePicker, { type PickItem } from './RemotePicker.vue';
+import { picked, searchAccounts } from './lookups';
 import { userMenu, userStatus } from './userActions';
-import type { Option, UserRow } from './types';
+import type { UserRow } from './types';
 
 const props = defineProps<{
     users: Paginated<UserRow>;
-    accounts: Option[];
     roles: Record<string, string>;
-    filters: { q: string; view: string; account: string | null; role: string | null; sort: string };
+    filters: { q: string; view: string; account: string | null; account_name: string | null; role: string | null; sort: string };
     counts: Record<string, number>;
     canAccounts: boolean;
 }>();
@@ -35,8 +36,13 @@ const selected = ref<number[]>([]);
 const drawer = ref(false);
 const editing = ref<UserRow | null>(null);
 const moveOpen = ref(false);
-const moveTo = ref<number | null>(null);
-const apply = (p: Record<string, unknown>) => router.get(route('superadmin.users.index'), { ...props.filters, ...p } as Record<string, any>, { preserveState: true, replace: true, onSuccess: () => (selected.value = []) });
+const impersonating = ref<ImpersonateTarget | null>(null);
+const moveTo = ref<PickItem | null>(null);
+const accountFilter = computed(() => picked(props.filters.account, props.filters.account_name));
+const apply = (p: Record<string, unknown>) => {
+    const { account_name: _name, ...filters } = props.filters;
+    router.get(route('superadmin.users.index'), { ...filters, ...p } as Record<string, any>, { preserveState: true, replace: true, onSuccess: () => (selected.value = []) });
+};
 let t: ReturnType<typeof setTimeout> | undefined;
 let skipSearch = false;
 watch(q, (v) => {
@@ -82,9 +88,9 @@ const sorts = [
 
 <template>
     <UiFilterBar>
-        <SearchInput v-model="q" placeholder="Nome ou e-mail" width="w-full sm:w-72" />
+        <SearchInput v-model="q" placeholder="Nome, e-mail ou celular" width="w-full sm:w-72" />
         <ViewPills v-model="view" :views="views" />
-        <UiFilterMenu label="Conta" placeholder="Todas" :model-value="filters.account ? Number(filters.account) : null" :options="[{ value: null, label: 'Todas as contas' }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]" @update:model-value="(v) => apply({ account: v, page: 1 })" />
+        <RemotePicker label="Conta" placeholder="Todas as contas" all-label="Todas as contas" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" :selected="accountFilter" @update:selected="(a) => apply({ account: a?.id ?? null, page: 1 })" />
         <UiFilterMenu label="Papel" :model-value="filters.role" :options="[{ value: null, label: 'Todos os papéis' }, ...Object.entries(roles).map(([value, label]) => ({ value, label }))]" @update:model-value="(v) => apply({ role: v, page: 1 })" />
         <UiFilterMenu label="Ordenar" :model-value="filters.sort" :options="sorts" @update:model-value="(v) => apply({ sort: v, page: 1 })" />
         <button v-if="filtered" type="button" class="text-sm text-accent-600 hover:underline" @click="clearFilters">Limpar filtros</button>
@@ -128,7 +134,7 @@ const sorts = [
                     <td class="hidden whitespace-nowrap xl:table-cell">{{ roles[u.role] }}</td>
                     <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
                     <td class="whitespace-nowrap text-ink-700 hidden lg:table-cell" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
-                    <td><UiDropdown :items="userMenu(u, me, { edit: () => open(u), detail: true })"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
+                    <td><UiDropdown :items="userMenu(u, me, { edit: () => open(u), detail: true, impersonate: (x) => (impersonating = x) })"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
                 </tr>
             </tbody>
         </table>
@@ -142,13 +148,14 @@ const sorts = [
     </UiDataTable>
     <UiPagination :meta="users.meta" @page="(n) => apply({ page: n })" />
 
-    <UserFormDrawer v-model:open="drawer" :user="editing" :accounts="accounts" :roles="roles" :account-id="filters.account ? Number(filters.account) : null" />
+    <UserFormDrawer v-model:open="drawer" :user="editing" :roles="roles" :default-account="accountFilter" />
+    <ImpersonateDialog v-model:target="impersonating" />
     <UiModal v-model:open="moveOpen" title="Mover para outra conta" size="sm">
         <p class="mb-4 text-sm text-ink-700">{{ plural(selected.length, 'usuário selecionado vai', 'usuários selecionados vão') }} para a conta escolhida.</p>
-        <UiSelect id="move-account" v-model="moveTo" label="Conta de destino" :options="accounts.map((a) => ({ value: a.id, label: a.name }))" placeholder="Selecione" />
+        <RemotePicker id="move-account" v-model:selected="moveTo" variant="field" label="Conta de destino" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" />
         <template #footer>
             <UiButton variant="ghost" @click="moveOpen = false">Cancelar</UiButton>
-            <UiButton variant="primary" :disabled="!moveTo" @click="bulk('move', { account_id: moveTo })">Mover</UiButton>
+            <UiButton variant="primary" :disabled="!moveTo" @click="bulk('move', { account_id: moveTo?.id })">Mover</UiButton>
         </template>
     </UiModal>
 </template>

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\LogsActivity;
 use App\Services\WebhookDispatcher;
 use App\Support\Dates;
+use App\Support\TaxId;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -41,6 +42,12 @@ class Account extends Model
 
     protected static function booted(): void
     {
+        // CPF ou CNPJ só com os caracteres que contam, para a busca do Superadmin (o documento fica como foi digitado).
+        static::saving(function (Account $account) {
+            if ($account->isDirty('document') || ($account->document && $account->document_digits === null)) {
+                $account->document_digits = TaxId::normalize($account->document) ?: null;
+            }
+        });
         // Período grátis: a primeira vez que a conta entra no plano gratuito de entrada (no cadastro), ganha os dias dele a
         // partir do dia. free_until nunca é refeito: o gratuito não renova, nem voltando a ele depois.
         static::saving(function (Account $account) {
@@ -224,6 +231,14 @@ class Account extends Model
         $this->update(['status' => 'active', 'suspended_at' => null, 'settings' => $settings]);
 
         return true;
+    }
+
+    /** No log de atividades, a coluna de busca do documento não aparece (é uma cópia do documento). */
+    public function activityChanges(array $changes): array
+    {
+        unset($changes['document_digits']);
+
+        return $changes;
     }
 
     public function setting(string $key, mixed $default = null): mixed

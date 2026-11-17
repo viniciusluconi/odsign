@@ -14,6 +14,9 @@ import UiPagination from '@/Components/ui/UiPagination.vue';
 import { formatDate, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 import AccountFormDrawer from './AccountFormDrawer.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
+import { confirmBulkSuspend, confirmSuspend } from './accountActions';
+import { useConfirm } from './useConfirm';
 import SearchInput from './SearchInput.vue';
 import ViewPills from './ViewPills.vue';
 import type { AccountRow, Option } from './types';
@@ -23,6 +26,8 @@ const props = defineProps<{
     plans: Option[];
     filters: { q: string; view: string; plan: string | null; sort: string };
     counts: Record<string, number>;
+    /** Filtros comerciais (Em teste, Aguardando plano, Inadimplentes...), com a contagem em counts. */
+    signalViews: Record<string, string>;
     canUsers: boolean;
 }>();
 const q = ref(props.filters.q);
@@ -46,14 +51,16 @@ function clearFilters() {
 }
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
 const hasCustomLimits = (a: AccountRow) => Object.values(a.custom_limits ?? {}).some((v) => v !== null);
-const statusOf = (a: AccountRow) => (a.deleted ? { label: 'Excluída', tone: 'neutral' as const } : a.status === 'active' ? { label: 'Ativa', tone: 'success' as const } : { label: 'Suspensa', tone: 'danger' as const });
+const statusOf = (a: AccountRow) => a.situation;
 const view = computed({ get: () => props.filters.view, set: (v: string) => apply({ view: v, page: 1 }) });
 function open(a?: AccountRow) {
     editing.value = a ?? null;
     drawer.value = true;
 }
 defineExpose({ create: () => open() });
+const { request: confirmRequest, ask } = useConfirm();
 function bulk(action: string) {
+    if (action === 'suspend') return void ask(confirmBulkSuspend([...selected.value], () => (selected.value = [])));
     router.post(route('superadmin.accounts.bulk'), { action, ids: selected.value }, { preserveScroll: true, onSuccess: () => (selected.value = []) });
 }
 const allChecked = computed({ get: () => !!props.accounts.data.length && selected.value.length === props.accounts.data.length, set: (v: boolean) => (selected.value = v ? props.accounts.data.map((a) => a.id) : []) });
@@ -66,13 +73,14 @@ const menu = (a: AccountRow) =>
               { label: 'Editar', action: () => open(a) },
               { label: 'Ver usuários', hidden: !props.canUsers, action: () => router.visit(route('superadmin.users.index', { account: a.id })) },
               { divider: true, label: '' },
-              { label: a.status === 'active' ? 'Suspender' : 'Reativar', action: post('superadmin.accounts.status', a.id) },
+              { label: a.status === 'active' ? 'Suspender' : 'Reativar', action: a.status === 'active' ? () => ask(confirmSuspend(a)) : post('superadmin.accounts.status', a.id) },
               { label: 'Excluir', danger: true, action: () => router.delete(route('superadmin.accounts.destroy', a.id), { preserveScroll: true }) },
           ];
 const views = computed(() => [
     { key: 'all', label: 'Todas', count: props.counts.all },
     { key: 'active', label: 'Ativas', count: props.counts.active },
     { key: 'suspended', label: 'Suspensas', count: props.counts.suspended },
+    ...Object.entries(props.signalViews).map(([key, label]) => ({ key, label: key === 'ending' ? `${label} (até 3 dias)` : key === 'near_limit' ? `${label} (80% ou mais)` : label, count: props.counts[key] ?? 0 })),
     { key: 'deleted', label: 'Lixeira', count: props.counts.deleted },
 ]);
 const sorts = [
@@ -85,7 +93,7 @@ const sorts = [
 
 <template>
     <UiFilterBar>
-        <SearchInput v-model="q" placeholder="Nome, e-mail ou CPF/CNPJ" width="w-full sm:w-72" />
+        <SearchInput v-model="q" placeholder="Conta, CPF/CNPJ, e-mail ou celular" label="Buscar por nome da conta, CPF ou CNPJ, e-mail ou celular de quem usa" width="w-full sm:w-80" />
         <ViewPills v-model="view" :views="views" />
         <UiFilterMenu label="Plano" placeholder="Todos" :model-value="filters.plan ? Number(filters.plan) : null" :options="[{ value: null, label: 'Todos os planos' }, ...plans.map((p) => ({ value: p.id, label: p.name }))]" @update:model-value="(v) => apply({ plan: v, page: 1 })" />
         <UiFilterMenu label="Ordenar" :model-value="filters.sort" :options="sorts" @update:model-value="(v) => apply({ sort: v, page: 1 })" />
@@ -120,6 +128,7 @@ const sorts = [
                                 <p class="mt-1 flex flex-wrap items-center gap-1.5 md:hidden">
                                     <UiBadge v-if="a.plan" tone="info">{{ a.plan }}</UiBadge>
                                     <UiBadge class="sm:hidden" :tone="statusOf(a).tone">{{ statusOf(a).label }}</UiBadge>
+                                    <span v-if="statusOf(a).reason" class="text-xs text-ink-700 sm:hidden">{{ statusOf(a).reason }}</span>
                                 </p>
                             </div>
                         </div>
@@ -134,7 +143,10 @@ const sorts = [
                         <span class="text-ink-700" v-tooltip="formatDate(a.last_activity_at)">{{ a.last_activity_at ? relativeTime(a.last_activity_at) : 'nunca' }}</span>
                         <span class="block text-xs text-ink-500">cliente desde {{ formatDate(a.created_at, false) }}</span>
                     </td>
-                    <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="statusOf(a).tone">{{ statusOf(a).label }}</UiBadge></td>
+                    <td class="hidden sm:table-cell">
+                        <UiBadge :tone="statusOf(a).tone" class="whitespace-nowrap">{{ statusOf(a).label }}</UiBadge>
+                        <span v-if="statusOf(a).reason" class="mt-0.5 block max-w-[11rem] text-xs text-ink-700">{{ statusOf(a).reason }}</span>
+                    </td>
                     <td><UiDropdown :items="menu(a)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${a.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
                 </tr>
             </tbody>
@@ -149,4 +161,5 @@ const sorts = [
     </UiDataTable>
     <UiPagination :meta="accounts.meta" @page="(n) => apply({ page: n })" />
     <AccountFormDrawer v-model:open="drawer" :account="editing" :plans="plans" />
+    <ConfirmDialog v-model:request="confirmRequest" />
 </template>

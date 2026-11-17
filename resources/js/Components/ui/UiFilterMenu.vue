@@ -7,6 +7,8 @@ export interface FilterOption {
     value: string | number | null;
     label: string;
     count?: number;
+    /** Texto do chip quando a opção está escolhida, se for mais curto que o do menu (ex.: "Canais" para "Todos os canais"). */
+    short?: string;
 }
 
 /**
@@ -27,7 +29,7 @@ const selected = computed(() => (props.multiple ? (Array.isArray(model.value) ? 
 const current = computed(() => props.options.find((o) => o.value === model.value) ?? null);
 const text = computed(() => {
     if (props.multiple) return `${props.label}${selected.value.length ? ` (${selected.value.length})` : ''}`;
-    return props.variant === 'outline' && !current.value ? props.label : (current.value?.label ?? props.placeholder);
+    return props.variant === 'outline' && !current.value ? props.label : (current.value?.short ?? current.value?.label ?? props.placeholder);
 });
 const isActive = (o: FilterOption) => (props.multiple ? selected.value.includes(o.value as string | number) : o.value === model.value);
 function choose(o: FilterOption) {

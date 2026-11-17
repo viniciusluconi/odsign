@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Coupon;
+use App\Models\CouponRedemption;
 use App\Models\Plan;
+use App\Models\Subscription;
 use App\Services\Billing\Coupons;
 use App\Support\Dates;
 use Carbon\CarbonInterface;
 use Database\Seeders\PlanCatalogSeeder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -70,6 +73,27 @@ class CouponController extends Controller
             ],
             'maxPct' => Coupons::MAX_PCT,
             'minCharge' => Coupons::MIN_CHARGE,
+        ]);
+    }
+
+    /**
+     * Gaveta "Usos" do cupom: as contas que usaram (pagamento confirmado) e os pedidos aguardando pagamento que seguram uma
+     * vaga do limite, com o link para a conta.
+     */
+    public function redemptions(Request $request, Coupon $coupon): JsonResponse
+    {
+        $canAccounts = feature('superadmin.accounts', $request->user());
+        $link = fn (?int $id) => $id && $canAccounts ? route('superadmin.accounts.show', $id) : null;
+
+        return response()->json([
+            'used' => $coupon->redemptions()->with(['account:id,name', 'plan:id,name,cycle'])->latest('redeemed_at')->limit(200)->get()->map(fn (CouponRedemption $r) => [
+                'id' => $r->id, 'account' => $r->account?->name ?? 'Conta #'.$r->account_id, 'url' => $link($r->account_id),
+                'plan' => $r->plan?->name, 'discount' => (float) $r->discount, 'value' => (float) $r->value, 'at' => $r->redeemed_at?->toIso8601String(),
+            ]),
+            'held' => $coupon->subscriptions()->where('status', 'pending')->where('created_at', '>=', now()->subDays(Coupons::HOLD_DAYS))->with(['account:id,name', 'plan:id,name'])->latest()->limit(100)->get()->map(fn (Subscription $s) => [
+                'id' => $s->id, 'account' => $s->account?->name ?? 'Conta #'.$s->account_id, 'url' => $link($s->account_id),
+                'plan' => $s->plan?->name, 'at' => $s->created_at?->toIso8601String(),
+            ]),
         ]);
     }
 

@@ -2,7 +2,7 @@
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { MonitorSmartphone, Plus, ShieldCheck } from '@/icons';
+import { History, MonitorSmartphone, Plus, ShieldCheck } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -24,12 +24,15 @@ interface Module { key: string; name: string; description: string }
 interface Candidate { id: number; name: string; email: string; avatar_url: string | null; account: string | null }
 const props = defineProps<{ members: Member[]; modules: Module[]; stats: { members: number; active_7d: number; impersonations_30d: number }; selected: number | null }>();
 
-/** Perfis prontos de acesso, como os "roles" de painéis SaaS; qualquer ajuste vira "Personalizado". */
+/**
+ * Perfis prontos de acesso, como os "roles" de painéis SaaS; qualquer ajuste vira "Personalizado". Suporte atende pelo
+ * Atendimento sem ver as credenciais das Integrações; Operações continua com o Atendimento que já tinha pelo WhatsApp.
+ */
 const PRESETS: { key: string; label: string; modules: string[] }[] = [
     { key: 'full', label: 'Acesso total', modules: props.modules.map((m) => m.key) },
-    { key: 'support', label: 'Suporte', modules: ['superadmin.accounts', 'superadmin.users'] },
+    { key: 'support', label: 'Suporte', modules: ['superadmin.accounts', 'superadmin.users', 'superadmin.support'] },
     { key: 'finance', label: 'Financeiro', modules: ['superadmin.accounts', 'superadmin.plans', 'superadmin.billing'] },
-    { key: 'ops', label: 'Operações', modules: ['superadmin.integrations', 'superadmin.system'] },
+    { key: 'ops', label: 'Operações', modules: ['superadmin.support', 'superadmin.integrations', 'superadmin.system'] },
 ];
 const presetOf = (mods: string[]) => PRESETS.find((p) => p.modules.length === mods.length && p.modules.every((m) => mods.includes(m)))?.label ?? 'Personalizado';
 const enabledOf = (m: Member) => props.modules.filter((x) => m.modules[x.key]).map((x) => x.key);
@@ -113,7 +116,7 @@ onMounted(() => {
 
         <UiDataTable>
             <table class="ods-table">
-                <thead><tr><th>Membro</th><th class="hidden md:table-cell">Acesso</th><th class="hidden xl:table-cell">Último acesso</th><th class="hidden text-right sm:table-cell">Sessões</th><th class="w-28"><span class="sr-only">Ações</span></th></tr></thead>
+                <thead><tr><th>Membro</th><th class="hidden md:table-cell">Acesso</th><th class="hidden xl:table-cell">Último acesso</th><th class="hidden text-right sm:table-cell">Sessões</th><th><span class="sr-only">Ações</span></th></tr></thead>
                 <tbody>
                     <tr v-for="m in members" :key="m.id">
                         <td class="w-full max-w-0 md:w-auto md:max-w-none">
@@ -135,7 +138,13 @@ onMounted(() => {
                         </td>
                         <td class="hidden whitespace-nowrap text-ink-700 xl:table-cell" v-tooltip="formatDate(m.last_login_at)">{{ m.last_login_at ? relativeTime(m.last_login_at) : 'nunca' }}</td>
                         <td class="hidden text-right tabular-nums sm:table-cell"><span class="inline-flex items-center gap-1" v-tooltip="plural(m.sessions, 'sessão ativa', 'sessões ativas')"><MonitorSmartphone :size="16" class="text-ink-700" />{{ m.sessions }}</span></td>
-                        <td class="text-right"><UiButton size="sm" variant="secondary" @click="openPerms(m)">Permissões</UiButton></td>
+                        <td class="text-right">
+                            <!-- Ver atividade: o Log de atividades filtrado pelo que a pessoa fez (no celular, só o ícone). -->
+                            <span class="inline-flex items-center justify-end gap-1">
+                                <UiButton size="sm" variant="ghost" :href="route('superadmin.activity', { actor: m.id })" :aria-label="`Ver atividade de ${m.name}`"><History :size="18" /><span class="hidden sm:inline">Ver atividade</span></UiButton>
+                                <UiButton size="sm" variant="secondary" @click="openPerms(m)">Permissões</UiButton>
+                            </span>
+                        </td>
                     </tr>
                 </tbody>
             </table>

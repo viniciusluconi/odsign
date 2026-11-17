@@ -3,12 +3,13 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Superadmin\Concerns\AppliesFeatureOverrides;
 use App\Http\Controllers\Superadmin\Concerns\CustomersShell;
+use App\Http\Controllers\Superadmin\Concerns\ExplainsFeatures;
 use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\Feature;
-use App\Models\FeatureOverride;
 use App\Models\User;
 use App\Services\FeatureManager;
 use App\Services\PhoneVerification;
@@ -26,7 +27,7 @@ use Inertia\Response;
 
 class UserController extends Controller
 {
-    use CustomersShell;
+    use AppliesFeatureOverrides, CustomersShell, ExplainsFeatures;
 
     public function index(Request $request): Response
     {
@@ -41,10 +42,12 @@ class UserController extends Controller
             'never' => $q->whereNull('last_login_at'),
             default => null,
         };
-        if ($s = trim((string) $request->input('q'))) {
-            $q->where(fn ($w) => $w->where('name', 'like', "%{$s}%")->orWhere('email', 'like', "%{$s}%"));
+        // Nome, e-mail ou celular (só os dígitos: "(11) 98765-4321" acha 5511987654321).
+        if (($s = trim((string) $request->input('q'))) !== '') {
+            SearchController::userQuery(mb_substr($s, 0, 100), $q);
         }
-        if ($acc = $request->input('account')) {
+        $account = ($acc = $request->integer('account')) ? Account::withTrashed()->find($acc, ['id', 'name']) : null;
+        if ($acc) {
             $q->where('account_id', $acc);
         }
         if (($role = $request->input('role')) && isset(User::ROLES[$role])) {
@@ -64,9 +67,9 @@ class UserController extends Controller
                 'data' => collect($page->items())->map(fn (User $u) => $this->row($u)),
                 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
             ],
-            'accounts' => Account::orderBy('name')->get(['id', 'name']),
             'roles' => User::ROLES,
-            'filters' => ['q' => $request->input('q', ''), 'view' => $view, 'account' => $request->input('account'), 'role' => $request->input('role'), 'sort' => $sort],
+            // A conta do filtro (o nome para o chip); o seletor busca as contas no servidor.
+            'filters' => ['q' => $request->input('q', ''), 'view' => $view, 'account' => $request->input('account'), 'account_name' => $account?->name, 'role' => $request->input('role'), 'sort' => $sort],
             'counts' => [
                 'all' => $base()->count(),
                 'active' => $base()->where('status', 'active')->count(),
@@ -83,7 +86,6 @@ class UserController extends Controller
             return redirect()->route('superadmin.team.index', ['user' => $user->id]);
         }
         $user->load('account:id,name,status,plan_id', 'account.plan:id,name');
-        $overrides = FeatureOverride::where('scope', 'user')->where('scope_id', $user->id)->pluck('enabled', 'feature_key');
         $activity = ActivityLog::with('user:id,name,avatar_path')
             ->where(fn ($w) => $w->where('user_id', $user->id)->orWhere(fn ($t) => $t->where('target_type', 'User')->where('target_id', $user->id)))
             ->latest('created_at')->limit(40)->get();
@@ -103,28 +105,26 @@ class UserController extends Controller
             ],
             'sessions' => DB::table('sessions')->where('user_id', $user->id)->orderByDesc('last_activity')->limit(10)->get(['id', 'ip_address', 'user_agent', 'last_activity'])
                 ->map(fn ($s) => ['id' => substr($s->id, 0, 8), 'ip' => $s->ip_address, 'agent' => Str::limit((string) $s->user_agent, 90), 'last_activity' => Carbon::createFromTimestamp($s->last_activity)->toIso8601String()]),
-            'features' => Feature::where('area', 'app')->orderBy('name')->get()->map(fn ($f) => ['key' => $f->key, 'name' => $f->name, 'override' => $overrides[$f->key] ?? null, 'effective' => feature($f->key, $user)]),
+            // Por que cada funcionalidade vale o que vale para a pessoa (ajuste dela, da conta, do plano ou o padrão global).
+            'features' => $this->featureRows($user, app(FeatureManager::class)),
             'activity' => $activity->map(fn ($l) => $this->activityRow($l)),
-            'accounts' => Account::orderBy('name')->get(['id', 'name']),
             'roles' => User::ROLES,
         ]);
     }
 
+    /**
+     * Funcionalidades do app desta pessoa (Herdar, Ligar, Desligar). Os módulos do Superadmin (`superadmin.*`) não passam
+     * por aqui: são da Equipe Superadmin (módulo Equipe), que grava a permissão de cada membro.
+     */
     public function features(Request $request, User $user, FeatureManager $fm)
     {
         $data = $request->validate(['features' => ['required', 'array'], 'features.*' => ['nullable', 'in:on,off,inherit']]);
-        $valid = Feature::where('area', 'app')->pluck('key')->all();
-        foreach ($data['features'] as $key => $value) {
-            if (! in_array($key, $valid, true)) {
-                continue;
-            }
-            if ($value === null || $value === 'inherit') {
-                FeatureOverride::where(['feature_key' => $key, 'scope' => 'user', 'scope_id' => $user->id])->delete();
-            } else {
-                FeatureOverride::updateOrCreate(['feature_key' => $key, 'scope' => 'user', 'scope_id' => $user->id], ['enabled' => $value === 'on']);
-            }
+        if (collect(array_keys($data['features']))->contains(fn ($k) => str_starts_with((string) $k, 'superadmin.'))) {
+            abort(403, 'Os módulos do Superadmin são ajustados em Equipe Superadmin.');
         }
-        $fm->flush();
+        $valid = Feature::where('area', 'app')->pluck('key')->all();
+        $values = collect($data['features'])->only($valid)->map(fn ($v) => self::overrideValue($v))->all();
+        $this->applyOverrides($user, $values, $fm);
 
         return back()->with('success', 'Funcionalidades do usuário atualizadas.');
     }

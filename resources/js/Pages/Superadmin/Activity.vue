@@ -14,7 +14,9 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiPagination from '@/Components/ui/UiPagination.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
-import { ACTION_LABELS, TARGET_LABELS, actionTone } from '@/Components/Superadmin/activityLabels';
+import RemotePicker from '@/Components/Superadmin/RemotePicker.vue';
+import { picked, searchAccounts, searchPeople } from '@/Components/Superadmin/lookups';
+import { TARGET_LABELS, actionLabel, actionTone, hidesTarget } from '@/Components/Superadmin/activityLabels';
 import { useFeature } from '@/composables/useFeature';
 import { formatDate, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
@@ -22,14 +24,20 @@ import type { Paginated } from '@/types';
 interface Log { id: number; user: string; user_id: number | null; email: string | null; avatar_url: string | null; action: string; target_type: string | null; target_id: number | null; description: string | null; account_id: number | null; impersonated: boolean; ip: string | null; created_at: string; changes: Record<string, unknown> | null }
 const props = defineProps<{
     logs: Paginated<Log>;
-    filters: { q: string; type: string; period: string; user: string | null };
+    filters: { q: string; type: string; period: string; actor: number | null; actor_name: string | null; account: number | null; account_name: string | null };
     counts: Record<string, number>;
     kpis: { today: number; week: number; deletes_week: number; impersonations_30d: number; actors_30d: number };
-    users: { id: number; name: string; email: string }[];
 }>();
 const { has } = useFeature();
 const q = ref(props.filters.q);
-const apply = (p: Record<string, unknown>) => router.get(route('superadmin.activity'), { ...props.filters, ...p } as Record<string, any>, { preserveState: true, replace: true });
+const apply = (p: Record<string, unknown>) => {
+    const { actor_name: _a, account_name: _b, ...filters } = props.filters;
+    router.get(route('superadmin.activity'), { ...filters, ...p } as Record<string, any>, { preserveState: true, replace: true });
+};
+const actor = computed(() => picked(props.filters.actor, props.filters.actor_name));
+const account = computed(() => picked(props.filters.account, props.filters.account_name));
+/** O seletor de conta busca no servidor com os módulos de clientes ou cobranças; o filtro vindo de um link aparece sempre. */
+const canPickAccount = computed(() => has('superadmin.accounts') || has('superadmin.users') || has('superadmin.billing') || !!props.filters.account);
 let t: ReturnType<typeof setTimeout> | undefined;
 watch(q, (v) => {
     clearTimeout(t);
@@ -38,9 +46,13 @@ watch(q, (v) => {
 const type = computed({ get: () => props.filters.type, set: (v: string) => apply({ type: v, page: 1 }) });
 const views = computed(() => [
     { key: 'all', label: 'Todas', count: props.counts.all },
+    { key: 'team', label: 'Só equipe', count: props.counts.team },
     { key: 'changes', label: 'Alterações', count: props.counts.changes },
     { key: 'deletes', label: 'Exclusões', count: props.counts.deletes },
     { key: 'access', label: 'Acessos', count: props.counts.access },
+    { key: 'commercial', label: 'Comercial', count: props.counts.commercial },
+    { key: 'support', label: 'Atendimento', count: props.counts.support },
+    { key: 'system', label: 'Sistema', count: props.counts.system },
     { key: 'impersonated', label: 'Via “acessar como”', count: props.counts.impersonated },
 ]);
 const periods = [
@@ -78,7 +90,8 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
         <UiFilterBar>
             <SearchInput v-model="q" placeholder="Ação, alvo, descrição ou IP" width="w-full sm:w-72" />
             <ViewPills v-model="type" :views="views" label="Tipo" />
-            <UiFilterMenu label="Pessoa" placeholder="Todas" :model-value="filters.user ? Number(filters.user) : null" :options="[{ value: null, label: 'Todas as pessoas' }, ...users.map((u) => ({ value: u.id, label: u.name }))]" @update:model-value="(v) => apply({ user: v, page: 1 })" />
+            <RemotePicker label="Pessoa" placeholder="Todas as pessoas" all-label="Todas as pessoas" search-placeholder="Nome, e-mail ou celular" :fetcher="searchPeople" :selected="actor" @update:selected="(u) => apply({ actor: u?.id ?? null, user: null, page: 1 })" />
+            <RemotePicker v-if="canPickAccount" label="Conta" placeholder="Todas as contas" all-label="Todas as contas" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" :selected="account" @update:selected="(a) => apply({ account: a?.id ?? null, page: 1 })" />
             <UiFilterMenu label="Período" :model-value="filters.period" :options="periods" @update:model-value="(v) => apply({ period: v, page: 1 })" />
         </UiFilterBar>
 
@@ -97,20 +110,20 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                                     <p v-if="l.email" class="max-w-[14rem] truncate text-xs text-ink-700">{{ l.email }}</p>
                                     <!-- Celular: a ação e quando, abaixo do nome (as colunas ficam escondidas). -->
                                     <p class="mt-0.5 text-xs text-ink-700 sm:hidden">
-                                        <span class="font-medium text-ink-900">{{ ACTION_LABELS[l.action] ?? l.action }}</span><span v-if="l.impersonated" class="text-warning-600"> · via “acessar como”</span> · {{ relativeTime(l.created_at) }}
+                                        <span class="font-medium text-ink-900">{{ actionLabel(l.action) }}</span><span v-if="l.impersonated" class="text-warning-600"> · via “acessar como”</span> · {{ relativeTime(l.created_at) }}
                                     </p>
                                 </div>
                             </div>
                         </td>
                         <td class="hidden sm:table-cell">
                             <div class="flex flex-col items-start gap-1">
-                                <UiBadge :tone="actionTone(l.action)" class="whitespace-nowrap">{{ ACTION_LABELS[l.action] ?? l.action }}</UiBadge>
+                                <UiBadge :tone="actionTone(l.action)" class="whitespace-nowrap">{{ actionLabel(l.action) }}</UiBadge>
                                 <UiBadge v-if="l.impersonated" tone="warning" class="whitespace-nowrap">acessar como</UiBadge>
                                 <span class="text-xs whitespace-nowrap text-ink-500 xl:hidden" v-tooltip="formatDate(l.created_at)">{{ relativeTime(l.created_at) }}</span>
                             </div>
                         </td>
                         <td class="hidden md:table-cell">
-                            <template v-if="l.action !== 'login'">
+                            <template v-if="!hidesTarget(l.action)">
                                 <!-- Endereço longo (ex.: URL de webhook) quebra a linha em vez de alargar a tabela. -->
                                 <p class="max-w-xs [overflow-wrap:anywhere]">
                                     <span class="text-ink-700">{{ l.target_type ? (TARGET_LABELS[l.target_type] ?? l.target_type) : '' }}</span>
@@ -134,7 +147,7 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                 <div class="mb-5 flex items-center gap-3">
                     <UiAvatar :name="detail.user" :src="detail.avatar_url" :color-index="detail.user_id ?? 0" />
                     <div>
-                        <p class="text-sm"><b class="font-medium">{{ detail.user }}</b> {{ ACTION_LABELS[detail.action] ?? detail.action }} {{ detail.target_type ? (TARGET_LABELS[detail.target_type] ?? detail.target_type) : '' }} <b v-if="detail.action !== 'login'" class="font-medium">{{ detail.description }}</b></p>
+                        <p class="text-sm"><b class="font-medium">{{ detail.user }}</b> {{ actionLabel(detail.action) }} {{ detail.target_type ? (TARGET_LABELS[detail.target_type] ?? detail.target_type) : '' }} <b v-if="!hidesTarget(detail.action)" class="font-medium">{{ detail.description }}</b></p>
                         <p class="text-xs text-ink-700">{{ formatDate(detail.created_at) }} · {{ relativeTime(detail.created_at) }}</p>
                     </div>
                 </div>

@@ -142,6 +142,7 @@ Route::middleware('auth')->prefix('ajuda')->name('support.')->group(function () 
 // ---------------------------------------------------------------- app autenticado
 Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::get('/', HomeController::class)->name('home');
+    Route::post('/inicio/primeiros-passos/dispensar', [HomeController::class, 'dismissOnboarding'])->name('home.onboarding.dismiss');
     Route::post('/voltar-superadmin', [ImpersonationController::class, 'stop'])->name('impersonate.stop');
     Route::get('/avatar/{user}', [AvatarController::class, 'show'])->withTrashed()->name('avatar.show');
     Route::get('/buscar', SearchController::class)->middleware('throttle:60,1')->name('search');
@@ -171,6 +172,11 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::post('/envelopes/{envelope}/reenviar', [EnvelopeController::class, 'resend'])->name('envelopes.resend');
     Route::post('/envelopes/{envelope}/anular', [EnvelopeController::class, 'void'])->name('envelopes.void');
     Route::post('/envelopes/{envelope}/corrigir', [EnvelopeController::class, 'correct'])->name('envelopes.correct');
+    Route::post('/envelopes/{envelope}/desistir-da-correcao', [EnvelopeController::class, 'cancelCorrection'])->name('envelopes.correct.cancel');
+    // Quem falta assinar: lembrar agora e o link para mandar pelo próprio WhatsApp ou e-mail (página do envelope).
+    Route::post('/envelopes/{envelope}/destinatarios/{recipient}/lembrar', [EnvelopeController::class, 'remind'])->middleware('throttle:20,1')->name('envelopes.recipients.remind');
+    Route::post('/envelopes/{envelope}/destinatarios/{recipient}/link', [EnvelopeController::class, 'shareLink'])->middleware('throttle:30,1')->name('envelopes.recipients.link');
+    Route::put('/envelopes/{envelope}/pasta', [EnvelopeController::class, 'move'])->name('envelopes.move');
     Route::post('/envelopes/{envelope}/copiar', [EnvelopeController::class, 'duplicate'])->middleware('can:send')->name('envelopes.duplicate');
     Route::post('/envelopes/{envelope}/salvar-modelo', [EnvelopeController::class, 'saveAsTemplate'])->middleware('feature:templates')->name('envelopes.save-template');
     Route::delete('/envelopes/{envelope}', [EnvelopeController::class, 'destroy'])->name('envelopes.destroy');
@@ -234,6 +240,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::put('/perfil', [SettingsController::class, 'updateProfile'])->name('profile.update');
         Route::delete('/perfil/google', [SettingsController::class, 'unlinkGoogle'])->name('profile.google.destroy');
         Route::put('/senha', [SettingsController::class, 'updatePassword'])->name('password.update');
+        // "Não sabe a senha atual?": o link para criar uma nova, no e-mail da pessoa (App\Services\Auth\PasswordLinks).
+        Route::post('/senha/link', [SettingsController::class, 'sendOwnPasswordLink'])->middleware('throttle:5,1')->name('password.link');
         Route::put('/celular', [SettingsController::class, 'updatePhone'])->name('phone.update');
         Route::put('/comunicacoes', [SettingsController::class, 'updateCommunications'])->name('communications.update');
         Route::post('/comunicacoes/aviso', [SettingsController::class, 'answerCommunicationsPrompt'])->name('communications.prompt');
@@ -263,6 +271,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::get('/usuarios', [SettingsController::class, 'users'])->name('users');
             Route::post('/usuarios', [SettingsController::class, 'storeUser'])->name('users.store');
             Route::put('/usuarios/{user}', [SettingsController::class, 'updateUser'])->name('users.update');
+            // Reenviar convite (quem nunca entrou) ou "Enviar link para criar nova senha" (quem já entrou).
+            Route::post('/usuarios/{user}/link-de-senha', [SettingsController::class, 'sendPasswordLink'])->middleware('throttle:20,1')->name('users.password-link');
             Route::delete('/usuarios/{user}', [SettingsController::class, 'destroyUser'])->name('users.destroy');
             Route::post('/usuarios/{user}/restaurar', [SettingsController::class, 'restoreUser'])->withTrashed()->name('users.restore');
             // API: tokens de acesso (pessoais) e webhooks de saída (da conta) na mesma página, em abas (?tab=webhooks).
@@ -342,6 +352,28 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         });
         Route::get('/funcionalidades', [Superadmin\FeatureController::class, 'index'])->name('features.index');
         Route::put('/funcionalidades', [Superadmin\FeatureController::class, 'update'])->name('features.update');
+        // Atendimento (módulo próprio, superadmin:support, sem as credenciais das Integrações): conversas dos três canais
+        // (convites, códigos, jornadas e respostas), resposta da equipe, assumir/devolver e assistente de IA. Antes era a aba
+        // Chat de WhatsApp (que redireciona para cá); as chamadas da tela seguem em /whatsapp/chat.
+        Route::middleware('superadmin:support')->group(function () {
+            Route::get('/atendimento', [Superadmin\WhatsAppChatController::class, 'page'])->name('support.index');
+            Route::get('/whatsapp/chat', [Superadmin\WhatsAppChatController::class, 'index'])->name('whatsapp.chat.index');
+            Route::get('/whatsapp/chat/contatos', [Superadmin\WhatsAppChatController::class, 'contacts'])->name('whatsapp.chat.contacts');
+            Route::post('/whatsapp/chat/iniciar', [Superadmin\WhatsAppChatController::class, 'start'])->middleware('throttle:60,1')->name('whatsapp.chat.start');
+            Route::put('/whatsapp/chat/respostas-rapidas', [Superadmin\WhatsAppChatController::class, 'quickReplies'])->name('whatsapp.chat.quick-replies');
+            Route::get('/whatsapp/chat/{conversation}', [Superadmin\WhatsAppChatController::class, 'show'])->name('whatsapp.chat.show');
+            Route::post('/whatsapp/chat/{conversation}/mensagens', [Superadmin\WhatsAppChatController::class, 'send'])->middleware('throttle:60,1')->name('whatsapp.chat.send');
+            // Arquivos (envio pela equipe e a cópia cifrada de cada um), modelos aprovados, contato e "digitando…".
+            Route::post('/whatsapp/chat/{conversation}/arquivos', [Superadmin\WhatsAppChatController::class, 'media'])->middleware('throttle:30,1')->name('whatsapp.chat.media');
+            Route::get('/whatsapp/chat/{conversation}/arquivos/{item}', [Superadmin\WhatsAppChatController::class, 'file'])->where('item', '(in|out)-[0-9]+')->name('whatsapp.chat.file');
+            Route::get('/whatsapp/chat/{conversation}/modelos', [Superadmin\WhatsAppChatController::class, 'templates'])->name('whatsapp.chat.templates');
+            Route::post('/whatsapp/chat/{conversation}/modelos', [Superadmin\WhatsAppChatController::class, 'template'])->middleware('throttle:30,1')->name('whatsapp.chat.template');
+            Route::put('/whatsapp/chat/{conversation}/contato', [Superadmin\WhatsAppChatController::class, 'contact'])->name('whatsapp.chat.contact');
+            Route::post('/whatsapp/chat/{conversation}/digitando', [Superadmin\WhatsAppChatController::class, 'typing'])->middleware('throttle:10,1')->name('whatsapp.chat.typing');
+            Route::post('/whatsapp/chat/{conversation}/assumir', [Superadmin\WhatsAppChatController::class, 'take'])->name('whatsapp.chat.take');
+            Route::post('/whatsapp/chat/{conversation}/devolver', [Superadmin\WhatsAppChatController::class, 'release'])->name('whatsapp.chat.release');
+            Route::put('/whatsapp/assistente', [Superadmin\WhatsAppChatController::class, 'assistant'])->name('whatsapp.assistant.update');
+        });
         Route::middleware('superadmin:integrations')->group(function () {
             Route::get('/integracoes', [Superadmin\IntegrationController::class, 'index'])->name('integrations.index');
             Route::put('/integracoes/{type}', [Superadmin\IntegrationController::class, 'update'])->name('integrations.update');
@@ -368,26 +400,6 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/whatsapp/acoes/associar', [Superadmin\WhatsAppController::class, 'autoLink'])->middleware('throttle:10,1')->name('whatsapp.actions.autolink');
             Route::put('/whatsapp/acoes/{action}', [Superadmin\WhatsAppController::class, 'updateAction'])->name('whatsapp.actions.update');
             Route::post('/whatsapp/acoes/{action}/testar', [Superadmin\WhatsAppController::class, 'testAction'])->middleware('throttle:10,1')->name('whatsapp.actions.test');
-            // Atendimento (item próprio do menu; antes, a aba Chat de WhatsApp, que redireciona para cá): conversas dos três
-            // canais (convites, códigos, jornadas e respostas), resposta da equipe, assumir/devolver e assistente de IA. As
-            // chamadas da tela seguem em /whatsapp/chat.
-            Route::get('/atendimento', [Superadmin\WhatsAppChatController::class, 'page'])->name('support.index');
-            Route::get('/whatsapp/chat', [Superadmin\WhatsAppChatController::class, 'index'])->name('whatsapp.chat.index');
-            Route::get('/whatsapp/chat/contatos', [Superadmin\WhatsAppChatController::class, 'contacts'])->name('whatsapp.chat.contacts');
-            Route::post('/whatsapp/chat/iniciar', [Superadmin\WhatsAppChatController::class, 'start'])->middleware('throttle:60,1')->name('whatsapp.chat.start');
-            Route::put('/whatsapp/chat/respostas-rapidas', [Superadmin\WhatsAppChatController::class, 'quickReplies'])->name('whatsapp.chat.quick-replies');
-            Route::get('/whatsapp/chat/{conversation}', [Superadmin\WhatsAppChatController::class, 'show'])->name('whatsapp.chat.show');
-            Route::post('/whatsapp/chat/{conversation}/mensagens', [Superadmin\WhatsAppChatController::class, 'send'])->middleware('throttle:60,1')->name('whatsapp.chat.send');
-            // Arquivos (envio pela equipe e a cópia cifrada de cada um), modelos aprovados, contato e "digitando…".
-            Route::post('/whatsapp/chat/{conversation}/arquivos', [Superadmin\WhatsAppChatController::class, 'media'])->middleware('throttle:30,1')->name('whatsapp.chat.media');
-            Route::get('/whatsapp/chat/{conversation}/arquivos/{item}', [Superadmin\WhatsAppChatController::class, 'file'])->where('item', '(in|out)-[0-9]+')->name('whatsapp.chat.file');
-            Route::get('/whatsapp/chat/{conversation}/modelos', [Superadmin\WhatsAppChatController::class, 'templates'])->name('whatsapp.chat.templates');
-            Route::post('/whatsapp/chat/{conversation}/modelos', [Superadmin\WhatsAppChatController::class, 'template'])->middleware('throttle:30,1')->name('whatsapp.chat.template');
-            Route::put('/whatsapp/chat/{conversation}/contato', [Superadmin\WhatsAppChatController::class, 'contact'])->name('whatsapp.chat.contact');
-            Route::post('/whatsapp/chat/{conversation}/digitando', [Superadmin\WhatsAppChatController::class, 'typing'])->middleware('throttle:10,1')->name('whatsapp.chat.typing');
-            Route::post('/whatsapp/chat/{conversation}/assumir', [Superadmin\WhatsAppChatController::class, 'take'])->name('whatsapp.chat.take');
-            Route::post('/whatsapp/chat/{conversation}/devolver', [Superadmin\WhatsAppChatController::class, 'release'])->name('whatsapp.chat.release');
-            Route::put('/whatsapp/assistente', [Superadmin\WhatsAppChatController::class, 'assistant'])->name('whatsapp.assistant.update');
             // SMS da plataforma (SMS Mais e Comtele): provedores e ordem de envio, saldo, rota da Comtele, texto de cada
             // ação e histórico de envios.
             Route::get('/sms', [Superadmin\SmsController::class, 'index'])->name('sms.index');
@@ -423,6 +435,30 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/sistema/versoes/gerar', [Superadmin\ReleaseController::class, 'generate'])->middleware('throttle:20,1')->name('system.releases.generate');
             Route::post('/sistema/versoes/{release}/cancelar', [Superadmin\ReleaseController::class, 'cancel'])->name('system.releases.cancel');
             Route::get('/sistema/versoes/status', [Superadmin\ReleaseController::class, 'status'])->name('system.releases.status');
+        });
+        // ---- Operação do Superadmin (painel Hoje, busca, conta, saúde da plataforma): cada rota com o módulo dela.
+        Route::get('/funcionalidades/{key}/ajustes', [Superadmin\FeatureController::class, 'overrides'])->where('key', '[a-z0-9_.]+')->name('features.overrides');
+        // Busca global do cabeçalho (grupos conforme os módulos) e os seletores de conta e de pessoa com busca no servidor.
+        Route::middleware('throttle:120,1')->group(function () {
+            Route::get('/buscar', Superadmin\SearchController::class)->name('search');
+            Route::get('/buscar/contas', [Superadmin\SearchController::class, 'accounts'])->name('search.accounts');
+            Route::get('/buscar/pessoas', [Superadmin\SearchController::class, 'people'])->name('search.people');
+        });
+        Route::middleware('superadmin:accounts')->group(function () {
+            // Página da conta: estender o teste grátis ou os dias grátis (dias e motivo no log).
+            Route::post('/contas/{account}/estender', [Superadmin\AccountController::class, 'extend'])->name('accounts.extend');
+        });
+        Route::middleware('superadmin:plans')->group(function () {
+            // Plano das novas contas do cadastro público (antes em Configurações gerais).
+            Route::put('/planos/cadastro/plano', [Superadmin\PlanController::class, 'signupPlan'])->name('plans.signup');
+            Route::get('/planos/cupons/{coupon}/usos', [Superadmin\CouponController::class, 'redemptions'])->withTrashed()->name('coupons.redemptions');
+        });
+        Route::middleware('superadmin:system')->group(function () {
+            // Configurações › Sistema: uso da VPS, saúde, versões e a saúde da plataforma (jobs com falha e provas).
+            Route::get('/configuracoes/sistema', [Superadmin\SettingsController::class, 'system'])->name('settings.system');
+            Route::post('/sistema/jobs/{uuid}/reprocessar', [Superadmin\HealthController::class, 'retryJob'])->name('system.jobs.retry');
+            Route::delete('/sistema/jobs/{uuid}', [Superadmin\HealthController::class, 'forgetJob'])->name('system.jobs.forget');
+            Route::post('/sistema/provas/{proof}/reemitir', [Superadmin\HealthController::class, 'retryProof'])->whereNumber('proof')->middleware('throttle:30,1')->name('system.proofs.retry');
         });
         Route::get('/atividades', [Superadmin\DashboardController::class, 'activity'])->name('activity');
     });

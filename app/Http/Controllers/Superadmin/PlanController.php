@@ -4,12 +4,17 @@ namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Account;
+use App\Models\ActivityLog;
 use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Models\Plan;
+use App\Models\Setting;
 use App\Services\FeatureManager;
+use App\Services\SignupService;
 use Database\Seeders\PlanCatalogSeeder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -48,6 +53,12 @@ class PlanController extends Controller
             // Para ligar o anual ao mensal ("Mesmo plano no ciclo mensal").
             'monthlyPlans' => Plan::where('cycle', 'monthly')->orderBy('sort_order')->orderBy('price')->get(['id', 'name', 'price']),
             'siteUrl' => config('site.enabled') ? 'https://'.config('site.domain').'/planos' : null,
+            // Plano das novas contas do cadastro público (Experimente grátis): o escolhido ou o gratuito à venda.
+            'signup' => [
+                'plan_id' => ($id = Setting::get('signup.plan_id')) ? (int) $id : null,
+                'default_plan' => app(SignupService::class)->plan()?->name,
+                'plans' => Plan::where('active', true)->orderBy('price')->orderBy('name')->get(['id', 'name', 'price', 'cycle']),
+            ],
             'view' => $view,
             'counts' => [
                 'all' => $live->count(),
@@ -63,6 +74,21 @@ class PlanController extends Controller
                 'ticket' => $paying ? round($forecast / $paying, 2) : 0,
             ],
         ]);
+    }
+
+    /**
+     * Plano das novas contas do cadastro público (antes em Configurações gerais, que exige o módulo Sistema): só planos à
+     * venda; vazio volta ao padrão (o gratuito à venda). Vai para o log.
+     */
+    public function signupPlan(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['plan_id' => ['nullable', 'integer', Rule::exists('plans', 'id')->where('active', true)->whereNull('deleted_at')]], [], ['plan_id' => 'plano do cadastro']);
+        $id = $data['plan_id'] ?? null;
+        Setting::put('signup.plan_id', $id ? (string) $id : null);
+        $name = app(SignupService::class)->plan()?->name;
+        ActivityLog::record('signup_plan_changed', $id ? Plan::find($id) : null, ['plan_id' => $id], $id ? null : 'padrão: '.($name ?? 'sem plano gratuito à venda'));
+
+        return back()->with('success', 'As novas contas do cadastro começam no plano '.($name ?? 'padrão').'.');
     }
 
     protected function validated(Request $request): array

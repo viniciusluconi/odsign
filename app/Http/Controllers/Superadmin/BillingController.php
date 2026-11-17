@@ -17,6 +17,7 @@ use App\Services\Notifier;
 use App\Services\Sms\SmsService;
 use App\Support\Dates;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,14 +26,27 @@ class BillingController extends Controller
     public function index(Request $request): Response
     {
         $tab = $request->input('tab', 'payments');
-        $pq = Payment::with('account:id,name')->latest('due_date');
+        $account = ($acc = $request->integer('account')) ? Account::withTrashed()->find($acc, ['id', 'name']) : null;
+        $period = array_key_exists((string) $request->input('period'), self::PERIODS) ? (string) $request->input('period') : 'all';
+        $q = mb_substr(trim((string) $request->input('q')), 0, 100);
+        // Busca e período valem também para as contagens das pílulas (a conta, como antes).
+        $filtered = function () use ($acc, $period, $q) {
+            $query = Payment::query()->when($acc, fn ($w) => $w->where('account_id', $acc));
+            [$from, $to] = self::periodRange($period);
+            $query->when($from, fn ($w) => $w->whereDate('due_date', '>=', $from))->when($to, fn ($w) => $w->whereDate('due_date', '<=', $to));
+            if ($q !== '') {
+                $like = '%'.SearchController::escape($q).'%';
+                $query->where(fn ($w) => $w->where('asaas_payment_id', 'like', $like)->orWhere('description', 'like', $like)->orWhereIn('account_id', SearchController::accountQuery($q)->select('id')));
+            }
+
+            return $query;
+        };
+        $pq = $filtered()->with(['account:id,name,status,suspended_at,settings', 'subscription:id,status,plan_id', 'subscription.plan:id,name'])->latest('due_date');
         if ($st = $request->input('status')) {
             $pq->where('status', $st);
         }
-        if ($acc = $request->input('account')) {
-            $pq->where('account_id', $acc);
-        }
         $payments = $pq->paginate(25, ['*'], 'page')->withQueryString();
+        $subscriptions = $this->subscriptions($request);
         // Mês corrente no fuso de exibição (paid_at fica em UTC): o pagamento das 22h do dia 31 não entra no mês seguinte.
         $monthStart = now(Dates::tz())->startOfMonth()->utc();
         $mrr = Subscription::with('plan')->whereIn('status', ['active', 'overdue'])->get()
@@ -41,23 +55,11 @@ class BillingController extends Controller
         return Inertia::render('Superadmin/Billing/Index', [
             'tab' => $tab,
             'payments' => [
-                'data' => collect($payments->items())->map(fn (Payment $p) => [
-                    'id' => $p->id, 'account' => $p->account?->name, 'account_id' => $p->account_id, 'value' => (float) $p->value, 'due_date' => $p->due_date?->toDateString(),
-                    'status' => $p->status, 'status_label' => Payment::STATUS_LABELS[$p->status] ?? $p->status, 'billing_type' => $p->billing_type,
-                    'description' => $p->description, 'invoice_url' => $p->invoice_url, 'asaas' => (bool) $p->asaas_payment_id,
-                ]),
+                'data' => collect($payments->items())->map(fn (Payment $p) => self::paymentRow($p)),
                 'meta' => ['current_page' => $payments->currentPage(), 'last_page' => $payments->lastPage(), 'total' => $payments->total()],
             ],
-            // Em vigor, pedidos aguardando pagamento e testes grátis (sem cobrança, até trial_ends_at).
-            'subscriptions' => Subscription::with(['account:id,name', 'plan:id,name,cycle'])->whereIn('status', ['active', 'overdue', 'courtesy', 'pending', 'trial'])->latest()->get()->map(fn (Subscription $s) => [
-                'id' => $s->id, 'account' => $s->account?->name, 'account_id' => $s->account_id, 'plan' => $s->plan?->name, 'plan_id' => $s->plan_id, 'status' => $s->status,
-                'status_label' => Subscription::STATUS_LABELS[$s->status] ?? $s->status, 'value' => (float) $s->value, 'discount' => (float) $s->discount,
-                'effective' => $s->effectiveValue(), 'courtesy' => $s->courtesy, 'billing_type' => $s->billing_type, 'next_due_date' => $s->next_due_date?->toDateString(), 'asaas' => (bool) $s->asaas_subscription_id,
-                'trial_ends_at' => $s->trial_ends_at?->toDateString(),
-                // Cancelada pelo cliente: sem renovação, com o plano até ends_at.
-                'canceled_at' => $s->canceled_at?->toIso8601String(), 'ends_at' => $s->ends_at?->toDateString(),
-            ]),
-            'accounts' => Account::orderBy('name')->get(['id', 'name']),
+            // Em vigor, pedidos aguardando pagamento e testes grátis (sem cobrança, até trial_ends_at), com busca e página.
+            'subscriptions' => $subscriptions,
             // Com o desconto do plano, que a nova assinatura já traz preenchido.
             'plans' => Plan::where('active', true)->orderBy('price')->get(['id', 'name', 'price', 'discount_pct', 'cycle']),
             // Situação efetiva (painel ou .env), a mesma que o BillingService e o agendador usam.
@@ -76,7 +78,11 @@ class BillingController extends Controller
                     'skipped_month' => SmsMessage::whereIn('action', ['billing_reminder', 'billing_overdue'])->where('created_at', '>=', $month)->where('status', 'skipped')->count(),
                 ];
             })(),
-            'filters' => ['status' => $request->input('status'), 'account' => $request->input('account')],
+            'filters' => [
+                'status' => $request->input('status'), 'account' => $account?->id, 'account_name' => $account?->name, 'q' => $q, 'period' => $period,
+                'sub_q' => (string) $request->input('sub_q', ''), 'sub_view' => self::subView($request),
+            ],
+            'periods' => self::PERIODS,
             'stats' => [
                 'mrr' => round($mrr, 2),
                 'overdue_count' => Payment::where('status', 'overdue')->count(),
@@ -87,9 +93,88 @@ class BillingController extends Controller
                 'subscriptions' => Subscription::whereIn('status', ['active', 'overdue'])->count(),
                 'courtesy' => Subscription::where('status', 'courtesy')->count(),
             ],
-            'counts' => Payment::when($request->input('account'), fn ($q, $acc) => $q->where('account_id', $acc))
-                ->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status'),
+            'counts' => $filtered()->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status'),
         ]);
+    }
+
+    /** Período das Faturas, pelo vencimento. */
+    public const PERIODS = ['all' => 'Todo o período', 'month' => 'Vencem este mês', 'last_month' => 'Venceram no mês passado', 'next_30' => 'Próximos 30 dias', 'last_90' => 'Últimos 90 dias'];
+
+    /** @return array{0: string|null, 1: string|null} de e até (aaaa-mm-dd, no fuso de exibição) */
+    public static function periodRange(string $period): array
+    {
+        $today = Carbon::parse(Dates::today());
+
+        return match ($period) {
+            'month' => [$today->copy()->startOfMonth()->toDateString(), $today->copy()->endOfMonth()->toDateString()],
+            'last_month' => [$today->copy()->subMonthNoOverflow()->startOfMonth()->toDateString(), $today->copy()->subMonthNoOverflow()->endOfMonth()->toDateString()],
+            'next_30' => [$today->toDateString(), $today->copy()->addDays(30)->toDateString()],
+            'last_90' => [$today->copy()->subDays(90)->toDateString(), $today->toDateString()],
+            default => [null, null],
+        };
+    }
+
+    /** Filtros da aba Assinaturas (além de todas em vigor). */
+    public const SUB_VIEWS = ['trial', 'courtesy', 'canceled'];
+
+    protected static function subView(Request $request): string
+    {
+        return in_array($request->input('sub_view'), self::SUB_VIEWS, true) ? (string) $request->input('sub_view') : 'all';
+    }
+
+    /**
+     * Assinaturas em vigor, pedidos aguardando pagamento e testes, com a busca pela conta (nome, e-mail, CPF/CNPJ), os
+     * filtros Teste, Cortesia e Cancelada (pelo cliente, ainda em vigor) e a paginação.
+     *
+     * @return array{data: mixed, meta: array<string, int>, counts: array<string, int>}
+     */
+    protected function subscriptions(Request $request): array
+    {
+        $search = mb_substr(trim((string) $request->input('sub_q')), 0, 100);
+        $base = fn () => Subscription::whereIn('status', ['active', 'overdue', 'courtesy', 'pending', 'trial'])
+            ->when($search !== '', fn ($w) => $w->whereIn('account_id', SearchController::accountQuery($search)->select('id')));
+        $scope = fn (string $view) => fn ($q) => match ($view) {
+            'trial' => $q->where('status', 'trial'),
+            'courtesy' => $q->where(fn ($c) => $c->where('status', 'courtesy')->orWhere('courtesy', true)),
+            'canceled' => $q->whereNotNull('canceled_at'),
+            default => $q,
+        };
+        $view = self::subView($request);
+        $page = $base()->where($scope($view))->with(['account:id,name', 'plan:id,name,cycle'])->latest()->paginate(25, ['*'], 'sub_page')->withQueryString();
+
+        return [
+            'data' => collect($page->items())->map(fn (Subscription $s) => [
+                'id' => $s->id, 'account' => $s->account?->name, 'account_id' => $s->account_id, 'plan' => $s->plan?->name, 'plan_id' => $s->plan_id, 'status' => $s->status,
+                'status_label' => Subscription::STATUS_LABELS[$s->status] ?? $s->status, 'value' => (float) $s->value, 'discount' => (float) $s->discount,
+                'effective' => $s->effectiveValue(), 'courtesy' => $s->courtesy, 'billing_type' => $s->billing_type, 'next_due_date' => $s->next_due_date?->toDateString(), 'asaas' => (bool) $s->asaas_subscription_id,
+                'trial_ends_at' => $s->trial_ends_at?->toDateString(),
+                // Cancelada pelo cliente: sem renovação, com o plano até ends_at.
+                'canceled_at' => $s->canceled_at?->toIso8601String(), 'ends_at' => $s->ends_at?->toDateString(),
+            ]),
+            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+            'counts' => ['all' => $base()->count()] + collect(self::SUB_VIEWS)->mapWithKeys(fn ($v) => [$v => $base()->where($scope($v))->count()])->all(),
+        ];
+    }
+
+    /**
+     * Cobrança como as listas mostram (Faturas e a aba Cobranças da conta), com o que a confirmação de "Marcar como paga"
+     * e "Cancelar" precisa para dizer o efeito: se é a 1ª cobrança de um pedido (o plano do pedido) e se a conta está
+     * suspensa pela suspensão automática (que a baixa desfaz).
+     *
+     * @return array<string, mixed>
+     */
+    public static function paymentRow(Payment $p): array
+    {
+        $account = $p->account;
+
+        return [
+            'id' => $p->id, 'account' => $account?->name, 'account_id' => $p->account_id, 'value' => (float) $p->value, 'due_date' => $p->due_date?->toDateString(),
+            'status' => $p->status, 'status_label' => Payment::STATUS_LABELS[$p->status] ?? $p->status, 'billing_type' => $p->billing_type,
+            'description' => $p->description, 'invoice_url' => $p->invoice_url, 'asaas' => (bool) $p->asaas_payment_id,
+            'order_plan' => $p->subscription?->status === 'pending' ? $p->subscription->plan?->name : null,
+            'suspended_by_billing' => $account?->status === 'suspended' && $account->suspended_at
+                && $account->setting(BillingService::SUSPENSION_MARK) === $account->suspended_at->toIso8601String(),
+        ];
     }
 
     public function subscribe(Request $request, BillingService $billing)

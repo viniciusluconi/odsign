@@ -14,6 +14,9 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import ModuleReviewDrawer from '@/Components/Superadmin/ModuleReviewDrawer.vue';
+import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
+import FeatureOverridesDrawer from '@/Components/Superadmin/FeatureOverridesDrawer.vue';
+import { useConfirm } from '@/Components/Superadmin/useConfirm';
 import PageTabs from '@/Components/Superadmin/PageTabs.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
@@ -25,14 +28,37 @@ interface ReviewInfo { id: number; status: string; status_label: string; last_re
 interface Other { key: string; name: string; description: string }
 /** O que a revisão precisa de uma linha (funcionalidade ou outro módulo). */
 type Reviewable = { key: string; name: string };
-const props = defineProps<{ features: F[]; tab: string; reviews: { modules: Record<string, ReviewInfo>; others: Other[]; blockers: string[] } | null }>();
+const props = defineProps<{ features: F[]; tab: string; can: { app: boolean; superadmin: boolean }; reviews: { modules: Record<string, ReviewInfo>; others: Other[]; blockers: string[] } | null }>();
 const tab = useTabUrl(props.tab, ['app', 'superadmin', 'others']);
 const q = ref('');
 const state = ref('all');
 watch(tab, () => ((q.value = ''), (state.value = 'all')));
 
-const update = (data: Record<string, unknown>) => router.put(route('superadmin.features.update'), data as Record<string, any>, { preserveScroll: true, preserveState: true });
-const toggle = (key: string, enabled?: boolean) => update({ key, enabled: !!enabled, scope: 'global' });
+const { request: confirmRequest, ask } = useConfirm();
+/** Quem pode mudar a linha: as do app com o módulo Planos, os módulos do Superadmin com o módulo Equipe. */
+const canChange = (f: F) => (f.area === 'superadmin' ? props.can.superadmin : props.can.app);
+const lockedReason = (f: F) => (f.area === 'superadmin' ? 'Só quem tem o módulo Equipe muda os módulos do Superadmin.' : 'Só quem tem o módulo Planos muda as funcionalidades do app.');
+const overrideCount = (f: F) => Object.values(f.overrides ?? {}).reduce((n, c) => n + Number(c), 0);
+/** O padrão global vale para todos sem ajuste próprio: confirma com o alcance antes de mudar. */
+function toggle(f: F, enabled: boolean) {
+    const n = overrideCount(f);
+    const who = f.area === 'superadmin' ? 'todos os membros da equipe sem ajuste próprio' : 'todas as contas e pessoas sem ajuste próprio';
+    ask({
+        title: `${enabled ? 'Ligar' : 'Desligar'} ${label(f)}?`,
+        details: [
+            { label: 'Chave', value: f.key },
+            { label: 'Padrão global', value: `${f.enabled ? 'ligada' : 'desligada'} → ${enabled ? 'ligada' : 'desligada'}` },
+        ],
+        body: [
+            `${enabled ? 'Passa a valer' : 'Deixa de valer'} na hora para ${who}.`,
+            n ? `Os ${n.toLocaleString('pt-BR')} ajustes próprios (${Object.entries(f.overrides).map(([s, c]) => `${c} por ${SCOPE[s] ?? s}`).join(', ')}) continuam como estão.` : 'Ninguém tem ajuste próprio desta chave: a mudança vale para todos.',
+        ],
+        confirm: enabled ? 'Ligar' : 'Desligar',
+        danger: !enabled,
+        run: (done) => router.put(route('superadmin.features.update'), { key: f.key, enabled, scope: 'global' }, { preserveScroll: true, preserveState: true, onFinish: done }),
+    });
+}
+const overridesOf = ref<F | null>(null);
 
 const byArea = (a: string) => props.features.filter((f) => f.area === a);
 const sumOverrides = (scopes: string[]) => props.features.reduce((n, f) => n + scopes.reduce((m, s) => m + Number(f.overrides?.[s] ?? 0), 0), 0);
@@ -211,9 +237,9 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
                                     <p class="font-medium">{{ label(f) }}</p>
                                     <p class="truncate font-mono text-xs text-ink-700">{{ f.key }}</p>
                                     <!-- Sob o nome, o que as colunas escondidas mostrariam: ajustes por plano e conta e a última revisão. -->
-                                    <div v-if="Object.keys(f.overrides ?? {}).length" class="mt-1 flex flex-wrap gap-1 md:hidden">
+                                    <button v-if="Object.keys(f.overrides ?? {}).length" type="button" class="mt-1 flex flex-wrap gap-1 text-left md:hidden" :aria-label="`Ver os ajustes próprios de ${label(f)}`" @click="overridesOf = f">
                                         <UiBadge v-for="(n, s) in f.overrides" :key="s" tone="info">{{ n }} por {{ SCOPE[s] ?? s }}</UiBadge>
-                                    </div>
+                                    </button>
                                     <button v-if="reviews && reviewOf(f.key)" type="button" class="mt-1 flex flex-wrap items-center gap-2 text-left xl:hidden" :aria-label="`Ver revisão de ${label(f)}`" @click="openReview(f)">
                                         <UiBadge :tone="TONE[reviewOf(f.key)!.status] ?? 'neutral'">{{ reviewOf(f.key)!.status_label }}</UiBadge>
                                         <span v-if="reviewOf(f.key)!.last_review_at" class="text-xs text-ink-700">{{ reviewOf(f.key)!.last_review_at }}</span>
@@ -222,13 +248,16 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
                             </div>
                         </td>
                         <td class="hidden md:table-cell">
-                            <div class="flex flex-wrap gap-1">
+                            <button v-if="Object.keys(f.overrides ?? {}).length" type="button" class="flex flex-wrap gap-1 text-left" :aria-label="`Ver os ajustes próprios de ${label(f)}`" v-tooltip="'Ver quem tem ajuste próprio'" @click="overridesOf = f">
                                 <UiBadge v-for="(n, s) in f.overrides" :key="s" tone="info">{{ n }} por {{ SCOPE[s] ?? s }}</UiBadge>
-                                <span v-if="!Object.keys(f.overrides ?? {}).length" class="text-xs text-ink-500">nenhum</span>
-                            </div>
+                            </button>
+                            <span v-else class="text-xs text-ink-500">nenhum</span>
                         </td>
                         <td>
-                            <UiSwitch :model-value="f.enabled" :aria-label="f.name" @update:model-value="(v) => toggle(f.key, v)"><span class="sr-only sm:not-sr-only sm:whitespace-nowrap">{{ f.enabled ? 'Ligada' : 'Desligada' }}</span></UiSwitch>
+                            <UiSwitch v-if="canChange(f)" :model-value="f.enabled" :aria-label="f.name" @update:model-value="(v) => toggle(f, !!v)"><span class="sr-only sm:not-sr-only sm:whitespace-nowrap">{{ f.enabled ? 'Ligada' : 'Desligada' }}</span></UiSwitch>
+                            <UiTooltip v-else :text="lockedReason(f)">
+                                <UiSwitch :model-value="f.enabled" :aria-label="f.name" disabled><span class="sr-only sm:not-sr-only sm:whitespace-nowrap">{{ f.enabled ? 'Ligada' : 'Desligada' }}</span></UiSwitch>
+                            </UiTooltip>
                         </td>
                         <td v-if="reviews && showLastReview" class="hidden xl:table-cell">
                             <button v-if="reviewOf(f.key)" type="button" class="flex flex-col items-start gap-1 text-left" :aria-label="`Ver revisão de ${label(f)}`" @click="openReview(f)">
@@ -249,6 +278,7 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
             <UiEmptyState v-else title="Nenhuma funcionalidade encontrada" description="Ajuste a busca ou o filtro." />
         </UiDataTable>
         <p v-if="tab === 'superadmin'" class="mt-3 text-xs text-ink-700">Para dar ou tirar módulos de um membro específico, use Equipe Superadmin › Permissões.</p>
+        <p v-if="tab === 'app' && !can.app" class="mt-3 text-xs text-ink-700">As funcionalidades do app mudam só com o módulo Planos.</p>
         <p v-if="tab === 'others'" class="mt-3 text-xs text-ink-700">Partes do app que não se ligam por plano (site, central de ajuda, cadastro, contratação, provas). Integrações externas são revisadas em Integrações.</p>
 
         <UiModal v-model:open="confirmOpen" :title="`Revisar módulo · ${confirming ? label(confirming) : ''}`">
@@ -262,6 +292,8 @@ const TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integr
                 <UiButton variant="primary" :loading="starting" @click="startReview">Iniciar revisão</UiButton>
             </template>
         </UiModal>
+        <ConfirmDialog v-model:request="confirmRequest" />
+        <FeatureOverridesDrawer :feature="overridesOf ? { key: overridesOf.key, name: label(overridesOf) } : null" @close="overridesOf = null" />
         <ModuleReviewDrawer v-model:open="drawerOpen" :review-id="drawer?.id ?? null" :module-name="drawer?.name ?? ''" @finished="router.reload({ only: ['reviews'] })" />
     </SuperadminLayout>
 </template>

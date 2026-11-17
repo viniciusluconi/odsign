@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useForm, usePage } from '@inertiajs/vue3';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
@@ -9,19 +9,27 @@ import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import { PASSWORD_MIN } from '@/lib/validation';
-import type { Option, UserRow } from './types';
+import RemotePicker, { type PickItem } from './RemotePicker.vue';
+import { picked, searchAccounts } from './lookups';
+import type { UserRow } from './types';
 
-/** Criar/editar usuário de cliente: quem é, onde fica (conta e papel lado a lado) e a senha. Conceder Superadmin fica na página Equipe. */
-const props = defineProps<{ user: UserRow | null; accounts: Option[]; roles: Record<string, string>; accountId?: number | null }>();
+/**
+ * Criar/editar usuário de cliente: quem é, onde fica (conta, com a busca no servidor, e papel) e a senha. Conceder Superadmin
+ * fica na página Equipe. `fixedAccount`: a conta da página (novo usuário nela, sem trocar); `defaultAccount`: a do filtro.
+ */
+const props = defineProps<{ user: UserRow | null; roles: Record<string, string>; fixedAccount?: PickItem | null; defaultAccount?: PickItem | null }>();
 const open = defineModel<boolean>('open', { default: false });
 const form = useForm({ name: '', email: '', phone: '', account_id: null as number | null, role: 'sender', status: 'active', password: '' });
+const account = ref<PickItem | null>(null);
+watch(account, (a) => (form.account_id = a?.id ?? null));
 /** Com a confirmação pelo WhatsApp obrigatória, o pré-cadastro já pede o celular (a pessoa confirma no 1º acesso). */
 const phoneRequired = computed(() => !!usePage().props.platform?.phone_required);
 
 watch(open, (v) => {
     if (!v) return;
     const u = props.user;
-    form.defaults({ name: u?.name ?? '', email: u?.email ?? '', phone: u?.phone ?? '', account_id: u?.account_id ?? props.accountId ?? props.accounts[0]?.id ?? null, role: u?.role ?? 'sender', status: u?.status ?? 'active', password: '' });
+    account.value = (u ? picked(u.account_id, u.account) : null) ?? props.fixedAccount ?? props.defaultAccount ?? null;
+    form.defaults({ name: u?.name ?? '', email: u?.email ?? '', phone: u?.phone ?? '', account_id: account.value?.id ?? null, role: u?.role ?? 'sender', status: u?.status ?? 'active', password: '' });
     form.reset();
     form.clearErrors();
 });
@@ -48,10 +56,8 @@ function submit() {
                 />
                 <UiBadge v-if="user?.phone" class="mt-1.5" :tone="user.phone_verified ? 'success' : 'warning'">{{ user.phone_verified ? 'Celular confirmado' : 'Celular não confirmado' }}</UiBadge>
             </div>
-            <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
-                <UiSelect id="u-account" v-model="form.account_id" label="Conta" :disabled="!!accountId && !user" :options="accounts.map((a) => ({ value: a.id, label: a.name }))" :error="form.errors.account_id" />
-                <UiSelect id="u-role" v-model="form.role" label="Papel na conta" :options="Object.entries(roles).map(([value, label]) => ({ value, label }))" :error="form.errors.role" />
-            </div>
+            <RemotePicker id="u-account" v-model:selected="account" variant="field" label="Conta" required search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" :disabled="!!fixedAccount && !user" :error="form.errors.account_id" />
+            <UiSelect id="u-role" v-model="form.role" label="Papel na conta" :options="Object.entries(roles).map(([value, label]) => ({ value, label }))" :error="form.errors.role" />
             <UiSelect v-if="user" id="u-status" v-model="form.status" label="Situação" :options="[{ value: 'active', label: 'Ativo' }, { value: 'blocked', label: 'Bloqueado' }]" :error="form.errors.status" />
             <UiInput
                 id="u-password"

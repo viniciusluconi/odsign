@@ -18,6 +18,9 @@ export interface CustomerCan {
     accounts: boolean;
     users: boolean;
     team: boolean;
+    billing: boolean;
+    plans: boolean;
+    support: boolean;
 }
 
 export interface AccountRow {
@@ -34,6 +37,14 @@ export interface AccountRow {
     custom_limits: Record<string, number | null>;
     created_at: string;
     deleted: boolean;
+    /** Situação (Ativa, Suspensa, Excluída), o tom e o motivo (da suspensão ou o que pede atenção comercial). */
+    situation: AccountSituation;
+}
+
+export interface AccountSituation {
+    label: string;
+    tone: 'success' | 'danger' | 'neutral' | 'warning' | 'info';
+    reason: string | null;
 }
 
 export interface UserRow {
@@ -73,4 +84,10 @@ export interface FeatureRow {
     name: string;
     override: boolean | null;
     effective: boolean;
+    /** Quem decidiu o valor (FeatureManager::explain): user, account, plan, global, requires ou unknown. */
+    level: 'user' | 'account' | 'plan' | 'global' | 'requires' | 'unknown';
+    /** Em todos os planos (o plano não liga nem desliga). */
+    base: boolean;
+    /** level requires: a chave de que esta depende. */
+    requires: string | null;
 }

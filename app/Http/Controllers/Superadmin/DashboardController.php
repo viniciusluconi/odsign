@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\User;
-use App\Services\Deploy\ReleaseService;
+use App\Services\Superadmin\TodayBoard;
 use App\Services\SystemInfo;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -15,16 +17,16 @@ use Inertia\Response;
 class DashboardController extends Controller
 {
     /**
-     * Painel: uso da VPS (cards) e, para quem tem o módulo Sistema, saúde, versão, ações,
-     * configurações, erros e histórico de versões. Indicadores de cada área ficam nas próprias páginas.
+     * Painel Hoje: indicadores curtos e o que precisa de atenção, conforme os módulos de quem vê (TodayBoard). Uso da VPS,
+     * saúde, versões e as ações do sistema ficam em Configurações › Sistema (módulo Sistema).
      */
-    public function __invoke(Request $request, SystemInfo $system, ReleaseService $releases): Response
+    public function __invoke(Request $request, TodayBoard $board): Response
     {
-        $canSystem = feature('superadmin.system', $request->user());
+        $me = $request->user();
 
         return Inertia::render('Superadmin/Dashboard', [
-            'resources' => $system->resources(),
-            'system' => $canSystem ? SystemController::panelData($system, $releases) : null,
+            'kpis' => $board->kpis($me),
+            'attention' => $board->attention($me),
         ]);
     }
 
@@ -34,12 +36,44 @@ class DashboardController extends Controller
         return response()->json($system->resources());
     }
 
-    /** Grupos de ações do log (filtro em pílulas). */
+    /**
+     * Grupos de ações do log (filtro em pílulas). Todo código de ActivityLog::record entra num grupo (o ActivityLabelsTest
+     * confere); "prefixo*" vale para os códigos montados com uma parte variável ('system_'.$action).
+     */
     public const ACTIVITY_TYPES = [
-        'changes' => ['created', 'updated', 'restored', 'feature_toggled', 'permissions_updated'],
-        'deletes' => ['deleted'],
-        'access' => ['login', 'impersonate_start', 'impersonate_stop'],
+        'changes' => ['created', 'updated', 'restored', 'feature_toggled', 'feature_override', 'permissions_updated'],
+        'deletes' => ['deleted', 'account_deletion_requested'],
+        'access' => ['login', 'logout', 'impersonate_start', 'impersonate_stop', 'impersonate_expired', 'google_linked', 'google_unlinked', 'oauth_connected', 'oauth_disconnected', 'user_invited', 'password_link_sent'],
+        'commercial' => [
+            'signup', 'signup_plan_changed', 'checkout_started', 'checkout_uncertain', 'checkout_paid', 'checkout_paid_after_cancel', 'plan_canceled', 'plan_resumed', 'plan_ended',
+            'trial_started', 'trial_ended', 'trial_extended', 'free_ended', 'free_extended', 'suspended_overdue', 'reactivated_paid', 'reactivated_plan', 'coupon_redeemed',
+        ],
+        'support' => [
+            'whatsapp_takeover', 'whatsapp_handback', 'whatsapp_handoff', 'whatsapp_verified', 'whatsapp_identity_code', 'whatsapp_password_link', 'whatsapp_nudge', 'whatsapp_rating',
+            'whatsapp_closed', 'whatsapp_reopened', 'whatsapp_contact', 'support_team_requested', 'support_offers_accepted', 'support_offers_declined',
+        ],
+        'system' => [
+            'system_*', 'git_commit', 'git_push', 'module_review_started', 'module_review_canceled', 'host_hostname', 'host_dns',
+            'seal_certificate_installed', 'seal_certificate_replaced', 'seal_certificate_removed', 'job_retried', 'job_discarded', 'proof_reissued',
+        ],
     ];
+
+    /** Só o que a equipe do Superadmin fez (autores com is_superadmin, também os que saíram da equipe depois não). */
+    public static function whereTeam(Builder $q): Builder
+    {
+        return $q->whereIn('user_id', User::withTrashed()->where('is_superadmin', true)->select('id'));
+    }
+
+    /** Filtra pelos códigos do grupo (exatos e "prefixo*"). */
+    public static function whereType(Builder $q, string $type): Builder
+    {
+        $codes = self::ACTIVITY_TYPES[$type] ?? [];
+        $exact = array_values(array_filter($codes, fn ($c) => ! str_ends_with($c, '*')));
+        $prefixes = array_map(fn ($c) => rtrim($c, '*'), array_filter($codes, fn ($c) => str_ends_with($c, '*')));
+
+        // O "_" do prefixo também é curinga no LIKE; nenhum outro código começa com o mesmo texto.
+        return $q->where(fn ($w) => $w->whereIn('action', $exact ?: [''])->when($prefixes, fn ($w) => collect($prefixes)->each(fn ($p) => $w->orWhere('action', 'like', $p.'%'))));
+    }
 
     public function activity(Request $request): Response
     {
@@ -50,7 +84,10 @@ class DashboardController extends Controller
             '30d' => now()->subDays(30),
             default => null,
         };
-        $base = function () use ($request, $since) {
+        $actorId = $request->integer('actor') ?: $request->integer('user');
+        $actor = $actorId ? User::withTrashed()->find($actorId, ['id', 'name']) : null;
+        $account = $request->integer('account') ? Account::withTrashed()->find($request->integer('account'), ['id', 'name']) : null;
+        $base = function () use ($request, $since, $actor, $account) {
             $q = ActivityLog::query();
             if ($since) {
                 $q->where('created_at', '>=', $since);
@@ -58,8 +95,12 @@ class DashboardController extends Controller
             if ($s = trim((string) $request->input('q'))) {
                 $q->where(fn ($w) => $w->where('action', 'like', "%{$s}%")->orWhere('description', 'like', "%{$s}%")->orWhere('target_type', 'like', "%{$s}%")->orWhere('ip', 'like', "%{$s}%"));
             }
-            if ($uid = $request->integer('user')) {
-                $q->where('user_id', $uid);
+            // Quem fez (?actor=, o link "Ver atividade" da Equipe; ?user= dos links antigos) e a conta (?account=).
+            if ($actor) {
+                $q->where('user_id', $actor->id);
+            }
+            if ($account) {
+                $q->where('account_id', $account->id);
             }
 
             return $q;
@@ -67,31 +108,31 @@ class DashboardController extends Controller
         $type = $request->input('type', 'all');
         $q = $base()->with('user:id,name,email,avatar_path')->latest('created_at');
         if (isset(self::ACTIVITY_TYPES[$type])) {
-            $q->whereIn('action', self::ACTIVITY_TYPES[$type]);
+            self::whereType($q, $type);
         } elseif ($type === 'impersonated') {
             $q->whereNotNull('impersonator_id');
+        } elseif ($type === 'team') {
+            self::whereTeam($q);
         }
         $page = $q->paginate(50)->withQueryString();
-        $actors = ActivityLog::whereNotNull('user_id')->where('created_at', '>=', now()->subDays(30))->distinct()->pluck('user_id');
+        $actors = ActivityLog::whereNotNull('user_id')->where('created_at', '>=', now()->subDays(30))->distinct()->count('user_id');
 
         return Inertia::render('Superadmin/Activity', [
             'logs' => ['data' => collect($page->items())->map(fn ($l) => $this->row($l)), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()]],
-            'filters' => ['q' => $request->input('q', ''), 'type' => $type, 'period' => $period, 'user' => $request->input('user')],
+            'filters' => ['q' => $request->input('q', ''), 'type' => $type, 'period' => $period, 'actor' => $actor?->id, 'actor_name' => $actor?->name, 'account' => $account?->id, 'account_name' => $account?->name],
             'counts' => [
                 'all' => $base()->count(),
-                'changes' => $base()->whereIn('action', self::ACTIVITY_TYPES['changes'])->count(),
-                'deletes' => $base()->whereIn('action', self::ACTIVITY_TYPES['deletes'])->count(),
-                'access' => $base()->whereIn('action', self::ACTIVITY_TYPES['access'])->count(),
+                ...collect(self::ACTIVITY_TYPES)->map(fn ($codes, $type) => self::whereType($base(), $type)->count())->all(),
                 'impersonated' => $base()->whereNotNull('impersonator_id')->count(),
+                'team' => self::whereTeam($base())->count(),
             ],
             'kpis' => [
                 'today' => ActivityLog::where('created_at', '>=', now()->startOfDay())->count(),
                 'week' => ActivityLog::where('created_at', '>=', now()->subDays(7))->count(),
                 'deletes_week' => ActivityLog::where('action', 'deleted')->where('created_at', '>=', now()->subDays(7))->count(),
                 'impersonations_30d' => ActivityLog::where('action', 'impersonate_start')->where('created_at', '>=', now()->subDays(30))->count(),
-                'actors_30d' => $actors->count(),
+                'actors_30d' => $actors,
             ],
-            'users' => User::withTrashed()->whereIn('id', $actors)->orderBy('name')->get(['id', 'name', 'email']),
         ]);
     }
 

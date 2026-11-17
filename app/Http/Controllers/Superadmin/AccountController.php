@@ -3,23 +3,30 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Superadmin\Concerns\AppliesFeatureOverrides;
 use App\Http\Controllers\Superadmin\Concerns\CustomersShell;
+use App\Http\Controllers\Superadmin\Concerns\ExplainsFeatures;
 use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\Feature;
-use App\Models\FeatureOverride;
+use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\SmsMessage;
 use App\Models\Subscription;
+use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Services\FeatureManager;
 use App\Services\PhoneVerification;
+use App\Services\Superadmin\AccountSignals;
+use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
+use App\Support\SuperadminModules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -28,12 +35,12 @@ use Inertia\Response;
 
 class AccountController extends Controller
 {
-    use CustomersShell;
+    use AppliesFeatureOverrides, CustomersShell, ExplainsFeatures;
 
-    public function index(Request $request): Response
+    public function index(Request $request, AccountSignals $signals): Response
     {
         $monthStart = now()->startOfMonth();
-        $q = Account::with('plan')->withCount('users')
+        $q = Account::with(['plan', 'subscription'])->withCount('users')
             ->withMax('users as last_activity_at', 'last_login_at')
             ->withCount(['envelopes as envelopes_month' => fn ($e) => $e->withoutGlobalScopes()->where('is_template', false)->where('sent_at', '>=', $monthStart)]);
         $view = $request->input('view', 'all');
@@ -41,9 +48,14 @@ class AccountController extends Controller
             $q->onlyTrashed();
         } elseif (in_array($view, ['active', 'suspended'], true)) {
             $q->where('status', $view);
+        } elseif (isset(AccountSignals::VIEWS[$view])) {
+            $signals->apply($q, $view);
+        } else {
+            $view = 'all';
         }
-        if ($s = trim((string) $request->input('q'))) {
-            $q->where(fn ($w) => $w->where('name', 'like', "%{$s}%")->orWhere('email', 'like', "%{$s}%")->orWhere('document', 'like', "%{$s}%"));
+        // Nome, e-mail de cobrança, CPF/CNPJ (só os caracteres que contam) e o nome, o e-mail e o celular das pessoas.
+        if (($s = trim((string) $request->input('q'))) !== '') {
+            SearchController::accountQuery(mb_substr($s, 0, 100), true, $q);
         }
         if ($plan = $request->input('plan')) {
             $q->where('plan_id', $plan);
@@ -65,6 +77,7 @@ class AccountController extends Controller
                     'plan' => $a->plan?->name, 'plan_id' => $a->plan_id, 'users_count' => $a->users_count, 'envelopes_month' => (int) $a->envelopes_month,
                     'last_activity_at' => $a->last_activity_at ? Carbon::parse($a->last_activity_at)->toIso8601String() : null,
                     'custom_limits' => $a->custom_limits ?? (object) [], 'created_at' => $a->created_at?->toIso8601String(), 'deleted' => (bool) $a->deleted_at,
+                    'situation' => AccountSignals::situation($a),
                 ]),
                 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
             ],
@@ -74,35 +87,53 @@ class AccountController extends Controller
                 'all' => Account::count(),
                 'active' => Account::where('status', 'active')->count(),
                 'suspended' => Account::where('status', 'suspended')->count(),
+                ...$signals->counts(),
                 'deleted' => Account::onlyTrashed()->count(),
             ],
+            'signalViews' => AccountSignals::VIEWS,
         ]);
     }
 
     public function show(Request $request, Account $account, FeatureManager $features): Response
     {
-        $account->load(['plan', 'subscription', 'payments' => fn ($q) => $q->latest('due_date')->limit(12)]);
-        $overrides = FeatureOverride::where('scope', 'account')->where('scope_id', $account->id)->pluck('enabled', 'feature_key');
+        $me = $request->user();
+        $account->load(['plan', 'subscription.plan', 'payments' => fn ($q) => $q->with(['subscription:id,status,plan_id', 'subscription.plan:id,name'])->latest('due_date')->limit(24)]);
         $sentMonth = Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)->whereNotNull('sent_at')->where('sent_at', '>=', now()->startOfMonth())->count();
         $sentTotal = Envelope::withoutGlobalScopes()->where('account_id', $account->id)->where('is_template', false)->whereNotNull('sent_at')->count();
         $storageBytes = DB::table('documents')->join('envelopes', 'envelopes.id', '=', 'documents.envelope_id')->where('envelopes.account_id', $account->id)->sum('documents.size');
         $users = User::withTrashed()->where('account_id', $account->id)->orderByDesc('role')->orderBy('name')->get();
-        $admin = $users->first(fn ($u) => $u->role === 'admin' && ! $u->deleted_at && ! $u->is_superadmin);
+        $admin = $users->first(fn ($u) => $u->role === 'admin' && ! $u->deleted_at && ! $u->is_superadmin && $u->status === 'active');
+        $sub = $account->subscription;
+        $billing = feature('superadmin.billing', $me);
+        $activity = ActivityLog::with('user:id,name,avatar_path')->where('account_id', $account->id)->latest('created_at')->limit(30)->get();
 
         return Inertia::render('Superadmin/Accounts/Show', $this->shell($request) + [
             'account' => [
                 'id' => $account->id, 'name' => $account->name, 'document' => $account->document, 'email' => $account->email, 'status' => $account->status,
                 'plan' => $account->plan?->name, 'plan_id' => $account->plan_id, 'custom_limits' => $account->custom_limits ?? (object) [], 'deleted' => (bool) $account->deleted_at,
                 'created_at' => $account->created_at?->toIso8601String(), 'suspended_at' => $account->suspended_at?->toIso8601String(),
-                'subscription' => $account->subscription ? ['status' => $account->subscription->status, 'status_label' => Subscription::STATUS_LABELS[$account->subscription->status] ?? $account->subscription->status, 'value' => (float) $account->subscription->effectiveValue(), 'next_due_date' => $account->subscription->next_due_date?->toDateString(), 'trial_ends_at' => $account->subscription->trial_ends_at?->toDateString(), 'canceled_at' => $account->subscription->canceled_at?->toIso8601String(), 'ends_at' => $account->subscription->ends_at?->toDateString()] : null,
+                'subscription' => $sub ? [
+                    'status' => $sub->status, 'status_label' => Subscription::STATUS_LABELS[$sub->status] ?? $sub->status, 'value' => (float) $sub->effectiveValue(),
+                    'next_due_date' => $sub->next_due_date?->toDateString(), 'trial_ends_at' => $sub->trial_ends_at?->toDateString(), 'canceled_at' => $sub->canceled_at?->toIso8601String(), 'ends_at' => $sub->ends_at?->toDateString(),
+                    // Para a gaveta de assinatura (Trocar plano) já abrir com o que está em vigor.
+                    'plan_id' => $sub->plan_id, 'discount' => (float) $sub->discount, 'courtesy' => (bool) $sub->courtesy, 'billing_type' => $sub->billing_type, 'cycle' => $sub->plan?->cycle,
+                ] : null,
+                // Receita por mês da assinatura paga (o anual dividido por 12), com os descontos.
+                'mrr' => $sub && in_array($sub->status, ['active', 'overdue'], true) && $sub->effectiveValue() > 0 ? round($sub->plan?->cycle === 'yearly' ? $sub->effectiveValue() / 12 : $sub->effectiveValue(), 2) : null,
+                // Situação com o motivo (da suspensão, ou o que pede atenção comercial).
+                'situation' => AccountSignals::situation($account),
+                'last_access_at' => $users->max('last_login_at')?->toIso8601String(),
                 // Teste grátis encerrado sem assinatura e sem plano gratuito: envios pausados até assinar.
                 'trial_ended' => $account->trialEnded(),
                 // Dias grátis do plano de entrada (só no cadastro, sem renovação) e se já terminaram.
                 'free_until' => $account->free_until?->toDateString(),
                 'free_ended' => $account->freeEnded(),
+                // Estender os dias grátis: no plano gratuito de entrada (também suspensa no fim deles).
+                'can_extend_free' => (bool) $account->free_until && $account->onFreePlan(),
                 // Suspensa aguardando um plano pago (fim dos dias grátis ou do teste): reativa ao contratar.
                 'awaiting_plan' => $account->awaitingPlan(),
                 'admin_id' => $admin?->id,
+                'admin' => $admin ? ['id' => $admin->id, 'name' => $admin->name, 'email' => $admin->email] : null,
                 // Cadastro público: campanha (UTM) e endereço de onde a pessoa veio (SignupOrigin), para medir anúncios.
                 'signup_origin' => SignupOrigin::label($account->settings['signup']['origin'] ?? null),
             ],
@@ -122,13 +153,95 @@ class AccountController extends Controller
                 'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone, 'phone_verified' => (bool) $u->phone_verified_at, 'avatar_url' => $u->avatarUrl(), 'role' => $u->role, 'status' => $u->status, 'is_superadmin' => $u->is_superadmin,
                 'account_id' => $u->account_id, 'last_login_at' => $u->last_login_at?->toIso8601String(), 'deleted' => (bool) $u->deleted_at,
             ]),
-            'payments' => $account->payments->map(fn ($p) => ['id' => $p->id, 'value' => (float) $p->value, 'due_date' => $p->due_date?->toDateString(), 'status' => $p->status]),
-            'features' => Feature::where('area', 'app')->orderBy('name')->get()->map(fn ($f) => ['key' => $f->key, 'name' => $f->name, 'override' => $overrides[$f->key] ?? null, 'effective' => $features->enabled($f->key, $admin ?? $users->first())]),
-            'activity' => ActivityLog::with('user:id,name,avatar_path')->where('account_id', $account->id)->latest('created_at')->limit(30)->get()->map(fn ($l) => $this->activityRow($l)),
+            'payments' => $account->payments->map(fn (Payment $p) => BillingController::paymentRow($p->setRelation('account', $account))),
+            // Por que cada funcionalidade vale o que vale para a conta (ajuste da conta, plano ou padrão global).
+            'features' => $this->featureRows($account, $features),
+            'activity' => $activity->map(fn ($l) => $this->activityRow($l)),
+            // Linha do tempo única: o log, as cobranças e as conversas de atendimento da conta.
+            'timeline' => $this->timeline($account, $activity, SuperadminModules::canSupport($me)),
             'plans' => Plan::orderBy('name')->get(['id', 'name']),
+            // Gaveta de assinatura (Trocar plano, Dar cortesia), só com o módulo Cobranças.
+            'subscriptionPlans' => $billing ? Plan::where('active', true)->orderBy('price')->get(['id', 'name', 'price', 'discount_pct', 'cycle']) : [],
             'roles' => User::ROLES,
             'tab' => $request->input('tab', 'overview'),
         ]);
+    }
+
+    /**
+     * Linha do tempo da conta: o log (o que foi feito nela e por ela), as cobranças (criada, paga, vencida, cancelada) e as
+     * conversas de atendimento, do mais novo para o mais antigo.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function timeline(Account $account, Collection $activity, bool $support): array
+    {
+        $items = $activity->map(fn (ActivityLog $l) => ['kind' => 'log', 'id' => 'log-'.$l->id, 'at' => $l->created_at?->toIso8601String()] + $this->activityRow($l))->all();
+        foreach ($account->payments as $p) {
+            $when = $p->status === 'received' ? ($p->paid_at ?? $p->updated_at) : ($p->status === 'pending' ? $p->created_at : $p->updated_at);
+            $items[] = [
+                'kind' => 'payment', 'id' => 'pay-'.$p->id, 'at' => $when?->toIso8601String(),
+                'title' => 'Cobrança de R$ '.number_format((float) $p->value, 2, ',', '.').': '.mb_strtolower(Payment::STATUS_LABELS[$p->status] ?? $p->status),
+                'detail' => trim(($p->description ? $p->description.' · ' : '').'vence '.Dates::date($p->due_date?->toDateString())),
+                'tone' => match ($p->status) {
+                    'received' => 'success', 'overdue' => 'danger', 'pending' => 'warning', default => 'neutral',
+                },
+            ];
+        }
+        SupportConversation::where('account_id', $account->id)->whereNotNull('last_message_at')->latest('last_message_at')->limit(10)->get()
+            ->each(function (SupportConversation $c) use (&$items, $support) {
+                $items[] = [
+                    'kind' => 'conversation', 'id' => 'conv-'.$c->id, 'at' => $c->last_message_at?->toIso8601String(),
+                    'title' => 'Atendimento '.(['whatsapp' => 'pelo WhatsApp', 'app' => 'no chat do app', 'site' => 'no chat do site'][$c->channel] ?? '').': '.$c->title(),
+                    'detail' => $c->mode === 'human' ? 'com a equipe' : 'com o assistente',
+                    'tone' => $c->mode === 'human' && ! $c->assigned_to ? 'warning' : 'neutral',
+                    'url' => $support ? route('superadmin.support.index', ['conversa' => $c->id]) : null,
+                ];
+            });
+        usort($items, fn ($a, $b) => strcmp((string) $b['at'], (string) $a['at']));
+
+        return array_slice($items, 0, 40);
+    }
+
+    /**
+     * Estender o teste grátis (trial_ends_at da assinatura em teste) ou os dias grátis do plano de entrada (free_until):
+     * soma os dias ao último dia (ou a hoje, se já passou), refaz o aviso de fim e grava os dias e o motivo no log. A
+     * conta suspensa no fim dos dias grátis volta a funcionar.
+     */
+    public function extend(Request $request, Account $account)
+    {
+        $data = $request->validate([
+            'type' => ['required', 'in:trial,free'],
+            'days' => ['required', 'integer', 'min:1', 'max:90'],
+            'reason' => ['required', 'string', 'max:200'],
+        ], [], ['days' => 'dias', 'reason' => 'motivo']);
+        $today = Carbon::parse(Dates::today());
+        $from = fn (?Carbon $end) => ($end && $end->toDateString() >= $today->toDateString() ? $end->copy() : $today->copy()->subDay())->addDays((int) $data['days'])->toDateString();
+
+        if ($data['type'] === 'trial') {
+            $sub = $account->subscription;
+            if ($sub?->status !== 'trial') {
+                return back()->with('error', 'A conta não está em teste grátis.');
+            }
+            $until = $from($sub->trial_ends_at);
+            $sub->update(['trial_ends_at' => $until, 'trial_reminded_at' => null]);
+            ActivityLog::record('trial_extended', $account, ['dias' => (int) $data['days'], 'até' => $until, 'motivo' => $data['reason']], 'Teste grátis do plano '.$sub->plan?->name.' até '.Dates::date($until));
+
+            return back()->with('success', 'Teste grátis estendido até '.Dates::date($until).'.');
+        }
+
+        if (! $account->free_until || ! $account->onFreePlan()) {
+            return back()->with('error', 'A conta não está nos dias grátis do plano de entrada.');
+        }
+        $until = $from($account->free_until);
+        $settings = $account->settings ?? [];
+        $reactivate = $account->awaitingPlan() && ($settings[Account::AWAITING_PLAN]['reason'] ?? null) === 'free';
+        if ($reactivate) {
+            unset($settings[Account::AWAITING_PLAN]);
+        }
+        $account->forceFill(['free_until' => $until, 'free_reminded_at' => null, 'free_ended_at' => null] + ($reactivate ? ['status' => 'active', 'suspended_at' => null, 'settings' => $settings] : []))->save();
+        ActivityLog::record('free_extended', $account, ['dias' => (int) $data['days'], 'até' => $until, 'motivo' => $data['reason']] + ($reactivate ? ['reativada' => true] : []), 'Dias grátis até '.Dates::date($until));
+
+        return back()->with('success', 'Dias grátis estendidos até '.Dates::date($until).($reactivate ? '; a conta voltou a funcionar.' : '.'));
     }
 
     protected function rules(?Account $account = null): array
@@ -173,15 +286,11 @@ class AccountController extends Controller
         $limits = collect($data['custom_limits'] ?? [])->filter(fn ($v) => $v !== null && $v !== '')->all();
         $account->update(collect($data)->only(['name', 'document', 'email', 'plan_id'])->all() + ['custom_limits' => $limits ?: null] + (isset($data['status']) ? ['status' => $data['status']] : []));
 
+        // Só as funcionalidades do app: um ajuste de conta num módulo do Superadmin (`superadmin.*`) valeria para a equipe
+        // inteira da conta da operação.
         if (isset($data['features'])) {
-            foreach ($data['features'] as $key => $value) {
-                if ($value === null || $value === 'inherit') {
-                    FeatureOverride::where(['feature_key' => $key, 'scope' => 'account', 'scope_id' => $account->id])->delete();
-                } else {
-                    FeatureOverride::updateOrCreate(['feature_key' => $key, 'scope' => 'account', 'scope_id' => $account->id], ['enabled' => filter_var($value, FILTER_VALIDATE_BOOLEAN)]);
-                }
-            }
-            $features->flush();
+            $valid = Feature::where('area', 'app')->pluck('key')->all();
+            $this->applyOverrides($account, collect($data['features'])->only($valid)->map(fn ($v) => self::overrideValue($v))->all(), $features);
         }
 
         return back()->with('success', 'Conta atualizada.');
