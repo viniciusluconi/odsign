@@ -308,7 +308,7 @@ prioridade.
   WhatsApp que é de todos. Empata com a Clicksign e passa os outros três.
 - **Como:** TOTP (aplicativo autenticador, RFC 6238) e, como alternativa, código pelo WhatsApp ou SMS
   (`VerificationCodes`), pedido no `secure.` depois da senha e antes do `LoginHandoffs::complete`. Códigos de
-  recuperação; **Exigir 2FA de todos os usuários** em Configurações › Conta; obrigatório para o Superadmin, que hoje
+  recuperação; **Exigir 2FA de todos os usuários** em Configurações › Dados da empresa; obrigatório para o Superadmin, que hoje
   entra só com e-mail e senha. Entrar pelo Google pode dispensar o segundo fator (decisão).
 
 #### 1.9 Atividades da conta, download em massa e exclusão definitiva · P a M · todos os planos
