@@ -36,7 +36,7 @@ class WhatsAppChatController extends Controller
 {
     public function __construct(protected WhatsAppChat $chat) {}
 
-    /** GET /superadmin/atendimento: a tela do Chat (com ?conversa=, abre essa conversa). */
+    /** GET /superadmin/atendimento: a tela do Chat (com ?conversa=, abre essa conversa; com ?fila=, só essa fila). */
     public function page(Request $request): InertiaResponse
     {
         return Inertia::render('Superadmin/Support/Index', [
@@ -78,17 +78,24 @@ class WhatsAppChatController extends Controller
             'stats' => $stats,
             'support_hours' => JourneyService::settings()['support_hours'],
             'open' => $request->integer('conversa') ?: null,
+            // Fila da triagem (aguardando, comigo, nao-lidas): a do link, quando é uma das filas; senão, todas.
+            'queue' => $queue = in_array($request->input('fila'), WhatsAppChat::QUEUES, true) ? $request->input('fila') : null,
             'me' => $request->user()->id,
             'quick_replies' => WhatsAppChat::quickReplies(),
             'media' => WhatsAppChat::mediaRules(),
-        ] + $this->chat->listing($request->user());
+        ] + $this->chat->listing($request->user(), queue: $queue);
     }
 
     public function index(Request $request): JsonResponse
     {
-        $data = $request->validate(['q' => ['nullable', 'string', 'max:100'], 'limit' => ['nullable', 'integer', 'min:10', 'max:400'], 'canal' => ['nullable', 'in:'.implode(',', array_keys(SupportConversation::CHANNELS))]]);
+        $data = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'limit' => ['nullable', 'integer', 'min:10', 'max:400'],
+            'canal' => ['nullable', 'in:'.implode(',', array_keys(SupportConversation::CHANNELS))],
+            'fila' => ['nullable', 'in:'.implode(',', WhatsAppChat::QUEUES)],
+        ]);
 
-        return response()->json($this->chat->listing($request->user(), (string) ($data['q'] ?? ''), (int) ($data['limit'] ?? 40), $data['canal'] ?? null));
+        return response()->json($this->chat->listing($request->user(), (string) ($data['q'] ?? ''), (int) ($data['limit'] ?? 40), $data['canal'] ?? null, $data['fila'] ?? null));
     }
 
     /** Conversa aberta: cabeçalho e mensagens (com before, as anteriores a essa data). Abrir marca como lida. */
@@ -271,9 +278,11 @@ class WhatsAppChatController extends Controller
         });
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<string, mixed> conversa, contadores das filas, resumo da conta (pelos módulos de quem vê) e mensagens */
     protected function thread(SupportConversation $c, ?Carbon $before = null): array
     {
-        return ['conversation' => $this->chat->detail($c), 'counts' => $this->chat->counts(request()->user())] + $this->chat->items($c, $before);
+        $me = request()->user();
+
+        return ['conversation' => $this->chat->detail($c), 'counts' => $this->chat->counts($me), 'summary' => $this->chat->summary($c, $me)] + $this->chat->items($c, $before);
     }
 }

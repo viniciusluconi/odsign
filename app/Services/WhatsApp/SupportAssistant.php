@@ -179,7 +179,7 @@ class SupportAssistant
             $issues[] = 'Cadastre a API key em Integrações › Anthropic: o assistente atende clientes e não pode usar a assinatura Claude.';
         }
         if (! $this->whatsapp->configured()) {
-            $issues[] = 'Conecte o WhatsApp em Integrações › WhatsApp.';
+            $issues[] = 'Conecte o WhatsApp em Superadmin › WhatsApp › Conexão.';
         }
         $enabled = self::settings()['enabled'];
 

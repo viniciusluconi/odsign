@@ -1,28 +1,35 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { usePage } from '@inertiajs/vue3';
 import { Bot, CircleHelp, Globe, MessageSquarePlus, MessagesSquare, Settings2, Star } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
+import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
+import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import { formatTime } from '@/lib/format';
 import { http, HttpError } from '@/lib/http';
 import { toast } from '@/lib/toast';
+import WaAccountSummary from './WaAccountSummary.vue';
 import WaAssistantDrawer from './WaAssistantDrawer.vue';
 import WaChatContacts from './WaChatContacts.vue';
 import WaChatTemplateDrawer from './WaChatTemplateDrawer.vue';
 import WaChatThread from './WaChatThread.vue';
 import WaQuickRepliesDrawer from './WaQuickRepliesDrawer.vue';
-import { CHANNEL_LABELS, modeBadge, waDay, type WaChannel, type WaChat, type WaChatCounts, type WaChatList, type WaChatRow, type WaChatThread as Thread, type WaQuickReply } from './types';
+import { CHANNEL_LABELS, modeBadge, waDay, type WaChannel, type WaChat, type WaChatCounts, type WaChatList, type WaChatQueue, type WaChatRow, type WaChatThread as Thread, type WaQuickReply } from './types';
 
 /**
  * Superadmin › Atendimento: as conversas com quem fala com o número da plataforma, com tudo o que foi enviado
  * (convites, códigos, lembretes, jornadas, respostas da IA e da equipe) e recebido. A lista e a conversa aberta se
  * atualizam sozinhas (a cada 10 s e 4 s, com a aba visível); a equipe assume a conversa da IA e devolve quando terminar.
  * Nova conversa: a agenda (contatos e cadastros com celular) ou um número, começando por um modelo aprovado. As conversas
- * do chat do app (painel Ajuda) entram na mesma lista, com o selo do canal e o filtro Todos · WhatsApp · App.
+ * do chat do app (painel Ajuda) e do site entram na mesma lista, com o selo do canal. Triagem em pílulas: Todas ·
+ * Aguardando equipe · Comigo · Não lidas (com os contadores e ?fila= no endereço), mais o filtro de canal. Conversa ligada
+ * a um usuário: o resumo da conta (WaAccountSummary) numa terceira coluna a partir do 2xl e, abaixo dele, numa gaveta
+ * aberta pelo botão Resumo da conta do cabeçalho da conversa.
  */
 const props = defineProps<{ chat: WaChat; configured: boolean }>();
 const emit = defineEmits<{ counts: [WaChatCounts] }>();
@@ -71,20 +78,42 @@ const q = ref('');
 const limit = ref(40);
 // Filtro por canal (null: todos).
 const channel = ref<WaChannel | null>(null);
-const FILTERS: { key: WaChannel | null; label: string }[] = [
-    { key: null, label: 'Todos' },
-    { key: 'whatsapp', label: 'WhatsApp' },
-    { key: 'app', label: 'App' },
-    { key: 'site', label: 'Site' },
+// No chip, o nome curto: as filas e o canal cabem em duas linhas na coluna de 340 px.
+const CHANNELS: { value: WaChannel | null; label: string; short?: string }[] = [
+    { value: null, label: 'Todos os canais', short: 'Canais' },
+    { value: 'whatsapp', label: 'WhatsApp' },
+    { value: 'app', label: 'Chat do app', short: 'App' },
+    { value: 'site', label: 'Chat do site', short: 'Site' },
 ];
+// Triagem (null: todas), refletida em ?fila= para os links do Painel e dos avisos.
+const queue = ref<WaChatQueue | null>(props.chat.queue);
+const QUEUES = computed<{ key: WaChatQueue | null; label: string; count?: number }[]>(() => [
+    { key: null, label: 'Todas' },
+    { key: 'aguardando', label: 'Aguardando equipe', count: counts.value.waiting },
+    { key: 'comigo', label: 'Comigo', count: counts.value.mine },
+    { key: 'nao-lidas', label: 'Não lidas', count: counts.value.unread },
+]);
 watch(channel, () => ((limit.value = 40), loadList()));
+watch(queue, (v) => {
+    const url = new URL(window.location.href);
+    if (v) url.searchParams.set('fila', v);
+    else url.searchParams.delete('fila');
+    window.history.replaceState(window.history.state, '', url);
+    limit.value = 40;
+    loadList();
+});
 const listing = ref(false);
-watch(counts, (v) => emit('counts', v));
+// O número do item Atendimento do menu acompanha a lista (sem esperar a próxima navegação).
+const page = usePage();
+watch(counts, (v) => {
+    emit('counts', v);
+    if (page.props.support_waiting !== undefined && page.props.support_waiting !== null) page.props.support_waiting = v.waiting;
+});
 
 async function loadList() {
     listing.value = true;
     try {
-        const data = await http<WaChatList>(route('superadmin.whatsapp.chat.index', { q: q.value || undefined, limit: limit.value, canal: channel.value || undefined }));
+        const data = await http<WaChatList>(route('superadmin.whatsapp.chat.index', { q: q.value || undefined, limit: limit.value, canal: channel.value || undefined, fila: queue.value || undefined }));
         list.value = data.conversations;
         more.value = data.more;
         counts.value = data.counts;
@@ -106,6 +135,12 @@ function showMore() {
 
 // ---------------------------------------------------------------- conversa aberta
 const thread = ref<Thread | null>(null);
+// Resumo da conta abaixo do 2xl (gaveta); fecha ao trocar de conversa.
+const summaryOpen = ref(false);
+watch(
+    () => thread.value?.conversation.id,
+    () => (summaryOpen.value = false),
+);
 const opening = ref<number | null>(null);
 const busy = ref<string | null>(null);
 const error = ref<string | null>(null);
@@ -232,6 +267,18 @@ onBeforeUnmount(() => {
     clearTimeout(typing);
 });
 
+const EMPTY_QUEUE: Record<WaChatQueue, string> = {
+    aguardando: 'Nenhuma conversa esperando alguém da equipe assumir.',
+    comigo: 'Nenhuma conversa com você agora. As que você assumir aparecem aqui.',
+    'nao-lidas': 'Nenhuma mensagem nova para ler.',
+};
+const emptyText = computed(() => {
+    if (queue.value && !q.value) return EMPTY_QUEUE[queue.value];
+    return props.configured || appActive.value || siteActive.value
+        ? 'Quando alguém escrever para o número da plataforma, pelo painel Ajuda do app ou pelo chat do site, a conversa aparece aqui.'
+        : 'Conecte o WhatsApp em Superadmin › WhatsApp › Conexão para receber e responder mensagens.';
+});
+
 // Como na lista do WhatsApp: a hora para hoje; antes, "Ontem", o dia da semana ou a data.
 function when(iso: string | null) {
     const day = waDay(iso);
@@ -245,7 +292,7 @@ function when(iso: string | null) {
              recolhida) até a direita; o cabeçalho com o sino e o menu do usuário continua aparecendo. -->
         <div
             class="grid grid-cols-1 overflow-hidden bg-white lg:grid-cols-[340px_1fr]"
-            :class="full ? 'fixed top-16 right-0 bottom-0 left-0 z-20 lg:left-[var(--sidebar-w,16rem)]' : 'h-[72vh] min-h-[560px] rounded-lg border border-ink-100'"
+            :class="[full ? 'fixed top-16 right-0 bottom-0 left-0 z-20 lg:left-[var(--sidebar-w,16rem)]' : 'h-[72vh] min-h-[560px] rounded-lg border border-ink-100', thread?.summary ? '2xl:grid-cols-[340px_1fr_300px]' : '']"
         >
             <aside class="min-h-0 flex-col border-ink-100 lg:flex lg:border-r" :class="thread ? 'hidden' : 'flex'" aria-label="Conversas">
                 <WaChatContacts v-if="panel === 'new'" @back="panel = 'list'" @open="(id) => ((panel = 'list'), open(id))" @opened="opened" />
@@ -274,18 +321,20 @@ function when(iso: string | null) {
                 </div>
                 <div class="px-4 pt-3 pb-2">
                     <SearchInput v-model="q" pill placeholder="Nome, celular, e-mail" width="w-full" />
-                    <div class="mt-2 flex flex-wrap gap-2" role="group" aria-label="Canal">
+                    <!-- Triagem: as filas em pílulas, com os contadores, e o canal no fim da linha. -->
+                    <div class="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar conversas">
                         <button
-                            v-for="f in FILTERS"
+                            v-for="f in QUEUES"
                             :key="f.label"
                             type="button"
-                            class="rounded-full px-3 py-1 text-sm transition-colors"
-                            :class="channel === f.key ? 'bg-accent-100 font-medium text-accent-600' : 'bg-ink-050 text-ink-700 hover:bg-ink-100'"
-                            :aria-pressed="channel === f.key"
-                            @click="channel = f.key"
+                            class="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap transition-colors"
+                            :class="queue === f.key ? 'bg-accent-100 font-medium text-accent-600' : 'bg-ink-050 text-ink-700 hover:bg-ink-100'"
+                            :aria-pressed="queue === f.key"
+                            @click="queue = f.key"
                         >
-                            {{ f.label }}
+                            {{ f.label }}<span v-if="f.count" class="text-xs font-semibold tabular-nums" :class="f.key === 'aguardando' && queue !== f.key ? 'text-warning-600' : ''">{{ f.count }}</span>
                         </button>
+                        <UiFilterMenu v-model="channel" label="Canal" pill :options="CHANNELS" placeholder="Canais" />
                     </div>
                 </div>
                 <ul class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
@@ -315,8 +364,9 @@ function when(iso: string | null) {
                                     <UiSpinner v-else-if="opening === c.id" size="sm" class="ml-auto" />
                                 </span>
                                 <span class="mt-1 flex items-center gap-1.5">
-                                    <UiBadge v-if="c.has_inbound && c.closed" tone="neutral">Encerrado</UiBadge>
-                                    <UiBadge v-else-if="c.has_inbound" :tone="modeBadge(c, activeFor(c), chat.me).tone">{{ modeBadge(c, activeFor(c), chat.me).label }}</UiBadge>
+                                    <!-- shrink-0: o nome da conta, ao lado, é que encurta; a pílula não quebra em duas linhas. -->
+                                    <UiBadge v-if="c.has_inbound && c.closed" tone="neutral" class="shrink-0">Encerrado</UiBadge>
+                                    <UiBadge v-else-if="c.has_inbound" :tone="modeBadge(c, activeFor(c), chat.me).tone" class="shrink-0">{{ modeBadge(c, activeFor(c), chat.me).label }}</UiBadge>
                                     <span v-if="c.rating" class="inline-flex shrink-0 items-center gap-0.5 text-xs text-ink-700"><Star :size="16" filled class="shrink-0 text-warning-600" aria-hidden="true" />{{ c.rating }}</span>
                                     <span class="truncate text-xs text-ink-500"><template v-if="c.channel !== 'whatsapp'">{{ CHANNEL_LABELS[c.channel] }} · </template>{{ c.account ?? c.phone }}</span>
                                 </span>
@@ -328,16 +378,19 @@ function when(iso: string | null) {
                 <UiEmptyState
                     v-if="!list.length"
                     class="flex-1"
-                    :title="q || channel ? 'Nenhuma conversa aqui' : 'Nenhuma conversa ainda'"
-                    :description="configured || appActive || siteActive ? 'Quando alguém escrever para o número da plataforma, pelo painel Ajuda do app ou pelo chat do site, a conversa aparece aqui.' : 'Conecte o WhatsApp em Integrações para receber e responder mensagens.'"
+                    :title="q || channel || queue ? 'Nenhuma conversa aqui' : 'Nenhuma conversa ainda'"
+                    :description="emptyText"
                 >
                     <template #icon><MessagesSquare :size="28" /></template>
                 </UiEmptyState>
                 </template>
             </aside>
 
+            <!-- Conversa aberta: ela e, na tela larga, o resumo da conta, juntos no mesmo v-if, para o v-else do "Escolha uma
+                 conversa" ser sempre da conversa (com o resumo no meio, o aviso entrava como uma célula a mais da grade,
+                 numa segunda linha, e cortava a conversa ao meio). -->
+            <template v-if="thread">
             <WaChatThread
-                v-if="thread"
                 :thread="thread"
                 :assistant-active="activeFor(thread.conversation)"
                 :me="chat.me"
@@ -358,7 +411,14 @@ function when(iso: string | null) {
                 @release="act({ kind: 'release' })"
                 @older="older"
                 @fullscreen="full = !full"
+                @summary="summaryOpen = true"
             />
+            <!-- Tela larga: o resumo da conta numa terceira coluna, ao lado da conversa. -->
+            <aside v-if="thread.summary" class="hidden min-h-0 overflow-y-auto border-l border-ink-100 bg-white p-4 2xl:block" aria-label="Resumo da conta">
+                <h2 class="mb-4 text-base font-semibold">Resumo da conta</h2>
+                <WaAccountSummary :summary="thread.summary" />
+            </aside>
+            </template>
             <div v-else class="hidden items-center justify-center bg-ink-050 lg:flex">
                 <UiSpinner v-if="opening" />
                 <UiEmptyState v-else title="Escolha uma conversa" description="Aqui ficam as mensagens trocadas com a pessoa, quem está atendendo e a resposta da equipe.">
@@ -368,6 +428,9 @@ function when(iso: string | null) {
         </div>
 
         <WaAssistantDrawer v-model:open="drawer" :assistant="chat.assistant" :stats="chat.stats" :support-hours="chat.support_hours" />
+        <UiDrawer v-if="thread?.summary" v-model:open="summaryOpen" title="Resumo da conta">
+            <WaAccountSummary :summary="thread.summary" />
+        </UiDrawer>
         <WaChatTemplateDrawer v-if="thread" v-model:open="templateOpen" :conversation="thread.conversation" @sent="opened" />
         <WaQuickRepliesDrawer v-model:open="repliesOpen" :replies="quickReplies" @saved="(r) => (quickReplies = r)" />
     </div>

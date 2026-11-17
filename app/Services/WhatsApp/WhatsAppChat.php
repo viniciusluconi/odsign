@@ -3,6 +3,7 @@
 namespace App\Services\WhatsApp;
 
 use App\Models\ActivityLog;
+use App\Models\Payment;
 use App\Models\Recipient;
 use App\Models\Setting;
 use App\Models\Signup;
@@ -13,9 +14,11 @@ use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
 use App\Models\WhatsappTemplate;
+use App\Services\Billing\AccountUsage;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Support\AppSupport;
+use App\Support\Dates;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
@@ -455,7 +458,7 @@ class WhatsAppChat
         }
         $whatsapp = app(WhatsAppService::class);
         if (! $whatsapp->configured()) {
-            throw new RuntimeException('Conecte o WhatsApp em Integrações › WhatsApp.');
+            throw new RuntimeException('Conecte o WhatsApp em Superadmin › WhatsApp › Conexão.');
         }
         if ($c->mode !== 'human' || (int) $c->assigned_to !== $by->id) {
             $this->takeOver($c, $by);
@@ -541,8 +544,11 @@ class WhatsAppChat
             'remetente' => $by->name,
         ]);
 
-        return WhatsappTemplate::where('status', 'APPROVED')->where('category', '!=', 'AUTHENTICATION')->orderBy('name')->orderBy('language')->get()
-            ->map(function (WhatsappTemplate $t) use ($c, $known) {
+        $templates = WhatsappTemplate::where('status', 'APPROVED')->where('category', '!=', 'AUTHENTICATION')->orderBy('name')->orderBy('language')->get();
+        $marketing = $templates->contains('category', 'MARKETING') ? $this->marketingBlocked($c) : null;
+
+        return $templates
+            ->map(function (WhatsappTemplate $t) use ($known, $marketing) {
                 $hint = ($t->variables ?? []) + TemplateSchema::guess($t);
                 $header = $t->component('HEADER');
 
@@ -562,7 +568,7 @@ class WhatsAppChat
                         'hint' => $p['component'] === 'button' ? 'Final do link do botão: '.str_replace('{{1}}', '…', (string) ($p['url'] ?? '')) : $p['label'],
                         'value' => $known[$hint[$p['key']] ?? ''] ?? '',
                     ], $this->templateFields($t)),
-                    'blocked' => $this->templateBlocked($c, $t),
+                    'blocked' => $t->category === 'MARKETING' ? $marketing : null,
                 ];
             })->values()->all();
     }
@@ -578,7 +584,7 @@ class WhatsAppChat
         if (! $t->isApproved() || $t->category === 'AUTHENTICATION') {
             throw new RuntimeException('Escolha um modelo aprovado pela Meta (os de autenticação só enviam códigos).');
         }
-        if ($why = $this->templateBlocked($c, $t)) {
+        if ($t->category === 'MARKETING' && ($why = $this->marketingBlocked($c))) {
             throw new RuntimeException($why);
         }
         $filled = [];
@@ -605,22 +611,31 @@ class WhatsAppChat
     }
 
     /**
-     * Marketing só com o aceite das ofertas pelo WhatsApp (MarketingConsent): do usuário da plataforma da conversa ou,
-     * sem cadastro, do contato do chat do site com o mesmo número.
+     * Modelo de marketing vai para todos (decisão de 16/11/2026), menos quem pediu para parar (MarketingConsent: SAIR,
+     * "Parar promoções", a Meta, Meu perfil ou "Agora não", também por outro cadastro, contato ou conversa do mesmo
+     * número) e quem o ODSign só conhece de envelopes: quem assina não recebe ofertas (Política de privacidade, item
+     * 12.1; o remetente é o controlador desses dados).
      */
-    protected function templateBlocked(SupportConversation $c, WhatsappTemplate $t): ?string
+    protected function marketingBlocked(SupportConversation $c): ?string
     {
-        if ($t->category !== 'MARKETING') {
-            return null;
-        }
         $consent = app(MarketingConsent::class);
-        $user = $c->user;
-        if ($user && ! $user->is_superadmin && $consent->active($user, 'whatsapp')) {
-            return null;
-        }
-        $lead = ! $user && $c->wa_id && SupportContact::byWhatsapp($c->wa_id)->contains(fn (SupportContact $contact) => $consent->contactActive($contact));
 
-        return $lead ? null : 'Modelo de marketing só vai para quem aceitou receber ofertas pelo WhatsApp (no cadastro, em Meu perfil ou no chat do site).';
+        return match (true) {
+            ($c->user && ! $consent->active($c->user, 'whatsapp')) || $consent->stopped($c->phone ?: $c->wa_id, $c->bsuid) => 'Esta pessoa pediu para parar as dicas e ofertas pelo WhatsApp: modelo de marketing não vai para ela.',
+            $this->signerOnly($c) => 'Este número só aparece como signatário de envelopes: quem assina não recebe ofertas (Política de privacidade, item 12.1).',
+            default => null,
+        };
+    }
+
+    /** Número que só aparece em envelopes (signatário), sem cadastro, cadastro público nem contato do chat do site. */
+    protected function signerOnly(SupportConversation $c): bool
+    {
+        $numbers = array_values(array_unique(array_filter([...Phone::fromWhatsapp($c->wa_id), $c->phone])));
+        if ($c->user_id || ! $numbers || User::whereIn('phone', $numbers)->exists() || Signup::whereIn('phone', $numbers)->exists() || SupportContact::whereIn('phone', $numbers)->exists()) {
+            return false;
+        }
+
+        return Recipient::whereIn('phone', $numbers)->exists();
     }
 
     // ---------------------------------------------------------------- contatos
@@ -685,9 +700,9 @@ class WhatsAppChat
         foreach ($match(Signup::whereNotNull('phone')->whereNull('user_id'), ['first_name', 'last_name', 'email', 'company'], 'phone')->orderBy('first_name')->orderBy('last_name')->limit(($limit + 1) * 2)->get() as $s) {
             $add($s->phone, trim($s->first_name.' '.$s->last_name), 'signup', $s->company ?: null);
         }
-        // Quem conversou pelo chat do site (o nome e o WhatsApp informados ali), com o aceite das ofertas.
+        // Quem conversou pelo chat do site (o nome e o WhatsApp informados ali), com a marca de quem não quer ofertas.
         foreach ($match(SupportContact::whereNotNull('phone'), ['name', 'email', 'company'], 'phone')->orderBy('name')->limit(($limit + 1) * 2)->get() as $sc) {
-            $add($sc->phone, $sc->name, 'site', $sc->marketing_whatsapp_at ? 'aceitou ofertas' : null);
+            $add($sc->phone, $sc->name, 'site', $sc->marketing_whatsapp_stopped_at ? 'não quer ofertas' : null);
         }
         $recipients = $match(Recipient::query()->join('envelopes', 'envelopes.id', '=', 'recipients.envelope_id')->leftJoin('accounts', 'accounts.id', '=', 'envelopes.account_id')
             ->whereNotNull('recipients.phone')->where('envelopes.is_template', false)->whereNull('envelopes.deleted_at'), ['recipients.name', 'recipients.email'], 'recipients.phone')
@@ -945,15 +960,16 @@ class WhatsAppChat
 
     /**
      * Lista única (Todas): toda conversa do número, inclusive os envios sem resposta (convites, códigos), a mais recente
-     * primeiro, de todos os canais ou só de $channel (whatsapp | app | site).
+     * primeiro, de todos os canais ou só de $channel (whatsapp | app | site) e de todas as filas ou só de $queue (QUEUES).
      *
      * @return array{conversations: list<array<string, mixed>>, more: bool, counts: array<string, int>}
      */
-    public function listing(User $me, string $search = '', int $limit = 40, ?string $channel = null): array
+    public function listing(User $me, string $search = '', int $limit = 40, ?string $channel = null, ?string $queue = null): array
     {
         // Conversa sem mensagens é só um contato da agenda (Nova conversa).
         $q = SupportConversation::with(['user:id,name,email,avatar_path', 'account:id,name', 'assignee:id,name', 'contact:id,name,email,phone'])->whereNotNull('last_message_at')
             ->when($channel, fn ($q) => $q->where('channel', $channel));
+        $this->queue($q, $queue, $me);
         if (($search = trim($search)) !== '') {
             $digits = (string) preg_replace('/\D+/', '', $search);
             $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%';
@@ -968,14 +984,39 @@ class WhatsAppChat
         return ['conversations' => $rows->take($limit)->map(fn (SupportConversation $c) => $this->row($c))->values()->all(), 'more' => $rows->count() > $limit, 'counts' => $this->counts($me)];
     }
 
-    /** @return array<string, int> */
+    /** Filas do Atendimento (?fila=): aguardando alguém da equipe assumir, com quem está vendo e com mensagens não lidas. */
+    public const QUEUES = ['aguardando', 'comigo', 'nao-lidas'];
+
+    /** @return array<string, int> contadores das filas (os mesmos filtros de queue()) */
     public function counts(User $me): array
     {
         return [
-            'waiting' => SupportConversation::where('mode', 'human')->whereNull('assigned_to')->count(),
-            'mine' => SupportConversation::where('assigned_to', $me->id)->count(),
-            'unread' => SupportConversation::where('unread', '>', 0)->count(),
+            'waiting' => self::waitingCount(),
+            'mine' => $this->queue(SupportConversation::query(), 'comigo', $me)->count(),
+            'unread' => $this->queue(SupportConversation::query(), 'nao-lidas', $me)->count(),
         ];
+    }
+
+    /** Conversas aguardando a equipe (pedido para falar com ela, sem ninguém que assumiu): o número do item do menu. */
+    public static function waitingCount(): int
+    {
+        return SupportConversation::where('mode', 'human')->whereNull('assigned_to')->count();
+    }
+
+    /**
+     * Filtro de uma fila (QUEUES) na lista de conversas; fila desconhecida ou vazia não filtra.
+     *
+     * @param  Builder<SupportConversation>  $q
+     * @return Builder<SupportConversation>
+     */
+    public function queue(Builder $q, ?string $queue, User $me): Builder
+    {
+        return match ($queue) {
+            'aguardando' => $q->where('mode', 'human')->whereNull('assigned_to'),
+            'comigo' => $q->where('assigned_to', $me->id),
+            'nao-lidas' => $q->where('unread', '>', 0),
+            default => $q,
+        };
     }
 
     /** @return array<string, mixed> linha da lista de conversas */
@@ -1029,15 +1070,82 @@ class WhatsAppChat
             // App: a tela de onde a pessoa escreveu; app e site: a última consulta do chat.
             'screen' => $c->isApp() ? AppSupport::screenLabel($c->screen) : null,
             'last_seen_at' => $c->usesPanel() ? $c->last_seen_at?->toIso8601String() : null,
-            // Site: o nome e o WhatsApp informados no chat, o aceite das ofertas, como a resposta chega a quem saiu do chat
+            // Site: o nome e o WhatsApp informados no chat, a resposta às ofertas, como a resposta chega a quem saiu do chat
             // e de onde a conversa começou.
             'site' => $c->isSite() ? $this->siteInfo($c) : null,
         ];
     }
 
     /**
+     * Resumo da conta ao lado da conversa, em qualquer canal ligado a um usuário: quem é (a identidade confirmada ou, sem
+     * ela, o cadastro com o mesmo celular), o último acesso e o "Acessar como" (as regras do perfil do usuário: ativo, sem
+     * ser da equipe nem a própria pessoa); a conta, o plano e o uso do mês de envelopes só para quem tem o módulo Contas; a
+     * cobrança vencida (valor e há quantos dias) só com o módulo Cobranças. Null: a conversa não é de nenhum usuário. A
+     * conversa aberta é relida a cada poucos segundos: o resumo fica 60 s em cache por conversa e por quem vê.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function summary(SupportConversation $c, User $viewer): ?array
+    {
+        return Cache::remember("support-summary:{$c->id}:{$viewer->id}", 60, fn () => $this->buildSummary($c, $viewer));
+    }
+
+    /** @return array<string, mixed>|null */
+    protected function buildSummary(SupportConversation $c, User $viewer): ?array
+    {
+        $c->loadMissing(['user.account.plan', 'account.plan', 'contact']);
+        // No site, também o cadastro a que o contato já foi ligado (pelo código no e-mail, nesta conversa ou em outra).
+        $user = $c->verified() ?? $c->user ?? ($c->isSite() && $c->contact?->user_id ? User::withTrashed()->find($c->contact->user_id) : null);
+        if (! $user) {
+            return null;
+        }
+        $account = $user->account ?? $c->account;
+        $summary = [
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'last_login_at' => $user->last_login_at?->toIso8601String(),
+                // Identidade: a sessão (dono da conversa do app), o código no e-mail ou só o mesmo celular (uma pista).
+                'identity' => $c->isApp() ? 'session' : ($c->verified()?->is($user) ? 'verified' : 'hint'),
+                'can_impersonate' => ! $user->trashed() && $user->status === 'active' && ! $user->is_superadmin && $user->id !== $viewer->id,
+            ],
+            'account' => null,
+            'billing' => null,
+        ];
+        if ($account && feature('superadmin.accounts', $viewer)) {
+            $usage = app(AccountUsage::class);
+            $status = $account->trashed() ? ['status' => 'deleted', 'status_label' => 'Excluída'] : $usage->status($account);
+            $summary['account'] = [
+                'id' => $account->id,
+                'name' => $account->name,
+                'active' => $account->status === 'active' && ! $account->trashed(),
+                'plan' => $account->plan?->name,
+                // Situação do plano (AccountUsage::status, a mesma de Plano e cobrança): em atraso, suspensa, aguardando plano...
+                'status' => $status['status'],
+                'status_label' => $status['status_label'],
+                'envelopes' => $usage->usage($account)['envelopes'],
+            ];
+        }
+        if ($account && feature('superadmin.billing', $viewer)) {
+            $overdue = Payment::where('account_id', $account->id)->where('status', 'overdue')->orderBy('due_date')->get(['value', 'due_date']);
+            $oldest = $overdue->first()?->due_date?->toDateString();
+            $summary['billing'] = [
+                'account_id' => $account->id,
+                'overdue_count' => $overdue->count(),
+                'overdue_total' => round((float) $overdue->sum('value'), 2),
+                // Data pura do vencimento mais antigo e há quantos dias ele passou (no fuso de exibição).
+                'oldest_due' => $oldest,
+                'days' => $oldest ? (int) Carbon::createFromFormat('!Y-m-d', $oldest)->diffInDays(Carbon::createFromFormat('!Y-m-d', Dates::today())) : null,
+            ];
+        }
+
+        return $summary;
+    }
+
+    /**
      * @return array<string, mixed> contato (nome e WhatsApp informados no chat; nas conversas antigas, o e-mail, o
-     *                              celular e a empresa do formulário), aceite das ofertas, como a resposta da equipe chega
+     *                              celular e a empresa do formulário), resposta às ofertas, como a resposta da equipe chega
      *                              a quem saiu do chat e de onde a conversa começou
      */
     protected function siteInfo(SupportConversation $c): array
@@ -1055,12 +1163,13 @@ class WhatsAppChat
             'company' => $form['company'] ?? $contact?->company,
             // A identidade já foi confirmada pelo código no e-mail como de um usuário (em outra conversa ou nesta).
             'contact_user' => $linked ? ['id' => $linked->id, 'name' => $linked->name, 'email' => $linked->email, 'at' => $contact->verified_at?->toIso8601String()] : null,
+            // Ofertas pelo WhatsApp: aceitou, pediu para parar ("Agora não", SAIR...) ou não respondeu (recebe).
             'offers' => match (true) {
+                (bool) $contact?->marketing_whatsapp_stopped_at => 'declined',
                 (bool) $contact?->marketing_whatsapp_at => 'accepted',
-                (bool) $contact?->marketing_prompted_at => 'declined',
                 default => null,
             },
-            'offers_at' => ($contact?->marketing_whatsapp_at ?? $contact?->marketing_prompted_at)?->toIso8601String(),
+            'offers_at' => ($contact?->marketing_whatsapp_stopped_at ?? $contact?->marketing_whatsapp_at)?->toIso8601String(),
             // Fora do chat, a resposta da equipe vai pelo WhatsApp (modelo pronto), pelo e-mail (conversas antigas) ou não chega.
             'reply_notice' => match (true) {
                 (bool) $contact?->phone => app(WhatsAppService::class)->ready('support_reply') ? 'whatsapp' : 'none',

@@ -50,6 +50,8 @@ class FeatureManager
         // área superadmin
         ['key' => 'superadmin.accounts', 'name' => 'Superadmin: Contas', 'area' => 'superadmin'],
         ['key' => 'superadmin.users', 'name' => 'Superadmin: Usuários', 'area' => 'superadmin'],
+        // Atendimento: conversas do WhatsApp, do app e do site e o assistente de IA, sem as credenciais das Integrações.
+        ['key' => 'superadmin.support', 'name' => 'Superadmin: Atendimento', 'area' => 'superadmin'],
         ['key' => 'superadmin.plans', 'name' => 'Superadmin: Planos', 'area' => 'superadmin'],
         ['key' => 'superadmin.billing', 'name' => 'Superadmin: Cobranças', 'area' => 'superadmin'],
         ['key' => 'superadmin.integrations', 'name' => 'Superadmin: Integrações', 'area' => 'superadmin'],
@@ -118,6 +120,41 @@ class FeatureManager
         }
 
         return $data['features'][$key];
+    }
+
+    /**
+     * Por que a funcionalidade vale o que vale: o valor e o nível que decidiu, na mesma ordem de enabled() (com uma
+     * pessoa) e de enabledForAccount() (com uma conta). Níveis: `requires` (depende de outra, desligada, informada em
+     * `requires`), `user`, `account`, `plan`, `global` e `unknown` (chave fora do catálogo, que não bloqueia). `base`
+     * diz se é de base (FeatureManager::BASE: o plano nunca decide).
+     *
+     * @return array{enabled: bool, level: string, base: bool, requires?: string}
+     */
+    public function explain(string $key, User|Account|null $subject = null): array
+    {
+        $user = $subject instanceof User ? $subject : null;
+        $account = $subject instanceof Account ? $subject : $user?->account;
+        $base = self::isBase($key);
+        if (isset(self::REQUIRES[$key]) && ! $this->explain(self::REQUIRES[$key], $subject)['enabled']) {
+            return ['enabled' => false, 'level' => 'requires', 'base' => $base, 'requires' => self::REQUIRES[$key]];
+        }
+        $data = $this->data();
+        if (! array_key_exists($key, $data['features'])) {
+            return ['enabled' => true, 'level' => 'unknown', 'base' => $base];
+        }
+
+        $o = $data['overrides'];
+        if ($user && isset($o["user:{$user->id}:{$key}"])) {
+            return ['enabled' => $o["user:{$user->id}:{$key}"], 'level' => 'user', 'base' => $base];
+        }
+        if ($account && isset($o["account:{$account->id}:{$key}"])) {
+            return ['enabled' => $o["account:{$account->id}:{$key}"], 'level' => 'account', 'base' => $base];
+        }
+        if ($account?->plan_id && isset($o["plan:{$account->plan_id}:{$key}"]) && ! $base) {
+            return ['enabled' => $o["plan:{$account->plan_id}:{$key}"], 'level' => 'plan', 'base' => $base];
+        }
+
+        return ['enabled' => $data['features'][$key], 'level' => 'global', 'base' => $base];
     }
 
     /** @return array<string,bool> mapa completo para o frontend */

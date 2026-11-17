@@ -6,6 +6,7 @@ use App\Jobs\AnswerWhatsAppReply;
 use App\Mail\EnvelopeNotification;
 use App\Models\Account;
 use App\Models\ActivityLog;
+use App\Models\ConsentEvent;
 use App\Models\Envelope;
 use App\Models\Integration;
 use App\Models\Plan;
@@ -705,7 +706,7 @@ class WhatsAppChatTest extends TestCase
 
         $templates = collect($this->getJson(route('superadmin.whatsapp.chat.templates', $c))->assertOk()->json('templates'))->keyBy('name');
         $this->assertFalse($templates->has('odsign_codigo'), 'autenticação só leva códigos');
-        $this->assertNotNull($templates['odsign_oferta']['blocked'], 'marketing só com o aceite da pessoa');
+        $this->assertNull($templates['odsign_oferta']['blocked'], 'marketing vai para quem não pediu para parar, mesmo sem aceite');
         $invite = $templates['odsign_convite'];
         $this->assertNull($invite['blocked']);
         $fields = collect($invite['fields'])->keyBy('label');
@@ -724,13 +725,60 @@ class WhatsAppChatTest extends TestCase
         $item = collect($this->getJson(route('superadmin.whatsapp.chat.show', $c))->json('items'))->firstWhere('key', 'out-'.$sent->id);
         $this->assertSame(['team', 'Ana Suporte', 'odsign_convite'], [$item['source'], $item['label'], $item['template']]);
 
-        // Marketing: só para o usuário da plataforma com o aceite.
+        // Marketing: vai para o usuário sem aceite; desligado em Meu perfil, não vai; ligado de novo, volta.
         $this->text('wamid.M1', 'Oi');
         $maria = SupportConversation::where('user_id', $user->id)->firstOrFail();
         $offer = ['template_id' => $templates['odsign_oferta']['id'], 'values' => [['key' => 'body.1', 'value' => 'Maria']]];
-        $this->postJson(route('superadmin.whatsapp.chat.template', $maria), $offer)->assertStatus(422)->assertJsonValidationErrors(['template_id' => 'marketing']);
-        app(MarketingConsent::class)->grant($user, ['whatsapp'], 'test');
         $this->postJson(route('superadmin.whatsapp.chat.template', $maria), $offer)->assertOk();
+        app(MarketingConsent::class)->revoke($user, ['whatsapp'], 'profile');
+        $this->postJson(route('superadmin.whatsapp.chat.template', $maria), $offer)->assertStatus(422)->assertJsonValidationErrors(['template_id' => 'pediu para parar']);
+        app(MarketingConsent::class)->grant($user->fresh(), ['whatsapp'], 'test');
+        $this->postJson(route('superadmin.whatsapp.chat.template', $maria), $offer)->assertOk();
+    }
+
+    public function test_marketing_templates_skip_who_asked_to_stop_by_number_and_who_only_signs(): void
+    {
+        $this->whatsappReady();
+        $this->fakeMeta();
+        $sa = User::factory()->superadmin()->create();
+        WhatsappTemplate::create(['meta_id' => '9003', 'name' => 'odsign_oferta', 'language' => 'pt_BR', 'category' => 'MARKETING', 'status' => 'APPROVED', 'components' => [['type' => 'BODY', 'text' => 'Oi! Temos um plano novo.']]]);
+        $blocked = fn (SupportConversation $c) => collect($this->actingAs($sa)->getJson(route('superadmin.whatsapp.chat.templates', $c))->assertOk()->json('templates'))->firstWhere('name', 'odsign_oferta')['blocked'];
+        $consent = app(MarketingConsent::class);
+
+        // Escreveu para o WhatsApp sem cadastro nem contato do site (um anúncio, por exemplo): recebe o marketing.
+        $this->text('wamid.L1', 'Oi, quero saber dos planos');
+        $lead = SupportConversation::where('wa_id', '551187654321')->firstOrFail();
+        $this->assertNull($blocked($lead));
+
+        // "Parar promoções": o pedido fica na conversa e no histórico, só com o número (com o 9, como o app guarda).
+        $this->text('wamid.L2', 'Parar promoções');
+        $this->assertNotNull($lead->fresh()->marketing_stopped_at);
+        $this->assertStringContainsString('pediu para parar', (string) $blocked($lead->fresh()));
+        $proof = ConsentEvent::sole();
+        $this->assertSame([null, null, '5511987654321', 'whatsapp', false, 'whatsapp'], [$proof->user_id, $proof->contact_id, $proof->phone, $proof->channel, $proof->granted, $proof->source]);
+        $this->text('wamid.L3', 'SAIR');
+        $this->assertSame(1, ConsentEvent::count(), 'o pedido repetido não duplica o registro');
+        // Quem se cadastra depois com o mesmo celular continua de fora (o pedido vale para o número).
+        $user = $this->customer();
+        $this->assertFalse($consent->active($user, 'whatsapp'));
+
+        // Retomou as ofertas no próprio WhatsApp ("Ofertas e anúncios"): o número volta a receber.
+        $body = json_encode(['object' => 'whatsapp_business_account', 'entry' => [['changes' => [['field' => 'user_preferences', 'value' => ['user_preferences' => [['wa_id' => '551187654321', 'category' => 'marketing_messages', 'value' => 'resume', 'timestamp' => 1800000100]]]]]]]]);
+        $this->call('POST', route('webhooks.whatsapp'), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, self::SECRET)], $body)->assertOk();
+        $this->assertNull($lead->fresh()->marketing_stopped_at);
+        $this->assertTrue($consent->active($user->fresh(), 'whatsapp'));
+        $this->assertNull($blocked($lead->fresh()));
+
+        // Número que só aparece como signatário de um envelope: quem assina não recebe ofertas (Política, item 12.1).
+        $envelope = new Envelope(['subject' => 'Contrato de locação', 'status' => 'sent', 'sent_at' => now(), 'sender_id' => $user->id]);
+        $envelope->account_id = $user->account_id;
+        $envelope->save();
+        $envelope->recipients()->create(['name' => 'João Pereira', 'email' => null, 'phone' => '5511912345678', 'type' => 'signer', 'status' => 'sent', 'routing_order' => 1, 'channel' => 'whatsapp']);
+        $signer = SupportConversation::create(['wa_id' => WhatsAppChat::key('5511912345678'), 'phone' => '5511912345678', 'last_message_at' => now()]);
+        $this->assertStringContainsString('signatário', (string) $blocked($signer));
+        // Com cadastro público do mesmo celular, a relação é com o ODSign: recebe.
+        Signup::create(['email' => 'joao@exemplo.com', 'first_name' => 'João', 'last_name' => 'Pereira', 'phone' => '5511912345678', 'password' => 'segredo1']);
+        $this->assertNull($blocked($signer));
     }
 
     public function test_opening_marks_as_read_typing_shows_the_indicator_and_quick_replies_are_saved(): void
