@@ -13,9 +13,13 @@ export interface AuthUser {
 
 export interface SharedProps {
     app: { name: string; env: string; logo_url: string | null; superadmin_logo_url?: string | null; favicon_url: string; superadmin_favicon_url?: string; version: string };
-    auth: { user: AuthUser | null; impersonating: { by: string | null } | null };
+    auth: { user: AuthUser | null; impersonating: { by: string | null; since?: string | null; until?: string | null } | null };
     nav: { folders: { id: number; name: string }[] } | null;
     features: Record<string, boolean>;
+    /** Recursos fora do plano da conta, com o plano mais barato que os tem (cadeado "No plano X" no lugar de esconder). */
+    locked: Record<string, string>;
+    /** Contadores do menu: aguardando você (a sua vez de assinar) e os seus rascunhos. Null sem conta. */
+    envelopeCounts: { action: number; drafts: number } | null;
     /** Sino do cabeçalho: novas desde a última abertura do painel (contador) e não lidas. */
     notifications: { unseen: number; unread: number } | null;
     /** WhatsApp da plataforma: celular obrigatório nos cadastros quando a confirmação pelo WhatsApp é exigida. */
@@ -25,6 +29,8 @@ export interface SharedProps {
      * site ligado). Null para visitante, Superadmin e no "acessar como".
      */
     support: { chat: boolean; unread: number; docs: boolean } | null;
+    /** Superadmin › Atendimento: conversas aguardando a equipe (null sem o módulo superadmin.support). */
+    support_waiting?: number | null;
     flash: {
         success: string | null;
         error: string | null;
@@ -253,6 +259,10 @@ export interface EnvelopeRow {
     updated_at: string | null;
     expires_at: string | null;
     deleted: boolean;
+    /** Telas do app (fora da API): quantos assinaram de quantos e quem tem a vez agora. */
+    signed_count?: number;
+    total_count?: number;
+    waiting_names?: string[];
 }
 
 export interface Paginated<T> {

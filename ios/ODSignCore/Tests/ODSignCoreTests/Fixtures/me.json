@@ -11,7 +11,7 @@
         },
         "account": {
             "id": 1,
-            "name": "Brito e Delgado"
+            "name": "Dias S.A."
         },
         "capabilities": {
             "auth_methods": [
@@ -29,19 +29,19 @@
                 },
                 {
                     "key": "email",
-                    "label": "Token por e-mail",
+                    "label": "Código por e-mail",
                     "available": true,
                     "reason": null
                 },
                 {
                     "key": "sms",
-                    "label": "Token por SMS",
+                    "label": "Código por SMS",
                     "available": false,
                     "reason": "o envio de códigos por SMS ainda não foi ativado na plataforma."
                 },
                 {
                     "key": "whatsapp",
-                    "label": "Token pelo WhatsApp",
+                    "label": "Código pelo WhatsApp",
                     "available": false,
                     "reason": "o envio de códigos pelo WhatsApp ainda não foi ativado na plataforma."
                 },

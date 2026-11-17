@@ -86,4 +86,30 @@ class FolderAndReportExportTest extends TestCase
         $this->assertStringContainsString('Recente do remetente', $csv);
         $this->assertStringNotContainsString('do administrador', $csv);
     }
+
+    /** Os cartões dos Relatórios abrem a lista de envelopes com os filtros de Reports/Index.vue: os números batem. */
+    public function test_report_cards_open_the_list_with_the_matching_filters(): void
+    {
+        $admin = User::factory()->create();
+        $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
+        foreach (['completed', 'declined', 'voided', 'expired', 'sent'] as $status) {
+            Envelope::whereKey($this->draft($admin, "Envelope {$status}", 2)->id)->update(['status' => $status, 'sent_at' => now()->subDay()]);
+        }
+        Envelope::whereKey($this->draft($sender, 'Do remetente', 1)->id)->update(['status' => 'correct', 'sent_at' => now()->subDay()]);
+        $this->draft($admin, 'Rascunho');
+
+        $total = fn (array $status, string $sender) => $this->get(route('envelopes.index', ['status' => $status, 'date' => '30d', 'sender' => $sender]))->viewData('page')['props']['envelopes']['meta']['total'];
+        $cards = ['sent' => ['inprogress', 'completed', 'declined', 'voided', 'expired'], 'completed' => ['completed'], 'in_progress' => ['inprogress'], 'declined' => ['declined'], 'voided' => ['voided'], 'expired' => ['expired']];
+
+        $totals = $this->actingAs($admin)->get(route('reports.index', ['days' => 30]))->viewData('page')['props']['totals'];
+        $this->assertSame([6, 1, 2, 1, 1, 1], array_values(array_intersect_key($totals, $cards)));
+        foreach ($cards as $card => $status) {
+            $this->assertSame($totals[$card], $total($status, 'all'), "cartão {$card} do administrador");
+        }
+        // Quem não é administrador: os próprios envelopes, na tela e na lista.
+        $totals = $this->actingAs($sender)->get(route('reports.index', ['days' => 30]))->viewData('page')['props']['totals'];
+        foreach ($cards as $card => $status) {
+            $this->assertSame($totals[$card], $total($status, 'me'), "cartão {$card} do remetente");
+        }
+    }
 }

@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Document;
 use App\Models\Envelope;
 use App\Services\EnvelopeService;
-use App\Services\Pdf\DocumentConverter;
 use App\Services\Storage\DocumentStorage;
+use App\Support\DocumentUploads;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -18,14 +18,7 @@ class DocumentController extends Controller
     public function store(Request $request, Envelope $envelope)
     {
         abort_unless($request->user()->isAdmin() || $envelope->sender_id === $request->user()->id, 403);
-        $exts = ['pdf', ...DocumentConverter::IMAGES, ...(feature('docx_conversion') ? DocumentConverter::OFFICE : [])];
-        // Conteúdo (mimes) e nome (extensions): o conversor escolhe o caminho pela extensão do nome, então um PDF chamado
-        // ".docx" não pode chegar à conversão com a funcionalidade desligada.
-        $unsupported = 'Formato não suportado. Use: '.implode(', ', $exts).'.';
-        $request->validate([
-            'files' => ['required', 'array', 'max:10'],
-            'files.*' => ['file', 'max:25600', 'mimes:'.implode(',', $exts), 'extensions:'.implode(',', $exts)],
-        ], ['files.*.mimes' => $unsupported, 'files.*.extensions' => $unsupported, 'files.*.max' => 'Arquivo acima de 25 MB.']);
+        DocumentUploads::validate($request);
 
         $docs = [];
         foreach ($request->file('files') as $file) {

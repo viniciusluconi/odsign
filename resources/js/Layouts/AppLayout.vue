@@ -8,6 +8,7 @@ import {
     FolderPlus,
     House,
     LayoutTemplate,
+    Lock,
     Mail,
     Menu,
     MessageCircle,
@@ -30,9 +31,11 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
+import { toast } from '@/lib/toast';
 import { useFeature } from '@/composables/useFeature';
 import { useMobileNav } from '@/composables/useMobileNav';
 import { useSidebar } from '@/composables/useSidebar';
+import { formatTime } from '@/lib/format';
 
 interface NavChild {
     key: string;
@@ -40,6 +43,8 @@ interface NavChild {
     href: string;
     active: boolean;
     count?: number;
+    /** Título curto do bloco que começa neste item (Configurações: Pessoal e Empresa). */
+    section?: string;
 }
 interface NavItem {
     key: string;
@@ -50,42 +55,37 @@ interface NavItem {
     active: boolean;
     children?: NavChild[];
     hidden?: boolean;
+    /** Contador ao lado do nome (Envelopes: aguardando você). */
+    count?: number;
+    /** Fora do plano da conta: o nome do plano mais barato que tem o recurso (o item aparece com cadeado). */
+    locked?: string | null;
 }
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
 const imp = computed(() => page.props.auth.impersonating);
-const { has } = useFeature();
+const { has, locked } = useFeature();
 const pathname = computed(() => page.url.split('?')[0]);
 const query = computed(() => new URLSearchParams(page.url.split('?')[1] ?? ''));
 const isRoute = (r: string) => pathname.value === new URL(route(r)).pathname;
 
-// Contadores só existem na listagem de envelopes; nas demais páginas ficam ocultos.
-const counts = computed(() => page.props.counts as { drafts?: number; action?: number } | undefined);
+// Contadores do menu (aguardando você e rascunhos), em todas as páginas.
+const counts = computed(() => page.props.envelopeCounts);
 const folders = computed(() => page.props.nav?.folders ?? []);
 const admin = computed(() => user.value?.role === 'admin');
 
 const items = computed<NavItem[]>(() => {
     const onEnvelopes = isRoute('envelopes.index');
     const folder = query.value.get('folder') ?? 'all';
-    const envFolder = (key: string, label: string, count?: number): NavChild => ({
-        key,
-        label,
-        count,
-        href: route('envelopes.index', key === 'all' ? {} : { folder: key }),
-        active: onEnvelopes && folder === key,
-    });
-
-    const onTemplates = isRoute('templates.index');
-    const view = query.value.get('view') ?? 'all';
-    const tplView = (key: string, label: string): NavChild => ({
-        key,
-        label,
-        href: route('templates.index', key === 'all' ? {} : { view: key }),
-        active: onTemplates && view === key,
-    });
-
-    const settings = (r: string, label: string): NavChild => ({ key: r, label, href: route(r), active: isRoute(r) });
+    // As situações (aguardando você, rascunhos, em curso...) ficam em abas no topo da lista; no menu, só as pastas.
+    const folderItems: NavChild[] = has('folders')
+        ? [
+              { key: 'all', label: 'Todos os envelopes', href: route('envelopes.index'), active: onEnvelopes && !folder.startsWith('f') },
+              ...folders.value.map((f) => ({ key: `f${f.id}`, label: f.name, href: route('envelopes.index', { folder: `f${f.id}` }), active: onEnvelopes && folder === `f${f.id}` })),
+          ]
+        : [];
+    const settings = (r: string, label: string, section?: string): NavChild => ({ key: r, label, href: route(r), active: isRoute(r), section });
+    const lock = (key: string) => (has(key) ? null : locked(key));
 
     return (
         [
@@ -95,53 +95,45 @@ const items = computed<NavItem[]>(() => {
                 label: 'Envelopes',
                 icon: Mail,
                 href: route('envelopes.index'),
-                active: pathname.value.startsWith('/envelopes'),
-                children: [
-                    envFolder('all', 'Todos os envelopes'),
-                    envFolder('action', 'Ação necessária', counts.value?.action),
-                    envFolder('drafts', 'Rascunhos', counts.value?.drafts),
-                    envFolder('inprogress', 'Em curso'),
-                    envFolder('completed', 'Concluídos'),
-                    envFolder('expiring', 'Expiram em breve'),
-                    envFolder('deleted', 'Eliminados'),
-                    ...(has('folders') ? folders.value.map((f) => envFolder(`f${f.id}`, f.name)) : []),
-                ],
+                active: pathname.value.startsWith('/envelopes') && !pathname.value.endsWith('/envio-em-massa'),
+                count: counts.value?.action || undefined,
+                children: folderItems.length ? folderItems : undefined,
             },
             {
                 key: 'templates',
                 label: 'Modelos',
                 icon: LayoutTemplate,
                 href: route('templates.index'),
-                active: pathname.value.startsWith('/modelos') || pathname.value.startsWith('/envios-em-massa'),
-                hidden: !has('templates'),
-                children: [
-                    tplView('all', 'Todos os modelos'),
-                    tplView('mine', 'Meus modelos'),
-                    tplView('deleted', 'Eliminados'),
-                    // Envio em massa por planilha (parte de um modelo): para quem envia, com a funcionalidade no plano.
-                    ...(has('bulk_send') && has('envelopes.send') && user.value?.role !== 'viewer'
-                        ? [{ key: 'batches', label: 'Envios em massa', href: route('batches.index'), active: pathname.value.startsWith('/envios-em-massa') || pathname.value.endsWith('/envio-em-massa') }]
-                        : []),
-                ],
+                active: pathname.value.startsWith('/modelos') || pathname.value.startsWith('/envios-em-massa') || pathname.value.endsWith('/envio-em-massa'),
+                hidden: !has('templates') && !lock('templates'),
+                locked: lock('templates'),
             },
-            { key: 'reports', label: 'Relatórios', icon: BarChart3, href: route('reports.index'), active: pathname.value.startsWith('/relatorios'), hidden: !has('reports') },
             { key: 'contacts', label: 'Contatos', icon: Contact, href: route('contacts.index'), active: pathname.value.startsWith('/contatos'), hidden: !has('contacts') || !user.value?.account },
+            { key: 'reports', label: 'Relatórios', icon: BarChart3, href: route('reports.index'), active: pathname.value.startsWith('/relatorios'), hidden: !has('reports') && !lock('reports'), locked: lock('reports') },
             {
                 key: 'settings',
                 label: 'Configurações',
                 icon: Settings,
                 href: route('settings.profile'),
                 active: pathname.value.startsWith('/configuracoes'),
+                // Pessoal (de cada um) e Empresa (dos administradores: a conta inteira).
                 children: [
-                    settings('settings.profile', 'Perfil e assinatura'),
+                    settings('settings.profile', 'Perfil e assinatura', admin.value ? 'Pessoal' : undefined),
                     settings('settings.notifications', 'Notificações'),
-                    // API: tokens de acesso e, com a funcionalidade no plano, webhooks (abas da mesma página).
-                    ...(admin.value ? [settings('settings.account', 'Conta'), settings('settings.plan', 'Plano e cobrança'), settings('settings.users', 'Usuários'), settings('settings.api', 'API')] : []),
+                    ...(admin.value
+                        ? [settings('settings.account', 'Dados da empresa', 'Empresa'), settings('settings.users', 'Usuários'), settings('settings.plan', 'Plano e cobrança'), settings('settings.api', 'API')]
+                        : []),
                 ],
             },
         ] as NavItem[]
     ).filter((i) => !i.hidden);
 });
+
+/** Recurso fora do plano: o administrador vai a Plano e cobrança; os outros, um aviso de quem pode contratar. */
+function openLocked(i: NavItem) {
+    if (admin.value) router.visit(route('settings.plan'));
+    else toast(`${i.label} fazem parte do plano ${i.locked}. Fale com o administrador da conta.`, 'info');
+}
 
 // Apenas um item expansível aberto por vez; começa no grupo da página atual.
 const expanded = ref<string | null>(items.value.find((i) => i.children && i.active)?.key ?? null);
@@ -178,7 +170,7 @@ function createFolder() {
 
 const menu = computed(() => [
     { label: 'Meu perfil', action: () => router.visit(route('settings.profile')) },
-    { label: 'Configurações da conta', action: () => router.visit(route('settings.account')), hidden: user.value?.role !== 'admin' },
+    { label: 'Dados da empresa', action: () => router.visit(route('settings.account')), hidden: user.value?.role !== 'admin' },
     { divider: true, label: '' },
     { label: 'Sair', action: () => router.post(route('logout')) },
 ]);
@@ -203,16 +195,29 @@ const menu = computed(() => [
                 </div>
                 <nav class="flex-1 space-y-0.5 overflow-y-auto overscroll-contain px-3 pt-3 pb-4 lg:pt-0" aria-label="Principal">
                     <template v-for="i in items" :key="i.key">
+                        <!-- Fora do plano: o item aparece com cadeado e leva a Plano e cobrança (administrador) ou explica. -->
+                        <button
+                            v-if="i.locked"
+                            type="button"
+                            class="flex items-center rounded-sm text-sm font-medium text-ink-700 transition-colors hover:bg-ink-050 hover:text-ink-900"
+                            :class="mini ? 'mx-auto h-10 w-10 justify-center' : 'w-full gap-3 px-3 py-2.5 text-left'"
+                            :aria-label="`${i.label} (no plano ${i.locked})`"
+                            v-tooltip.right="`No plano ${i.locked}`"
+                            @click="openLocked(i)"
+                        >
+                            <component :is="i.icon" :size="20" class="shrink-0" />
+                            <template v-if="!mini"><span class="flex-1">{{ i.label }}</span><Lock :size="16" class="shrink-0 text-ink-500" aria-hidden="true" /></template>
+                        </button>
                         <!-- Recolhido: só o ícone (com a dica à direita); o grupo leva à primeira página dele. -->
                         <Link
-                            v-if="mini"
+                            v-else-if="mini"
                             :href="i.href!"
-                            class="mx-auto flex h-10 w-10 items-center justify-center rounded-sm transition-colors"
+                            class="relative mx-auto flex h-10 w-10 items-center justify-center rounded-sm transition-colors"
                             :class="i.active ? 'bg-accent-100 text-accent-600' : 'text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
-                            :aria-label="i.label"
+                            :aria-label="i.count ? `${i.label} (${i.count} aguardando você)` : i.label"
                             :aria-current="i.active ? 'page' : undefined"
                             v-tooltip.right="i.label"
-                            ><component :is="i.icon" :size="20" :filled="i.active" class="shrink-0"
+                            ><component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" /><span v-if="i.count" class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-accent-600" aria-hidden="true"
                         /></Link>
                         <Link
                             v-else-if="!i.children"
@@ -220,7 +225,8 @@ const menu = computed(() => [
                             class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm transition-colors"
                             :class="i.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
                             :aria-current="i.active ? 'page' : undefined"
-                            ><component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" :class="{ 'text-accent-600': i.active }" />{{ i.label }}</Link
+                            ><component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" :class="{ 'text-accent-600': i.active }" /><span class="flex-1">{{ i.label }}</span
+                            ><span v-if="i.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600" v-tooltip.right="'Aguardando você'">{{ i.count }}</span></Link
                         >
                         <div v-else>
                             <button
@@ -233,21 +239,23 @@ const menu = computed(() => [
                             >
                                 <component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" :class="{ 'text-accent-600': i.active }" />
                                 <span class="flex-1">{{ i.label }}</span>
+                                <span v-if="i.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600" v-tooltip.right="'Aguardando você'">{{ i.count }}</span>
                                 <ChevronDown :size="16" class="transition-transform duration-200" :class="{ 'rotate-180': expanded === i.key }" />
                             </button>
                             <UiCollapse :id="`nav-${i.key}`" :open="expanded === i.key">
                                 <div class="mt-0.5 ml-[21px] space-y-0.5 border-l border-ink-100 pb-1 pl-2">
-                                    <Link
-                                        v-for="c in i.children"
-                                        :key="c.key"
-                                        :href="c.href"
-                                        class="flex items-center gap-2.5 rounded-sm px-3 py-2 text-sm transition-colors"
-                                        :class="c.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
-                                        :aria-current="c.active ? 'page' : undefined"
-                                    >
-                                        <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
-                                        <span v-if="c.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600">{{ c.count }}</span>
-                                    </Link>
+                                    <template v-for="c in i.children" :key="c.key">
+                                        <p v-if="c.section" class="px-3 pt-2 pb-1 font-sans text-xs font-semibold tracking-wide text-ink-500 uppercase">{{ c.section }}</p>
+                                        <Link
+                                            :href="c.href"
+                                            class="flex items-center gap-2.5 rounded-sm px-3 py-2 text-sm transition-colors"
+                                            :class="c.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
+                                            :aria-current="c.active ? 'page' : undefined"
+                                        >
+                                            <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
+                                            <span v-if="c.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600">{{ c.count }}</span>
+                                        </Link>
+                                    </template>
                                     <!-- Ação, não pasta: ícone de adicionar, cor de link (ultramar) e um respiro acima da lista de pastas. -->
                                     <button
                                         v-if="i.key === 'envelopes' && has('folders')"
@@ -291,7 +299,7 @@ const menu = computed(() => [
 
         <div class="flex min-w-0 flex-1 flex-col">
             <div v-if="imp" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-warning-100 px-4 py-2 text-center text-sm">
-                <span>Você está acessando como <b>{{ user?.name }}</b> ({{ user?.email }}).</span>
+                <span>Você está acessando como <b>{{ user?.name }}</b> ({{ user?.email }})<template v-if="imp.since"> desde {{ formatTime(imp.since) }}; termina sozinho às {{ formatTime(imp.until ?? imp.since) }}</template>.</span>
                 <button type="button" class="font-semibold text-accent-600 underline" @click="router.post(route('impersonate.stop'))">Voltar ao Superadmin</button>
             </div>
             <header ref="headerEl" class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-100 bg-white px-4">

@@ -22,8 +22,11 @@ class Presenter
     {
         $actionable = $e->recipients->filter(fn ($r) => $r->needsAction());
         $done = $actionable->filter(fn ($r) => in_array($r->status, ['signed', 'completed'], true))->count();
-        $waiting = $actionable->first(fn ($r) => ! $r->isDone() && $r->routing_order === $e->current_routing_order);
-        $mine = $waiting && $waiting->email === auth()->user()?->email;
+        // Na vez atual pode haver mais de uma pessoa (assinatura em paralelo): é a sua vez se você é uma delas.
+        $current = $actionable->filter(fn ($r) => ! $r->isDone() && $r->routing_order === $e->current_routing_order);
+        $email = auth()->user()?->email;
+        $mine = $email && $current->contains(fn ($r) => $r->email === $email && in_array($r->status, ['sent', 'delivered'], true));
+        $waiting = $current->first();
 
         return [
             'id' => $e->id,
@@ -40,6 +43,26 @@ class Presenter
             'updated_at' => self::date($e->updated_at),
             'expires_at' => self::date($e->expires_at),
             'deleted' => (bool) $e->deleted_at,
+        ];
+    }
+
+    /**
+     * Quem falta, para as telas do app (a API e o app do iPhone seguem com waiting_for e progress): quantos assinaram de
+     * quantos e os nomes de quem tem a vez agora ("1 de 3 · Falta Ana e mais 1").
+     *
+     * @return array{signed_count: int, total_count: int, waiting_names: list<string>}
+     */
+    public static function waiting(Envelope $e): array
+    {
+        $actionable = $e->recipients->filter(fn ($r) => $r->needsAction());
+        $current = in_array($e->status, ['sent', 'delivered'], true)
+            ? $actionable->filter(fn ($r) => ! $r->isDone() && $r->routing_order === $e->current_routing_order)
+            : collect();
+
+        return [
+            'signed_count' => $actionable->filter(fn ($r) => in_array($r->status, ['signed', 'completed'], true))->count(),
+            'total_count' => $actionable->count(),
+            'waiting_names' => $current->pluck('name')->filter()->values()->all(),
         ];
     }
 

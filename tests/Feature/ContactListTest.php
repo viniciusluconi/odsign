@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\ActivityLog;
 use App\Models\Contact;
+use App\Models\Envelope;
 use App\Models\User;
 use Tests\TestCase;
 
@@ -47,7 +48,7 @@ class ContactListTest extends TestCase
 
         $ids = [$mine->id, $colleague->id, $foreign->id];
         $this->post(route('contacts.bulk'), ['action' => 'delete', 'ids' => $ids])
-            ->assertSessionHas('success', '2 contato(s) eliminado(s).')
+            ->assertSessionHas('success', '2 contato(s) excluído(s).')
             ->assertSessionHas('undo', fn ($undo) => $undo['data'] === ['action' => 'restore', 'ids' => [$mine->id, $colleague->id]]);
         $this->assertSame(2, Contact::onlyTrashed()->count());
         $this->assertNotSoftDeleted($foreign);
@@ -101,5 +102,37 @@ class ContactListTest extends TestCase
         $this->post(route('contacts.restore', $ana->id))->assertSessionHas('success', 'Contato restaurado.');
         $this->assertNotSoftDeleted($ana);
         $this->assertSame(1, ActivityLog::where('target_type', 'Contact')->where('target_id', $ana->id)->where('action', 'restored')->count());
+    }
+
+    public function test_send_document_starts_an_envelope_with_the_contact_as_the_first_recipient(): void
+    {
+        $user = User::factory()->role('sender')->create();
+        $contact = Contact::create(['account_id' => $user->account_id, 'user_id' => $user->id, 'name' => 'Ana Lima', 'email' => 'Ana@X.test', 'phone' => '5511990000001']);
+        $outsider = User::factory()->create();
+        $foreign = Contact::create(['account_id' => $outsider->account_id, 'user_id' => $outsider->id, 'name' => 'De fora', 'email' => 'fora@x.test']);
+        $created = function (array $data) use ($user): Envelope {
+            $before = Envelope::withoutGlobalScopes()->pluck('id');
+            $this->actingAs($user)->post(route('envelopes.store'), $data)->assertRedirect();
+
+            return Envelope::withoutGlobalScopes()->whereNotIn('id', $before)->sole();
+        };
+
+        // Contatos › Enviar documento: o rascunho já traz o contato (nome, e-mail, celular e o vínculo com a agenda).
+        $env = $created(['contact_id' => $contact->id]);
+        $this->assertSame([$user->id, 'created', false], [$env->sender_id, $env->status, $env->is_template]);
+        $r = $env->recipients()->sole();
+        $this->assertSame(['signer', 'Ana Lima', 'ana@x.test', '5511990000001', $contact->id, 1], [$r->type, $r->name, $r->email, $r->phone, $r->contact_id, $r->routing_order]);
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->component('Envelopes/Prepare')
+            ->where('envelope.recipients.0.contact_id', $contact->id)->where('envelope.recipients.0.contact_name', 'Ana Lima'));
+
+        // Contato de outra conta ou na lixeira: só o envelope vazio, como o botão Enviar para assinatura.
+        $this->assertSame(0, $created(['contact_id' => $foreign->id])->recipients()->count());
+        $contact->delete();
+        $this->assertSame(0, $created(['contact_id' => $contact->id])->recipients()->count());
+        $this->assertSame(0, $created([])->recipients()->count());
+
+        // Quem só visualiza não envia.
+        $viewer = User::factory()->role('viewer')->create(['account_id' => $user->account_id]);
+        $this->actingAs($viewer)->post(route('envelopes.store'), ['contact_id' => $contact->id])->assertForbidden();
     }
 }

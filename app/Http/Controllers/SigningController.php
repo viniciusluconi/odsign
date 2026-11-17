@@ -113,6 +113,11 @@ class SigningController extends Controller
             'documents' => $locked ? [] : $e->documents->map(fn (Document $d) => Presenter::document($d, route('signing.document', [$token, $d->id])))->values(),
             'fields' => $locked || $state !== 'sign' ? [] : $r->fields()->get()->map(fn (Field $f) => Presenter::field($f, true))->values(),
             'savedSignature' => $default ? ['full_name' => $default->full_name, 'initials' => $default->initials, 'type' => $default->type, 'font' => $default->font] : null,
+            // Depois de assinar, um convite discreto para conhecer o ODSign (só com o cadastro público ligado e para quem
+            // não tem conta aberta), com a origem na UTM.
+            'signupUrl' => in_array($state, ['signed', 'finalizing', 'completed'], true) && ! $user && config('site.enabled') && app(SignupService::class)->available()
+                ? 'https://'.config('site.domain').'/cadastro?utm_source=assinatura&utm_medium=pagina-de-assinatura'
+                : null,
         ]);
     }
 
@@ -420,7 +425,9 @@ class SigningController extends Controller
     {
         $r = $this->signing->resolve($token);
         $e = $r->envelope;
-        abort_unless($e->status === 'completed' && $e->final_document_path && in_array($kind, ['signed', 'original', 'package', 'final', 'certificate', 'timestamp'], true), 404);
+        // Quem já concluiu a sua parte baixa o original antes de todos assinarem (o assinado sai na conclusão).
+        $ownOriginal = $kind === 'original' && in_array($r->status, ['signed', 'completed'], true) && ! in_array($e->status, ['voided', 'declined'], true);
+        abort_unless($ownOriginal || ($e->status === 'completed' && $e->final_document_path && in_array($kind, ['signed', 'original', 'package', 'final', 'certificate', 'timestamp'], true)), 404);
         // Mesma barreira do documento e da tela: com código de acesso ou pelo celular, o link sozinho não basta.
         abort_if($this->signing->locked($r), 403);
         $package = app(ProofPackage::class);

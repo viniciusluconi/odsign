@@ -100,9 +100,8 @@ class SigningService
                 // Primeira abertura do envelope (enviado → entregue): evento oferecido em Configurações › API › Webhooks.
                 $this->webhooks->envelope($e, 'envelope.delivered');
             }
-            if ($e->account?->setting('notify.viewed', true)) {
-                $this->notifier->viewedBySender($e, $r);
-            }
+            // E-mail de abertura ao remetente: só a preferência dele (Preferências de notificação), conferida no Notifier.
+            $this->notifier->viewedBySender($e, $r);
             // Sino do remetente (silencioso: entra na lista sem acender o contador), conforme as preferências dele.
             app(EnvelopeAlerts::class)->viewed($e, $r);
         }

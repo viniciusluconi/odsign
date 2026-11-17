@@ -20,7 +20,9 @@ const emit = defineEmits<{ close: [] }>();
             <button type="button" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Guardar e fechar" v-tooltip="'Guardar e fechar'" @click="emit('close')"><X :size="24" /></button>
             <a v-if="backHref" :href="backHref" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Voltar"><ArrowLeft :size="24" /></a>
             <span class="h-8 w-px bg-ink-100" />
-            <UiStepper :steps="steps" :current="current" />
+            <!-- Uma etapa só (Preparar): o nome dela, que no celular sai para os botões caberem. -->
+            <span v-if="steps.length === 1" class="min-w-0 truncate text-sm font-medium text-ink-900 max-sm:hidden">{{ steps[0].label }}</span>
+            <UiStepper v-else :steps="steps" :current="current" />
             <div class="ml-auto flex items-center gap-2"><slot name="actions" /></div>
         </header>
         <div class="min-h-0 flex-1"><slot /></div>

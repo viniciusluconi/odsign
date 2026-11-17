@@ -1,0 +1,238 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AuditEvent;
+use App\Models\Envelope;
+use App\Models\FeatureOverride;
+use App\Models\Folder;
+use App\Models\Plan;
+use App\Models\Recipient;
+use App\Models\User;
+use App\Services\FeatureManager;
+use App\Support\ShortLink;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/** Melhorias de uso do envio e do acompanhamento (17/11/2026): links, busca, quem falta, correção, pastas e Início. */
+class EnvelopeUxTest extends TestCase
+{
+    /** Envelope enviado sem campos (Preparar › Enviar para assinatura), com link pessoal. */
+    protected function sent(User $sender, array $recipients, bool $order = false): Envelope
+    {
+        $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
+        $env = Envelope::latest()->first();
+        $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
+        $this->put(route('envelopes.update', $env), [
+            'subject' => 'Contrato de teste',
+            'signing_order_enabled' => $order,
+            'recipients' => collect($recipients)->map(fn ($r, $i) => $r + ['type' => 'signer', 'routing_order' => $order ? $i + 1 : 1, 'channel' => 'email', 'auth_method' => 'link'])->all(),
+            'send' => true,
+        ])->assertSessionHasNoErrors();
+
+        return $env->fresh(['recipients']);
+    }
+
+    public function test_sign_now_keeps_the_invitation_link_and_is_always_the_same_link(): void
+    {
+        $user = User::factory()->create();
+        $env = $this->sent($user, [['name' => $user->name, 'email' => $user->email], ['name' => 'Outra Pessoa', 'email' => 'outra@teste.test']]);
+        $mine = $env->recipients->firstWhere('email', $user->email);
+        $invite = $mine->issueToken(); // o link do convite (o e-mail)
+
+        $first = $this->post(route('envelopes.sign-now', $env))->assertRedirect()->headers->get('Location');
+        $second = $this->post(route('envelopes.sign-now', $env))->assertRedirect()->headers->get('Location');
+        $this->assertSame($first, $second, 'o mesmo link a cada clique');
+        $token = Str::afterLast($first, '/');
+        $this->assertNotSame($invite, $token);
+
+        $this->get(route('signing.show', $token))->assertOk();
+        $this->get(route('signing.show', $invite))->assertOk(); // antes: "Link inválido"
+        $this->assertSame($mine->id, Recipient::findByToken($token)?->id);
+    }
+
+    public function test_share_link_for_who_is_missing_and_revoked_with_the_invitation(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test']]);
+        $ana = $env->recipients->first();
+
+        $res = $this->postJson(route('envelopes.recipients.link', [$env, $ana]))->assertOk();
+        $url = $res->json('url');
+        $this->assertSame($url, $this->postJson(route('envelopes.recipients.link', [$env, $ana]))->json('url'), 'sempre o mesmo link');
+        $token = Str::afterLast($url, '/');
+        $this->assertSame(ShortLink::signing($token), $url);
+        $this->assertSame(2, AuditEvent::where('envelope_id', $env->id)->where('action', 'link_shared')->count());
+        $this->get(route('signing.show', $token))->assertOk();
+
+        // Quem não gerencia o envelope não pega o link.
+        $other = User::factory()->create(['account_id' => $sender->account_id, 'role' => 'sender']);
+        $this->actingAs($other)->postJson(route('envelopes.recipients.link', [$env, $ana]))->assertForbidden();
+
+        // Anulado: o link para compartilhar para de abrir junto com o convite.
+        $this->actingAs($sender)->post(route('envelopes.void', $env), ['reason' => 'Teste'])->assertRedirect();
+        $this->get(route('signing.show', $token))->assertNotFound();
+    }
+
+    public function test_list_search_looks_at_any_date(): void
+    {
+        $sender = User::factory()->create();
+        $this->actingAs($sender)->post(route('envelopes.store'));
+        $old = Envelope::latest()->first();
+        $old->forceFill(['subject' => 'Locação antiga da Rua A', 'updated_at' => now()->subMonths(8)])->saveQuietly();
+
+        $this->get(route('envelopes.index'))->assertInertia(fn ($p) => $p->has('envelopes.data', 0)->where('filters.date', '6m'));
+        $this->get(route('envelopes.index', ['q' => 'Rua A']))->assertInertia(fn ($p) => $p->has('envelopes.data', 1)->where('filters.date', 'all'));
+        // Com o período escolhido de propósito, ele vale.
+        $this->get(route('envelopes.index', ['q' => 'Rua A', 'date' => '6m']))->assertInertia(fn ($p) => $p->has('envelopes.data', 0));
+    }
+
+    public function test_parallel_signer_sees_sign_and_who_is_missing(): void
+    {
+        $sender = User::factory()->create();
+        $second = User::factory()->create(['account_id' => $sender->account_id, 'role' => 'sender']);
+        $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test'], ['name' => $second->name, 'email' => $second->email]]);
+
+        $this->actingAs($second)->get(route('envelopes.index', ['folder' => 'action']))->assertInertia(fn ($p) => $p
+            ->has('envelopes.data', 1)
+            ->where('envelopes.data.0.waiting_for', 'me')
+            ->where('envelopes.data.0.signed_count', 0)
+            ->where('envelopes.data.0.total_count', 2)
+            ->where('envelopes.data.0.waiting_names', ['Ana Lima', $second->name]));
+        $this->get(route('home'))->assertInertia(fn ($p) => $p->where('envelopeCounts.action', 1));
+    }
+
+    public function test_remind_one_person_and_not_during_correction(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test'], ['name' => 'Bruno Reis', 'email' => 'bruno@teste.test']]);
+        [$ana, $bruno] = [$env->recipients[0], $env->recipients[1]];
+
+        $this->post(route('envelopes.recipients.remind', [$env, $bruno]))->assertRedirect()->assertSessionHas('success');
+        $this->assertSame(1, AuditEvent::where('envelope_id', $env->id)->where('action', 'reminder_sent')->where('recipient_id', $bruno->id)->count());
+        $this->assertSame(0, AuditEvent::where('envelope_id', $env->id)->where('action', 'reminder_sent')->where('recipient_id', $ana->id)->count());
+
+        $this->post(route('envelopes.correct', $env))->assertRedirect();
+        $this->post(route('envelopes.recipients.remind', [$env, $ana]))->assertSessionHasErrors('envelope');
+    }
+
+    public function test_cancel_correction_only_while_nothing_changed(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test']]);
+        $token = $env->recipients->first()->issueToken();
+
+        $this->post(route('envelopes.correct', $env))->assertRedirect(route('envelopes.prepare', $env));
+        $this->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->where('can.cancel_correction', true));
+        $this->post(route('envelopes.correct.cancel', $env))->assertRedirect(route('envelopes.show', $env));
+        $this->assertSame('sent', $env->fresh()->status);
+        $this->get(route('signing.show', $token))->assertInertia(fn ($p) => $p->where('state', 'sign'));
+        $this->assertTrue(AuditEvent::where('envelope_id', $env->id)->where('action', 'correction_canceled')->exists());
+
+        // Depois de mudar algo, só enviando as correções.
+        $this->post(route('envelopes.correct', $env))->assertRedirect();
+        $this->put(route('envelopes.update', $env), ['subject' => 'Contrato corrigido'])->assertSessionHasNoErrors();
+        $this->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->where('can.cancel_correction', false));
+        $this->post(route('envelopes.correct.cancel', $env))->assertSessionHasErrors('envelope');
+        $this->assertSame('correct', $env->fresh()->status);
+    }
+
+    public function test_move_one_envelope_to_a_folder_without_bulk_actions(): void
+    {
+        $sender = User::factory()->create();
+        FeatureOverride::create(['scope' => 'account', 'scope_id' => $sender->account_id, 'feature_key' => 'bulk_actions', 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test']]);
+        $folder = Folder::create(['user_id' => $sender->id, 'name' => 'Locações']);
+        $foreign = Folder::create(['user_id' => User::factory()->create(['account_id' => $sender->account_id])->id, 'name' => 'De outra pessoa']);
+
+        $this->put(route('envelopes.move', $env), ['folder_id' => $folder->id])->assertRedirect()->assertSessionHas('success');
+        $this->assertSame($folder->id, $env->fresh()->folder_id);
+        $this->put(route('envelopes.move', $env), ['folder_id' => $foreign->id])->assertSessionHas('error');
+        $this->assertSame($folder->id, $env->fresh()->folder_id);
+        $this->put(route('envelopes.move', $env), ['folder_id' => null])->assertSessionHas('success');
+        $this->assertNull($env->fresh()->folder_id);
+    }
+
+    public function test_dropping_a_file_on_home_starts_the_envelope_and_a_blank_draft_is_discarded(): void
+    {
+        $sender = User::factory()->create();
+        $this->actingAs($sender)->post(route('envelopes.store'), ['files' => [$this->fixturePdf('locacao.pdf')]])->assertRedirect();
+        $env = Envelope::latest()->first();
+        $this->assertSame(1, $env->documents()->count());
+        $this->assertSame('Assine: locacao.pdf', $env->subject);
+
+        // "Enviar para assinatura" e fechar sem fazer nada: o rascunho vazio não fica.
+        $this->post(route('envelopes.store'));
+        $blank = Envelope::query()->whereKeyNot($env->id)->latest('created_at')->first();
+        $this->put(route('envelopes.update', $blank), ['close' => true])->assertRedirect(route('envelopes.index'));
+        $this->assertNull(Envelope::withTrashed()->find($blank->id));
+        $this->assertNotNull($env->fresh());
+    }
+
+    public function test_sender_who_signs_first_goes_straight_to_signing(): void
+    {
+        $sender = User::factory()->create();
+        $this->actingAs($sender)->post(route('envelopes.store'));
+        $env = Envelope::latest()->first();
+        $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
+        $res = $this->put(route('envelopes.update', $env), [
+            'subject' => 'Termo',
+            'recipients' => [['type' => 'signer', 'name' => $sender->name, 'email' => $sender->email, 'routing_order' => 1, 'channel' => 'email', 'auth_method' => 'link']],
+            'send' => true,
+        ]);
+        $this->assertStringContainsString('/assinar/', (string) $res->headers->get('Location'));
+    }
+
+    public function test_home_first_steps_and_plan_line(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->get(route('home'))->assertInertia(fn ($p) => $p
+            ->where('onboarding.steps.0', ['key' => 'send', 'done' => false])
+            ->has('onboarding.steps', 4)
+            ->where('overview.drafts', 0));
+
+        $this->post(route('home.onboarding.dismiss'))->assertRedirect();
+        $this->get(route('home'))->assertInertia(fn ($p) => $p->where('onboarding', null));
+    }
+
+    public function test_who_signed_their_part_downloads_the_original_and_sees_the_signup_invite(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test'], ['name' => 'Bruno Reis', 'email' => 'bruno@teste.test']]);
+        $token = $env->recipients->first()->issueToken();
+        auth()->logout();
+
+        $this->get(route('signing.download', [$token, 'original']))->assertNotFound(); // antes de assinar, não
+        $this->post(route('signing.consent', $token))->assertRedirect();
+        $this->post(route('signing.finish', $token))->assertRedirect();
+        $this->get(route('signing.download', [$token, 'original']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get(route('signing.download', [$token, 'signed']))->assertNotFound(); // o assinado só na conclusão
+
+        // Convite para conhecer o ODSign: só com o cadastro público disponível.
+        $this->get(route('signing.show', $token))->assertInertia(fn ($p) => $p->where('state', 'signed')->where('signupUrl', null));
+    }
+
+    public function test_locked_features_name_the_cheapest_plan_that_has_them(): void
+    {
+        $user = User::factory()->create(['role' => 'admin']);
+        $entry = Plan::factory()->create(['name' => 'Entrada', 'price' => 29, 'is_public' => true, 'active' => true, 'purchasable' => true]);
+        $office = Plan::factory()->create(['name' => 'Escritório', 'price' => 69, 'is_public' => true, 'active' => true, 'purchasable' => true]);
+        $big = Plan::factory()->create(['name' => 'Grande', 'price' => 149, 'is_public' => true, 'active' => true, 'purchasable' => true]);
+        // Só esses três à venda (a base de teste também tem o catálogo padrão).
+        Plan::query()->whereNotIn('id', [$entry->id, $office->id, $big->id])->update(['is_public' => false]);
+        $user->account->update(['plan_id' => $entry->id]);
+        FeatureOverride::create(['scope' => 'plan', 'scope_id' => $entry->id, 'feature_key' => 'templates', 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+
+        $this->actingAs($user)->get(route('home'))->assertInertia(fn ($p) => $p
+            ->where('features.templates', false)
+            ->where('locked.templates', 'Escritório')
+            ->missing('locked.reports'));
+
+        // Desligado pelo administrador ou pelo Superadmin (ajuste da conta): não é questão de plano, sem cadeado.
+        FeatureOverride::create(['scope' => 'account', 'scope_id' => $user->account_id, 'feature_key' => 'reports', 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $this->get(route('home'))->assertInertia(fn ($p) => $p->where('features.reports', false)->missing('locked.reports'));
+    }
+}

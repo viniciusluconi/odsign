@@ -2,6 +2,7 @@
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
+import UiPills from '@/Components/ui/UiPills.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { MoreVertical, LayoutTemplate } from '@/icons';
@@ -17,6 +18,11 @@ import { formatDate } from '@/lib/format';
 import { useFeature } from '@/composables/useFeature';
 import type { Paginated } from '@/types';
 
+/**
+ * Modelos: as visões Todos · Meus · Lixeira em pílulas no topo (?view= na URL) e o atalho para Envios em massa no
+ * cabeçalho. Usar é a ação principal: o botão da linha e o próprio nome do modelo criam o envelope a partir dele; Editar,
+ * Duplicar, Enviar em massa e Excluir ficam no menu ⋮.
+ */
 interface Tpl { id: string; name: string; description: string | null; owner: string | null; owner_id: number | null; owner_avatar_url: string | null; roles: string[]; documents: number; uses: number; created_at: string; updated_at: string; deleted: boolean }
 const props = defineProps<{ templates: Paginated<Tpl>; filters: { view: string; q: string; sort: string; dir: string } }>();
 const q = ref(props.filters.q);
@@ -26,31 +32,38 @@ watch(q, (v) => {
     clearTimeout(t);
     t = setTimeout(() => apply({ q: v, page: 1 }), 350);
 });
-const views = [
-    { key: 'all', label: 'Todos os modelos' },
-    { key: 'mine', label: 'Meus modelos' },
-    { key: 'deleted', label: 'Eliminados' },
-];
+/** Visões em pílulas: o link mantém a pesquisa digitada. */
+const views = computed(() =>
+    [
+        { key: 'all', label: 'Todos' },
+        { key: 'mine', label: 'Meus' },
+        { key: 'deleted', label: 'Lixeira' },
+    ].map((v) => ({ ...v, href: route('templates.index', { ...(v.key === 'all' ? {} : { view: v.key }), ...(props.filters.q ? { q: props.filters.q } : {}) }) })),
+);
+const view = computed(() => (['mine', 'deleted'].includes(props.filters.view) ? props.filters.view : 'all'));
 const { has } = useFeature();
 const user = usePage().props.auth.user;
+/** Usar um modelo cria um envelope: só quem envia (a mesma regra do servidor). */
+const canSend = has('envelopes.send') && user?.role !== 'viewer';
 /** Envio em massa por planilha (um envelope por linha): funcionalidade do plano, para quem envia. */
-const bulkOn = has('bulk_send') && has('envelopes.send') && user?.role !== 'viewer';
-/** Editar, eliminar e restaurar: quem criou o modelo e os administradores (a mesma regra do servidor). */
+const bulkOn = has('bulk_send') && canSend;
+/** Editar, excluir e restaurar: quem criou o modelo e os administradores (a mesma regra do servidor). */
 const canManage = (tpl: Tpl) => user?.role === 'admin' || tpl.owner_id === user?.id;
 const create = () => router.post(route('templates.store'));
-// Eliminado: só Restaurar, como botão na linha (sem o menu).
+const use = (tpl: Tpl) => router.post(route('templates.use', tpl.id));
+// Na lixeira: só Restaurar, como botão na linha (sem o menu).
 const menu = (tpl: Tpl): MenuItem[] => [
     ...(bulkOn && tpl.documents ? [{ label: 'Enviar em massa', action: () => router.visit(route('batches.create', tpl.id)) }] : []),
     { label: 'Editar', action: () => router.visit(route('envelopes.prepare', tpl.id)), hidden: !canManage(tpl) },
-    { label: 'Copiar', action: () => router.post(route('templates.duplicate', tpl.id)) },
+    { label: 'Duplicar', action: () => router.post(route('templates.duplicate', tpl.id)) },
     { divider: true, label: '', hidden: !canManage(tpl) },
-    { label: 'Eliminar', action: () => router.delete(route('templates.destroy', tpl.id)), danger: true, hidden: !canManage(tpl) },
+    { label: 'Excluir', action: () => router.delete(route('templates.destroy', tpl.id)), danger: true, hidden: !canManage(tpl) },
 ];
-/** Lista vazia: o texto muda com a busca e com a visão (meus modelos, eliminados). */
+/** Lista vazia: o texto muda com a busca e com a visão (meus modelos, lixeira). */
 const empty = computed(() => {
     if (props.filters.q) return { title: 'Nenhum modelo encontrado', description: 'Tente outro termo de pesquisa.', create: false };
-    if (props.filters.view === 'deleted') return { title: 'Nenhum modelo eliminado', description: 'Os modelos eliminados ficam aqui e podem ser restaurados.', create: false };
-    if (props.filters.view === 'mine') return { title: 'Você ainda não criou modelos', description: 'Modelos guardam documentos, funções e as formas de envio e de autenticação para reutilizar em novos envios.', create: true };
+    if (view.value === 'deleted') return { title: 'A lixeira está vazia', description: 'Os modelos excluídos ficam aqui e podem ser restaurados.', create: false };
+    if (view.value === 'mine') return { title: 'Você ainda não criou modelos', description: 'Modelos guardam documentos, funções e as formas de envio e de autenticação para reutilizar em novos envios.', create: true };
     return { title: 'Nenhum modelo', description: 'Modelos guardam documentos, funções e as formas de envio e de autenticação para reutilizar em novos envios.', create: true };
 });
 const time = (iso: string) => formatDate(iso).split('| ')[1] ?? '';
@@ -61,11 +74,12 @@ const time = (iso: string) => formatDate(iso).split('| ')[1] ?? '';
     <AppLayout>
         <div class="flex min-h-[calc(100vh-112px)]">
             <section class="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
-                <UiPageHeader :title="views.find((v) => v.key === filters.view)?.label ?? 'Modelos'">
+                <UiPageHeader title="Modelos">
                     <UiButton v-if="bulkOn" variant="secondary" :href="route('batches.index')">Envios em massa</UiButton>
                     <UiButton variant="primary" @click="create">Criar modelo</UiButton>
                 </UiPageHeader>
-                <UiFilterBar class="mt-6"><UiSearchInput v-model="q" class="w-full sm:w-72" placeholder="Pesquisar modelos" /></UiFilterBar>
+                <UiPills class="mt-6" :items="views" :active="view" label="Visões dos modelos" />
+                <UiFilterBar class="mt-4"><UiSearchInput v-model="q" class="w-full sm:w-72" placeholder="Pesquisar modelos" /></UiFilterBar>
                 <UiDataTable :meta="templates.data.length || templates.meta.current_page > 1 ? templates.meta : null" @page="(n) => apply({ page: n })">
                     <table v-if="templates.data.length" class="ods-table">
                         <thead>
@@ -81,8 +95,9 @@ const time = (iso: string) => formatDate(iso).split('| ')[1] ?? '';
                         <tbody>
                             <tr v-for="tpl in templates.data" :key="tpl.id">
                                 <td class="w-full max-w-0">
-                                    <!-- O nome abre o modelo para editar (como o nome do envelope abre o envelope), para quem pode editá-lo. -->
-                                    <Link v-if="!tpl.deleted && canManage(tpl)" :href="route('envelopes.prepare', tpl.id)" class="block text-base break-words hover:underline">{{ tpl.name }}</Link>
+                                    <!-- O nome usa o modelo (como o botão Usar). Sem documento, abre a edição para quem pode editá-lo. -->
+                                    <button v-if="!tpl.deleted && canSend && tpl.documents" type="button" class="block max-w-full text-left text-base break-words hover:underline" @click="use(tpl)">{{ tpl.name }}</button>
+                                    <Link v-else-if="!tpl.deleted && canManage(tpl)" :href="route('envelopes.prepare', tpl.id)" class="block text-base break-words hover:underline">{{ tpl.name }}</Link>
                                     <p v-else class="text-base break-words">{{ tpl.name }}</p>
                                     <p v-if="tpl.description" class="line-clamp-2 text-xs text-ink-700">{{ tpl.description }}</p>
                                     <div v-if="tpl.roles.length" class="mt-1.5 flex flex-wrap gap-1 md:hidden"><UiBadge v-for="r in tpl.roles" :key="r">{{ r }}</UiBadge></div>
@@ -97,8 +112,8 @@ const time = (iso: string) => formatDate(iso).split('| ')[1] ?? '';
                                     <div class="flex items-center justify-end gap-2">
                                         <template v-if="tpl.deleted"><UiButton v-if="canManage(tpl)" variant="secondary" @click="router.post(route('templates.restore', tpl.id))">Restaurar</UiButton></template>
                                         <template v-else>
-                                            <UiTooltip :text="tpl.documents ? null : 'Adicione um documento ao modelo para usá-lo'">
-                                                <UiButton variant="secondary" :disabled="!tpl.documents" @click="router.post(route('templates.use', tpl.id))">Utilizar</UiButton>
+                                            <UiTooltip v-if="canSend" :text="tpl.documents ? null : 'Adicione um documento ao modelo para usá-lo'">
+                                                <UiButton variant="primary" :disabled="!tpl.documents" @click="use(tpl)">Usar</UiButton>
                                             </UiTooltip>
                                             <UiDropdown :items="menu(tpl)" :label="`Mais ações para ${tpl.name}`"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Mais ações para ${tpl.name}`"><MoreVertical :size="24" /></button></UiDropdown>
                                         </template>

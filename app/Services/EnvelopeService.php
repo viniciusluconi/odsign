@@ -38,7 +38,8 @@ class EnvelopeService
 
     // ---------------------------------------------------------------- rascunho
 
-    public function createDraft(User $user, bool $template = false): Envelope
+    /** $contact: contato da agenda (Contatos › Enviar documento), que entra como primeiro destinatário, ligado a ele. */
+    public function createDraft(User $user, bool $template = false, ?Contact $contact = null): Envelope
     {
         $acc = $user->account;
         $envelope = Envelope::create([
@@ -47,7 +48,7 @@ class EnvelopeService
             'is_template' => $template,
             'template_name' => $template ? 'Modelo sem título' : null,
             'status' => 'created',
-            'reminder_enabled' => (bool) $acc?->setting('reminders.enabled', false),
+            'reminder_enabled' => (bool) $acc?->setting('reminders.enabled', true),
             'reminder_delay_days' => (int) $acc?->setting('reminders.delay', 1),
             'reminder_frequency_days' => (int) $acc?->setting('reminders.frequency', 2),
             'expire_enabled' => (bool) $acc?->setting('expiration.enabled', true),
@@ -56,6 +57,9 @@ class EnvelopeService
         ]);
         if (! $template) {
             $this->audit->log($envelope, 'created', "O envelope foi criado por {$user->name}");
+        }
+        if ($contact && ! $template) {
+            $this->syncRecipients($envelope, [['type' => 'signer', 'name' => $contact->name, 'email' => $contact->email, 'phone' => $contact->phone, 'contact_id' => $contact->id]], false);
         }
 
         return $envelope;
@@ -563,6 +567,51 @@ class EnvelopeService
         }
     }
 
+    /**
+     * Lembrete agora para uma pessoa só (Lembrar, na página do envelope): o convite de novo, pela forma de envio dela,
+     * com o texto de lembrete. Só para quem falta assinar na vez atual; o link novo substitui o anterior, como no
+     * lembrete automático (o link para compartilhar continua valendo).
+     */
+    public function remind(Envelope $envelope, Recipient $recipient): void
+    {
+        if (! $envelope->isInProgress() || $envelope->status === 'correct') {
+            throw ValidationException::withMessages(['envelope' => $envelope->status === 'correct' ? 'Envie as correções para lembrar os destinatários.' : 'Só é possível lembrar em envelopes em curso.']);
+        }
+        if ($recipient->envelope_id !== $envelope->id || ! $recipient->needsAction() || $recipient->isDone() || $recipient->routing_order !== $envelope->current_routing_order) {
+            throw ValidationException::withMessages(['envelope' => 'Esta pessoa não está aguardando para assinar agora.']);
+        }
+        $token = $recipient->issueToken(max(1, (int) ($envelope->expire_after_days ?: 30)));
+        $recipient->update(['sent_at' => now()]);
+        $this->notifier->invitation($envelope, $recipient, $token, reminder: true);
+        $this->audit->log($envelope, 'reminder_sent', "Lembrete enviado a {$recipient->name} [{$recipient->contactLabel()}]", $recipient);
+    }
+
+    /**
+     * Desistir da correção (página do envelope): enquanto nada foi mudado, o envelope volta a ficar em curso como
+     * estava, com os mesmos links (a correção não troca links: só o envio das correções troca).
+     */
+    public function canCancelCorrection(Envelope $envelope): bool
+    {
+        if ($envelope->status !== 'correct') {
+            return false;
+        }
+        $started = $envelope->auditEvents()->where('action', 'correction_started')->max('id');
+
+        return ! $started || ! $envelope->auditEvents()->where('id', '>', $started)
+            ->whereIn('action', ['recipient_corrected', 'recipient_added', 'recipient_removed', 'envelope_corrected'])->exists();
+    }
+
+    public function cancelCorrection(Envelope $envelope): void
+    {
+        if (! $this->canCancelCorrection($envelope)) {
+            throw ValidationException::withMessages(['envelope' => $envelope->status === 'correct'
+                ? 'A correção já mudou o envelope: envie as correções para os destinatários voltarem a assinar.'
+                : 'Este envelope não está em correção.']);
+        }
+        $envelope->update(['status' => $envelope->delivered_at ? 'delivered' : 'sent', 'status_changed_at' => now()]);
+        $this->audit->log($envelope, 'correction_canceled', (auth()->user()?->name ?? 'O remetente').' desistiu da correção sem mudar nada');
+    }
+
     public function void(Envelope $envelope, string $reason): void
     {
         if (! $envelope->isInProgress()) {
@@ -709,7 +758,7 @@ class EnvelopeService
     public function softDelete(Envelope $envelope): void
     {
         if ($envelope->isInProgress()) {
-            throw ValidationException::withMessages(['envelope' => 'Anule o envelope antes de eliminá-lo.']);
+            throw ValidationException::withMessages(['envelope' => 'Anule o envelope antes de excluí-lo.']);
         }
         $envelope->delete();
         if (! $envelope->is_template) {

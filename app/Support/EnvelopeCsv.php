@@ -17,9 +17,9 @@ class EnvelopeCsv
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['ID', 'Assunto', 'Estado', 'Remetente', 'Destinatários', 'Enviado em', 'Concluído em', 'Última alteração'], ';');
+            fputcsv($out, ['ID', 'Assunto', 'Situação', 'Categoria', 'Remetente', 'Destinatários', 'Enviado em', 'Concluído em', 'Última alteração'], ';');
             foreach ($rows as $e) {
-                fputcsv($out, [$e->id, $e->subject, $e->statusLabel(), $e->sender?->name, $e->recipients->map(fn ($r) => "{$r->name} <{$r->email}>")->implode(', '),
+                fputcsv($out, [$e->id, $e->subject, $e->statusLabel(), $e->category, $e->sender?->name, $e->recipients->map(fn ($r) => "{$r->name} <{$r->email}>")->implode(', '),
                     Dates::dateTime($e->sent_at), Dates::dateTime($e->completed_at), Dates::dateTime($e->updated_at)], ';');
             }
             fclose($out);

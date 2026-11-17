@@ -13,7 +13,6 @@ import SignerRequests from '@/Components/Signing/SignerRequests.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
-import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiDropdown from '@/Components/ui/UiDropdown.vue';
@@ -73,13 +72,38 @@ const props = defineProps<{
     documents: DocumentInfo[];
     fields: FieldInfo[];
     savedSignature: { full_name: string; initials: string; type: string; font: string | null } | null;
+    /** Depois de assinar: convite discreto para conhecer o ODSign (só com o cadastro público ligado). */
+    signupUrl?: string | null;
 }>();
 
 const fields = ref<FieldInfo[]>(props.fields.map((f) => ({ ...f })));
 /** Documento fechado até informar o código de acesso e/ou o código pelo celular (WhatsApp ou SMS). */
 const locked = computed(() => props.needsCode || !!props.needsWhatsApp || !!props.needsSms);
-const consentOpen = ref(props.state === 'sign' && props.needsConsent && !locked.value);
-const consentChecked = ref(false);
+/**
+ * Termo de uso de assinatura eletrônica: aceito ao selecionar Assinar (ou ao enviar os documentos pedidos), como diz a
+ * frase ao lado do botão; o termo inteiro abre pelo link, só para leitura. Antes era uma janela com caixa de concordar
+ * logo ao abrir o link, antes do documento.
+ */
+const consented = ref(!props.needsConsent);
+watch(
+    () => props.needsConsent,
+    (v) => (consented.value = !v),
+);
+const termOpen = ref(false);
+const consenting = ref(false);
+function ensureConsent(then: () => void) {
+    if (consented.value) return then();
+    router.post(route('signing.consent', props.token), {}, {
+        preserveScroll: true,
+        preserveState: true,
+        onStart: () => (consenting.value = true),
+        onFinish: () => (consenting.value = false),
+        onSuccess: () => {
+            consented.value = true;
+            then();
+        },
+    });
+}
 const adoptOpen = ref(false);
 const declineOpen = ref(false);
 const adopter = ref<InstanceType<typeof SignatureAdopt> | null>(null);
@@ -325,6 +349,8 @@ const requestsBusy = ref(false);
 /** A janela dos documentos foi aberta pelo botão de assinar: ao continuar, a assinatura segue. */
 const continueAfterRequests = ref(false);
 function openRequests(continueAfter = false) {
+    // Enviar os documentos pedidos já é parte da assinatura: o termo vale a partir daqui.
+    if (!consented.value) return ensureConsent(() => openRequests(continueAfter));
     continueAfterRequests.value = continueAfter;
     requestsOpen.value = true;
 }
@@ -434,6 +460,8 @@ const initialsPreview = ref<string | null>(props.recipient.initials_image ?? nul
 /** Assinar/Concluir: campos pendentes primeiro (envelopes antigos); depois, a forma de autenticação escolhida pelo remetente. */
 function finish() {
     if (!ready.value) return goNext();
+    // O termo de uso é aceito ao selecionar Assinar (a frase fica ao lado do botão); depois seguem os passos.
+    if (!consented.value) return ensureConsent(() => finish());
     // Documentos pedidos pelo remetente: os obrigatórios antes de tudo, numa janela que segue para a assinatura.
     if (missingRequests.value.length) return openRequests(true);
     // CPF ou CNPJ antes de tudo, quando o remetente pediu (marcado por padrão em Preparar).
@@ -490,9 +518,6 @@ function submitFinish(code?: string) {
             else toast(Object.values(e)[0] as string, 'error');
         },
     });
-}
-function acceptConsent() {
-    router.post(route('signing.consent', props.token), {}, { preserveScroll: true, onSuccess: () => (consentOpen.value = false) });
 }
 // Os avisos seguintes chegam pela forma de envio de cada um (e-mail, WhatsApp ou SMS): os textos não citam o canal.
 const doneInfo = computed(() => {
@@ -606,12 +631,22 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                         <Download :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
                     </a>
                 </div>
+                <!-- Quem já concluiu a sua parte: o original para guardar (o assinado chega quando todos concluírem). -->
+                <a v-if="(state === 'signed' || state === 'finalizing') && documents.length" :href="route('signing.download', [token, 'original'])" class="mt-6 flex items-center gap-3 rounded-md border border-ink-100 px-4 py-3 text-left transition-colors hover:bg-ink-050">
+                    <FileText :size="24" class="shrink-0 text-accent-600" aria-hidden="true" />
+                    <span class="min-w-0 flex-1"><span class="block font-medium text-ink-900">Documento original</span><span class="block text-sm text-ink-700">Como foi enviado, para você guardar</span></span>
+                    <Download :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
+                </a>
                 <!-- O documento e quem enviou (com o e-mail, para falar com o remetente) -->
                 <div class="mt-6 border-t border-ink-100 pt-4 text-sm">
                     <p class="font-medium break-words text-ink-900">{{ envelope.subject }}</p>
                     <p class="mt-0.5 text-ink-700">Enviado por {{ envelope.sender.name }}</p>
                     <p v-if="envelope.sender.email" class="text-ink-700 [overflow-wrap:anywhere]">{{ envelope.sender.email }}</p>
                 </div>
+                <!-- Convite discreto (cadastro público ligado, quem assina sem conta aberta). -->
+                <p v-if="signupUrl" class="mt-4 text-sm text-ink-700">
+                    Também precisa colher assinaturas? <a :href="signupUrl" class="font-medium text-accent-600 hover:underline">Experimente o {{ appName }} grátis</a>
+                </p>
             </div>
             <div v-if="state === 'completed' && envelope.final_url" class="mt-6 w-full">
                 <PdfDocument :url="envelope.final_url" :scale="zoom" :document-id="0" />
@@ -631,6 +666,9 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     </p>
                     <p v-if="envelope.message" class="mt-3 border-l-2 border-ink-100 pl-3 text-sm whitespace-pre-line text-ink-700">{{ envelope.message }}</p>
                     <p v-if="recipient.private_message" class="mt-3 border-l-2 border-accent-300 pl-3 text-sm text-ink-700"><b class="font-semibold text-ink-900">Mensagem para você:</b> {{ recipient.private_message }}</p>
+                    <p v-if="!consented" class="mt-3 text-xs text-ink-700">
+                        Ao continuar, você aceita o <button type="button" class="text-accent-600 underline" @click="termOpen = true">termo de uso de assinatura eletrônica</button>.
+                    </p>
                     <!-- Documentos pedidos: enviados na janela que abre ao assinar (ou já aqui, por quem preferir) -->
                     <div v-if="requests.length" class="mt-3 flex items-start gap-2 border-t border-ink-100 pt-3 text-sm">
                         <FilePlus2 v-if="missingRequests.length" :size="18" class="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />
@@ -651,6 +689,11 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 {{ !started ? 'Iniciar' : pending[0]?.type === 'signature' ? 'Assinar' : 'Próximo' }}<ChevronRight :size="20" />
             </button>
             <div v-for="(d, i) in documents" :key="d.id" class="mb-8">
+                <!-- Mais de um documento: o nome e a posição de cada um, para quem assina saber onde está. -->
+                <div v-if="documents.length > 1" class="mx-auto mb-2 flex items-baseline justify-between gap-3 px-4 text-sm" :style="alignStyle">
+                    <p class="min-w-0 truncate font-medium text-ink-900" v-tooltip.truncated="d.name">Documento {{ i + 1 }} de {{ documents.length }} · {{ d.name }}</p>
+                    <span class="shrink-0 text-xs text-ink-700 tabular-nums">{{ d.pages === 1 ? '1 página' : `${d.pages} páginas` }}</span>
+                </div>
                 <PdfDocument :url="d.url" :scale="zoom" :document-id="d.id" @loaded="(sizes) => i === 0 && onDocumentLoaded(sizes)">
                     <template #overlay="{ page, scale }">
                         <div
@@ -732,13 +775,16 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                         <div class="min-w-0">
                             <h2 class="text-xl font-semibold max-sm:hidden">{{ readyTitle }}</h2>
                             <p class="text-sm text-ink-700 sm:mt-0.5 sm:text-base">{{ stepsText }}</p>
+                            <p v-if="!consented" class="mt-1 text-xs text-ink-700">
+                                Ao selecionar {{ actionLabel }}, você aceita o <button type="button" class="text-accent-600 underline" @click="termOpen = true">termo de uso</button>.
+                            </p>
                             <p v-if="taxId && taxIdValue" class="mt-1 text-sm text-ink-700">
                                 {{ taxId.kind === 'cnpj' || taxIdValue.length > 14 ? 'CNPJ' : 'CPF' }} <b class="font-medium text-ink-900 tabular-nums">{{ taxIdValue }}</b> ·
                                 <button type="button" class="text-accent-600 hover:underline" @click="changeTaxId">Alterar</button>
                             </p>
                         </div>
                     </div>
-                    <UiButton variant="accent" size="lg" class="w-full shrink-0 sm:w-auto sm:min-w-40" :loading="finishing" @click="finish">{{ actionLabel }}</UiButton>
+                    <UiButton variant="accent" size="lg" class="w-full shrink-0 sm:w-auto sm:min-w-40" :loading="finishing || consenting" @click="finish">{{ actionLabel }}</UiButton>
                 </div>
             </div>
         </main>
@@ -748,7 +794,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         </footer>
 
         <!-- Consentimento -->
-        <UiModal v-model:open="consentOpen" title="Antes de começar" :dismissible="false" size="md">
+        <UiModal v-model:open="termOpen" title="Termo de uso de assinatura eletrônica" size="md">
             <p class="text-sm">{{ envelope.sender.name }} enviou <b class="font-semibold">{{ envelope.subject }}</b> para você.</p>
             <!-- O termo rola dentro do quadro (a caixa de concordar fica sempre à vista); o esmaecido embaixo mostra que há mais -->
             <div class="mt-4 max-h-56 overflow-y-auto rounded-md border border-ink-100 bg-white px-4 pt-4 text-sm text-ink-700" tabindex="0" role="region" aria-label="Termo de uso de assinatura eletrônica">
@@ -769,8 +815,8 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 </p>
                 <div class="pointer-events-none sticky bottom-0 -mx-4 h-8 bg-gradient-to-t from-white to-transparent" aria-hidden="true" />
             </div>
-            <UiCheckbox v-model="consentChecked" class="mt-4" label="Concordo em usar registros e assinaturas eletrônicas." />
-            <template #footer><UiButton variant="primary" :disabled="!consentChecked" @click="acceptConsent">Continuar</UiButton></template>
+            <p class="mt-4 text-xs text-ink-700">O termo vale quando você seleciona {{ actionLabel }} (ou envia os documentos pedidos), e o aceite fica registrado na trilha de assinaturas.</p>
+            <template #footer><UiButton variant="primary" @click="termOpen = false">Fechar</UiButton></template>
         </UiModal>
 
         <!-- Adotar assinatura (aberta pelo Assinar: o botão já conclui a assinatura, com a rubrica junto quando pedida) -->
@@ -797,8 +843,8 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             </template>
         </UiModal>
 
-        <!-- Token por e-mail, SMS ou WhatsApp, pedido na hora de assinar -->
-        <UiModal v-model:open="tokenOpen" :title="`${actionLabel} com token ${tokenVia}`" size="sm">
+        <!-- Código por e-mail, SMS ou WhatsApp, pedido na hora de assinar -->
+        <UiModal v-model:open="tokenOpen" :title="`${actionLabel} com código ${tokenVia}`" size="sm">
             <p class="text-sm text-ink-700">
                 <template v-if="tokenSent">Enviamos um código de 6 dígitos {{ tokenVia }} para <b class="text-ink-900 tabular-nums">{{ auth?.token?.masked }}</b>. Digite-o para confirmar.</template>
                 <template v-else>Vamos enviar um código de 6 dígitos {{ tokenVia }} para <b class="text-ink-900 tabular-nums">{{ auth?.token?.masked }}</b>.</template>

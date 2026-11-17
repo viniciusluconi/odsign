@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, Copy, MoreVertical, Download, FileText, ShieldCheck, MessageCircle, MessageSquareText, PenLine, IdCard, Link2, MailCheck, ScanFace, Users, FileSignature, FilePlus2, Eye, BadgeCheck, Trash2 } from '@/icons';
 import { bytes } from '@/lib/format';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -14,6 +14,12 @@ import UiStatus from '@/Components/ui/UiStatus.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import VoidDialog from '@/Components/VoidDialog.vue';
+import CorrectDialog from '@/Components/CorrectDialog.vue';
+import MoveDialog from '@/Components/MoveDialog.vue';
+import UiCopyField from '@/Components/ui/UiCopyField.vue';
+import { http } from '@/lib/http';
+import { copyText } from '@/lib/clipboard';
+import { useFeature } from '@/composables/useFeature';
 import ProofStatus from '@/Components/Proofs/ProofStatus.vue';
 import { envelopeMenu } from '@/Components/EnvelopeActions';
 import { formatDate, formatDateTime } from '@/lib/format';
@@ -35,7 +41,16 @@ interface Audit {
     created_at: string;
 }
 
-const props = defineProps<{ envelope: EnvelopeInfo; audit: Audit[]; can: { manage: boolean; sign_now: boolean }; templatesEnabled: boolean }>();
+const props = defineProps<{
+    envelope: EnvelopeInfo;
+    audit: Audit[];
+    can: { manage: boolean; sign_now: boolean; cancel_correction?: boolean; remind?: boolean };
+    templatesEnabled: boolean;
+    waiting?: { signed_count: number; total_count: number; waiting_names: string[] };
+}>();
+const page = usePage();
+const { has } = useFeature();
+const canSend = computed(() => has('envelopes.send') && page.props.auth.user?.role !== 'viewer');
 const tab = ref('recipients');
 const historyOpen = ref(new URLSearchParams(window.location.search).has('historico'));
 const voidOpen = ref(false);
@@ -43,13 +58,68 @@ const e = computed(() => props.envelope);
 const inProgress = computed(() => ['sent', 'delivered', 'correct'].includes(e.value.status));
 
 const headerStatus = computed(() => {
-    if (e.value.deleted_at) return 'Eliminado';
+    if (e.value.deleted_at) return 'Na lixeira';
     // Em correção ninguém assina: o estado é "A corrigir", não "Aguardando".
     if (e.value.status === 'correct') return e.value.status_label;
-    if (inProgress.value) return 'Aguardando outras pessoas';
+    if (inProgress.value) return props.can.sign_now ? 'Aguardando você' : 'Aguardando outras pessoas';
     return e.value.status_label;
 });
-const menu = computed(() => envelopeMenu({ id: e.value.id, status: e.value.status, deleted: !!e.value.deleted_at }, { canManage: props.can.manage, templates: props.templatesEnabled, onVoid: () => (voidOpen.value = true), onHistory: () => (historyOpen.value = true) }));
+const correctOpen = ref(false);
+const moveOpen = ref(false);
+const menu = computed(() =>
+    envelopeMenu(
+        { id: e.value.id, status: e.value.status, deleted: !!e.value.deleted_at },
+        {
+            canManage: props.can.manage,
+            canSend: canSend.value,
+            templates: props.templatesEnabled,
+            onVoid: () => (voidOpen.value = true),
+            onCorrect: () => (correctOpen.value = true),
+            onMove: has('folders') ? () => (moveOpen.value = true) : undefined,
+            onHistory: () => (historyOpen.value = true),
+        },
+    ),
+);
+const signs = (r: RecipientInfo) => ['signer', 'in_person_signer', 'viewer'].includes(r.type);
+const isDone = (r: RecipientInfo) => ['signed', 'completed', 'declined'].includes(r.status);
+/** Quem tem a vez agora e ainda não assinou (em curso, fora da correção). */
+const missing = computed(() =>
+    ['sent', 'delivered'].includes(e.value.status) ? e.value.recipients.filter((r) => signs(r) && !isDone(r) && r.routing_order === e.value.current_routing_order) : [],
+);
+/** "Falta: Ana (abriu em 12/11/2026) e Bruno", ao lado da situação. */
+const missingText = computed(() => {
+    const names = missing.value.map((r) => (r.status === 'delivered' && r.delivered_at ? `${r.name} (abriu em ${formatDate(r.delivered_at, false)})` : (r.name ?? '')));
+    if (!names.length) return null;
+    const shown = names.length > 3 ? [...names.slice(0, 2), `mais ${names.length - 2}`] : names;
+    return `Falta: ${shown.length > 1 ? `${shown.slice(0, -1).join(', ')} e ${shown[shown.length - 1]}` : shown[0]}`;
+});
+const declinedBy = computed(() => e.value.recipients.find((r) => r.status === 'declined') ?? null);
+/** Pode lembrar e copiar o link desta pessoa agora. */
+const remindable = (r: RecipientInfo) => !!props.can.remind && missing.value.some((m) => m.id === r.id) && ['sent', 'delivered'].includes(r.status);
+const reminding = ref<number | null>(null);
+function remind(r: RecipientInfo) {
+    router.post(route('envelopes.recipients.remind', [e.value.id, r.id]), {}, { preserveScroll: true, onStart: () => (reminding.value = r.id), onFinish: () => (reminding.value = null) });
+}
+/** Link de assinatura para mandar pelo próprio WhatsApp ou e-mail: sempre o mesmo, e o do convite continua valendo. */
+const shared = ref<{ name: string; url: string; expires_at: string | null } | null>(null);
+const sharing = ref<number | null>(null);
+const sharedOpen = computed({ get: () => !!shared.value, set: (v: boolean) => !v && (shared.value = null) });
+async function shareLink(r: RecipientInfo) {
+    sharing.value = r.id;
+    try {
+        const res = await http<{ url: string; expires_at: string | null }>(route('envelopes.recipients.link', [e.value.id, r.id]), 'POST');
+        shared.value = { name: r.name ?? '', ...res };
+        void copyText(res.url, 'Link');
+    } catch (err) {
+        toast((err as Error).message, 'error');
+    } finally {
+        sharing.value = null;
+    }
+}
+const cancelling = ref(false);
+function cancelCorrection() {
+    router.post(route('envelopes.correct.cancel', e.value.id), {}, { preserveScroll: true, onStart: () => (cancelling.value = true), onFinish: () => (cancelling.value = false) });
+}
 /** As últimas atividades da aba Histórico, da mais recente para a mais antiga (a trilha inteira fica na janela). */
 const recentAudit = computed(() => props.audit.slice(-8).reverse());
 
@@ -69,7 +139,7 @@ const downloads = computed<DownloadItem[]>(() => {
     return [
         { kind: 'signed', label: 'Documento assinado', file, hint: 'Com a trilha de assinaturas no final' },
         { kind: 'original', label: 'Documento original', file, hint: 'Como foi enviado, antes das assinaturas' },
-        ...(e.value.has_certificate ? [{ kind: 'certificate', label: 'Relatório', hint: 'Comprovante com as provas de integridade' }] : []),
+        ...(e.value.has_certificate ? [{ kind: 'certificate', label: 'Comprovante', hint: 'Com as provas de integridade' }] : []),
         { kind: 'package', label: 'Trilha completa (.zip)', hint: `Assinado, original, comprovante${proofs.value?.seal?.issued ? ' selado' : ''}${tsr} e instruções` },
     ];
 });
@@ -110,7 +180,8 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-700">
                         <UiBadge v-if="e.deleted_at" tone="rascunho"><Trash2 :size="16" class="shrink-0" aria-hidden="true" />{{ headerStatus }}</UiBadge>
                         <UiStatus v-else :status="e.status" :label="headerStatus" />
-                        <span v-if="inProgress && e.expires_at">Expira em {{ formatDate(e.expires_at, false) }}</span>
+                        <span v-if="missingText" class="min-w-0"><template v-if="waiting && waiting.total_count > 1">{{ waiting.signed_count }} de {{ waiting.total_count }} · </template>{{ missingText }}</span>
+                        <span v-if="inProgress && e.expires_at">{{ missingText ? '· ' : '' }}Expira em {{ formatDate(e.expires_at, false) }}</span>
                     </div>
                     <h1 class="mt-2 text-2xl font-semibold break-words">{{ e.subject }}</h1>
                     <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-700">
@@ -135,8 +206,19 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
             </div>
 
             <UiAlert v-if="e.status === 'voided'" tone="warning" class="mt-6" title="Envelope anulado">Motivo: {{ e.void_reason }}</UiAlert>
+            <!-- Recusado ou expirado: o motivo e o caminho para mandar de novo (uma cópia, já com os destinatários). -->
+            <UiAlert v-if="e.status === 'declined' && !e.deleted_at" tone="danger" class="mt-6" :title="declinedBy ? `${declinedBy.name} recusou` : 'Envelope recusado'">
+                <p v-if="declinedBy?.decline_reason">Motivo: {{ declinedBy.decline_reason }}</p>
+                <UiButton v-if="canSend" size="sm" variant="secondary" class="mt-3" @click="router.post(route('envelopes.duplicate', e.id))">Enviar de novo</UiButton>
+            </UiAlert>
+            <UiAlert v-if="e.status === 'expired' && !e.deleted_at" tone="warning" class="mt-6" title="O prazo para assinar terminou">
+                <p v-if="e.expires_at">O envelope expirou em {{ formatDate(e.expires_at, false) }}.</p>
+                <UiButton v-if="canSend" size="sm" variant="secondary" class="mt-3" @click="router.post(route('envelopes.duplicate', e.id))">Enviar de novo</UiButton>
+            </UiAlert>
             <UiAlert v-if="e.status === 'correct'" tone="accent" class="mt-6" title="Em correção">
                 Ninguém consegue assinar até as correções serem enviadas.
+                <template v-if="can.cancel_correction"> Se abriu a correção por engano, desista: os destinatários voltam a assinar com os mesmos links.</template>
+                <UiButton v-if="can.cancel_correction" size="sm" variant="secondary" class="mt-3" :loading="cancelling" @click="cancelCorrection">Desistir da correção</UiButton>
             </UiAlert>
 
             <div class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_280px]">
@@ -185,6 +267,11 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                                     <div class="pt-1.5 md:hidden"><UiBadge :tone="recipientState(r).tone">{{ recipientState(r).text }}</UiBadge></div>
                                 </div>
                                 <div class="hidden shrink-0 pt-2 md:block"><UiBadge :tone="recipientState(r).tone">{{ recipientState(r).text }}</UiBadge></div>
+                                <!-- Quem falta agora: lembrar só esta pessoa e o link para mandar pelo próprio WhatsApp ou e-mail. -->
+                                <div v-if="remindable(r)" class="flex shrink-0 flex-col items-end gap-1 pt-1 sm:flex-row sm:items-center">
+                                    <UiButton size="sm" variant="secondary" :loading="reminding === r.id" @click="remind(r)">Lembrar</UiButton>
+                                    <UiButton size="sm" variant="ghost" icon :loading="sharing === r.id" :aria-label="`Copiar o link de assinatura de ${r.name}`" v-tooltip="'Copiar link de assinatura'" @click="shareLink(r)"><Link2 :size="18" /></UiButton>
+                                </div>
                             </li>
                         </ol>
                     </div>
@@ -194,6 +281,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         <div><dt class="text-ink-700">Identificador</dt><dd class="mt-0.5 font-medium tabular-nums text-xs leading-5 break-all">{{ e.id.toUpperCase() }}</dd></div>
                         <div><dt class="text-ink-700">De</dt><dd class="mt-0.5 break-words">{{ e.sender.name }}<br />{{ e.sender.email }}</dd></div>
                         <div><dt class="text-ink-700">Enviado</dt><dd class="mt-0.5">{{ formatDate(e.sent_at) }}</dd></div>
+                        <div v-if="e.category"><dt class="text-ink-700">Categoria</dt><dd class="mt-0.5 break-words">{{ e.category }}</dd></div>
                         <div><dt class="text-ink-700">Última alteração</dt><dd class="mt-0.5">{{ formatDate(e.updated_at) }}</dd></div>
                         <div v-if="e.completed_at"><dt class="text-ink-700">Concluído</dt><dd class="mt-0.5">{{ formatDate(e.completed_at) }}</dd></div>
                         <div class="sm:col-span-2"><dt class="text-ink-700">Mensagem</dt><dd class="mt-0.5 break-words whitespace-pre-line">{{ e.message || '—' }}</dd></div>
@@ -260,7 +348,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                 <div><dt class="text-ink-700">ID do envelope</dt><dd class="mt-0.5 font-medium tabular-nums break-all">{{ e.id.toUpperCase() }}</dd></div>
                 <div><dt class="text-ink-700">Destinatários</dt><dd class="mt-0.5 break-words">{{ e.recipients.map((r) => r.name).join(', ') }}</dd></div>
                 <div><dt class="text-ink-700">Data de envio</dt><dd class="mt-0.5">{{ formatDate(e.sent_at) }}</dd></div>
-                <div><dt class="text-ink-700">Estado</dt><dd class="mt-0.5">{{ e.status_label }}</dd></div>
+                <div><dt class="text-ink-700">Situação</dt><dd class="mt-0.5">{{ e.status_label }}</dd></div>
                 <div><dt class="text-ink-700">Criado em</dt><dd class="mt-0.5">{{ formatDate(e.created_at) }}</dd></div>
                 <div><dt class="text-ink-700">Titular</dt><dd class="mt-0.5">{{ e.sender.name }}</dd></div>
                 <div class="md:col-span-2"><dt class="text-ink-700">Hash SHA-256 (original / assinado)</dt><dd class="mt-0.5 font-medium tabular-nums text-xs leading-5 break-all">{{ e.original_sha256 ?? '—' }}<br />{{ e.final_sha256 ?? '—' }}</dd></div>
@@ -271,7 +359,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                 <table class="ods-table">
                     <thead>
                         <tr>
-                            <th>Hora</th><th class="hidden md:table-cell print:table-cell">Usuário</th><th class="hidden md:table-cell print:table-cell">Ação</th><th>Atividade</th><th class="hidden md:table-cell print:table-cell">Estado</th>
+                            <th>Hora</th><th class="hidden md:table-cell print:table-cell">Usuário</th><th class="hidden md:table-cell print:table-cell">Ação</th><th>Atividade</th><th class="hidden md:table-cell print:table-cell">Situação</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -293,7 +381,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
 
         <UiModal v-model:open="docsOpen" :title="docsSelfie ? `Selfie com documento de ${docsOf?.name ?? ''}` : `Documento pessoal de ${docsOf?.name ?? ''}`" size="lg">
             <p v-if="docsSelfie" class="text-sm text-ink-700">Foto tirada pela câmera da frente do navegador, com o rosto detectado na moldura e o documento ao lado (o sistema não compara o rosto com a foto do documento). Ela também vai nos anexos da trilha de assinaturas do documento assinado; aqui, cada visualização fica no histórico do envelope.</p>
-            <p v-else class="text-sm text-ink-700">Fotos tiradas pela câmera do navegador e reconhecidas como documento de identificação. Elas também vão nos anexos da trilha de assinaturas do documento assinado; aqui, cada visualização fica no histórico do envelope.</p>
+            <p v-else class="text-sm text-ink-700">Fotos da frente e do verso tiradas pela câmera do navegador na hora da assinatura (o sistema não confere o documento). Elas também vão nos anexos da trilha de assinaturas do documento assinado; aqui, cada visualização fica no histórico do envelope.</p>
             <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <figure v-for="d in docsOf?.identity_documents ?? []" :key="d.id">
                     <img :src="d.url" :alt="d.side === 'selfie' ? 'Selfie com o documento pessoal' : `${d.side_label} do documento pessoal`" class="w-full rounded-sm border border-ink-100" loading="lazy" />
@@ -320,5 +408,14 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
             </ul>
         </UiModal>
         <VoidDialog v-model:open="voidOpen" :envelope-id="e.id" />
+        <CorrectDialog v-model:open="correctOpen" :envelope-id="e.id" />
+        <MoveDialog v-model:open="moveOpen" :ids="[e.id]" />
+        <!-- Link de assinatura copiado: o endereço à vista, para copiar de novo ou conferir. -->
+        <UiModal v-model:open="sharedOpen" :title="`Link de assinatura de ${shared?.name ?? ''}`" size="sm">
+            <p class="text-sm text-ink-700">O link foi copiado. Envie só para essa pessoa (é pessoal), pelo seu WhatsApp ou e-mail. O link do convite continua valendo.</p>
+            <UiCopyField v-if="shared" class="mt-4" :value="shared.url" what="Link" />
+            <p v-if="shared?.expires_at" class="mt-2 text-xs text-ink-700">Vale até {{ formatDate(shared.expires_at, false) }}.</p>
+            <template #footer><UiButton variant="primary" @click="sharedOpen = false">Fechar</UiButton></template>
+        </UiModal>
     </AppLayout>
 </template>

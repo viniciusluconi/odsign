@@ -166,13 +166,13 @@ class EnvelopeController extends Controller
         return response()->json(['data' => $this->present($request->user(), $envelope->fresh())]);
     }
 
-    /** Assinar agora: o link da página de assinatura de quem está logado (o link do convite continua valendo). */
+    /** Assinar agora: o link para compartilhar de quem está logado (Recipient::shareToken; o do convite continua valendo). */
     public function sign(Request $request, Envelope $envelope): JsonResponse
     {
         $recipient = $this->pendingFor($request->user(), $envelope);
         abort_unless($recipient, 404, 'Não há assinatura sua aguardando neste envelope.');
 
-        return response()->json(['data' => ['url' => route('signing.show', $recipient->issueToken(1, true))]]);
+        return response()->json(['data' => ['url' => route('signing.show', $recipient->shareToken())]]);
     }
 
     public function audit(Request $request, Envelope $envelope): JsonResponse

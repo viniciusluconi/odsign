@@ -39,6 +39,22 @@ class BulkSendTest extends TestCase
         return UploadedFile::fake()->createWithContent('clientes.csv', (string) mb_convert_encoding($text, 'Windows-1252', 'UTF-8'));
     }
 
+    public function test_new_bulk_send_offers_the_account_templates_that_have_documents(): void
+    {
+        $sender = User::factory()->create();
+        $tpl = $this->template($sender);
+        $this->post(route('templates.store'))->assertRedirect(); // sem documento: não serve para o envio em massa
+        $colleague = User::factory()->role('sender')->create(['account_id' => $sender->account_id]);
+        $other = User::factory()->create();
+
+        // Novo envio em massa: a janela lista os modelos da conta com documento (também os de outra pessoa da conta).
+        $this->actingAs($colleague)->get(route('batches.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Batches/Index')
+            ->where('templates', [['id' => $tpl->id, 'name' => 'Prestação de serviços']]));
+        $this->actingAs($other)->get(route('batches.index'))->assertInertia(fn ($p) => $p->where('templates', []));
+        $tpl->delete();
+        $this->actingAs($sender)->get(route('batches.index'))->assertInertia(fn ($p) => $p->where('templates', []));
+    }
+
     public function test_sample_sheet_has_the_columns_of_each_template_role(): void
     {
         $sender = User::factory()->create();

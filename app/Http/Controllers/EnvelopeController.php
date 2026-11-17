@@ -19,9 +19,11 @@ use App\Services\SignerAttachments;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\WhatsApp\WhatsAppService;
+use App\Support\DocumentUploads;
 use App\Support\EnvelopeCsv;
 use App\Support\Phone;
 use App\Support\Presenter;
+use App\Support\ShortLink;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -65,7 +67,7 @@ class EnvelopeController extends Controller
             $q->onlyTrashed();
         }
         // Visibilidade: o próprio usuário vê o que enviou e o que recebeu; admin/visualizador podem ver toda a conta.
-        $scope = $request->input('sender', $u->role === 'sender' ? 'me' : 'all');
+        $scope = $request->input('sender', self::defaultSender($u, $folder));
         if ($scope === 'me' || ! in_array($u->role, ['admin', 'viewer'], true) && ! $u->is_superadmin) {
             $q->ownOrReceived($u);
         }
@@ -74,7 +76,7 @@ class EnvelopeController extends Controller
             'drafts' => $q->where('status', 'created'),
             'inprogress' => $q->whereIn('status', Envelope::IN_PROGRESS),
             'completed' => $q->where('status', 'completed'),
-            'action' => $q->whereIn('status', ['sent', 'delivered'])->whereHas('recipients', fn ($r) => $r->where('email', $u->email)->whereIn('status', ['sent', 'delivered'])),
+            'action' => $q->whereIn('status', ['sent', 'delivered'])->whereHas('recipients', fn ($r) => $r->where('email', $u->email)->whereIn('status', ['sent', 'delivered'])->whereColumn('recipients.routing_order', 'envelopes.current_routing_order')),
             'expiring' => $q->whereIn('status', ['sent', 'delivered'])->whereNotNull('expires_at')->where('expires_at', '<=', now()->addDays(7)),
             default => str_starts_with($folder, 'f') && ctype_digit(substr($folder, 1)) ? $q->where('folder_id', (int) substr($folder, 1)) : null,
         };
@@ -87,11 +89,15 @@ class EnvelopeController extends Controller
             $q->where(fn ($w) => $w->where('subject', 'like', "%{$s}%")->orWhere('id', $s)
                 ->orWhereHas('recipients', fn ($r) => $r->where('name', 'like', "%{$s}%")->orWhere('email', 'like', "%{$s}%")));
         }
+        // Categoria escolhida em Preparar (filtro da lista e coluna do CSV).
+        if ($category = trim((string) $request->input('category'))) {
+            $q->where('category', $category);
+        }
         if ($statuses = array_filter((array) $request->input('status', []))) {
             $map = ['inprogress' => Envelope::IN_PROGRESS];
             $q->whereIn('status', collect($statuses)->flatMap(fn ($s) => $map[$s] ?? [$s])->all());
         }
-        $date = $request->input('date', '6m');
+        $date = $request->input('date', self::defaultDate($request));
         $from = match ($date) {
             '24h' => now()->subDay(), '7d' => now()->subDays(7), '30d' => now()->subDays(30),
             '6m' => now()->subMonths(6), '12m' => now()->subMonths(12), default => null,
@@ -104,6 +110,21 @@ class EnvelopeController extends Controller
         $dir = $request->input('dir') === 'asc' ? 'asc' : 'desc';
 
         return $q->orderBy($sort, $dir);
+    }
+
+    /**
+     * Período padrão da lista: os últimos 6 meses; com texto na busca, qualquer data (procurar um contrato antigo pela
+     * lista não achava nada fora dos 6 meses, e a busca do cabeçalho já procurava em tudo).
+     */
+    protected static function defaultDate(Request $request): string
+    {
+        return trim((string) $request->input('q')) !== '' ? 'all' : '6m';
+    }
+
+    /** Remetente padrão: quem só envia vê o que é seu; os rascunhos, de cada um (o contador do menu conta os seus). */
+    protected static function defaultSender($user, string $folder): string
+    {
+        return $user->role === 'sender' || $folder === 'drafts' ? 'me' : 'all';
     }
 
     public function index(Request $request): Response|RedirectResponse
@@ -119,27 +140,26 @@ class EnvelopeController extends Controller
 
         return Inertia::render('Envelopes/Index', [
             'envelopes' => [
-                'data' => collect($page->items())->map(fn (Envelope $e) => Presenter::envelopeRow($e))->values(),
+                'data' => collect($page->items())->map(fn (Envelope $e) => Presenter::envelopeRow($e) + Presenter::waiting($e))->values(),
                 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'per_page' => $perPage, 'from' => $page->firstItem(), 'to' => $page->lastItem()],
             ],
             'filters' => [
                 'folder' => $request->input('folder', 'all'),
                 'q' => $request->input('q', ''),
                 'status' => array_values((array) $request->input('status', [])),
-                'date' => $request->input('date', '6m'),
-                'sender' => $request->input('sender', $u->role === 'sender' ? 'me' : 'all'),
+                'date' => $request->input('date', self::defaultDate($request)),
+                'sender' => $request->input('sender', self::defaultSender($u, $folder)),
                 'sort' => $request->input('sort', 'updated_at'),
                 'dir' => $request->input('dir', 'desc'),
                 'per_page' => $perPage,
                 'lote' => ($batch = (int) $request->input('lote')) ? $batch : null,
+                'category' => $request->input('category') ?: null,
             ],
+            // Categorias já usadas na conta (o filtro só aparece com alguma).
+            'categories' => Envelope::envelopes()->whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->limit(50)->pluck('category'),
             // Nome do envio em massa filtrado (chip "Envio em massa" na lista).
             'batch' => ($batch = (int) $request->input('lote')) ? EnvelopeBatch::query()->whereKey($batch)->value('name') : null,
             'folders' => Folder::where('user_id', $u->id)->orderBy('name')->get(['id', 'name']),
-            'counts' => [
-                'drafts' => Envelope::envelopes()->where('sender_id', $u->id)->where('status', 'created')->count(),
-                'action' => Envelope::envelopes()->whereIn('status', ['sent', 'delivered'])->whereHas('recipients', fn ($r) => $r->where('email', $u->email)->whereIn('status', ['sent', 'delivered']))->count(),
-            ],
         ]);
     }
 
@@ -150,7 +170,22 @@ class EnvelopeController extends Controller
 
     public function store(Request $request)
     {
-        $envelope = $this->service->createDraft($request->user());
+        // Arquivos soltos no Início: o envelope já nasce com eles (o assunto vem do nome do primeiro, como em Preparar).
+        $files = $request->file('files', []);
+        if ($files) {
+            DocumentUploads::validate($request);
+        }
+        // Contatos › Enviar documento: o contato da agenda da conta entra como primeiro destinatário.
+        $request->validate(['contact_id' => ['nullable', 'integer']]);
+        $contact = $request->filled('contact_id') ? Contact::query()->where('account_id', $request->user()->account_id)->find($request->integer('contact_id')) : null;
+        $envelope = $this->service->createDraft($request->user(), contact: $contact);
+        foreach ($files as $file) {
+            try {
+                $this->service->addDocument($envelope, $file);
+            } catch (\RuntimeException $e) {
+                return redirect()->route('envelopes.prepare', $envelope)->with('error', $e->getMessage());
+            }
+        }
 
         return redirect()->route('envelopes.prepare', $envelope);
     }
@@ -200,7 +235,12 @@ class EnvelopeController extends Controller
             'can' => [
                 'manage' => $manage,
                 'sign_now' => (bool) $myRecipient,
+                // Desistir da correção: enquanto nada foi mudado (EnvelopeService::canCancelCorrection).
+                'cancel_correction' => $manage && $this->service->canCancelCorrection($envelope),
+                // Lembrar e copiar o link de quem falta (só quem gerencia e fora do "acessar como", que é só leitura).
+                'remind' => $manage && ! $this->impersonating() && in_array($envelope->status, ['sent', 'delivered'], true),
             ],
+            'waiting' => Presenter::waiting($envelope),
             'templatesEnabled' => feature('templates'),
         ]);
     }
@@ -212,7 +252,8 @@ class EnvelopeController extends Controller
         $r = $envelope->recipients()->where('email', $u->email)->whereIn('status', ['sent', 'delivered'])
             ->where('routing_order', $envelope->current_routing_order)->firstOrFail();
 
-        return redirect()->route('signing.show', $r->issueToken(1));
+        // O link para compartilhar (o mesmo do "Copiar link"): o do convite, no e-mail, continua abrindo.
+        return redirect()->route('signing.show', $r->shareToken());
     }
 
     public function prepare(Envelope $envelope): Response
@@ -238,6 +279,9 @@ class EnvelopeController extends Controller
             'attachmentsEnabled' => feature('signer_attachments'),
             'attachmentSuggestions' => SignerAttachments::SUGGESTIONS,
             'documentsLocked' => $envelope->status === 'correct' && $this->service->hasSignatures($envelope),
+            // Envelopes que ainda dá para enviar neste mês (null = sem limite; a correção não conta de novo): o aviso
+            // aparece só quando faltam poucos.
+            'remaining' => $envelope->is_template || $envelope->status === 'correct' ? null : $this->service->remainingThisMonth($envelope->account),
             'categories' => ['Contrato de prestação de serviços', 'Contrato de trabalho', 'Acordo de confidencialidade (NDA)', 'Contrato de compra e venda', 'Locação', 'Procuração', 'Termo de adesão', 'Outro'],
         ]);
     }
@@ -365,12 +409,26 @@ class EnvelopeController extends Controller
             // Agenda de contatos: liga cada destinatário ao contato (o escolhido ou o de mesmo nome) e, com "Adicionar aos
             // contatos", cadastra quem ainda não está. Só depois do envio, que já conferiu nomes, e-mails e celulares.
             app(ContactBook::class)->remember($envelope->fresh(), $request->user());
+            // Quem envia e também assina na primeira vez (Sou o único signatário, Incluir-me): segue direto para assinar.
+            $sent = $envelope->fresh();
+            $mine = $corrected ? null : $sent->recipients()->where('email', $request->user()->email)->whereIn('status', ['sent', 'delivered'])
+                ->where('routing_order', $sent->current_routing_order)->first();
+            if ($mine) {
+                return redirect()->route('signing.show', $mine->shareToken())->with('success', 'Envelope enviado. Agora é a sua vez de assinar.');
+            }
 
             return redirect()->route('envelopes.index', ['sender' => 'me'])->with('success', $corrected ? 'Correções enviadas aos destinatários.' : 'Envelope enviado para assinatura.');
         }
         // Fechar uma correção guarda o que foi mudado e volta para o envelope (ninguém assina até as correções saírem).
         if ($request->boolean('close') && $envelope->status === 'correct') {
             return redirect()->route('envelopes.show', $envelope)->with('success', 'Correção salva. Os destinatários só voltam a assinar depois de você enviar as correções.');
+        }
+        // Fechar sem ter feito nada (nenhum documento, destinatário ou assunto): o rascunho vazio some, sem "Rascunho salvo".
+        if ($request->boolean('close') && $this->isBlank($envelope->fresh())) {
+            $template = $envelope->is_template;
+            $this->service->discardDraft($envelope);
+
+            return redirect()->route($template ? 'templates.index' : 'envelopes.index');
         }
         if ($request->boolean('close') || ($request->boolean('send') && $envelope->is_template)) {
             return redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index', $envelope->is_template ? [] : ['folder' => 'drafts'])->with('success', $envelope->is_template ? 'Modelo salvo.' : 'Rascunho salvo.');
@@ -440,6 +498,70 @@ class EnvelopeController extends Controller
         return back()->with('success', "\"{$envelope->subject}\" foi anulado.");
     }
 
+    /** Rascunho que ninguém mexeu: sem documento, sem destinatário preenchido e sem assunto ou nome de modelo. */
+    protected function isBlank(Envelope $envelope): bool
+    {
+        return $envelope->isDraft() && ! $envelope->sent_at && ! $envelope->documents()->exists()
+            && blank($envelope->subject) && ($envelope->is_template ? in_array($envelope->template_name, [null, '', 'Modelo sem título'], true) : true)
+            && ! $envelope->recipients()->get()->contains(fn (Recipient $r) => filled($r->name) || filled($r->email) || filled($r->phone));
+    }
+
+    /** Lembrar uma pessoa agora (página do envelope). */
+    public function remind(Envelope $envelope, Recipient $recipient)
+    {
+        $this->authorizeManage($envelope);
+        abort_if($this->impersonating(), 403, 'O acesso como cliente é só para consulta.');
+        abort_unless($recipient->envelope_id === $envelope->id, 404);
+        $this->service->remind($envelope, $recipient);
+
+        return back()->with('success', "Lembrete enviado a {$recipient->name}.");
+    }
+
+    /**
+     * Link de assinatura de quem falta, para quem envia mandar pelo próprio WhatsApp ou e-mail: sempre o mesmo enquanto
+     * valer (Recipient::shareToken), sem trocar o link do convite. Fica na trilha.
+     */
+    public function shareLink(Envelope $envelope, Recipient $recipient, AuditLogger $audit)
+    {
+        $this->authorizeManage($envelope);
+        abort_if($this->impersonating(), 403, 'O acesso como cliente é só para consulta.');
+        abort_unless($recipient->envelope_id === $envelope->id, 404);
+        if (! in_array($envelope->status, ['sent', 'delivered'], true) || ! $recipient->needsAction() || $recipient->isDone() || ! in_array($recipient->status, ['sent', 'delivered'], true)) {
+            throw ValidationException::withMessages(['envelope' => 'O link só fica disponível para quem está aguardando para assinar.']);
+        }
+        $token = $recipient->shareToken();
+        $audit->log($envelope, 'link_shared', (auth()->user()?->name ?? 'O remetente')." copiou o link de assinatura de {$recipient->name}", $recipient);
+
+        return response()->json(['url' => ShortLink::signing($token), 'expires_at' => Presenter::date($recipient->share_token_expires_at)]);
+    }
+
+    /** Desistir da correção, enquanto nada foi mudado: o envelope volta a ficar em curso, com os mesmos links. */
+    public function cancelCorrection(Envelope $envelope)
+    {
+        $this->authorizeManage($envelope);
+        $this->service->cancelCorrection($envelope);
+
+        return redirect()->route('envelopes.show', $envelope)->with('success', 'Correção cancelada. Os destinatários podem assinar de novo.');
+    }
+
+    /** Mover um envelope para uma pasta (ou tirar dela), pelo menu da linha, sem depender das ações em lote. */
+    public function move(Request $request, Envelope $envelope)
+    {
+        $u = $request->user();
+        abort_unless($u->account_id && ($u->isAdmin() || $envelope->sender_id === $u->id), 403, 'Você não tem permissão para mover este envelope.');
+        $data = $request->validate(['folder_id' => ['nullable', 'integer']]);
+        $folderId = $data['folder_id'] ?? null;
+        if ($folderId) {
+            abort_unless(feature('folders'), 403, 'Funcionalidade não disponível no seu plano.');
+            if (! Folder::whereKey($folderId)->where('user_id', $u->id)->exists()) {
+                return back()->with('error', 'A pasta escolhida não existe mais. Atualize a página e tente de novo.');
+            }
+        }
+        $envelope->update(['folder_id' => $folderId]);
+
+        return back()->with('success', $folderId ? 'Envelope movido para a pasta.' : 'Envelope tirado da pasta.');
+    }
+
     public function correct(Envelope $envelope)
     {
         $this->authorizeManage($envelope);
@@ -474,7 +596,7 @@ class EnvelopeController extends Controller
         $fromOwnPage = preg_match('#/envelopes/'.preg_quote((string) $envelope->getRouteKey(), '#').'(/|$)#', $previous) === 1;
         $redirect = $fromOwnPage ? redirect()->route($envelope->is_template ? 'templates.index' : 'envelopes.index') : back();
 
-        return $redirect->with('success', $envelope->is_template ? 'Modelo eliminado.' : 'Envelope eliminado.')
+        return $redirect->with('success', $envelope->is_template ? 'Modelo excluído.' : 'Envelope excluído.')
             ->with('undo', ['url' => route($envelope->is_template ? 'templates.restore' : 'envelopes.restore', $envelope->id), 'label' => 'Desfazer']);
     }
 
@@ -486,40 +608,60 @@ class EnvelopeController extends Controller
         return back()->with('success', 'Restaurado.');
     }
 
+    /**
+     * Ações em lote nos envelopes selecionados (funcionalidade `bulk_actions`): eliminar (com Desfazer), restaurar e mover
+     * para uma pasta (ou tirar da pasta). Mesma regra de `authorizeManage`: quem não é administrador só altera o que enviou;
+     * os demais selecionados são ignorados.
+     */
     public function bulk(Request $request)
     {
+        $u = $request->user();
+        // Sem conta (Superadmin da plataforma) não há tenant: a consulta alcançaria os envelopes de todas as contas.
+        abort_unless($u->account_id, 403, 'Os envelopes pertencem a uma conta.');
         $data = $request->validate([
             'action' => ['required', Rule::in(['delete', 'restore', 'move'])],
             'ids' => ['required', 'array', 'max:500'],
+            'ids.*' => ['string', 'uuid'],
             'folder_id' => ['nullable', 'integer'],
         ]);
-        $u = $request->user();
+        $folderId = $data['action'] === 'move' && ! empty($data['folder_id']) ? (int) $data['folder_id'] : null;
+        if ($folderId) {
+            // Pôr numa pasta é das Pastas (a tela só mostra "Mover para pasta" com elas); tirar da pasta segue permitido.
+            abort_unless(feature('folders'), 403, 'Funcionalidade não disponível no seu plano.');
+            // Pasta eliminada, de outra pessoa ou inexistente: nada muda (antes, os envelopes saíam da pasta em que estavam).
+            if (! Folder::whereKey($folderId)->where('user_id', $u->id)->exists()) {
+                return back()->with('error', 'A pasta escolhida não existe mais. Atualize a página e tente de novo.');
+            }
+        }
         $q = Envelope::envelopes()->whereIn('id', $data['ids']);
         if (! $u->isAdmin()) {
             $q->where('sender_id', $u->id);
         }
-        $done = 0;
+        $done = [];
         $skipped = 0;
         foreach (($data['action'] === 'restore' ? $q->onlyTrashed() : $q)->get() as $e) {
             try {
                 match ($data['action']) {
                     'delete' => $this->service->softDelete($e),
                     'restore' => $this->service->restore($e),
-                    'move' => $e->update(['folder_id' => $data['folder_id'] && Folder::whereKey($data['folder_id'])->where('user_id', $u->id)->exists() ? $data['folder_id'] : null]),
+                    'move' => $e->update(['folder_id' => $folderId]),
                 };
-                $done++;
+                $done[] = $e->id;
             } catch (ValidationException) {
                 $skipped++;
             }
         }
+        // O Desfazer restaura só o que este pedido eliminou (não os selecionados que já estavam em Eliminados).
+        $undo = $data['action'] === 'delete' && $done ? ['url' => route('envelopes.bulk'), 'label' => 'Desfazer', 'data' => ['action' => 'restore', 'ids' => $done]] : null;
+        $done = count($done);
         $msg = match ($data['action']) {
-            'delete' => "{$done} envelope(s) eliminado(s).", 'restore' => "{$done} envelope(s) restaurado(s).", 'move' => "{$done} envelope(s) movido(s)."
+            'delete' => "{$done} envelope(s) excluído(s).", 'restore' => "{$done} envelope(s) restaurado(s).", 'move' => "{$done} envelope(s) movido(s)."
         };
         if ($skipped) {
             $msg .= " {$skipped} em curso não foram alterados (anule antes).";
         }
 
-        return back()->with('success', $msg)->with('undo', $data['action'] === 'delete' && $done ? ['url' => route('envelopes.bulk'), 'label' => 'Desfazer', 'data' => ['action' => 'restore', 'ids' => $data['ids']]] : null);
+        return back()->with('success', $msg)->with('undo', $undo);
     }
 
     /**

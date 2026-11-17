@@ -5,7 +5,7 @@ import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiSortHeader from '@/Components/ui/UiSortHeader.vue';
 import { computed, ref, watch } from 'vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { Contact as ContactIcon, MoreVertical } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
@@ -19,11 +19,13 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import { formatPhone, phoneFieldValue } from '@/lib/phone';
 import { maskTaxId } from '@/lib/taxId';
+import { useFeature } from '@/composables/useFeature';
 import type { Paginated } from '@/types';
 
 /**
  * Contato da agenda da conta: todos os usuários da conta veem, usam e editam. Celular em dígitos com o DDI; CPF ou CNPJ
- * já formatado (também chega sozinho quando a pessoa o digita ao assinar um envelope enviado a ela).
+ * já formatado (também chega sozinho quando a pessoa o digita ao assinar um envelope enviado a ela). No menu de cada
+ * contato, os atalhos Enviar documento (envelope novo com ele como primeiro destinatário) e Ver envelopes.
  */
 interface Contact { id: number; name: string; email: string | null; phone: string | null; tax_id: string | null; company: string | null; deleted_at: string | null }
 const props = defineProps<{ contacts: Paginated<Contact>; filters: { q: string; view: string; sort: string; dir: 'asc' | 'desc' } }>();
@@ -77,18 +79,28 @@ function submit() {
     else form.post(route('contacts.store'), opts);
 }
 const selectedText = computed(() => (selected.value.length === 1 ? '1 selecionado' : `${selected.value.length} selecionados`));
+const { has } = useFeature();
+const user = usePage().props.auth.user;
+/** Enviar documento: para quem envia envelopes (a mesma regra do botão Enviar para assinatura). */
+const canSend = has('envelopes.send') && user?.role !== 'viewer';
+/** Envelope novo já com o contato como primeiro destinatário (ligado à agenda), aberto em Preparar. */
+const sendTo = (c: Contact) => router.post(route('envelopes.store'), { contact_id: c.id });
+/** Envelopes do contato: a busca da lista pelo e-mail (sem e-mail, pelo nome), em qualquer data. */
+const envelopesOf = (c: Contact) => router.visit(route('envelopes.index', { q: c.email || c.name, date: 'all' }));
 const menu = (c: Contact): MenuItem[] =>
     c.deleted_at
         ? [{ label: 'Restaurar', action: () => router.post(route('contacts.restore', c.id), {}, { preserveScroll: true }) }]
         : [
+              { label: 'Enviar documento', hidden: !canSend, action: () => sendTo(c) },
+              { label: 'Ver envelopes', action: () => envelopesOf(c) },
               { label: 'Editar', action: () => open(c) },
               { divider: true, label: '' },
-              { label: 'Eliminar', danger: true, action: () => router.delete(route('contacts.destroy', c.id), { preserveScroll: true }) },
+              { label: 'Excluir', danger: true, action: () => router.delete(route('contacts.destroy', c.id), { preserveScroll: true }) },
           ];
-/** Lista vazia: o texto muda com a busca e com a visão (eliminados); sem nada, o botão para cadastrar o primeiro. */
+/** Lista vazia: o texto muda com a busca e com a visão (lixeira); sem nada, o botão para cadastrar o primeiro. */
 const empty = computed(() => {
     if (props.filters.q) return { title: 'Nenhum contato encontrado', description: 'Tente outro nome, e-mail, celular, CPF, CNPJ ou empresa.', add: false };
-    if (props.filters.view === 'deleted') return { title: 'Nenhum contato eliminado', description: 'Os contatos eliminados ficam aqui e podem ser restaurados.', add: false };
+    if (props.filters.view === 'deleted') return { title: 'A lixeira está vazia', description: 'Os contatos excluídos ficam aqui e podem ser restaurados.', add: false };
     return { title: 'Nenhum contato', description: 'Contatos agilizam o preenchimento de destinatários e são de todos os usuários da conta.', add: true };
 });
 </script>
@@ -102,12 +114,12 @@ const empty = computed(() => {
             </UiPageHeader>
             <UiFilterBar class="mt-6">
                 <UiSearchInput v-model="q" class="w-full sm:w-72" placeholder="Pesquisar contatos" />
-                <UiFilterMenu label="Exibir" :model-value="filters.view === 'deleted' ? 'deleted' : 'all'" :options="[{ value: 'all', label: 'Ativos' }, { value: 'deleted', label: 'Eliminados' }]" @update:model-value="(v) => apply({ view: v })" />
+                <UiFilterMenu label="Exibir" :model-value="filters.view === 'deleted' ? 'deleted' : 'all'" :options="[{ value: 'all', label: 'Ativos' }, { value: 'deleted', label: 'Lixeira' }]" @update:model-value="(v) => apply({ view: v })" />
             </UiFilterBar>
             <div v-if="selected.length" class="mt-4 flex flex-wrap items-center gap-3 rounded-sm bg-accent-100 px-4 py-2 text-sm">
                 <span class="font-semibold">{{ selectedText }}</span>
                 <UiButton v-if="filters.view === 'deleted'" size="sm" variant="secondary" :disabled="bulking" @click="bulk('restore')">Restaurar</UiButton>
-                <UiButton v-else size="sm" variant="secondary-danger" :disabled="bulking" @click="bulk('delete')">Eliminar</UiButton>
+                <UiButton v-else size="sm" variant="secondary-danger" :disabled="bulking" @click="bulk('delete')">Excluir</UiButton>
                 <button type="button" class="ml-auto text-accent-600 hover:underline" @click="selected = []">Limpar seleção</button>
             </div>
             <UiDataTable :meta="contacts.data.length || contacts.meta.current_page > 1 ? contacts.meta : null" @page="(n) => apply({ page: n })">
@@ -130,7 +142,7 @@ const empty = computed(() => {
                                 <div class="flex min-w-0 items-center gap-3">
                                     <UiAvatar :name="c.name" :color-index="c.id" size="md" />
                                     <div class="min-w-0">
-                                        <!-- O nome abre o cadastro para editar (eliminado: só Restaurar, no menu). -->
+                                        <!-- O nome abre o cadastro para editar (na lixeira: só Restaurar, no menu). -->
                                         <button v-if="!c.deleted_at" type="button" class="block max-w-full truncate text-left hover:underline" @click="open(c)">{{ c.name }}</button>
                                         <span v-else class="block truncate">{{ c.name }}</span>
                                         <!-- Celular e tablet: e-mail e celular abaixo do nome, um por linha (as colunas ficam escondidas; com o avatar, a tabela só mostra todas as colunas na tela larga). -->

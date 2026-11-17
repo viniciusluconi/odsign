@@ -45,10 +45,15 @@ const props = defineProps<{
     attachmentSuggestions: string[];
     /** Correção com assinaturas: os documentos não mudam. */
     documentsLocked: boolean;
+    /** Envelopes que ainda dá para enviar neste mês (null = sem limite, modelo ou correção). */
+    remaining?: number | null;
 }>();
 
 const page = usePage();
-const { has } = useFeature();
+const { has, locked } = useFeature();
+const admin = computed(() => page.props.auth.user?.role === 'admin');
+/** Aviso do limite do mês só quando faltam poucos envelopes (ou nenhum). */
+const quota = computed(() => (props.remaining === null || props.remaining === undefined || props.remaining > 3 ? null : props.remaining));
 const isTemplate = props.envelope.is_template;
 const documents = ref<DocumentInfo[]>([...props.envelope.documents]);
 const uploading = ref(false);
@@ -157,6 +162,16 @@ function sortRecipients() {
 }
 function addRecipient() {
     form.recipients.push(blank(form.signing_order_enabled ? Math.max(0, ...form.recipients.map((r) => r.routing_order)) + 1 : 1));
+}
+/** Incluir-me: você entra entre os destinatários com os seus dados (no cartão vazio, se houver); nunca vai para os contatos. */
+const meIncluded = computed(() => form.recipients.some((r) => isSelf(r)));
+function addMe() {
+    const u = page.props.auth.user;
+    if (!u || meIncluded.value) return;
+    const empty = form.recipients.find((r) => !r.locked && !r.name.trim() && !r.email.trim() && !r.phone.trim());
+    const target = empty ?? blank(form.signing_order_enabled ? Math.max(0, ...form.recipients.map((r) => r.routing_order)) + 1 : 1);
+    Object.assign(target, { name: u.name, email: u.email, channel: 'email', save_contact: false, contact_id: null });
+    if (!empty) form.recipients.push(target);
 }
 /** Coluna do código: com a funcionalidade, ou para remover um código já existente (vindo de modelo/cópia ou de outro plano). */
 const showCode = (r: RecipientForm) => props.accessCodeEnabled || r.has_access_code;
@@ -352,9 +367,28 @@ function payload(extra: Record<string, boolean>) {
  * "Enviar para assinatura" salva e envia de uma vez (no modelo, só salva); fechar guarda o rascunho. Na correção, o envio
  * pede confirmação com quem recebe o convite de novo.
  */
+/** Erro em Preparar: abre a seção (e as "Mais opções") onde ele está e leva o cursor ao primeiro campo destacado. */
+async function focusFirstError() {
+    const keys = Object.keys(errors.value);
+    if (keys.includes('documents')) sections.docs = true;
+    if (keys.some((k) => k === 'recipients' || /^r(ecipients\.)?\d+\./.test(k))) sections.recipients = true;
+    if (keys.includes('subject') || keys.includes('message')) sections.message = true;
+    keys.forEach((k) => {
+        const m = k.match(/^(?:r|recipients\.)(\d+)\.(access_code|private_message)$/);
+        if (m && form.recipients[Number(m[1])]) form.recipients[Number(m[1])].showOptions = true;
+    });
+    await nextTick();
+    // A seção abre com animação: espera ela abrir para rolar até o campo.
+    setTimeout(() => {
+        const el = document.querySelector<HTMLElement>('[aria-invalid="true"]') ?? document.querySelector<HTMLElement>('.ods-error');
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (el && el.matches('input, textarea, select, button')) el.focus({ preventScroll: true });
+    }, 250);
+}
 function save(send: boolean, confirmed = false) {
     if (send && !validate()) {
         toast('Revise os campos destacados.', 'error');
+        void focusFirstError();
         return;
     }
     if (send && isCorrection && !confirmed) {
@@ -367,6 +401,7 @@ function save(send: boolean, confirmed = false) {
         onError: (errs) => {
             errors.value = errs as Record<string, string>;
             toast(Object.values(errs)[0] as string, 'error');
+            void focusFirstError();
         },
         onFinish: () => (saving.value = false),
     });
@@ -547,7 +582,7 @@ const willInvite = computed(() => pendingRecipients.value.filter((r) => (form.si
 const keptSignatures = computed(() => form.recipients.filter((r) => r.locked));
 const sendLabel = computed(() => (isTemplate ? 'Salvar modelo' : props.envelope.status === 'correct' ? 'Enviar correções' : 'Enviar para assinatura'));
 const discardLabel = isTemplate ? 'Descartar modelo' : 'Descartar rascunho';
-const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Configurar envelope' }]);
+const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.status === 'correct' ? 'Correção do envelope' : 'Preparar envelope' }]);
 </script>
 
 <template>
@@ -565,6 +600,11 @@ const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Confi
                     Ninguém consegue assinar enquanto a correção está aberta.<template v-if="documentsLocked"> Quem já assinou e os documentos ficam como estão.</template><template v-else-if="keptSignatures.length"> Quem já assinou fica como está.</template> Ao enviar as correções, quem ainda não assinou recebe um novo convite.
                 </UiAlert>
                 <UiAlert v-if="errors.envelope" tone="danger" class="mb-6" title="Não foi possível enviar">{{ errors.envelope }}</UiAlert>
+                <!-- Limite do mês: só quando faltam poucos (o administrador vê o caminho para resolver). -->
+                <UiAlert v-if="quota !== null" :tone="quota === 0 ? 'danger' : 'warning'" class="mb-6" :title="quota === 0 ? 'Os envelopes do mês acabaram' : quota === 1 ? 'Resta 1 envelope neste mês' : `Restam ${quota} envelopes neste mês`">
+                    {{ quota === 0 ? 'O plano da conta não tem mais envelopes neste mês.' : 'O plano da conta está perto do limite do mês.' }}
+                    <template v-if="admin"> Veja os planos em Configurações › Plano e cobrança.</template><template v-else> Fale com o administrador da conta.</template>
+                </UiAlert>
 
                 <section v-if="isTemplate" class="mb-6 grid grid-cols-1 gap-4 rounded-lg border border-ink-100 bg-white p-6 md:grid-cols-2">
                     <UiInput id="tname" v-model="form.template_name" label="Nome do modelo" required maxlength="150" :error="errors.template_name" />
@@ -592,7 +632,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Confi
                                             <button type="button" class="rounded-sm p-2 hover:bg-ink-050 disabled:opacity-30" :disabled="i === 0" :aria-label="`Mover ${d.name} para cima`" v-tooltip="'Mover para cima'" @click="moveDoc(i, -1)"><ArrowUp :size="20" /></button>
                                             <button type="button" class="rounded-sm p-2 hover:bg-ink-050 disabled:opacity-30" :disabled="i === documents.length - 1" :aria-label="`Mover ${d.name} para baixo`" v-tooltip="'Mover para baixo'" @click="moveDoc(i, 1)"><ArrowDown :size="20" /></button>
                                         </template>
-                                        <button type="button" class="rounded-sm p-2 text-danger-600 hover:bg-danger-100" :aria-label="`Eliminar ${d.name}`" v-tooltip="'Eliminar'" @click="removeDoc(d)"><Trash2 :size="20" /></button>
+                                        <button type="button" class="rounded-sm p-2 text-danger-600 hover:bg-danger-100" :aria-label="`Excluir ${d.name}`" v-tooltip="'Eliminar'" @click="removeDoc(d)"><Trash2 :size="20" /></button>
                                     </div>
                                 </li>
                             </ul>
@@ -613,13 +653,13 @@ const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Confi
                                     <Upload :size="20" class="shrink-0 text-ink-700" aria-hidden="true" />
                                     <span class="hidden sm:inline">Arraste mais arquivos aqui ou</span>
                                     <span class="inline-flex h-8 items-center rounded-sm bg-accent-600 px-3 text-sm font-medium text-white">Carregar<span class="sm:hidden">&nbsp;mais documentos</span></span>
-                                    <span class="hidden text-xs text-ink-700 md:inline">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB</span>
+                                    <span class="hidden text-xs text-ink-700 md:inline">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB{{ !docxEnabled && locked('docx_conversion') ? ` · Word no plano ${locked('docx_conversion')}` : '' }}</span>
                                 </template>
                                 <template v-else>
                                     <span class="flex h-12 w-12 items-center justify-center rounded-sm bg-ink-100"><Upload :size="24" /></span>
                                     <span>Arraste os arquivos aqui ou</span>
                                     <span class="inline-flex h-10 items-center rounded-sm bg-accent-600 px-4 font-medium text-white">Carregar</span>
-                                    <span class="text-xs text-ink-700">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB</span>
+                                    <span class="text-xs text-ink-700">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB{{ !docxEnabled && locked('docx_conversion') ? ` · Word no plano ${locked('docx_conversion')}` : '' }}</span>
                                 </template>
                                 <input type="file" class="sr-only" multiple :accept="accept" @change="upload(($event.target as HTMLInputElement).files)" />
                             </label>
@@ -657,6 +697,8 @@ const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Confi
                                             <UiInput v-model.number="r.routing_order" label="Ordem" type="number" :min="orderFloor" max="50" @change="() => { if (r.routing_order < orderFloor) r.routing_order = orderFloor; sortRecipients(); }" />
                                         </div>
                                         <div class="min-w-0 flex-1 space-y-4">
+                                            <!-- Envelope de um modelo: a função de cada pessoa (Locatário, Fiador) no topo do cartão. -->
+                                            <p v-if="!isTemplate && r.role_name" class="-mb-1 font-sans text-xs font-semibold tracking-wide text-ink-500 uppercase">{{ r.role_name }}</p>
                                             <!--
                                                 Os quatro campos essenciais numa grade de duas colunas, alinhados: quem é e por onde recebe o
                                                 convite; como participa e como confirma a assinatura. O resto fica em "Mais opções".
@@ -785,6 +827,9 @@ const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Confi
                                                         <!-- Rubrica: confirmada junto com a assinatura; as iniciais saem no canto de cada página do documento assinado -->
                                                         <div><UiCheckbox v-model="r.initials" label="Rubricar todas as páginas" description="As iniciais saem no canto de cada página do documento assinado." /></div>
                                                         <!-- Documentos pedidos a quem assina (RG, comprovante de residência...), enviados antes de assinar -->
+                                                        <p v-if="!attachmentsEnabled && !r.attachment_requests.length && locked('signer_attachments')" class="flex items-center gap-1.5 text-sm text-ink-700">
+                                                            <Lock :size="18" class="shrink-0 text-ink-500" aria-hidden="true" />Pedir documentos a quem assina faz parte do plano {{ locked('signer_attachments') }}.
+                                                        </p>
                                                         <div v-if="attachmentsEnabled || r.attachment_requests.length">
                                                             <p class="text-sm font-medium">Documentos pedidos</p>
                                                             <ul v-if="r.attachment_requests.length" class="mt-1.5 flex flex-wrap gap-1.5">
@@ -797,6 +842,9 @@ const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Confi
                                                             </button>
                                                         </div>
                                                     </template>
+                                                    <p v-if="!showCode(r) && locked('access_code')" class="flex items-center gap-1.5 text-sm text-ink-700">
+                                                        <Lock :size="18" class="shrink-0 text-ink-500" aria-hidden="true" />O código de acesso faz parte do plano {{ locked('access_code') }}.
+                                                    </p>
                                                     <div v-if="showCode(r)" class="max-w-xs">
                                                         <div class="mb-1 flex items-center gap-1.5">
                                                             <label :for="`rcode-${r.key}`" class="text-sm leading-6 font-medium">Código de acesso</label>
@@ -832,7 +880,10 @@ const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Confi
                             <p v-if="errors.recipients" class="ods-error">{{ errors.recipients }}</p>
                             <p v-if="whatsappOn && whatsapp && whatsapp.limit !== null && usesWhatsApp" class="text-xs text-ink-700">WhatsApp do seu plano: {{ whatsapp.used }} de {{ whatsapp.limit }} mensagens usadas neste mês{{ whatsapp.remaining === 0 ? ' (esgotado: os avisos seguem só por e-mail)' : '' }}.</p>
                             <p v-if="smsOn && sms && sms.limit !== null && usesSms" class="text-xs text-ink-700">SMS do seu plano: {{ sms.used }} de {{ sms.limit }} usados neste mês{{ sms.remaining === 0 ? ' (esgotado: novos envios por SMS ficam indisponíveis até o próximo mês)' : '' }}.</p>
-                            <UiButton variant="secondary" @click="addRecipient"><UserPlus :size="20" />Adicionar destinatário</UiButton>
+                            <div class="flex flex-wrap gap-2">
+                                <UiButton variant="secondary" @click="addRecipient"><UserPlus :size="20" />Adicionar destinatário</UiButton>
+                                <UiButton v-if="!isTemplate && !meIncluded && !onlySigner" variant="ghost" @click="addMe">Incluir-me</UiButton>
+                            </div>
                         </div>
                     </UiCollapse>
                 </section>
@@ -873,7 +924,12 @@ const steps = computed(() => [{ label: isTemplate ? 'Configurar modelo' : 'Confi
         <UiModal v-model:open="advanced" title="Lembretes e expiração" size="md">
             <div class="-my-4 divide-y divide-linha-tabela">
                 <div class="py-4">
-                    <UiSwitch v-model="form.reminder_enabled" label="Lembretes automáticos" description="Quem ainda não assinou recebe um lembrete pela forma de envio, até assinar ou recusar." :disabled="!remindersEnabled" />
+                    <UiSwitch
+                        v-model="form.reminder_enabled"
+                        label="Lembretes automáticos"
+                        :description="!remindersEnabled && locked('reminders') ? `Fazem parte do plano ${locked('reminders')}.` : 'Quem ainda não assinou recebe um lembrete pela forma de envio, até assinar ou recusar.'"
+                        :disabled="!remindersEnabled"
+                    />
                     <div v-if="form.reminder_enabled" class="mt-3 grid grid-cols-2 gap-3 sm:pl-12">
                         <UiInput id="adv-reminder-delay" v-model.number="form.reminder_delay_days" type="number" min="1" max="60" inputmode="numeric" label="Primeiro após (dias)" />
                         <UiInput id="adv-reminder-frequency" v-model.number="form.reminder_frequency_days" type="number" min="1" max="60" inputmode="numeric" label="Repetir a cada (dias)" />

@@ -36,7 +36,7 @@ class Recipient extends Model
 
     protected $guarded = ['id'];
 
-    protected $hidden = ['token_hash', 'access_code', 'tax_id'];
+    protected $hidden = ['token_hash', 'previous_token_hash', 'share_token_hash', 'access_code', 'tax_id'];
 
     /**
      * Papéis de quem assina ("assinar como", Preparar e API `sign_as`), com os códigos da Clicksign (quem migra leva os
@@ -111,15 +111,22 @@ class Recipient extends Model
         'declined_at' => 'datetime',
         'token_expires_at' => 'datetime',
         'previous_token_expires_at' => 'datetime',
+        'share_token_expires_at' => 'datetime',
     ];
 
     protected static function booted(): void
     {
-        // Link revogado (correção, anulação, expiração): o anterior guardado na conclusão também deixa de valer.
+        // Link revogado (correção, anulação, expiração): o anterior guardado na conclusão e o link para compartilhar
+        // também deixam de valer, e o próximo link para compartilhar sai diferente (share_nonce).
         static::saving(function (Recipient $r) {
             if ($r->isDirty('token_hash') && $r->token_hash === null) {
                 $r->previous_token_hash = null;
                 $r->previous_token_expires_at = null;
+                if ($r->share_token_hash !== null) {
+                    $r->share_token_hash = null;
+                    $r->share_token_expires_at = null;
+                    $r->share_nonce = (int) $r->share_nonce + 1;
+                }
             }
         });
     }
@@ -150,9 +157,9 @@ class Recipient extends Model
     public const AUTH_METHODS = [
         'link' => 'Link pessoal',
         'signature' => 'Assinatura manuscrita',
-        'email' => 'Token por e-mail',
-        'sms' => 'Token por SMS',
-        'whatsapp' => 'Token pelo WhatsApp',
+        'email' => 'Código por e-mail',
+        'sms' => 'Código por SMS',
+        'whatsapp' => 'Código pelo WhatsApp',
         'document' => 'Documento pessoal',
         'selfie' => 'Selfie com documento',
     ];
@@ -490,7 +497,7 @@ class Recipient extends Model
         do {
             $token = Str::random(self::TOKEN_LENGTH);
             $hash = hash('sha256', $token);
-        } while (static::withoutGlobalScopes()->where(fn ($q) => $q->where('token_hash', $hash)->orWhere('previous_token_hash', $hash))->exists());
+        } while (static::withoutGlobalScopes()->where(fn ($q) => $q->where('token_hash', $hash)->orWhere('previous_token_hash', $hash)->orWhere('share_token_hash', $hash))->exists());
         $keep = $keepCurrent && $this->token_hash && ! $this->token_expires_at?->isPast();
         $this->forceFill([
             'previous_token_hash' => $keep ? $this->token_hash : null,
@@ -502,17 +509,62 @@ class Recipient extends Model
         return $token;
     }
 
+    /**
+     * Link para compartilhar ("Copiar link" na página do envelope) e o do "Assinar" do app e do iPhone: o mesmo endereço
+     * enquanto valer, ao lado do link do convite, que continua valendo (antes, o "Assinar" do app trocava o link e o do
+     * e-mail parava de abrir). O token é derivado da chave do app (HMAC do destinatário e de share_nonce), então não
+     * precisa ficar guardado: no banco fica só o hash, como os outros. Vale até o prazo do envelope (ou pelos dias do
+     * convite, sem prazo) e é revogado com o convite (correção, anulação, expiração), saindo diferente depois.
+     */
+    public function shareToken(): string
+    {
+        $token = $this->deriveShareToken();
+        $expires = $this->envelope?->expires_at && $this->envelope->expires_at->isFuture()
+            ? $this->envelope->expires_at
+            : now()->addDays(max(1, (int) ($this->envelope?->expire_after_days ?: 30)));
+        $current = $this->share_token_expires_at;
+        $this->forceFill([
+            'share_token_hash' => hash('sha256', $token),
+            'share_token_expires_at' => $current && $current->isFuture() && $current->gt($expires) ? $current : $expires,
+        ])->save();
+
+        return $token;
+    }
+
+    /** HMAC-SHA256 do destinatário com a chave do app, em TOKEN_LENGTH caracteres alfanuméricos (o alfabeto do Str::random). */
+    protected function deriveShareToken(): string
+    {
+        $raw = hash_hmac('sha256', "recipient-share:{$this->id}:".(int) $this->share_nonce, (string) config('app.key'), true);
+        $alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+        $token = '';
+        for ($i = 0; strlen($token) < self::TOKEN_LENGTH; $i++) {
+            $token .= $alphabet[ord($raw[$i]) % 62];
+        }
+
+        return $token;
+    }
+
     public static function findByToken(string $token): ?self
     {
         $hash = hash('sha256', $token);
 
-        return static::where('token_hash', $hash)->first() ?? static::where('previous_token_hash', $hash)->first();
+        return static::where('token_hash', $hash)->first()
+            ?? static::where('previous_token_hash', $hash)->first()
+            ?? static::where('share_token_hash', $hash)->first();
     }
 
-    /** Validade do link informado (o atual ou o anterior guardado na conclusão). */
+    /** Validade do link informado (o atual, o anterior guardado na conclusão ou o link para compartilhar). */
     public function tokenExpiresAt(string $token): ?Carbon
     {
-        return hash_equals((string) $this->previous_token_hash, hash('sha256', $token)) ? $this->previous_token_expires_at : $this->token_expires_at;
+        $hash = hash('sha256', $token);
+        if (hash_equals((string) $this->token_hash, $hash)) {
+            return $this->token_expires_at;
+        }
+        if (hash_equals((string) $this->share_token_hash, $hash)) {
+            return $this->share_token_expires_at;
+        }
+
+        return hash_equals((string) $this->previous_token_hash, $hash) ? $this->previous_token_expires_at : $this->token_expires_at;
     }
 
     /** Link de assinatura para e-mails: sempre a partir do APP_URL (nunca do Host da requisição). */

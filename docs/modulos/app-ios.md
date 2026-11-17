@@ -91,7 +91,7 @@ por e-mail só com o envio por e-mail. O app confere antes (`DraftRecipient.prob
   a partir do dia (`LegalInfo::appleSubprocessor`, meia-noite de Brasília), o texto completo do sino.
 - Resposta `BadDeviceToken`, `Unregistered`, `DeviceTokenNotForTopic` ou `ExpiredToken`: o token sai do aparelho (o app
   manda outro ao abrir). Sem credenciais, nada sai e nada quebra.
-- O push segue a preferência "no app" de cada tipo (Configurações › Notificações): quem desliga o aviso do sino não
+- O push segue a preferência "no app" de cada tipo (Configurações › Preferências de notificação): quem desliga o aviso do sino não
   recebe o push.
 
 ## 4. Universal Links
