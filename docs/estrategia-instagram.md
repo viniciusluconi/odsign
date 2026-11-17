@@ -75,7 +75,7 @@ Sempre pelo menos 30 s entre uma seguida e outra e 2 h entre blocos. Teto de 1.0
 
 Seguidores líquidos, taxa de seguir de volta por nicho, alcance de não seguidores, envios por alcance dos Reels, visitas ao perfil, cliques no link e cadastros com origem Instagram (Superadmin › Clientes).
 
-Pendente para medir cadastros: os links da página `ods.li/odsign` saem sem UTM, então o cadastro vindo do Instagram não fica marcado. Trocar pelos links com `?utm_source=instagram&utm_medium=social&utm_campaign=bio` (o `SignupOrigin` já guarda a origem).
+Cadastros vindos do Instagram: desde 17/11/2026 a página `ods.li/odsign` (fora do repositório, em `/root/ods-li`, regra no README de lá) põe `utm_source=instagram`, `utm_medium=social` e `utm_campaign=bio` nos links do site, da central e do cadastro quando a visita vem do app ou do site do Instagram. As outras redes levam o próprio `utm_source`, e QR code ou endereço digitado saem como `ods.li`. O cadastro guarda a origem (`SignupOrigin`), que aparece em Superadmin › Clientes.
 
 Referência para dezembro: 300 seguidores qualificados até 31/12/2026, sem anúncio.
 
