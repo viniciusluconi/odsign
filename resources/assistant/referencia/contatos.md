@@ -1,97 +1,97 @@
 # Contatos
 
 ## Para que serve
-- É a agenda de pessoas da conta. Ela agiliza o preenchimento dos destinatários ao preparar um envelope.
-- A agenda é **compartilhada**. Todos os usuários da conta veem, usam, editam, eliminam e restauram qualquer contato. Não existe contato pessoal ou privado.
-- A página se chama **Contatos**.
+- É a agenda de contatos da conta. Com ela, o preenchimento dos destinatários de um envelope fica mais rápido.
+- Todos os contatos são compartilhados. Qualquer usuário da conta vê, usa, edita, exclui e restaura qualquer contato. Não existe contato pessoal ou privado.
+- Só o **Nome** é obrigatório. Os demais dados são opcionais.
 
-## Permissões
-- Esta área não faz diferença entre perfis. Qualquer usuário da conta pode fazer todas as ações descritas aqui.
+## Onde fica
+- Página **Contatos**, no menu do app.
 
-## Lista de contatos
-- Colunas: **Nome**, **E-mail**, **Celular**, **CPF ou CNPJ** e **Empresa**. Quando um dado não foi informado, aparece "—".
-- Cada contato tem um avatar ao lado do nome.
-- **Telas menores:** algumas colunas ficam escondidas.
-  - No celular e no tablet, o e-mail e o celular aparecem logo abaixo do nome.
-  - A coluna **CPF ou CNPJ** só aparece em telas bem largas.
-- **Paginação:** são 25 contatos por página, com navegação entre páginas abaixo da lista.
-- **Ordenação:**
-  - Clique no título de **Nome**, **E-mail**, **Celular** ou **Empresa** para ordenar de A–Z. Clique de novo para ordenar de Z–A.
-  - A ordem padrão é por **Nome**, de A–Z.
-  - A coluna **CPF ou CNPJ** não pode ser ordenada.
-- **Abrir para editar:** clicar no nome de um contato ativo abre o cadastro dele.
+## Quem pode usar
+- Todos os perfis da conta (administrador, remetente e visualizador) podem ver, adicionar, editar, excluir e restaurar contatos.
+- O atalho **Enviar documento** só aparece para quem pode enviar envelopes:
+  - o plano precisa incluir o envio de envelopes;
+  - o perfil não pode ser visualizador.
 
-## Pesquisar e filtrar
-- **Pesquisar contatos:** a busca é feita sozinha enquanto você digita. Ela procura por nome, e-mail, celular, CPF, CNPJ ou empresa.
-- **Exibir:** escolha entre **Ativos** (padrão) e **Eliminados**.
+## A lista de contatos
+- Colunas: **Nome**, **E-mail**, **Celular**, **CPF ou CNPJ** e **Empresa**. Campos vazios aparecem como "—".
+- Em telas menores, algumas colunas ficam escondidas. Nesse caso, o e-mail e o celular aparecem logo abaixo do nome.
+- A lista mostra 25 contatos por página. Para ver os demais, use a paginação no fim da lista.
+- **Ordenar:** clique no título de **Nome**, **E-mail**, **Celular** ou **Empresa**. Cada clique alterna entre A–Z e Z–A. A ordem padrão é por nome, de A a Z. A coluna **CPF ou CNPJ** não ordena.
+- **Pesquisar contatos:** busca por nome, e-mail, celular, CPF, CNPJ ou empresa. O resultado aparece enquanto você digita.
+- **Exibir:** escolha **Ativos** para ver os contatos em uso ou **Lixeira** para ver os excluídos.
+- Clicar no nome de um contato ativo abre o cadastro para edição.
 
 ## Adicionar ou editar um contato
-- Para criar, clique em **Adicionar contato** no topo da página. Também há esse botão na lista vazia.
-- Para editar, clique no nome do contato ou use o menu **⋮** e escolha **Editar**.
-- Abre um painel lateral com o título **Adicionar contato** ou **Editar contato**. Os campos são:
-  - **Nome**: obrigatório, até 150 caracteres. Espaços extras são removidos.
-  - **E-mail**: opcional, até 190 caracteres. Precisa ser um e-mail válido.
-  - **Celular**: opcional. Ajuda da tela: "Com DDD. Usado no envio por WhatsApp ou SMS."
-  - **CPF ou CNPJ**: opcional.
-    - A pontuação é colocada sozinha enquanto você digita.
-    - O CNPJ alfanumérico, com letras, é aceito.
-    - Ajuda da tela: "Preenchido sozinho quando a pessoa informa o número ao assinar."
+- Para criar, clique em **Adicionar contato**, no topo da página.
+- Para editar, clique no nome do contato ou use **Editar** no menu de ações dele.
+- Abre um painel lateral com o título **Adicionar contato** ou **Editar contato**, com estes campos:
+  - **Nome**: obrigatório, até 150 caracteres.
+  - **E-mail**: opcional, até 190 caracteres.
+  - **Celular**: opcional. Informe com DDD. A dica na tela é "Com DDD. Usado no envio por WhatsApp ou SMS."
+  - **CPF ou CNPJ**: opcional. A pontuação entra sozinha enquanto você digita. O CNPJ alfanumérico, com letras, também é aceito. A dica na tela é "Preenchido sozinho quando a pessoa informa o número ao assinar."
   - **Empresa**: opcional, até 150 caracteres.
-- Aviso no painel: "O contato fica disponível para todos os usuários da conta."
-- Botões:
-  - **Cancelar** fecha o painel sem salvar.
-  - **Salvar** grava o contato e fecha o painel. Aparece a mensagem "Contato adicionado." ou "Contato atualizado.".
+- O painel avisa: "O contato fica disponível para todos os usuários da conta."
+- Clique em **Salvar** para gravar ou em **Cancelar** para fechar sem salvar.
+- Depois de salvar, o painel fecha e aparece a mensagem **"Contato adicionado."** ou **"Contato atualizado."**
+- Espaços extras no nome são removidos. CPF, CNPJ e celular são guardados sem pontuação e exibidos formatados na lista.
 
 ## Mensagens de erro no cadastro
-- **"CPF inválido. Confira os números."**: o número tem formato de CPF, mas não é válido. Revise os dígitos.
-- **"CNPJ inválido. Confira os números."**: o número tem formato de CNPJ, mas não é válido. Revise os caracteres.
-- **"Informe o CPF com 11 números ou o CNPJ com 14 caracteres."**: a quantidade está errada. Complete o número ou apague o campo, que é opcional.
-- **Nome vazio, e-mail inválido ou celular inválido:** o aviso aparece no próprio campo. Preencha o nome, corrija o e-mail ou informe o celular com DDD.
+| Mensagem | Como resolver |
+|---|---|
+| **"CPF inválido. Confira os números."** | O CPF tem 11 números, mas os dígitos não conferem. Revise o número. |
+| **"CNPJ inválido. Confira os números."** | O CNPJ tem 14 caracteres, mas não confere. Revise o número. |
+| **"Informe o CPF com 11 números ou o CNPJ com 14 caracteres."** | A quantidade de caracteres não forma um CPF nem um CNPJ. Complete o número ou apague o campo, já que ele é opcional. |
 
-## Eliminar e restaurar
-- **Eliminar um contato:** no menu **⋮**, escolha **Eliminar**.
-  - Não há pedido de confirmação.
-  - Aparece "Contato eliminado." com o botão **Desfazer**, que traz o contato de volta.
-- **Contatos eliminados:** ficam em **Exibir** > **Eliminados**.
-  - Ali o menu **⋮** só tem **Restaurar**. Depois de restaurar, aparece "Contato restaurado.".
-  - Um contato eliminado não pode ser editado. Restaure-o antes.
-- A tela não oferece exclusão definitiva.
+- Também aparece um aviso no campo correspondente quando:
+  - o **Nome** fica vazio;
+  - o **E-mail** não tem um formato válido;
+  - o **Celular** não é um número válido. Nesse caso, confira o DDD.
+
+## Menu de ações de cada contato (⋮)
+Para um contato ativo:
+- **Enviar documento**: cria um envelope novo com o contato como primeiro destinatário e o abre na etapa Preparar.
+- **Ver envelopes**: abre a lista de envelopes já filtrada pelo e-mail do contato (ou pelo nome, se ele não tiver e-mail), em qualquer data.
+- **Editar**: abre o cadastro para alteração.
+- **Excluir**: envia o contato para a lixeira e mostra **"Contato excluído."** com o botão **Desfazer**.
+
+Para um contato na **Lixeira**:
+- **Restaurar**: devolve o contato aos ativos e mostra **"Contato restaurado."**
 
 ## Ações em lote
-- Marque as caixas ao lado dos contatos. A caixa do cabeçalho (**Selecionar todos**) marca todos os contatos da página atual.
-- Uma barra mostra "1 selecionado" ou "N selecionados", com os botões:
-  - **Eliminar** (na visão **Ativos**): aparece "N contato(s) eliminado(s)." com **Desfazer**.
-  - **Restaurar** (na visão **Eliminados**): aparece "N contato(s) restaurado(s).".
-  - **Limpar seleção**: desmarca tudo.
+- Marque a caixa ao lado de cada contato. A caixa no título da tabela (**Selecionar todos**) marca todos os contatos da página atual.
+- Uma barra mostra a quantidade selecionada ("1 selecionado" ou "N selecionados") e os botões:
+  - **Excluir**, na visão **Ativos**: mostra "N contato(s) excluído(s)." com o botão **Desfazer**.
+  - **Restaurar**, na visão **Lixeira**: mostra "N contato(s) restaurado(s)."
+  - **Limpar seleção**: desmarca todos.
+
+## Lixeira
+- Os contatos excluídos ficam na **Lixeira** e podem ser restaurados um a um ou em lote.
+- Na lixeira, o único item do menu de ações é **Restaurar**. Para editar um contato, restaure-o primeiro.
+- Esta tela não tem opção de excluir definitivamente.
 
 ## Lista vazia
-- Sem contatos: "Nenhum contato". Texto: "Contatos agilizam o preenchimento de destinatários e são de todos os usuários da conta." Inclui o botão **Adicionar contato**.
-- Pesquisa sem resultado: "Nenhum contato encontrado". Texto: "Tente outro nome, e-mail, celular, CPF, CNPJ ou empresa."
-- Nenhum eliminado: "Nenhum contato eliminado". Texto: "Os contatos eliminados ficam aqui e podem ser restaurados."
+- **"Nenhum contato"**: a conta ainda não tem contatos. A tela mostra o botão **Adicionar contato**.
+- **"Nenhum contato encontrado"**: a pesquisa não achou resultados. A dica na tela é "Tente outro nome, e-mail, celular, CPF, CNPJ ou empresa."
+- **"A lixeira está vazia"**: não há contatos excluídos.
 
-## Ligação com os envios (tela Preparar)
-- **Sugestões no campo Nome do destinatário:**
-  - Mostram até 8 sugestões.
-  - Elas vêm dos contatos da conta e das pessoas para quem **você** enviou recentemente.
-  - Um mesmo e-mail aparece só uma vez, com prioridade para o contato da agenda.
-  - Contatos eliminados não aparecem.
-- **Ao enviar o envelope:**
-  - Cada destinatário fica ligado ao contato escolhido nas sugestões.
-  - Se nenhum foi escolhido, ele é ligado a um contato da conta com o mesmo nome (sem diferença de acentos, maiúsculas ou espaços) e sem e-mail ou celular diferente do informado.
-  - Se não houver contato correspondente e **Adicionar aos contatos** estiver marcado, a pessoa entra na agenda com nome, e-mail e celular.
-  - Quem envia não é cadastrado como contato de si mesmo, por exemplo em "Sou o único signatário".
-  - O contato ligado ganha o e-mail e o celular que ainda não tinha. Dados já cadastrados nunca são trocados.
-  - Modelos não geram nem atualizam contatos.
-  - Essa ligação automática depende de o plano da conta incluir a funcionalidade de contatos.
-  - Um problema nessa etapa nunca impede o envio.
-- **Na assinatura:**
-  - Quando o envelope pede CPF ou CNPJ, o número válido que a pessoa digitar vai para o contato ligado, se ele ainda não tiver um número válido.
-  - Isso fica registrado no histórico de atividades da conta como ação do sistema, com o número oculto.
-  - Um problema nessa etapa nunca impede a assinatura.
+## Como os contatos se ligam aos envelopes
+- **Sugestões no Preparar:** ao digitar no campo Nome de um destinatário, aparecem até 8 sugestões. Elas incluem contatos da conta e pessoas para quem você já enviou recentemente. Um mesmo e-mail aparece só uma vez, com o contato da agenda na frente.
+- **Ao enviar um envelope:**
+  - Cada destinatário fica ligado ao contato escolhido na sugestão.
+  - Se nenhum contato foi escolhido, o destinatário fica ligado a um contato da conta com o mesmo nome. Acentos, maiúsculas e espaços não fazem diferença. O contato não pode ter e-mail ou celular diferente do informado.
+- **Cadastro automático:** se não houver contato correspondente e a opção "Adicionar aos contatos" estiver marcada, a pessoa entra na agenda.
+  - Isso não acontece quando o destinatário é você mesmo (por exemplo, com "Sou o único signatário").
+  - Isso também não acontece com modelos.
+- **Complemento de dados:** o contato ligado ganha o e-mail e o celular que ainda não tinha. Dados já cadastrados nunca são trocados.
+- **Na assinatura:** se o signatário digitar o CPF ou CNPJ ao assinar, o número vai para o contato ligado que ainda não tem um número válido. A alteração fica registrada no log de atividades da conta, com o número oculto.
+- Essa ligação automática com a agenda depende de o plano incluir a funcionalidade de contatos.
+- Se algo falhar nessa atualização da agenda, o envio e a assinatura continuam normalmente.
 
 ## Dúvidas comuns
-- **"Por que um colega vê ou alterou meu contato?"** A agenda é de toda a conta, e todos os usuários podem editar.
-- **"O CPF do contato apareceu sozinho."** A pessoa informou o número ao assinar um envelope.
-- **"Atualizei o e-mail do destinatário no envio e o contato não mudou."** O envio só completa dados que estavam vazios. Para trocar um dado existente, edite o contato.
-- **"Eliminei sem querer."** Use **Desfazer** na mensagem. Se ela já sumiu, vá em **Exibir** > **Eliminados** e use **Restaurar**.
-- **"O contato não aparece nas sugestões."** Confira se ele não está entre os **Eliminados**. Lembre também que a busca das sugestões não considera o campo **Empresa**.
+- **Outro usuário mudou meu contato. Por quê?** A agenda é da conta inteira, e todos os usuários podem editar qualquer contato.
+- **Não vejo "Enviar documento" no menu.** Seu perfil é visualizador ou o plano não inclui o envio de envelopes.
+- **O CPF apareceu sozinho no contato.** Ele foi preenchido quando a pessoa informou o número ao assinar um envelope.
+- **Excluí um contato por engano.** Clique em **Desfazer** logo após a exclusão. Se já passou, vá em **Exibir** > **Lixeira** e use **Restaurar**.
+- **Posso cadastrar o mesmo contato duas vezes?** O cadastro não bloqueia contatos repetidos. Antes de adicionar, pesquise para evitar duplicidade.

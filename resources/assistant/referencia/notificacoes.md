@@ -1,145 +1,203 @@
 # Notificações (sino do cabeçalho) e preferências
 
 ## Para que serve
-A central de notificações avisa sobre o que a pessoa precisa saber ou fazer e que não viu acontecer na própria tela. Exemplos: documentos para assinar, andamento dos envelopes enviados, limites do plano e cobranças.
-- Ações da própria pessoa não geram aviso para ela.
-- Destinatários de fora da conta não usam o sino. Eles continuam recebendo os convites e avisos de sempre por e-mail, WhatsApp ou SMS.
+- A central de notificações avisa o que você precisa saber ou fazer e que não viu acontecer na sua tela. Exemplos: um documento esperando a sua assinatura, um destinatário que assinou ou recusou, um prazo acabando ou um limite do plano.
+- Ela tem três partes:
+  - o **sino** no cabeçalho, com um painel rápido;
+  - a página **Notificações**, com a lista completa;
+  - a página **Preferências de notificação**, onde você escolhe o que recebe no app e por e-mail.
+- Suas próprias ações não geram aviso para você. Por exemplo, você não é notificado da assinatura que você mesmo fez.
+- Destinatários externos, que não têm acesso ao app, não recebem notificações no sino. Eles continuam recebendo os convites e avisos de sempre.
 
 ## Onde fica
 - **Sino**: no cabeçalho, em qualquer tela do app.
-- **Página completa**: link **Ver todas as notificações**, no pé do painel do sino.
-- **Preferências**: **Configurações › Notificações**. Também dá para chegar pelo botão de engrenagem (**Preferências**) no painel do sino ou na página Notificações.
+- **Página Notificações**: pelo link **Ver todas as notificações**, no pé do painel do sino, ou pelo botão **Ver notificações** nas preferências.
+- **Preferências**: em **Configurações › Preferências de notificação**. Também dá para chegar pelo ícone de engrenagem (**Preferências**) no painel do sino ou pelo botão **Preferências** na página Notificações.
 
-## O contador do sino
-- A bolinha no sino mostra quantos avisos **novos** chegaram desde a última vez que o painel foi aberto. A partir de 10, aparece **9+**.
-- O contador zera ao abrir o painel ou a página Notificações. Cada aviso continua **não lido** até ser aberto ou marcado como lido.
-- O título da aba do navegador também mostra o contador, por exemplo: "(3) Envelopes · ODSign".
-- A atualização é automática: a cada minuto com a aba do ODSign à vista e a cada 5 minutos com a aba em segundo plano. Ao voltar para a aba, atualiza na hora.
+## O sino e o contador
+- O número no sino mostra quantas notificações **novas** chegaram desde a última vez que você abriu o painel ou a página. A partir de 10, aparece **9+**.
+- O contador zera quando você abre o painel ou a página Notificações. Os avisos continuam **não lidos** até você abrir cada um ou marcá-los como lidos.
+- O título da aba do navegador também mostra o contador, por exemplo "(3) Envelopes · ODSign".
+- O sino se atualiza sozinho:
+  - a cada minuto, com a aba do ODSign visível;
+  - a cada 5 minutos, com a aba em segundo plano;
+  - na hora, quando você volta para a aba.
 - Se chegar um aviso com o painel aberto, ele entra no topo da lista e já conta como visto.
 
-## Painel do sino
-Abre na lateral direita, logo abaixo do cabeçalho. No celular, ocupa a tela toda.
-- Abas **Todas** e **Não lidas**. A aba **Não lidas** mostra quantos avisos ainda não foram lidos.
-- **Marcar todas como lidas**: fica desativado quando não há nada não lido.
-- **Preferências**: leva a Configurações › Notificações.
-- **Fechar** (X).
-- No pé do painel: **Ver todas as notificações**.
-- O painel fecha no X, na tecla Esc, num clique fora dele ou ao ir para outra tela.
-- O painel do sino e o painel **Ajuda** ocupam o mesmo lugar, então abrir um fecha o outro.
-- A lista carrega 15 avisos por vez. Para ver mais, use **Carregar mais**.
-
-## Página Notificações
-É a caixa de entrada completa.
-- Abas **Todas**, **Não lidas** (com o número de não lidas) e **Arquivadas**.
-- **Categoria**: filtro com a opção **Todas as categorias** e as categorias do seu perfil. Só aparece quando a pessoa tem mais de uma categoria.
-- **Marcar todas como lidas**: marca todas como lidas, respeitando a categoria escolhida no filtro. Fica desativado quando não há nada não lido.
-- **Arquivar lidas**: arquiva todas as já lidas, respeitando a categoria escolhida. Não aparece na aba **Arquivadas**. Logo depois, é possível usar **Desfazer**.
-- **Preferências**: botão no topo da página.
-- A aba e a categoria escolhidas ficam no endereço da página, então dá para salvar o link já filtrado.
-- A lista carrega 25 avisos por vez. Para ver mais, use **Carregar mais**.
-- Aviso no pé da página: "As notificações ficam disponíveis por 90 dias. O histórico completo de cada envelope continua na trilha de auditoria."
+## O painel do sino
+- Abre na lateral direita, logo abaixo do cabeçalho, com a altura toda da tela. No celular, ocupa a largura toda.
+- No topo ficam:
+  - **Todas**: abre todos os avisos da caixa de entrada.
+  - **Não lidas**: mostra só os não lidos, com a quantidade ao lado.
+  - **Marcar todas como lidas** (ícone de dois "vistos"): fica desativado quando não há nada não lido.
+  - **Preferências** (engrenagem): abre as preferências de notificação.
+  - **Fechar** (X).
+- No pé fica o link **Ver todas as notificações**, que abre a página completa.
+- O painel fecha:
+  - no X ou na tecla Esc;
+  - num clique fora dele;
+  - ao mudar de página;
+  - quando o painel **Ajuda** é aberto. Os dois ocupam o mesmo lugar, então abrir o sino também fecha a Ajuda.
+- O painel mostra os avisos aos poucos. Use **Carregar mais** no fim da lista para ver os anteriores.
+- Avisos arquivados não aparecem no painel. Para vê-los, use a aba **Arquivadas** da página Notificações.
 
 ## Como cada aviso aparece
-- **Ícone**: colorido conforme a situação, por exemplo verde para concluído, vermelho para recusa ou falha e amarelo para prazo.
-- **Título**: o nome de quem agiu aparece em negrito.
-- **Texto de apoio**: no painel do sino, aparece cortado em até 2 linhas.
-- **Tempo**: há quanto tempo o aviso chegou. Ao passar o mouse, aparece a data completa. Na página, aparece também a categoria.
-- **Destaque**: os não lidos ficam com fundo destacado e uma bolinha à direita.
-- **Agrupamento por dia**: **Hoje**, **Ontem**, **Últimos 7 dias** e **Mais antigas**.
-- **Avisos somados**: avisos do mesmo envelope são agrupados, por exemplo "Ana e mais 2 pessoas assinaram".
+- Cada aviso mostra:
+  - um ícone num círculo colorido, conforme a situação (sucesso, alerta, problema ou informativo);
+  - o título, com o nome de quem agiu em negrito;
+  - um texto de apoio (no painel, até 2 linhas);
+  - há quanto tempo chegou. Passe o mouse sobre o tempo para ver a data completa.
+- Na página Notificações, a categoria aparece depois do tempo, por exemplo "· Envelopes".
+- Avisos não lidos têm fundo destacado, texto em negrito e uma bolinha colorida à direita.
+- Avisos parecidos são agrupados, por exemplo "Ana e mais 2 pessoas assinaram…".
+- A lista é separada por período: **Hoje**, **Ontem**, **Últimos 7 dias** e **Mais antigas**.
 
-### Ações em cada aviso
-- **Clicar no aviso**: abre o destino (o envelope, o plano etc.) e marca o aviso como lido.
+## Ações em cada aviso
+- **Clicar no aviso**: abre o destino (o envelope, a página do plano, o envio em massa etc.) e marca o aviso como lido.
+  - Se o destino não existir mais, o aviso aparece sem link.
 - **Bolinha à direita**: alterna entre **Marcar como lida** e **Marcar como não lida**.
-- **Arquivar**: tira o aviso da caixa de entrada e também o marca como lido. Na aba **Arquivadas**, o mesmo botão vira **Devolver à caixa de entrada**.
-- No computador, esses botões aparecem ao passar o mouse. Em telas de toque, ficam sempre visíveis.
+  - No aviso já lido, a bolinha só aparece ao passar o mouse.
+  - Em tela de toque, a bolinha fica sempre visível.
+- **Arquivar** (ícone de caixa): tira o aviso da caixa de entrada e também o marca como lido.
+  - Na aba **Arquivadas**, o mesmo botão vira **Devolver à caixa de entrada**.
+  - No computador, o botão aparece ao passar o mouse. Em tela de toque, fica sempre visível.
+
+## Página Notificações
+- Mostra a caixa de entrada completa.
+- **Abas**:
+  - **Todas**;
+  - **Não lidas**, com a quantidade ao lado;
+  - **Arquivadas**.
+- **Categoria**: filtro com **Todas as categorias** e as categorias que valem para você (**Para você**, **Envelopes** e **Conta e plano**). Só aparece quando você tem mais de uma categoria. Por exemplo, o visualizador não vê esse filtro.
+- **Marcar todas como lidas**: marca como lidos todos os avisos. Se houver uma categoria escolhida, vale só para ela. Fica desativado quando não há nada não lido.
+- **Arquivar lidas**: arquiva de uma vez todos os avisos já lidos, ou só os da categoria escolhida.
+  - Não aparece na aba **Arquivadas**.
+  - Logo depois, é possível **Desfazer**.
+- O endereço da página guarda a aba e a categoria escolhidas. Você pode salvar o link ou voltar direto para aquela visão.
+- Abrir a página também zera o contador do sino.
+- Aviso no rodapé: "As notificações ficam disponíveis por 90 dias. O histórico completo de cada envelope continua na trilha de auditoria."
 
 ## Mensagens da lista
-- "Não foi possível carregar as notificações." com o botão **Tentar de novo**: houve falha de conexão. Clique em **Tentar de novo** ou recarregue a página.
-- **Nenhuma notificação por aqui**: "Aberturas, assinaturas, prazos e avisos da conta aparecem aqui assim que acontecerem."
-- **Tudo em dia**: "Você não tem notificações não lidas."
-- **Nada arquivado**: "Arquive o que já resolveu para manter a caixa de entrada só com o que falta fazer."
+- **"Nenhuma notificação por aqui"**: "Aberturas, assinaturas, prazos e avisos da conta aparecem aqui assim que acontecerem." Ainda não há avisos na aba **Todas**.
+- **"Tudo em dia"**: "Você não tem notificações não lidas." Aparece na aba **Não lidas**.
+- **"Nada arquivado"**: "Arquive o que já resolveu para manter a caixa de entrada só com o que falta fazer." Aparece na aba **Arquivadas**.
+- **"Não foi possível carregar as notificações."**: falha ao carregar. Clique em **Tentar de novo**. Se continuar, confira a conexão com a internet e recarregue a página.
 
-## Configurações › Notificações (preferências)
-Texto da tela: "Escolha o que aparece no sino do cabeçalho e o que também chega por e-mail. Cada mudança é salva na hora e vale só para você." Para quem envia envelopes, a tela acrescenta: "Os destinatários dos seus envelopes continuam recebendo os convites e avisos de sempre."
+## Preferências de notificação
+- Texto da página: "As notificações chegam no sino do cabeçalho. Aqui você escolhe o que aparece nele e o que também chega por e-mail. Cada mudança é salva na hora e vale só para você."
+  - Quem envia envelopes vê também: "Os destinatários dos seus envelopes continuam recebendo os convites e avisos de sempre."
+- Os avisos ficam em blocos por categoria. Cada linha mostra o nome e a descrição do aviso, com duas colunas:
+  - **No app**: liga ou desliga o aviso no sino.
+  - **Por e-mail**: liga ou desliga o e-mail que você recebe sobre aquele aviso.
+  - Quando o aviso não tem versão por e-mail, aparece "—" no lugar do interruptor.
+- **Como as mudanças são salvas**:
+  - Tudo vem ligado por padrão.
+  - Não há botão de salvar: cada interruptor é salvo na hora e aparece a confirmação "Preferências de notificação salvas.".
+- **Avisos obrigatórios** (**Cobrança vencida** e **Plano cancelado**): o interruptor **No app** fica travado, com a dica "Aviso obrigatório: não pode ser desligado no app."
+  - No **Plano cancelado**, o e-mail pode ser desligado.
+- As preferências são pessoais. Mudar as suas não afeta os outros usuários da conta.
+- O e-mail **Destinatário abriu o documento** é controlado só por aqui, individualmente.
+- Rodapé: "As notificações ficam no sino por 90 dias."
 
-- Os avisos são separados em cartões por categoria, com as colunas **Notificação**, **No app** e **Por e-mail**.
-- **No app**: liga ou desliga o aviso no sino.
-- **Por e-mail**: só aparece nos tipos que também têm e-mail. Nos demais, aparece "—".
-- Tudo vem **ligado** por padrão.
-- **Não há botão Salvar**: cada mudança é gravada na hora, com a mensagem "Preferências de notificação salvas."
-- O botão **Ver notificações** leva à página Notificações.
-- Nota no pé da página: "As notificações ficam no sino por 90 dias."
+## Quem recebe o quê (por perfil)
+- **Todos os perfis** (administrador, remetente e visualizador): categoria **Para você**.
+- **Administrador e remetente**: também **Envelopes que você enviou**.
+- **Só administradores**: também **Conta e plano**.
+- Cada pessoa só vê, nas preferências e na lista, os tipos que valem para o perfil dela.
 
-### Avisos e interruptores que não podem ser mudados
-- **Cobrança vencida** e **Plano cancelado** são obrigatórios no app. Ao passar o mouse no interruptor, aparece "Aviso obrigatório: não pode ser desligado no app."
-- **Por e-mail** de **Destinatário abriu o documento**: esse e-mail também depende da conta, em **Configurações da conta**. Se o administrador desligou esse e-mail para a conta toda, o interruptor fica travado com a dica "O administrador desligou este e-mail para a conta toda." Para resolver, um administrador precisa religar a opção em Configurações da conta.
+## Tipos de aviso
 
-## Quais avisos cada perfil recebe
-Cada pessoa só vê, no sino e nas preferências, os tipos que valem para o seu perfil.
-
-### Para você (todos os perfis)
+### Para você
 "Documentos da conta que aguardam a sua assinatura ou visualização e as respostas da equipe no painel Ajuda."
-- **Documento para você assinar**: "Quando chega a sua vez de assinar ou visualizar um envelope da conta. O aviso sai das não lidas quando você assina." Pode trazer a mensagem do remetente e a data "Disponível até".
-- **Resposta da equipe no painel Ajuda**: tem também por e-mail. "Por e-mail, só se você não estiver com o painel aberto."
+- **Documento para você assinar**: chegou a sua vez de assinar ou visualizar um envelope da conta.
+  - Traz a mensagem do remetente e a data limite, quando houver.
+  - Também avisa quando o envelope foi corrigido.
+  - O aviso sai das não lidas quando você assina.
+  - Sem opção de e-mail.
+- **Resposta da equipe no painel Ajuda**: alguém da equipe do ODSign respondeu à sua conversa.
+  - Clicar abre o painel Ajuda.
+  - **Por e-mail** disponível, mas o e-mail só sai se você não estiver com o painel aberto.
 
-### Envelopes que você enviou (administrador e remetente)
-"O andamento dos envelopes que você enviou: aberturas, assinaturas, recusas, prazos e convites que não chegaram." O visualizador não envia envelopes, então não recebe esses avisos.
-
-- **Destinatário abriu o documento** (também por e-mail): avisa a primeira vez que cada destinatário abre o envelope. É informativo: entra na lista já lido e não acende o sino.
-- **Destinatário assinou**: avisa cada assinatura enquanto faltar alguém e mostra quem ainda falta. Exemplos: "Aguardando Ana." ou "Agora é a sua vez."
-- **Envelope concluído** (também por e-mail): todos assinaram e o documento assinado já pode ser baixado.
-- **Destinatário recusou** (também por e-mail): mostra o motivo da recusa. A recusa encerra o envelope.
-- **Prazo acabando**: avisa quando os destinatários recebem o alerta de que o prazo está acabando.
-- **Envelope expirado**: o prazo acabou sem todas as assinaturas. O aviso orienta: "Para enviar de novo, faça uma cópia do envelope."
-- **Envelope anulado por outra pessoa**: um administrador anulou um envelope que você enviou. O aviso mostra o motivo.
-- **Convite não entregue**: o convite ou o lembrete pelo WhatsApp ou SMS não chegou ao destinatário. O aviso orienta conforme a causa:
-  - Se a cota mensal do plano acabou: "Corrija a forma de envio para e-mail ou fale com o administrador da conta."
+### Envelopes que você enviou
+"O andamento dos envelopes que você enviou: aberturas, assinaturas, recusas, prazos e convites que não chegaram."
+- **Destinatário abriu o documento**: a primeira vez que cada destinatário abre o envelope.
+  - É informativo: entra na lista já lido e não acende o sino.
+  - **Por e-mail** disponível.
+- **Destinatário assinou**: cada assinatura enquanto faltar alguém, com quem ainda falta.
+  - Exemplos: "Aguardando Ana." ou "Agora é a sua vez.", quando você também assina.
+- **Envelope concluído**: todos assinaram e o documento assinado já pode ser baixado. **Por e-mail** disponível.
+- **Destinatário recusou**: a recusa encerra o envelope e o aviso traz o motivo. **Por e-mail** disponível.
+- **Prazo acabando**: quando os destinatários recebem o aviso de que o prazo está acabando.
+- **Envelope expirado**: o prazo acabou sem todas as assinaturas. Para enviar de novo, faça uma cópia do envelope.
+- **Envelope anulado por outra pessoa**: um administrador anulou um envelope seu. Traz o motivo.
+- **Convite não entregue**: o convite ou o lembrete por WhatsApp ou SMS não chegou ao destinatário.
+  - Se a cota do plano acabou: "Corrija a forma de envio para e-mail ou fale com o administrador da conta."
   - Nos outros casos: "Confira o celular e reenvie pelo envelope."
-- **Envio em massa concluído**: mostra quantos envelopes saíram. Se alguma linha não saiu, o aviso orienta a ver o motivo de cada uma.
+- **Envio em massa concluído**: mostra quantos envelopes saíram do envio por planilha.
+  - Se alguma linha não saiu, o aviso fica em alerta e leva ao envio em massa, onde aparece o motivo de cada linha.
 
 ### Conta e plano (só administradores)
 "Limites do plano, cotas de WhatsApp e SMS e cobranças."
 
-**Limites e cotas**
-- **80% dos envelopes do mês**: enviado uma vez por mês.
-- **Limite de envelopes atingido**: enviado uma vez por mês. Os novos envios voltam no dia 1º do mês seguinte ou na hora, com um plano maior.
-- **Cota de WhatsApp ou SMS esgotada**: enviado uma vez por mês e por canal. Para continuar enviando, use o e-mail como forma de envio ou contrate um plano maior.
+A maioria desses avisos leva a **Plano e cobrança**.
 
-**Plano e pagamentos**
-- **Plano ativado**: o pagamento da contratação foi confirmado e o novo plano passou a valer.
-- **Pagamento confirmado**: é informativo. Entra na lista já lido e não acende o sino.
-- **Cobrança vencida**: é obrigatório no app. A conta pode ser suspensa depois de alguns dias em atraso.
-
-**Teste grátis e dias grátis** (todos também por e-mail)
-- **Teste grátis acabando**: chega três dias antes do fim do teste.
-- **Teste grátis encerrado**: o teste terminou sem assinatura.
-- **Dias grátis acabando**: chega três dias antes do fim do período grátis do plano de entrada, que não é renovado.
-- **Conta suspensa no fim dos dias grátis**: o período grátis terminou sem um plano pago.
-
-**Cancelamento do plano** (todos também por e-mail)
-- **Plano cancelado**: é obrigatório no app, e o e-mail serve de comprovante.
-- **Cancelamento do plano desfeito**: o e-mail serve de comprovante.
-- **Plano cancelado acabando**: chega três dias antes do último dia do plano cancelado.
-- **Plano cancelado encerrado**: o período pago terminou.
-
-Os avisos de plano e cobrança levam a **Plano e cobrança**.
+- **Uso e limites**:
+  - **80% dos envelopes do mês**: uma vez por mês, quando a conta usa 80% dos envelopes do plano.
+  - **Limite de envelopes atingido**: uma vez por mês. Novos envios voltam no dia 1º do mês seguinte, ou na hora com um plano maior.
+  - **Cota de WhatsApp ou SMS esgotada**: uma vez por mês e por canal. Convites e lembretes por aquele canal não saem até o dia 1º do mês seguinte. Use o e-mail como forma de envio ou contrate um plano maior.
+- **Pagamentos**:
+  - **Plano ativado**: o pagamento da contratação foi confirmado e os novos limites já valem.
+  - **Pagamento confirmado**: cada cobrança paga. É informativo: entra já lido e não acende o sino.
+  - **Cobrança vencida**: aviso obrigatório no app. Pague para manter a conta ativa: depois de alguns dias em atraso, ela é suspensa.
+- **Teste e dias grátis**:
+  - **Teste grátis acabando**: três dias antes do fim do teste grátis. **Por e-mail** disponível.
+  - **Teste grátis encerrado**: a conta voltou ao plano gratuito ou foi suspensa até contratar um plano. **Por e-mail** disponível.
+  - **Dias grátis acabando**: três dias antes do fim do período grátis do plano de entrada, que não é renovado. **Por e-mail** disponível.
+  - **Conta suspensa no fim dos dias grátis**: para reativar, contrate um plano em **Plano e cobrança**. **Por e-mail** disponível.
+- **Cancelamento do plano**:
+  - **Plano cancelado**: a cobrança recorrente para na hora e o plano segue até o fim do período pago.
+    - Aviso obrigatório no app.
+    - O e-mail serve de comprovante.
+  - **Cancelamento do plano desfeito**: a renovação automática volta como antes. O e-mail serve de comprovante.
+  - **Plano cancelado acabando**: três dias antes do último dia do plano cancelado. **Por e-mail** disponível.
+  - **Plano cancelado encerrado**: a conta foi para o plano gratuito ou ficou suspensa até contratar um plano. **Por e-mail** disponível.
+- **Aplicativos conectados**:
+  - **Aplicativo conectado**: outro administrador conectou um aplicativo à conta. Leva a **Configurações › API › Aplicativos conectados**.
+  - **Aplicativo desconectado**: o aplicativo deixou de ter acesso. O motivo pode ser:
+    - um administrador desconectou;
+    - o próprio aplicativo desfez a conexão;
+    - quem autorizou deixou de ser administrador;
+    - o ODSign desfez a conexão por segurança.
 
 ## Modo "acessar como"
-Quando alguém acessa a conta no lugar de outra pessoa, tudo fica só para leitura:
-- Abrir o painel não zera o contador da pessoa.
-- Não aparecem os botões de marcar como lida nem de arquivar.
-- Na página Notificações aparece: "No "acessar como" as notificações ficam só para leitura: nada é marcado como lido ou arquivado."
-- Nas preferências aparece: "As preferências são da própria pessoa: no "acessar como" elas não podem ser alteradas."
-- Se alguém tentar mudar mesmo assim, a resposta é: "No "acessar como" as notificações ficam só para leitura." ou "As preferências são da própria pessoa: não podem ser alteradas no "acessar como"."
+- Quando a conta é visualizada no modo "acessar como", as notificações ficam só para leitura:
+  - o contador do sino não zera;
+  - nada é marcado como lido ou arquivado;
+  - os botões de marcar e arquivar não aparecem.
+- Aviso na página Notificações: "No "acessar como" as notificações ficam só para leitura: nada é marcado como lido ou arquivado."
+- Aviso nas preferências: "As preferências são da própria pessoa: no "acessar como" elas não podem ser alteradas." Os interruptores ficam desativados.
+- Para mudar as preferências, a própria pessoa precisa entrar com o login dela.
 
 ## Dúvidas comuns
-- **O número do sino sumiu, mas os avisos continuam destacados.** É o esperado: o contador mostra os avisos novos e zera ao abrir o painel. Os avisos continuam não lidos até serem abertos ou marcados como lidos.
-- **Um aviso antigo sumiu.** As notificações ficam disponíveis por 90 dias. O histórico completo de cada envelope está na trilha de auditoria.
-- **O aviso de abertura não acendeu o sino.** **Destinatário abriu o documento** e **Pagamento confirmado** são informativos: entram já lidos.
-- **Não recebo aviso da minha própria assinatura ou envio.** Ações da própria pessoa não geram aviso para ela.
-- **Sou visualizador e não vejo avisos de envelopes enviados.** Esses avisos são só para quem envia envelopes (administrador e remetente).
-- **Não vejo a categoria Conta e plano.** Ela é só para administradores da conta.
-- **Não consigo desligar Cobrança vencida ou Plano cancelado.** Esses avisos são obrigatórios no app. O e-mail de **Plano cancelado** pode ser desligado.
-- **Desliguei as notificações. Meus destinatários deixam de receber os convites?** Não. As preferências valem só para você.
-- **O botão Marcar todas como lidas está apagado.** Não há avisos não lidos.
+- **"O sino zerou, mas ainda tenho avisos não lidos."**
+  - O número do sino conta só os avisos novos desde a última abertura.
+  - Os não lidos continuam na aba **Não lidas** até você abri-los, usar **Marcar como lida** ou **Marcar todas como lidas**.
+- **"Não recebi aviso quando o destinatário abriu o documento."**
+  - Esse aviso é informativo: entra na lista já lido, sem acender o sino.
+  - Confira também se **No app** e **Por e-mail** estão ligados nas preferências.
+- **"Quero parar de receber e-mails de abertura, conclusão ou recusa."**
+  - Desligue **Por e-mail** no aviso correspondente, em **Preferências de notificação**.
+  - Os destinatários continuam recebendo os convites e avisos deles.
+- **"Não consigo desligar Cobrança vencida ou Plano cancelado no app."**
+  - São avisos obrigatórios.
+  - No **Plano cancelado**, só o e-mail pode ser desligado.
+- **"Não vejo avisos de envelopes nem do plano."**
+  - Avisos de envelopes enviados valem para administradores e remetentes.
+  - Avisos de **Conta e plano** valem só para administradores.
+  - O visualizador vê apenas **Para você**.
+- **"Assinei e não recebi notificação."** Suas próprias ações não geram aviso para você.
+- **"Uma notificação sumiu."**
+  - Pode ter sido arquivada: veja a aba **Arquivadas** na página Notificações.
+  - As notificações ficam disponíveis por 90 dias. O histórico completo do envelope continua na trilha de auditoria.
+- **"Mudei a preferência e outro administrador ainda recebe."** As preferências valem só para quem as alterou. Cada pessoa ajusta as suas.
+- **"Onde clico em salvar?"** Não há botão: cada mudança é salva na hora.
