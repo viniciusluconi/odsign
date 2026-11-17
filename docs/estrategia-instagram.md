@@ -110,7 +110,7 @@ Nichos abertos: contabilidade, imóveis, advocacia e RH. Em 17/11, 16 de 39 perf
 
 ## Registro dos lotes
 
-O painel de Redes Sociais ainda não estava na produção em 17/11/2026 à noite (versão 1.0.15): até ele ser publicado, o registro segue neste CSV, que o painel importa em Seguidores.
+Cada perfil seguido entra em `docs/estrategia-instagram-seguidos.csv`; aqui fica o resumo de cada bloco.
 
 | Data | Seguidos | Nichos | Situação |
 |---|---|---|---|
