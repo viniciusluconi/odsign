@@ -69,7 +69,7 @@ class TemplateController extends Controller
     {
         $copy = $this->service->duplicate($template, auth()->user(), asTemplate: true);
 
-        return redirect()->route('envelopes.prepare', $copy)->with('success', 'Cópia do modelo criada.');
+        return redirect()->route('envelopes.prepare', $copy)->with('success', 'Modelo duplicado.');
     }
 
     public function destroy(Envelope $template)
@@ -77,7 +77,7 @@ class TemplateController extends Controller
         abort_unless(auth()->user()->isAdmin() || $template->sender_id === auth()->id(), 403);
         $template->delete();
 
-        return back()->with('success', 'Modelo eliminado.')->with('undo', ['url' => route('templates.restore', $template->id), 'label' => 'Desfazer']);
+        return back()->with('success', 'Modelo excluído.')->with('undo', ['url' => route('templates.restore', $template->id), 'label' => 'Desfazer']);
     }
 
     public function restore(Envelope $template)

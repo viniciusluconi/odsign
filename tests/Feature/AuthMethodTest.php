@@ -339,7 +339,7 @@ class AuthMethodTest extends TestCase
         Mail::fake();
         $sender = User::factory()->create();
         $env = $this->draft($sender);
-        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('authMethods.email.available', true)->where('authMethods.email.label', 'Token por e-mail'));
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('authMethods.email.available', true)->where('authMethods.email.label', 'Código por e-mail'));
         $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'email'])])->assertSessionHasNoErrors();
         $r = $env->recipients()->first();
         $this->assertSame('email', $r->authMethod());

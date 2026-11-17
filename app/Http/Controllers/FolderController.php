@@ -33,7 +33,7 @@ class FolderController extends Controller
         $folder->delete();
 
         return redirect()->route('envelopes.index')
-            ->with('success', 'Pasta eliminada. Os envelopes continuam em "Todos os envelopes".')
+            ->with('success', 'Pasta excluída. Os envelopes continuam em "Todos os envelopes".')
             ->with('undo', ['url' => route('folders.restore', $folder->id), 'label' => 'Desfazer']);
     }
 

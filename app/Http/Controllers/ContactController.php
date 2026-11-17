@@ -15,7 +15,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Agenda de contatos da conta: todos os usuários da conta veem, usam, editam, eliminam e restauram qualquer contato
+ * Agenda de contatos da conta: todos os usuários da conta veem, usam, editam, excluem e restauram qualquer contato
  * (não há contato pessoal). Só o nome é obrigatório.
  */
 class ContactController extends Controller implements HasMiddleware
@@ -36,7 +36,7 @@ class ContactController extends Controller implements HasMiddleware
         }];
     }
 
-    /** Ações em lote nos contatos selecionados: eliminar (com Desfazer) e restaurar. */
+    /** Ações em lote nos contatos selecionados: excluir (com Desfazer) e restaurar. */
     public function bulk(Request $request)
     {
         $data = $request->validate([
@@ -53,7 +53,7 @@ class ContactController extends Controller implements HasMiddleware
             $data['action'] === 'delete' ? $c->delete() : $c->restore();
         }
         $n = $contacts->count();
-        $back = back()->with('success', $data['action'] === 'delete' ? "{$n} contato(s) eliminado(s)." : "{$n} contato(s) restaurado(s).");
+        $back = back()->with('success', $data['action'] === 'delete' ? "{$n} contato(s) excluído(s)." : "{$n} contato(s) restaurado(s).");
 
         return $data['action'] === 'delete' && $n
             ? $back->with('undo', ['url' => route('contacts.bulk'), 'label' => 'Desfazer', 'data' => ['action' => 'restore', 'ids' => $contacts->pluck('id')->values()->all()]])
@@ -121,7 +121,7 @@ class ContactController extends Controller implements HasMiddleware
     {
         $contact->delete();
 
-        return back()->with('success', 'Contato eliminado.')->with('undo', ['url' => route('contacts.restore', $contact->id), 'label' => 'Desfazer']);
+        return back()->with('success', 'Contato excluído.')->with('undo', ['url' => route('contacts.restore', $contact->id), 'label' => 'Desfazer']);
     }
 
     public function restore(Contact $contact)
