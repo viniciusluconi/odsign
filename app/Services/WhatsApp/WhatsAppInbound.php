@@ -6,13 +6,13 @@ use App\Jobs\AnswerWhatsAppReply;
 use App\Jobs\FetchWhatsAppMedia;
 use App\Models\JourneySend;
 use App\Models\SupportConversation;
-use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Journeys\JourneyService;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
+use App\Services\Support\AppSupport;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Bus;
@@ -22,9 +22,10 @@ use Illuminate\Support\Str;
 
 /**
  * Mensagens recebidas no WhatsApp da plataforma (campo "messages" do webhook) e o "parar ofertas" do próprio WhatsApp
- * (campo "user_preferences"):
+ * (campo "user_preferences", que também avisa quando a pessoa retoma as ofertas):
  *
- * - SAIR (também PARAR, CANCELAR, STOP) ou "Parar promoções": tira o aceite na hora e confirma.
+ * - SAIR (também PARAR, CANCELAR, STOP) ou "Parar promoções": tira a pessoa e o número do marketing na hora (também a
+ *   conversa de quem não tem cadastro) e confirma.
  * - "Quero ajuda", "Falar com alguém", "Tive dificuldade" e nota de 0 a 6: resposta automática, e-mail ao suporte
  *   (Superadmins) e marketing suspenso por 7 dias.
  * - "Gostei muito" e nota 9 ou 10: agradecimento (e o link de avaliação, se configurado); "Foi ok" e 7 ou 8: pergunta
@@ -75,13 +76,19 @@ class WhatsAppInbound
         }
     }
 
-    /** @param  array<string, mixed>  $value  valor do campo "user_preferences" */
+    /** @param  array<string, mixed>  $value  valor do campo "user_preferences" (stop: parou as ofertas; resume: retomou) */
     public function preferences(array $value): void
     {
         foreach ($value['user_preferences'] ?? [] as $p) {
-            if (is_array($p) && ($p['category'] ?? null) === 'marketing_messages' && ($p['value'] ?? null) === 'stop') {
-                $this->consent->revokeWhatsapp(is_string($p['wa_id'] ?? null) ? $p['wa_id'] : null, 'meta');
+            if (! is_array($p) || ($p['category'] ?? null) !== 'marketing_messages') {
+                continue;
             }
+            $waId = is_string($p['wa_id'] ?? null) ? $p['wa_id'] : null;
+            match ($p['value'] ?? null) {
+                'stop' => $this->consent->revokeWhatsapp($waId, 'meta'),
+                'resume' => $this->consent->resumeWhatsapp($waId, 'meta'),
+                default => null,
+            };
         }
     }
 
@@ -158,7 +165,7 @@ class WhatsAppInbound
             $journey->update(['reply' => mb_substr((string) $text, 0, 60), 'replied_at' => now()]);
         }
         if ($intent === 'optout') {
-            $this->consent->revokeWhatsapp($number, 'whatsapp');
+            $this->consent->revokeWhatsapp($number, 'whatsapp', $bsuid);
             // Sem número conhecido: sai o usuário que recebeu a mensagem respondida (jornada, boas-vindas).
             if ($number === '' && $user) {
                 $this->consent->revoke($user, ['whatsapp'], 'whatsapp');
@@ -168,6 +175,10 @@ class WhatsAppInbound
             $this->consent->pause($user, 7);
         }
         $conversation = $this->chat->received($reply, is_string($profile['profile']['name'] ?? null) ? $profile['profile']['name'] : null, $user);
+        if ($intent === 'optout' && ! $conversation->marketing_stopped_at) {
+            // Primeira mensagem do número: a conversa nasceu agora e guarda o pedido (o modelo de marketing do Chat confere).
+            $conversation->forceFill(['marketing_stopped_at' => now()])->save();
+        }
         if (! in_array($type, self::SILENT, true)) {
             // Com a IA, espera alguns segundos: quem manda várias mensagens seguidas recebe uma resposta só.
             $job = AnswerWhatsAppReply::dispatch($reply->id);
@@ -362,15 +373,16 @@ class WhatsAppInbound
         ]));
         $messages = $reply->text ? [['label' => 'Mensagem', 'text' => $reply->text]] : [];
         $url = $conversation ? route('superadmin.support.index', ['conversa' => $conversation->id]) : null;
-        // Sino da equipe (módulo Integrações): junta as mensagens da mesma conversa enquanto ninguém abre o aviso.
+        // Sino da equipe (módulo Atendimento): junta as mensagens da mesma conversa enquanto ninguém abre o aviso. O e-mail
+        // vai para as mesmas pessoas (quem pode abrir o Chat).
         app(PlatformAlerts::class)->whatsappSupport($reply);
-        $team = User::where('is_superadmin', true)->where('status', 'active')->pluck('email')->filter()->unique();
+        $team = AppSupport::teamEmails();
         foreach ($team as $to) {
             app(Notifier::class)->plain($to, 'WhatsApp: '.$label.($user ? ' de '.$user->name : ''), $label.' pelo WhatsApp', [], $url ? 'Responder no Chat' : null, $url, null, [
                 'icon' => 'lembrete',
                 'lead' => $aiAnswering
-                    ? 'A pessoa pediu para falar com alguém no WhatsApp da plataforma. A IA continua atendendo; para falar você com a pessoa, assuma a conversa pelo Chat em Superadmin › WhatsApp (dentro de 24 h da última mensagem da pessoa).'
-                    : 'Mensagem recebida no WhatsApp da plataforma. Responda pelo Chat em Superadmin › WhatsApp (dentro de 24 h da última mensagem da pessoa) ou pelo e-mail.',
+                    ? 'A pessoa pediu para falar com alguém no WhatsApp da plataforma. A IA continua atendendo; para falar você com a pessoa, assuma a conversa em Superadmin › Atendimento (dentro de 24 h da última mensagem da pessoa).'
+                    : 'Mensagem recebida no WhatsApp da plataforma. Responda em Superadmin › Atendimento (dentro de 24 h da última mensagem da pessoa) ou pelo e-mail.',
                 'replyToEmail' => $user?->email,
                 'details' => $details,
                 'messages' => $messages,

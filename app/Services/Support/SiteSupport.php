@@ -28,9 +28,9 @@ use Symfony\Component\HttpFoundation\Cookie;
  *   quem digitar o mesmo número depois.
  * - Celular igual ao de um usuário (o cadastro exige o celular): a conversa fica ligada ao cadastro dele (user_id e
  *   account_id), como no WhatsApp, só como pista para a equipe; a IA não vê essa ligação.
- * - Dicas e ofertas pelo WhatsApp: uma pergunta no chat, uma vez por contato (MarketingConsent::setContact, com a prova),
- *   para a jornada de quem conversou e não se cadastrou (App\Services\Journeys). O contato entra na agenda do Chat do
- *   WhatsApp (WhatsAppChat::contacts).
+ * - Dicas e ofertas pelo WhatsApp: uma pergunta no chat, uma vez por contato (MarketingConsent::setContact, com a prova;
+ *   "Agora não" tira o contato do marketing), para a jornada de quem conversou e não se cadastrou
+ *   (App\Services\Journeys). O contato entra na agenda do Chat do WhatsApp (WhatsAppChat::contacts).
  * - A conversa fica presa a um token aleatório de TOKEN_LENGTH caracteres, guardado no banco só como hash (token_hash)
  *   e no navegador no cookie COOKIE: HttpOnly (o JavaScript da página não lê), só nos caminhos /atendimento e no
  *   domínio principal (cookieDomain), para o site e a central de ajuda dividirem a mesma conversa. Sem o cookie, a

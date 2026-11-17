@@ -13,16 +13,17 @@ use Illuminate\Support\Collection;
  * com o nome informado. Nada disso é conferido:
  * - o celular igual ao de um usuário liga a conversa ao cadastro dele só como pista para a equipe (linkedUser), nunca
  *   como identidade: os dados da conta continuam só depois do código no e-mail da conta (user_id, verified_at);
- * - o aceite de dicas e ofertas pelo WhatsApp dado no chat (marketing_whatsapp_at, com a prova em consent_events) vale
- *   para a jornada de quem conversou e não se cadastrou (App\Services\Journeys).
+ * - a resposta à pergunta das ofertas pelo WhatsApp no chat (o aceite em marketing_whatsapp_at; "Agora não", SAIR e os
+ *   outros pedidos para parar em marketing_whatsapp_stopped_at, com a prova em consent_events) vale para a jornada de
+ *   quem conversou e não se cadastrou (App\Services\Journeys), que vai para todos, menos quem pediu para parar.
  *
  * Os contatos antigos (antes de 13/11/2026) têm o e-mail do formulário e podem não ter celular.
  */
 class SupportContact extends Model
 {
-    protected $fillable = ['name', 'email', 'phone', 'company', 'user_id', 'verified_at', 'marketing_whatsapp_at', 'marketing_prompted_at', 'last_seen_at'];
+    protected $fillable = ['name', 'email', 'phone', 'company', 'user_id', 'verified_at', 'marketing_whatsapp_at', 'marketing_prompted_at', 'marketing_whatsapp_stopped_at', 'last_seen_at'];
 
-    protected $casts = ['verified_at' => 'datetime', 'marketing_whatsapp_at' => 'datetime', 'marketing_prompted_at' => 'datetime', 'last_seen_at' => 'datetime'];
+    protected $casts = ['verified_at' => 'datetime', 'marketing_whatsapp_at' => 'datetime', 'marketing_prompted_at' => 'datetime', 'marketing_whatsapp_stopped_at' => 'datetime', 'last_seen_at' => 'datetime'];
 
     public function user(): BelongsTo
     {

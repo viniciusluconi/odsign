@@ -22,10 +22,10 @@ class LegalAnthropicTest extends TestCase
 
     public function test_privacy_policy_shows_the_assistant_and_anthropic_in_the_current_version(): void
     {
-        $this->assertSame('2.9', LegalInfo::VERSION);
+        $this->assertSame('2.10', LegalInfo::VERSION);
 
         $this->get("{$this->site}/privacidade")->assertOk()
-            ->assertSee('Versão 2.9')->assertSee('Vigente desde 14/11/2026')
+            ->assertSee('Versão 2.10')->assertSee('Vigente desde 16/11/2026')
             ->assertSee('3.4. Atendimento pelo WhatsApp, pelo chat do app e pelo chat do site')->assertSee('assistente virtual')
             // Onde o assistente se identifica: no WhatsApp, na primeira resposta; nos chats do app e do site, no título da janela.
             ->assertSee('identificada como assistente virtual: no WhatsApp, na primeira resposta; no chat do app e no do site, no título da janela da conversa')
@@ -38,7 +38,7 @@ class LegalAnthropicTest extends TestCase
             ->assertSee('enviamos à Anthropic o nome informado, a página e o texto das mensagens da conversa')
             ->assertSee('o WhatsApp não vai à Anthropic')
             ->assertSee('no chat do site, o nome informado, a página e o texto das mensagens')
-            ->assertSee('13.3. Quem conversa pelo chat do site sem ter cadastro pode autorizar, no próprio chat, dicas, novidades e ofertas pelo WhatsApp informado')
+            ->assertSee('13.3. Quem conversa com a gente pelo chat do site sem ter cadastro, ou escreve para o nosso WhatsApp, também pode receber dicas, novidades e ofertas pelo WhatsApp')
             ->assertSee('no WhatsApp e no chat do site, para responder sobre a conta, o assistente primeiro confirma a identidade por um código enviado ao e-mail da conta')
             ->assertSee('O site e a central de ajuda usam só cookies e armazenamento local necessários, listados abaixo')
             // Chat do app: o que vai à Anthropic, sem código (a sessão), e a equipe respondendo no painel.
@@ -78,7 +78,7 @@ class LegalAnthropicTest extends TestCase
         $this->assertSame('13/12/2026', Dates::date(LegalInfo::ANTHROPIC_SUBPROCESSOR_FROM));
 
         $this->get("{$this->site}/tratamento-de-dados")->assertOk()
-            ->assertSee('Versão 2.9')
+            ->assertSee('Versão 2.10')
             // A conversa do atendimento é dado da Operadora como controladora, salvo os trechos de envelope citados.
             ->assertSee('as conversas do atendimento pelo WhatsApp, pelo chat do app (botão Ajuda) e pelo chat do site e da central de ajuda com Usuários, Destinatários e visitantes, exceto os dados de envelopes que o assistente virtual consultar e citar nas respostas, que continuam sendo Dados do Cliente')
             ->assertSee('no WhatsApp e no chat do site, o assistente virtual só consulta os envelopes depois de confirmar a identidade do Usuário por um código enviado ao e-mail dele')

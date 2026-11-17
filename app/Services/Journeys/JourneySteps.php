@@ -4,15 +4,15 @@ namespace App\Services\Journeys;
 
 /**
  * Etapas das jornadas de relacionamento (docs/estrategia-whatsapp.md). Cada etapa usa a ação de WhatsApp de mesmo
- * nome (Superadmin › WhatsApp › Ações › Relacionamento com clientes).
+ * nome (Superadmin › WhatsApp › Mensagens › Relacionamento com clientes).
  *
- * - kind: account = mensagem da conta (contrato, sem aceite, sem teto, a qualquer hora); marketing = só com o aceite,
- *   dentro do teto (4 a cada 30 dias), do horário (dias úteis 9h–19h, sábado 9h–13h) e com grupo de controle.
+ * - kind: account = mensagem da conta (contrato, sem aceite, sem teto, a qualquer hora); marketing = para quem não pediu
+ *   para parar, dentro do teto (4 a cada 30 dias), do horário (dias úteis 9h–19h, sábado 9h–13h) e com grupo de controle.
  * - tier: prioridade (1 conta e pedido; 2 gatilhos de uso; 3 jornada; 4 campanhas; 5 resumo e novidades). As de
  *   tier 4 e 5 usam no máximo 3 das 4 vagas: a última fica para os gatilhos e a jornada.
  * - spacing: horas mínimas desde a última mensagem de marketing (72; os gatilhos que perdem valor esperam 24).
  * - audience: admin = só administradores da conta; sender = quem pode enviar (administrador ou remetente); lead = quem
- *   conversou pelo chat do site, aceitou as ofertas ali e não tem cadastro (contato do site, sem usuário).
+ *   conversou pelo chat do site, não pediu para parar e não tem cadastro (contato do site, sem usuário).
  * - links: destino de cada botão de link, na ordem (app, help:{categoria}/{artigo}, plan = Plano e cobrança, signup =
  *   cadastro público, site:{caminho} = página do site).
  * - expires: dias de atraso depois dos quais a etapa perde o sentido e é descartada.

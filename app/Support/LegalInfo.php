@@ -16,9 +16,9 @@ use Illuminate\Support\Facades\Cache;
 class LegalInfo
 {
     /** Versão e vigência dos documentos legais (mude ao publicar uma nova versão). */
-    public const VERSION = '2.9';
+    public const VERSION = '2.10';
 
-    public const EFFECTIVE = '14/11/2026';
+    public const EFFECTIVE = '16/11/2026';
 
     /**
      * Suboperador novo com o aviso prévio de 30 dias do Acordo de tratamento de dados (item 7.2): a Anthropic, para o

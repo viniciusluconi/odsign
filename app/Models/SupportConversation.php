@@ -57,9 +57,9 @@ class SupportConversation extends Model
     /** Sem canal informado, a conversa é do WhatsApp (o padrão da coluna, já no objeto antes de gravar). */
     protected $attributes = ['channel' => 'whatsapp'];
 
-    protected $fillable = ['channel', 'wa_id', 'bsuid', 'phone', 'name', 'contact_name', 'contact_source', 'user_id', 'account_id', 'phone_number_id', 'mode', 'assigned_to', 'handoff_reason', 'verified_user_id', 'verified_at', 'last_inbound_at', 'last_message_at', 'last_preview', 'last_direction', 'unread', 'answered_reply_id', 'opened_at', 'nudged_at', 'rating_requested_at', 'closed_at', 'rating', 'typing_until', 'last_seen_at', 'screen', 'user_unread', 'contact_id', 'token_hash', 'origin'];
+    protected $fillable = ['channel', 'wa_id', 'bsuid', 'phone', 'name', 'contact_name', 'contact_source', 'user_id', 'account_id', 'phone_number_id', 'mode', 'assigned_to', 'handoff_reason', 'verified_user_id', 'verified_at', 'last_inbound_at', 'last_message_at', 'last_preview', 'last_direction', 'unread', 'answered_reply_id', 'opened_at', 'nudged_at', 'rating_requested_at', 'closed_at', 'rating', 'typing_until', 'last_seen_at', 'screen', 'user_unread', 'contact_id', 'token_hash', 'origin', 'marketing_stopped_at'];
 
-    protected $casts = ['verified_at' => 'datetime', 'last_inbound_at' => 'datetime', 'last_message_at' => 'datetime', 'unread' => 'integer', 'answered_reply_id' => 'integer', 'opened_at' => 'datetime', 'nudged_at' => 'datetime', 'rating_requested_at' => 'datetime', 'closed_at' => 'datetime', 'rating' => 'integer', 'typing_until' => 'datetime', 'last_seen_at' => 'datetime', 'user_unread' => 'integer', 'origin' => 'array'];
+    protected $casts = ['verified_at' => 'datetime', 'last_inbound_at' => 'datetime', 'last_message_at' => 'datetime', 'unread' => 'integer', 'answered_reply_id' => 'integer', 'opened_at' => 'datetime', 'nudged_at' => 'datetime', 'rating_requested_at' => 'datetime', 'closed_at' => 'datetime', 'rating' => 'integer', 'typing_until' => 'datetime', 'last_seen_at' => 'datetime', 'user_unread' => 'integer', 'origin' => 'array', 'marketing_stopped_at' => 'datetime'];
 
     public function user(): BelongsTo
     {

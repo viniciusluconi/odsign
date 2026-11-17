@@ -159,20 +159,24 @@ class SiteChatLeadsTest extends TestCase
         $this->assertSame(1, ActivityLog::where('action', 'support_offers_accepted')->count());
         $this->assertFalse($this->start()->json('thread.offer'), 'outra conversa do mesmo número não pergunta de novo');
 
-        // Agora não: só registra que respondeu (sem prova de aceite).
+        // Agora não: o contato fica de fora do marketing (o pedido para parar fica registrado, sem texto de aceite).
         $other = $this->token($this->start(['celular' => '(21) 99876-5432']));
         $this->offers($other, false)->assertOk()->assertJsonPath('offer', false);
         $declined = SupportContact::where('phone', '5521998765432')->sole();
-        $this->assertSame([true, null], [(bool) $declined->marketing_prompted_at, $declined->marketing_whatsapp_at]);
-        $this->assertSame(1, ConsentEvent::count());
+        $this->assertSame([true, null, true], [(bool) $declined->marketing_prompted_at, $declined->marketing_whatsapp_at, (bool) $declined->marketing_whatsapp_stopped_at]);
+        $this->assertFalse(app(MarketingConsent::class)->contactActive($declined));
+        $refusal = ConsentEvent::latest('id')->first();
+        $this->assertSame([$declined->id, false, 'site_chat', null], [$refusal->contact_id, $refusal->granted, $refusal->source, $refusal->text]);
+        $this->assertSame(2, ConsentEvent::count());
         $this->assertSame(1, ActivityLog::where('action', 'support_offers_declined')->count());
 
         // Celular de outro país: sem pergunta (o marketing só vai para celulares brasileiros).
         $this->assertFalse($this->start(['celular' => '+1 415 555 0100'])->json('thread.offer'));
 
-        // SAIR pelo WhatsApp (a Meta manda o número sem o 9): o aceite sai, com o registro.
+        // SAIR pelo WhatsApp (a Meta manda o número sem o 9): o contato sai do marketing, com o registro.
         $this->assertSame(1, app(MarketingConsent::class)->revokeWhatsapp('551187654321', 'whatsapp'));
         $this->assertNull($contact->fresh()->marketing_whatsapp_at);
+        $this->assertNotNull($contact->fresh()->marketing_whatsapp_stopped_at);
         $this->assertSame([false, 'whatsapp'], [ConsentEvent::latest('id')->first()->granted, ConsentEvent::latest('id')->first()->source]);
     }
 
@@ -181,12 +185,12 @@ class SiteChatLeadsTest extends TestCase
     public function test_site_contacts_are_in_the_whatsapp_agenda_and_name_its_conversations(): void
     {
         $this->contact();
-        SupportContact::create(['name' => 'Bia Costa', 'phone' => '5521998765432']);
+        SupportContact::create(['name' => 'Bia Costa', 'phone' => '5521998765432', 'marketing_prompted_at' => now(), 'marketing_whatsapp_stopped_at' => now()]);
         $chat = app(WhatsAppChat::class);
 
         $rows = collect($chat->contacts()['contacts'])->keyBy('name');
-        $this->assertSame(['site', 'Chat do site · aceitou ofertas', '+55 11 98765-4321'], [$rows['Ana Lima']['source'], $rows['Ana Lima']['detail'], $rows['Ana Lima']['phone']]);
-        $this->assertSame('Chat do site', $rows['Bia Costa']['detail']);
+        $this->assertSame(['site', 'Chat do site', '+55 11 98765-4321'], [$rows['Ana Lima']['source'], $rows['Ana Lima']['detail'], $rows['Ana Lima']['phone']]);
+        $this->assertSame('Chat do site · não quer ofertas', $rows['Bia Costa']['detail'], 'respondeu "Agora não"');
         $this->assertSame(['Ana Lima'], array_column($chat->contacts('87654321')['contacts'], 'name'), 'a busca pelo número acha o contato do site');
 
         // Conversa com o número (Nova conversa ou mensagem recebida): o nome vem do chat do site.
@@ -198,13 +202,13 @@ class SiteChatLeadsTest extends TestCase
         User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id, 'name' => 'Ana Lima Souza', 'phone' => '5511987654321']);
         $this->assertSame('Ana Lima Souza', collect($chat->contacts('Ana')['contacts'])->firstWhere('phone', '+55 11 98765-4321')['name']);
 
-        // Modelo de marketing: liberado para o contato do site que aceitou; bloqueado para quem não aceitou.
+        // Modelo de marketing: bloqueado para quem respondeu "Agora não"; liberado para quem não respondeu (sem aceite).
         $this->whatsappReady();
         $sa = User::factory()->superadmin()->create();
         $lead = SupportConversation::create(['wa_id' => '552198765432', 'phone' => '5521998765432', 'last_message_at' => now()]);
         $blocked = collect($this->actingAs($sa)->getJson($this->app('superadmin.whatsapp.chat.templates', $lead))->assertOk()->json('templates'))->firstWhere('name', 'odsign_lead_planos');
-        $this->assertStringContainsString('aceitou receber ofertas', (string) $blocked['blocked']);
-        SupportContact::where('phone', '5521998765432')->update(['marketing_whatsapp_at' => now()]);
+        $this->assertStringContainsString('pediu para parar', (string) $blocked['blocked']);
+        SupportContact::where('phone', '5521998765432')->update(['marketing_whatsapp_stopped_at' => null]);
         $allowed = collect($this->getJson($this->app('superadmin.whatsapp.chat.templates', $lead))->json('templates'))->firstWhere('name', 'odsign_lead_planos');
         $this->assertNull($allowed['blocked']);
     }
@@ -215,9 +219,10 @@ class SiteChatLeadsTest extends TestCase
     {
         $this->whatsappReady();
         $this->plans();
-        // Conversou ontem às 9h: o retorno sai hoje às 10h. Sem aceite e com cadastro, nada.
-        $ana = $this->contact(['created_at' => Carbon::parse('2026-11-16 09:00', 'America/Sao_Paulo')]);
-        $this->contact(['name' => 'Sem Aceite', 'phone' => '5511911112222', 'marketing_whatsapp_at' => null, 'created_at' => Carbon::parse('2026-11-16 09:00', 'America/Sao_Paulo')]);
+        // Conversou ontem às 9h e não respondeu à pergunta das ofertas: o retorno sai hoje às 10h. Quem respondeu "Agora
+        // não" e quem tem cadastro, nada.
+        $ana = $this->contact(['marketing_whatsapp_at' => null, 'marketing_prompted_at' => null, 'created_at' => Carbon::parse('2026-11-16 09:00', 'America/Sao_Paulo')]);
+        $this->contact(['name' => 'Agora Não', 'phone' => '5511911112222', 'marketing_whatsapp_at' => null, 'marketing_whatsapp_stopped_at' => now()->subDay(), 'created_at' => Carbon::parse('2026-11-16 09:00', 'America/Sao_Paulo')]);
         $plan = Plan::factory()->create();
         User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id, 'phone' => '5511933334444']);
         $this->contact(['name' => 'Já Cliente', 'phone' => '5511933334444', 'created_at' => Carbon::parse('2026-11-16 09:00', 'America/Sao_Paulo')]);
@@ -273,6 +278,7 @@ class SiteChatLeadsTest extends TestCase
         $message->update(['status' => 'failed', 'error_code' => '131050', 'error' => 'A pessoa pediu para parar']);
         app(JourneyService::class)->deliveryFailed($message);
         $this->assertNull($ana->fresh()->marketing_whatsapp_at);
+        $this->assertNotNull($ana->fresh()->marketing_whatsapp_stopped_at);
         $this->assertSame(['failed', 'delivery', false], [JourneySend::sole()->status, ConsentEvent::sole()->source, ConsentEvent::sole()->granted]);
     }
 

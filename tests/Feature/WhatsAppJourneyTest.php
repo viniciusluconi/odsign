@@ -12,6 +12,7 @@ use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\Signup;
 use App\Models\Subscription;
+use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
@@ -205,7 +206,7 @@ class WhatsAppJourneyTest extends TestCase
 
     // ---------------------------------------------------------------- aceite e boas-vindas
 
-    public function test_signup_records_the_consent_and_the_welcome_goes_from_the_relationship_number(): void
+    public function test_signup_records_the_email_consent_and_the_welcome_goes_from_the_relationship_number(): void
     {
         $this->journeyReady();
         $this->fakeMeta();
@@ -215,11 +216,13 @@ class WhatsAppJourneyTest extends TestCase
 
         $user = app(SignupService::class)->complete($signup);
 
-        $this->assertNotNull($user->fresh()->marketing_whatsapp_at);
+        // A caixa do cadastro é só do e-mail: o WhatsApp vale sem aceite, até a pessoa pedir para parar.
+        $this->assertNull($user->fresh()->marketing_whatsapp_at);
         $this->assertNotNull($user->fresh()->marketing_email_at);
-        $events = ConsentEvent::where('user_id', $user->id)->get();
-        $this->assertSame(['email', 'whatsapp'], $events->pluck('channel')->sort()->values()->all());
-        $this->assertTrue($events->every(fn ($e) => $e->granted && $e->source === 'signup' && $e->ip === '203.0.113.7' && str_contains($e->text, 'por e-mail e WhatsApp')));
+        $this->assertTrue(app(MarketingConsent::class)->active($user->fresh(), 'whatsapp'));
+        $event = ConsentEvent::where('user_id', $user->id)->sole();
+        $this->assertSame(['email', true, 'signup', '203.0.113.7', MarketingConsent::emailText()], [$event->channel, $event->granted, $event->source, $event->ip, $event->text]);
+        $this->assertStringNotContainsString('WhatsApp', $event->text);
 
         $row = JourneySend::where('user_id', $user->id)->where('step', 'welcome')->first();
         $this->assertSame('sent', $row->status);
@@ -249,6 +252,8 @@ class WhatsAppJourneyTest extends TestCase
         $this->assertSame(0, ConsentEvent::count());
         $this->assertSame('sent', JourneySend::where('user_id', $user->id)->where('step', 'welcome')->value('status'), 'boas-vindas é mensagem da conta');
         $this->assertFalse(app(MarketingConsent::class)->needsPrompt($user->fresh()));
+        $this->assertNull($user->fresh()->marketing_whatsapp_stopped_at, 'a caixa desmarcada não é pedido para parar');
+        $this->assertTrue(app(MarketingConsent::class)->active($user->fresh(), 'whatsapp'));
     }
 
     public function test_profile_and_banner_record_the_consent_and_impersonation_cannot_change_it(): void
@@ -272,6 +277,26 @@ class WhatsAppJourneyTest extends TestCase
         $this->assertNull($user->fresh()->marketing_whatsapp_at);
     }
 
+    public function test_not_now_in_the_banner_stops_the_whatsapp_until_the_person_turns_it_on(): void
+    {
+        $user = $this->customer();
+        // Sem resposta, o WhatsApp aparece ligado em Meu perfil (sem data de aceite) e o e-mail, desligado.
+        $this->actingAs($user)->get(route('settings.profile'))->assertInertia(fn ($p) => $p->where('communications.whatsapp', true)->where('communications.email', false)->where('communications.since.whatsapp', null));
+
+        $this->post(route('settings.communications.prompt'), ['accept' => false])->assertSessionHas('success');
+        $this->assertNotNull($user->fresh()->marketing_whatsapp_stopped_at);
+        $this->assertFalse(app(MarketingConsent::class)->active($user->fresh(), 'whatsapp'));
+        $this->assertTrue(ConsentEvent::where('user_id', $user->id)->where('channel', 'whatsapp')->where('granted', false)->where('source', 'banner')->exists());
+        $this->get(route('home'))->assertInertia(fn ($p) => $p->where('auth.user.marketing_prompt', false));
+        $this->get(route('settings.profile'))->assertInertia(fn ($p) => $p->where('communications.whatsapp', false));
+
+        // Ligar de novo em Meu perfil é o aceite (com a prova) e tira o pedido para parar.
+        $this->put(route('settings.communications.update'), ['whatsapp' => true, 'email' => false])->assertSessionHas('success');
+        $this->assertNull($user->fresh()->marketing_whatsapp_stopped_at);
+        $this->assertNotNull($user->fresh()->marketing_whatsapp_at);
+        $this->get(route('settings.profile'))->assertInertia(fn ($p) => $p->where('communications.whatsapp', true)->where('communications.since.whatsapp.source', 'Meu perfil'));
+    }
+
     public function test_first_login_of_an_invited_user_sends_the_team_welcome_but_impersonation_does_not(): void
     {
         $this->journeyReady();
@@ -292,17 +317,19 @@ class WhatsAppJourneyTest extends TestCase
 
     // ---------------------------------------------------------------- regras do marketing
 
-    public function test_marketing_needs_consent_a_relationship_number_and_a_verified_portfolio(): void
+    public function test_marketing_skips_who_asked_to_stop_and_needs_a_relationship_number_and_a_verified_portfolio(): void
     {
         $this->journeyReady('TIER_250');
         $this->fakeMeta();
         $user = $this->customer();
         $journeys = app(JourneyService::class);
 
-        $this->assertSame('skipped', $journeys->process($this->step($user, 'first_send', 'a')));
-        $this->assertStringContainsString('Sem aceite', JourneySend::where('reference', 'a')->value('reason'));
+        // Quem pediu para parar (aqui, em Meu perfil) fica de fora; sem o pedido, vai mesmo sem aceite (etapa d).
+        app(MarketingConsent::class)->revoke($user, ['whatsapp'], 'profile');
+        $this->assertSame('skipped', $journeys->process($this->step($user->fresh(), 'first_send', 'a')));
+        $this->assertSame(JourneyService::STOPPED, JourneySend::where('reference', 'a')->value('reason'));
 
-        app(MarketingConsent::class)->grant($user, ['whatsapp'], 'profile');
+        $user->forceFill(['marketing_whatsapp_stopped_at' => null])->save();
         $this->assertSame('skipped', $journeys->process($this->step($user->fresh(), 'first_send', 'b')));
         $this->assertStringContainsString('250 pessoas', JourneySend::where('reference', 'b')->value('reason'));
 
@@ -449,6 +476,8 @@ class WhatsAppJourneyTest extends TestCase
         $this->signedPost($this->inbound(['id' => 'wamid.IN1', 'type' => 'text', 'text' => ['body' => 'Sair']]))->assertOk(); // reentrega
 
         $this->assertNull($user->fresh()->marketing_whatsapp_at, 'número da Meta sem o 9 casa com o celular gravado com o 9');
+        $this->assertNotNull($user->fresh()->marketing_whatsapp_stopped_at);
+        $this->assertNotNull(SupportConversation::where('wa_id', '551187654321')->value('marketing_stopped_at'), 'a conversa do número também guarda o pedido');
         $this->assertNotNull($user->fresh()->marketing_email_at, 'o e-mail continua');
         $this->assertTrue(ConsentEvent::where('user_id', $user->id)->where('channel', 'whatsapp')->where('granted', false)->where('source', 'whatsapp')->exists());
         $this->assertSame(1, WhatsappReply::count());
@@ -510,6 +539,13 @@ class WhatsAppJourneyTest extends TestCase
         $this->assertSame('failed', $gone->fresh()->status);
         $this->assertNull($user->fresh()->marketing_whatsapp_at);
         $this->assertTrue(ConsentEvent::where('user_id', $user->id)->where('source', 'delivery')->exists());
+
+        // Retomou as ofertas no próprio WhatsApp: volta a receber (sem virar aceite).
+        $this->signedPost(['object' => 'whatsapp_business_account', 'entry' => [['changes' => [['field' => 'user_preferences', 'value' => ['user_preferences' => [['wa_id' => '551187654321', 'category' => 'marketing_messages', 'value' => 'resume', 'timestamp' => 1800000100]]]]]]]])->assertOk();
+        $this->assertNull($user->fresh()->marketing_whatsapp_stopped_at);
+        $this->assertNull($user->fresh()->marketing_whatsapp_at);
+        $this->assertTrue(app(MarketingConsent::class)->active($user->fresh(), 'whatsapp'));
+        $this->assertTrue(ConsentEvent::where('user_id', $user->id)->where('source', 'meta')->where('granted', true)->exists());
     }
 
     public function test_tracking_link_counts_the_click_and_redirects_with_utm(): void
@@ -530,7 +566,7 @@ class WhatsAppJourneyTest extends TestCase
         $this->journeyReady();
         $sa = User::factory()->superadmin()->create();
         $this->actingAs($sa)->get(route('superadmin.whatsapp.index', ['tab' => 'journeys']))->assertOk()
-            ->assertInertia(fn ($p) => $p->where('journeys.settings.enabled', true)->where('journeys.portfolio_limit', 2000)->where('journeys.number.id', '444')->has('journeys.steps', 13)->has('journeys.templates', 13)->where('journeys.lead_consents', 0));
+            ->assertInertia(fn ($p) => $p->where('journeys.settings.enabled', true)->where('journeys.portfolio_limit', 2000)->where('journeys.number.id', '444')->has('journeys.steps', 13)->has('journeys.templates', 13)->where('journeys.stopped', 0)->where('journeys.lead_stopped', 0));
 
         $this->put(route('superadmin.whatsapp.journeys.update'), ['enabled' => false, 'budget' => 150, 'cost_marketing' => 0.33, 'cost_utility' => 0.04, 'control_pct' => 10, 'review_url' => '', 'support_hours' => 'dias úteis, das 8h às 17h'])->assertSessionHas('success');
         $this->assertFalse(JourneyService::settings()['enabled']);

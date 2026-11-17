@@ -1,14 +1,14 @@
 # Estratégia de WhatsApp para os clientes do ODSign
 
-**Aprovada em 11/11/2026, com as recomendações da seção 11.** A fase 1 entrou no app no mesmo dia (Superadmin › WhatsApp › Jornadas; detalhes técnicos em `docs/integracoes/whatsapp.md` › "Relacionamento com clientes") e os 10 modelos da fase 1 foram enviados para a análise da Meta. As jornadas estão **desligadas** até os pré-requisitos da seção 3 ficarem prontos.
+**Aprovada em 11/11/2026, com as recomendações da seção 11.** **Mudança de 16/11/2026:** o marketing pelo WhatsApp deixou de exigir o aceite e vai para todos, menos quem pediu para parar (seção 2.2); o e-mail segue só com o aceite. A fase 1 entrou no app no mesmo dia (Superadmin › WhatsApp › Jornadas; detalhes técnicos em `docs/integracoes/whatsapp.md` › "Relacionamento com clientes") e os 10 modelos da fase 1 foram enviados para a análise da Meta. As jornadas estão **desligadas** até os pré-requisitos da seção 3 ficarem prontos.
 
 Objetivo: estar presente no WhatsApp de quem se cadastrou no ODSign ("quem não é visto não é lembrado"), vender mais (ativação, upgrade, anual) e cuidar da satisfação, sem virar spam e sem pôr em risco o número que entrega convites e códigos de assinatura.
 
 ## Resumo
 
-- **Público:** quem se cadastrou no app (usuários das contas) e, desde 13/11/2026, quem conversou pelo chat do site ou da central de ajuda, deixou o WhatsApp e aceitou as ofertas ali, enquanto não se cadastra (seção 12). Signatários e destinatários de envelopes continuam recebendo só o essencial (convite, lembrete, código, concluído), como hoje.
+- **Público:** quem se cadastrou no app (usuários das contas) e, desde 13/11/2026, quem conversou pelo chat do site ou da central de ajuda e deixou o WhatsApp, enquanto não se cadastra (seção 12; desde 16/11/2026, sem precisar aceitar as ofertas ali, só não pode ter respondido "Agora não"). Signatários e destinatários de envelopes continuam recebendo só o essencial (convite, lembrete, código, concluído), como hoje.
 - **Boas-vindas para todo novo cadastro** (modelo de **Utilidade**, sem promoção): sai na hora, com plano, primeiros passos e canal de ajuda. Os demais avisos da conta (pedido pendente, plano ativado) também são Utilidade.
-- **Marketing só com aceite** (caixa desmarcada no cadastro e em Meu perfil), com saída em um toque (botão "Parar promoções" ou responder SAIR).
+- **Marketing para todos, menos quem pediu para parar** (decisão de 16/11/2026; antes, só com aceite): saída em um toque (botão "Parar promoções" ou responder SAIR), em Meu perfil e no "Agora não" das perguntas de ofertas. O e-mail continua só com aceite (caixa desmarcada no cadastro e Meu perfil).
 - **18 modelos e 2 variantes:** 9 na fase 1 (boas-vindas, ativação, uso do limite, pedido e plano), 5 recorrentes na fase 2 (resumo do mês, NPS, reativação, anual, aniversário) e 4 de campanha (novidade, fim do preço de lançamento, retrospectiva, começo de ano), mais cartão recusado e preço garantido.
 - **Teto:** até 4 mensagens de marketing por pessoa a cada 30 dias, com 72 h entre elas, só em dias úteis das 9h às 19h e sábado das 9h às 13h.
 - **Custo:** cerca de R$ 0,32 por mensagem de marketing e R$ 0,035 por mensagem de utilidade. Exemplo: 100 cadastros/mês e 500 pessoas com aceite dão cerca de R$ 370/mês, que se pagam com 2 contratações do Firma anual.
@@ -34,12 +34,16 @@ Objetivo: estar presente no WhatsApp de quem se cadastrou no ODSign ("quem não 
 
 ### 2.2 Aceite e saída
 
+**Decisão de 16/11/2026 (vale sobre o resto desta seção):** o marketing pelo WhatsApp vai para todos os usuários, os contatos do chat do site e quem escreveu para o nosso WhatsApp, **menos quem pediu para parar**: SAIR (também PARAR, CANCELAR, STOP) ou "Parar promoções", o "Ofertas e anúncios" do próprio WhatsApp e o erro 131050, o WhatsApp desligado em Meu perfil › Comunicações e **"Agora não"** no aviso do app e na pergunta das ofertas do chat do site. Quem nunca respondeu ou deixou a caixa do cadastro desmarcada recebe. O pedido vale para o número (outro cadastro, o contato do site e a conversa do WhatsApp do mesmo número também ficam de fora) e só deixa de valer quando a pessoa liga de novo (Meu perfil, o aviso do app, "Quero receber" no chat do site) ou retoma as promoções no próprio WhatsApp (`user_preferences` com `resume`). Quem o ODSign só conhece de envelopes (signatário sem cadastro nem contato) nunca recebe ofertas (Política de privacidade, item 12.1). Base na LGPD: legítimo interesse (art. 7º, IX, e art. 10, I), com o direito de se opor a qualquer momento, na Política de privacidade 2.10. O e-mail continua só com o aceite, e a caixa do cadastro passou a falar só dele (*Quero receber dicas, novidades e ofertas do ODSign por e-mail. Posso cancelar quando quiser.*). A política do WhatsApp Business pede o aceite (opt-in) para mensagens iniciadas pela empresa: o risco de denúncias e bloqueios, que derrubam a qualidade do número, é conhecido e aceito; o teto, o horário e a saída em um toque continuam. Código: `App\Services\Consent\MarketingConsent` (`active`, `stopped`, `revokeWhatsapp`, `resumeWhatsapp`), marcas `users.marketing_whatsapp_stopped_at`, `support_contacts.marketing_whatsapp_stopped_at` e `support_conversations.marketing_stopped_at`.
+
+O texto abaixo é o desenho de 11/11/2026 (marketing só com o aceite), mantido como histórico.
+
 A regra segue o **conteúdo**, não a categoria que a Meta escolher para o modelo:
 
 | Tipo | Exemplos | Base na LGPD | Precisa de aceite? |
 |---|---|---|---|
 | Mensagens da conta | boas-vindas, pedido pendente, plano ativado, preço garantido | execução do contrato (art. 7º, V) | não; aviso claro no cadastro |
-| Relacionamento e marketing | dicas, ativação, resumo do mês, NPS, ofertas, novidades, datas | consentimento (art. 7º, I e art. 8º) | sim, caixa desmarcada |
+| Relacionamento e marketing | dicas, ativação, resumo do mês, NPS, ofertas, novidades, datas | consentimento (art. 7º, I e art. 8º); desde 16/11/2026, legítimo interesse (art. 7º, IX) | não desde 16/11/2026 (antes, caixa desmarcada); "Agora não" e os pedidos de saída tiram a pessoa |
 
 A Meta aceita um aceite geral, que não precisa citar o WhatsApp, desde que diga claramente que a pessoa vai receber comunicações da empresa e o nome dela. Pela LGPD o consentimento precisa ser informado, então o texto cita o canal:
 
@@ -556,6 +560,10 @@ contato (`support_contacts`, um por celular) que aparece na agenda do Chat do Wh
 jornada curta para conhecer o ODSign e se cadastrar.
 
 ### 12.1 Quem recebe e o aceite
+
+**Desde 16/11/2026 (seção 2.2):** a jornada vai para todo contato do site com celular brasileiro e sem cadastro, menos
+quem respondeu **Agora não** à pergunta das ofertas ou pediu para parar (SAIR, "Parar promoções", a Meta); quem não
+respondeu recebe. Os itens abaixo são o desenho de 13/11/2026 (só com o aceite).
 
 - **Quem:** contato do chat do site com celular brasileiro, aceite das ofertas dado no chat e **sem cadastro** com o
   mesmo celular (o cadastro exige o celular; com cadastro, a pessoa sai desta jornada e segue as de usuário).

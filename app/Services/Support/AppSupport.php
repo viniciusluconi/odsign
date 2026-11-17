@@ -18,6 +18,7 @@ use App\Services\WhatsApp\SupportAssistant;
 use App\Services\WhatsApp\WhatsAppChat;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Phone;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
@@ -313,6 +314,18 @@ class AppSupport
         return true;
     }
 
+    /**
+     * E-mails da equipe que atende (Superadmins ativos com o módulo Atendimento): os avisos de conversa por e-mail vão só
+     * para quem pode abrir o Chat, como os do sino.
+     *
+     * @return Collection<int, string>
+     */
+    public static function teamEmails(): Collection
+    {
+        return User::where('is_superadmin', true)->where('status', 'active')->get()
+            ->filter(fn (User $u) => feature('superadmin.support', $u))->pluck('email')->filter()->unique()->values();
+    }
+
     /** Mensagens da pessoa que ela ainda não viu, para o botão Ajuda (0 sem conversa). */
     public static function unread(User $user): int
     {
@@ -444,12 +457,12 @@ class AppSupport
             ]));
             $where = $site ? 'no chat do site' : 'no painel Ajuda do app';
             $answer = $site ? 'a resposta aparece no chat do site e, se a pessoa não estiver nele, vai também '.($contact?->phone ? 'pelo WhatsApp' : 'para o e-mail').' que ela informou' : 'a resposta aparece no painel da pessoa, com aviso no sino';
-            foreach (User::where('is_superadmin', true)->where('status', 'active')->pluck('email')->filter()->unique() as $to) {
+            foreach (self::teamEmails() as $to) {
                 app(Notifier::class)->plain($to, ($site ? 'Site: ' : 'App: ').$label.($who ? ' de '.$who : ''), $label.($site ? ' pelo chat do site' : ' pelo chat do app'), [], 'Responder no Chat', $url, null, [
                     'icon' => 'lembrete',
                     'lead' => $aiAnswering
-                        ? "A pessoa pediu para falar com alguém {$where}. A IA continua atendendo; para falar você com a pessoa, assuma a conversa pelo Chat em Superadmin › WhatsApp: {$answer}."
-                        : "Mensagem recebida {$where}. Responda pelo Chat em Superadmin › WhatsApp: {$answer}.",
+                        ? "A pessoa pediu para falar com alguém {$where}. A IA continua atendendo; para falar você com a pessoa, assuma a conversa em Superadmin › Atendimento: {$answer}."
+                        : "Mensagem recebida {$where}. Responda em Superadmin › Atendimento: {$answer}.",
                     'replyToEmail' => $site ? $contact?->email : $user?->email,
                     'details' => $details,
                     'messages' => $text ? [['label' => 'Mensagem', 'text' => $text]] : [],

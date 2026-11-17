@@ -33,21 +33,24 @@ use Illuminate\Support\Str;
 
 /**
  * Jornadas de relacionamento pelo WhatsApp (docs/estrategia-whatsapp.md): para usuários da plataforma e, nas etapas
- * lead_*, para quem conversou pelo chat do site, aceitou as ofertas ali e não se cadastrou (contato do site, sem
- * usuário; sai da jornada quando o celular aparece num cadastro).
+ * lead_*, para quem conversou pelo chat do site, não respondeu "Agora não" às ofertas e não se cadastrou (contato do
+ * site, sem usuário; sai da jornada quando o celular aparece num cadastro).
  *
  * - Gatilhos do app (cadastro, primeiro acesso, cartão recusado, plano ativado) criam a etapa na hora; o agendador
  *   (whatsapp:journeys, a cada 5 min) descobre as demais (dia 2 e 7 sem envio, 60 dias parado, primeira conclusão,
  *   80% e 100% do limite, pedido sem pagamento) e processa as que venceram.
- * - Regras: mensagens da conta saem sempre (sem aceite e a qualquer hora); marketing só com aceite, pelo número de
- *   relacionamento, depois da verificação da empresa (limite acima de 250), dentro do teto (4 a cada 30 dias, 72 h
- *   entre elas, 24 h para os gatilhos que perdem valor), do horário, do orçamento e da reserva de 50% do limite diário
- *   para convites e códigos; 10% ficam no grupo de controle.
+ * - Regras: mensagens da conta saem sempre (sem aceite e a qualquer hora); marketing para quem não pediu para parar
+ *   (MarketingConsent, decisão de 16/11/2026), pelo número de relacionamento, depois da verificação da empresa (limite
+ *   acima de 250), dentro do teto (4 a cada 30 dias, 72 h entre elas, 24 h para os gatilhos que perdem valor), do
+ *   horário, do orçamento e da reserva de 50% do limite diário para convites e códigos; 10% ficam no grupo de controle.
  * - Superadmin › WhatsApp › Jornadas: liga e desliga tudo (padrão: desligado), orçamento, custos e resultados.
  */
 class JourneyService
 {
     public const SETTING = 'whatsapp.journeys';
+
+    /** Motivo de quem não recebe marketing: pediu para parar (SAIR, "Parar promoções", a Meta, Meu perfil ou "Agora não"). */
+    public const STOPPED = 'A pessoa pediu para parar as dicas e ofertas pelo WhatsApp.';
 
     public const DEFAULTS = [
         'enabled' => false,
@@ -187,14 +190,15 @@ class JourneyService
     }
 
     /**
-     * Contatos do chat do site com o aceite das ofertas e sem cadastro: cada etapa lead_* no dia dela (dias depois da
-     * primeira conversa, às 10h de Brasília). Quem se cadastrou fica de fora (a etapa também confere de novo ao sair).
+     * Contatos do chat do site que não pediram para parar e não têm cadastro: cada etapa lead_* no dia dela (dias depois
+     * da primeira conversa, às 10h de Brasília). Quem se cadastrou fica de fora (a etapa também confere de novo ao sair,
+     * com o pedido para parar do número).
      */
     protected function discoverLeads(Carbon $now): void
     {
         foreach (JourneySteps::leadSteps() as $step) {
             $days = (int) (JourneySteps::get($step)['days'] ?? 1);
-            $contacts = SupportContact::whereNotNull('marketing_whatsapp_at')->whereNotNull('phone')
+            $contacts = SupportContact::whereNull('marketing_whatsapp_stopped_at')->whereNotNull('phone')
                 ->whereBetween('created_at', [$now->copy()->subDays($days + 2), $now->copy()->subDays($days)])->get();
             foreach ($contacts as $contact) {
                 if ($contact->linkedUser()) {
@@ -328,7 +332,7 @@ class JourneyService
             return $this->skip($row, $reason);
         }
         if (! $this->whatsapp->ready($row->step)) {
-            return $this->skip($row, 'Ação sem modelo aprovado ou desligada (Superadmin › WhatsApp › Ações).');
+            return $this->skip($row, 'Ação sem modelo aprovado ou desligada (Superadmin › WhatsApp › Mensagens).');
         }
         $phoneId = $this->whatsapp->relationshipNumberId();
         if ($step['kind'] === 'marketing') {
@@ -458,7 +462,7 @@ class JourneyService
     protected function marketingBlock(User $user, JourneySend $row, ?string $phoneId): ?string
     {
         if (! $this->consent->active($user, 'whatsapp')) {
-            return 'Sem aceite de dicas e ofertas pelo WhatsApp.';
+            return self::STOPPED;
         }
 
         return $this->channelBlock($row, $phoneId, (string) $user->phone);
@@ -557,7 +561,7 @@ class JourneyService
 
     // ---------------------------------------------------------------- contatos do chat do site
 
-    /** Etapa lead_*: as mesmas regras do marketing, para o contato do site (aceite dado no chat, sem cadastro). */
+    /** Etapa lead_*: as mesmas regras do marketing, para o contato do site (sem cadastro). */
     protected function evaluateLead(JourneySend $row, array $step, Carbon $now): string
     {
         $contact = $row->contact;
@@ -565,7 +569,7 @@ class JourneyService
             return $this->skip($row, $reason);
         }
         if (! $this->whatsapp->ready($row->step)) {
-            return $this->skip($row, 'Ação sem modelo aprovado ou desligada (Superadmin › WhatsApp › Ações).');
+            return $this->skip($row, 'Ação sem modelo aprovado ou desligada (Superadmin › WhatsApp › Mensagens).');
         }
         if ($row->step === 'lead_plans' && (! $this->freePlan() || ! $this->cheapestPlan())) {
             return $this->skip($row, 'Sem plano grátis ou plano pago à venda para a mensagem (Superadmin › Planos).');
@@ -602,7 +606,7 @@ class JourneyService
             return 'Contato do site sem WhatsApp.';
         }
         if (! $this->consent->contactActive($contact)) {
-            return 'Sem aceite de dicas e ofertas pelo WhatsApp.';
+            return self::STOPPED;
         }
         if (! SignupService::brazilianMobile($contact->phone)) {
             return 'Marketing só vai para celulares brasileiros.';
@@ -829,14 +833,20 @@ class JourneyService
 
     // ---------------------------------------------------------------- retorno da Meta
 
-    /** Falha na entrega de uma etapa: 131049 tenta de novo em 24 h (uma vez); 131050 tira o aceite. */
+    /**
+     * Falha na entrega: 131050 (a pessoa pediu ao WhatsApp para parar as ofertas do ODSign) tira o número do marketing,
+     * da jornada e do Chat; numa etapa, 131049 tenta de novo em 24 h (uma vez).
+     */
     public function deliveryFailed(WhatsappMessage $message): void
     {
+        $code = (string) $message->error_code;
+        if ($code === '131050') {
+            $this->consent->revokeWhatsapp($message->to, 'delivery', $message->conversation?->bsuid);
+        }
         $row = JourneySend::where('whatsapp_message_id', $message->id)->first();
         if (! $row || $row->status !== 'sent') {
             return;
         }
-        $code = (string) $message->error_code;
         if ($code === '131050') {
             if ($row->user) {
                 $this->consent->set($row->user, 'whatsapp', false, 'delivery');
@@ -844,7 +854,7 @@ class JourneyService
             if ($row->contact) {
                 $this->consent->setContact($row->contact, false, 'delivery');
             }
-            $row->update(['status' => 'failed', 'reason' => 'A pessoa pediu ao WhatsApp para parar as ofertas: aceite retirado.']);
+            $row->update(['status' => 'failed', 'reason' => 'A pessoa pediu ao WhatsApp para parar as ofertas: não recebe mais marketing.']);
 
             return;
         }
