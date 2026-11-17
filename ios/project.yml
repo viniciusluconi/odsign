@@ -58,12 +58,10 @@ targets:
           UIColorName: LaunchBackground
           UIImageName: Symbol
         UIAppFonts:
-          - Inter-Regular.ttf
-          - Inter-Medium.ttf
-          - Inter-SemiBold.ttf
-          - Inter-Bold.ttf
-          - Outfit-Medium.ttf
-          - Outfit-SemiBold.ttf
+          - MonaSans-Regular.ttf
+          - MonaSans-Medium.ttf
+          - MonaSans-SemiBold.ttf
+          - MonaSans-Bold.ttf
         NSCameraUsageDescription: O ODSign usa a câmera para digitalizar documentos em papel e enviá-los para assinatura.
         NSFaceIDUsageDescription: Use o Face ID para desbloquear o ODSign.
         LSSupportsOpeningDocumentsInPlace: false

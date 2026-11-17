@@ -1063,7 +1063,7 @@ paths:
             X-RateLimit-Remaining:
               "$ref": "#/components/headers/X-RateLimit-Remaining"
             Content-Disposition:
-              description: "attachment; filename=\"...\" com o nome e a extensão certos."
+              description: "attachment; filename=\"...\" com o nome e a extensão certos (no `signed`, o nome do primeiro documento com \"-ODSign.pdf\" no fim). Nomes com acentos vêm também em `filename*` (UTF-8, RFC 6266); o `filename` leva a versão sem acentos."
               schema:
                 type: "string"
           content:

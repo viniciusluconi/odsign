@@ -355,7 +355,7 @@ function when(iso: string | null) {
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="flex items-baseline gap-2">
-                                    <span class="truncate text-base leading-[21px] text-ink-900">{{ c.title }}</span>
+                                    <span class="truncate text-sm font-semibold text-ink-900">{{ c.title }}</span>
                                     <span class="ml-auto shrink-0 text-xs" :class="c.unread ? 'font-medium text-selo' : 'text-ink-700'">{{ when(c.last_message_at) }}</span>
                                 </span>
                                 <span class="mt-0.5 flex items-center gap-2">

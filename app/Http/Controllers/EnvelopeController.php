@@ -20,6 +20,7 @@ use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\DocumentUploads;
+use App\Support\Downloads;
 use App\Support\EnvelopeCsv;
 use App\Support\Phone;
 use App\Support\Presenter;
@@ -691,7 +692,7 @@ class EnvelopeController extends Controller
         }
         app(AuditLogger::class)->log($envelope, 'downloaded', auth()->user()->name.' transferiu o documento ('.$kind.')');
 
-        return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => 'attachment; filename="'.$file['name'].'"']);
+        return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => Downloads::disposition($file['name'])]);
     }
 
     /**

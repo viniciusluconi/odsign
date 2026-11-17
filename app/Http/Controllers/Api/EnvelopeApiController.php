@@ -11,6 +11,7 @@ use App\Services\Proofs\ProofPackage;
 use App\Services\SignerAttachments;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
+use App\Support\Downloads;
 use App\Support\Phone;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
@@ -210,6 +211,6 @@ class EnvelopeApiController extends Controller
         };
         abort_unless($file, 404, $kind === 'timestamp' ? 'Carimbo do tempo ainda não emitido.' : 'Documento ainda não concluído.');
 
-        return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => 'attachment; filename="'.$file['name'].'"']);
+        return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => Downloads::disposition($file['name'])]);
     }
 }

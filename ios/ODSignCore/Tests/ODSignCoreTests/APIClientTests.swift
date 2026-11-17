@@ -120,6 +120,10 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(APIClient.filename(from: "attachment; filename=\"Contrato assinado.pdf\""), "Contrato assinado.pdf")
         XCTAssertEqual(APIClient.filename(from: "inline; filename=contrato.pdf; size=3"), "contrato.pdf")
         XCTAssertNil(APIClient.filename(from: "attachment"))
+        // Com acentos, o servidor manda também o filename* em UTF-8, que vale no lugar da reserva sem acentos.
+        XCTAssertEqual(APIClient.filename(from: "attachment; filename=\"Contrato de Locacao-ODSign.pdf\"; filename*=UTF-8''Contrato%20de%20Loca%C3%A7%C3%A3o-ODSign.pdf"), "Contrato de Locação-ODSign.pdf")
+        XCTAssertEqual(APIClient.filename(from: "attachment; filename*=utf-8''Rela%C3%A7%C3%A3o.pdf"), "Relação.pdf")
+        XCTAssertEqual(APIClient.filename(from: "attachment; filename=\"contrato.pdf\"; filename*=ISO-8859-1''contrato%E7.pdf"), "contrato.pdf", "só UTF-8; outro conjunto fica com o filename")
     }
 
     func testMockServerFlow() async throws {

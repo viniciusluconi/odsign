@@ -17,6 +17,7 @@ use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\WhatsApp\WhatsAppCodes;
+use App\Support\Downloads;
 use App\Support\Phone;
 use App\Support\Presenter;
 use App\Support\ShortLink;
@@ -440,6 +441,6 @@ class SigningController extends Controller
         abort_unless($file, 404);
         app(AuditLogger::class)->log($e, 'downloaded', "{$r->name} transferiu o documento ({$kind})", $r);
 
-        return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => 'attachment; filename="'.$file['name'].'"']);
+        return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => Downloads::disposition($file['name'])]);
     }
 }

@@ -168,7 +168,7 @@ Situações de cada prova:
 **Antes da conclusão** só existe **Documento original**, com a indicação "Ainda não concluído".
 
 **Depois da conclusão** aparecem:
-- **Documento assinado**: com a trilha de assinaturas no final.
+- **Documento assinado**: com a trilha de assinaturas no final. O arquivo leva o nome do documento original com "-ODSign" no fim (de "Contrato.pdf", por exemplo, vem "Contrato-ODSign.pdf"; com vários documentos, o nome do primeiro).
 - **Documento original**: como foi enviado, antes das assinaturas. Se o envelope tiver vários documentos, eles vêm juntos num único PDF, na ordem do envelope.
 - **Comprovante**: com as provas de integridade, quando existir.
 - **Trilha completa (.zip)**: reúne o documento assinado, o original, o comprovante (selado, se houver), o carimbo do tempo (.tsr, se emitido) e um arquivo LEIA-ME com as instruções de verificação.

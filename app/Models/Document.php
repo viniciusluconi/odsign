@@ -12,6 +12,12 @@ class Document extends Model
 
     protected $casts = ['page_sizes' => 'array'];
 
+    /** Nome sem a extensão: o nome sugerido do envelope e o do documento assinado ("<nome>-ODSign.pdf"). */
+    public function baseName(): string
+    {
+        return trim((string) preg_replace('/\.[^.]+$/', '', (string) $this->name));
+    }
+
     public function envelope(): BelongsTo
     {
         return $this->belongsTo(Envelope::class)->withTrashed();

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
-import { Contact, LayoutTemplate, Mail, X } from '@/icons';
+import { LayoutTemplate, Mail, UserRound, X } from '@/icons';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
@@ -28,7 +28,7 @@ interface Group {
     all?: string;
 }
 
-const icons: Record<Kind, Component> = { envelopes: Mail, templates: LayoutTemplate, contacts: Contact };
+const icons: Record<Kind, Component> = { envelopes: Mail, templates: LayoutTemplate, contacts: UserRound };
 const features: Record<Kind, string | null> = { envelopes: null, templates: 'templates', contacts: 'contacts' };
 
 /** autofocus: foca o campo ao aparecer (busca do celular, aberta pelo botão do cabeçalho). */

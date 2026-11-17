@@ -4,7 +4,8 @@
  * é removida, então classes como bg-red-500 ou text-gray-600 não geram CSS.
  */
 @theme {
-    --font-sans: 'museo-sans', Helvetica, Arial, sans-serif;
+    --font-sans: 'Mona Sans', Helvetica, Arial, sans-serif;
+    --font-display: 'Mona Sans', Helvetica, Arial, sans-serif;
     --color-*: initial;
     --color-white: var(--branco);
     --color-branco: var(--branco);

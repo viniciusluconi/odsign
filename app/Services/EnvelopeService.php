@@ -112,8 +112,10 @@ class EnvelopeService
             'sha256' => hash('sha256', $pdfBytes),
         ]);
 
-        if (! $envelope->subject && ! $envelope->is_template) {
-            $envelope->update(['subject' => Str::limit('Assine: '.$doc->name, 100, '')]);
+        // Nome sugerido do envelope: o do primeiro documento, sem a extensão (nos modelos, não).
+        $title = Str::limit($doc->baseName(), 100, '');
+        if ($title !== '' && ! $envelope->subject && ! $envelope->is_template) {
+            $envelope->update(['subject' => $title]);
         }
 
         return $doc;

@@ -3,18 +3,20 @@
     tabelas e estilos inline (compatível com Outlook/Gmail), adaptado para celular pela media query. Só cores da paleta:
     branco #FFFFFF, nanquim #0E132F, ultramar #2F4BE3, luz #8EA5FD, névoa #E9EEFF, grafite #575D6F, selo #098356,
     linha #E4E3E4 (+ as de apoio do handoff: #C9D2FA na frase de apoio, #2A3046 no texto e #F0EEF4 na divisória dos
-    detalhes) e danger #EC004C só no status de recusa/anulação. Museo Sans em tudo, inclusive no código e nos dados
+    detalhes) e danger #EC004C só no status de recusa/anulação. Mona Sans em tudo, inclusive no código e nos dados
     técnicos (algarismos tabulares, sem fonte monoespaçada). Todo texto vindo de usuários passa por {{ }} ou htmlLine().
+    Cantos: o mesmo raio nos quatro (destaque, cartão, botão, caixas e ícones), sem o canto reto do modelo (17/11/2026).
 --}}
 @php
-    $font = "'museo-sans', 'Segoe UI', Helvetica, Arial, sans-serif";
+    $font = "'Mona Sans', 'Segoe UI', Helvetica, Arial, sans-serif";
     // Tons das linhas de detalhes: status em 700 na cor da situação; "mono" = dados técnicos (ID, hash) em 500 tabular.
     $tones = ['success' => 'color:#098356;font-weight:700;', 'danger' => 'color:#EC004C;font-weight:700;', 'mono' => 'font-weight:500;font-variant-numeric:tabular-nums;word-break:break-all;'];
     $hasCard = $fromName || $lines || $messages || $details;
     $beforeDetails = $fromName || $lines || $messages;
-    // Museo Sans servida pelo app (mesmos arquivos do build do Vite); sem o manifesto do build, fica no fallback.
-    $museo = fn (string $file) => rescue(fn () => \Illuminate\Support\Facades\Vite::asset("resources/fonts/web/{$file}"), null, false);
-    $museoFaces = array_filter(['100 400' => $museo('MuseoSans-300.woff2'), '500' => $museo('MuseoSans-500.woff2'), '600 800' => $museo('MuseoSans-700.woff2')]);
+    // Mona Sans servida pelo app: os arquivos latinos do @fontsource que o build do Vite publica para o app e o site (um por
+    // peso usado aqui: texto 400, código 500, rótulos 600, títulos e botão 700); sem o manifesto do build, fica no fallback.
+    $mona = fn (int $weight) => rescue(fn () => \Illuminate\Support\Facades\Vite::asset("node_modules/@fontsource/mona-sans/files/mona-sans-latin-{$weight}-normal.woff2"), null, false);
+    $monaFaces = array_filter([400 => $mona(400), 500 => $mona(500), 600 => $mona(600), 700 => $mona(700)]);
 @endphp
 <!doctype html>
 <html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
@@ -29,8 +31,8 @@
 <title>{{ $mailSubject }}</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
 <style>
-@foreach ($museoFaces as $weight => $url)
-    @font-face { font-family: 'museo-sans'; src: url('{{ $url }}') format('woff2'); font-weight: {{ $weight }}; font-style: normal; }
+@foreach ($monaFaces as $weight => $url)
+    @font-face { font-family: 'Mona Sans'; src: url('{{ $url }}') format('woff2'); font-weight: {{ $weight }}; font-style: normal; }
 @endforeach
     body { margin: 0 !important; padding: 0 !important; width: 100% !important; background: #FFFFFF; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
     table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
@@ -71,8 +73,8 @@
             <p style="margin:24px 0 0;font-family:{{ $font }};font-variant-numeric:tabular-nums;font-size:30px;line-height:38px;font-weight:500;letter-spacing:6px;color:#FFFFFF;">{{ $code }}</p>
             @elseif ($actionUrl)
             <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px;">
-            <tr><td bgcolor="#8EA5FD" style="background:#8EA5FD;border-radius:0 10px 10px 10px;mso-padding-alt:14px 26px;">
-                <a href="{{ $actionUrl }}" target="_blank" style="display:inline-block;padding:14px 26px;font-family:{{ $font }};font-size:15px;line-height:20px;font-weight:700;color:#0E132F;text-decoration:none;border-radius:0 10px 10px 10px;">{{ $actionText ?? 'Abrir' }}</a>
+            <tr><td bgcolor="#8EA5FD" style="background:#8EA5FD;border-radius:10px;mso-padding-alt:14px 26px;">
+                <a href="{{ $actionUrl }}" target="_blank" style="display:inline-block;padding:14px 26px;font-family:{{ $font }};font-size:15px;line-height:20px;font-weight:700;color:#0E132F;text-decoration:none;border-radius:10px;">{{ $actionText ?? 'Abrir' }}</a>
             </td></tr>
             </table>
             @endif
@@ -98,7 +100,7 @@
             @endforeach
             @foreach ($messages as $message)
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
-            <tr><td bgcolor="#E9EEFF" style="background:#E9EEFF;border-radius:0 10px 10px 10px;padding:16px 20px;">
+            <tr><td bgcolor="#E9EEFF" style="background:#E9EEFF;border-radius:10px;padding:16px 20px;">
                 <p style="margin:0;font-family:{{ $font }};font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#2F4BE3;">{{ $message['label'] }}</p>
                 <p style="margin:6px 0 0;font-family:{{ $font }};font-size:14px;line-height:22px;color:#0E132F;">{!! \App\Mail\EnvelopeNotification::htmlLine($message['text']) !!}</p>
             </td></tr>

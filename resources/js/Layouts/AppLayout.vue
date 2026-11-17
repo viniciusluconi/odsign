@@ -4,7 +4,6 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     BarChart3,
     ChevronDown,
-    Contact,
     FolderPlus,
     House,
     LayoutTemplate,
@@ -17,6 +16,7 @@ import {
     Search,
     Settings,
     ShieldCheck,
+    UserRound,
     X,
 } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
@@ -34,7 +34,7 @@ import UiCollapse from '@/Components/ui/UiCollapse.vue';
 import { toast } from '@/lib/toast';
 import { useFeature } from '@/composables/useFeature';
 import { useMobileNav } from '@/composables/useMobileNav';
-import { useSidebar } from '@/composables/useSidebar';
+import { useSidebarToggle } from '@/composables/useSidebar';
 import { formatTime } from '@/lib/format';
 
 interface NavChild {
@@ -43,8 +43,6 @@ interface NavChild {
     href: string;
     active: boolean;
     count?: number;
-    /** Título curto do bloco que começa neste item (Configurações: Pessoal e Empresa). */
-    section?: string;
 }
 interface NavItem {
     key: string;
@@ -84,7 +82,7 @@ const items = computed<NavItem[]>(() => {
               ...folders.value.map((f) => ({ key: `f${f.id}`, label: f.name, href: route('envelopes.index', { folder: `f${f.id}` }), active: onEnvelopes && folder === `f${f.id}` })),
           ]
         : [];
-    const settings = (r: string, label: string, section?: string): NavChild => ({ key: r, label, href: route(r), active: isRoute(r), section });
+    const settings = (r: string, label: string): NavChild => ({ key: r, label, href: route(r), active: isRoute(r) });
     const lock = (key: string) => (has(key) ? null : locked(key));
 
     return (
@@ -108,7 +106,7 @@ const items = computed<NavItem[]>(() => {
                 hidden: !has('templates') && !lock('templates'),
                 locked: lock('templates'),
             },
-            { key: 'contacts', label: 'Contatos', icon: Contact, href: route('contacts.index'), active: pathname.value.startsWith('/contatos'), hidden: !has('contacts') || !user.value?.account },
+            { key: 'contacts', label: 'Contatos', icon: UserRound, href: route('contacts.index'), active: pathname.value.startsWith('/contatos'), hidden: !has('contacts') || !user.value?.account },
             { key: 'reports', label: 'Relatórios', icon: BarChart3, href: route('reports.index'), active: pathname.value.startsWith('/relatorios'), hidden: !has('reports') && !lock('reports'), locked: lock('reports') },
             {
                 key: 'settings',
@@ -116,13 +114,11 @@ const items = computed<NavItem[]>(() => {
                 icon: Settings,
                 href: route('settings.profile'),
                 active: pathname.value.startsWith('/configuracoes'),
-                // Pessoal (de cada um) e Empresa (dos administradores: a conta inteira).
+                // Primeiro as páginas de cada um; depois as da conta inteira, só para os administradores (sem títulos de bloco).
                 children: [
-                    settings('settings.profile', 'Perfil e assinatura', admin.value ? 'Pessoal' : undefined),
+                    settings('settings.profile', 'Perfil e assinatura'),
                     settings('settings.notifications', 'Notificações'),
-                    ...(admin.value
-                        ? [settings('settings.account', 'Dados da empresa', 'Empresa'), settings('settings.users', 'Usuários'), settings('settings.plan', 'Plano e cobrança'), settings('settings.api', 'API')]
-                        : []),
+                    ...(admin.value ? [settings('settings.account', 'Dados da empresa'), settings('settings.users', 'Usuários'), settings('settings.plan', 'Plano e cobrança'), settings('settings.api', 'API')] : []),
                 ],
             },
         ] as NavItem[]
@@ -142,8 +138,9 @@ const toggle = (key: string) => (expanded.value = expanded.value === key ? null 
 // Celular: o menu abre em tela cheia abaixo do cabeçalho (useMobileNav mede a linha de baixo dele ao abrir).
 const headerEl = ref<HTMLElement | null>(null);
 const { open: mobileOpen, top: navTop } = useMobileNav(headerEl);
-// Computador: menu recolhido só com os ícones (a escolha fica no navegador); os grupos levam à primeira página.
-const { mini, toggle: toggleSidebar } = useSidebar();
+// Computador: menu recolhido só com os ícones (a escolha fica no navegador); os grupos levam à primeira página. O botão de
+// recolher fica no topo do menu aberto e o de expandir, recolhido, no cabeçalho antes da busca (useSidebarToggle).
+const { mini, collapseButton, expandButton, toggleMenu } = useSidebarToggle();
 // Ajuda (botão flutuante com o chat do atendimento e a central de ajuda): null para Superadmin e no "acessar como".
 const help = computed(() => page.props.support);
 // Celular: a busca global abre numa linha abaixo do cabeçalho (o campo não cabe ao lado do logotipo).
@@ -190,10 +187,31 @@ const menu = computed(() => [
                 class="flex h-full flex-col bg-white transition-[translate,opacity] duration-300 motion-reduce:transition-none lg:translate-y-0 lg:opacity-100 lg:transition-none"
                 :class="mobileOpen ? 'translate-y-0 opacity-100 ease-out' : '-translate-y-full opacity-0 ease-in'"
             >
-                <div class="hidden h-16 shrink-0 items-center lg:flex" :class="mini ? 'justify-center px-3' : 'px-5'">
-                    <Link :href="route('home')" :aria-label="mini ? 'Início' : undefined"><AppLogo :name="mini ? '' : page.props.app.name" size="lg" /></Link>
+                <!-- Versão vertical em cor da marca, do tamanho da do Superadmin (120 px de largura); recolhido, só o símbolo. No
+                     celular não aparece: o cabeçalho, logo acima, já mostra a marca. -->
+                <div v-if="mini" class="hidden h-16 shrink-0 items-center justify-center px-3 lg:flex">
+                    <Link :href="route('home')" aria-label="Início"><AppLogo name="" size="lg" /></Link>
                 </div>
-                <nav class="flex-1 space-y-0.5 overflow-y-auto overscroll-contain px-3 pt-3 pb-4 lg:pt-0" aria-label="Principal">
+                <div v-else class="relative hidden shrink-0 justify-center px-5 pt-5 pb-3 lg:flex">
+                    <Link :href="route('home')"><AppLogo vertical :name="page.props.app.name" size="lg" /></Link>
+                    <!-- Recolhe o menu para só os ícones: alinhado ao meio do cabeçalho ao lado e a 20 px da borda, como no
+                         Superadmin; sem fundo no hover, o ícone escurece. Recolhido, o de expandir fica no cabeçalho, antes da busca. -->
+                    <button
+                        ref="collapseButton"
+                        type="button"
+                        class="absolute top-3 right-3 rounded-sm p-2 text-ink-700 transition-colors hover:text-ink-900"
+                        aria-label="Recolher o menu"
+                        aria-controls="menu-principal"
+                        aria-expanded="true"
+                        v-tooltip.right="'Recolher o menu'"
+                        @click="toggleMenu"
+                    >
+                        <PanelLeftClose :size="24" />
+                    </button>
+                </div>
+                <!-- No computador, só 8 px no fim da lista: com o logotipo vertical, o menu cabe sem rolar numa tela de 694 px de
+                     altura (1534 × 694, Windows a 125%) mesmo com Configurações aberto e o link do Superadmin no rodapé. -->
+                <nav class="flex-1 space-y-0.5 overflow-y-auto overscroll-contain px-3 pt-3 pb-4 lg:pt-0 lg:pb-2" aria-label="Principal">
                     <template v-for="i in items" :key="i.key">
                         <!-- Fora do plano: o item aparece com cadeado e leva a Plano e cobrança (administrador) ou explica. -->
                         <button
@@ -244,23 +262,23 @@ const menu = computed(() => [
                             </button>
                             <UiCollapse :id="`nav-${i.key}`" :open="expanded === i.key">
                                 <div class="mt-0.5 ml-[21px] space-y-0.5 border-l border-ink-100 pb-1 pl-2">
-                                    <template v-for="c in i.children" :key="c.key">
-                                        <p v-if="c.section" class="px-3 pt-2 pb-1 font-sans text-xs font-semibold tracking-wide text-ink-500 uppercase">{{ c.section }}</p>
-                                        <Link
-                                            :href="c.href"
-                                            class="flex items-center gap-2.5 rounded-sm px-3 py-2 text-sm transition-colors"
-                                            :class="c.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
-                                            :aria-current="c.active ? 'page' : undefined"
-                                        >
-                                            <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
-                                            <span v-if="c.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600">{{ c.count }}</span>
-                                        </Link>
-                                    </template>
-                                    <!-- Ação, não pasta: ícone de adicionar, cor de link (ultramar) e um respiro acima da lista de pastas. -->
+                                    <Link
+                                        v-for="c in i.children"
+                                        :key="c.key"
+                                        :href="c.href"
+                                        class="flex items-center gap-2.5 rounded-sm px-3 py-2 text-sm transition-colors"
+                                        :class="c.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
+                                        :aria-current="c.active ? 'page' : undefined"
+                                    >
+                                        <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
+                                        <span v-if="c.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600">{{ c.count }}</span>
+                                    </Link>
+                                    <!-- Ação, não pasta: ícone de adicionar, cor de link (ultramar) e um respiro acima da lista de pastas;
+                                         sem fundo no hover, o texto e o ícone escurecem (nanquim). -->
                                     <button
                                         v-if="i.key === 'envelopes' && has('folders')"
                                         type="button"
-                                        class="mt-1 flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm font-medium text-accent-600 hover:bg-ink-050"
+                                        class="mt-1 flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm font-medium text-accent-600 transition-colors hover:text-accent-700"
                                         @click="folderModal = true"
                                     >
                                         <FolderPlus :size="18" aria-hidden="true" />Nova pasta
@@ -279,20 +297,6 @@ const menu = computed(() => [
                         v-tooltip.right="mini ? 'Superadmin' : null"
                         ><ShieldCheck :size="20" class="shrink-0" /><template v-if="!mini">Superadmin</template></Link
                     >
-                </div>
-                <!-- Computador: recolhe o menu para só os ícones (ou volta a mostrar os nomes). -->
-                <div class="hidden shrink-0 border-t border-ink-100 p-3 lg:block">
-                    <button
-                        type="button"
-                        class="flex items-center gap-3 rounded-sm text-sm font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900"
-                        :class="mini ? 'mx-auto h-10 w-10 justify-center' : 'w-full px-3 py-2.5 text-left'"
-                        :aria-label="mini ? 'Expandir o menu' : undefined"
-                        :aria-expanded="!mini"
-                        v-tooltip.right="mini ? 'Expandir o menu' : null"
-                        @click="toggleSidebar"
-                    >
-                        <component :is="mini ? PanelLeftOpen : PanelLeftClose" :size="20" class="shrink-0" /><template v-if="!mini">Recolher o menu</template>
-                    </button>
                 </div>
             </div>
         </aside>
@@ -315,6 +319,22 @@ const menu = computed(() => [
                     <component :is="mobileOpen ? X : Menu" :size="24" />
                 </button>
                 <Link :href="route('home')" class="shrink-0 lg:hidden"><AppLogo :name="page.props.app.name" size="lg" /></Link>
+                <!-- Computador com o menu recolhido: o botão de expandir fica aqui, antes da busca (aberto, no topo do menu). O
+                     -m-2 p-2 mantém a área de toque de 40 px com o ícone no recuo do cabeçalho e a busca a 12 px dele; sem
+                     fundo no hover, o ícone escurece. -->
+                <button
+                    v-if="mini"
+                    ref="expandButton"
+                    type="button"
+                    class="-m-2 shrink-0 rounded-sm p-2 text-ink-700 transition-colors hover:text-ink-900"
+                    aria-label="Expandir o menu"
+                    aria-controls="menu-principal"
+                    aria-expanded="false"
+                    v-tooltip.bottom="'Expandir o menu'"
+                    @click="toggleMenu"
+                >
+                    <PanelLeftOpen :size="24" />
+                </button>
                 <GlobalSearch v-if="user" class="hidden sm:block" />
                 <div class="ml-auto flex items-center gap-2">
                     <button v-if="user" type="button" class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 sm:hidden" aria-label="Pesquisar" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">

@@ -218,9 +218,17 @@ public final class APIClient: Sendable {
         }
     }
 
-    /// Nome do arquivo no Content-Disposition (attachment; filename="contrato.pdf").
+    /// Nome do arquivo no Content-Disposition: o filename* em UTF-8 (RFC 6266, com os acentos), quando houver, ou o
+    /// filename (attachment; filename="contrato.pdf").
     static func filename(from disposition: String) -> String? {
-        guard let range = disposition.range(of: "filename=") else { return nil }
+        if let range = disposition.range(of: "filename*=", options: .caseInsensitive) {
+            let value = disposition[range.upperBound...].split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+            let parts = value.split(separator: "'", maxSplits: 2, omittingEmptySubsequences: false)
+            if parts.count == 3, parts[0].lowercased() == "utf-8", let name = String(parts[2]).removingPercentEncoding, !name.isEmpty {
+                return name
+            }
+        }
+        guard let range = disposition.range(of: "filename=", options: .caseInsensitive) else { return nil }
         let value = disposition[range.upperBound...].split(separator: ";").first.map(String.init) ?? ""
         let name = value.trimmingCharacters(in: CharacterSet(charactersIn: "\" ")).replacingOccurrences(of: "\\", with: "")
         return name.isEmpty ? nil : name

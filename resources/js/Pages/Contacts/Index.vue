@@ -6,7 +6,7 @@ import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiSortHeader from '@/Components/ui/UiSortHeader.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { Contact as ContactIcon, MoreVertical } from '@/icons';
+import { MoreVertical, UserRound } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -164,7 +164,7 @@ const empty = computed(() => {
                     </tbody>
                 </table>
                 <UiEmptyState v-else :title="empty.title" :description="empty.description">
-                    <template #icon><ContactIcon :size="28" /></template>
+                    <template #icon><UserRound :size="28" /></template>
                     <UiButton v-if="empty.add" variant="primary" @click="open()">Adicionar contato</UiButton>
                 </UiEmptyState>
             </UiDataTable>

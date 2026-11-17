@@ -619,7 +619,7 @@ class AuthMethodTest extends TestCase
         // Quem assina (pelo link): documento assinado = bytes exatos do contrato final (documento + trilha).
         $signed = $this->get(route('signing.download', [$t, 'signed']))->assertOk()->assertHeader('content-type', 'application/pdf');
         $this->assertSame($env->final_sha256, hash('sha256', $signed->getContent()));
-        $this->assertStringContainsString('-assinado.pdf"', $signed->headers->get('content-disposition'));
+        $this->assertSame('attachment; filename="contrato-ODSign.pdf"', $signed->headers->get('content-disposition'), 'o nome do documento original com -ODSign');
         $original = $this->get(route('signing.download', [$t, 'original']))->assertOk()->getContent();
         $this->assertSame($env->documents->first()->sha256, hash('sha256', $original), 'o original é o arquivo enviado, sem a trilha');
         $zip = $this->get(route('signing.download', [$t, 'package']))->assertOk()->assertHeader('content-type', 'application/zip')->getContent();
@@ -631,8 +631,8 @@ class AuthMethodTest extends TestCase
         for ($i = 0; $i < $archive->numFiles; $i++) {
             $names[] = $archive->getNameIndex($i);
         }
-        $this->assertSame(['contrato-de-teste-assinado.pdf', 'contrato-de-teste-original.pdf', 'contrato-de-teste-comprovante.pdf', 'LEIA-ME.txt'], $names);
-        $this->assertSame($signed->getContent(), $archive->getFromName('contrato-de-teste-assinado.pdf'));
+        $this->assertSame(['contrato-ODSign.pdf', 'contrato-de-teste-original.pdf', 'contrato-de-teste-comprovante.pdf', 'LEIA-ME.txt'], $names);
+        $this->assertSame($signed->getContent(), $archive->getFromName('contrato-ODSign.pdf'));
         $this->assertStringContainsString('documento + trilha de assinaturas no fim', $archive->getFromName('LEIA-ME.txt'));
         $archive->close();
 

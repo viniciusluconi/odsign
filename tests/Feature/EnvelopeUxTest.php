@@ -160,7 +160,7 @@ class EnvelopeUxTest extends TestCase
         $this->actingAs($sender)->post(route('envelopes.store'), ['files' => [$this->fixturePdf('locacao.pdf')]])->assertRedirect();
         $env = Envelope::latest()->first();
         $this->assertSame(1, $env->documents()->count());
-        $this->assertSame('Assine: locacao.pdf', $env->subject);
+        $this->assertSame('locacao', $env->subject, 'o nome sugerido é o do documento, sem a extensão');
 
         // "Enviar para assinatura" e fechar sem fazer nada: o rascunho vazio não fica.
         $this->post(route('envelopes.store'));

@@ -1,5 +1,43 @@
 # Histórico de versões
 
+## [1.0.13] — 17/11/2026
+
+### Notas da revisão
+
+A 1.0.13 reorganiza o Superadmin e melhora o dia a dia das contas. O Superadmin ganha o painel Hoje, a busca global, o módulo Atendimento e a página Configurações › Sistema. WhatsApp e SMS ganham as abas Conexão e Envios com falha. O "acessar como" passa a pedir motivo e termina sozinho após 60 minutos.
+
+Nos envelopes, chegam ações em lote, Lembrar, Desistir da correção, um link fixo para compartilhar e contadores no menu. A tela inicial traz Primeiros passos, e os recursos fora do plano aparecem com cadeado. O convite de usuário passa a enviar um link para criar a senha. As ofertas pelo WhatsApp vão a todos, exceto a quem pediu para parar.
+
+O deploy inclui seis migrações. Confira as permissões da equipe no novo módulo Atendimento.
+
+### Alterações realizadas
+
+- Painel Hoje no Superadmin, com busca global, sinais das contas, explicação de onde vem cada funcionalidade e conferência de permissões por módulo reforçada
+- Módulo Atendimento no Superadmin para as conversas e o assistente de IA, sem acesso às credenciais das Integrações, com filas de triagem e resumo da conta na conversa
+- "Acessar como" com pedido de motivo, fim automático após 60 minutos e volta à tela de origem
+- Abas Conexão e Envios com falha nas páginas de WhatsApp e SMS, com credenciais e webhook saindo de Integrações e aviso de queda na qualidade do número do WhatsApp
+- Configurações › Sistema com uso da VPS, versões, ações, jobs com falha e fila de provas, que saem do Painel
+- Aviso no sino à equipe quando uma prova ou um job falha de vez
+- Gavetas e filtros novos em Cobranças, Cupons e Planos
+- Ações em lote nos envelopes para excluir com Desfazer, restaurar e mover para pasta, além de mover pelo menu da linha
+- Lembrar e Copiar link de assinatura na página do envelope, com link fixo que não invalida o do convite e fica registrado na trilha
+- Desistir da correção enquanto nada foi alterado e confirmação ao selecionar Corrigir
+- Contadores no menu lateral, situações dos envelopes em pílulas e indicação de quem falta assinar na lista
+- Busca na lista de envelopes em qualquer data e filtro por Categoria
+- Primeiros passos e aviso do plano na tela inicial, além da criação do envelope ao soltar o arquivo no Início
+- Recursos fora do plano exibidos com cadeado e com o nome do plano que os inclui
+- Envio direto para a assinatura quando quem envia é o primeiro a assinar e descarte do rascunho vazio ao fechar
+- Lembretes ligados por padrão nos envelopes novos
+- Convite de usuário com link para criar a senha, reenvio do convite e link por e-mail em "Não sabe a senha atual?", sem o administrador definir senhas
+- Login com Google respeitando o padrão global para novas contas e exigindo confirmação de quem tem celular confirmado
+- Código por SMS confirmado só quando ainda valeria para entrar e preservação do "Manter conectado" no reenvio
+- Dicas e ofertas pelo WhatsApp para todos, exceto quem pediu para parar, com o pedido valendo para o número e registrado como prova, e e-mail ainda dependente do aceite
+- E-mail de abertura do documento dependente só da preferência da pessoa e telas renomeadas para Preferências de notificação e Dados da empresa
+- Download do original por quem já assinou e convite para conhecer o ODSign depois da assinatura
+- Correção da conexão de aplicativos pelo Superadmin que é administrador de uma conta
+- Padronização dos termos "excluir" e "código" nas mensagens, na central de ajuda e na base do assistente
+- Registro da versão 1.0.12 no histórico de versões
+
 ## [1.0.12] — 16/11/2026
 
 ### Notas da revisão

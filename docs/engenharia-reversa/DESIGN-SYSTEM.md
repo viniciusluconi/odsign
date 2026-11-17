@@ -26,15 +26,15 @@ Medidos por CSS computado em `/send/documents`, editor e assinatura (`evidencias
 ## Tipografia
 Fonte da referência: **DS Indigo** (proprietária) 400/500/600/700; assinatura usa também **Maven Pro**.
 
-- **App, Superadmin, páginas de assinatura, site e central de ajuda** (o app desde 13/11/2026; o site e a central também desde 13/11/2026, pelo `site.css`): **Outfit** nos títulos, destaques e números grandes (SemiBold 600 em display e títulos, Medium 500 em subtítulos) e **Inter** no texto, na interface e nos dados (Regular 400 no corpo, Medium 500 em rótulos e legendas, 600/700 em botões e ênfases, algarismos tabulares nos dados), pelo próprio build (`@fontsource/inter` e `@fontsource/outfit`, SIL OFL). `h1`–`h4` usam a Outfit pela base do `app.css`; números grandes levam `font-display`.
-- **E-mails e trilha em PDF**: **Museo Sans** (exljbris) servida pelo próprio app: WOFF2 300/500/700 com itálicos nos e-mails, TTF 300/700 na trilha em PDF (`resources/fonts/README.md`; antes Nunito Sans e Inter). Até 13/11/2026 o site e a central de ajuda também usavam a Museo.
+- **Tudo** (desde 17/11/2026): **Mona Sans** (GitHub, SIL OFL) no app, no Superadmin, nas páginas de assinatura, no site, na central de ajuda, nos e-mails, nos PDFs gerados (trilha, comprovante e selos da TCPDF), nas imagens geradas e no app do iPhone: SemiBold 600 em display e títulos, Medium 500 em subtítulos, rótulos e legendas, Regular 400 no corpo, 600/700 em botões e ênfases, algarismos tabulares nos dados. Na web pelo `@fontsource/mona-sans`; nos PDFs pelos TTF oficiais (`resources/fonts/README.md`). `h1`–`h4` usam `font-display` (a mesma família) pela base do `app.css`; números grandes levam `font-display`.
+- **Antes**: Outfit nos títulos e Inter no texto (app, site e central de ajuda, de 13 a 17/11/2026) e Museo Sans (e-mails e trilha em PDF até 17/11/2026; o site e a central até 13/11/2026; antes ainda Nunito Sans e Inter).
 
 | Uso (app) | Tamanho/peso/linha |
 |---|---|
-| Título de página (h1, Outfit) | 32 / 600 / 40 (24 / 600 / 32 no celular) |
-| Título de seção, janela, gaveta e cartão (Outfit) | 16 a 24 / 600 |
-| Subtítulo (h3, Outfit) | 16 a 18 / 500 |
-| Número grande (Outfit) | 20 a 30 / 600 |
+| Título de página (h1) | 32 / 600 / 40 (24 / 600 / 32 no celular) |
+| Título de seção, janela, gaveta e cartão | 16 a 24 / 600 |
+| Subtítulo (h3) | 16 a 18 / 500 |
+| Número grande (`font-display`) | 20 a 30 / 600 |
 | Corpo, título da linha da tabela | 16 / 400 / 24 |
 | Botão (app, desde 13/11/2026) | 14 / 500, sem caixa-alta nem espaçamento extra (antes, 13 / 700 em caixa-alta com 0,9 px) |
 | Item de menu do cabeçalho | 16 / 600 / 24 |
@@ -95,7 +95,7 @@ Referência: fonte `olive-icons` + SVG 20/24 px, preenchidos. Substituição: **
 
 Por que Rounded 500:
 - O pacote `@material-symbols/svg-*` só traz o tamanho óptico de 48 px. No peso 400 o traço é 60/960 da caixa (1 px num ícone de 16 px, 1,25 px em 20 px), uns 20% a 25% mais fino que o desenho do próprio Material para 20 e 24 px (72 e 80/960), e sumia ao lado dos rótulos. O peso 500 (68/960) fica perto do traço óptico de 20 px e do traço dos rótulos em 500 (na Museo Sans, 99/1000 do corpo: 1,4 px em 14 px, 1,6 px em 16 px), sem pesar ao lado do texto corrido.
-- Pontas e cantos arredondados acompanham o traço de ponta redonda do símbolo da marca e as curvas da Museo Sans.
+- Pontas e cantos arredondados acompanham o traço de ponta redonda do símbolo da marca.
 - O gerador arredonda as coordenadas na grade de 960 (em absoluto, sem acumular erro: no máximo 0,7 unidade, 0,015 px num ícone de 20 px); os pesos interpolados vêm com duas casas decimais e mais que dobravam o JS.
 
 Escala (`IconSize` em `resources/js/icons/symbol.ts`; o vue-tsc recusa outro valor):

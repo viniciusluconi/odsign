@@ -188,10 +188,10 @@ Só um grupo (Envelopes ou Configurações) fica aberto por vez.
 
 No computador:
 
-- **Recolher o menu** deixa só os ícones. Passe o mouse para ver o nome de cada um.
+- **Recolher o menu** (o ícone no topo do menu, à direita do logotipo) deixa só os ícones. Passe o mouse para ver o nome de cada um.
 - O contador de Envelopes vira um ponto.
 - Clicar em Envelopes ou Configurações leva à primeira página do grupo.
-- Para voltar, use o botão **Expandir o menu**.
+- Para voltar, use o botão **Expandir o menu** (o ícone no cabeçalho, antes da busca).
 - A escolha fica salva no navegador.
 
 No celular:

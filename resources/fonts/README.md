@@ -1,47 +1,67 @@
 # Fontes do ODSign
 
-Museo Sans de Jos Buivenga (exljbris), a partir dos OTF originais de 2008 (contornos CFF). O pacote recebido tem
-100, 300, 500, 700 e 900 com itálicos; só entram os pesos usados.
+Desde 17/11/2026 o ODSign usa uma família só, a **Mona Sans** (GitHub, github.com/github/mona-sans), no app, no
+Superadmin, nas páginas de assinatura, no site, na central de ajuda, nos e-mails, nos PDFs gerados, nas imagens geradas
+(compartilhamento do site e cabeçalhos dos modelos do WhatsApp) e no app do iPhone. Antes: Inter e Outfit na web (de 13
+a 17/11/2026) e Museo Sans nos e-mails e nos PDFs (até 17/11/2026; os arquivos saíram do repositório e seguem no
+histórico do git e em `docs/identidade-visual/00-fontes`).
 
-## Web e e-mails (`web/`)
+| Peso | Uso |
+|---|---|
+| 400 (Regular) | texto corrido (`font-normal`) |
+| 500 (Medium) | rótulos, legendas, subtítulos e dados técnicos com algarismos tabulares (`font-medium`) |
+| 600 (SemiBold) | títulos, display e ênfases (`font-semibold`); negrito da trilha e dos selos em PDF |
+| 700 (Bold) | ênfases fortes (`font-bold`); títulos e botão dos e-mails |
 
-WOFF2 (o mesmo OTF, só recompactado com fontTools) de 300, 500 e 700, normal e itálico. Declarados em
-`resources/css/fonts.css`, cada arquivo cobrindo uma faixa de pesos do CSS para não haver negrito sintético:
+## Web e e-mails
 
-| Arquivo | `font-weight` no CSS | Classes |
-|---|---|---|
-| `MuseoSans-300` | 300–400 | `font-light`, `font-normal` (texto corrido) |
-| `MuseoSans-500` | 500 | `font-medium` |
-| `MuseoSans-700` | 600–700 | `font-semibold`, `font-bold` |
+Pacote npm `@fontsource/mona-sans` 5.3.0 (os arquivos do Google Fonts, recortados por alfabeto: latino, latino
+estendido e vietnamita), importado por `resources/css/app.css` e `resources/css/site.css` nos pesos 400, 400 itálico,
+500, 600 e 700 e publicado com hash pelo Vite (nenhum serviço externo). Peso novo = import novo nos dois arquivos.
 
-O e-mail (`resources/views/mail/envelope.blade.php`) aponta para os mesmos arquivos do build (`Vite::asset`).
+O e-mail (`resources/views/mail/envelope.blade.php`) aponta para os arquivos latinos 400, 500, 600 e 700 do mesmo build
+(`Vite::asset` pelo manifesto): se um desses pesos sair dos imports, o e-mail cai no fallback (`'Segoe UI'`, Helvetica,
+Arial).
 
-## Trilha em PDF (raiz desta pasta)
+## PDFs (raiz desta pasta)
 
-`MuseoSans-300.ttf` (normal, como o `font-normal` da web), `MuseoSans-300-Italic.ttf` (itálico) e `MuseoSans-700.ttf`
-(negrito), apelido `Trilha`, e `MuseoSans-500.ttf` (dados técnicos, nomes de campo e valores), apelido `TrilhaMedia`,
-em `resources/views/pdf/certificate.blade.php`. O DomPDF só registra `format('truetype')` e só conhece normal e negrito
-por família, por isso o 500 tem apelido próprio. 300 e 700 foram convertidas de CFF para TrueType (glyf) com fontTools,
-sem mudar métricas nem glifos; o 500 vem de `docs/identidade-visual/00-fontes/ttf` (conversão autorizada pelo ODSign).
+TTF estáticos oficiais da versão 2.0.27, do `mona-sans-static-v2.0.27.zip` em github.com/github/mona-sans/releases
+(SHA-256 do zip `aa44edb86d4848f071ff0b36bbb79041eacf23f5b6ea9b2ff65463e35281b4c3`), sem nenhuma alteração:
+
+- `MonaSans-Regular.ttf` (normal), `MonaSans-Italic.ttf` (itálico) e `MonaSans-SemiBold.ttf` (negrito), apelido
+  `Trilha`, e `MonaSans-Medium.ttf` (dados técnicos, nomes de campo e valores), apelido `TrilhaMedia`, em
+  `resources/views/pdf/certificate.blade.php`. O DomPDF só registra `format('truetype')` e só conhece normal e negrito
+  por família, por isso o 500 tem apelido próprio.
+- Altura da fonte no DomPDF: ascendente 1090 e descendente −320 (tabela hhea), 1,41 em. O `PdfService` usa
+  `fontHeightRatio` 1/1,41 para as entrelinhas do CSS valerem o que está escrito (com a Museo Sans eram 1,2 em e 1/1,2).
+  Imagens e `inline-block` com `vertical-align` em comprimento são posicionados pela altura inteira da fonte, não pela
+  linha de base: os valores da trilha somam 0,21 × o corpo do texto para ficarem onde o modelo põe.
 
 ## Páginas do documento na TCPDF (`tcpdf/`)
 
-`museosans300`, `museosans500` e `museosans700` (`.php` + `.z` + `.ctg.z`), prontas para a TCPDF, de
-`docs/identidade-visual/00-fontes/tcpdf`. Usadas pelo `PdfService` no carimbo do envelope do rodapé de cada página (o
-"selo em linha") e no selo dos campos de assinatura, carregadas com `AddFont('museosans300', '', <caminho>)`.
+`monasans400`, `monasans500` e `monasans600` (`.php` + `.z` + `.ctg.z`), geradas pela própria TCPDF a partir dos TTF
+acima (Regular, Medium e SemiBold), sobre cópias chamadas `monasans400.ttf`, `monasans500.ttf` e `monasans600.ttf` (o
+nome do arquivo vira o nome da fonte):
+
+```php
+TCPDF_FONTS::addTTFfont('/tmp/x/monasans400.ttf', 'TrueTypeUnicode', '', 32, resource_path('fonts/tcpdf').'/');
+```
+
+Usadas pelo `PdfService` no carimbo do envelope do rodapé de cada página (o "selo em linha"), nas rubricas e no selo dos
+campos de assinatura, carregadas com `AddFont('monasans400', '', <caminho>)`. Substituem as antigas Museo Sans 300, 500
+e 700, na mesma ordem.
+
+## App do iPhone e imagens geradas
+
+- `ios/ODSign/Resources/Fonts`: os arquivos latinos 400, 500, 600 e 700 do `@fontsource/mona-sans`, desempacotados de
+  WOFF para TTF (as mesmas tabelas) por `php ios/scripts/brand.php`, com a licença ao lado.
+- `scripts/site-og` (imagem de compartilhamento do site) e `scripts/whatsapp-headers` (cabeçalhos dos modelos do
+  WhatsApp): os arquivos latinos 300 (título) e 500 (destaque e texto) do `@fontsource/mona-sans`; como regerar, nos
+  READMEs de lá.
 
 ## Licença
 
-O uso depende da licença comercial da exljbris mantida pela operadora (web, e-mail e PDF gerado no servidor).
-Não use arquivos tirados do kit da Adobe Fonts (`typekit.com/eulas` nos metadados) nem os da Befonts (uso pessoal).
-
-## Inter e Outfit (app, desde 13/11/2026)
-
-O app, o Superadmin, as páginas de assinatura, o site e a central de ajuda usam a **Inter** (texto, interface e dados) e
-a **Outfit** (títulos, destaques e números grandes), dos pacotes npm `@fontsource/inter` e `@fontsource/outfit` (5.3.0),
-importados por `resources/css/app.css` e `resources/css/site.css` e publicados com hash pelo Vite (nenhum serviço externo). As duas são SIL Open Font License 1.1:
-Inter © The Inter Project Authors (github.com/rsms/inter); Outfit © The Outfit Project Authors
-(github.com/Outfitio/Outfit-Fonts). Pesos importados: Inter 400, 400 itálico, 500, 600 e 700; Outfit 500 e 600.
-A Museo Sans desta pasta segue nos e-mails e na trilha em PDF (o site e a central de ajuda passaram para a Inter e a
-Outfit em 13/11/2026). O `site.css` continua importando `resources/css/fonts.css` só para o Vite publicar os WOFF2 que
-os e-mails usam (`Vite::asset` no layout): nenhuma regra do site usa a família, e o navegador não baixa fonte que não usa.
+SIL Open Font License 1.1, com o nome reservado "Mona" (`LICENSE-MonaSans.txt`, a do pacote oficial; o
+`@fontsource/mona-sans` traz a mesma). Permite usar, incorporar em PDFs e distribuir com o software; os arquivos não
+podem ser vendidos sozinhos, e uma versão modificada da fonte não pode usar o nome reservado. Os documentos gerados com
+ela (PDFs, imagens) não ficam sujeitos à licença.

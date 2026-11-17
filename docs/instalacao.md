@@ -121,6 +121,46 @@ Entrar, cadastro e recuperação de senha ficam no endereço próprio do login (
 5. Continuar com o Google: cliente OAuth em Superadmin › Integrações › Google (`docs/integracoes/google.md`). Código
    por SMS para entrar: ligue a ação **Código para entrar** em Superadmin › SMS.
 
+## Firewall e fail2ban (produção)
+
+Desde 17/11/2026 a VPS tem o firewall do host (ufw), só com 22, 80 e 443 (TCP e UDP, para o HTTP/3), e o fail2ban no
+SSH. O SSH segue aceitando senha e o root, por decisão; desligar fica para depois (`docs/iso-27001.md`, item 1).
+
+```bash
+ufw default deny incoming && ufw default allow outgoing
+ufw allow 22/tcp comment 'SSH' && ufw allow 80/tcp comment 'HTTP'
+ufw allow 443/tcp comment 'HTTPS' && ufw allow 443/udp comment 'HTTPS (HTTP/3)'
+ufw --force enable                            # mantém as sessões SSH abertas; desfazer: ufw disable
+apt-get install -y fail2ban python3-systemd   # depois de criar o /etc/fail2ban/jail.d/odsign.local abaixo
+```
+
+`/etc/fail2ban/jail.d/odsign.local`: 5 erros em 10 minutos bloqueiam o IP na porta 22 por 1 hora, e quem volta a errar
+fica mais tempo, até 1 dia.
+
+```ini
+[DEFAULT]
+bantime = 1h
+findtime = 10m
+maxretry = 5
+bantime.increment = true
+bantime.maxtime = 1d
+ignoreip = 127.0.0.1/8 ::1
+
+[sshd]
+enabled = true
+backend = systemd
+```
+
+- O Docker publica as portas por fora do ufw (as regras dele vêm antes no `FORWARD`). Porta nova de container fica só
+  em `127.0.0.1`, como o banco, o Gotenberg e o Mailpit hoje, nunca em `0.0.0.0`: senão ela fica aberta para a
+  internet mesmo com o firewall.
+- O bloqueio vai para uma tabela própria do nftables (`inet f2b-table`, criada no primeiro bloqueio). Para ver e
+  desbloquear: `fail2ban-client status sshd` e `fail2ban-client set sshd unbanip <IP>`. Se o próprio IP foi
+  bloqueado, entre pelo console do provedor da VPS.
+- Para conferir depois de mudar: `ufw status verbose`, as sessões SSH ainda abertas e o filtro contra o journal
+  (`journalctl _COMM=sshd --since '24 hours ago' -o short > /tmp/sshd.log`, depois
+  `fail2ban-regex /tmp/sshd.log /etc/fail2ban/filter.d/sshd.conf`).
+
 ## Verificação
 ```bash
 php artisan test        # testes de feature, sempre no SQLite em memória (o phpunit.xml ignora o cache do `php artisan optimize` e as variáveis do container; o TestCase recusa outro banco)

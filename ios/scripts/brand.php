@@ -3,8 +3,8 @@
 /*
  * Recursos de marca do app do iPhone, gerados a partir dos mesmos arquivos do site (identidade visual v2):
  *
- * - fontes Inter (400, 500, 600, 700) e Outfit (500, 600) do @fontsource (node_modules), convertidas de WOFF para TTF
- *   (o iOS não lê WOFF), com as licenças SIL OFL;
+ * - fonte Mona Sans (400, 500, 600, 700) do @fontsource (node_modules), convertida de WOFF para TTF (o iOS não lê WOFF),
+ *   com a licença SIL OFL;
  * - ícones Material Symbols Rounded peso 500 (@material-symbols/svg-500) e o glifo do WhatsApp, em SVG no catálogo;
  * - logotipos oficiais de public/brand;
  * - ícone do app a partir de docs/identidade-visual/06-icone-app (claro, escuro e tingido do iOS 18+);
@@ -108,8 +108,7 @@ function postScriptName(string $sfnt): string
 
 // ---------------------------------------------------------------- fontes
 $fonts = [
-    ['inter', 'latin-400-normal'], ['inter', 'latin-500-normal'], ['inter', 'latin-600-normal'], ['inter', 'latin-700-normal'],
-    ['outfit', 'latin-500-normal'], ['outfit', 'latin-600-normal'],
+    ['mona-sans', 'latin-400-normal'], ['mona-sans', 'latin-500-normal'], ['mona-sans', 'latin-600-normal'], ['mona-sans', 'latin-700-normal'],
 ];
 @mkdir("{$app}/Fonts", 0777, true);
 foreach (glob("{$app}/Fonts/*.ttf") as $old) {
@@ -124,8 +123,10 @@ foreach ($fonts as [$family, $variant]) {
     $names[] = $name;
     out("fonte {$name}.ttf");
 }
-copy("{$root}/node_modules/@fontsource/inter/LICENSE", "{$app}/Fonts/LICENSE-Inter.txt");
-copy("{$root}/node_modules/@fontsource/outfit/LICENSE", "{$app}/Fonts/LICENSE-Outfit.txt");
+foreach (glob("{$app}/Fonts/LICENSE-*.txt") as $old) {
+    unlink($old);
+}
+copy("{$root}/node_modules/@fontsource/mona-sans/LICENSE", "{$app}/Fonts/LICENSE-MonaSans.txt");
 
 // ---------------------------------------------------------------- catálogo: ícones, marca e cores
 writeJson("{$assets}/Contents.json", ['info' => catalogInfo()]);

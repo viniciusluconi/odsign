@@ -37,7 +37,7 @@ Nesta tela você monta o envelope: adiciona os documentos, escolhe quem particip
 - Todo arquivo vira PDF. Cada linha mostra o nome (clique para abrir), o número de páginas e o tamanho.
 - Com mais de um documento, use **Mover para cima** e **Mover para baixo** para mudar a ordem.
 - **Eliminar** tira o documento de vez.
-- Se o **Assunto** estiver vazio, ele é preenchido sozinho com "Assine: nome do documento". Isso não acontece em modelos.
+- Se o **Assunto** estiver vazio, ele é preenchido sozinho com o nome do documento, sem a extensão (de "Contrato.pdf", por exemplo, vem "Contrato"). Isso não acontece em modelos.
 - Ao concluir o carregamento, aparece **Documento adicionado.** ou **Documentos adicionados.**
 
 **Erros ao carregar:**

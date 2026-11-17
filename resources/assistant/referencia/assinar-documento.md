@@ -248,7 +248,7 @@ Em todos os casos aparecem **Tentar de novo** e, no computador (ou quando nenhum
 - **"Pronto! Você concluiu sua parte."**: a pessoa recebe o documento assinado quando todos concluírem. Enquanto isso, já pode baixar o **Documento original** para guardar.
 - **"Finalizando o documento…"**: todos assinaram e a página se atualiza sozinha até o documento ficar pronto. Se demorar, aparece "Está demorando mais que o normal. Você receberá o documento assinado assim que ele ficar pronto."
 - **Documento concluído**: o documento assinado aparece na própria página, com três downloads:
-  - **Documento assinado**: com a trilha de assinaturas no final;
+  - **Documento assinado**: com a trilha de assinaturas no final, no arquivo com o nome do documento e "-ODSign" no fim (como "Contrato-ODSign.pdf");
   - **Documento original**: como foi enviado, antes das assinaturas;
   - **Trilha completa (.zip)**: documento assinado, original, comprovante e provas de integridade.
 - **Documento recusado**: "Este documento foi recusado e não pode mais ser assinado."

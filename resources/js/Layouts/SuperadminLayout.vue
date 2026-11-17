@@ -10,7 +10,7 @@ import NotificationBell from '@/Components/Notifications/NotificationBell.vue';
 import SuperadminSearch from '@/Components/Superadmin/SuperadminSearch.vue';
 import { useFeature } from '@/composables/useFeature';
 import { useMobileNav } from '@/composables/useMobileNav';
-import { useSidebar } from '@/composables/useSidebar';
+import { useSidebarToggle } from '@/composables/useSidebar';
 import { withSupportWaiting } from '@/Components/Superadmin/supportNav';
 
 /** `title`: o título da página. `back`: link de voltar acima do título nas páginas de detalhe (ex.: uma conta), que
@@ -29,50 +29,30 @@ const { has } = useFeature();
 // Celular: o menu abre em tela cheia abaixo do cabeçalho (useMobileNav mede a linha de baixo dele ao abrir).
 const headerEl = ref<HTMLElement | null>(null);
 const { open: mobileOpen, top: navTop } = useMobileNav(headerEl);
-// Computador: menu recolhido só com os ícones, a mesma escolha do app (fica no navegador).
-const { mini, toggle: toggleSidebar } = useSidebar();
+// Computador: menu recolhido só com os ícones, a mesma escolha do app (fica no navegador); o botão de recolher fica no topo
+// do menu aberto e o de expandir, recolhido, no cabeçalho antes da busca (useSidebarToggle).
+const { mini, collapseButton, expandButton, toggleMenu } = useSidebarToggle();
 interface NavItem { label: string; route: string; prefix: string | string[]; exact?: boolean; icon: unknown; show?: boolean }
-// Grupos separados só por uma divisória, sem título (aberto ou recolhido). "Clientes" une contas e usuários (abas).
-// "Atendimento" é o Chat dos três canais (WhatsApp, app e site), com o módulo próprio (superadmin.support) e o número de
-// conversas aguardando.
-const groups = computed(() =>
-    [
-        { items: [{ label: 'Hoje', route: 'superadmin.dashboard', prefix: '/superadmin', exact: true, icon: LayoutDashboard }] },
-        {
-            divider: true,
-            items: [
-                { label: 'Clientes', route: has('superadmin.accounts') ? 'superadmin.accounts.index' : 'superadmin.users.index', prefix: ['/superadmin/contas', '/superadmin/usuarios'], icon: Building2, show: has('superadmin.accounts') || has('superadmin.users') },
-                { label: 'Atendimento', route: 'superadmin.support.index', prefix: '/superadmin/atendimento', icon: withSupportWaiting(Headset), show: has('superadmin.support') },
-            ],
-        },
-        {
-            divider: true,
-            items: [
-                { label: 'Planos', route: 'superadmin.plans.index', prefix: '/superadmin/planos', icon: Package, show: has('superadmin.plans') },
-                { label: 'Cobranças', route: 'superadmin.billing.index', prefix: '/superadmin/cobrancas', icon: Receipt, show: has('superadmin.billing') },
-            ],
-        },
-        {
-            divider: true,
-            items: [
-                { label: 'Funcionalidades', route: 'superadmin.features.index', prefix: '/superadmin/funcionalidades', icon: ToggleRight },
-                { label: 'Integrações', route: 'superadmin.integrations.index', prefix: '/superadmin/integracoes', icon: Plug, show: has('superadmin.integrations') },
-                { label: 'WhatsApp', route: 'superadmin.whatsapp.index', prefix: '/superadmin/whatsapp', icon: MessageCircle, show: has('superadmin.integrations') },
-                { label: 'SMS', route: 'superadmin.sms.index', prefix: '/superadmin/sms', icon: MessageSquareText, show: has('superadmin.integrations') },
-            ],
-        },
-        {
-            divider: true,
-            items: [
-                { label: 'Equipe Superadmin', route: 'superadmin.team.index', prefix: '/superadmin/equipe', icon: ShieldCheck, show: has('superadmin.team') },
-                { label: 'Log de atividades', route: 'superadmin.activity', prefix: '/superadmin/atividades', icon: History },
-            ],
-        },
-        { items: [{ label: 'Configurações', route: 'superadmin.settings.general', prefix: '/superadmin/configuracoes', icon: Settings, show: has('superadmin.system') }] },
-    ]
-        .map((g) => ({ ...g, items: (g.items as NavItem[]).filter((i) => i.show !== false) }))
-        .filter((g) => g.items.length),
-);
+// Lista única, sem divisórias nem títulos (aberto ou recolhido), como no app (decisão de 17/11/2026). "Clientes" une
+// contas e usuários (abas). "Atendimento" é o Chat dos três canais (WhatsApp, app e site), com o módulo próprio
+// (superadmin.support) e o número de conversas aguardando.
+const items = computed(() => {
+    const all: NavItem[] = [
+        { label: 'Hoje', route: 'superadmin.dashboard', prefix: '/superadmin', exact: true, icon: LayoutDashboard },
+        { label: 'Clientes', route: has('superadmin.accounts') ? 'superadmin.accounts.index' : 'superadmin.users.index', prefix: ['/superadmin/contas', '/superadmin/usuarios'], icon: Building2, show: has('superadmin.accounts') || has('superadmin.users') },
+        { label: 'Atendimento', route: 'superadmin.support.index', prefix: '/superadmin/atendimento', icon: withSupportWaiting(Headset), show: has('superadmin.support') },
+        { label: 'Planos', route: 'superadmin.plans.index', prefix: '/superadmin/planos', icon: Package, show: has('superadmin.plans') },
+        { label: 'Cobranças', route: 'superadmin.billing.index', prefix: '/superadmin/cobrancas', icon: Receipt, show: has('superadmin.billing') },
+        { label: 'Funcionalidades', route: 'superadmin.features.index', prefix: '/superadmin/funcionalidades', icon: ToggleRight },
+        { label: 'Integrações', route: 'superadmin.integrations.index', prefix: '/superadmin/integracoes', icon: Plug, show: has('superadmin.integrations') },
+        { label: 'WhatsApp', route: 'superadmin.whatsapp.index', prefix: '/superadmin/whatsapp', icon: MessageCircle, show: has('superadmin.integrations') },
+        { label: 'SMS', route: 'superadmin.sms.index', prefix: '/superadmin/sms', icon: MessageSquareText, show: has('superadmin.integrations') },
+        { label: 'Equipe Superadmin', route: 'superadmin.team.index', prefix: '/superadmin/equipe', icon: ShieldCheck, show: has('superadmin.team') },
+        { label: 'Log de atividades', route: 'superadmin.activity', prefix: '/superadmin/atividades', icon: History },
+        { label: 'Configurações', route: 'superadmin.settings.general', prefix: '/superadmin/configuracoes', icon: Settings, show: has('superadmin.system') },
+    ];
+    return all.filter((i) => i.show !== false);
+});
 // Celular: a busca global abre numa linha abaixo do cabeçalho (o campo não cabe ao lado do logotipo); o menu e a busca
 // abrem no mesmo lugar, um fecha o outro.
 const searchOpen = ref(false);
@@ -105,28 +85,39 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
                 <div v-if="mini" class="hidden h-16 shrink-0 items-center justify-center lg:flex">
                     <Link :href="route('superadmin.dashboard')" aria-label="Painel do Superadmin" v-tooltip.right="'Superadmin'"><AppLogo dark name="" size="lg" /></Link>
                 </div>
-                <div v-else class="hidden shrink-0 justify-center px-5 pt-5 pb-4 lg:flex">
+                <div v-else class="relative hidden shrink-0 justify-center px-5 pt-5 pb-3 lg:flex">
                     <Link :href="route('superadmin.dashboard')"><AppLogo dark superadmin :name="page.props.app.name" /></Link>
+                    <!-- Recolhe o menu para só os ícones: alinhado ao meio do cabeçalho ao lado e a 20 px da borda, como no app;
+                         sem fundo no hover, o ícone clareia. -->
+                    <button
+                        ref="collapseButton"
+                        type="button"
+                        class="absolute top-3 right-3 rounded-sm p-2 text-white/70 transition-colors hover:text-white"
+                        aria-label="Recolher o menu"
+                        aria-controls="menu-principal"
+                        aria-expanded="true"
+                        v-tooltip.right="'Recolher o menu'"
+                        @click="toggleMenu"
+                    >
+                        <PanelLeftClose :size="24" />
+                    </button>
                 </div>
-                <nav class="flex-1 space-y-0.5 overflow-y-auto overscroll-contain px-2 pt-3 lg:pt-0" aria-label="Superadmin">
-                    <div v-for="(g, gi) in groups" :key="gi">
-                        <hr v-if="g.divider" class="mx-3 my-2 border-white/10" />
-                        <div class="space-y-0.5">
-                            <Link
-                                v-for="i in g.items"
-                                :key="i.route"
-                                :href="route(i.route)"
-                                class="flex items-center gap-3 rounded-sm text-sm transition-colors"
-                                :class="[isActive(i) ? 'bg-white/10 font-semibold text-accent-300' : 'font-medium text-white/80 hover:bg-white/10', mini ? 'mx-auto h-10 w-10 justify-center' : 'px-3 py-2']"
-                                :aria-current="isActive(i) ? 'page' : undefined"
-                                :aria-label="mini ? i.label : undefined"
-                                v-tooltip.right="mini ? i.label : null"
-                                ><component :is="i.icon" :size="20" :filled="isActive(i)" class="shrink-0" /><template v-if="!mini">{{ i.label }}</template></Link
-                            >
-                        </div>
-                    </div>
+                <!-- Aberto, itens sem espaço entre eles, para o menu caber sem rolar numa tela de 694 px de altura (1534 × 694,
+                     Windows a 125%) com o logotipo vertical; recolhido, os quadrados de 40 px mantêm o respiro. -->
+                <nav class="flex-1 overflow-y-auto overscroll-contain px-2 pt-3 lg:pt-0" :class="{ 'space-y-0.5': mini }" aria-label="Superadmin">
+                    <Link
+                        v-for="i in items"
+                        :key="i.route"
+                        :href="route(i.route)"
+                        class="flex items-center gap-3 rounded-sm text-sm transition-colors"
+                        :class="[isActive(i) ? 'bg-white/10 font-semibold text-accent-300' : 'font-medium text-white/80 hover:bg-white/10', mini ? 'mx-auto h-10 w-10 justify-center' : 'px-3 py-2']"
+                        :aria-current="isActive(i) ? 'page' : undefined"
+                        :aria-label="mini ? i.label : undefined"
+                        v-tooltip.right="mini ? i.label : null"
+                        ><component :is="i.icon" :size="20" :filled="isActive(i)" class="shrink-0" /><template v-if="!mini">{{ i.label }}</template></Link
+                    >
                 </nav>
-                <div class="shrink-0 space-y-0.5 p-3" :class="{ 'pb-1': !mini }">
+                <div class="shrink-0 p-3" :class="{ 'pb-1': !mini }">
                     <button
                         type="button"
                         class="flex items-center gap-3 rounded-sm text-sm font-medium text-white/80 hover:bg-white/10"
@@ -137,20 +128,8 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
                     >
                         <ArrowLeft :size="20" class="shrink-0" /><template v-if="!mini">Voltar ao app</template>
                     </button>
-                    <!-- Computador: recolhe o menu para só os ícones (ou volta a mostrar os nomes). -->
-                    <button
-                        type="button"
-                        class="hidden items-center gap-3 rounded-sm text-sm font-medium text-white/80 hover:bg-white/10 lg:flex"
-                        :class="mini ? 'mx-auto h-10 w-10 justify-center' : 'w-full px-3 py-2'"
-                        :aria-label="mini ? 'Expandir o menu' : undefined"
-                        :aria-expanded="!mini"
-                        v-tooltip.right="mini ? 'Expandir o menu' : null"
-                        @click="toggleSidebar"
-                    >
-                        <component :is="mini ? PanelLeftOpen : PanelLeftClose" :size="20" class="shrink-0" /><template v-if="!mini">Recolher o menu</template>
-                    </button>
                 </div>
-                <p v-if="!mini" class="px-6 pb-3 text-[11px] text-white/40">Versão {{ page.props.app.version }}</p>
+                <p v-if="!mini" class="px-6 pb-2 text-[11px] text-white/40">Versão {{ page.props.app.version }}</p>
             </div>
         </aside>
         <div class="flex min-w-0 flex-1 flex-col bg-white">
@@ -169,6 +148,22 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
                 <!-- Barra superior clara no celular (a lateral fica recolhida): horizontal em cor. A versão com o selo
                      SUPERADMIN pede 32 px de altura (≈ 270 px) e não cabe ao lado do menu, do sino e do avatar em 390 px. -->
                 <Link :href="route('superadmin.dashboard')" class="shrink-0 lg:hidden" aria-label="Superadmin"><AppLogo :name="page.props.app.name" /></Link>
+                <!-- Computador com o menu recolhido: o botão de expandir fica aqui, antes da busca (aberto, no topo do menu). O
+                     -m-2 p-2 mantém a área de toque de 40 px com o ícone no recuo do cabeçalho (alinhado ao conteúdo) e a
+                     busca a 12 px dele; sem fundo no hover, o ícone escurece. -->
+                <button
+                    v-if="mini"
+                    ref="expandButton"
+                    type="button"
+                    class="-m-2 shrink-0 rounded-sm p-2 text-ink-700 transition-colors hover:text-ink-900"
+                    aria-label="Expandir o menu"
+                    aria-controls="menu-principal"
+                    aria-expanded="false"
+                    v-tooltip.bottom="'Expandir o menu'"
+                    @click="toggleMenu"
+                >
+                    <PanelLeftOpen :size="24" />
+                </button>
                 <SuperadminSearch v-if="user" class="hidden sm:block" />
                 <div class="ml-auto flex items-center gap-2">
                     <button v-if="user" type="button" class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 sm:hidden" aria-label="Pesquisar" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">

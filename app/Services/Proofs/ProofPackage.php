@@ -6,6 +6,7 @@ use App\Models\Envelope;
 use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Cnpj;
+use App\Support\Downloads;
 use App\Support\ShortLink;
 use Illuminate\Support\Str;
 
@@ -17,11 +18,25 @@ use Illuminate\Support\Str;
  */
 class ProofPackage
 {
+    /** Fim do nome do documento assinado, depois do nome do documento original. */
+    public const SIGNED_SUFFIX = '-ODSign';
+
     public function __construct(protected DocumentStorage $storage) {}
 
     public static function slug(Envelope $e): string
     {
         return Str::slug($e->subject ?: 'documento') ?: 'documento';
+    }
+
+    /**
+     * Nome do documento assinado: o do documento original sem a extensão (com vários, o primeiro, que também dá o nome
+     * sugerido do envelope) mais "-ODSign.pdf". O carimbo do tempo leva o mesmo nome, com ".tsr".
+     */
+    public static function signedName(Envelope $e): string
+    {
+        $e->loadMissing('documents');
+
+        return Downloads::safeName((string) $e->documents->first()?->baseName(), self::slug($e)).self::SIGNED_SUFFIX.'.pdf';
     }
 
     /**
@@ -72,9 +87,9 @@ class ProofPackage
         $slug = self::slug($e);
 
         return match ($kind) {
-            'final' => $e->final_document_path ? ['content' => $this->storage->get($e->final_document_path), 'name' => "{$slug}-assinado.pdf", 'type' => 'application/pdf'] : null,
+            'final' => $e->final_document_path ? ['content' => $this->storage->get($e->final_document_path), 'name' => self::signedName($e), 'type' => 'application/pdf'] : null,
             'certificate' => $e->certificate_path ? ['content' => $this->storage->get($e->certificate_path), 'name' => "{$slug}-certificado.pdf", 'type' => 'application/pdf'] : null,
-            'timestamp' => ($p = $e->proof('timestamp')) && $p->isIssued() ? ['content' => $this->storage->get($p->path), 'name' => "{$slug}-assinado.pdf.tsr", 'type' => 'application/timestamp-reply'] : null,
+            'timestamp' => ($p = $e->proof('timestamp')) && $p->isIssued() ? ['content' => $this->storage->get($p->path), 'name' => self::signedName($e).'.tsr', 'type' => 'application/timestamp-reply'] : null,
             default => null,
         };
     }

@@ -354,7 +354,7 @@ class OpenApiSpec
                         MD),
                     'parameters' => [$id, ['name' => 'kind', 'in' => 'path', 'required' => true, 'description' => 'Tipo do arquivo.', 'schema' => ['type' => 'string', 'enum' => EnvelopeApiController::DOCUMENT_KINDS], 'example' => 'signed']],
                     'responses' => [
-                        '200' => ['description' => 'O arquivo.', 'headers' => self::rateHeaders() + ['Content-Disposition' => ['description' => 'attachment; filename="..." com o nome e a extensão certos.', 'schema' => ['type' => 'string']]], 'content' => [
+                        '200' => ['description' => 'O arquivo.', 'headers' => self::rateHeaders() + ['Content-Disposition' => ['description' => 'attachment; filename="..." com o nome e a extensão certos (no `signed`, o nome do primeiro documento com "-ODSign.pdf" no fim). Nomes com acentos vêm também em `filename*` (UTF-8, RFC 6266); o `filename` leva a versão sem acentos.', 'schema' => ['type' => 'string']]], 'content' => [
                             'application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']],
                             'application/zip' => ['schema' => ['type' => 'string', 'format' => 'binary']],
                             'application/timestamp-reply' => ['schema' => ['type' => 'string', 'format' => 'binary']],

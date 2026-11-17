@@ -12,6 +12,7 @@ use App\Services\Mobile\MobileEnvelopes;
 use App\Services\Proofs\ProofPackage;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
+use App\Support\Downloads;
 use App\Support\MobileApp;
 use App\Support\Phone;
 use App\Support\Presenter;
@@ -210,7 +211,7 @@ class EnvelopeController extends Controller
         };
         abort_unless($file, 404, 'Arquivo indisponível.');
 
-        return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => 'attachment; filename="'.addslashes($file['name']).'"', 'Cache-Control' => 'private, no-store']);
+        return response($file['content'], 200, ['Content-Type' => $file['type'], 'Content-Disposition' => Downloads::disposition($file['name']), 'Cache-Control' => 'private, no-store']);
     }
 
     // ---------------------------------------------------------------- regras

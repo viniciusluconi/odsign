@@ -2,19 +2,17 @@
 @import './tokens.css';
 @import './theme.css';
 /*
- * Tipografia do app (app, Superadmin e páginas de assinatura): Outfit nos títulos, destaques e números grandes
- * (SemiBold 600 em display e títulos, Medium 500 em subtítulos) e Inter no texto, na interface e nos dados (Regular 400
- * no corpo, Medium 500 em rótulos e legendas, SemiBold 600 e Bold 700 em botões e ênfases; dados com algarismos
- * tabulares). Servidas pelo próprio build (@fontsource, SIL OFL), sem serviço externo. O site e a central de ajuda usam as
- * mesmas fontes (site.css); os e-mails e a trilha em PDF seguem na Museo Sans.
+ * Tipografia do app (app, Superadmin e páginas de assinatura): Mona Sans em tudo, desde 17/11/2026. Títulos, destaques e
+ * números grandes em SemiBold 600 (Medium 500 em subtítulos); texto, interface e dados em Regular 400 no corpo, Medium 500
+ * em rótulos e legendas, SemiBold 600 e Bold 700 em botões e ênfases (dados com algarismos tabulares). Servida pelo próprio
+ * build (@fontsource/mona-sans, SIL OFL), sem serviço externo. O site e a central de ajuda (site.css), os e-mails e os PDFs
+ * usam a mesma família.
  */
-@import '@fontsource/inter/400.css';
-@import '@fontsource/inter/400-italic.css';
-@import '@fontsource/inter/500.css';
-@import '@fontsource/inter/600.css';
-@import '@fontsource/inter/700.css';
-@import '@fontsource/outfit/500.css';
-@import '@fontsource/outfit/600.css';
+@import '@fontsource/mona-sans/400.css';
+@import '@fontsource/mona-sans/400-italic.css';
+@import '@fontsource/mona-sans/500.css';
+@import '@fontsource/mona-sans/600.css';
+@import '@fontsource/mona-sans/700.css';
 @import '@fontsource/dancing-script/600.css';
 @import '@fontsource/great-vibes/400.css';
 @import '@fontsource/allura/400.css';
@@ -33,19 +31,8 @@
 @source not '../docs/**';
 
 
-/* No app, a família padrão (font-sans) é a Inter e a dos títulos (font-display) é a Outfit; o tema compartilhado
-   (theme.css e tokens.css) continua com a Museo Sans como padrão, e o site.css sobrescreve do mesmo jeito. */
-@theme {
-    --font-sans: 'Inter', Helvetica, Arial, sans-serif;
-    --font-display: 'Outfit', 'Inter', Helvetica, Arial, sans-serif;
-}
-:root {
-    --font-sans: 'Inter', Helvetica, Arial, sans-serif;
-    --font-display: 'Outfit', 'Inter', Helvetica, Arial, sans-serif;
-}
-
-/* Títulos (h1 a h4) na Outfit; o peso vem de cada um (600 em display e títulos, 500 em subtítulos). Rótulos pequenos em
-   caixa-alta que usam h2/h3 voltam para a Inter com font-sans. */
+/* Famílias no tema compartilhado (theme.css e tokens.css): font-sans e font-display são a Mona Sans. Títulos (h1 a h4)
+   usam a de display; o peso vem de cada um (600 em display e títulos, 500 em subtítulos). */
 @layer base {
     h1,
     h2,

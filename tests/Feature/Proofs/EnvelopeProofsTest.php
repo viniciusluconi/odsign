@@ -102,13 +102,13 @@ class EnvelopeProofsTest extends TestCase
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $names[] = $zip->getNameIndex($i);
         }
-        $this->assertContains('contrato-de-teste-das-provas-assinado.pdf', $names);
+        $this->assertContains('contrato-ODSign.pdf', $names);
         $this->assertContains('contrato-de-teste-das-provas-comprovante-selado.pdf', $names);
-        $this->assertContains('contrato-de-teste-das-provas-assinado.pdf.tsr', $names);
+        $this->assertContains('contrato-ODSign.pdf.tsr', $names);
         $this->assertContains('LEIA-ME.txt', $names);
-        $this->assertSame($final, $zip->getFromName('contrato-de-teste-das-provas-assinado.pdf'));
+        $this->assertSame($final, $zip->getFromName('contrato-ODSign.pdf'));
         $this->assertSame($sealed, $zip->getFromName('contrato-de-teste-das-provas-comprovante-selado.pdf'));
-        $this->assertSame($tsr, $zip->getFromName('contrato-de-teste-das-provas-assinado.pdf.tsr'));
+        $this->assertSame($tsr, $zip->getFromName('contrato-ODSign.pdf.tsr'));
         $this->assertStringContainsString('openssl ts -verify', $zip->getFromName('LEIA-ME.txt'));
         $zip->close();
 

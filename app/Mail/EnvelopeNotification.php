@@ -94,10 +94,17 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
         return str_replace(["\r\n", "\r", "\n"], '', nl2br(e($line), false));
     }
 
-    /** URL absoluta de uma imagem do layout (public/email), sempre a partir do APP_URL. */
+    /**
+     * URL absoluta de uma imagem do layout (public/email), sempre a partir do APP_URL, com a versão do conteúdo (?v=):
+     * os leitores de e-mail (o proxy de imagens do Gmail, por exemplo) guardam a imagem pelo endereço, e um ícone
+     * redesenhado com o mesmo nome continuaria antigo nos e-mails novos.
+     */
     public static function image(string $file): string
     {
-        return rtrim((string) config('app.url'), '/').'/email/'.$file;
+        $url = rtrim((string) config('app.url'), '/').'/email/'.$file;
+        $path = public_path('email/'.$file);
+
+        return is_file($path) ? $url.'?v='.substr((string) md5_file($path), 0, 8) : $url;
     }
 
     /** Link do rodapé: endereço http(s) como está; e-mail vira mailto:. Qualquer outra coisa é ignorada. */

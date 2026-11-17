@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 
 /**
  * Menu lateral recolhido (só os ícones), no app e no Superadmin. Vale só no computador (a partir de lg); no celular o
@@ -44,4 +44,20 @@ export function useSidebar() {
         apply();
     }
     return { collapsed, mini, toggle };
+}
+
+/**
+ * Botões de recolher e expandir, os dois só com o ícone (dica com o nome): o de recolher no topo do menu aberto e o de
+ * expandir, com o menu recolhido, no cabeçalho antes da busca. Pelo teclado (clique com detail 0), o foco segue para o
+ * botão que aparece no outro lugar; pelo mouse, não (a dica do outro abriria sozinha).
+ */
+export function useSidebarToggle() {
+    const { mini, toggle } = useSidebar();
+    const collapseButton = ref<HTMLButtonElement | null>(null);
+    const expandButton = ref<HTMLButtonElement | null>(null);
+    function toggleMenu(e: MouseEvent) {
+        toggle();
+        if (e.detail === 0) nextTick(() => (mini.value ? expandButton : collapseButton).value?.focus());
+    }
+    return { mini, collapseButton, expandButton, toggleMenu };
 }

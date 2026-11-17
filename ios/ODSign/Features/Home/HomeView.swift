@@ -163,7 +163,7 @@ struct HomeView: View {
     }
 }
 
-/// Indicador do Início (2 colunas), com o número grande em Outfit.
+/// Indicador do Início (2 colunas), com o número grande em Mona Sans SemiBold.
 struct StatCard: View {
     let title: String
     let value: Int
