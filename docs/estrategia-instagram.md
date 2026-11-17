@@ -96,18 +96,23 @@ Referência para dezembro: 300 seguidores qualificados até 31/12/2026, sem anú
 
 1. Abrir `instagram.com/odsign.com.br` e conferir que é a conta do ODSign ("Editar perfil" no lugar de "Seguir") e quantos ela segue.
 2. Buscar em `instagram.com/explore/`: clicar antes na caixa **Pesquisar**. Digitar com a página sem foco aciona atalhos do Instagram (em 17/11/2026 abriu o painel de notificações e a janela "Dar feedback ao Instagram", fechada em Cancelar, sem enviar).
-3. Abrir cada candidato e ler a descrição da página (seguidores, seguindo, posts e bio). A data sai do código dos posts da grade, fora os fixados: em novembro de 2026 os códigos começam com "Df" (desde ~25/10/2026) e "De" é setembro a outubro.
+3. Abrir cada candidato e ler a descrição da página (seguidores, seguindo, posts e bio). A data sai do código dos posts da grade, fora os fixados: em novembro de 2026 os códigos começam com "Df" (desde ~25/10/2026) e "De" é setembro a outubro. Ler a página sem os links: texto com endereço e parâmetros (`?`, `=`) volta bloqueado pelo Claude no Chrome ("Cookie/query string data").
 4. Seguir só o que passa nos critérios, conferir que o botão virou **Seguindo** e esperar pelo menos 30 s até o próximo. Qualquer janela de aviso: parar e seguir a regra de parada.
 5. Registrar no CSV e atualizar a tabela abaixo.
 
 ## Fila do próximo bloco
 
-Já conferidos em 17/11/2026 (ativos e dentro dos critérios): `fortheimobiliaria` (8,4 mil), `mybrokercascavel` (1,4 mil, segue só 116), `controlpaxcontabilidade` (9 mil, segue só 30; por último). A conferir: `rsimcontabilidade`, `nexxcont`, `cm_contabilidade`, `rpmcontabil_`, `somexbrasil` (contabilidade em Belo Horizonte); `brunacesconettocorretora`, `thaismarinho.imoveis`, `corretoradeimoveismonica`, `seletaimobiliaria`, `imobiliariainovacascavel` (imóveis). Fora: `escritorio.contabilidade` (2 posts) e `curitiba.contabilidade` (139 seguidores).
+Para 18/11/2026, já conferidos em 17/11 (ativos e dentro dos critérios): contabilidade `rsimcontabilidade` (1,3 mil, Belo Horizonte), `cm_contabilidade` (442, Belo Horizonte) e, por último, `controlpaxcontabilidade` (9 mil, segue só 30); imóveis `seletaimobiliaria` (8,3 mil, Cascavel), `fortheimobiliaria` (8,4 mil) e `mybrokercascavel` (1,4 mil, segue só 116); RH `treelhar.rh` (7,3 mil), `pricarvalho_rh` (861) e `rhfcascavel_centro` (288, segue 1.014; no limite dos 300). São 9: para chegar aos 25 do dia, buscar mais.
 
-Próximos nichos a abrir: advocacia ("advogado cascavel", "escritório de advocacia") e RH ("departamento pessoal", "consultoria de rh").
+Fora, para não conferir de novo: sem post nos últimos 30 dias `nexxcont`, `somexbrasil`, `arleymozel`, `velascoadvocacia`, `asmadvocacia.cascavel`, `alliancecontabilidadecascavel`, `conettcontabil`, `nortecontabilidadepr`, `lorenzinicontabilidade`, `executivo.contadores`, `marciareges.dppessoal` e `rhdestro`; menos de 300 seguidores `curitiba.contabilidade`, `rpmcontabil_`, `adv.josebarbosa`, `drvictorfurtado`, `mafercontabilidade` e `andrieli.consultoriagp`; grandes demais `departamento.pessoal`, `dpessoal_rhumanos`, `rhedpjuntos` e `across.consultoria`; sem conteúdo de verdade `escritorio.contabilidade` (2 posts), `dp.facilitado` (3 posts) e `rheunidadecascavelpr` (4 posts, segue 4,6 mil); mais pessoal que profissional `corretoradeimoveismonica`.
+
+Nichos abertos: contabilidade, imóveis, advocacia e RH. Em 17/11, 16 de 39 perfis conferidos passaram, e o que mais reprovou foi ficar sem postar (em Cascavel, 6 dos 10 de contabilidade). Próximas buscas: as cidades vizinhas ("contabilidade toledo", "contabilidade foz do iguaçu"), "escritório de advocacia" e quem segue `nead.cascavel` (Núcleo de Escritórios de Advocacia) e `caicascavelpr` (advocacia iniciante da OAB).
 
 ## Registro dos lotes
 
+O painel de Redes Sociais ainda não estava na produção em 17/11/2026 à noite (versão 1.0.15): até ele ser publicado, o registro segue neste CSV, que o painel importa em Seguidores.
+
 | Data | Seguidos | Nichos | Situação |
 |---|---|---|---|
-| 17/11/2026 | 15 (bloco 1) | contabilidade 12, imóveis 3 | Sem aviso. Perfil depois do bloco: 6 seguidores, 21 seguindo. |
+| 17/11/2026 | 15 (bloco 1, até 16:09) | contabilidade 12, imóveis 3 | Sem aviso. Perfil depois do bloco: 6 seguidores, 21 seguindo. |
+| 17/11/2026 | 10 (bloco 2, às 18:10) | contabilidade 4, imóveis 3, advocacia 3 | Sem aviso. Perfil depois do bloco: 6 seguidores, 31 seguindo. Dia fechado: 25 de 25. |
