@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, watch, type Component } from 'vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import {
     AlarmClock,
     Ban,
@@ -33,8 +33,9 @@ import UiAlert from '@/Components/ui/UiAlert.vue';
 import type { NotificationTone } from '@/lib/notifications';
 
 /**
- * Configurações › Notificações: por tipo, "No app" (o sino do cabeçalho) e, quando o aviso também sai por e-mail para o
- * remetente, "Por e-mail". Avisos obrigatórios ficam ligados; cada pessoa só vê os tipos que valem para o papel dela.
+ * Configurações › Preferências de notificação (a caixa de entrada é o sino do cabeçalho e a página Notificações): por
+ * tipo, "No app" (o sino) e, quando o aviso também sai por e-mail para o remetente, "Por e-mail" (é o único controle do
+ * e-mail de abertura do documento). Avisos obrigatórios ficam ligados; cada pessoa só vê os tipos que valem para o papel dela.
  */
 interface TypePref {
     key: string;
@@ -45,7 +46,6 @@ interface TypePref {
     locked: boolean;
     app: boolean;
     email: boolean | null;
-    email_note: string | null;
 }
 const props = defineProps<{ groups: { key: string; label: string; description: string; types: TypePref[] }[]; impersonating: boolean }>();
 
@@ -60,9 +60,8 @@ const TONES: Record<NotificationTone, string> = {
 };
 
 const all = computed(() => props.groups.flatMap((g) => g.types));
-// Quem não envia envelopes (Visualizador) não vê o texto sobre os destinatários nem a nota do e-mail de abertura.
+// Quem não envia envelopes (Visualizador) não vê o texto sobre os destinatários.
 const sendsEnvelopes = computed(() => props.groups.some((g) => g.key === 'envelopes'));
-const hasViewed = computed(() => all.value.some((t) => t.key === 'envelope.viewed'));
 const form = useForm({
     app: Object.fromEntries(all.value.map((t) => [t.key, t.app])) as Record<string, boolean>,
     email: Object.fromEntries(all.value.filter((t) => t.email !== null).map((t) => [t.key, !!t.email])) as Record<string, boolean>,
@@ -89,13 +88,13 @@ watch(() => [form.app, form.email], save, { deep: true });
 </script>
 
 <template>
-    <Head title="Notificações" />
-    <SettingsLayout title="Notificações" width="max-w-4xl">
+    <Head title="Preferências de notificação" />
+    <SettingsLayout title="Preferências de notificação" width="max-w-4xl">
         <template #actions>
             <UiButton variant="ghost" :href="route('notifications.index')">Ver notificações</UiButton>
         </template>
         <template #description>
-            Escolha o que aparece no sino do cabeçalho e o que também chega por e-mail. Cada mudança é salva na hora e vale só para você.
+            As notificações chegam no sino do cabeçalho. Aqui você escolhe o que aparece nele e o que também chega por e-mail. Cada mudança é salva na hora e vale só para você.
             <template v-if="sendsEnvelopes">Os destinatários dos seus envelopes continuam recebendo os convites e avisos de sempre.</template>
         </template>
         <div class="grid max-w-4xl grid-cols-1 gap-6">
@@ -124,25 +123,16 @@ watch(() => [form.app, form.email], save, { deep: true });
                         </div>
                         <div class="items-center gap-2 sm:flex sm:justify-center" :class="t.email === null ? 'hidden' : 'flex'">
                             <template v-if="t.email !== null">
-                                <UiTooltip :text="t.email_note">
-                                    <UiSwitch v-model="form.email[t.key]" :disabled="!!t.email_note || impersonating">
-                                        <span class="sm:sr-only">Por e-mail</span><span class="sr-only">: {{ t.label }}</span>
-                                    </UiSwitch>
-                                </UiTooltip>
+                                <UiSwitch v-model="form.email[t.key]" :disabled="impersonating">
+                                    <span class="sm:sr-only">Por e-mail</span><span class="sr-only">: {{ t.label }}</span>
+                                </UiSwitch>
                             </template>
                             <span v-else class="hidden text-sm text-ink-500 sm:inline" aria-hidden="true">—</span>
                         </div>
                     </li>
                 </ul>
             </UiCard>
-            <p class="text-xs text-ink-700">
-                <template v-if="hasViewed">
-                    O aviso por e-mail de abertura do documento também depende da conta, em
-                    <Link v-if="$page.props.auth.user?.role === 'admin'" :href="route('settings.account')" class="text-accent-600 hover:underline">Configurações da conta</Link
-                    ><template v-else>Configurações da conta (administradores)</template>.
-                </template>
-                As notificações ficam no sino por 90 dias.
-            </p>
+            <p class="text-xs text-ink-700">As notificações ficam no sino por 90 dias.</p>
         </div>
     </SettingsLayout>
 </template>

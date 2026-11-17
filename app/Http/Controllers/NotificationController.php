@@ -13,8 +13,8 @@ use Inertia\Response;
 
 /**
  * Central de notificações: página "Notificações", lista e contador do painel do sino, marcações (vista, lida, não
- * lida, arquivada) e Configurações › Notificações. No "acessar como" tudo fica só para leitura: abrir o painel não
- * zera o contador da pessoa e as marcações são recusadas.
+ * lida, arquivada) e Configurações › Preferências de notificação. No "acessar como" tudo fica só para leitura: abrir o
+ * painel não zera o contador da pessoa e as marcações são recusadas.
  */
 class NotificationController extends Controller
 {
@@ -79,20 +79,19 @@ class NotificationController extends Controller
         return response()->json(['ids' => $ids, 'summary' => $this->center->summary($u)]);
     }
 
-    // ---------------------------------------------------------------- Configurações › Notificações
+    // ---------------------------------------------------------------- Configurações › Preferências de notificação
 
     public function preferences(Request $request): Response
     {
         $u = $request->user();
         $types = NotificationCatalog::typesFor($u);
-        $viewedByAccount = (bool) $u->account?->setting('notify.viewed', true);
 
         return Inertia::render('Settings/Notifications', [
             'groups' => array_map(fn ($c) => [
                 'key' => $c,
                 'label' => NotificationCatalog::CATEGORIES[$c]['label'],
                 'description' => NotificationCatalog::CATEGORIES[$c]['description'],
-                'types' => array_values(array_map(function ($t) use ($u, $viewedByAccount) {
+                'types' => array_values(array_map(function ($t) use ($u) {
                     $d = NotificationCatalog::definition($t);
 
                     return [
@@ -103,9 +102,8 @@ class NotificationController extends Controller
                         'tone' => $d['tone'],
                         'locked' => $d['locked'],
                         'app' => NotificationCatalog::wants($u, $t, 'app'),
+                        // O e-mail de abertura do documento depende só daqui (a opção da conta saiu em 17/11/2026).
                         'email' => $d['email'] ? NotificationCatalog::wants($u, $t, 'email') : null,
-                        // O aviso de abertura por e-mail também depende da conta (Configurações da conta).
-                        'email_note' => $t === 'envelope.viewed' && ! $viewedByAccount ? 'O administrador desligou este e-mail para a conta toda.' : null,
                     ];
                 }, array_filter($types, fn ($t) => NotificationCatalog::TYPES[$t]['category'] === $c))),
             ], NotificationCatalog::categoriesFor($u)),

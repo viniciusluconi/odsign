@@ -36,7 +36,7 @@ veio antes diz "Agora é a sua vez.".
 | Tipo | Categoria / público | Quando | Observações |
 |---|---|---|---|
 | `envelope.action_required` | Para você / usuário da conta com o e-mail do destinatário | Convite enviado (inclusive correção) | Resolvido ao assinar/recusar ou encerrar o envelope |
-| `envelope.viewed` | Envelopes / remetente | Primeira abertura de cada destinatário | Informativo; agrupa por envelope; também por e-mail (preferência + `notify.viewed` da conta) |
+| `envelope.viewed` | Envelopes / remetente | Primeira abertura de cada destinatário | Informativo; agrupa por envelope; também por e-mail, só pela preferência do remetente (a opção `notify.viewed` da conta saiu em 17/11/2026; a migração `2026_11_17_130100` levou o "desligado" para as preferências) |
 | `envelope.signed` | Envelopes / remetente | Cada assinatura enquanto falta alguém | Agrupa por envelope; a última vira "concluído" |
 | `envelope.completed` | Envelopes / remetente | Conclusão | Também por e-mail (preferência) |
 | `envelope.declined` | Envelopes / remetente | Recusa, com o motivo | Também por e-mail (preferência) |
@@ -52,10 +52,11 @@ veio antes diz "Agora é a sua vez.".
 | `platform.signup` | Plataforma / Superadmin com Contas | Conta criada pelo cadastro público | — |
 | `platform.checkout_paid` | Plataforma / Superadmin com Cobranças | Contratação online paga | — |
 | `platform.account_suspended` | Plataforma / Superadmin com Cobranças | Suspensão automática por inadimplência | — |
-| `platform.whatsapp_support` | Plataforma / Superadmin com Integrações | Mensagem que o atendimento passou para a equipe (`WhatsAppInbound::notifySupport`) | Agrupa por conversa; o e-mail continua |
+| `platform.whatsapp_support` | Plataforma / Superadmin com Atendimento | Mensagem que o atendimento passou para a equipe (`WhatsAppInbound::notifySupport`) | Agrupa por conversa; o e-mail continua, só para quem tem o módulo |
 | `platform.contact` | Plataforma / todos os Superadmins | Fale conosco do site | Link `mailto:` para responder; o e-mail continua |
 | `platform.sms_paused` | Plataforma / Superadmin com Integrações | `SmsProviders::pause` | No máximo um por hora e provedor |
 | `platform.whatsapp_template` | Plataforma / Superadmin com Integrações | Modelo REJECTED, PAUSED ou DISABLED (webhook ou sincronização) | Evento `updated` de `WhatsappTemplate` |
+| `platform.whatsapp_quality` | Plataforma / Superadmin com Integrações | A classificação de qualidade de um número caiu (alta → média ou baixa, média → baixa) | Na leitura dos números (`WhatsAppService::watchQuality`: Sincronizar, Testar conexão e `whatsapp:sync`, de hora em hora), porque o webhook `phone_number_quality_update` não traz a classificação; um por número, classificação e dia |
 | `platform.seal_expiring` | Plataforma / Superadmin com Integrações | Certificado do selo a 30, 7 e 1 dia do vencimento | Na varredura; um por marco |
 | `platform.review_finished` | Plataforma / quem pediu (Sistema) | Revisão de módulo terminou (íntegro, não íntegro, erro) | Evento `updated` de `ModuleReview`; cancelada não avisa |
 | `platform.release_finished` | Plataforma / quem pediu (Sistema) | Troca de versão publicada ou revertida | Evento `updated` de `AppRelease` |
@@ -82,7 +83,7 @@ pelo celular (regra do WhatsApp/SMS: só o essencial, decisão de produto).
 | `HandleInertiaRequests` | Prop compartilhada `notifications` (`unseen`, `unread`), protegida por try/catch. |
 | `Notifier` | `completed` (remetente), `declined` (remetente) e `viewedBySender` respeitam `NotificationCatalog::emailEnabled`. |
 | Agendador | `notifications:sweep` a cada 5 min (convites que não chegaram e certificado do selo) e `notifications:prune` às 04:30. |
-| Frontend | `resources/js/lib/notifications.ts` (contadores compartilhados, listas, marcações otimistas com "Desfazer", grupos por dia no fuso de exibição), `Components/Notifications/NotificationBell.vue` (sino, painel lateral encostado à direita abaixo do cabeçalho, consulta a cada 60 s com a aba visível e 5 min em segundo plano, título da aba), `NotificationList.vue`, `NotificationItem.vue`, `Pages/Notifications/Index.vue`, `Pages/Settings/Notifications.vue`; item "Notificações" em Configurações. |
+| Frontend | `resources/js/lib/notifications.ts` (contadores compartilhados, listas, marcações otimistas com "Desfazer", grupos por dia no fuso de exibição), `Components/Notifications/NotificationBell.vue` (sino, painel lateral encostado à direita abaixo do cabeçalho, consulta a cada 60 s com a aba visível e 5 min em segundo plano, título da aba), `NotificationList.vue`, `NotificationItem.vue`, `Pages/Notifications/Index.vue`, `Pages/Settings/Notifications.vue` (página "Preferências de notificação" de Configurações, único controle do e-mail de abertura). |
 
 ## Testes
 

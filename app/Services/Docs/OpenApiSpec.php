@@ -536,7 +536,7 @@ class OpenApiSpec
                     'editable' => ['type' => 'boolean', 'description' => '`true` só no rascunho.'],
                     'signing_order_enabled' => ['type' => 'boolean', 'description' => 'Segue a ordem de assinatura (`routing_order`).'],
                     'current_routing_order' => ['type' => 'integer', 'description' => 'Ordem que está na vez.'],
-                    'reminder_enabled' => ['type' => 'boolean', 'description' => 'Lembretes automáticos (padrão da conta em Configurações › Conta).'],
+                    'reminder_enabled' => ['type' => 'boolean', 'description' => 'Lembretes automáticos (padrão da conta em Configurações › Dados da empresa).'],
                     'reminder_delay_days' => ['type' => 'integer'],
                     'reminder_frequency_days' => ['type' => 'integer'],
                     'expire_enabled' => ['type' => 'boolean', 'description' => 'Validade (padrão da conta).'],

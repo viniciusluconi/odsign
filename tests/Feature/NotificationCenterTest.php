@@ -8,7 +8,9 @@ use App\Models\AppRelease;
 use App\Models\Coupon;
 use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
+use App\Models\EnvelopeProof;
 use App\Models\FeatureOverride;
+use App\Models\Integration;
 use App\Models\ModuleReview;
 use App\Models\OauthClient;
 use App\Models\OauthConnection;
@@ -28,16 +30,20 @@ use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\TrialService;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
+use App\Services\IntegrationConfigurator;
 use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Notifications\NotificationCatalog;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\OAuth\OAuthConnections;
+use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Tenant;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -196,6 +202,28 @@ class NotificationCenterTest extends TestCase
         $this->assertSame(1, UserNotification::where('user_id', $sender->id)->where('type', 'envelope.completed')->count(), 'o sino continua');
         Mail::assertNotQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($sender->email) && str_starts_with($m->mailSubject, 'Concluído'));
         Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo('ana@externo.test') && str_starts_with($m->mailSubject, 'Concluído'));
+    }
+
+    public function test_the_viewed_email_follows_only_the_sender_preference_and_the_old_account_opt_out_is_kept(): void
+    {
+        // Conta com o antigo "Aviso de abertura" desligado: quem não tinha escolhido continua sem o e-mail.
+        $sender = User::factory()->create();
+        $sender->account->update(['settings' => ['notify' => ['viewed' => false]]]);
+        $colleague = User::factory()->role('sender')->create(['account_id' => $sender->account_id, 'notification_preferences' => ['app' => ['envelope:signed' => false]]]);
+        $elsewhere = User::factory()->create();
+        (require database_path('migrations/2026_11_17_130100_keep_viewed_email_off_in_user_preferences.php'))->up();
+        $this->assertFalse(NotificationCatalog::wants($sender->fresh(), 'envelope.viewed', 'email'));
+        $this->assertSame(['app' => ['envelope:signed' => false], 'email' => ['envelope:viewed' => false]], $colleague->fresh()->notification_preferences);
+        $this->assertTrue(NotificationCatalog::wants($elsewhere->fresh(), 'envelope.viewed', 'email'));
+
+        // Um controle só: a preferência. Dados da empresa não tem mais a opção, e ligar a preferência basta.
+        $this->actingAs($sender->fresh())->get(route('settings.account'))->assertInertia(fn ($p) => $p->component('Settings/Account')->missing('account.notify_viewed'));
+        $this->get(route('settings.notifications'))->assertInertia(fn ($p) => $p->where('groups.1.types.0.key', 'envelope.viewed')->where('groups.1.types.0.email', false)->missing('groups.1.types.0.email_note'));
+        $this->put(route('settings.notifications.update'), ['app' => [], 'email' => ['envelope.viewed' => true]])->assertSessionHasNoErrors();
+        $this->assertTrue(NotificationCatalog::wants($sender->fresh(), 'envelope.viewed', 'email'));
+        $env = $this->sendEnvelope($sender->fresh(), [$this->signer('Ana Souza', 'ana@externo.test')]);
+        $this->open($env->recipients[0]);
+        Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($sender->email) && $m->mailSubject === 'Ana Souza visualizou: Contrato de locação');
     }
 
     public function test_panel_lists_marks_and_keeps_each_inbox_private(): void
@@ -583,19 +611,19 @@ class NotificationCenterTest extends TestCase
     public function test_support_chat_notices_reach_the_team_and_the_person(): void
     {
         $team = User::factory()->superadmin()->create();
-        $noIntegrations = User::factory()->superadmin()->create();
-        FeatureOverride::create(['feature_key' => 'superadmin.integrations', 'scope' => 'user', 'scope_id' => $noIntegrations->id, 'enabled' => false]);
+        $noSupport = User::factory()->superadmin()->create();
+        FeatureOverride::create(['feature_key' => 'superadmin.support', 'scope' => 'user', 'scope_id' => $noSupport->id, 'enabled' => false]);
         app(FeatureManager::class)->flush();
         $maria = User::factory()->create(['name' => 'Maria Souza']);
         $conversation = SupportConversation::create(['channel' => 'app', 'user_id' => $maria->id, 'account_id' => $maria->account_id, 'name' => 'Maria Souza']);
 
-        // Equipe (módulo Integrações, que dá acesso ao Atendimento): pedido para falar com a equipe no painel Ajuda.
+        // Equipe (módulo Atendimento): pedido para falar com a equipe no painel Ajuda.
         app(PlatformAlerts::class)->supportApp($conversation, 'Quero falar com alguém sobre a cobrança', 'Pedido para falar com a equipe');
         $notice = $this->presented($team, 'platform.support_app');
         $this->assertSame('Maria Souza pediu para falar com a equipe no chat do app', $notice['title']);
         $this->assertSame('“Quero falar com alguém sobre a cobrança”', $notice['body']);
         $this->assertSame(route('superadmin.support.index', ['conversa' => $conversation->id], false), $notice['url']);
-        $this->assertSame(0, UserNotification::where('user_id', $noIntegrations->id)->count(), 'sem o módulo Integrações');
+        $this->assertSame(0, UserNotification::where('user_id', $noSupport->id)->count(), 'sem o módulo Atendimento');
         app(PlatformAlerts::class)->supportApp($conversation, 'Alguém aí?', 'Mensagem para a equipe');
         $this->assertSame('Maria Souza mandou 2 mensagens no chat do app', $this->presented($team, 'platform.support_app')['title'], 'junta o não lido da mesma conversa');
 
@@ -637,6 +665,46 @@ class NotificationCenterTest extends TestCase
         $this->assertSame('Pagamento confirmado: R$ 62,91, com o cupom PARCEIRO.', $this->presented($plans, 'platform.checkout_paid')['body']);
     }
 
+    public function test_whatsapp_number_quality_drop_warns_the_integrations_team_on_sync(): void
+    {
+        $integrations = User::factory()->superadmin()->create();
+        $noIntegrations = User::factory()->superadmin()->create();
+        FeatureOverride::create(['feature_key' => 'superadmin.integrations', 'scope' => 'user', 'scope_id' => $noIntegrations->id, 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        Integration::create(['type' => 'whatsapp', 'active' => true, 'credentials' => ['token' => 'EAAG-TESTE', 'waba_id' => '111', 'phone_number_id' => '222', 'api_version' => 'v27.0']]);
+        app(IntegrationConfigurator::class)->apply();
+        $number = fn (string $quality) => Http::response(['data' => [
+            ['id' => '222', 'display_phone_number' => '+55 11 4000-0000', 'quality_rating' => $quality, 'status' => 'CONNECTED'],
+            ['id' => '333', 'display_phone_number' => '+55 11 4000-1111', 'quality_rating' => 'GREEN', 'status' => 'CONNECTED'],
+        ]]);
+        Http::fake([
+            'graph.facebook.com/v27.0/111/phone_numbers*' => Http::sequence()->pushResponse($number('GREEN'))->pushResponse($number('YELLOW'))->pushResponse($number('YELLOW'))->pushResponse($number('UNKNOWN'))->pushResponse($number('RED')),
+            'graph.facebook.com/v27.0/111/subscribed_apps*' => Http::response(['data' => []]),
+            'graph.facebook.com/v27.0/debug_token*' => Http::response(['data' => ['is_valid' => true]]),
+            'graph.facebook.com/v27.0/111*' => Http::response(['id' => '111', 'name' => 'ODSign']),
+        ]);
+        $sync = fn () => app(WhatsAppService::class)->refreshSnapshot();
+
+        $sync(); // primeira leitura: só guarda a classificação
+        $this->assertSame(0, UserNotification::where('type', 'platform.whatsapp_quality')->count());
+        $sync(); // alta → média no número que envia
+        $notice = $this->presented($integrations, 'platform.whatsapp_quality');
+        $this->assertSame('A qualidade do WhatsApp +55 11 4000-0000 caiu para média', $notice['title']);
+        $this->assertStringStartsWith('Estava alta na Meta. É o número que envia códigos, convites e avisos de todas as contas.', $notice['body']);
+        $this->assertSame('warning', $notice['tone']);
+        $this->assertSame(route('superadmin.whatsapp.index', [], false), $notice['url']);
+        $this->assertSame(0, UserNotification::where('user_id', $noIntegrations->id)->count(), 'sem o módulo Integrações');
+        $sync(); // continua média: sem aviso novo
+        $sync(); // sem avaliação: não muda a referência
+        $this->assertSame(1, UserNotification::where('type', 'platform.whatsapp_quality')->count());
+        $sync(); // média → baixa
+        $this->assertSame(2, UserNotification::where('user_id', $integrations->id)->where('type', 'platform.whatsapp_quality')->count());
+        $low = $this->presented($integrations, 'platform.whatsapp_quality');
+        $this->assertSame('A qualidade do WhatsApp +55 11 4000-0000 caiu para baixa', $low['title']);
+        $this->assertSame('danger', $low['tone']);
+        $this->assertStringContainsString('a Meta pode limitar os envios deste número', $low['body']);
+    }
+
     public function test_connected_app_notices_reach_the_other_admins_of_the_account(): void
     {
         $admin = User::factory()->create(['name' => 'Ana Souza']);
@@ -673,6 +741,42 @@ class NotificationCenterTest extends TestCase
 
         $this->artisan('notifications:prune')->assertSuccessful();
         $this->assertSame(['Novo'], UserNotification::pluck('data')->map(fn ($d) => $d['envelope'])->all());
+    }
+
+    public function test_platform_health_notices_reach_the_system_team_grouped(): void
+    {
+        $system = User::factory()->superadmin()->create();
+        $noSystem = User::factory()->superadmin()->create();
+        FeatureOverride::create(['feature_key' => 'superadmin.system', 'scope' => 'user', 'scope_id' => $noSystem->id, 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $account = Account::factory()->create(['name' => 'Cartório Prova']);
+
+        // Prova que falhou de vez: um aviso que junta as falhas enquanto não é lido.
+        $proof = (new EnvelopeProof)->forceFill(['id' => 501, 'kind' => 'timestamp', 'account_id' => $account->id, 'last_error' => 'Sem sucesso após 10 tentativas']);
+        app(PlatformAlerts::class)->proofFailed($proof);
+        $one = $this->presented($system, 'platform.proof_failed');
+        $this->assertSame('O carimbo do tempo de um envelope falhou', $one['title']);
+        $this->assertSame('Última: Cartório Prova — Sem sucesso após 10 tentativas. Reemita em Configurações › Sistema.', $one['body']);
+        $this->assertSame(route('superadmin.settings.system', [], false).'#provas', $one['url']);
+        app(PlatformAlerts::class)->proofFailed($proof->forceFill(['id' => 502, 'kind' => 'seal']));
+        $this->assertSame(1, UserNotification::where('user_id', $system->id)->where('type', 'platform.proof_failed')->count());
+        $this->assertSame('2 provas de envelopes falharam', $this->presented($system, 'platform.proof_failed')['title']);
+        $this->assertSame(0, UserNotification::where('user_id', $noSystem->id)->count(), 'sem o módulo Sistema');
+
+        // Jobs com falha (varredura do notifications:sweep): só os novos desde a última olhada, num aviso que acompanha o total.
+        $this->assertSame(0, app(PlatformAlerts::class)->failedJobs());
+        $insert = fn (string $job) => DB::table('failed_jobs')->insert(['uuid' => (string) Str::uuid(), 'connection' => 'database', 'queue' => 'default', 'payload' => json_encode(['displayName' => 'App\\Jobs\\'.$job]), 'exception' => 'x', 'failed_at' => now()]);
+        $insert('DeliverWebhook');
+        $this->assertSame(1, app(PlatformAlerts::class)->failedJobs());
+        $jobs = $this->presented($system, 'platform.jobs_failed');
+        $this->assertSame('1 job com falha na fila', $jobs['title']);
+        $this->assertSame('Último: DeliverWebhook (fila default). Reprocesse ou descarte em Configurações › Sistema.', $jobs['body']);
+        $this->assertSame(0, app(PlatformAlerts::class)->failedJobs(), 'nada novo: nada sai');
+        $insert('SendWhatsAppMessage');
+        app(PlatformAlerts::class)->failedJobs();
+        $this->assertSame(1, UserNotification::where('user_id', $system->id)->where('type', 'platform.jobs_failed')->count());
+        $this->assertSame('2 jobs com falha na fila', $this->presented($system, 'platform.jobs_failed')['title']);
+        $this->assertSame(0, UserNotification::where('user_id', $noSystem->id)->count());
     }
 
     public function test_people_labels_and_merge_rules(): void

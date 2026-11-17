@@ -135,7 +135,7 @@ paths:
                         available: true
                         reason: null
                       - key: "sms"
-                        label: "Token por SMS"
+                        label: "Código por SMS"
                         available: false
                         reason: "O envio de códigos por SMS não está incluído no seu plano."
                     file_types:
@@ -379,7 +379,7 @@ paths:
                       whatsapp_auth: false
                       sms_auth: false
                       auth_method: "email"
-                      auth_label: "Token por e-mail"
+                      auth_label: "Código por e-mail"
                       require_tax_id: true
                       tax_id: null
                       sign_as:
@@ -537,7 +537,7 @@ paths:
                       whatsapp_auth: false
                       sms_auth: false
                       auth_method: "email"
-                      auth_label: "Token por e-mail"
+                      auth_label: "Código por e-mail"
                       require_tax_id: true
                       tax_id: null
                       sign_as:
@@ -675,7 +675,7 @@ paths:
                       whatsapp_auth: false
                       sms_auth: false
                       auth_method: "email"
-                      auth_label: "Token por e-mail"
+                      auth_label: "Código por e-mail"
                       require_tax_id: true
                       tax_id: null
                       sign_as:
@@ -879,7 +879,7 @@ paths:
                       whatsapp_auth: false
                       sms_auth: false
                       auth_method: "email"
-                      auth_label: "Token por e-mail"
+                      auth_label: "Código por e-mail"
                       require_tax_id: true
                       tax_id: null
                       sign_as:
@@ -2022,7 +2022,7 @@ components:
           description: "Ordem que está na vez."
         reminder_enabled:
           type: "boolean"
-          description: "Lembretes automáticos (padrão da conta em Configurações › Conta)."
+          description: "Lembretes automáticos (padrão da conta em Configurações › Dados da empresa)."
         reminder_delay_days:
           type: "integer"
         reminder_frequency_days:
@@ -2215,7 +2215,7 @@ components:
           type:
             - "string"
             - "null"
-          description: "Nome da forma de autenticação (Link pessoal, Assinatura manuscrita, Token por e-mail, Token por SMS, Token pelo WhatsApp, Documento pessoal, Selfie com documento)."
+          description: "Nome da forma de autenticação (Link pessoal, Assinatura manuscrita, Código por e-mail, Código por SMS, Código pelo WhatsApp, Documento pessoal, Selfie com documento)."
         require_tax_id:
           type:
             - "boolean"
@@ -2509,6 +2509,8 @@ components:
             - "sealed"
             - "document_sealed"
             - "correction_started"
+            - "correction_canceled"
+            - "link_shared"
             - "recipient_corrected"
             - "recipient_added"
             - "recipient_removed"

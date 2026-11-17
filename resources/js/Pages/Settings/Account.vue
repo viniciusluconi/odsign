@@ -6,18 +6,20 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 
-// Os tokens da API ficam em Configurações › API (Pages/Settings/Api.vue), junto com os webhooks.
+// Dados da empresa: os dados da conta e os padrões dos envelopes novos (valem para toda a conta). Os tokens da API ficam
+// em Configurações › API (Pages/Settings/Api.vue), junto com os webhooks; o e-mail de abertura do documento, nas
+// Preferências de notificação de cada remetente.
 // Padrões dos envelopes: cada opção numa linha; os prazos aparecem só com a opção ligada (ou com erro neles) e continuam no
 // envio do formulário, como antes.
 const props = defineProps<{
-    account: { name: string; document: string | null; email: string | null; plan: string | null; reminders: { enabled: boolean; delay: number; frequency: number }; expiration: { enabled: boolean; days: number; warn: number }; notify_viewed: boolean };
+    account: { name: string; document: string | null; email: string | null; plan: string | null; reminders: { enabled: boolean; delay: number; frequency: number }; expiration: { enabled: boolean; days: number; warn: number } };
 }>();
-const form = useForm({ name: props.account.name, document: props.account.document ?? '', email: props.account.email ?? '', reminders: { ...props.account.reminders }, expiration: { ...props.account.expiration }, notify_viewed: props.account.notify_viewed });
+const form = useForm({ name: props.account.name, document: props.account.document ?? '', email: props.account.email ?? '', reminders: { ...props.account.reminders }, expiration: { ...props.account.expiration } });
 </script>
 
 <template>
-    <Head title="Conta" />
-    <SettingsLayout title="Configurações da conta" width="max-w-4xl">
+    <Head title="Dados da empresa" />
+    <SettingsLayout title="Dados da empresa" width="max-w-4xl" description="Os dados da empresa e os padrões dos envelopes novos valem para toda a conta.">
         <form class="grid max-w-4xl grid-cols-1 gap-6" @submit.prevent="form.put(route('settings.account.update'), { preserveScroll: true })">
             <UiCard title="Empresa">
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -46,9 +48,6 @@ const form = useForm({ name: props.account.name, document: props.account.documen
                             <UiInput id="expiration-days" v-model.number="form.expiration.days" type="number" min="1" max="365" inputmode="numeric" label="Expira após (dias)" :error="form.errors['expiration.days']" />
                             <UiInput id="expiration-warn" v-model.number="form.expiration.warn" type="number" min="0" max="60" inputmode="numeric" label="Avisar antes (dias)" help="0 desliga o aviso." :error="form.errors['expiration.warn']" />
                         </div>
-                    </div>
-                    <div class="py-4">
-                        <UiSwitch v-model="form.notify_viewed" label="Aviso de abertura" description="O remetente recebe um e-mail quando cada destinatário abre o documento." />
                     </div>
                 </div>
             </UiCard>
