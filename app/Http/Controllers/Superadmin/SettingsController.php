@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
-use App\Models\Plan;
 use App\Models\Setting;
+use App\Services\Deploy\ReleaseService;
 use App\Services\Host\HostAgent;
 use App\Services\SignupService;
 use App\Services\SystemInfo;
@@ -39,13 +39,12 @@ class SettingsController extends Controller
                 'favicon_url' => Branding::logoUrl('favicon'),
                 'superadmin_favicon_url' => Branding::logoUrl('superadmin_favicon'),
                 'signup_enabled' => $signup->enabled(),
-                'signup_plan_id' => ($id = Setting::get('signup.plan_id')) ? (int) $id : null,
                 'signup_terms_url' => Setting::get('signup.terms_url'),
                 'signup_privacy_url' => Setting::get('signup.privacy_url'),
             ],
             'signup' => [
                 'url' => route('signup'),
-                'plans' => Plan::where('active', true)->orderBy('price')->orderBy('name')->get(['id', 'name', 'price', 'cycle']),
+                // O plano das novas contas é escolhido em Planos (módulo Planos); aqui só aparece.
                 'default_plan' => $signup->plan()?->name,
                 'issues' => $signup->issues(),
             ],
@@ -73,6 +72,21 @@ class SettingsController extends Controller
             'termsUrl' => $signup->termsUrl(),
             'privacyUrl' => $signup->privacyUrl(),
             'preview' => true,
+        ]);
+    }
+
+    /**
+     * Aba Sistema: uso da VPS (gráficos, consultados a cada 5 s em superadmin.resources), saúde dos serviços, integrações,
+     * ações, erros e versões (o antigo bloco Sistema do Painel) e a saúde da plataforma: jobs com falha e provas dos
+     * envelopes pendentes ou com falha.
+     */
+    public function system(SystemInfo $info, ReleaseService $releases): Response
+    {
+        return Inertia::render('Superadmin/Settings/System', [
+            'resources' => $info->resources(),
+            'system' => SystemController::panelData($info, $releases),
+            'failedJobs' => HealthController::failedJobs(),
+            'proofs' => HealthController::proofs(),
         ]);
     }
 

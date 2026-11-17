@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import PageTabs from '@/Components/Superadmin/PageTabs.vue';
 import LogoUpload from '@/Components/Superadmin/LogoUpload.vue';
@@ -9,11 +9,10 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiField from '@/Components/ui/UiField.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
-import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import { Copy, ExternalLink, Eye } from '@/icons';
 import { copyText } from '@/lib/clipboard';
-import { money } from '@/lib/format';
+import { useFeature } from '@/composables/useFeature';
 import { settingsTabs } from '@/Components/Superadmin/settingsTabs';
 
 interface Settings {
@@ -28,12 +27,12 @@ interface Settings {
     favicon_url: string | null;
     superadmin_favicon_url: string | null;
     signup_enabled: boolean;
-    signup_plan_id: number | null;
     signup_terms_url: string | null;
     signup_privacy_url: string | null;
 }
-interface SignupInfo { url: string; plans: { id: number; name: string; price: string; cycle: string }[]; default_plan: string | null; issues: string[] }
+interface SignupInfo { url: string; default_plan: string | null; issues: string[] }
 const props = defineProps<{ settings: Settings; signup: SignupInfo }>();
+const { has } = useFeature();
 
 const blank = { logo: null, remove_logo: false, superadmin_logo: null, remove_superadmin_logo: false, favicon: null, remove_favicon: false, superadmin_favicon: null, remove_superadmin_favicon: false };
 const form = useForm<{
@@ -52,7 +51,6 @@ const form = useForm<{
     superadmin_favicon: File | null;
     remove_superadmin_favicon: boolean;
     signup_enabled: boolean;
-    signup_plan_id: number | null;
     signup_terms_url: string | null;
     signup_privacy_url: string | null;
 }>({ app_name: props.settings.app_name, mail_from_address: props.settings.mail_from_address, mail_from_name: props.settings.mail_from_name, ...mailLinks(), ...signupFields(), ...blank });
@@ -62,9 +60,8 @@ function mailLinks() {
 }
 
 function signupFields() {
-    return { signup_enabled: props.settings.signup_enabled, signup_plan_id: props.settings.signup_plan_id, signup_terms_url: props.settings.signup_terms_url, signup_privacy_url: props.settings.signup_privacy_url };
+    return { signup_enabled: props.settings.signup_enabled, signup_terms_url: props.settings.signup_terms_url, signup_privacy_url: props.settings.signup_privacy_url };
 }
-const planOptions = computed(() => [{ value: null, label: `Padrão: plano gratuito à venda${props.signup.default_plan && !props.settings.signup_plan_id ? ` (${props.signup.default_plan})` : ''}` }, ...props.signup.plans.map((p) => ({ value: p.id, label: `${p.name} · ${Number(p.price) ? `${money(p.price)}/${p.cycle === 'yearly' ? 'ano' : 'mês'}` : 'grátis'}` }))]);
 /** Pendências do cadastro, sem a de "desligado" (o interruptor já mostra). */
 const signupIssues = computed(() => props.signup.issues.filter((x) => !x.startsWith('O cadastro público está desligado')));
 
@@ -147,7 +144,11 @@ function save() {
                             <a :href="signup.url" target="_blank" rel="noopener" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-ink-050" aria-label="Abrir o cadastro em outra aba" v-tooltip="'Abrir'"><ExternalLink :size="18" /></a>
                         </div>
                     </div>
-                    <UiSelect v-model="form.signup_plan_id" label="Plano das novas contas" :options="planOptions" :error="form.errors.signup_plan_id" help="Só planos à venda. As contas criadas pelo cadastro começam neste plano." />
+                    <p class="text-sm">
+                        <span class="text-ink-700">Plano das novas contas:</span> <b class="font-medium">{{ signup.default_plan ?? 'nenhum plano gratuito à venda' }}</b>.
+                        <template v-if="has('superadmin.plans')"> <Link :href="route('superadmin.plans.index')" class="text-accent-600 hover:underline">Mudar em Planos</Link></template
+                        ><template v-else> Ele é escolhido em Planos.</template>
+                    </p>
                     <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
                         <UiInput v-model="form.signup_terms_url" label="Link dos Termos de Uso" type="url" placeholder="Endereço completo da página" :error="form.errors.signup_terms_url" />
                         <UiInput v-model="form.signup_privacy_url" label="Link da Política de Privacidade" type="url" placeholder="Endereço completo da página" :error="form.errors.signup_privacy_url" />

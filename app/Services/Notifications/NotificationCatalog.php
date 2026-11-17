@@ -108,9 +108,9 @@ class NotificationCatalog
             'label' => 'Cancelamento desfeito por uma conta', 'description' => 'Quando uma conta desfaz o cancelamento do plano em Plano e cobrança.'],
         'platform.account_suspended' => ['category' => 'platform', 'audience' => 'team', 'module' => 'billing', 'icon' => 'Ban', 'tone' => 'danger',
             'label' => 'Conta suspensa por inadimplência', 'description' => 'A suspensão automática por cobrança vencida.'],
-        'platform.whatsapp_support' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageCircle', 'tone' => 'accent',
+        'platform.whatsapp_support' => ['category' => 'platform', 'audience' => 'team', 'module' => 'support', 'icon' => 'MessageCircle', 'tone' => 'accent',
             'label' => 'Mensagem no WhatsApp para a equipe', 'description' => 'Pedidos de ajuda e mensagens que o atendimento automático passou para a equipe.'],
-        'platform.support_app' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageCircle', 'tone' => 'accent',
+        'platform.support_app' => ['category' => 'platform', 'audience' => 'team', 'module' => 'support', 'icon' => 'MessageCircle', 'tone' => 'accent',
             'label' => 'Mensagem no chat do app ou do site para a equipe', 'description' => 'Pedidos para falar com a equipe no painel Ajuda do app e no chat do site, e mensagens que o atendimento automático passou para a equipe.'],
         'platform.contact' => ['category' => 'platform', 'audience' => 'team', 'icon' => 'Mail', 'tone' => 'accent',
             'label' => 'Mensagem pelo Fale conosco', 'description' => 'Cada mensagem enviada pelo formulário do site.'],
@@ -120,12 +120,18 @@ class NotificationCatalog
             'label' => 'Provedor de SMS pausado', 'description' => 'Um provedor de SMS foi pausado por erro ou falta de saldo (no máximo um aviso por hora).'],
         'platform.whatsapp_template' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'MessageCircle', 'tone' => 'danger',
             'label' => 'Modelo de WhatsApp reprovado ou pausado', 'description' => 'A Meta rejeitou, pausou ou desativou um modelo de mensagem.'],
+        'platform.whatsapp_quality' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'TriangleAlert', 'tone' => 'warning',
+            'label' => 'Qualidade do número de WhatsApp em queda', 'description' => 'A Meta baixou a classificação de qualidade de um número da plataforma (de alta para média ou baixa). Com a qualidade baixa, a Meta pode limitar os envios.'],
         'platform.seal_expiring' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'FileKey', 'tone' => 'warning',
             'label' => 'Certificado do selo vencendo', 'description' => 'O certificado ICP-Brasil do selo vence em 30, 7 e 1 dia.'],
         'platform.review_finished' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'SearchCheck', 'tone' => 'neutral',
             'label' => 'Revisão de módulo terminada', 'description' => 'A revisão pela IA que você pediu terminou.'],
         'platform.release_finished' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'Rocket', 'tone' => 'neutral',
             'label' => 'Troca de versão terminada', 'description' => 'A troca de versão que você pediu foi publicada ou falhou.'],
+        'platform.proof_failed' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'FileKey', 'tone' => 'danger',
+            'label' => 'Prova de envelope com falha', 'description' => 'O carimbo do tempo ou o selo de um envelope concluído falhou de vez (sem mais tentativas). Junta as falhas enquanto o aviso não é lido.'],
+        'platform.jobs_failed' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'TriangleAlert', 'tone' => 'danger',
+            'label' => 'Jobs com falha na fila', 'description' => 'Tarefas da fila que falharam (e-mails, mensagens, webhooks...). Um aviso só, atualizado enquanto não é lido.'],
     ];
 
     /** Na lista de quem falta, o próprio remetente aparece como "você". */
@@ -478,6 +484,22 @@ class NotificationCatalog
                 'body' => self::join([! empty($v['reason']) ? 'Motivo: '.self::sentence(self::clip((string) $v['reason'], 140)) : null, 'As ações que usam este modelo deixam de enviar até ele ser aprovado de novo.']),
                 'url' => self::path('superadmin.whatsapp.index', ['tab' => 'templates']),
             ],
+            'platform.whatsapp_quality' => [
+                'title' => 'A qualidade do WhatsApp '.($v['number'] ?? '').' caiu para '.self::quality($v['to'] ?? null),
+                'body' => self::join([
+                    'Estava '.self::quality($v['from'] ?? null).' na Meta.',
+                    match (true) {
+                        ! empty($v['sender']) => 'É o número que envia códigos, convites e avisos de todas as contas.',
+                        ! empty($v['relationship']) => 'É o número das jornadas e das respostas aos clientes.',
+                        default => null,
+                    },
+                    ($v['to'] ?? null) === 'RED'
+                        ? 'Com a qualidade baixa, a Meta pode limitar os envios deste número e as jornadas de marketing por ele ficam paradas: reveja os modelos e as mensagens que as pessoas bloqueiam ou denunciam.'
+                        : 'Mensagens bloqueadas ou denunciadas derrubam a qualidade: reveja os modelos e as jornadas antes que ela caia para baixa.',
+                ]),
+                'url' => self::path('superadmin.whatsapp.index'),
+                'tone' => ($v['to'] ?? null) === 'RED' ? 'danger' : 'warning',
+            ],
             'platform.seal_expiring' => [
                 'title' => 'O certificado do selo vence em '.(Dates::date((string) ($v['not_after'] ?? '')) ?? '—'),
                 'body' => self::join([! empty($v['subject']) ? 'Certificado de '.$v['subject'].'.' : null, 'Instale o novo certificado em Integrações › Selo ICP-Brasil antes do vencimento.']),
@@ -486,7 +508,8 @@ class NotificationCatalog
             'platform.review_finished' => [
                 'title' => 'Revisão de '.($v['name'] ?? 'módulo').': '.mb_strtolower((string) ($v['status_label'] ?? 'terminada')),
                 'body' => ! empty($v['summary']) ? self::clip((string) $v['summary'], 180) : null,
-                'url' => ! empty($v['integration']) ? self::path('superadmin.integrations.index', ['tab' => $v['tab'] ?? 'overview']) : self::path('superadmin.features.index'),
+                // WhatsApp e SMS não têm mais página em Integrações (ficam no canal): a revisão deles abre na lista.
+                'url' => ! empty($v['integration']) ? self::path('superadmin.integrations.index', ['tab' => in_array($v['tab'] ?? null, ['whatsapp', 'sms', 'smsmais'], true) ? 'overview' : ($v['tab'] ?? 'overview')]) : self::path('superadmin.features.index'),
                 'tone' => match ($v['status'] ?? null) {
                     'integro' => 'success',
                     'nao_integro', 'error' => 'danger',
@@ -495,9 +518,25 @@ class NotificationCatalog
             ],
             'platform.release_finished' => [
                 'title' => ($v['status'] ?? '') === 'success' ? 'Versão '.($v['version'] ?? '').' publicada' : 'A troca para a versão '.($v['version'] ?? '').' falhou',
-                'body' => ($v['status'] ?? '') === 'success' ? 'A nova versão já está no ar.' : 'O app segue na versão anterior. Veja o log da troca no Painel.',
-                'url' => self::path('superadmin.dashboard'),
+                'body' => ($v['status'] ?? '') === 'success' ? 'A nova versão já está no ar.' : 'O app segue na versão anterior. Veja o log da troca em Configurações › Sistema.',
+                'url' => self::path('superadmin.settings.system'),
                 'tone' => ($v['status'] ?? '') === 'success' ? 'success' : 'danger',
+            ],
+            'platform.proof_failed' => [
+                'title' => (int) ($v['count'] ?? 1) > 1 ? (int) $v['count'].' provas de envelopes falharam' : 'O '.($v['kind'] ?? 'carimbo do tempo').' de um envelope falhou',
+                'body' => self::join([
+                    ! empty($v['account']) ? 'Última: '.$v['account'].(! empty($v['error']) ? ' — '.self::sentence(self::clip((string) $v['error'], 140)) : '.') : null,
+                    'Reemita em Configurações › Sistema.',
+                ]),
+                'url' => ($url = self::path('superadmin.settings.system')) ? $url.'#provas' : null,
+            ],
+            'platform.jobs_failed' => [
+                'title' => (int) ($v['total'] ?? 1) === 1 ? '1 job com falha na fila' : (int) ($v['total'] ?? 0).' jobs com falha na fila',
+                'body' => self::join([
+                    ! empty($v['job']) ? 'Último: '.$v['job'].(! empty($v['queue']) ? ' (fila '.$v['queue'].')' : '').'.' : null,
+                    'Reprocesse ou descarte em Configurações › Sistema.',
+                ]),
+                'url' => ($url = self::path('superadmin.settings.system')) ? $url.'#jobs' : null,
             ],
             default => ['title' => 'Notificação'],
         };
@@ -554,6 +593,17 @@ class NotificationCatalog
         $text = rtrim($text);
 
         return preg_match('/[.!?…]$/u', $text) ? $text : $text.'.';
+    }
+
+    /** Classificação de qualidade da Meta como as telas mostram (alta, média, baixa). */
+    protected static function quality(?string $rating): string
+    {
+        return match (strtoupper((string) $rating)) {
+            'GREEN' => 'alta',
+            'YELLOW' => 'média',
+            'RED' => 'baixa',
+            default => 'sem avaliação',
+        };
     }
 
     protected static function channel(string $channel): string

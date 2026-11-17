@@ -105,8 +105,8 @@ Artisan::command('sms:sync', function (SmsService $sms) {
 })->purpose('Atualiza saldo e rotas dos provedores de SMS e, na SMS Mais, as situações sem webhook e as respostas');
 
 Artisan::command('notifications:sweep', function (EnvelopeAlerts $envelopes, PlatformAlerts $platform) {
-    $this->info('Sino: '.$envelopes->deliveryFailures().' aviso(s) de convite não entregue · '.$platform->sealExpiring().' do certificado do selo.');
-})->purpose('Sino: convites e lembretes pelo WhatsApp ou SMS que não chegaram e certificado do selo perto de vencer');
+    $this->info('Sino: '.$envelopes->deliveryFailures().' aviso(s) de convite não entregue · '.$platform->sealExpiring().' do certificado do selo · '.$platform->failedJobs().' de jobs com falha.');
+})->purpose('Sino: convites e lembretes pelo WhatsApp ou SMS que não chegaram, certificado do selo perto de vencer e jobs com falha na fila');
 
 Artisan::command('notifications:prune', function (NotificationCenter $center) {
     $this->info('Notificações removidas: '.$center->prune().' (mais de '.NotificationCenter::RETENTION_DAYS.' dias).');

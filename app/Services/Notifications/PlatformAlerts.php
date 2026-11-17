@@ -5,9 +5,11 @@ namespace App\Services\Notifications;
 use App\Models\Account;
 use App\Models\AppRelease;
 use App\Models\Coupon;
+use App\Models\EnvelopeProof;
 use App\Models\ModuleReview;
 use App\Models\Plan;
 use App\Models\SealCertificate;
+use App\Models\Setting;
 use App\Models\Subscription;
 use App\Models\SupportConversation;
 use App\Models\User;
@@ -17,6 +19,7 @@ use App\Services\Review\ReviewTarget;
 use App\Services\Sms\SmsProviders;
 use App\Support\Phone;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Avisos da plataforma no sino da equipe do Superadmin (cada tipo só para quem tem o módulo do painel): novas contas,
@@ -143,6 +146,17 @@ class PlatformAlerts
         });
     }
 
+    /**
+     * A classificação de qualidade de um número da plataforma caiu na Meta (WhatsAppService::watchQuality): um aviso por
+     * número, classificação e dia. `sender`: é o número que envia códigos, convites e avisos; `relationship`: o das jornadas.
+     */
+    public function whatsappQuality(string $id, string $number, string $from, string $to, bool $sender, bool $relationship): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.whatsapp_quality', [
+            'number' => $number, 'from' => $from, 'to' => $to, 'sender' => $sender, 'relationship' => $relationship,
+        ], 'whatsapp_number', $id, "whatsapp-quality:{$id}:{$to}:".now()->toDateString(), once: true));
+    }
+
     /** Varredura (notifications:sweep): certificado do selo em uso a 30, 7 e 1 dia do vencimento (um aviso por marco). */
     public function sealExpiring(): int
     {
@@ -196,6 +210,46 @@ class PlatformAlerts
                 'app_release', $release->id, "release:{$release->id}", once: true);
         });
     }
+
+    /**
+     * Prova (carimbo ou selo) que falhou de vez (ProcessesProof, sem mais tentativas): um aviso por pessoa que junta as
+     * falhas enquanto não é lido ("3 provas de envelopes falharam").
+     */
+    public function proofFailed(EnvelopeProof $proof): void
+    {
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.proof_failed', [
+            'kind' => $proof->kind === 'seal' ? 'selo eletrônico' : 'carimbo do tempo',
+            'account' => Account::withTrashed()->whereKey($proof->account_id)->value('name'),
+            'error' => $proof->last_error,
+        ], 'envelope_proof', $proof->id, 'proofs-failed'));
+    }
+
+    /**
+     * Varredura (notifications:sweep): jobs que falharam na fila desde a última olhada (o maior id visto fica em settings).
+     * Um aviso só por pessoa, atualizado com o total enquanto não é lido. Devolve quantas pessoas receberam.
+     */
+    public function failedJobs(): int
+    {
+        $sent = 0;
+        NotificationCenter::safely(function () use (&$sent) {
+            $seen = (int) Setting::get(self::FAILED_JOBS_SEEN, 0);
+            $last = DB::table('failed_jobs')->where('id', '>', $seen)->orderByDesc('id')->first(['id', 'queue', 'payload']);
+            if (! $last) {
+                return;
+            }
+            Setting::put(self::FAILED_JOBS_SEEN, (string) $last->id);
+            $sent = $this->center->send($this->team(), 'platform.jobs_failed', [
+                'total' => DB::table('failed_jobs')->count(),
+                'job' => class_basename((string) (json_decode((string) $last->payload, true)['displayName'] ?? 'Job')),
+                'queue' => $last->queue,
+            ], 'failed_jobs', null, 'jobs-failed');
+        });
+
+        return $sent;
+    }
+
+    /** Chave em settings: o maior id de failed_jobs já avisado. */
+    public const FAILED_JOBS_SEEN = 'platform.failed_jobs_seen';
 
     /** @return Collection<int, User> equipe ativa do Superadmin (o catálogo filtra pelo módulo de cada tipo) */
     protected function team(): Collection

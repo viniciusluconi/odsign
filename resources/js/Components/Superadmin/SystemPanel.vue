@@ -15,9 +15,11 @@ import UiCollapse from '@/Components/ui/UiCollapse.vue';
 import { formatDate } from '@/lib/format';
 import { useFeature } from '@/composables/useFeature';
 import { http, HttpError } from '@/lib/http';
+import ConfirmDialog from './ConfirmDialog.vue';
+import { useConfirm, type ConfirmRequest } from './useConfirm';
 
 /**
- * Blocos do Painel vindos da antiga página Sistema: card "Sistema" (versão, status dos serviços em linha,
+ * Blocos de Configurações › Sistema (antes no Painel): card "Sistema" (versão, status dos serviços em linha,
  * ações no cabeçalho, configurações em gaveta) com "Integrações" ao lado (nome, marca e VPS ficam em Superadmin > Configurações), e cards "Últimos erros"
  * e "Histórico de versões".
  */
@@ -135,17 +137,55 @@ const integrations = computed(() =>
 );
 
 // ---------------------------------------------------------------- ações predefinidas
-const run = (a: string) => router.post(route('superadmin.system.action', a), {}, { preserveScroll: true });
+const run = (a: string, done?: () => void) => router.post(route('superadmin.system.action', a), {}, { preserveScroll: true, onFinish: done });
+const { request: confirmRequest, ask } = useConfirm();
+/** Ações que mexem com quem está usando o app: confirmam com o impacto antes de rodar. */
+const CONFIRM: Record<string, () => Omit<ConfirmRequest, 'run'>> = {
+    'maintenance-on': () => ({
+        title: 'Ativar o modo manutenção?',
+        body: [
+            'Todo o app passa a mostrar a página de manutenção até você desativar: telas, links de assinatura e API. Os webhooks recebidos (Asaas, WhatsApp, SMS) ganham erro 503 e os provedores tentam de novo depois.',
+            'Você continua entrando pelo link de acesso que aparece em seguida.',
+        ],
+        confirm: 'Ativar manutenção',
+        danger: true,
+    }),
+    'restart-workers': () => ({
+        title: 'Reiniciar os workers das filas?',
+        body: ['Cada worker termina o job em andamento e reinicia com o código e a configuração atuais. Os jobs pendentes continuam na fila: nada se perde.', 'Envios demoram alguns segundos a mais enquanto os workers voltam.'],
+        confirm: 'Reiniciar workers',
+    }),
+    'retry-failed': () => {
+        const n = Number(d.value.health.queue?.failed ?? 0);
+        return {
+            title: 'Reprocessar os jobs com falha?',
+            body: [
+                `${n === 1 ? 'O job com falha volta' : `Os ${n.toLocaleString('pt-BR')} jobs com falha voltam`} para a fila e rodam de novo agora: e-mails, mensagens de WhatsApp e SMS e webhooks podem sair outra vez.`,
+                'Para escolher um por um, use a lista Jobs com falha, logo abaixo.',
+            ],
+            confirm: 'Reprocessar todos',
+        };
+    },
+};
+function runAction(key: string) {
+    const c = CONFIRM[key];
+    if (!c) return run(key);
+    ask({ ...c(), run: (done) => run(key, done) });
+}
 function clearErrors() {
-    if (window.confirm('Limpar o log de erros da aplicação? Esta ação não pode ser desfeita.')) {
-        router.delete(route('superadmin.system.errors.clear'), { preserveScroll: true });
-    }
+    ask({
+        title: 'Limpar o log de erros?',
+        body: ['Os erros registrados da aplicação são apagados do arquivo de log. Não dá para desfazer.'],
+        confirm: 'Limpar log',
+        danger: true,
+        run: (done) => router.delete(route('superadmin.system.errors.clear'), { preserveScroll: true, onFinish: done }),
+    });
 }
 /** Ações do sistema e, por último, o atalho para Configurações (nome, marca e VPS), que saiu do cabeçalho do cartão. */
 const actionItems = computed(() => [
     ...Object.entries(d.value.actions).map(([key, label]) => ({
         label,
-        action: () => run(key),
+        action: () => runAction(key),
         disabled: (key === 'maintenance-on' && d.value.details.maintenance) || (key === 'maintenance-off' && !d.value.details.maintenance),
     })),
     { divider: true, label: '' },
@@ -441,6 +481,7 @@ const showGitFiles = ref(false);
         </div>
 
 
+        <ConfirmDialog v-model:request="confirmRequest" />
         <UiModal v-model:open="releaseOpen" title="Alterar versão do aplicativo" size="lg">
             <form id="release-form" class="space-y-4" @submit.prevent="submitRelease">
                 <UiAlert tone="warning" title="Redeploy automático"
