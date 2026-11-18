@@ -114,6 +114,11 @@ A integração Anthropic aceita a API key e/ou a assinatura Claude (Pro/Max) do 
 
 É para uso próprio do operador (funções do Superadmin): a política da Anthropic não permite rotear pedidos de outros usuários pela assinatura. A assinatura serve para tudo, inclusive a revisão de módulos: o Claude Code roda só com as ferramentas do servidor MCP do próprio ODSign (`php artisan odsign:review-mcp`), iniciado por ele mesmo.
 
+## Opção C — Hostinger (hospedagem compartilhada)
+Sem Docker nem root: `HOSTING=shared` no `.env`, o cron do hPanel chamando o agendador a cada minuto (que roda as filas,
+o agente de troca de versão e o backup do banco) e os binários na pasta do usuário. Passo a passo, scripts
+(`scripts/hostinger/`) e o que muda em cada módulo: `docs/hostinger.md`.
+
 ## Site público e central de ajuda (fora deste app)
 
 O site e a central de ajuda ficam fora deste repositório e desta VPS (na Hostinger) e consomem a API pública do app

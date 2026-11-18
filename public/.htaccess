@@ -1,9 +1,14 @@
+# Apache/LiteSpeed (hospedagem compartilhada, docs/hostinger.md). Na VPS, o Caddy (docker/caddy/Caddyfile) faz o papel
+# do servidor web e este arquivo não é lido.
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>
         Options -MultiViews -Indexes
     </IfModule>
 
     RewriteEngine On
+
+    # Arquivos e pastas ocultos nunca são servidos (menos o .well-known, que é rota do app).
+    RewriteRule (^|/)\.(?!well-known/) - [F,L]
 
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
@@ -22,4 +27,18 @@
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
+</IfModule>
+
+# O mesmo cabeçalho do Caddy na VPS (o redirecionamento para HTTPS é o do painel da hospedagem).
+<IfModule mod_headers.c>
+    Header always set Strict-Transport-Security "max-age=31536000"
+</IfModule>
+
+# CSS, JS e fontes só existem com nome versionado (public/build, npm run build): cache longo, como no Caddy.
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 1 year"
+    ExpiresByType application/javascript "access plus 1 year"
+    ExpiresByType text/javascript "access plus 1 year"
+    ExpiresByType font/woff2 "access plus 1 year"
 </IfModule>

@@ -10,6 +10,7 @@ use App\Services\Host\HostAgent;
 use App\Services\SignupService;
 use App\Services\SystemInfo;
 use App\Support\Branding;
+use App\Support\Hosting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -94,7 +95,7 @@ class SettingsController extends Controller
     {
         return Inertia::render('Superadmin/Settings/Vps', [
             'vps' => $info->vps(),
-            'agent' => ['installed' => $agent->installed(), 'max_dns' => HostAgent::MAX_DNS],
+            'agent' => ['installed' => $agent->installed(), 'max_dns' => HostAgent::MAX_DNS, 'shared' => Hosting::shared()],
             'requests' => $agent->requests(),
         ]);
     }

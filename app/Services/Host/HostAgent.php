@@ -3,6 +3,7 @@
 namespace App\Services\Host;
 
 use App\Models\User;
+use App\Support\Hosting;
 use Illuminate\Support\Facades\File;
 use Illuminate\Validation\ValidationException;
 
@@ -89,6 +90,9 @@ class HostAgent
     public function request(User $user, string $op, string $value): string
     {
         abort_unless(isset(self::OPS[$op]), 404);
+        if (Hosting::shared()) {
+            throw ValidationException::withMessages([$op === 'dns' ? 'servers' : 'hostname' => 'Na hospedagem compartilhada, o nome do host e o DNS são da Hostinger: altere pelo hPanel.']);
+        }
         if ($this->busy()) {
             throw ValidationException::withMessages([$op === 'dns' ? 'servers' : 'hostname' => 'Já há uma alteração em andamento no servidor. Aguarde ela terminar.']);
         }

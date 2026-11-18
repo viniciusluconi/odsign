@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Ai\AnthropicService;
 use App\Services\Git\GitRepository;
 use App\Support\Dates;
+use App\Support\Hosting;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Validation\ValidationException;
@@ -124,7 +125,10 @@ class ModuleReviewService
     public function launch(ModuleReview $review): void
     {
         $log = storage_path('logs/module-review.log');
-        Process::path(base_path())->run(['sh', '-c', 'setsid nohup php artisan odsign:review-module '.(int) $review->id.' >> '.escapeshellarg($log).' 2>&1 < /dev/null &']);
+        // setsid quando existe (na hospedagem compartilhada pode faltar) e o PHP de linha de comando da hospedagem
+        // (no servidor web da Hostinger, o "php" do PATH pode ser outra versão).
+        $cmd = escapeshellarg(Hosting::php()).' artisan odsign:review-module '.(int) $review->id;
+        Process::path(base_path())->run(['sh', '-c', 'S=$(command -v setsid || true); $S nohup '.$cmd.' >> '.escapeshellarg($log).' 2>&1 < /dev/null &']);
     }
 
     /**
@@ -320,7 +324,9 @@ class ModuleReviewService
             throw ValidationException::withMessages(['review' => 'Configure a integração com a Anthropic (API key ou assinatura Claude) em Integrações › Anthropic para usar as revisões de IA.']);
         }
         if (! $this->checks->hostAgentInstalled()) {
-            throw ValidationException::withMessages(['review' => 'Instale o agente de verificações no servidor para usar as revisões de IA: no host, como root, na pasta do projeto, rode sudo bash scripts/install-check-agent.sh.']);
+            throw ValidationException::withMessages(['review' => Hosting::shared()
+                ? 'Instale o Node.js na hospedagem para usar as revisões de IA (scripts/hostinger/install.sh, docs/hostinger.md) e informe o caminho em HOSTING_NODE_BIN.'
+                : 'Instale o agente de verificações no servidor para usar as revisões de IA: no host, como root, na pasta do projeto, rode sudo bash scripts/install-check-agent.sh.']);
         }
         $branch = $this->git->isRepo() ? $this->git->branch() : null;
         if ($branch !== self::BRANCH) {
@@ -336,7 +342,9 @@ class ModuleReviewService
             $out[] = 'Integração com a Anthropic não configurada: informe a API key ou o token da assinatura Claude em Integrações › Anthropic.';
         }
         if (! $this->checks->hostAgentInstalled()) {
-            $out[] = 'Agente de verificações do servidor não instalado. Ele roda vue-tsc, eslint e build no container do Node. Instale uma vez, no host, como root, na pasta do projeto: sudo bash scripts/install-check-agent.sh';
+            $out[] = Hosting::shared()
+                ? 'Node.js não encontrado na hospedagem: ele roda vue-tsc, eslint e build. Instale com scripts/hostinger/install.sh e informe o caminho em HOSTING_NODE_BIN (docs/hostinger.md).'
+                : 'Agente de verificações do servidor não instalado. Ele roda vue-tsc, eslint e build no container do Node. Instale uma vez, no host, como root, na pasta do projeto: sudo bash scripts/install-check-agent.sh';
         }
         $branch = $this->git->isRepo() ? $this->git->branch() : null;
         if ($branch !== self::BRANCH) {

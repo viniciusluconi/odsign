@@ -20,6 +20,20 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 
 ## Pendências abertas
 
+### Hostinger, hospedagem compartilhada (odsign.io, 18/11/2026, `docs/hostinger.md`)
+
+- Pronto e testado aqui (suíte completa e `SharedHostingTest`): `HOSTING=shared` (filas, troca de versão e backup pelo
+  agendador; verificações de frontend com o Node da pasta do usuário; host só para leitura), caminhos dos binários no
+  `.env`, `public/.htaccess` para o LiteSpeed, `scripts/hostinger/` e o fluxo `.github/workflows/hostinger.yml`.
+- Na conta da Hostinger (`u949417175`): banco `u949417175_odsign` criado pela API. O `public_html` do `odsign.io` segue
+  com a página padrão e uma pasta `.odsign-deploy` (bloqueada para a web, sem nada que a execute) com arquivos da
+  instalação. A zona do `odsign.io` passa pela CDN da Hostinger e tem `app.odsign.io` apontando para outro servidor
+  (191.252.208.73), que não foi tocado.
+- Falta: rodar o `scripts/hostinger/install.sh` no servidor (pelo SSH, pelo GitHub Actions com o secret
+  `HOSTINGER_SSH_PASSWORD` ou por um cron temporário autorizado pelo dono), o cron do agendador, o `/instalar` e as
+  integrações; conferir lá o qpdf, o Node, o `proc_open` e o `public_html` como link; decidir se a CDN da Hostinger
+  fica ligada; depois do merge, deixar o checkout do servidor no `main` (as revisões de IA só rodam nele).
+
 ### Interrompido no meio (retomar na VPS)
 
 1. **Teste das integrações pelo painel** (S3 via s3mock, e-mail via Mailpit) — estava rodando quando foi pausado; o código está pronto, falta executar e ver o resultado em Superadmin › Integrações. O S3 foi revisado em 10/11/2026 e 11/11/2026 22:55 (`docs/integracoes/s3.md`) e coberto com `Storage::fake` (desde 11/11/2026 o `phpunit.xml` força `DOCUMENTS_DISK=local` e `AWS_*` vazios: a suíte nunca usa o bucket do `.env` da produção); falta o teste contra o s3mock/bucket real.

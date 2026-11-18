@@ -7,6 +7,7 @@ use App\Models\Field;
 use App\Models\Recipient;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Dates;
+use App\Support\Hosting;
 use Barryvdh\DomPDF\Facade\Pdf as DomPdf;
 use Carbon\CarbonInterface;
 use Dompdf\Canvas;
@@ -26,8 +27,7 @@ class PdfService
     /** Reescreve o PDF sem object streams/criptografia para que o FPDI consiga importá-lo. */
     public function normalize(string $path): string
     {
-        // Hospedagem com exec/shell_exec em disable_functions: chamar a função derrubaria a requisição (PHP 8).
-        $qpdf = function_exists('shell_exec') && function_exists('exec') ? trim((string) @shell_exec('command -v qpdf 2>/dev/null')) : '';
+        $qpdf = self::qpdf();
         if (! $qpdf) {
             return $path;
         }
@@ -41,6 +41,15 @@ class PdfService
         @unlink($out);
 
         return $path;
+    }
+
+    /**
+     * Caminho do qpdf (QPDF_BINARY: nome no PATH ou caminho absoluto, como na hospedagem compartilhada) ou null. Sem
+     * exec/shell_exec (disable_functions de algumas hospedagens), null: chamar a função derrubaria a requisição (PHP 8).
+     */
+    public static function qpdf(): ?string
+    {
+        return function_exists('exec') ? Hosting::binary(config('services.qpdf.binary'), 'qpdf') : null;
     }
 
     /** Arquivo temporário local com sufixo (tempnam() cria o arquivo sem sufixo; renomeado para não sobrar lixo em /tmp). */

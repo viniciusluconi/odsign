@@ -1,0 +1,102 @@
+# ODSign na Hostinger (hospedagem compartilhada)
+
+O mesmo app da VPS, com todos os módulos, numa hospedagem compartilhada da Hostinger (plano Business/Unlimited: PHP
+8.3, MySQL, SSH, cron e SSL), sem Docker e sem root. Liga com `HOSTING=shared` no `.env` (`config/hosting.php`,
+`App\Support\Hosting`); sem ela, tudo segue como na VPS (`docs/instalacao.md`). A primeira instância fica em
+`odsign.io` (conta `u949417175`, servidor `149.62.37.69`, SSH na porta `65002`).
+
+## O que muda em relação à VPS
+
+| Peça | VPS (docker compose) | Hostinger (`HOSTING=shared`) |
+|---|---|---|
+| Servidor web e HTTPS | Caddy (`docker/caddy/Caddyfile`) | LiteSpeed com o `public/.htaccess` (HSTS, arquivos ocultos bloqueados, cache longo de CSS/JS) e o SSL do hPanel |
+| PHP | `php -S` no container `app` | PHP 8.3 do painel; linha de comando em `HOSTING_PHP_BIN` (ex.: `/opt/alt/php83/usr/bin/php`), usado pelo app para chamar o artisan |
+| Filas `default` e `assistant` | containers `queue` e `queue-assistant` (`queue:work` permanente) | o agendador roda `queue:work --max-time=55` das duas a cada minuto, um por vez (`withoutOverlapping`): os jobs andam como antes, com até ~1 min de espera depois de uma folga |
+| Agendador | container `scheduler` (`schedule:work`) | cron do hPanel a cada minuto: `php artisan schedule:run` |
+| Banco | MySQL 8.4 no container | MySQL da Hostinger (`localhost`, nome e usuário com o prefixo da conta) |
+| Troca de versão (Superadmin › Sistema) | `scripts/deploy-agent.sh` (root, systemd, recria os containers) | `scripts/hostinger/agent.sh`, pelo agendador: `composer install`, build do frontend (com o Node configurado), migrações, `optimize` e `queue:restart`, no mesmo protocolo de pedidos e status; volta a versão em falha |
+| Verificações da revisão de módulo | `scripts/check-agent.sh` (root, Node em container) | o app roda `vue-tsc`, `eslint` e o build direto com o Node da pasta do usuário (`HOSTING_NODE_BIN`; `npm ci` na primeira vez) |
+| Nome do host e DNS (Configurações › VPS) | `scripts/host-agent.sh` (root) | da Hostinger: a tela fica só para leitura e os pedidos são recusados |
+| Backup do banco | `scripts/backup-db.sh` para o S3 (root, AWS CLI) | `scripts/hostinger/backup-db.sh`, pelo agendador às 06:00 UTC: dump conferido e cópia do `.env` em `~/odsign-backups` (14 dias), levados também pelos backups da própria Hostinger |
+| qpdf | pacote do sistema | binário oficial em `~/.local/opt/qpdf` (`QPDF_BINARY`) |
+| DOCX, ODT, RTF e TXT → PDF | Gotenberg (container) | LibreOffice na pasta do usuário (`LIBREOFFICE_BINARY`, com `--libreoffice`) ou um Gotenberg externo (`GOTENBERG_URL`) |
+| OCR do documento pessoal | Tesseract (pacote) | opcional (`TESSERACT_BINARY`): sem ele, a selfie com documento segue igual (o OCR só registra o tipo do documento quando lê) |
+| Claude Code (Anthropic pela assinatura e revisões) | na imagem | instalador oficial em `~/.local/bin` (`CLAUDE_CODE_BIN`, com `--claude`) |
+| Domínios (`app.`, `secure.`, `ods.li`) | blocos do Caddy | um site ou subdomínio no hPanel por domínio, com o `public_html` apontando para a mesma pasta `public` (ver abaixo) |
+
+Funções que dependem de `proc_open`/`exec` (qpdf, openssl das provas, filas, revisões) precisam delas ligadas no PHP
+do painel; o `install.sh` avisa se faltar alguma.
+
+## Estrutura no servidor
+
+```text
+~/odsign/                       o app (repositório git, como na VPS), com .env (0600) e storage/
+~/domains/odsign.io/public_html → ~/odsign/public (link; com --docroot copy, um index.php que carrega o app)
+~/.local/bin/composer.phar      composer (HOSTING_COMPOSER_BIN)
+~/.local/opt/qpdf, node, libreoffice   binários (QPDF_BINARY, HOSTING_NODE_BIN, LIBREOFFICE_BINARY)
+~/odsign-backups/               dumps do banco, cópias do .env, o public_html anterior e a pasta anterior do app
+```
+
+## Instalação
+
+1. **Banco**: hPanel › Bancos de dados › Gerenciamento (ou a API, `POST /api/hosting/v1/accounts/{usuário}/databases`):
+   banco e usuário (a Hostinger põe o prefixo `u949417175_`), senha forte só com letras e números. O app conecta em
+   `localhost`.
+2. **PHP**: hPanel › Avançado › Configuração do PHP › versão 8.3. As extensões que o `install.sh` confere (pdo_mysql,
+   gd, intl, zip, bcmath, mbstring, fileinfo, dom, xml, curl, openssl) vêm ligadas por padrão.
+3. **Pacote**: `bash scripts/hostinger/build-release.sh` (aqui ou no GitHub Actions) gera
+   `dist/odsign-hostinger.tar.gz` com o código, o `.git`, o `vendor` e o `public/build`.
+4. **`.env` inicial**: copie `scripts/hostinger/env.example`, preencha `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`
+   e o `APP_URL` (a `APP_KEY` é gerada na instalação). Guarde fora do servidor uma cópia da `APP_KEY` depois de gerada.
+5. **No servidor** (SSH do hPanel, `ssh -p 65002 u949417175@149.62.37.69`):
+
+   ```bash
+   bash install.sh --package odsign-hostinger.tar.gz --env env-inicial --domain odsign.io --node
+   ```
+
+   `--node` instala o Node.js 22 (revisões de IA e build na troca de versão), `--claude` o Claude Code e
+   `--libreoffice` o LibreOffice (cerca de 600 MB; sem ele, use `GOTENBERG_URL` ou envie PDF). O script mostra no fim a
+   linha do cron.
+6. **Cron** (hPanel › Avançado › Cron Jobs, a cada minuto, ou a API `POST .../cron-jobs`):
+
+   ```text
+   /opt/alt/php83/usr/bin/php /home/u949417175/odsign/artisan schedule:run >> /dev/null 2>&1
+   ```
+
+7. Abra `https://odsign.io/instalar`, crie a empresa e o Superadmin e configure as integrações (e-mail pelo SMTP da
+   Hostinger, S3 ou documentos no próprio servidor com `DOCUMENTS_DISK=local`, Asaas, WhatsApp, SMS, Google, Anthropic
+   e GitHub). Webhooks dos provedores apontam para o novo endereço (ex.: `https://odsign.io/webhooks/asaas`).
+
+## Atualização
+
+- **Pelo painel**, como na VPS: Superadmin › Sistema › Código-fonte (Push GitHub integra o que está no GitHub) e
+  **Alterar versão**; o agente da hospedagem faz o resto no minuto seguinte.
+- **Pelo GitHub Actions** (`.github/workflows/hostinger.yml`): monta o pacote e roda o `install.sh` pelo SSH, mantendo
+  `.env`, `storage/` e `node_modules` (a pasta anterior fica em `~/odsign-backups/app-<data>`). Precisa do secret
+  `HOSTINGER_SSH_PASSWORD` (ou `HOSTINGER_SSH_KEY`) e confere a impressão digital ED25519 do servidor mostrada no hPanel
+  (`SHA256:aXijZf+iWwqlHkzNXYBVrvpPTeQUp9PZA5NQ83224F8`). Dispara à mão ou por uma tag `hostinger-*`. Como troca o
+  código pelo do commit, não use com alterações locais pendentes (revisões de IA sem push).
+- As revisões de IA só rodam no branch `main` (`ModuleReviewService::BRANCH`): mantenha o servidor nele.
+
+## Domínios do login e dos links curtos
+
+Cada domínio a mais é um site (ou subdomínio) do hPanel com o `public_html` apontando para a mesma `~/odsign/public`
+(`ln -sfn ~/odsign/public ~/domains/<domínio>/public_html`) e SSL ligado. Depois, preencha no `.env` e rode
+`php artisan config:clear && php artisan optimize`:
+
+- `AUTH_DOMAIN` (ex.: `secure.odsign.io`): entrar, cadastro e senha no endereço próprio (`docs/estrategia-login.md`);
+- `SHORT_DOMAIN` (ex.: `ods.li`): links curtos da assinatura e da verificação. O domínio curto responde só aos formatos
+  de `routes/short.php` e devolve 404 no resto (na VPS, o Caddy leva o resto para o app).
+
+Criar um subdomínio no hPanel cria o registro DNS dele na zona da Hostinger: não crie `app.` ou `secure.` de um domínio
+que aponta para a VPS sem antes migrar os dados.
+
+## Limites conhecidos
+
+- Os workers vivem até ~1 minuto: um job dispatchado logo depois do fim de um ciclo espera o próximo minuto. Jobs longos
+  (selo, até 180 s) passam do minuto; o ciclo seguinte só começa depois.
+- Sem `pcntl` no PHP de linha de comando, o tempo limite por job não é forçado pelo worker (o `max_execution_time` da
+  hospedagem não vale no terminal); os jobs têm tempos limite próprios nas chamadas externas.
+- A CDN da Hostinger fica na frente do domínio quando ligada no hPanel: o app já confia nos cabeçalhos de proxy
+  (`trustProxies`), e as respostas do app saem com `Cache-Control: private`.
+- O backup externo (S3 só de escrita) da VPS não tem par aqui: os dumps ficam na conta e nos backups da Hostinger.

@@ -77,4 +77,19 @@ return [
         'url' => env('GOTENBERG_URL'),
     ],
 
+    // Binários do servidor: nome no PATH ou caminho absoluto (na hospedagem compartilhada ficam na pasta do usuário,
+    // fora do PATH do servidor web; docs/hostinger.md). qpdf normaliza os PDFs; LibreOffice converte DOCX sem o
+    // Gotenberg; Tesseract é o OCR opcional do documento pessoal.
+    'qpdf' => [
+        'binary' => env('QPDF_BINARY', 'qpdf'),
+    ],
+
+    'libreoffice' => [
+        'binary' => env('LIBREOFFICE_BINARY', 'soffice'),
+    ],
+
+    'tesseract' => [
+        'binary' => env('TESSERACT_BINARY', 'tesseract'),
+    ],
+
 ];

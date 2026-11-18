@@ -1,7 +1,8 @@
 # ODSign — notas para agentes
 
 Assinatura eletrônica: app (`app.`), login (`secure.`), links
-curtos (`ods.li`) e app do iPhone (`ios/`). O site (`odsign.com.br`) e a central de ajuda (`docs.`) ficam fora deste
+curtos (`ods.li`) e app do iPhone (`ios/`). Roda na VPS (docker compose) ou na hospedagem compartilhada da Hostinger
+(`HOSTING=shared`, instância em `odsign.io`). O site (`odsign.com.br`) e a central de ajuda (`docs.`) ficam fora deste
 repositório, na Hostinger, e só consomem a API pública (`/api/public/site*`, `/api/openapi.*`). Aqui fica só o essencial; os detalhes estão nos documentos do índice no fim.
 Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit.
 
@@ -28,6 +29,9 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 - Independência do Orvya (18/11/2026): nenhuma ligação visual, de texto, técnica, de infraestrutura ou de credenciais; a única é a conexão OAuth 2.0 + API v1 + webhooks, em que ele é um aplicativo conectado como os outros. Dados da pessoa jurídica só pelo `LegalInfo` (`docs/identidade-visual/README.md`).
 - O app e o secure. levam `X-Robots-Tag: noindex` fora de `AppHeaders::INDEXABLE`. Site e central de ajuda: nada deles volta para este repositório; o contrato com eles é só a API pública (`PublicSiteController`, chave `SITE_API_KEY`) e o `artigos.json` da central (`App\Services\Help\HelpCenter`).
 - Em placeholders de templates Vue, nada de `//` literal (quebra o vue-tsc). Data pura ("aaaa-mm-dd") por `Dates::date`.
+- Hospedagem compartilhada (18/11/2026, `docs/hostinger.md`): nada que dependa de processo permanente, Docker ou root
+  sem o par do `HOSTING=shared` (filas, agendador e agentes pelo cron do agendador); binário externo por caminho no
+  `.env` (`Hosting::binary`) e o PHP de linha de comando por `Hosting::php()`, nunca `'php'` solto num `Process`.
 
 ## Decisões de produto
 | Data | Decisão | Onde |
@@ -38,7 +42,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 15/11/2026 | Simplicidade; papel, testemunha, rubrica, documentos pedidos, correção com assinaturas e envio em massa | `docs/design-system.md`, `docs/modulos/envelopes-send.md` |
 | 16/11/2026 | Documento pessoal sem reconhecimento; marketing pelo WhatsApp menos para quem pediu para parar; aplicativos conectados (OAuth) | `docs/modulos/auth-document.md`, `docs/estrategia-whatsapp.md`, `docs/integracoes/oauth.md` |
 | 17/11/2026 | Convite e "criar senha" por link; nome do documento assinado; menu lateral curto (e DM Sans em tudo desde 18/11, inclusive no iPhone) | `docs/design-system.md`, `docs/estrategia-login.md`, `docs/modulos/provas-do-envelope.md` |
-| 18/11/2026 | Revisões de IA num lugar só; catálogo à venda (Starter, Team, Business, Corporate); alinhamento para a divulgação; ícones Hugeicons no lugar dos Material Symbols | `docs/superadmin.md`, `docs/estrategia-comercial.md`, `docs/relatorios/2026-11-alinhamento.md`, `docs/design-system.md` |
+| 18/11/2026 | Revisões de IA num lugar só; catálogo à venda (Starter, Team, Business, Corporate); alinhamento para a divulgação; ícones Hugeicons no lugar dos Material Symbols; o app também na hospedagem compartilhada da Hostinger (`odsign.io`) | `docs/superadmin.md`, `docs/estrategia-comercial.md`, `docs/relatorios/2026-11-alinhamento.md`, `docs/design-system.md`, `docs/hostinger.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |
@@ -58,4 +62,5 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | Superadmin e Revisões de IA | `docs/superadmin.md` |
 | App do iPhone | `docs/modulos/app-ios.md`, `docs/estrategia-app-ios.md`, `ios/README.md` |
 | Instalação, agentes do host e backup | `docs/instalacao.md`, `docs/backup.md` |
+| Hostinger (hospedagem compartilhada): filas pelo agendador, agente, scripts e publicação | `docs/hostinger.md` |
 | Estado da produção e pendências | `docs/pendencias.md` |

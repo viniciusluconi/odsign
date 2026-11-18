@@ -4,6 +4,7 @@ namespace App\Services\Git;
 
 use App\Models\User;
 use App\Services\Ai\AnthropicService;
+use App\Support\Hosting;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
 
@@ -314,7 +315,7 @@ class GitAssistant
         }
         file_put_contents($full, $resolved);
         if (str_ends_with($path, '.php')) {
-            $lint = Process::timeout(30)->run(['php', '-l', $full]);
+            $lint = Process::timeout(30)->run([Hosting::php(), '-l', $full]);
             if (! $lint->successful()) {
                 throw new RuntimeException("{$path}: o arquivo resolvido tem erro de sintaxe PHP.");
             }

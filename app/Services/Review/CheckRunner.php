@@ -2,6 +2,7 @@
 
 namespace App\Services\Review;
 
+use App\Support\Hosting;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
@@ -10,7 +11,8 @@ use Illuminate\Support\Str;
  * Verificações da revisão de módulo. As de PHP rodam aqui mesmo (container do app); as de frontend
  * precisam do Node do container "vite" e são pedidas ao agente do host (scripts/check-agent.sh,
  * via systemd), que só executa os comandos fixos desta lista: storage/app/review/checks/<id>.req
- * → <id>.out + <id>.status (código de saída, escrito por último).
+ * → <id>.out + <id>.status (código de saída, escrito por último). Na hospedagem compartilhada (HOSTING=shared,
+ * docs/hostinger.md), o app e o Node da pasta do usuário rodam como o mesmo usuário: as de frontend rodam aqui também.
  */
 class CheckRunner
 {
@@ -34,7 +36,17 @@ class CheckRunner
 
     public function hostAgentInstalled(): bool
     {
+        if (Hosting::shared()) {
+            return $this->node() !== null;
+        }
+
         return is_file($this->dir('checks-agent-installed'));
+    }
+
+    /** Node.js da hospedagem compartilhada (HOSTING_NODE_BIN ou o do PATH). */
+    public function node(): ?string
+    {
+        return Hosting::binary(config('hosting.node'), 'node');
     }
 
     /**
@@ -43,10 +55,10 @@ class CheckRunner
     public function run(string $check, ?string $filter = null): array
     {
         return match ($check) {
-            'php_tests' => $this->local(['php', 'artisan', 'test', ...($filter ? ['--filter='.$filter] : [])], 900),
+            'php_tests' => $this->local([Hosting::php(), 'artisan', 'test', ...($filter ? ['--filter='.$filter] : [])], 900),
             'pint' => $this->pint(),
             default => in_array($check, self::HOST_CHECKS, true)
-                ? $this->host($check)
+                ? (Hosting::shared() ? $this->frontend($check) : $this->host($check))
                 : ['ok' => false, 'output' => "Verificação desconhecida: {$check}. Use: ".implode(', ', array_keys(self::CHECKS))],
         };
     }
@@ -69,8 +81,8 @@ class CheckRunner
     /** Corrige o estilo e confirma (pint sem --test só reformata; a confirmação é o --test). */
     protected function pint(): array
     {
-        $fix = $this->local(['vendor/bin/pint'], 300);
-        $test = $this->local(['vendor/bin/pint', '--test'], 300);
+        $fix = $this->local([Hosting::php(), 'vendor/bin/pint'], 300);
+        $test = $this->local([Hosting::php(), 'vendor/bin/pint', '--test'], 300);
 
         return ['ok' => $test['ok'], 'output' => trim($fix['output']."\n".$test['output'])];
     }
@@ -81,12 +93,39 @@ class CheckRunner
      *
      * @param  string[]  $cmd
      */
-    protected function local(array $cmd, int $timeout): array
+    protected function local(array $cmd, int $timeout, ?string $pathPrefix = null): array
     {
+        $path = getenv('PATH') ?: '/usr/local/bin:/usr/bin:/bin';
         $res = Process::path($this->root ?? base_path())->timeout($timeout)
-            ->run(['env', '-i', 'PATH='.(getenv('PATH') ?: '/usr/local/bin:/usr/bin:/bin'), 'HOME=/tmp', 'LC_ALL=C.UTF-8', ...$cmd]);
+            ->run(['env', '-i', 'PATH='.($pathPrefix ? $pathPrefix.':' : '').$path, 'HOME=/tmp', 'LC_ALL=C.UTF-8', ...$cmd]);
 
         return ['ok' => $res->successful(), 'output' => $this->tail($res->output()."\n".$res->errorOutput())];
+    }
+
+    /**
+     * Verificações de frontend na hospedagem compartilhada: os mesmos comandos fixos do scripts/check-agent.sh, com o
+     * Node da pasta do usuário à frente do PATH (npx do mesmo Node). Sem node_modules, instala antes (npm ci).
+     */
+    protected function frontend(string $check): array
+    {
+        $node = $this->node();
+        if (! $node) {
+            return ['ok' => false, 'output' => 'Node.js não encontrado na hospedagem (HOSTING_NODE_BIN, docs/hostinger.md).'];
+        }
+        $bin = dirname($node);
+        $root = $this->root ?? base_path();
+        if (! is_dir($root.'/node_modules')) {
+            $install = $this->local(['npm', 'ci', '--no-audit', '--no-fund'], 900, $bin);
+            if (! $install['ok']) {
+                return ['ok' => false, 'output' => "npm ci falhou:\n".$install['output']];
+            }
+        }
+
+        return match ($check) {
+            'vue_tsc' => $this->local(['npx', 'vue-tsc', '--noEmit'], 600, $bin),
+            'eslint' => $this->local(['npx', 'eslint', 'resources/js'], 600, $bin),
+            default => $this->local(['npx', 'vite', 'build', '--outDir', rtrim(sys_get_temp_dir(), '/').'/odsign-build-check', '--emptyOutDir'], 600, $bin),
+        };
     }
 
     protected function host(string $check): array
