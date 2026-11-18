@@ -78,7 +78,7 @@ do painel; o `install.sh` avisa se faltar alguma.
   `scripts/hostinger/lib.sh` e `Hosting::nodeEnv`): o rolldown do Vite abre uma thread por CPU do servidor, e as
   threads contam no limite de processos da conta (120). Sem isso, o build aborta com "The global thread pool has not
   been initialized" e a troca de versão volta para a anterior.
-- O token de Integrações › GitHub precisa incluir o repositório do servidor (hoje `viniciusluconi/orvya-hostinger`) com
+- O token de Integrações › GitHub precisa incluir o repositório do servidor (hoje `viniciusluconi/odsign-hostinger`) com
   Contents de leitura e escrita; sem ele, o GitHub responde 403 até no fetch.
 - **Pelo GitHub Actions** (`.github/workflows/hostinger.yml`): monta o pacote e roda o `install.sh` pelo SSH, mantendo
   `.env`, `storage/` e `node_modules` (a pasta anterior fica em `~/odsign-backups/app-<data>`). Precisa do secret

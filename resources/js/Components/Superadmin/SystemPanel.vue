@@ -509,8 +509,14 @@ const showGitFiles = ref(false);
         <UiModal v-model:open="releaseOpen" title="Alterar versão do aplicativo" size="lg">
             <form id="release-form" class="space-y-4" @submit.prevent="submitRelease">
                 <UiAlert tone="warning" title="Redeploy automático"
-                    >Ao confirmar, todos os containers (app, filas, agendador, Caddy e Gotenberg) são atualizados e recriados com a nova versão. O sistema fica indisponível por
-                    alguns instantes. Em caso de falha, volta para {{ d.details.app_version }}.</UiAlert
+                    ><template v-if="d.details.hosting === 'shared'"
+                        >Ao confirmar, o agente da hospedagem instala as dependências, refaz o build do frontend, roda as migrações e refaz o cache no minuto seguinte, sobre o
+                        código que está no servidor.</template
+                    ><template v-else
+                        >Ao confirmar, todos os containers (app, filas, agendador, Caddy e Gotenberg) são atualizados e recriados com a nova versão. O sistema fica indisponível
+                        por alguns instantes.</template
+                    >
+                    Em caso de falha, volta para {{ d.details.app_version }}.</UiAlert
                 >
                 <section class="rounded-sm border border-ink-100 p-4" aria-label="Código-fonte">
                     <div class="flex flex-wrap items-center gap-2">
