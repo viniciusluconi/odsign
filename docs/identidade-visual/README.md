@@ -6,7 +6,7 @@ Logotipos, ícones, modelos de e-mail e de PDF, campanhas e o handoff para o có
 
 | Pasta | O que tem |
 |---|---|
-| `00-fontes` | Museo Sans, a fonte do pacote original da marca (OTF, WOFF2, TTF e TCPDF), fora de uso desde 18/11/2026: o ODSign usa só a PP Fraktion Sans (`resources/fonts/README.md`) |
+| `00-fontes` | Museo Sans, a fonte do pacote original da marca (OTF, WOFF2, TTF e TCPDF), fora de uso desde 18/11/2026: o ODSign usa só a DM Sans (`resources/fonts/README.md`) |
 | `01-horizontal` a `04-logotipo` | logotipo horizontal, vertical, símbolo e versões |
 | `05-superadmin` | o selo SUPERADMIN da barra lateral |
 | `06-icone-app` | ícone do app do iPhone |

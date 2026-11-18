@@ -10,7 +10,7 @@ export type IconSize = 16 | 18 | 20 | 24 | 28 | 32 | 40 | 48;
 
 /**
  * Traço na tela (px) de cada tamanho, óptico (docs/design-system.md, "Ícones"): o desenho do Hugeicons tem 1,5 na grade
- * de 24, o que dá 1 px num ícone de 16 e 1,25 px num de 20, mais fino que o texto ao lado (rótulos de 12 a 16 px). Até
+ * de 24, o que dá 1 px num ícone de 16 e 1,25 px num de 20, mais fino que o texto ao lado (DM Sans de 12 a 16 px). Até
  * 20 px o traço acompanha o dos rótulos; daí para cima cresce menos que o ícone, para as ilustrações não pesarem.
  */
 export const ICON_STROKE: Record<IconSize, number> = { 16: 1.25, 18: 1.35, 20: 1.5, 24: 1.6, 28: 1.75, 32: 2, 40: 2.25, 48: 2.5 };

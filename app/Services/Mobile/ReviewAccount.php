@@ -314,13 +314,13 @@ class ReviewAccount
         $pdf->SetAutoPageBreak(true, 72);
         $pdf->SetTitle($title);
         foreach (['400', '600'] as $weight) {
-            $pdf->AddFont("ods{$weight}", '', resource_path("fonts/tcpdf/ods{$weight}.php"));
+            $pdf->AddFont("dmsans{$weight}", '', resource_path("fonts/tcpdf/dmsans{$weight}.php"));
         }
         $pdf->AddPage();
-        $pdf->SetFont('ods600', '', 16);
+        $pdf->SetFont('dmsans600', '', 16);
         $pdf->MultiCell(0, 22, mb_strtoupper($title), 0, 'L');
         $pdf->Ln(4);
-        $pdf->SetFont('ods400', '', 9);
+        $pdf->SetFont('dmsans400', '', 9);
         $pdf->MultiCell(0, 12, 'Documento fictício da conta de demonstração do ODSign.', 0, 'L');
         $pdf->Ln(8);
         $i = 0;
@@ -328,9 +328,9 @@ class ReviewAccount
             if ($i === 4) {
                 $pdf->AddPage();
             }
-            $pdf->SetFont('ods600', '', 11);
+            $pdf->SetFont('dmsans600', '', 11);
             $pdf->Cell(0, 18, 'Cláusula '.(++$i).' — '.$clause, 0, 1);
-            $pdf->SetFont('ods400', '', 10);
+            $pdf->SetFont('dmsans400', '', 10);
             $pdf->MultiCell(0, 14, $text, 0, 'J');
             $pdf->Ln(6);
         }
