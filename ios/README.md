@@ -18,7 +18,7 @@ Testes do núcleo (Swift 6.2 num contêiner):
 docker run --rm -v "$PWD/ios/ODSignCore":/pkg:ro swift:6.2-noble bash -c 'cp -r /pkg /tmp/p && cd /tmp/p && swift test'
 ```
 
-Recursos de marca (fonte Mona Sans, ícones Material Symbols, logotipos e ícone do app), depois de mudar a lista de
+Recursos de marca (fonte DM Sans, ícones Material Symbols, logotipos e ícone do app), depois de mudar a lista de
 ícones em `scripts/brand.php` ou os arquivos de marca:
 
 ```bash

@@ -287,19 +287,22 @@ class DemoSeeder extends Seeder
         $pdf->SetAutoPageBreak(true, 72);
         $pdf->SetTitle($title);
         $clauses = ['Do objeto', 'Das obrigações das partes', 'Do preço e da forma de pagamento', 'Do prazo e da rescisão', 'Da confidencialidade', 'Do foro'];
+        foreach (['400', '600'] as $weight) {
+            $pdf->AddFont("dmsans{$weight}", '', resource_path("fonts/tcpdf/dmsans{$weight}.php"));
+        }
         $pdf->AddPage();
-        $pdf->SetFont('helvetica', 'B', 16);
+        $pdf->SetFont('dmsans600', '', 16);
         $pdf->MultiCell(0, 22, mb_strtoupper($title), 0, 'L');
-        $pdf->SetFont('helvetica', '', 10);
+        $pdf->SetFont('dmsans400', '', 10);
         $pdf->Cell(0, 18, 'Cidade: ____________________', 0, 1, 'R');
         $pdf->Ln(6);
         foreach ($clauses as $i => $c) {
             if ($i === 4) {
                 $pdf->AddPage();
             }
-            $pdf->SetFont('helvetica', 'B', 11);
+            $pdf->SetFont('dmsans600', '', 11);
             $pdf->Cell(0, 18, 'Cláusula '.($i + 1).' — '.$c, 0, 1);
-            $pdf->SetFont('helvetica', '', 10);
+            $pdf->SetFont('dmsans400', '', 10);
             $pdf->MultiCell(0, 14, fake('pt_BR')->paragraphs(2, true), 0, 'J');
             $pdf->Ln(6);
         }

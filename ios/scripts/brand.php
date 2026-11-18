@@ -3,8 +3,8 @@
 /*
  * Recursos de marca do app do iPhone, gerados a partir dos mesmos arquivos do site (identidade visual v2):
  *
- * - fonte Mona Sans (400, 500, 600, 700) do @fontsource (node_modules), convertida de WOFF para TTF (o iOS não lê WOFF),
- *   com a licença SIL OFL;
+ * - fonte DM Sans (400, 500, 600, 700), os mesmos TTF dos PDFs (resources/fonts, instâncias da fonte variável do Google
+ *   Fonts), com a licença SIL OFL;
  * - ícones Material Symbols Rounded peso 500 (@material-symbols/svg-500) e o glifo do WhatsApp, em SVG no catálogo;
  * - logotipos oficiais de public/brand;
  * - ícone do app a partir de docs/identidade-visual/06-icone-app (claro, escuro e tingido do iOS 18+);
@@ -46,43 +46,6 @@ function catalogInfo(): array
     return ['author' => 'xcode', 'version' => 1];
 }
 
-/** WOFF 1.0 → SFNT (TTF/OTF): tabelas descomprimidas (zlib) e diretório refeito, cada tabela alinhada em 4 bytes. */
-function woffToSfnt(string $woff): string
-{
-    if (substr($woff, 0, 4) !== 'wOFF') {
-        throw new RuntimeException('Arquivo não é WOFF 1.0.');
-    }
-    $h = unpack('Nflavor/Nlength/nnum', substr($woff, 4, 10));
-    $tables = [];
-    for ($i = 0; $i < $h['num']; $i++) {
-        $e = unpack('a4tag/Noffset/Ncomp/Norig/Nchecksum', substr($woff, 44 + 20 * $i, 20));
-        $data = substr($woff, $e['offset'], $e['comp']);
-        if ($e['comp'] < $e['orig']) {
-            $data = gzuncompress($data);
-            if ($data === false || strlen($data) !== $e['orig']) {
-                throw new RuntimeException("Tabela {$e['tag']} corrompida.");
-            }
-        }
-        $tables[$e['tag']] = [$e['checksum'], $data];
-    }
-    ksort($tables, SORT_STRING);
-    $num = count($tables);
-    $power = 2 ** (int) floor(log($num, 2));
-    $sfnt = pack('Nnnnn', $h['flavor'], $num, $power * 16, (int) log($power, 2), $num * 16 - $power * 16);
-    $offset = 12 + 16 * $num;
-    $dir = '';
-    $body = '';
-    foreach ($tables as $tag => [$checksum, $data]) {
-        $length = strlen($data);
-        $dir .= pack('a4NNN', $tag, $checksum, $offset, $length);
-        $padded = $data.str_repeat("\0", (4 - $length % 4) % 4);
-        $body .= $padded;
-        $offset += strlen($padded);
-    }
-
-    return $sfnt.$dir.$body;
-}
-
 /** Nome PostScript (nameID 6) da fonte, o que o SwiftUI usa em Font.custom. */
 function postScriptName(string $sfnt): string
 {
@@ -107,17 +70,14 @@ function postScriptName(string $sfnt): string
 }
 
 // ---------------------------------------------------------------- fontes
-$fonts = [
-    ['mona-sans', 'latin-400-normal'], ['mona-sans', 'latin-500-normal'], ['mona-sans', 'latin-600-normal'], ['mona-sans', 'latin-700-normal'],
-];
+$fonts = ['DMSans-Regular', 'DMSans-Medium', 'DMSans-SemiBold', 'DMSans-Bold'];
 @mkdir("{$app}/Fonts", 0777, true);
 foreach (glob("{$app}/Fonts/*.ttf") as $old) {
     unlink($old);
 }
 $names = [];
-foreach ($fonts as [$family, $variant]) {
-    $src = "{$root}/node_modules/@fontsource/{$family}/files/{$family}-{$variant}.woff";
-    $sfnt = woffToSfnt((string) file_get_contents($src));
+foreach ($fonts as $file) {
+    $sfnt = (string) file_get_contents("{$root}/resources/fonts/{$file}.ttf");
     $name = postScriptName($sfnt);
     file_put_contents("{$app}/Fonts/{$name}.ttf", $sfnt);
     $names[] = $name;
@@ -126,7 +86,7 @@ foreach ($fonts as [$family, $variant]) {
 foreach (glob("{$app}/Fonts/LICENSE-*.txt") as $old) {
     unlink($old);
 }
-copy("{$root}/node_modules/@fontsource/mona-sans/LICENSE", "{$app}/Fonts/LICENSE-MonaSans.txt");
+copy("{$root}/resources/fonts/OFL-DMSans.txt", "{$app}/Fonts/LICENSE-DMSans.txt");
 
 // ---------------------------------------------------------------- catálogo: ícones, marca e cores
 writeJson("{$assets}/Contents.json", ['info' => catalogInfo()]);

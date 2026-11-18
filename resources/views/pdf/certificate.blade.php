@@ -76,21 +76,21 @@
 <meta charset="utf-8">
 <title>{{ $isTrail ? 'Trilha de assinaturas' : 'Comprovante de conclusão' }} — {{ $id }}</title>
 <style>
-    {{-- Museo Sans (resources/fonts): 300 no normal, 700 no negrito e 500 como TrilhaMedia (o DomPDF só conhece normal e
-         negrito por família). --}}
-    @font-face { font-family: 'Trilha'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/MuseoSans-300.ttf') }}') format('truetype'); }
-    @font-face { font-family: 'Trilha'; font-style: italic; font-weight: normal; src: url('{{ resource_path('fonts/MuseoSans-300-Italic.ttf') }}') format('truetype'); }
-    @font-face { font-family: 'Trilha'; font-style: normal; font-weight: bold; src: url('{{ resource_path('fonts/MuseoSans-700.ttf') }}') format('truetype'); }
-    @font-face { font-family: 'TrilhaMedia'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/MuseoSans-500.ttf') }}') format('truetype'); }
+    {{-- DM Sans (resources/fonts): 400 no normal, SemiBold 600 no negrito e Medium 500 como TrilhaMedia (o DomPDF só conhece
+         normal e negrito por família). --}}
+    @font-face { font-family: 'Trilha'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/DMSans-Regular.ttf') }}') format('truetype'); }
+    @font-face { font-family: 'Trilha'; font-style: italic; font-weight: normal; src: url('{{ resource_path('fonts/DMSans-Italic.ttf') }}') format('truetype'); }
+    @font-face { font-family: 'Trilha'; font-style: normal; font-weight: bold; src: url('{{ resource_path('fonts/DMSans-SemiBold.ttf') }}') format('truetype'); }
+    @font-face { font-family: 'TrilhaMedia'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/DMSans-Medium.ttf') }}') format('truetype'); }
     /* A4 = 794 × 1123 px. Cabeçalho a 52 px do topo, conteúdo a partir de 123 px, rodapé a 34 px da base. */
     @page { margin: 123px 72px 84px 72px; }
-    * { font-family: 'Trilha', 'DejaVu Sans', sans-serif; }
+    * { font-family: 'Trilha'; }
     body { margin: 0; color: #0E132F; font-size: 10.5px; line-height: 15px; }
     table { width: 100%; border-collapse: collapse; }
     td { vertical-align: top; padding: 0; }
     b { font-weight: bold; }
     a { color: #2F4BE3; text-decoration: none; }
-    .md { font-family: 'TrilhaMedia', 'DejaVu Sans', sans-serif; }
+    .md { font-family: 'TrilhaMedia'; }
     .muted { color: #575D6F; }
     .keep { page-break-inside: avoid; }
     .newpage { page-break-before: always; }
@@ -101,8 +101,8 @@
     #header .t { font-size: 11.5px; line-height: 16px; font-weight: bold; text-align: right; }
     #header .s { font-size: 10px; line-height: 14px; color: #575D6F; text-align: right; }
     #footer { position: fixed; bottom: -50px; left: 0; right: 0; height: 12px; padding-top: 10px; border-top: 1px solid #DADCE3; font-size: 9.5px; line-height: 12px; color: #575D6F; }
-    /* Imagens e inline-blocks com vertical-align em comprimento: o DomPDF os posiciona pela altura inteira da fonte (1,2 em
-       na Museo Sans, a mesma do modelo), então os valores abaixo são os do modelo. */
+    /* Imagens e inline-blocks com vertical-align em comprimento: o DomPDF os posiciona pela altura inteira da fonte (1,302 em
+       na DM Sans). */
     #footer img { width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
     #footer .r { text-align: right; }
 
@@ -154,7 +154,7 @@
     .selo-sig img { max-height: 42px; max-width: 226px; }
     .selo-n { margin-top: 6px; font-size: 14px; line-height: 18px; font-weight: bold; letter-spacing: -0.005em; }
     .selo-m { margin-top: 1px; font-size: 10.5px; line-height: 14px; color: #3C4258; }
-    .selo-f { margin-top: 5px; font-family: 'TrilhaMedia', 'DejaVu Sans', sans-serif; font-size: 9.5px; line-height: 12px; color: #575D6F; }
+    .selo-f { margin-top: 5px; font-family: 'TrilhaMedia'; font-size: 9.5px; line-height: 12px; color: #575D6F; }
 
         .log td { padding: 4.5px 0; border-bottom: 1px solid #E6E7EC; }
     .log .t { width: 118px; color: #575D6F; }

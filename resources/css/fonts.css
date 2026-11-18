@@ -1,50 +1,20 @@
 /*
- * Museo Sans (Jos Buivenga, exljbris), servida pelo próprio app: WOFF2 dos OTF originais da marca
- * (docs/identidade-visual/00-fontes; origem e licença em resources/fonts/README.md). Importada por app.css e site.css;
- * o Vite publica os arquivos com hash em /build, e os e-mails apontam para os mesmos (Vite::asset no layout).
- * A família tem 100/300/500/700/900: entram 300, 500 e 700, cada arquivo cobrindo uma faixa de pesos do CSS para não
- * haver negrito sintético: 300 → light e normal (300–400, o texto corrido); 500 → medium; 700 → semibold e bold (600–700).
- * Nunca use arquivos tirados do kit da Adobe Fonts (typekit.com/eulas nos metadados): a licença não cobre.
+ * DM Sans (Colophon Foundry para a Google, SIL OFL 1.1), a única família do ODSign desde 18/11/2026, servida pelo próprio
+ * app: os arquivos variáveis do Google Fonts (pesos 100 a 1000 e tamanho óptico 9 a 40 num arquivo só), recortados para o
+ * latino e o latino estendido; origem e licença em resources/fonts/README.md. Importada por app.css e site.css; o Vite
+ * publica os arquivos com hash em /build, e os e-mails apontam para os mesmos (Vite::asset no layout).
  */
 @font-face {
-    font-family: 'Museo Sans';
-    src: url('../fonts/web/MuseoSans-300.woff2') format('woff2');
-    font-weight: 300 400;
+    font-family: 'DM Sans';
+    src: url('../fonts/web/DMSans.woff2') format('woff2');
+    font-weight: 100 1000;
     font-style: normal;
     font-display: swap;
 }
 @font-face {
-    font-family: 'Museo Sans';
-    src: url('../fonts/web/MuseoSans-300-Italic.woff2') format('woff2');
-    font-weight: 300 400;
-    font-style: italic;
-    font-display: swap;
-}
-@font-face {
-    font-family: 'Museo Sans';
-    src: url('../fonts/web/MuseoSans-500.woff2') format('woff2');
-    font-weight: 500;
-    font-style: normal;
-    font-display: swap;
-}
-@font-face {
-    font-family: 'Museo Sans';
-    src: url('../fonts/web/MuseoSans-500-Italic.woff2') format('woff2');
-    font-weight: 500;
-    font-style: italic;
-    font-display: swap;
-}
-@font-face {
-    font-family: 'Museo Sans';
-    src: url('../fonts/web/MuseoSans-700.woff2') format('woff2');
-    font-weight: 600 700;
-    font-style: normal;
-    font-display: swap;
-}
-@font-face {
-    font-family: 'Museo Sans';
-    src: url('../fonts/web/MuseoSans-700-Italic.woff2') format('woff2');
-    font-weight: 600 700;
+    font-family: 'DM Sans';
+    src: url('../fonts/web/DMSans-Italic.woff2') format('woff2');
+    font-weight: 100 1000;
     font-style: italic;
     font-display: swap;
 }

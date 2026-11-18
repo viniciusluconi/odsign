@@ -3,21 +3,19 @@
     tabelas e estilos inline (compatível com Outlook/Gmail), adaptado para celular pela media query. Só cores da paleta:
     branco #FFFFFF, nanquim #0E132F, ultramar #2F4BE3, luz #8EA5FD, névoa #E9EEFF, grafite #575D6F, selo #098356,
     linha #E4E3E4 (+ as de apoio do handoff: #C9D2FA na frase de apoio, #2A3046 no texto e #F0EEF4 na divisória dos
-    detalhes) e danger #EC004C só no status de recusa/anulação. Museo Sans em tudo, inclusive no código e nos dados
+    detalhes) e danger #EC004C só no status de recusa/anulação. DM Sans em tudo, inclusive no código e nos dados
     técnicos (algarismos tabulares, sem fonte monoespaçada). Todo texto vindo de usuários passa por {{ }} ou htmlLine().
     Cantos: o mesmo raio nos quatro (destaque, cartão, botão, caixas e ícones), sem o canto reto do modelo (17/11/2026).
 --}}
 @php
-    $font = "'Museo Sans', 'Segoe UI', Helvetica, Arial, sans-serif";
+    $font = "'DM Sans', sans-serif";
     // Tons das linhas de detalhes: status em 700 na cor da situação; "mono" = dados técnicos (ID, hash) em 500 tabular.
     $tones = ['success' => 'color:#098356;font-weight:700;', 'danger' => 'color:#EC004C;font-weight:700;', 'mono' => 'font-weight:500;font-variant-numeric:tabular-nums;word-break:break-all;'];
     $hasCard = $fromName || $lines || $messages || $details;
     $beforeDetails = $fromName || $lines || $messages;
-    // Museo Sans servida pelo app: os mesmos arquivos que o build do Vite publica para o app e o site (resources/fonts/web).
-    // O 300 vale para o texto (até 400), o 500 para o código e o 700 para rótulos, títulos e botão (600 a 800); sem o
-    // manifesto do build, fica no fallback.
-    $museo = fn (string $file) => rescue(fn () => \Illuminate\Support\Facades\Vite::asset("resources/fonts/web/{$file}"), null, false);
-    $museoFaces = array_filter(['100 400' => $museo('MuseoSans-300.woff2'), '500' => $museo('MuseoSans-500.woff2'), '600 800' => $museo('MuseoSans-700.woff2')]);
+    // DM Sans servida pelo app: o mesmo arquivo variável (todos os pesos) que o build do Vite publica para o app e o site
+    // (resources/fonts/web); sem o manifesto do build, o cliente usa a sem serifa dele.
+    $dmSans = rescue(fn () => \Illuminate\Support\Facades\Vite::asset('resources/fonts/web/DMSans.woff2'), null, false);
 @endphp
 <!doctype html>
 <html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
@@ -32,9 +30,9 @@
 <title>{{ $mailSubject }}</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
 <style>
-@foreach ($museoFaces as $weight => $url)
-    @font-face { font-family: 'Museo Sans'; src: url('{{ $url }}') format('woff2'); font-weight: {{ $weight }}; font-style: normal; }
-@endforeach
+@if ($dmSans)
+    @font-face { font-family: 'DM Sans'; src: url('{{ $dmSans }}') format('woff2'); font-weight: 100 1000; font-style: normal; }
+@endif
     body { margin: 0 !important; padding: 0 !important; width: 100% !important; background: #FFFFFF; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
     table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
     img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; }
