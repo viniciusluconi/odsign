@@ -5,7 +5,7 @@ app.odsign.com.br {
 	}
 	header Strict-Transport-Security "max-age=31536000"
 
-	# Produção: assets vêm de public/build (npm run build). Vite (HMR) e Mailpit não ficam expostos.
+	# Produção: assets vêm de public/build (npm run build). Vite (HMR) não fica exposto.
 	handle {
 		reverse_proxy app:8000
 	}

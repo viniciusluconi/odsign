@@ -1,0 +1,20 @@
+# Só para desenvolvimento: e-mails de teste (Mailpit, :8025) e S3 de teste (s3mock, :9090). Na produção, o e-mail sai
+# pela integração de e-mail e os documentos pela integração S3 (Superadmin › Integrações), sem estes serviços.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dev.yml up -d
+#
+# No .env: MAIL_HOST=mailpit e MAIL_PORT=1025; para o S3 de teste, DOCUMENTS_DISK=s3, AWS_ENDPOINT=http://s3:9090,
+# AWS_BUCKET=odsign e qualquer AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY.
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+
+  s3:
+    image: adobe/s3mock:latest
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: odsign
+    ports:
+      - "127.0.0.1:9090:9090"

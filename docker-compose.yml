@@ -1,5 +1,7 @@
 # Versão (arquivo VERSION + APP_VERSION no .env) definida pelo painel Superadmin > Sistema;
 # o agente scripts/deploy-agent.sh recria todos os containers com a tag/rótulo da versão.
+# E-mail e documentos saem pelas integrações do Superadmin (e-mail e S3). Mailpit e o S3 de teste ficam só no
+# docker-compose.dev.yml, para desenvolvimento.
 services:
   app:
     labels:
@@ -35,11 +37,7 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
-      mailpit:
-        condition: service_started
       gotenberg:
-        condition: service_started
-      s3:
         condition: service_started
 
   # Banco de produção. Credenciais em .env (DB_DATABASE, DB_USERNAME, DB_PASSWORD, DB_ROOT_PASSWORD); sem porta pública.
@@ -82,10 +80,7 @@ services:
     command: php artisan queue:work --tries=3 --sleep=2
     stop_grace_period: 190s
     environment:
-      MAIL_HOST: mailpit
-      MAIL_PORT: 1025
       GOTENBERG_URL: http://gotenberg:3000
-      AWS_ENDPOINT: http://s3:9090
     depends_on: [app]
     restart: unless-stopped
 
@@ -109,10 +104,7 @@ services:
     command: php artisan queue:work --queue=assistant --tries=2 --timeout=160 --sleep=1
     stop_grace_period: 170s
     environment:
-      MAIL_HOST: mailpit
-      MAIL_PORT: 1025
       GOTENBERG_URL: http://gotenberg:3000
-      AWS_ENDPOINT: http://s3:9090
     depends_on: [app]
     restart: unless-stopped
 
@@ -130,19 +122,8 @@ services:
       - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
       - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
     command: php artisan schedule:work
-    environment:
-      MAIL_HOST: mailpit
-      MAIL_PORT: 1025
     depends_on: [app]
     restart: unless-stopped
-
-  mailpit:
-    labels:
-      com.odsign.version: "${APP_VERSION:-dev}"
-    image: axllent/mailpit:latest
-    ports:
-      - "8025:8025"
-      - "1025:1025"
 
   gotenberg:
     labels:
@@ -150,16 +131,6 @@ services:
     image: gotenberg/gotenberg:8
     ports:
       - "3000:3000"
-
-  s3:
-    labels:
-      com.odsign.version: "${APP_VERSION:-dev}"
-    # S3 compatível para desenvolvimento (aceita qualquer key/secret). Em produção use AWS S3, R2, Wasabi etc.
-    image: adobe/s3mock:latest
-    environment:
-      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: odsign
-    ports:
-      - "9090:9090"
 
 volumes:
   mysql_data:

@@ -9,17 +9,18 @@
 ```bash
 unzip APP_COMPLETO_DOCUSIGN_REF.zip -d odsign && cd odsign
 cp .env.example .env
-# ajuste no .env: APP_URL=http://SEU_IP:8000, MAIL_HOST=mailpit, GOTENBERG_URL=http://gotenberg:3000
+# ajuste no .env: APP_URL=http://SEU_IP:8000, MAIL_HOST=mailpit, MAIL_PORT=1025, GOTENBERG_URL=http://gotenberg:3000
 docker build -t odsign-php:dev docker/php
 docker compose run --rm app composer install
 docker compose run --rm app php artisan key:generate
 touch database/database.sqlite
 docker compose run --rm app php artisan migrate --seed
 npm ci && npm run build          # ou use o public/build já incluído no zip
-docker compose up -d
+docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dev.yml up -d
 ```
 Acesse `http://SEU_IP:8000/instalar` → crie empresa + Superadmin (uma única vez; depois a rota retorna 404).
-Serviços: app :8000 · Mailpit (e-mails de teste) :8025 · Gotenberg :3000 · S3 de teste (s3mock) :9090. Sem porta:
+Serviços: app :8000 · Gotenberg :3000 e, só no desenvolvimento (`docker-compose.dev.yml`), Mailpit (e-mails de teste)
+:8025 e S3 de teste (s3mock) :9090. Sem porta:
 `queue` (fila `default`: e-mails, envios, webhooks, provas), `queue-assistant` (fila `assistant`: respostas às
 mensagens recebidas no WhatsApp, pela IA ou automáticas, sem esperar a fila `default`) e `scheduler` (agendador).
 
@@ -34,7 +35,7 @@ também o agendador: `docker compose restart scheduler`.
 ### Modo desenvolvimento com HMR e dados de teste (app.odsign.com.br)
 Hoje o `docker-compose.override.yml` e o `docker/caddy/Caddyfile` são os da produção, sem Vite. Para o HMR, o override
 precisa do serviço `vite` (Node 22, `npm run dev`) e o Caddy, do encaminhamento de `/@vite`, `/resources`,
-`/node_modules` e do WebSocket `/__vite_hmr` para ele (e de `/mailpit/` para o Mailpit). Assim o HMR funciona pelo
+`/node_modules` e do WebSocket `/__vite_hmr` para ele (e, com o `docker-compose.dev.yml`, de `/mailpit/` para o Mailpit). Assim o HMR funciona pelo
 próprio domínio HTTPS (`VITE_PUBLIC_ORIGIN`). Enquanto o Vite roda, `public/hot` existe e o Laravel usa o dev server no
 lugar de `public/build`. `.env`: `APP_ENV=local`, `APP_DEBUG=true`. Os workers seguem os do `docker-compose.yml`
 (`queue:work`; o override não os muda) e não recarregam o código sozinhos: depois de mudar o código que roda na fila,
@@ -69,6 +70,27 @@ Ainda fica gravável o resto do código (a revisão pela IA e o assistente de co
 inteiro só para leitura, com `storage/` e `bootstrap/cache/` graváveis, fecha o resto, mas exige levar a revisão pela IA
 para fora do container do app: é decisão pendente (`docs/relatorios/2026-11-alinhamento.md`).
 Para voltar a produção: remova o serviço `vite` (e as rotas dele no Caddy), apague `public/hot`, rode `npm run build` e use `APP_ENV=production`, `APP_DEBUG=false`.
+
+## Produção atual (app.odsign.com.br, 18/11/2026)
+
+A produção roda a Opção A, com o `docker-compose.override.yml` da produção: Caddy (80/443, HTTPS automático) na frente
+do serviço `app`, que é o **servidor embutido do PHP** (`php -S` com 4 workers, `PHP_CLI_SERVER_WORKERS`, o mesmo do
+`artisan serve`, que lê o `.env` a cada requisição), mais MySQL 8.4, Gotenberg, as duas filas e o agendador. E-mail e
+documentos saem pelas integrações do Superadmin (e-mail pela Hostinger e S3 na AWS); o Mailpit e o S3 de teste não
+sobem mais na produção (na próxima troca de versão, o `up -d --remove-orphans` do agente os remove). Assets de
+`public/build`, sem Vite.
+
+O `php -S` não é recomendado para produção (um processo por worker, sem limite de memória por requisição, sem
+reciclagem de processos nem fila de conexões). **Plano para PHP-FPM** (a fazer, numa janela de manutenção):
+
+1. Imagem com `php:8.3-fpm` (as mesmas extensões, o Tesseract e o Claude Code do `docker/php/Dockerfile`), com
+   OPcache ligado e `pm = dynamic` (comece com `pm.max_children = 12`, `pm.max_requests = 500`).
+2. Serviço `app` com `php-fpm` (porta 9000 só na rede interna) e o Caddy com `root * /var/www/html/public`,
+   `php_fastcgi app:9000` e `file_server` (o Caddy precisa montar `public/` só para leitura).
+3. Com o OPcache, o código novo só vale depois de reiniciar o FPM (`docker compose restart app`, no agente de troca de
+   versão); o `.env` segue como hoje (com o `php artisan optimize`, só depois de um novo `optimize`).
+4. Teste de carga e das chamadas do app a ele mesmo (teste de webhooks, que travava com um worker só) antes de trocar.
+5. Desfazer: voltar o `command` do `app` para o `php -S` e o Caddy para `reverse_proxy app:8000`.
 
 ## Opção B — Produção (Nginx + PHP-FPM + MySQL)
 1. `composer install --no-dev -o` · `npm ci && npm run build`
@@ -171,7 +193,7 @@ backend = systemd
 ```
 
 - O Docker publica as portas por fora do ufw (as regras dele vêm antes no `FORWARD`). Porta nova de container fica só
-  em `127.0.0.1`, como o banco, o Gotenberg e o Mailpit hoje, nunca em `0.0.0.0`: senão ela fica aberta para a
+  em `127.0.0.1`, como o banco e o Gotenberg hoje, nunca em `0.0.0.0`: senão ela fica aberta para a
   internet mesmo com o firewall.
 - O bloqueio vai para uma tabela própria do nftables (`inet f2b-table`, criada no primeiro bloqueio). Para ver e
   desbloquear: `fail2ban-client status sshd` e `fail2ban-client set sshd unbanip <IP>`. Se o próprio IP foi
