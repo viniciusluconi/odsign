@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
-/** Painel Hoje (indicadores e "Precisa de atenção" conforme os módulos) e a saúde da plataforma em Configurações › Sistema. */
+/** Painel Hoje (indicadores e "Precisa de atenção" conforme os módulos) e a saúde da plataforma no Dashboard. */
 class SuperadminTodayTest extends TestCase
 {
     protected function member(array $modules): User
@@ -79,18 +79,19 @@ class SuperadminTodayTest extends TestCase
         $this->assertSame([], $this->attention($this->member(['superadmin.team'])));
     }
 
-    public function test_failed_jobs_and_proofs_are_listed_and_handled_in_system_settings(): void
+    public function test_failed_jobs_and_proofs_are_listed_and_handled_in_the_dashboard(): void
     {
         $uuid = (string) Str::uuid();
         DB::table('failed_jobs')->insert(['uuid' => $uuid, 'connection' => 'database', 'queue' => 'default', 'payload' => json_encode(['displayName' => 'App\\Jobs\\DeliverWebhook']), 'exception' => "RuntimeException: Tempo esgotado in /var/www/app/Jobs/X.php:10\nStack trace:\n#0 ...", 'failed_at' => now()]);
         $sa = User::factory()->superadmin()->create();
         $this->actingAs($sa);
 
-        $this->get(route('superadmin.settings.system'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/Settings/System')
+        $this->get(route('superadmin.system.dashboard'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/System')
             ->where('failedJobs.total', 1)->where('failedJobs.items.0.job', 'DeliverWebhook')->where('failedJobs.items.0.error', 'RuntimeException: Tempo esgotado')
             ->has('system.releases')->has('resources.cpu'));
         $this->assertArrayHasKey('jobs_failed', $this->attention($sa));
-        $this->get(route('superadmin.system.index'))->assertRedirect(route('superadmin.settings.system'));
+        $this->get(route('superadmin.system.index'))->assertRedirect(route('superadmin.system.dashboard'));
+        $this->get('/superadmin/configuracoes/sistema')->assertRedirect('/superadmin/dashboard');
 
         $this->actingAs($sa)->delete(route('superadmin.system.jobs.forget', $uuid))->assertSessionHas('success');
         $this->assertSame(0, DB::table('failed_jobs')->count());
@@ -99,7 +100,7 @@ class SuperadminTodayTest extends TestCase
 
         // Sem o módulo Sistema, nada disso.
         $this->actingAs($this->member(['superadmin.accounts']));
-        $this->get(route('superadmin.settings.system'))->assertForbidden();
+        $this->get(route('superadmin.system.dashboard'))->assertForbidden();
         $this->post(route('superadmin.system.jobs.retry', $uuid))->assertForbidden();
     }
 }

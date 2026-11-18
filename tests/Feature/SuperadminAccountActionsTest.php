@@ -149,9 +149,9 @@ class SuperadminAccountActionsTest extends TestCase
         $this->post(route('impersonate.stop'))->assertRedirect(parse_url($origin, PHP_URL_PATH).'?tab=users');
         $this->assertAuthenticatedAs($this->sa);
 
-        // Origem fora do Superadmin: volta ao Hoje (nunca um redirecionamento aberto).
+        // Origem fora do Superadmin: volta ao Dashboard (nunca um redirecionamento aberto).
         $this->from('https://evil.example/superadmin')->post(route('superadmin.impersonate', $client));
-        $this->post(route('impersonate.stop'))->assertRedirect(route('superadmin.dashboard'));
+        $this->post(route('impersonate.stop'))->assertRedirect(route('superadmin.system.dashboard'));
 
         // Depois de 60 minutos, o acesso termina sozinho no próximo pedido.
         $this->from($origin)->post(route('superadmin.impersonate', $client));

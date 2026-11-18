@@ -297,7 +297,7 @@ const menu = computed(() => [
                 </nav>
                 <div v-if="user?.is_superadmin && !imp" class="shrink-0 border-t border-ink-100 p-3">
                     <Link
-                        :href="route('superadmin.dashboard')"
+                        :href="route(has('superadmin.system') ? 'superadmin.system.dashboard' : 'superadmin.dashboard')"
                         class="flex items-center gap-3 rounded-sm text-sm font-medium text-brand-900 hover:bg-ink-050"
                         :class="mini ? 'mx-auto h-10 w-10 justify-center' : 'px-3 py-2.5'"
                         :aria-label="mini ? 'Superadmin' : undefined"

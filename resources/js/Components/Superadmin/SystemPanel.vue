@@ -19,7 +19,7 @@ import ConfirmDialog from './ConfirmDialog.vue';
 import { useConfirm, type ConfirmRequest } from './useConfirm';
 
 /**
- * Blocos de Configurações › Sistema (antes no Painel): card "Sistema" (versão, status dos serviços em linha,
+ * Blocos do Dashboard (antes a aba Configurações › Sistema): card "Sistema" (versão, status dos serviços em linha,
  * ações no cabeçalho, configurações em gaveta) com "Integrações" ao lado (nome, marca e VPS ficam em Superadmin > Configurações), e cards "Últimos erros"
  * e "Histórico de versões".
  */

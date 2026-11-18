@@ -7,7 +7,7 @@ use App\Models\User;
 use App\Models\UserNotification;
 use Tests\TestCase;
 
-/** Provas que falharam de vez: aviso no sino do módulo Sistema, lista em Configurações › Sistema e Reemitir. */
+/** Provas que falharam de vez: aviso no sino do módulo Sistema, lista no Dashboard e Reemitir. */
 class SuperadminProofQueueTest extends TestCase
 {
     use InteractsWithProofs;
@@ -29,7 +29,7 @@ class SuperadminProofQueueTest extends TestCase
         // O aviso vai para a equipe com o módulo Sistema (quem habilitou as integrações é Superadmin).
         $this->assertTrue(UserNotification::where('user_id', $admin->id)->where('type', 'platform.proof_failed')->exists());
 
-        $this->actingAs($admin)->get(route('superadmin.settings.system'))->assertInertia(fn ($p) => $p
+        $this->actingAs($admin)->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p
             ->where('proofs.total', 1)->where('proofs.items.0.id', $proof->id)->where('proofs.items.0.status', 'failed')
             ->where('proofs.items.0.account.id', $env->account_id)->where('proofs.items.0.envelope', substr($env->id, 0, 8)));
 

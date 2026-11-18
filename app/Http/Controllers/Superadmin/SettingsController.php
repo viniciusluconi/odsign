@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Superadmin;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Setting;
-use App\Services\Deploy\ReleaseService;
 use App\Services\Host\HostAgent;
 use App\Services\SignupService;
 use App\Services\SystemInfo;
@@ -73,21 +72,6 @@ class SettingsController extends Controller
             'termsUrl' => $signup->termsUrl(),
             'privacyUrl' => $signup->privacyUrl(),
             'preview' => true,
-        ]);
-    }
-
-    /**
-     * Aba Sistema: uso da VPS (gráficos, consultados a cada 5 s em superadmin.resources), saúde dos serviços, integrações,
-     * ações, erros e versões (o antigo bloco Sistema do Painel) e a saúde da plataforma: jobs com falha e provas dos
-     * envelopes pendentes ou com falha.
-     */
-    public function system(SystemInfo $info, ReleaseService $releases): Response
-    {
-        return Inertia::render('Superadmin/Settings/System', [
-            'resources' => $info->resources(),
-            'system' => SystemController::panelData($info, $releases),
-            'failedJobs' => HealthController::failedJobs(),
-            'proofs' => HealthController::proofs(),
         ]);
     }
 

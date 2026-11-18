@@ -106,11 +106,11 @@ class TodayBoard
             fn () => 'mensagens que os provedores recusaram');
         $add($system, 'jobs_failed', 'Jobs com falha',
             fn () => $this->safeCount(fn () => DB::table('failed_jobs')->count()),
-            fn () => route('superadmin.settings.system').'#jobs', 'danger', 'TriangleAlert',
+            fn () => route('superadmin.system.dashboard').'#jobs', 'danger', 'TriangleAlert',
             fn () => 'na fila, para reprocessar ou descartar');
         $add($system, 'proofs_failed', 'Provas com falha',
             fn () => EnvelopeProof::withoutGlobalScopes()->where('status', 'failed')->count(),
-            fn () => route('superadmin.settings.system').'#provas', 'danger', 'FileKey',
+            fn () => route('superadmin.system.dashboard').'#provas', 'danger', 'FileKey',
             fn () => 'carimbo do tempo ou selo de envelopes concluídos');
         $add($integrations, 'integrations_error', 'Integrações com erro',
             fn () => Integration::where('active', true)->where('last_test_ok', false)->count(),

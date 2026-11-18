@@ -18,7 +18,7 @@ class DashboardController extends Controller
 {
     /**
      * Painel Hoje: indicadores curtos e o que precisa de atenção, conforme os módulos de quem vê (TodayBoard). Uso da VPS,
-     * saúde, versões e as ações do sistema ficam em Configurações › Sistema (módulo Sistema).
+     * saúde, versões e as ações do sistema ficam no Dashboard (módulo Sistema).
      */
     public function __invoke(Request $request, TodayBoard $board): Response
     {
