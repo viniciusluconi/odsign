@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Account;
 use App\Models\Coupon;
+use App\Models\CouponRedemption;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Setting;
@@ -89,8 +90,26 @@ class CheckoutController extends Controller
     protected static function couponParam(Request $request): ?string
     {
         $code = Coupon::normalize(is_string($request->query('cupom')) ? $request->query('cupom') : null);
+        if (preg_match(Coupon::CODE_PATTERN, $code)) {
+            return $code;
+        }
 
-        return preg_match(Coupon::CODE_PATTERN, $code) ? $code : null;
+        return self::signupCoupon($request);
+    }
+
+    /**
+     * Cupom que veio no link do cadastro (o do parceiro ou de uma campanha, guardado na origem da conta): vale na página
+     * de pagamento até a conta usá-lo, para quem criou a conta por um link com cupom e só depois foi contratar.
+     */
+    protected static function signupCoupon(Request $request): ?string
+    {
+        $account = $request->user()?->account;
+        $code = SignupOrigin::normalize($account?->settings['signup']['origin'] ?? null)['coupon'] ?? null;
+        if (! $code || ! ($coupon = Coupon::where('code', $code)->first())) {
+            return null;
+        }
+
+        return CouponRedemption::where('coupon_id', $coupon->id)->where('account_id', $account->id)->exists() ? null : $code;
     }
 
     /** GET /configuracoes/plano */

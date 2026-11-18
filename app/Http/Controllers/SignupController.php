@@ -231,8 +231,10 @@ class SignupController extends Controller
         // A conta nasce sempre no plano do cadastro (o Starter, "Experimente grátis"), com os dias grátis dele.
         $account = $user->account;
         $freeText = $account?->free_until && $account->onFreePlan() ? ' Seu plano '.$account->plan?->name.' é grátis até '.Dates::date($account->free_until->toDateString()).'.' : '';
+        // O cupom do link (/contratar/{plano}?cupom= ou o do parceiro) seguiu na origem e vai para a página do plano.
+        $coupon = SignupOrigin::normalize($signup->origin)['coupon'] ?? null;
         if ($chosen && (float) $chosen->price > 0) {
-            return $this->handoffs->complete($request, $user, 'signup', true, route('settings.plan', ['plano' => $chosen->id], false), ['success' => $welcome.$freeText.' Agora é só concluir a contratação do plano escolhido.']);
+            return $this->handoffs->complete($request, $user, 'signup', true, route('settings.plan', array_filter(['plano' => $chosen->id, 'cupom' => $coupon]), false), ['success' => $welcome.$freeText.' Agora é só concluir a contratação do plano escolhido.']);
         }
 
         return $this->handoffs->complete($request, $user, 'signup', true, route('home', [], false), ['success' => $welcome.$freeText]);
