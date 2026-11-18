@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Mobile\SiteAssociationController;
+use App\Http\Controllers\Site\SeoController;
 use App\Http\Middleware\AppHeaders;
 use App\Http\Middleware\AuthenticateToken;
 use App\Http\Middleware\CountSiteVisit;
@@ -11,6 +12,7 @@ use App\Http\Middleware\EnsureSuperadmin;
 use App\Http\Middleware\EnsureTokenScope;
 use App\Http\Middleware\ExpireImpersonation;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RedirectTrailingSlash;
 use App\Http\Middleware\RequireLoginState;
 use App\Http\Middleware\SecureHeaders;
 use App\Http\Middleware\SecureSession;
@@ -57,6 +59,8 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($auth = AuthDomain::host()) {
                 Route::middleware([SecureSession::class, 'web', SecureHeaders::class])->domain($auth)->group(function () {
                     Route::group([], base_path('routes/secure.php'));
+                    // robots.txt próprio: o login e o cadastro podem ser indexados; o resto, não (antes caía no do app).
+                    Route::get('/robots.txt', [SeoController::class, 'secureRobots'])->name('secure.robots');
                     Route::get('/', fn () => redirect()->route('login'))->name('secure.home');
                     Route::any('/{any}', fn (Request $request) => redirect()->away(AuthDomain::appUrl($request->getRequestUri())))->where('any', '.*')->name('secure.fallback');
                 });
@@ -74,7 +78,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         PreventRequestsDuringMaintenance::except('/up');
         // Site e ajuda: sem sessão, cookies, CSRF nem tenant (páginas públicas e cacheáveis).
-        $middleware->group('site', [SubstituteBindings::class, SiteHeaders::class, CountSiteVisit::class]);
+        $middleware->group('site', [RedirectTrailingSlash::class, SubstituteBindings::class, SiteHeaders::class, CountSiteVisit::class]);
         // Atrás do proxy reverso (Caddy) — respeita X-Forwarded-Proto/Host para gerar URLs https.
         $middleware->trustProxies(at: '*');
         $middleware->web(append: [

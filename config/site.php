@@ -49,6 +49,9 @@ return [
      *   (armazenamento local do navegador, localStorage) ou "session" (armazenamento da aba, sessionStorage): os dois
      *   últimos não são cookies nem vão ao servidor, mas entram na mesma lista (Guia orientativo de cookies da ANPD).
      */
+    // Perfis oficiais do ODSign (sameAs do JSON-LD da organização): só os da própria marca, separados por vírgula.
+    'profiles' => array_values(array_filter(array_map('trim', explode(',', (string) env('SITE_PROFILES', 'https://www.instagram.com/odsign.com.br,https://www.youtube.com/@od-sign'))))),
+
     'cookies' => [
         'version' => 2,
         'categories' => [

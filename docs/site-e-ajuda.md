@@ -20,7 +20,9 @@
 | Ícones (Material Symbols Rounded, peso 500, em SVG para Blade) | `resources/site/icons.php`, gerado por `node scripts/icons/build.mjs` a partir de `scripts/icons/map.json` (o mesmo mapa do app) |
 | Marca | `App\Support\SiteKit`: nome (`config('app.name')`, vindo de Superadmin › Configurações gerais), logotipo e favicon enviados no Superadmin |
 | Capturas reais do app (dados de demonstração) | `public/media/docs/*.webp`, `public/media/site/*.webp`, geradas por `scripts/docs-screenshots` |
-| Imagem de compartilhamento | `public/media/site/og.png` (`scripts/site-og`) |
+| Imagens de compartilhamento | geral em `public/media/site/og.png` e uma por página em `public/media/site/og/<caminho com ->.png` (a central usa `central-de-ajuda.png`), escolhidas pelo `<x-site.head>`, com `og:image:alt`; geradas por `scripts/site-og` (lista em `pages.php`) |
+| Dados estruturados (JSON-LD) | `App\Support\SiteSchema` (Organization com o PNG de 512 px e os perfis de `config('site.profiles')`, sem razão social nem endereço; BreadcrumbList; FAQPage; Article dos guias e TechArticle dos artigos, com datas e imagem) e os componentes `x-site.breadcrumbs` e `x-site.faq`, que já trazem o deles |
+| Páginas novas em rascunho (soluções reescritas e de contabilidade, modelos, guias, comparativos, parceiros) | `App\Support\SiteDrafts` (publicar em Superadmin › Configurações gerais › Páginas novas do site; antes, 404 e fora do sitemap, e com o link de prévia `?previa=` o aviso de rascunho e o `noindex`) e `App\Services\Site\SiteContent` (textos em `resources/site/drafts/*.php` e `resources/guias/*.md`) |
 | Domínios e HTTPS | `docker/caddy/Caddyfile` (certificados automáticos do Caddy) |
 
 ## Planos e preços (regras)
@@ -125,12 +127,38 @@ Diferenças propositais: paleta e tipografia do ODSign (a mesma fonte do app, Mo
 17/11/2026; antes, Inter e Outfit e, até 13/11/2026, Museo Sans; só as cores oficiais), botões de periodicidade com `aria-pressed` (o de referência não informava o
 estado), comparativo em `<table>` semântica. Cookies: só os necessários, com aviso e Preferências de cookies (`App\Support\SiteCookies`).
 
+## SEO (18/11/2026)
+
+- **Fora dos buscadores:** o app e o secure. respondem com `X-Robots-Tag: noindex, nofollow` (`AppHeaders`), menos
+  `/cadastro`, `/login`, `/entrar` e `/verificar` sem código; `/verificar/{hash}` mostra o assunto e quem assinou e nunca é
+  indexado (o robots do app deixa o robô abrir para ver o `noindex`). O secure. tem robots próprio
+  (`SeoController::secureRobots`: só o login e o cadastro), antes do pega-tudo.
+- **Um endereço por página:** no site e na central, a barra final volta com 301 ao endereço sem ela, com a consulta
+  (`RedirectTrailingSlash`, no grupo `site`).
+- **Sitemap do site:** com `lastmod` (a última mudança da view e, nas páginas de conteúdo, do `content.php`) e o
+  `/tratamento-de-dados`; páginas novas só depois de publicadas (`SiteContent::publishedUrls`).
+- **Páginas novas (rascunho):** `/solucoes/contabilidade` e as cinco soluções reescritas (600 a 900 palavras: desafios,
+  documentos, como funciona, forma de autenticação recomendada, perguntas frequentes e a chamada para o Starter), `/modelos` e
+  `/modelos/{slug}` (prévia do texto, `.docx` de `App\Support\DocxWriter` em `/modelos/{slug}/baixar`, "Enviar para
+  assinatura" para o cadastro com a página do modelo no `ref` da origem e o aviso de modelo de referência), `/guias` e
+  `/guias/{slug}` (Markdown pelas regras da central, `DocsRepository::render`, com Article e datas) e `/comparar/{slug}`
+  (só dados públicos com data e fonte; a página mostra a data da conferência e as fontes). Na prévia, os links entre
+  rascunhos levam o `?previa=` (`SiteDrafts::keep`). Publicar cada grupo é decisão do dono, depois de revisar os textos.
+- **Ligações internas:** o artigo da central mostra **Para o seu ramo** com as soluções publicadas que o citam (`help`) e,
+  com os modelos publicados, os do mesmo ramo (`DocsController::siteLinks`); a solução reescrita aponta os modelos e guias
+  dela; o guia, a solução e os modelos do assunto.
+- **Verificação nos buscadores:** por DNS (Search Console e Bing Webmaster Tools), ação do dono; sem meta tag no site.
+- Testes: `tests/Feature/SiteSeoTest.php`.
+
 ## Manutenção
 
 - **Artigo novo ou alterado:** só o `.md` em `resources/docs/<categoria>/` (veja o README de lá). O teste
   `tests/Feature/SiteTest.php::test_every_help_article_renders_with_resolved_links` acusa link interno quebrado.
 - **Capturas novas:** `scripts/docs-screenshots/run.sh [nomes...]` (instância de demonstração isolada; nunca a produção).
-- **Textos do site:** `resources/site/content.php` e as views em `resources/views/site`.
+- **Textos do site:** `resources/site/content.php` e as views em `resources/views/site`; os rascunhos em
+  `resources/site/drafts` e `resources/guias` (guia novo = um `.md` com `title`, `description`, `published`, `updated`,
+  `solution` e `models` no topo). Mudou título ou resumo de recurso ou solução: regere as imagens de compartilhamento
+  (`scripts/site-og/README.md`).
 - **API mudou (rota, campo, estado, evento):** atualize `App\Services\Docs\OpenApiSpec` e rode `php artisan api:spec`;
   `tests/Feature/ApiReferenceTest.php` acusa rota sem contrato, enumeração diferente das constantes e `docs/openapi.yaml`
   desatualizado. Os guias ficam em `resources/docs/integracoes`.

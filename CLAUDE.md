@@ -26,7 +26,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 - Textos legais (`resources/views/site/legal`, `App\Support\LegalInfo`) só vão ao ar com a revisão do dono; dado novo do cadastro ou da origem pede Política de privacidade nova.
 - Origem da visita só pela URL (`SignupOrigin`, `campaign.ts`), sem cookie nem armazenamento no navegador; somas do site sem IP, navegador nem pessoa (`SiteMetrics`); marcos do funil só por `ConversionTracker::safely`.
 - Independência do Orvya (18/11/2026): nenhuma ligação visual, de texto, técnica, de infraestrutura ou de credenciais; a única é a conexão OAuth 2.0 + API v1 + webhooks, em que ele é um aplicativo conectado como os outros. Dados da pessoa jurídica só pelo `LegalInfo` (`docs/identidade-visual/README.md`).
-- Página nova do site nasce em rascunho (`SiteDrafts`: 404, fora do sitemap, prévia por `?previa=`) até o dono publicar em Superadmin › Configurações gerais.
+- Página nova do site nasce em rascunho (`SiteDrafts`: 404, fora do sitemap, prévia por `?previa=`) até o dono publicar em Superadmin › Configurações gerais; o app e o secure. levam `X-Robots-Tag: noindex` fora de `AppHeaders::INDEXABLE`.
 - Em placeholders de templates Vue, nada de `//` literal (quebra o vue-tsc). Data pura ("aaaa-mm-dd") por `Dates::date`.
 
 ## Decisões de produto
@@ -52,7 +52,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | Atendimento: chat do WhatsApp, do app e do site, assistente de IA | `docs/modulos/superadmin-support.md`, `docs/estrategia-suporte-ia.md` |
 | WhatsApp e SMS da plataforma | `docs/integracoes/whatsapp.md`, `docs/estrategia-whatsapp.md`, `docs/integracoes/sms.md` |
 | API v1, webhooks e aplicativos conectados | `docs/integracoes.md`, `docs/integracoes/webhooks.md`, `oauth.md` |
-| Site, central de ajuda, cookies e origem do cadastro | `docs/site-e-ajuda.md` |
+| Site, central de ajuda, SEO, cookies e origem do cadastro | `docs/site-e-ajuda.md` |
 | Medição e atribuição: origem, visitas, funil, relatório Origem e conversões | `docs/modulos/medicao-e-atribuicao.md` |
 | Cores, marca, tipografia, ícones, e-mails, celular e componentes | `docs/design-system.md`, `docs/interface/README.md`, `docs/identidade-visual` |
 | Superadmin e Revisões de IA | `docs/superadmin.md` |

@@ -27,3 +27,9 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Gerador das imagens de compartilhamento (scripts/site-og/README.md): saída, lista e cópias da fonte e do logotipo
+/scripts/site-og/out/
+/scripts/site-og/pages.json
+/scripts/site-og/*.woff2
+/scripts/site-og/odsign-horizontal-negativo.svg
