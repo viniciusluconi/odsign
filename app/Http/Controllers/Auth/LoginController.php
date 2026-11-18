@@ -42,6 +42,10 @@ class LoginController extends Controller
         'bloqueado' => 'Usuário bloqueado.',
         // Conta suspensa aguardando um plano pago: só o administrador entra (para contratar).
         'plano' => 'A conta está suspensa até contratar um plano. Peça ao administrador da conta para contratar um plano.',
+        // Link de confirmação do e-mail novo aberto sem estar logado (EmailChangeController).
+        'email' => 'E-mail de login trocado. Entre com o novo endereço.',
+        'email-invalido' => 'O link de confirmação do e-mail venceu, já foi usado ou foi substituído por um pedido mais novo. Entre e peça a troca de novo em Meu perfil.',
+        'email-em-uso' => 'O novo e-mail passou a ser usado por outra pessoa. Entre e peça a troca com outro endereço em Meu perfil.',
     ];
 
     public function show(Request $request): Response
@@ -60,7 +64,7 @@ class LoginController extends Controller
 
         return Inertia::render('Auth/Login', [
             'status' => session('status'),
-            'notice' => $text ? ['text' => $text, 'tone' => $notice === 'expirou' ? 'info' : 'warning'] : null,
+            'notice' => $text ? ['text' => $text, 'tone' => in_array($notice, ['expirou', 'email'], true) ? 'info' : 'warning'] : null,
             'email' => is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null,
             // Cadastro público disponível: o login mostra o "Experimente grátis".
             'signup' => ! $fromApp && app(SignupService::class)->available(),

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\PhoneVerification;
 use App\Services\Verification\VerificationCodes;
 use App\Support\Phone;
+use App\Support\RecentPassword;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -43,12 +44,17 @@ class PhoneVerificationController extends Controller
             // Troca de número (já confirmado) x confirmação exigida para liberar o app.
             'changing' => (bool) $user->phone_verified_at,
             'current' => $user->phone_verified_at ? Phone::format($user->phone) : null,
+            // Trocar o número confirmado (canal do código por SMS e da recuperação da senha) pede a senha atual.
+            'passwordRequired' => $user->phone_verified_at && ! RecentPassword::fresh($request),
+            'impersonating' => $request->session()->has('impersonator_id'),
             'ttl' => VerificationCodes::TTL_MINUTES,
         ]);
     }
 
     public function send(Request $request)
     {
+        // O celular é canal de entrada (código por SMS) e de recuperação da senha: é da própria pessoa.
+        abort_if($request->session()->has('impersonator_id'), 403, 'O celular é da própria pessoa: não pode ser alterado no "acessar como".');
         $data = $request->validate([
             'phone' => ['required', 'string', 'max:30', Phone::rule()],
             'channel' => ['nullable', 'in:whatsapp,sms'],
@@ -57,6 +63,9 @@ class PhoneVerificationController extends Controller
         $phone = (string) Phone::normalize($data['phone']);
         if ($user->phone_verified_at && $user->phone === $phone) {
             return back()->withErrors(['phone' => 'Este número já está confirmado na sua conta.']);
+        }
+        if ($user->phone_verified_at) {
+            RecentPassword::require($request);
         }
         $channel = $this->verification->pick($data['channel'] ?? $request->session()->get('phone.channel'));
         if (! $channel) {
@@ -74,6 +83,7 @@ class PhoneVerificationController extends Controller
 
     public function verify(Request $request)
     {
+        abort_if($request->session()->has('impersonator_id'), 403, 'O celular é da própria pessoa: não pode ser alterado no "acessar como".');
         $request->validate(['code' => ['required', 'string', 'max:12']], [], ['code' => 'código']);
         $user = $request->user();
         $changing = (bool) $user->phone_verified_at;

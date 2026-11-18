@@ -14,6 +14,7 @@ import GoogleIcon from '@/Components/icons/GoogleIcon.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiAlert from '@/Components/ui/UiAlert.vue';
 import SignatureAdopt from '@/Components/SignatureAdopt.vue';
 import { passwordError, PASSWORD_MIN } from '@/lib/validation';
 import { formatDate, formatDateTime } from '@/lib/format';
@@ -25,6 +26,8 @@ import { formatDate, formatDateTime } from '@/lib/format';
  */
 const props = defineProps<{
     profile: { name: string; email: string; timezone: string };
+    /** Troca do e-mail de login: o endereço novo pendente (só vale depois do link enviado a ele) e a senha confirmada há pouco. */
+    emailChange: { pending: string | null; passwordFresh: boolean };
     phone: { number: string | null; formatted: string; verified: boolean; whatsapp: boolean };
     signature: { full_name: string; initials: string; type: string; image: string | null } | null;
     timezones: string[];
@@ -70,7 +73,24 @@ function saveComms() {
 }
 watch(() => [comms.whatsapp, comms.email], saveComms);
 
-const form = useForm({ ...props.profile });
+const form = useForm({ ...props.profile, current_password: '' });
+// Trocar o e-mail de login pede a senha atual (a não ser que tenha sido confirmada há pouco) e só vale depois do link
+// enviado ao endereço novo; no "acessar como", o campo fica travado. Só maiúsculas e minúsculas trocam na hora.
+const emailChanging = computed(() => form.email.trim().toLowerCase() !== props.profile.email.toLowerCase());
+const askPassword = computed(() => emailChanging.value && !props.emailChange.passwordFresh);
+function saveProfile() {
+    form.put(route('settings.profile.update'), {
+        preserveScroll: true,
+        onSuccess: () => {
+            form.email = props.profile.email;
+            form.current_password = '';
+        },
+    });
+}
+const cancelingEmail = ref(false);
+function cancelEmailChange() {
+    router.delete(route('settings.profile.email.cancel'), { preserveScroll: true, onStart: () => (cancelingEmail.value = true), onFinish: () => (cancelingEmail.value = false) });
+}
 // Fuso horário: o valor enviado continua o identificador (America/Sao_Paulo); na tela, o nome do lugar e o deslocamento.
 const TZ_NAMES: Record<string, string> = {
     'America/Sao_Paulo': 'Horário de Brasília',
@@ -177,10 +197,39 @@ async function saveSignature() {
                         </div>
                         <input ref="photoInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" aria-label="Escolher foto de perfil" @change="pickPhoto" />
                     </div>
-                    <form id="profile-form" class="grid grid-cols-1 content-start gap-4 sm:grid-cols-2" @submit.prevent="form.put(route('settings.profile.update'), { preserveScroll: true })">
+                    <form id="profile-form" class="grid grid-cols-1 content-start gap-4 sm:grid-cols-2" @submit.prevent="saveProfile">
                         <UiInput id="profile-name" v-model="form.name" label="Nome" required autocomplete="name" :error="form.errors.name" />
-                        <UiInput id="profile-email" v-model="form.email" label="E-mail" type="email" required autocomplete="email" help="Também é o seu login." :error="form.errors.email" />
+                        <UiInput
+                            id="profile-email"
+                            v-model="form.email"
+                            label="E-mail"
+                            type="email"
+                            required
+                            autocomplete="email"
+                            :disabled="communications.impersonating"
+                            :help="communications.impersonating ? 'O e-mail de login é da própria pessoa: não dá para alterar no “acessar como”.' : emailChanging ? 'O novo e-mail só vale depois do link que enviaremos a ele.' : 'Também é o seu login.'"
+                            :error="form.errors.email"
+                        />
+                        <UiInput
+                            v-if="askPassword"
+                            id="profile-current-password"
+                            v-model="form.current_password"
+                            label="Senha atual"
+                            type="password"
+                            required
+                            autocomplete="current-password"
+                            help="Para trocar o e-mail de login, confirme com a sua senha."
+                            :error="form.errors.current_password"
+                        />
                         <UiSelect id="profile-timezone" v-model="form.timezone" label="Fuso horário" :options="timezoneOptions" help="Vale para as datas dos documentos que você envia." :error="form.errors.timezone" />
+                        <div v-if="emailChange.pending" class="sm:col-span-2">
+                            <UiAlert tone="info">
+                                <p>
+                                    Aguardando a confirmação de <b class="break-all">{{ emailChange.pending }}</b>: o e-mail de login muda quando você abrir o link enviado a ele.
+                                    <button v-if="!communications.impersonating" type="button" class="font-medium text-accent-600 hover:underline" :disabled="cancelingEmail" @click="cancelEmailChange">Cancelar troca</button>
+                                </p>
+                            </UiAlert>
+                        </div>
                     </form>
                 </div>
                 <template #footer><UiButton type="submit" form="profile-form" variant="primary" :loading="form.processing">Salvar</UiButton></template>
@@ -198,14 +247,21 @@ async function saveSignature() {
                             {{ !phone.number ? 'O número é confirmado com um código enviado a ele.' : phone.verified ? 'Trocar o número pede um código enviado ao novo número.' : 'Confirme o número com um código enviado a ele.' }}
                         </p>
                     </div>
-                    <UiButton :href="route('phone.show')">{{ !phone.number ? 'Adicionar celular' : phone.verified ? 'Alterar número' : 'Confirmar número' }}</UiButton>
+                    <UiButton v-if="!communications.impersonating" :href="route('phone.show')">{{ !phone.number ? 'Adicionar celular' : phone.verified ? 'Alterar número' : 'Confirmar número' }}</UiButton>
                 </div>
                 <form v-else id="phone-form" @submit.prevent="phoneForm.put(route('settings.phone.update'), { preserveScroll: true })">
                     <div class="max-w-sm">
-                        <UiPhoneInput id="profile-phone" v-model="phoneForm.phone" label="Celular" :error="phoneForm.errors.phone" help="A confirmação pelo WhatsApp fica disponível quando a plataforma ativar o envio de códigos." />
+                        <UiPhoneInput
+                            id="profile-phone"
+                            v-model="phoneForm.phone"
+                            label="Celular"
+                            :disabled="communications.impersonating"
+                            :error="phoneForm.errors.phone"
+                            :help="communications.impersonating ? 'O celular é da própria pessoa: não dá para alterar no “acessar como”.' : 'A confirmação pelo WhatsApp fica disponível quando a plataforma ativar o envio de códigos.'"
+                        />
                     </div>
                 </form>
-                <template v-if="!phone.whatsapp" #footer><UiButton type="submit" form="phone-form" variant="primary" :loading="phoneForm.processing">Salvar</UiButton></template>
+                <template v-if="!phone.whatsapp && !communications.impersonating" #footer><UiButton type="submit" form="phone-form" variant="primary" :loading="phoneForm.processing">Salvar</UiButton></template>
             </UiCard>
 
             <UiCard title="Assinatura" description="Usada nos documentos que você assina.">

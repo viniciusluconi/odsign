@@ -7,6 +7,7 @@ import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
+import UiInput from '@/Components/ui/UiInput.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiResendButton from '@/Components/ui/UiResendButton.vue';
 import UiSegmented from '@/Components/ui/UiSegmented.vue';
@@ -29,9 +30,12 @@ const props = defineProps<{
     changing: boolean;
     current: string | null;
     ttl: number;
+    /** Trocar o número confirmado pede a senha atual (a não ser que tenha sido confirmada há pouco). */
+    passwordRequired: boolean;
+    impersonating: boolean;
 }>();
 
-const phoneForm = useForm({ phone: props.changing ? '' : (props.phone ?? ''), channel: (props.channel ?? 'whatsapp') as Channel });
+const phoneForm = useForm({ phone: props.changing ? '' : (props.phone ?? ''), channel: (props.channel ?? 'whatsapp') as Channel, current_password: '' });
 const by = computed(() => (phoneForm.channel === 'sms' ? 'por SMS' : 'pelo WhatsApp'));
 const ChannelIcon = computed(() => (phoneForm.channel === 'sms' ? MessageSquareText : WhatsAppIcon));
 const codeForm = useForm({ code: '' });
@@ -62,7 +66,8 @@ const subtitle = computed(() =>
 <template>
     <Head :title="title" />
     <AuthLayout :title="title" :subtitle="subtitle">
-        <UiAlert v-if="!available" tone="warning" class="mb-5">O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.</UiAlert>
+        <UiAlert v-if="impersonating" tone="warning" class="mb-5">O celular é da própria pessoa: não dá para alterar no “acessar como”.</UiAlert>
+        <UiAlert v-else-if="!available" tone="warning" class="mb-5">O envio de códigos está indisponível no momento. Tente de novo em alguns minutos.</UiAlert>
 
         <!-- 1) O número e, quando há os dois envios, por onde o código chega (o botão diz qual) -->
         <form v-if="step === 'phone'" class="space-y-4" @submit.prevent="send">
@@ -76,7 +81,18 @@ const subtitle = computed(() =>
                     @update:model-value="(v) => (phoneForm.channel = v as Channel)"
                 />
             </div>
-            <UiButton type="submit" variant="primary" block :loading="phoneForm.processing" :disabled="!available || !phoneForm.phone || !!localError">Enviar código {{ by }}</UiButton>
+            <UiInput
+                v-if="changing && passwordRequired"
+                id="phone-current-password"
+                v-model="phoneForm.current_password"
+                label="Senha atual"
+                type="password"
+                required
+                autocomplete="current-password"
+                help="O celular também serve para entrar e recuperar a senha: confirme a troca com a sua senha."
+                :error="phoneForm.errors.current_password"
+            />
+            <UiButton type="submit" variant="primary" block :loading="phoneForm.processing" :disabled="impersonating || !available || !phoneForm.phone || !!localError">Enviar código {{ by }}</UiButton>
         </form>
 
         <!-- 2) O código recebido -->
@@ -90,7 +106,7 @@ const subtitle = computed(() =>
                 <UiResendButton :wait="wait" :sending="phoneForm.processing" @resend="resend" />
                 <button type="button" class="inline-flex min-h-11 items-center text-accent-600 hover:underline" @click="step = 'phone'">Usar outro número</button>
             </div>
-            <p v-if="phoneForm.errors.phone" class="ods-error" role="alert">{{ phoneForm.errors.phone }}</p>
+            <p v-if="phoneForm.errors.phone || phoneForm.errors.current_password" class="ods-error" role="alert">{{ phoneForm.errors.phone || phoneForm.errors.current_password }}</p>
         </form>
 
         <template #below>

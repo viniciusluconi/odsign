@@ -43,7 +43,7 @@ class DashboardController extends Controller
     public const ACTIVITY_TYPES = [
         'changes' => ['created', 'updated', 'restored', 'feature_toggled', 'feature_override', 'permissions_updated'],
         'deletes' => ['deleted', 'account_deletion_requested'],
-        'access' => ['login', 'logout', 'impersonate_start', 'impersonate_stop', 'impersonate_expired', 'google_linked', 'google_unlinked', 'oauth_connected', 'oauth_disconnected', 'user_invited', 'password_link_sent'],
+        'access' => ['login', 'logout', 'impersonate_start', 'impersonate_stop', 'impersonate_expired', 'google_linked', 'google_unlinked', 'oauth_connected', 'oauth_disconnected', 'user_invited', 'password_link_sent', 'email_change_requested', 'email_changed', 'email_change_canceled'],
         'commercial' => [
             'signup', 'signup_plan_changed', 'checkout_started', 'checkout_uncertain', 'checkout_paid', 'checkout_paid_after_cancel', 'plan_canceled', 'plan_resumed', 'plan_ended',
             'trial_started', 'trial_ended', 'trial_extended', 'free_ended', 'free_extended', 'suspended_overdue', 'reactivated_paid', 'reactivated_plan', 'coupon_redeemed',

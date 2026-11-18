@@ -19,7 +19,9 @@ A página tem cinco cartões: **Dados pessoais**, **Celular (WhatsApp)**, **Assi
 ### Campos
 - **Nome**: obrigatório, com até 150 caracteres.
 - **E-mail**: obrigatório. Aviso da tela: **"Também é o seu login."**
-  - Depois de salvar, você passa a entrar com o e-mail novo.
+  - Para trocar, digite o novo e informe a **Senha atual** (o campo aparece ao mudar o e-mail). Ao salvar, o ODSign envia um link para o endereço novo; o login só muda quando a pessoa abre o link, que vale por 24 horas e uma vez só. Até lá, o cartão mostra **"Aguardando a confirmação de …"** com **Cancelar troca**, e o e-mail atual recebe um aviso do pedido.
+  - Quem entrou pelo Google e não sabe a senha cria uma em **Alterar senha**, pelo link enviado ao e-mail atual.
+  - No "acessar como", o e-mail não pode ser alterado.
   - Um e-mail que já pertence a outro usuário não é aceito.
 - **Fuso horário**: aviso da tela: **"Vale para as datas dos documentos que você envia."**
   - Opções: Horário de Brasília, Manaus (Amazonas), Belém (Pará e Amapá), Fortaleza, Recife, Cuiabá (Mato Grosso), Rio Branco (Acre), Fernando de Noronha, UTC (tempo universal) e Lisboa (Portugal).
@@ -34,7 +36,7 @@ Descrição do cartão: **"Para os códigos de verificação e para recuperar a 
 - O botão muda conforme a situação:
   - **Adicionar celular**, quando não há número: "O número é confirmado com um código enviado a ele."
   - **Confirmar número**, quando o número ainda não foi confirmado: "Confirme o número com um código enviado a ele."
-  - **Alterar número**, quando o número já está confirmado: "Trocar o número pede um código enviado ao novo número."
+  - **Alterar número**, quando o número já está confirmado: "Trocar o número pede um código enviado ao novo número." A tela de troca também pede a **Senha atual**, porque o celular serve para entrar e para recuperar a senha. No "acessar como", o celular não pode ser alterado.
 - O botão abre a tela onde você recebe e digita o código.
 
 ### Quando a plataforma ainda não envia códigos

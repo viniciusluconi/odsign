@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AsaasWebhookController;
+use App\Http\Controllers\Auth\EmailChangeController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LoginEntryController;
 use App\Http\Controllers\Auth\PhoneVerificationController;
@@ -122,6 +123,9 @@ Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])-
 Route::post('/webhooks/sms/{token}', SmsWebhookController::class)->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.sms');
 Route::post('/webhooks/smsmais/{token}', [SmsWebhookController::class, 'smsMais'])->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.smsmais');
 
+// Link de confirmação do e-mail novo (Meu perfil › E-mail): vale sem estar logado; assinado, 24 h e de uso único.
+Route::get('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'confirm'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->middleware('throttle:20,1')->name('email.confirm');
+
 // ---------------------------------------------------------------- confirmação do celular (antes de liberar o app)
 Route::middleware('auth')->group(function () {
     Route::get('/confirmar-celular', [PhoneVerificationController::class, 'show'])->name('phone.show');
@@ -239,6 +243,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::get('/perfil', [SettingsController::class, 'profile'])->name('profile');
         Route::put('/perfil', [SettingsController::class, 'updateProfile'])->name('profile.update');
         Route::delete('/perfil/google', [SettingsController::class, 'unlinkGoogle'])->name('profile.google.destroy');
+        // Troca do e-mail de login pendente (o link enviado ao endereço novo deixa de valer).
+        Route::delete('/perfil/email', [SettingsController::class, 'cancelEmailChange'])->name('profile.email.cancel');
         Route::put('/senha', [SettingsController::class, 'updatePassword'])->name('password.update');
         // "Não sabe a senha atual?": o link para criar uma nova, no e-mail da pessoa (App\Services\Auth\PasswordLinks).
         Route::post('/senha/link', [SettingsController::class, 'sendOwnPasswordLink'])->middleware('throttle:5,1')->name('password.link');

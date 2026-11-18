@@ -33,6 +33,8 @@ class User extends Authenticatable
             'last_login_at' => 'datetime',
             // Último convite com o link para criar a senha (App\Services\Auth\PasswordLinks).
             'invited_at' => 'datetime',
+            // Troca do e-mail de login aguardando o link enviado ao endereço novo (App\Services\Auth\EmailChanges).
+            'pending_email_at' => 'datetime',
             'password' => 'hashed',
             'phone_verified_at' => 'datetime',
             'is_superadmin' => 'boolean',

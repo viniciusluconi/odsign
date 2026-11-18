@@ -10,10 +10,12 @@ use App\Models\OauthConnection;
 use App\Models\User;
 use App\Models\UserIdentity;
 use App\Models\Webhook;
+use App\Services\Auth\EmailChanges;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\PasswordLinks;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Docs\OpenApiSpec;
+use App\Services\Notifier;
 use App\Services\OAuth\OAuthConnections;
 use App\Services\OAuth\OAuthServer;
 use App\Services\PhoneVerification;
@@ -21,6 +23,7 @@ use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Support\OutboundUrl;
 use App\Support\Phone;
+use App\Support\RecentPassword;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -39,6 +42,9 @@ class SettingsController extends Controller
 
         return Inertia::render('Settings/Profile', [
             'profile' => ['name' => $u->name, 'email' => $u->email, 'timezone' => $u->timezone],
+            // Troca do e-mail de login: o endereço novo fica pendente até o link enviado a ele (EmailChanges); pedir a
+            // troca pede a senha atual, a não ser que ela tenha sido confirmada há pouco (RecentPassword).
+            'emailChange' => ['pending' => EmailChanges::pending($u), 'passwordFresh' => RecentPassword::fresh($request)],
             // Celular: trocar pede código no novo número (WhatsApp ou SMS); sem canal configurado, edita direto (sem confirmação).
             'phone' => ['number' => $u->phone, 'formatted' => Phone::format($u->phone), 'verified' => (bool) $u->phone_verified_at, 'whatsapp' => app(PhoneVerification::class)->available()],
             'signature' => $sig ? ['full_name' => $sig->full_name, 'initials' => $sig->initials, 'type' => $sig->type, 'image' => $this->dataUri($sig->signature_path)] : null,
@@ -114,21 +120,49 @@ class SettingsController extends Controller
         }
     }
 
-    public function updateProfile(Request $request)
+    /**
+     * Nome, fuso e e-mail. O e-mail de login é também o canal da recuperação de senha: trocá-lo pede a senha atual, só vale
+     * depois do link enviado ao endereço novo (EmailChanges) e nunca no "acessar como". Só maiúsculas e minúsculas trocam
+     * na hora (é a mesma caixa de entrada).
+     */
+    public function updateProfile(Request $request, EmailChanges $changes)
     {
         $u = $request->user();
-        $u->update($request->validate([
+        $data = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', 'max:190', Rule::unique('users')->ignore($u->id)],
             'timezone' => ['required', 'timezone'],
-        ]));
+        ]);
+        $email = trim($data['email']);
+        $changing = ! Notifier::sameEmail($email, $u->email);
+        if ($changing) {
+            abort_if($request->session()->has('impersonator_id'), 403, 'O e-mail de login é da própria pessoa: não pode ser alterado no "acessar como".');
+            RecentPassword::require($request);
+        }
+        $u->update(['name' => $data['name'], 'timezone' => $data['timezone']] + ($changing ? [] : ['email' => $email]));
+        if (! $changing) {
+            return back()->with('success', 'Perfil atualizado.');
+        }
+        if (! $changes->request($u, $email)) {
+            return back()->with('error', 'Um link de confirmação acabou de ser enviado. Aguarde um minuto para pedir de novo.');
+        }
 
-        return back()->with('success', 'Perfil atualizado.');
+        return back()->with('success', "Enviamos um link para {$email}. O e-mail de login muda quando você confirmar por ele.");
+    }
+
+    /** Cancela a troca de e-mail pendente (o link já enviado deixa de valer). */
+    public function cancelEmailChange(Request $request, EmailChanges $changes)
+    {
+        abort_if($request->session()->has('impersonator_id'), 403, 'O e-mail de login é da própria pessoa: não pode ser alterado no "acessar como".');
+        $changes->cancel($request->user());
+
+        return back()->with('success', 'Troca de e-mail cancelada. O login continua no e-mail atual.');
     }
 
     /** Celular sem confirmação: só quando nem o WhatsApp nem o SMS da plataforma enviam códigos (com eles, a troca exige o código). */
     public function updatePhone(Request $request)
     {
+        abort_if($request->session()->has('impersonator_id'), 403, 'O celular é da própria pessoa: não pode ser alterado no "acessar como".');
         abort_if(app(PhoneVerification::class)->available(), 422, 'Confirme o novo número pelo código enviado ao celular.');
         $data = $request->validate(['phone' => ['nullable', 'string', 'max:30', Phone::rule()]], [], ['phone' => 'celular']);
         $request->user()->update(['phone' => $data['phone'] ?? null]);
