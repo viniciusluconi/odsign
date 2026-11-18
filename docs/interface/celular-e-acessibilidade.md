@@ -102,7 +102,7 @@ sem cortes). As regras estão no `CLAUDE.md` (Celular, Foco, Cursor, Tooltips).
   em cada botão, a paginação e os botões do sino com `gap-2` para as áreas não se sobreporem); borda ink-500 na
   paginação; `UiSelect` dentro da tela; `UiFilterMenu` com o nome "escolha, filtro"; `UiSpinner` com o texto `sr-only`;
   `relative` no `UiPills`; sino com o Tab e o Shift+Tab nas pontas do painel.
-- Documentação: `docs/engenharia-reversa/DESIGN-SYSTEM.md` (área de toque, dica, toast, "Pular para o conteúdo",
+- Documentação: `docs/design-system.md` (área de toque, dica, toast, "Pular para o conteúdo",
   movimento) e `docs/interface/componentes-e-design-system.md` (toast, dica, área de toque).
 
 Conferido e já de acordo (sem mudança): `UiModal`/`UiDrawer` (Esc, foco preso e devolvido, folha no celular),

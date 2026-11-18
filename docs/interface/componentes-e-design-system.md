@@ -120,7 +120,7 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
   ícone Info.
 - Vitrine refeita com todos os componentes e variações (inclusive desabilitado com a dica, toasts, filtros e menus).
 - Comentário de topo em todos os componentes do kit citados; seta e aria-sort na lista de envelopes.
-- `docs/engenharia-reversa/DESIGN-SYSTEM.md` atualizado (círculo de ícone, menu, detalhes, cópia, janelas, interruptor).
+- `docs/design-system.md` atualizado (círculo de ícone, menu, detalhes, cópia, janelas, interruptor).
 
 **Verificações executadas**: `vue-tsc --noEmit`, `eslint resources/js`, `vite build` e `sanitize-evidence --check`
 passando; `php artisan test` com 782 testes passando e 1 falha (o escopo desta revisão apontava para o `CopyField.vue`

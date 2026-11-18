@@ -77,3 +77,9 @@ Commit (mensagens pela IA) e push pelo painel no modal "Alterar versão"; com `R
 ## Google (Continuar com o Google)
 - Login e cadastro com a conta Google no endereço do login, pelo OAuth com PKCE e só os escopos `openid`, `email` e `profile`; nenhum script do Google na página e nenhum token guardado. Regras de vínculo (pelo `sub`, confirmação única em conta já usada, Superadmin recusado) em `App\Services\Auth\GoogleLogin`.
 - Detalhes, configuração no Google Cloud e testes: [integracoes/google.md](integracoes/google.md).
+
+## API REST v1 e webhooks (resumo)
+
+> Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
+
+API REST v1 e webhooks: contrato em `App\Services\Docs\OpenApiSpec` (fonte única; `php artisan api:spec` grava `docs/openapi.yaml`, conferido por `tests/Feature/ApiReferenceTest.php`), referência interativa com console de testes em `docs.odsign.com.br/api` (`ApiReference`, `resources/js/site/apiConsole.ts`), guias em `resources/docs/integracoes`. Tokens (pessoais; Revogar vale na hora, sem Desfazer) e webhooks da conta ficam em Configurações › API (`settings.api`, `Pages/Settings/Api.vue` + `Components/Settings`, abas com `?tab=webhooks`; `/configuracoes/webhooks` só redireciona); a API é sempre de uma conta (usuário sem `account_id`: 403 na página e 401 no token). Rota, campo, estado ou evento novo na API = atualizar o contrato e rodar `api:spec`. Erros da API em português e sem nomes internos (`bootstrap/app.php`). Documentos legais (Termos, Privacidade, Acordo de tratamento de dados em `/tratamento-de-dados`): views em `resources/views/site/legal`, prestador/CNPJ/encarregado de `App\Support\LegalInfo` (`.env` `LEGAL_*`).

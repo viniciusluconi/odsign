@@ -121,7 +121,7 @@ botão principal fica só nela; o documento pessoal só pela câmera da página;
 - `formatDateTime` em Verificar e em OAuth; ícones das permissões em `ink-700`, sem a margem; `relative` no envio de
   Verificar; o halo do foco no rótulo do envio de arquivo pelo `app.css` (uma regra só, sem `focus:` nos componentes);
   `role="alert"` no erro do celular; `aria-hidden` na linha tracejada e no separador.
-- Documentação: `docs/engenharia-reversa/DESIGN-SYSTEM.md` e `docs/interface/componentes-e-design-system.md` com o
+- Documentação: `docs/design-system.md` e `docs/interface/componentes-e-design-system.md` com o
   código de 6 dígitos e o `icon` do `UiAlert`; a referência do assistente
   (`resources/assistant/referencia/assinar-documento.md`) com o novo título do cabeçalho, a frase do termo e a dica do
   Recusar; a vitrine (`Pages/Dev/Ui.vue`) com o `UiAlert` com ícone, o `UiCodeInput` e o `UiResendButton`.

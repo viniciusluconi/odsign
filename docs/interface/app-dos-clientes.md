@@ -112,7 +112,7 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
   em Envelopes; a função do modelo em `ink-700`; "(abre em outra aba)" e `aria-hidden` na Ajuda e na legenda de
   Relatórios.
 - Vitrine (`Pages/Dev/Ui.vue`) com o `UiBackLink`, a seleção em lista, o `UiSegmented` com `hint` e as linhas de recibo;
-  `docs/engenharia-reversa/DESIGN-SYSTEM.md` e `docs/interface/componentes-e-design-system.md` atualizados.
+  `docs/design-system.md` e `docs/interface/componentes-e-design-system.md` atualizados.
 
 **Verificações executadas**: `vue-tsc --noEmit`, `eslint resources/js`, `vite build`, `php artisan test` (783 passando,
 1 ignorado), `vendor/bin/pint --test` e `sanitize-evidence --check`, todos passando. Nenhum arquivo PHP, rota, prop do

@@ -100,3 +100,9 @@ módulo e a limpeza de 90 dias.
 Verificações: `NotificationCenterTest` (14 testes) e a suíte completa, vue-tsc, eslint e pint sem erros; conferência
 visual na demonstração isolada (1440 px e 390 px, app e Superadmin) sem erro de console e sem rolagem lateral, com os
 avisos gerados pelos próprios fluxos do `DocsDemoSeeder`.
+
+## Resumo das regras
+
+> Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
+
+Central de notificações (sino do cabeçalho, app e Superadmin; painel lateral encostado à direita, abaixo do cabeçalho, descendo de trás dele (camada z-20, o cabeçalho é z-30), com as abas e os botões na mesma linha, sem título): tabela `user_notifications` ("vista" = contador do sino, zera ao abrir o painel; "lida"; arquivada conta como lida), tipos e textos em `App\Services\Notifications\NotificationCatalog` (texto montado na hora de `data`, sem HTML), gravação só por `NotificationCenter::send` (pessoa ativa e relevante, preferência ligada; `group` junta o não lido do mesmo assunto, `once` grava um só) e disparos em `EnvelopeAlerts`/`AccountAlerts`/`PlatformAlerts`, sempre por `safely` (falha nunca interrompe o fluxo). Quem age não recebe aviso da própria ação; informativos (`silent`) entram lidos; `locked` não desliga; plataforma só para Superadmin com o módulo; "acessar como" é só leitura. Preferências em Configurações › Preferências de notificação (`users.notification_preferences`: no app e o e-mail do remetente que o `Notifier` já mandava). Tipo novo = catálogo + disparo + teste em `tests/Feature/NotificationCenterTest.php`, nunca aviso novo pelo celular. `notifications:sweep` (5 min) e limpeza de 90 dias `notifications:prune`. Detalhes: `docs/modulos/central-de-notificacoes.md`.

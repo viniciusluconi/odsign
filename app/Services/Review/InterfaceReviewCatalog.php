@@ -30,7 +30,7 @@ final class InterfaceReviewCatalog
             - Ao centralizar, o visual das telas que já seguem o padrão continua o mesmo; mude só o que viola as regras.
             - APIs coerentes no kit: os mesmos nomes de props (size, tone, variant) e valores em todos, sem props nem slots mortos, comentário no topo de cada componente dizendo para que serve e como usar; componentes sem uso nenhum saem.
             - Nada fora dos tokens: hex soltos, bg-[#...], cores fora da paleta, tamanhos de ícone fora da escala IconSize, font-mono fora de código, cursor-pointer, focus:/focus-visible:/outline-none nos componentes, atributo title como dica (use v-tooltip), raios e sombras fora do design system.
-            - Tipografia: Mona Sans nos pesos do CLAUDE.md, títulos com font-display, números e dados técnicos com tabular-nums.
+            - Tipografia: Mona Sans nos pesos de docs/design-system.md, títulos com font-display, números e dados técnicos com tabular-nums.
             - Estados de cada componente: desabilitado (com a dica pelo UiTooltip quando a razão não é óbvia), carregando, vazio e erro.
             - A vitrine Pages/Dev/Ui.vue mostra os componentes novos ou mudados.
             TXT,
@@ -61,7 +61,7 @@ final class InterfaceReviewCatalog
             'guidance' => <<<'TXT'
             Arquivos e componentes:
             - resources/js/Layouts/AppLayout.vue e SettingsLayout.vue (menu lateral com as pastas e os contadores, cabeçalho, busca, sino, Ajuda), as páginas Home, Envelopes (Index, Prepare, Show), Templates, Batches, Contacts, Reports, Settings e Notifications, e os componentes de Settings, Batches, Notifications, Plans, Proofs e Support, mais GlobalSearch, UserMenu e as janelas CorrectDialog, MoveDialog e VoidDialog.
-            - As decisões de produto estão no CLAUDE.md (Simplicidade, Envio sem campos, Preparar com Mais opções, correção, envio em massa, cadeados de plano): siga-as; não volte nada que elas tiraram.
+            - As decisões de produto estão no CLAUDE.md e nos documentos que ele indica (docs/design-system.md, "Simplicidade e organização das telas"; docs/modulos/envelopes-send.md, para Preparar, Mais opções, correção e envio em massa; docs/modulos/contratacao-online.md, para os cadeados de plano): siga-as; não volte nada que elas tiraram.
             Telas e fluxos: enviar um documento (soltar o arquivo no Início, Preparar, Enviar para assinatura), acompanhar e lembrar quem falta, corrigir, usar um modelo e o envio em massa, achar um envelope pela busca e pelas pílulas, cadastrar contatos, ver relatórios, mudar as configurações da conta e o plano; no computador e no celular de 390 px.
             O que conferir:
             - Simplicidade: o mínimo de campos, decisões e janelas para enviar e corrigir; o essencial à vista e os extras em Mais opções com o resumo do que está ligado; padrões que não pedem decisão; uma ação principal clara em cada tela, específica da situação (ex.: Continuar correção).
@@ -98,7 +98,7 @@ final class InterfaceReviewCatalog
             'guidance' => <<<'TXT'
             Arquivos e componentes:
             - Todo o frontend em resources/js (Layouts, Pages, Components), começando pelos layouts, pelo kit (resources/js/Components/ui) e pelos composables useMobileNav e useSidebar; estilos globais em resources/css/app.css (foco, cursor, .ods-table) e as dicas em resources/js/lib/tooltip.ts.
-            - As regras de celular e de foco estão no CLAUDE.md (Celular, Foco, Cursor, Tooltips); siga-as.
+            - As regras de celular, foco, cursor e tooltips estão em docs/design-system.md (Regras do app); siga-as.
             Telas e fluxos: navegar só pelo teclado (Tab, Shift+Tab, Enter, Esc) e por um leitor de tela em todas as áreas (app, Superadmin, assinatura e acesso), no celular de 390 px e no computador.
             O que conferir:
             - Celular: nada mais largo que 390 px (grades com grid-cols-1 na base, tabelas com as colunas secundárias escondidas e a célula principal que encolhe, rolagem lateral só dentro de container relative overflow-x-auto, texto ao lado de botões com largura mínima), áreas de toque de pelo menos 40 px, janelas como folha.

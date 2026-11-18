@@ -95,3 +95,9 @@ código; o agendador diário (`php artisan assistant:reference`) a refaz com as 
 `npx vue-tsc --noEmit`, `npx eslint resources/js`, `vite build`, `node scripts/sanitize-evidence.mjs --check`.
 
 **Status**: íntegro.
+
+## Resumo das regras
+
+> Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
+
+Contatos (`contacts`, 14/11/2026): agenda da conta, sem pessoal nem compartilhado (todos os usuários veem, usam, editam e eliminam; `user_id` é só quem cadastrou); só o nome é obrigatório, com e-mail, celular (`Phone`), CPF ou CNPJ (`TaxId`, sem pontuação; no log de atividades, mascarado por `Contact::activityChanges`) e empresa. Em Preparar, a sugestão escolhida (ou, ao sair do campo Nome, o único contato com exatamente esse nome) liga o destinatário (`recipients.contact_id`, vale enquanto o nome é o mesmo e nenhum e-mail ou celular digitado difere do contato, a regra de `ContactBook::match`; o rascunho reaberto já mostra o contato de mesmo nome) e **Adicionar aos contatos** (em Mais opções; `recipients.save_contact`, marcada; nula = sem decisão) cadastra no envio: `ContactBook::remember`, chamado só pelo envio da tela (nunca pela API), liga também o contato de mesmo nome sem e-mail ou celular diferente, sem duplicar, só completa o que falta e nunca cadastra quem envia; depois da assinatura, `ContactBook::signed` passa o CPF ou CNPJ digitado ao contato ligado que ainda não tem número (ação do sistema no log). Os campos da agenda no destinatário ficam fora do `Presenter` (API e app iOS).

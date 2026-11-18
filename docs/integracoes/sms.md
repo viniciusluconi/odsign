@@ -149,3 +149,9 @@ Testes acrescentados em `tests/Feature/SmsIntegrationTest.php`: `test_webhook_la
 Verificações executadas: `php artisan test` (237 testes, todos passando; `SmsIntegrationTest` com 23), `vendor/bin/pint --test`, `npx vue-tsc --noEmit`, `npx eslint resources/js`, `vite build` e `node scripts/sanitize-evidence.mjs --check`.
 
 Fica registrado nas Pendências acima, sem mudança de código: bloqueio do signatário quando o SMS deixa de estar pronto (decisão de produto, igual ao WhatsApp) e cifrar o payload do job (opcional).
+
+## Regras do SMS da plataforma (resumo)
+
+> Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
+
+SMS da plataforma: SMS Mais (principal, `smsmais.com`) e Comtele (reserva automática; integração `sms`, Painel Novo `api.comtele.com.br` ou Antigo), exclusivo do Superadmin, como o WhatsApp; envio só por `App\Services\Sms\SmsService` (nunca chame um provedor direto), que escolhe o provedor por `SmsProviders` (ordem e liga/desliga em Superadmin › SMS, credenciais lidas na hora, pausa) e só usa a reserva quando o principal com certeza não aceitou: `SmsException` `uncertain` (tempo esgotado depois do envio) nunca é reenviado por outro provedor (`reconcile` consulta a SMS Mais pelo `externalId`). Novo provedor = implementar `SmsProvider`. Texto de cada ação em `SmsActions` (editável em Superadmin › SMS), códigos por `SmsCodes` (base `VerificationCodes`, a mesma do WhatsApp), cota por plano `max_sms_month`. Forma de envio do destinatário em `recipients.channel` (email|whatsapp|sms). Cadastro público `/cadastro` (`SignupService`): a conta só é criada depois do código por SMS. Detalhes: `docs/integracoes/sms.md`.

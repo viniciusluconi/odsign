@@ -1,7 +1,7 @@
 import { defineComponent, h, type PropType } from 'vue';
 
 /**
- * Escala única dos ícones (px). Cada tamanho tem um papel (docs/engenharia-reversa/DESIGN-SYSTEM.md, "Ícones"):
+ * Escala única dos ícones (px). Cada tamanho tem um papel (docs/design-system.md, "Ícones"):
  * 16 junto de texto de 12 px (badges, metadados) · 18 junto de texto de 14 px (botão sm, abas, listas, tabelas) ·
  * 20 padrão: botão md/lg, menu lateral, campos, alertas · 24 ícone sozinho em botão de 40 px (fechar, menu, mais ações) ·
  * 28 dentro de círculo de 56 px (estado vazio) · 32/40 ilustração em cartão · 48 confirmação. Fora da escala o vue-tsc acusa.

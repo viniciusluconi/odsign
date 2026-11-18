@@ -12,7 +12,7 @@ que põe todas na fila, uma por vez:
 | Assinatura e acesso | `ui.signing` | `assinatura-e-acesso.md` |
 | Celular e acessibilidade | `ui.access` | `celular-e-acessibilidade.md` |
 
-A IA não vê as telas: revisa pelo código, tendo como referência o `CLAUDE.md`, `docs/engenharia-reversa/DESIGN-SYSTEM.md`
+A IA não vê as telas: revisa pelo código, tendo como referência o `CLAUDE.md`, `docs/design-system.md`
 e `docs/identidade-visual/12-handoff-claude-code`. Centraliza o que se repete em componentes do kit
 (`resources/js/Components/ui`) ou do Superadmin, mantém o visual do que já segue o padrão e não muda regras de negócio
 nem decisões de produto. Cada arquivo descreve o que a área cobre, os padrões e componentes adotados e tem a seção

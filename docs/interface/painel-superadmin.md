@@ -118,7 +118,7 @@ regras de cada tela estão em `docs/superadmin.md`; os controllers em `app/Http/
 - Datas: `formatDateTime` nas frases e metadados citados; seta da linha por `UiButton icon` (24 em 40 px) no Log e no
   Histórico de revisões; sem `cursor-not-allowed` no componente.
 - Responsivo: célula principal `w-full max-w-0` em todas as larguras em Planos, Cupons, Faturas e Assinaturas.
-- Documentação: `docs/superadmin.md` (Padrão das páginas, itens 4 a 8) e `docs/engenharia-reversa/DESIGN-SYSTEM.md`
+- Documentação: `docs/superadmin.md` (Padrão das páginas, itens 4 a 8) e `docs/design-system.md`
   (cópia, filtros e lote, controle segmentado).
 
 **Verificações executadas**: `vue-tsc --noEmit`, `eslint resources/js` e `vite build` passando durante e no fim do
