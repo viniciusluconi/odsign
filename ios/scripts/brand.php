@@ -3,7 +3,7 @@
 /*
  * Recursos de marca do app do iPhone, gerados a partir dos mesmos arquivos do site (identidade visual v2):
  *
- * - fonte DM Sans (400, 500, 600, 700), os mesmos TTF dos PDFs (resources/fonts, instâncias da fonte variável do Google
+ * - fonte Commissioner (400, 500, 600, 700), os mesmos TTF dos PDFs (resources/fonts, instâncias da fonte variável do Google
  *   Fonts), com a licença SIL OFL;
  * - logotipos oficiais de public/brand;
  * - ícone do app a partir de docs/identidade-visual/06-icone-app (claro, escuro e tingido do iOS 18+);
@@ -59,7 +59,7 @@ function postScriptName(string $sfnt): string
 }
 
 // ---------------------------------------------------------------- fontes
-$fonts = ['DMSans-Regular', 'DMSans-Medium', 'DMSans-SemiBold', 'DMSans-Bold'];
+$fonts = ['Commissioner-Regular', 'Commissioner-Medium', 'Commissioner-SemiBold', 'Commissioner-Bold'];
 @mkdir("{$app}/Fonts", 0777, true);
 foreach (glob("{$app}/Fonts/*.ttf") as $old) {
     unlink($old);
@@ -75,7 +75,7 @@ foreach ($fonts as $file) {
 foreach (glob("{$app}/Fonts/LICENSE-*.txt") as $old) {
     unlink($old);
 }
-copy("{$root}/resources/fonts/OFL-DMSans.txt", "{$app}/Fonts/LICENSE-DMSans.txt");
+copy("{$root}/resources/fonts/OFL-Commissioner.txt", "{$app}/Fonts/LICENSE-Commissioner.txt");
 
 // ---------------------------------------------------------------- catálogo: marca e cores (Icons vem de scripts/icons/build.mjs)
 writeJson("{$assets}/Contents.json", ['info' => catalogInfo()]);

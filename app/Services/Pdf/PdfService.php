@@ -174,9 +174,9 @@ class PdfService
         $name = (string) config('app.name', 'ODSign');
         $rest = ' · Envelope '.strtoupper($envelope->id);
         $size = 9 * $px;
-        $pdf->SetFont('dmsans600', '', $size);
+        $pdf->SetFont('commissioner600', '', $size);
         $w1 = $pdf->GetStringWidth($name);
-        $pdf->SetFont('dmsans400', '', $size);
+        $pdf->SetFont('commissioner400', '', $size);
         $w2 = $pdf->GetStringWidth($rest);
         $w = 24 * $px + $w1 + $w2 + 10 * $px;
         $h = 18 * $px;
@@ -192,10 +192,10 @@ class PdfService
         $pdf->setCellPaddings(0, 0, 0, 0);
         $pdf->SetXY($x + 24 * $px, $y + 5 * $px);
         $pdf->SetTextColor(14, 19, 47); // nanquim
-        $pdf->SetFont('dmsans600', '', $size);
+        $pdf->SetFont('commissioner600', '', $size);
         $pdf->Cell($w1, 12 * $px, $name, 0, 0, 'L', false, '', 0, false, 'T', 'M');
         $pdf->SetTextColor(60, 66, 88); // texto secundário dos documentos
-        $pdf->SetFont('dmsans400', '', $size);
+        $pdf->SetFont('commissioner400', '', $size);
         $pdf->Cell($w2, 12 * $px, $rest, 0, 0, 'L', false, '', 0, false, 'T', 'M');
         $pdf->setCellPaddings($paddings['L'], $paddings['T'], $paddings['R'], $paddings['B']);
 
@@ -235,22 +235,22 @@ class PdfService
             $pdf->Line($x, $y + $px / 2, $x + $w, $y + $px / 2);
             $pdf->Line($x + $px / 2, $y, $x + $px / 2, $y + $h);
             $pdf->SetTextColor(14, 19, 47); // nanquim
-            $pdf->SetFont('dmsans600', '', 12 * $px);
+            $pdf->SetFont('commissioner600', '', 12 * $px);
             $pdf->SetXY($x + 7 * $px, $y + 4 * $px);
             $pdf->Cell($w - 10 * $px, 15 * $px, $r->initialsText(), 0, 0, 'L', false, '', 1, false, 'T', 'M');
             $pdf->SetTextColor(87, 93, 111); // grafite
-            $pdf->SetFont('dmsans500', '', 7 * $px);
+            $pdf->SetFont('commissioner500', '', 7 * $px);
             $pdf->SetXY($x + 7 * $px, $y + 20 * $px);
             $pdf->Cell($w - 10 * $px, 9 * $px, 'Rubrica · '.$r->initialed_at->copy()->timezone($tz)->format('d/m/Y'), 0, 0, 'L', false, '', 1, false, 'T', 'M');
         }
         $pdf->setCellPaddings($paddings['L'], $paddings['T'], $paddings['R'], $paddings['B']);
     }
 
-    /** DM Sans 400, 500 e 600 prontas para a TCPDF (resources/fonts/tcpdf); a TCPDF ignora o que já foi registrado. */
+    /** Commissioner 400, 500 e 600 prontas para a TCPDF (resources/fonts/tcpdf); a TCPDF ignora o que já foi registrado. */
     protected function brandFonts(OdsFpdi $pdf): void
     {
         foreach (['400', '500', '600'] as $weight) {
-            $pdf->AddFont("dmsans{$weight}", '', resource_path("fonts/tcpdf/dmsans{$weight}.php"));
+            $pdf->AddFont("commissioner{$weight}", '', resource_path("fonts/tcpdf/commissioner{$weight}.php"));
         }
     }
 
@@ -285,7 +285,7 @@ class PdfService
                     $bottom = 3;
                     if ($field->type === 'signature') {
                         $pdf->ImageSVG(public_path('brand/odsign-simbolo-ultramar.svg'), $x + 4, $y + 3.5, 5, 5);
-                        $pdf->SetFont('dmsans600', '', 4.6);
+                        $pdf->SetFont('commissioner600', '', 4.6);
                         $pdf->setFontSpacing(0.46);
                         $pdf->SetTextColor(87, 93, 111); // grafite
                         $pdf->Text($x + 11, $y + 2.6, 'ASSINADO ELETRONICAMENTE');
@@ -295,7 +295,7 @@ class PdfService
                     }
                     $pdf->Image($img, $x + 4, $y + $top, $w - 8, $h - $top - $bottom, 'PNG', '', '', true, 300, '', false, false, 0, 'CM');
                     if ($field->type === 'signature' && $recipient->signature_hash) {
-                        $pdf->SetFont('dmsans500', '', 4.5);
+                        $pdf->SetFont('commissioner500', '', 4.5);
                         $pdf->SetTextColor(87, 93, 111);
                         $pdf->Text($x + 4, $y + $h - 7, 'ID '.strtoupper($recipient->signature_hash));
                     }
@@ -315,10 +315,10 @@ class PdfService
             case 'decline':
                 break;
             default:
-                // Texto dos campos sempre na DM Sans, a única família do ODSign (o atributo font dos campos não muda isso).
+                // Texto dos campos sempre na Commissioner, a família do ODSign (o atributo font dos campos não muda isso).
                 $value = $field->value;
                 $this->brandFonts($pdf);
-                $pdf->SetFont('dmsans400', '', (int) $field->font_size);
+                $pdf->SetFont('commissioner400', '', (int) $field->font_size);
                 $pdf->SetTextColor($r, $g, $b);
                 $pdf->SetXY($x, $y);
                 $pdf->MultiCell($w, $h, $value, 0, 'L', false, 1, $x, $y, true, 0, false, true, $h, 'M', true);
@@ -360,9 +360,9 @@ class PdfService
         File::ensureDirectoryExists($fonts);
         $pdf = DomPdf::loadView($view, $data)->setPaper('a4')->setOption([
             'isFontSubsettingEnabled' => true, 'isRemoteEnabled' => false, 'fontDir' => $fonts, 'fontCache' => $fonts, 'chroot' => base_path(),
-            // O DomPDF multiplica o line-height pela altura da fonte (ascendente − descendente do hhea, 1,302 em na DM Sans)
-            // vezes esta razão: com 1/1,302 as entrelinhas do CSS da trilha valem exatamente o que está escrito.
-            'fontHeightRatio' => 1 / 1.302,
+            // O DomPDF multiplica o line-height pela altura da fonte (ascendente − descendente do hhea, 1,223 em na Commissioner)
+            // vezes esta razão: com 1/1,223 as entrelinhas do CSS da trilha valem exatamente o que está escrito.
+            'fontHeightRatio' => 1 / 1.223,
         ]);
         $dompdf = $pdf->getDomPDF();
         // Os quadros de cada página somem depois de desenhados: a posição dos marcadores é guardada durante o render

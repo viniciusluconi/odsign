@@ -5,7 +5,7 @@
 body,
 body *:not(html):not(style):not(br):not(tr):not(code) {
     box-sizing: border-box;
-    font-family: 'DM Sans', sans-serif;
+    font-family: 'Commissioner', sans-serif;
     position: relative;
 }
 

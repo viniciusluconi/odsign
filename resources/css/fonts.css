@@ -1,20 +1,24 @@
 /*
- * DM Sans (Colophon Foundry para a Google, SIL OFL 1.1), a única família do ODSign desde 18/11/2026, servida pelo próprio
- * app: os arquivos variáveis do Google Fonts (pesos 100 a 1000 e tamanho óptico 9 a 40 num arquivo só), recortados para o
- * latino e o latino estendido; origem e licença em resources/fonts/README.md. Importada por app.css; o Vite
- * publica os arquivos com hash em /build, e os e-mails apontam para os mesmos (Vite::asset no layout).
+ * Commissioner (Kostas Bartsokas, SIL OFL 1.1), a família do ODSign desde 18/11/2026 (app, Superadmin, páginas de assinatura,
+ * site, PDFs, e-mails e iPhone), servida pelo próprio app: o arquivo variável do Google Fonts pelo Fontsource
+ * (@fontsource-variable/commissioner 5.3.0, eixo de peso de 100 a 900, só normal), em dois recortes (latino e latino
+ * estendido); origem e licença em resources/fonts/README.md. Importada por app.css; o Vite publica os arquivos com hash em /build, e os
+ * e-mails apontam para o latino (Vite::asset no layout).
  */
 @font-face {
-    font-family: 'DM Sans';
-    src: url('../fonts/web/DMSans.woff2') format('woff2');
-    font-weight: 100 1000;
+    font-family: 'Commissioner';
+    src: url('../fonts/web/Commissioner-latin-ext.woff2') format('woff2');
+    font-weight: 100 900;
     font-style: normal;
     font-display: swap;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-    font-family: 'DM Sans';
-    src: url('../fonts/web/DMSans-Italic.woff2') format('woff2');
-    font-weight: 100 1000;
-    font-style: italic;
+    font-family: 'Commissioner';
+    src: url('../fonts/web/Commissioner-latin.woff2') format('woff2');
+    font-weight: 100 900;
+    font-style: normal;
     font-display: swap;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+
