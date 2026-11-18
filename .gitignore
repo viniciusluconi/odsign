@@ -33,3 +33,9 @@ Thumbs.db
 /scripts/site-og/pages.json
 /scripts/site-og/*.woff2
 /scripts/site-og/odsign-horizontal-negativo.svg
+
+# Arquivos pesados fora do git (18/11/2026; cópia em /root/odsign-arquivo): vídeos e pacotes da identidade visual e os
+# resultados das avaliações do assistente (tests/AssistantEval, gravados em .claude/hillclimb).
+/docs/identidade-visual/Claude outputs/
+/docs/identidade-visual/*/*.mp4
+/.claude/hillclimb/

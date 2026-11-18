@@ -1,6 +1,0 @@
-{
-    "description": "Assistente do WhatsApp como está no app (prompt, ferramentas e modelo de produção).",
-    "label": "baseline",
-    "model": "claude-opus-5-5",
-    "judge_model": "claude-sonnet-5-5"
-}

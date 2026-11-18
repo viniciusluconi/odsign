@@ -13,9 +13,9 @@ prazo de cada resposta valer como em produção.
 | `cases.php` | os mesmos casos em dados: situação, mensagens, regras e critérios do juiz (com o texto do `casos.md` em `casos_md`) |
 | `AssistantEvalTest.php` | o roteiro: monta a situação, conversa, grava, confere as regras, chama o juiz e grava os resultados |
 | `Judge.php` | o juiz (Claude Sonnet 5.5, saída estruturada) |
-| `.claude/hillclimb/assistente-whatsapp/` | `_state.json` (métricas e portão) e os resultados em `baseline/`, `v1/`... |
+| `.claude/hillclimb/assistente-whatsapp/` | `_state.json` (métricas e portão) e os resultados em `baseline/`, `v1/`... Fora do git desde 18/11/2026 (`.gitignore`); as rodadas até então estão no histórico e em `/root/odsign-arquivo/2026-11-18-midia-pesada-e-hillclimb.tar` |
 
-A pasta não entra na suíte padrão (`phpunit.xml` só lista `tests/Unit` e `tests/Feature`): `php artisan test` não roda a
+A pasta não entra na suíte padrão (`phpunit.xml` só lista `tests/Feature`): `php artisan test` não roda a
 avaliação. Sem `ASSISTANT_EVAL_KEY` todos os casos se pulam.
 
 ## Antes da primeira rodada
