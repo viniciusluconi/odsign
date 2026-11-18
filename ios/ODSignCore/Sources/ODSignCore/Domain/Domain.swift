@@ -45,19 +45,6 @@ public enum EnvelopeStatus: String, CaseIterable, Sendable {
         }
     }
 
-    /// Material Symbol da situação.
-    public var symbol: String {
-        switch self {
-        case .completed: return "check_circle-fill"
-        case .sent, .delivered, .correct: return "hourglass_top"
-        case .declined: return "cancel-fill"
-        case .voided: return "block-fill"
-        case .expired: return "schedule-fill"
-        case .created: return "drafts"
-        case .unknown: return "description"
-        }
-    }
-
     public var isInProgress: Bool { [.sent, .delivered, .correct].contains(self) }
 }
 
@@ -90,13 +77,14 @@ public enum RecipientStatus: String, CaseIterable, Sendable {
         }
     }
 
-    public var symbol: String {
+    /// Ícone da situação (nome do catálogo do app; "-cheio" é a versão cheia).
+    public var icon: String {
         switch self {
-        case .signed, .completed: return "check_circle-fill"
-        case .declined: return "cancel-fill"
-        case .delivered: return "visibility"
-        case .sent: return "send"
-        case .created: return "schedule"
+        case .signed, .completed: return "CircleCheck-cheio"
+        case .declined: return "CircleX-cheio"
+        case .delivered: return "Eye"
+        case .sent: return "Send"
+        case .created: return "Clock"
         }
     }
 
@@ -138,12 +126,12 @@ public enum Channel: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    /// Ícone: Material Symbol ou o glifo do WhatsApp (marca de terceiro).
-    public var symbol: String {
+    /// Ícone: nome do catálogo do app ou o glifo do WhatsApp (marca de terceiro).
+    public var icon: String {
         switch self {
-        case .email: return "mail"
+        case .email: return "Mail"
         case .whatsapp: return "brand-whatsapp"
-        case .sms: return "sms"
+        case .sms: return "MessageSquareText"
         }
     }
 
@@ -186,15 +174,16 @@ public enum AuthMethod: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    public var symbol: String {
+    /// Ícone (nome do catálogo do app; a assinatura manuscrita usa o mesmo do site, PenLine).
+    public var icon: String {
         switch self {
-        case .link: return "link"
-        case .signature: return "draw"
-        case .email: return "mail"
-        case .sms: return "sms"
+        case .link: return "Link2"
+        case .signature: return "PenLine"
+        case .email: return "Mail"
+        case .sms: return "MessageSquareText"
         case .whatsapp: return "brand-whatsapp"
-        case .document: return "id_card"
-        case .selfie: return "familiar_face_and_zone"
+        case .document: return "IdCard"
+        case .selfie: return "ScanFace"
         }
     }
 
@@ -269,11 +258,12 @@ public enum EnvelopeFile: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public var symbol: String {
+    /// Ícone (nome do catálogo do app).
+    public var icon: String {
         switch self {
-        case .signed: return "verified"
-        case .original: return "description"
-        case .package: return "archive"
+        case .signed: return "BadgeCheck"
+        case .original: return "FileText"
+        case .package: return "Archive"
         }
     }
 }

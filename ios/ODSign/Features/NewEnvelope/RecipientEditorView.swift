@@ -153,7 +153,7 @@ struct RecipientEditorView: View {
                     Text("Escolher dos contatos")
                         .font(Theme.strong(16))
                 } icon: {
-                    Icon("contact_mail", size: 20)
+                    Icon("Contact", size: 20)
                 }
                 .foregroundStyle(Theme.accent)
             }
@@ -185,7 +185,7 @@ struct RecipientEditorView: View {
                     recipient.authMethod = method
                 } label: {
                     HStack(alignment: .top, spacing: 12) {
-                        Icon(method.symbol, size: 20)
+                        Icon(method.icon, size: 20)
                             .foregroundStyle(reason == nil ? Theme.accent : Theme.ink300)
                             .padding(.top, 2)
                         VStack(alignment: .leading, spacing: 2) {
@@ -199,7 +199,7 @@ struct RecipientEditorView: View {
                         }
                         Spacer(minLength: 0)
                         if recipient.authMethod == method {
-                            Icon("check_circle-fill", size: 20)
+                            Icon("CircleCheck-cheio", size: 20)
                                 .foregroundStyle(Theme.accent)
                         }
                     }

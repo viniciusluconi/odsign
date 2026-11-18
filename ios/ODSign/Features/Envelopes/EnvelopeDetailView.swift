@@ -57,7 +57,7 @@ struct EnvelopeDetailView: View {
             if let detail = model.detail {
                 content(detail)
             } else if let error = model.error {
-                EmptyStateView(symbol: "error", title: "Não foi possível abrir o envelope", message: error, actionTitle: "Tentar de novo") {
+                EmptyStateView(icon: "CircleAlert", title: "Não foi possível abrir o envelope", message: error, actionTitle: "Tentar de novo") {
                     Task { await model.load(app) }
                 }
             } else {
@@ -198,7 +198,7 @@ struct EnvelopeDetailView: View {
     private var signBanner: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Icon("edit_document", size: 24)
+                Icon("FilePen", size: 24)
                     .foregroundStyle(Theme.accent)
                 Text("Chegou a sua vez de assinar")
                     .font(Theme.subtitle(17))
@@ -241,7 +241,7 @@ struct EnvelopeDetailView: View {
                         Task { await preview(document) }
                     } label: {
                         HStack(spacing: 12) {
-                            Icon("picture_as_pdf", size: 24)
+                            Icon("FilePdf", size: 24)
                                 .foregroundStyle(Theme.accent)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(document.name)
@@ -257,7 +257,7 @@ struct EnvelopeDetailView: View {
                             if model.busy == "doc-\(document.id)" {
                                 ProgressView()
                             } else {
-                                Icon("visibility", size: 20)
+                                Icon("Eye", size: 20)
                                     .foregroundStyle(Theme.ink500)
                             }
                         }
@@ -304,7 +304,7 @@ struct EnvelopeDetailView: View {
                         Task { await share(file) }
                     } label: {
                         HStack(spacing: 12) {
-                            Icon(file.symbol, size: 24)
+                            Icon(file.icon, size: 24)
                                 .foregroundStyle(file == .signed ? Theme.selo : Theme.accent)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(file.label)
@@ -319,7 +319,7 @@ struct EnvelopeDetailView: View {
                             if model.busy == "file-\(file.rawValue)" {
                                 ProgressView()
                             } else {
-                                Icon("ios_share", size: 20)
+                                Icon("Share", size: 20)
                                     .foregroundStyle(Theme.ink500)
                             }
                         }
@@ -349,7 +349,7 @@ struct EnvelopeDetailView: View {
                         Label {
                             Text("Reenviar convite")
                         } icon: {
-                            if model.busy == "resend" { ProgressView() } else { Icon("forward_to_inbox", size: 20) }
+                            if model.busy == "resend" { ProgressView() } else { Icon("MailForward", size: 20) }
                         }
                     }
                     .buttonStyle(SecondaryButtonStyle())
@@ -360,7 +360,7 @@ struct EnvelopeDetailView: View {
                         Label {
                             Text("Ver histórico")
                         } icon: {
-                            Icon("history", size: 20)
+                            Icon("History", size: 20)
                         }
                     }
                     .buttonStyle(SecondaryButtonStyle())
@@ -372,7 +372,7 @@ struct EnvelopeDetailView: View {
                         Label {
                             Text("Anular envelope")
                         } icon: {
-                            Icon("block", size: 20)
+                            Icon("Ban", size: 20)
                         }
                     }
                     .buttonStyle(SecondaryButtonStyle(tone: Theme.danger600))
@@ -464,7 +464,7 @@ struct RecipientRow: View {
                         .lineLimit(1)
                 }
                 HStack(spacing: 6) {
-                    Icon(recipient.deliveryChannel.symbol, size: 16)
+                    Icon(recipient.deliveryChannel.icon, size: 16)
                     Text(recipient.deliveryChannel.label)
                     if recipient.kind != .cc, let auth = recipient.authLabel ?? recipient.authentication?.label {
                         Text("·")

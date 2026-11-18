@@ -115,8 +115,10 @@ extension Color {
     }
 }
 
-/// Ícone Material Symbols Rounded 500 do catálogo ("ms-<nome>", "-fill" para o cheio) ou o glifo do WhatsApp
-/// ("brand-whatsapp"). Tamanhos da escala do app: 16, 18, 20, 24, 28, 32, 40, 48.
+/// Ícone Hugeicons (Stroke Rounded) do catálogo, com os nomes do app web ("CircleCheck"; "-cheio" para a versão cheia,
+/// "CircleCheck-cheio") ou o glifo do WhatsApp ("brand-whatsapp"). Tamanhos da escala do app: 16, 18, 20, 24, 28, 32, 40,
+/// 48. Cada tamanho é um imageset ("CircleCheck-cheio-16"), com o traço da escala daquele tamanho, gerado por
+/// `node scripts/icons/build.mjs` a partir de scripts/icons/map.json ("ios").
 struct Icon: View {
     let name: String
     var size: CGFloat = 20
@@ -127,11 +129,26 @@ struct Icon: View {
     }
 
     var body: some View {
-        Image(name.hasPrefix("brand-") ? name : "ms-\(name)")
-            .renderingMode(.template)
+        Self.image(name, size: size)
             .resizable()
             .scaledToFit()
             .frame(width: size, height: size)
             .accessibilityHidden(true)
+    }
+
+    /// A imagem do catálogo, no tamanho natural do imageset (barra de abas e menus usam o de 24).
+    static func image(_ name: String, size: CGFloat = 24) -> Image {
+        Image(asset(name, size: size)).renderingMode(.template)
+    }
+
+    private static let scale = [16, 18, 20, 24, 28, 32, 40, 48]
+
+    /// Imageset do tamanho pedido ou, se o map.json não gera esse tamanho para o ícone, o do tamanho mais próximo: o
+    /// desenho é o mesmo, só o traço fica o de outro tamanho.
+    static func asset(_ name: String, size: CGFloat) -> String {
+        if name.hasPrefix("brand-") { return name }
+        let wanted = Int(size.rounded())
+        let sizes = ([wanted] + scale.sorted { abs($0 - wanted) < abs($1 - wanted) }).map { "\(name)-\($0)" }
+        return sizes.first { UIImage(named: $0) != nil } ?? sizes[0]
     }
 }

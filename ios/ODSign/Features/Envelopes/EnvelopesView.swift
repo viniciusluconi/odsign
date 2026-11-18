@@ -96,7 +96,7 @@ struct EnvelopesView: View {
                     LoadingView()
                 } else if model.items.isEmpty && model.error == nil {
                     EmptyStateView(
-                        symbol: model.search.isEmpty ? "inbox" : "search",
+                        icon: model.search.isEmpty ? "Inbox" : "Search",
                         title: model.search.isEmpty ? app.envelopesFilter.emptyMessage : "Nada encontrado para “\(model.search)”.",
                         message: model.search.isEmpty ? nil : "Busque pelo assunto ou pelo nome ou e-mail de um destinatário."
                     )
@@ -119,7 +119,7 @@ struct EnvelopesView: View {
                         Button {
                             app.startNewEnvelope()
                         } label: {
-                            Icon("add", size: 24)
+                            Icon("Plus", size: 24)
                         }
                         .accessibilityLabel("Enviar documento")
                     }

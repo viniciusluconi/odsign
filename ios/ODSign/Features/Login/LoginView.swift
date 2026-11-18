@@ -72,9 +72,9 @@ struct LoginView: View {
 
     private var featureList: some View {
         VStack(alignment: .leading, spacing: 14) {
-            feature("send", "Envie PDFs e fotos de documentos por e-mail, WhatsApp ou SMS")
-            feature("notifications", "Saiba na hora quando alguém assinar")
-            feature("verified", "Baixe o documento assinado com a trilha de assinaturas")
+            feature("Send", "Envie PDFs e fotos de documentos por e-mail, WhatsApp ou SMS")
+            feature("Bell", "Saiba na hora quando alguém assinar")
+            feature("BadgeCheck", "Baixe o documento assinado com a trilha de assinaturas")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -107,7 +107,7 @@ struct InactiveView: View {
     var body: some View {
         VStack(spacing: 20) {
             Spacer()
-            Icon("lock", size: 48)
+            Icon("Lock", size: 48)
                 .foregroundStyle(Theme.ink500)
             Text("Acesso suspenso")
                 .font(Theme.display(26))

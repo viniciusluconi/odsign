@@ -39,7 +39,7 @@ struct AccountView: View {
                         Label {
                             Text("Bloquear com \(app.biometryName)")
                         } icon: {
-                            Icon("lock", size: 20).foregroundStyle(Theme.accent)
+                            Icon("Lock", size: 20).foregroundStyle(Theme.accent)
                         }
                     }
                     .font(Theme.body(16))
@@ -53,7 +53,7 @@ struct AccountView: View {
                         Label {
                             Text("Notificações no iPhone")
                         } icon: {
-                            Icon("notifications", size: 20).foregroundStyle(Theme.accent)
+                            Icon("Bell", size: 20).foregroundStyle(Theme.accent)
                         }
                         Spacer()
                         Text(pushLabel)
@@ -83,9 +83,9 @@ struct AccountView: View {
                     Text("Os avisos seguem as suas preferências em Configurações › Notificações do ODSign.")
                 }
                 Section {
-                    linkRow("Central de ajuda", icon: "help", url: app.me?.links.help)
-                    linkRow("Termos de uso", icon: "policy", url: app.me?.links.terms)
-                    linkRow("Política de privacidade", icon: "shield_lock", url: app.me?.links.privacy)
+                    linkRow("Central de ajuda", icon: "CircleHelp", url: app.me?.links.help)
+                    linkRow("Termos de uso", icon: "FileBadge", url: app.me?.links.terms)
+                    linkRow("Política de privacidade", icon: "ShieldLock", url: app.me?.links.privacy)
                 } header: {
                     Text("Ajuda e informações")
                 }
@@ -96,7 +96,7 @@ struct AccountView: View {
                         Label {
                             Text("Sair")
                         } icon: {
-                            Icon("logout", size: 20)
+                            Icon("LogOut", size: 20)
                         }
                     }
                     .accessibilityIdentifier("sign-out")
@@ -157,7 +157,7 @@ struct AccountView: View {
                     Icon(icon, size: 20).foregroundStyle(Theme.accent)
                 }
                 Spacer()
-                Icon("open_in_new", size: 16)
+                Icon("ExternalLink", size: 16)
                     .foregroundStyle(Theme.ink500)
             }
             .font(Theme.body(16))

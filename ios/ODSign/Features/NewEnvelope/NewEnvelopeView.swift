@@ -155,7 +155,7 @@ struct NewEnvelopeView: View {
                     Label {
                         Text("Seguir a ordem da lista")
                     } icon: {
-                        Icon("format_list_numbered", size: 20)
+                        Icon("ListOrdered", size: 20)
                     }
                 }
                 .font(Theme.body(16))
@@ -169,7 +169,7 @@ struct NewEnvelopeView: View {
                             Text(problem)
                                 .font(Theme.body(14))
                         } icon: {
-                            Icon("error", size: 18)
+                            Icon("CircleAlert", size: 18)
                         }
                         .foregroundStyle(Theme.danger600)
                     }
@@ -222,7 +222,7 @@ struct NewEnvelopeView: View {
         Section {
             ForEach(model.draft.files) { file in
                 HStack(spacing: 12) {
-                    Icon(file.fileExtension == "pdf" ? "picture_as_pdf" : (["jpg", "jpeg", "png"].contains(file.fileExtension) ? "photo_camera" : "description"), size: 24)
+                    Icon(file.fileExtension == "pdf" ? "FilePdf" : (["jpg", "jpeg", "png"].contains(file.fileExtension) ? "Camera" : "FileText"), size: 24)
                         .foregroundStyle(Theme.accent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(file.filename)
@@ -242,24 +242,24 @@ struct NewEnvelopeView: View {
                 Button {
                     showImporter = true
                 } label: {
-                    Label { Text("Escolher arquivo") } icon: { Image("ms-folder_open") }
+                    Label { Text("Escolher arquivo") } icon: { Icon.image("FolderOpen") }
                 }
                 if DocumentScannerView.isSupported {
                     Button {
                         showScanner = true
                     } label: {
-                        Label { Text("Digitalizar com a câmera") } icon: { Image("ms-document_scanner") }
+                        Label { Text("Digitalizar com a câmera") } icon: { Icon.image("ScanLine") }
                     }
                 }
                 PhotosPicker(selection: $photoItems, maxSelectionCount: 10, matching: .images) {
-                    Label { Text("Escolher fotos") } icon: { Image("ms-photo_camera") }
+                    Label { Text("Escolher fotos") } icon: { Icon.image("Camera") }
                 }
             } label: {
                 Label {
                     Text(model.draft.files.isEmpty ? "Adicionar documento" : "Adicionar outro documento")
                         .font(Theme.strong(16))
                 } icon: {
-                    Icon("upload_file", size: 20)
+                    Icon("FileUp", size: 20)
                 }
                 .foregroundStyle(Theme.accent)
             }
@@ -300,7 +300,7 @@ struct NewEnvelopeView: View {
                     Text("Adicionar destinatário")
                         .font(Theme.strong(16))
                 } icon: {
-                    Icon("person_add", size: 20)
+                    Icon("UserPlus", size: 20)
                 }
                 .foregroundStyle(Theme.accent)
             }
@@ -363,7 +363,7 @@ struct DraftRecipientRow: View {
                     .foregroundStyle(Theme.ink700)
                     .lineLimit(1)
                 HStack(spacing: 6) {
-                    Icon(recipient.channel.symbol, size: 16)
+                    Icon(recipient.channel.icon, size: 16)
                     Text(recipient.channel.label)
                     Text("·")
                     Text(recipient.kind.signs ? recipient.authMethod.label : recipient.kind.label)
@@ -378,7 +378,7 @@ struct DraftRecipientRow: View {
                 }
             }
             Spacer(minLength: 0)
-            Icon("chevron_right", size: 18)
+            Icon("ChevronRight", size: 18)
                 .foregroundStyle(Theme.ink500)
         }
         .contentShape(Rectangle())
@@ -402,7 +402,7 @@ struct SentView: View {
     var body: some View {
         VStack(spacing: 16) {
             Spacer()
-            Icon("check_circle-fill", size: 48)
+            Icon("CircleCheck-cheio", size: 48)
                 .foregroundStyle(Theme.selo)
             Text("Envelope enviado")
                 .font(Theme.display(26))

@@ -6,7 +6,7 @@ public struct AppNotification: Codable, Hashable, Identifiable, Sendable {
     public let type: String
     public let category: String
     public let categoryLabel: String?
-    /// Nome do ícone no site (FilePen, Eye, PenLine...), traduzido para o Material Symbols do app.
+    /// Nome do ícone no site (FilePen, Eye, PenLine...), o mesmo do catálogo de ícones do app.
     public let icon: String
     /// accent, success, danger, warning ou neutral.
     public let tone: String
@@ -44,22 +44,11 @@ public struct AppNotification: Codable, Hashable, Identifiable, Sendable {
 
     public var notificationTone: Tone { Tone(rawValue: tone) ?? .neutral }
 
-    /// Material Symbol do aviso (o mesmo desenho que o site usa para cada nome).
-    public var symbolName: String { Self.symbols[icon] ?? "info" }
+    /// Ícone do aviso no app: o mesmo nome (e desenho) do site, se o catálogo do app o tem; senão, Info.
+    public var iconName: String { Self.icons.contains(icon) ? icon : "Info" }
 
-    static let symbols: [String: String] = [
-        "FilePen": "edit_document",
-        "Eye": "visibility",
-        "PenLine": "signature",
-        "FileCheck": "task",
-        "CircleX": "cancel",
-        "AlarmClock": "alarm",
-        "Clock": "schedule",
-        "Ban": "block",
-        "TriangleAlert": "warning",
-        "MessageCircle": "chat",
-        "Info": "info",
-    ]
+    /// Os ícones dos avisos de envelope (`MobileApp::NOTIFICATION_TYPES`) que o catálogo do app traz em 20 pt.
+    static let icons: Set<String> = ["FilePen", "Eye", "PenLine", "FileCheck", "CircleX", "AlarmClock", "Clock", "Ban", "TriangleAlert", "MessageCircle", "Info"]
 
     /// O mesmo aviso marcado como lido (para a lista mudar na hora, antes da resposta do servidor).
     public func marking(read: Bool? = nil, archived: Bool? = nil) -> AppNotification {

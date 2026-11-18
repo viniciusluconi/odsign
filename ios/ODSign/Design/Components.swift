@@ -71,7 +71,7 @@ struct RecipientStatusBadge: View {
     var body: some View {
         let colors = Theme.colors(status.tone)
         HStack(spacing: 4) {
-            Icon(status.symbol, size: 16)
+            Icon(status.icon, size: 16)
             Text(status.label)
                 .font(Theme.label(12, relativeTo: .caption))
         }
@@ -170,7 +170,7 @@ struct AvatarView: View {
 // MARK: - Estados: vazio, erro, carregando, aviso rápido
 
 struct EmptyStateView: View {
-    let symbol: String
+    let icon: String
     let title: String
     var message: String?
     var actionTitle: String?
@@ -178,7 +178,7 @@ struct EmptyStateView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Icon(symbol, size: 40)
+            Icon(icon, size: 40)
                 .foregroundStyle(Theme.ink500)
             Text(title)
                 .font(Theme.subtitle(17))
@@ -212,7 +212,7 @@ struct NoticeBanner: View {
     var body: some View {
         let colors = Theme.colors(tone)
         HStack(alignment: .top, spacing: 10) {
-            Icon(tone == .danger ? "error-fill" : (tone == .warning ? "warning-fill" : "info-fill"), size: 20)
+            Icon(tone == .danger ? "CircleAlert-cheio" : (tone == .warning ? "TriangleAlert-cheio" : "Info-cheio"), size: 20)
                 .foregroundStyle(colors.foreground)
             VStack(alignment: .leading, spacing: 6) {
                 Text(message)
@@ -251,7 +251,7 @@ struct ToastView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Icon(toast.isError ? "error-fill" : "check_circle-fill", size: 20)
+            Icon(toast.isError ? "CircleAlert-cheio" : "CircleCheck-cheio", size: 20)
                 .foregroundStyle(toast.isError ? Theme.danger600 : Theme.success600)
             Text(toast.message)
                 .font(Theme.label(14))

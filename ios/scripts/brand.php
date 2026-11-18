@@ -5,30 +5,19 @@
  *
  * - fonte DM Sans (400, 500, 600, 700), os mesmos TTF dos PDFs (resources/fonts, instâncias da fonte variável do Google
  *   Fonts), com a licença SIL OFL;
- * - ícones Material Symbols Rounded peso 500 (@material-symbols/svg-500) e o glifo do WhatsApp, em SVG no catálogo;
  * - logotipos oficiais de public/brand;
  * - ícone do app a partir de docs/identidade-visual/06-icone-app (claro, escuro e tingido do iOS 18+);
  * - cores AccentColor (ultramar) e LaunchBackground (branco).
  *
- * Uso: php ios/scripts/brand.php   (na raiz do repositório; precisa de node_modules e da extensão GD)
+ * Os ícones (Assets.xcassets/Icons: Hugeicons Stroke Rounded e o glifo do WhatsApp) não saem daqui: vêm do mesmo gerador
+ * do app web, `node scripts/icons/build.mjs`, a partir de scripts/icons/map.json ("ios").
+ *
+ * Uso: php ios/scripts/brand.php   (na raiz do repositório; precisa da extensão GD)
  */
 
 $root = dirname(__DIR__, 2);
 $app = "{$root}/ios/ODSign/Resources";
 $assets = "{$app}/Assets.xcassets";
-
-/** Símbolos do app (nome do Material Symbols; "-fill" é o desenho cheio). Ícone novo: acrescente aqui e rode de novo. */
-$symbols = [
-    'home', 'home-fill', 'description', 'description-fill', 'notifications', 'notifications-fill', 'account_circle', 'account_circle-fill',
-    'add', 'search', 'signature', 'edit_document', 'contract_edit', 'send', 'forward_to_inbox', 'download', 'ios_share', 'history',
-    'check_circle', 'check_circle-fill', 'cancel', 'cancel-fill', 'schedule', 'schedule-fill', 'alarm', 'block', 'block-fill',
-    'warning', 'warning-fill', 'task', 'visibility', 'mail', 'sms', 'chat', 'lock', 'link', 'draw', 'password', 'id_card',
-    'familiar_face_and_zone', 'photo_camera', 'document_scanner', 'upload_file', 'picture_as_pdf', 'folder_open', 'close',
-    'chevron_right', 'more_horiz', 'logout', 'help', 'open_in_new', 'error', 'error-fill', 'info', 'info-fill', 'edit', 'delete',
-    'person_add', 'person', 'format_list_numbered', 'refresh', 'done_all', 'archive', 'unarchive', 'inbox', 'group', 'verified',
-    'verified-fill', 'hourglass_top', 'drafts', 'filter_list', 'key', 'mobile', 'domain', 'settings', 'policy', 'shield_lock',
-    'notifications_off', 'mark_email_read', 'arrow_forward', 'badge', 'contact_mail',
-];
 
 function out(string $msg): void
 {
@@ -88,41 +77,8 @@ foreach (glob("{$app}/Fonts/LICENSE-*.txt") as $old) {
 }
 copy("{$root}/resources/fonts/OFL-DMSans.txt", "{$app}/Fonts/LICENSE-DMSans.txt");
 
-// ---------------------------------------------------------------- catálogo: ícones, marca e cores
+// ---------------------------------------------------------------- catálogo: marca e cores (Icons vem de scripts/icons/build.mjs)
 writeJson("{$assets}/Contents.json", ['info' => catalogInfo()]);
-$icons = "{$assets}/Icons";
-if (is_dir($icons)) {
-    foreach (glob("{$icons}/*.imageset/*") as $f) {
-        unlink($f);
-    }
-    foreach (glob("{$icons}/*.imageset") as $d) {
-        rmdir($d);
-    }
-}
-writeJson("{$icons}/Contents.json", ['info' => catalogInfo()]);
-$template = fn (string $file) => [
-    'images' => [['filename' => $file, 'idiom' => 'universal']],
-    'info' => catalogInfo(),
-    'properties' => ['preserves-vector-representation' => true, 'template-rendering-intent' => 'template'],
-];
-foreach ($symbols as $symbol) {
-    $src = "{$root}/node_modules/@material-symbols/svg-500/rounded/{$symbol}.svg";
-    if (! is_file($src)) {
-        throw new RuntimeException("Símbolo inexistente: {$symbol}");
-    }
-    $set = "{$icons}/ms-{$symbol}.imageset";
-    @mkdir($set, 0777, true);
-    // Tamanho natural de 24 pt (o da barra de abas); nas telas o app redimensiona pela escala de ícones.
-    file_put_contents("{$set}/{$symbol}.svg", preg_replace('/\swidth="48" height="48"/', ' width="24" height="24"', (string) file_get_contents($src), 1));
-    writeJson("{$set}/Contents.json", $template("{$symbol}.svg"));
-}
-// WhatsApp: marca de terceiro (fora dos Material Symbols), o mesmo glifo do WhatsAppIcon do site.
-$vue = (string) file_get_contents("{$root}/resources/js/Components/icons/WhatsAppIcon.vue");
-preg_match('/\sd="([^"]+)"/', $vue, $m) || throw new RuntimeException('Glifo do WhatsApp não encontrado.');
-@mkdir("{$icons}/brand-whatsapp.imageset", 0777, true);
-file_put_contents("{$icons}/brand-whatsapp.imageset/whatsapp.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="-2.4 -2.4 28.8 28.8"><path d="'.$m[1].'"/></svg>'."\n");
-writeJson("{$icons}/brand-whatsapp.imageset/Contents.json", $template('whatsapp.svg'));
-out(count($symbols).' símbolos e o WhatsApp');
 
 $brand = "{$assets}/Brand";
 writeJson("{$brand}/Contents.json", ['info' => catalogInfo()]);

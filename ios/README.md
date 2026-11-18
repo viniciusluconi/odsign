@@ -18,11 +18,18 @@ Testes do núcleo (Swift 6.2 num contêiner):
 docker run --rm -v "$PWD/ios/ODSignCore":/pkg:ro swift:6.2-noble bash -c 'cp -r /pkg /tmp/p && cd /tmp/p && swift test'
 ```
 
-Recursos de marca (fonte DM Sans, ícones Material Symbols, logotipos e ícone do app), depois de mudar a lista de
-ícones em `scripts/brand.php` ou os arquivos de marca:
+Recursos de marca (fonte DM Sans, logotipos, cores e ícone do app), depois de mudar os arquivos de marca:
 
 ```bash
 php ios/scripts/brand.php
+```
+
+Ícones (Hugeicons Stroke Rounded, os mesmos do app web), depois de mudar `scripts/icons/map.json` › `ios` (o nome e os
+tamanhos em que as telas usam cada ícone; `docs/design-system.md` › Ícones): o gerador do app web também grava o catálogo
+do iPhone (`ODSign/Resources/Assets.xcassets/Icons`), um imageset por tamanho com o traço da escala já em contorno.
+
+```bash
+node scripts/icons/build.mjs
 ```
 
 Fixtures da API do app (as respostas reais que os testes do núcleo decodificam), depois de mudar a API do app:

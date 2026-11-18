@@ -54,7 +54,7 @@ struct HomeView: View {
                             Label {
                                 Text("Enviar documento para assinatura")
                             } icon: {
-                                Icon("send", size: 20)
+                                Icon("Send", size: 20)
                             }
                         }
                         .buttonStyle(PrimaryButtonStyle())
@@ -100,16 +100,16 @@ struct HomeView: View {
 
     private func stats(_ overview: HomeOverview) -> some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            StatCard(title: "Para você assinar", value: overview.action, icon: "edit_document", tone: overview.action > 0 ? .accent : .neutral) {
+            StatCard(title: "Para você assinar", value: overview.action, icon: "FilePen", tone: overview.action > 0 ? .accent : .neutral) {
                 app.showEnvelopes(.action)
             }
-            StatCard(title: "Em curso", value: overview.waiting, icon: "hourglass_top", tone: .accent) {
+            StatCard(title: "Em curso", value: overview.waiting, icon: "Hourglass", tone: .accent) {
                 app.showEnvelopes(.waiting)
             }
-            StatCard(title: "Expiram em 7 dias", value: overview.expiring, icon: "alarm", tone: overview.expiring > 0 ? .warning : .neutral) {
+            StatCard(title: "Expiram em 7 dias", value: overview.expiring, icon: "AlarmClock", tone: overview.expiring > 0 ? .warning : .neutral) {
                 app.showEnvelopes(.waiting)
             }
-            StatCard(title: "Concluídos (6 meses)", value: overview.completed, icon: "check_circle", tone: .success) {
+            StatCard(title: "Concluídos (6 meses)", value: overview.completed, icon: "CircleCheck", tone: .success) {
                 app.showEnvelopes(.completed)
             }
         }
@@ -141,7 +141,7 @@ struct HomeView: View {
                 app.showEnvelopes(.all)
             }
             if rows.isEmpty {
-                EmptyStateView(symbol: "description", title: "Nenhum envelope ainda", message: "Os envelopes que você enviar ou receber aparecem aqui.")
+                EmptyStateView(icon: "FileText", title: "Nenhum envelope ainda", message: "Os envelopes que você enviar ou receber aparecem aqui.")
                     .card()
             } else {
                 VStack(spacing: 0) {

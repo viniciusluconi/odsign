@@ -51,21 +51,21 @@ struct MainTabView: View {
         @Bindable var app = app
         TabView(selection: $app.selectedTab) {
             HomeView()
-                .tabItem { tabLabel("Início", icon: "home", tab: .home) }
+                .tabItem { tabLabel("Início", icon: "House", tab: .home) }
                 .tag(AppTab.home)
             EnvelopesView()
-                .tabItem { tabLabel("Envelopes", icon: "description", tab: .envelopes) }
+                .tabItem { tabLabel("Envelopes", icon: "FileText", tab: .envelopes) }
                 .tag(AppTab.envelopes)
             Color.clear
-                .tabItem { Label { Text("Enviar") } icon: { Image("ms-add") } }
+                .tabItem { Label { Text("Enviar") } icon: { Icon.image("Plus") } }
                 .tag(AppTab.send)
                 .accessibilityIdentifier("tab-send")
             NotificationsView()
-                .tabItem { tabLabel("Notificações", icon: "notifications", tab: .notifications) }
+                .tabItem { tabLabel("Notificações", icon: "Bell", tab: .notifications) }
                 .badge(app.summary.unseen)
                 .tag(AppTab.notifications)
             AccountView()
-                .tabItem { tabLabel("Conta", icon: "account_circle", tab: .account) }
+                .tabItem { tabLabel("Conta", icon: "CircleUser", tab: .account) }
                 .tag(AppTab.account)
         }
         .onChange(of: app.selectedTab) { previous, current in
@@ -85,7 +85,7 @@ struct MainTabView: View {
         Label {
             Text(title)
         } icon: {
-            Image(app.selectedTab == tab ? "ms-\(icon)-fill" : "ms-\(icon)")
+            Icon.image(app.selectedTab == tab ? "\(icon)-cheio" : icon)
         }
     }
 }

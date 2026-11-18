@@ -65,7 +65,10 @@ final class DecodingTests: XCTestCase {
         let page = try decode(NotificationPage.self, "notifications")
         XCTAssertEqual(page.summary, NotificationSummary(unseen: 1, unread: 1))
         let signed = try XCTUnwrap(page.data.first { $0.type == "envelope.signed" })
-        XCTAssertEqual(signed.symbolName, "signature")
+        XCTAssertEqual(signed.iconName, "PenLine")
+        // Nome do site que o catálogo do app não tem (o Trash2 do pedido de exclusão): o aviso usa Info.
+        let deletion = AppNotification(id: 9, type: "platform.account_deletion", category: "account", categoryLabel: nil, icon: "Trash2", tone: "neutral", actor: nil, title: "Pedido de exclusão", body: nil, url: nil, read: false, seen: false, createdAt: nil, envelopeId: nil)
+        XCTAssertEqual(deletion.iconName, "Info")
         XCTAssertEqual(signed.notificationTone, .accent)
         XCTAssertEqual(signed.envelopeId?.count, 36)
         XCTAssertFalse(signed.read)

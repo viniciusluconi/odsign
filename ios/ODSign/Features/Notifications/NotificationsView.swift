@@ -107,7 +107,7 @@ struct NotificationsView: View {
                         Button {
                             Task { await model.apply(item.read ? .unread : .read, ids: [item.id], app) }
                         } label: {
-                            Label { Text(item.read ? "Não lida" : "Lida") } icon: { Image("ms-mark_email_read") }
+                            Label { Text(item.read ? "Não lida" : "Lida") } icon: { Icon.image("MailCheck") }
                         }
                         .tint(Theme.accent)
                     }
@@ -115,7 +115,7 @@ struct NotificationsView: View {
                         Button {
                             Task { await model.apply(item.archived ? .unarchive : .archive, ids: [item.id], app) }
                         } label: {
-                            Label { Text(item.archived ? "Desarquivar" : "Arquivar") } icon: { Image(item.archived ? "ms-unarchive" : "ms-archive") }
+                            Label { Text(item.archived ? "Desarquivar" : "Arquivar") } icon: { Icon.image(item.archived ? "ArchiveRestore" : "Archive") }
                         }
                         .tint(Theme.grafite)
                     }
@@ -136,7 +136,7 @@ struct NotificationsView: View {
                 if model.loading && model.items.isEmpty {
                     LoadingView()
                 } else if model.items.isEmpty && model.error == nil {
-                    EmptyStateView(symbol: "notifications", title: emptyTitle, message: "Os avisos de assinaturas, recusas e prazos dos seus envelopes aparecem aqui.")
+                    EmptyStateView(icon: "Bell", title: emptyTitle, message: "Os avisos de assinaturas, recusas e prazos dos seus envelopes aparecem aqui.")
                 }
             }
             .refreshable { await model.load(app) }
@@ -154,15 +154,15 @@ struct NotificationsView: View {
                         Button {
                             Task { await model.apply(.read, ids: nil, app) }
                         } label: {
-                            Label { Text("Marcar todas como lidas") } icon: { Image("ms-done_all") }
+                            Label { Text("Marcar todas como lidas") } icon: { Icon.image("CheckCheck") }
                         }
                         Button {
                             Task { await model.apply(.archive, ids: nil, app) }
                         } label: {
-                            Label { Text("Arquivar as lidas") } icon: { Image("ms-archive") }
+                            Label { Text("Arquivar as lidas") } icon: { Icon.image("Archive") }
                         }
                     } label: {
-                        Icon("more_horiz", size: 24)
+                        Icon("MoreHorizontal", size: 24)
                     }
                     .accessibilityLabel("Mais ações")
                 }
@@ -200,7 +200,7 @@ struct NotificationRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             let colors = Theme.colors(item.notificationTone)
-            Icon(item.symbolName, size: 20)
+            Icon(item.iconName, size: 20)
                 .foregroundStyle(colors.foreground)
                 .frame(width: 40, height: 40)
                 .background(Circle().fill(colors.background))
