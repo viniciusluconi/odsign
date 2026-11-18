@@ -78,7 +78,7 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                                     <span class="hidden max-w-md text-xs text-ink-700 sm:block">{{ a.description }}</span>
                                     <!-- Sob o nome, o que as colunas escondidas mostrariam: modelo, envios do mês e situação (celular). -->
                                     <span class="block truncate text-xs text-ink-700 xl:hidden">{{ templateOf(a) ? `${templateOf(a)!.name} (${templateOf(a)!.status_label.toLowerCase()})` : 'Sem modelo' }} · {{ a.sent_month }} no mês</span>
-                                    <span class="mt-0.5 inline-flex items-center gap-1 text-xs sm:hidden"><component :is="state(a).icon" :size="16" filled class="shrink-0" :class="TONE_TEXT[state(a).tone]" />{{ state(a).label }}</span>
+                                    <span class="mt-0.5 inline-flex items-center gap-1 text-xs sm:hidden"><component :is="state(a).icon" :size="16" class="shrink-0" :class="TONE_TEXT[state(a).tone]" />{{ state(a).label }}</span>
                                 </span>
                             </button>
                         </td>
@@ -91,9 +91,9 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                         </td>
                         <td class="hidden sm:table-cell">
                             <UiTooltip v-if="state(a).detail" :text="state(a).detail">
-                                <span class="inline-flex items-center gap-1.5 text-sm whitespace-nowrap"><component :is="state(a).icon" :size="18" filled class="shrink-0" :class="TONE_TEXT[state(a).tone]" />{{ state(a).label }}</span>
+                                <span class="inline-flex items-center gap-1.5 text-sm whitespace-nowrap"><component :is="state(a).icon" :size="18" class="shrink-0" :class="TONE_TEXT[state(a).tone]" />{{ state(a).label }}</span>
                             </UiTooltip>
-                            <span v-else class="inline-flex items-center gap-1.5 text-sm whitespace-nowrap"><component :is="state(a).icon" :size="18" filled class="shrink-0" :class="TONE_TEXT[state(a).tone]" />{{ state(a).label }}</span>
+                            <span v-else class="inline-flex items-center gap-1.5 text-sm whitespace-nowrap"><component :is="state(a).icon" :size="18" class="shrink-0" :class="TONE_TEXT[state(a).tone]" />{{ state(a).label }}</span>
                             <span v-if="a.key === 'phone_verification' && a.required && a.active" class="mt-1 block"><UiBadge tone="accent">Obrigatória</UiBadge></span>
                         </td>
                         <td class="hidden tabular-nums xl:table-cell">{{ a.sent_month }}</td>

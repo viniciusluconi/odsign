@@ -427,7 +427,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                 <div class="space-y-6">
                     <UiCard title="Saúde da conexão">
                         <div class="flex items-start gap-3">
-                            <component :is="current.s.icon" :size="20" filled class="shrink-0" :class="TONE_TEXT[current.s.tone]" />
+                            <component :is="current.s.icon" :size="20" class="shrink-0" :class="TONE_TEXT[current.s.tone]" />
                             <div class="min-w-0">
                                 <p class="text-sm font-medium">{{ current.s.label }}</p>
                                 <p class="text-sm break-words text-ink-700">{{ current.s.detail }}</p>

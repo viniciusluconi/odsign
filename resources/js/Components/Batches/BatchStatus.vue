@@ -15,5 +15,5 @@ const look = computed(() => {
 </script>
 
 <template>
-    <UiBadge :tone="look.tone"><component :is="look.icon" :size="16" filled aria-hidden="true" />{{ look.text }}</UiBadge>
+    <UiBadge :tone="look.tone"><component :is="look.icon" :size="16" aria-hidden="true" />{{ look.text }}</UiBadge>
 </template>

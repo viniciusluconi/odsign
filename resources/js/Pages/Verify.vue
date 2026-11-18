@@ -58,7 +58,7 @@ const sealChecks = computed(() =>
         <div v-if="r" class="mb-8 space-y-3">
             <!-- Veredito -->
             <div class="flex items-start gap-3 rounded-canto-lg border p-4" :class="r.valid ? 'border-success-600 bg-success-100' : 'border-danger-600 bg-danger-100'" role="status">
-                <ShieldCheck v-if="r.valid" :size="24" filled class="shrink-0 text-success-600" /><ShieldX v-else :size="24" filled class="shrink-0 text-danger-600" />
+                <ShieldCheck v-if="r.valid" :size="24" class="shrink-0 text-success-600" /><ShieldX v-else :size="24" class="shrink-0 text-danger-600" />
                 <div class="min-w-0 flex-1">
                     <p class="font-semibold">{{ headline }}</p>
                     <p v-if="!r.valid" class="mt-1 text-sm">O hash SHA-256 não corresponde a nenhum contrato final nem comprovante selado. Qualquer alteração no arquivo muda o hash.</p>
@@ -84,7 +84,7 @@ const sealChecks = computed(() =>
                     <dd>
                         <ul class="space-y-2">
                             <li v-for="s in r.signers" :key="s.name + s.signed_at" class="flex items-start gap-2">
-                                <CircleCheck :size="18" filled class="mt-0.5 shrink-0 text-success-600" aria-hidden="true" />
+                                <CircleCheck :size="18" class="mt-0.5 shrink-0 text-success-600" aria-hidden="true" />
                                 <span class="min-w-0">
                                     <span class="font-medium">{{ s.name }}</span>
                                     <span class="text-ink-700 tabular-nums"> · {{ formatDateTime(s.signed_at) }}</span>
@@ -98,7 +98,7 @@ const sealChecks = computed(() =>
 
             <!-- 1) Correspondência de hash -->
             <div class="flex items-start gap-2 rounded-md border border-ink-100 bg-white p-3 text-sm">
-                <component :is="icon(r.valid)" :size="18" filled class="mt-0.5 shrink-0" :class="tone(r.valid)" />
+                <component :is="icon(r.valid)" :size="18" class="mt-0.5 shrink-0" :class="tone(r.valid)" />
                 <div class="min-w-0 flex-1">
                     <p class="font-medium">Correspondência de hash (SHA-256)</p>
                     <p class="mt-1 text-ink-700">
@@ -113,7 +113,7 @@ const sealChecks = computed(() =>
             <!-- 2) Carimbo do tempo -->
             <ProofStatus v-if="r.valid" kind="timestamp" :proof="r.timestamp ?? null" compact>
                 <p v-if="liveTs" class="mt-2 flex items-start gap-2 text-sm">
-                    <component :is="icon(liveTs.ok)" :size="18" filled class="mt-0.5 shrink-0" :class="tone(liveTs.ok)" />
+                    <component :is="icon(liveTs.ok)" :size="18" class="mt-0.5 shrink-0" :class="tone(liveTs.ok)" />
                     {{ liveTs.ok ? 'Conferido agora: o carimbo da FreeTSA corresponde a este arquivo (assinatura e cadeia válidas).' : `Conferido agora: ${liveTs.reason}` }}
                 </p>
             </ProofStatus>
@@ -121,13 +121,13 @@ const sealChecks = computed(() =>
             <!-- 3) Selo eletrônico -->
             <ProofStatus v-if="r.valid && !liveSeal" kind="seal" :proof="r.seal ?? null" compact />
             <div v-if="liveSeal" class="flex items-start gap-2 rounded-md border border-ink-100 bg-white p-3 text-sm">
-                <component :is="icon(liveSeal.ok)" :size="18" filled class="mt-0.5 shrink-0" :class="tone(liveSeal.ok)" />
+                <component :is="icon(liveSeal.ok)" :size="18" class="mt-0.5 shrink-0" :class="tone(liveSeal.ok)" />
                 <div class="min-w-0 flex-1">
                     <p class="font-medium">Selo eletrônico ICP-Brasil — conferido agora neste arquivo</p>
                     <p v-if="liveSeal.ok" class="mt-1 text-ink-700">Este selo identifica a empresa que emitiu o comprovante e permite verificar sua integridade. O SHA-256 vincula o comprovante à versão final do contrato.</p>
                     <ul class="mt-2 space-y-1">
                         <li v-for="c in sealChecks" :key="c.label" class="flex items-start gap-2">
-                            <component :is="icon(c.ok)" :size="18" filled class="mt-0.5 shrink-0" :class="tone(c.ok)" />{{ c.label }}
+                            <component :is="icon(c.ok)" :size="18" class="mt-0.5 shrink-0" :class="tone(c.ok)" />{{ c.label }}
                         </li>
                     </ul>
                     <p v-if="liveSeal.signer" class="mt-2 text-ink-700">

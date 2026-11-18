@@ -199,7 +199,7 @@ struct RecipientEditorView: View {
                         }
                         Spacer(minLength: 0)
                         if recipient.authMethod == method {
-                            Icon("CircleCheck-cheio", size: 20)
+                            Icon("CircleCheck", size: 20)
                                 .foregroundStyle(Theme.accent)
                         }
                     }

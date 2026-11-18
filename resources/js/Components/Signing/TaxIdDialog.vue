@@ -97,7 +97,7 @@ async function submit() {
                     :class="feedback.tone === 'error' ? 'border-danger-600' : valid ? 'border-success-600' : 'border-ink-500'"
                     @input="onInput"
                 />
-                <CircleCheck v-if="valid && !serverError" :size="24" filled class="absolute top-1/2 right-4 -translate-y-1/2 text-success-600" aria-hidden="true" />
+                <CircleCheck v-if="valid && !serverError" :size="24" class="absolute top-1/2 right-4 -translate-y-1/2 text-success-600" aria-hidden="true" />
             </div>
             <p id="sign-tax-id-help" class="mt-2 text-sm" :class="feedback.tone === 'error' ? 'text-danger-600' : feedback.tone === 'ok' ? 'text-success-600' : 'text-ink-700'" :role="feedback.tone === 'error' ? 'alert' : undefined">{{ feedback.text }}</p>
             <button type="button" class="mt-3 inline-flex items-center gap-1.5 text-sm text-accent-600 hover:underline" @click="toggleLetters">

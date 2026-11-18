@@ -100,13 +100,13 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
             <dl class="space-y-3 text-sm">
                 <UiDetail label="Antes do vencimento">
                     <span class="inline-flex items-center gap-1" :class="reminders.before_ready.ready ? 'text-success-600' : 'text-warning-600'">
-                        <component :is="reminders.before_ready.ready ? CircleCheck : CircleAlert" :size="16" filled class="shrink-0" />{{ reminders.before_ready.ready ? 'pronto' : 'indisponível' }}
+                        <component :is="reminders.before_ready.ready ? CircleCheck : CircleAlert" :size="16" class="shrink-0" />{{ reminders.before_ready.ready ? 'pronto' : 'indisponível' }}
                     </span>
                 </UiDetail>
                 <p v-if="issue(reminders.before_ready)" class="-mt-2 text-xs text-ink-700">{{ issue(reminders.before_ready) }}</p>
                 <UiDetail label="Em atraso">
                     <span class="inline-flex items-center gap-1" :class="reminders.overdue_ready.ready ? 'text-success-600' : 'text-warning-600'">
-                        <component :is="reminders.overdue_ready.ready ? CircleCheck : CircleAlert" :size="16" filled class="shrink-0" />{{ reminders.overdue_ready.ready ? 'pronto' : 'indisponível' }}
+                        <component :is="reminders.overdue_ready.ready ? CircleCheck : CircleAlert" :size="16" class="shrink-0" />{{ reminders.overdue_ready.ready ? 'pronto' : 'indisponível' }}
                     </span>
                 </UiDetail>
                 <p v-if="issue(reminders.overdue_ready)" class="-mt-2 text-xs text-ink-700">{{ issue(reminders.overdue_ready) }}</p>

@@ -237,7 +237,7 @@ const finished = computed(() => !!review.value && !['running', 'queued'].include
                 <h3 class="mb-2 font-semibold">Verificações finais</h3>
                 <ul class="space-y-1">
                     <li v-for="c in review.checks" :key="c.key" class="flex items-center gap-2">
-                        <component :is="c.ok ? CircleCheck : CircleX" :size="18" filled class="shrink-0" :class="c.ok ? 'text-success-600' : 'text-danger-600'" />{{ c.label }}
+                        <component :is="c.ok ? CircleCheck : CircleX" :size="18" class="shrink-0" :class="c.ok ? 'text-success-600' : 'text-danger-600'" />{{ c.label }}
                     </li>
                 </ul>
             </section>

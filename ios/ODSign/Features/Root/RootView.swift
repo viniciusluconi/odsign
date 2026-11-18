@@ -51,21 +51,21 @@ struct MainTabView: View {
         @Bindable var app = app
         TabView(selection: $app.selectedTab) {
             HomeView()
-                .tabItem { tabLabel("Início", icon: "House", tab: .home) }
+                .tabItem { tabLabel("Início", icon: "House") }
                 .tag(AppTab.home)
             EnvelopesView()
-                .tabItem { tabLabel("Envelopes", icon: "FileText", tab: .envelopes) }
+                .tabItem { tabLabel("Envelopes", icon: "FileText") }
                 .tag(AppTab.envelopes)
             Color.clear
                 .tabItem { Label { Text("Enviar") } icon: { Icon.image("Plus") } }
                 .tag(AppTab.send)
                 .accessibilityIdentifier("tab-send")
             NotificationsView()
-                .tabItem { tabLabel("Notificações", icon: "Bell", tab: .notifications) }
+                .tabItem { tabLabel("Notificações", icon: "Bell") }
                 .badge(app.summary.unseen)
                 .tag(AppTab.notifications)
             AccountView()
-                .tabItem { tabLabel("Conta", icon: "CircleUser", tab: .account) }
+                .tabItem { tabLabel("Conta", icon: "CircleUser") }
                 .tag(AppTab.account)
         }
         .onChange(of: app.selectedTab) { previous, current in
@@ -80,12 +80,12 @@ struct MainTabView: View {
         }
     }
 
-    /// Ícone cheio na aba ativa (regra do menu do site).
-    private func tabLabel(_ title: String, icon: String, tab: AppTab) -> some View {
+    /// Ícone em contorno nas duas situações, como no menu do site: a aba ativa se destaca pela cor.
+    private func tabLabel(_ title: String, icon: String) -> some View {
         Label {
             Text(title)
         } icon: {
-            Icon.image(app.selectedTab == tab ? "\(icon)-cheio" : icon)
+            Icon.image(icon)
         }
     }
 }

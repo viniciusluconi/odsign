@@ -34,7 +34,7 @@ const attemptsText = computed(() => {
 
 <template>
     <div class="flex items-start gap-2 rounded-md border border-ink-100 bg-white p-3">
-        <component :is="state.icon" :size="18" filled class="mt-px shrink-0" :class="TONE_TEXT[state.tone]" />
+        <component :is="state.icon" :size="18" class="mt-px shrink-0" :class="TONE_TEXT[state.tone]" />
         <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
                 <p class="min-w-[10rem] flex-1 text-sm font-medium">{{ TITLES[kind] }}</p>

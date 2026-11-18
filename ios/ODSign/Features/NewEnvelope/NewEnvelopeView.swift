@@ -402,7 +402,7 @@ struct SentView: View {
     var body: some View {
         VStack(spacing: 16) {
             Spacer()
-            Icon("CircleCheck-cheio", size: 48)
+            Icon("CircleCheck", size: 48)
                 .foregroundStyle(Theme.selo)
             Text("Envelope enviado")
                 .font(Theme.display(26))

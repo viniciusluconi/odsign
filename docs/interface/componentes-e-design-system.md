@@ -34,7 +34,7 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 | Pílula de situação | `ui/UiBadge.vue`, `ui/UiStatus.vue` (envelope) | 12/700; selo, rascunho, accent e as cores de feedback |
 | Círculo de ícone | `ui/UiIconAvatar.vue` (com `tone`, novo) | entidade com `:color-index` (md nas listas); destaque/situação com `tone`; md 40/20, lg 56/28 |
 | Pessoa | `ui/UiAvatar.vue` | foto ou iniciais, `:color-index` = id, md nas listas |
-| Situação → cor | `lib/tones.ts` (novo) | `TONE_TEXT` (ícone preenchido), `TONE_DOT` (bolinha, com texto ou `sr-only`), `TONE_SOFT` (círculo) |
+| Situação → cor | `lib/tones.ts` (novo) | `TONE_TEXT` (ícone e texto de situação), `TONE_DOT` (bolinha, com texto ou `sr-only`), `TONE_SOFT` (círculo) |
 | Aviso | `ui/UiAlert.vue` | canto reto; danger/warning com role alert, os demais role status; `icon` troca o ícone da situação pelo do canal (SMS, WhatsApp, Google) na caixa de destaque das telas de código (revisão "Assinatura e acesso") |
 | Código de 6 dígitos | `ui/UiCodeInput.vue`, `ui/UiResendButton.vue` e `composables/useCountdown.ts` (revisão "Assinatura e acesso") | o campo só aceita números, com teclado numérico e `one-time-code`; o "Reenviar em N s" / "Enviando…" / "Reenviar código" como link de 44 px; o cronômetro desce a cada segundo e recomeça com o valor do servidor |
 | Toast | `ui/UiToaster.vue` + `lib/toast.ts` | sucesso, informação (ícone Info) e erro; "Desfazer" do flash `undo`; o tempo para com o mouse ou o foco no aviso (revisão "Celular e acessibilidade") |
@@ -99,7 +99,7 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 
 **Correções**
 
-- Novos no kit: `UiRowMenu` (⋮), `UiDetail` (rótulo/valor), `tone` e `filled` no `UiIconAvatar`, `compact` no
+- Novos no kit: `UiRowMenu` (⋮), `UiDetail` (rótulo/valor), `tone` no `UiIconAvatar`, `compact` no
   `UiEmptyState`, `checked` no item do `UiDropdown`, `label` no `UiTabs`, `removeLabel` no `UiChip`, `toneLabel` no
   `PageTab`, `resources/js/lib/tones.ts` e `resources/js/composables/useDialogFocus.ts`.
 - Todas as cópias trocadas: 13 círculos → `UiIconAvatar` (os de 48 px viraram lg 56/28, o tamanho de cabeçalho do design

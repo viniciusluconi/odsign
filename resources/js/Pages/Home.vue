@@ -167,7 +167,7 @@ function lockedTemplates() {
                     </template>
                     <ul class="divide-y divide-ink-100">
                         <li v-for="(s, i) in steps" :key="s.key" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 sm:px-5">
-                            <CircleCheck v-if="s.done" :size="24" filled class="shrink-0 text-success-600" aria-hidden="true" />
+                            <CircleCheck v-if="s.done" :size="24" class="shrink-0 text-success-600" aria-hidden="true" />
                             <span v-else class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-canto-sm bg-ultramar text-xs font-bold text-white" aria-hidden="true">{{ i + 1 }}</span>
                             <div class="min-w-[12rem] flex-1">
                                 <p class="font-medium" :class="{ 'text-ink-700 line-through': s.done }">{{ s.title }}</p>

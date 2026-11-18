@@ -1,7 +1,7 @@
 // Gera os ícones do ODSign a partir do Hugeicons (@hugeicons/core-free-icons, estilo Stroke Rounded, licença MIT), conforme
 // scripts/icons/map.json:
-//   - resources/js/icons/index.ts: um componente Vue por nome usado no app e no Superadmin (veja icon.ts), com a versão
-//     cheia (prop `filled`) para os nomes listados em "fill";
+//   - resources/js/icons/index.ts: um componente Vue por nome usado no app e no Superadmin (veja icon.ts), sempre em
+//     contorno (não há versão cheia desde 18/11/2026);
 //   - ios/ODSign/Resources/Assets.xcassets/Icons: os imagesets do app do iPhone ("ios" no mapa; veja iosSvg), mais o
 //     glifo do WhatsApp de resources/js/Components/icons/WhatsAppIcon.vue.
 // Uso: node scripts/icons/build.mjs   (acrescente o nome e o ícone no map.json e rode de novo)
@@ -74,23 +74,6 @@ export function iconElements(icon) {
     return els.map((e) => element(e, icon));
 }
 
-/**
- * Elementos da versão cheia (`filled`): "fill" no mapa traz, por nome, os índices dos elementos que viram forma cheia
- * (lista) ou { "cheio": [...], "contorno": [...] }, com os que continuam só de traço (alça da lupa, haste do plugue).
- * Os demais elementos são recortados das formas cheias (o check do círculo, os ponteiros do relógio), como no estilo
- * Solid do próprio Hugeicons. `spec`: a do "fill" do mapa ou outra no mesmo formato (a do iPhone).
- */
-export function fillSpec(name, count, spec = map.fill?.[name]) {
-    if (spec === undefined) return null;
-    const solid = Array.isArray(spec) ? spec : spec.cheio;
-    const keep = Array.isArray(spec) ? [] : (spec.contorno ?? []);
-    const all = [...solid, ...keep];
-    if (!solid?.length || all.some((i) => !Number.isInteger(i) || i < 0 || i >= count) || new Set(all).size !== all.length) {
-        throw new Error(`"fill" inválido para ${name}: índices de 0 a ${count - 1}, sem repetir`);
-    }
-    return keep.length ? [solid, keep] : [solid];
-}
-
 /** Traço em px de um tamanho da escala, lido do ICON_STROKE de resources/js/icons/icon.ts (fonte única do traço). */
 export function iconStroke(size) {
     const ts = readFileSync(join(root, 'resources/js/icons/icon.ts'), 'utf8');
@@ -129,15 +112,6 @@ function iosIcon(name) {
     if (own && map.app[name]) throw new Error(`"ios" › "icones" repete um nome de "app": ${name}`);
     if (!own && !map.app[name]) throw new Error(`Nome do iPhone que não está em "app" nem em "ios" › "icones": ${name}`);
     return own ?? map.app[name];
-}
-
-/** Versão cheia de um nome do iPhone: a do "fill" do app web ou, se ele não enche esse nome, a de "ios" › "fill". */
-function iosFill(name, count) {
-    const own = map.ios?.fill?.[name];
-    if (own !== undefined && map.fill?.[name] !== undefined) throw new Error(`"ios" › "fill" repete um nome de "fill": ${name}`);
-    const fill = fillSpec(name, count, own ?? map.fill?.[name]);
-    if (!fill) throw new Error(`"ios" › "cheio" cita um nome sem versão cheia ("fill"): ${name}`);
-    return fill;
 }
 
 let skia;
@@ -223,13 +197,13 @@ const STROKE_PRECISION = 16;
 
 /**
  * Área que um elemento pinta, como o componente de icon.ts o desenha: o traço da escala (k sobre o do desenho), com as
- * pontas e cantos dele, mais o preenchimento quando há (ou sempre, nas formas cheias da versão cheia).
+ * pontas e cantos dele, mais o preenchimento quando o próprio desenho tem (pontos cheios).
  */
-function paint(PK, e, k, icon, solid = false) {
+function paint(PK, e, k, icon) {
     const [tag, a] = typeof e === 'string' ? ['path', { d: e }] : e;
     const form = shape(PK, tag, a, icon);
     const parts = [];
-    if (solid || a.fill === 'currentColor') parts.push(form.copy());
+    if (a.fill === 'currentColor') parts.push(form.copy());
     if (a.stroke !== 'none') {
         const s = form.copy();
         s.transform(STROKE_PRECISION, 0, 0, 0, STROKE_PRECISION, 0, 0, 0, 1);
@@ -337,28 +311,17 @@ function nonzero(d) {
 }
 
 /**
- * SVG de um imageset do iPhone: o desenho de `name` ("Nome" ou "Nome-cheio", nomes de "ios" no mapa) com o traço da
- * escala de `size` (pt, ICON_STROKE) já convertido em contorno, num caminho só, preto (o padrão do SVG; o catálogo usa
- * template rendering, que só aproveita o alfa) e na regra de preenchimento padrão. A versão cheia é recortada como a
- * máscara de icon.ts: formas cheias menos o recorte, mais o que fica só de traço. O CoreSVG do catálogo do Xcode não tem
- * documentação de traço, máscara, fill-rule nem currentColor; um caminho cheio é o mesmo tipo de SVG dos Material
- * Symbols que o catálogo usava.
+ * SVG de um imageset do iPhone: o desenho de `name` (nome de "ios" no mapa) com o traço da escala de `size` (pt,
+ * ICON_STROKE) já convertido em contorno, num caminho só, preto (o padrão do SVG; o catálogo usa template rendering, que
+ * só aproveita o alfa) e na regra de preenchimento padrão. O CoreSVG do catálogo do Xcode não tem documentação de traço,
+ * máscara, fill-rule nem currentColor; um caminho cheio é o mesmo tipo de SVG dos Material Symbols que o catálogo usava.
  */
 export async function iosSvg(name, size) {
-    const filled = name.endsWith('-cheio');
-    const base = filled ? name.slice(0, -'-cheio'.length) : name;
-    const icon = iosIcon(base);
+    const icon = iosIcon(name);
     const els = iconElements(icon);
-    const fill = filled ? iosFill(base, els.length) : null;
     const k = ((iconStroke(size) / size) * 24) / 1.5;
     const PK = await pathKit();
-    let out;
-    if (fill) {
-        const [solid, keep = []] = fill;
-        const cut = els.filter((_, i) => !solid.includes(i) && !keep.includes(i)).map((e) => paint(PK, e, k, icon));
-        const body = combine(PK, [combine(PK, solid.map((i) => paint(PK, els[i], k, icon, true)), PK.PathOp.UNION), combine(PK, cut, PK.PathOp.UNION)], PK.PathOp.DIFFERENCE);
-        out = combine(PK, [body, ...keep.map((i) => paint(PK, els[i], k, icon))], PK.PathOp.UNION);
-    } else out = combine(PK, els.map((e) => paint(PK, e, k, icon)), PK.PathOp.UNION);
+    const out = combine(PK, els.map((e) => paint(PK, e, k, icon)), PK.PathOp.UNION);
     if (!out.simplify()) throw new Error(`Contorno que o Skia não simplificou: ${name}`);
     const d = nonzero(out.toSVGString());
     out.delete();
@@ -383,17 +346,14 @@ function imageset(dir, file, svg) {
 async function writeIos() {
     const ios = map.ios ?? {};
     const sets = [];
-    for (const [key, suffix] of [['tamanhos', ''], ['cheio', '-cheio']]) {
-        for (const [name, sizes] of Object.entries(ios[key] ?? {})) {
-            if (!Array.isArray(sizes) || !sizes.length || new Set(sizes).size !== sizes.length) throw new Error(`"ios" › "${key}" › ${name}: tamanhos da escala, sem repetir`);
-            for (const size of sizes) sets.push(`${name}${suffix}-${size}`);
-        }
+    for (const [name, sizes] of Object.entries(ios.tamanhos ?? {})) {
+        if (!Array.isArray(sizes) || !sizes.length || new Set(sizes).size !== sizes.length) throw new Error(`"ios" › "tamanhos" › ${name}: tamanhos da escala, sem repetir`);
+        for (const size of sizes) sets.push(`${name}-${size}`);
     }
-    for (const name of Object.keys(ios.icones ?? {})) if (!ios.tamanhos?.[name] && !ios.cheio?.[name]) throw new Error(`"ios" › "icones" tem um nome que o iPhone não usa: ${name}`);
-    for (const name of Object.keys(ios.fill ?? {})) if (!ios.cheio?.[name]) throw new Error(`"ios" › "fill" tem um nome sem "cheio": ${name}`);
+    for (const name of Object.keys(ios.icones ?? {})) if (!ios.tamanhos?.[name]) throw new Error(`"ios" › "icones" tem um nome que o iPhone não usa: ${name}`);
     const svgs = await Promise.all(sets.map((set) => iosSvg(set.replace(/-\d+$/, ''), Number(set.match(/\d+$/)[0]))));
-    // WhatsApp: marca de terceiro, fora do Hugeicons; o mesmo glifo e a mesma margem do WhatsAppIcon do site. Já é
-    // cheio, então um imageset serve em qualquer tamanho.
+    // WhatsApp: marca de terceiro, fora do Hugeicons; o mesmo glifo e a mesma margem do WhatsAppIcon do site. O logotipo
+    // é uma forma cheia, sem traço, então um imageset serve em qualquer tamanho.
     const vue = readFileSync(join(root, 'resources/js/Components/icons/WhatsAppIcon.vue'), 'utf8');
     const [glyph, box] = [vue.match(/\sd="([^"]+)"/)?.[1], vue.match(/\sviewBox="([^"]+)"/)?.[1]];
     if (!glyph || !box) throw new Error('Glifo do WhatsApp não encontrado em WhatsAppIcon.vue');
@@ -407,7 +367,6 @@ async function writeIos() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const app = Object.entries(map.app).sort(([a], [b]) => a.localeCompare(b));
-    for (const name of Object.keys(map.fill ?? {})) if (!map.app[name]) throw new Error(`"fill" cita um nome que não está em "app": ${name}`);
     for (const [mail, name] of Object.entries(map.mail ?? {})) if (!map.app[name]) throw new Error(`"mail" (${mail}) cita um nome que não está em "app": ${name}`);
     const ts = [
         `// Gerado por scripts/icons/build.mjs a partir do ${source}. Não edite à mão:`,
@@ -415,14 +374,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         "import { icon } from './icon';",
         '',
         ...app.map(([name, hi]) => {
-            const els = iconElements(hi);
-            const fill = fillSpec(name, els.length);
-            return `export const ${name} = /* @__PURE__ */ icon('${hi.replace(/Icon$/, '')}', ${JSON.stringify(els)}${fill ? `, ${JSON.stringify(fill)}` : ''});`;
+            return `export const ${name} = /* @__PURE__ */ icon('${hi.replace(/Icon$/, '')}', ${JSON.stringify(iconElements(hi))});`;
         }),
         '',
     ].join('\n');
     writeFileSync(join(root, 'resources/js/icons/index.ts'), ts);
-    console.log(`${app.length} ícones do app (${Object.keys(map.fill ?? {}).length} com versão cheia) gerados (${source}).`);
+    console.log(`${app.length} ícones do app gerados (${source}).`);
     const sets = await writeIos();
     console.log(`${sets} imagesets do iPhone e o do WhatsApp em ios/ODSign/Resources/Assets.xcassets/Icons.`);
 }

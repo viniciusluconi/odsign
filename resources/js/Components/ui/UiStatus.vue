@@ -53,5 +53,5 @@ const count = computed(() => (props.totalCount && props.totalCount > 1 ? `${prop
             <span v-else v-tooltip.truncated="waitingText" class="min-w-0 truncate">{{ waitingText }}</span>
         </UiBadge>
     </div>
-    <UiBadge v-else :tone="badge.tone" class="whitespace-nowrap"><component :is="badge.icon" :size="16" filled class="shrink-0" aria-hidden="true" />{{ label }}</UiBadge>
+    <UiBadge v-else :tone="badge.tone" class="whitespace-nowrap"><component :is="badge.icon" :size="16" class="shrink-0" aria-hidden="true" />{{ label }}</UiBadge>
 </template>

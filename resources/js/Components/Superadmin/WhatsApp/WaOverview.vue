@@ -166,7 +166,7 @@ const alertEvent = computed(() => {
                     </table>
                 </div>
                 <p v-else class="px-4 py-8 text-center text-sm text-ink-700 sm:px-5">{{ connection.configured ? 'Nenhum número lido ainda. Clique em Sincronizar, no alto da página.' : 'Conecte a conta da Meta para ver os números.' }}</p>
-                <p v-if="connection.configured && !sender && numbers.length" class="flex items-center gap-2 border-t border-ink-100 px-4 py-3 text-xs text-danger-600 sm:px-5"><CircleAlert :size="16" filled class="shrink-0" />O ID do número configurado não está nesta conta: escolha um número acima.</p>
+                <p v-if="connection.configured && !sender && numbers.length" class="flex items-center gap-2 border-t border-ink-100 px-4 py-3 text-xs text-danger-600 sm:px-5"><CircleAlert :size="16" class="shrink-0" />O ID do número configurado não está nesta conta: escolha um número acima.</p>
             </UiCard>
 
             <div class="space-y-6">

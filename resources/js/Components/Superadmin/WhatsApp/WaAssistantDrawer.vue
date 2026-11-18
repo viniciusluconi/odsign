@@ -97,7 +97,7 @@ const referenceHelp = computed(
                 <p class="font-medium">Últimos 30 dias</p>
                 <ul class="mt-2 space-y-1 text-ink-700">
                     <li v-if="stats.rating_avg !== null" class="flex items-center gap-1">
-                        <Star :size="18" filled class="shrink-0 text-warning-600" aria-hidden="true" />Nota média {{ stats.rating_avg.toLocaleString('pt-BR') }} ({{ plural(stats.ratings, 'nota', 'notas') }}, {{ pct(stats.rating_good, stats.ratings) }} com 4 ou 5)
+                        <Star :size="18" class="shrink-0 text-warning-600" aria-hidden="true" />Nota média {{ stats.rating_avg.toLocaleString('pt-BR') }} ({{ plural(stats.ratings, 'nota', 'notas') }}, {{ pct(stats.rating_good, stats.ratings) }} com 4 ou 5)
                     </li>
                     <li v-if="stats.closed">{{ plural(stats.closed, 'atendimento encerrado', 'atendimentos encerrados') }}, {{ pct(stats.resolved_by_ai, stats.closed) }} resolvidos pela IA</li>
                     <li v-if="stats.reopened_24h">{{ stats.reopened_24h }} voltaram em até 24 h</li>

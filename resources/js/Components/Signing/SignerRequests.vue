@@ -75,7 +75,7 @@ async function remove(f: SignerFileInfo) {
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="min-w-[12rem] flex-1">
                     <p class="flex items-center gap-1.5 font-medium">
-                        <CircleCheck v-if="q.files.length" :size="18" filled class="shrink-0 text-success-600" aria-label="Enviado" />{{ q.name }}<span v-if="!q.required" class="text-xs font-normal text-ink-700">(opcional)</span>
+                        <CircleCheck v-if="q.files.length" :size="18" class="shrink-0 text-success-600" aria-label="Enviado" />{{ q.name }}<span v-if="!q.required" class="text-xs font-normal text-ink-700">(opcional)</span>
                     </p>
                     <p v-if="q.help" class="text-sm text-ink-700">{{ q.help }}</p>
                 </div>

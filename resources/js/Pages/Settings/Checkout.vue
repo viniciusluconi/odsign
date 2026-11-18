@@ -428,7 +428,7 @@ const appName = computed(() => usePage().props.app.name);
             <div class="min-w-0 space-y-4 lg:order-1">
                 <!-- Pagamento confirmado -->
                 <section v-if="order?.state === 'paid'" class="rounded-lg border border-ink-100 bg-white p-8 text-center">
-                    <CircleCheck :size="48" filled class="mx-auto text-success-600" />
+                    <CircleCheck :size="48" class="mx-auto text-success-600" />
                     <h2 class="mt-4 text-2xl font-semibold">Pagamento confirmado</h2>
                     <p class="mt-2 text-ink-700">Seu plano <b class="text-ink-900">{{ orderPlan }}</b> já está ativo. Obrigado por escolher o {{ appName }}!</p>
                     <div class="mt-6 flex flex-wrap justify-center gap-2">

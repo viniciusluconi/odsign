@@ -159,7 +159,7 @@ const windowText = computed(() => {
                     <template v-else>{{ c.phone }}<template v-if="c.profile_name"> · ~{{ c.profile_name }}</template><template v-if="c.number"> · pelo número {{ c.number }}</template></template>
                 </p>
             </div>
-            <span v-if="c.rating" class="inline-flex items-center gap-0.5 text-sm text-ink-700" v-tooltip="'Nota do último atendimento'"><Star :size="16" filled class="shrink-0 text-warning-600" aria-hidden="true" />{{ c.rating }}</span>
+            <span v-if="c.rating" class="inline-flex items-center gap-0.5 text-sm text-ink-700" v-tooltip="'Nota do último atendimento'"><Star :size="16" class="shrink-0 text-warning-600" aria-hidden="true" />{{ c.rating }}</span>
             <UiBadge v-if="c.closed && c.has_inbound" tone="neutral">Atendimento encerrado</UiBadge>
             <UiBadge v-else :tone="badge.tone">{{ badge.label }}</UiBadge>
             <UiButton v-if="thread.summary" icon size="sm" variant="ghost" class="2xl:hidden" aria-label="Resumo da conta" v-tooltip="'Resumo da conta'" @click="emit('summary')"><IdCard :size="20" /></UiButton>
@@ -170,8 +170,8 @@ const windowText = computed(() => {
         </header>
 
         <div class="flex flex-wrap gap-x-5 gap-y-1 border-b border-ink-100 px-4 py-2 text-xs text-ink-700">
-            <span v-if="isApp && c.verified_user" class="inline-flex items-center gap-1 text-success-600"><ShieldCheck :size="16" filled class="shrink-0" />Logado no app: {{ c.verified_user.name }} · {{ c.verified_user.email }}</span>
-            <span v-else-if="c.verified_user" class="inline-flex items-center gap-1 text-success-600"><ShieldCheck :size="16" filled class="shrink-0" />Identidade confirmada: {{ c.verified_user.name }} · {{ c.verified_user.email }}</span>
+            <span v-if="isApp && c.verified_user" class="inline-flex items-center gap-1 text-success-600"><ShieldCheck :size="16" class="shrink-0" />Logado no app: {{ c.verified_user.name }} · {{ c.verified_user.email }}</span>
+            <span v-else-if="c.verified_user" class="inline-flex items-center gap-1 text-success-600"><ShieldCheck :size="16" class="shrink-0" />Identidade confirmada: {{ c.verified_user.name }} · {{ c.verified_user.email }}</span>
             <!-- Site: o nome e o WhatsApp do chat só valem depois do código; o cadastro do mesmo celular aparece como pista. -->
             <span v-else-if="isSite && c.user" class="inline-flex items-center gap-1">
                 <UserRound :size="16" class="shrink-0" />WhatsApp do cadastro de
@@ -205,9 +205,9 @@ const windowText = computed(() => {
                 <span v-if="site.phone" class="inline-flex items-center gap-1"><Smartphone :size="16" class="shrink-0" />{{ site.phone }}</span>
                 <span v-if="site.email" class="inline-flex items-center gap-1"><Mail :size="16" class="shrink-0" />{{ site.email }}</span>
                 <span v-if="site.company" class="inline-flex items-center gap-1"><Building2 :size="16" class="shrink-0" />{{ site.company }}</span>
-                <span v-if="site.offers === 'accepted'" class="inline-flex items-center gap-1 text-success-600"><CircleCheck :size="16" filled class="shrink-0" />Aceitou ofertas pelo WhatsApp</span>
+                <span v-if="site.offers === 'accepted'" class="inline-flex items-center gap-1 text-success-600"><CircleCheck :size="16" class="shrink-0" />Aceitou ofertas pelo WhatsApp</span>
                 <span v-else-if="site.offers === 'declined'" class="inline-flex items-center gap-1"><Ban :size="16" class="shrink-0" />Não quer ofertas</span>
-                <span v-if="site.reply_notice === 'none'" class="inline-flex items-center gap-1 text-warning-600" v-tooltip="'Aprove o modelo da ação Resposta da equipe no chat do site (Superadmin › WhatsApp › Mensagens).'"><CircleAlert :size="16" filled class="shrink-0" />Fora do chat, a pessoa não é avisada da resposta</span>
+                <span v-if="site.reply_notice === 'none'" class="inline-flex items-center gap-1 text-warning-600" v-tooltip="'Aprove o modelo da ação Resposta da equipe no chat do site (Superadmin › WhatsApp › Mensagens).'"><CircleAlert :size="16" class="shrink-0" />Fora do chat, a pessoa não é avisada da resposta</span>
                 <span v-else class="inline-flex items-center gap-1"><SendHorizontal :size="16" class="shrink-0" />Fora do chat, a resposta vai {{ site.reply_notice === 'whatsapp' ? 'pelo WhatsApp' : 'por e-mail' }}</span>
                 <span v-if="siteOrigin.length" class="inline-flex min-w-0 items-center gap-1"><Globe :size="16" class="shrink-0" /><span class="truncate" v-tooltip.truncated="siteOrigin.join(' · ')">{{ siteOrigin.join(' · ') }}</span></span>
                 <span v-if="site.conversations > 1">{{ site.conversations }} conversas {{ site.phone ? 'com este WhatsApp' : 'com este e-mail' }}</span>

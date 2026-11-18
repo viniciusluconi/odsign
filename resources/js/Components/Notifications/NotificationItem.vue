@@ -5,7 +5,7 @@ import { Archive, ArchiveRestore } from '@/icons';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import { formatDate, relativeTime } from '@/lib/format';
 import { TONE_SOFT } from '@/lib/tones';
-import { isSituationIcon, notificationIcon } from '@/lib/notificationIcons';
+import { notificationIcon } from '@/lib/notificationIcons';
 import { markRead, setArchived, toggleRead, type AppNotification } from '@/lib/notifications';
 
 /**
@@ -31,7 +31,7 @@ function open() {
 
 <template>
     <li class="group relative flex gap-3 px-4 py-3 transition-colors hover:bg-ink-050" :class="{ 'bg-accent-100/40': !n.read }">
-        <UiIconAvatar :icon="icon" :tone="n.tone in TONE_SOFT ? n.tone : 'neutral'" :filled="isSituationIcon(n.icon)" />
+        <UiIconAvatar :icon="icon" :tone="n.tone in TONE_SOFT ? n.tone : 'neutral'" />
         <div class="min-w-0 flex-1">
             <component
                 :is="linkIs"

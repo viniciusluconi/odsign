@@ -310,8 +310,8 @@ const TIPS = [
                     <DocTypeChoice v-model="docType" class="mt-5" :types="types" legend="Qual documento você vai usar?" name="doc-type" />
 
                     <div v-if="sides.front || sides.back" class="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                        <p v-if="sides.front" class="flex items-center gap-1.5 text-success-600"><CircleCheck :size="18" filled class="shrink-0" />Frente reconhecida</p>
-                        <p v-if="sides.back" class="flex items-center gap-1.5 text-success-600"><CircleCheck :size="18" filled class="shrink-0" />Verso reconhecido</p>
+                        <p v-if="sides.front" class="flex items-center gap-1.5 text-success-600"><CircleCheck :size="18" class="shrink-0" />Frente reconhecida</p>
+                        <p v-if="sides.back" class="flex items-center gap-1.5 text-success-600"><CircleCheck :size="18" class="shrink-0" />Verso reconhecido</p>
                     </div>
 
                     <div class="mt-5 flex flex-col gap-3 sm:flex-row">
@@ -324,7 +324,7 @@ const TIPS = [
                 </template>
 
                 <template v-else-if="step === 'done'">
-                    <CircleCheck :size="48" filled class="mb-3 text-success-600" />
+                    <CircleCheck :size="48" class="mb-3 text-success-600" />
                     <h2 class="pr-10 text-xl font-semibold">Documento reconhecido</h2>
                     <p class="mt-1 text-sm text-ink-700">A frente e o verso foram reconhecidos como documento pessoal. Conclua para registrar sua assinatura.</p>
                     <div class="mt-5 grid grid-cols-2 gap-3">
@@ -394,7 +394,7 @@ const TIPS = [
 
             <!-- Frente aceita: virar o documento -->
             <div v-if="step === 'turn'" class="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-brand-950/85 p-6 text-center" role="status">
-                <CircleCheck :size="48" filled class="text-success-600" />
+                <CircleCheck :size="48" class="text-success-600" />
                 <p class="text-xl font-medium">Frente reconhecida</p>
                 <p class="text-white/80">Agora vire o documento para fotografar o verso.</p>
                 <UiButton variant="accent" @click="continueBack">Fotografar o verso</UiButton>

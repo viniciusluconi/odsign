@@ -145,7 +145,7 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
         <UiCard v-if="seal.report?.length" title="Resultado da última validação">
             <ul class="space-y-2">
                 <li v-for="c in seal.report" :key="c.key" class="flex items-start gap-2 text-sm">
-                    <component :is="checkIcon(c.ok)" :size="18" filled class="mt-px shrink-0" :class="checkTone(c.ok)" />
+                    <component :is="checkIcon(c.ok)" :size="18" class="mt-px shrink-0" :class="checkTone(c.ok)" />
                     <span><b class="font-medium">{{ c.label }}:</b> {{ c.detail }}</span>
                 </li>
             </ul>

@@ -29,7 +29,7 @@ const perks = computed(() => [
             <div class="mx-auto w-full max-w-xs rounded-lg border border-ink-100 bg-white p-5 shadow-menu">
                 <div class="flex items-center justify-between">
                     <span class="h-3 w-24 rounded-full bg-ink-100" />
-                    <UiBadge tone="success"><BadgeCheck :size="16" filled />Assinado</UiBadge>
+                    <UiBadge tone="success"><BadgeCheck :size="16" />Assinado</UiBadge>
                 </div>
                 <div class="mt-5 space-y-2">
                     <span class="block h-2.5 w-full rounded-full bg-ink-050" />

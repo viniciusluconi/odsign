@@ -115,7 +115,7 @@ const label = (f: { name: string }) => f.name.replace('Superadmin: ', '');
                     <tr v-for="f in rows" :key="f.key">
                         <td class="w-full max-w-0">
                             <div class="flex items-center gap-3">
-                                <UiIconAvatar :icon="f.area === 'superadmin' ? ShieldCheck : ToggleRight" :tone="f.enabled ? 'accent' : 'neutral'" :filled="f.enabled" />
+                                <UiIconAvatar :icon="f.area === 'superadmin' ? ShieldCheck : ToggleRight" :tone="f.enabled ? 'accent' : 'neutral'" />
                                 <div class="min-w-0">
                                     <p class="font-medium">{{ label(f) }}</p>
                                     <p class="truncate font-mono text-xs text-ink-700">{{ f.key }}</p>

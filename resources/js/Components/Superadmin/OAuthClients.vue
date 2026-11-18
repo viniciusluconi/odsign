@@ -74,7 +74,7 @@ function toggle(c: OAuthClientRow) {
                     <template v-else>
                         <p class="break-all text-ink-700">Eventos em {{ c.events_url }}</p>
                         <p v-if="c.last_event" v-tooltip="formatDate(c.last_event.at)" class="mt-1 flex items-center gap-1.5">
-                            <component :is="c.last_event.ok ? CircleCheck : CircleAlert" :size="16" :class="c.last_event.ok ? 'text-success-600' : 'text-danger-600'" filled />
+                            <component :is="c.last_event.ok ? CircleCheck : CircleAlert" :size="16" :class="c.last_event.ok ? 'text-success-600' : 'text-danger-600'" />
                             Último evento {{ c.last_event.event }} {{ relativeTime(c.last_event.at) }}{{ c.last_event.ok ? '' : `: ${c.last_event.error ?? 'sem resposta'}` }}
                         </p>
                         <p v-else class="mt-1 text-ink-700">Nenhum evento enviado ainda.</p>

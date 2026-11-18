@@ -368,7 +368,7 @@ function when(iso: string | null) {
                                     <!-- shrink-0: o nome da conta, ao lado, é que encurta; a pílula não quebra em duas linhas. -->
                                     <UiBadge v-if="c.has_inbound && c.closed" tone="neutral" class="shrink-0">Encerrado</UiBadge>
                                     <UiBadge v-else-if="c.has_inbound" :tone="modeBadge(c, activeFor(c), chat.me).tone" class="shrink-0">{{ modeBadge(c, activeFor(c), chat.me).label }}</UiBadge>
-                                    <span v-if="c.rating" class="inline-flex shrink-0 items-center gap-0.5 text-xs text-ink-700"><Star :size="16" filled class="shrink-0 text-warning-600" aria-hidden="true" />{{ c.rating }}</span>
+                                    <span v-if="c.rating" class="inline-flex shrink-0 items-center gap-0.5 text-xs text-ink-700"><Star :size="16" class="shrink-0 text-warning-600" aria-hidden="true" />{{ c.rating }}</span>
                                     <span class="truncate text-xs text-ink-500"><template v-if="c.channel !== 'whatsapp'">{{ CHANNEL_LABELS[c.channel] }} · </template>{{ c.account ?? c.phone }}</span>
                                 </span>
                             </span>

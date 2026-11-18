@@ -1,7 +1,7 @@
 /**
  * Situação → cor, num lugar só (as cores de feedback, `success/danger/warning/info-*`, mais o ultramar e o neutro). Use no
  * lugar de mapas copiados nas telas:
- *  - `TONE_TEXT`: ícone de situação preenchido (`filled`) ou texto curto na cor da situação; neutro em ink-500, nunca ink-300;
+ *  - `TONE_TEXT`: ícone de situação ou texto curto na cor da situação; neutro em ink-500, nunca ink-300;
  *  - `TONE_DOT`: bolinha de situação (abas do Superadmin, linha do tempo), sempre com o texto ao lado ou em `sr-only`;
  *  - `TONE_SOFT`: fundo claro com o ícone na cor (círculo do `UiIconAvatar` com `tone`).
  * Pílulas de situação são o `UiBadge` (que tem também `selo` e `rascunho`).

@@ -59,8 +59,4 @@ const ICONS: Record<string, Component> = {
     TriangleAlert,
 };
 
-/** Ícones de situação vão preenchidos, na cor de feedback (design system, seção Ícones); os demais, em contorno. */
-const SITUATION = new Set(['Ban', 'CircleX', 'Clock', 'TriangleAlert']);
-
 export const notificationIcon = (name: string): Component => ICONS[name] ?? Info;
-export const isSituationIcon = (name: string): boolean => SITUATION.has(name);

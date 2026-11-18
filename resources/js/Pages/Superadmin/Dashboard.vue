@@ -43,7 +43,7 @@ const grid = computed(() => (props.kpis.length >= 4 ? 'xl:grid-cols-4' : props.k
                 </li>
             </ul>
             <div v-else class="flex items-center gap-3 px-4 py-6 sm:px-5">
-                <UiIconAvatar :icon="CircleCheck" tone="success" filled />
+                <UiIconAvatar :icon="CircleCheck" tone="success" />
                 <div>
                     <p class="text-sm font-medium">Tudo em dia</p>
                     <p class="text-xs text-ink-700">Nada pede atenção nas áreas que você acompanha.</p>

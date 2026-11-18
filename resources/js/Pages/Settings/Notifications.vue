@@ -9,7 +9,7 @@ import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import type { NotificationTone } from '@/lib/notifications';
-import { isSituationIcon, notificationIcon } from '@/lib/notificationIcons';
+import { notificationIcon } from '@/lib/notificationIcons';
 
 /**
  * Configurações › Preferências de notificação (a caixa de entrada é o sino do cabeçalho e a página Notificações): por
@@ -79,7 +79,7 @@ watch(() => [form.app, form.email], save, { deep: true });
                     <li v-for="t in g.types" :key="t.key" class="relative grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3.5 sm:grid-cols-[1fr_96px_96px] sm:items-center sm:px-5">
                         <div class="col-span-2 flex min-w-0 items-start gap-3 sm:col-span-1">
                             <!-- O mesmo ícone e a mesma cor do aviso no sino (UiIconAvatar md, como na lista). -->
-                            <UiIconAvatar :icon="notificationIcon(t.icon)" :tone="t.tone" :filled="isSituationIcon(t.icon)" />
+                            <UiIconAvatar :icon="notificationIcon(t.icon)" :tone="t.tone" />
                             <span class="min-w-0">
                                 <span class="block text-sm font-medium text-ink-900">{{ t.label }}</span>
                                 <span class="block text-xs leading-4 text-ink-700">{{ t.description }}</span>

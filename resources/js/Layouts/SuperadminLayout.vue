@@ -126,7 +126,7 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
                         :aria-current="isActive(i) ? 'page' : undefined"
                         v-tooltip.right="mini ? i.label : null"
                         ><!-- Recolhido, o nome fica só para o leitor de tela (sr-only, no lugar do aria-label, que escondia o número de
-                             conversas aguardando do Atendimento). --><component :is="i.icon" :size="20" :filled="isActive(i)" class="shrink-0" /><span :class="{ 'sr-only': mini }">{{ i.label }}</span></Link
+                             conversas aguardando do Atendimento). --><component :is="i.icon" :size="20" class="shrink-0" /><span :class="{ 'sr-only': mini }">{{ i.label }}</span></Link
                     >
                 </nav>
                 <div class="shrink-0 p-3" :class="{ 'pb-1': !mini }">

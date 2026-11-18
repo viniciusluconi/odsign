@@ -70,7 +70,7 @@ const docs = computed(() => (props.provider.key === 'smsmais' ? 'https://www.sms
         <template #actions><UiBadge :tone="provider.position === 1 ? 'accent' : 'neutral'">{{ provider.position === 1 ? 'Principal' : 'Reserva' }}</UiBadge></template>
         <div class="space-y-6">
             <div class="flex items-start gap-3">
-                <component :is="state.tone === 'success' ? CircleCheck : state.tone === 'neutral' ? CircleMinus : CircleAlert" :size="20" filled class="shrink-0" :class="TONE_TEXT[state.tone]" />
+                <component :is="state.tone === 'success' ? CircleCheck : state.tone === 'neutral' ? CircleMinus : CircleAlert" :size="20" class="shrink-0" :class="TONE_TEXT[state.tone]" />
                 <div class="min-w-0 text-sm">
                     <p class="font-medium">{{ state.label }}</p>
                     <p v-if="state.tone !== 'success'" class="break-words text-ink-700">{{ state.detail }}</p>

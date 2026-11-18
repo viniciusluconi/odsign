@@ -597,7 +597,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         <!-- Estados finais -->
         <main v-else-if="doneInfo" class="flex flex-1 flex-col items-center px-4 py-6 sm:p-6" :class="{ 'justify-center': !envelope.final_url }">
             <div class="w-full max-w-lg rounded-lg border border-ink-100 bg-white p-6 text-center sm:p-10">
-                <component :is="doneInfo.icon" v-if="doneInfo.icon" :size="48" filled class="mx-auto" :class="doneInfo.tone" />
+                <component :is="doneInfo.icon" v-if="doneInfo.icon" :size="48" class="mx-auto" :class="doneInfo.tone" />
                 <UiSpinner v-else size="lg" class="mx-auto" />
                 <h2 class="mt-4 text-2xl font-semibold">{{ doneInfo.title }}</h2>
                 <p class="mt-2 text-ink-700">{{ doneInfo.text }}</p>
@@ -651,7 +651,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     <!-- Documentos pedidos: enviados na janela que abre ao assinar (ou já aqui, por quem preferir) -->
                     <div v-if="requests.length" class="mt-3 flex items-start gap-2 border-t border-ink-100 pt-3 text-sm">
                         <FilePlus2 v-if="missingRequests.length" :size="18" class="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />
-                        <CircleCheck v-else :size="18" filled class="mt-0.5 shrink-0 text-success-600" aria-hidden="true" />
+                        <CircleCheck v-else :size="18" class="mt-0.5 shrink-0 text-success-600" aria-hidden="true" />
                         <p class="min-w-0">
                             {{ missingRequests.length ? `Antes de ${actionLabel.toLowerCase()}, envie: ${requests.map((q) => q.name + (q.required ? '' : ' (opcional)')).join(', ')}.` : 'Documentos pedidos enviados.' }}
                             <button type="button" class="font-medium text-accent-600 hover:underline" @click="openRequests()">{{ missingRequests.length ? 'Enviar agora' : 'Ver ou trocar' }}</button>

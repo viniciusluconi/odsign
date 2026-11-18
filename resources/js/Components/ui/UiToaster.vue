@@ -41,9 +41,9 @@ watch(
                 @focusin="hold(t.id)"
                 @focusout="release(t.id)"
             >
-                <CircleAlert v-if="t.kind === 'error'" :size="20" filled class="shrink-0 text-danger-600" />
-                <Info v-else-if="t.kind === 'info'" :size="20" filled class="shrink-0 text-info-600" />
-                <CircleCheck v-else :size="20" filled class="shrink-0 text-success-600" />
+                <CircleAlert v-if="t.kind === 'error'" :size="20" class="shrink-0 text-danger-600" />
+                <Info v-else-if="t.kind === 'info'" :size="20" class="shrink-0 text-info-600" />
+                <CircleCheck v-else :size="20" class="shrink-0 text-success-600" />
                 <!-- A situação não fica só na cor do ícone: o erro começa com "Erro:" para o leitor de tela. -->
                 <p class="flex-1"><span v-if="t.kind === 'error'" class="sr-only">Erro: </span>{{ t.message }}</p>
                 <button v-if="t.action" type="button" class="ods-hit font-semibold text-accent-600 hover:underline" @click="t.action.run(); dismiss(t.id)">{{ t.action.label }}</button>

@@ -77,11 +77,11 @@ public enum RecipientStatus: String, CaseIterable, Sendable {
         }
     }
 
-    /// Ícone da situação (nome do catálogo do app; "-cheio" é a versão cheia).
+    /// Ícone da situação (nome do catálogo do app).
     public var icon: String {
         switch self {
-        case .signed, .completed: return "CircleCheck-cheio"
-        case .declined: return "CircleX-cheio"
+        case .signed, .completed: return "CircleCheck"
+        case .declined: return "CircleX"
         case .delivered: return "Eye"
         case .sent: return "Send"
         case .created: return "Clock"

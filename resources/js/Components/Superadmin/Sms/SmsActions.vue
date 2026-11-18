@@ -70,7 +70,7 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
                                     <span class="block font-medium hover:underline">{{ a.label }}</span>
                                     <span class="hidden max-w-md text-xs text-ink-700 sm:block">{{ a.description }}</span>
                                     <!-- Sob o nome, o que as colunas escondidas mostrariam: situação (celular), tamanho do texto e envios do mês. -->
-                                    <span class="mt-1 block sm:hidden"><UiBadge :tone="state(a).tone" class="whitespace-nowrap"><component :is="state(a).icon" :size="16" filled class="shrink-0" />{{ state(a).label }}</UiBadge></span>
+                                    <span class="mt-1 block sm:hidden"><UiBadge :tone="state(a).tone" class="whitespace-nowrap"><component :is="state(a).icon" :size="16" class="shrink-0" />{{ state(a).label }}</UiBadge></span>
                                     <span class="mt-0.5 block text-xs text-ink-500 xl:hidden">{{ a.measure.chars }} caracteres · {{ parts(a.measure.segments) }}{{ a.body ? ' · texto próprio' : '' }} · {{ a.sent_month }} no mês</span>
                                     <span v-if="a.length_note" class="mt-0.5 block text-xs text-warning-600 xl:hidden">{{ a.length_note }}</span>
                                 </span>
@@ -84,9 +84,9 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
                         </td>
                         <td class="hidden sm:table-cell">
                             <UiTooltip v-if="state(a).detail" :text="state(a).detail">
-                                <UiBadge :tone="state(a).tone" class="whitespace-nowrap"><component :is="state(a).icon" :size="16" filled class="shrink-0" />{{ state(a).label }}</UiBadge>
+                                <UiBadge :tone="state(a).tone" class="whitespace-nowrap"><component :is="state(a).icon" :size="16" class="shrink-0" />{{ state(a).label }}</UiBadge>
                             </UiTooltip>
-                            <UiBadge v-else :tone="state(a).tone" class="whitespace-nowrap"><component :is="state(a).icon" :size="16" filled class="shrink-0" />{{ state(a).label }}</UiBadge>
+                            <UiBadge v-else :tone="state(a).tone" class="whitespace-nowrap"><component :is="state(a).icon" :size="16" class="shrink-0" />{{ state(a).label }}</UiBadge>
                             <span v-if="!a.quota" class="mt-1 block text-xs whitespace-nowrap text-ink-500">não conta na cota</span>
                         </td>
                         <td class="hidden tabular-nums xl:table-cell">{{ a.sent_month }}</td>

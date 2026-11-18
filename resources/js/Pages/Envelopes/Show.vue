@@ -284,7 +284,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         <div v-if="e.completed_at"><dt class="text-ink-700">Concluído</dt><dd class="mt-0.5">{{ formatDateTime(e.completed_at) }}</dd></div>
                         <div class="sm:col-span-2"><dt class="text-ink-700">Mensagem</dt><dd class="mt-0.5 break-words whitespace-pre-line">{{ e.message || '—' }}</dd></div>
                         <div v-if="e.final_sha256" class="sm:col-span-2">
-                            <dt class="flex items-center gap-1 text-ink-700"><ShieldCheck :size="18" filled class="shrink-0 text-success-600" />Hash SHA-256 do documento assinado</dt>
+                            <dt class="flex items-center gap-1 text-ink-700"><ShieldCheck :size="18" class="shrink-0 text-success-600" />Hash SHA-256 do documento assinado</dt>
                             <dd class="mt-0.5 font-medium tabular-nums text-xs leading-5 break-all">{{ e.final_sha256 }} · <a :href="route('verify.show', e.final_sha256)" class="text-accent-600 hover:underline">verificar</a></dd>
                         </div>
                         <div v-if="e.status === 'completed' && proofs && hasProofs" class="space-y-3 sm:col-span-2">

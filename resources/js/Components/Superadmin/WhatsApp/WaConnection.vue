@@ -120,7 +120,7 @@ const showFields = ref(false);
         <div class="space-y-6">
             <UiCard title="Saúde da conexão">
                 <div class="flex items-start gap-3">
-                    <component :is="health.icon" :size="20" filled class="shrink-0" :class="TONE_TEXT[health.tone]" />
+                    <component :is="health.icon" :size="20" class="shrink-0" :class="TONE_TEXT[health.tone]" />
                     <div class="min-w-0">
                         <p class="text-sm font-medium">{{ health.label }}</p>
                         <p class="text-sm break-words text-ink-700">{{ health.detail }}</p>
@@ -135,7 +135,7 @@ const showFields = ref(false);
 
             <UiCard title="Webhook">
                 <div class="mb-3 flex items-start gap-2 text-sm">
-                    <component :is="webhookOk ? CircleCheck : CircleAlert" :size="18" filled class="mt-px shrink-0" :class="webhookOk ? 'text-success-600' : 'text-warning-600'" />
+                    <component :is="webhookOk ? CircleCheck : CircleAlert" :size="18" class="mt-px shrink-0" :class="webhookOk ? 'text-success-600' : 'text-warning-600'" />
                     <p>
                         <span v-if="webhookOk" v-tooltip="formatDateTime(connection.webhook.last_event_at)">Último evento {{ relativeTime(connection.webhook.last_event_at) }}.</span><template v-else>Nenhum evento recebido ainda.</template
                         ><span v-if="connection.snapshot.subscribed === false" class="block text-xs text-warning-600">O app não está inscrito na conta WhatsApp Business.</span>

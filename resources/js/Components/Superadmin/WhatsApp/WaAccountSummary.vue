@@ -57,7 +57,7 @@ const statusTone = computed(() => {
                 </span>
             </p>
             <p class="mt-2 flex items-start gap-2 text-xs" :class="user.identity === 'hint' ? 'text-ink-700' : 'text-success-600'">
-                <component :is="user.identity === 'hint' ? CircleAlert : ShieldCheck" :size="16" :filled="user.identity !== 'hint'" class="mt-px shrink-0" />{{ IDENTITY[user.identity] }}
+                <component :is="user.identity === 'hint' ? CircleAlert : ShieldCheck" :size="16" class="mt-px shrink-0" />{{ IDENTITY[user.identity] }}
             </p>
             <p class="mt-2 flex items-start gap-2 text-xs text-ink-700">
                 <Clock :size="16" class="mt-px shrink-0" />
@@ -92,7 +92,7 @@ const statusTone = computed(() => {
             <h3 class="mb-2 font-sans text-xs font-medium text-ink-700">Cobrança</h3>
             <template v-if="billing.overdue_count">
                 <p class="flex items-start gap-2 text-danger-600">
-                    <CircleAlert :size="18" filled class="mt-px shrink-0" />
+                    <CircleAlert :size="18" class="mt-px shrink-0" />
                     <span class="min-w-0"
                         ><span class="block font-medium">Cobrança vencida</span><span class="block text-xs">{{ overdueText }}</span
                         ><span v-if="billing.oldest_due" class="block text-xs text-ink-700">Vencimento {{ billing.overdue_count > 1 ? 'mais antigo ' : '' }}em {{ formatDate(billing.oldest_due) }}</span></span
@@ -100,7 +100,7 @@ const statusTone = computed(() => {
                 </p>
                 <Link :href="route('superadmin.billing.index', { account: billing.account_id, status: 'overdue' })" class="mt-2 inline-block text-xs text-accent-600 hover:underline">Ver as cobranças vencidas</Link>
             </template>
-            <p v-else class="flex items-center gap-2 text-ink-700"><CircleCheck :size="18" filled class="shrink-0 text-success-600" />Nenhuma cobrança vencida</p>
+            <p v-else class="flex items-center gap-2 text-ink-700"><CircleCheck :size="18" class="shrink-0 text-success-600" />Nenhuma cobrança vencida</p>
         </section>
     </div>
 </template>

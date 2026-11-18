@@ -96,7 +96,7 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
 
 - Kit: `UiBackLink` (novo); `UiCheckbox` genérico, com `value` (a lista dos marcados) e o `aria-label` na caixa; `hint`
   no `UiSegmented`; `inherit` e o slot `label` no `UiDetail`; `resources/js/lib/notificationIcons.ts` (ícone de cada tipo
-  de aviso e os de situação preenchidos).
+  de aviso).
 - Cópias trocadas: os 5 links de voltar → `UiBackLink`; Anual/Mensal → `UiSegmented` (no pagamento, com o "−X%" pelo
   `hint`); Plano atual e o resumo do pedido → `UiDetail` (descontos com `inherit` e `text-success-600`); as 4 caixas das
   linhas → `UiCheckbox` (também em `Superadmin/AccountsTab.vue` e `UsersTab.vue`); Preferências de notificação →

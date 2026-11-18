@@ -115,10 +115,10 @@ extension Color {
     }
 }
 
-/// Ícone Hugeicons (Stroke Rounded) do catálogo, com os nomes do app web ("CircleCheck"; "-cheio" para a versão cheia,
-/// "CircleCheck-cheio") ou o glifo do WhatsApp ("brand-whatsapp"). Tamanhos da escala do app: 16, 18, 20, 24, 28, 32, 40,
-/// 48. Cada tamanho é um imageset ("CircleCheck-cheio-16"), com o traço da escala daquele tamanho, gerado por
-/// `node scripts/icons/build.mjs` a partir de scripts/icons/map.json ("ios").
+/// Ícone Hugeicons (Stroke Rounded) do catálogo, sempre em contorno, com os nomes do app web ("CircleCheck") ou o glifo
+/// do WhatsApp ("brand-whatsapp"). Tamanhos da escala do app: 16, 18, 20, 24, 28, 32, 40, 48. Cada tamanho é um imageset
+/// ("CircleCheck-16"), com o traço da escala daquele tamanho, gerado por `node scripts/icons/build.mjs` a partir de
+/// scripts/icons/map.json ("ios").
 struct Icon: View {
     let name: String
     var size: CGFloat = 20

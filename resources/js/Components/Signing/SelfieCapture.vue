@@ -350,7 +350,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                 </template>
 
                 <template v-else-if="step === 'done'">
-                    <CircleCheck :size="48" filled class="mb-3 text-success-600" />
+                    <CircleCheck :size="48" class="mb-3 text-success-600" />
                     <h2 class="pr-10 text-xl font-semibold">Selfie aceita</h2>
                     <p class="mt-1 text-sm text-ink-700">Encontramos seu rosto e o documento na foto. Conclua para registrar sua assinatura.</p>
                     <div class="mt-5 flex justify-center">

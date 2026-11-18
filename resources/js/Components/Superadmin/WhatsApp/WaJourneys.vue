@@ -79,7 +79,7 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
             <UiCard title="O que precisa estar pronto">
                 <ul class="divide-y divide-ink-100">
                     <li v-for="c in checklist" :key="c.label" class="flex items-start gap-3 py-2.5">
-                        <component :is="c.ok ? CircleCheck : CircleAlert" :size="18" filled class="mt-px shrink-0" :class="c.ok ? 'text-success-600' : 'text-warning-600'" />
+                        <component :is="c.ok ? CircleCheck : CircleAlert" :size="18" class="mt-px shrink-0" :class="c.ok ? 'text-success-600' : 'text-warning-600'" />
                         <span class="min-w-0">
                             <span class="block text-sm font-medium">{{ c.label }}</span>
                             <span class="block text-xs text-ink-700">{{ c.detail }}</span>

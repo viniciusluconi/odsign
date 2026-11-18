@@ -152,8 +152,8 @@ function send() {
             <!-- 3. Conferência -->
             <UiCard v-if="preview" class="mt-6" title="3. Confira e envie">
                 <div class="flex flex-wrap items-center gap-2">
-                    <UiBadge tone="success"><CircleCheck :size="16" filled aria-hidden="true" />{{ preview.valid }} {{ preview.valid === 1 ? 'linha pronta' : 'linhas prontas' }}</UiBadge>
-                    <UiBadge v-if="preview.invalid" tone="danger"><CircleX :size="16" filled aria-hidden="true" />{{ preview.invalid }} com erro</UiBadge>
+                    <UiBadge tone="success"><CircleCheck :size="16" aria-hidden="true" />{{ preview.valid }} {{ preview.valid === 1 ? 'linha pronta' : 'linhas prontas' }}</UiBadge>
+                    <UiBadge v-if="preview.invalid" tone="danger"><CircleX :size="16" aria-hidden="true" />{{ preview.invalid }} com erro</UiBadge>
                     <UiSwitch v-if="preview.invalid && preview.valid" v-model="onlyErrors" class="ml-auto" label="Só as linhas com erro" />
                 </div>
                 <UiAlert v-for="w in preview.warnings" :key="w" tone="info" class="mt-4">{{ w }}</UiAlert>
@@ -177,7 +177,7 @@ function send() {
                                     <p v-for="w in r.warnings" :key="w" class="mt-1 text-xs text-ink-700 md:hidden">{{ w }}</p>
                                 </td>
                                 <td class="hidden md:table-cell">
-                                    <UiBadge v-if="!r.errors.length" tone="success"><CircleCheck :size="16" filled aria-hidden="true" />Pronta</UiBadge>
+                                    <UiBadge v-if="!r.errors.length" tone="success"><CircleCheck :size="16" aria-hidden="true" />Pronta</UiBadge>
                                     <ul v-else class="space-y-0.5 text-xs text-danger-600"><li v-for="e in r.errors" :key="e">{{ e }}</li></ul>
                                     <p v-for="w in r.warnings" :key="w" class="mt-1 text-xs text-ink-700">{{ w }}</p>
                                 </td>

@@ -240,7 +240,7 @@ const menu = computed(() => [
                             :aria-label="i.count ? `${i.label} (${i.count} aguardando você)` : i.label"
                             :aria-current="i.active ? 'page' : undefined"
                             v-tooltip.right="i.label"
-                            ><component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" /><span v-if="i.count" class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-accent-600" aria-hidden="true"
+                            ><component :is="i.icon" :size="20" class="shrink-0" /><span v-if="i.count" class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-accent-600" aria-hidden="true"
                         /></Link>
                         <Link
                             v-else-if="!i.children"
@@ -248,7 +248,7 @@ const menu = computed(() => [
                             class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm transition-colors"
                             :class="i.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
                             :aria-current="i.active ? 'page' : undefined"
-                            ><component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" :class="{ 'text-accent-600': i.active }" /><span class="flex-1">{{ i.label }}</span
+                            ><component :is="i.icon" :size="20" class="shrink-0" :class="{ 'text-accent-600': i.active }" /><span class="flex-1">{{ i.label }}</span
                             ><span v-if="i.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600" v-tooltip.right="'Aguardando você'"
                                 >{{ i.count }}<span class="sr-only"> aguardando você</span></span
                             ></Link
@@ -262,7 +262,7 @@ const menu = computed(() => [
                                 :aria-controls="`nav-${i.key}`"
                                 @click="toggle(i.key)"
                             >
-                                <component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" :class="{ 'text-accent-600': i.active }" />
+                                <component :is="i.icon" :size="20" class="shrink-0" :class="{ 'text-accent-600': i.active }" />
                                 <span class="flex-1">{{ i.label }}</span>
                                 <span v-if="i.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600" v-tooltip.right="'Aguardando você'">{{ i.count }}<span class="sr-only"> aguardando você</span></span>
                                 <ChevronDown :size="16" class="transition-transform duration-200" :class="{ 'rotate-180': expanded === i.key }" />

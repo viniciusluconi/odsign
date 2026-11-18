@@ -4,10 +4,10 @@ import type { IconSize } from '@/icons/icon';
 /**
  * Logotipo oficial do Google (o "G" em cores), exigido pelas regras de marca do Google no botão "Continuar com o
  * Google": marca de terceiro, por isso fora do Hugeicons e com as cores do Google, fora da paleta (exceção
- * registrada no CLAUDE.md, como o WhatsAppIcon). Mesma API dos ícones de @/icons (`size` da escala, padrão 20; `filled`
- * aceito e ignorado) e a mesma área útil: o viewBox com margem deixa o "G" em 20/24 da caixa.
+ * registrada no CLAUDE.md, como o WhatsAppIcon). Mesma API dos ícones de @/icons (`size` da escala, padrão
+ * 20) e a mesma área útil: o viewBox com margem deixa o "G" em 20/24 da caixa.
  */
-withDefaults(defineProps<{ size?: IconSize; filled?: boolean }>(), { size: 20, filled: false });
+withDefaults(defineProps<{ size?: IconSize }>(), { size: 20 });
 </script>
 
 <template>

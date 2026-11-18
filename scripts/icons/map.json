@@ -1,5 +1,5 @@
 {
-    "$comment": "Ícones do ODSign: Hugeicons Stroke Rounded, o estilo gratuito do pacote @hugeicons/core-free-icons (licença MIT). 'app': nome do componente usado no código (resources/js/icons; os nomes vêm do antigo Lucide) → ícone do Hugeicons (nome exportado pelo pacote); 'fill': nomes do app que também têm a versão cheia (prop filled: destino ativo do menu lateral, ícones de situação e a nota em estrelas), com os índices dos elementos do desenho que viram forma cheia (lista) ou {cheio, contorno}, em que 'contorno' fica só de traço; os demais elementos são recortados da forma cheia; 'mail': ícone dos e-mails (public/email/icone-<nome>.png) → nome do app; 'ios': os ícones do app do iPhone (veja o $comment de lá). Regras de tamanho, traço, cor e preenchimento: docs/design-system.md (Ícones). Depois de mudar, rode: node scripts/icons/build.mjs (o app web e o iPhone)",
+    "$comment": "Ícones do ODSign: Hugeicons Stroke Rounded, o estilo gratuito do pacote @hugeicons/core-free-icons (licença MIT). 'app': nome do componente usado no código (resources/js/icons; os nomes vêm do antigo Lucide) → ícone do Hugeicons (nome exportado pelo pacote); sempre em contorno, sem versão cheia (pedido do dono, 18/11/2026); 'mail': ícone dos e-mails (public/email/icone-<nome>.png) → nome do app; 'ios': os ícones do app do iPhone (veja o $comment de lá). Regras de tamanho, traço, cor e preenchimento: docs/design-system.md (Ícones). Depois de mudar, rode: node scripts/icons/build.mjs (o app web e o iPhone)",
     "$notas": {
         "PanelLeftClose": "o PanelLeftCloseIcon do Hugeicons desenha a seta para a direita (o contrário do Lucide); recolher o menu usa o PanelLeftOpenIcon, com a seta para a esquerda, e expandir, o PanelLeftCloseIcon",
         "Send": "Send e SendHorizontal usam o mesmo avião de papel (Sent), como antes",
@@ -145,38 +145,6 @@
         "X": "Cancel01Icon",
         "Zap": "FlashIcon"
     },
-    "fill": {
-        "BadgeCheck": [0],
-        "Ban": [0],
-        "BarChart3": [0],
-        "Building2": { "cheio": [4, 0], "contorno": [3] },
-        "CircleAlert": [0],
-        "CircleCheck": [0],
-        "CircleMinus": [1],
-        "CircleX": [0],
-        "Clock": [0],
-        "FilePen": [0],
-        "Headset": { "cheio": [0, 1], "contorno": [2, 3] },
-        "History": { "cheio": [0], "contorno": [2] },
-        "House": [0],
-        "Info": [0],
-        "LayoutDashboard": [0, 1, 2, 3],
-        "LayoutTemplate": [0],
-        "Mail": [1],
-        "MessageCircle": [1],
-        "MessageSquareText": [0],
-        "Package": [0, 1],
-        "Plug": { "cheio": [1], "contorno": [0, 2] },
-        "Receipt": [0],
-        "SearchCheck": { "cheio": [1], "contorno": [0] },
-        "Settings": [1],
-        "ShieldCheck": [0],
-        "ShieldX": [0],
-        "Star": [0],
-        "ToggleRight": [1],
-        "TriangleAlert": [0],
-        "UserRound": [0, 1]
-    },
     "mail": {
         "assinar": "Pencil",
         "cancelado": "Ban",
@@ -186,7 +154,7 @@
         "recusado": "CircleX"
     },
     "ios": {
-        "$comment": "App do iPhone (ios/ODSign/Resources/Assets.xcassets/Icons): um imageset por nome e tamanho em pt, <Nome>-<tamanho> ou <Nome>-cheio-<tamanho>, com o traço da escala daquele tamanho já convertido em contorno (veja iosSvg em build.mjs). 'tamanhos' e 'cheio': nome → tamanhos em que as telas usam o desenho de contorno e a versão cheia (ícone ou tamanho novo no Swift = acrescente aqui; num tamanho que falta, o Icon do app usa o mais próximo). Os nomes são os de 'app'; 'icones' traz os que só o iPhone usa (→ ícone do Hugeicons) e 'fill', a versão cheia de nomes que o app web não enche (mesmo formato do 'fill' de cima, sem repetir nome dele).",
+        "$comment": "App do iPhone (ios/ODSign/Resources/Assets.xcassets/Icons): um imageset por nome e tamanho em pt, <Nome>-<tamanho>, com o traço da escala daquele tamanho já convertido em contorno (veja iosSvg em build.mjs). 'tamanhos': nome → tamanhos em que as telas usam o ícone (ícone ou tamanho novo no Swift = acrescente aqui; num tamanho que falta, o Icon do app usa o mais próximo). Os nomes são os de 'app'; 'icones' traz os que só o iPhone usa (→ ícone do Hugeicons).",
         "icones": {
             "CircleUser": "UserCircleIcon",
             "FileBadge": "PolicyIcon",
@@ -201,11 +169,6 @@
             "Share": "Share03Icon",
             "ShieldLock": "SecurityLockIcon"
         },
-        "fill": {
-            "Bell": { "cheio": [1], "contorno": [0] },
-            "CircleUser": [2],
-            "FileText": [2]
-        },
         "tamanhos": {
             "AlarmClock": [20],
             "Archive": [24],
@@ -216,11 +179,11 @@
             "Camera": [24],
             "CheckCheck": [24],
             "ChevronRight": [18],
-            "CircleAlert": [18, 40],
-            "CircleCheck": [20],
+            "CircleAlert": [18, 20, 40],
+            "CircleCheck": [16, 20, 48],
             "CircleHelp": [20],
             "CircleUser": [24],
-            "CircleX": [20],
+            "CircleX": [16, 20],
             "Clock": [16, 20],
             "Contact": [20],
             "ExternalLink": [16],
@@ -258,17 +221,6 @@
             "ShieldLock": [20],
             "TriangleAlert": [20],
             "UserPlus": [20]
-        },
-        "cheio": {
-            "Bell": [24],
-            "CircleAlert": [20],
-            "CircleCheck": [16, 20, 48],
-            "CircleUser": [24],
-            "CircleX": [16],
-            "FileText": [24],
-            "House": [24],
-            "Info": [20],
-            "TriangleAlert": [20]
         }
     }
 }

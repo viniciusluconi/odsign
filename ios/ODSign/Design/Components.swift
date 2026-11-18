@@ -212,7 +212,7 @@ struct NoticeBanner: View {
     var body: some View {
         let colors = Theme.colors(tone)
         HStack(alignment: .top, spacing: 10) {
-            Icon(tone == .danger ? "CircleAlert-cheio" : (tone == .warning ? "TriangleAlert-cheio" : "Info-cheio"), size: 20)
+            Icon(tone == .danger ? "CircleAlert" : (tone == .warning ? "TriangleAlert" : "Info"), size: 20)
                 .foregroundStyle(colors.foreground)
             VStack(alignment: .leading, spacing: 6) {
                 Text(message)
@@ -251,7 +251,7 @@ struct ToastView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Icon(toast.isError ? "CircleAlert-cheio" : "CircleCheck-cheio", size: 20)
+            Icon(toast.isError ? "CircleAlert" : "CircleCheck", size: 20)
                 .foregroundStyle(toast.isError ? Theme.danger600 : Theme.success600)
             Text(toast.message)
                 .font(Theme.label(14))

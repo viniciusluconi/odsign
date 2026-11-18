@@ -19,7 +19,6 @@ export function withSupportWaiting(icon: Component): Component {
         inheritAttrs: false,
         props: {
             size: { type: Number as PropType<IconSize>, default: 20 },
-            filled: { type: Boolean, default: false },
         },
         setup(props, { attrs }) {
             const page = usePage();
@@ -30,7 +29,7 @@ export function withSupportWaiting(icon: Component): Component {
                 const label = n === 1 ? '1 conversa aguardando a equipe' : `${n} conversas aguardando a equipe`;
                 return [
                     h('span', { ...attrs, class: ['relative inline-flex', attrs.class] }, [
-                        h(icon, { size: props.size, filled: props.filled }),
+                        h(icon, { size: props.size }),
                         n > 0 && mini.value ? h('span', { class: 'absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-accent-300 ring-2 ring-brand-950', 'aria-hidden': 'true' }) : null,
                         n > 0 ? h('span', { class: 'sr-only' }, `${label}: `) : null,
                     ]),
