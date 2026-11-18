@@ -7,7 +7,6 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 ## Stack e portões
 - Laravel 13 (PHP 8.3), Inertia 3, Vue 3 + TS, Tailwind 4. pdf.js sempre pela build `pdfjs-dist/legacy` (a moderna quebra no Safari/iOS); FPDI + TCPDF 6 (fixo em ^6) + qpdf nos PDFs; DomPDF na trilha e no comprovante.
 - Antes de concluir: `php artisan test`, `npx vue-tsc --noEmit`, `npx eslint resources/js`, `vendor/bin/pint --test` (o CI `.github/workflows/web.yml` roda os mesmos a cada push). Mudou a API v1: `php artisan api:spec`. Mudou a API do app: fixtures do núcleo do iOS.
-- Evidências da engenharia reversa continuam mascaradas: `node scripts/sanitize-evidence.mjs --check`.
 
 ## Regras que não se quebram
 - Multi-tenant: `BelongsToAccount` + `App\Support\Tenant`; `SetTenant` roda antes do route model binding; as rotas públicas de assinatura limpam o tenant em `SigningService::resolve()`.

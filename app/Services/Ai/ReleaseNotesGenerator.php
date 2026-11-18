@@ -19,7 +19,7 @@ class ReleaseNotesGenerator
     /** Caminhos que não ajudam a descrever a versão (ou não devem sair do servidor). */
     public const EXCLUDE = [
         ':(exclude)composer.lock', ':(exclude)package-lock.json', ':(exclude)public/build',
-        ':(exclude)docs/engenharia-reversa', ':(exclude)*.min.js', ':(exclude)*.map', ':(exclude).env*',
+        ':(exclude)*.min.js', ':(exclude)*.map', ':(exclude).env*',
     ];
 
     public function __construct(protected AnthropicService $ai, protected ?string $repo = null) {}

@@ -14,7 +14,7 @@ Funcionamento e fluxos especificados a partir de engenharia reversa observaciona
 - Instalação: [docs/instalacao.md](docs/instalacao.md) · Backup: [docs/backup.md](docs/backup.md)
 - Estado da produção e pendências: [docs/pendencias.md](docs/pendencias.md)
 - Superadmin: [docs/superadmin.md](docs/superadmin.md) · Integrações: [docs/integracoes.md](docs/integracoes.md) · API: [docs/openapi.yaml](docs/openapi.yaml)
-- Design system: [docs/design-system.md](docs/design-system.md) · Engenharia reversa (Etapa 1): [docs/engenharia-reversa/](docs/engenharia-reversa/)
+- Design system: [docs/design-system.md](docs/design-system.md)
 
 ## Domínios
 

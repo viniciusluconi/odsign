@@ -24,7 +24,7 @@ class GitAssistant
     public const CONFLICT_FILE_LIMIT = 200_000;
 
     /** Conteúdo que não sai do servidor (só o nome do arquivo vai para a IA). */
-    public const PRIVATE_PATHS = ['docs/engenharia-reversa/', '.env'];
+    public const PRIVATE_PATHS = ['.env'];
 
     public function __construct(protected GitRepository $git, protected AnthropicService $ai) {}
 

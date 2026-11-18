@@ -54,7 +54,6 @@ while :; do
             vue_tsc) node_exec "npx vue-tsc --noEmit" >&3 2>&1 ;;
             eslint) node_exec "npx eslint resources/js" >&3 2>&1 ;;
             build) node_exec "npx vite build --outDir /tmp/odsign-build-check --emptyOutDir" >&3 2>&1 ;;
-            sanitize_evidence) node_exec "node scripts/sanitize-evidence.mjs --check" >&3 2>&1 ;;
             *) echo "Verificação não permitida." >&3; false ;;
         esac
         code=$?

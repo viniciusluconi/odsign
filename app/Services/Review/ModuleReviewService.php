@@ -336,7 +336,7 @@ class ModuleReviewService
             $out[] = 'Integração com a Anthropic não configurada: informe a API key ou o token da assinatura Claude em Integrações › Anthropic.';
         }
         if (! $this->checks->hostAgentInstalled()) {
-            $out[] = 'Agente de verificações do servidor não instalado. Ele roda vue-tsc, eslint, build e sanitize-evidence no container do Node. Instale uma vez, no host, como root, na pasta do projeto: sudo bash scripts/install-check-agent.sh';
+            $out[] = 'Agente de verificações do servidor não instalado. Ele roda vue-tsc, eslint e build no container do Node. Instale uma vez, no host, como root, na pasta do projeto: sudo bash scripts/install-check-agent.sh';
         }
         $branch = $this->git->isRepo() ? $this->git->branch() : null;
         if ($branch !== self::BRANCH) {

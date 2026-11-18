@@ -412,14 +412,13 @@ class GitAssistantTest extends TestCase
 
     public function test_private_file_in_conflict_is_never_sent_to_the_ai(): void
     {
-        mkdir("{$this->local}/docs/engenharia-reversa", 0777, true);
-        file_put_contents("{$this->local}/docs/engenharia-reversa/notas.md", "base\n");
+        file_put_contents("{$this->local}/.env.example", "base\n");
         $this->sh($this->local, 'git add . && git commit -qm "Notas" && git push -q origin main');
         $this->sh($this->tmp, "git clone -q {$this->remote} outro");
         $this->config("{$this->tmp}/outro");
-        file_put_contents("{$this->tmp}/outro/docs/engenharia-reversa/notas.md", "SEGREDO REMOTO\n");
+        file_put_contents("{$this->tmp}/outro/.env.example", "SEGREDO REMOTO\n");
         $this->sh("{$this->tmp}/outro", 'git commit -qam "Notas remotas" && git push -q origin main');
-        file_put_contents("{$this->local}/docs/engenharia-reversa/notas.md", "SEGREDO LOCAL\n");
+        file_put_contents("{$this->local}/.env.example", "SEGREDO LOCAL\n");
         $this->sh($this->local, 'git commit -qam "Notas locais"');
         $head = $this->sh($this->local, 'git rev-parse HEAD');
 
@@ -432,7 +431,7 @@ class GitAssistantTest extends TestCase
         }
         $this->assertSame([], $ai->prompts);
         $this->assertSame($head, $this->sh($this->local, 'git rev-parse HEAD'));
-        $this->assertSame("SEGREDO LOCAL\n", file_get_contents("{$this->local}/docs/engenharia-reversa/notas.md"));
+        $this->assertSame("SEGREDO LOCAL\n", file_get_contents("{$this->local}/.env.example"));
     }
 
     public function test_commit_refuses_environment_files(): void

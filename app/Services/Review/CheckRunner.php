@@ -20,11 +20,10 @@ class CheckRunner
         'vue_tsc' => 'Tipos do frontend (vue-tsc --noEmit)',
         'eslint' => 'Lint do frontend (eslint resources/js)',
         'build' => 'Build de produção do frontend (vite build)',
-        'sanitize_evidence' => 'Evidências mascaradas (sanitize-evidence --check)',
     ];
 
     /** Verificações que dependem do agente do host. */
-    public const HOST_CHECKS = ['vue_tsc', 'eslint', 'build', 'sanitize_evidence'];
+    public const HOST_CHECKS = ['vue_tsc', 'eslint', 'build'];
 
     public function __construct(protected ?string $root = null, protected ?string $dir = null, protected int $hostTimeout = 900) {}
 
