@@ -1,0 +1,81 @@
+# Portões do app web, do site e da central de ajuda (os mesmos do CLAUDE.md), a cada push e pull request:
+# - PHP: testes (SQLite em memória pelo phpunit.xml, nunca o banco real) e o Pint;
+# - frontend: vue-tsc e ESLint.
+# O app do iPhone tem o próprio fluxo (ios.yml).
+name: Web
+
+on:
+  push:
+    paths-ignore: ['ios/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths-ignore: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  php:
+    name: Testes e Pint (PHP 8.3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Os mesmos binários da imagem de produção (docker/php/Dockerfile): qpdf e Ghostscript nos PDFs, Tesseract no OCR.
+      - name: Binários do sistema
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qpdf ghostscript tesseract-ocr tesseract-ocr-por
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, intl, gd, zip, pdo_sqlite, sqlite3, bcmath, exif, pcntl, sodium, fileinfo
+          ini-values: memory_limit=1G
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache do Composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Dependências
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Ambiente de teste
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+
+      - name: Testes
+        run: php artisan test
+
+      - name: Pint
+        run: vendor/bin/pint --test
+
+  frontend:
+    name: vue-tsc e ESLint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Dependências
+        run: npm ci --no-audit --no-fund
+
+      - name: vue-tsc
+        run: npx vue-tsc --noEmit
+
+      - name: ESLint
+        run: npx eslint resources/js

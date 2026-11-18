@@ -45,6 +45,8 @@ class GoogleLoginTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Endereço do app fixo em https (o do .env pode ser http://localhost): o retorno do Google segue o esquema dele.
+        config(['app.url' => 'https://app.odsign.test']);
         // Um único stub do Google por teste (o primeiro stub que casa responde): o conteúdo vem das propriedades.
         Http::fake(['oauth2.googleapis.com/token' => function () {
             if ($this->offline) {
