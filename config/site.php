@@ -22,6 +22,10 @@ return [
 
     'name' => env('SITE_NAME', 'ODSign'),
 
+    // Chave compartilhada com o site (que fica fora deste app): os pedidos dele à API pública que mudam alguma coisa
+    // (contato, chat do atendimento e medição) vêm com ela no cabeçalho X-Site-Key (App\Http\Middleware\SiteApiKey).
+    'key' => env('SITE_API_KEY', ''),
+
     /*
      * Prestador do serviço nos Termos de uso, na Política de privacidade, no Acordo de tratamento de dados e no rodapé
      * do site (App\Support\LegalInfo). Sem razão social/CNPJ, valem os do certificado do selo ICP-Brasil ativo.

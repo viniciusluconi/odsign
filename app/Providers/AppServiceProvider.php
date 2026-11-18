@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\SiteApiKey;
 use App\Models\ActivityLog;
 use App\Models\Envelope;
 use App\Models\Signup;
@@ -83,6 +84,27 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(60)->by('site-chat-send-hour:'.$siteToken($r)),
             Limit::perMinute(30)->by('site-chat-send-ip:'.$r->ip()),
         ]));
+
+        // Os mesmos baldes para o chat pela API pública que o site (fora deste app) chama com a chave dele: a conversa
+        // pelo X-Chat-Token e quem está no site pelo X-Visitor-Ip repassado (o IP do pedido é o do servidor do site).
+        $visitor = fn (Request $r) => SiteApiKey::visitorIp($r);
+        $apiToken = fn (Request $r) => is_string($t = $r->header('X-Chat-Token')) && $t !== '' ? 'conversa:'.sha1($t) : 'ip:'.$visitor($r);
+        RateLimiter::for('site-api-chat-start', fn (Request $r) => array_map($siteChat, [
+            Limit::perMinute(10)->by('site-chat-form:'.$visitor($r)),
+        ]));
+        RateLimiter::for('site-api-chat-poll', fn (Request $r) => array_map($siteChat, [
+            Limit::perMinute(90)->by('site-chat-poll:'.$apiToken($r)),
+            Limit::perMinute(240)->by('site-chat-poll-ip:'.$visitor($r)),
+        ]));
+        RateLimiter::for('site-api-chat-send', fn (Request $r) => array_map($siteChat, [
+            Limit::perMinute(10)->by('site-chat-send:'.$apiToken($r)),
+            Limit::perHour(60)->by('site-chat-send-hour:'.$apiToken($r)),
+            Limit::perMinute(30)->by('site-chat-send-ip:'.$visitor($r)),
+        ]));
+        // Fale conosco pelo site: 5 a cada 10 minutos por quem está no site.
+        RateLimiter::for('site-api-contact', fn (Request $r) => Limit::perMinutes(10, 5)->by('site-contact:'.$visitor($r))->response(fn (Request $r, array $headers) => response()->json(
+            ['message' => 'Muitas mensagens seguidas. Espere alguns minutos e tente de novo.'], 429, $headers + ['Cache-Control' => 'no-store, private'],
+        )));
 
         Event::listen(Login::class, function (Login $e) {
             $first = $e->user instanceof User && $e->user->last_login_at === null;

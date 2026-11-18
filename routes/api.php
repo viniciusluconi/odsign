@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\Api\AccountApiController;
 use App\Http\Controllers\Api\EnvelopeApiController;
+use App\Http\Controllers\Api\PublicSiteController;
 use App\Http\Controllers\Mobile;
+use App\Http\Middleware\SiteApiKey;
 use App\Services\Site\PlanCatalog;
 use Illuminate\Support\Facades\Route;
 
@@ -23,6 +25,21 @@ Route::prefix('v1')->middleware(['auth.token:personal,oauth', 'throttle:api'])->
 // Catálogo público de planos (mesmos dados do site odsign.com.br/planos, vindos de Superadmin › Planos).
 Route::get('/public/plans', fn (PlanCatalog $catalog) => response()->json($catalog->toArray(), 200, ['Cache-Control' => 'public, max-age=60'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))
     ->middleware('throttle:60,1')->name('api.public.plans');
+
+// Site e central de ajuda (ficam fora deste app): os dados das páginas e o contrato OpenAPI, abertos; o Fale conosco, o
+// chat do atendimento (canal "site") e a medição, só com a chave do site (X-Site-Key). Ver PublicSiteController.
+Route::get('/public/site', [PublicSiteController::class, 'site'])->middleware('throttle:120,1')->name('api.public.site');
+Route::get('/openapi.json', [PublicSiteController::class, 'openApi'])->defaults('format', 'json')->middleware('throttle:60,1')->name('api.openapi.json');
+Route::get('/openapi.yaml', [PublicSiteController::class, 'openApi'])->defaults('format', 'yaml')->middleware('throttle:60,1')->name('api.openapi.yaml');
+Route::prefix('public/site')->middleware(SiteApiKey::class)->name('api.public.site.')->group(function () {
+    Route::post('/contact', [PublicSiteController::class, 'contact'])->middleware('throttle:site-api-contact')->name('contact');
+    Route::post('/chat/start', [PublicSiteController::class, 'chatStart'])->middleware('throttle:site-api-chat-start')->name('chat.start');
+    Route::get('/chat', [PublicSiteController::class, 'chatShow'])->middleware('throttle:site-api-chat-poll')->name('chat.show');
+    Route::post('/chat', [PublicSiteController::class, 'chatSend'])->middleware('throttle:site-api-chat-send')->name('chat.send');
+    Route::post('/chat/rate', [PublicSiteController::class, 'chatRate'])->middleware('throttle:site-api-chat-send')->name('chat.rate');
+    Route::post('/chat/offers', [PublicSiteController::class, 'chatOffers'])->middleware('throttle:site-api-chat-send')->name('chat.offers');
+    Route::post('/metrics', [PublicSiteController::class, 'metrics'])->name('metrics');
+});
 
 // App do celular (docs/modulos/app-ios.md): rotas do próprio app, fora do contrato público da API v1. O login é pelo
 // navegador do sistema com PKCE (App\Services\Auth\AppLogins); depois, o token do aparelho (auth.token:device).
