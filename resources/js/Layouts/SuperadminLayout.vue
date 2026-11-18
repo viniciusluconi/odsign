@@ -29,6 +29,8 @@ const menu = [
     { label: 'Sair', action: () => router.post(route('logout')) },
 ];
 const { has } = useFeature();
+// Início do Superadmin (logotipos): o Dashboard com o módulo Sistema; sem ele, o painel Hoje (fora do menu).
+const home = computed(() => route(has('superadmin.system') ? 'superadmin.system.dashboard' : 'superadmin.dashboard'));
 // Celular e tablet: menu lateral recolhível, aberto pelo botão do cabeçalho.
 // Celular: o menu abre em tela cheia abaixo do cabeçalho (useMobileNav mede a linha de baixo dele ao abrir).
 // O foco entra no menu ao abrir, e o conteúdo fica `inert` enquanto ele está aberto (o cabeçalho segue no Tab).
@@ -94,10 +96,10 @@ const isActive = (i: NavItem) => ([] as string[]).concat(i.prefix).some((p) => p
                 <!-- Barra lateral escura: versão vertical negativa da marca do Superadmin (identidade visual v2); recolhida, só o
                      símbolo em Luz. No celular não aparece: o cabeçalho, logo acima, já mostra a marca. -->
                 <div v-if="mini" class="hidden h-16 shrink-0 items-center justify-center lg:flex">
-                    <Link :href="route('superadmin.dashboard')" aria-label="Painel do Superadmin" v-tooltip.right="'Superadmin'"><AppLogo dark name="" size="lg" /></Link>
+                    <Link :href="home" aria-label="Painel do Superadmin" v-tooltip.right="'Superadmin'"><AppLogo dark name="" size="lg" /></Link>
                 </div>
                 <div v-else class="relative hidden shrink-0 justify-center px-5 pt-5 pb-3 lg:flex">
-                    <Link :href="route('superadmin.dashboard')"><AppLogo dark superadmin :name="page.props.app.name" /></Link>
+                    <Link :href="home"><AppLogo dark superadmin :name="page.props.app.name" /></Link>
                     <!-- Recolhe o menu para só os ícones: alinhado ao meio do cabeçalho ao lado e a 20 px da borda, como no app;
                          sem fundo no hover, o ícone clareia. -->
                     <button
@@ -160,7 +162,7 @@ const isActive = (i: NavItem) => ([] as string[]).concat(i.prefix).some((p) => p
                 </button>
                 <!-- Barra superior clara no celular (a lateral fica recolhida): horizontal em cor. A versão com o selo
                      SUPERADMIN pede 32 px de altura (≈ 270 px) e não cabe ao lado do menu, do sino e do avatar em 390 px. -->
-                <Link :href="route('superadmin.dashboard')" class="shrink-0 lg:hidden" aria-label="Superadmin"><AppLogo :name="page.props.app.name" /></Link>
+                <Link :href="home" class="shrink-0 lg:hidden" aria-label="Superadmin"><AppLogo :name="page.props.app.name" /></Link>
                 <!-- Computador com o menu recolhido: o botão de expandir fica aqui, antes da busca (aberto, no topo do menu). O
                      -m-2 p-2 mantém a área de toque de 40 px com o ícone no recuo do cabeçalho (alinhado ao conteúdo) e a
                      busca a 12 px dele; sem fundo no hover, o ícone escurece. -->

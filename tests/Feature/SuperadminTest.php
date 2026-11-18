@@ -67,7 +67,7 @@ class SuperadminTest extends TestCase
         $this->assertAuthenticatedAs($u->fresh());
         $this->get(route('home'))->assertInertia(fn ($p) => $p->where('auth.impersonating.by', $this->sa->name));
         $this->get(route('superadmin.dashboard'))->assertForbidden();
-        $this->post(route('impersonate.stop'))->assertRedirect(route('superadmin.dashboard'));
+        $this->post(route('impersonate.stop'))->assertRedirect(route('superadmin.system.dashboard'));
         $this->assertAuthenticatedAs($this->sa);
     }
 
