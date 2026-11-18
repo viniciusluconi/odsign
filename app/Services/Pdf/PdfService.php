@@ -26,7 +26,8 @@ class PdfService
     /** Reescreve o PDF sem object streams/criptografia para que o FPDI consiga importá-lo. */
     public function normalize(string $path): string
     {
-        $qpdf = trim((string) @shell_exec('command -v qpdf 2>/dev/null'));
+        // Hospedagem com exec/shell_exec em disable_functions: chamar a função derrubaria a requisição (PHP 8).
+        $qpdf = function_exists('shell_exec') && function_exists('exec') ? trim((string) @shell_exec('command -v qpdf 2>/dev/null')) : '';
         if (! $qpdf) {
             return $path;
         }

@@ -63,7 +63,7 @@ class SystemInfo
             'disk_total_gb' => ($t = @disk_total_space($root)) ? round($t / 1073741824, 1) : null,
             'load' => function_exists('sys_getloadavg') ? array_map(fn ($v) => round($v, 2), sys_getloadavg() ?: []) : null,
             'memory' => $this->memory(),
-            'qpdf' => (bool) trim((string) @shell_exec('command -v qpdf 2>/dev/null')),
+            'qpdf' => function_exists('shell_exec') && (bool) trim((string) @shell_exec('command -v qpdf 2>/dev/null')),
             'gotenberg' => (bool) config('services.gotenberg.url'),
         ];
     }
