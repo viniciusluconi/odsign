@@ -115,9 +115,14 @@ class DocumentConverter
         try {
             copy($path, $dir.'/'.$name);
             try {
-                $result = Process::timeout(self::TIMEOUT)->path($dir)->env(['HOME' => $dir])->run([
+                $command = [
                     $soffice, '-env:UserInstallation=file://'.$dir.'/perfil', '--headless', '--convert-to', 'pdf', '--outdir', $dir, $dir.'/'.$name,
-                ]);
+                ];
+                $result = Process::timeout(self::TIMEOUT)->path($dir)->env(['HOME' => $dir])->run($command);
+                // Com o perfil novo, o LibreOffice só cria o perfil e sai com 81 (pedido de reinício), sem converter.
+                if ($result->exitCode() === 81) {
+                    $result = Process::timeout(self::TIMEOUT)->path($dir)->env(['HOME' => $dir])->run($command);
+                }
                 $ok = $result->successful();
             } catch (\Throwable $e) {
                 Log::warning('Conversão de documento: LibreOffice não terminou.', ['error' => $e->getMessage()]);
