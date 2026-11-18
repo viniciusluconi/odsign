@@ -130,10 +130,8 @@ Inertia ou regra de negócio mudou.
 
 **Para decidir**
 
-- **Tirar o `CopyField.vue` de vez**: `App\Services\Review\InterfaceReviewCatalog` (somente leitura na revisão) lista
-  `resources/js/Components/Superadmin/WhatsApp/CopyField.vue` em `paths` de `components`, e o `ModuleReviewTest` confere
-  que cada caminho existe. Para concluir a união: tirar essa linha dos `paths` (e, se quiser, trocar o exemplo da
-  `guidance` por outro) e excluir o arquivo, que hoje é só um apelido do `UiCopyField` sem nenhum uso.
+- ~~**Tirar o `CopyField.vue` de vez**~~: feito em 18/11/2026 (alinhamento para a divulgação): o caminho saiu dos `paths`
+  e da `guidance` do `InterfaceReviewCatalog` e o arquivo foi excluído.
 
 - **Cabeçalho de detalhe**: conta (Superadmin › Clientes), usuário, integração, envelope e envio em massa montam o
   cabeçalho cada um do seu jeito, e a conta usa um botão principal "Ações ▾" com todas as ações, contra a regra de uma

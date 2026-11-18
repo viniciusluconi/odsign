@@ -546,8 +546,6 @@ export function waDay(iso: string | null | undefined): string {
     return date;
 }
 
-export const MESSAGE_TONE: Record<string, Tone> = { queued: 'neutral', accepted: 'info', sent: 'info', delivered: 'success', read: 'success', failed: 'danger', skipped: 'warning' };
-
 export const QUALITY: Record<string, { label: string; tone: Tone }> = {
     GREEN: { label: 'Alta', tone: 'success' },
     YELLOW: { label: 'Média', tone: 'warning' },

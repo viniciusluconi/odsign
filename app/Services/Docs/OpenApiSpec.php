@@ -178,7 +178,7 @@ class OpenApiSpec
                     'description' => self::md(<<<'MD'
                         Lista os envelopes do mais recentemente alterado para o mais antigo. Com token de administrador,
                         traz os envelopes da conta toda; com os demais perfis, só os que o usuário enviou. Modelos e
-                        envelopes eliminados não aparecem. Use `meta.last_page` para percorrer as páginas.
+                        envelopes excluídos (na Lixeira) não aparecem. Use `meta.last_page` para percorrer as páginas.
 
                         Para sincronizar o seu sistema, combine `from_date` com os webhooks: o webhook avisa na hora e a
                         listagem confere de tempos em tempos o que possa ter se perdido.
@@ -502,7 +502,7 @@ class OpenApiSpec
                     'folder_id' => ['type' => ['integer', 'null'], 'description' => 'Pasta do app (organização interna).'],
                     'updated_at' => ['type' => 'string', 'format' => 'date-time'],
                     'expires_at' => $date('Quando expira, se a validade estiver ligada.'),
-                    'deleted' => ['type' => 'boolean', 'description' => 'Sempre `false` na API (eliminados não são listados).'],
+                    'deleted' => ['type' => 'boolean', 'description' => 'Sempre `false` na API (os excluídos não são listados).'],
                 ],
             ],
             'EnvelopeList' => [

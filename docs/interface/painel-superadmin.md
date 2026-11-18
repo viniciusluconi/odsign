@@ -144,5 +144,5 @@ tipos, lint, build e evidências mascaradas). Nenhum arquivo PHP, rota, prop do 
   API, Plano e cobrança). Virar uma classe única (`.ods-overline`) é da área "Componentes e design system".
 - **`Superadmin/ModuleReviewDrawer.vue`**: aparece na lista automática do escopo com 0 linhas, mas não existe mais no
   disco nem tem uso (substituído por `Reviews/ReviewDrawer.vue`); confirmar a exclusão no próximo commit.
-- Herdados da revisão "Componentes e design system": tirar o `WhatsApp/CopyField.vue` do catálogo e do disco; contraste
+- Herdados da revisão "Componentes e design system": ~~tirar o `WhatsApp/CopyField.vue` do catálogo e do disco~~ (feito em 18/11/2026); contraste
   do ink-500 em textos de 12 px (mantido como está nas telas desta área); raios `xl/2xl/3xl` do Chat.

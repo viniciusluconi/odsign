@@ -2,12 +2,12 @@
     "$schema": "https://getcomposer.org/schema.json",
     "name": "odsign/odsign",
     "type": "project",
-    "description": "ODSign — assinatura eletrônica (referência funcional DocuSign, código próprio)",
+    "description": "ODSign — assinatura eletrônica",
     "keywords": [
         "laravel",
         "framework"
     ],
-    "license": "MIT",
+    "license": "proprietary",
     "require": {
         "php": "^8.3",
         "anthropic-ai/sdk": "^1.7",
@@ -90,7 +90,6 @@
         "preferred-install": "dist",
         "sort-packages": true,
         "allow-plugins": {
-            "pestphp/pest-plugin": true,
             "php-http/discovery": true
         }
     },
