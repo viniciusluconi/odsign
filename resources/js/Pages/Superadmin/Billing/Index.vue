@@ -4,7 +4,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { AlarmClock, CircleAlert, MessageSquareText, Plus, Receipt, Repeat, Building2 } from '@/icons';
+import { AlarmClock, CircleAlert, MessageSquareText, Plus, Receipt, Repeat, Building2, Megaphone } from '@/icons';
 import BillingReminders, { type ReminderSettings } from '@/Components/Superadmin/BillingReminders.vue';
 import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
 import OneOffDrawer from '@/Components/Superadmin/OneOffDrawer.vue';
@@ -112,6 +112,8 @@ const tabs = computed(() => [
         icon: MessageSquareText,
         tone: (props.reminders.before_enabled && props.reminders.before_ready.ready) || (props.reminders.overdue_enabled && props.reminders.overdue_ready.ready) ? ('success' as const) : ('neutral' as const),
     },
+    // Origem dos clientes: página própria (o funil por campanha), aberta como aba.
+    { key: 'origin', label: 'Origem dos clientes', icon: Megaphone, href: route('superadmin.origin.index') },
 ]);
 const payMenu = (p: Pay) => paymentMenu(p, ask, { account: has('superadmin.accounts') });
 const editingSub = ref<Sub | null>(null);

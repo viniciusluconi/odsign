@@ -411,7 +411,7 @@ class NotificationCatalog
             'platform.signup' => [
                 'actor' => $v['account'] ?? null,
                 'title' => 'Nova conta: '.($v['account'] ?? '—'),
-                'body' => self::join([$v['name'] ?? null, $v['email'] ?? null, ! empty($v['plan']) ? 'plano '.$v['plan'] : null], ' · '),
+                'body' => self::join([$v['name'] ?? null, $v['email'] ?? null, ! empty($v['plan']) ? 'plano '.$v['plan'] : null, ! empty($v['origin']) ? 'origem: '.$v['origin'] : null], ' · '),
                 'url' => $subjectId ? self::path('superadmin.accounts.show', $subjectId) : null,
             ],
             'platform.checkout_paid' => [

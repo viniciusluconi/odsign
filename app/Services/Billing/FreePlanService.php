@@ -4,6 +4,7 @@ namespace App\Services\Billing;
 
 use App\Models\Account;
 use App\Models\ActivityLog;
+use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\AccountAlerts;
 use App\Support\Dates;
 use Illuminate\Support\Carbon;
@@ -59,6 +60,8 @@ class FreePlanService
                 ActivityLog::record('free_ended', $account, ['plan' => $account->plan?->name, 'until' => $account->free_until?->toDateString()], 'Período grátis do plano '.$account->plan?->name.' terminou sem um plano pago: conta suspensa até contratar', true);
                 if ($first) {
                     app(AccountAlerts::class)->freeEnded($account);
+                    // Funil: o período grátis acabou sem plano pago.
+                    ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($account, 'cancelamento', 'gratis'));
                 }
                 $ended++;
             });

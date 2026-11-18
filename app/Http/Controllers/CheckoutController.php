@@ -44,6 +44,9 @@ class CheckoutController extends Controller
 {
     public const SESSION = 'checkout.plan_id';
 
+    /** Origem da contratação (/contratar/{plano} vindo de um e-mail, do WhatsApp ou de um anúncio): vai no pedido. */
+    public const ORIGIN = 'checkout.origin';
+
     /** O BillingService é resolvido por requisição (a configuração do Asaas pode mudar pelo painel). */
     public function __construct(protected PlanCatalog $catalog) {}
 
@@ -63,6 +66,10 @@ class CheckoutController extends Controller
         }
         $user = $request->user();
         $target = array_filter(['plano' => $plan->id, 'cupom' => self::couponParam($request)]);
+        // A origem deste link (campanha, clique de anúncio, parceiro) fica na sessão até o pedido (subscriptions.origin).
+        if (($origin = SignupOrigin::fromRequest($request)) && SignupOrigin::campaign($origin)) {
+            $request->session()->put(self::ORIGIN, $origin + ['at' => now()->toIso8601String()]);
+        }
         if (! $user) {
             // Quem já tem conta e entra pelo login também cai em Plano e cobrança com o plano escolhido.
             $request->session()->put(self::SESSION, $plan->id);
@@ -354,7 +361,8 @@ class CheckoutController extends Controller
         }
 
         try {
-            [$sub] = $this->billing()->checkout($account, $plan, self::METHODS[$data['method']], $cardData, $request->ip(), $data['coupon'] ?? null);
+            [$sub] = $this->billing()->checkout($account, $plan, self::METHODS[$data['method']], $cardData, $request->ip(), $data['coupon'] ?? null,
+                SignupOrigin::normalize($request->session()->get(self::ORIGIN)));
         } catch (CouponException $e) {
             // Cupom que deixou de valer (ou digitado sem conferir): nada foi cobrado; o erro volta no campo do cupom.
             return response()->json(['message' => $e->getMessage(), 'errors' => ['coupon' => [$e->getMessage()]]], 422);

@@ -10,6 +10,7 @@ use App\Models\Field;
 use App\Models\Recipient;
 use App\Models\User;
 use App\Services\Identity\IdDocumentService;
+use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Pdf\DocumentConverter;
@@ -509,6 +510,10 @@ class EnvelopeService
         $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, [], $envelope->original_sha256);
         $this->webhooks->envelope($envelope, 'envelope.sent');
         $this->activateRoutingOrder($envelope, corrected: $corrected);
+        // Funil: o 1º envelope enviado a outra pessoa (a correção e o envio só para si não contam).
+        if (! $corrected && $envelope->recipients->contains(fn (Recipient $r) => ! Notifier::sameEmail($r->email, $envelope->sender?->email))) {
+            ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($envelope->account, 'ativacao', 'primeiro'));
+        }
         // Sino dos administradores: 80% e 100% dos envelopes do mês do plano (uma vez por mês).
         app(AccountAlerts::class)->usage($envelope->account);
     }

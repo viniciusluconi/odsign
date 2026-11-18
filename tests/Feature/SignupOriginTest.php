@@ -9,6 +9,7 @@ use App\Support\LegalInfo;
 use App\Support\SignupOrigin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Tests\Concerns\UsesAuthDomain;
 use Tests\TestCase;
 
@@ -22,20 +23,30 @@ class SignupOriginTest extends TestCase
 
     protected const UTM = ['utm_source' => 'youtube', 'utm_medium' => 'video', 'utm_campaign' => 'teste-30s'];
 
+    /** Momento da chegada nos testes (o ts que o servidor acrescenta a quem entra direto, sem passar pelo site). */
+    protected const TS = '2026-11-18T14:03:05Z';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-11-18 14:03:05');
+    }
+
     public function test_campaign_from_the_site_reaches_the_signup_the_account_and_the_superadmin(): void
     {
         $this->signupReady();
         // O "Comece grátis" do site (odsign.com.br/cadastro) leva a campanha e de onde a pessoa chegou ao app.
+        $arrival = ['lp' => config('site.domain').'/cadastro', 'src' => 'www.youtube.com', 'ts' => self::TS, 'ref' => 'www.youtube.com/watch'];
         $appEntry = $this->get('http://'.config('site.domain').'/cadastro?'.http_build_query(self::UTM), ['Referer' => 'https://www.youtube.com/watch?v=abc123'])
-            ->assertRedirect($this->appUrl('/cadastro', self::UTM + ['ref' => 'www.youtube.com/watch']))->headers->get('Location');
+            ->assertRedirect($this->appUrl('/cadastro', self::UTM + $arrival))->headers->get('Location');
         // O app cria o estado e manda ao secure. com a origem.
         $secure = $this->get($appEntry)->assertRedirect()->headers->get('Location');
         $this->assertSame(self::AUTH_HOST, parse_url($secure, PHP_URL_HOST));
         parse_str((string) parse_url($secure, PHP_URL_QUERY), $query);
-        $this->assertSame(self::UTM + ['ref' => 'www.youtube.com/watch'], Arr::except($query, ['state']));
+        $this->assertSame(self::UTM + $arrival, Arr::except($query, ['state']));
         $this->get($secure)->assertOk();
 
-        $expected = ['utm' => ['source' => 'youtube', 'medium' => 'video', 'campaign' => 'teste-30s'], 'ref' => 'www.youtube.com/watch'];
+        $expected = ['utm' => ['source' => 'youtube', 'medium' => 'video', 'campaign' => 'teste-30s'], 'lp' => config('site.domain').'/cadastro', 'src' => 'www.youtube.com', 'ts' => self::TS, 'ref' => 'www.youtube.com/watch'];
         $this->inertiaPost(route('signup.start'), ['email' => 'origem@empresa.test']);
         $this->assertSame($expected, Arr::except(Signup::sole()->origin, ['at']), 'o cadastro guarda a origem desde o e-mail');
         $this->inertiaPost(route('signup.details'), ['first_name' => 'Pessoa', 'last_name' => 'Origem', 'company' => 'Empresa Origem', 'phone' => '(11) 98765-4330', 'password' => '123456']);
@@ -47,7 +58,7 @@ class SignupOriginTest extends TestCase
 
         $this->actingAs(User::factory()->superadmin()->create())
             ->get($this->appUrl(route('superadmin.accounts.show', $account, false)))
-            ->assertInertia(fn ($p) => $p->where('account.signup_origin', 'youtube · video · teste-30s · de www.youtube.com/watch'));
+            ->assertInertia(fn ($p) => $p->where('account.signup_origin', 'youtube · video · teste-30s · entrou por '.config('site.domain').'/cadastro · vindo de www.youtube.com'));
     }
 
     public function test_checkout_and_the_detour_through_the_app_keep_the_campaign(): void
@@ -55,11 +66,14 @@ class SignupOriginTest extends TestCase
         $this->signupReady();
         $paid = Plan::factory()->create(['name' => 'Pro', 'price' => 99, 'is_public' => true, 'active' => true]);
         // Botão de um plano no site (/contratar/{plano}): o plano e a campanha seguem para o cadastro.
-        $this->get($this->appUrl('/contratar/'.$paid->id, ['utm_source' => 'instagram', 'utm_campaign' => 'bio']), ['Referer' => 'https://odsign.com.br/'])
-            ->assertRedirect($this->appUrl('/cadastro', ['plano' => $paid->id, 'utm_source' => 'instagram', 'utm_campaign' => 'bio', 'ref' => 'odsign.com.br']));
-        // Tela do cadastro aberta direto no secure. (sem o estado): o desvio pelo app não perde a campanha.
+        // Vindo do site, o lp, o src e o ts já vêm na URL (resources/js/site/campaign.ts) e seguem como estão.
+        $site = ['lp' => 'odsign.com.br/planos', 'ts' => '2026-11-18T13:59:00Z'];
+        $this->get($this->appUrl('/contratar/'.$paid->id, ['utm_source' => 'instagram', 'utm_campaign' => 'bio'] + $site), ['Referer' => 'https://odsign.com.br/'])
+            ->assertRedirect($this->appUrl('/cadastro', ['plano' => $paid->id, 'utm_source' => 'instagram', 'utm_campaign' => 'bio'] + $site + ['ref' => 'odsign.com.br']));
+        // Tela do cadastro aberta direto no secure. (sem o estado): o desvio pelo app não perde a campanha, e quem entrou
+        // por ali ganha a página de entrada e o momento da chegada.
         $this->get(route('signup', ['utm_source' => 'google', 'utm_medium' => 'cpc']))
-            ->assertRedirect($this->appUrl('/cadastro', ['utm_source' => 'google', 'utm_medium' => 'cpc']));
+            ->assertRedirect($this->appUrl('/cadastro', ['utm_source' => 'google', 'utm_medium' => 'cpc', 'lp' => self::AUTH_HOST.'/cadastro', 'ts' => self::TS]));
         // Sem campanha e sem endereço de chegada, nada é acrescentado.
         $this->get($this->appUrl('/contratar/'.$paid->id))->assertRedirect($this->appUrl('/cadastro', ['plano' => $paid->id]));
     }
@@ -70,7 +84,7 @@ class SignupOriginTest extends TestCase
             'utm_source' => '<script>alert(1)</script>', 'utm_medium' => str_repeat('a', 101), 'utm_campaign' => ' natal 2026 ',
             'utm_content' => 'video+30s', 'utm_term' => ['lista'], 'outro' => 'x',
         ], [], [], ['HTTP_REFERER' => 'https://www.google.com/search?q=assinatura+digital']);
-        $this->assertSame(['utm_campaign' => 'natal 2026', 'utm_content' => 'video+30s', 'ref' => 'www.google.com/search'], SignupOrigin::query($request));
+        $this->assertSame(['utm_campaign' => 'natal 2026', 'utm_content' => 'video+30s', 'lp' => 'localhost/cadastro', 'src' => 'www.google.com', 'ts' => self::TS, 'ref' => 'www.google.com/search'], SignupOrigin::query($request));
 
         // Navegação dentro do próprio app ou do login não conta como origem.
         foreach ([rtrim((string) config('app.url'), '/').'/login', 'https://'.self::AUTH_HOST.'/cadastro'] as $referer) {
@@ -115,9 +129,9 @@ class SignupOriginTest extends TestCase
 
         $visit(['utm_source' => 'youtube', 'utm_campaign' => 'teste-30s']);
         $request = $visit(['ref' => 'odsign.com.br']);
-        $this->assertSame(['utm' => ['source' => 'youtube', 'campaign' => 'teste-30s']], Arr::except(SignupOrigin::stored($request), ['at']), 'só o ref não apaga a campanha');
+        $this->assertSame(['utm' => ['source' => 'youtube', 'campaign' => 'teste-30s']], Arr::except(SignupOrigin::stored($request), ['at', 'lp', 'ts']), 'só o ref não apaga a campanha');
 
         $request = $visit(['utm_source' => 'instagram', 'ref' => 'odsign.com.br']);
-        $this->assertSame(['utm' => ['source' => 'instagram'], 'ref' => 'odsign.com.br'], Arr::except(SignupOrigin::stored($request), ['at']), 'outra campanha substitui');
+        $this->assertSame(['utm' => ['source' => 'instagram'], 'ref' => 'odsign.com.br'], Arr::except(SignupOrigin::stored($request), ['at', 'lp', 'ts']), 'outra campanha substitui');
     }
 }

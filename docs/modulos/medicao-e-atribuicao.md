@@ -1,0 +1,73 @@
+# Medição e atribuição: de onde vem cada cliente
+
+Objetivo (estratégia de divulgação de 18/11/2026): saber a origem de cada visita, cadastro e pagamento, para que cada
+real de mídia seja atribuído a um cliente pagante, sem pixel, sem cookie e sem identificar quem só visita.
+
+## O que é registrado
+
+| Dado | Onde nasce | Onde fica |
+|---|---|---|
+| UTM (`utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `utm_id`) | na URL de chegada | origem do cadastro, da conta e do pedido |
+| Identificador de clique (`gclid`, `gbraid`, `wbraid`, `fbclid`, `msclkid`) | na URL do anúncio | idem, **só com `marketing.click_ids` ligado** (desligado até a Política de privacidade 2.11) |
+| `lp`: página de entrada (domínio e caminho, sem a consulta) | `resources/js/site/campaign.ts`, na primeira página; ou o servidor, na entrada direta no app | idem |
+| `src`: domínio de referência (google.com, chatgpt.com) | idem | idem |
+| `ts`: momento da chegada (UTC) | idem | idem |
+| `parceiro`, `indicacao`, `cupom` (regra dos códigos de cupom, em maiúsculas) | na URL | idem |
+| Visitas, entradas e cliques nos botões de chamada, somados por dia | `CountSiteVisit` e `POST /medicao/clique` | `site_metrics` |
+| Marcos do funil por conta (com valor) | `ConversionTracker` | `marketing_events` |
+
+Nada de IP ou navegador junto da origem, da URL de referência com a consulta, de histórico de navegação, de impressão
+digital do navegador nem de dado de signatário para marketing. Nenhum cookie nem armazenamento novo no navegador.
+
+## Como a origem viaja
+
+`App\Support\SignupOrigin` é a regra única (limpeza de cada parâmetro, `query`, `fromRequest`, `normalize`, `label`).
+O site repassa os parâmetros nos próprios links (`campaign.ts`); o `/cadastro` do site, o `/contratar/{plano}`, o
+`/cadastro` do app e o desvio do `RequireLoginState` levam tudo adiante; a tela do cadastro guarda na sessão
+(`SignupOrigin::remember`, vale a última campanha) até o `signups.origin`, e a conta nasce com
+`accounts.settings.signup.origin`. O `/contratar/{plano}` de quem já tem conta guarda a origem na sessão
+(`CheckoutController::ORIGIN`) e o pedido a grava em `subscriptions.origin`. O Fale conosco leva a origem no e-mail à
+equipe.
+
+## Somas do site (`site_metrics`)
+
+`App\Services\Marketing\SiteMetrics`: uma linha por dia, tipo (`view`, `entry`, `click`, `signup`) e combinação de host,
+caminho, botão, `utm_source`, `utm_medium`, `utm_campaign`, tipo de clique (google, meta, microsoft) e domínio de
+referência, com o contador. Robôs, pré-carregamentos, respostas que não são HTML 200 e pedidos que não são GET não
+contam. "Entrada" é a página aberta vinda de outro site ou direto (a navegação interna é só "vista"). Os cliques
+(`resources/js/site/metrics.ts`, `navigator.sendBeacon`) contam o `data-cta` do elemento ou, sem ele, o destino do link
+(`cadastro`, `contratar-<plano>`, `planos`, `contato`); o servidor só aceita do próprio site (cabeçalho `Origin`).
+
+## Marcos do funil (`marketing_events`)
+
+`App\Services\Marketing\ConversionTracker::record` grava uma vez por conta, evento e referência, sempre por `safely`
+(nunca interrompe quem chamou). Ficam de fora as contas da operação (com Superadmin), o plano Interno, as cortesias, a
+conta da revisão da Apple e o "acessar como".
+
+| Evento | Onde | Referência |
+|---|---|---|
+| `cadastro` | `SignupService::complete` | `conta` |
+| `ativacao` (1º envelope enviado a outra pessoa; correção e envio só para si não contam) | `EnvelopeService::send` | `primeiro` |
+| `conclusao_1` | `CompletionService::complete` | `primeiro` |
+| `teste_iniciado` | `TrialService::start` | `teste` |
+| `checkout_iniciado` (com o valor) | `BillingService::checkout` | `sub:<id>` |
+| `pagamento_1` (com o valor) | `BillingService::trackPayment` (webhook e baixa manual) | `primeiro` |
+| `renovacao` (cobrança de assinatura depois da primeira; a avulsa não conta) | idem | `pay:<id>` |
+| `estorno` | idem | `pay:<id>` |
+| `cancelamento` | `PlanCancellation` (cancelar e fim do período pago), `TrialService::end` (teste sem assinatura), `FreePlanService` (fim dos dias grátis) | `sub:<id>`, `teste:<id>`, `gratis` |
+
+## Relatório Origem (Superadmin › Cobranças › Origem dos clientes)
+
+`/superadmin/origem`, módulo Cobranças (`OriginController`, `OriginReport`): o funil por fonte, meio, campanha, página
+de entrada, domínio de referência, clique de anúncio ou parceiro, no período (7, 30, 90 ou 365 dias, este mês ou o
+passado). Visitas e cadastros iniciados são do período; as contas são as criadas no período (a coorte), com os marcos
+até hoje: ativação, 1º concluído, pagamento, receita (pagamentos e renovações menos estornos) e receita mensal de hoje.
+O gasto com anúncios é digitado por mês e fonte (Setting `marketing.spend`, o mesmo texto do `utm_source`) e, com o
+agrupamento por fonte, dá o custo por conta e por cliente pagante. Exporta CSV (ponto e vírgula, UTF-8 com BOM) e lista
+os cadastros não concluídos dos últimos 7 dias, com o e-mail mascarado. A origem também aparece no aviso de nova conta
+do sino (`platform.signup`) e no detalhe da conta.
+
+## Pendente (decisão ou credencial)
+
+- Política de privacidade 2.11 (rascunho em `docs/legal/privacidade-2.11.md`) antes de ligar `marketing.click_ids` e o
+  envio de conversões às plataformas de anúncio.

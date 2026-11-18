@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\PlatformAlerts;
 use App\Support\Dates;
@@ -122,6 +123,7 @@ class PlanCancellation
                 app(BillingService::class)->cancelPending($pending);
             }
             $plan = $sub->plan;
+            ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($account, 'cancelamento', 'sub:'.$sub->id));
             ActivityLog::record('plan_canceled', $account, ['plan' => $plan?->name, 'until' => $ends, 'unpaid' => $unpaid],
                 'Plano '.$plan?->name.' cancelado pelo cliente: renovação cancelada'.($sub->asaas_subscription_id ? ' (assinatura inativa no Asaas)' : '').', acesso até '.Dates::date($ends));
             if ($left !== []) {
@@ -464,6 +466,7 @@ class PlanCancellation
             ActivityLog::record('plan_ended', $account, ['plan' => $plan?->name, 'until' => $sub->ends_at?->toDateString(), 'fallback' => $fallback?->name],
                 'Plano cancelado '.$plan?->name.' encerrado no fim do período pago: '.($fallback ? 'a conta foi para o plano '.$fallback->name : 'conta suspensa até contratar um plano'), true);
             app(AccountAlerts::class)->planEnded($account->fresh(), $sub, $fallback);
+            ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($account, 'cancelamento', 'sub:'.$sub->id));
         }
 
         return true;

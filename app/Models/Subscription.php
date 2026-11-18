@@ -21,14 +21,14 @@ class Subscription extends Model
 
     public const STATUS_LABELS = ['active' => 'Ativa', 'overdue' => 'Inadimplente', 'canceled' => 'Cancelada', 'courtesy' => 'Cortesia', 'pending' => 'Aguardando pagamento', 'trial' => 'Teste grátis'];
 
-    protected $fillable = ['account_id', 'plan_id', 'previous_plan_id', 'status', 'value', 'discount', 'coupon_id', 'coupon_discount', 'courtesy', 'billing_type', 'next_due_date', 'trial_ends_at', 'trial_reminded_at', 'canceled_at', 'ends_at', 'ending_reminded_at', 'asaas_subscription_id'];
+    protected $fillable = ['account_id', 'plan_id', 'previous_plan_id', 'status', 'value', 'discount', 'coupon_id', 'coupon_discount', 'courtesy', 'billing_type', 'next_due_date', 'trial_ends_at', 'trial_reminded_at', 'canceled_at', 'ends_at', 'ending_reminded_at', 'asaas_subscription_id', 'origin'];
 
     /**
      * value: preço de tabela por ciclo; discount: desconto total por ciclo (o do plano mais o do cupom); coupon_id e
      * coupon_discount: o cupom da contratação online e a parte dele no desconto (App\Services\Billing\Coupons). O cupom
      * vale enquanto a assinatura existir: trocar de plano ou de ciclo é uma contratação nova, sem ele.
      */
-    protected $casts = ['value' => 'decimal:2', 'discount' => 'decimal:2', 'coupon_discount' => 'decimal:2', 'courtesy' => 'boolean', 'next_due_date' => 'date', 'trial_ends_at' => 'date', 'trial_reminded_at' => 'datetime', 'canceled_at' => 'datetime', 'ends_at' => 'date', 'ending_reminded_at' => 'datetime'];
+    protected $casts = ['value' => 'decimal:2', 'discount' => 'decimal:2', 'coupon_discount' => 'decimal:2', 'courtesy' => 'boolean', 'next_due_date' => 'date', 'trial_ends_at' => 'date', 'trial_reminded_at' => 'datetime', 'canceled_at' => 'datetime', 'ends_at' => 'date', 'ending_reminded_at' => 'datetime', 'origin' => 'array'];
 
     public function account(): BelongsTo
     {

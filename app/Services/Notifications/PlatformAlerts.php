@@ -18,6 +18,7 @@ use App\Models\WhatsappTemplate;
 use App\Services\Review\ReviewTarget;
 use App\Services\Sms\SmsProviders;
 use App\Support\Phone;
+use App\Support\SignupOrigin;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -38,9 +39,11 @@ class PlatformAlerts
 
     public function signup(Account $account, User $user, ?Plan $plan): void
     {
-        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.signup', [
+        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.signup', array_filter([
             'account' => $account->name, 'name' => $user->name, 'email' => $user->email, 'plan' => $plan?->name,
-        ], 'account', $account->id, "signup:{$account->id}", once: true));
+            // De onde veio (campanha, clique de anúncio, página de entrada, domínio de referência): SignupOrigin.
+            'origin' => SignupOrigin::label($account->settings['signup']['origin'] ?? null),
+        ], fn ($v) => $v !== null), 'account', $account->id, "signup:{$account->id}", once: true));
     }
 
     public function checkoutPaid(Account $account, ?Plan $plan, int|string $subscriptionId, ?float $value = null, ?string $coupon = null): void

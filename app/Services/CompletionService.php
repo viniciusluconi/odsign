@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Envelope;
+use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\EnvelopeAlerts;
 use App\Services\Pdf\PdfService;
 use App\Services\Proofs\ProofManager;
@@ -61,6 +62,10 @@ class CompletionService
         }
         $this->proofs->dispatch($envelope);
         $this->notifyCompleted($envelope);
+        // Funil: o 1º envelope concluído da conta (os seguintes não mudam a linha).
+        if (! $envelope->is_template && $envelope->account) {
+            ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($envelope->account, 'conclusao_1', 'primeiro', null, $completedAt));
+        }
     }
 
     /**

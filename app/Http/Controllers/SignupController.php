@@ -11,6 +11,7 @@ use App\Services\Auth\GoogleLogin;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\GoogleProfile;
 use App\Services\Auth\LoginHandoffs;
+use App\Services\Marketing\SiteMetrics;
 use App\Services\SignupService;
 use App\Services\Sms\SmsCodes;
 use App\Support\Dates;
@@ -135,6 +136,8 @@ class SignupController extends Controller
         $signup = $this->current($request);
         if (! $signup || $signup->email !== $email) {
             $signup = Signup::create(['email' => $email, 'ip' => $request->ip(), 'user_agent' => mb_substr((string) $request->userAgent(), 0, 255), 'origin' => SignupOrigin::stored($request)]);
+            // Cadastro iniciado, para o funil do relatório Origem (somado por dia e origem, sem a pessoa).
+            app(SiteMetrics::class)->signupStarted($signup->origin);
         }
         $signup->update(['marketing_opt_in' => (bool) ($data['marketing'] ?? false)]);
         $request->session()->put(self::SESSION, $signup->id);

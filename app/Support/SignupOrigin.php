@@ -2,28 +2,62 @@
 
 namespace App\Support;
 
+use App\Models\Coupon;
+use App\Models\Setting;
 use App\Services\Support\SiteSupport;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 
 /**
- * De onde veio o cadastro público: a campanha (utm_source, utm_medium, utm_campaign, utm_content e utm_term) e o
- * endereço de onde a pessoa chegou à entrada do cadastro (ref: só domínio e caminho, sem a consulta). Tudo viaja pela
- * URL, sem cookie: o site repassa a UTM da página de entrada nos próprios links (resources/js/site/campaign.ts), o
- * /cadastro do site, o /contratar/{plano} e o /cadastro do app levam os parâmetros adiante e a tela do cadastro guarda a
- * origem na sessão até o cadastro começar (signups.origin); com a conta criada, ela fica em
- * accounts.settings.signup.origin (SignupService::complete) e aparece no Superadmin.
+ * De onde veio o cadastro (e a contratação): a campanha (utm_source, utm_medium, utm_campaign, utm_term, utm_content e
+ * utm_id), o clique do anúncio (gclid, gbraid e wbraid do Google Ads, fbclid da Meta, msclkid da Microsoft Ads), a página
+ * de entrada (lp, domínio e caminho, sem a consulta), o domínio de onde a pessoa veio (src), o momento da chegada (ts),
+ * quem a trouxe (parceiro, indicacao, cupom) e o endereço de onde chegou à entrada do cadastro (ref, domínio e caminho).
+ *
+ * Tudo viaja pela URL, sem cookie nem armazenamento no navegador: o site repassa os parâmetros da página de entrada nos
+ * próprios links (resources/js/site/campaign.ts, que acrescenta lp, src e ts uma vez, na primeira página), o /cadastro do
+ * site, o /contratar/{plano} e o /cadastro do app levam os parâmetros adiante e a tela do cadastro guarda a origem na
+ * sessão até o cadastro começar (signups.origin); com a conta criada, ela fica em accounts.settings.signup.origin
+ * (SignupService::complete) e aparece no Superadmin e no relatório Origem. Nada de IP, navegador, URL de referência com a
+ * consulta ou histórico de navegação.
  */
 final class SignupOrigin
 {
     /** Parâmetros de campanha aceitos, sem o prefixo utm_. */
-    public const UTM = ['source', 'medium', 'campaign', 'content', 'term'];
+    public const UTM = ['source', 'medium', 'campaign', 'term', 'content', 'id'];
+
+    /** Identificadores de clique dos anúncios (o valor é opaco, só letras, números, _ e -). */
+    public const CLICK = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'msclkid'];
+
+    /** De qual plataforma é cada identificador de clique. */
+    public const CLICK_PLATFORM = ['gclid' => 'google', 'gbraid' => 'google', 'wbraid' => 'google', 'fbclid' => 'meta', 'msclkid' => 'microsoft'];
+
+    /** Códigos de quem trouxe a pessoa (parâmetro da URL => chave guardada), com a regra dos códigos de cupom. */
+    public const CODES = ['parceiro' => 'partner', 'indicacao' => 'referral', 'cupom' => 'coupon'];
 
     /** Sessão de quem mostra a tela do cadastro (o secure. ou, sem AUTH_DOMAIN, o app): a origem até o cadastro começar. */
     public const SESSION = 'signup.origin';
 
     /**
-     * Parâmetros para seguir na URL até a tela do cadastro: a UTM do pedido e o ref, o que já veio na URL ou, na primeira
-     * entrada, o endereço de onde a pessoa chegou (de outro site, o navegador manda só o domínio).
+     * Ajuste do Superadmin que liga a gravação dos identificadores de clique (gclid, gbraid, wbraid, fbclid, msclkid).
+     * Desligado por padrão: o identificador é dado novo da origem e só passa a ser guardado depois de publicada a
+     * Política de privacidade que o descreve (2.11). Desligado, ele segue na URL, mas não é guardado.
+     */
+    public const CLICK_IDS_SETTING = 'marketing.click_ids';
+
+    public static function clickIdsEnabled(): bool
+    {
+        try {
+            return Setting::get(self::CLICK_IDS_SETTING, '0') === '1';
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Parâmetros para seguir na URL até a tela do cadastro: os do pedido e o ref, o que já veio na URL ou, na primeira
+     * entrada, o endereço de onde a pessoa chegou (de outro site, o navegador manda só o domínio). Quem chega direto ao
+     * app com um parâmetro de campanha (sem passar pelo site) ganha aqui a página de entrada e o momento da chegada.
      *
      * @return array<string, string>
      */
@@ -35,6 +69,26 @@ final class SignupOrigin
                 $query['utm_'.$key] = $value;
             }
         }
+        foreach (self::CLICK as $key) {
+            if (($value = self::clickId($request->query($key))) !== null) {
+                $query[$key] = $value;
+            }
+        }
+        foreach (self::CODES as $param => $key) {
+            if (($value = self::code($request->query($param))) !== null) {
+                $query[$param] = $value;
+            }
+        }
+        $lp = is_string($request->query('lp')) ? self::path($request->query('lp')) : null;
+        $src = is_string($request->query('src')) ? self::domain($request->query('src')) : null;
+        $ts = is_string($request->query('ts')) ? self::moment($request->query('ts')) : null;
+        if ($query && ! $lp) {
+            // Entrada direta no app (anúncio para /cadastro ou /contratar): a página de entrada é esta.
+            $lp = self::path($request->getHost().$request->getPathInfo());
+            $ts ??= now()->utc()->format('Y-m-d\TH:i:s\Z');
+            $src ??= self::domain((string) SiteSupport::referrer($request->headers->get('referer')));
+        }
+        $query += array_filter(['lp' => $lp, 'src' => $src, 'ts' => $ts]);
         if ($ref = self::ref($request)) {
             $query['ref'] = $ref;
         }
@@ -45,25 +99,44 @@ final class SignupOrigin
     /**
      * Origem do pedido, para guardar, ou null quando ele não traz nenhuma.
      *
-     * @return array{utm?: array<string, string>, ref?: string}|null
+     * @return array<string, mixed>|null
      */
     public static function fromRequest(Request $request): ?array
     {
-        $query = self::query($request);
+        return self::fromQuery(self::query($request));
+    }
+
+    /**
+     * A origem a partir dos parâmetros já limpos de query().
+     *
+     * @param  array<string, string>  $query
+     * @return array<string, mixed>|null
+     */
+    public static function fromQuery(array $query): ?array
+    {
         $utm = [];
         foreach (self::UTM as $key) {
             if (isset($query['utm_'.$key])) {
                 $utm[$key] = $query['utm_'.$key];
             }
         }
-        $origin = array_filter(['utm' => $utm ?: null, 'ref' => $query['ref'] ?? null]);
+        $click = self::clickIdsEnabled() ? array_intersect_key($query, array_flip(self::CLICK)) : [];
+        $codes = [];
+        foreach (self::CODES as $param => $key) {
+            if (isset($query[$param])) {
+                $codes[$key] = $query[$param];
+            }
+        }
+        $origin = array_filter(['utm' => $utm ?: null, 'click' => $click ?: null] + $codes + [
+            'lp' => $query['lp'] ?? null, 'src' => $query['src'] ?? null, 'ts' => $query['ts'] ?? null, 'ref' => $query['ref'] ?? null,
+        ]);
 
-        return $origin ?: null;
+        return self::meaningful($origin) ? $origin : null;
     }
 
     /**
-     * Guarda na sessão a origem desta entrada. Vale a última campanha: uma entrada só com o ref (navegação pelo site sem
-     * UTM) não apaga a campanha guardada antes.
+     * Guarda na sessão a origem desta entrada. Vale a última campanha: uma entrada sem campanha (navegação pelo site, só
+     * com o ref ou a página de entrada) não apaga a campanha guardada antes.
      */
     public static function remember(Request $request): void
     {
@@ -72,7 +145,7 @@ final class SignupOrigin
             return;
         }
         $stored = self::stored($request);
-        if (empty($origin['utm']) && ! empty($stored['utm'])) {
+        if (! self::campaign($origin) && $stored && self::campaign($stored)) {
             return;
         }
         $request->session()->put(self::SESSION, $origin + ['at' => now()->toIso8601String()]);
@@ -81,7 +154,7 @@ final class SignupOrigin
     /**
      * Origem guardada nesta sessão, limpa de novo.
      *
-     * @return array{utm?: array<string, string>, ref?: string, at?: string}|null
+     * @return array<string, mixed>|null
      */
     public static function stored(Request $request): ?array
     {
@@ -89,9 +162,9 @@ final class SignupOrigin
     }
 
     /**
-     * Origem lida de onde ela fica guardada (sessão, cadastro ou conta): só as chaves e os valores aceitos.
+     * Origem lida de onde ela fica guardada (sessão, cadastro, conta ou pedido): só as chaves e os valores aceitos.
      *
-     * @return array{utm?: array<string, string>, ref?: string, at?: string}|null
+     * @return array<string, mixed>|null
      */
     public static function normalize(mixed $origin): ?array
     {
@@ -105,11 +178,51 @@ final class SignupOrigin
                 $utm[$key] = $value;
             }
         }
-        $ref = is_string($origin['ref'] ?? null) ? self::refValue($origin['ref']) : null;
+        $click = [];
+        $given = is_array($origin['click'] ?? null) && self::clickIdsEnabled() ? $origin['click'] : [];
+        foreach (self::CLICK as $key) {
+            if (($value = self::clickId($given[$key] ?? null)) !== null) {
+                $click[$key] = $value;
+            }
+        }
+        $codes = [];
+        foreach (self::CODES as $key) {
+            if (($value = self::code($origin[$key] ?? null)) !== null) {
+                $codes[$key] = $value;
+            }
+        }
         $at = is_string($origin['at'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}T[\d:.+\-Z]+$/', $origin['at']) ? $origin['at'] : null;
-        $clean = array_filter(['utm' => $utm ?: null, 'ref' => $ref, 'at' => $at]);
+        $clean = array_filter(['utm' => $utm ?: null, 'click' => $click ?: null] + $codes + [
+            'lp' => is_string($origin['lp'] ?? null) ? self::path($origin['lp']) : null,
+            'src' => is_string($origin['src'] ?? null) ? self::domain($origin['src']) : null,
+            'ts' => is_string($origin['ts'] ?? null) ? self::moment($origin['ts']) : null,
+            'ref' => is_string($origin['ref'] ?? null) ? self::refValue($origin['ref']) : null,
+            'at' => $at,
+        ]);
 
-        return isset($clean['utm']) || isset($clean['ref']) ? $clean : null;
+        return self::meaningful($clean) ? $clean : null;
+    }
+
+    /** Tem algo além do momento: campanha, clique, código, página de entrada, domínio de referência ou ref. */
+    protected static function meaningful(array $origin): bool
+    {
+        return (bool) array_intersect_key($origin, array_flip(['utm', 'click', 'partner', 'referral', 'coupon', 'lp', 'src', 'ref']));
+    }
+
+    /** Tem campanha: UTM, clique de anúncio ou código de parceiro, indicação ou cupom. */
+    public static function campaign(?array $origin): bool
+    {
+        return (bool) array_intersect_key($origin ?? [], array_flip(['utm', 'click', 'partner', 'referral', 'coupon']));
+    }
+
+    /** Plataforma do clique de anúncio da origem (google, meta ou microsoft), ou null. */
+    public static function clickPlatform(?array $origin): ?string
+    {
+        foreach (array_keys($origin['click'] ?? []) as $key) {
+            return self::CLICK_PLATFORM[$key] ?? null;
+        }
+
+        return null;
     }
 
     /** Texto curto e simples (letras, números, espaço e . _ - +), até 100 caracteres; qualquer outra coisa: null. */
@@ -118,6 +231,69 @@ final class SignupOrigin
         $value = is_string($value) ? trim($value) : '';
 
         return $value !== '' && preg_match('/^[\pL\pN _.\-+]{1,100}$/u', $value) ? $value : null;
+    }
+
+    /** Identificador de clique: letras, números, _ e -, até 512 caracteres. */
+    public static function clickId(mixed $value): ?string
+    {
+        $value = is_string($value) ? trim($value) : '';
+
+        return preg_match('/^[A-Za-z0-9_-]{1,512}$/', $value) ? $value : null;
+    }
+
+    /** Código de parceiro, indicação ou cupom: a regra dos códigos de cupom, em maiúsculas. */
+    public static function code(mixed $value): ?string
+    {
+        $value = is_string($value) ? mb_strtoupper(trim($value)) : '';
+
+        return preg_match(Coupon::CODE_PATTERN, $value) ? $value : null;
+    }
+
+    /** Página como "dominio/caminho", sem esquema, consulta nem fragmento, até 190 caracteres. */
+    public static function path(string $value): ?string
+    {
+        return self::refValue($value);
+    }
+
+    /** Só o domínio (google.com, chatgpt.com), sem esquema, caminho nem porta; os do próprio ODSign não contam. */
+    public static function domain(string $value): ?string
+    {
+        $value = mb_strtolower(trim($value));
+        $host = (string) (parse_url(str_contains($value, '://') ? $value : 'https://'.$value, PHP_URL_HOST) ?? '');
+        if ($host === '' || ! preg_match('/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/', $host) || strlen($host) > 100) {
+            return null;
+        }
+
+        return self::own($host) ? null : $host;
+    }
+
+    /** Domínio do próprio ODSign (o site, a central, o app, o login ou os links curtos). */
+    public static function own(string $host): bool
+    {
+        $host = mb_strtolower($host);
+        $base = mb_strtolower((string) config('site.domain'));
+        $own = array_filter([$base, mb_strtolower((string) config('site.docs_domain')), mb_strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST)),
+            mb_strtolower((string) AuthDomain::host()), mb_strtolower((string) config('site.short_domain'))]);
+
+        return in_array($host, $own, true) || ($base !== '' && str_ends_with($host, '.'.$base));
+    }
+
+    /** Momento da chegada em UTC ("2026-11-18T14:03:05Z"), nunca no futuro nem há mais de 90 dias. */
+    public static function moment(string $value): ?string
+    {
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z$/', trim($value))) {
+            return null;
+        }
+        try {
+            $at = CarbonImmutable::parse(trim($value))->utc();
+        } catch (\Throwable) {
+            return null;
+        }
+        if ($at->greaterThan(now()->addMinutes(10)) || $at->lessThan(now()->subDays(90))) {
+            return null;
+        }
+
+        return $at->format('Y-m-d\TH:i:s\Z');
     }
 
     /**
@@ -142,7 +318,7 @@ final class SignupOrigin
         return SiteSupport::referrer('https://'.ltrim((string) preg_replace('#^[a-z][a-z0-9+.\-]*://#i', '', trim($ref)), '/'));
     }
 
-    /** Resumo para as telas: "youtube · video · teste-30s · de www.youtube.com" (só o que existir). */
+    /** Resumo para as telas: "google · cpc · contadores-sp · clique do Google · de google.com" (só o que existir). */
     public static function label(mixed $origin): ?string
     {
         $origin = self::normalize($origin);
@@ -150,7 +326,20 @@ final class SignupOrigin
             return null;
         }
         $parts = array_values($origin['utm'] ?? []);
-        if (isset($origin['ref'])) {
+        if ($platform = self::clickPlatform($origin)) {
+            $parts[] = 'clique do '.['google' => 'Google Ads', 'meta' => 'anúncio da Meta', 'microsoft' => 'Microsoft Ads'][$platform];
+        }
+        foreach (['partner' => 'parceiro', 'referral' => 'indicação', 'coupon' => 'cupom'] as $key => $name) {
+            if (isset($origin[$key])) {
+                $parts[] = "{$name} {$origin[$key]}";
+            }
+        }
+        if (isset($origin['lp'])) {
+            $parts[] = 'entrou por '.$origin['lp'];
+        }
+        if (isset($origin['src'])) {
+            $parts[] = 'vindo de '.$origin['src'];
+        } elseif (isset($origin['ref'])) {
             $parts[] = 'de '.$origin['ref'];
         }
 

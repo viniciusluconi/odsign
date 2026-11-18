@@ -11,6 +11,7 @@ use App\Models\SmsMessage;
 use App\Models\User;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Journeys\JourneyService;
+use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Sms\SmsService;
 use App\Support\SignupOrigin;
@@ -142,6 +143,10 @@ class SignupService
 
             return $user;
         });
+        // Funil (relatório Origem e conversões): a conta criada pelo cadastro.
+        if ($user->account) {
+            ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($user->account, 'cadastro'));
+        }
         // Boas-vindas pelo WhatsApp na hora (mensagem da conta), depois de gravar a conta.
         JourneyService::safely(fn (JourneyService $j) => $j->trigger($user, 'welcome', 'signup', null, true));
         // Sino da equipe do Superadmin (módulo Contas): nova conta pelo cadastro público.

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Mobile\SiteAssociationController;
 use App\Http\Middleware\AppHeaders;
 use App\Http\Middleware\AuthenticateToken;
+use App\Http\Middleware\CountSiteVisit;
 use App\Http\Middleware\EnsureFeature;
 use App\Http\Middleware\EnsureInstalled;
 use App\Http\Middleware\EnsurePhoneVerified;
@@ -73,7 +74,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         PreventRequestsDuringMaintenance::except('/up');
         // Site e ajuda: sem sessão, cookies, CSRF nem tenant (páginas públicas e cacheáveis).
-        $middleware->group('site', [SubstituteBindings::class, SiteHeaders::class]);
+        $middleware->group('site', [SubstituteBindings::class, SiteHeaders::class, CountSiteVisit::class]);
         // Atrás do proxy reverso (Caddy) — respeita X-Forwarded-Proto/Host para gerar URLs https.
         $middleware->trustProxies(at: '*');
         $middleware->web(append: [

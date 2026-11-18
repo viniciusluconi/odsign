@@ -355,6 +355,10 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/cobrancas/{payment}/reenviar', [Superadmin\BillingController::class, 'resendLink'])->name('billing.resend');
             Route::put('/cobrancas/config', [Superadmin\BillingController::class, 'settings'])->name('billing.settings');
             Route::put('/cobrancas/lembretes', [Superadmin\BillingController::class, 'reminders'])->name('billing.reminders');
+            // Origem: funil por campanha, página de entrada, referência, clique de anúncio e parceiro (OriginReport).
+            Route::get('/origem', [Superadmin\OriginController::class, 'index'])->name('origin.index');
+            Route::get('/origem/exportar', [Superadmin\OriginController::class, 'export'])->name('origin.export');
+            Route::put('/origem/gasto', [Superadmin\OriginController::class, 'spend'])->name('origin.spend');
         });
         Route::get('/funcionalidades', [Superadmin\FeatureController::class, 'index'])->name('features.index');
         Route::put('/funcionalidades', [Superadmin\FeatureController::class, 'update'])->name('features.update');

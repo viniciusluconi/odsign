@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\AccountAlerts;
 use App\Support\Dates;
 use Illuminate\Support\Carbon;
@@ -106,6 +107,7 @@ class TrialService
                 return $sub;
             });
             ActivityLog::record('trial_started', $account, ['plan' => $plan->name, 'days' => (int) $plan->trial_days, 'until' => $ends], 'Teste grátis do plano '.$plan->name.' até '.Dates::date($ends));
+            ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($account, 'teste_iniciado', 'teste'));
 
             return $sub;
         });
@@ -215,6 +217,8 @@ class TrialService
             $plan = $sub->plan;
             ActivityLog::record('trial_ended', $account, ['plan' => $plan?->name, 'fallback' => $fallback?->name], 'Teste grátis do plano '.$plan?->name.' encerrado: '.($fallback ? 'a conta voltou ao plano '.$fallback->name : 'conta suspensa até contratar um plano pago'), true);
             app(AccountAlerts::class)->trialEnded($account->fresh(), $sub, $fallback);
+            // Funil: o teste acabou sem assinatura.
+            ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($account, 'cancelamento', 'teste:'.$sub->id));
         }
 
         return true;

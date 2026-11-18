@@ -9,6 +9,7 @@ use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Services\Journeys\JourneyService;
+use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\AccountAlerts;
 use App\Services\Notifications\PlatformAlerts;
 use App\Support\Dates;
@@ -192,7 +193,7 @@ class BillingService
      * @throws AsaasUncertainException cartão sem resposta do Asaas: o pedido fica aguardando conferência (reconcile)
      * @throws CouponException cupom que não pode ser usado (mensagem para a pessoa)
      */
-    public function checkout(Account $account, Plan $plan, string $billingType = 'UNDEFINED', ?array $card = null, ?string $remoteIp = null, ?string $couponCode = null): array
+    public function checkout(Account $account, Plan $plan, string $billingType = 'UNDEFINED', ?array $card = null, ?string $remoteIp = null, ?string $couponCode = null, ?array $origin = null): array
     {
         if (! $this->asaas->configured()) {
             throw new RuntimeException('A contratação online está indisponível no momento. Fale com o suporte.');
@@ -274,6 +275,8 @@ class BillingService
             'courtesy' => false,
             'billing_type' => $billingType,
             'next_due_date' => $due,
+            // De onde veio a contratação (o link /contratar/{plano} com campanha), para atribuir a compra.
+            'origin' => $origin,
         ];
         $sub = $coupon ? $this->createWithCoupon($coupon, $account, $plan, $order) : Subscription::create($order);
         $notes = array_filter([
@@ -305,6 +308,7 @@ class BillingService
         }
         ActivityLog::record('checkout_started', $account, array_filter(['plan' => $plan->name, 'value' => $value, 'billing_type' => $billingType, 'coupon' => $coupon?->code]),
             'Contratação online iniciada: '.$plan->name.($coupon ? ' (cupom '.$coupon->code.')' : ''));
+        ConversionTracker::safely(fn (ConversionTracker $t) => $t->record($account, 'checkout_iniciado', 'sub:'.$sub->id, ConversionTracker::cents($value)));
 
         return [$sub, $this->firstPayment($sub)];
     }
@@ -525,6 +529,35 @@ class BillingService
         return true;
     }
 
+    /**
+     * Funil (relatório Origem e conversões): o 1º pagamento da conta, as renovações (cobranças de assinatura depois da
+     * primeira; as avulsas não contam) e os estornos, com o valor. Nunca interrompe a baixa.
+     */
+    protected function trackPayment(Payment $payment, string $to): void
+    {
+        ConversionTracker::safely(function (ConversionTracker $t) use ($payment, $to) {
+            $account = $payment->account;
+            if (! $account) {
+                return;
+            }
+            $value = ConversionTracker::cents($payment->value);
+            if ($to === 'refunded') {
+                $t->record($account, 'estorno', 'pay:'.$payment->id, $value);
+
+                return;
+            }
+            if ($to !== 'received') {
+                return;
+            }
+            $first = ! Payment::where('account_id', $account->id)->whereIn('status', ['received', 'refunded'])->whereKeyNot($payment->id)->exists();
+            if ($first) {
+                $t->record($account, 'pagamento_1', 'primeiro', $value, $payment->paid_at);
+            } elseif ($payment->subscription_id) {
+                $t->record($account, 'renovacao', 'pay:'.$payment->id, $value, $payment->paid_at);
+            }
+        });
+    }
+
     /** Cobrança avulsa. Se o Asaas recusar, a cobrança local não é criada. */
     public function oneOff(Account $account, float $value, string $dueDate, string $description, string $billingType = 'UNDEFINED'): Payment
     {
@@ -581,6 +614,7 @@ class BillingService
             $this->asaas->receiveInCash($payment->asaas_payment_id, (float) $payment->value);
         }
         $payment->update(['status' => 'received', 'paid_at' => now()]);
+        $this->trackPayment($payment->fresh(), 'received');
         $activated = $this->activatePending($payment);
         $this->settle($payment);
         if (! $activated) {
@@ -641,6 +675,7 @@ class BillingService
         $payment->update($changes);
 
         if ($to !== $from) {
+            $this->trackPayment($payment, $to);
             if ($to === 'received' && ! $this->activatePending($payment)) {
                 app(AccountAlerts::class)->paymentConfirmed($payment);
             }
