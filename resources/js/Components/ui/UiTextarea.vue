@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, useSlots, watch } from 'vue';
-import UiField from './UiField.vue';
+import { computed, nextTick, onMounted, ref, useAttrs, useId, useSlots, watch } from 'vue';
+import UiField, { fieldDescription } from './UiField.vue';
 
 /**
  * Campo de texto longo. autoGrow: começa com `rows` linhas e cresce com o texto até `maxRows` (depois rola).
  * Slot `append`: ação embutida no canto inferior direito do campo (ex.: o botão de enviar do Chat); `prepend`, no canto
  * inferior esquerdo (ex.: anexos e emojis do Chat, até dois botões de 36 px).
  * pill: caixa arredondada, sem borda e com sombra, como a caixa de mensagem do WhatsApp (Chat do Superadmin).
+ * Sem `id`, um é gerado, para o rótulo, a ajuda e o erro ficarem ligados ao campo.
  */
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ label?: string; error?: string | null; help?: string; required?: boolean; id?: string; counter?: number; rows?: number; autoGrow?: boolean; maxRows?: number; pill?: boolean }>();
 const model = defineModel<string | null>();
 const slots = useSlots();
+const attrs = useAttrs();
+const uid = useId();
+const fieldId = computed(() => props.id ?? `campo-${uid}`);
+const describedBy = computed(() => fieldDescription(fieldId.value, props.error, props.help, attrs['aria-describedby']));
 const el = ref<HTMLTextAreaElement | null>(null);
 
 function grow() {
@@ -31,15 +36,18 @@ defineExpose({ focus: () => el.value?.focus(), el });
 </script>
 
 <template>
-    <UiField :label="label" :error="error" :help="help" :required="required" :for="id">
+    <UiField :label="label" :error="error" :help="help" :required="required" :for="fieldId">
         <!-- Na pílula a sombra fica no invólucro: no campo ela tomaria o lugar do halo de foco. -->
         <div :class="pill ? 'relative rounded-3xl bg-white shadow-sm' : slots.append || slots.prepend ? 'relative' : undefined">
             <textarea
-                :id="id"
+                :id="fieldId"
                 ref="el"
                 v-model="model"
                 v-bind="$attrs"
                 :rows="rows ?? 4"
+                :aria-required="required || undefined"
+                :aria-invalid="error ? true : undefined"
+                :aria-describedby="describedBy"
                 class="w-full border bg-white text-ink-900 placeholder:text-ink-500"
                 :class="[
                     pill ? 'rounded-3xl py-[13px]' : 'rounded-md py-2',
@@ -52,6 +60,6 @@ defineExpose({ focus: () => el.value?.focus(), el });
             <div v-if="slots.prepend" class="absolute flex items-center gap-1" :class="pill ? 'bottom-2 left-2' : 'bottom-[5px] left-[5px]'"><slot name="prepend" /></div>
             <div v-if="slots.append" class="absolute flex items-center" :class="pill ? 'right-2 bottom-2' : 'right-[5px] bottom-[5px]'"><slot name="append" /></div>
         </div>
-        <p v-if="counter" class="ods-help text-right">{{ (model ?? '').length }}/{{ counter }}</p>
+        <p v-if="counter" class="ods-help text-right tabular-nums">{{ (model ?? '').length }}/{{ counter }}</p>
     </UiField>
 </template>

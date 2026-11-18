@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { PenLine, MoreVertical, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageSquareText, IdCard, FileCheck, FileText, FileArchive, Link2, MailCheck, ScanFace, FilePlus2 } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
@@ -16,8 +16,13 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
+import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
+import UiResendButton from '@/Components/ui/UiResendButton.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import { useCountdown } from '@/composables/useCountdown';
 import { http } from '@/lib/http';
 import { formatDate } from '@/lib/format';
 import type { AuthMethod } from '@/types';
@@ -125,10 +130,7 @@ const codeForm = useForm({ code: '' });
 const waForm = useForm({ code: '' });
 const waSending = ref(false);
 const waError = ref<string | null>(null);
-const waWait = ref(props.whatsapp?.resend_in ?? 0);
-let waTimer: ReturnType<typeof setInterval> | undefined;
-onMounted(() => (waTimer = setInterval(() => (waWait.value = Math.max(0, waWait.value - 1)), 1000)));
-onBeforeUnmount(() => clearInterval(waTimer));
+const { wait: waWait } = useCountdown(() => props.whatsapp?.resend_in);
 
 // Todos assinaram e o documento final está sendo gerado: a página se atualiza sozinha até ele ficar pronto (até ~5 min).
 const FINALIZE_POLLS = 100;
@@ -145,10 +147,6 @@ function pollFinalizing() {
 onMounted(pollFinalizing);
 watch(() => props.state, pollFinalizing);
 onBeforeUnmount(() => clearTimeout(finalizeTimer));
-watch(
-    () => props.whatsapp?.resend_in,
-    (v) => (waWait.value = v ?? 0),
-);
 function sendWhatsAppCode() {
     router.post(route('signing.whatsapp.send', props.token), {}, {
         preserveScroll: true,
@@ -157,19 +155,11 @@ function sendWhatsAppCode() {
         onFinish: () => (waSending.value = false),
     });
 }
-const onlyDigits = (v: string | number | null | undefined) => (waForm.code = String(v ?? '').replace(/\D/g, '').slice(0, 6));
 // ---------------------------------------------------------------- código por SMS
 const smsForm = useForm({ code: '' });
 const smsSending = ref(false);
 const smsError = ref<string | null>(null);
-const smsWait = ref(props.sms?.resend_in ?? 0);
-let smsTimer: ReturnType<typeof setInterval> | undefined;
-onMounted(() => (smsTimer = setInterval(() => (smsWait.value = Math.max(0, smsWait.value - 1)), 1000)));
-onBeforeUnmount(() => clearInterval(smsTimer));
-watch(
-    () => props.sms?.resend_in,
-    (v) => (smsWait.value = v ?? 0),
-);
+const { wait: smsWait } = useCountdown(() => props.sms?.resend_in);
 function sendSmsCode() {
     router.post(route('signing.sms.send', props.token), {}, {
         preserveScroll: true,
@@ -178,19 +168,17 @@ function sendSmsCode() {
         onFinish: () => (smsSending.value = false),
     });
 }
-const smsDigits = (v: string | number | null | undefined) => (smsForm.code = String(v ?? '').replace(/\D/g, '').slice(0, 6));
 /** Código pelo celular antes de abrir o documento: a mesma tela para o WhatsApp e o SMS, só muda o canal. */
 const phoneGate = computed(() => {
     if (props.state !== 'sign' && props.state !== 'completed') return null;
     if (props.needsWhatsApp && props.whatsapp)
-        return { info: props.whatsapp, via: 'pelo WhatsApp', icon: WhatsAppIcon, inputId: 'wa-code', form: waForm, wait: waWait.value, sending: waSending.value, error: waError.value, send: sendWhatsAppCode, digits: onlyDigits, verify: () => waForm.post(route('signing.whatsapp.verify', props.token)) };
+        return { info: props.whatsapp, via: 'pelo WhatsApp', icon: WhatsAppIcon, inputId: 'wa-code', form: waForm, wait: waWait.value, sending: waSending.value, error: waError.value, send: sendWhatsAppCode, verify: () => waForm.post(route('signing.whatsapp.verify', props.token)) };
     if (props.needsSms && props.sms)
-        return { info: props.sms, via: 'por SMS', icon: MessageSquareText, inputId: 'sms-code', form: smsForm, wait: smsWait.value, sending: smsSending.value, error: smsError.value, send: sendSmsCode, digits: smsDigits, verify: () => smsForm.post(route('signing.sms.verify', props.token)) };
+        return { info: props.sms, via: 'por SMS', icon: MessageSquareText, inputId: 'sms-code', form: smsForm, wait: smsWait.value, sending: smsSending.value, error: smsError.value, send: sendSmsCode, verify: () => smsForm.post(route('signing.sms.verify', props.token)) };
     return null;
 });
 const sendPhoneCode = () => phoneGate.value?.send();
 const verifyPhoneCode = () => phoneGate.value?.verify();
-const phoneDigits = (v: string | number | null | undefined) => phoneGate.value?.digits(v);
 const declineForm = useForm({ reason: '' });
 const hasSignature = ref(props.recipient.has_signature);
 // ---------------------------------------------------------------- forma de autenticação
@@ -226,10 +214,7 @@ const tokenCode = ref('');
 const tokenError = ref<string | null>(null);
 const tokenSending = ref(false);
 const tokenSent = ref(!!props.auth?.token?.sent);
-const tokenWait = ref(props.auth?.token?.resend_in ?? 0);
-let tokenTimer: ReturnType<typeof setInterval> | undefined;
-onMounted(() => (tokenTimer = setInterval(() => (tokenWait.value = Math.max(0, tokenWait.value - 1)), 1000)));
-onBeforeUnmount(() => clearInterval(tokenTimer));
+const { wait: tokenWait, restart: restartTokenWait } = useCountdown(() => props.auth?.token?.resend_in);
 const tokenVia = computed(() => (method.value === 'email' ? 'por e-mail' : method.value === 'sms' ? 'por SMS' : 'pelo WhatsApp'));
 const usesToken = computed(() => method.value === 'email' || method.value === 'sms' || method.value === 'whatsapp');
 /** Link pessoal: a assinatura só pede a confirmação na tela. */
@@ -240,7 +225,7 @@ async function sendToken() {
     try {
         const res = await http<{ resend_in: number }>(route('signing.token.send', props.token), 'POST');
         tokenSent.value = true;
-        tokenWait.value = res.resend_in;
+        restartTokenWait(res.resend_in);
     } catch (e) {
         tokenError.value = (e as Error).message;
     } finally {
@@ -251,7 +236,6 @@ function openToken() {
     tokenOpen.value = true;
     if (!tokenSent.value) void sendToken();
 }
-const tokenDigits = (v: string | number | null | undefined) => (tokenCode.value = String(v ?? '').replace(/\D/g, '').slice(0, 6));
 function onCaptureClose() {
     captureOpen.value = false;
     selfieOpen.value = false;
@@ -272,12 +256,24 @@ const adoptTerms = computed(() =>
         ? 'concordo que a assinatura e as iniciais sejam a representação eletrônica da minha assinatura e iniciais para todos os fins em que eu as utilizar em documentos, inclusive contratos juridicamente vinculativos.'
         : 'concordo que a assinatura desenhada seja a representação eletrônica da minha assinatura para todos os fins em que eu a utilizar em documentos, inclusive contratos juridicamente vinculativos.',
 );
-const downloads = [
-    { kind: 'signed', label: 'Documento assinado', help: 'O documento com a trilha de assinaturas no final', icon: FileCheck },
-    { kind: 'original', label: 'Documento original', help: 'O documento como foi enviado, antes das assinaturas', icon: FileText },
-    { kind: 'package', label: 'Trilha completa (.zip)', help: 'Documento assinado, original, comprovante e provas de integridade', icon: FileArchive },
-];
-const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: WhatsAppIcon, document: IdCard, selfie: ScanFace };
+/**
+ * Downloads da página final, numa lista só: concluído, os três (documento com a trilha no fim, o original enviado e a
+ * trilha completa em ZIP, o primeiro em destaque); quem já concluiu a sua parte, o original para guardar (o assinado
+ * chega quando todos concluírem).
+ */
+const downloads = computed(() => {
+    if (props.state === 'completed' && props.envelope.has_final)
+        return [
+            { kind: 'signed', label: 'Documento assinado', help: 'O documento com a trilha de assinaturas no final', icon: FileCheck, main: true },
+            { kind: 'original', label: 'Documento original', help: 'O documento como foi enviado, antes das assinaturas', icon: FileText, main: false },
+            { kind: 'package', label: 'Trilha completa (.zip)', help: 'Documento assinado, original, comprovante e provas de integridade', icon: FileArchive, main: false },
+        ];
+    if ((props.state === 'signed' || props.state === 'finalizing') && props.documents.length) return [{ kind: 'original', label: 'Documento original', help: 'Como foi enviado, para você guardar', icon: FileText, main: false }];
+    return [];
+});
+/** Rótulo do campo para o leitor de tela, quando o remetente não deu um. */
+const FIELD_LABELS: Record<string, string> = { text: 'Texto', number: 'Número', company: 'Empresa', title: 'Cargo', email: 'E-mail', date: 'Data' };
+const AUTH_ICONS: Record<AuthMethod, Component> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: WhatsAppIcon, document: IdCard, selfie: ScanFace };
 /** Verbo do botão: Assinar, ou a ação escolhida pelo remetente (Aprovar, Homologar, Acusar recebimento). */
 const actionLabel = computed(() => (method.value ? (props.signAs?.action ?? 'Assinar') : 'Concluir'));
 /** "assinar como testemunha", "aprovar", "homologar", "confirmar o recebimento de" (o texto de "enviou este documento para você…"). */
@@ -551,11 +547,12 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
     <div class="flex min-h-screen flex-col bg-surface-muted" :class="{ 'pb-44 sm:pb-36': barVisible }">
         <header class="sticky top-0 z-30 flex h-[70px] items-center gap-3 bg-brand-950 px-4 text-white sm:gap-4 sm:px-5">
             <AppLogo dark name="" />
-            <h1 class="min-w-0 truncate text-xl font-semibold">{{ state === 'sign' && !locked ? 'Revisar e concluir' : envelope.subject }}</h1>
+            <!-- O documento sempre à vista, também ao rolar a página (o aviso do topo, com quem enviou, sai da tela) -->
+            <h1 v-tooltip.truncated.bottom="envelope.subject" class="min-w-0 truncate text-lg font-semibold sm:text-xl">{{ envelope.subject }}</h1>
             <div v-if="state === 'sign' && !locked" class="ml-auto flex shrink-0 items-center gap-2">
                 <!-- No celular, o botão fica só na barra de baixo (ao alcance do polegar) quando ela aparece -->
                 <UiButton variant="secondary" class="!border-white/70 !text-white hover:!bg-white/10" :class="{ '!bg-accent-600 !border-accent-600': ready, 'max-sm:hidden': barVisible }" :loading="finishing" @click="finish">{{ actionLabel }}</UiButton>
-                <UiDropdown :items="[{ label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Para continuar, abra o mesmo link que você recebeu.', 'info') }, { label: 'Recusar assinatura', action: () => (declineOpen = true), danger: true }]">
+                <UiDropdown :items="[{ label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Para continuar, abra o mesmo link que você recebeu.', 'info') }, { label: 'Recusar assinatura', action: () => (declineOpen = true), danger: true }]" label="Outras ações">
                     <button type="button" class="flex h-10 w-10 items-center justify-center rounded-md hover:bg-white/10" aria-label="Outras ações"><MoreVertical :size="24" /></button>
                 </UiDropdown>
             </div>
@@ -586,24 +583,9 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     <component :is="phoneGate.icon" v-if="!phoneGate.sending" :size="20" />Enviar código {{ phoneGate.via }}
                 </UiButton>
                 <form v-else class="mt-5 space-y-4" @submit.prevent="verifyPhoneCode">
-                    <UiInput
-                        :id="phoneGate.inputId"
-                        :model-value="phoneGate.form.code"
-                        label="Código de 6 dígitos"
-                        inputmode="numeric"
-                        autocomplete="one-time-code"
-                        maxlength="6"
-                        required
-                        autofocus
-                        class="text-center text-2xl tracking-[0.5em] tabular-nums"
-                        :error="phoneGate.form.errors.code"
-                        :help="`O código vale por ${phoneGate.info.ttl} minutos.`"
-                        @update:model-value="phoneDigits"
-                    />
+                    <UiCodeInput :id="phoneGate.inputId" v-model="phoneGate.form.code" required autofocus :error="phoneGate.form.errors.code" :help="`O código vale por ${phoneGate.info.ttl} minutos.`" />
                     <UiButton type="submit" variant="primary" block :loading="phoneGate.form.processing" :disabled="phoneGate.form.code.length !== 6">Validar</UiButton>
-                    <button type="button" class="text-sm text-accent-600 hover:underline disabled:text-ink-500 disabled:no-underline" :disabled="phoneGate.wait > 0 || phoneGate.sending" @click="sendPhoneCode">
-                        {{ phoneGate.wait > 0 ? `Reenviar em ${phoneGate.wait} s` : 'Reenviar código' }}
-                    </button>
+                    <UiResendButton :wait="phoneGate.wait" :sending="phoneGate.sending" @resend="sendPhoneCode" />
                 </form>
                 <p v-if="phoneGate.error" class="ods-error" role="alert">{{ phoneGate.error }}</p>
                 <p class="mt-5 border-t border-ink-100 pt-4 text-xs break-words text-ink-700">Não reconhece este número? Fale com {{ envelope.sender.name }} ({{ envelope.sender.email }}).</p>
@@ -617,26 +599,20 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 <UiSpinner v-else size="lg" class="mx-auto" />
                 <h2 class="mt-4 text-2xl font-semibold">{{ doneInfo.title }}</h2>
                 <p class="mt-2 text-ink-700">{{ doneInfo.text }}</p>
-                <!-- Três downloads: documento com a trilha no fim, o original enviado e a trilha completa (ZIP com tudo) -->
-                <div v-if="state === 'completed' && envelope.has_final" class="mt-6 grid gap-2 text-left">
+                <!-- Downloads: o documento com a trilha no fim (em destaque), o original e a trilha completa (ZIP com tudo) -->
+                <div v-if="downloads.length" class="mt-6 grid gap-2 text-left">
                     <a
                         v-for="d in downloads"
                         :key="d.kind"
                         :href="route('signing.download', [token, d.kind])"
-                        class="flex items-center gap-3 rounded-md border px-4 py-3 transition-colors hover:bg-ink-050"
-                        :class="d.kind === 'signed' ? 'border-accent-600' : 'border-ink-100'"
+                        class="flex min-h-14 items-center gap-3 rounded-md border px-4 py-3 transition-colors hover:bg-ink-050"
+                        :class="d.main ? 'border-accent-600' : 'border-ink-100'"
                     >
                         <component :is="d.icon" :size="24" class="shrink-0 text-accent-600" aria-hidden="true" />
                         <span class="min-w-0 flex-1"><span class="block font-medium text-ink-900">{{ d.label }}</span><span class="block text-sm text-ink-700">{{ d.help }}</span></span>
                         <Download :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
                     </a>
                 </div>
-                <!-- Quem já concluiu a sua parte: o original para guardar (o assinado chega quando todos concluírem). -->
-                <a v-if="(state === 'signed' || state === 'finalizing') && documents.length" :href="route('signing.download', [token, 'original'])" class="mt-6 flex items-center gap-3 rounded-md border border-ink-100 px-4 py-3 text-left transition-colors hover:bg-ink-050">
-                    <FileText :size="24" class="shrink-0 text-accent-600" aria-hidden="true" />
-                    <span class="min-w-0 flex-1"><span class="block font-medium text-ink-900">Documento original</span><span class="block text-sm text-ink-700">Como foi enviado, para você guardar</span></span>
-                    <Download :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
-                </a>
                 <!-- O documento e quem enviou (com o e-mail, para falar com o remetente) -->
                 <div class="mt-6 border-t border-ink-100 pt-4 text-sm">
                     <p class="font-medium break-words text-ink-900">{{ envelope.subject }}</p>
@@ -666,7 +642,8 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     </p>
                     <p v-if="envelope.message" class="mt-3 border-l-2 border-ink-100 pl-3 text-sm whitespace-pre-line text-ink-700">{{ envelope.message }}</p>
                     <p v-if="recipient.private_message" class="mt-3 border-l-2 border-accent-300 pl-3 text-sm text-ink-700"><b class="font-semibold text-ink-900">Mensagem para você:</b> {{ recipient.private_message }}</p>
-                    <p v-if="!consented" class="mt-3 text-xs text-ink-700">
+                    <!-- Com a barra de baixo à vista, a frase do termo fica só lá, ao lado do botão -->
+                    <p v-if="!consented && !barVisible" class="mt-3 text-xs text-ink-700">
                         Ao continuar, você aceita o <button type="button" class="text-accent-600 underline" @click="termOpen = true">termo de uso de assinatura eletrônica</button>.
                     </p>
                     <!-- Documentos pedidos: enviados na janela que abre ao assinar (ou já aqui, por quem preferir) -->
@@ -759,7 +736,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                                 :maxlength="f.max_length"
                                 :inputmode="f.type === 'number' ? 'decimal' : undefined"
                                 :placeholder="f.label || (f.type === 'company' ? 'Empresa' : f.type === 'title' ? 'Cargo' : '')"
-                                :aria-label="f.label || f.type"
+                                :aria-label="f.label || FIELD_LABELS[f.type] || 'Campo'"
                                 @change="save(f, ($event.target as HTMLInputElement).value || null)"
                             />
                         </div>
@@ -771,7 +748,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             <div v-if="barVisible" class="fixed inset-x-0 bottom-0 z-20 border-t border-ink-100 bg-white px-4 py-3 shadow-modal sm:px-6 sm:py-4">
                 <div class="mx-auto flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6" :style="alignStyle">
                     <div class="flex items-start gap-3 sm:min-w-0 sm:flex-1 sm:items-center">
-                        <span v-if="method" class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600 max-sm:hidden" aria-hidden="true"><component :is="AUTH_ICONS[method]" :size="24" /></span>
+                        <UiIconAvatar v-if="method" :icon="AUTH_ICONS[method]" tone="accent" size="lg" class="max-sm:hidden" />
                         <div class="min-w-0">
                             <h2 class="text-xl font-semibold max-sm:hidden">{{ readyTitle }}</h2>
                             <p class="text-sm text-ink-700 sm:mt-0.5 sm:text-base">{{ stepsText }}</p>
@@ -790,7 +767,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         </main>
 
         <footer class="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-t border-ink-100 bg-white px-4 py-3 text-xs text-ink-700 sm:px-6">
-            <span>Tecnologia ODSign</span><a href="/verificar" class="hover:underline">Verificar documento</a><a v-if="legal?.privacy_url" :href="legal.privacy_url" target="_blank" rel="noopener" class="hover:underline">Privacidade</a><span class="w-full sm:ml-auto sm:w-auto">Assinatura eletrônica · Lei 14.063/2020</span>
+            <span>Tecnologia {{ appName }}</span><a href="/verificar" class="hover:underline">Verificar documento</a><a v-if="legal?.privacy_url" :href="legal.privacy_url" target="_blank" rel="noopener" class="hover:underline">Privacidade</a><span class="w-full sm:ml-auto sm:w-auto">Assinatura eletrônica · Lei 14.063/2020</span>
         </footer>
 
         <!-- Consentimento -->
@@ -850,22 +827,8 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 <template v-else>Vamos enviar um código de 6 dígitos {{ tokenVia }} para <b class="text-ink-900 tabular-nums">{{ auth?.token?.masked }}</b>.</template>
             </p>
             <form class="mt-4" @submit.prevent="tokenCode.length === 6 && submitFinish(tokenCode)">
-                <UiInput
-                    id="sign-token"
-                    :model-value="tokenCode"
-                    label="Código de 6 dígitos"
-                    inputmode="numeric"
-                    autocomplete="one-time-code"
-                    maxlength="6"
-                    autofocus
-                    class="text-center text-2xl tracking-[0.5em] tabular-nums"
-                    :error="tokenError"
-                    :help="tokenHelp"
-                    @update:model-value="tokenDigits"
-                />
-                <button type="button" class="mt-2 text-sm text-accent-600 hover:underline disabled:text-ink-500 disabled:no-underline" :disabled="tokenWait > 0 || tokenSending" @click="sendToken">
-                    {{ tokenSending ? 'Enviando…' : tokenWait > 0 ? `Reenviar em ${tokenWait} s` : tokenSent ? 'Reenviar código' : 'Enviar código' }}
-                </button>
+                <UiCodeInput id="sign-token" v-model="tokenCode" autofocus :error="tokenError" :help="tokenHelp" />
+                <UiResendButton class="mt-1" :wait="tokenWait" :sending="tokenSending" :sent="tokenSent" @resend="sendToken" />
             </form>
             <InitialsNote v-if="initialsPending && initials" class="mt-4" :text="initials.text" :pages="initials.pages" :date="initials.date" />
             <p class="mt-4 border-t border-ink-100 pt-3 text-xs break-words text-ink-700">Não reconhece {{ method === 'email' ? 'este e-mail' : 'este número' }}? Fale com {{ envelope.sender.name }} ({{ envelope.sender.email }}).</p>
@@ -920,10 +883,12 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         <!-- Recusar -->
         <UiModal v-model:open="declineOpen" title="Recusar assinatura" size="md">
             <p class="text-sm text-ink-700">O remetente e os demais destinatários serão avisados e o documento não poderá mais ser assinado.</p>
-            <div class="mt-4"><UiTextarea id="decline-reason" v-model="declineForm.reason" label="Motivo" required maxlength="500" :rows="3" :error="declineForm.errors.reason" /></div>
+            <div class="mt-4"><UiTextarea id="decline-reason" v-model="declineForm.reason" label="Motivo" required maxlength="500" :rows="3" :error="declineForm.errors.reason" help="O remetente recebe o motivo junto com o aviso da recusa." /></div>
             <template #footer>
                 <UiButton variant="ghost" @click="declineOpen = false">Cancelar</UiButton>
-                <UiButton variant="danger" :loading="declineForm.processing" :disabled="!declineForm.reason" @click="declineForm.post(route('signing.decline', token))">Recusar</UiButton>
+                <UiTooltip :text="declineForm.reason.trim() ? null : 'Escreva o motivo para recusar.'">
+                    <UiButton variant="danger" class="max-sm:w-full" :loading="declineForm.processing" :disabled="!declineForm.reason.trim()" @click="declineForm.post(route('signing.decline', token))">Recusar</UiButton>
+                </UiTooltip>
             </template>
         </UiModal>
         <div v-if="finishing" class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-white/80" role="status">

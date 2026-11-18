@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiBulkBar from '@/Components/ui/UiBulkBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
@@ -8,12 +9,11 @@ import UiSortHeader from '@/Components/ui/UiSortHeader.vue';
 import UiPills from '@/Components/ui/UiPills.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { MoreVertical } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -94,6 +94,7 @@ const allChecked = computed({
     get: () => props.envelopes.data.length > 0 && selected.value.length === props.envelopes.data.length,
     set: (v: boolean) => (selected.value = v ? props.envelopes.data.map((e) => e.id) : []),
 });
+const someChecked = computed(() => !!selected.value.length && !allChecked.value);
 const dateLabels: Record<string, string> = { '24h': 'Últimas 24 horas', '7d': 'Últimos 7 dias', '30d': 'Últimos 30 dias', '6m': 'Últimos 6 meses', '12m': 'Últimos 12 meses', all: 'Qualquer data' };
 const statusOptions = [
     { key: 'inprogress', label: 'Em curso' },
@@ -106,6 +107,8 @@ const statusOptions = [
 function sortBy(col: string) {
     apply({ sort: col, dir: props.filters.sort === col && props.filters.dir === 'desc' ? 'asc' : 'desc' });
 }
+/** A seta da coluna ordenada (e o aria-sort do cabeçalho), como na lista de contatos. */
+const dirOf = (col: string): 'asc' | 'desc' | null => (props.filters.sort === col ? (props.filters.dir === 'asc' ? 'asc' : 'desc') : null);
 /**
  * A ação principal da linha, pela situação e pelo que a pessoa pode fazer (quem só recebeu o envelope ou é Visualizador
  * não vê Reenviar nem Editar): Assinar quando é a sua vez, senão abrir o envelope.
@@ -187,14 +190,12 @@ const showSender = computed(() => user.value.role !== 'sender');
             <section class="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
                 <UiPageHeader :title="title">
                     <UiButton v-if="canSend" variant="primary" @click="router.post(route('envelopes.store'))">Enviar para assinatura</UiButton>
-                    <UiDropdown :items="headerMenu" label="Mais ações da lista">
-                        <UiButton variant="secondary" icon aria-label="Mais ações da lista"><MoreVertical :size="24" /></UiButton>
-                    </UiDropdown>
+                    <UiRowMenu :items="headerMenu" label="Mais ações da lista" bordered />
                 </UiPageHeader>
 
                 <UiPills class="mt-6" :items="views" :active="filters.folder" label="Situações dos envelopes" />
 
-                <UiFilterBar class="mt-4">
+                <UiFilterBar class="mt-4" :clearable="clearable" @clear="clearFilters">
                     <UiSearchInput v-model="q" class="w-full sm:w-72" placeholder="Pesquisar envelopes" />
                     <UiFilterMenu label="Data" placeholder="Qualquer data" :model-value="filters.date" :options="Object.entries(dateLabels).map(([value, label]) => ({ value, label }))" @update:model-value="(v) => apply({ date: v })" />
                     <UiFilterMenu
@@ -218,11 +219,9 @@ const showSender = computed(() => user.value.role !== 'sender');
                         @update:model-value="(v) => apply({ category: v || null })"
                     />
                     <UiChip v-if="filters.lote" removable @click="router.visit(route('batches.show', filters.lote))" @remove="apply({ lote: null })">Envio em massa: {{ batch ?? `#${filters.lote}` }}</UiChip>
-                    <button v-if="clearable" type="button" class="text-sm text-accent-600 hover:underline" @click="clearFilters">Limpar filtros</button>
                 </UiFilterBar>
 
-                <div v-if="bulkEnabled && selected.length" class="mt-4 flex flex-wrap items-center gap-3 rounded-sm bg-accent-100 px-4 py-2 text-sm">
-                    <span class="font-semibold">{{ selectedText }}</span>
+                <UiBulkBar v-if="bulkEnabled && selected.length" :label="selectedText" @clear="selected = []">
                     <template v-if="filters.folder === 'deleted'">
                         <UiButton size="sm" variant="secondary" @click="bulk('restore')">Restaurar</UiButton>
                     </template>
@@ -230,24 +229,23 @@ const showSender = computed(() => user.value.role !== 'sender');
                         <UiButton v-if="has('folders')" size="sm" variant="secondary" @click="((moveIds = [...selected]), (moveOpen = true))">Mover para pasta</UiButton>
                         <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')">Excluir</UiButton>
                     </template>
-                    <button type="button" class="ml-auto text-accent-600 hover:underline" @click="selected = []">Limpar seleção</button>
-                </div>
+                </UiBulkBar>
 
                 <!-- Sem resultados, nem a paginação "0 resultados" (a não ser numa página depois da primeira, para poder voltar). -->
                 <UiDataTable :meta="envelopes.data.length || envelopes.meta.current_page > 1 ? envelopes.meta : null" :per-page-options="[5, 10, 25, 50]" @page="(n) => apply({ page: n })" @per-page="(n) => apply({ per_page: n })">
                     <table v-if="envelopes.data.length" class="ods-table">
                         <thead>
                             <tr>
-                                <th v-if="bulkEnabled" class="w-10"><UiCheckbox v-model="allChecked" aria-label="Selecionar tudo" /></th>
-                                <UiSortHeader label="Nome" @sort="sortBy('subject')" />
-                                <UiSortHeader label="Situação" class="hidden md:table-cell" @sort="sortBy('status')" />
-                                <UiSortHeader label="Última alteração" class="hidden xl:table-cell" @sort="sortBy('updated_at')" />
+                                <th v-if="bulkEnabled" class="w-10"><UiCheckbox v-model="allChecked" :indeterminate="someChecked" aria-label="Selecionar todos" /></th>
+                                <UiSortHeader label="Nome" :direction="dirOf('subject')" @sort="sortBy('subject')" />
+                                <UiSortHeader label="Situação" class="hidden md:table-cell" :direction="dirOf('status')" @sort="sortBy('status')" />
+                                <UiSortHeader label="Última alteração" class="hidden xl:table-cell" :direction="dirOf('updated_at')" @sort="sortBy('updated_at')" />
                                 <th class="sm:w-44"><span class="sr-only">Ações</span></th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-for="e in envelopes.data" :key="e.id" :class="{ 'bg-accent-100/40': selected.includes(e.id) }">
-                                <td v-if="bulkEnabled"><input v-model="selected" type="checkbox" :value="e.id" class="h-4 w-4 accent-accent-600" :aria-label="`Selecionar ${e.subject}`" /></td>
+                                <td v-if="bulkEnabled"><UiCheckbox v-model="selected" :value="e.id" :aria-label="`Selecionar ${e.subject}`" /></td>
                                 <!-- O nome encolhe e corta com "…": a tabela cabe na largura de notebooks com o menu lateral aberto. -->
                                 <td class="w-full max-w-0">
                                     <Link :href="route('envelopes.show', e.id)" class="block truncate text-base hover:underline">{{ e.subject }}</Link>
@@ -267,9 +265,7 @@ const showSender = computed(() => user.value.role !== 'sender');
                                 <td>
                                     <div class="flex items-center justify-end gap-2">
                                         <span class="hidden sm:inline-flex"><UiButton :variant="primary(e).primary ? 'primary' : 'secondary'" size="md" class="min-w-[110px]" @click="primary(e).run()">{{ primary(e).label }}</UiButton></span>
-                                        <UiDropdown :items="rowMenu(e)" :label="`Mais ações para ${e.subject}`">
-                                            <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Mais ações para ${e.subject}`"><MoreVertical :size="24" /></button>
-                                        </UiDropdown>
+                                        <UiRowMenu :items="rowMenu(e)" :label="`Mais ações para ${e.subject}`" />
                                     </div>
                                 </td>
                             </tr>

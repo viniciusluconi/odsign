@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import { TONE_DOT } from '@/lib/tones';
 
 export interface PageTab {
     key: string;
     label: string;
     icon?: Component;
     count?: number;
-    /** Bolinha de situação ao lado do rótulo. */
+    /** Bolinha de situação ao lado do rótulo (success ligado ou pronto, danger/warning pede atenção, neutral desligado). */
     tone?: 'success' | 'danger' | 'warning' | 'neutral' | null;
+    /** O que a bolinha diz, para o leitor de tela (padrão pela cor: "ligado", "precisa de atenção", "desligado"). */
+    toneLabel?: string;
     /** Com href a aba vira link Inertia (rota própria); sem href, alterna o v-model. */
     href?: string;
 }
@@ -19,7 +22,7 @@ export interface PageTab {
  */
 defineProps<{ tabs: PageTab[]; label: string }>();
 const model = defineModel<string>();
-const dot = { success: 'bg-success-600', danger: 'bg-danger-600', warning: 'bg-warning-600', neutral: 'bg-ink-300' };
+const TONE_LABEL = { success: 'ligado', danger: 'precisa de atenção', warning: 'precisa de atenção', neutral: 'desligado' } as const;
 
 const nav = ref<HTMLElement | null>(null);
 const more = ref(false);
@@ -72,7 +75,7 @@ watch(model, () =>
         >
             <component :is="t.icon" v-if="t.icon" :size="18" class="shrink-0" />{{ t.label }}
             <span v-if="t.count !== undefined" class="rounded-full bg-ink-050 px-2 py-0.5 text-xs tabular-nums">{{ t.count }}</span>
-            <span v-if="t.tone" class="h-2 w-2 rounded-full" :class="dot[t.tone]" aria-hidden="true" />
+            <template v-if="t.tone"><span class="h-2 w-2 rounded-full" :class="TONE_DOT[t.tone]" aria-hidden="true" /><span class="sr-only">({{ t.toneLabel ?? TONE_LABEL[t.tone] }})</span></template>
         </component>
     </nav>
 </template>

@@ -11,7 +11,7 @@ import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import HelpLinks from './HelpLinks.vue';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatDateTime } from '@/lib/format';
 import type { ApiDocs, ApiToken } from './types';
 
 /**
@@ -97,7 +97,7 @@ defineExpose({ openCreate });
                                         <div class="min-w-0">
                                             <p v-tooltip.truncated="t.name" class="truncate font-medium">{{ t.name }}</p>
                                             <!-- Celular: datas abaixo do nome (as colunas ficam escondidas). -->
-                                            <p class="text-xs text-ink-700 sm:hidden">Criado em {{ formatDate(t.created_at, false) }} · {{ t.last_used_at ? `último uso ${formatDate(t.last_used_at)}` : 'nunca usado' }}</p>
+                                            <p class="text-xs text-ink-700 sm:hidden">Criado em {{ formatDate(t.created_at, false) }} · {{ t.last_used_at ? `último uso em ${formatDateTime(t.last_used_at)}` : 'nunca usado' }}</p>
                                         </div>
                                     </div>
                                 </td>

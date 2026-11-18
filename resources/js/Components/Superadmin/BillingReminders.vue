@@ -4,6 +4,7 @@ import { Link, useForm } from '@inertiajs/vue3';
 import { CircleAlert, CircleCheck } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import { useFeature } from '@/composables/useFeature';
 
@@ -97,22 +98,20 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
 
         <UiCard title="Situação">
             <dl class="space-y-3 text-sm">
-                <div class="flex items-start justify-between gap-3">
-                    <dt class="text-ink-700">Antes do vencimento</dt>
-                    <dd class="flex items-center gap-1 text-right" :class="reminders.before_ready.ready ? 'text-success-600' : 'text-warning-600'">
+                <UiDetail label="Antes do vencimento">
+                    <span class="inline-flex items-center gap-1" :class="reminders.before_ready.ready ? 'text-success-600' : 'text-warning-600'">
                         <component :is="reminders.before_ready.ready ? CircleCheck : CircleAlert" :size="16" filled class="shrink-0" />{{ reminders.before_ready.ready ? 'pronto' : 'indisponível' }}
-                    </dd>
-                </div>
+                    </span>
+                </UiDetail>
                 <p v-if="issue(reminders.before_ready)" class="-mt-2 text-xs text-ink-700">{{ issue(reminders.before_ready) }}</p>
-                <div class="flex items-start justify-between gap-3">
-                    <dt class="text-ink-700">Em atraso</dt>
-                    <dd class="flex items-center gap-1 text-right" :class="reminders.overdue_ready.ready ? 'text-success-600' : 'text-warning-600'">
+                <UiDetail label="Em atraso">
+                    <span class="inline-flex items-center gap-1" :class="reminders.overdue_ready.ready ? 'text-success-600' : 'text-warning-600'">
                         <component :is="reminders.overdue_ready.ready ? CircleCheck : CircleAlert" :size="16" filled class="shrink-0" />{{ reminders.overdue_ready.ready ? 'pronto' : 'indisponível' }}
-                    </dd>
-                </div>
+                    </span>
+                </UiDetail>
                 <p v-if="issue(reminders.overdue_ready)" class="-mt-2 text-xs text-ink-700">{{ issue(reminders.overdue_ready) }}</p>
-                <div class="flex justify-between gap-3"><dt class="text-ink-700">Enviados no mês</dt><dd class="tabular-nums">{{ reminders.sent_month }}</dd></div>
-                <div class="flex justify-between gap-3"><dt class="text-ink-700">Sem celular do administrador</dt><dd class="tabular-nums">{{ reminders.skipped_month }}</dd></div>
+                <UiDetail label="Enviados no mês"><span class="tabular-nums">{{ reminders.sent_month }}</span></UiDetail>
+                <UiDetail label="Sem celular do administrador"><span class="tabular-nums">{{ reminders.skipped_month }}</span></UiDetail>
             </dl>
             <p class="ods-help mt-4">Saem todo dia às 09:00 de Brasília pelo agendador (<code>billing:sms-reminders</code>), para os administradores com celular (os confirmados primeiro). Não contam na cota de SMS do plano.</p>
             <Link v-if="has('superadmin.integrations')" :href="route('superadmin.sms.index', { tab: 'actions' })" class="mt-3 inline-block text-sm text-accent-600 hover:underline">Editar os textos em SMS › Mensagens</Link>

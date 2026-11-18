@@ -14,6 +14,7 @@ import SmsMessages from '@/Components/Superadmin/Sms/SmsMessages.vue';
 import SmsOverview from '@/Components/Superadmin/Sms/SmsOverview.vue';
 import { providerBalance, providerState, type SmsAction, type SmsFilters, type SmsKpis, type SmsMessage, type SmsProvider, type SmsVariable } from '@/Components/Superadmin/Sms/types';
 import UiButton from '@/Components/ui/UiButton.vue';
+import ChannelSetup from '@/Components/Superadmin/ChannelSetup.vue';
 import { formatTime, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 
@@ -42,6 +43,11 @@ const props = defineProps<{
 }>();
 
 const tab = useTabUrl(props.tab, ['overview', 'actions', 'messages', 'falhas', 'conexao']);
+const SETUP_STEPS = [
+    'No painel da SMS Mais, copie o token em Configurações › API; cole na aba Conexão, em SMS Mais, salve e teste (o teste traz o saldo).',
+    'Na Comtele (Painel Novo), gere a chave em Configurações › Chaves de API; cole na aba Conexão, em Comtele, teste e escolha a rota na Visão geral.',
+    'Cadastre a URL do webhook de cada provedor e ligue as mensagens.',
+];
 const readyActions = computed(() => props.actions.filter((a) => a.ready).length);
 const usable = computed(() => props.providers.filter((p) => p.configured && p.enabled));
 const anyKey = computed(() => props.providers.some((p) => p.has_key));
@@ -107,28 +113,17 @@ const primaryLimit = computed(() => {
 <template>
     <Head title="SMS" />
     <SuperadminLayout title="SMS">
-        <template #actions>
-            <UiButton :loading="refreshing" :disabled="!anyKey" @click="refresh"><RefreshCw :size="20" />Atualizar saldos</UiButton>
+        <template v-if="anyKey" #actions>
+            <UiButton :loading="refreshing" @click="refresh"><RefreshCw :size="20" />Atualizar saldos</UiButton>
         </template>
 
-        <section v-if="!anyKey" class="mb-6 flex flex-wrap items-start gap-5 rounded-lg border border-ink-100 bg-white p-4 sm:p-6">
-            <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><MessageSquareText :size="24" /></span>
-            <div class="min-w-[14rem] flex-1">
-                <h2 class="text-xl font-semibold">Conecte o SMS da plataforma</h2>
-                <p class="mt-1 max-w-2xl text-sm text-ink-700">
-                    O {{ appName }} envia o código do cadastro público, códigos de confirmação e de recuperação de senha, convites e avisos de documento (forma de envio SMS) e os lembretes de cobrança pela SMS Mais, com a Comtele como reserva
-                    automática. É uma única conta da plataforma: contas e usuários não conectam o próprio SMS. A quantidade de envios de cada conta segue o plano.
-                </p>
-                <ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-ink-700">
-                    <li>No painel da SMS Mais, copie o token em Configurações › API; cole na aba Conexão, em SMS Mais, salve e teste (o teste traz o saldo).</li>
-                    <li>Na Comtele (Painel Novo), gere a chave em Configurações › Chaves de API; cole na aba Conexão, em Comtele, teste e escolha a rota na Visão geral.</li>
-                    <li>Cadastre a URL do webhook de cada provedor e ligue as mensagens.</li>
-                </ol>
-                <div class="mt-4 flex flex-wrap gap-3">
-                    <UiButton v-for="p in providers" :key="p.key" :variant="p.position === 1 ? 'primary' : 'secondary'" @click="configure(p.key)">Configurar {{ p.label }}</UiButton>
-                </div>
-            </div>
-        </section>
+        <ChannelSetup v-if="!anyKey && tab !== 'conexao'" :icon="MessageSquareText" title="Conecte o SMS da plataforma" :steps="SETUP_STEPS">
+            O {{ appName }} envia o código do cadastro público, códigos de confirmação e de recuperação de senha, convites e avisos de documento (forma de envio SMS) e os lembretes de cobrança pela SMS Mais, com a Comtele como reserva
+            automática. É uma única conta da plataforma: contas e usuários não conectam o próprio SMS. A quantidade de envios de cada conta segue o plano.
+            <template #actions>
+                <UiButton v-for="p in providers" :key="p.key" :variant="p.position === 1 ? 'primary' : 'secondary'" @click="configure(p.key)">Configurar {{ p.label }}</UiButton>
+            </template>
+        </ChannelSetup>
 
         <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard label="Ordem de envio" :value="routeCard.value" :detail="routeCard.detail" :tone="routeCard.tone" :icon="routeCard.icon" />

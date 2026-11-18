@@ -1,36 +1,35 @@
 <script setup lang="ts">
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, CircleAlert, CircleCheck, CircleMinus, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, MessagesSquare, MoreVertical, Sparkles, Stamp, Webhook } from '@/icons';
+import { CircleAlert, CircleCheck, CircleMinus, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, MessagesSquare, Sparkles, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
-import ModuleReviewDrawer from '@/Components/Superadmin/ModuleReviewDrawer.vue';
+import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
+import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
 import OAuthClients, { type OAuthClientRow } from '@/Components/Superadmin/OAuthClients.vue';
+import { useConfirm } from '@/Components/Superadmin/useConfirm';
 import SealCertificatePanel, { type SealInfo } from '@/Components/Superadmin/Proofs/SealCertificatePanel.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
-import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
 import UiField from '@/Components/ui/UiField.vue';
+import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
-import UiModal from '@/Components/ui/UiModal.vue';
 import UiRadio from '@/Components/ui/UiRadio.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
-import UiTooltip from '@/Components/ui/UiTooltip.vue';
-import { formatDate, relativeTime } from '@/lib/format';
+import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
+import { TONE_TEXT } from '@/lib/tones';
 
 interface I { type: string; active: boolean; credentials: Record<string, string | null>; last_tested_at: string | null; last_test_ok: boolean | null; last_error: string | null }
 type Tone = 'success' | 'danger' | 'warning' | 'neutral';
-interface ReviewInfo { id: number; status: string; status_label: string; last_review_at: string | null; available_at: string | null; available_at_label: string | null }
-interface Reviews { items: Record<string, ReviewInfo>; running: string | null; types: string[]; aliases: Record<string, string>; blockers: string[] }
 interface FreeTsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
-const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; reviews: Reviews | null; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; oauthClients: OAuthClientRow[] }>();
+const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; oauthClients: OAuthClientRow[] }>();
 
 /** Grupos da visão geral, na ordem em que aparecem. */
 const GROUPS = [
@@ -44,7 +43,7 @@ type GroupKey = (typeof GROUPS)[number]['key'];
 /**
  * Catálogo exibido: grupo, nome, descrição e ícone de cada integração (na ordem dos grupos). Com `page`, a integração tem
  * a página no próprio canal (WhatsApp e SMS, aba Conexão, com credenciais, teste e webhook): aqui ficam só a situação, o
- * teste, o liga/desliga e a revisão, e Configurar leva para lá.
+ * teste e o liga/desliga, e Configurar leva para lá. A revisão pela IA de cada integração fica em Revisões de IA.
  */
 const CATALOG: { type: string; group: GroupKey; name: string; title: string; description: string; icon: Component; page?: string }[] = [
     { type: 'mail', group: 'messages', name: 'E-mail', title: 'E-mail (SMTP ou SES)', description: 'Convites de assinatura, lembretes, redefinição de senha e notificações.', icon: Mail },
@@ -58,7 +57,7 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
     { type: 'github', group: 'dev', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Push do código pelo painel antes da troca de versão, com sincronização do remoto.', icon: GitBranch },
-    { type: 'anthropic', group: 'dev', name: 'Anthropic', title: 'Anthropic (Claude)', description: 'IA no Superadmin (textos e commits da troca de versão, revisão de módulos), pela API key ou pela sua assinatura Claude; o assistente do Chat do WhatsApp usa só a API key.', icon: Sparkles },
+    { type: 'anthropic', group: 'dev', name: 'Anthropic', title: 'Anthropic (Claude)', description: 'IA no Superadmin (textos e commits da troca de versão, Revisões de IA), pela API key ou pela sua assinatura Claude; o assistente do Chat do WhatsApp usa só a API key.', icon: Sparkles },
 ];
 
 /** Valores iniciais de campos com padrão (SMS: Painel Novo da Comtele). */
@@ -93,25 +92,29 @@ const testTo = ref('');
 const testUrl = ref(props.webhookTestUrl);
 const saving = ref(false);
 const testing = ref(false);
-const save = (t: string) => {
+const save = (t: string, done?: () => void) => {
     saving.value = true;
-    router.put(route('superadmin.integrations.update', t), forms[t] as Record<string, any>, { preserveScroll: true, preserveState: true, onFinish: () => (saving.value = false) });
+    router.put(route('superadmin.integrations.update', t), forms[t] as Record<string, any>, { preserveScroll: true, preserveState: true, onFinish: () => ((saving.value = false), done?.()) });
 };
 const test = (t: string) => {
     testing.value = true;
     router.post(route('superadmin.integrations.test', t), { to: testTo.value, url: testUrl.value }, { preserveScroll: true, preserveState: true, onFinish: () => (testing.value = false) });
 };
-const flip = (t: string) => {
+const flip = (t: string, done?: () => void) => {
     forms[t].active = !forms[t].active;
-    save(t);
+    save(t, done);
 };
 // Desligar para a integração na hora (cobranças, arquivos, envios...): confirma com o que muda. Ligar não pede.
-const turningOff = ref<string | null>(null);
-const offOpen = computed({ get: () => !!turningOff.value, set: (v) => !v && (turningOff.value = null) });
-const toggle = (t: string) => (forms[t].active ? (turningOff.value = t) : flip(t));
-function confirmOff() {
-    if (turningOff.value) flip(turningOff.value);
-    turningOff.value = null;
+const { request: confirmRequest, ask } = useConfirm();
+function toggle(t: string) {
+    if (!forms[t].active) return flip(t);
+    ask({
+        title: `Desligar ${nameOf(t)} no painel?`,
+        body: [offText(t), 'As credenciais continuam salvas; para voltar, ligue de novo.'],
+        confirm: 'Desligar',
+        danger: true,
+        run: (done) => flip(t, done),
+    });
 }
 /** O que deixa de funcionar ao desligar cada integração sem a configuração do .env deste servidor. */
 const OFF_IMPACT: Record<string, string> = {
@@ -126,15 +129,13 @@ const OFF_IMPACT: Record<string, string> = {
     icp_seal: 'os envelopes concluídos a partir de agora saem sem o selo ICP-Brasil da operadora e a trilha diz só "eletronicamente" (os já selados não mudam).',
     webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
     github: 'o push do código para o GitHub pelo painel (antes da troca de versão) para de funcionar.',
-    anthropic: 'param a IA do Superadmin (notas da versão, commits e revisão de módulos) e o assistente do Atendimento, que volta às respostas automáticas.',
+    anthropic: 'param a IA do Superadmin (notas da versão, commits e Revisões de IA) e o assistente do Atendimento, que volta às respostas automáticas.',
 };
-const offText = computed(() => {
-    const t = turningOff.value;
-    if (!t) return '';
+function offText(t: string): string {
     if (t === 'mail' && props.envFallback.mail) return 'Os e-mails da plataforma (convites, lembretes, códigos e redefinição de senha) passam a sair pela configuração do .env deste servidor. Confira se ela entrega de verdade antes de desligar.';
     if (props.envFallback[t] && !['freetsa', 'icp_seal', 'webhooks'].includes(t)) return 'As credenciais desta tela deixam de valer e o ODSign volta a usar a configuração do .env deste servidor.';
     return `${['freetsa', 'icp_seal', 'webhooks'].includes(t) ? 'Ao desligar,' : 'Sem a configuração no .env deste servidor,'} ${OFF_IMPACT[t] ?? 'ela para de funcionar até você ligar de novo.'}`;
-});
+}
 
 /** Situação resumida (badge, cor e detalhe). */
 function status(i: I): { label: string; tone: Tone; detail: string; icon: Component } {
@@ -144,13 +145,14 @@ function status(i: I): { label: string; tone: Tone; detail: string; icon: Compon
     return { label: 'Não testada', tone: 'warning', detail: 'Ativa, mas ainda sem teste', icon: CircleMinus };
 }
 const source = (i: I) => (i.active ? 'Painel (banco)' : props.envFallback[i.type] ? 'Arquivo .env' : '—');
+const nameOf = (t: string) => CATALOG.find((c) => c.type === t)?.name ?? t;
 /** Último teste em poucas palavras (sob o nome, no celular). */
 const testedLabel = (i: I) => (i.last_tested_at ? `testada ${relativeTime(i.last_tested_at)}` : 'nunca testada');
 
 const list = computed(() => CATALOG.map((c) => ({ ...c, i: props.integrations[c.type], s: status(props.integrations[c.type]) })));
 const groups = computed(() => GROUPS.map((g) => ({ ...g, items: list.value.filter((x) => x.group === g.key) })).filter((g) => g.items.length));
 /** Colunas da visão geral (o título de cada grupo ocupa todas). */
-const columns = computed(() => (props.reviews ? 6 : 5));
+const columns = 5;
 const kpis = computed(() => {
     const all = list.value;
     const tested = all.map((x) => x.i.last_tested_at).filter(Boolean).sort().reverse()[0] ?? null;
@@ -178,36 +180,8 @@ const rowMenu = (t: string) => [
     { label: 'Testar conexão', action: () => test(t) },
     { divider: true, label: '' },
     { label: forms[t].active ? 'Desligar' : 'Ligar', action: () => toggle(t) },
-    ...(canReview(t)
-        ? [
-              { divider: true, label: '' },
-              { label: 'Revisar integração', disabled: !!blockedReason(t), action: () => (confirming.value = t) },
-              ...(reviewOf(t) ? [{ label: 'Ver última revisão', action: () => openReview(t) }] : []),
-          ]
-        : []),
 ];
 
-// ---------------------------------------------------------------- revisão da integração pela IA (mesma execução da revisão de módulos)
-// Abas que usam a revisão de outra integração (SMS Mais e Comtele são revisadas juntas, como "sms").
-const reviewType = (t: string) => props.reviews?.aliases?.[t] ?? t;
-const canReview = (t: string) => !!props.reviews?.types.includes(reviewType(t));
-const reviewOf = (t: string) => props.reviews?.items[reviewType(t)] ?? null;
-const running = computed(() => props.reviews?.running ?? null);
-const nameOf = (t: string) => CATALOG.find((c) => c.type === t)?.name ?? t;
-const now = ref(Date.now());
-let clock: ReturnType<typeof setInterval> | undefined;
-let poll: ReturnType<typeof setInterval> | undefined;
-onMounted(() => (clock = setInterval(() => (now.value = Date.now()), 15000)));
-onBeforeUnmount(() => (clearInterval(clock), clearInterval(poll)));
-// Enquanto houver revisão em andamento (de integração ou de módulo), recarrega a situação.
-watch(
-    running,
-    (key) => {
-        clearInterval(poll);
-        if (key) poll = setInterval(() => router.reload({ only: ['reviews'] }), 10000);
-    },
-    { immediate: true },
-);
 // Teste da FreeTSA pela fila: recarrega até o resultado chegar.
 let tsaPoll: ReturnType<typeof setInterval> | undefined;
 watch(
@@ -219,50 +193,18 @@ watch(
     { immediate: true },
 );
 onBeforeUnmount(() => clearInterval(tsaPoll));
-
-const blockedReason = (t: string): string | null => {
-    const r = reviewOf(t);
-    if (props.reviews?.blockers.length) return `Indisponível: ${props.reviews.blockers.length > 1 ? 'há pré-requisitos pendentes' : 'há um pré-requisito pendente'} (veja o aviso na página da integração).`;
-    if (running.value === `integration.${reviewType(t)}`) return 'Revisão em andamento';
-    if (running.value) return 'Outra revisão em andamento';
-    if (r?.available_at && Date.parse(r.available_at) > now.value) return `Disponível a partir de ${r.available_at_label}`;
-    return null;
-};
-const confirming = ref<string | null>(null);
-const confirmOpen = computed({ get: () => !!confirming.value, set: (v) => !v && (confirming.value = null) });
-const starting = ref(false);
-function startReview() {
-    const t = confirming.value;
-    if (!t) return;
-    starting.value = true;
-    router.post(route('superadmin.reviews.store'), { key: `integration.${reviewType(t)}` }, {
-        preserveScroll: true,
-        onSuccess: () => {
-            confirming.value = null;
-            openReview(t);
-        },
-        onFinish: () => (starting.value = false),
-    });
-}
-const drawer = ref<{ id: number; name: string } | null>(null);
-const drawerOpen = computed({ get: () => !!drawer.value, set: (v) => !v && (drawer.value = null) });
-const openReview = (t: string) => {
-    const r = reviewOf(t);
-    if (r) drawer.value = { id: r.id, name: nameOf(t) };
-};
-const REVIEW_TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = { integro: 'success', nao_integro: 'danger', error: 'danger', running: 'info', canceled: 'neutral' };
 </script>
 
 <template>
     <Head title="Integrações" />
-    <SuperadminLayout title="Integrações">
+    <SuperadminLayout title="Integrações" :back="current ? { href: route('superadmin.integrations.index'), label: 'Integrações', action: () => (tab = 'overview') } : undefined">
         <!-- Visão geral: indicadores e todas as integrações, por grupo. Clicar numa abre a página dela. -->
         <template v-if="!current">
             <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
                 <StatCard label="Integrações ativas" :value="`${kpis.active} de ${list.length}`" :detail="kpis.untested ? `${kpis.untested} ainda sem teste` : kpis.active ? 'todas testadas' : 'nenhuma ligada no painel'" tone="accent" />
                 <StatCard label="Com erro" :value="kpis.errors" :detail="kpis.errors === 1 ? 'falhou no último teste' : kpis.errors ? 'falharam no último teste' : 'nenhuma falha no último teste'" :tone="kpis.errors ? 'danger' : 'success'" :icon="kpis.errors ? CircleAlert : CircleCheck" />
                 <StatCard label="Usando .env" :value="kpis.env" detail="desligadas no painel, configuradas no servidor" />
-                <StatCard label="Último teste" :value="kpis.tested ? relativeTime(kpis.tested) : 'nunca'" :detail="kpis.tested ? formatDate(kpis.tested) : 'teste cada integração após configurar'" />
+                <StatCard label="Último teste" :value="kpis.tested ? relativeTime(kpis.tested) : 'nunca'" :detail="kpis.tested ? formatDateTime(kpis.tested) : 'teste cada integração após configurar'" />
             </div>
 
             <UiDataTable class="!mt-0">
@@ -273,7 +215,6 @@ const REVIEW_TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = {
                             <th class="hidden sm:table-cell">Situação</th>
                             <th class="hidden xl:table-cell">Fonte</th>
                             <th class="hidden md:table-cell">Último teste</th>
-                            <th v-if="reviews" class="hidden xl:table-cell">Últ. revisão</th>
                             <th class="w-12"><span class="sr-only">Ações</span></th>
                         </tr>
                     </thead>
@@ -286,15 +227,14 @@ const REVIEW_TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = {
                                  estreita no lg do que no md. A fonte sai da própria situação (Ativa/Via .env/Desligada). -->
                             <td class="w-full max-w-0">
                                 <button type="button" class="flex w-full items-center gap-3 text-left" @click="configure(x.type)">
-                                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="x.icon" :size="20" /></span>
+                                    <UiIconAvatar :icon="x.icon" tone="accent" />
                                     <span class="min-w-0">
                                         <span class="block font-medium hover:underline">{{ x.name }}</span>
                                         <span class="block truncate text-xs text-ink-700">{{ x.description }}</span>
-                                        <!-- Sob o nome, o que as colunas escondidas mostrariam: situação (celular), último teste e revisão. -->
-                                        <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-700 xl:hidden">
+                                        <!-- Sob o nome, o que as colunas escondidas mostrariam: situação (celular) e último teste. -->
+                                        <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-700 md:hidden">
                                             <UiBadge :tone="x.s.tone" class="sm:hidden">{{ x.s.label }}</UiBadge>
-                                            <span class="md:hidden">{{ testedLabel(x.i) }}</span>
-                                            <span v-if="reviewOf(x.type)"><span class="md:hidden">· </span>revisão: {{ reviewOf(x.type)!.status_label.toLowerCase() }}</span>
+                                            <span>{{ testedLabel(x.i) }}</span>
                                         </span>
                                     </span>
                                 </button>
@@ -302,14 +242,7 @@ const REVIEW_TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = {
                             <td class="hidden sm:table-cell"><UiBadge :tone="x.s.tone" class="whitespace-nowrap">{{ x.s.label }}</UiBadge></td>
                             <td class="hidden whitespace-nowrap text-ink-700 xl:table-cell">{{ source(x.i) }}</td>
                             <td class="hidden whitespace-nowrap text-ink-700 md:table-cell" v-tooltip="formatDate(x.i.last_tested_at)">{{ x.i.last_tested_at ? relativeTime(x.i.last_tested_at) : 'nunca' }}</td>
-                            <td v-if="reviews" class="hidden xl:table-cell">
-                                <button v-if="reviewOf(x.type)" type="button" class="flex flex-col items-start gap-1 text-left" :aria-label="`Ver revisão de ${x.name}`" @click="openReview(x.type)">
-                                    <UiBadge :tone="REVIEW_TONE[reviewOf(x.type)!.status] ?? 'neutral'">{{ reviewOf(x.type)!.status_label }}</UiBadge>
-                                    <span v-if="reviewOf(x.type)!.last_review_at" class="text-xs text-ink-700">{{ reviewOf(x.type)!.last_review_at }}</span>
-                                </button>
-                                <span v-else class="text-xs text-ink-500">{{ canReview(x.type) ? 'nunca' : '—' }}</span>
-                            </td>
-                            <td><UiDropdown :items="rowMenu(x.type)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${x.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
+                            <td><UiRowMenu :items="rowMenu(x.type)" :label="`Ações para ${x.name}`" /></td>
                         </tr>
                     </tbody>
                 </table>
@@ -320,40 +253,14 @@ const REVIEW_TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = {
 
         <!-- Página de uma integração -->
         <template v-else>
-            <UiButton variant="ghost" size="sm" class="mb-4 -ml-3" @click="tab = 'overview'"><ArrowLeft :size="18" />Todas as integrações</UiButton>
-
-            <section class="mb-6 rounded-lg border border-ink-100 bg-white">
-                <div class="flex items-start gap-4 p-4 sm:p-5">
-                    <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="current.icon" :size="24" /></span>
-                    <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <h2 class="text-xl font-semibold break-words">{{ current.title }}</h2>
-                            <UiBadge :tone="current.s.tone">{{ current.s.label }}</UiBadge>
-                        </div>
-                        <p class="mt-1 text-sm text-ink-700">{{ current.description }}</p>
-                    </div>
-                </div>
-                <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-ink-100 px-4 py-3 sm:px-5">
+            <DetailHeader :title="current.title">
+                <template #avatar><UiIconAvatar :icon="current.icon" tone="accent" size="lg" /></template>
+                <template #badges><UiBadge :tone="current.s.tone">{{ current.s.label }}</UiBadge></template>
+                <p class="mt-1 text-sm text-ink-700">{{ current.description }}</p>
+                <template #footer>
                     <UiSwitch :model-value="forms[current.type].active" label="Ativa no painel" :description="activeHelp" @update:model-value="toggle(current.type)" />
-                    <div v-if="canReview(current.type)" class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                        <button v-if="reviewOf(current.type)" type="button" class="inline-flex items-center gap-2 text-xs text-ink-700 hover:text-ink-900" :aria-label="`Ver revisão de ${current.name}`" @click="openReview(current.type)">
-                            <UiSpinner v-if="reviewOf(current.type)!.status === 'running'" size="sm" label="Revisão em andamento" />
-                            <UiBadge :tone="REVIEW_TONE[reviewOf(current.type)!.status] ?? 'neutral'">{{ reviewOf(current.type)!.status_label }}</UiBadge>
-                            <span v-if="reviewOf(current.type)!.last_review_at" class="underline-offset-2 hover:underline">{{ reviewOf(current.type)!.last_review_at }}</span>
-                        </button>
-                        <UiTooltip v-if="blockedReason(current.type)" :text="blockedReason(current.type)!">
-                            <UiButton size="sm" disabled><Sparkles :size="18" />Revisar integração</UiButton>
-                        </UiTooltip>
-                        <UiButton v-else size="sm" @click="confirming = current.type"><Sparkles :size="18" />Revisar integração</UiButton>
-                    </div>
-                </div>
-            </section>
-
-            <UiAlert v-if="canReview(current.type) && reviews?.blockers.length" tone="warning" title="Revisão da integração indisponível" class="mb-6">
-                <ul class="list-disc space-y-1 pl-4">
-                    <li v-for="b in reviews.blockers" :key="b">{{ b }}</li>
-                </ul>
-            </UiAlert>
+                </template>
+            </DetailHeader>
 
             <!-- Duas colunas só do xl: no lg, com o menu lateral aberto, o formulário ficaria espremido. -->
             <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
@@ -422,7 +329,7 @@ const REVIEW_TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = {
                                 <UiSelect v-model="forms.anthropic.credentials.model" label="Modelo" :options="anthropicModels" placeholder="Claude Opus 5.5 (recomendado)" />
                                 <UiSelect v-model="forms.anthropic.credentials.effort" label="Esforço (effort)" :options="anthropicEfforts" placeholder="Médio (recomendado)" />
                             </div>
-                            <p class="text-xs text-ink-700">Usados para gerar as Notas da revisão, as Alterações realizadas e os commits da troca de versão, e na revisão de módulos (que usa no mínimo o esforço alto). Mais esforço = textos mais cuidadosos, porém mais lentos e caros.</p>
+                            <p class="text-xs text-ink-700">Usados para gerar as Notas da revisão, as Alterações realizadas e os commits da troca de versão, e nas Revisões de IA (que usam no mínimo o esforço alto). Mais esforço = textos mais cuidadosos, porém mais lentos e caros.</p>
                         </template>
                         <template v-else-if="current.type === 'freetsa'">
                             <p class="text-sm text-ink-700">Depois que o PDF final de um envelope é gravado, o ODSign envia à FreeTSA uma requisição RFC 3161 só com o SHA-256 dos bytes do arquivo (nunca o documento), confere a resposta (situação, algoritmo, resumo, nonce, assinatura e cadeia da FreeTSA) e guarda o .tsr. Não há credenciais: basta ativar.</p>
@@ -471,11 +378,11 @@ const REVIEW_TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = {
                 <div class="space-y-6">
                     <UiCard title="Saúde da conexão">
                         <div class="flex items-start gap-3">
-                            <component :is="current.s.icon" :size="20" filled class="shrink-0" :class="{ success: 'text-success-600', danger: 'text-danger-600', warning: 'text-warning-600', neutral: 'text-ink-500' }[current.s.tone]" />
+                            <component :is="current.s.icon" :size="20" filled class="shrink-0" :class="TONE_TEXT[current.s.tone]" />
                             <div class="min-w-0">
                                 <p class="text-sm font-medium">{{ current.s.label }}</p>
                                 <p class="text-sm break-words text-ink-700">{{ current.s.detail }}</p>
-                                <p v-if="current.i.last_tested_at" class="mt-1 text-xs text-ink-500">{{ formatDate(current.i.last_tested_at) }}</p>
+                                <p v-if="current.i.last_tested_at" class="mt-1 text-xs text-ink-500">{{ formatDateTime(current.i.last_tested_at) }}</p>
                             </div>
                         </div>
                         <div class="mt-4 space-y-3 border-t border-ink-100 pt-4">
@@ -509,29 +416,7 @@ const REVIEW_TONE: Record<string, 'success' | 'danger' | 'info' | 'neutral'> = {
             <SealCertificatePanel v-if="current.type === 'icp_seal'" :seal="seal" class="mt-6" />
         </template>
 
-        <UiModal v-model:open="offOpen" :title="`Desligar ${turningOff ? nameOf(turningOff) : ''} no painel?`" size="sm">
-            <div class="space-y-3 text-sm">
-                <p>{{ offText }}</p>
-                <p class="text-ink-700">As credenciais continuam salvas; para voltar, ligue de novo.</p>
-            </div>
-            <template #footer>
-                <UiButton variant="ghost" @click="turningOff = null">Cancelar</UiButton>
-                <UiButton variant="danger" :loading="saving" @click="confirmOff">Desligar</UiButton>
-            </template>
-        </UiModal>
+        <ConfirmDialog v-model:request="confirmRequest" />
 
-        <UiModal v-model:open="confirmOpen" :title="`Revisar integração · ${confirming ? nameOf(confirming) : ''}`">
-            <div class="space-y-3 text-sm">
-                <p>A IA (Claude, pela conexão escolhida em Integrações › Anthropic: API key ou assinatura) vai revisar esta integração direto no código local, na branch main: o cliente do serviço externo, os métodos e todos os pontos do sistema que a usam. Procura problemas, corrige o que encontrar, roda testes, lint, tipos e build, e registra a integridade na documentação (docs/integracoes).</p>
-                <p>O serviço externo não é chamado: os testes usam simulações. Nada é commitado, enviado ao GitHub nem publicado: as alterações ficam no código local para você revisar. A revisão pode levar de minutos a mais de uma hora e consome créditos da API ou os limites de uso da assinatura.</p>
-                <p v-if="confirming && reviewType(confirming) !== confirming">{{ nameOf(confirming) }} é revisada junto com {{ nameOf(reviewType(confirming)) }}: a mesma revisão cobre os dois provedores e a reserva automática entre eles.</p>
-                <p class="text-ink-700">Só uma revisão roda por vez (módulos e integrações). Depois de concluir, a integração só pode ser revisada de novo após 1 hora.</p>
-            </div>
-            <template #footer>
-                <UiButton variant="ghost" @click="confirming = null">Cancelar</UiButton>
-                <UiButton variant="primary" :loading="starting" @click="startReview">Iniciar revisão</UiButton>
-            </template>
-        </UiModal>
-        <ModuleReviewDrawer v-model:open="drawerOpen" :review-id="drawer?.id ?? null" :module-name="drawer?.name ?? ''" noun="a integração" @finished="router.reload({ only: ['reviews'] })" />
     </SuperadminLayout>
 </template>

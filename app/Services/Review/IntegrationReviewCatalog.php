@@ -3,28 +3,21 @@
 namespace App\Services\Review;
 
 /**
- * Integrações que podem ser revisadas pela IA (Superadmin › Integrações › Revisar integração), com o escopo
+ * Integrações que podem ser revisadas pela IA (Superadmin › Revisões de IA › Integrações), com o escopo
  * específico de cada uma: arquivos e métodos envolvidos, onde a integração é usada no sistema e o que
  * conferir. A Anthropic fica de fora: é o próprio mecanismo da revisão.
  */
 final class IntegrationReviewCatalog
 {
     /**
-     * Abas de Integrações que usam a revisão de outra integração: SMS Mais e Comtele são revisadas juntas ("sms"),
-     * porque a reserva automática só faz sentido vista com o provedor principal.
-     *
-     * @var array<string, string>
-     */
-    public const ALIASES = ['smsmais' => 'sms'];
-
-    /**
      * doc: arquivo de registro da integridade quando não é docs/integracoes/<tipo>.md.
      *
-     * @var array<string, array{name: string, terms: list<string>, guidance: string, doc?: string}>
+     * @var array<string, array{name: string, description: string, terms: list<string>, guidance: string, doc?: string}>
      */
     public const TARGETS = [
         'asaas' => [
             'name' => 'Asaas (cobranças)',
+            'description' => 'Assinaturas, cobranças avulsas, boleto e Pix, webhook de pagamentos e suspensão automática por inadimplência.',
             'terms' => ['AsaasClient', 'BillingService', 'AsaasWebhookController', "'asaas'", 'services.asaas', 'suspendOverdue'],
             'guidance' => <<<'TXT'
             Métodos e arquivos:
@@ -43,6 +36,7 @@ final class IntegrationReviewCatalog
         ],
         's3' => [
             'name' => 'Armazenamento S3',
+            'description' => 'Documentos, PDFs assinados e certificados no S3 ou compatível (MinIO, Cloudflare R2, Wasabi).',
             'terms' => ['DocumentStorage', 'filesystems.documents', 'DOCUMENTS_DISK', "'s3'", 'Storage::'],
             'guidance' => <<<'TXT'
             Métodos e arquivos:
@@ -60,6 +54,7 @@ final class IntegrationReviewCatalog
         ],
         'mail' => [
             'name' => 'E-mail (SMTP ou SES)',
+            'description' => 'Convites de assinatura, lembretes, avisos de conclusão, recusa e anulação, e os e-mails de conta.',
             'terms' => ['Notifier', 'EnvelopeNotification', 'Mail::', 'mail.mailers', 'from_address'],
             'guidance' => <<<'TXT'
             Métodos e arquivos:
@@ -77,6 +72,7 @@ final class IntegrationReviewCatalog
         ],
         'webhooks' => [
             'name' => 'Webhooks de saída',
+            'description' => 'Eventos enviados aos sistemas dos clientes e dos aplicativos conectados, com assinatura HMAC e retentativas.',
             'terms' => ['WebhookDispatcher', 'DeliverWebhook', 'WebhookDelivery', 'services.webhooks', 'storeWebhook'],
             'guidance' => <<<'TXT'
             Métodos e arquivos:
@@ -95,6 +91,7 @@ final class IntegrationReviewCatalog
         ],
         'github' => [
             'name' => 'GitHub (código-fonte)',
+            'description' => 'Commit e push do código pelo painel antes da troca de versão, com o remoto sincronizado.',
             'terms' => ['GitRepository', 'GitAssistant', 'services.github', 'releaseBlocker'],
             'guidance' => <<<'TXT'
             Métodos e arquivos:
@@ -112,6 +109,7 @@ final class IntegrationReviewCatalog
         ],
         'whatsapp' => [
             'name' => 'WhatsApp (Cloud API da Meta)',
+            'description' => 'WhatsApp da plataforma: códigos, convites, lembretes, Atendimento, assistente de IA e jornadas.',
             'terms' => ['WhatsAppService', 'MetaClient', 'WhatsAppCodes', 'TemplateSchema', 'TemplateBuilder', 'services.whatsapp', 'max_whatsapp_month', 'phone.verified'],
             'guidance' => <<<'TXT'
             Métodos e arquivos:
@@ -131,6 +129,7 @@ final class IntegrationReviewCatalog
         ],
         'sms' => [
             'name' => 'SMS (SMS Mais e Comtele)',
+            'description' => 'SMS da plataforma pela SMS Mais, com a Comtele de reserva automática: as duas revisadas juntas.',
             'terms' => ['SmsService', 'SmsProviders', 'SmsProvider', 'SmsMaisClient', 'ComteleClient', 'SmsException', 'SmsCodes', 'SmsActions', 'SmsText', 'BillingReminders', 'SignupService', 'services.sms', 'services.smsmais', 'max_sms_month'],
             'guidance' => <<<'TXT'
             Métodos e arquivos:
@@ -153,6 +152,7 @@ final class IntegrationReviewCatalog
         ],
         'freetsa' => [
             'name' => 'Carimbo do tempo (FreeTSA)',
+            'description' => 'Carimbo do tempo RFC 3161 sobre o PDF final de cada envelope concluído (só o SHA-256 sai).',
             'terms' => ['TimestampService', 'FreeTsa', 'TimestampToken', 'EgressThrottle', 'IssueTimestamp', 'proofs.timestamp', "'freetsa'"],
             'guidance' => <<<'TXT'
             Métodos e arquivos:
@@ -172,6 +172,7 @@ final class IntegrationReviewCatalog
         ],
         'icp_seal' => [
             'name' => 'Selo eletrônico ICP-Brasil',
+            'description' => 'Selo da operadora (SE-S ou e-CNPJ A1) em PAdES sobre o documento assinado e o comprovante.',
             'terms' => ['SealService', 'SealVault', 'SealCredential', 'SealCredentialValidator', 'PadesSigner', 'PadesVerifier', 'ChainValidator', 'SealCompletionCertificate', 'SealCertificateController', 'DevPki', 'proofs.seal'],
             'guidance' => <<<'TXT'
             Métodos e arquivos:
@@ -192,6 +193,7 @@ final class IntegrationReviewCatalog
         ],
         'google' => [
             'name' => 'Google (Continuar com o Google)',
+            'description' => 'Entrar e criar conta com o Google pelo OAuth com PKCE, com o vínculo pelo sub e nenhum token guardado.',
             'terms' => ['GoogleOAuth', 'GoogleLogin', 'GoogleController', 'UserIdentity', 'user_identities', "'login.google'", "'google'", 'unlinkGoogle', 'GoogleConfirm', 'LoginAlternatives'],
             'guidance' => <<<'TXT'
             Métodos e arquivos:
@@ -231,6 +233,12 @@ final class IntegrationReviewCatalog
             terms: $t['terms'],
             guidance: $t['guidance'],
         );
+    }
+
+    /** Lista para a aba Integrações de Revisões de IA. @return list<array{key: string, name: string, description: string}> */
+    public static function list(): array
+    {
+        return collect(self::TARGETS)->map(fn ($t, $type) => ['key' => ReviewTarget::INTEGRATION_PREFIX.$type, 'name' => $t['name'], 'description' => $t['description']])->values()->all();
     }
 
     /** @return list<string> chaves de revisão ("integration.<tipo>") */

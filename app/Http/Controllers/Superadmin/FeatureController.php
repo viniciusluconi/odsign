@@ -11,9 +11,8 @@ use App\Models\FeatureOverride;
 use App\Models\Plan;
 use App\Models\User;
 use App\Services\FeatureManager;
-use App\Services\Review\AppModuleReviewCatalog;
-use App\Services\Review\ModuleReviewService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -22,8 +21,12 @@ class FeatureController extends Controller
 {
     use AppliesFeatureOverrides;
 
-    public function index(Request $request, FeatureManager $fm): Response
+    public function index(Request $request, FeatureManager $fm): Response|RedirectResponse
     {
+        // A antiga aba Outros módulos (só revisão pela IA) mudou para Revisões de IA.
+        if ($request->input('tab') === 'others' && feature('superadmin.system', $request->user())) {
+            return redirect()->route('superadmin.reviews.index', ['tab' => 'others']);
+        }
         $fm->sync();
         $counts = FeatureOverride::selectRaw('feature_key, scope, count(*) as c')->groupBy('feature_key', 'scope')->get()->groupBy('feature_key');
 
@@ -35,13 +38,6 @@ class FeatureController extends Controller
             'tab' => $request->input('tab', 'app'),
             // Quem pode mudar o quê: as do app com o módulo Planos, os módulos do Superadmin com o módulo Equipe.
             'can' => ['app' => feature('superadmin.plans', $request->user()), 'superadmin' => feature('superadmin.team', $request->user())],
-            // Revisão de módulo pela IA: só para quem tem o módulo Sistema (altera o código local).
-            'reviews' => fn () => feature('superadmin.system', $request->user()) ? [
-                'modules' => app(ModuleReviewService::class)->overview(),
-                // Módulos do app sem chave de funcionalidade (aba Outros módulos): só revisão, sem liga/desliga.
-                'others' => AppModuleReviewCatalog::list(),
-                'blockers' => app(ModuleReviewService::class)->blockers(),
-            ] : null,
         ]);
     }
 

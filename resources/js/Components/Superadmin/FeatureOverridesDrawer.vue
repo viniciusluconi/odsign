@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { http } from '@/lib/http';
@@ -15,22 +16,21 @@ const open = computed({ get: () => !!props.feature, set: (v) => !v && emit('clos
 const items = ref<Item[]>([]);
 const loading = ref(false);
 const failed = ref(false);
-watch(
-    () => props.feature?.key,
-    async (key) => {
-        if (!key) return;
-        loading.value = true;
-        failed.value = false;
-        items.value = [];
-        try {
-            items.value = (await http<{ items: Item[] }>(route('superadmin.features.overrides', key))).items;
-        } catch {
-            failed.value = true;
-        } finally {
-            loading.value = false;
-        }
-    },
-);
+async function load() {
+    const key = props.feature?.key;
+    if (!key) return;
+    loading.value = true;
+    failed.value = false;
+    items.value = [];
+    try {
+        items.value = (await http<{ items: Item[] }>(route('superadmin.features.overrides', key))).items;
+    } catch {
+        failed.value = true;
+    } finally {
+        loading.value = false;
+    }
+}
+watch(() => props.feature?.key, load);
 const GROUPS: { scope: Item['scope']; label: string; hint: string }[] = [
     { scope: 'plan', label: 'Planos', hint: 'Mude em Planos, na gaveta do plano.' },
     { scope: 'account', label: 'Contas', hint: 'Mude na aba Funcionalidades da conta.' },
@@ -43,7 +43,10 @@ const groups = computed(() => GROUPS.map((g) => ({ ...g, items: items.value.filt
     <UiDrawer v-model:open="open" :title="feature ? `Ajustes próprios · ${feature.name}` : 'Ajustes próprios'">
         <p class="mb-4 text-sm text-ink-700">Estes valem sobre o padrão global: pessoa &gt; conta &gt; plano.</p>
         <div v-if="loading" class="flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" />Carregando…</div>
-        <p v-else-if="failed" class="text-sm text-danger-600">Não foi possível carregar os ajustes. Tente de novo.</p>
+        <div v-else-if="failed" class="space-y-3">
+            <p class="text-sm text-danger-600">Não foi possível carregar os ajustes.</p>
+            <UiButton size="sm" @click="load">Tentar de novo</UiButton>
+        </div>
         <p v-else-if="!groups.length" class="text-sm text-ink-700">Ninguém tem ajuste próprio desta chave.</p>
         <section v-for="g in groups" :key="g.scope" class="mb-6" :aria-label="g.label">
             <h3 class="mb-1 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }} ({{ g.items.length }})</h3>

@@ -8,9 +8,10 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiField from '@/Components/ui/UiField.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
-import UiModal from '@/Components/ui/UiModal.vue';
 import { formatCnpj } from '@/lib/cnpj';
-import { formatDate } from '@/lib/format';
+import ConfirmDialog from '../ConfirmDialog.vue';
+import { useConfirm } from '../useConfirm';
+import { formatDate, formatDateTime } from '@/lib/format';
 
 export interface SealCertificateInfo {
     id: number;
@@ -52,8 +53,7 @@ const props = defineProps<{ seal: SealInfo }>();
 
 const cert = computed(() => props.seal.certificate);
 const replacing = ref(false);
-const removeOpen = ref(false);
-const removing = ref(false);
+const { request: confirmRequest, ask } = useConfirm();
 const fileInput = ref<HTMLInputElement | null>(null);
 const form = useForm<{ certificate: File | null; password: string }>({ certificate: null, password: '' });
 const showUpload = computed(() => !cert.value || replacing.value);
@@ -76,9 +76,16 @@ function submit() {
         },
     });
 }
+/** Remover não tem volta: o arquivo e a senha saem do cofre (ConfirmDialog com o impacto). */
 function remove() {
-    removing.value = true;
-    router.delete(route('superadmin.integrations.seal.destroy'), { preserveScroll: true, onFinish: () => ((removing.value = false), (removeOpen.value = false)) });
+    ask({
+        title: 'Remover o certificado do selo?',
+        details: cert.value ? [{ label: 'Certificado', value: cert.value.subject_name ?? '—' }, { label: 'Validade', value: `até ${formatDate(cert.value.not_after, false)}` }] : undefined,
+        body: ['O arquivo e a senha são apagados do cofre e o selo é desligado. Comprovantes já selados continuam válidos e não mudam; novos envelopes ficam sem selo até outro certificado ser enviado.'],
+        confirm: 'Remover certificado',
+        danger: true,
+        run: (done) => router.delete(route('superadmin.integrations.seal.destroy'), { preserveScroll: true, onFinish: done }),
+    });
 }
 const REVOCATION: Record<string, string> = { good: 'Não revogado', revoked: 'Revogado', unknown: 'Não confirmada', not_checked: 'Não conferida' };
 const checkIcon = (ok: boolean | null) => (ok === true ? CircleCheck : ok === false ? CircleAlert : CircleMinus);
@@ -105,11 +112,11 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                     </div>
                     <div>
                         <dt class="text-xs text-ink-700">Situação de revogação</dt>
-                        <dd>{{ REVOCATION[cert.revocation_status ?? 'not_checked'] ?? cert.revocation_status }}<span v-if="cert.revocation_checked_at" class="text-ink-700"> · conferida {{ formatDate(cert.revocation_checked_at) }}</span></dd>
+                        <dd>{{ REVOCATION[cert.revocation_status ?? 'not_checked'] ?? cert.revocation_status }}<span v-if="cert.revocation_checked_at" class="text-ink-700"> · conferida em {{ formatDateTime(cert.revocation_checked_at) }}</span></dd>
                     </div>
                     <div><dt class="text-xs text-ink-700">Senha</dt><dd>{{ cert.password_configured ? 'Configurada' : 'Não configurada' }}</dd></div>
                     <div><dt class="text-xs text-ink-700">Chave</dt><dd>{{ cert.key_type }}</dd></div>
-                    <div><dt class="text-xs text-ink-700">Enviado por</dt><dd>{{ cert.uploaded_by ?? '—' }} · {{ formatDate(cert.uploaded_at) }}</dd></div>
+                    <div><dt class="text-xs text-ink-700">Enviado por</dt><dd>{{ cert.uploaded_by ?? '—' }} · {{ formatDateTime(cert.uploaded_at) }}</dd></div>
                     <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Impressão SHA-256 do certificado</dt><dd class="font-medium tabular-nums text-xs break-all">{{ cert.fingerprint_sha256 }}</dd></div>
                     <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Políticas</dt><dd class="font-medium tabular-nums text-xs break-all">{{ cert.policy_oids.join(', ') || '—' }}</dd></div>
                 </dl>
@@ -117,7 +124,7 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                 <div class="mt-4 flex flex-wrap gap-2 border-t border-ink-100 pt-4">
                     <UiButton v-if="!replacing" variant="secondary" size="sm" @click="replacing = true"><Upload :size="18" />Substituir certificado</UiButton>
                     <UiButton v-if="seal.has_sample" variant="ghost" size="sm" :href="route('superadmin.integrations.seal.sample')"><Download :size="18" />PDF do último teste</UiButton>
-                    <UiButton variant="secondary-danger" size="sm" class="sm:ml-auto" @click="removeOpen = true"><Trash2 :size="18" />Remover</UiButton>
+                    <UiButton variant="secondary-danger" size="sm" class="sm:ml-auto" @click="remove"><Trash2 :size="18" />Remover</UiButton>
                 </div>
             </template>
             <p v-else class="text-sm text-ink-700">Nenhum certificado enviado. O selo só pode ser ativado depois que um certificado ICP-Brasil do CNPJ da operadora, selo eletrônico em software (SE-S) ou e-CNPJ A1, passar em todas as conferências.</p>
@@ -152,17 +159,11 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
             <ul class="divide-y divide-ink-100 text-sm">
                 <li v-for="h in seal.history" :key="h.id" class="flex flex-wrap items-center justify-between gap-2 py-2">
                     <span>{{ h.subject_name }} · {{ formatCnpj(h.cnpj) }} · até {{ formatDate(h.not_after, false) }}</span>
-                    <span class="text-xs text-ink-700">{{ h.status_label }} por {{ h.retired_by ?? '—' }} em {{ formatDate(h.retired_at) }}</span>
+                    <span class="text-xs text-ink-700">{{ h.status_label }} por {{ h.retired_by ?? '—' }} em {{ formatDateTime(h.retired_at) }}</span>
                 </li>
             </ul>
         </UiCard>
 
-        <UiModal v-model:open="removeOpen" title="Remover certificado de selo" size="sm">
-            <p class="text-sm">O arquivo e a senha são apagados do cofre e o selo é desligado. Comprovantes já selados continuam válidos e não mudam; novos envelopes ficam sem selo até outro certificado ser enviado.</p>
-            <template #footer>
-                <UiButton variant="ghost" @click="removeOpen = false">Cancelar</UiButton>
-                <UiButton variant="danger" :loading="removing" @click="remove">Remover</UiButton>
-            </template>
-        </UiModal>
+        <ConfirmDialog v-model:request="confirmRequest" />
     </div>
 </template>

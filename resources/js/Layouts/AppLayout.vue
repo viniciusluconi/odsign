@@ -31,6 +31,7 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
+import UiSkipLink from '@/Components/ui/UiSkipLink.vue';
 import { toast } from '@/lib/toast';
 import { useFeature } from '@/composables/useFeature';
 import { useMobileNav } from '@/composables/useMobileNav';
@@ -136,8 +137,10 @@ const expanded = ref<string | null>(items.value.find((i) => i.children && i.acti
 const toggle = (key: string) => (expanded.value = expanded.value === key ? null : key);
 
 // Celular: o menu abre em tela cheia abaixo do cabeçalho (useMobileNav mede a linha de baixo dele ao abrir).
+// O foco entra no menu ao abrir, e o resto da página fica `inert` enquanto ele está aberto (o cabeçalho segue no Tab).
 const headerEl = ref<HTMLElement | null>(null);
-const { open: mobileOpen, top: navTop } = useMobileNav(headerEl);
+const menuEl = ref<HTMLElement | null>(null);
+const { open: mobileOpen, top: navTop } = useMobileNav(headerEl, menuEl);
 // Computador: menu recolhido só com os ícones (a escolha fica no navegador); os grupos levam à primeira página. O botão de
 // recolher fica no topo do menu aberto e o de expandir, recolhido, no cabeçalho antes da busca (useSidebarToggle).
 const { mini, collapseButton, expandButton, toggleMenu } = useSidebarToggle();
@@ -175,10 +178,12 @@ const menu = computed(() => [
 
 <template>
     <div class="flex min-h-screen">
+        <UiSkipLink />
         <!-- Celular: tela cheia abaixo do cabeçalho (z-20, o cabeçalho é z-30). A caixa de fora corta o painel na linha de baixo
              do cabeçalho; o painel desce de trás dele com fade ao abrir e sobe ao fechar. Computador: o menu lateral de sempre. -->
         <aside
             id="menu-principal"
+            ref="menuEl"
             class="fixed inset-x-0 top-(--nav-top) bottom-0 z-20 shrink-0 overflow-hidden transition-[visibility] duration-300 motion-reduce:transition-none lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-screen lg:overflow-visible lg:border-r lg:border-ink-100 lg:transition-[width] lg:duration-200"
             :class="[mobileOpen ? '' : 'max-lg:pointer-events-none max-lg:invisible', mini ? 'lg:w-[4.5rem]' : 'lg:w-64']"
             :style="{ '--nav-top': `${navTop}px` }"
@@ -244,7 +249,9 @@ const menu = computed(() => [
                             :class="i.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
                             :aria-current="i.active ? 'page' : undefined"
                             ><component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" :class="{ 'text-accent-600': i.active }" /><span class="flex-1">{{ i.label }}</span
-                            ><span v-if="i.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600" v-tooltip.right="'Aguardando você'">{{ i.count }}</span></Link
+                            ><span v-if="i.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600" v-tooltip.right="'Aguardando você'"
+                                >{{ i.count }}<span class="sr-only"> aguardando você</span></span
+                            ></Link
                         >
                         <div v-else>
                             <button
@@ -257,7 +264,7 @@ const menu = computed(() => [
                             >
                                 <component :is="i.icon" :size="20" :filled="i.active" class="shrink-0" :class="{ 'text-accent-600': i.active }" />
                                 <span class="flex-1">{{ i.label }}</span>
-                                <span v-if="i.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600" v-tooltip.right="'Aguardando você'">{{ i.count }}</span>
+                                <span v-if="i.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600" v-tooltip.right="'Aguardando você'">{{ i.count }}<span class="sr-only"> aguardando você</span></span>
                                 <ChevronDown :size="16" class="transition-transform duration-200" :class="{ 'rotate-180': expanded === i.key }" />
                             </button>
                             <UiCollapse :id="`nav-${i.key}`" :open="expanded === i.key">
@@ -337,17 +344,25 @@ const menu = computed(() => [
                 </button>
                 <GlobalSearch v-if="user" class="hidden sm:block" />
                 <div class="ml-auto flex items-center gap-2">
-                    <button v-if="user" type="button" class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 sm:hidden" aria-label="Pesquisar" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">
+                    <button
+                        v-if="user"
+                        type="button"
+                        class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 sm:hidden"
+                        :aria-label="searchOpen ? 'Fechar a pesquisa' : 'Pesquisar'"
+                        :aria-expanded="searchOpen"
+                        aria-controls="busca-celular"
+                        @click="searchOpen = !searchOpen"
+                    >
                         <component :is="searchOpen ? X : Search" :size="24" />
                     </button>
                     <NotificationBell v-if="user" />
                     <UserMenu v-if="user" :user="user" :items="menu" />
                 </div>
             </header>
-            <div v-if="user && searchOpen" class="sticky top-16 z-30 border-b border-ink-100 bg-white px-4 py-2 sm:hidden">
+            <div v-if="user && searchOpen" id="busca-celular" class="sticky top-16 z-30 border-b border-ink-100 bg-white px-4 py-2 sm:hidden">
                 <GlobalSearch class="!w-full" autofocus />
             </div>
-            <div v-if="user?.marketing_prompt" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-100 bg-accent-100 px-4 py-2.5 text-sm">
+            <div v-if="user?.marketing_prompt" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-100 bg-accent-100 px-4 py-2.5 text-sm" :inert="mobileOpen">
                 <span class="flex min-w-0 flex-[1_1_320px] items-start gap-2">
                     <MessageCircle :size="20" class="shrink-0 text-accent-600" />
                     <span>Quer receber dicas, novidades e ofertas do {{ page.props.app.name }} pelo WhatsApp e por e-mail? Você pode cancelar quando quiser.</span>
@@ -357,9 +372,15 @@ const menu = computed(() => [
                     <UiButton size="sm" variant="ghost" :disabled="prompting" @click="answerPrompt(false)">Agora não</UiButton>
                 </span>
             </div>
-            <main id="conteudo" class="flex-1"><slot /></main>
+            <!-- tabindex -1: o "Pular para o conteúdo" leva o foco para cá. Com o menu do celular aberto por cima, o conteúdo e o
+                 rodapé ficam inert (fora do Tab e do leitor de tela). -->
+            <main id="conteudo" tabindex="-1" class="flex-1" :inert="mobileOpen"><slot /></main>
             <!-- Com a Ajuda, folga à direita para o botão flutuante não cobrir o texto. -->
-            <footer class="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-ink-100 py-2 pl-4 text-[10px] text-ink-700 sm:pl-6" :class="help ? 'pr-20 sm:pr-24' : 'pr-4 sm:pr-6'">
+            <footer
+                class="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-ink-100 py-2 pl-4 text-[10px] text-ink-700 sm:pl-6"
+                :class="help ? 'pr-20 sm:pr-24' : 'pr-4 sm:pr-6'"
+                :inert="mobileOpen"
+            >
                 <span>{{ page.props.app.name }} v{{ page.props.app.version }}</span>
                 <a href="/verificar" class="hover:underline">Verificar autenticidade</a>
             </footer>

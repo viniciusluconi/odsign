@@ -4,7 +4,7 @@ namespace App\Services\Review;
 
 /**
  * Módulos do app que não têm chave de funcionalidade (não se ligam por plano), mas podem ser revisados pela IA como os
- * demais (Superadmin › Funcionalidades › Outros módulos). Chave "module.<nome>", com o escopo de cada um: arquivos e
+ * demais (Superadmin › Revisões de IA › Outros módulos). Chave "module.<nome>", com o escopo de cada um: arquivos e
  * métodos, onde o módulo aparece e o que conferir. O registro da integridade fica em docs/modulos/<doc>.md.
  */
 final class AppModuleReviewCatalog
@@ -127,14 +127,14 @@ final class AppModuleReviewCatalog
             key: self::PREFIX.$name,
             name: $t['name'],
             kind: 'module',
-            scope: 'módulo do app sem chave de funcionalidade (Superadmin › Funcionalidades › Outros módulos)',
+            scope: 'módulo do app sem chave de funcionalidade (Superadmin › Revisões de IA › Outros módulos)',
             docPath: 'docs/modulos/'.$t['doc'].'.md',
             terms: $t['terms'],
             guidance: $t['guidance'],
         );
     }
 
-    /** Lista para a aba "Outros módulos". @return list<array{key: string, name: string, description: string}> */
+    /** Lista para a aba Outros módulos de Revisões de IA. @return list<array{key: string, name: string, description: string}> */
     public static function list(): array
     {
         return collect(self::TARGETS)->map(fn ($t, $name) => ['key' => self::PREFIX.$name, 'name' => $t['name'], 'description' => $t['description']])->values()->all();

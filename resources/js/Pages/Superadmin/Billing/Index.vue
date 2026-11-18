@@ -4,14 +4,14 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { AlarmClock, CircleAlert, MessageSquareText, MoreVertical, Plus, Receipt, Repeat, Building2 } from '@/icons';
+import { AlarmClock, CircleAlert, MessageSquareText, Plus, Receipt, Repeat, Building2 } from '@/icons';
 import BillingReminders, { type ReminderSettings } from '@/Components/Superadmin/BillingReminders.vue';
 import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
 import OneOffDrawer from '@/Components/Superadmin/OneOffDrawer.vue';
 import RemotePicker from '@/Components/Superadmin/RemotePicker.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import SubscriptionDrawer, { type PlanOption, type SubscriptionDraft } from '@/Components/Superadmin/SubscriptionDrawer.vue';
-import { paymentMenu, type PaymentRow } from '@/Components/Superadmin/paymentActions';
+import { BILLING_TYPES, billingTone, paymentMenu, type PaymentRow } from '@/Components/Superadmin/paymentActions';
 import { picked, searchAccounts } from '@/Components/Superadmin/lookups';
 import { useConfirm } from '@/Components/Superadmin/useConfirm';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
@@ -21,10 +21,10 @@ import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
-import UiPagination from '@/Components/ui/UiPagination.vue';
 import PageTabs from '@/Components/Superadmin/PageTabs.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
@@ -53,15 +53,13 @@ const tab = useTabUrl(props.tab, ['payments', 'subscriptions', 'settings', 'remi
 const subDrawer = ref(false);
 const payDrawer = ref(false);
 const today = todayISO();
-const types = [{ value: 'UNDEFINED', label: 'Cliente escolhe' }, { value: 'PIX', label: 'Pix' }, { value: 'BOLETO', label: 'Boleto' }, { value: 'CREDIT_CARD', label: 'Cartão' }];
 const overdue = useForm({ overdue_days: props.overdueDays });
 /** Os filtros vão na URL (o nome da conta não: ele volta do servidor). */
 function apply(p: Record<string, unknown>, which: 'payments' | 'subscriptions' = 'payments') {
     const { account_name: _name, ...filters } = props.filters;
     router.get(route('superadmin.billing.index'), { ...filters, tab: which, ...p } as Record<string, any>, { preserveState: true, replace: true });
 }
-type Tone = 'success' | 'danger' | 'info' | 'neutral' | 'warning';
-const tone = (s: string): Tone => (['received', 'active'].includes(s) ? 'success' : s === 'overdue' ? 'danger' : s === 'courtesy' || s === 'trial' ? 'info' : s === 'pending' ? 'warning' : 'neutral');
+const tone = billingTone;
 const total = computed(() => Object.values(props.counts).reduce((a, b) => a + Number(b), 0));
 const status = computed({ get: () => props.filters.status ?? 'all', set: (v: string) => apply({ status: v === 'all' ? null : v, page: 1 }) });
 const views = computed(() => [
@@ -83,10 +81,19 @@ watch(q, (v) => {
     if (skipSearch) return void (skipSearch = false);
     t = setTimeout(() => apply({ q: v, page: 1 }), 350);
 });
+let skipSubSearch = false;
 watch(subQ, (v) => {
     clearTimeout(t);
+    if (skipSubSearch) return void (skipSubSearch = false);
     t = setTimeout(() => apply({ sub_q: v, sub_page: 1 }, 'subscriptions'), 350);
 });
+const subsFiltered = computed(() => !!props.filters.sub_q || props.filters.sub_view !== 'all');
+/** Limpa a busca e o filtro das Assinaturas num pedido só. */
+function clearSubFilters() {
+    if (subQ.value) skipSubSearch = true;
+    subQ.value = '';
+    apply({ sub_q: '', sub_view: null, sub_page: 1 }, 'subscriptions');
+}
 const subView = computed({ get: () => props.filters.sub_view, set: (v: string) => apply({ sub_view: v === 'all' ? null : v, sub_page: 1 }, 'subscriptions') });
 const subViews = computed(() => [
     { key: 'all', label: 'Todas', count: props.subscriptions.counts.all ?? 0 },
@@ -115,7 +122,7 @@ const editSub = (s?: Sub) => {
 };
 const isLate = (d: string | null, s: string) => !!d && s === 'pending' && d < today;
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
-const typeLabel = (v: string | null) => types.find((t) => t.value === v)?.label ?? '';
+const typeLabel = (v: string | null) => BILLING_TYPES.find((t) => t.value === v)?.label ?? '';
 /** Próximo marco da assinatura: fim do teste, fim do plano cancelado ou o vencimento. */
 const subDue = (s: Sub) => (s.status === 'trial' ? `teste até ${formatDate(s.trial_ends_at, false)}` : s.canceled_at ? `plano até ${formatDate(s.ends_at, false)}` : formatDate(s.next_due_date, false));
 const paymentsFiltered = computed(() => !!props.filters.status || !!props.filters.account || !!props.filters.q || props.filters.period !== 'all');
@@ -158,19 +165,19 @@ function clearFilters() {
 
         <!-- Faturas -->
         <template v-if="tab === 'payments'">
-            <UiFilterBar>
+            <UiFilterBar :clearable="paymentsFiltered" @clear="clearFilters">
                 <SearchInput v-model="q" placeholder="ID do Asaas, descrição ou conta" width="w-full sm:w-72" />
                 <ViewPills v-model="status" :views="views" />
                 <RemotePicker label="Conta" placeholder="Todas as contas" all-label="Todas as contas" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" :selected="accountFilter" @update:selected="(a) => apply({ account: a?.id ?? null, page: 1 })" />
                 <UiFilterMenu label="Período" :model-value="filters.period" :options="Object.entries(periods).map(([value, label]) => ({ value, label }))" @update:model-value="(v) => apply({ period: v, page: 1 })" />
-                <button v-if="paymentsFiltered" type="button" class="text-sm text-accent-600 hover:underline" @click="clearFilters">Limpar filtros</button>
             </UiFilterBar>
-            <UiDataTable>
+            <UiDataTable :meta="payments.meta" @page="(n) => apply({ page: n })">
                 <table v-if="payments.data.length" class="ods-table">
                     <thead><tr><th>Conta</th><th class="hidden xl:table-cell">Descrição</th><th class="text-right">Valor</th><th class="hidden md:table-cell">Vencimento</th><th class="hidden xl:table-cell">Forma</th><th class="hidden sm:table-cell">Situação</th><th class="w-12"><span class="sr-only">Ações</span></th></tr></thead>
                     <tbody>
                         <tr v-for="p in payments.data" :key="p.id">
-                            <td class="w-full max-w-0 xl:w-auto xl:max-w-none">
+                            <!-- A conta encolhe em qualquer largura: com 7 colunas no xl e o menu lateral aberto, a tabela cabe sem rolar. -->
+                            <td class="w-full max-w-0">
                                 <div class="flex items-center gap-3">
                                     <UiIconAvatar :icon="Building2" :color-index="p.account_id" size="md" />
                                     <div class="min-w-0">
@@ -198,7 +205,7 @@ function clearFilters() {
                             </td>
                             <td class="hidden whitespace-nowrap text-ink-700 xl:table-cell">{{ typeLabel(p.billing_type) }}</td>
                             <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="tone(p.status)">{{ p.status_label }}</UiBadge></td>
-                            <td><UiDropdown :items="payMenu(p)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações da cobrança de ${p.account}`"><MoreVertical :size="24" /></button></UiDropdown></td>
+                            <td><UiRowMenu :items="payMenu(p)" :label="`Ações da cobrança de ${p.account}`" /></td>
                         </tr>
                     </tbody>
                 </table>
@@ -209,21 +216,20 @@ function clearFilters() {
                     <UiButton variant="primary" @click="payDrawer = true"><Plus :size="20" />Cobrança avulsa</UiButton>
                 </UiEmptyState>
             </UiDataTable>
-            <UiPagination :meta="payments.meta" @page="(n) => apply({ page: n })" />
         </template>
 
         <!-- Assinaturas -->
         <template v-else-if="tab === 'subscriptions'">
-        <UiFilterBar>
+        <UiFilterBar :clearable="subsFiltered" @clear="clearSubFilters">
             <SearchInput v-model="subQ" placeholder="Conta, e-mail ou CPF/CNPJ" width="w-full sm:w-72" />
             <ViewPills v-model="subView" :views="subViews" />
         </UiFilterBar>
-        <UiDataTable>
+        <UiDataTable :meta="subscriptions.meta" @page="(n) => apply({ sub_page: n }, 'subscriptions')">
             <table v-if="subscriptions.data.length" class="ods-table">
                 <thead><tr><th>Conta</th><th class="hidden xl:table-cell">Plano</th><th class="text-right">Valor/ciclo</th><th class="hidden md:table-cell">Próximo venc.</th><th class="hidden sm:table-cell">Situação</th><th class="w-24"><span class="sr-only">Ações</span></th></tr></thead>
                 <tbody>
                     <tr v-for="s in subscriptions.data" :key="s.id">
-                        <td class="w-full max-w-0 xl:w-auto xl:max-w-none">
+                        <td class="w-full max-w-0">
                             <div class="flex items-center gap-3">
                                 <UiIconAvatar :icon="Building2" :color-index="s.account_id" size="md" />
                                 <div class="min-w-0">
@@ -249,12 +255,13 @@ function clearFilters() {
                     </tr>
                 </tbody>
             </table>
-            <UiEmptyState v-else-if="filters.sub_q || filters.sub_view !== 'all'" title="Nenhuma assinatura encontrada" description="Nenhuma assinatura com essa busca ou esse filtro." />
+            <UiEmptyState v-else-if="subsFiltered" title="Nenhuma assinatura encontrada" description="Nenhuma assinatura com essa busca ou esse filtro.">
+                <UiButton @click="clearSubFilters">Limpar filtros</UiButton>
+            </UiEmptyState>
             <UiEmptyState v-else title="Nenhuma assinatura" description="Assine uma conta em um plano para gerar cobranças recorrentes.">
                 <UiButton variant="primary" @click="editSub()"><Repeat :size="20" />Nova assinatura</UiButton>
             </UiEmptyState>
         </UiDataTable>
-        <UiPagination :meta="subscriptions.meta" @page="(n) => apply({ sub_page: n }, 'subscriptions')" />
         </template>
 
         <!-- Lembretes por SMS -->
@@ -276,10 +283,10 @@ function clearFilters() {
             </form>
             <UiCard title="Situação atual">
                 <dl class="space-y-2.5 text-sm">
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Suspensão automática</dt><dd><UiBadge :tone="overdueDays ? 'success' : 'neutral'">{{ overdueDays ? `após ${plural(overdueDays, 'dia', 'dias')}` : 'desligada' }}</UiBadge></dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Cobranças vencidas</dt><dd class="tabular-nums">{{ stats.overdue_count }}</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Valor em atraso</dt><dd class="tabular-nums">{{ money(stats.overdue_value) }}</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Asaas</dt><dd>{{ asaasActive ? 'ativo' : 'desligado' }}</dd></div>
+                    <UiDetail label="Suspensão automática"><UiBadge :tone="overdueDays ? 'success' : 'neutral'">{{ overdueDays ? `após ${plural(overdueDays, 'dia', 'dias')}` : 'desligada' }}</UiBadge></UiDetail>
+                    <UiDetail label="Cobranças vencidas"><span class="tabular-nums">{{ stats.overdue_count }}</span></UiDetail>
+                    <UiDetail label="Valor em atraso"><span class="tabular-nums">{{ money(stats.overdue_value) }}</span></UiDetail>
+                    <UiDetail label="Asaas" :value="asaasActive ? 'ativo' : 'desligado'" />
                 </dl>
                 <p class="ods-help mt-4">A verificação roda todo dia pelo agendador (<code>billing:suspend-overdue</code>).</p>
             </UiCard>

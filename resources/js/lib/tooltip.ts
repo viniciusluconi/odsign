@@ -55,6 +55,18 @@ function hide() {
     bubble?.remove();
     window.removeEventListener('scroll', hide, true);
     window.removeEventListener('resize', hide);
+    document.removeEventListener('keydown', onEscape, true);
+}
+
+/** Esc fecha a dica aberta pelo mouse também quando o foco está em outro lugar (WCAG 1.4.13), sem fechar mais nada. */
+function onEscape(e: KeyboardEvent) {
+    if (e.key === 'Escape' && owner && !owner.contains(document.activeElement)) hide();
+}
+
+/** A dica que só repete o nome do controle (o aria-label ou o texto visível) não vira descrição: o leitor de tela leria duas vezes. */
+function repeatsName(el: HTMLElement, text: string) {
+    const name = (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+    return name !== '' && name.includes(text.replace(/\s+/g, ' ').trim().toLowerCase());
 }
 
 function isTruncated(el: HTMLElement) {
@@ -76,10 +88,11 @@ function show(el: HTMLElement) {
     document.body.appendChild(bubble);
     Object.assign(bubble.style, placeTooltip(el.getBoundingClientRect(), bubble, s.position));
     owner = el;
-    s.ownsDescribedBy = !el.hasAttribute('aria-describedby');
+    s.ownsDescribedBy = !el.hasAttribute('aria-describedby') && !repeatsName(el, s.text);
     if (s.ownsDescribedBy) el.setAttribute('aria-describedby', BUBBLE_ID);
     window.addEventListener('scroll', hide, true);
     window.addEventListener('resize', hide);
+    document.addEventListener('keydown', onEscape, true);
 }
 
 export const vTooltip: Directive<HTMLElement, TooltipValue, 'bottom' | 'right' | 'truncated'> = {

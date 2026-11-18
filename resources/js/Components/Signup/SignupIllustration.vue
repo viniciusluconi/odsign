@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { BadgeCheck, CreditCard, FileSignature, MessageSquareText, ShieldCheck } from '@/icons';
+import UiBadge from '@/Components/ui/UiBadge.vue';
 
 /**
  * Coluna da direita do cadastro (etapas 2 e 3), como a ilustração do trial do DocuSign: na etapa de dados, um
@@ -28,7 +29,7 @@ const perks = computed(() => [
             <div class="mx-auto w-full max-w-xs rounded-lg border border-ink-100 bg-white p-5 shadow-menu">
                 <div class="flex items-center justify-between">
                     <span class="h-3 w-24 rounded-full bg-ink-100" />
-                    <span class="inline-flex items-center gap-1 rounded-full bg-success-100 px-2 py-0.5 text-xs font-medium text-success-600"><BadgeCheck :size="16" filled />Assinado</span>
+                    <UiBadge tone="success"><BadgeCheck :size="16" filled />Assinado</UiBadge>
                 </div>
                 <div class="mt-5 space-y-2">
                     <span class="block h-2.5 w-full rounded-full bg-ink-050" />

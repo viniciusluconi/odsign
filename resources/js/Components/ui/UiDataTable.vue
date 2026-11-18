@@ -3,7 +3,9 @@ import UiPagination from './UiPagination.vue';
 
 /**
  * Área de tabela das listagens (mesmo visual de Envelopes): sem moldura, `table.ods-table` com rolagem horizontal
- * e paginação embaixo. O slot recebe a tabela e o estado vazio da página; com `meta`, mostra a paginação.
+ * e paginação embaixo. O slot recebe a tabela e o estado vazio da página (UiEmptyState); com `meta`, mostra a paginação.
+ * Na tabela: a célula principal encolhe (`w-full max-w-0`), as colunas secundárias somem no celular (`hidden
+ * md:table-cell` no th e no td) e o essencial repete sob a primeira coluna (`md:hidden`); o ⋮ da linha é o UiRowMenu.
  */
 const props = defineProps<{ meta?: { current_page: number; last_page: number; total: number; per_page?: number } | null; perPageOptions?: number[] }>();
 const emit = defineEmits<{ page: [n: number]; perPage: [n: number] }>();

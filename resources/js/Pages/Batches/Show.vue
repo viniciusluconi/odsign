@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, Download, FileText, MoreVertical } from '@/icons';
+import { Download, FileText } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import StatCard from '@/Components/StatCard.vue';
 import BatchStatus from '@/Components/Batches/BatchStatus.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
@@ -71,7 +72,7 @@ function voidAll() {
     <Head :title="batch.name" />
     <AppLayout>
         <div class="mx-auto max-w-6xl px-4 py-6 sm:px-8 lg:py-8">
-            <Link :href="route('batches.index')" class="mb-4 inline-flex items-center gap-1 text-sm text-ink-700 hover:text-ink-900"><ArrowLeft :size="18" />Envios em massa</Link>
+            <UiBackLink :href="route('batches.index')" label="Envios em massa" />
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="min-w-[12rem] flex-1">
                     <BatchStatus :batch="batch" />
@@ -82,9 +83,7 @@ function voidAll() {
                 <div class="flex flex-wrap items-center gap-2">
                     <UiButton variant="secondary" external :href="route('batches.report', batch.id)"><Download :size="20" />Relatório (.csv)</UiButton>
                     <UiButton variant="primary" :href="route('envelopes.index', { lote: batch.id, date: 'all', sender: 'all' })">Ver envelopes</UiButton>
-                    <UiDropdown v-if="batch.in_progress" :items="moreMenu" label="Mais ações do envio em massa">
-                        <UiButton variant="secondary" icon aria-label="Mais ações do envio em massa"><MoreVertical :size="24" /></UiButton>
-                    </UiDropdown>
+                    <UiRowMenu v-if="batch.in_progress" :items="moreMenu" label="Mais ações do envio em massa" bordered />
                 </div>
             </div>
 

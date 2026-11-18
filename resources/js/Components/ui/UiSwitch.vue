@@ -1,26 +1,36 @@
 <script setup lang="ts">
-/** `aria-label` vai para o botão do interruptor (sem texto visível, é o nome dele para o leitor de tela). */
+import { useId } from 'vue';
+
+/**
+ * Interruptor (role switch) com o rótulo ao lado e a `description` embaixo, ligada ao botão por aria-describedby. Sem
+ * texto visível (coluna "Ligada" de uma tabela), `aria-label` é o nome do botão para o leitor de tela. Preferências
+ * salvam a cada mudança, sem botão Salvar. Desabilitado com uma razão que não é óbvia: envolva no UiTooltip. Desligado,
+ * o trilho fica em ink-500 (contraste de 3:1 com o branco, o mínimo de um controle; o ink-300 sumia). O trilho de 20 px
+ * tem a área de toque de 40 (ods-hit), para a coluna sem texto de uma tabela.
+ */
 defineProps<{ label?: string; description?: string; disabled?: boolean; ariaLabel?: string }>();
 const model = defineModel<boolean>();
+const uid = useId();
 </script>
 
 <template>
-    <label class="inline-flex cursor-pointer items-center gap-3 text-sm" :class="{ 'cursor-not-allowed opacity-50': disabled }">
+    <label class="inline-flex items-center gap-3 text-sm" :class="{ 'opacity-50': disabled }">
         <button
             type="button"
             role="switch"
             :aria-label="ariaLabel"
             :aria-checked="!!model"
+            :aria-describedby="description ? `${uid}-desc` : undefined"
             :disabled="disabled"
-            class="relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200"
-            :class="model ? 'bg-accent-600' : 'bg-ink-300'"
+            class="ods-hit relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200"
+            :class="model ? 'bg-accent-600' : 'bg-ink-500'"
             @click="model = !model"
         >
             <span class="absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200" :class="model ? 'translate-x-4' : ''" />
         </button>
         <span v-if="label || $slots.default">
             <slot>{{ label }}</slot>
-            <span v-if="description" class="block text-xs text-ink-700">{{ description }}</span>
+            <span v-if="description" :id="`${uid}-desc`" class="block text-xs text-ink-700">{{ description }}</span>
         </span>
     </label>
 </template>

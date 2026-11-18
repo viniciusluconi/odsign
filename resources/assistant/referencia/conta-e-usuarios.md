@@ -2,8 +2,8 @@
 
 ## Para que serve
 
-- **Dados da empresa**: guarda os dados cadastrais da conta e os padrões que os envelopes novos recebem. Esses padrões são os lembretes automáticos e o prazo de validade, e valem para toda a conta.
-- **Usuários**: mostra quem usa a conta. Ali você convida pessoas, define o papel de cada uma, bloqueia, exclui, restaura e envia o link para a pessoa criar a própria senha.
+- **Dados da empresa**: guarda os dados cadastrais da conta e os padrões de lembretes e prazo que os envelopes novos recebem. Vale para toda a conta.
+- **Usuários**: reúne as pessoas da equipe que usam a conta. Ali você convida, edita, bloqueia, exclui e restaura usuários, e envia o link para criar senha.
 
 ## Onde fica
 
@@ -12,145 +12,153 @@
 
 ## Dados da empresa
 
-A descrição no topo da página diz: "Os dados da empresa e os padrões dos envelopes novos valem para toda a conta."
+A página mostra o aviso: "Os dados da empresa e os padrões dos envelopes novos valem para toda a conta."
 
-### Cartão "Empresa"
+### Cartão Empresa
 
-- **Nome**: obrigatório, até 150 caracteres.
-- **CPF ou CNPJ**: opcional, até 20 caracteres.
-- **E-mail de cobrança**: opcional. Precisa ser um e-mail válido. A ajuda do campo diz "Recebe as cobranças do plano."
-- **Plano atual**: mostra o nome do plano da conta. Se a conta não tiver plano, aparece **Sem plano**.
-- **Ver plano e cobrança**: leva para a página do plano e da cobrança.
+- **Nome**: obrigatório, com até 150 caracteres.
+- **CPF ou CNPJ**: opcional, com até 20 caracteres.
+- **E-mail de cobrança**: opcional. Precisa ser um e-mail válido e recebe as cobranças do plano.
+- **Plano atual**: mostra o nome do plano da conta, ou **Sem plano**.
+- **Ver plano e cobrança**: abre a página de plano e cobrança.
 
-### Cartão "Padrões dos envelopes"
+### Cartão Padrões dos envelopes
 
-O cartão avisa: "Valem para os envelopes novos. Em cada envelope, dá para mudar em Lembretes e expiração."
+Esses padrões valem só para os envelopes novos. Em cada envelope, dá para mudar em **Lembretes e expiração**.
 
-**Lembretes automáticos** (chave liga/desliga): "Os envelopes novos saem com lembretes para quem ainda não assinou." Com a chave ligada, aparecem dois campos:
-- **Primeiro após (dias)**: de 1 a 60.
-- **Repetir a cada (dias)**: de 1 a 60.
+- **Lembretes automáticos** (liga/desliga): os envelopes novos saem com lembretes para quem ainda não assinou. Com a opção ligada, aparecem dois campos:
+  - **Primeiro após (dias)**: de 1 a 60. O padrão inicial é 1.
+  - **Repetir a cada (dias)**: de 1 a 60. O padrão inicial é 2.
+- **Prazo de validade** (liga/desliga): os envelopes novos têm prazo para serem concluídos. Com a opção ligada, aparecem dois campos:
+  - **Expira após (dias)**: de 1 a 365. O padrão inicial é 120.
+  - **Avisar antes (dias)**: de 0 a 60. O padrão inicial é 3. O valor 0 desliga o aviso.
 
-**Prazo de validade** (chave liga/desliga): "Os envelopes novos têm prazo para serem concluídos." Com a chave ligada, aparecem dois campos:
-- **Expira após (dias)**: de 1 a 365.
-- **Avisar antes (dias)**: de 0 a 60. A ajuda diz "0 desliga o aviso."
-
-Se a conta nunca alterou esses padrões, eles vêm assim:
-- lembretes ligados, o primeiro após 1 dia, repetindo a cada 2 dias;
-- validade ligada, expirando após 120 dias, com aviso 3 dias antes.
+Por padrão, as duas opções vêm ligadas.
 
 ### Salvar
 
-- Clique em **Salvar** para gravar. Se der certo, aparece "Dados da empresa salvos."
-- Se algum campo estiver fora das regras, a mensagem aparece embaixo do próprio campo. Corrija o valor e salve de novo.
-- Os dias de uma opção desligada ficam escondidos. Se houver erro neles, eles reaparecem para você corrigir.
-- A mudança vale só para os envelopes criados depois. Os envelopes que já existem não mudam.
+- Os dois cartões formam um formulário só. Qualquer um dos botões **Salvar** grava tudo: dados da empresa e padrões.
+- Depois de salvar, aparece a mensagem: "Dados da empresa salvos."
+- Se algum campo estiver fora das regras (por exemplo, nome vazio, e-mail inválido ou dias fora do intervalo), o erro aparece embaixo do próprio campo. Corrija o campo e salve de novo.
+- Se um campo de dias der erro, ele continua aparecendo mesmo com a opção desligada, para você corrigir.
+
+### O que não fica aqui
+
+- **Tokens da API e webhooks**: ficam em **Configurações › API**.
+- **E-mail avisando que o documento foi aberto**: é uma preferência de cada remetente, nas **Preferências de notificação**.
 
 ## Usuários
 
-### O que aparece na tela
+### Lista
 
-- **Convidar usuário**: o botão fica no topo da página.
-- **Exibir**: filtro com as opções **Ativos** e **Lixeira**.
-- **Contador**: mostra, por exemplo, "3 de 5 usuários do plano" quando o plano tem limite, ou "3 usuários" quando não tem. Na Lixeira, mostra "2 usuários na lixeira". Quando a conta chega ao limite, o contador fica destacado.
-- **Tabela** com as colunas:
-  - **Nome**: inclui a foto, o e-mail e o celular. O celular ainda não confirmado aparece com "(não confirmado)", e o seu próprio nome aparece com "(você)".
-  - **Papel**
-  - **Situação**
-  - **Último acesso**: mostra a data ou "Nunca entrou".
-- No celular, algumas colunas ficam escondidas. O papel e a situação aparecem embaixo do nome.
-- Quando a lista está vazia:
-  - em Ativos, aparece "Nenhum usuário — Convide as pessoas da sua equipe que vão usar a conta.";
-  - na Lixeira, aparece "A lixeira está vazia — Os usuários excluídos ficam aqui e podem ser restaurados."
+- **Todos** e **Lixeira**: alternam entre os usuários da conta e os excluídos.
+- **Contador**:
+  - Em **Todos**, mostra "X de Y usuários do plano" ou, se o plano não tem limite, "X usuários".
+  - Na **Lixeira**, mostra "X usuários na lixeira".
+  - Quando o limite é atingido, o contador fica destacado.
+- **Colunas**:
+  - **Nome**: foto, nome, "(você)" na sua própria linha, e-mail e celular. Se o celular não foi confirmado, aparece "(não confirmado)".
+  - **Papel**.
+  - **Situação**.
+  - **Último acesso**: a data, ou **Nunca entrou**.
+  - No celular, o papel e a situação aparecem embaixo do nome.
+- **Lista vazia**:
+  - Em **Todos**: "Nenhum usuário". Convide as pessoas da sua equipe que vão usar a conta.
+  - Na **Lixeira**: "A lixeira está vazia". Os usuários excluídos ficam ali e podem ser restaurados.
 
-### Situação de cada usuário
+### Situações
 
-| Situação | O que significa |
-|---|---|
-| **Ativo** | A pessoa pode entrar na conta. |
-| **Convite enviado** | A pessoa ainda não entrou. Passando o mouse, aparece a data do envio e quantos dias o link vale. |
-| **Convite vencido** | O link do convite venceu. A dica diz: "O link venceu: reenvie o convite pelo menu de ações." |
-| **Bloqueado** | A pessoa não entra, mas os envelopes dela continuam na conta. |
+- **Ativo**: a pessoa já entrou na conta e está liberada.
+- **Convite enviado**: a pessoa ainda não entrou. Ao passar o mouse, aparecem a data do envio e quantos dias o link vale.
+- **Convite vencido**: o link do convite venceu. Reenvie o convite pelo menu de ações da linha.
+- **Bloqueado**: a pessoa não consegue entrar.
 
 ### Papéis
 
-- **Administrador**: "Cuida de toda a conta: usuários, plano e cobrança, API e os envelopes de todos."
-- **Remetente**: "Envia envelopes e vê os que enviou e os que recebeu."
-- **Visualizador**: "Acompanha e baixa os envelopes de toda a conta, sem enviar."
+A descrição de cada papel aparece no campo **Papel**:
 
-A tabela completa de permissões está em **Usuários e permissões**, na central de ajuda.
+- Administrador: cuida de toda a conta, incluindo usuários, plano e cobrança, API e os envelopes de todos.
+- Remetente: envia envelopes e vê os que enviou e os que recebeu.
+- Visualizador: acompanha e baixa os envelopes de toda a conta, sem enviar.
 
-### Menu de ações (três pontinhos em cada linha)
+A gestão de usuários é tarefa do administrador.
 
-Na lista **Ativos**:
-- **Editar**
-- **Enviar convite** ou **Reenviar convite**: só aparece para quem nunca entrou e não está bloqueado.
-- **Excluir**: não aparece na sua própria linha.
-
-Na **Lixeira**:
-- **Restaurar**
-
-## Convidar usuário
+### Convidar usuário
 
 1. Clique em **Convidar usuário**.
 2. Preencha os campos:
-   - **Nome**: obrigatório, até 150 caracteres.
-   - **E-mail**: obrigatório. A ajuda diz "É o login da pessoa. O convite vai para este e-mail." Espaços são removidos e as letras viram minúsculas.
-   - **Papel**: já vem como Remetente. Ao escolher, aparece a descrição do papel.
-3. Clique em **Enviar convite**. **Cancelar** fecha sem salvar.
+   - **Nome**: obrigatório, com até 150 caracteres.
+   - **E-mail**: obrigatório. É o login da pessoa e recebe o convite. Espaços são removidos e as letras ficam minúsculas.
+   - **Papel**: o padrão é Remetente.
+3. Clique em **Enviar convite**. O **Cancelar** fecha sem convidar.
 
-O que acontece depois:
-- Aparece "Convite enviado para (e-mail)."
-- A pessoa recebe por e-mail um link para criar a própria senha. O link vale pelo número de dias informado na tela e pode ser usado uma vez só.
-- Ninguém define a senha de outra pessoa.
-- Se a plataforma exigir, a pessoa confirma o celular no primeiro acesso.
+Depois do envio:
 
-### Limite do plano
+- Aparece a mensagem "Convite enviado para (e-mail)."
+- A pessoa recebe um e-mail com um link para criar a própria senha. O link vale pelo número de dias mostrado na tela e só pode ser usado uma vez.
+- Na lista, ela aparece como **Convite enviado** e **Nunca entrou**.
+- Se a plataforma exigir, ela confirma o celular no primeiro acesso.
 
-- Quando a conta chega ao limite de usuários do plano, o botão **Convidar usuário** fica desativado. A dica diz: "O plano permite até (limite) usuários. Para convidar mais, mude de plano em Plano e cobrança."
-- Se o limite for atingido durante o envio, aparece "Limite de (limite) usuários do plano atingido."
-- Usuários bloqueados contam no limite. Usuários na Lixeira não contam.
-- Para resolver: exclua quem não usa mais a conta ou mude de plano em **Plano e cobrança**.
+Regras:
 
-### Erros comuns ao convidar
+- O e-mail não pode já estar em uso por outro usuário. Se estiver, o erro aparece embaixo do campo **E-mail**.
+- Quando a conta atinge o limite do plano, o botão **Convidar usuário** fica desativado com o aviso: "O plano permite até Y usuários. Para convidar mais, mude de plano em Plano e cobrança."
+- Se o limite for atingido durante o envio, aparece: "Limite de Y usuários do plano atingido." Para resolver, mude de plano em **Plano e cobrança** ou exclua um usuário.
+- Para o limite, contam os usuários ativos e os bloqueados. Os da **Lixeira** não contam.
 
-- **E-mail já em uso**: a mensagem aparece embaixo do campo **E-mail**. Isso acontece quando o e-mail já está cadastrado no ODSign, inclusive se a pessoa estiver na Lixeira. Nesse caso, use **Restaurar** na Lixeira ou convide com outro e-mail.
-- **E-mail inválido ou nome em branco**: a mensagem aparece no campo. Corrija e envie de novo.
+### Menu de ações da linha
 
-## Editar usuário
+- **Editar**: abre a edição do usuário.
+- **Enviar convite** ou **Reenviar convite**: aparece só para quem nunca entrou e não está bloqueado.
+- **Excluir**: não aparece na sua própria linha.
+- Na **Lixeira**, o menu tem só **Restaurar**.
 
-Em **Editar**, aparecem estes campos:
+### Editar usuário
 
-- **Nome**: obrigatório.
-- **E-mail**: obrigatório. A ajuda diz "É o login da pessoa."
-- **Celular (WhatsApp)**: a ajuda diz "A pessoa confirma o número com um código pelo WhatsApp." Se você trocar um número que já existia, a ajuda muda para "Trocar o número pede uma nova confirmação pelo WhatsApp."
-- **Papel**: na sua própria conta, o campo fica travado com o aviso "Você não pode tirar o seu próprio acesso de administrador."
-- **Situação**: **Ativo** ou **Bloqueado**. A ajuda diz "Bloqueado não entra, mas os envelopes dele continuam na conta." Esse campo não aparece quando você edita a si mesmo.
-- **Senha**: a explicação muda conforme o caso:
-  - Para quem ainda não entrou: "A pessoa ainda não entrou. O convite leva o link para ela criar a própria senha (vale por X dias)." O botão é **Enviar convite** ou **Reenviar convite**.
-  - Para quem já entrou: "Só a pessoa conhece a senha. Ela recebe por e-mail um link para criar uma nova (vale por X dias); a atual continua valendo até lá." O botão é **Enviar link para criar nova senha**.
-  - Para usuário bloqueado: "Usuário bloqueado não recebe o link. Desbloqueie antes de enviar." Nesse caso, o botão não aparece.
+Campos:
 
-Clique em **Salvar** para gravar. Se der certo, aparece "Usuário atualizado."
+- **Nome** e **E-mail**: ambos obrigatórios. O e-mail é o login da pessoa.
+- **Celular (WhatsApp)**:
+  - A pessoa confirma o número com um código pelo WhatsApp.
+  - Se você trocar um número que já existe, aparece o aviso: "Trocar o número pede uma nova confirmação pelo WhatsApp."
+- **Papel**: no seu próprio usuário, o campo fica travado com o aviso "Você não pode tirar o seu próprio acesso de administrador."
+- **Situação** (**Ativo** ou **Bloqueado**):
+  - Usuário bloqueado não entra, mas os envelopes dele continuam na conta.
+  - Esse campo não aparece no seu próprio usuário.
 
-Se você tentar deixar de ser administrador ou se bloquear, aparece "Você não pode remover seu próprio acesso de administrador." Para mudar o seu papel, outro administrador precisa fazer isso.
+Área **Senha**:
 
-### Mensagens do envio de link ou convite
+- Ninguém define nem vê a senha de outra pessoa.
+- Para quem ainda não entrou, o botão é **Enviar convite** ou **Reenviar convite**. O convite leva o link para a pessoa criar a própria senha.
+- Para quem já entrou, o botão é **Enviar link para criar nova senha**. A pessoa recebe um link por e-mail, e a senha atual continua valendo até ela criar a nova.
+- O botão aparece só para usuários ativos. Para bloqueados, a tela avisa: "Usuário bloqueado não recebe o link. Desbloqueie antes de enviar."
+- O link é enviado na hora, sem precisar clicar em **Salvar**.
+
+Clique em **Salvar** para gravar as alterações. Aparece a mensagem "Usuário atualizado."
+
+### Mensagens ao enviar convite ou link
 
 - "Convite reenviado para (e-mail)." ou "Link para criar nova senha enviado para (e-mail).": o envio deu certo.
-- "Usuário bloqueado não recebe o link. Desbloqueie antes de enviar.": mude a **Situação** para **Ativo**, salve e envie de novo.
 - "Um link acabou de ser enviado para (e-mail). Aguarde um minuto para enviar de novo.": espere um minuto e tente outra vez.
+- "Usuário bloqueado não recebe o link. Desbloqueie antes de enviar.": mude a **Situação** para **Ativo**, salve e envie de novo.
 
-## Excluir e restaurar
+### Excluir e restaurar
 
-- **Excluir**: o usuário vai para a **Lixeira**. Aparece "Usuário excluído." com a opção **Desfazer**.
-- Você não pode excluir a si mesmo. Se tentar, aparece "Você não pode excluir a si mesmo."
-- **Restaurar**: em **Exibir › Lixeira**, use o menu da linha. Aparece "Usuário restaurado."
+- Ao clicar em **Excluir**, o usuário vai para a **Lixeira** na hora. Aparece "Usuário excluído." com a opção **Desfazer**.
+- Para trazer o usuário de volta depois, abra a **Lixeira** e use **Restaurar** no menu da linha. Aparece "Usuário restaurado."
+- Ninguém pode excluir a si mesmo.
+
+## Outras mensagens de erro
+
+- "Você não pode remover seu próprio acesso de administrador.": você tentou mudar o próprio papel ou se bloquear. Peça a outro administrador para fazer a alteração.
+- "Você não pode excluir a si mesmo.": peça a outro administrador para fazer a exclusão.
 
 ## Dúvidas comuns
 
-- **"A pessoa não recebeu o convite."** Confira o e-mail em **Editar** e use **Reenviar convite**. Se a situação estiver como **Convite vencido**, reenvie também.
-- **"Posso definir a senha de alguém?"** Não. Envie o link para a pessoa criar uma nova senha. A senha atual continua valendo até ela criar a nova.
-- **"Bloquear apaga os envelopes?"** Não. A pessoa só deixa de entrar.
-- **"Mudei os lembretes e um envelope antigo não mudou."** Os padrões valem só para os envelopes novos. Para ajustar um envelope específico, use **Lembretes e expiração** no próprio envelope.
-- **"Onde ficam os tokens da API?"** Em **Configurações › API**.
-- **"Onde ligo o e-mail de quando o documento é aberto?"** Nas **Preferências de notificação** de cada remetente.
+- **A pessoa não recebeu o convite.** Confira o e-mail na edição do usuário. Depois use **Reenviar convite** pelo menu da linha ou pela edição.
+- **O convite aparece como vencido.** Use **Reenviar convite**, que envia um novo link.
+- **O usuário esqueceu a senha.** Na edição, use **Enviar link para criar nova senha**.
+- **Quero trocar a minha própria senha.** Faça isso em **Meu perfil**, na opção **Alterar senha**.
+- **O botão Convidar usuário está desativado.** O limite de usuários do plano foi atingido. Mude de plano em **Plano e cobrança** ou exclua um usuário.
+- **Mudei os padrões dos envelopes e um envelope antigo não mudou.** Os padrões valem só para envelopes novos. Para mudar um envelope específico, use **Lembretes e expiração** nele.
+- **Bloquear ou excluir?** Bloquear impede a entrada, mas o usuário continua contando no limite do plano. Excluir manda para a **Lixeira**, e ele deixa de contar no limite.

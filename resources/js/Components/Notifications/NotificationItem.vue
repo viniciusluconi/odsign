@@ -1,36 +1,11 @@
 <script setup lang="ts">
-import { computed, type Component } from 'vue';
+import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import {
-    AlarmClock,
-    Archive,
-    ArchiveRestore,
-    BadgePercent,
-    Ban,
-    BarChart3,
-    Building2,
-    CircleX,
-    Clock,
-    CreditCard,
-    Eye,
-    FileCheck,
-    FileKey,
-    FilePen,
-    Info,
-    Mail,
-    MessageCircle,
-    MessageSquareText,
-    Package,
-    PenLine,
-    Plug,
-    Receipt,
-    Rocket,
-    SearchCheck,
-    Send,
-    Trash2,
-    TriangleAlert,
-} from '@/icons';
+import { Archive, ArchiveRestore } from '@/icons';
+import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import { formatDate, relativeTime } from '@/lib/format';
+import { TONE_SOFT } from '@/lib/tones';
+import { isSituationIcon, notificationIcon } from '@/lib/notificationIcons';
 import { markRead, setArchived, toggleRead, type AppNotification } from '@/lib/notifications';
 
 /**
@@ -41,45 +16,8 @@ import { markRead, setArchived, toggleRead, type AppNotification } from '@/lib/n
 const props = defineProps<{ notification: AppNotification; compact?: boolean; readonly?: boolean; showCategory?: boolean }>();
 const emit = defineEmits<{ navigate: [] }>();
 
-const ICONS: Record<string, Component> = {
-    AlarmClock,
-    BadgePercent,
-    Ban,
-    BarChart3,
-    Building2,
-    CircleX,
-    Clock,
-    CreditCard,
-    Eye,
-    FileCheck,
-    FileKey,
-    FilePen,
-    Info,
-    Mail,
-    MessageCircle,
-    MessageSquareText,
-    Package,
-    PenLine,
-    Plug,
-    Receipt,
-    Rocket,
-    SearchCheck,
-    Send,
-    Trash2,
-    TriangleAlert,
-};
-// Ícones de situação vão preenchidos, na cor de feedback (design system, seção Ícones); os demais, em contorno.
-const SITUATION = new Set(['Ban', 'CircleX', 'Clock', 'TriangleAlert']);
-const TONES = {
-    neutral: 'bg-ink-050 text-ink-700',
-    accent: 'bg-accent-100 text-accent-600',
-    success: 'bg-success-100 text-success-600',
-    warning: 'bg-warning-100 text-warning-600',
-    danger: 'bg-danger-100 text-danger-600',
-} as const;
-
 const n = computed(() => props.notification);
-const icon = computed(() => ICONS[n.value.icon] ?? Info);
+const icon = computed(() => notificationIcon(n.value.icon));
 // Quem agiu em negrito no começo do título (o texto vem pronto do servidor, sem HTML).
 const lead = computed(() => (n.value.actor && n.value.title.startsWith(n.value.actor) ? n.value.actor : null));
 const rest = computed(() => (lead.value ? n.value.title.slice(lead.value.length) : n.value.title));
@@ -93,9 +31,7 @@ function open() {
 
 <template>
     <li class="group relative flex gap-3 px-4 py-3 transition-colors hover:bg-ink-050" :class="{ 'bg-accent-100/40': !n.read }">
-        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full" :class="TONES[n.tone] ?? TONES.neutral" aria-hidden="true">
-            <component :is="icon" :size="20" :filled="SITUATION.has(n.icon)" />
-        </span>
+        <UiIconAvatar :icon="icon" :tone="n.tone in TONE_SOFT ? n.tone : 'neutral'" :filled="isSituationIcon(n.icon)" />
         <div class="min-w-0 flex-1">
             <component
                 :is="linkIs"

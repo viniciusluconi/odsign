@@ -1,26 +1,15 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { Check, Copy } from '@/icons';
+import UiCopyField from '@/Components/ui/UiCopyField.vue';
 
-/** Valor para copiar (URL do webhook, token de verificação...), no mesmo estilo do card do webhook do Asaas. */
-const props = defineProps<{ label: string; value: string | null; mono?: boolean }>();
-const copied = ref(false);
-function copy() {
-    if (!props.value) return;
-    navigator.clipboard?.writeText(props.value);
-    copied.value = true;
-    setTimeout(() => (copied.value = false), 1500);
-}
+/**
+ * Obsoleto: unido ao UiCopyField em 17/11/2026 (revisão de interface "Componentes e design system"). Não use: as telas
+ * chamam o `UiCopyField` direto (Conexão do WhatsApp e provedores de SMS com `compact`). Este apelido só repassa ao
+ * UiCopyField e existe porque o escopo de `ui.components` em `App\Services\Review\InterfaceReviewCatalog` ainda lista
+ * este caminho (o teste confere que ele existe); sai junto com a linha de lá.
+ */
+defineProps<{ label: string; value: string | null }>();
 </script>
 
 <template>
-    <div>
-        <p class="mb-1 text-xs text-ink-700">{{ label }}</p>
-        <div class="flex items-center gap-2 rounded-sm border border-ink-100 bg-surface-muted px-3 py-2">
-            <code class="min-w-0 flex-1 truncate text-xs" :class="{ 'font-mono': mono }" v-tooltip.truncated="value ?? ''">{{ value || '—' }}</code>
-            <button type="button" class="shrink-0 rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="!value" :aria-label="`Copiar ${label.toLowerCase()}`" @click="copy">
-                <Check v-if="copied" :size="18" class="text-success-600" /><Copy v-else :size="18" />
-            </button>
-        </div>
-    </div>
+    <UiCopyField :label="label" :value="value" what="Valor" compact />
 </template>

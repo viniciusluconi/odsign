@@ -8,7 +8,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { formatCnpj } from '@/lib/cnpj';
-import { formatDate } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import type { EnvelopeProofInfo } from '@/types';
 
 interface LiveSeal { ok: boolean; integrity: boolean; covers_whole_file: boolean; chain: boolean; development: boolean; signed_at: string | null; errors: string[]; signer: { subject_name: string | null; cnpj: string | null; issuer_name: string | null } | null }
@@ -77,7 +77,7 @@ const sealChecks = computed(() =>
                 </div>
                 <div class="grid grid-cols-1 gap-0.5 px-4 py-3 sm:grid-cols-[8.5rem_1fr] sm:gap-4">
                     <dt class="text-ink-700">Concluído em</dt>
-                    <dd class="tabular-nums">{{ formatDate(r.completed_at) }}</dd>
+                    <dd class="tabular-nums">{{ formatDateTime(r.completed_at) }}</dd>
                 </div>
                 <div v-if="r.signers?.length" class="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-[8.5rem_1fr] sm:gap-4">
                     <dt class="text-ink-700">Assinaturas</dt>
@@ -87,7 +87,7 @@ const sealChecks = computed(() =>
                                 <CircleCheck :size="18" filled class="mt-0.5 shrink-0 text-success-600" aria-hidden="true" />
                                 <span class="min-w-0">
                                     <span class="font-medium">{{ s.name }}</span>
-                                    <span class="text-ink-700 tabular-nums"> · {{ formatDate(s.signed_at) }}</span>
+                                    <span class="text-ink-700 tabular-nums"> · {{ formatDateTime(s.signed_at) }}</span>
                                     <span class="block text-xs text-ink-700">{{ s.method }}</span>
                                 </span>
                             </li>
@@ -131,7 +131,7 @@ const sealChecks = computed(() =>
                         </li>
                     </ul>
                     <p v-if="liveSeal.signer" class="mt-2 text-ink-700">
-                        Emitente: {{ liveSeal.signer.subject_name }} · CNPJ {{ formatCnpj(liveSeal.signer.cnpj) }} · AC {{ liveSeal.signer.issuer_name }}{{ liveSeal.signed_at ? ` · selado em ${formatDate(liveSeal.signed_at)}` : '' }}
+                        Emitente: {{ liveSeal.signer.subject_name }} · CNPJ {{ formatCnpj(liveSeal.signer.cnpj) }} · AC {{ liveSeal.signer.issuer_name }}{{ liveSeal.signed_at ? ` · selado em ${formatDateTime(liveSeal.signed_at)}` : '' }}
                     </p>
                     <p v-if="liveSeal.development" class="mt-1 text-xs font-medium text-warning-600">Credencial de desenvolvimento (fictícia): sem validade jurídica.</p>
                     <p v-for="err in liveSeal.errors" :key="err" class="mt-1 text-danger-600">{{ err }}</p>
@@ -143,7 +143,7 @@ const sealChecks = computed(() =>
         <!-- Enviar o arquivo ou colar o hash -->
         <section :aria-labelledby="r ? 'verify-again' : undefined">
             <h2 v-if="r" id="verify-again" class="mb-3 border-t border-ink-100 pt-6 text-base font-semibold">Verificar outro documento</h2>
-            <label for="verify-file" class="flex min-h-32 flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-ink-300 bg-ink-050 px-4 py-6 text-center text-sm transition-colors hover:border-accent-600 hover:bg-accent-100">
+            <label for="verify-file" class="relative flex min-h-32 flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-ink-300 bg-ink-050 px-4 py-6 text-center text-sm transition-colors hover:border-accent-600 hover:bg-accent-100">
                 <UiSpinner v-if="form.processing" size="md" label="Calculando" />
                 <Upload v-else :size="24" class="text-accent-600" />
                 <span class="font-medium">{{ form.processing ? 'Calculando…' : 'Enviar o PDF assinado ou o comprovante' }}</span>

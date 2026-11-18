@@ -48,7 +48,7 @@ Logins do DemoSeeder (senha `password`): `superadmin@odsign.test`, `admin@demo.t
 `leitor@demo.test` (visualizador), `admin@acme.test`. Envelope "Procuração para representação" usa código de acesso `1234`.
 Troca de versão pelo painel (Superadmin > Painel > Sistema): instale o agente de redeploy uma vez, como root, com `scripts/install-deploy-agent.sh` (detalhes em `docs/superadmin.md`).
 Nome do host e DNS pelo painel (Superadmin > Configurações > Detalhes da VPS): instale o agente de host uma vez, como root, com `scripts/install-host-agent.sh`.
-Revisão de módulo pela IA (Superadmin > Funcionalidades > Revisar módulo): instale o agente de verificações uma vez, como root, com `scripts/install-check-agent.sh`.
+Revisões de IA (Superadmin > Revisões de IA): instale o agente de verificações uma vez, como root, com `scripts/install-check-agent.sh`.
 Para voltar a produção: remova o serviço `vite` (e as rotas dele no Caddy), apague `public/hot`, rode `npm run build` e use `APP_ENV=production`, `APP_DEBUG=false`.
 
 ## Opção B — Produção (Nginx + PHP-FPM + MySQL)

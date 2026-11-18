@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
-import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
-import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
+import UiPills from '@/Components/ui/UiPills.vue';
 import { computed, ref } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import { formatPhone, normalizePhone } from '@/lib/phone';
-import { MoreVertical, Users as UsersIcon } from '@/icons';
+import { Users as UsersIcon } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
@@ -14,7 +13,7 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDate, formatDateTime } from '@/lib/format';
@@ -85,6 +84,10 @@ const passwordHelp = computed(() => {
 });
 
 const deleted = computed(() => props.view === 'deleted');
+const views = [
+    { key: 'all', label: 'Todos', href: route('settings.users') },
+    { key: 'deleted', label: 'Lixeira', href: route('settings.users', { view: 'deleted' }) },
+];
 // Limite do plano: conta só os usuários da lista Ativos (os excluídos não contam; os bloqueados, sim).
 const atLimit = computed(() => !deleted.value && props.limit !== null && props.users.length >= props.limit);
 const countLabel = computed(() => {
@@ -120,10 +123,11 @@ function actions(u: U) {
             </UiTooltip>
             <UiButton v-else variant="primary" @click="open()">Convidar usuário</UiButton>
         </template>
-        <UiFilterBar class="max-w-5xl">
-            <UiFilterMenu label="Exibir" :model-value="deleted ? 'deleted' : 'all'" :options="[{ value: 'all', label: 'Ativos' }, { value: 'deleted', label: 'Lixeira' }]" @update:model-value="(v) => router.get(route('settings.users'), { view: v })" />
-            <span class="ml-auto text-sm text-ink-700" :class="{ 'font-medium text-warning-600': atLimit }">{{ countLabel }}</span>
-        </UiFilterBar>
+        <!-- Todos · Lixeira em pílulas, como nas outras listas; à direita, quantos usuários o plano permite. -->
+        <div class="flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <UiPills :items="views" :active="deleted ? 'deleted' : 'all'" label="Visões dos usuários" class="min-w-0" />
+            <span class="text-sm text-ink-700" :class="{ 'font-medium text-warning-600': atLimit }">{{ countLabel }}</span>
+        </div>
         <UiDataTable class="max-w-5xl">
             <UiEmptyState v-if="!users.length" :title="deleted ? 'A lixeira está vazia' : 'Nenhum usuário'" :description="deleted ? 'Os usuários excluídos ficam aqui e podem ser restaurados.' : 'Convide as pessoas da sua equipe que vão usar a conta.'">
                 <template #icon><UsersIcon :size="28" /></template>
@@ -159,9 +163,7 @@ function actions(u: U) {
                         <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge v-tooltip="status(u).tip" :tone="status(u).tone">{{ status(u).label }}</UiBadge></td>
                         <td class="hidden whitespace-nowrap lg:table-cell" :class="{ 'text-ink-700': !u.last_login_at }">{{ u.last_login_at ? formatDate(u.last_login_at) : 'Nunca entrou' }}</td>
                         <td>
-                            <UiDropdown :items="actions(u)">
-                                <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreVertical :size="24" /></button>
-                            </UiDropdown>
+                            <UiRowMenu :items="actions(u)" :label="`Ações para ${u.name}`" />
                         </td>
                     </tr>
                 </tbody>

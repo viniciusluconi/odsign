@@ -5,7 +5,10 @@ import { ArrowLeftRight, Camera, CircleCheck, Glasses, IdCard, RotateCcw, ScanFa
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import CameraErrorPanel from '@/Components/Signing/CameraErrorPanel.vue';
+import CaptureCard from '@/Components/Signing/CaptureCard.vue';
 import CaptureHandoff from '@/Components/Signing/CaptureHandoff.vue';
+import CaptureTips from '@/Components/Signing/CaptureTips.vue';
+import DocTypeChoice from '@/Components/Signing/DocTypeChoice.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
 import { http } from '@/lib/http';
 import { CameraError, isMobileDevice, listCameras, openCamera, stopCamera, type CameraErrorKind, type CameraHandle } from '@/lib/idCapture';
@@ -297,16 +300,20 @@ const oval = computed(() => {
     const f = guides.value.face;
     return { cx: f.x + f.w / 2, cy: f.y + f.h / 2, rx: f.w / 2, ry: f.h / 2 };
 });
+const TIPS = [
+    { icon: Sun, text: 'Fique num lugar claro, com a luz à sua frente (não atrás de você).' },
+    { icon: Glasses, text: 'Tire boné e óculos escuros e olhe para a câmera.' },
+    { icon: Smartphone, text: 'Segure o celular na frente do rosto, com o braço um pouco dobrado: não precisa esticar.' },
+    { icon: IdCard, text: 'Segure o documento ao lado do rosto, fora do plástico, com a foto dele virada para a câmera e sem cobrir o rosto.' },
+    { icon: ScanFace, text: 'Encaixe o rosto na moldura oval e o documento no retângulo ao lado, e toque em Tirar a foto.' },
+];
 const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h, guides.value.card.y + guides.value.card.h) + 18);
 </script>
 
 <template>
     <div class="fixed inset-0 z-[70] flex flex-col bg-brand-950 text-white" role="dialog" aria-modal="true" aria-label="Tirar a selfie com o documento">
         <!-- Introdução, conclusão, erro da câmera e continuar no celular -->
-        <div v-if="step === 'intro' || step === 'done' || step === 'error' || step === 'handoff'" class="flex flex-1 items-start justify-center overflow-y-auto bg-surface-muted p-4 text-ink-900 sm:items-center">
-            <div class="relative w-full max-w-lg rounded-lg border border-ink-100 bg-white p-6 sm:p-8">
-                <button type="button" class="absolute top-3 right-3 flex h-10 w-10 items-center justify-center rounded-md hover:bg-ink-050" aria-label="Fechar" @click="close"><X :size="24" /></button>
-
+        <CaptureCard v-if="step === 'intro' || step === 'done' || step === 'error' || step === 'handoff'" @close="close">
                 <template v-if="step === 'intro'">
                     <ScanFace :size="32" class="mb-3 text-accent-600" />
                     <h2 class="pr-10 text-xl font-semibold">Tire uma selfie com seu documento</h2>
@@ -331,37 +338,14 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                         <rect x="84" y="82" width="16" height="20" rx="7" class="fill-white text-ink-500" stroke="currentColor" stroke-width="3" />
                     </svg>
 
-                    <fieldset class="mt-5">
-                        <legend class="ods-label">Qual documento você vai segurar?</legend>
-                        <div class="grid gap-2">
-                            <label
-                                v-for="(label, key) in types"
-                                :key="key"
-                                :for="`selfie-doc-type-${key}`"
-                                class="flex min-h-12 items-center gap-3 rounded-md border px-4 py-2.5 text-sm transition-colors"
-                                :class="docType === key ? 'border-accent-600 bg-accent-100' : 'border-ink-100 hover:border-ink-500'"
-                            >
-                                <input :id="`selfie-doc-type-${key}`" v-model="docType" type="radio" name="selfie-doc-type" :value="key" class="h-4 w-4 shrink-0 accent-accent-600" />
-                                <span>{{ label }}</span>
-                            </label>
-                        </div>
-                    </fieldset>
+                    <DocTypeChoice v-model="docType" class="mt-5" :types="types" legend="Qual documento você vai segurar?" name="selfie-doc-type" />
 
                     <div class="mt-5 flex flex-col gap-3 sm:flex-row">
                         <UiButton variant="primary" :loading="opening" class="sm:flex-1" @click="start()"><Camera v-if="!opening" :size="20" />Abrir a câmera</UiButton>
                         <UiButton v-if="!mobile" variant="secondary" @click="step = 'handoff'"><Smartphone :size="20" />Continuar no celular</UiButton>
                     </div>
 
-                    <div class="mt-6 rounded-md bg-ink-050 p-4">
-                        <p class="ods-label">Dicas para a selfie sair na primeira</p>
-                        <ul class="space-y-2 text-sm text-ink-700">
-                            <li class="flex gap-2"><Sun :size="18" class="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />Fique num lugar claro, com a luz à sua frente (não atrás de você).</li>
-                            <li class="flex gap-2"><Glasses :size="18" class="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />Tire boné e óculos escuros e olhe para a câmera.</li>
-                            <li class="flex gap-2"><Smartphone :size="18" class="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />Segure o celular na frente do rosto, com o braço um pouco dobrado: não precisa esticar.</li>
-                            <li class="flex gap-2"><IdCard :size="18" class="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />Segure o documento ao lado do rosto, fora do plástico, com a foto dele virada para a câmera e sem cobrir o rosto.</li>
-                            <li class="flex gap-2"><ScanFace :size="18" class="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />Encaixe o rosto na moldura oval e o documento no retângulo ao lado, e toque em Tirar a foto.</li>
-                        </ul>
-                    </div>
+                    <CaptureTips class="mt-6" title="Dicas para a selfie sair na primeira" :tips="TIPS" />
                     <p class="mt-4 flex gap-2 text-xs text-ink-700"><ShieldCheck :size="16" class="shrink-0" aria-hidden="true" />A foto fica guardada com segurança e é anexada à trilha de assinaturas do documento assinado, que as partes recebem.</p>
                 </template>
 
@@ -390,8 +374,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                 />
 
                 <CameraErrorPanel v-else-if="step === 'error' && error" :error="error" :opening="opening" :mobile="mobile" @retry="start()" @handoff="step = 'handoff'" />
-            </div>
-        </div>
+        </CaptureCard>
 
         <!-- Câmera frontal ao vivo com as molduras do rosto e do documento -->
         <div v-show="step === 'camera' || step === 'checking'" ref="stage" class="relative flex-1 overflow-hidden">

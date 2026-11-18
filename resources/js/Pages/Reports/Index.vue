@@ -81,8 +81,8 @@ const chartLabel = computed(() => `Envelopes enviados e concluídos nos últimos
             <UiCard title="Utilização de envelopes" class="mt-6">
                 <template #actions>
                     <div class="flex gap-4 text-xs text-ink-700">
-                        <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-sm bg-accent-300" />Enviados</span>
-                        <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-sm bg-accent-600" />Concluídos</span>
+                        <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-sm bg-accent-300" aria-hidden="true" />Enviados</span>
+                        <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-sm bg-accent-600" aria-hidden="true" />Concluídos</span>
                     </div>
                 </template>
                 <div class="relative">

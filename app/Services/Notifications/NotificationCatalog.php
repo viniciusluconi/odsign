@@ -125,7 +125,7 @@ class NotificationCatalog
         'platform.seal_expiring' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'FileKey', 'tone' => 'warning',
             'label' => 'Certificado do selo vencendo', 'description' => 'O certificado ICP-Brasil do selo vence em 30, 7 e 1 dia.'],
         'platform.review_finished' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'SearchCheck', 'tone' => 'neutral',
-            'label' => 'Revisão de módulo terminada', 'description' => 'A revisão pela IA que você pediu terminou.'],
+            'label' => 'Revisão de IA terminada', 'description' => 'A revisão pela IA que você pediu terminou.'],
         'platform.release_finished' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'Rocket', 'tone' => 'neutral',
             'label' => 'Troca de versão terminada', 'description' => 'A troca de versão que você pediu foi publicada ou falhou.'],
         'platform.proof_failed' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'FileKey', 'tone' => 'danger',
@@ -508,8 +508,8 @@ class NotificationCatalog
             'platform.review_finished' => [
                 'title' => 'Revisão de '.($v['name'] ?? 'módulo').': '.mb_strtolower((string) ($v['status_label'] ?? 'terminada')),
                 'body' => ! empty($v['summary']) ? self::clip((string) $v['summary'], 180) : null,
-                // WhatsApp e SMS não têm mais página em Integrações (ficam no canal): a revisão deles abre na lista.
-                'url' => ! empty($v['integration']) ? self::path('superadmin.integrations.index', ['tab' => in_array($v['tab'] ?? null, ['whatsapp', 'sms', 'smsmais'], true) ? 'overview' : ($v['tab'] ?? 'overview')]) : self::path('superadmin.features.index'),
+                // Abre a própria revisão em Revisões de IA (a gaveta, pelo ?revisao=).
+                'url' => $subjectId ? self::path('superadmin.reviews.index', ['revisao' => $subjectId]) : self::path('superadmin.reviews.index'),
                 'tone' => match ($v['status'] ?? null) {
                     'integro' => 'success',
                     'nao_integro', 'error' => 'danger',

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { ArrowRight, LogIn } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
@@ -10,8 +10,11 @@ import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
+import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
+import UiResendButton from '@/Components/ui/UiResendButton.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
+import { useCountdown } from '@/composables/useCountdown';
 import { phoneError } from '@/lib/phone';
 import { emailError, passwordError, PASSWORD_MIN } from '@/lib/validation';
 import { toast } from '@/lib/toast';
@@ -106,15 +109,7 @@ function next() {
 
 // ---------------------------------------------------------------- 3/3 código
 const codeForm = useForm({ code: '' });
-const wait = ref(props.resendIn);
-let timer: ReturnType<typeof setInterval> | undefined;
-onMounted(() => (timer = setInterval(() => (wait.value = Math.max(0, wait.value - 1)), 1000)));
-onBeforeUnmount(() => clearInterval(timer));
-watch(
-    () => props.resendIn,
-    (v) => (wait.value = v),
-);
-const onlyDigits = (v: string | number | null | undefined) => (codeForm.code = String(v ?? '').replace(/\D/g, '').slice(0, 6));
+const { wait } = useCountdown(() => props.resendIn);
 const verify = () => !blocked() && codeForm.post(route('signup.verify'), { preserveScroll: true });
 const resending = ref(false);
 const resend = () => !blocked() && router.post(route('signup.resend'), {}, { preserveScroll: true, onStart: () => (resending.value = true), onFinish: () => (resending.value = false) });
@@ -151,7 +146,7 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
             </header>
             <main class="mx-auto max-w-md px-4 pt-14 pb-16 sm:pt-20">
                 <template v-if="existing">
-                    <h1 class="text-center text-[32px] leading-10 font-semibold">Bem-vindo(a) de volta!</h1>
+                    <h1 class="text-center text-2xl leading-8 font-semibold sm:text-[32px] sm:leading-10">Bem-vindo(a) de volta!</h1>
                     <p class="mt-3 text-center text-ink-700">Você já tem uma conta com <b class="text-ink-900">{{ existing }}</b>. Entre para continuar.</p>
                     <div class="mt-8 space-y-3">
                         <UiButton variant="primary" size="lg" block :href="route('login', { email: existing })"><LogIn :size="20" />Continuar para o login</UiButton>
@@ -160,7 +155,7 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                     <p class="mt-6 text-center"><button type="button" class="text-sm text-accent-600 hover:underline" @click="restart">Usar um endereço de e-mail diferente</button></p>
                 </template>
                 <template v-else>
-                    <h1 class="text-center text-[32px] leading-10 font-semibold">Experimente o {{ appName }} gratuitamente</h1>
+                    <h1 class="text-center text-2xl leading-8 font-semibold sm:text-[32px] sm:leading-10">Experimente o {{ appName }} gratuitamente</h1>
                     <p class="mt-2 text-center font-medium">Sem exigência de cartão de crédito</p>
                     <UiAlert v-if="chosenPlan && available" tone="info" class="mt-6">
                         Você escolheu o plano <b>{{ chosenPlan.name }}</b> ({{ chosenPlan.cycle === 'yearly' ? 'anual' : 'mensal' }}, {{ money(chosenPlan.price) }}/{{ chosenPlan.cycle === 'yearly' ? 'ano' : 'mês' }}). Crie
@@ -202,7 +197,7 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                         </div>
 
                         <template v-if="step === 'details'">
-                            <h1 id="signup-title" class="mt-4 text-[32px] leading-10 font-semibold">Vamos começar!</h1>
+                            <h1 id="signup-title" class="mt-4 text-2xl leading-8 font-semibold sm:text-[32px] sm:leading-10">Vamos começar!</h1>
                             <p class="mt-2 text-ink-700">Conte um pouco sobre você.</p>
                             <form class="mt-6 space-y-4" novalidate @submit.prevent="next">
                                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
@@ -217,27 +212,14 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                         </template>
 
                         <template v-else>
-                            <h1 id="signup-title" class="mt-4 text-[32px] leading-10 font-semibold">Confirme seu celular</h1>
+                            <h1 id="signup-title" class="mt-4 text-2xl leading-8 font-semibold sm:text-[32px] sm:leading-10">Confirme seu celular</h1>
                             <p class="mt-2 text-ink-700">Enviamos um código de 6 dígitos por SMS para <b class="text-ink-900 tabular-nums">{{ masked }}</b>. Digite-o para liberar o acesso.</p>
                             <form class="mt-6 space-y-4" @submit.prevent="verify">
-                                <UiInput
-                                    id="code"
-                                    :model-value="codeForm.code"
-                                    label="Código de 6 dígitos"
-                                    inputmode="numeric"
-                                    autocomplete="one-time-code"
-                                    maxlength="6"
-                                    required
-                                    autofocus
-                                    class="text-center text-2xl tracking-[0.5em] tabular-nums"
-                                    :error="codeError"
-                                    :help="`O código vale por ${ttl} minutos.`"
-                                    @update:model-value="onlyDigits"
-                                />
+                                <UiCodeInput id="code" v-model="codeForm.code" required autofocus :error="codeError" :help="`O código vale por ${ttl} minutos.`" />
                                 <UiButton type="submit" variant="primary" size="lg" block :loading="codeForm.processing" :disabled="codeForm.code.length !== 6">Confirmar e entrar</UiButton>
-                                <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
-                                    <button type="button" class="text-accent-600 hover:underline disabled:text-ink-500 disabled:no-underline" :disabled="wait > 0 || resending" @click="resend">{{ wait > 0 ? `Reenviar em ${wait} s` : 'Reenviar código' }}</button>
-                                    <button type="button" class="text-accent-600 hover:underline" @click="editPhone">Alterar celular</button>
+                                <div class="flex flex-wrap items-center justify-between gap-x-4 text-sm">
+                                    <UiResendButton :wait="wait" :sending="resending" @resend="resend" />
+                                    <button type="button" class="inline-flex min-h-11 items-center text-accent-600 hover:underline" @click="editPhone">Alterar celular</button>
                                 </div>
                             </form>
                         </template>

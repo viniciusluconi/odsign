@@ -150,7 +150,7 @@ class ReviewTools
                 $this->naoIntegroRefusals++;
                 $this->log('Conclusão "não íntegro" recusada: a IA deve continuar a busca.');
 
-                return ['done' => false, 'message' => 'Conclusão "nao_integro" não aceita: a revisão deve continuar até '.$this->target->noun().' ficar íntegr'.($this->target->isIntegration() ? 'a' : 'o').'. Investigue a causa raiz do que falta, corrija e chame finish de novo. (Se for realmente impossível corrigir dentro do código, explique o motivo concreto no summary na próxima tentativa.)'];
+                return ['done' => false, 'message' => 'Conclusão "nao_integro" não aceita: a revisão deve continuar até '.$this->target->noun().' ficar '.$this->target->intact().'. Investigue a causa raiz do que falta, corrija e chame finish de novo. (Se for realmente impossível corrigir dentro do código, explique o motivo concreto no summary na próxima tentativa.)'];
             }
 
             return $this->concluded($this->finish('nao_integro', $summary, $findings), 'Revisão encerrada como não íntegra.');
@@ -178,10 +178,10 @@ class ReviewTools
         if ($problems) {
             $this->log('Conclusão "íntegro" recusada: '.count($problems).' pendência(s); a IA continua.');
 
-            return ['done' => false, 'message' => "Ainda não está íntegro. Corrija e chame finish de novo:\n\n".implode("\n\n", $problems)];
+            return ['done' => false, 'message' => "Ainda não está {$this->target->intact()}. Corrija e chame finish de novo:\n\n".implode("\n\n", $problems)];
         }
 
-        return $this->concluded($this->finish('integro', $summary, $findings), 'Revisão concluída: '.$this->target->noun().' está íntegr'.($this->target->isIntegration() ? 'a' : 'o').'.');
+        return $this->concluded($this->finish('integro', $summary, $findings), 'Revisão concluída: '.$this->target->noun().' está '.$this->target->intact().'.');
     }
 
     /** @return array{done: bool, message: string} */

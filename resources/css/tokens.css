@@ -71,6 +71,7 @@
     --z-tooltip: 70;
 
     --header-h: 64px;
-    --sidebar-w: 280px;
+    /* Menu lateral aberto (lg:w-64); o useSidebar troca por 4.5rem com o menu recolhido. */
+    --sidebar-w: 16rem;
     --drawer-w: 480px;
 }

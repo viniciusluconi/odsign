@@ -9,6 +9,7 @@ import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import { money, todayISO } from '@/lib/format';
 import RemotePicker, { type PickItem } from './RemotePicker.vue';
 import { searchAccounts } from './lookups';
+import { BILLING_TYPES } from './paymentActions';
 
 export interface PlanOption { id: number; name: string; price: string | number; discount_pct: number; cycle: string }
 /** Valores de partida (a assinatura em vigor, ao trocar). */
@@ -21,12 +22,7 @@ export interface SubscriptionDraft { plan_id: number | null; discount: number; c
  */
 const props = defineProps<{ plans: PlanOption[]; account?: PickItem | null; draft?: SubscriptionDraft | null; courtesy?: boolean; title?: string }>();
 const open = defineModel<boolean>('open', { default: false });
-const TYPES = [
-    { value: 'UNDEFINED', label: 'Cliente escolhe' },
-    { value: 'PIX', label: 'Pix' },
-    { value: 'BOLETO', label: 'Boleto' },
-    { value: 'CREDIT_CARD', label: 'Cartão' },
-];
+const TYPES = BILLING_TYPES;
 const form = useForm({ account_id: null as number | null, plan_id: null as number | null, discount: 0, courtesy: false, billing_type: 'UNDEFINED', next_due_date: todayISO() });
 const chosen = ref<PickItem | null>(null);
 watch(chosen, (a) => (form.account_id = a?.id ?? null));

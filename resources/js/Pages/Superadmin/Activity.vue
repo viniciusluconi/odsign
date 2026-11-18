@@ -9,16 +9,17 @@ import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
-import UiPagination from '@/Components/ui/UiPagination.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import RemotePicker from '@/Components/Superadmin/RemotePicker.vue';
 import { picked, searchAccounts, searchPeople } from '@/Components/Superadmin/lookups';
 import { TARGET_LABELS, actionLabel, actionTone, hidesTarget } from '@/Components/Superadmin/activityLabels';
 import { useFeature } from '@/composables/useFeature';
-import { formatDate, relativeTime } from '@/lib/format';
+import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 
 interface Log { id: number; user: string; user_id: number | null; email: string | null; avatar_url: string | null; action: string; target_type: string | null; target_id: number | null; description: string | null; account_id: number | null; impersonated: boolean; ip: string | null; created_at: string; changes: Record<string, unknown> | null }
@@ -39,10 +40,20 @@ const account = computed(() => picked(props.filters.account, props.filters.accou
 /** O seletor de conta busca no servidor com os módulos de clientes ou cobranças; o filtro vindo de um link aparece sempre. */
 const canPickAccount = computed(() => has('superadmin.accounts') || has('superadmin.users') || has('superadmin.billing') || !!props.filters.account);
 let t: ReturnType<typeof setTimeout> | undefined;
+let skipSearch = false;
 watch(q, (v) => {
     clearTimeout(t);
+    if (skipSearch) return void (skipSearch = false);
     t = setTimeout(() => apply({ q: v, page: 1 }), 350);
 });
+/** Fora do padrão (todas as ações, qualquer pessoa e conta, últimos 7 dias)? */
+const filtered = computed(() => !!props.filters.q || props.filters.type !== 'all' || !!props.filters.actor || !!props.filters.account || props.filters.period !== '7d');
+/** Volta busca, tipo, pessoa, conta e período ao padrão num pedido só. */
+function clearFilters() {
+    if (q.value) skipSearch = true;
+    q.value = '';
+    apply({ q: '', type: 'all', actor: null, user: null, account: null, period: '7d', page: 1 });
+}
 const type = computed({ get: () => props.filters.type, set: (v: string) => apply({ type: v, page: 1 }) });
 const views = computed(() => [
     { key: 'all', label: 'Todas', count: props.counts.all },
@@ -87,7 +98,7 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
             <StatCard label="“Acessar como”" :value="kpis.impersonations_30d" detail="sessões nos últimos 30 dias" :tone="kpis.impersonations_30d ? 'warning' : 'default'" :href="route('superadmin.activity', { q: 'impersonate_start', period: '30d' })" />
         </div>
 
-        <UiFilterBar>
+        <UiFilterBar :clearable="filtered" @clear="clearFilters">
             <SearchInput v-model="q" placeholder="Ação, alvo, descrição ou IP" width="w-full sm:w-72" />
             <ViewPills v-model="type" :views="views" label="Tipo" />
             <RemotePicker label="Pessoa" placeholder="Todas as pessoas" all-label="Todas as pessoas" search-placeholder="Nome, e-mail ou celular" :fetcher="searchPeople" :selected="actor" @update:selected="(u) => apply({ actor: u?.id ?? null, user: null, page: 1 })" />
@@ -96,11 +107,11 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
         </UiFilterBar>
 
         <!-- Celular: quem, a ação e quando numa célula só; o alvo (com os campos alterados) entra no tablet e a data e o IP no computador largo. A linha inteira abre os detalhes. -->
-        <UiDataTable>
+        <UiDataTable :meta="logs.meta" @page="(n) => apply({ page: n })">
             <table v-if="logs.data.length" class="ods-table">
                 <thead><tr><th class="hidden xl:table-cell">Quando</th><th>Quem</th><th class="hidden sm:table-cell">Ação</th><th class="hidden md:table-cell">Alvo</th><th class="hidden 2xl:table-cell">IP</th><th class="w-12"><span class="sr-only">Detalhes</span></th></tr></thead>
                 <tbody>
-                    <tr v-for="l in logs.data" :key="l.id" class="cursor-pointer" @click="show(l)">
+                    <tr v-for="l in logs.data" :key="l.id" data-clickable @click="show(l)">
                         <td class="hidden whitespace-nowrap xl:table-cell">{{ relativeTime(l.created_at) }}<span class="block text-xs text-ink-500">{{ formatDate(l.created_at) }}</span></td>
                         <td class="w-full max-w-0">
                             <div class="flex items-center gap-3">
@@ -134,13 +145,15 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                             </template>
                         </td>
                         <td class="hidden text-xs font-medium whitespace-nowrap text-ink-700 tabular-nums 2xl:table-cell">{{ l.ip }}</td>
-                        <td><button type="button" class="rounded-sm p-2 text-ink-500 hover:bg-ink-050 hover:text-ink-900" :aria-label="`Ver detalhes do evento de ${l.user}`" @click.stop="show(l)"><ChevronRight :size="20" /></button></td>
+                        <td><UiButton icon variant="ghost" :aria-label="`Ver detalhes do evento de ${l.user}`" @click.stop="show(l)"><ChevronRight :size="24" /></UiButton></td>
                     </tr>
                 </tbody>
             </table>
-            <UiEmptyState v-else title="Nenhum evento encontrado" description="Ajuste o período, a busca ou os filtros."><template #icon><History :size="28" /></template></UiEmptyState>
+            <UiEmptyState v-else title="Nenhum evento encontrado" description="Ajuste o período, a busca ou os filtros.">
+                <template #icon><History :size="28" /></template>
+                <UiButton v-if="filtered" @click="clearFilters">Limpar filtros</UiButton>
+            </UiEmptyState>
         </UiDataTable>
-        <UiPagination :meta="logs.meta" @page="(n) => apply({ page: n })" />
 
         <UiDrawer v-model:open="open" title="Detalhes do evento">
             <template v-if="detail">
@@ -148,14 +161,14 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                     <UiAvatar :name="detail.user" :src="detail.avatar_url" :color-index="detail.user_id ?? 0" />
                     <div>
                         <p class="text-sm"><b class="font-medium">{{ detail.user }}</b> {{ actionLabel(detail.action) }} {{ detail.target_type ? (TARGET_LABELS[detail.target_type] ?? detail.target_type) : '' }} <b v-if="!hidesTarget(detail.action)" class="font-medium">{{ detail.description }}</b></p>
-                        <p class="text-xs text-ink-700">{{ formatDate(detail.created_at) }} · {{ relativeTime(detail.created_at) }}</p>
+                        <p class="text-xs text-ink-700">{{ formatDateTime(detail.created_at) }} · {{ relativeTime(detail.created_at) }}</p>
                     </div>
                 </div>
                 <dl class="space-y-2.5 text-sm">
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Ação</dt><dd class="font-mono text-xs">{{ detail.action }}</dd></div>
-                    <div v-if="detail.target_type" class="flex justify-between gap-3"><dt class="text-ink-700">Alvo</dt><dd class="text-right">{{ TARGET_LABELS[detail.target_type] ?? detail.target_type }}<span v-if="detail.target_id" class="tabular-nums">{{ ` #${detail.target_id}` }}</span></dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">IP</dt><dd class="font-medium tabular-nums text-xs">{{ detail.ip ?? '—' }}</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Via “acessar como”</dt><dd>{{ detail.impersonated ? 'sim' : 'não' }}</dd></div>
+                    <UiDetail label="Ação"><code class="font-mono text-xs">{{ detail.action }}</code></UiDetail>
+                    <UiDetail v-if="detail.target_type" label="Alvo">{{ TARGET_LABELS[detail.target_type] ?? detail.target_type }}<span v-if="detail.target_id" class="tabular-nums">{{ ` #${detail.target_id}` }}</span></UiDetail>
+                    <UiDetail label="IP"><span class="text-xs font-medium tabular-nums">{{ detail.ip ?? '—' }}</span></UiDetail>
+                    <UiDetail label="Via “acessar como”" :value="detail.impersonated ? 'sim' : 'não'" />
                 </dl>
                 <div v-if="detail.changes" class="mt-5">
                     <p class="ods-label">Alterações</p>

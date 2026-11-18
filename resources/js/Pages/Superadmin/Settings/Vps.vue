@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { Check as CheckIcon, ChevronDown, Copy, Lock, Pencil, Plus, X } from '@/icons';
+import { ChevronDown, Copy, Lock, Pencil, Plus, X } from '@/icons';
+import { copyText } from '@/lib/clipboard';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import PageTabs from '@/Components/Superadmin/PageTabs.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
@@ -95,16 +96,6 @@ const systemRows = computed(() =>
     ].filter((r) => r.value),
 );
 
-const copied = ref<string | null>(null);
-async function copy(label: string, value: string) {
-    try {
-        await navigator.clipboard.writeText(value);
-        copied.value = label;
-        setTimeout(() => copied.value === label && (copied.value = null), 1500);
-    } catch {
-        // área de transferência indisponível (ex.: sem HTTPS)
-    }
-}
 
 // ---------------------------------------------------------------- nome do host
 const hostOpen = ref(false);
@@ -151,12 +142,10 @@ watch(
             <UiAlert v-if="!agent.installed" tone="warning" title="Agente de configuração do host não instalado"
                 >Sem ele, nome do host e DNS ficam só para leitura. No servidor, rode uma vez como root: scripts/install-host-agent.sh</UiAlert
             >
-            <div v-if="active" class="rounded-sm border border-info-600/30 bg-info-100 px-4 py-3" role="status">
-                <p class="text-sm">
-                    <b>{{ active.label }} → {{ active.value }}</b> · {{ active.status_label }}<span v-if="active.status === 'pending' && !agent.installed"> (o agente não está instalado)</span>
-                </p>
+            <UiAlert v-if="active" tone="info" :title="`${active.label} → ${active.value}`">
+                {{ active.status_label }}<span v-if="active.status === 'pending' && !agent.installed"> (o agente não está instalado)</span>
                 <pre v-if="active.log" class="mt-2 max-h-64 overflow-auto rounded-sm bg-brand-950 p-3 text-[11px] leading-relaxed text-white/90">{{ active.log }}</pre>
-            </div>
+            </UiAlert>
 
             <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
                 <div class="space-y-6 xl:col-span-2">
@@ -166,9 +155,7 @@ watch(
                                 <dt class="shrink-0 text-ink-700">Nome do host</dt>
                                 <dd class="flex min-w-0 items-center gap-1.5">
                                     <span class="truncate" v-tooltip.truncated="vps.hostname ?? undefined">{{ vps.hostname ?? '—' }}</span>
-                                    <button v-if="vps.hostname" type="button" class="shrink-0 rounded-sm p-1 text-accent-600 hover:bg-accent-100" aria-label="Copiar nome do host" @click="copy('host', vps.hostname)">
-                                        <CheckIcon v-if="copied === 'host'" :size="18" /><Copy v-else :size="18" />
-                                    </button>
+                                    <UiButton v-if="vps.hostname" icon size="sm" variant="ghost" class="shrink-0" aria-label="Copiar o nome do host" v-tooltip="'Copiar'" @click="copyText(vps.hostname, 'Nome do host')"><Copy :size="18" /></UiButton>
                                     <UiTooltip :text="editHint"><UiButton size="sm" variant="ghost" :disabled="!canEdit" @click="openHost"><Pencil :size="18" /> Editar</UiButton></UiTooltip>
                                 </dd>
                             </div>
@@ -186,9 +173,7 @@ watch(
                                 <dt class="shrink-0 text-ink-700">{{ ip.k }}</dt>
                                 <dd class="flex min-w-0 items-center gap-1.5">
                                     <span class="truncate" v-tooltip.truncated="ip.v!">{{ ip.v }}</span>
-                                    <button type="button" class="shrink-0 rounded-sm p-1 text-accent-600 hover:bg-accent-100" :aria-label="`Copiar ${ip.k}`" @click="copy(ip.k, ip.v!)">
-                                        <CheckIcon v-if="copied === ip.k" :size="18" /><Copy v-else :size="18" />
-                                    </button>
+                                    <UiButton icon size="sm" variant="ghost" class="shrink-0" :aria-label="`Copiar o ${ip.k}`" v-tooltip="'Copiar'" @click="copyText(ip.v!, ip.k)"><Copy :size="18" /></UiButton>
                                     <span class="inline-flex w-[76px] items-center justify-center gap-1 text-xs text-ink-500" v-tooltip="'Atribuído pelo provedor da VPS; alterar derrubaria o acesso ao servidor'"><Lock :size="16" /> Provedor</span>
                                 </dd>
                             </div>

@@ -9,6 +9,7 @@ import PageTabs from '@/Components/Superadmin/PageTabs.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
+import ChannelSetup from '@/Components/Superadmin/ChannelSetup.vue';
 import WaActionDrawer from '@/Components/Superadmin/WhatsApp/WaActionDrawer.vue';
 import WaActions from '@/Components/Superadmin/WhatsApp/WaActions.vue';
 import WaConnectionTab from '@/Components/Superadmin/WhatsApp/WaConnection.vue';
@@ -47,6 +48,13 @@ const props = defineProps<{
 }>();
 
 const tab = useTabUrl(props.tab, ['overview', 'actions', 'templates', 'journeys', 'falhas', 'conexao']);
+const SETUP_STEPS = [
+    'No Meta for Developers, crie um app do tipo Empresa e adicione o produto WhatsApp.',
+    'No Gerenciador de Negócios, crie um usuário do sistema, dê acesso ao app e à conta WhatsApp Business e gere um token permanente com whatsapp_business_management e whatsapp_business_messaging.',
+    'Cole o token, o ID da conta WhatsApp Business e o ID do número na aba Conexão e teste a conexão.',
+];
+/** Sincronizar e Novo modelo valem para os números e os modelos: ficam só nas abas que tratam deles. */
+const templateTabs = computed(() => ['overview', 'templates', 'actions'].includes(tab.value));
 const readyActions = computed(() => props.actions.filter((a) => a.ready).length);
 const tabs = computed(() => [
     { key: 'overview', label: 'Visão geral', icon: LayoutGrid },
@@ -97,27 +105,17 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
 <template>
     <Head title="WhatsApp" />
     <SuperadminLayout title="WhatsApp">
-        <template #actions>
-            <UiButton :loading="syncing" :disabled="!connection.configured" @click="sync"><RefreshCw :size="20" />Sincronizar</UiButton>
-            <UiButton variant="primary" :disabled="!connection.configured" @click="openTemplate('create')"><Plus :size="20" />Novo modelo</UiButton>
+        <!-- Sem conexão, as ações dos modelos não aparecem: a ação principal é Configurar a conexão, no cartão abaixo. -->
+        <template v-if="connection.configured && templateTabs" #actions>
+            <UiButton :loading="syncing" @click="sync"><RefreshCw :size="20" />Sincronizar</UiButton>
+            <UiButton variant="primary" @click="openTemplate('create')"><Plus :size="20" />Novo modelo</UiButton>
         </template>
 
-        <section v-if="!connection.configured" class="mb-6 flex flex-wrap items-start gap-5 rounded-lg border border-ink-100 bg-white p-4 sm:p-6">
-            <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><MessageCircle :size="24" /></span>
-            <div class="min-w-[14rem] flex-1">
-                <h2 class="text-xl font-semibold">Conecte o WhatsApp da plataforma</h2>
-                <p class="mt-1 max-w-2xl text-sm text-ink-700">
-                    Pela Cloud API da Meta, o {{ appName }} envia códigos de verificação (celular, senha e assinatura), convites com o link pessoal, lembretes e avisos de documento. É um único número da
-                    plataforma: contas e usuários não conectam o próprio WhatsApp. A quantidade de envios de cada conta segue o plano.
-                </p>
-                <ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-ink-700">
-                    <li>No Meta for Developers, crie um app do tipo Empresa e adicione o produto WhatsApp.</li>
-                    <li>No Gerenciador de Negócios, crie um usuário do sistema, dê acesso ao app e à conta WhatsApp Business e gere um token permanente com whatsapp_business_management e whatsapp_business_messaging.</li>
-                    <li>Cole o token, o ID da conta WhatsApp Business e o ID do número na aba Conexão e teste a conexão.</li>
-                </ol>
-                <UiButton variant="primary" class="mt-4" @click="tab = 'conexao'">Configurar a conexão</UiButton>
-            </div>
-        </section>
+        <ChannelSetup v-if="!connection.configured && tab !== 'conexao'" :icon="MessageCircle" title="Conecte o WhatsApp da plataforma" :steps="SETUP_STEPS">
+            Pela Cloud API da Meta, o {{ appName }} envia códigos de verificação (celular, senha e assinatura), convites com o link pessoal, lembretes e avisos de documento. É um único número da plataforma: contas e usuários
+            não conectam o próprio WhatsApp. A quantidade de envios de cada conta segue o plano.
+            <template #actions><UiButton variant="primary" @click="tab = 'conexao'">Configurar a conexão</UiButton></template>
+        </ChannelSetup>
 
         <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard label="Conexão com a Meta" :value="connectionCard.value" :detail="connectionCard.detail" :tone="connectionCard.tone" :icon="connectionCard.icon" />

@@ -10,11 +10,12 @@ import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
-import UiModal from '@/Components/ui/UiModal.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
-import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
+import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
+import ModuleAccess, { type AccessPreset } from '@/Components/Superadmin/ModuleAccess.vue';
+import { useConfirm } from '@/Components/Superadmin/useConfirm';
 import { http } from '@/lib/http';
 import { formatDate, relativeTime } from '@/lib/format';
 import { PASSWORD_MIN } from '@/lib/validation';
@@ -28,7 +29,7 @@ const props = defineProps<{ members: Member[]; modules: Module[]; stats: { membe
  * Perfis prontos de acesso, como os "roles" de painéis SaaS; qualquer ajuste vira "Personalizado". Suporte atende pelo
  * Atendimento sem ver as credenciais das Integrações; Operações continua com o Atendimento que já tinha pelo WhatsApp.
  */
-const PRESETS: { key: string; label: string; modules: string[] }[] = [
+const PRESETS: AccessPreset[] = [
     { key: 'full', label: 'Acesso total', modules: props.modules.map((m) => m.key) },
     { key: 'support', label: 'Suporte', modules: ['superadmin.accounts', 'superadmin.users', 'superadmin.support'] },
     { key: 'finance', label: 'Financeiro', modules: ['superadmin.accounts', 'superadmin.plans', 'superadmin.billing'] },
@@ -48,17 +49,27 @@ function openPerms(m: Member) {
     permOpen.value = true;
 }
 const permList = computed(() => Object.keys(perms.value).filter((k) => perms.value[k]));
-const applyPreset = (target: Record<string, boolean>, mods: string[]) => props.modules.forEach((m) => (target[m.key] = mods.includes(m.key)));
 const saving = ref(false);
 function savePerms() {
     if (!current.value) return;
     saving.value = true;
     router.put(route('superadmin.team.permissions', current.value.id), { modules: permList.value }, { preserveScroll: true, onSuccess: () => (permOpen.value = false), onFinish: () => (saving.value = false) });
 }
-const revokeOpen = ref(false);
+const { request: confirmRequest, ask } = useConfirm();
 function revoke() {
-    if (!current.value) return;
-    router.post(route('superadmin.team.revoke', current.value.id), {}, { preserveScroll: true, onSuccess: () => ((revokeOpen.value = false), (permOpen.value = false)) });
+    const m = current.value;
+    if (!m) return;
+    ask({
+        title: `Revogar o acesso de ${m.name}?`,
+        details: [
+            { label: 'E-mail', value: m.email },
+            { label: 'Perfil de acesso', value: presetOf(enabledOf(m)) },
+        ],
+        body: [`${m.name} perde o acesso ao painel Superadmin na hora, volta a ser um usuário comum${m.account ? ` da conta ${m.account}` : ''} e todas as sessões são encerradas.`],
+        confirm: 'Revogar acesso',
+        danger: true,
+        run: (done) => router.post(route('superadmin.team.revoke', m.id), {}, { preserveScroll: true, onSuccess: () => (permOpen.value = false), onFinish: done }),
+    });
 }
 
 // ---- Adicionar membro
@@ -154,36 +165,17 @@ onMounted(() => {
         <!-- Permissões -->
         <UiDrawer v-model:open="permOpen" :title="current ? `Permissões · ${current.name}` : 'Permissões'">
             <div v-if="current" class="space-y-6">
-                <section aria-labelledby="perm-preset">
-                    <h3 id="perm-preset" class="mb-2 font-sans text-sm font-medium">Perfil de acesso</h3>
-                    <div class="flex flex-wrap gap-2">
-                        <button v-for="p in PRESETS" :key="p.key" type="button" class="h-8 rounded-full border px-3 text-sm" :class="presetOf(permList) === p.label ? 'border-brand-900 bg-brand-900 text-white' : 'border-ink-300 hover:border-ink-500'" :aria-pressed="presetOf(permList) === p.label" @click="applyPreset(perms, p.modules)">{{ p.label }}</button>
-                        <span v-if="presetOf(permList) === 'Personalizado'" class="inline-flex h-8 items-center rounded-full border border-dashed border-ink-500 px-3 text-sm text-ink-700">Personalizado</span>
-                    </div>
-                </section>
-                <section aria-labelledby="perm-modules">
-                    <h3 id="perm-modules" class="mb-2 font-sans text-sm font-medium">Módulos</h3>
-                    <ul class="divide-y divide-ink-100 rounded-md border border-ink-100">
-                        <li v-for="mod in modules" :key="mod.key" class="flex items-center justify-between gap-3 px-4 py-3">
-                            <div class="min-w-0"><p class="text-sm font-medium">{{ mod.name }}</p><p class="text-xs text-ink-700">{{ mod.description }}</p></div>
-                            <UiSwitch v-model="perms[mod.key]" :disabled="current.me && mod.key === 'superadmin.team'" :aria-label="mod.name" />
-                        </li>
-                    </ul>
-                    <p class="ods-help mt-2">Painel, Funcionalidades e Log de atividades ficam sempre disponíveis para a equipe.</p>
-                </section>
+                <ModuleAccess v-model="perms" :modules="modules" :presets="PRESETS" :locked="current.me ? 'superadmin.team' : null" id-prefix="perm" />
                 <section v-if="!current.me" class="rounded-canto border border-danger-600/30 bg-danger-100/40 p-4" aria-labelledby="perm-revoke">
                     <h3 id="perm-revoke" class="font-sans text-sm font-medium text-danger-600">Revogar acesso de Superadmin</h3>
                     <p class="mt-1 text-xs text-ink-700">{{ current.name }} volta a ser um usuário comum{{ current.account ? ` da conta ${current.account}` : '' }} e todas as sessões são encerradas.</p>
-                    <UiButton class="mt-3" size="sm" variant="danger" @click="revokeOpen = true">Revogar acesso</UiButton>
+                    <UiButton class="mt-3" size="sm" variant="danger" @click="revoke">Revogar acesso</UiButton>
                 </section>
             </div>
             <template #footer><UiButton variant="ghost" @click="permOpen = false">Cancelar</UiButton><UiButton variant="primary" :loading="saving" @click="savePerms">Salvar permissões</UiButton></template>
         </UiDrawer>
 
-        <UiModal v-model:open="revokeOpen" title="Revogar acesso?" size="sm">
-            <p class="text-sm">{{ current?.name }} perde o acesso ao painel Superadmin na hora.</p>
-            <template #footer><UiButton variant="ghost" @click="revokeOpen = false">Cancelar</UiButton><UiButton variant="danger" @click="revoke">Revogar</UiButton></template>
-        </UiModal>
+        <ConfirmDialog v-model:request="confirmRequest" />
 
         <!-- Adicionar membro: quem (usuário existente ou acesso novo) e, embaixo, o perfil de acesso, como em Permissões -->
         <UiDrawer v-model:open="addOpen" title="Adicionar à equipe">
@@ -216,19 +208,9 @@ onMounted(() => {
                         <UiInput id="team-password" v-model="form.password" label="Senha" type="password" autocomplete="new-password" required :help="`Mínimo de ${PASSWORD_MIN} caracteres. Fica na conta interna da plataforma.`" :error="form.errors.password" />
                     </form>
                 </section>
-                <section class="border-t border-ink-100 pt-5" aria-labelledby="add-preset">
-                    <h3 id="add-preset" class="mb-2 font-sans text-sm font-medium">Perfil de acesso</h3>
-                    <div class="mb-3 flex flex-wrap gap-2">
-                        <button v-for="p in PRESETS" :key="p.key" type="button" class="h-8 rounded-full border px-3 text-sm" :class="presetOf(addList) === p.label ? 'border-brand-900 bg-brand-900 text-white' : 'border-ink-300 hover:border-ink-500'" :aria-pressed="presetOf(addList) === p.label" @click="applyPreset(addMods, p.modules)">{{ p.label }}</button>
-                        <span v-if="presetOf(addList) === 'Personalizado'" class="inline-flex h-8 items-center rounded-full border border-dashed border-ink-500 px-3 text-sm text-ink-700">Personalizado</span>
-                    </div>
-                    <ul class="divide-y divide-ink-100 rounded-md border border-ink-100">
-                        <li v-for="mod in modules" :key="mod.key" class="flex items-center justify-between gap-3 px-4 py-3">
-                            <div class="min-w-0"><p class="text-sm font-medium">{{ mod.name }}</p><p class="text-xs text-ink-700">{{ mod.description }}</p></div>
-                            <UiSwitch v-model="addMods[mod.key]" :aria-label="mod.name" />
-                        </li>
-                    </ul>
-                </section>
+                <div class="border-t border-ink-100 pt-5">
+                    <ModuleAccess v-model="addMods" :modules="modules" :presets="PRESETS" id-prefix="add" />
+                </div>
             </div>
             <template #footer>
                 <UiButton variant="ghost" @click="addOpen = false">Cancelar</UiButton>

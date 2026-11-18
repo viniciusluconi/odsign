@@ -53,7 +53,7 @@ class DashboardController extends Controller
             'whatsapp_closed', 'whatsapp_reopened', 'whatsapp_contact', 'support_team_requested', 'support_offers_accepted', 'support_offers_declined',
         ],
         'system' => [
-            'system_*', 'git_commit', 'git_push', 'module_review_started', 'module_review_canceled', 'host_hostname', 'host_dns',
+            'system_*', 'git_commit', 'git_push', 'module_review_started', 'module_review_queued', 'module_review_canceled', 'module_review_dequeued', 'module_review_queue_cleared', 'host_hostname', 'host_dns',
             'seal_certificate_installed', 'seal_certificate_replaced', 'seal_certificate_removed', 'job_retried', 'job_discarded', 'proof_reissued',
         ],
     ];

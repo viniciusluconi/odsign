@@ -3,17 +3,20 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { LogIn, MoreHorizontal, Pencil } from '@/icons';
+import { LogIn, Pencil } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
 import ActivityTimeline from '@/Components/Superadmin/ActivityTimeline.vue';
+import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
 import FeatureOverrides from '@/Components/Superadmin/FeatureOverrides.vue';
+import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import UserFormDrawer from '@/Components/Superadmin/UserFormDrawer.vue';
 import ImpersonateDialog, { type ImpersonateTarget } from '@/Components/Superadmin/ImpersonateDialog.vue';
 import { userMenu, userStatus } from '@/Components/Superadmin/userActions';
@@ -31,7 +34,8 @@ const props = defineProps<{
     can: CustomerCan;
 }>();
 const me = computed(() => usePage().props.auth.user?.id);
-const tab = ref('activity');
+// A aba fica no endereço (?tab=sessions, ?tab=features): o link volta à mesma aba e o Voltar do navegador também.
+const tab = useTabUrl('activity', ['activity', 'sessions', 'features']);
 const editOpen = ref(false);
 const impersonating = ref<ImpersonateTarget | null>(null);
 const status = computed(() => userStatus(props.user));
@@ -51,31 +55,26 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
 <template>
     <Head :title="user.name" />
     <SuperadminLayout title="Clientes" :back="{ href: route('superadmin.users.index'), label: 'Clientes' }">
-        <!-- Cabeçalho do usuário: no celular, os botões descem para uma linha própria (Editar só com o ícone ao lado do Acessar como). -->
-        <section class="mb-6 flex flex-col gap-4 rounded-lg border border-ink-100 bg-white p-4 sm:flex-row sm:items-start sm:p-6">
-            <div class="flex min-w-0 flex-1 items-start gap-4">
-                <UiAvatar :name="user.name" :src="user.avatar_url" :color-index="user.id" size="lg" />
-                <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <h2 class="min-w-0 text-xl font-semibold break-words sm:text-2xl">{{ user.name }}</h2>
-                        <UiBadge :tone="status.tone">{{ status.label }}</UiBadge>
-                        <UiBadge tone="info">{{ roles[user.role] }}</UiBadge>
-                        <UiBadge v-if="user.is_superadmin" tone="accent">Equipe Superadmin</UiBadge>
-                    </div>
-                    <p class="mt-1 text-sm break-words text-ink-700">
-                        {{ user.email }} ·
-                        <Link v-if="user.account_id && can.accounts" :href="route('superadmin.accounts.show', user.account_id)" class="font-medium text-ink-900 hover:underline">{{ user.account }}</Link>
-                        <span v-else>{{ user.account ?? 'sem conta' }}</span>
-                    </p>
-                    <p class="mt-0.5 text-xs text-ink-500">Último acesso {{ user.last_login_at ? relativeTime(user.last_login_at) : 'nunca' }}</p>
-                </div>
-            </div>
-            <div class="flex shrink-0 items-center gap-2">
+        <!-- Cabeçalho do usuário: no celular, os botões descem para uma linha própria. -->
+        <DetailHeader :title="user.name">
+            <template #avatar><UiAvatar :name="user.name" :src="user.avatar_url" :color-index="user.id" size="lg" /></template>
+            <template #badges>
+                <UiBadge :tone="status.tone">{{ status.label }}</UiBadge>
+                <UiBadge tone="info">{{ roles[user.role] }}</UiBadge>
+                <UiBadge v-if="user.is_superadmin" tone="accent">Equipe Superadmin</UiBadge>
+            </template>
+            <p class="mt-1 text-sm break-words text-ink-700">
+                {{ user.email }} ·
+                <Link v-if="user.account_id && can.accounts" :href="route('superadmin.accounts.show', user.account_id)" class="font-medium text-ink-900 hover:underline">{{ user.account }}</Link>
+                <span v-else>{{ user.account ?? 'sem conta' }}</span>
+            </p>
+            <p class="mt-0.5 text-xs text-ink-500">Último acesso {{ user.last_login_at ? relativeTime(user.last_login_at) : 'nunca' }}</p>
+            <template #actions>
                 <UiButton v-if="canImpersonate" class="flex-1 sm:flex-none" @click="impersonating = user"><LogIn :size="20" />Acessar como</UiButton>
                 <UiButton v-if="!user.deleted" @click="editOpen = true"><Pencil :size="20" />Editar</UiButton>
-                <UiDropdown :items="menu" label="Mais ações do usuário"><UiButton icon aria-label="Mais ações"><MoreHorizontal :size="24" /></UiButton></UiDropdown>
-            </div>
-        </section>
+                <UiRowMenu :items="menu" label="Mais ações do usuário" bordered />
+            </template>
+        </DetailHeader>
 
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div class="space-y-6">
@@ -86,26 +85,24 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                 <UiCard title="Detalhes">
                     <!-- Tablet: os dados em duas colunas (a coluna lateral só existe do computador para cima). -->
                     <dl class="grid grid-cols-1 gap-y-2.5 text-sm md:grid-cols-2 md:gap-x-8 lg:grid-cols-1">
-                        <div class="flex justify-between gap-3">
-                            <dt class="shrink-0 text-ink-700">Conta</dt>
-                            <dd class="flex min-w-0 flex-wrap items-center justify-end gap-1.5 text-right">
+                        <UiDetail label="Conta">
+                            <span class="inline-flex flex-wrap items-center justify-end gap-1.5">
                                 <Link v-if="user.account_id && can.accounts" :href="route('superadmin.accounts.show', user.account_id)" class="hover:underline">{{ user.account }}</Link><span v-else>{{ user.account ?? '—' }}</span>
                                 <UiBadge v-if="user.account_status === 'suspended'" tone="warning">suspensa</UiBadge>
-                            </dd>
-                        </div>
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">Plano</dt><dd class="text-right">{{ user.plan ?? '—' }}</dd></div>
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">Papel</dt><dd class="text-right">{{ roles[user.role] }}</dd></div>
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">E-mail verificado</dt><dd class="text-right">{{ user.email_verified_at ? formatDate(user.email_verified_at, false) : 'não' }}</dd></div>
-                        <div class="flex justify-between gap-3">
-                            <dt class="shrink-0 text-ink-700">Celular</dt>
-                            <dd class="flex min-w-0 flex-wrap items-center justify-end gap-1.5 text-right">
+                            </span>
+                        </UiDetail>
+                        <UiDetail label="Plano" :value="user.plan" />
+                        <UiDetail label="Papel" :value="roles[user.role]" />
+                        <UiDetail label="E-mail verificado" :value="user.email_verified_at ? formatDate(user.email_verified_at, false) : 'não'" />
+                        <UiDetail label="Celular">
+                            <span class="inline-flex flex-wrap items-center justify-end gap-1.5">
                                 <span class="tabular-nums">{{ user.phone ? formatPhone(user.phone) : '—' }}</span>
                                 <UiBadge v-if="user.phone" :tone="user.phone_verified ? 'success' : 'warning'">{{ user.phone_verified ? 'confirmado' : 'não confirmado' }}</UiBadge>
-                            </dd>
-                        </div>
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">Fuso horário</dt><dd class="text-right">{{ user.timezone ?? 'padrão' }}</dd></div>
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">Criado em</dt><dd class="text-right">{{ formatDate(user.created_at, false) }}</dd></div>
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">ID</dt><dd class="font-medium tabular-nums">{{ user.id }}</dd></div>
+                            </span>
+                        </UiDetail>
+                        <UiDetail label="Fuso horário" :value="user.timezone ?? 'padrão'" />
+                        <UiDetail label="Criado em" :value="formatDate(user.created_at, false)" />
+                        <UiDetail label="ID"><span class="font-medium tabular-nums">{{ user.id }}</span></UiDetail>
                     </dl>
                 </UiCard>
             </div>
@@ -134,9 +131,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                         <UiEmptyState v-else title="Nenhuma sessão ativa" description="A pessoa não está conectada em nenhum aparelho." />
                     </UiDataTable>
                 </template>
-                <UiCard v-else title="Funcionalidades do usuário">
-                    <FeatureOverrides :features="features" hint="O ajuste do usuário vale sobre os outros: usuário > conta > plano > padrão da plataforma." :context="{ scope: 'user', plan: user.plan, accountId: user.account_id }" @save="saveFeatures" />
-                </UiCard>
+                <FeatureOverrides v-else title="Funcionalidades do usuário" :features="features" hint="O ajuste do usuário vale sobre os outros: usuário > conta > plano > padrão da plataforma." :context="{ scope: 'user', plan: user.plan, accountId: user.account_id }" @save="saveFeatures" />
             </div>
         </div>
 

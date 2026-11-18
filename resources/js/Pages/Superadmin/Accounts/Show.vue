@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronDown, MoreVertical, Plus, Building2 } from '@/icons';
+import { ChevronDown, Plus, Building2 } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -11,11 +11,15 @@ import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
 import AccountTimeline, { type TimelineItem } from '@/Components/Superadmin/AccountTimeline.vue';
 import AccountFormDrawer from '@/Components/Superadmin/AccountFormDrawer.vue';
 import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
+import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
+import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import ExtendDialog, { type ExtendTarget } from '@/Components/Superadmin/ExtendDialog.vue';
 import FeatureOverrides from '@/Components/Superadmin/FeatureOverrides.vue';
 import ImpersonateDialog, { type ImpersonateTarget } from '@/Components/Superadmin/ImpersonateDialog.vue';
@@ -24,7 +28,7 @@ import SubscriptionDrawer, { type PlanOption, type SubscriptionDraft } from '@/C
 import UsageMeter from '@/Components/Superadmin/UsageMeter.vue';
 import UserFormDrawer from '@/Components/Superadmin/UserFormDrawer.vue';
 import { confirmSuspend } from '@/Components/Superadmin/accountActions';
-import { paymentMenu, type PaymentRow } from '@/Components/Superadmin/paymentActions';
+import { billingTone, paymentMenu, type PaymentRow } from '@/Components/Superadmin/paymentActions';
 import { useConfirm } from '@/Components/Superadmin/useConfirm';
 import { userMenu, userStatus } from '@/Components/Superadmin/userActions';
 import type { AccountSituation, CustomerCan, FeatureRow, Option, UserRow } from '@/Components/Superadmin/types';
@@ -49,13 +53,7 @@ const props = defineProps<{
     tab: string;
 }>();
 const me = computed(() => usePage().props.auth.user?.id);
-const tab = ref(['overview', 'users', 'features', 'billing', 'activity'].includes(props.tab) ? props.tab : 'overview');
-watch(tab, (t) => {
-    const url = new URL(window.location.href);
-    if (t === 'overview') url.searchParams.delete('tab');
-    else url.searchParams.set('tab', t);
-    window.history.replaceState(window.history.state, '', url);
-});
+const tab = useTabUrl(props.tab, ['overview', 'users', 'features', 'billing', 'activity']);
 const activeUsers = computed(() => props.users.filter((u) => !u.deleted));
 const tabs = computed(() => [
     { key: 'overview', label: 'Visão geral' },
@@ -135,7 +133,7 @@ const facts = computed(() => [
     { label: 'Último acesso', value: props.account.last_access_at ? relativeTime(props.account.last_access_at) : 'nunca', detail: null },
 ]);
 const payMenu = (p: PaymentRow) => paymentMenu(p, ask);
-const paymentTone = (s: string) => (s === 'received' ? 'success' : s === 'overdue' ? 'danger' : s === 'pending' ? 'warning' : 'neutral');
+const paymentTone = billingTone;
 const logUrl = computed(() => route('superadmin.activity', { account: props.account.id, period: 'all' }));
 </script>
 
@@ -143,35 +141,32 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
     <Head :title="account.name" />
     <SuperadminLayout title="Clientes" :back="{ href: route('superadmin.accounts.index'), label: 'Clientes' }">
         <!-- Cabeçalho da conta: situação com o motivo, os números que importam e as ações num menu só. -->
-        <section class="mb-6 rounded-lg border border-ink-100 bg-white p-4 sm:p-6">
-            <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
-                <div class="flex min-w-0 flex-1 items-start gap-4">
-                    <UiIconAvatar :icon="Building2" :color-index="account.id" size="lg" />
-                    <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <h2 class="min-w-0 text-xl font-semibold break-words sm:text-2xl">{{ account.name }}</h2>
-                            <UiBadge :tone="account.situation.tone">{{ account.situation.label }}</UiBadge>
-                            <UiBadge v-if="account.plan" tone="info">{{ account.plan }}</UiBadge>
-                        </div>
-                        <p v-if="account.situation.reason" class="mt-1 text-sm" :class="account.status === 'suspended' ? 'text-danger-600' : 'text-ink-700'">
-                            {{ account.status === 'suspended' ? 'Suspensa' : 'Situação' }}: {{ account.situation.reason }}<template v-if="account.status === 'suspended' && account.suspended_at"> · {{ relativeTime(account.suspended_at) }}</template>
-                        </p>
-                        <p class="mt-1 text-sm break-words text-ink-700">{{ account.email ?? 'sem e-mail' }}<template v-if="account.document"> · {{ account.document }}</template></p>
-                        <p class="mt-0.5 text-xs text-ink-500">Cliente desde {{ formatDate(account.created_at, false) }} · ID <span class="tabular-nums">{{ account.id }}</span></p>
-                    </div>
-                </div>
-                <UiDropdown :items="actions" label="Ações da conta">
+        <DetailHeader :title="account.name">
+            <template #avatar><UiIconAvatar :icon="Building2" :color-index="account.id" size="lg" /></template>
+            <template #badges>
+                <UiBadge :tone="account.situation.tone">{{ account.situation.label }}</UiBadge>
+                <UiBadge v-if="account.plan" tone="info">{{ account.plan }}</UiBadge>
+            </template>
+            <p v-if="account.situation.reason" class="mt-1 text-sm" :class="account.status === 'suspended' ? 'text-danger-600' : 'text-ink-700'">
+                {{ account.status === 'suspended' ? 'Suspensa' : 'Situação' }}: {{ account.situation.reason }}<template v-if="account.status === 'suspended' && account.suspended_at"> · {{ relativeTime(account.suspended_at) }}</template>
+            </p>
+            <p class="mt-1 text-sm break-words text-ink-700">{{ account.email ?? 'sem e-mail' }}<template v-if="account.document"> · {{ account.document }}</template></p>
+            <p class="mt-0.5 text-xs text-ink-500">Cliente desde {{ formatDate(account.created_at, false) }} · ID <span class="tabular-nums">{{ account.id }}</span></p>
+            <template #actions>
+                <UiDropdown :items="actions" label="Ações da conta" class="max-sm:w-full">
                     <UiButton variant="primary" class="max-sm:w-full">Ações <ChevronDown :size="20" /></UiButton>
                 </UiDropdown>
-            </div>
-            <dl class="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-ink-100 pt-4 sm:grid-cols-3 xl:grid-cols-5">
-                <div v-for="f in facts" :key="f.label" class="min-w-0">
-                    <dt class="text-xs text-ink-700">{{ f.label }}</dt>
-                    <dd class="truncate font-display text-lg font-semibold tabular-nums" v-tooltip.truncated="f.value">{{ f.value }}</dd>
-                    <dd v-if="f.detail" class="truncate text-xs text-ink-500">{{ f.detail }}</dd>
-                </div>
-            </dl>
-        </section>
+            </template>
+            <template #footer>
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
+                    <div v-for="f in facts" :key="f.label" class="min-w-0">
+                        <dt class="text-xs text-ink-700">{{ f.label }}</dt>
+                        <dd class="truncate font-display text-lg font-semibold tabular-nums" v-tooltip.truncated="f.value">{{ f.value }}</dd>
+                        <dd v-if="f.detail" class="truncate text-xs text-ink-500">{{ f.detail }}</dd>
+                    </div>
+                </dl>
+            </template>
+        </DetailHeader>
 
         <UiTabs v-model="tab" :tabs="tabs" class="mb-6" />
 
@@ -189,21 +184,21 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                 <UiCard title="Plano e assinatura">
                     <template v-if="can.billing && !account.deleted" #actions><button type="button" class="text-sm text-accent-600 hover:underline" @click="openSubscription(false)">Trocar plano</button></template>
                     <dl class="space-y-2.5 text-sm">
-                        <div class="flex items-baseline justify-between gap-3"><dt class="text-ink-700">Plano</dt><dd class="font-medium">{{ account.plan ?? 'Sem plano' }}</dd></div>
-                        <div v-if="customLimits" class="flex justify-between gap-3"><dt class="text-ink-700">Limites</dt><dd><UiBadge tone="accent">personalizados</UiBadge></dd></div>
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">Assinatura</dt><dd class="text-right">{{ account.subscription?.status_label ?? (account.trial_ended ? 'teste grátis encerrado' : 'nenhuma') }}</dd></div>
-                        <div v-if="account.free_until" class="flex justify-between gap-3"><dt class="text-ink-700">Dias grátis</dt><dd class="text-right">{{ account.free_ended || account.awaiting_plan ? 'encerrados em' : 'até' }} {{ formatDate(account.free_until, false) }}</dd></div>
-                        <div v-if="account.subscription?.status === 'trial'" class="flex justify-between gap-3"><dt class="text-ink-700">Teste até</dt><dd>{{ formatDate(account.subscription.trial_ends_at, false) }}</dd></div>
+                        <UiDetail label="Plano"><span class="font-medium">{{ account.plan ?? 'Sem plano' }}</span></UiDetail>
+                        <UiDetail v-if="customLimits" label="Limites"><UiBadge tone="accent">personalizados</UiBadge></UiDetail>
+                        <UiDetail label="Assinatura" :value="account.subscription?.status_label ?? (account.trial_ended ? 'teste grátis encerrado' : 'nenhuma')" />
+                        <UiDetail v-if="account.free_until" label="Dias grátis" :value="`${account.free_ended || account.awaiting_plan ? 'encerrados em' : 'até'} ${formatDate(account.free_until, false)}`" />
+                        <UiDetail v-if="account.subscription?.status === 'trial'" label="Teste até" :value="formatDate(account.subscription.trial_ends_at, false)" />
                         <template v-else-if="account.subscription?.canceled_at">
-                            <div class="flex justify-between gap-3"><dt class="text-ink-700">Cancelada pelo cliente</dt><dd>{{ formatDate(account.subscription.canceled_at, false) }}</dd></div>
-                            <div class="flex justify-between gap-3"><dt class="text-ink-700">Plano até</dt><dd>{{ formatDate(account.subscription.ends_at, false) }}</dd></div>
+                            <UiDetail label="Cancelada pelo cliente" :value="formatDate(account.subscription.canceled_at, false)" />
+                            <UiDetail label="Plano até" :value="formatDate(account.subscription.ends_at, false)" />
                         </template>
                         <template v-else-if="account.subscription">
-                            <div class="flex justify-between gap-3"><dt class="text-ink-700">Valor</dt><dd class="tabular-nums">{{ money(account.subscription.value) }}<span v-if="account.subscription.cycle" class="text-ink-700">/{{ account.subscription.cycle === 'yearly' ? 'ano' : 'mês' }}</span></dd></div>
-                            <div class="flex justify-between gap-3"><dt class="text-ink-700">Próximo vencimento</dt><dd>{{ formatDate(account.subscription.next_due_date, false) }}</dd></div>
+                            <UiDetail label="Valor"><span class="tabular-nums">{{ money(account.subscription.value) }}</span><span v-if="account.subscription.cycle" class="text-ink-700">/{{ account.subscription.cycle === 'yearly' ? 'ano' : 'mês' }}</span></UiDetail>
+                            <UiDetail label="Próximo vencimento" :value="formatDate(account.subscription.next_due_date, false)" />
                         </template>
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">Envelopes enviados</dt><dd class="tabular-nums">{{ usage.envelopes_total }} no total</dd></div>
-                        <div v-if="account.signup_origin" class="flex justify-between gap-4"><dt class="shrink-0 text-ink-700">Origem do cadastro</dt><dd v-tooltip.truncated="account.signup_origin" class="min-w-0 truncate">{{ account.signup_origin }}</dd></div>
+                        <UiDetail label="Envelopes enviados"><span class="tabular-nums">{{ usage.envelopes_total }} no total</span></UiDetail>
+                        <UiDetail v-if="account.signup_origin" label="Origem do cadastro"><span v-tooltip.truncated="account.signup_origin" class="block truncate">{{ account.signup_origin }}</span></UiDetail>
                     </dl>
                     <UiAlert v-if="planNote" :tone="planNote.tone" class="mt-4">{{ planNote.text }}</UiAlert>
                 </UiCard>
@@ -260,7 +255,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                             <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
                             <td class="hidden whitespace-nowrap text-ink-700 lg:table-cell" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
                             <td>
-                                <UiDropdown v-if="can.users && !u.is_superadmin" :items="userMenu(u, me, { edit: () => openUser(u), detail: true, impersonate: (x) => (impersonating = x) })"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreVertical :size="24" /></button></UiDropdown>
+                                <UiRowMenu v-if="can.users && !u.is_superadmin" :items="userMenu(u, me, { edit: () => openUser(u), detail: true, impersonate: (x) => (impersonating = x) })" :label="`Ações para ${u.name}`" />
                             </td>
                         </tr>
                     </tbody>
@@ -271,9 +266,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
             </UiDataTable>
         </template>
 
-        <UiCard v-else-if="tab === 'features'" title="Funcionalidades da conta">
-            <FeatureOverrides :features="features" hint="Herdar segue o plano (ou o padrão da plataforma). O ajuste de um usuário fica no perfil dele." :context="{ scope: 'account', plan: account.plan }" @save="saveFeatures" />
-        </UiCard>
+        <FeatureOverrides v-else-if="tab === 'features'" title="Funcionalidades da conta" :features="features" hint="Herdar segue o plano (ou o padrão da plataforma). O ajuste de um usuário fica no perfil dele." :context="{ scope: 'account', plan: account.plan }" @save="saveFeatures" />
 
         <template v-else-if="tab === 'billing'">
             <div v-if="can.billing && payments.length" class="flex flex-wrap justify-end gap-2">
@@ -296,7 +289,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                             <td class="hidden md:table-cell"><span class="block max-w-xs truncate" v-tooltip.truncated="p.description ?? ''">{{ p.description ?? '—' }}</span></td>
                             <td class="text-right whitespace-nowrap tabular-nums">{{ money(p.value) }}</td>
                             <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="paymentTone(p.status)">{{ p.status_label }}</UiBadge></td>
-                            <td v-if="can.billing"><UiDropdown :items="payMenu(p)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações da cobrança de ${formatDate(p.due_date, false)}`"><MoreVertical :size="24" /></button></UiDropdown></td>
+                            <td v-if="can.billing"><UiRowMenu :items="payMenu(p)" :label="`Ações da cobrança de ${formatDate(p.due_date, false)}`" /></td>
                         </tr>
                     </tbody>
                 </table>

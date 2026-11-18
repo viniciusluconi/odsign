@@ -590,6 +590,9 @@ class NotificationCenterTest extends TestCase
         $done = $this->presented($noAccounts, 'platform.review_finished');
         $this->assertSame('danger', $done['tone']);
         $this->assertSame('Falta validar o telefone.', $done['body']);
+        $this->assertSame('Revisão de Contatos: não íntegro', $done['title']);
+        // Abre a própria revisão em Superadmin › Revisões de IA.
+        $this->assertSame(route('superadmin.reviews.index', ['revisao' => $review->id], false), $done['url']);
 
         $contact = ['name' => 'Visitante', 'email' => 'visitante@site.test', 'message' => 'Quero uma demonstração do produto.'];
         app(PlatformAlerts::class)->contact($contact, 'Comercial');

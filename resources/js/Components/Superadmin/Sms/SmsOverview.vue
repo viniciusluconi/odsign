@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { ArrowDown, ArrowUp, CircleCheck, CircleDashed, Settings2 } from '@/icons';
+import { ArrowDown, ArrowUp, Settings2 } from '@/icons';
+import SetupSteps from '../SetupSteps.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatTime, money, relativeTime } from '@/lib/format';
@@ -23,12 +25,11 @@ const smsmais = computed(() => byKey('smsmais'));
 const comtele = computed(() => byKey('comtele'));
 const ready = computed(() => props.actions.filter((a) => a.ready).length);
 const steps = computed(() => [
-    { done: !!smsmais.value?.has_key, text: 'Conecte a SMS Mais (provedor principal): token da API do painel da SMS Mais, salvar e testar.' },
-    { done: !!comtele.value?.configured, text: 'Conecte a Comtele (reserva automática): API key, teste e rota de envio.' },
-    { done: props.providers.filter((p) => p.has_key && p.webhook.status).every((p) => !!p.webhook.last_event_at) && props.providers.some((p) => p.has_key), text: 'Cadastre a URL do webhook de entrega no painel de cada provedor.' },
-    { done: ready.value > 0, text: 'Revise os textos e ligue as ações em Mensagens.' },
+    { title: 'Conectar a SMS Mais', done: !!smsmais.value?.has_key, text: 'Provedor principal: token da API do painel da SMS Mais, salvar e testar.' },
+    { title: 'Conectar a Comtele', done: !!comtele.value?.configured, text: 'Reserva automática: API key, teste e rota de envio.' },
+    { title: 'Receber os avisos de entrega (webhook)', done: props.providers.filter((p) => p.has_key && p.webhook.status).every((p) => !!p.webhook.last_event_at) && props.providers.some((p) => p.has_key), text: 'Cadastre a URL do webhook de entrega no painel de cada provedor.' },
+    { title: 'Ligar as mensagens', done: ready.value > 0, text: 'Revise os textos e ligue as ações em Mensagens.' },
 ]);
-const allDone = computed(() => steps.value.every((s) => s.done));
 
 // ---------------------------------------------------------------- ordem e liga/desliga
 const saving = ref(false);
@@ -127,18 +128,14 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                 </p>
             </UiCard>
 
-            <UiCard v-if="!allDone" title="Primeiros passos">
-                <ol class="space-y-2.5">
-                    <li v-for="(s, i) in steps" :key="i" class="flex items-start gap-3 text-sm">
-                        <component :is="s.done ? CircleCheck : CircleDashed" :size="18" :filled="s.done" class="mt-px shrink-0" :class="s.done ? 'text-success-600' : 'text-ink-500'" />
-                        <span :class="{ 'text-ink-700': s.done }">{{ s.text }}</span>
-                    </li>
-                </ol>
-                <div class="mt-4 flex flex-wrap gap-3">
-                    <UiButton v-for="p in providers" :key="p.key" variant="secondary" @click="emit('configure', p)">Configurar {{ p.label }}</UiButton>
-                    <UiButton variant="secondary" @click="emit('tab', 'actions')">Revisar mensagens</UiButton>
-                </div>
-            </UiCard>
+            <SetupSteps :steps="steps">
+                <template #action="{ index: i }">
+                    <UiButton v-if="i === 0 && smsmais" size="sm" @click="emit('configure', smsmais)">Configurar a SMS Mais</UiButton>
+                    <UiButton v-else-if="i === 1 && comtele" size="sm" @click="emit('configure', comtele)">Configurar a Comtele</UiButton>
+                    <UiButton v-else-if="i === 2" size="sm" @click="emit('tab', 'conexao')">Abrir a conexão</UiButton>
+                    <UiButton v-else-if="i === 3" size="sm" @click="emit('tab', 'actions')">Ver mensagens</UiButton>
+                </template>
+            </SetupSteps>
 
             <UiCard
                 v-if="comtele?.has_key"
@@ -184,11 +181,11 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
         <div class="space-y-6">
             <UiCard v-for="p in providers.filter((x) => x.has_key)" :key="p.key" :title="`Conta da ${p.label}`">
                 <dl class="space-y-3 text-sm">
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Saldo</dt><dd class="tabular-nums">{{ providerBalance(p) }}</dd></div>
-                    <div v-if="p.snapshot.price !== null && p.snapshot.price !== undefined" class="flex justify-between gap-3"><dt class="text-ink-700">Preço do SMS</dt><dd class="tabular-nums">{{ money(p.snapshot.price) }}</dd></div>
-                    <div v-if="p.api_label" class="flex justify-between gap-3"><dt class="text-ink-700">Painel</dt><dd class="text-right">{{ p.api_label }}</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Atualizado</dt><dd>{{ p.snapshot.fetched_at ? relativeTime(p.snapshot.fetched_at) : 'nunca' }}</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Webhook</dt><dd>{{ !p.webhook.status ? 'não disponível' : p.webhook.last_event_at ? `último aviso ${relativeTime(p.webhook.last_event_at)}` : 'nenhum aviso ainda' }}</dd></div>
+                    <UiDetail label="Saldo"><span class="tabular-nums">{{ providerBalance(p) }}</span></UiDetail>
+                    <UiDetail v-if="p.snapshot.price !== null && p.snapshot.price !== undefined" label="Preço do SMS"><span class="tabular-nums">{{ money(p.snapshot.price) }}</span></UiDetail>
+                    <UiDetail v-if="p.api_label" label="Painel" :value="p.api_label" />
+                    <UiDetail label="Atualizado" :value="p.snapshot.fetched_at ? relativeTime(p.snapshot.fetched_at) : 'nunca'" />
+                    <UiDetail label="Webhook" :value="!p.webhook.status ? 'não disponível' : p.webhook.last_event_at ? `último aviso ${relativeTime(p.webhook.last_event_at)}` : 'nenhum aviso ainda'" />
                 </dl>
                 <p v-if="p.snapshot.error" class="mt-3 text-xs break-words text-danger-600">{{ p.snapshot.error }}</p>
                 <UiButton class="mt-4 w-full" variant="secondary" @click="emit('configure', p)">Credenciais e webhook na Conexão</UiButton>

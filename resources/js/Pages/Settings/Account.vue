@@ -10,7 +10,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 // em Configurações › API (Pages/Settings/Api.vue), junto com os webhooks; o e-mail de abertura do documento, nas
 // Preferências de notificação de cada remetente.
 // Padrões dos envelopes: cada opção numa linha; os prazos aparecem só com a opção ligada (ou com erro neles) e continuam no
-// envio do formulário, como antes.
+// envio do formulário, como antes. Os dois cartões são um formulário só: o Salvar do rodapé de cada um grava tudo.
 const props = defineProps<{
     account: { name: string; document: string | null; email: string | null; plan: string | null; reminders: { enabled: boolean; delay: number; frequency: number }; expiration: { enabled: boolean; days: number; warn: number } };
 }>();
@@ -31,6 +31,7 @@ const form = useForm({ name: props.account.name, document: props.account.documen
                     <span class="text-ink-700">Plano atual: <b class="font-semibold text-ink-900">{{ account.plan ?? 'Sem plano' }}</b></span>
                     <Link :href="route('settings.plan')" class="font-medium text-accent-600 hover:underline">Ver plano e cobrança</Link>
                 </div>
+                <template #footer><UiButton type="submit" variant="primary" :loading="form.processing">Salvar</UiButton></template>
             </UiCard>
 
             <UiCard title="Padrões dos envelopes" description="Valem para os envelopes novos. Em cada envelope, dá para mudar em Lembretes e expiração.">
@@ -50,11 +51,8 @@ const form = useForm({ name: props.account.name, document: props.account.documen
                         </div>
                     </div>
                 </div>
+                <template #footer><UiButton type="submit" variant="primary" :loading="form.processing">Salvar</UiButton></template>
             </UiCard>
-
-            <div class="flex justify-end">
-                <UiButton type="submit" variant="primary" :loading="form.processing" class="max-sm:w-full">Salvar</UiButton>
-            </div>
         </form>
     </SettingsLayout>
 </template>

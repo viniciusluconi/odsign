@@ -184,6 +184,17 @@ const categories = [
     { value: 'MARKETING', label: 'Marketing', icon: Megaphone, description: 'Dicas, novidades e ofertas, só para quem aceitou receber. Custa mais por mensagem.' },
     { value: 'AUTHENTICATION', label: 'Autenticação', icon: KeyRound, description: 'Códigos de verificação: celular, senha e assinatura. Texto padrão da Meta.' },
 ] as const;
+/** Setas no grupo da categoria (como num grupo de rádios): trocam a escolha e levam o foco junto. */
+function categoryKey(e: KeyboardEvent, i: number) {
+    const n = categories.length;
+    const next = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: n - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    const j = (next + n) % n;
+    const group = (e.currentTarget as HTMLElement | null)?.parentElement;
+    form.category = categories[j].value;
+    nextTick(() => (group?.children[j] as HTMLElement | undefined)?.focus());
+}
 const headerModes = [
     { value: 'none', label: 'Sem cabeçalho' },
     { value: 'text', label: 'Texto' },
@@ -199,17 +210,20 @@ const headerModes = [
 
             <fieldset>
                 <legend class="ods-label">Categoria</legend>
+                <!-- Grupo de rádios: só a escolhida entra no Tab e as setas trocam a categoria. -->
                 <div class="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Categoria">
                     <button
-                        v-for="c in categories"
+                        v-for="(c, i) in categories"
                         :key="c.value"
                         type="button"
                         role="radio"
                         :aria-checked="form.category === c.value"
+                        :tabindex="form.category === c.value ? 0 : -1"
                         :disabled="editing"
-                        class="flex items-start gap-3 rounded-sm border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                        class="flex items-start gap-3 rounded-sm border p-3 text-left transition-colors disabled:opacity-60"
                         :class="form.category === c.value ? 'border-accent-600 bg-accent-100' : 'border-ink-100 hover:border-ink-300'"
                         @click="form.category = c.value"
+                        @keydown="categoryKey($event, i)"
                     >
                         <component :is="c.icon" :size="20" class="shrink-0 text-accent-600" />
                         <span><span class="block text-sm font-medium">{{ c.label }}</span><span class="block text-xs text-ink-700">{{ c.description }}</span></span>

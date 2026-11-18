@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, MessageCircle, MessageSquareText, Headset, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from '@/icons';
+import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, MessageCircle, MessageSquareText, Headset, Menu, PanelLeftClose, PanelLeftOpen, Search, SearchCheck, X } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
+import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
+import UiSkipLink from '@/Components/ui/UiSkipLink.vue';
 import UserMenu from '@/Components/UserMenu.vue';
 import NotificationBell from '@/Components/Notifications/NotificationBell.vue';
 import SuperadminSearch from '@/Components/Superadmin/SuperadminSearch.vue';
@@ -14,8 +16,10 @@ import { useSidebarToggle } from '@/composables/useSidebar';
 import { withSupportWaiting } from '@/Components/Superadmin/supportNav';
 
 /** `title`: o título da página. `back`: link de voltar acima do título nas páginas de detalhe (ex.: uma conta), que
- * então mostram o próprio cabeçalho; com ele, o título da seção (ex.: Clientes) não aparece em cima. */
-defineProps<{ title: string; back?: { href: string; label: string } }>();
+ * então mostram o próprio cabeçalho; com ele, o título da seção (ex.: Clientes) não aparece em cima. Com `action`, o
+ * link volta sem nova visita (detalhe na mesma página, como uma integração: a aba muda e o Voltar do navegador também
+ * funciona, pelo useTabUrl com push). */
+defineProps<{ title: string; back?: { href: string; label: string; action?: () => void } }>();
 const page = usePage();
 const user = computed(() => page.props.auth.user);
 const menu = [
@@ -27,15 +31,18 @@ const menu = [
 const { has } = useFeature();
 // Celular e tablet: menu lateral recolhível, aberto pelo botão do cabeçalho.
 // Celular: o menu abre em tela cheia abaixo do cabeçalho (useMobileNav mede a linha de baixo dele ao abrir).
+// O foco entra no menu ao abrir, e o conteúdo fica `inert` enquanto ele está aberto (o cabeçalho segue no Tab).
 const headerEl = ref<HTMLElement | null>(null);
-const { open: mobileOpen, top: navTop } = useMobileNav(headerEl);
+const menuEl = ref<HTMLElement | null>(null);
+const { open: mobileOpen, top: navTop } = useMobileNav(headerEl, menuEl);
 // Computador: menu recolhido só com os ícones, a mesma escolha do app (fica no navegador); o botão de recolher fica no topo
 // do menu aberto e o de expandir, recolhido, no cabeçalho antes da busca (useSidebarToggle).
 const { mini, collapseButton, expandButton, toggleMenu } = useSidebarToggle();
 interface NavItem { label: string; route: string; prefix: string | string[]; exact?: boolean; icon: unknown; show?: boolean }
 // Lista única, sem divisórias nem títulos (aberto ou recolhido), como no app (decisão de 17/11/2026). "Clientes" une
 // contas e usuários (abas). "Atendimento" é o Chat dos três canais (WhatsApp, app e site), com o módulo próprio
-// (superadmin.support) e o número de conversas aguardando.
+// (superadmin.support) e o número de conversas aguardando. "Revisões de IA" junta todas as revisões pela IA (interface,
+// funcionalidades, módulos, integrações, fila e histórico) e, como a revisão altera o código local, exige o módulo Sistema.
 const items = computed(() => {
     const all: NavItem[] = [
         { label: 'Hoje', route: 'superadmin.dashboard', prefix: '/superadmin', exact: true, icon: LayoutDashboard },
@@ -47,6 +54,7 @@ const items = computed(() => {
         { label: 'Integrações', route: 'superadmin.integrations.index', prefix: '/superadmin/integracoes', icon: Plug, show: has('superadmin.integrations') },
         { label: 'WhatsApp', route: 'superadmin.whatsapp.index', prefix: '/superadmin/whatsapp', icon: MessageCircle, show: has('superadmin.integrations') },
         { label: 'SMS', route: 'superadmin.sms.index', prefix: '/superadmin/sms', icon: MessageSquareText, show: has('superadmin.integrations') },
+        { label: 'Revisões de IA', route: 'superadmin.reviews.index', prefix: '/superadmin/revisoes', icon: SearchCheck, show: has('superadmin.system') },
         { label: 'Equipe Superadmin', route: 'superadmin.team.index', prefix: '/superadmin/equipe', icon: ShieldCheck, show: has('superadmin.team') },
         { label: 'Log de atividades', route: 'superadmin.activity', prefix: '/superadmin/atividades', icon: History },
         { label: 'Configurações', route: 'superadmin.settings.general', prefix: '/superadmin/configuracoes', icon: Settings, show: has('superadmin.system') },
@@ -68,10 +76,12 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
 
 <template>
     <div class="flex min-h-screen">
+        <UiSkipLink />
         <!-- Celular: tela cheia abaixo do cabeçalho (z-20, o cabeçalho é z-30). A caixa de fora corta o painel na linha de baixo
              do cabeçalho; o painel desce de trás dele com fade ao abrir e sobe ao fechar. Computador: a barra lateral de sempre. -->
         <aside
             id="menu-principal"
+            ref="menuEl"
             class="fixed inset-x-0 top-(--nav-top) bottom-0 z-20 shrink-0 overflow-hidden transition-[visibility] duration-300 motion-reduce:transition-none lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-screen lg:overflow-visible lg:transition-[width] lg:duration-200"
             :class="[mobileOpen ? '' : 'max-lg:pointer-events-none max-lg:invisible', mini ? 'lg:w-[4.5rem]' : 'lg:w-64']"
             :style="{ '--nav-top': `${navTop}px` }"
@@ -102,38 +112,40 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
                         <PanelLeftClose :size="24" />
                     </button>
                 </div>
-                <!-- Aberto, itens sem espaço entre eles, para o menu caber sem rolar numa tela de 694 px de altura (1534 × 694,
-                     Windows a 125%) com o logotipo vertical; recolhido, os quadrados de 40 px mantêm o respiro. -->
+                <!-- Aberto, itens sem espaço entre eles e de 32 px no computador (36 px no celular), para os 13 itens caberem sem
+                     rolar numa tela de 694 px de altura (1534 × 694, Windows a 125%) com o logotipo vertical; recolhido, os
+                     quadrados de 40 px mantêm o respiro. -->
                 <nav class="flex-1 overflow-y-auto overscroll-contain px-2 pt-3 lg:pt-0" :class="{ 'space-y-0.5': mini }" aria-label="Superadmin">
                     <Link
                         v-for="i in items"
                         :key="i.route"
                         :href="route(i.route)"
                         class="flex items-center gap-3 rounded-sm text-sm transition-colors"
-                        :class="[isActive(i) ? 'bg-white/10 font-semibold text-accent-300' : 'font-medium text-white/80 hover:bg-white/10', mini ? 'mx-auto h-10 w-10 justify-center' : 'px-3 py-2']"
+                        :class="[isActive(i) ? 'bg-white/10 font-semibold text-accent-300' : 'font-medium text-white/80 hover:bg-white/10', mini ? 'mx-auto h-10 w-10 justify-center' : 'px-3 py-2 lg:py-1.5']"
                         :aria-current="isActive(i) ? 'page' : undefined"
-                        :aria-label="mini ? i.label : undefined"
                         v-tooltip.right="mini ? i.label : null"
-                        ><component :is="i.icon" :size="20" :filled="isActive(i)" class="shrink-0" /><template v-if="!mini">{{ i.label }}</template></Link
+                        ><!-- Recolhido, o nome fica só para o leitor de tela (sr-only, no lugar do aria-label, que escondia o número de
+                             conversas aguardando do Atendimento). --><component :is="i.icon" :size="20" :filled="isActive(i)" class="shrink-0" /><span :class="{ 'sr-only': mini }">{{ i.label }}</span></Link
                     >
                 </nav>
                 <div class="shrink-0 p-3" :class="{ 'pb-1': !mini }">
-                    <button
-                        type="button"
+                    <!-- Navegação: link (abre em outra aba, o leitor de tela diz "link"), no lugar do botão com router.visit. -->
+                    <Link
+                        :href="route('home')"
                         class="flex items-center gap-3 rounded-sm text-sm font-medium text-white/80 hover:bg-white/10"
                         :class="mini ? 'mx-auto h-10 w-10 justify-center' : 'w-full px-3 py-2'"
-                        :aria-label="mini ? 'Voltar ao app' : undefined"
                         v-tooltip.right="mini ? 'Voltar ao app' : null"
-                        @click="router.visit(route('home'))"
                     >
-                        <ArrowLeft :size="20" class="shrink-0" /><template v-if="!mini">Voltar ao app</template>
-                    </button>
+                        <ArrowLeft :size="20" class="shrink-0" /><span :class="{ 'sr-only': mini }">Voltar ao app</span>
+                    </Link>
                 </div>
-                <p v-if="!mini" class="px-6 pb-2 text-[11px] text-white/40">Versão {{ page.props.app.version }}</p>
+                <!-- 11 px em branco a 60% sobre o nanquim (o de 40% ficava abaixo do contraste de 4,5:1 do texto pequeno). -->
+                <p v-if="!mini" class="px-6 pb-2 text-[11px] text-white/60">Versão {{ page.props.app.version }}</p>
             </div>
         </aside>
         <div class="flex min-w-0 flex-1 flex-col bg-white">
-            <header ref="headerEl" class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-100 bg-white px-4 lg:relative lg:px-8">
+            <!-- Recuo lateral igual ao do conteúdo (px-4 · sm:px-8 · lg:px-12): o botão de expandir e a busca alinham com o título. -->
+            <header ref="headerEl" class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-100 bg-white px-4 sm:px-8 lg:relative lg:px-12">
                 <button
                     type="button"
                     class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden"
@@ -166,19 +178,29 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
                 </button>
                 <SuperadminSearch v-if="user" class="hidden sm:block" />
                 <div class="ml-auto flex items-center gap-2">
-                    <button v-if="user" type="button" class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 sm:hidden" aria-label="Pesquisar" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">
+                    <button
+                        v-if="user"
+                        type="button"
+                        class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 sm:hidden"
+                        :aria-label="searchOpen ? 'Fechar a pesquisa' : 'Pesquisar'"
+                        :aria-expanded="searchOpen"
+                        aria-controls="busca-celular"
+                        @click="searchOpen = !searchOpen"
+                    >
                         <component :is="searchOpen ? X : Search" :size="24" />
                     </button>
                     <NotificationBell v-if="user" />
                     <UserMenu v-if="user" :user="user" :items="menu" />
                 </div>
             </header>
-            <div v-if="user && searchOpen" class="sticky top-16 z-30 border-b border-ink-100 bg-white px-4 py-2 sm:hidden">
+            <div v-if="user && searchOpen" id="busca-celular" class="sticky top-16 z-30 border-b border-ink-100 bg-white px-4 py-2 sm:hidden">
                 <SuperadminSearch class="!w-full" autofocus />
             </div>
-            <main class="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:p-8">
+            <!-- Espaçamento de página do design system (o mesmo do app): px-4 py-6 · sm:px-8 · lg:px-12 lg:py-8. tabindex -1: alvo
+                 do "Pular para o conteúdo"; inert com o menu do celular aberto por cima. -->
+            <main id="conteudo" tabindex="-1" class="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:px-12 lg:py-8" :inert="mobileOpen">
                 <!-- Título e botões da página no conteúdo, como no app (o cabeçalho fica com o sino e o menu do usuário). -->
-                <Link v-if="back" :href="back.href" class="mb-4 inline-flex items-center gap-1 text-sm text-ink-700 hover:text-ink-900"><ArrowLeft :size="18" />{{ back.label }}</Link>
+                <UiBackLink v-if="back" :href="back.href" :label="back.label" :action="back.action" />
                 <UiPageHeader v-else :title="title" class="mb-6"><slot name="actions" /></UiPageHeader>
                 <slot />
             </main>

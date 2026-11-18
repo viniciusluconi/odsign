@@ -28,8 +28,9 @@ function bySms() {
         <UiAlert v-if="notice" :tone="notice.tone" class="mb-5">{{ notice.text }}</UiAlert>
         <UiAlert v-if="status" tone="success" class="mb-5">{{ status }}</UiAlert>
         <form class="space-y-4" @submit.prevent="submit">
-            <UiInput id="email" v-model="form.email" label="E-mail" type="email" autocomplete="username" required autofocus :error="form.errors.email" />
-            <UiInput id="password" v-model="form.password" label="Senha" type="password" autocomplete="current-password" required :error="form.errors.password" />
+            <!-- Com o e-mail já preenchido (vindo do cadastro ou do código por SMS), o foco vai direto para a senha -->
+            <UiInput id="email" v-model="form.email" label="E-mail" type="email" autocomplete="username" required :autofocus="!email" :error="form.errors.email" />
+            <UiInput id="password" v-model="form.password" label="Senha" type="password" autocomplete="current-password" required :autofocus="!!email" :error="form.errors.password" />
             <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <UiCheckbox v-model="form.remember" label="Manter conectado" />
                 <Link :href="route('password.request')" class="text-sm text-accent-600 hover:underline">Esqueci minha senha</Link>

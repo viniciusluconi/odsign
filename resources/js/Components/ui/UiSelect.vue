@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useAttrs, useId, watch, type Component } from 'vue';
 import { ChevronDown } from '@/icons';
-import UiField from './UiField.vue';
+import UiField, { fieldDescription } from './UiField.vue';
 
 export interface SelectOption {
     value: string | number | null;
@@ -11,6 +11,12 @@ export interface SelectOption {
     icon?: Component;
 }
 
+/**
+ * Seleção de uma opção (combobox com lista própria, no lugar do <select> nativo): rótulo, ajuda e erro pelo UiField,
+ * teclado completo (↑ ↓ Home End, Enter, Esc, digitar a primeira letra), lista no <body> sem ser cortada por tabelas.
+ * `placeholder` vira a opção vazia (null). `size="sm"` nos filtros e na paginação; `variant="bare"` sem borda, embutido
+ * (chips, campos sobre o PDF). Opção com `icon` mostra o ícone na lista e no campo. Sem `label`, passe `aria-label`.
+ */
 defineOptions({ inheritAttrs: false });
 const props = withDefaults(
     defineProps<{
@@ -44,6 +50,7 @@ const triggerAttrs = computed(() => {
 const uid = useId();
 const triggerId = computed(() => props.id ?? `sel-${uid}`);
 const listId = computed(() => `${triggerId.value}-list`);
+const describedBy = computed(() => fieldDescription(triggerId.value, props.error, props.help, attrs['aria-describedby']));
 
 const allOptions = computed<SelectOption[]>(() => (props.placeholder ? [{ value: null, label: props.placeholder }, ...props.options] : props.options));
 const current = computed(() => props.options.find((o) => o.value === model.value) ?? null);
@@ -55,6 +62,7 @@ const active = ref(-1);
 const trigger = ref<HTMLButtonElement | null>(null);
 const list = ref<HTMLUListElement | null>(null);
 const pos = ref<Record<string, string>>({});
+const MARGIN = 8;
 
 function place() {
     const el = trigger.value;
@@ -64,12 +72,24 @@ function place() {
     const spaceAbove = r.top;
     const up = spaceBelow < 240 && spaceAbove > spaceBelow;
     const maxH = Math.max(120, Math.min(320, (up ? spaceAbove : spaceBelow) - 12));
+    const vw = document.documentElement.clientWidth;
+    // Dentro da tela (celular de 390 px): nunca mais larga que ela, e a lista que passaria da borda direita volta para a
+    // esquerda depois de medida (`fit`).
     pos.value = {
-        left: `${r.left}px`,
-        minWidth: `${r.width}px`,
+        left: `${Math.max(MARGIN, Math.min(r.left, vw - r.width - MARGIN))}px`,
+        minWidth: `${Math.min(r.width, vw - 2 * MARGIN)}px`,
+        maxWidth: `${vw - 2 * MARGIN}px`,
         maxHeight: `${maxH}px`,
         ...(up ? { bottom: `${window.innerHeight - r.top + 4}px` } : { top: `${r.bottom + 4}px` }),
     };
+    nextTick(fit);
+}
+function fit() {
+    const el = list.value;
+    if (!el) return;
+    const vw = document.documentElement.clientWidth;
+    const { left, width } = el.getBoundingClientRect();
+    if (left + width > vw - MARGIN) pos.value = { ...pos.value, left: `${Math.max(MARGIN, vw - width - MARGIN)}px` };
 }
 
 function scrollActive() {
@@ -195,7 +215,8 @@ const triggerClasses = computed(() => {
     return [
         'w-full rounded-md border bg-white pl-3 pr-2',
         props.error ? 'border-danger-600' : 'border-ink-500',
-        props.size === 'sm' ? 'h-8 text-sm' : 'h-10',
+        // sm: 32 px com a área de toque de 40 (ods-hit, app.css).
+        props.size === 'sm' ? 'ods-hit h-8 text-sm' : 'h-10',
     ];
 });
 </script>
@@ -212,9 +233,11 @@ const triggerClasses = computed(() => {
             :aria-controls="listId"
             :aria-activedescendant="open && active >= 0 ? `${listId}-${active}` : undefined"
             :aria-invalid="error ? true : undefined"
+            :aria-required="required || undefined"
             :disabled="disabled"
             v-bind="triggerAttrs"
-            class="flex min-w-0 items-center gap-2 text-left text-ink-900 disabled:cursor-not-allowed disabled:opacity-50"
+            :aria-describedby="describedBy"
+            class="flex min-w-0 items-center gap-2 text-left text-ink-900 disabled:opacity-50"
             :class="triggerClasses"
             @click="toggle"
             @keydown="onKey"
@@ -241,9 +264,9 @@ const triggerClasses = computed(() => {
                     role="option"
                     :aria-selected="o.value === (model ?? null)"
                     :aria-disabled="o.disabled || undefined"
-                    class="flex items-center gap-2 px-4 py-2 text-left text-sm whitespace-nowrap"
+                    class="flex items-center gap-2 px-4 py-2 text-left text-sm sm:whitespace-nowrap"
                     :class="[
-                        o.disabled ? 'cursor-not-allowed opacity-40' : 'text-ink-900',
+                        o.disabled ? 'opacity-40' : 'text-ink-900',
                         i === active && !o.disabled ? 'bg-ink-050' : '',
                         o.value === (model ?? null) ? 'font-medium text-accent-600' : '',
                     ]"

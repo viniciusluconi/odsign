@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { MessageSquareText } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
-import UiInput from '@/Components/ui/UiInput.vue';
+import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
+import UiResendButton from '@/Components/ui/UiResendButton.vue';
+import UiSegmented from '@/Components/ui/UiSegmented.vue';
+import { useCountdown } from '@/composables/useCountdown';
 import { phoneError } from '@/lib/phone';
 
 /**
@@ -37,14 +40,7 @@ watch(
     () => props.step,
     (s) => (step.value = s),
 );
-const wait = ref(props.resendIn);
-let timer: ReturnType<typeof setInterval> | undefined;
-onMounted(() => (timer = setInterval(() => (wait.value = Math.max(0, wait.value - 1)), 1000)));
-onBeforeUnmount(() => clearInterval(timer));
-watch(
-    () => props.resendIn,
-    (v) => (wait.value = v),
-);
+const { wait } = useCountdown(() => props.resendIn);
 
 const localError = computed(() => phoneError(phoneForm.phone));
 function send() {
@@ -57,7 +53,6 @@ function resend() {
 function verify() {
     codeForm.post(route('phone.verify'), { preserveScroll: true });
 }
-const onlyDigits = (v: string | number | null | undefined) => (codeForm.code = String(v ?? '').replace(/\D/g, '').slice(0, 6));
 const title = computed(() => (props.changing ? 'Alterar celular' : 'Confirme seu celular'));
 const subtitle = computed(() =>
     props.changing ? `Número atual: ${props.current}. O novo número só vale depois do código enviado a ele.` : 'Para liberar o acesso, confirme o seu celular com um código de 6 dígitos.',
@@ -74,50 +69,28 @@ const subtitle = computed(() =>
             <UiPhoneInput id="phone" v-model="phoneForm.phone" :label="changing ? 'Novo celular' : 'Celular'" required autofocus :error="phoneForm.errors.phone || localError" help="Com DDD. Fora do Brasil, comece com + e o código do país." />
             <div v-if="channels.length > 1">
                 <p id="phone-channel-label" class="ods-label">Receber o código por</p>
-                <div class="flex rounded-md bg-ink-050 p-0.5" role="radiogroup" aria-labelledby="phone-channel-label">
-                    <button
-                        v-for="c in channels"
-                        :key="c.value"
-                        type="button"
-                        role="radio"
-                        :aria-checked="phoneForm.channel === c.value"
-                        class="flex h-9 flex-1 items-center justify-center gap-2 rounded-md px-3 text-sm"
-                        :class="phoneForm.channel === c.value ? 'bg-white font-medium text-ink-900 shadow-sm' : 'text-ink-700 hover:text-ink-900'"
-                        @click="phoneForm.channel = c.value"
-                    >
-                        <component :is="c.value === 'sms' ? MessageSquareText : WhatsAppIcon" :size="18" />{{ c.label }}
-                    </button>
-                </div>
+                <UiSegmented
+                    :model-value="phoneForm.channel"
+                    :options="channels.map((c) => ({ ...c, icon: c.value === 'sms' ? MessageSquareText : WhatsAppIcon }))"
+                    labelledby="phone-channel-label"
+                    @update:model-value="(v) => (phoneForm.channel = v as Channel)"
+                />
             </div>
             <UiButton type="submit" variant="primary" block :loading="phoneForm.processing" :disabled="!available || !phoneForm.phone || !!localError">Enviar código {{ by }}</UiButton>
         </form>
 
         <!-- 2) O código recebido -->
         <form v-else class="space-y-4" @submit.prevent="verify">
-            <div class="flex items-start gap-3 rounded-canto bg-accent-100 p-3 text-sm">
-                <component :is="ChannelIcon" :size="20" class="shrink-0 text-accent-600" />
-                <p class="min-w-0">Enviamos um código {{ by }} para <b class="tabular-nums">{{ masked }}</b>.</p>
-            </div>
-            <UiInput
-                id="code"
-                :model-value="codeForm.code"
-                label="Código de 6 dígitos"
-                inputmode="numeric"
-                autocomplete="one-time-code"
-                maxlength="6"
-                required
-                autofocus
-                class="text-center text-2xl tracking-[0.5em] tabular-nums"
-                :error="codeForm.errors.code"
-                :help="`O código vale por ${ttl} minutos.`"
-                @update:model-value="onlyDigits"
-            />
+            <UiAlert tone="accent" :icon="ChannelIcon">
+                <p>Enviamos um código {{ by }} para <b class="tabular-nums">{{ masked }}</b>.</p>
+            </UiAlert>
+            <UiCodeInput id="code" v-model="codeForm.code" required autofocus :error="codeForm.errors.code" :help="`O código vale por ${ttl} minutos.`" />
             <UiButton type="submit" variant="primary" block :loading="codeForm.processing" :disabled="codeForm.code.length !== 6">Confirmar</UiButton>
-            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
-                <button type="button" class="text-accent-600 hover:underline disabled:text-ink-500 disabled:no-underline" :disabled="wait > 0 || phoneForm.processing" @click="resend">{{ wait > 0 ? `Reenviar em ${wait} s` : 'Reenviar código' }}</button>
-                <button type="button" class="text-accent-600 hover:underline" @click="step = 'phone'">Usar outro número</button>
+            <div class="flex flex-wrap items-center justify-between gap-x-4 text-sm">
+                <UiResendButton :wait="wait" :sending="phoneForm.processing" @resend="resend" />
+                <button type="button" class="inline-flex min-h-11 items-center text-accent-600 hover:underline" @click="step = 'phone'">Usar outro número</button>
             </div>
-            <p v-if="phoneForm.errors.phone" class="ods-error">{{ phoneForm.errors.phone }}</p>
+            <p v-if="phoneForm.errors.phone" class="ods-error" role="alert">{{ phoneForm.errors.phone }}</p>
         </form>
 
         <template #below>

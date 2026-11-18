@@ -51,7 +51,17 @@ class ReviewAgent
     public function run(ModuleReview $review): ModuleReview
     {
         $this->review = $review;
-        $this->target = ReviewTarget::find($review->feature_key) ?? throw new RuntimeException("Módulo ou integração não encontrado: {$review->feature_key}.");
+        $target = ReviewTarget::find($review->feature_key);
+        if (! $target) {
+            // Item que saiu do catálogo (ou funcionalidade removida) entre o pedido e o início: encerra como erro na hora.
+            if (ModuleReview::whereKey($review->getKey())->whereNull('finished_at')->update(['finished_at' => now()])) {
+                $review->appendLogNow("Item não encontrado no catálogo de revisões: {$review->feature_key}.");
+                $review->fill(['status' => 'error', 'summary' => 'O item revisado não existe mais no catálogo de revisões.', 'finished_at' => now(), 'heartbeat_at' => now()])->save();
+            }
+
+            return $review->refresh();
+        }
+        $this->target = $target;
         $this->tools = new ReviewTools($review, $this->target, $this->workspace, $this->checks);
         $this->tools->usage = ['input' => 0, 'output' => 0, 'cache_read' => 0, 'cache_write' => 0, 'turns' => 0];
         $subscription = $this->ai->mode() === 'subscription';
@@ -361,6 +371,9 @@ class ReviewAgent
     protected function systemPrompt(): string
     {
         $rules = trim((string) @file_get_contents($this->workspace->root().'/CLAUDE.md'));
+        if ($this->target->isInterface()) {
+            return $this->interfacePrompt($rules);
+        }
         $what = $this->target->isIntegration() ? 'uma integração externa' : 'um módulo';
         $it = $this->target->isIntegration() ? 'a integração revisada' : 'o módulo revisado';
         $integration = $this->target->isIntegration()
@@ -386,6 +399,31 @@ class ReviewAgent
         TXT;
     }
 
+    /**
+     * Revisão de interface (UI/UX): mesmo mecanismo e mesmas regras de conclusão, com o olhar de design de produto e de
+     * frontend. A IA não vê as telas: revisa pelo código, com a identidade visual e o design system como referência.
+     */
+    protected function interfacePrompt(string $rules): string
+    {
+        return <<<TXT
+        Você é um designer de produto e engenheiro de frontend sênior revisando a interface do ODSign (plataforma de assinatura eletrônica em Laravel 13 + Inertia 2 + Vue 3/TypeScript + Tailwind 4). Trabalha direto no código local, na branch main, por meio das ferramentas disponíveis. Escreva em português do Brasil.
+
+        Objetivo: deixar a área revisada ÍNTEGRA em UI/UX, ou seja: fiel à identidade visual v2 e ao design system (cores, tipografia, ícones, espaçamento e componentes), com os padrões que se repetem centralizados em componentes (o kit em resources/js/Components/ui e os do Superadmin em resources/js/Components/Superadmin), simples de usar (o mínimo de passos, campos e janelas; uma ação principal por área), responsiva (390 px sem rolagem lateral; 1534 × 694 sem cortes), acessível (rótulos, foco, teclado e leitores de tela), sem regressões e com todas as verificações passando.
+
+        Como trabalhar:
+        - Comece pelas referências: as regras do projeto (abaixo), docs/engenharia-reversa/DESIGN-SYSTEM.md e docs/identidade-visual/12-handoff-claude-code/LEIA-ME-CLAUDE-CODE.md; depois leia o kit (resources/js/Components/ui) e as telas do escopo. Você não vê as telas: confira pelo código (classes, componentes, estados e textos) e nunca suponha o conteúdo de um arquivo sem lê-lo.
+        - Procure problemas reais: padrões repetidos que deveriam ser um componente, componentes do kit ignorados (markup copiado no lugar de UiBadge, UiIconAvatar, UiEmptyState, UiCard, UiDataTable, UiDropdown...), estilos fora dos tokens, ícones fora da escala, hierarquia confusa (várias ações principais, botões fora do lugar), estados que faltam (carregando, vazio, erro, desabilitado com a dica), textos fora do glossário do produto, quebras no celular e falhas de acessibilidade.
+        - Corrija com mudanças seguras, no estilo do código existente: ao centralizar, troque todas as cópias e mantenha o visual das telas que já seguem o padrão; mude o layout só para corrigir uma violação clara das regras ou um problema de uso. Não mude regras de negócio, rotas, permissões, textos jurídicos nem as decisões de produto registradas no CLAUDE.md. Melhoria maior que dependa de decisão de produto vai para o relatório e para o registro, em "Para decidir", em vez de ser feita.
+        - Ao mudar props, emits, slots ou um componente compartilhado, procure todos os usos (search) e ajuste-os. Rode vue_tsc, eslint e build com run_check enquanto trabalha, e php_tests quando mexer no que os testes de páginas cobrem (props do Inertia, controllers).
+        - Registre a integridade em {$this->docPath()} (crie se não existir): o que a área cobre, os padrões e componentes adotados (com o caminho de cada um) e uma seção "Integridade" com a data desta revisão, os achados, as correções, as verificações executadas, o status e o que ficou "Para decidir". Mantenha as revisões anteriores do arquivo (acrescente a nova no topo da seção). Se uma correção mudar o que está documentado (ex.: docs/superadmin.md ou docs/engenharia-reversa/DESIGN-SYSTEM.md), atualize também esse documento.
+        - Não há git de escrita nem comandos livres: não tente commit, push, deploy, instalar pacotes ou alterar infraestrutura. Arquivos de infraestrutura, scripts (inclusive o gerador de ícones), dependências e o próprio mecanismo de revisão são somente leitura; se algo ali precisar mudar, descreva no relatório.
+        - Ao terminar, chame finish com status "integro". O sistema roda todas as verificações e confere o registro na documentação; se algo falhar, você recebe as falhas e continua. Use "nao_integro" só se for realmente impossível corrigir dentro do código, explicando o motivo concreto.
+
+        Regras do projeto (CLAUDE.md):
+        {$rules}
+        TXT;
+    }
+
     protected function modulePrompt(): string
     {
         $t = $this->target;
@@ -394,7 +432,19 @@ class ReviewAgent
         $hits = $this->entryPoints();
         $date = Dates::dateTime(now());
         $guidance = $t->guidance !== '' ? "\nEscopo específico:\n".$t->guidance."\n" : '';
-        $noun = $t->isIntegration() ? 'a integração' : 'o módulo';
+        $noun = $t->noun();
+        if ($t->isInterface()) {
+            return <<<TXT
+            Revise a interface do ODSign na área "{$t->name}" ({$t->scope}). Data/hora desta revisão: {$date}.
+            {$guidance}
+            Arquivos do escopo (lista automática, com o número de linhas; o escopo inclui também quem usa esses arquivos):
+            {$hits}
+
+            {$existing}
+
+            Siga as instruções do sistema: leia as referências e as telas, encontre e corrija os problemas de UI/UX, centralize o que se repete, rode as verificações, registre a integridade em {$doc} e conclua com finish.
+            TXT;
+        }
 
         return <<<TXT
         Revise {$noun} "{$t->name}" ({$t->scope}). Data/hora desta revisão: {$date}.
@@ -408,9 +458,12 @@ class ReviewAgent
         TXT;
     }
 
-    /** Ocorrências dos termos do alvo (chave da funcionalidade, classes da integração etc.). */
+    /** Ocorrências dos termos do alvo (chave da funcionalidade, classes da integração etc.) ou os arquivos das pastas dele. */
     protected function entryPoints(): string
     {
+        if ($this->target->paths) {
+            return $this->scopeFiles();
+        }
         $terms = $this->target->terms;
         $args = ['git', '-c', 'safe.directory=*', 'grep', '-n', '-I', '-F', '--untracked'];
         foreach ($terms as $t) {
@@ -421,6 +474,24 @@ class ReviewAgent
         $lines = array_slice(array_filter(explode("\n", trim($res->output()))), 0, 80);
 
         return $lines ? implode("\n", array_map(fn ($l) => '- '.mb_strimwidth($l, 0, 220, '…'), $lines)) : '- (nenhuma ocorrência direta; procure pelo nome)';
+    }
+
+    /** Arquivos versionados (e novos) das pastas do alvo, com o número de linhas, do maior para o menor. */
+    protected function scopeFiles(): string
+    {
+        $res = Process::path($this->workspace->root())->timeout(30)->run(['git', '-c', 'safe.directory=*', 'ls-files', '--cached', '--others', '--exclude-standard', '--', ...$this->target->paths]);
+        $files = [];
+        foreach (array_unique(array_filter(explode("\n", trim($res->output())))) as $f) {
+            $path = $this->workspace->root().'/'.$f;
+            $files[$f] = is_file($path) ? substr_count((string) file_get_contents($path), "\n") : 0;
+        }
+        if (! $files) {
+            return '- (nenhum arquivo encontrado nas pastas do escopo)';
+        }
+        arsort($files);
+        $lines = array_map(fn ($f, $n) => "- {$f} ({$n} linhas)", array_keys($files), $files);
+
+        return implode("\n", array_slice($lines, 0, 150)).(count($lines) > 150 ? "\n- … e mais ".(count($lines) - 150).' arquivos (list_files mostra todos)' : '');
     }
 
     /**

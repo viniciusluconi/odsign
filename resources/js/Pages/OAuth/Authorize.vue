@@ -7,7 +7,7 @@ import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
-import { formatDate } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 
 /**
  * Tela de consentimento de um aplicativo (OAuth 2.0): quem pede, em qual conta e com qual usuário ("Entrar com outra
@@ -47,7 +47,7 @@ const statusTone = computed(() => {
 const statusText = computed(() => {
     const p = props.plan;
     if (!p) return '';
-    return p.until ? `${p.status_label} até ${formatDate(p.until)}` : p.status_label;
+    return p.until ? `${p.status_label} até ${formatDateTime(p.until)}` : p.status_label;
 });
 const quota = (u: Usage, unit: string, perMonth = true) =>
     u.limit === null ? `${unit} ilimitados` : u.limit === 0 ? `${unit} não incluídos` : `${u.used} de ${u.limit} ${unit.toLowerCase()}${perMonth ? ' no mês' : ''}`;
@@ -118,7 +118,7 @@ const usageLines = computed(() =>
                     <p class="text-sm font-medium">O {{ client.name }} poderá:</p>
                     <ul class="mt-3 space-y-3">
                         <li v-for="s in scopes" :key="s.key" class="flex items-start gap-3 text-sm">
-                            <component :is="iconFor(s.icon)" :size="20" class="mt-0.5 shrink-0 text-ink-500" />
+                            <component :is="iconFor(s.icon)" :size="20" class="shrink-0 text-ink-700" />
                             <div>
                                 <p class="font-medium">{{ s.label }}</p>
                                 <p class="text-ink-700">{{ s.description }}</p>

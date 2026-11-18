@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { BadgePercent, MoreVertical, Plus } from '@/icons';
+import { BadgePercent, Plus } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
@@ -19,7 +19,7 @@ import CouponUsesDrawer from '@/Components/Superadmin/CouponUsesDrawer.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { planTabs } from '@/Components/Superadmin/planTabs';
 import { formatDate, money } from '@/lib/format';
-import { toast } from '@/lib/toast';
+import { copyText } from '@/lib/clipboard';
 
 /**
  * Superadmin › Planos › Cupons: cupons de desconto da contratação online (a pessoa informa o código na página de
@@ -157,14 +157,7 @@ const examples = computed(() =>
 const tooLow = computed(() => examples.value.filter((e) => e.to < props.minCharge));
 
 // ---- Ações da linha ----
-async function copy(c: Coupon) {
-    try {
-        await navigator.clipboard.writeText(c.code);
-        toast(`Código ${c.code} copiado.`);
-    } catch {
-        toast('Não foi possível copiar. Selecione o código e copie.', 'error');
-    }
-}
+const copy = (c: Coupon) => copyText(c.code, `Código ${c.code}`);
 const usesOf = ref<Coupon | null>(null);
 const menu = (c: Coupon) =>
     c.deleted
@@ -207,7 +200,7 @@ const menu = (c: Coupon) =>
                 </thead>
                 <tbody>
                     <tr v-for="c in coupons" :key="c.id" :class="{ 'opacity-60': c.deleted }">
-                        <td class="w-full max-w-0 md:w-auto md:max-w-none">
+                        <td class="w-full max-w-0">
                             <button type="button" class="flex w-full min-w-0 items-center gap-3 text-left" :disabled="c.deleted" @click="open(c)">
                                 <UiIconAvatar :icon="BadgePercent" :color-index="c.id" size="md" />
                                 <span class="min-w-0">
@@ -243,7 +236,7 @@ const menu = (c: Coupon) =>
                             </div>
                         </td>
                         <td>
-                            <UiDropdown :items="menu(c)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para o cupom ${c.code}`"><MoreVertical :size="24" /></button></UiDropdown>
+                            <UiRowMenu :items="menu(c)" :label="`Ações para o cupom ${c.code}`" />
                         </td>
                     </tr>
                 </tbody>

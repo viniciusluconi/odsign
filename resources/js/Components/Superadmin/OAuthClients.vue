@@ -8,6 +8,8 @@ import UiCopyField from '@/Components/ui/UiCopyField.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import { formatDate, relativeTime } from '@/lib/format';
+import ConfirmDialog from './ConfirmDialog.vue';
+import { useConfirm } from './useConfirm';
 
 /**
  * Aplicativos OAuth (aplicativos conectados) em Superadmin › Integrações: os cadastrados pelo `php artisan
@@ -28,8 +30,20 @@ export interface OAuthClientRow {
 }
 defineProps<{ clients: OAuthClientRow[] }>();
 const busy = ref<number | null>(null);
+const post = (c: OAuthClientRow, done?: () => void) =>
+    router.post(route('superadmin.integrations.oauth.toggle', c.id), {}, { preserveScroll: true, onStart: () => (busy.value = c.id), onFinish: () => ((busy.value = null), done?.()) });
+// Desligar corta o aplicativo de todas as contas na hora: confirma com o alcance, como as integrações. Ligar não pede.
+const { request: confirmRequest, ask } = useConfirm();
 function toggle(c: OAuthClientRow) {
-    router.post(route('superadmin.integrations.oauth.toggle', c.id), {}, { preserveScroll: true, onStart: () => (busy.value = c.id), onFinish: () => (busy.value = null) });
+    if (!c.active) return post(c);
+    ask({
+        title: `Desligar ${c.name}?`,
+        details: [{ label: 'Contas conectadas', value: String(c.active_connections) }],
+        body: ['O aplicativo deixa de abrir a autorização e os tokens dele param de valer em todas as contas, até você ligar de novo.'],
+        confirm: 'Desligar',
+        danger: true,
+        run: (done) => post(c, done),
+    });
 }
 </script>
 
@@ -69,5 +83,6 @@ function toggle(c: OAuthClientRow) {
                 </div>
             </li>
         </ul>
+        <ConfirmDialog v-model:request="confirmRequest" />
     </UiCard>
 </template>

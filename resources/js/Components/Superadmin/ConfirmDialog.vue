@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import UiButton from '@/Components/ui/UiButton.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import type { ConfirmRequest } from './useConfirm';
 
@@ -28,10 +29,7 @@ function confirm() {
     <UiModal v-model:open="open" :title="request?.title" size="sm" :dismissible="!busy">
         <template v-if="request">
             <dl v-if="request.details?.length" class="mb-4 space-y-2 rounded-canto bg-surface-muted px-4 py-3 text-sm">
-                <div v-for="d in request.details" :key="d.label" class="flex justify-between gap-3">
-                    <dt class="shrink-0 text-ink-700">{{ d.label }}</dt>
-                    <dd class="min-w-0 text-right font-medium break-words">{{ d.value }}</dd>
-                </div>
+                <UiDetail v-for="d in request.details" :key="d.label" :label="d.label"><span class="font-medium">{{ d.value }}</span></UiDetail>
             </dl>
             <div class="space-y-2 text-sm">
                 <p v-for="(p, i) in paragraphs" :key="i">{{ p }}</p>

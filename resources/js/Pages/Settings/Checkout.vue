@@ -9,6 +9,10 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
+import UiSegmented from '@/Components/ui/UiSegmented.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
+import UiCard from '@/Components/ui/UiCard.vue';
+import { copyText } from '@/lib/clipboard';
 import { formatDate, money } from '@/lib/format';
 import { http, HttpError } from '@/lib/http';
 import { toast } from '@/lib/toast';
@@ -85,6 +89,10 @@ function setCycle(c: Cycle) {
     if (id) planId.value = id;
 }
 const per = (c: Cycle | null) => (c === 'yearly' ? 'ano' : 'mês');
+const cycleOptions = computed(() => [
+    { value: 'yearly', label: 'Anual', hint: props.offer.yearly?.savings_pct ? `−${props.offer.yearly.savings_pct}%` : null },
+    { value: 'monthly', label: 'Mensal' },
+]);
 const renewal = computed(() => {
     const [y, m, d] = props.today.split('-').map(Number);
     const date = cycle.value === 'yearly' ? new Date(Date.UTC(y + 1, m - 1, d)) : new Date(Date.UTC(y, m, d));
@@ -314,14 +322,7 @@ function otherMethod() {
 function cancelOrder() {
     router.post(route('settings.plan.cancel'));
 }
-async function copy(text: string, what: string) {
-    try {
-        await navigator.clipboard.writeText(text);
-        toast(`${what} copiado.`);
-    } catch {
-        toast('Não foi possível copiar. Selecione o texto e copie.', 'error');
-    }
-}
+const copy = (text: string, what: string) => copyText(text, what);
 /** "2026-11-11 23:59:59" (horário de Brasília, como o Asaas manda) → "11/11/2026 às 23:59". */
 function pixExpiry(v: string | null): string | null {
     const m = v ? /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(v) : null;
@@ -359,37 +360,16 @@ const appName = computed(() => usePage().props.app.name);
                             <UiBadge v-if="offer.badge" tone="info">{{ offer.badge }}</UiBadge>
                         </div>
                         <p v-if="offer.description" class="mt-1 text-sm text-ink-700">{{ offer.description }}</p>
-                        <div v-if="canToggle && !order" class="mt-4 flex rounded-sm border border-ink-100 bg-ink-050 p-0.5" role="group" aria-label="Periodicidade da cobrança">
-                            <button type="button" class="flex-1 rounded-sm px-3 py-1.5 text-sm" :class="cycle === 'yearly' ? 'bg-white font-semibold shadow-sm' : 'text-ink-700'" :aria-pressed="cycle === 'yearly'" @click="setCycle('yearly')">
-                                Anual<span v-if="offer.yearly?.savings_pct" class="ml-1 text-xs font-semibold text-success-600">−{{ offer.yearly.savings_pct }}%</span>
-                            </button>
-                            <button type="button" class="flex-1 rounded-sm px-3 py-1.5 text-sm" :class="cycle === 'monthly' ? 'bg-white font-semibold shadow-sm' : 'text-ink-700'" :aria-pressed="cycle === 'monthly'" @click="setCycle('monthly')">
-                                Mensal
-                            </button>
-                        </div>
+                        <UiSegmented v-if="canToggle && !order" class="mt-4" :model-value="cycle" :options="cycleOptions" label="Periodicidade da cobrança" @update:model-value="(v) => setCycle(v as Cycle)" />
                     </div>
                     <div class="space-y-3 p-5 text-sm">
+                        <!-- Linhas do recibo: o preço em nanquim, os descontos em verde (o rótulo com a cor da linha). -->
                         <dl class="space-y-2">
-                            <div class="flex justify-between gap-4">
-                                <dt>Plano {{ orderPlan }} {{ shownCycle === 'yearly' ? 'anual' : 'mensal' }}</dt>
-                                <dd class="tabular-nums">{{ money(shownDiscount ? shownList : shownPrice) }}</dd>
-                            </div>
-                            <div v-if="shownPlanDiscount" class="flex justify-between gap-4 text-success-600">
-                                <dt>Desconto de {{ shownPlanDiscountPct }}%</dt>
-                                <dd class="tabular-nums">−{{ money(shownPlanDiscount) }}</dd>
-                            </div>
-                            <div v-if="shownCoupon" class="flex justify-between gap-4 text-success-600">
-                                <dt>Cupom {{ shownCoupon.code }} ({{ shownCoupon.pct }}%)</dt>
-                                <dd class="tabular-nums">−{{ money(shownCoupon.discount) }}</dd>
-                            </div>
-                            <div v-if="shownCycle === 'yearly' && offer.yearly" class="flex justify-between gap-4 text-ink-700">
-                                <dt>Equivale a</dt>
-                                <dd class="tabular-nums">{{ money(shownPerMonth) }}/mês</dd>
-                            </div>
-                            <div v-if="shownCycle === 'yearly' && offer.yearly?.savings_value" class="flex justify-between gap-4 text-success-600">
-                                <dt>Economia em relação ao mensal</dt>
-                                <dd class="tabular-nums">−{{ money(offer.yearly.savings_value) }}</dd>
-                            </div>
+                            <UiDetail inherit :label="`Plano ${orderPlan} ${shownCycle === 'yearly' ? 'anual' : 'mensal'}`"><span class="tabular-nums">{{ money(shownDiscount ? shownList : shownPrice) }}</span></UiDetail>
+                            <UiDetail v-if="shownPlanDiscount" inherit class="text-success-600" :label="`Desconto de ${shownPlanDiscountPct}%`"><span class="tabular-nums">−{{ money(shownPlanDiscount) }}</span></UiDetail>
+                            <UiDetail v-if="shownCoupon" inherit class="text-success-600" :label="`Cupom ${shownCoupon.code} (${shownCoupon.pct}%)`"><span class="tabular-nums">−{{ money(shownCoupon.discount) }}</span></UiDetail>
+                            <UiDetail v-if="shownCycle === 'yearly' && offer.yearly" label="Equivale a"><span class="text-ink-700 tabular-nums">{{ money(shownPerMonth) }}/mês</span></UiDetail>
+                            <UiDetail v-if="shownCycle === 'yearly' && offer.yearly?.savings_value" inherit class="text-success-600" label="Economia em relação ao mensal"><span class="tabular-nums">−{{ money(offer.yearly.savings_value) }}</span></UiDetail>
                         </dl>
 
                         <!-- Cupom de desconto, em destaque (fundo névoa, raio 8): conferido na hora; com o pedido gerado, fica só a linha acima -->
@@ -469,12 +449,11 @@ const appName = computed(() => usePage().props.app.name);
                 </section>
 
                 <!-- Pix gerado -->
-                <section v-else-if="order?.state === 'awaiting' && order.method === 'pix'" class="rounded-lg border border-ink-100 bg-white p-6">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h2 class="flex items-center gap-2 text-lg font-semibold"><QrCode :size="20" class="text-accent-600" />Pague com Pix</h2>
+                <UiCard v-else-if="order?.state === 'awaiting' && order.method === 'pix'" title="Pague com Pix">
+                    <template #actions>
                         <span class="inline-flex items-center gap-2 text-sm text-ink-700" aria-live="polite"><UiSpinner size="sm" label="Aguardando" />Aguardando pagamento</span>
-                    </div>
-                    <div v-if="order.pix" class="mt-5 grid grid-cols-1 gap-6 sm:grid-cols-[200px_minmax(0,1fr)]">
+                    </template>
+                    <div v-if="order.pix" class="grid grid-cols-1 gap-6 sm:grid-cols-[200px_minmax(0,1fr)]">
                         <img v-if="order.pix.image" :src="`data:image/png;base64,${order.pix.image}`" alt="QR Code Pix" class="mx-auto size-[200px] rounded-sm border border-ink-100" />
                         <div class="min-w-0 space-y-4">
                             <ol class="space-y-1.5 text-sm">
@@ -485,32 +464,31 @@ const appName = computed(() => usePage().props.app.name);
                             <div>
                                 <p class="ods-label">Pix copia e cola</p>
                                 <div class="flex gap-2">
-                                    <input :value="order.pix.payload" readonly aria-label="Código Pix copia e cola" class="h-10 min-w-0 flex-1 rounded-sm border border-ink-500 bg-surface-muted px-3 font-medium tabular-nums text-xs text-ink-900" @focus="($event.target as HTMLInputElement).select()" />
+                                    <input :value="order.pix.payload" readonly aria-label="Código Pix copia e cola" class="h-10 min-w-0 flex-1 rounded-md border border-ink-500 bg-surface-muted px-3 text-xs font-medium text-ink-900 tabular-nums" @focus="($event.target as HTMLInputElement).select()" />
                                     <UiButton variant="accent" @click="copy(order.pix.payload, 'Código Pix')"><Copy :size="20" />Copiar</UiButton>
                                 </div>
                                 <p v-if="pixExpiry(order.pix.expires_at)" class="ods-help mt-1">Válido até {{ pixExpiry(order.pix.expires_at) }}.</p>
                             </div>
                         </div>
                     </div>
-                    <UiAlert v-else tone="warning" class="mt-5">
+                    <UiAlert v-else tone="warning">
                         Não conseguimos carregar o QR Code agora.
                         <a v-if="order.invoice_url" :href="order.invoice_url" target="_blank" rel="noopener" class="font-medium text-accent-600 hover:underline">Abra a cobrança</a
                         ><template v-else>Aguarde alguns segundos</template> ou tente outra forma de pagamento.
                     </UiAlert>
                     <p class="mt-5 border-t border-ink-100 pt-4 text-sm text-ink-700">Assim que o Pix for pago, esta página atualiza sozinha e o plano é ativado na hora.</p>
-                    <div class="mt-3 flex flex-wrap gap-2">
-                        <UiButton variant="ghost" size="sm" @click="otherMethod">Pagar de outra forma</UiButton>
+                    <template #footer>
                         <UiButton variant="ghost" size="sm" @click="cancelOrder">Cancelar pedido</UiButton>
-                    </div>
-                </section>
+                        <UiButton variant="ghost" size="sm" @click="otherMethod">Pagar de outra forma</UiButton>
+                    </template>
+                </UiCard>
 
                 <!-- Boleto gerado -->
-                <section v-else-if="order?.state === 'awaiting' && order.method === 'boleto'" class="rounded-lg border border-ink-100 bg-white p-6">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h2 class="flex items-center gap-2 text-lg font-semibold"><Barcode :size="20" class="text-accent-600" />Boleto gerado</h2>
-                        <span v-if="order.due_date" class="text-sm text-ink-700">Vence em {{ formatDate(order.due_date) }}</span>
-                    </div>
-                    <div v-if="order.boleto" class="mt-5 space-y-4">
+                <UiCard v-else-if="order?.state === 'awaiting' && order.method === 'boleto'" title="Boleto gerado">
+                    <template v-if="order.due_date" #actions>
+                        <span class="text-sm text-ink-700">Vence em {{ formatDate(order.due_date) }}</span>
+                    </template>
+                    <div v-if="order.boleto" class="space-y-4">
                         <div>
                             <p class="ods-label">Linha digitável</p>
                             <p class="rounded-sm border border-ink-100 bg-surface-muted px-3 py-2.5 font-medium tabular-nums text-sm break-all">{{ order.boleto.line }}</p>
@@ -520,7 +498,7 @@ const appName = computed(() => usePage().props.app.name);
                             <UiButton v-if="order.boleto.pdf_url" :href="order.boleto.pdf_url" external target="_blank" rel="noopener"><Download :size="20" />Baixar boleto (PDF)</UiButton>
                         </div>
                     </div>
-                    <UiAlert v-else tone="warning" class="mt-5">
+                    <UiAlert v-else tone="warning">
                         Não conseguimos carregar o boleto agora.
                         <a v-if="order.invoice_url" :href="order.invoice_url" target="_blank" rel="noopener" class="font-medium text-accent-600 hover:underline">Abra a cobrança</a
                         ><template v-else>Aguarde alguns segundos</template> ou tente outra forma de pagamento.
@@ -528,21 +506,20 @@ const appName = computed(() => usePage().props.app.name);
                     <p class="mt-5 border-t border-ink-100 pt-4 text-sm text-ink-700">
                         O banco leva até 3 dias úteis para confirmar o pagamento. Você pode fechar esta página: o plano é ativado sozinho na confirmação, e o boleto continua em Plano e cobrança.
                     </p>
-                    <div class="mt-3 flex flex-wrap gap-2">
-                        <UiButton variant="ghost" size="sm" @click="otherMethod">Pagar de outra forma</UiButton>
+                    <template #footer>
                         <UiButton variant="ghost" size="sm" @click="cancelOrder">Cancelar pedido</UiButton>
-                    </div>
-                </section>
+                        <UiButton variant="ghost" size="sm" @click="otherMethod">Pagar de outra forma</UiButton>
+                    </template>
+                </UiCard>
 
                 <!-- Pedido antigo ("cliente escolhe" na página do Asaas) -->
-                <section v-else-if="order?.state === 'awaiting'" class="rounded-lg border border-ink-100 bg-white p-6">
-                    <h2 class="text-lg font-semibold">Pedido aguardando pagamento</h2>
-                    <p class="mt-2 text-sm text-ink-700">Este pedido foi criado antes da nova página de pagamento. Pague pela cobrança já emitida ou escolha uma forma de pagamento aqui.</p>
-                    <div class="mt-4 flex flex-wrap gap-2">
-                        <UiButton v-if="order.invoice_url" variant="accent" :href="order.invoice_url" external target="_blank" rel="noopener"><ExternalLink :size="20" />Abrir a cobrança</UiButton>
+                <UiCard v-else-if="order?.state === 'awaiting'" title="Pedido aguardando pagamento">
+                    <p class="text-sm text-ink-700">Este pedido foi criado antes da nova página de pagamento. Pague pela cobrança já emitida ou escolha uma forma de pagamento aqui.</p>
+                    <template #footer>
                         <UiButton @click="otherMethod">Escolher forma de pagamento</UiButton>
-                    </div>
-                </section>
+                        <UiButton v-if="order.invoice_url" variant="accent" :href="order.invoice_url" external target="_blank" rel="noopener"><ExternalLink :size="20" />Abrir a cobrança</UiButton>
+                    </template>
+                </UiCard>
 
                 <!-- Formulário -->
                 <form v-else class="space-y-4" novalidate @submit.prevent="submit">
@@ -550,9 +527,8 @@ const appName = computed(() => usePage().props.app.name);
                         Você tem um pedido do plano <b>{{ otherPending.plan }}</b> aguardando pagamento. Ao concluir este, aquele pedido é cancelado.
                     </UiAlert>
 
-                    <section class="rounded-lg border border-ink-100 bg-white p-6">
-                        <h2 class="text-lg font-semibold">Dados de cobrança</h2>
-                        <dl class="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+                    <UiCard title="Dados de cobrança">
+                        <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                             <div>
                                 <dt class="text-ink-700">Conta</dt>
                                 <dd class="font-medium">{{ account.name }}</dd>
@@ -577,11 +553,10 @@ const appName = computed(() => usePage().props.app.name);
                                 @update:model-value="(v) => onDoc('document', String(v ?? ''))"
                             />
                         </div>
-                    </section>
+                    </UiCard>
 
-                    <section class="rounded-lg border border-ink-100 bg-white p-6">
-                        <h2 class="text-lg font-semibold">Forma de pagamento</h2>
-                        <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Forma de pagamento">
+                    <UiCard title="Forma de pagamento">
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Forma de pagamento">
                             <label
                                 v-for="m in METHODS"
                                 :key="m.value"
@@ -695,7 +670,7 @@ const appName = computed(() => usePage().props.app.name);
                             <p>Ao continuar, geramos um boleto de <b>{{ money(total) }}</b> com vencimento em 3 dias. O banco leva até 3 dias úteis para confirmar o pagamento; o plano é ativado na confirmação.</p>
                             <p class="mt-2 text-ink-700">Nas renovações, o novo boleto aparece em Plano e cobrança.</p>
                         </div>
-                    </section>
+                    </UiCard>
 
                     <UiAlert v-if="failure" tone="danger">{{ failure }}</UiAlert>
 

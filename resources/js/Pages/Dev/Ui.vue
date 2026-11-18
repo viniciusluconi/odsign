@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { ChevronDown } from '@/icons';
+import { Bot, Building2, ChevronDown, CircleCheck, MessageSquareText, Plug, TriangleAlert } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import StatCard from '@/Components/StatCard.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
+import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
+import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiRadio from '@/Components/ui/UiRadio.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
@@ -14,79 +17,166 @@ import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
 import UiChip from '@/Components/ui/UiChip.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
+import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
+import UiCopyField from '@/Components/ui/UiCopyField.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
+import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import UiInfoTip from '@/Components/ui/UiInfoTip.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiPagination from '@/Components/ui/UiPagination.vue';
 import UiStepper from '@/Components/ui/UiStepper.vue';
+import UiSegmented from '@/Components/ui/UiSegmented.vue';
+import UiBackLink from '@/Components/ui/UiBackLink.vue';
+import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
+import UiResendButton from '@/Components/ui/UiResendButton.vue';
+import { useCountdown } from '@/composables/useCountdown';
 import { toast } from '@/lib/toast';
 import tokens from '@/tokens.json';
 
+/** Vitrine do kit (só no ambiente local): cada componente com as variações em uso nas telas. */
 const text = ref('');
+const phone = ref('');
+const search = ref('');
 const sel = ref<string | number | null>('a');
 const chk = ref(true);
+const rows = ref<number[]>([1]);
+const cycle = ref('yearly');
 const rad = ref<string | number | null>('1');
 const sw = ref(true);
 const tab = ref('a');
+const period = ref<string | number | null | (string | number)[] | undefined>('30');
+const situations = ref<string | number | null | (string | number)[] | undefined>(['sent']);
 const modal = ref(false);
 const drawer = ref(false);
+const code = ref('');
+const { wait, restart } = useCountdown(() => 30);
+const rowMenu = [{ label: 'Editar' }, { label: 'Duplicar' }, { divider: true, label: '' }, { label: 'Excluir', danger: true }];
 </script>
 
 <template>
     <Head title="Catálogo de UI" />
     <AppLayout>
-        <div class="mx-auto max-w-6xl space-y-8 px-8 py-8">
-            <h1 class="text-[32px] font-semibold">Catálogo de componentes (somente local)</h1>
+        <div class="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
+            <h1 class="text-2xl leading-8 font-semibold sm:text-[32px] sm:leading-10">Catálogo de componentes (somente local)</h1>
             <UiCard title="Cores (tokens)">
                 <div class="flex flex-wrap gap-3">
-                    <div v-for="(v, k) in tokens.color.palette" :key="k" class="w-28 text-xs"><div class="h-12 rounded-sm border border-ink-100" :style="{ background: v }" />{{ k }} {{ v }}</div>
+                    <div v-for="(v, k) in tokens.color.palette" :key="k" class="w-28 text-xs"><div class="h-12 rounded-sm border border-ink-100" :style="{ background: v }" />{{ k }} <span class="tabular-nums">{{ v }}</span></div>
                     <div v-for="(c, i) in tokens.color.recipient" :key="c" class="w-28 text-xs"><div class="h-12 rounded-sm border" :style="{ background: c, borderColor: tokens.color.recipientBorder[i] }" />destinatário {{ i + 1 }}</div>
                 </div>
             </UiCard>
-            <UiCard title="Botões">
+            <UiCard title="Botões" description="Uma ação principal por área; desabilitado com a razão no UiTooltip.">
                 <div class="flex flex-wrap items-center gap-3">
                     <UiButton variant="primary">Primário</UiButton><UiButton variant="accent">Destaque</UiButton><UiButton>Secundário</UiButton><UiButton variant="secondary-danger">Secundário de perigo</UiButton><UiButton variant="ghost">Fantasma</UiButton><UiButton variant="danger">Perigo</UiButton><UiButton variant="link">Link</UiButton>
-                    <UiButton size="sm">Pequeno</UiButton><UiButton loading variant="primary">Carregando</UiButton><UiButton disabled variant="primary">Desabilitado</UiButton>
+                    <UiButton size="sm">Pequeno</UiButton><UiButton loading variant="primary">Carregando</UiButton>
+                    <UiTooltip text="Salve antes de testar: o teste usa as credenciais salvas."><UiButton disabled variant="primary">Desabilitado com a dica</UiButton></UiTooltip>
+                    <span class="inline-flex items-center gap-1.5 text-sm">Explicação ao lado do rótulo<UiInfoTip label="Sobre a explicação" text="O ⓘ do UiInfoTip: a dica abre no foco e no toque, e o leitor de tela lê o texto como descrição." /></span>
+                    <UiRowMenu :items="rowMenu" label="Mais ações (cabeçalho)" bordered />
                 </div>
             </UiCard>
-            <UiCard title="Formulário">
+            <UiCard title="Formulário" description="Rótulo, ajuda e erro ligados ao campo (aria-describedby); ids gerados quando a tela não passa.">
                 <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                     <UiInput v-model="text" label="Campo" required help="Texto de ajuda" />
                     <UiInput model-value="x" label="Com erro" error="Mensagem de erro" />
-                    <UiSelect v-model="sel" label="Seleção" :options="[{ value: 'a', label: 'Opção A' }, { value: 'b', label: 'Opção B' }]" />
+                    <UiSelect v-model="sel" label="Seleção" :options="[{ value: 'a', label: 'Opção A' }, { value: 'b', label: 'Opção B' }, { value: 'c', label: 'Indisponível', disabled: true }]" />
+                    <UiPhoneInput v-model="phone" label="Celular" help="Para outro país, comece com +." />
                     <UiTextarea v-model="text" label="Área de texto" :counter="200" />
-                    <div class="space-y-3"><UiCheckbox v-model="chk" label="Caixa de seleção" description="Descrição" /><UiSwitch v-model="sw" label="Interruptor" /></div>
-                    <UiRadio v-model="rad" name="r" :options="[{ value: '1', label: 'Um' }, { value: '2', label: 'Dois' }]" />
+                    <UiSearchInput v-model="search" placeholder="Pesquisar" />
+                    <div class="space-y-3">
+                        <UiCheckbox v-model="chk" label="Caixa de seleção" description="Descrição ligada à caixa" />
+                        <div class="flex items-center gap-6"><UiCheckbox v-for="id in [1, 2]" :key="id" v-model="rows" :value="id" :aria-label="`Selecionar a linha ${id}`" /><span class="text-xs text-ink-700">Linhas marcadas: {{ rows.join(', ') || 'nenhuma' }}</span></div>
+                        <UiSegmented v-model="cycle" :options="[{ value: 'yearly', label: 'Anual', hint: '−20%' }, { value: 'monthly', label: 'Mensal' }]" label="Periodicidade" />
+                        <UiSwitch v-model="sw" label="Interruptor" description="Salva a cada mudança" />
+                        <UiTooltip text="Só o administrador muda esta opção."><UiSwitch :model-value="false" label="Desabilitado" disabled /></UiTooltip>
+                    </div>
+                    <UiRadio v-model="rad" name="r" aria-label="Exemplo de opções" :options="[{ value: '1', label: 'Um' }, { value: '2', label: 'Dois', description: 'Com descrição' }]" />
+                    <div class="space-y-2 md:col-span-2">
+                        <UiAlert tone="accent" :icon="MessageSquareText">Enviamos um código por SMS para <b class="tabular-nums">(11) •••••-4321</b>.</UiAlert>
+                        <UiCodeInput v-model="code" help="O código vale por 10 minutos." />
+                        <UiResendButton :wait="wait" @resend="restart(30)" />
+                    </div>
                 </div>
+            </UiCard>
+            <UiCard title="Filtros e menus" description="Teclado: Enter ou ↓ abre, ↑ ↓ andam, Esc fecha e devolve o foco.">
+                <UiFilterBar>
+                    <UiSearchInput v-model="search" class="w-full sm:w-72" placeholder="Pesquisar envelopes" />
+                    <UiFilterMenu v-model="period" label="Data" :options="[{ value: '30', label: 'Últimos 30 dias' }, { value: '180', label: 'Últimos 6 meses' }]" />
+                    <UiFilterMenu v-model="situations" label="Situação" variant="outline" multiple :options="[{ value: 'sent', label: 'Em curso' }, { value: 'completed', label: 'Concluídos' }]" />
+                    <UiChip removable remove-label="Remover o filtro do envio em massa">Envio em massa: Lote 3</UiChip>
+                    <UiDropdown :items="rowMenu" label="Menu de exemplo"><UiButton>Menu <ChevronDown :size="20" aria-hidden="true" /></UiButton></UiDropdown>
+                    <UiRowMenu :items="rowMenu" label="Ações para Ana Souza" />
+                </UiFilterBar>
             </UiCard>
             <UiCard title="Estados e rótulos">
                 <div class="flex flex-wrap items-center gap-4">
-                    <UiBadge>Neutro</UiBadge><UiBadge tone="success">Sucesso</UiBadge><UiBadge tone="danger">Perigo</UiBadge><UiBadge tone="warning">Aviso</UiBadge><UiBadge tone="info">Info</UiBadge><UiBadge tone="accent">Destaque</UiBadge>
-                    <UiStatus status="completed" label="Concluído" /><UiStatus status="declined" label="Recusado" /><UiStatus status="expired" label="Expirado" /><UiStatus status="voided" label="Anulado" /><UiStatus status="created" label="Rascunho" /><UiStatus status="correct" label="A corrigir" /><UiStatus status="sent" label="Em curso" /><UiStatus status="sent" label="Em curso" :progress="50" waiting-for="Maria" />
-                    <UiChip removable>Data: últimos 6 meses</UiChip><UiAvatar name="Ana Souza" /><UiAvatar name="João" :color-index="1" />
-                    <UiTooltip text="Dica de ferramenta"><UiButton size="sm">Passe o mouse</UiButton></UiTooltip><UiSpinner />
+                    <UiBadge>Neutro</UiBadge><UiBadge tone="success">Sucesso</UiBadge><UiBadge tone="danger">Perigo</UiBadge><UiBadge tone="warning">Aviso</UiBadge><UiBadge tone="info">Info</UiBadge><UiBadge tone="accent">Destaque</UiBadge><UiBadge tone="selo">Concluído</UiBadge><UiBadge tone="rascunho">Rascunho</UiBadge>
+                    <UiStatus status="completed" label="Concluído" /><UiStatus status="declined" label="Recusado" /><UiStatus status="expired" label="Expirado" /><UiStatus status="voided" label="Anulado" /><UiStatus status="created" label="Rascunho" /><UiStatus status="correct" label="A corrigir" /><UiStatus status="sent" label="Em curso" /><UiStatus status="sent" label="Em curso" :progress="50" :signed-count="1" :total-count="3" :waiting-names="['Maria', 'João']" />
+                    <UiAvatar name="Ana Souza" /><UiAvatar name="João" :color-index="1" />
+                    <UiIconAvatar :icon="Building2" :color-index="2" /><UiIconAvatar :icon="Plug" tone="accent" /><UiIconAvatar :icon="CircleCheck" tone="success" filled /><UiIconAvatar :icon="TriangleAlert" tone="warning" /><UiIconAvatar :icon="Bot" tone="neutral" /><UiIconAvatar :icon="Plug" tone="accent" size="lg" />
+                    <UiSpinner size="sm" /><UiSpinner /><UiSpinner size="lg" />
                 </div>
             </UiCard>
+            <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                <UiCard title="Detalhes (UiDetail)">
+                    <dl class="space-y-2.5 text-sm">
+                        <UiDetail label="Plano"><span class="font-medium">Business</span></UiDetail>
+                        <UiDetail label="Situação"><UiBadge tone="success">Ativa</UiBadge></UiDetail>
+                        <UiDetail label="ID"><span class="font-medium tabular-nums">1042</span></UiDetail>
+                        <UiDetail label="Origem do cadastro" value="Página de preços, campanha de novembro com um texto longo que quebra à direita" />
+                    </dl>
+                    <!-- Linhas de recibo (Pagamento): o rótulo com a cor da linha. -->
+                    <dl class="mt-4 space-y-2 border-t border-linha-tabela pt-4 text-sm">
+                        <UiDetail inherit label="Plano Selo anual"><span class="tabular-nums">R$ 1.188,00</span></UiDetail>
+                        <UiDetail inherit class="text-success-600" label="Cupom BEMVINDO (10%)"><span class="tabular-nums">−R$ 118,80</span></UiDetail>
+                    </dl>
+                </UiCard>
+                <UiCard title="Valor para copiar">
+                    <div class="space-y-3">
+                        <UiCopyField label="Token" value="ods_9f2c1e7a4b6d8e0f3a5c7b9d1e3f5a7c" what="Token" />
+                        <UiCopyField label="URL do webhook" :value="null" what="Endereço" compact />
+                    </div>
+                </UiCard>
+                <div class="grid grid-cols-2 content-start gap-3">
+                    <StatCard label="Envelopes no mês" :value="128" detail="de 200 do plano" tone="accent" />
+                    <StatCard label="Integração" value="Com erro" detail="falha no último teste" tone="danger" :icon="TriangleAlert" />
+                </div>
+            </div>
             <UiCard title="Navegação e feedback">
-                <UiStepper :steps="[{ label: 'Configurar envelope' }, { label: 'Adicionar campos' }]" :current="1" />
-                <UiTabs v-model="tab" class="mt-4" :tabs="[{ key: 'a', label: 'Destinatários', count: 2 }, { key: 'b', label: 'Detalhes' }]" />
-                <div class="mt-4 space-y-2"><UiAlert tone="info">Informação</UiAlert><UiAlert tone="danger" title="Erro">Algo deu errado.</UiAlert></div>
-                <div class="mt-4 flex gap-3">
+                <UiBackLink :href="route('home')" label="Envelopes" />
+                <UiStepper :steps="[{ label: 'Configurar envelope' }, { label: 'Adicionar campos' }, { label: 'Enviar' }]" :current="1" />
+                <UiTabs v-model="tab" class="mt-4" label="Abas de exemplo" :tabs="[{ key: 'a', label: 'Destinatários', count: 2 }, { key: 'b', label: 'Detalhes' }, { key: 'c', label: 'Histórico' }]" />
+                <div class="mt-4 space-y-2">
+                    <UiAlert tone="info">Informação</UiAlert><UiAlert tone="accent" title="Em correção">Quem já assinou fica como está.</UiAlert><UiAlert tone="warning" title="Aguardando pagamento">O plano muda ao pagar.</UiAlert><UiAlert tone="danger" title="Erro">Algo deu errado.</UiAlert>
+                </div>
+                <div class="mt-4 flex flex-wrap gap-3">
                     <UiButton @click="modal = true">Modal</UiButton><UiButton @click="drawer = true">Drawer</UiButton>
-                    <UiButton @click="toast('Envelope eliminado.', 'success', { label: 'Desfazer', run: () => toast('Restaurado.') })">Toast com Desfazer</UiButton>
-                    <UiDropdown :items="[{ label: 'Editar' }, { label: 'Copiar' }, { divider: true, label: '' }, { label: 'Eliminar', danger: true }]"><UiButton>Menu <ChevronDown :size="20" aria-hidden="true" /></UiButton></UiDropdown>
+                    <UiButton @click="toast('Envelope excluído.', 'success', { label: 'Desfazer', run: () => toast('Restaurado.') })">Toast com Desfazer</UiButton>
+                    <UiButton @click="toast('Seu progresso foi salvo.', 'info')">Toast informativo</UiButton>
+                    <UiButton @click="toast('Não foi possível salvar.', 'error')">Toast de erro</UiButton>
                 </div>
                 <UiPagination :meta="{ current_page: 1, last_page: 3, total: 60, per_page: 25 }" :per-page-options="[5, 10, 25, 50]" />
-                <UiEmptyState title="Estado vazio" description="Nada por aqui ainda." />
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <UiEmptyState title="Nenhum contato ainda" description="Nada por aqui ainda."><UiButton variant="primary">Adicionar</UiButton></UiEmptyState>
+                    <UiEmptyState compact title="Vazio no painel" description="A variação compacta, para o sino e as gavetas." />
+                </div>
             </UiCard>
         </div>
-        <UiModal v-model:open="modal" title="Modal de exemplo">Conteúdo.<template #footer><UiButton variant="primary" @click="modal = false">OK</UiButton></template></UiModal>
-        <UiDrawer v-model:open="drawer" title="Drawer de exemplo">Formulário curto.</UiDrawer>
+        <UiModal v-model:open="modal" title="Modal de exemplo">
+            Conteúdo.
+            <template #footer><UiButton variant="ghost" @click="modal = false">Cancelar</UiButton><UiButton variant="primary" @click="modal = false">Confirmar</UiButton></template>
+        </UiModal>
+        <UiDrawer v-model:open="drawer" title="Drawer de exemplo">
+            <UiInput v-model="text" label="Formulário curto" />
+            <template #footer><UiButton variant="ghost" @click="drawer = false">Cancelar</UiButton><UiButton variant="primary" @click="drawer = false">Salvar</UiButton></template>
+        </UiDrawer>
     </AppLayout>
 </template>

@@ -1,15 +1,26 @@
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from 'vue';
+import { ref } from 'vue';
 import { X } from '@/icons';
+import { useDialogFocus } from '@/composables/useDialogFocus';
 
+/**
+ * Janela (dialog) com título, conteúdo que rola e rodapé de ações, sempre [Cancelar] [Principal] (a principal é a última
+ * do slot `footer`; no celular os botões empilham na largura toda, a principal em cima). `size`: sm (confirmações), md
+ * (padrão), lg e full (histórico, sem a folha do celular). No celular, sm/md/lg sobem da base da tela como folha.
+ * `dismissible` false: sem o X, o Esc e o clique fora (enquanto algo é gravado). Slot `header` no lugar do título.
+ * O foco entra na janela ao abrir, gira dentro dela e volta para quem abriu (useDialogFocus).
+ */
 const props = withDefaults(defineProps<{ title?: string; size?: 'sm' | 'md' | 'lg' | 'full'; dismissible?: boolean }>(), { size: 'md', dismissible: true });
 const open = defineModel<boolean>('open', { default: false });
+const panel = ref<HTMLElement | null>(null);
+const { trapTab } = useDialogFocus(panel, open);
 
 function onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape' && props.dismissible) open.value = false;
+    if (e.key === 'Escape' && props.dismissible) {
+        e.stopPropagation();
+        open.value = false;
+    } else trapTab(e);
 }
-watch(open, (v) => (v ? window.addEventListener('keydown', onKey) : window.removeEventListener('keydown', onKey)), { immediate: true });
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 </script>
 
 <template>
@@ -23,9 +34,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                 @mousedown.self="dismissible && (open = false)"
             >
                 <div
+                    ref="panel"
                     role="dialog"
                     aria-modal="true"
                     :aria-label="title"
+                    tabindex="-1"
                     class="flex w-full flex-col overflow-hidden bg-white shadow-modal"
                     :class="{
                         'max-h-[92dvh] rounded-t-lg sm:max-h-[92vh] sm:rounded-lg': size !== 'full',
@@ -34,6 +47,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                         'sm:max-w-3xl': size === 'lg',
                         'h-full max-h-[92vh] max-w-none rounded-none': size === 'full',
                     }"
+                    @keydown="onKey"
                 >
                     <header v-if="title || $slots.header" class="flex items-center justify-between gap-3 border-b border-ink-100 px-4 py-4 sm:px-6">
                         <slot name="header"><h2 class="text-xl font-semibold">{{ title }}</h2></slot>

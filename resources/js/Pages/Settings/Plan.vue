@@ -12,6 +12,8 @@ import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
+import UiSegmented from '@/Components/ui/UiSegmented.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UsageMeter from '@/Components/Superadmin/UsageMeter.vue';
@@ -68,6 +70,10 @@ const props = defineProps<{
 
 // Anual é sempre o ponto de partida; só começa no mensal quando a pessoa escolheu um plano mensal no site.
 const cycle = ref<Cycle>(props.selected?.cycle === 'monthly' ? 'monthly' : 'yearly');
+const CYCLES = [
+    { value: 'yearly', label: 'Anual' },
+    { value: 'monthly', label: 'Mensal' },
+];
 const offers = computed(() => props.catalog.offers);
 const hasYearly = computed(() => offers.value.some((o) => o.yearly));
 
@@ -241,32 +247,17 @@ const subscriptionTone = computed<'success' | 'danger' | 'info'>(() => (props.su
                         <template v-else>{{ money(plan.price) }} por {{ plan.cycle === 'yearly' ? 'ano' : 'mês' }}</template>
                     </p>
                     <dl v-if="subscription" class="mt-4 space-y-2 border-t border-linha-tabela pt-4 text-sm">
-                        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                            <dt class="text-ink-700">Assinatura</dt>
-                            <dd>
-                                <UiBadge v-if="canceled" tone="warning">Cancelada</UiBadge>
-                                <UiBadge v-else :tone="subscriptionTone">{{ subscription.status_label }}</UiBadge>
-                            </dd>
-                        </div>
-                        <div v-if="trial" class="flex flex-wrap justify-between gap-x-4 gap-y-1">
-                            <dt class="text-ink-700">Teste grátis até</dt>
-                            <dd class="font-medium tabular-nums">{{ formatDate(trial.until) }}</dd>
-                        </div>
-                        <div v-else-if="canceled" class="flex flex-wrap justify-between gap-x-4 gap-y-1">
-                            <dt class="text-ink-700">Acesso até</dt>
-                            <dd class="font-medium tabular-nums">{{ formatDate(canceled.until) }}</dd>
-                        </div>
-                        <div v-else-if="subscription.next_due_date && !subscription.courtesy" class="flex flex-wrap justify-between gap-x-4 gap-y-1">
-                            <dt class="text-ink-700">Próximo vencimento</dt>
-                            <dd class="font-medium tabular-nums">{{ formatDate(subscription.next_due_date) }}</dd>
-                        </div>
-                        <div v-if="subscription.coupon && !trial" class="flex flex-wrap justify-between gap-x-4 gap-y-1">
-                            <dt class="text-ink-700">Cupom</dt>
-                            <dd class="font-medium">
-                                {{ subscription.coupon.code }} ({{ subscription.coupon.pct }}% de desconto)
-                                <span class="block text-xs font-normal text-ink-700">Vale em todas as renovações deste plano e ciclo.</span>
-                            </dd>
-                        </div>
+                        <UiDetail label="Assinatura">
+                            <UiBadge v-if="canceled" tone="warning">Cancelada</UiBadge>
+                            <UiBadge v-else :tone="subscriptionTone">{{ subscription.status_label }}</UiBadge>
+                        </UiDetail>
+                        <UiDetail v-if="trial" label="Teste grátis até"><span class="font-medium tabular-nums">{{ formatDate(trial.until) }}</span></UiDetail>
+                        <UiDetail v-else-if="canceled" label="Acesso até"><span class="font-medium tabular-nums">{{ formatDate(canceled.until) }}</span></UiDetail>
+                        <UiDetail v-else-if="subscription.next_due_date && !subscription.courtesy" label="Próximo vencimento"><span class="font-medium tabular-nums">{{ formatDate(subscription.next_due_date) }}</span></UiDetail>
+                        <UiDetail v-if="subscription.coupon && !trial" label="Cupom">
+                            <span class="font-medium">{{ subscription.coupon.code }} ({{ subscription.coupon.pct }}% de desconto)</span>
+                            <span class="block text-xs text-ink-700">Vale em todas as renovações deste plano e ciclo.</span>
+                        </UiDetail>
                     </dl>
                     <p v-else-if="trialEnded" class="mt-4 text-sm text-ink-700">Teste grátis encerrado: envio de envelopes pausado até assinar.</p>
                     <div v-if="cancellation && !impersonating" class="mt-4">
@@ -331,11 +322,8 @@ const subscriptionTone = computed<'success' | 'danger' | 'info'>(() => (props.su
                         </p>
                     </div>
                     <div v-if="hasYearly" class="flex w-full flex-col gap-1 sm:w-auto sm:items-end">
-                        <span v-if="pctYearly" class="self-start rounded-sm bg-success-100 px-2 py-0.5 text-xs font-semibold text-success-600 sm:self-end">Economize até {{ pctYearly }}% no plano anual</span>
-                        <div class="flex rounded-sm border border-ink-100 bg-ink-050 p-0.5" role="group" aria-label="Periodicidade da cobrança">
-                            <button type="button" class="flex-1 rounded-sm px-4 py-2 text-sm sm:flex-none sm:py-1.5" :class="cycle === 'yearly' ? 'bg-white font-semibold shadow-sm' : 'text-ink-700'" :aria-pressed="cycle === 'yearly'" @click="cycle = 'yearly'">Anual</button>
-                            <button type="button" class="flex-1 rounded-sm px-4 py-2 text-sm sm:flex-none sm:py-1.5" :class="cycle === 'monthly' ? 'bg-white font-semibold shadow-sm' : 'text-ink-700'" :aria-pressed="cycle === 'monthly'" @click="cycle = 'monthly'">Mensal</button>
-                        </div>
+                        <UiBadge v-if="pctYearly" tone="success" class="self-start sm:self-end">Economize até {{ pctYearly }}% no plano anual</UiBadge>
+                        <UiSegmented v-model="cycle" class="sm:w-56" :options="CYCLES" label="Periodicidade da cobrança" />
                     </div>
                 </div>
 
@@ -365,7 +353,7 @@ const subscriptionTone = computed<'success' | 'danger' | 'info'>(() => (props.su
                                 <p class="text-xs text-ink-700">por {{ days(o.free_days ?? 30) }}, só no cadastro</p>
                             </template>
                             <template v-else-if="cycle === 'yearly' && o.yearly">
-                                <p v-if="o.yearly.discount_pct" class="mb-1"><span class="rounded-sm bg-success-100 px-2 py-0.5 text-xs font-semibold text-success-600">{{ o.yearly.discount_pct }}% de desconto</span></p>
+                                <p v-if="o.yearly.discount_pct" class="mb-1"><UiBadge tone="success">{{ o.yearly.discount_pct }}% de desconto</UiBadge></p>
                                 <p v-if="o.monthly" class="text-sm text-ink-700"><s>{{ money(o.monthly.price) }}/mês</s> no mensal</p>
                                 <p class="flex flex-wrap items-baseline gap-x-1">
                                     <span class="font-display text-2xl font-semibold tabular-nums xl:text-[26px]">{{ money(o.yearly.per_month) }}</span><span class="text-sm text-ink-700">/mês</span>
@@ -378,13 +366,13 @@ const subscriptionTone = computed<'success' | 'danger' | 'info'>(() => (props.su
                                 </p>
                             </template>
                             <template v-else-if="o.monthly">
-                                <p v-if="o.monthly.discount_pct" class="mb-1"><span class="rounded-sm bg-success-100 px-2 py-0.5 text-xs font-semibold text-success-600">{{ o.monthly.discount_pct }}% de desconto</span></p>
+                                <p v-if="o.monthly.discount_pct" class="mb-1"><UiBadge tone="success">{{ o.monthly.discount_pct }}% de desconto</UiBadge></p>
                                 <p class="flex flex-wrap items-baseline gap-x-1"><span class="font-display text-2xl font-semibold tabular-nums xl:text-[26px]">{{ money(o.monthly.price) }}</span><span class="text-sm text-ink-700">/mês</span></p>
                                 <p class="text-xs text-ink-700"><template v-if="o.monthly.discount_pct"><s>{{ money(o.monthly.list_price) }}/mês</s> · </template>cobrança mensal</p>
                                 <p v-if="o.yearly?.savings_pct" class="mt-1 text-xs text-success-600">No anual: {{ money(o.yearly.per_month) }}/mês (economize {{ o.yearly.savings_pct }}%)</p>
                             </template>
                             <template v-else-if="o.yearly">
-                                <p v-if="o.yearly.discount_pct" class="mb-1"><span class="rounded-sm bg-success-100 px-2 py-0.5 text-xs font-semibold text-success-600">{{ o.yearly.discount_pct }}% de desconto</span></p>
+                                <p v-if="o.yearly.discount_pct" class="mb-1"><UiBadge tone="success">{{ o.yearly.discount_pct }}% de desconto</UiBadge></p>
                                 <p class="flex flex-wrap items-baseline gap-x-1"><span class="font-display text-2xl font-semibold tabular-nums xl:text-[26px]">{{ money(o.yearly.per_month) }}</span><span class="text-sm text-ink-700">/mês</span></p>
                                 <p class="text-xs text-ink-700">
                                     {{ money(o.yearly.price) }} cobrados por ano<template v-if="o.yearly.discount_pct"> (de <s>{{ money(o.yearly.list_price) }}</s>)</template> · só anual

@@ -6,6 +6,7 @@ import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
@@ -94,13 +95,13 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
             <UiCard title="Neste mês">
                 <dl class="space-y-3 text-sm">
                     <div>
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">Orçamento de marketing</dt><dd class="font-medium tabular-nums">{{ money(journeys.budget_used) }} de {{ money(journeys.settings.budget) }}</dd></div>
+                        <UiDetail label="Orçamento de marketing"><span class="font-medium tabular-nums">{{ money(journeys.budget_used) }} de {{ money(journeys.settings.budget) }}</span></UiDetail>
                         <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-100"><div class="h-full rounded-full" :class="budgetPct >= 90 ? 'bg-warning-600' : 'bg-accent-600'" :style="{ width: `${budgetPct}%` }" /></div>
                     </div>
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Pessoas que pediram para parar</dt><dd class="font-medium tabular-nums">{{ journeys.stopped }} de {{ journeys.users }}</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Contatos do chat do site que não querem ofertas</dt><dd class="font-medium tabular-nums">{{ journeys.lead_stopped }} de {{ journeys.leads }}</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Teto por pessoa</dt><dd class="font-medium">4 a cada 30 dias</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-ink-700">Horário do marketing</dt><dd class="text-right font-medium">dias úteis 9h–19h, sábado 9h–13h</dd></div>
+                    <UiDetail label="Pessoas que pediram para parar"><span class="font-medium tabular-nums">{{ journeys.stopped }} de {{ journeys.users }}</span></UiDetail>
+                    <UiDetail label="Contatos do chat do site que não querem ofertas"><span class="font-medium tabular-nums">{{ journeys.lead_stopped }} de {{ journeys.leads }}</span></UiDetail>
+                    <UiDetail label="Teto por pessoa"><span class="font-medium">4 a cada 30 dias</span></UiDetail>
+                    <UiDetail label="Horário do marketing"><span class="font-medium">dias úteis 9h–19h, sábado 9h–13h</span></UiDetail>
                 </dl>
             </UiCard>
         </div>

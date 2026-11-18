@@ -10,8 +10,8 @@ import UiField from '@/Components/ui/UiField.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
-import { Copy, ExternalLink, Eye } from '@/icons';
-import { copyText } from '@/lib/clipboard';
+import UiCopyField from '@/Components/ui/UiCopyField.vue';
+import { Eye } from '@/icons';
 import { useFeature } from '@/composables/useFeature';
 import { settingsTabs } from '@/Components/Superadmin/settingsTabs';
 
@@ -136,14 +136,7 @@ function save() {
                             <li v-for="i in signupIssues" :key="i">{{ i }}</li>
                         </ul>
                     </UiAlert>
-                    <div>
-                        <p class="ods-label">Endereço do cadastro</p>
-                        <div class="flex items-center gap-1 rounded-md border border-ink-100 bg-surface-muted py-1 pr-1 pl-3">
-                            <code class="min-w-0 flex-1 truncate text-xs" v-tooltip.truncated="signup.url">{{ signup.url }}</code>
-                            <UiButton variant="ghost" size="sm" icon aria-label="Copiar o endereço do cadastro" v-tooltip="'Copiar'" @click="copyText(signup.url, 'Endereço')"><Copy :size="18" /></UiButton>
-                            <a :href="signup.url" target="_blank" rel="noopener" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-ink-050" aria-label="Abrir o cadastro em outra aba" v-tooltip="'Abrir'"><ExternalLink :size="18" /></a>
-                        </div>
-                    </div>
+                    <UiCopyField label="Endereço do cadastro" :value="signup.url" what="Endereço" compact openable />
                     <p class="text-sm">
                         <span class="text-ink-700">Plano das novas contas:</span> <b class="font-medium">{{ signup.default_plan ?? 'nenhum plano gratuito à venda' }}</b>.
                         <template v-if="has('superadmin.plans')"> <Link :href="route('superadmin.plans.index')" class="text-accent-600 hover:underline">Mudar em Planos</Link></template

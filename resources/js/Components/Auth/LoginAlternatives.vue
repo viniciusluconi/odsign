@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { MessageSquareText } from '@/icons';
 import GoogleIcon from '@/Components/icons/GoogleIcon.vue';
+import OrDivider from '@/Components/Auth/OrDivider.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 
 /**
@@ -14,7 +15,7 @@ const href = () => props.googleHref ?? route('google.redirect');
 
 <template>
     <div v-if="google || sms" class="space-y-3">
-        <div class="flex items-center gap-3 text-xs text-ink-700" aria-hidden="true"><span class="h-px flex-1 bg-ink-100" />ou<span class="h-px flex-1 bg-ink-100" /></div>
+        <OrDivider />
         <UiButton v-if="google" variant="secondary" :size="size" block external :href="href()"><GoogleIcon :size="20" />Continuar com o Google</UiButton>
         <UiButton v-if="sms" variant="secondary" :size="size" block :loading="smsLoading" @click="emit('sms')"><MessageSquareText v-if="!smsLoading" :size="20" />Receber código por SMS</UiButton>
     </div>

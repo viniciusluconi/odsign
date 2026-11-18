@@ -1,36 +1,15 @@
 <script setup lang="ts">
-import { computed, watch, type Component } from 'vue';
+import { computed, watch } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
-import {
-    AlarmClock,
-    Ban,
-    BarChart3,
-    Building2,
-    CircleX,
-    Clock,
-    CreditCard,
-    Eye,
-    FileCheck,
-    FileKey,
-    FilePen,
-    Info,
-    Mail,
-    MessageCircle,
-    MessageSquareText,
-    Package,
-    PenLine,
-    Receipt,
-    Rocket,
-    SearchCheck,
-    TriangleAlert,
-} from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
+import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import type { NotificationTone } from '@/lib/notifications';
+import { isSituationIcon, notificationIcon } from '@/lib/notificationIcons';
 
 /**
  * Configurações › Preferências de notificação (a caixa de entrada é o sino do cabeçalho e a página Notificações): por
@@ -49,15 +28,6 @@ interface TypePref {
 }
 const props = defineProps<{ groups: { key: string; label: string; description: string; types: TypePref[] }[]; impersonating: boolean }>();
 
-const ICONS: Record<string, Component> = { AlarmClock, Ban, BarChart3, Building2, CircleX, Clock, CreditCard, Eye, FileCheck, FileKey, FilePen, Info, Mail, MessageCircle, MessageSquareText, Package, PenLine, Receipt, Rocket, SearchCheck, TriangleAlert };
-const SITUATION = new Set(['Ban', 'CircleX', 'Clock', 'TriangleAlert']);
-const TONES: Record<NotificationTone, string> = {
-    neutral: 'bg-ink-050 text-ink-700',
-    accent: 'bg-accent-100 text-accent-600',
-    success: 'bg-success-100 text-success-600',
-    warning: 'bg-warning-100 text-warning-600',
-    danger: 'bg-danger-100 text-danger-600',
-};
 
 const all = computed(() => props.groups.flatMap((g) => g.types));
 // Quem não envia envelopes (Visualizador) não vê o texto sobre os destinatários.
@@ -108,13 +78,14 @@ watch(() => [form.app, form.email], save, { deep: true });
                 <ul class="divide-y divide-linha-tabela">
                     <li v-for="t in g.types" :key="t.key" class="relative grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3.5 sm:grid-cols-[1fr_96px_96px] sm:items-center sm:px-5">
                         <div class="col-span-2 flex min-w-0 items-start gap-3 sm:col-span-1">
-                            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full" :class="TONES[t.tone]" aria-hidden="true"><component :is="ICONS[t.icon] ?? Info" :size="16" :filled="SITUATION.has(t.icon)" /></span>
+                            <!-- O mesmo ícone e a mesma cor do aviso no sino (UiIconAvatar md, como na lista). -->
+                            <UiIconAvatar :icon="notificationIcon(t.icon)" :tone="t.tone" :filled="isSituationIcon(t.icon)" />
                             <span class="min-w-0">
                                 <span class="block text-sm font-medium text-ink-900">{{ t.label }}</span>
                                 <span class="block text-xs leading-4 text-ink-700">{{ t.description }}</span>
                             </span>
                         </div>
-                        <div class="flex items-center gap-2 pl-11 sm:justify-center sm:pl-0">
+                        <div class="flex items-center gap-2 pl-13 sm:justify-center sm:pl-0">
                             <UiTooltip :text="t.locked ? 'Aviso obrigatório: não pode ser desligado no app.' : null">
                                 <UiSwitch v-model="form.app[t.key]" :disabled="t.locked || impersonating">
                                     <span class="sm:sr-only">No app</span><span class="sr-only">: {{ t.label }}</span>

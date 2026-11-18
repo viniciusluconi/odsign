@@ -5,10 +5,12 @@ import { ChevronDown, CircleAlert, CircleCheck, CircleMinus, Webhook } from '@/i
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
-import UiModal from '@/Components/ui/UiModal.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
-import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
-import CopyField from './CopyField.vue';
+import { formatDateTime, relativeTime } from '@/lib/format';
+import ConfirmDialog from '../ConfirmDialog.vue';
+import { useConfirm } from '../useConfirm';
+import UiCopyField from '@/Components/ui/UiCopyField.vue';
+import { TONE_TEXT, type Tone } from '@/lib/tones';
 import type { WaConnection } from './types';
 
 /**
@@ -31,12 +33,23 @@ watch(
 const err = (k: string) => (form.errors as Record<string, string | undefined>)[`credentials.${k}`];
 const set = (k: string, v: string | number | null | undefined) => (form.credentials = { ...form.credentials, [k]: v === null || v === undefined ? null : String(v) });
 
-const save = () => form.put(route('superadmin.integrations.update', 'whatsapp'), { preserveScroll: true, onSuccess: () => (confirmOff.value = false) });
-// Desligar no painel é a única mudança que para os envios na hora: confirma com o impacto escrito.
-const confirmOff = ref(false);
+const save = (done?: () => void) => form.put(route('superadmin.integrations.update', 'whatsapp'), { preserveScroll: true, onFinish: () => done?.() });
+// Desligar no painel é a única mudança que para os envios na hora: confirma (ConfirmDialog) com o impacto escrito.
+const { request: confirmRequest, ask } = useConfirm();
 function submit() {
-    if (props.connection.active && !form.active) confirmOff.value = true;
-    else save();
+    if (!props.connection.active || form.active) return save();
+    ask({
+        title: 'Desligar o WhatsApp no painel?',
+        body: [
+            props.connection.env_available
+                ? 'As credenciais desta tela deixam de valer e o envio volta para o WhatsApp do .env deste servidor (outra conta ou outro número, se ele for diferente).'
+                : 'Sem WhatsApp no .env deste servidor, nada mais sai pelo WhatsApp: códigos de confirmação, convites, lembretes e avisos dos envelopes de todas as contas e as respostas do Atendimento, até você ligar de novo.',
+            'As credenciais continuam salvas; para voltar, ligue de novo e salve.',
+        ],
+        confirm: 'Desligar',
+        danger: true,
+        run: (done) => save(done),
+    });
 }
 const activeHelp = computed(() =>
     form.active ? 'Usa as credenciais abaixo no lugar do .env.' : props.connection.env_available ? 'Desligada: usa o WhatsApp do .env deste servidor.' : 'Desligada: não há WhatsApp no .env deste servidor.',
@@ -44,14 +57,13 @@ const activeHelp = computed(() =>
 
 const testing = ref(false);
 const test = () => router.post(route('superadmin.integrations.test', 'whatsapp'), {}, { preserveScroll: true, onStart: () => (testing.value = true), onFinish: () => (testing.value = false) });
-const health = computed(() => {
+const health = computed((): { label: string; tone: Tone; detail: string; icon: typeof CircleCheck } => {
     const c = props.connection;
     if (!c.active) return c.env ? { label: 'Via .env', tone: 'neutral', detail: 'Desligada no painel; usando o .env', icon: CircleMinus } : { label: 'Desligada', tone: 'neutral', detail: 'Sem configuração ativa', icon: CircleMinus };
     if (c.last_test_ok) return { label: 'Ativa', tone: 'success', detail: `Testada ${relativeTime(c.tested_at)}`, icon: CircleCheck };
     if (c.last_test_ok === false) return { label: 'Com erro', tone: 'danger', detail: c.last_error || 'Falha no último teste', icon: CircleAlert };
     return { label: 'Não testada', tone: 'warning', detail: 'Ativa, mas ainda sem teste', icon: CircleMinus };
 });
-const TONE = { success: 'text-success-600', danger: 'text-danger-600', warning: 'text-warning-600', neutral: 'text-ink-500' } as Record<string, string>;
 
 // ---------------------------------------------------------------- webhook
 const webhookOk = computed(() => !!props.connection.webhook.last_event_at);
@@ -108,11 +120,11 @@ const showFields = ref(false);
         <div class="space-y-6">
             <UiCard title="Saúde da conexão">
                 <div class="flex items-start gap-3">
-                    <component :is="health.icon" :size="20" filled class="shrink-0" :class="TONE[health.tone]" />
+                    <component :is="health.icon" :size="20" filled class="shrink-0" :class="TONE_TEXT[health.tone]" />
                     <div class="min-w-0">
                         <p class="text-sm font-medium">{{ health.label }}</p>
                         <p class="text-sm break-words text-ink-700">{{ health.detail }}</p>
-                        <p v-if="connection.tested_at" class="mt-1 text-xs text-ink-500">{{ formatDate(connection.tested_at) }}</p>
+                        <p v-if="connection.tested_at" class="mt-1 text-xs text-ink-500">{{ formatDateTime(connection.tested_at) }}</p>
                     </div>
                 </div>
                 <div class="mt-4 space-y-2 border-t border-ink-100 pt-4">
@@ -130,8 +142,8 @@ const showFields = ref(false);
                     </p>
                 </div>
                 <div class="space-y-3">
-                    <CopyField label="URL de retorno (callback)" :value="connection.webhook.url" />
-                    <CopyField label="Token de verificação" :value="connection.webhook.verify_token" mono />
+                    <UiCopyField label="URL de retorno (callback)" :value="connection.webhook.url" what="Endereço" compact />
+                    <UiCopyField label="Token de verificação" :value="connection.webhook.verify_token" what="Token" compact />
                 </div>
                 <button v-if="connection.webhook.fields.length" type="button" class="mt-3 inline-flex items-center gap-1 text-xs text-accent-600 hover:underline" :aria-expanded="showFields" @click="showFields = !showFields">
                     {{ showFields ? 'Ocultar os eventos' : `Ver os ${connection.webhook.fields.length} eventos do webhook` }}<ChevronDown :size="16" class="transition-transform" :class="{ 'rotate-180': showFields }" />
@@ -142,16 +154,6 @@ const showFields = ref(false);
             </UiCard>
         </div>
 
-        <UiModal v-model:open="confirmOff" title="Desligar o WhatsApp no painel?" size="sm">
-            <div class="space-y-3 text-sm">
-                <p v-if="connection.env_available">As credenciais desta tela deixam de valer e o envio volta para o WhatsApp do .env deste servidor (outra conta ou outro número, se ele for diferente).</p>
-                <p v-else>Sem WhatsApp no .env deste servidor, nada mais sai pelo WhatsApp: códigos de confirmação, convites, lembretes e avisos dos envelopes de todas as contas e as respostas do Atendimento, até você ligar de novo.</p>
-                <p class="text-ink-700">As credenciais continuam salvas; para voltar, ligue de novo e salve.</p>
-            </div>
-            <template #footer>
-                <UiButton variant="ghost" @click="confirmOff = false">Cancelar</UiButton>
-                <UiButton variant="danger" :loading="form.processing" @click="save">Desligar</UiButton>
-            </template>
-        </UiModal>
+        <ConfirmDialog v-model:request="confirmRequest" />
     </div>
 </template>

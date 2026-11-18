@@ -3,6 +3,7 @@
     "style": "rounded",
     "weight": 500,
     "app": {
+        "Accessibility": "accessibility_new",
         "AlarmClock": "alarm",
         "Archive": "archive",
         "ArchiveRestore": "unarchive",
@@ -97,6 +98,7 @@
         "MoreHorizontal": "more_horiz",
         "MoreVertical": "more_vert",
         "Package": "package_2",
+        "Palette": "palette",
         "PanelLeftClose": "left_panel_close",
         "PanelLeftOpen": "left_panel_open",
         "Pencil": "edit",
@@ -165,6 +167,7 @@
         "Package",
         "Plug",
         "Receipt",
+        "SearchCheck",
         "Settings",
         "ShieldCheck",
         "ShieldX",

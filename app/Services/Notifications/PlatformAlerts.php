@@ -187,14 +187,12 @@ class PlatformAlerts
                 return;
             }
             $target = ReviewTarget::find($review->feature_key);
-            $integration = str_starts_with($review->feature_key, ReviewTarget::INTEGRATION_PREFIX);
             $this->center->send($user, 'platform.review_finished', [
                 'name' => $target?->name ?? $review->feature_key,
                 'status' => $review->status,
                 'status_label' => ModuleReview::STATUSES[$review->status] ?? $review->status,
                 'summary' => $review->summary,
-                'integration' => $integration,
-                'tab' => $integration ? substr($review->feature_key, strlen(ReviewTarget::INTEGRATION_PREFIX)) : null,
+                'category' => ReviewTarget::category($review->feature_key),
             ], 'module_review', $review->id, "review:{$review->id}", once: true);
         });
     }

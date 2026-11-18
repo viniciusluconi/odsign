@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, Download, Upload, CircleCheck, CircleX, Send, FileText } from '@/icons';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Download, Upload, CircleCheck, CircleX, Send, FileText } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
@@ -60,6 +61,8 @@ const shownRows = computed(() => (preview.value?.rows ?? []).filter((r) => !only
 const hiddenRows = computed(() => Math.max(0, (preview.value?.rows ?? []).filter((r) => !onlyErrors.value || r.errors.length).length - SHOWN));
 const remainingNow = computed(() => preview.value?.remaining ?? props.remaining);
 const overLimit = computed(() => !!preview.value && remainingNow.value !== null && preview.value.valid > remainingNow.value);
+/** Acima do limite: o administrador vai a Plano e cobrança; os outros falam com ele. */
+const admin = computed(() => usePage().props.auth.user?.role === 'admin');
 
 async function check(list: FileList | null) {
     const file = list?.[0];
@@ -98,7 +101,7 @@ function send() {
     <Head title="Envio em massa" />
     <AppLayout>
         <div class="mx-auto max-w-6xl px-4 py-6 sm:px-8 lg:py-8">
-            <Link :href="route('templates.index')" class="mb-4 inline-flex items-center gap-1 text-sm text-ink-700 hover:text-ink-900"><ArrowLeft :size="18" />Modelos</Link>
+            <UiBackLink :href="route('templates.index')" label="Modelos" />
             <h1 class="text-2xl leading-8 font-semibold sm:text-[32px] sm:leading-10">Envio em massa</h1>
             <p class="mt-1 flex items-center gap-1.5 text-ink-700"><FileText :size="20" class="shrink-0 text-ink-500" aria-hidden="true" /><span class="min-w-0 break-words">{{ template.name }}</span></p>
             <p class="mt-3 max-w-3xl text-sm text-ink-700">Cada linha da planilha vira um envelope com os documentos, as funções e as formas de envio e de autenticação do modelo. Cada envelope conta no limite do seu plano.</p>
@@ -156,7 +159,7 @@ function send() {
                 <UiAlert v-for="w in preview.warnings" :key="w" tone="info" class="mt-4">{{ w }}</UiAlert>
                 <UiAlert v-if="preview.invalid" tone="warning" class="mt-4">As linhas com erro ficam de fora. Corrija a planilha e envie de novo, ou siga só com as linhas prontas.</UiAlert>
                 <UiAlert v-if="overLimit" tone="danger" class="mt-4">
-                    Seu plano permite mais {{ remainingNow }} {{ remainingNow === 1 ? 'envelope' : 'envelopes' }} neste mês, e há {{ preview.valid }} {{ preview.valid === 1 ? 'linha pronta' : 'linhas prontas' }}. Envie menos linhas ou fale com o administrador da conta.
+                    Seu plano permite mais {{ remainingNow }} {{ remainingNow === 1 ? 'envelope' : 'envelopes' }} neste mês, e há {{ preview.valid }} {{ preview.valid === 1 ? 'linha pronta' : 'linhas prontas' }}. Envie menos linhas<template v-if="admin"> ou mude de plano em <Link :href="route('settings.plan')" class="font-medium text-accent-600 hover:underline">Plano e cobrança</Link></template><template v-else> ou fale com o administrador da conta</template>.
                 </UiAlert>
                 <div class="relative mt-4 overflow-x-auto">
                     <table class="ods-table">

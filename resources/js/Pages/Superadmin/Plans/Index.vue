@@ -3,16 +3,17 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { MoreVertical, Package, Plus } from '@/icons';
+import { Package, Plus } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
+import UiSegmented from '@/Components/ui/UiSegmented.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
@@ -220,7 +221,8 @@ const FEATURE_OPTS = [
                 <thead><tr><th>Plano</th><th class="text-right">Preço</th><th class="hidden xl:table-cell">Limites</th><th class="hidden xl:table-cell">Funcionalidades</th><th class="hidden text-right md:table-cell">Contas</th><th class="hidden sm:table-cell">Situação</th><th class="w-12"><span class="sr-only">Ações</span></th></tr></thead>
                 <tbody>
                     <tr v-for="p in plans" :key="p.id" :class="{ 'opacity-60': p.deleted }">
-                        <td class="w-full max-w-0 sm:w-auto sm:max-w-none">
+                        <!-- O nome encolhe em qualquer largura: com 7 colunas no xl e o menu lateral aberto, a tabela cabe sem rolar. -->
+                        <td class="w-full max-w-0">
                             <button type="button" class="flex w-full min-w-0 items-center gap-3 text-left" :disabled="p.deleted" @click="open(p)">
                                 <UiIconAvatar :icon="Package" :color-index="p.id" size="md" />
                                 <span class="min-w-0">
@@ -262,7 +264,7 @@ const FEATURE_OPTS = [
                             <UiBadge :tone="situation(p).tone">{{ situation(p).label }}</UiBadge>
                             <span v-if="siteNote(p)" class="mt-1 block text-xs whitespace-nowrap text-ink-700">{{ siteNote(p) }}</span>
                         </td>
-                        <td><UiDropdown :items="menu(p)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${p.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
+                        <td><UiRowMenu :items="menu(p)" :label="`Ações para ${p.name}`" /></td>
                     </tr>
                 </tbody>
             </table>
@@ -330,20 +332,7 @@ const FEATURE_OPTS = [
                     <ul class="divide-y divide-ink-100 rounded-md border border-ink-100">
                         <li v-for="f in planFeatures" :key="f.key" class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2">
                             <span class="min-w-[10rem] flex-1 text-sm">{{ f.name }}<span v-if="form.features[f.key] === 'inherit'" class="ml-1 text-xs text-ink-500">({{ f.default_enabled ? 'ligada' : 'desligada' }} no global)</span></span>
-                            <div class="flex shrink-0 rounded-sm bg-ink-050 p-0.5" role="radiogroup" :aria-label="f.name">
-                                <button
-                                    v-for="o in FEATURE_OPTS"
-                                    :key="o.value"
-                                    type="button"
-                                    role="radio"
-                                    :aria-checked="form.features[f.key] === o.value"
-                                    class="rounded-sm px-2.5 py-1 text-xs"
-                                    :class="form.features[f.key] === o.value ? 'bg-white font-medium text-ink-900' : 'text-ink-700 hover:text-ink-900'"
-                                    @click="form.features[f.key] = o.value"
-                                >
-                                    {{ o.label }}
-                                </button>
-                            </div>
+                            <UiSegmented v-model="form.features[f.key]" size="sm" :options="FEATURE_OPTS" :label="f.name" />
                         </li>
                     </ul>
                     <p v-if="baseFeatures.length" class="ods-help">Em todos os planos, sem ajuste por plano: {{ baseFeatures.join(', ') }}.</p>

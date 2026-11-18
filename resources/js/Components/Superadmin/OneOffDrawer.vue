@@ -8,16 +8,11 @@ import UiSelect from '@/Components/ui/UiSelect.vue';
 import { todayISO } from '@/lib/format';
 import RemotePicker, { type PickItem } from './RemotePicker.vue';
 import { searchAccounts } from './lookups';
+import { BILLING_TYPES } from './paymentActions';
 
 /** Cobrança avulsa (BillingService::oneOff; recusa do Asaas não cria a local). Na página da conta, a conta vem fixa. */
 const props = defineProps<{ account?: PickItem | null }>();
 const open = defineModel<boolean>('open', { default: false });
-const TYPES = [
-    { value: 'UNDEFINED', label: 'Cliente escolhe' },
-    { value: 'PIX', label: 'Pix' },
-    { value: 'BOLETO', label: 'Boleto' },
-    { value: 'CREDIT_CARD', label: 'Cartão' },
-];
 const form = useForm({ account_id: null as number | null, value: '' as number | string, due_date: todayISO(), description: '', billing_type: 'UNDEFINED' });
 const chosen = ref<PickItem | null>(null);
 watch(chosen, (a) => (form.account_id = a?.id ?? null));
@@ -40,7 +35,7 @@ const submit = () => form.post(route('superadmin.billing.one-off'), { preserveSc
                 <UiInput id="pay-value" v-model="form.value" type="number" step="0.01" min="1" label="Valor (R$)" required :error="form.errors.value" />
                 <UiInput id="pay-due" v-model="form.due_date" type="date" label="Vencimento" required :error="form.errors.due_date" />
             </div>
-            <UiSelect id="pay-type" v-model="form.billing_type" label="Forma de pagamento" :options="TYPES" :error="form.errors.billing_type" />
+            <UiSelect id="pay-type" v-model="form.billing_type" label="Forma de pagamento" :options="BILLING_TYPES" :error="form.errors.billing_type" />
         </form>
         <template #footer><UiButton variant="ghost" @click="open = false">Cancelar</UiButton><UiButton variant="primary" type="submit" form="pay-form" :loading="form.processing">Criar cobrança</UiButton></template>
     </UiDrawer>

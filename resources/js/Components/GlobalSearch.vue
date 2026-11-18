@@ -205,7 +205,7 @@ onBeforeUnmount(() => {
                     :key="`${g.key}-${h.id}`"
                     role="option"
                     :aria-selected="indexOf(h) === active"
-                    class="group flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-ink-050"
+                    class="group flex items-center gap-3 px-3 py-2 hover:bg-ink-050"
                     :class="{ 'bg-ink-050': indexOf(h) === active }"
                     @mousedown.prevent="go(h.url, kindOf(g, h), h)"
                     @mousemove="active = indexOf(h)"

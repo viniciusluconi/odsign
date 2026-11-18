@@ -84,16 +84,22 @@ body {
  * só no foco por teclado (:focus-visible).
  */
 /*
- * Cursor ÚNICO do sistema: mãozinha (pointer) em tudo que é clicável — botões, links, filtros, itens de menu,
- * cabeçalhos ordenáveis, abas, switches, checkboxes, radios e selects — e "não permitido" quando desabilitado.
- * O Tailwind 4 deixa botões com o cursor padrão; componentes não precisam declarar cursor-pointer.
+ * Cursor ÚNICO do sistema: mãozinha (pointer) em tudo que é clicável — botões, links, filtros, itens de menu (também os
+ * marcáveis dos filtros), cabeçalhos ordenáveis, abas, switches, checkboxes, radios, selects e opções de lista, o rótulo
+ * que envolve uma caixa, uma opção, um interruptor ou um envio de arquivo (o texto todo clica) e as linhas de tabela que
+ * abrem um detalhe (`data-clickable`, sempre com um botão na linha para o teclado) — e "não permitido" quando
+ * desabilitado. O Tailwind 4 deixa botões com o cursor padrão; componentes não declaram cursor-pointer.
  */
 @layer base {
-    :where(button, [role='button'], [role='menuitem'], [role='tab'], [role='switch'], [role='radio'], [role='option'], a[href], summary, label[for], select, input[type='checkbox'], input[type='radio'], input[type='file'], input[type='submit'], input[type='button']):not(:disabled, [aria-disabled='true']) {
+    :where(button, [role='button'], [role='menuitem'], [role='menuitemcheckbox'], [role='tab'], [role='switch'], [role='radio'], [role='option'], a[href], summary, label[for], select, input[type='checkbox'], input[type='radio'], input[type='file'], input[type='submit'], input[type='button'], [data-clickable]):not(:disabled, [aria-disabled='true']),
+    :where(label):has(> input[type='checkbox'], > input[type='radio'], > input[type='file'], > [role='switch']) {
         cursor: pointer;
     }
-    :where(button, [role='button'], [role='menuitem'], [role='tab'], [role='switch'], select, input):disabled,
-    :where([role='button'], [role='menuitem'], [role='tab'])[aria-disabled='true'] {
+    :where(button, [role='button'], [role='menuitem'], [role='menuitemcheckbox'], [role='tab'], [role='switch'], select, input):disabled,
+    :where([role='button'], [role='menuitem'], [role='menuitemcheckbox'], [role='tab'], [role='option'])[aria-disabled='true'],
+    :where(label):has(> input:disabled, > [role='switch']:disabled),
+    /* UiTooltip em volta de um botão desabilitado (o botão deixa o ponteiro passar para ele, para a dica abrir). */
+    :where([data-disabled-hint]):has(:disabled) {
         cursor: not-allowed;
     }
 }
@@ -104,8 +110,78 @@ body {
         outline: none;
     }
     :focus-visible,
-    :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']), textarea, select, [role='combobox']):focus {
+    :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']), textarea, select, [role='combobox']):focus,
+    /* Envio de arquivo por um rótulo com o campo escondido (sr-only): o halo vai para a área que a pessoa vê. */
+    :where(label):has(> input[type='file'].sr-only:focus-visible) {
         box-shadow: 0 0 0 2px var(--accent-100);
+    }
+    /* Alvos de foco que não são controles (o conteúdo depois do "Pular para o conteúdo", a janela e a gaveta que recebem o
+       foco ao abrir): recebem o foco, para o teclado e o leitor de tela seguirem dali, sem o halo. */
+    :where(main, [role='dialog'])[tabindex='-1']:focus-visible {
+        box-shadow: none;
+    }
+}
+
+/*
+ * Movimento reduzido (prefers-reduced-motion): as transições (janelas, gavetas, menu do celular, expansões, toasts,
+ * interruptores) e as animações ficam instantâneas em todo o app, sem depender de cada componente lembrar do
+ * motion-reduce:. O spinner (animate-spin) segue girando, mais devagar: é ele que diz que algo está carregando.
+ */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+    *:not(.animate-spin),
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+    }
+    .animate-spin {
+        animation-duration: 1.5s !important;
+    }
+}
+
+@layer components {
+    /* "Pular para o conteúdo" (UiSkipLink): primeiro item do Tab nos layouts do app e do Superadmin, escondido até receber
+       o foco; leva ao <main id="conteudo">. */
+    .ods-skip {
+        position: fixed;
+        top: 0.5rem;
+        left: 0.5rem;
+        z-index: 80;
+        padding: 0.5rem 1rem;
+        border-radius: var(--radius-md);
+        background: var(--brand-950);
+        color: var(--branco);
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+        transform: translateY(calc(-100% - 1rem));
+    }
+    .ods-skip:focus {
+        transform: none;
+    }
+
+    /*
+     * Área de toque de 40 px sem mudar o desenho: controles de 32 px (botão sm, pílulas, chips, paginação, campo sm) ganham
+     * uma área invisível de no mínimo 40 × 40 centrada neles. Fica na camada components: um `absolute`/`fixed`/`sticky` da
+     * tela vale por cima do `relative` daqui (o ::after só precisa de um elemento posicionado).
+     */
+    .ods-hit {
+        position: relative;
+    }
+    .ods-hit::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, 40px);
+        height: max(100%, 40px);
+        transform: translate(-50%, -50%);
     }
 }
 

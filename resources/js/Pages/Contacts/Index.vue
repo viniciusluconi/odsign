@@ -1,12 +1,13 @@
 <script setup lang="ts">
+import UiBulkBar from '@/Components/ui/UiBulkBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
-import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
+import UiPills from '@/Components/ui/UiPills.vue';
 import UiSortHeader from '@/Components/ui/UiSortHeader.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { MoreVertical, UserRound } from '@/icons';
+import { UserRound } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -14,7 +15,8 @@ import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
-import UiDropdown, { type MenuItem } from '@/Components/ui/UiDropdown.vue';
+import type { MenuItem } from '@/Components/ui/UiDropdown.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import { formatPhone, phoneFieldValue } from '@/lib/phone';
@@ -36,6 +38,13 @@ const form = useForm({ name: '', email: '', phone: '', tax_id: '', company: '' }
 /** CPF ou CNPJ com a pontuação posta enquanto digita (o CNPJ alfanumérico tem letras). */
 const taxId = computed({ get: () => form.tax_id, set: (v: string | number | null | undefined) => (form.tax_id = maskTaxId(String(v ?? ''), true)) });
 const apply = (p: Record<string, unknown>) => router.get(route('contacts.index'), { ...props.filters, ...p } as Record<string, any>, { preserveState: true, replace: true });
+/** Todos · Lixeira em pílulas no topo, como em Envelopes e Modelos (o link mantém a pesquisa digitada). */
+const views = computed(() =>
+    [
+        { key: 'all', label: 'Todos' },
+        { key: 'deleted', label: 'Lixeira' },
+    ].map((v) => ({ ...v, href: route('contacts.index', { ...(v.key === 'deleted' ? { view: 'deleted' } : {}), ...(props.filters.q ? { q: props.filters.q } : {}) }) })),
+);
 let t: ReturnType<typeof setTimeout> | undefined;
 watch(q, (v) => {
     clearTimeout(t);
@@ -112,16 +121,14 @@ const empty = computed(() => {
             <UiPageHeader title="Contatos">
                 <UiButton variant="primary" @click="open()">Adicionar contato</UiButton>
             </UiPageHeader>
-            <UiFilterBar class="mt-6">
+            <UiPills class="mt-6" :items="views" :active="filters.view === 'deleted' ? 'deleted' : 'all'" label="Visões dos contatos" />
+            <UiFilterBar class="mt-4">
                 <UiSearchInput v-model="q" class="w-full sm:w-72" placeholder="Pesquisar contatos" />
-                <UiFilterMenu label="Exibir" :model-value="filters.view === 'deleted' ? 'deleted' : 'all'" :options="[{ value: 'all', label: 'Ativos' }, { value: 'deleted', label: 'Lixeira' }]" @update:model-value="(v) => apply({ view: v })" />
             </UiFilterBar>
-            <div v-if="selected.length" class="mt-4 flex flex-wrap items-center gap-3 rounded-sm bg-accent-100 px-4 py-2 text-sm">
-                <span class="font-semibold">{{ selectedText }}</span>
+            <UiBulkBar v-if="selected.length" :label="selectedText" @clear="selected = []">
                 <UiButton v-if="filters.view === 'deleted'" size="sm" variant="secondary" :disabled="bulking" @click="bulk('restore')">Restaurar</UiButton>
                 <UiButton v-else size="sm" variant="secondary-danger" :disabled="bulking" @click="bulk('delete')">Excluir</UiButton>
-                <button type="button" class="ml-auto text-accent-600 hover:underline" @click="selected = []">Limpar seleção</button>
-            </div>
+            </UiBulkBar>
             <UiDataTable :meta="contacts.data.length || contacts.meta.current_page > 1 ? contacts.meta : null" @page="(n) => apply({ page: n })">
                 <table v-if="contacts.data.length" class="ods-table">
                     <thead>
@@ -137,7 +144,7 @@ const empty = computed(() => {
                     </thead>
                     <tbody>
                         <tr v-for="c in contacts.data" :key="c.id" :class="{ 'bg-accent-100/40': selected.includes(c.id) }">
-                            <td><input v-model="selected" type="checkbox" :value="c.id" class="h-4 w-4 accent-accent-600" :aria-label="`Selecionar ${c.name}`" /></td>
+                            <td><UiCheckbox v-model="selected" :value="c.id" :aria-label="`Selecionar ${c.name}`" /></td>
                             <td class="w-full max-w-0 md:w-auto md:max-w-none">
                                 <div class="flex min-w-0 items-center gap-3">
                                     <UiAvatar :name="c.name" :color-index="c.id" size="md" />
@@ -156,9 +163,7 @@ const empty = computed(() => {
                             <td class="hidden whitespace-nowrap min-[1400px]:table-cell">{{ c.tax_id ?? '—' }}</td>
                             <td class="hidden xl:table-cell">{{ c.company ?? '—' }}</td>
                             <td>
-                                <UiDropdown :items="menu(c)" :label="`Ações para ${c.name}`">
-                                    <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${c.name}`"><MoreVertical :size="24" /></button>
-                                </UiDropdown>
+                                <UiRowMenu :items="menu(c)" :label="`Ações para ${c.name}`" />
                             </td>
                         </tr>
                     </tbody>

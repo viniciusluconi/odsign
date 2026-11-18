@@ -2,6 +2,7 @@
 import { computed, reactive } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import UiButton from '@/Components/ui/UiButton.vue';
+import UiCard from '@/Components/ui/UiCard.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import { useFeature } from '@/composables/useFeature';
 import type { FeatureRow } from './types';
@@ -11,9 +12,10 @@ type Choice = 'inherit' | 'on' | 'off';
 /**
  * Herdar / Ligar / Desligar para as funcionalidades do app (conta ou usuário): uma linha por funcionalidade, com o valor em
  * vigor e quem decidiu (o ajuste daqui, o da conta, o plano, o padrão da plataforma ou a dependência de outra), com o link
- * para mudar no nível certo, e Salvar à direita, ativo só com alteração.
+ * para mudar no nível certo. É o próprio cartão (UiCard: `title`, a dica em `description`) com Salvar no rodapé, ativo só
+ * com alteração.
  */
-const props = defineProps<{ features: FeatureRow[]; hint: string; context: { scope: 'account' | 'user'; plan: string | null; accountId?: number | null } }>();
+const props = defineProps<{ title: string; features: FeatureRow[]; hint: string; context: { scope: 'account' | 'user'; plan: string | null; accountId?: number | null } }>();
 const emit = defineEmits<{ save: [values: Record<string, Choice>] }>();
 const { has } = useFeature();
 const saved = computed<Record<string, Choice>>(() => Object.fromEntries(props.features.map((f) => [f.key, f.override === null ? 'inherit' : f.override ? 'on' : 'off'])));
@@ -45,24 +47,25 @@ function why(f: FeatureRow): { text: string; href?: string; link?: string } {
 </script>
 
 <template>
-    <p class="text-sm text-ink-700">{{ hint }}</p>
-    <ul class="mt-2 grid grid-cols-1 gap-x-8 md:grid-cols-2">
-        <li v-for="f in features" :key="f.key" class="flex min-h-[60px] items-center justify-between gap-3 border-b border-linha-tabela py-2.5">
-            <div class="min-w-0">
-                <p class="text-sm font-medium">{{ f.name }}</p>
-                <p class="text-xs">
-                    <span :class="f.effective ? 'text-success-600' : 'text-ink-500'">{{ f.effective ? 'Ligada' : 'Desligada' }}</span>
-                    <span class="text-ink-700"> · {{ why(f).text }}</span>
-                    <template v-if="why(f).href">
-                        · <Link :href="why(f).href!" class="text-accent-600 hover:underline">{{ why(f).link }}</Link>
-                    </template>
-                </p>
-            </div>
-            <div class="w-32 shrink-0"><UiSelect v-model="values[f.key]" size="sm" :aria-label="f.name" :options="OPTIONS" /></div>
-        </li>
-    </ul>
-    <div class="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
-        <span v-if="dirty" class="text-sm text-ink-700">Há alterações não salvas.</span>
-        <UiButton variant="primary" class="max-sm:w-full" :disabled="!dirty" @click="emit('save', { ...values })">Salvar funcionalidades</UiButton>
-    </div>
+    <UiCard :title="title" :description="hint">
+        <ul class="grid grid-cols-1 gap-x-8 md:grid-cols-2">
+            <li v-for="f in features" :key="f.key" class="flex min-h-[60px] items-center justify-between gap-3 border-b border-linha-tabela py-2.5">
+                <div class="min-w-0">
+                    <p class="text-sm font-medium">{{ f.name }}</p>
+                    <p class="text-xs">
+                        <span :class="f.effective ? 'text-success-600' : 'text-ink-500'">{{ f.effective ? 'Ligada' : 'Desligada' }}</span>
+                        <span class="text-ink-700"> · {{ why(f).text }}</span>
+                        <template v-if="why(f).href">
+                            · <Link :href="why(f).href!" class="text-accent-600 hover:underline">{{ why(f).link }}</Link>
+                        </template>
+                    </p>
+                </div>
+                <div class="w-32 shrink-0"><UiSelect v-model="values[f.key]" size="sm" :aria-label="f.name" :options="OPTIONS" /></div>
+            </li>
+        </ul>
+        <template #footer>
+            <span v-if="dirty" class="text-sm text-ink-700">Há alterações não salvas.</span>
+            <UiButton variant="primary" :disabled="!dirty" @click="emit('save', { ...values })">Salvar funcionalidades</UiButton>
+        </template>
+    </UiCard>
 </template>

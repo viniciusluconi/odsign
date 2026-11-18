@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Archive, Bell, CheckCheck } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
+import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import NotificationItem from './NotificationItem.vue';
 import { dateGroup, type AppNotification, type FeedState } from '@/lib/notifications';
 
@@ -49,11 +50,9 @@ const empty = computed(
             <p class="text-sm text-ink-700">Não foi possível carregar as notificações.</p>
             <UiButton size="sm" variant="secondary" @click="emit('retry')">Tentar de novo</UiButton>
         </div>
-        <div v-else-if="!feed.items.length" class="flex flex-col items-center px-6 py-10 text-center">
-            <span class="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-ink-050 text-ink-700"><component :is="empty.icon" :size="28" /></span>
-            <p class="text-base font-medium text-ink-900">{{ empty.title }}</p>
-            <p class="mt-1 max-w-xs text-sm text-ink-700">{{ empty.text }}</p>
-        </div>
+        <UiEmptyState v-else-if="!feed.items.length" compact :title="empty.title" :description="empty.text">
+            <template #icon><component :is="empty.icon" :size="28" /></template>
+        </UiEmptyState>
         <template v-else>
             <section v-for="g in groups" :key="g.label" :aria-label="g.label">
                 <h3 class="px-4 pt-3 pb-1 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</h3>

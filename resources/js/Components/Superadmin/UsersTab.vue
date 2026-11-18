@@ -4,14 +4,15 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { MoreVertical, Plus } from '@/icons';
+import { Plus } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
-import UiPagination from '@/Components/ui/UiPagination.vue';
+import UiBulkBar from '@/Components/ui/UiBulkBar.vue';
+import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import { formatDate, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 import UserFormDrawer from './UserFormDrawer.vue';
@@ -87,16 +88,14 @@ const sorts = [
 </script>
 
 <template>
-    <UiFilterBar>
+    <UiFilterBar :clearable="filtered" @clear="clearFilters">
         <SearchInput v-model="q" placeholder="Nome, e-mail ou celular" width="w-full sm:w-72" />
         <ViewPills v-model="view" :views="views" />
         <RemotePicker label="Conta" placeholder="Todas as contas" all-label="Todas as contas" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" :selected="accountFilter" @update:selected="(a) => apply({ account: a?.id ?? null, page: 1 })" />
         <UiFilterMenu label="Papel" :model-value="filters.role" :options="[{ value: null, label: 'Todos os papéis' }, ...Object.entries(roles).map(([value, label]) => ({ value, label }))]" @update:model-value="(v) => apply({ role: v, page: 1 })" />
         <UiFilterMenu label="Ordenar" :model-value="filters.sort" :options="sorts" @update:model-value="(v) => apply({ sort: v, page: 1 })" />
-        <button v-if="filtered" type="button" class="text-sm text-accent-600 hover:underline" @click="clearFilters">Limpar filtros</button>
     </UiFilterBar>
-    <div v-if="selected.length" class="mt-4 flex flex-wrap items-center gap-2 rounded-sm bg-accent-100 px-4 py-2 text-sm">
-        <span class="mr-1 font-semibold">{{ plural(selected.length, 'selecionado', 'selecionados') }}</span>
+    <UiBulkBar v-if="selected.length" :label="plural(selected.length, 'selecionado', 'selecionados')" @clear="selected = []">
         <UiButton v-if="filters.view === 'deleted'" size="sm" @click="bulk('restore')">Restaurar</UiButton>
         <template v-else>
             <UiButton size="sm" @click="bulk('block')">Bloquear</UiButton>
@@ -105,14 +104,13 @@ const sorts = [
             <UiButton size="sm" @click="bulk('logout')">Encerrar sessões</UiButton>
             <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')">Excluir</UiButton>
         </template>
-        <button type="button" class="ml-auto text-accent-600 hover:underline" @click="selected = []">Limpar seleção</button>
-    </div>
-    <UiDataTable>
+    </UiBulkBar>
+    <UiDataTable :meta="users.meta" @page="(n) => apply({ page: n })">
         <table v-if="users.data.length" class="ods-table">
-            <thead><tr><th class="w-10"><input v-model="allChecked" type="checkbox" class="accent-accent-600" aria-label="Selecionar tudo" /></th><th>Usuário</th><th class="hidden md:table-cell">Conta</th><th class="hidden xl:table-cell">Papel</th><th class="hidden sm:table-cell">Situação</th><th class="hidden lg:table-cell">Último acesso</th><th class="w-12"><span class="sr-only">Ações</span></th></tr></thead>
+            <thead><tr><th class="w-10"><UiCheckbox v-model="allChecked" :indeterminate="!!selected.length && !allChecked" aria-label="Selecionar tudo" /></th><th>Usuário</th><th class="hidden md:table-cell">Conta</th><th class="hidden xl:table-cell">Papel</th><th class="hidden sm:table-cell">Situação</th><th class="hidden lg:table-cell">Último acesso</th><th class="w-12"><span class="sr-only">Ações</span></th></tr></thead>
             <tbody>
                 <tr v-for="u in users.data" :key="u.id" :class="{ 'opacity-60': u.deleted }">
-                    <td><input v-model="selected" type="checkbox" :value="u.id" class="accent-accent-600" :aria-label="`Selecionar ${u.name}`" /></td>
+                    <td><UiCheckbox v-model="selected" :value="u.id" :aria-label="`Selecionar ${u.name}`" /></td>
                     <!-- A célula do usuário encolhe em qualquer largura: as colunas que aparecem com a tela cabem sem rolar de lado. -->
                     <td class="w-full max-w-0">
                         <div class="flex items-center gap-3">
@@ -134,7 +132,7 @@ const sorts = [
                     <td class="hidden whitespace-nowrap xl:table-cell">{{ roles[u.role] }}</td>
                     <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge :tone="userStatus(u).tone">{{ userStatus(u).label }}</UiBadge></td>
                     <td class="whitespace-nowrap text-ink-700 hidden lg:table-cell" v-tooltip="formatDate(u.last_login_at)">{{ u.last_login_at ? relativeTime(u.last_login_at) : 'nunca' }}</td>
-                    <td><UiDropdown :items="userMenu(u, me, { edit: () => open(u), detail: true, impersonate: (x) => (impersonating = x) })"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${u.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
+                    <td><UiRowMenu :items="userMenu(u, me, { edit: () => open(u), detail: true, impersonate: (x) => (impersonating = x) })" :label="`Ações para ${u.name}`" /></td>
                 </tr>
             </tbody>
         </table>
@@ -146,7 +144,6 @@ const sorts = [
             <UiButton variant="primary" @click="open()"><Plus :size="20" />Novo usuário</UiButton>
         </UiEmptyState>
     </UiDataTable>
-    <UiPagination :meta="users.meta" @page="(n) => apply({ page: n })" />
 
     <UserFormDrawer v-model:open="drawer" :user="editing" :roles="roles" :default-account="accountFilter" />
     <ImpersonateDialog v-model:target="impersonating" />

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Copy, MoreVertical, Download, FileText, ShieldCheck, MessageCircle, MessageSquareText, PenLine, IdCard, Link2, MailCheck, ScanFace, Users, FileSignature, FilePlus2, Eye, BadgeCheck, Trash2 } from '@/icons';
+import { Head, router, usePage } from '@inertiajs/vue3';
+import { Copy, Download, FileText, ShieldCheck, MessageSquareText, PenLine, IdCard, Link2, MailCheck, ScanFace, Users, FileSignature, FilePlus2, Eye, BadgeCheck, Trash2 } from '@/icons';
+import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
 import { bytes } from '@/lib/format';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -148,11 +150,9 @@ function retryProof(kind: 'timestamp' | 'seal') {
     retrying.value = kind;
     router.post(route('envelopes.proofs.retry', [e.value.id, kind]), {}, { preserveScroll: true, onFinish: () => (retrying.value = null) });
 }
-function copyId() {
-    navigator.clipboard?.writeText(e.value.id.toUpperCase());
-    toast('Identificador do envelope copiado.');
-}
-const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: MessageCircle, document: IdCard, selfie: ScanFace };
+const copyId = () => copyText(e.value.id.toUpperCase(), 'Identificador do envelope');
+/** Os mesmos ícones de Preparar (o WhatsApp com o logotipo dele, a exceção aos Material Symbols). */
+const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: WhatsAppIcon, document: IdCard, selfie: ScanFace };
 /** Fotos do documento pessoal ou a selfie com documento (só para quem gerencia o envelope; cada visualização fica no histórico). */
 const docsOf = ref<RecipientInfo | null>(null);
 const docsSelfie = computed(() => docsOf.value?.auth_method === 'selfie' || !!docsOf.value?.identity_documents?.every((d) => d.side === 'selfie'));
@@ -172,8 +172,8 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
 <template>
     <Head :title="e.subject ?? 'Envelope'" />
     <AppLayout>
-        <div class="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
-            <Link :href="route('envelopes.index')" class="mb-4 inline-flex items-center gap-1 text-sm text-ink-700 hover:text-ink-900"><ArrowLeft :size="18" />Envelopes</Link>
+        <div class="mx-auto max-w-6xl px-4 py-6 sm:px-8 lg:py-8">
+            <UiBackLink :href="route('envelopes.index')" label="Envelopes" />
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="min-w-[12rem] flex-1">
                     <!-- Situação em pílula, como na lista e no Início. -->
@@ -185,7 +185,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     </div>
                     <h1 class="mt-2 text-2xl font-semibold break-words">{{ e.subject }}</h1>
                     <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-700">
-                        De: <a :href="`mailto:${e.sender.email}`" class="text-accent-600 hover:underline">{{ e.sender.name }}</a> |
+                        De: <a :href="`mailto:${e.sender.email}`" class="text-accent-600 hover:underline">{{ e.sender.name }}</a> ·
                         <button type="button" class="inline-flex items-center gap-1 hover:text-ink-900" v-tooltip="'Copiar identificador'" @click="copyId">ID {{ e.id.slice(0, 8).toUpperCase() }}… <Copy :size="16" /></button>
                     </p>
                 </div>
@@ -199,9 +199,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         <UiButton v-else-if="inProgress && e.status !== 'correct' && can.manage" variant="secondary" @click="router.post(route('envelopes.resend', e.id), {}, { preserveScroll: true })">Reenviar</UiButton>
                         <UiButton v-else-if="e.status === 'completed' && e.has_final" variant="secondary" external :href="route('envelopes.download', [e.id, 'signed'])"><Download :size="20" />Baixar</UiButton>
                     </template>
-                    <UiDropdown :items="menu" :label="`Mais ações para ${e.subject}`">
-                        <UiButton variant="secondary" icon aria-label="Mais ações"><MoreVertical :size="24" /></UiButton>
-                    </UiDropdown>
+                    <UiRowMenu :items="menu" :label="`Mais ações para ${e.subject}`" bordered />
                 </div>
             </div>
 
@@ -242,7 +240,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                                     <p class="text-base font-medium text-ink-900">{{ r.name }} <UiBadge v-if="['sent', 'delivered'].includes(e.status) && r.routing_order === e.current_routing_order && ['sent', 'delivered'].includes(r.status)" tone="accent">Atual</UiBadge></p>
                                     <p v-if="r.email" class="truncate" v-tooltip.truncated="r.email">{{ r.email }}</p>
                                     <p v-if="r.phone" class="flex items-start gap-1.5">
-                                        <component :is="r.channel === 'sms' ? MessageSquareText : MessageCircle" :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />
+                                        <component :is="r.channel === 'sms' ? MessageSquareText : WhatsAppIcon" :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />
                                         <span class="flex min-w-0 flex-wrap items-center gap-1.5"><span class="tabular-nums">{{ formatPhone(r.phone) }}</span><span class="text-xs text-ink-500">{{ r.channel === 'sms' ? 'SMS' : 'WhatsApp' }}</span><UiBadge v-if="r.whatsapp_auth" tone="accent">Código pelo WhatsApp</UiBadge><UiBadge v-if="r.sms_auth" tone="accent">Código por SMS</UiBadge></span>
                                     </p>
                                     <p v-if="r.auth_method" class="flex items-start gap-1.5">
@@ -280,10 +278,10 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         <div><dt class="text-ink-700">Nome do envelope</dt><dd class="mt-0.5 break-words">{{ e.subject }}</dd></div>
                         <div><dt class="text-ink-700">Identificador</dt><dd class="mt-0.5 font-medium tabular-nums text-xs leading-5 break-all">{{ e.id.toUpperCase() }}</dd></div>
                         <div><dt class="text-ink-700">De</dt><dd class="mt-0.5 break-words">{{ e.sender.name }}<br />{{ e.sender.email }}</dd></div>
-                        <div><dt class="text-ink-700">Enviado</dt><dd class="mt-0.5">{{ formatDate(e.sent_at) }}</dd></div>
+                        <div><dt class="text-ink-700">Enviado</dt><dd class="mt-0.5">{{ formatDateTime(e.sent_at) }}</dd></div>
                         <div v-if="e.category"><dt class="text-ink-700">Categoria</dt><dd class="mt-0.5 break-words">{{ e.category }}</dd></div>
-                        <div><dt class="text-ink-700">Última alteração</dt><dd class="mt-0.5">{{ formatDate(e.updated_at) }}</dd></div>
-                        <div v-if="e.completed_at"><dt class="text-ink-700">Concluído</dt><dd class="mt-0.5">{{ formatDate(e.completed_at) }}</dd></div>
+                        <div><dt class="text-ink-700">Última alteração</dt><dd class="mt-0.5">{{ formatDateTime(e.updated_at) }}</dd></div>
+                        <div v-if="e.completed_at"><dt class="text-ink-700">Concluído</dt><dd class="mt-0.5">{{ formatDateTime(e.completed_at) }}</dd></div>
                         <div class="sm:col-span-2"><dt class="text-ink-700">Mensagem</dt><dd class="mt-0.5 break-words whitespace-pre-line">{{ e.message || '—' }}</dd></div>
                         <div v-if="e.final_sha256" class="sm:col-span-2">
                             <dt class="flex items-center gap-1 text-ink-700"><ShieldCheck :size="18" filled class="shrink-0 text-success-600" />Hash SHA-256 do documento assinado</dt>
@@ -347,9 +345,9 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                 <div><dt class="text-ink-700">Documentos</dt><dd class="mt-0.5 break-words">{{ e.documents.map((d) => d.name).join(', ') }}</dd></div>
                 <div><dt class="text-ink-700">ID do envelope</dt><dd class="mt-0.5 font-medium tabular-nums break-all">{{ e.id.toUpperCase() }}</dd></div>
                 <div><dt class="text-ink-700">Destinatários</dt><dd class="mt-0.5 break-words">{{ e.recipients.map((r) => r.name).join(', ') }}</dd></div>
-                <div><dt class="text-ink-700">Data de envio</dt><dd class="mt-0.5">{{ formatDate(e.sent_at) }}</dd></div>
+                <div><dt class="text-ink-700">Data de envio</dt><dd class="mt-0.5">{{ formatDateTime(e.sent_at) }}</dd></div>
                 <div><dt class="text-ink-700">Situação</dt><dd class="mt-0.5">{{ e.status_label }}</dd></div>
-                <div><dt class="text-ink-700">Criado em</dt><dd class="mt-0.5">{{ formatDate(e.created_at) }}</dd></div>
+                <div><dt class="text-ink-700">Criado em</dt><dd class="mt-0.5">{{ formatDateTime(e.created_at) }}</dd></div>
                 <div><dt class="text-ink-700">Titular</dt><dd class="mt-0.5">{{ e.sender.name }}</dd></div>
                 <div class="md:col-span-2"><dt class="text-ink-700">Hash SHA-256 (original / assinado)</dt><dd class="mt-0.5 font-medium tabular-nums text-xs leading-5 break-all">{{ e.original_sha256 ?? '—' }}<br />{{ e.final_sha256 ?? '—' }}</dd></div>
             </dl>
@@ -385,7 +383,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
             <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <figure v-for="d in docsOf?.identity_documents ?? []" :key="d.id">
                     <img :src="d.url" :alt="d.side === 'selfie' ? 'Selfie com o documento pessoal' : `${d.side_label} do documento pessoal`" class="w-full rounded-sm border border-ink-100" loading="lazy" />
-                    <figcaption class="mt-1 text-xs text-ink-700">{{ d.side_label }} · {{ d.type_label }} · {{ formatDate(d.captured_at) }}<span class="mt-0.5 block font-medium tabular-nums break-all">SHA-256 {{ d.sha256 }}</span></figcaption>
+                    <figcaption class="mt-1 text-xs text-ink-700">{{ d.side_label }} · {{ d.type_label }} · {{ formatDateTime(d.captured_at) }}<span class="mt-0.5 block font-medium tabular-nums break-all">SHA-256 {{ d.sha256 }}</span></figcaption>
                 </figure>
             </div>
         </UiModal>
@@ -397,7 +395,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     <FileText :size="20" class="mt-0.5 shrink-0 text-ink-500" aria-hidden="true" />
                     <div class="min-w-[12rem] flex-1">
                         <p class="text-sm font-medium">{{ f.request }}</p>
-                        <p class="truncate text-sm text-ink-700" v-tooltip.truncated="f.name">{{ f.name }} · {{ bytes(f.size) }} · {{ formatDate(f.uploaded_at) }}</p>
+                        <p class="truncate text-sm text-ink-700" v-tooltip.truncated="f.name">{{ f.name }} · {{ bytes(f.size) }} · {{ formatDateTime(f.uploaded_at) }}</p>
                         <p class="font-medium tabular-nums text-xs break-all text-ink-700">SHA-256 {{ f.sha256 }}</p>
                     </div>
                     <div class="flex gap-2">

@@ -13,10 +13,11 @@ export interface FilterOption {
 
 /**
  * Filtro das listagens em "chip" com menu; mostra só a opção escolhida, sem prefixo (ex.: "Últimos 6 meses"). `label` vira o
- * nome acessível do menu. `variant="outline"` é o filtro de várias
- * escolhas com borda (ex.: "Estado (2)"); com `multiple`, o v-model é uma lista e cada opção liga/desliga.
+ * nome acessível do menu. `variant="outline"` é o filtro de várias escolhas com borda (ex.: "Situação (2)"); com
+ * `multiple`, o v-model é uma lista e cada opção liga/desliga. A opção escolhida leva a marca (✓ em ultramar) e
+ * aria-checked no menu. `pill`: chip arredondado e mais baixo, como os filtros da lista de conversas do Atendimento
+ * (32 px, com a área de toque de 40). O botão se anuncia com o texto e o filtro ("Últimos 6 meses, Período").
  */
-// pill: chip arredondado e mais baixo, como os filtros da lista de conversas do WhatsApp (Chat do Superadmin).
 const props = withDefaults(defineProps<{ label: string; options: FilterOption[]; variant?: 'chip' | 'outline'; multiple?: boolean; placeholder?: string; pill?: boolean }>(), {
     variant: 'chip',
     multiple: false,
@@ -40,7 +41,10 @@ function choose(o: FilterOption) {
     const v = o.value as string | number;
     model.value = selected.value.includes(v) ? selected.value.filter((x) => x !== v) : [...selected.value, v];
 }
-const items = computed(() => props.options.map((o) => ({ label: `${isActive(o) ? '✓ ' : ''}${o.label}${o.count !== undefined ? ` (${o.count})` : ''}`, action: () => choose(o) })));
+// Nome do botão para o leitor de tela: o filtro e a escolha ("Período: Últimos 6 meses"), não só a escolha, que sozinha
+// não diz o que filtra. Começa pelo texto visível (WCAG 2.5.3).
+const buttonLabel = computed(() => (text.value.startsWith(props.label) ? text.value : `${text.value}, ${props.label}`));
+const items = computed(() => props.options.map((o) => ({ label: `${o.label}${o.count !== undefined ? ` (${o.count})` : ''}`, checked: isActive(o), action: () => choose(o) })));
 </script>
 
 <template>
@@ -48,7 +52,8 @@ const items = computed(() => props.options.map((o) => ({ label: `${isActive(o) ?
         <button
             type="button"
             class="inline-flex items-center gap-1 text-sm whitespace-nowrap"
-            :class="[pill ? 'h-8 rounded-full pr-2.5 pl-3.5' : 'h-10 rounded-md pr-2 pl-3', variant === 'outline' ? 'border border-ink-500 hover:bg-ink-050' : 'bg-ink-050 hover:bg-ink-100']"
+            :class="[pill ? 'ods-hit h-8 rounded-full pr-2.5 pl-3.5' : 'h-10 rounded-md pr-2 pl-3', variant === 'outline' ? 'border border-ink-500 hover:bg-ink-050' : 'bg-ink-050 hover:bg-ink-100']"
+            :aria-label="buttonLabel"
         >
             {{ text }}<ChevronDown :size="16" aria-hidden="true" />
         </button>

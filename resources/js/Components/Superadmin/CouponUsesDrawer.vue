@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { formatDate, money } from '@/lib/format';
@@ -16,29 +17,31 @@ const used = ref<Use[]>([]);
 const held = ref<Use[]>([]);
 const loading = ref(false);
 const failed = ref(false);
-watch(
-    () => props.coupon?.id,
-    async (id) => {
-        if (!id) return;
-        loading.value = true;
-        failed.value = false;
-        try {
-            const data = await http<{ used: Use[]; held: Use[] }>(route('superadmin.coupons.redemptions', id));
-            used.value = data.used;
-            held.value = data.held;
-        } catch {
-            failed.value = true;
-        } finally {
-            loading.value = false;
-        }
-    },
-);
+async function load() {
+    const id = props.coupon?.id;
+    if (!id) return;
+    loading.value = true;
+    failed.value = false;
+    try {
+        const data = await http<{ used: Use[]; held: Use[] }>(route('superadmin.coupons.redemptions', id));
+        used.value = data.used;
+        held.value = data.held;
+    } catch {
+        failed.value = true;
+    } finally {
+        loading.value = false;
+    }
+}
+watch(() => props.coupon?.id, load);
 </script>
 
 <template>
     <UiDrawer v-model:open="open" :title="coupon ? `Usos · ${coupon.code}` : 'Usos'">
         <div v-if="loading" class="flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" />Carregando…</div>
-        <p v-else-if="failed" class="text-sm text-danger-600">Não foi possível carregar os usos. Tente de novo.</p>
+        <div v-else-if="failed" class="space-y-3">
+            <p class="text-sm text-danger-600">Não foi possível carregar os usos.</p>
+            <UiButton size="sm" @click="load">Tentar de novo</UiButton>
+        </div>
         <template v-else>
             <section class="mb-6" aria-label="Usos confirmados">
                 <h3 class="mb-2 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">Confirmados ({{ used.length }})</h3>

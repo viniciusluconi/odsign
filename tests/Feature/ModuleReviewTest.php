@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ActivityLog;
 use App\Models\FeatureOverride;
 use App\Models\ModuleReview;
 use App\Models\User;
@@ -11,7 +12,9 @@ use App\Services\Git\GitRepository;
 use App\Services\Review\AppModuleReviewCatalog;
 use App\Services\Review\CheckRunner;
 use App\Services\Review\IntegrationReviewCatalog;
+use App\Services\Review\InterfaceReviewCatalog;
 use App\Services\Review\ReviewAgent;
+use App\Services\Review\ReviewCatalog;
 use App\Services\Review\ReviewMcpServer;
 use App\Services\Review\ReviewTarget;
 use App\Services\Review\ReviewTools;
@@ -562,24 +565,47 @@ class ModuleReviewTest extends TestCase
         $this->app->instance(CheckRunner::class, $this->checks());
     }
 
-    public function test_features_page_lists_review_state_and_starts_review_in_background(): void
+    public function test_reviews_page_lists_items_and_queues_while_one_runs(): void
     {
         Process::fake(['*odsign:review-module*' => Process::result()]);
         $this->bindServices();
 
-        $this->get(route('superadmin.features.index'))->assertInertia(fn ($p) => $p->where('reviews.blockers', [])->where('reviews.modules', []));
+        $this->get(route('superadmin.reviews.index'))->assertOk()->assertInertia(fn ($p) => $p
+            ->component('Superadmin/Reviews/Index')
+            ->where('blockers', [])->where('reviews', [])->where('queue', [])
+            ->where('categories.0.key', 'interface')
+            ->where('items.0.key', 'ui.components')
+            ->where('tab', 'interface'));
 
-        $this->post(route('superadmin.reviews.store'), ['key' => 'contacts'])->assertSessionHas('success');
+        $this->post(route('superadmin.reviews.store'), ['key' => 'contacts'])->assertSessionHas('success', 'Revisão de Contatos iniciada.');
         $review = ModuleReview::sole();
         $this->assertSame(['contacts', 'running', $this->sa->id], [$review->feature_key, $review->status, $review->requested_by]);
         Process::assertRan(fn ($p) => str_contains(implode(' ', (array) $p->command), "odsign:review-module {$review->id}"));
 
-        // só uma por vez
-        $this->post(route('superadmin.reviews.store'), ['key' => 'templates'])->assertSessionHasErrors(['review' => 'Já existe uma revisão em andamento (contacts). Aguarde terminar.']);
+        // Com uma em andamento, a próxima entra na fila (e não dispara outro processo).
+        $this->post(route('superadmin.reviews.store'), ['key' => 'templates'])->assertSessionHas('success', 'Modelos entrou na fila: a revisão começa sozinha quando a atual terminar.');
+        $queued = ModuleReview::where('feature_key', 'templates')->sole();
+        $this->assertSame('queued', $queued->status);
+        $this->assertNull($queued->started_at);
+        Process::assertRanTimes(fn ($p) => str_contains(implode(' ', (array) $p->command), 'odsign:review-module'), 1);
+        $this->post(route('superadmin.reviews.store'), ['key' => 'templates'])->assertSessionHasErrors(['review' => 'Modelos já está na fila.']);
+        $this->post(route('superadmin.reviews.store'), ['key' => 'contacts'])->assertSessionHasErrors(['review' => 'A revisão de Contatos já está em andamento.']);
 
-        $this->getJson(route('superadmin.reviews.show', $review))->assertOk()->assertJsonPath('status', 'running');
+        $this->get(route('superadmin.reviews.index'))->assertInertia(fn ($p) => $p
+            ->where('queue.0.key', 'contacts')->where('queue.0.status', 'running')->where('queue.0.position', 0)
+            ->where('queue.1.key', 'templates')->where('queue.1.status', 'queued')->where('queue.1.position', 1)
+            ->where('reviews.contacts.status', 'running')
+            ->missing('reviews.templates'));
+
+        $this->getJson(route('superadmin.reviews.show', $review))->assertOk()->assertJsonPath('status', 'running')->assertJsonPath('name', 'Contatos')->assertJsonPath('category', 'app');
+        $this->getJson(route('superadmin.reviews.show', $queued))->assertOk()->assertJsonPath('status', 'queued')->assertJsonPath('position', 1);
+
+        // Cancelar: a que roda para no próximo passo; a da fila sai dela.
         $this->post(route('superadmin.reviews.cancel', $review))->assertSessionHas('success');
         $this->assertTrue($review->fresh()->cancel_requested);
+        $this->post(route('superadmin.reviews.cancel', $queued))->assertSessionHas('success', 'Revisão tirada da fila.');
+        $this->assertModelMissing($queued);
+        $this->assertDatabaseHas(ActivityLog::class, ['action' => 'module_review_dequeued', 'description' => 'templates']);
     }
 
     public function test_one_hour_cooldown_after_finishing_and_last_review_column_data(): void
@@ -587,14 +613,20 @@ class ModuleReviewTest extends TestCase
         Process::fake(['*odsign:review-module*' => Process::result()]);
         $this->bindServices();
         $this->travelTo(now()->setTime(10, 0));
-        ModuleReview::create(['feature_key' => 'contacts', 'status' => 'integro', 'started_at' => now()->subMinutes(30), 'finished_at' => now()->subMinutes(20)]);
+        ModuleReview::create(['feature_key' => 'contacts', 'status' => 'integro', 'started_at' => now()->subMinutes(30), 'finished_at' => now()->subMinutes(20), 'findings' => [
+            ['title' => 'Corrigido', 'severity' => 'alta', 'fixed' => true], ['title' => 'Para decidir', 'severity' => 'baixa', 'fixed' => false],
+        ]]);
 
         $day = now('America/Sao_Paulo')->format('d/m/Y'); // 10:00 UTC = 07:00 em Brasília, no mesmo dia
-        $this->get(route('superadmin.features.index'))->assertInertia(fn ($p) => $p
-            ->where('reviews.modules.contacts.status', 'integro')
-            ->where('reviews.modules.contacts.last_review_at', "{$day} 06:40")
-            ->where('reviews.modules.contacts.available_at_label', "{$day} 07:40"));
-        $this->post(route('superadmin.reviews.store'), ['key' => 'contacts'])->assertSessionHasErrors('review');
+        $this->get(route('superadmin.reviews.index'))->assertInertia(fn ($p) => $p
+            ->where('reviews.contacts.status', 'integro')
+            ->where('reviews.contacts.last_review_at', "{$day} 06:40")
+            ->where('reviews.contacts.available_at_label', "{$day} 07:40")
+            ->where('reviews.contacts.findings', 2)
+            ->where('reviews.contacts.pending', 1)
+            ->where('reviews.contacts.pending_major', 0)
+            ->where('averageMinutes', 10));
+        $this->post(route('superadmin.reviews.store'), ['key' => 'contacts'])->assertSessionHasErrors(['review' => "Revisão de Contatos feita há pouco: a próxima pode começar a partir de {$day} 07:40."]);
 
         $this->travel(41)->minutes();
         $this->post(route('superadmin.reviews.store'), ['key' => 'contacts'])->assertSessionHas('success');
@@ -608,17 +640,103 @@ class ModuleReviewTest extends TestCase
     {
         Process::fake(['*odsign:review-module*' => Process::result()]);
         $this->bindServices(key: null, branch: 'feature-x');
-        $this->get(route('superadmin.features.index'))->assertInertia(fn ($p) => $p->has('reviews.blockers', 2));
+        $this->get(route('superadmin.reviews.index'))->assertInertia(fn ($p) => $p->has('blockers', 2));
         $this->post(route('superadmin.reviews.store'), ['key' => 'contacts'])->assertSessionHasErrors('review');
         // Só a assinatura (sem API key) também serve para a revisão.
         $this->app->instance(AnthropicService::class, new AnthropicService(null, null, null, 'subscription', 'sk-ant-oat01-x'));
-        $this->get(route('superadmin.features.index'))->assertInertia(fn ($p) => $p->has('reviews.blockers', 1));
+        $this->get(route('superadmin.reviews.index'))->assertInertia(fn ($p) => $p->has('blockers', 1));
         $this->post(route('superadmin.reviews.store'), ['key' => 'contacts'])->assertSessionHasErrors(['review' => 'A revisão roda só na branch main local (branch atual: feature-x).']);
 
         $stale = ModuleReview::create(['feature_key' => 'templates', 'status' => 'running', 'heartbeat_at' => now()->subHour()]);
-        $this->get(route('superadmin.features.index'));
+        $this->get(route('superadmin.reviews.index'));
         $this->assertSame('error', $stale->fresh()->status);
         $this->assertSame(0, ModuleReview::where('status', 'running')->count());
+    }
+
+    public function test_queue_runs_one_at_a_time_and_moves_when_a_review_ends(): void
+    {
+        Process::fake(['*odsign:review-module*' => Process::result()]);
+        $this->bindServices();
+        $launched = fn (ModuleReview $r) => fn ($p) => str_contains(implode(' ', (array) $p->command), "odsign:review-module {$r->id}");
+
+        // Revisão completa da interface: a primeira começa, as outras esperam na ordem do pedido.
+        $keys = array_column(InterfaceReviewCatalog::list(), 'key');
+        $this->post(route('superadmin.reviews.store'), ['keys' => $keys])->assertSessionHas('success', '5 revisões pedidas: a primeira já começou e as outras seguem na fila, uma por vez.');
+        $reviews = ModuleReview::orderBy('id')->get();
+        $this->assertSame($keys, $reviews->pluck('feature_key')->all());
+        $this->assertSame(['running', 'queued', 'queued', 'queued', 'queued'], $reviews->pluck('status')->all());
+        Process::assertRan($launched($reviews[0]));
+        $this->assertDatabaseHas(ActivityLog::class, ['action' => 'module_review_started', 'description' => 'ui.components']);
+        $this->assertSame(4, ActivityLog::where('action', 'module_review_queued')->count());
+
+        // O comando da revisão, ao terminar (dando certo ou não), começa a próxima da fila.
+        $reviews[0]->update(['status' => 'integro', 'finished_at' => now()]);
+        $this->artisan('odsign:review-module', ['review' => $reviews[0]->id])->assertExitCode(1);
+        $this->assertSame('running', $reviews[1]->fresh()->status);
+        $this->assertNotNull($reviews[1]->fresh()->started_at);
+        Process::assertRan($launched($reviews[1]));
+
+        // Interrompida (sem sinal de vida): a visita à página encerra como erro e a fila anda.
+        $reviews[1]->forceFill(['heartbeat_at' => now()->subHour()])->save();
+        $this->get(route('superadmin.reviews.index'))->assertInertia(fn ($p) => $p->where('queue.0.key', 'ui.app')->where('queue.0.status', 'running')->has('queue', 3));
+        $this->assertSame('error', $reviews[1]->fresh()->status);
+
+        // Fila parada por pré-requisito: espera e volta a andar quando resolvido.
+        $reviews[2]->update(['status' => 'canceled', 'finished_at' => now()]);
+        $this->sh('git checkout -q -b outra');
+        $this->get(route('superadmin.reviews.index'))->assertInertia(fn ($p) => $p->has('queue', 2)->where('queue.0.status', 'queued')->has('blockers', 1));
+        $this->sh('git checkout -q main');
+        $this->get(route('superadmin.reviews.index'))->assertInertia(fn ($p) => $p->where('queue.0.key', 'ui.signing')->where('queue.0.status', 'running'));
+
+        // Esvaziar a fila tira só as que esperam.
+        $this->delete(route('superadmin.reviews.queue.clear'))->assertSessionHas('success', '1 revisão saiu da fila. A que está em andamento continua.');
+        $this->assertSame(['running'], ModuleReview::whereIn('status', ['running', 'queued'])->pluck('status')->all());
+        $this->assertDatabaseHas(ActivityLog::class, ['action' => 'module_review_queue_cleared', 'description' => '1 revisão']);
+    }
+
+    public function test_reviewing_a_list_skips_what_is_running_queued_or_in_cooldown(): void
+    {
+        Process::fake(['*odsign:review-module*' => Process::result()]);
+        $this->bindServices();
+        ModuleReview::create(['feature_key' => 'ui.app', 'status' => 'integro', 'started_at' => now()->subMinutes(20), 'finished_at' => now()->subMinutes(5)]);
+        ModuleReview::create(['feature_key' => 'contacts', 'status' => 'running', 'started_at' => now(), 'heartbeat_at' => now()]);
+
+        $this->post(route('superadmin.reviews.store'), ['keys' => array_column(InterfaceReviewCatalog::list(), 'key')])
+            ->assertSessionHas('success', '4 revisões na fila: começam sozinhas, uma por vez, quando a atual terminar. 1 item ficou de fora (em andamento, na fila ou revisado há menos de 1 hora).');
+        $this->assertSame(['ui.components', 'ui.superadmin', 'ui.signing', 'ui.access'], ModuleReview::where('status', 'queued')->orderBy('id')->pluck('feature_key')->all());
+        Process::assertNothingRan();
+
+        $this->post(route('superadmin.reviews.store'), ['keys' => ['ui.app', 'contacts']])->assertSessionHasErrors('review');
+        $this->post(route('superadmin.reviews.store'), ['keys' => ['contacts', 'nao-existe']])->assertSessionHasErrors('keys.1');
+        $this->post(route('superadmin.reviews.store'), [])->assertSessionHasErrors(['key', 'keys']);
+    }
+
+    public function test_history_filters_and_links_open_the_review(): void
+    {
+        Process::fake(['*odsign:review-module*' => Process::result()]);
+        $this->bindServices();
+        $a = ModuleReview::create(['feature_key' => 'integration.asaas', 'status' => 'integro', 'requested_by' => $this->sa->id, 'started_at' => now()->subMinutes(90), 'finished_at' => now()->subMinutes(60), 'changed_files' => ['a.php', 'b.php'], 'findings' => [['title' => 'x', 'severity' => 'alta', 'fixed' => true], ['title' => 'y', 'severity' => 'media', 'fixed' => false]]]);
+        $b = ModuleReview::create(['feature_key' => 'contacts', 'status' => 'nao_integro', 'started_at' => now()->subMinutes(30), 'finished_at' => now()->subMinutes(10)]);
+        $running = ModuleReview::create(['feature_key' => 'templates', 'status' => 'running', 'started_at' => now(), 'heartbeat_at' => now()]);
+        ModuleReview::create(['feature_key' => 'ui.app', 'status' => 'queued']);
+
+        // A da fila fica de fora do histórico (com uma em andamento, ela continua esperando).
+        $this->get(route('superadmin.reviews.index', ['tab' => 'history']))->assertInertia(fn ($p) => $p
+            ->where('tab', 'history')
+            ->where('history.meta.total', 3)
+            ->where('history.data.0.id', $running->id)->where('history.data.0.status', 'running')->where('history.data.0.minutes', null)
+            ->where('history.data.1.id', $b->id)->where('history.data.1.category', 'app')
+            ->where('history.data.2.id', $a->id)->where('history.data.2.category', 'integrations')->where('history.data.2.minutes', 30)
+            ->where('history.data.2.changed_files', 2)->where('history.data.2.findings', 2)->where('history.data.2.pending', 1)->where('history.data.2.pending_major', 1)->where('history.data.2.requested_by', $this->sa->name));
+        Process::assertNothingRan();
+        $this->get(route('superadmin.reviews.index', ['categoria' => 'integrations']))->assertInertia(fn ($p) => $p->where('history.meta.total', 1)->where('historyFilter.category', 'integrations'));
+        $this->get(route('superadmin.reviews.index', ['categoria' => 'app']))->assertInertia(fn ($p) => $p->where('history.meta.total', 2)->where('history.data.1.key', 'contacts'));
+        $this->get(route('superadmin.reviews.index', ['item' => 'contacts']))->assertInertia(fn ($p) => $p->where('history.meta.total', 1)->where('historyFilter.item', 'contacts'));
+
+        // Aviso do sino e link direto: a página abre a gaveta da revisão; aberto no navegador, o JSON leva à página.
+        $this->get(route('superadmin.reviews.index', ['revisao' => $a->id]))->assertInertia(fn ($p) => $p->where('open', ['id' => $a->id, 'key' => 'integration.asaas']));
+        $this->get(route('superadmin.reviews.show', $a))->assertRedirect(route('superadmin.reviews.index', ['revisao' => $a->id]));
+        $this->getJson(route('superadmin.reviews.show', $a))->assertJsonPath('name', 'Asaas (cobranças)')->assertJsonPath('category', 'integrations');
     }
 
     public function test_other_app_modules_are_listed_and_reviewed_like_features(): void
@@ -626,16 +744,17 @@ class ModuleReviewTest extends TestCase
         Process::fake(['*odsign:review-module*' => Process::result()]);
         $this->bindServices();
 
-        $this->get(route('superadmin.features.index'))->assertInertia(fn ($p) => $p
-            ->has('reviews.others', count(AppModuleReviewCatalog::TARGETS))
-            ->where('reviews.others.0.key', 'module.proofs')
-            ->where('reviews.others.0.name', 'Provas do envelope concluído'));
+        $this->get(route('superadmin.reviews.index'))->assertInertia(fn ($p) => $p
+            ->where('items', fn ($items) => collect($items)->where('category', 'others')->pluck('key')->all() === array_column(AppModuleReviewCatalog::list(), 'key'))
+            ->where('items', fn ($items) => collect($items)->firstWhere('key', 'module.proofs')['name'] === 'Provas do envelope concluído'));
 
         $this->post(route('superadmin.reviews.store'), ['key' => 'module.site'])->assertSessionHas('success');
         $review = ModuleReview::sole();
         $this->assertSame(['module.site', 'running'], [$review->feature_key, $review->status]);
-        $this->get(route('superadmin.features.index'))->assertInertia(fn ($p) => $p->where('reviews.modules', fn ($m) => ($m['module.site']['status'] ?? null) === 'running'));
+        $this->get(route('superadmin.reviews.index'))->assertInertia(fn ($p) => $p->where('reviews', fn ($m) => ($m['module.site']['status'] ?? null) === 'running'));
         $this->post(route('superadmin.reviews.store'), ['key' => 'module.inexistente'])->assertSessionHasErrors('key');
+        // A antiga aba Outros módulos de Funcionalidades leva para cá.
+        $this->get(route('superadmin.features.index', ['tab' => 'others']))->assertRedirect(route('superadmin.reviews.index', ['tab' => 'others']));
     }
 
     public function test_agent_reviews_app_module_with_its_scope_and_integrity_doc(): void
@@ -662,22 +781,22 @@ class ModuleReviewTest extends TestCase
         $member = User::factory()->superadmin()->create();
         FeatureOverride::create(['feature_key' => 'superadmin.system', 'scope' => 'user', 'scope_id' => $member->id, 'enabled' => false]);
         app(FeatureManager::class)->flush();
-        $this->actingAs($member)->get(route('superadmin.features.index'))->assertInertia(fn ($p) => $p->where('reviews', null));
-        $this->actingAs($member)->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p->where('reviews', null));
+        $this->actingAs($member)->get(route('superadmin.reviews.index'))->assertForbidden();
         $this->actingAs($member)->post(route('superadmin.reviews.store'), ['key' => 'contacts'])->assertForbidden();
+        $this->actingAs($member)->delete(route('superadmin.reviews.queue.clear'))->assertForbidden();
+        // As revisões saíram de Funcionalidades e de Integrações.
+        $this->actingAs($this->sa)->get(route('superadmin.features.index'))->assertInertia(fn ($p) => $p->missing('reviews'));
+        $this->actingAs($this->sa)->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p->missing('reviews'));
     }
 
-    public function test_integrations_page_starts_integration_review_except_anthropic(): void
+    public function test_integrations_are_reviewed_from_the_reviews_page_except_anthropic(): void
     {
         Process::fake(['*odsign:review-module*' => Process::result()]);
         $this->bindServices();
 
-        $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p
-            ->where('reviews.types', ['asaas', 's3', 'mail', 'webhooks', 'github', 'whatsapp', 'sms', 'freetsa', 'icp_seal', 'google'])
-            ->where('reviews.aliases', ['smsmais' => 'sms'])
-            ->where('reviews.items', [])
-            ->where('reviews.running', null)
-            ->where('reviews.blockers', []));
+        $this->get(route('superadmin.reviews.index'))->assertInertia(fn ($p) => $p
+            ->where('items', fn ($items) => collect($items)->where('category', 'integrations')->pluck('key')->all() === IntegrationReviewCatalog::keys())
+            ->where('items', fn ($items) => collect($items)->firstWhere('key', 'integration.asaas')['doc'] === 'docs/integracoes/asaas.md'));
 
         $this->post(route('superadmin.reviews.store'), ['key' => 'integration.anthropic'])->assertSessionHasErrors('key');
         $this->post(route('superadmin.reviews.store'), ['key' => 'integration.inexistente'])->assertSessionHasErrors('key');
@@ -688,11 +807,12 @@ class ModuleReviewTest extends TestCase
         $this->assertSame('integration.asaas', $review->feature_key);
         Process::assertRan(fn ($p) => str_contains(implode(' ', (array) $p->command), "odsign:review-module {$review->id}"));
 
-        $this->get(route('superadmin.integrations.index'))->assertInertia(fn ($p) => $p
-            ->where('reviews.items.asaas.status', 'running')
-            ->where('reviews.running', 'integration.asaas'));
-        // Uma revisão por vez, entre módulos e integrações.
-        $this->post(route('superadmin.reviews.store'), ['key' => 'contacts'])->assertSessionHasErrors(['review' => 'Já existe uma revisão em andamento (integration.asaas). Aguarde terminar.']);
+        $this->get(route('superadmin.reviews.index'))->assertInertia(fn ($p) => $p
+            ->where('reviews', fn ($r) => ($r['integration.asaas']['status'] ?? null) === 'running')
+            ->where('queue.0.key', 'integration.asaas'));
+        // Uma revisão por vez, entre módulos e integrações: a outra espera na fila.
+        $this->post(route('superadmin.reviews.store'), ['key' => 'contacts'])->assertSessionHas('success');
+        $this->assertSame('queued', ModuleReview::where('feature_key', 'contacts')->value('status'));
 
         // Intervalo de 1 hora também vale para a integração.
         $review->update(['status' => 'integro', 'finished_at' => now()]);
@@ -719,6 +839,41 @@ class ModuleReviewTest extends TestCase
         $this->assertStringContainsString('handleWebhook', $prompt);
         $this->assertStringContainsString('docs/integracoes/asaas.md', $prompt);
         $this->assertStringContainsString('docs/integracoes/asaas.md', json_encode($agent->sent[1], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    public function test_agent_reviews_interface_area_with_design_prompt_and_scope_files(): void
+    {
+        File::ensureDirectoryExists("{$this->repo}/resources/js/Layouts");
+        File::put("{$this->repo}/resources/js/Layouts/SuperadminLayout.vue", "<template>\n<div />\n</template>\n");
+        $finish = ['finish', ['status' => 'integro', 'summary' => 'Painel conferido.', 'findings' => [['title' => 'Cópia do círculo de ícone', 'severity' => 'baixa', 'fixed' => true]]]];
+        $agent = $this->agent([
+            [$finish], // recusado: falta docs/interface/painel-superadmin.md
+            [['write_file', ['path' => 'docs/interface/painel-superadmin.md', 'content' => "# Painel Superadmin\n\n## Integridade\n- Íntegra\n"]]],
+            [$finish],
+        ], $this->checks());
+
+        $review = $agent->run($this->review('ui.superadmin'))->fresh();
+
+        $this->assertSame('integro', $review->status);
+        $this->assertSame(['docs/interface/painel-superadmin.md'], $review->changed_files);
+        $prompt = json_encode($agent->sent[0], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $this->assertStringContainsString('Revise a interface do ODSign na área \"Painel Superadmin\"', $prompt);
+        $this->assertStringContainsString('resources/js/Layouts/SuperadminLayout.vue (3 linhas)', $prompt);
+        $this->assertStringContainsString('O que conferir', $prompt);
+        $this->assertStringContainsString('docs/interface/painel-superadmin.md', json_encode($agent->sent[1], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $system = (fn () => $this->systemPrompt())->call($agent);
+        $this->assertStringContainsString('designer de produto e engenheiro de frontend', $system);
+        $this->assertStringContainsString('Você não vê as telas', $system);
+        $this->assertStringContainsString('docs/interface/painel-superadmin.md', $system);
+    }
+
+    public function test_missing_target_ends_the_review_as_error_right_away(): void
+    {
+        $review = $this->agent([], $this->checks())->run($this->review('ui.nao-existe'))->fresh();
+
+        $this->assertSame('error', $review->status);
+        $this->assertNotNull($review->finished_at);
+        $this->assertStringContainsString('não existe mais no catálogo', $review->summary);
     }
 
     public function test_review_targets_cover_modules_and_integrations(): void
@@ -754,6 +909,30 @@ class ModuleReviewTest extends TestCase
             $this->assertNotSame('', $t['description']);
         }
         $this->assertSame(['module.proofs', 'module.site', 'module.signup', 'module.checkout', 'module.notifications'], array_column(AppModuleReviewCatalog::list(), 'key'));
+
+        // Interface (UI/UX): na ordem da revisão completa, com o escopo, as pastas (que existem) e o registro em docs/interface.
+        $this->assertSame(['ui.components', 'ui.superadmin', 'ui.app', 'ui.signing', 'ui.access'], array_column(InterfaceReviewCatalog::list(), 'key'));
+        foreach (InterfaceReviewCatalog::TARGETS as $name => $t) {
+            $target = ReviewTarget::find("ui.{$name}");
+            $this->assertSame(['interface', "docs/interface/{$t['doc']}.md", 'a interface', 'íntegra'], [$target->kind, $target->docPath, $target->noun(), $target->intact()]);
+            $this->assertTrue($target->isInterface());
+            $this->assertSame('interface', ReviewTarget::category($target->key));
+            $this->assertStringContainsString('Arquivos e componentes', $target->guidance);
+            $this->assertStringContainsString('Telas e fluxos', $target->guidance);
+            $this->assertStringContainsString('O que conferir', $target->guidance);
+            foreach ($target->paths as $path) {
+                $this->assertFileExists(base_path($path), "o escopo de ui.{$name} aponta para um caminho que existe");
+            }
+        }
+        $this->assertSame(['app', 'superadmin', 'others', 'integrations'], [ReviewTarget::category('contacts'), ReviewTarget::category('superadmin.team'), ReviewTarget::category('module.site'), ReviewTarget::category('integration.s3')]);
+
+        // Catálogo da página: categorias na ordem das abas e todos os itens revisáveis.
+        $this->assertSame(['interface', 'app', 'superadmin', 'others', 'integrations'], array_column(ReviewCatalog::categories(), 'key'));
+        $items = collect(ReviewCatalog::items());
+        $this->assertSame(['interface', 'app', 'superadmin', 'others', 'integrations'], $items->pluck('category')->unique()->values()->all());
+        $this->assertSame(count(FeatureManager::CATALOG) + count(InterfaceReviewCatalog::TARGETS) + count(AppModuleReviewCatalog::TARGETS) + count(IntegrationReviewCatalog::TARGETS), $items->count());
+        $items->each(fn ($i) => $this->assertNotNull(ReviewTarget::find($i['key']), $i['key']));
+        $this->assertSame('Equipe', $items->firstWhere('key', 'superadmin.team')['name']);
         $this->assertNull(ReviewTarget::find('module.nao-existe'));
         $this->assertNull(ReviewTarget::find('integration.anthropic'));
         $this->assertNull(ReviewTarget::find('nao-existe'));

@@ -2,7 +2,9 @@
 import { Link } from '@inertiajs/vue3';
 import { Headset, Receipt } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
+import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import { formatDate, relativeTime } from '@/lib/format';
+import { TONE_DOT } from '@/lib/tones';
 import { TARGET_LABELS, actionLabel, hidesTarget } from './activityLabels';
 import type { ActivityItem } from './types';
 
@@ -13,8 +15,7 @@ export type TimelineItem =
 
 /** Linha do tempo única da conta (log, cobranças e conversas), do mais novo para o mais antigo. */
 defineProps<{ items: TimelineItem[]; empty?: string }>();
-const DOT = { success: 'bg-success-600', danger: 'bg-danger-600', warning: 'bg-warning-600', neutral: 'bg-ink-300' } as const;
-const logDot = (a: string) => (a === 'deleted' ? 'bg-danger-600' : a.startsWith('impersonate') ? 'bg-warning-600' : a === 'created' ? 'bg-success-600' : 'bg-accent-600');
+const logDot = (a: string) => TONE_DOT[a === 'deleted' ? 'danger' : a.startsWith('impersonate') ? 'warning' : a === 'created' ? 'success' : 'accent'];
 </script>
 
 <template>
@@ -33,8 +34,8 @@ const logDot = (a: string) => (a === 'deleted' ? 'bg-danger-600' : a.startsWith(
                 </div>
             </template>
             <template v-else>
-                <span class="absolute top-4 -left-[25px] h-2.5 w-2.5 rounded-full ring-4 ring-white" :class="DOT[i.tone]" aria-hidden="true" />
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink-050 text-ink-700"><component :is="i.kind === 'payment' ? Receipt : Headset" :size="20" /></span>
+                <span class="absolute top-4 -left-[25px] h-2.5 w-2.5 rounded-full ring-4 ring-white" :class="TONE_DOT[i.tone]" aria-hidden="true" />
+                <UiIconAvatar :icon="i.kind === 'payment' ? Receipt : Headset" tone="neutral" />
                 <div class="min-w-0 flex-1">
                     <p class="text-sm break-words">
                         <Link v-if="i.url" :href="i.url" class="font-medium hover:underline">{{ i.title }}</Link><span v-else class="font-medium">{{ i.title }}</span>

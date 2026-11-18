@@ -8,12 +8,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Revisão de um módulo (funcionalidade) feita pela IA no código local: busca problemas, corrige,
- * roda as verificações e registra a integridade em docs/modulos/. Ver App\Services\Review.
+ * Revisão pela IA de um item do catálogo (funcionalidade, outro módulo, integração ou área da interface) no código
+ * local: busca problemas, corrige, roda as verificações e registra a integridade na documentação. "Na fila" espera a
+ * vez (uma revisão roda por vez; a próxima começa sozinha quando a atual termina). Ver App\Services\Review.
  */
 class ModuleReview extends Model
 {
     public const STATUSES = [
+        'queued' => 'Na fila',
         'running' => 'Em andamento',
         'integro' => 'Íntegro',
         'nao_integro' => 'Não íntegro',
@@ -63,6 +65,11 @@ class ModuleReview extends Model
     public function isRunning(): bool
     {
         return $this->status === 'running';
+    }
+
+    public function isQueued(): bool
+    {
+        return $this->status === 'queued';
     }
 
     /** Momento a partir do qual o módulo pode ser revisado de novo (null = já pode). */

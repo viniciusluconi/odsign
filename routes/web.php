@@ -416,9 +416,12 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::middleware('superadmin:system')->group(function () {
             Route::get('/sistema', [Superadmin\SystemController::class, 'index'])->name('system.index');
             Route::post('/sistema/acao/{action}', [Superadmin\SystemController::class, 'action'])->name('system.action');
-            Route::post('/funcionalidades/revisoes', [Superadmin\ModuleReviewController::class, 'store'])->middleware('throttle:10,1')->name('reviews.store');
-            Route::get('/funcionalidades/revisoes/{review}', [Superadmin\ModuleReviewController::class, 'show'])->name('reviews.show');
-            Route::post('/funcionalidades/revisoes/{review}/cancelar', [Superadmin\ModuleReviewController::class, 'cancel'])->name('reviews.cancel');
+            // Revisões de IA: interface, funcionalidades, módulos do Superadmin, outros módulos e integrações, com a fila.
+            Route::get('/revisoes', [Superadmin\ModuleReviewController::class, 'index'])->name('reviews.index');
+            Route::post('/revisoes', [Superadmin\ModuleReviewController::class, 'store'])->middleware('throttle:10,1')->name('reviews.store');
+            Route::delete('/revisoes/fila', [Superadmin\ModuleReviewController::class, 'clearQueue'])->name('reviews.queue.clear');
+            Route::get('/revisoes/{review}', [Superadmin\ModuleReviewController::class, 'show'])->whereNumber('review')->name('reviews.show');
+            Route::post('/revisoes/{review}/cancelar', [Superadmin\ModuleReviewController::class, 'cancel'])->whereNumber('review')->name('reviews.cancel');
             Route::delete('/sistema/erros', [Superadmin\SystemController::class, 'clearErrors'])->name('system.errors.clear');
             Route::post('/sistema/configuracoes', [Superadmin\SystemController::class, 'settings'])->name('system.settings');
             Route::get('/configuracoes', [Superadmin\SettingsController::class, 'index'])->name('settings.index');

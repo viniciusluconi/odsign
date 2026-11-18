@@ -101,6 +101,24 @@ function onKey(e: KeyboardEvent) {
         hide(true);
     }
 }
+/**
+ * O painel fica no fim do <body>: o Tab depois do último item sairia da página, e o Shift+Tab no primeiro não voltava ao
+ * sino. Shift+Tab no primeiro volta ao sino (o painel continua aberto); Tab no último fecha e devolve o foco ao sino,
+ * de onde o Tab segue pelo cabeçalho (como no UiDropdown).
+ */
+function onPanelKey(e: KeyboardEvent) {
+    if (e.key !== 'Tab' || !panel.value) return;
+    const items = Array.from(panel.value.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter((n) => n.getClientRects().length > 0);
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        trigger.value?.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        hide(true);
+    }
+}
 
 // Consulta periódica: 60 s com a aba visível, 5 min em segundo plano; ao voltar para a aba, na hora.
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -189,15 +207,17 @@ onBeforeUnmount(() => {
                     aria-label="Notificações"
                     class="fixed z-20 flex flex-col overflow-hidden bg-white shadow-menu sm:border-l sm:border-ink-100"
                     :style="pos"
+                    @keydown="onPanelKey"
                 >
                     <!-- Abas e botões na mesma linha, sobre a divisória das abas (a borda é da linha inteira). -->
                     <div class="flex shrink-0 items-end gap-2 border-b border-ink-100 px-4 pt-2">
                         <UiTabs v-model="filter" :tabs="tabs" class="min-w-0 flex-1 border-b-0!" />
-                        <div class="-mr-1.5 flex shrink-0 items-center gap-0.5 pb-2">
+                        <!-- Botões de 32 px com a área de toque de 40 (ods-hit); gap-2 para as áreas não se sobreporem. -->
+                        <div class="-mr-1.5 flex shrink-0 items-center gap-2 pb-2">
                             <button
                                 v-if="!readonly"
                                 type="button"
-                                class="rounded-sm p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900 disabled:opacity-40"
+                                class="ods-hit rounded-sm p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900 disabled:opacity-40"
                                 :disabled="!summary.unread"
                                 aria-label="Marcar todas como lidas"
                                 v-tooltip.bottom="summary.unread ? 'Marcar todas como lidas' : null"
@@ -205,10 +225,10 @@ onBeforeUnmount(() => {
                             >
                                 <CheckCheck :size="20" />
                             </button>
-                            <Link :href="route('settings.notifications')" class="rounded-sm p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Preferências de notificação" v-tooltip.bottom="'Preferências'">
+                            <Link :href="route('settings.notifications')" class="ods-hit rounded-sm p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Preferências de notificação" v-tooltip.bottom="'Preferências'">
                                 <Settings :size="20" />
                             </Link>
-                            <button type="button" class="rounded-sm p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Fechar notificações" v-tooltip.bottom="'Fechar'" @click="hide(true)"><X :size="20" /></button>
+                            <button type="button" class="ods-hit rounded-sm p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Fechar notificações" v-tooltip.bottom="'Fechar'" @click="hide(true)"><X :size="20" /></button>
                         </div>
                     </div>
                     <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1">

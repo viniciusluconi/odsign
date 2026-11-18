@@ -50,12 +50,13 @@ onBeforeUnmount(() => clearTimeout(debounce));
                         <span v-if="a.category" class="block text-xs text-ink-500">{{ a.category }}</span>
                         <span class="block text-sm font-semibold text-ink-900">{{ a.title }}</span>
                         <span v-if="a.description" class="line-clamp-2 block text-sm text-ink-700">{{ a.description }}</span>
+                        <span class="sr-only"> (abre em outra aba)</span>
                     </a>
                 </li>
             </ul>
         </div>
         <div v-if="state.home" class="shrink-0 border-t border-ink-100 px-4 py-3 text-center">
-            <a :href="state.home" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline">Abrir a central de ajuda<ExternalLink :size="16" /></a>
+            <a :href="state.home" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline">Abrir a central de ajuda<ExternalLink :size="16" aria-hidden="true" /><span class="sr-only"> (abre em outra aba)</span></a>
         </div>
     </div>
 </template>

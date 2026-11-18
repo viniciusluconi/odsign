@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { router, useForm, usePage } from '@inertiajs/vue3';
-import { MoreVertical, Plus, Webhook } from '@/icons';
+import { Plus, Webhook } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -9,10 +9,10 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import HelpLinks from './HelpLinks.vue';
 import { formatDate } from '@/lib/format';
@@ -100,14 +100,13 @@ const links = computed(() =>
                     </div>
                     <div class="flex items-center gap-1">
                         <UiButton size="sm" :loading="testing === w.id" @click="test(w)">Testar</UiButton>
-                        <UiDropdown
+                        <UiRowMenu
                             :items="[
                                 { label: 'Editar', action: () => open(w) },
                                 { label: 'Excluir', danger: true, action: () => destroy(w) },
                             ]"
-                        >
-                            <button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Mais ações do webhook ${w.url}`"><MoreVertical :size="24" /></button>
-                        </UiDropdown>
+                            :label="`Mais ações do webhook ${w.url}`"
+                        />
                     </div>
                 </div>
                 <div class="border-t border-ink-100">

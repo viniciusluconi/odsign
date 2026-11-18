@@ -3,15 +3,16 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { KeyRound, MessageSquareText, MoreVertical, Plus, Sparkles } from '@/icons';
+import { KeyRound, MessageSquareText, Plus, Sparkles } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
-import UiModal from '@/Components/ui/UiModal.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
+import { useConfirm } from '@/Components/Superadmin/useConfirm';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { formatDate, relativeTime } from '@/lib/format';
@@ -47,15 +48,22 @@ const metaWide = (t: WaTemplate) => [qualityLabel(t), usedLabel(t)].filter(Boole
 
 const viewing = ref<WaTemplate | null>(null);
 const viewOpen = computed({ get: () => !!viewing.value, set: (v) => !v && (viewing.value = null) });
-const removing = ref<WaTemplate | null>(null);
-const removeOpen = computed({ get: () => !!removing.value, set: (v) => !v && (removing.value = null) });
-const busy = ref(false);
-function remove() {
-    if (!removing.value) return;
-    router.delete(route('superadmin.whatsapp.templates.destroy', removing.value.id), {
-        preserveScroll: true,
-        onStart: () => (busy.value = true),
-        onFinish: () => ((busy.value = false), (removing.value = null), (viewing.value = null)),
+// Excluir na Meta não tem volta: confirma (ConfirmDialog) com o que deixa de sair.
+const { request: confirmRequest, ask } = useConfirm();
+function remove(t: WaTemplate) {
+    ask({
+        title: `Excluir ${t.name}?`,
+        details: [
+            { label: 'Idioma', value: t.language_label },
+            { label: 'Usado em', value: t.used_by.length ? t.used_by.map(actionLabel).join(', ') : 'nenhuma ação' },
+        ],
+        body: [
+            'O modelo é excluído na Meta neste idioma e as ações que o usam deixam de enviar pelo WhatsApp (o e-mail continua).',
+            t.status === 'APPROVED' ? 'A Meta não deixa criar outro modelo com o mesmo nome por 30 dias.' : '',
+        ],
+        confirm: 'Excluir modelo',
+        danger: true,
+        run: (done) => router.delete(route('superadmin.whatsapp.templates.destroy', t.id), { preserveScroll: true, onFinish: () => (done(), (viewing.value = null)) }),
     });
 }
 const editable = (t: WaTemplate) => !!t.form && ['APPROVED', 'REJECTED', 'PAUSED'].includes(t.status);
@@ -64,7 +72,7 @@ const menu = (t: WaTemplate) => [
     { label: 'Editar', hidden: !editable(t), action: () => emit('edit', t) },
     { label: 'Duplicar como novo', hidden: !t.form, action: () => emit('duplicate', t) },
     { divider: true, label: '' },
-    { label: 'Excluir', danger: true, disabled: t.status === 'DISABLED', action: () => (removing.value = t) },
+    { label: 'Excluir', danger: true, disabled: t.status === 'DISABLED', action: () => remove(t) },
 ];
 </script>
 
@@ -107,7 +115,7 @@ const menu = (t: WaTemplate) => [
                             </div>
                         </td>
                         <td class="hidden whitespace-nowrap text-ink-700 xl:table-cell" v-tooltip="formatDate(t.updated_at)">{{ t.updated_at ? relativeTime(t.updated_at) : '—' }}</td>
-                        <td><UiDropdown :items="menu(t)"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Ações para ${t.name}`"><MoreVertical :size="24" /></button></UiDropdown></td>
+                        <td><UiRowMenu :items="menu(t)" :label="`Ações para ${t.name}`" /></td>
                     </tr>
                 </tbody>
             </table>
@@ -140,21 +148,12 @@ const menu = (t: WaTemplate) => [
                 <p v-if="!viewing.form" class="text-xs text-ink-700">Este modelo usa recursos que o editor não monta (mídia, vários botões ou outro link): edite-o pelo WhatsApp Manager.</p>
             </div>
             <template v-if="viewing" #footer>
-                <UiButton variant="secondary-danger" class="sm:mr-auto" :disabled="viewing.status === 'DISABLED'" @click="removing = viewing">Excluir</UiButton>
+                <UiButton variant="secondary-danger" class="sm:mr-auto" :disabled="viewing.status === 'DISABLED'" @click="remove(viewing)">Excluir</UiButton>
                 <UiButton v-if="viewing.form" @click="emit('duplicate', viewing)">Duplicar</UiButton>
                 <UiButton v-if="editable(viewing)" variant="primary" @click="emit('edit', viewing)">Editar</UiButton>
             </template>
         </UiDrawer>
 
-        <UiModal v-model:open="removeOpen" :title="`Excluir ${removing?.name ?? ''}?`" size="sm">
-            <div class="space-y-2 text-sm">
-                <p>O modelo é excluído na Meta neste idioma e as ações que o usam deixam de enviar pelo WhatsApp (o e-mail continua).</p>
-                <p v-if="removing?.status === 'APPROVED'" class="text-warning-600">A Meta não deixa criar outro modelo com o mesmo nome por 30 dias.</p>
-            </div>
-            <template #footer>
-                <UiButton variant="ghost" @click="removing = null">Cancelar</UiButton>
-                <UiButton variant="danger" :loading="busy" @click="remove">Excluir modelo</UiButton>
-            </template>
-        </UiModal>
+        <ConfirmDialog v-model:request="confirmRequest" />
     </div>
 </template>

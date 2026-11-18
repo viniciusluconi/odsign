@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { Eraser, Upload } from '@/icons';
+import UiButton from './ui/UiButton.vue';
 import UiInput from './ui/UiInput.vue';
 import UiTabs from './ui/UiTabs.vue';
 import { SIGNATURE_FONTS, fileToPng, textToPng, trim } from '@/lib/signature';
 import { initials as makeInitials } from '@/lib/format';
+import tokens from '@/tokens.json';
 
 export interface AdoptedSignature {
     type: 'style' | 'draw' | 'upload';
@@ -49,7 +51,8 @@ function setupCanvas() {
     ctx.lineWidth = 2.6;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#0E132F';
+    // O canvas não lê as variáveis do CSS: o nanquim vem do espelho dos tokens.
+    ctx.strokeStyle = tokens.color.palette.nanquim;
     drawn.value = false;
 }
 function pt(e: PointerEvent) {
@@ -146,7 +149,7 @@ defineExpose({ produce });
         <div class="mt-4 min-h-[180px]">
             <div v-if="tab === 'style'" class="grid gap-2" role="radiogroup" aria-label="Estilo da assinatura">
                 <!-- Celular: nome longo quebra a linha em vez de alargar a janela; as iniciais ficam à direita. -->
-                <label v-for="f in SIGNATURE_FONTS" :key="f.key" class="flex cursor-pointer items-center gap-3 rounded-sm border px-3 py-2 sm:gap-4 sm:px-4" :class="font === f.key ? 'border-accent-600 bg-accent-100' : 'border-ink-100 hover:border-ink-500'">
+                <label v-for="f in SIGNATURE_FONTS" :key="f.key" class="flex items-center gap-3 rounded-md border px-3 py-2 sm:gap-4 sm:px-4" :class="font === f.key ? 'border-accent-600 bg-accent-100' : 'border-ink-100 hover:border-ink-500'">
                     <input v-model="font" type="radio" name="sig-font" :value="f.key" class="shrink-0 accent-accent-600" />
                     <span class="min-w-0 border-t-[1.5px] border-l-[1.5px] border-nanquim pt-1 pl-3"
                         ><span class="block text-[9px] font-bold tracking-[0.1em] text-ink-700 uppercase">Assinado eletronicamente</span
@@ -156,15 +159,15 @@ defineExpose({ produce });
                 </label>
             </div>
             <div v-else-if="tab === 'draw'">
-                <div class="relative rounded-sm border border-ink-300 bg-white">
+                <div class="relative overflow-hidden rounded-md border border-ink-500 bg-white">
                     <canvas ref="canvas" class="w-full touch-none" :class="drawOnly ? 'h-56' : 'h-48'" aria-label="Desenhe sua assinatura" @pointerdown="down" @pointermove="move" @pointerup="up" @pointerleave="up" />
-                    <span class="pointer-events-none absolute inset-x-8 bottom-10 border-b border-dashed border-ink-300" />
-                    <button type="button" class="absolute top-2 right-2 inline-flex items-center gap-1 rounded-sm px-2 py-1 text-sm hover:bg-ink-050" @click="setupCanvas"><Eraser :size="18" />Limpar</button>
+                    <span class="pointer-events-none absolute inset-x-8 bottom-10 border-b border-dashed border-ink-300" aria-hidden="true" />
+                    <UiButton variant="ghost" size="sm" class="absolute top-1 right-1" @click="setupCanvas"><Eraser :size="18" />Limpar</UiButton>
                 </div>
                 <p class="ods-help mt-1">Use o mouse, o dedo ou uma caneta.</p>
             </div>
             <div v-else>
-                <label class="flex h-48 cursor-pointer flex-col items-center justify-center gap-2 rounded-sm border-2 border-dashed border-ink-300 bg-ink-050 text-sm">
+                <label class="relative flex h-48 flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-ink-300 bg-ink-050 text-sm transition-colors hover:border-accent-600 hover:bg-accent-100">
                     <img v-if="uploaded" :src="uploaded" alt="Pré-visualização da assinatura" class="max-h-32" />
                     <template v-else><Upload :size="24" />Carregar a sua assinatura<span class="text-xs text-ink-700">GIF, JPG, PNG ou BMP · até 3 MB</span></template>
                     <input type="file" class="sr-only" accept="image/png,image/jpeg,image/gif,image/bmp" @change="onFile" />

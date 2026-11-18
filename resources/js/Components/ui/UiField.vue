@@ -1,12 +1,26 @@
 <script setup lang="ts">
+/**
+ * Moldura dos campos do kit (UiInput, UiSelect, UiTextarea, UiPhoneInput, UiAutocomplete): rótulo ligado ao campo pelo
+ * `for`, o asterisco de obrigatório e, embaixo, o erro (no lugar da ajuda) ou a ajuda. Com `for`, o erro e a ajuda levam
+ * os ids `<for>-error` e `<for>-help`, que o campo aponta em aria-describedby (`fieldDescription`). Use direto só para
+ * um controle que o kit não tem, passando o mesmo `for` do controle.
+ */
 defineProps<{ label?: string; error?: string | null; help?: string; required?: boolean; for?: string }>();
+</script>
+
+<script lang="ts">
+/** O aria-describedby do campo: o erro, se houver, ou a ajuda, mais o que já vier de fora. */
+export function fieldDescription(id: string, error?: string | null, help?: string, extra?: unknown): string | undefined {
+    const own = error ? `${id}-error` : help ? `${id}-help` : null;
+    return [typeof extra === 'string' ? extra : null, own].filter(Boolean).join(' ') || undefined;
+}
 </script>
 
 <template>
     <div>
-        <label v-if="label" class="ods-label" :for="$props.for">{{ label }}<span v-if="required" class="text-danger-600"> *</span></label>
+        <label v-if="label" class="ods-label" :for="$props.for">{{ label }}<span v-if="required" class="text-danger-600" aria-hidden="true"> *</span></label>
         <slot />
-        <p v-if="error" class="ods-error">{{ error }}</p>
-        <p v-else-if="help" class="ods-help mt-1">{{ help }}</p>
+        <p v-if="error" :id="$props.for ? `${$props.for}-error` : undefined" class="ods-error">{{ error }}</p>
+        <p v-else-if="help" :id="$props.for ? `${$props.for}-help` : undefined" class="ods-help mt-1">{{ help }}</p>
     </div>
 </template>

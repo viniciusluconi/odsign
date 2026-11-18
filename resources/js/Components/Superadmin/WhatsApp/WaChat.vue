@@ -8,6 +8,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
+import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import { formatTime } from '@/lib/format';
@@ -300,7 +301,7 @@ function when(iso: string | null) {
                      conversa aberta destacada em cinza. -->
                 <template v-else>
                 <div class="flex items-center gap-3 px-4 pt-3">
-                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><Bot :size="20" /></span>
+                    <UiIconAvatar :icon="Bot" tone="accent" />
                     <!-- O selo não quebra em duas linhas: com a coluna estreita (340 px), desce inteiro para baixo do título. -->
                     <p class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 font-medium">
                         Assistente de IA

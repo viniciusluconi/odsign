@@ -3,6 +3,15 @@ import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import UiSpinner from './UiSpinner.vue';
 
+/**
+ * Botão do kit (raio 8, rótulo de 14 px em 500). `variant`: primary (nanquim, a ação principal da área), accent
+ * (ultramar, o CTA de enviar e assinar), secondary (com borda, o padrão), secondary-danger, ghost (sem borda: Cancelar
+ * nos rodapés), danger (ação destrutiva sem Desfazer) e link. `size`: sm 32 px (ícone 18), md 40 px e lg 48 px
+ * (ícone 20; o sm e o link têm a área de toque de 40 px pela `.ods-hit`); `icon` deixa o botão quadrado, só com o ícone
+ * (dê o `aria-label`). Com `href` vira link do Inertia (ou
+ * `<a>` comum, com `external` ou outro endereço); `loading` mostra o spinner e desabilita. Desabilitado com uma razão
+ * que não é óbvia: envolva no UiTooltip. O cursor e o foco vêm do app.css.
+ */
 const props = withDefaults(
     defineProps<{
         /** `secondary-danger`: o secundário com texto e ícone em vermelho, para ação destrutiva com Desfazer (Descartar rascunho). */
@@ -34,7 +43,7 @@ const plain = computed(() => {
 });
 
 const classes = computed(() => [
-    'inline-flex items-center justify-center gap-2 rounded-md whitespace-nowrap select-none transition-colors duration-100 disabled:opacity-40 disabled:cursor-not-allowed',
+    'inline-flex items-center justify-center gap-2 rounded-md whitespace-nowrap select-none transition-colors duration-100 disabled:opacity-40',
     props.icon ? (props.size === 'sm' ? 'h-8 w-8' : 'h-10 w-10') : props.size === 'sm' ? 'h-8 px-3' : props.size === 'lg' ? 'h-12 px-5' : 'h-10 px-4',
     // Rótulo em 500 e 14 px, sem caixa-alta nem espaçamento extra entre letras (desde 13/11/2026), também no link de texto.
     'text-sm font-medium',
@@ -48,6 +57,8 @@ const classes = computed(() => [
         link: 'bg-transparent text-accent-600 underline-offset-2 hover:underline px-0 h-auto',
     }[props.variant],
     props.block ? 'w-full' : '',
+    // Área de toque de 40 px (app.css) no botão de 32 px e no link de texto, sem mudar o desenho.
+    props.size === 'sm' || props.variant === 'link' ? 'ods-hit' : '',
 ]);
 </script>
 
@@ -58,7 +69,7 @@ const classes = computed(() => [
     <Link v-else-if="href && !disabled" :href="href" :method="method" :as="method && method !== 'get' ? 'button' : 'a'" :class="classes">
         <slot />
     </Link>
-    <button v-else :type="type" :class="classes" :disabled="disabled || loading">
+    <button v-else :type="type" :class="classes" :disabled="disabled || loading" :aria-busy="loading || undefined">
         <UiSpinner v-if="loading" size="sm" />
         <slot />
     </button>

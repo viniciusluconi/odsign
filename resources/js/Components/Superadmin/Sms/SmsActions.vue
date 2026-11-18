@@ -5,6 +5,7 @@ import { CircleAlert, CircleCheck, CircleMinus, KeyRound, MessageSquareText, Pow
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
+import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import type { SmsAction } from './types';
@@ -64,7 +65,7 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
                     <tr v-for="a in g.items" :key="a.key">
                         <td class="w-full max-w-0">
                             <button type="button" class="flex w-full items-center gap-3 text-left" @click="emit('configure', a)">
-                                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="icon(a)" :size="20" /></span>
+                                <UiIconAvatar :icon="icon(a)" tone="accent" />
                                 <span class="min-w-0">
                                     <span class="block font-medium hover:underline">{{ a.label }}</span>
                                     <span class="hidden max-w-md text-xs text-ink-700 sm:block">{{ a.description }}</span>

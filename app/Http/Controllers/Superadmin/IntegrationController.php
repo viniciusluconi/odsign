@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\WebhookTestController;
 use App\Jobs\TestFreeTsa;
 use App\Models\Integration;
-use App\Models\ModuleReview;
 use App\Models\SealCertificate;
 use App\Models\Setting;
 use App\Models\WhatsappTemplate;
@@ -20,9 +19,6 @@ use App\Services\Proofs\Seal\ChainValidator;
 use App\Services\Proofs\Seal\SealPolicies;
 use App\Services\Proofs\SealService;
 use App\Services\Proofs\Timestamp\FreeTsa;
-use App\Services\Review\IntegrationReviewCatalog;
-use App\Services\Review\ModuleReviewService;
-use App\Services\Review\ReviewTarget;
 use App\Services\Sms\ComteleClient;
 use App\Services\Sms\SmsMaisClient;
 use App\Services\Sms\SmsProviders;
@@ -139,17 +135,6 @@ class IntegrationController extends Controller
                 // Com o S3 fora do ar a tela continua abrindo (é aqui que se corrigem as credenciais).
                 'has_sample' => app(DocumentStorage::class)->exists(SealService::TEST_SAMPLE_PATH),
             ],
-            // Revisão pela IA (mesma execução da revisão de módulos); só com o módulo Sistema, pois altera o código local.
-            'reviews' => fn () => feature('superadmin.system', $request->user()) ? [
-                'items' => collect(app(ModuleReviewService::class)->overview())
-                    ->filter(fn ($r, $key) => str_starts_with($key, ReviewTarget::INTEGRATION_PREFIX))
-                    ->mapWithKeys(fn ($r, $key) => [substr($key, strlen(ReviewTarget::INTEGRATION_PREFIX)) => $r])
-                    ->all(),
-                'running' => ModuleReview::where('status', 'running')->value('feature_key'),
-                'types' => array_keys(IntegrationReviewCatalog::TARGETS),
-                'aliases' => IntegrationReviewCatalog::ALIASES,
-                'blockers' => app(ModuleReviewService::class)->blockers(),
-            ] : null,
         ]);
     }
 

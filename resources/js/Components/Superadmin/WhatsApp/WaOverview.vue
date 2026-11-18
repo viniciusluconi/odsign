@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, CircleDashed, Webhook } from '@/icons';
+import { CircleAlert, Webhook } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import { formatDate, relativeTime } from '@/lib/format';
+import ConfirmDialog from '../ConfirmDialog.vue';
+import SetupSteps from '../SetupSteps.vue';
+import { useConfirm } from '../useConfirm';
 import { NUMBER_STATUS, QUALITY, tierLabel, type WaAction, type WaConnection, type WaNumber, type WaTemplate } from './types';
 
 /**
@@ -45,19 +49,23 @@ const steps = computed(() => [
         done: props.actions.some((a) => a.ready),
     },
 ]);
-const allDone = computed(() => steps.value.every((s) => s.done));
 
 const refreshing = ref(false);
 const refresh = () => router.post(route('superadmin.whatsapp.sync'), {}, { preserveScroll: true, onStart: () => (refreshing.value = true), onFinish: () => (refreshing.value = false) });
 const subscribing = ref(false);
 const subscribe = () => router.post(route('superadmin.whatsapp.subscribe'), {}, { preserveScroll: true, onStart: () => (subscribing.value = true), onFinish: () => (subscribing.value = false) });
-// "Usar este": todos os envios automáticos passam a sair do outro número na hora; confirma com o que muda.
-const switching = ref<WaNumber | null>(null);
-const switchOpen = computed({ get: () => !!switching.value, set: (v) => !v && (switching.value = null) });
-const using = ref(false);
-function useNumber() {
-    if (!switching.value) return;
-    router.post(route('superadmin.whatsapp.numbers.use', switching.value.id), {}, { preserveScroll: true, onStart: () => (using.value = true), onFinish: () => ((using.value = false), (switching.value = null)) });
+// "Usar este": todos os envios automáticos passam a sair do outro número na hora; confirma (ConfirmDialog) com o que muda.
+const { request: confirmRequest, ask } = useConfirm();
+function useNumber(n: WaNumber) {
+    ask({
+        title: `Enviar pelo número ${label(n)}?`,
+        body: [
+            `Códigos de confirmação, convites, lembretes e avisos dos envelopes de todas as contas passam a sair de ${label(n)}${sender.value ? `, no lugar de ${label(sender.value)}` : ''}. Quem já recebia do número atual vê as novas mensagens numa conversa separada no WhatsApp.`,
+            `As conversas do Atendimento continuam respondendo pelo número que recebeu a última mensagem de cada pessoa${props.relationshipNumberId ? ' e o relacionamento segue pelo número dele' : ''}. Os modelos aprovados valem para os números da mesma conta WhatsApp Business. Para voltar, clique em Usar este no número de antes.`,
+        ],
+        confirm: 'Enviar por este número',
+        run: (done) => router.post(route('superadmin.whatsapp.numbers.use', n.id), {}, { preserveScroll: true, onFinish: done }),
+    });
 }
 const useRelationship = (n: WaNumber) => router.post(route('superadmin.whatsapp.numbers.relationship', n.id), {}, { preserveScroll: true });
 
@@ -110,23 +118,14 @@ const alertEvent = computed(() => {
             {{ alertEvent.kind }} · {{ relativeTime(alertEvent.at) }}<span v-if="alertEvent.info" class="block break-all text-xs">{{ alertEvent.info }}</span>
         </UiAlert>
 
-        <UiCard v-if="!allDone" title="Primeiros passos">
-            <ol class="divide-y divide-ink-100">
-                <li v-for="(s, i) in steps" :key="i" class="flex flex-wrap items-center gap-4 py-3 first:pt-0 last:pb-0">
-                    <component :is="s.done ? CircleCheck : CircleDashed" :size="24" :filled="s.done" class="shrink-0" :class="s.done ? 'text-success-600' : 'text-ink-500'" />
-                    <div class="min-w-[12rem] flex-1">
-                        <p class="text-sm font-medium">{{ i + 1 }}. {{ s.title }}</p>
-                        <p class="text-xs text-ink-700">{{ s.text }}</p>
-                    </div>
-                    <template v-if="!s.done">
-                        <UiButton v-if="i === 0" size="sm" @click="emit('tab', 'conexao')">Abrir a conexão</UiButton>
-                        <UiButton v-else-if="i === 1" size="sm" :loading="subscribing" :disabled="!connection.configured" @click="subscribe"><Webhook :size="18" />Configurar webhook</UiButton>
-                        <UiButton v-else-if="i === 2" size="sm" :disabled="!connection.configured" @click="emit('recommended')">Criar modelos recomendados</UiButton>
-                        <UiButton v-else size="sm" @click="emit('tab', 'actions')">Ver mensagens</UiButton>
-                    </template>
-                </li>
-            </ol>
-        </UiCard>
+        <SetupSteps :steps="steps">
+            <template #action="{ index: i }">
+                <UiButton v-if="i === 0" size="sm" @click="emit('tab', 'conexao')">Abrir a conexão</UiButton>
+                <UiButton v-else-if="i === 1" size="sm" :loading="subscribing" :disabled="!connection.configured" @click="subscribe"><Webhook :size="18" />Configurar webhook</UiButton>
+                <UiButton v-else-if="i === 2" size="sm" :disabled="!connection.configured" @click="emit('recommended')">Criar modelos recomendados</UiButton>
+                <UiButton v-else size="sm" @click="emit('tab', 'actions')">Ver mensagens</UiButton>
+            </template>
+        </SetupSteps>
 
         <!-- Duas colunas só do xl: no lg, com o menu lateral aberto, a tabela de números ficaria espremida.
              Sincronizar (no alto da página) relê números, conta e modelos na Meta. -->
@@ -157,7 +156,7 @@ const alertEvent = computed(() => {
                                     <span class="flex flex-col items-end gap-1">
                                         <UiBadge v-if="n.id === connection.phone_number_id" tone="accent">Envia as mensagens</UiBadge>
                                         <UiButton v-else-if="needsRegister(n)" size="sm" @click="registering = n">Registrar</UiButton>
-                                        <UiButton v-else size="sm" variant="ghost" @click="switching = n">Usar este</UiButton>
+                                        <UiButton v-else size="sm" variant="ghost" @click="useNumber(n)">Usar este</UiButton>
                                         <UiBadge v-if="n.id === relationshipNumberId" tone="success" v-tooltip="'Boas-vindas, jornadas e respostas dos clientes saem por este número.'">Relacionamento</UiBadge>
                                         <UiButton v-else-if="!needsRegister(n)" size="sm" variant="ghost" @click="useRelationship(n)">Usar para relacionamento</UiButton>
                                     </span>
@@ -173,15 +172,15 @@ const alertEvent = computed(() => {
             <div class="space-y-6">
                 <UiCard title="Conta WhatsApp Business">
                     <dl v-if="snap.waba" class="space-y-2 text-sm">
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">Nome</dt><dd class="text-right font-medium">{{ snap.waba.name }}</dd></div>
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">ID</dt><dd class="font-medium tabular-nums text-xs">{{ snap.waba.id }}</dd></div>
-                        <div v-if="snap.waba.business_verification_status" class="flex justify-between gap-3"><dt class="text-ink-700">Verificação da empresa</dt><dd>{{ verification[String(snap.waba.business_verification_status).toUpperCase()] ?? snap.waba.business_verification_status }}</dd></div>
-                        <div v-if="snap.waba.account_review_status" class="flex justify-between gap-3"><dt class="text-ink-700">Revisão da conta</dt><dd>{{ review[snap.waba.account_review_status] ?? snap.waba.account_review_status }}</dd></div>
-                        <div v-if="snap.waba.health_status?.can_send_message" class="flex justify-between gap-3"><dt class="text-ink-700">Saúde</dt><dd><UiBadge :tone="health[snap.waba.health_status.can_send_message]?.tone ?? 'neutral'">{{ health[snap.waba.health_status.can_send_message]?.label ?? snap.waba.health_status.can_send_message }}</UiBadge></dd></div>
-                        <div v-if="snap.waba.whatsapp_business_manager_messaging_limit" class="flex justify-between gap-3"><dt class="text-ink-700">Limite do portfólio</dt><dd>{{ tierLabel(snap.waba.whatsapp_business_manager_messaging_limit) }}</dd></div>
-                        <div v-if="snap.waba.currency" class="flex justify-between gap-3"><dt class="text-ink-700">Moeda</dt><dd>{{ snap.waba.currency }}</dd></div>
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">Token</dt><dd class="text-right">{{ tokenInfo }}</dd></div>
-                        <div class="flex justify-between gap-3"><dt class="text-ink-700">Graph API</dt><dd>{{ connection.api_version }}</dd></div>
+                        <UiDetail label="Nome"><span class="font-medium">{{ snap.waba.name }}</span></UiDetail>
+                        <UiDetail label="ID"><span class="text-xs font-medium tabular-nums">{{ snap.waba.id }}</span></UiDetail>
+                        <UiDetail v-if="snap.waba.business_verification_status" label="Verificação da empresa" :value="verification[String(snap.waba.business_verification_status).toUpperCase()] ?? snap.waba.business_verification_status" />
+                        <UiDetail v-if="snap.waba.account_review_status" label="Revisão da conta" :value="review[snap.waba.account_review_status] ?? snap.waba.account_review_status" />
+                        <UiDetail v-if="snap.waba.health_status?.can_send_message" label="Saúde"><UiBadge :tone="health[snap.waba.health_status.can_send_message]?.tone ?? 'neutral'">{{ health[snap.waba.health_status.can_send_message]?.label ?? snap.waba.health_status.can_send_message }}</UiBadge></UiDetail>
+                        <UiDetail v-if="snap.waba.whatsapp_business_manager_messaging_limit" label="Limite do portfólio" :value="tierLabel(snap.waba.whatsapp_business_manager_messaging_limit)" />
+                        <UiDetail v-if="snap.waba.currency" label="Moeda" :value="snap.waba.currency" />
+                        <UiDetail label="Token" :value="tokenInfo" />
+                        <UiDetail label="Graph API" :value="connection.api_version" />
                     </dl>
                     <p v-else class="text-sm text-ink-700">{{ connection.configured ? 'Clique em Sincronizar para ler a conta.' : 'Sem conexão.' }}</p>
                     <button type="button" class="mt-4 inline-block text-sm text-accent-600 hover:underline" @click="emit('tab', 'conexao')">Credenciais, teste e webhook na aba Conexão</button>
@@ -189,22 +188,7 @@ const alertEvent = computed(() => {
             </div>
         </div>
 
-        <UiModal v-model:open="switchOpen" :title="`Enviar pelo número ${label(switching)}?`" size="sm">
-            <div class="space-y-3 text-sm">
-                <p>
-                    Códigos de confirmação, convites, lembretes e avisos dos envelopes de todas as contas passam a sair de <b class="font-medium">{{ label(switching) }}</b
-                    >{{ sender ? `, no lugar de ${label(sender)}` : '' }}. Quem já recebia do número atual vê as novas mensagens numa conversa separada no WhatsApp.
-                </p>
-                <p class="text-ink-700">
-                    As conversas do Atendimento continuam respondendo pelo número que recebeu a última mensagem de cada pessoa{{ relationshipNumberId ? ' e o relacionamento segue pelo número dele' : '' }}. Os modelos aprovados valem para os
-                    números da mesma conta WhatsApp Business. Para voltar, clique em Usar este no número de antes.
-                </p>
-            </div>
-            <template #footer>
-                <UiButton variant="ghost" @click="switching = null">Cancelar</UiButton>
-                <UiButton variant="primary" :loading="using" @click="useNumber">Enviar por este número</UiButton>
-            </template>
-        </UiModal>
+        <ConfirmDialog v-model:request="confirmRequest" />
 
         <UiModal v-model:open="registerOpen" :title="`Registrar ${registering?.display_phone_number ?? ''}`" size="sm">
             <form id="wa-pin" class="space-y-3" @submit.prevent="register">

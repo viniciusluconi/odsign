@@ -5,11 +5,12 @@ import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiPills from '@/Components/ui/UiPills.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { MoreVertical, LayoutTemplate } from '@/icons';
+import { LayoutTemplate } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
-import UiDropdown, { type MenuItem } from '@/Components/ui/UiDropdown.vue';
+import type { MenuItem } from '@/Components/ui/UiDropdown.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -115,7 +116,7 @@ const time = (iso: string) => formatDate(iso).split('| ')[1] ?? '';
                                             <UiTooltip v-if="canSend" :text="tpl.documents ? null : 'Adicione um documento ao modelo para usá-lo'">
                                                 <UiButton variant="primary" :disabled="!tpl.documents" @click="use(tpl)">Usar</UiButton>
                                             </UiTooltip>
-                                            <UiDropdown :items="menu(tpl)" :label="`Mais ações para ${tpl.name}`"><button type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="`Mais ações para ${tpl.name}`"><MoreVertical :size="24" /></button></UiDropdown>
+                                            <UiRowMenu :items="menu(tpl)" :label="`Mais ações para ${tpl.name}`" />
                                         </template>
                                     </div>
                                 </td>

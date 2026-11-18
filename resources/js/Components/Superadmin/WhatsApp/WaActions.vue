@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
+import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
+import { TONE_TEXT } from '@/lib/tones';
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { CircleAlert, CircleCheck, CircleMinus, KeyRound, Link2, Megaphone, MessageSquareText } from '@/icons';
@@ -70,13 +72,13 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                     <tr v-for="a in g.items" :key="a.key">
                         <td class="w-full max-w-0">
                             <button type="button" class="flex w-full items-center gap-3 text-left" @click="emit('configure', a)">
-                                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-600"><component :is="a.category === 'AUTHENTICATION' ? KeyRound : a.category === 'MARKETING' ? Megaphone : MessageSquareText" :size="20" /></span>
+                                <UiIconAvatar :icon="a.category === 'AUTHENTICATION' ? KeyRound : a.category === 'MARKETING' ? Megaphone : MessageSquareText" tone="accent" />
                                 <span class="min-w-0">
                                     <span class="block font-medium hover:underline">{{ a.label }}</span>
                                     <span class="hidden max-w-md text-xs text-ink-700 sm:block">{{ a.description }}</span>
                                     <!-- Sob o nome, o que as colunas escondidas mostrariam: modelo, envios do mês e situação (celular). -->
                                     <span class="block truncate text-xs text-ink-700 xl:hidden">{{ templateOf(a) ? `${templateOf(a)!.name} (${templateOf(a)!.status_label.toLowerCase()})` : 'Sem modelo' }} · {{ a.sent_month }} no mês</span>
-                                    <span class="mt-0.5 inline-flex items-center gap-1 text-xs sm:hidden"><component :is="state(a).icon" :size="16" filled class="shrink-0" :class="{ success: 'text-success-600', warning: 'text-warning-600', danger: 'text-danger-600', neutral: 'text-ink-500' }[state(a).tone]" />{{ state(a).label }}</span>
+                                    <span class="mt-0.5 inline-flex items-center gap-1 text-xs sm:hidden"><component :is="state(a).icon" :size="16" filled class="shrink-0" :class="TONE_TEXT[state(a).tone]" />{{ state(a).label }}</span>
                                 </span>
                             </button>
                         </td>
@@ -89,9 +91,9 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                         </td>
                         <td class="hidden sm:table-cell">
                             <UiTooltip v-if="state(a).detail" :text="state(a).detail">
-                                <span class="inline-flex items-center gap-1.5 text-sm whitespace-nowrap"><component :is="state(a).icon" :size="18" filled class="shrink-0" :class="{ success: 'text-success-600', warning: 'text-warning-600', danger: 'text-danger-600', neutral: 'text-ink-500' }[state(a).tone]" />{{ state(a).label }}</span>
+                                <span class="inline-flex items-center gap-1.5 text-sm whitespace-nowrap"><component :is="state(a).icon" :size="18" filled class="shrink-0" :class="TONE_TEXT[state(a).tone]" />{{ state(a).label }}</span>
                             </UiTooltip>
-                            <span v-else class="inline-flex items-center gap-1.5 text-sm whitespace-nowrap"><component :is="state(a).icon" :size="18" filled class="shrink-0 text-ink-500" />{{ state(a).label }}</span>
+                            <span v-else class="inline-flex items-center gap-1.5 text-sm whitespace-nowrap"><component :is="state(a).icon" :size="18" filled class="shrink-0" :class="TONE_TEXT[state(a).tone]" />{{ state(a).label }}</span>
                             <span v-if="a.key === 'phone_verification' && a.required && a.active" class="mt-1 block"><UiBadge tone="accent">Obrigatória</UiBadge></span>
                         </td>
                         <td class="hidden tabular-nums xl:table-cell">{{ a.sent_month }}</td>

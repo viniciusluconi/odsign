@@ -1,0 +1,149 @@
+# Assinatura e acesso
+
+Área `ui.signing` das Revisões de IA (Superadmin › Revisões de IA › Interface; ver `docs/interface/README.md`). Revisão de
+interface (UI/UX) transversal ao produto: as telas públicas, de quem assina sem conta e de quem entra no ODSign,
+principalmente no celular de 390 px.
+
+## O que a área cobre
+
+- **Assinatura**: `resources/js/Pages/Signing/Show.vue` (abrir o convite, código de acesso, código pelo WhatsApp ou SMS
+  antes do documento, aviso do topo, campos, barra de baixo, termo de uso, janelas da forma de autenticação, recusa e as
+  situações finais com os downloads) e os componentes de `resources/js/Components/Signing`: `TaxIdDialog.vue` (CPF ou
+  CNPJ), `SignerRequests.vue` (documentos pedidos), `IdDocumentCapture.vue` (documento pessoal), `SelfieCapture.vue`
+  (selfie com documento), `CameraErrorPanel.vue`, `CaptureHandoff.vue` (continuar no celular), `InitialsNote.vue`
+  (rubrica na confirmação final) e os novos `CaptureCard.vue`, `DocTypeChoice.vue` e `CaptureTips.vue`; mais
+  `resources/js/Components/SignatureAdopt.vue` (também em Meu perfil).
+- **Câmera**: `resources/js/lib/idCapture.ts`, `selfieCapture.ts` e `faceDetect.ts`, só a interface em volta. A tela, a
+  moldura e as mensagens do documento pessoal são iguais de propósito (decisão de produto de 16/11/2026 no `CLAUDE.md`):
+  nada disso mudou.
+- **Verificar documento**: `resources/js/Pages/Verify.vue`.
+- **Acesso**: `resources/js/Pages/Auth` (`Login.vue`, `LoginCode.vue`, `GoogleConfirm.vue`, `Signup.vue`,
+  `ForgotPassword.vue`, `PasswordCode.vue`, `ResetPassword.vue` e `VerifyPhone.vue`), `Components/Auth`
+  (`LoginAlternatives.vue` e o novo `OrDivider.vue`), `Components/Signup` (`SignupBackdrop.vue`,
+  `SignupIllustration.vue`), `Pages/OAuth/Authorize.vue` e `Error.vue` e os layouts `Layouts/AuthLayout.vue` e
+  `Layouts/FocusLayout.vue`.
+- **Fluxos**: assinar com e sem código, CPF, documentos pedidos, rubrica, documento pessoal e selfie; aprovar ou acusar
+  recebimento; recusar; baixar o documento assinado; verificar um documento; entrar (senha, Google e código por SMS);
+  criar a conta; recuperar e criar a senha; confirmar o celular; autorizar um aplicativo.
+
+## Padrões e componentes adotados
+
+| Padrão | Componente | Onde |
+|---|---|---|
+| Cartão de um passo | `Layouts/AuthLayout.vue` | entrar, código, senha, celular, Google, Verificar, OAuth |
+| Código de 6 dígitos | `Components/ui/UiCodeInput.vue` (novo) | código por SMS do login, recuperação pelo celular, confirmar o celular, cadastro, Google, código pelo celular antes do documento e o código da assinatura |
+| Reenviar o código | `Components/ui/UiResendButton.vue` (novo) + `composables/useCountdown.ts` (novo) | os mesmos sete lugares: "Reenviar em N s", "Enviando…", "Reenviar código", com 44 px de toque |
+| Para onde o código foi | `Components/ui/UiAlert.vue` com `tone="accent"` e `icon` (novo) | SMS, WhatsApp e Google nas telas de código e na confirmação do Google |
+| Outras formas de entrar | `Components/Auth/LoginAlternatives.vue` + `OrDivider.vue` (novo) | Google (`UiButton external`, ida a outro domínio) e código por SMS conforme `login.google`/`login.sms`; o divisor "ou" também na recuperação de senha e na confirmação do Google |
+| Janela (folha no celular) | `Components/ui/UiModal.vue` | termo, assinatura, confirmação do link, código, documentos pedidos, CPF e recusa; rodapé [Cancelar] [Principal] |
+| Botão desabilitado com a dica | `Components/ui/UiTooltip.vue` | Recusar sem o motivo |
+| Câmera fora do vídeo | `Components/Signing/CaptureCard.vue`, `DocTypeChoice.vue`, `CaptureTips.vue` (novos) | introdução, conclusão, erro e continuar no celular do documento pessoal e da selfie, com o mesmo visual de antes |
+| Rubrica | `Components/Signing/InitialsNote.vue` | na janela final de cada forma de autenticação, nunca num passo à parte |
+| Situação | `Components/ui/UiBadge.vue` | "Assinado" da ilustração do cadastro; o plano na autorização de aplicativo |
+| Datas | `resources/js/lib/format.ts` | `formatDateTime` na lista de detalhes de Verificar e no "até" do plano em OAuth |
+| Foco | `resources/css/app.css` | halo único; agora também no rótulo de envio de arquivo com o campo `sr-only` (Verificar, Carregar assinatura, Preparar) |
+
+Regras da área que já estavam no código e foram conferidas: o termo é aceito ao selecionar Assinar (sem a janela "Antes
+de começar"), com a frase e o link ao lado do botão; a frase da barra diz tudo o que vem depois (documentos, CPF, rubrica
+e a forma de autenticação); os passos abrem só quando faltam e seguem sozinhos (`finish` → documentos pedidos → CPF →
+forma de autenticação); a rubrica vai na confirmação final ("Rubricar e assinar"); no celular, a barra é compacta e o
+botão principal fica só nela; o documento pessoal só pela câmera da página; "Excluir", "Situação", "Código" e
+"Comprovante" no glossário.
+
+## Integridade
+
+### Revisão de 17/11/2026 22:44
+
+**Status: íntegro.**
+
+**Achados**
+
+1. Padrões copiados no lugar de um componente:
+   - o campo "Código de 6 dígitos" (`inputmode`, `one-time-code`, `maxlength`, os dígitos grandes e o filtro só de
+     números) escrito à mão em 7 lugares: entrar por SMS, recuperação pelo celular, confirmar o celular, cadastro,
+     confirmação do Google e, na assinatura, o código pelo celular antes do documento e o código na hora de assinar;
+   - o link "Reenviar em N s / Reenviar código" e o cronômetro (`setInterval` + `onMounted`/`onBeforeUnmount` + `watch`)
+     nos mesmos 7 lugares, com textos diferentes durante o envio (só a assinatura mostrava "Enviando…");
+   - a caixa de destaque com o ícone do canal (`rounded-canto bg-accent-100 p-3`) em 4 telas de código, ao lado do
+     `UiAlert` do kit;
+   - o divisor "ou" escrito em 3 lugares (outras formas de entrar, recuperação de senha, confirmação do Google);
+   - o cartão com o Fechar, a escolha do documento e as dicas copiados entre o documento pessoal e a selfie;
+   - os downloads da página final em duas listas (os três do concluído e o original de quem já assinou), com o mesmo
+     markup duas vezes;
+   - a pílula "Assinado" da ilustração do cadastro à mão, no lugar do `UiBadge`.
+2. Clareza e simplicidade:
+   - o cabeçalho da assinatura dizia "Revisar e concluir" enquanto se assina: ao rolar, o documento saía da tela (o aviso
+     do topo, com o assunto e quem enviou, rola junto);
+   - a frase do termo aparecia duas vezes ao mesmo tempo (no aviso do topo e na barra de baixo) quando a barra estava à
+     vista;
+   - Recusar ficava desabilitado sem dizer por quê, e o campo Motivo não dizia que o remetente recebe o texto;
+   - na recuperação de senha, "Receber código pelo WhatsApp/por SMS" ficavam desabilitados sem o e-mail, sem dica (o
+     "Receber código por SMS" do login fica ativo e o servidor diz no campo o que falta), e o carregamento não aparecia
+     no botão escolhido;
+   - no Entrar com o e-mail já preenchido (vindo do cadastro ou do código por SMS), o foco ia para o e-mail, não para a
+     senha.
+3. Identidade visual e tipografia:
+   - os títulos do cadastro em 32 px também no celular (o h1 é 24/32 abaixo do `sm`);
+   - `SignatureAdopt` com raio 4 (`rounded-sm`) nas opções de estilo, no quadro do desenho e no envio da imagem, a borda
+     do quadro em `ink-300` (abaixo de 3:1) e o Limpar escrito à mão;
+   - "Tecnologia ODSign" fixo no rodapé da assinatura, enquanto o resto da página usa o nome de Configurações gerais;
+   - os ícones das permissões na autorização de aplicativo em `ink-500` (cor de situação neutra) e desalinhados
+     (`mt-0.5` com texto de 14 px).
+4. Formatação: datas com a barra " | " fora de tabela em Verificar (Concluído em, data de cada assinatura) e no "até" do
+   plano em OAuth.
+5. Acessibilidade:
+   - campos do documento sem rótulo do remetente lidos pelo nome interno em inglês ("text", "number", "company",
+     "title");
+   - o link de reenviar e os links ao lado dele com cerca de 20 px de altura no celular;
+   - o envio de arquivo por rótulo com o campo `sr-only` (Verificar, Carregar assinatura) sem foco visível pelo teclado
+     e, em Verificar, sem `relative` no rótulo (o `sr-only` podia alargar a página);
+   - o erro do celular na confirmação do código sem `role="alert"`; a linha tracejada do quadro de assinatura e o
+     separador do `FocusLayout` lidos como conteúdo.
+
+**Correções**
+
+- Kit: `UiCodeInput` e `UiResendButton` (novos), `composables/useCountdown.ts` (novo) e o `icon` no `UiAlert` (o ícone do
+  canal no lugar do da situação, sem preencher; o ícone agora `aria-hidden`).
+- As 7 cópias do código e do reenviar trocadas (`LoginCode`, `PasswordCode`, `VerifyPhone`, `Signup`, `GoogleConfirm` e
+  as duas da assinatura), com "Enviando…" durante o envio em todas e 44 px de toque (os links ao lado também); as 4
+  caixas de destaque → `UiAlert accent` com o `icon`; `Components/Auth/OrDivider.vue` nos 3 divisores.
+- Câmeras: `CaptureCard`, `DocTypeChoice` e `CaptureTips` no documento pessoal e na selfie, com o mesmo markup, os mesmos
+  ids e textos (nada da moldura nem das mensagens mudou).
+- Assinatura: o assunto do documento no cabeçalho em todas as situações (com a dica quando cortado); a frase do termo
+  só na barra quando ela está à vista; os downloads numa lista só (o assinado em destaque, linhas de 56 px); rótulos dos
+  campos em português; Recusar com `UiTooltip` ("Escreva o motivo para recusar.") e a ajuda do Motivo; o nome do app no
+  rodapé.
+- Recuperação de senha com os botões do celular sempre ativos (o servidor valida o e-mail) e o carregamento no botão
+  escolhido; Entrar com o foco na senha quando o e-mail já vem preenchido.
+- Cadastro com os títulos em 24/32 no celular e 32/40 do `sm`; a pílula da ilustração → `UiBadge success`.
+- `SignatureAdopt`: raio 8, borda `ink-500` no quadro, Limpar pelo `UiButton ghost sm`, o envio da imagem com o realce
+  ao passar o mouse de Verificar.
+- `formatDateTime` em Verificar e em OAuth; ícones das permissões em `ink-700`, sem a margem; `relative` no envio de
+  Verificar; o halo do foco no rótulo do envio de arquivo pelo `app.css` (uma regra só, sem `focus:` nos componentes);
+  `role="alert"` no erro do celular; `aria-hidden` na linha tracejada e no separador.
+- Documentação: `docs/engenharia-reversa/DESIGN-SYSTEM.md` e `docs/interface/componentes-e-design-system.md` com o
+  código de 6 dígitos e o `icon` do `UiAlert`; a referência do assistente
+  (`resources/assistant/referencia/assinar-documento.md`) com o novo título do cabeçalho, a frase do termo e a dica do
+  Recusar; a vitrine (`Pages/Dev/Ui.vue`) com o `UiAlert` com ícone, o `UiCodeInput` e o `UiResendButton`.
+
+**Verificações executadas**: `vue-tsc --noEmit`, `eslint resources/js`, `vite build` e `php artisan test` (783
+passando, 1 ignorado), todos passando; `vendor/bin/pint --test` e `sanitize-evidence --check` na conclusão. Nenhum
+arquivo PHP, rota, prop do Inertia, permissão, texto jurídico nem regra de negócio mudou.
+
+**Para decidir**
+
+- **Moldura dos passos antes do documento**: o código de acesso e o código pelo celular da assinatura, o `CaptureCard`
+  das câmeras e o cartão do `AuthLayout` repetem a mesma caixa (`rounded-lg border p-6 sm:p-8`, ícone de 32, título de
+  20). Um `UiStepCard` juntaria os três, mas os portões da assinatura ficam sob o cabeçalho escuro e o `AuthLayout` tem o
+  logotipo em cima: escolher o padrão antes.
+- **Botão "Iniciar/Próximo"**: a seta fixa à esquerda (`clip-path`, `bg-brand-900`, a 120 px do topo) dos envelopes
+  antigos com campos fica sobre o documento no celular. Levá-la para a barra de baixo, como o Assinar, mudaria o fluxo
+  dos envelopes com campos.
+- **Veredito de Verificar**: a caixa de "Contrato final registrado e íntegro" é um `UiAlert` escrito à mão, com o escudo
+  de 24 que o design system pede para o resultado da verificação (o `UiAlert` usa 20). Um `size` no `UiAlert` ou manter a
+  exceção.
+- **"Guardar e fechar"** no `FocusLayout` (Preparar): no Brasil o mais comum é "Salvar e fechar", mas o nome está nos
+  artigos da central de ajuda (`resources/docs/envelopes/criar-envelope.md` e os de modelos); trocar pede atualizar os
+  artigos junto.
+- **Campos do documento em 9–10 px**: os rótulos "Assinar"/"Rubricar" dentro do PDF seguem a escala da página (mínimo de
+  9 px); aumentar muda a posição sobre o documento.
