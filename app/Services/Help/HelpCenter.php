@@ -150,7 +150,8 @@ class HelpCenter
         if (! is_array($data)) {
             $data = $this->fetch() ?? $this->copy() ?? ['categories' => [], 'articles' => []];
             try {
-                Cache::put(self::CACHE_KEY, $data, now()->addHour());
+                // Sem artigo nenhum (a central fora do ar e sem cópia), tenta de novo em 5 minutos.
+                Cache::put(self::CACHE_KEY, $data, ($data['articles'] ?? []) === [] ? now()->addMinutes(5) : now()->addHour());
             } catch (\Throwable) {
                 // Sem cache, a próxima leitura busca de novo.
             }
