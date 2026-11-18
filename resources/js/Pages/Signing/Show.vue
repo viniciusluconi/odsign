@@ -79,6 +79,8 @@ const props = defineProps<{
     savedSignature: { full_name: string; initials: string; type: string; font: string | null } | null;
     /** Depois de assinar: convite discreto para conhecer o ODSign (só com o cadastro público ligado). */
     signupUrl?: string | null;
+    /** "Tecnologia ODSign" do rodapé leva ao site (com a campanha da página de assinatura). */
+    siteUrl?: string | null;
 }>();
 
 const fields = ref<FieldInfo[]>(props.fields.map((f) => ({ ...f })));
@@ -767,7 +769,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         </main>
 
         <footer class="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-t border-ink-100 bg-white px-4 py-3 text-xs text-ink-700 sm:px-6">
-            <span>Tecnologia {{ appName }}</span><a href="/verificar" class="hover:underline">Verificar documento</a><a v-if="legal?.privacy_url" :href="legal.privacy_url" target="_blank" rel="noopener" class="hover:underline">Privacidade</a><span class="w-full sm:ml-auto sm:w-auto">Assinatura eletrônica · Lei 14.063/2020</span>
+            <a v-if="siteUrl" :href="siteUrl" target="_blank" rel="noopener" class="hover:underline">Tecnologia {{ appName }}</a><span v-else>Tecnologia {{ appName }}</span><a href="/verificar" class="hover:underline">Verificar documento</a><a v-if="legal?.privacy_url" :href="legal.privacy_url" target="_blank" rel="noopener" class="hover:underline">Privacidade</a><span class="w-full sm:ml-auto sm:w-auto">Assinatura eletrônica · Lei 14.063/2020</span>
         </footer>
 
         <!-- Consentimento -->

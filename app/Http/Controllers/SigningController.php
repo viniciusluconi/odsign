@@ -119,6 +119,8 @@ class SigningController extends Controller
             'signupUrl' => in_array($state, ['signed', 'finalizing', 'completed'], true) && ! $user && config('site.enabled') && app(SignupService::class)->available()
                 ? 'https://'.config('site.domain').'/cadastro?utm_source=assinatura&utm_medium=pagina-de-assinatura'
                 : null,
+            // "Tecnologia ODSign" do rodapé: o site, com a campanha da página de assinatura (nunca oferta a quem assina).
+            'siteUrl' => config('site.enabled') ? 'https://'.config('site.domain').'/?utm_source=assinatura&utm_medium=pagina-de-assinatura&utm_campaign=tecnologia' : null,
         ]);
     }
 

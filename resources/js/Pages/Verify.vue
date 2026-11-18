@@ -24,7 +24,7 @@ interface Result {
     seal?: EnvelopeProofInfo | null;
     live?: { timestamp: { ok: boolean; reason: string | null } | null; seal: LiveSeal | null };
 }
-const props = defineProps<{ hash: string | null; result: Result | null }>();
+const props = defineProps<{ hash: string | null; result: Result | null; siteUrl?: string | null }>();
 const h = ref(props.hash ?? '');
 const form = useForm<{ file: File | null }>({ file: null });
 function upload(e: Event) {
@@ -155,5 +155,9 @@ const sealChecks = computed(() =>
                 <UiButton type="submit" variant="secondary" class="w-full sm:w-auto" :disabled="h.trim().length !== 64">Verificar hash</UiButton>
             </form>
         </section>
+        <!-- Quem verifica conhece a plataforma que emitiu as provas (link discreto, com a campanha da verificação). -->
+        <p v-if="siteUrl" class="mt-8 border-t border-ink-100 pt-5 text-center text-sm text-ink-700">
+            Verificado pelo {{ $page.props.app.name }} · <a :href="siteUrl" target="_blank" rel="noopener" class="font-medium text-accent-600 hover:underline">conheça a plataforma</a>
+        </p>
     </AuthLayout>
 </template>

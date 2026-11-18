@@ -57,7 +57,7 @@
 
     {{-- 1 · Cabeçalho: logo horizontal (296 × 65, exibida com 148 px) com link para a plataforma --}}
     <tr><td class="od-px" style="padding:40px 0 28px;">
-        <a href="{{ $appUrl }}" target="_blank" style="text-decoration:none;"><img src="{{ $logoUrl }}" width="148" alt="{{ $appName }}" style="display:block;width:148px;max-width:148px;height:auto;max-height:48px;border:0;"></a>
+        <a href="{{ $siteUrl }}" target="_blank" style="text-decoration:none;"><img src="{{ $logoUrl }}" width="148" alt="{{ $appName }}" style="display:block;width:148px;max-width:148px;height:auto;max-height:48px;border:0;"></a>
     </td></tr>
 
     {{-- 2 · Destaque: ícone do modelo, título, frase de apoio e botão principal (ou código) sobre nanquim --}}
@@ -137,9 +137,9 @@
             <p style="margin:16px 0 0;">Copyright &copy; {{ $year }} {{ $company }}</p>
             <p style="margin:10px 0 0;">
                 @if ($fromName && $fromLabel === \App\Mail\EnvelopeNotification::FROM_SENDER)
-                Esta mensagem foi enviada por {{ $fromName }} por meio do {{ $appName }}, plataforma de assinatura eletrônica. Se você não reconhece este envio, fale diretamente com o remetente.
+                Esta mensagem foi enviada por {{ $fromName }} por meio do <a href="{{ $siteUrl }}" target="_blank" style="color:#575D6F;text-decoration:underline;">{{ $appName }}</a>, plataforma de assinatura eletrônica. Se você não reconhece este envio, fale diretamente com o remetente.
                 @else
-                Esta mensagem foi enviada automaticamente pelo {{ $appName }}, plataforma de assinatura eletrônica.
+                Esta mensagem foi enviada automaticamente pelo <a href="{{ $siteUrl }}" target="_blank" style="color:#575D6F;text-decoration:underline;">{{ $appName }}</a>, plataforma de assinatura eletrônica.
                 @endif
             </p>
             @if ($legalLinks)

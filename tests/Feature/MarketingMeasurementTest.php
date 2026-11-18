@@ -221,6 +221,16 @@ class MarketingMeasurementTest extends TestCase
         $this->actingAs($other)->get(route('superadmin.origin.index'))->assertForbidden();
     }
 
+    public function test_emails_signing_and_verify_pages_link_to_the_site_with_their_campaign(): void
+    {
+        $invite = new EnvelopeNotification('Assine', 'Documento para assinar', ['Olá'], 'Revisar', 'https://app.test/assinar/x', icon: 'assinar', fromName: 'Rita');
+        $invite->assertSeeInHtml('utm_source=email-assinatura&amp;utm_medium=email&amp;utm_campaign=convite', false);
+        $this->assertStringContainsString('utm_campaign=lembrete', EnvelopeNotification::siteUrl('lembrete'));
+        $this->assertStringContainsString('utm_campaign=concluido', EnvelopeNotification::siteUrl('concluido'));
+        $this->assertStringContainsString('utm_campaign=aviso', EnvelopeNotification::siteUrl('codigo'));
+        $this->get(route('verify.show'))->assertInertia(fn ($p) => $p->where('siteUrl', fn ($u) => str_contains($u, 'utm_source=verificacao')));
+    }
+
     public function test_contact_form_and_checkout_keep_the_origin(): void
     {
         Mail::fake();

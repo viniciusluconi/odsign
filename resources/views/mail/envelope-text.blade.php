@@ -42,6 +42,7 @@ Esta mensagem foi enviada por {!! $fromName !!} por meio do {!! $appName !!}, pl
 @else
 Esta mensagem foi enviada automaticamente pelo {!! $appName !!}, plataforma de assinatura eletrônica.
 @endif
+Conheça o {!! $appName !!}: {!! $siteUrl !!}
 @foreach ($legalLinks as $label => $href)
 {!! $label !!}: {!! $href !!}
 @endforeach

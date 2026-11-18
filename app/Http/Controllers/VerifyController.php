@@ -29,7 +29,7 @@ class VerifyController extends Controller
             $hash = Envelope::withTrashed()->where('status', 'completed')->where('final_sha256', 'like', $prefix.'%')->value('final_sha256') ?? $hash;
         }
 
-        return Inertia::render('Verify', ['result' => $hash ? $this->lookup($hash) : null, 'hash' => $hash]);
+        return Inertia::render('Verify', ['result' => $hash ? $this->lookup($hash) : null, 'hash' => $hash, 'siteUrl' => self::siteUrl()]);
     }
 
     public function check(Request $request): Response
@@ -38,7 +38,13 @@ class VerifyController extends Controller
         $path = $request->file('file')->getRealPath();
         $hash = hash_file('sha256', $path);
 
-        return Inertia::render('Verify', ['result' => $this->lookup($hash, $path), 'hash' => $hash]);
+        return Inertia::render('Verify', ['result' => $this->lookup($hash, $path), 'hash' => $hash, 'siteUrl' => self::siteUrl()]);
+    }
+
+    /** "Verificado pelo ODSign — conheça": o site, com a campanha da verificação pública. */
+    protected static function siteUrl(): ?string
+    {
+        return config('site.enabled') ? 'https://'.config('site.domain').'/?utm_source=verificacao&utm_medium=pagina-de-verificacao&utm_campaign=verificado' : null;
     }
 
     protected function lookup(string $hash, ?string $uploaded = null): array

@@ -36,6 +36,22 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
         'codigo' => 'icone-codigo.png',
     ];
 
+    /** Campanha (utm_campaign) do link do site no e-mail, pelo modelo: convite, lembrete, concluído ou aviso. */
+    public const SITE_CAMPAIGNS = ['assinar' => 'convite', 'lembrete' => 'lembrete', 'concluido' => 'concluido'];
+
+    /**
+     * Link do site no logotipo e no rodapé (utm_source=email-assinatura); sem o site ligado, o endereço do app. Nunca é
+     * oferta: é o link para conhecer o produto que enviou o documento (Política de privacidade, seção 13).
+     */
+    public static function siteUrl(string $icon): string
+    {
+        if (! config('site.enabled') || ! config('site.domain')) {
+            return rtrim((string) config('app.url'), '/');
+        }
+
+        return 'https://'.config('site.domain').'/?'.http_build_query(['utm_source' => 'email-assinatura', 'utm_medium' => 'email', 'utm_campaign' => self::SITE_CAMPAIGNS[$icon] ?? 'aviso']);
+    }
+
     /**
      * Rodapé (empresa responsável pela plataforma), da mesma fonte dos documentos legais (App\Support\LegalInfo): a razão
      * social e, só quando configurado (LEGAL_ADDRESS), o endereço; sem razão social, o nome do produto. O ano é o corrente.
@@ -163,6 +179,8 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
                 'preheader' => $this->lead ?? ($this->lines[0] ?? $this->heading),
                 'year' => now()->year,
                 'company' => self::company(),
+                // Divulgação a quem recebe: o logotipo e o nome do produto no rodapé levam ao site, com a campanha do e-mail.
+                'siteUrl' => self::siteUrl($this->icon),
                 'legalLinks' => self::footerLinks(),
             ],
         );
