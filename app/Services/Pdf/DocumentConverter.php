@@ -138,9 +138,17 @@ class DocumentConverter
         }
     }
 
-    /** Caminho do LibreOffice instalado no servidor (null = não há). */
+    /**
+     * Caminho do LibreOffice (null = não há): LIBREOFFICE_BINARY com caminho absoluto (na hospedagem compartilhada, o
+     * da pasta do usuário, docs/hostinger.md) ou o soffice do PATH.
+     */
     protected function soffice(): ?string
     {
-        return (new ExecutableFinder)->find('soffice');
+        $bin = trim((string) config('services.libreoffice.binary')) ?: 'soffice';
+        if (str_contains($bin, '/')) {
+            return is_file($bin) && is_executable($bin) ? $bin : null;
+        }
+
+        return (new ExecutableFinder)->find($bin);
     }
 }

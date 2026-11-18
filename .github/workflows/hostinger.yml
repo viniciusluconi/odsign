@@ -1,0 +1,93 @@
+# Publicação na hospedagem compartilhada da Hostinger (docs/hostinger.md): monta o pacote (scripts/hostinger/
+# build-release.sh: código com o .git, vendor e public/build), envia pelo SSH e roda scripts/hostinger/install.sh no
+# servidor (primeira instalação ou atualização, mantendo .env e storage/).
+#
+# Disparo: à mão (Actions › Hostinger › Run workflow, com este arquivo no branch padrão) ou por uma tag hostinger-*.
+# Secret: HOSTINGER_SSH_PASSWORD (a senha do hPanel › Avançado › Acesso SSH) ou HOSTINGER_SSH_KEY (chave privada cuja
+# pública está em hPanel › Acesso SSH › Chaves SSH). Variáveis opcionais: HOSTINGER_SSH_HOST, HOSTINGER_SSH_PORT,
+# HOSTINGER_SSH_USER, HOSTINGER_DOMAIN e HOSTINGER_HOST_KEY (impressão digital ED25519 do hPanel; a conexão é recusada
+# se o servidor mostrar outra).
+name: Hostinger
+
+on:
+  push:
+    tags: ['hostinger-*']
+  workflow_dispatch:
+    inputs:
+      extras:
+        description: 'Opcionais do install.sh, como --node --claude --libreoffice'
+        type: string
+        default: '--node'
+
+concurrency:
+  group: hostinger
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SSH_HOST: ${{ vars.HOSTINGER_SSH_HOST || '149.62.37.69' }}
+  SSH_PORT: ${{ vars.HOSTINGER_SSH_PORT || '65002' }}
+  SSH_USER: ${{ vars.HOSTINGER_SSH_USER || 'u949417175' }}
+  DOMAIN: ${{ vars.HOSTINGER_DOMAIN || 'odsign.io' }}
+  HOST_KEY: ${{ vars.HOSTINGER_HOST_KEY || 'SHA256:aXijZf+iWwqlHkzNXYBVrvpPTeQUp9PZA5NQ83224F8' }}
+
+jobs:
+  deploy:
+    name: Pacote e publicação
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: hostinger
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, intl, gd, zip, bcmath, exif, fileinfo
+          coverage: none
+          tools: composer:v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Pacote
+        run: bash scripts/hostinger/build-release.sh dist/odsign-hostinger.tar.gz
+
+      - name: Chave do servidor (impressão digital do hPanel)
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          ssh-keyscan -p "$SSH_PORT" -t ed25519 "$SSH_HOST" 2>/dev/null > /tmp/hostkey
+          got="$(ssh-keygen -lf /tmp/hostkey | awk '{print $2}')"
+          if [ "$got" != "$HOST_KEY" ]; then echo "Impressão digital diferente: $got (esperada $HOST_KEY)"; exit 1; fi
+          cat /tmp/hostkey >> ~/.ssh/known_hosts
+
+      - name: Credencial SSH
+        env:
+          SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          SSH_PASSWORD: ${{ secrets.HOSTINGER_SSH_PASSWORD }}
+        run: |
+          if [ -n "$SSH_KEY" ]; then
+            printf '%s\n' "$SSH_KEY" > ~/.ssh/id_hostinger && chmod 600 ~/.ssh/id_hostinger
+            echo "SSH_OPTS=-i $HOME/.ssh/id_hostinger -o BatchMode=yes" >> "$GITHUB_ENV"
+          elif [ -n "$SSH_PASSWORD" ]; then
+            sudo apt-get install -y --no-install-recommends sshpass >/dev/null
+            echo "SSHPASS_PREFIX=sshpass -e" >> "$GITHUB_ENV"
+          else
+            echo "Configure o secret HOSTINGER_SSH_PASSWORD ou HOSTINGER_SSH_KEY (Settings › Secrets and variables › Actions)."; exit 1
+          fi
+
+      - name: Envio e instalação
+        env:
+          SSHPASS: ${{ secrets.HOSTINGER_SSH_PASSWORD }}
+          EXTRAS: ${{ inputs.extras || '--node' }}
+        run: |
+          dir=".odsign-release-${GITHUB_RUN_ID}"
+          $SSHPASS_PREFIX ssh $SSH_OPTS -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" "mkdir -p ~/$dir && chmod 700 ~/$dir"
+          $SSHPASS_PREFIX scp $SSH_OPTS -P "$SSH_PORT" dist/odsign-hostinger.tar.gz scripts/hostinger/install.sh "$SSH_USER@$SSH_HOST:~/$dir/"
+          $SSHPASS_PREFIX ssh $SSH_OPTS -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" \
+            "cd ~/$dir && bash install.sh --package odsign-hostinger.tar.gz --domain '$DOMAIN' $EXTRAS; s=\$?; cd ~ && rm -rf ~/$dir; exit \$s"

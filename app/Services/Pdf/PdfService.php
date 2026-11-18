@@ -7,6 +7,7 @@ use App\Models\Field;
 use App\Models\Recipient;
 use App\Services\Storage\DocumentStorage;
 use App\Support\Dates;
+use App\Support\Hosting;
 use Barryvdh\DomPDF\Facade\Pdf as DomPdf;
 use Carbon\CarbonInterface;
 use Dompdf\Canvas;
@@ -15,6 +16,7 @@ use Dompdf\FontMetrics;
 use Dompdf\Frame;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
+use Symfony\Component\Process\Process;
 
 class PdfService
 {
@@ -26,13 +28,18 @@ class PdfService
     /** Reescreve o PDF sem object streams/criptografia para que o FPDI consiga importá-lo. */
     public function normalize(string $path): string
     {
-        // Hospedagem com exec/shell_exec em disable_functions: chamar a função derrubaria a requisição (PHP 8).
-        $qpdf = function_exists('shell_exec') && function_exists('exec') ? trim((string) @shell_exec('command -v qpdf 2>/dev/null')) : '';
+        $qpdf = self::qpdf();
         if (! $qpdf) {
             return $path;
         }
         $out = $this->tempFile('odn');
-        exec(escapeshellcmd($qpdf).' --decrypt --object-streams=disable --compress-streams=y '.escapeshellarg($path).' '.escapeshellarg($out).' 2>&1', $o, $code);
+        // Argumentos em lista (sem shell) pelo Symfony Process, fora do Process do Laravel (como o OpenSsl das provas).
+        $process = new Process([$qpdf, '--decrypt', '--object-streams=disable', '--compress-streams=y', $path, $out], null, null, null, 120);
+        try {
+            $code = $process->run();
+        } catch (\Throwable) {
+            $code = -1;
+        }
 
         // qpdf: 0 = ok, 3 = ok com avisos
         if (in_array($code, [0, 3], true) && is_file($out) && filesize($out) > 0) {
@@ -41,6 +48,15 @@ class PdfService
         @unlink($out);
 
         return $path;
+    }
+
+    /**
+     * Caminho do qpdf (QPDF_BINARY: nome no PATH ou caminho absoluto, como na hospedagem compartilhada) ou null. Sem
+     * proc_open (disable_functions de algumas hospedagens), null: o PDF segue como veio.
+     */
+    public static function qpdf(): ?string
+    {
+        return Hosting::canSpawn() ? Hosting::binary(config('services.qpdf.binary'), 'qpdf') : null;
     }
 
     /** Arquivo temporário local com sufixo (tempnam() cria o arquivo sem sufixo; renomeado para não sobrar lixo em /tmp). */

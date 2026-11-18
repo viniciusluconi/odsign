@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Services\Host\HostAgent;
+use App\Services\Pdf\PdfService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\StorageError;
 use App\Support\Dates;
+use App\Support\Hosting;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -63,7 +65,8 @@ class SystemInfo
             'disk_total_gb' => ($t = @disk_total_space($root)) ? round($t / 1073741824, 1) : null,
             'load' => function_exists('sys_getloadavg') ? array_map(fn ($v) => round($v, 2), sys_getloadavg() ?: []) : null,
             'memory' => $this->memory(),
-            'qpdf' => function_exists('shell_exec') && (bool) trim((string) @shell_exec('command -v qpdf 2>/dev/null')),
+            'qpdf' => (bool) PdfService::qpdf(),
+            'hosting' => Hosting::shared() ? 'shared' : 'docker',
             'gotenberg' => (bool) config('services.gotenberg.url'),
         ];
     }

@@ -23,6 +23,7 @@ use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
 use App\Services\Storage\DocumentStorageException;
 use App\Support\AuthDomain;
+use App\Support\Hosting;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
@@ -132,6 +133,18 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('notifications:prune')->dailyAt('04:30');
         // Provas pendentes (carimbo FreeTSA e selo) sem tentativa recente voltam para a fila.
         $schedule->command('proofs:sweep')->everyTenMinutes()->withoutOverlapping();
+
+        // Hospedagem compartilhada (HOSTING=shared, docs/hostinger.md): sem workers permanentes nem agentes do systemd,
+        // o cron da hospedagem chama este agendador a cada minuto e ele roda as duas filas (cada execução por até
+        // hosting.queue_max_time segundos; a seguinte só começa quando a anterior termina), o agente da hospedagem
+        // (troca de versão) e o backup diário do banco às 06:00 UTC (03:00 de Brasília), como na VPS.
+        if (Hosting::shared()) {
+            $max = '--max-time='.max(10, (int) config('hosting.queue_max_time', 55));
+            $schedule->command('queue:work', ['--tries=3', '--sleep=2', $max])->everyMinute()->withoutOverlapping(10)->runInBackground();
+            $schedule->command('queue:work', ['--queue=assistant', '--tries=2', '--timeout=160', '--sleep=1', $max])->everyMinute()->withoutOverlapping(10)->runInBackground();
+            $schedule->exec('bash '.escapeshellarg(base_path('scripts/hostinger/agent.sh')))->everyMinute()->withoutOverlapping(60)->runInBackground();
+            $schedule->exec('bash '.escapeshellarg(base_path('scripts/hostinger/backup-db.sh')))->dailyAt('06:00')->withoutOverlapping(60)->runInBackground();
+        }
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Dados do cartão da página de pagamento nunca voltam para a sessão (old input).

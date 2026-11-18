@@ -40,7 +40,7 @@ interface HostRequest {
     status_label: string;
     log: string | null;
 }
-const props = defineProps<{ vps: Vps; agent: { installed: boolean; max_dns: number }; requests: HostRequest[] }>();
+const props = defineProps<{ vps: Vps; agent: { installed: boolean; max_dns: number; shared?: boolean }; requests: HostRequest[] }>();
 
 // Valores ao vivo: enquanto houver pedido em andamento, consulta o status a cada 3 s.
 const vps = ref<Vps>(props.vps);
@@ -51,7 +51,15 @@ watch(
 );
 const active = computed(() => requests.value.find((r) => r.status === 'pending' || r.status === 'running') ?? null);
 const canEdit = computed(() => props.agent.installed && !active.value);
-const editHint = computed(() => (!props.agent.installed ? 'Instale o agente de configuração do host para editar' : active.value ? 'Aguarde a alteração em andamento terminar' : undefined));
+const editHint = computed(() =>
+    props.agent.shared
+        ? 'Na hospedagem compartilhada, o nome do host e o DNS são da Hostinger'
+        : !props.agent.installed
+          ? 'Instale o agente de configuração do host para editar'
+          : active.value
+            ? 'Aguarde a alteração em andamento terminar'
+            : undefined,
+);
 
 let timer: ReturnType<typeof setInterval> | null = null;
 async function poll() {
@@ -139,7 +147,10 @@ watch(
         <PageTabs model-value="vps" :tabs="settingsTabs()" label="Configurações" />
 
         <div class="max-w-6xl space-y-6">
-            <UiAlert v-if="!agent.installed" tone="warning" title="Agente de configuração do host não instalado"
+            <UiAlert v-if="agent.shared" tone="info" title="Hospedagem compartilhada (Hostinger)"
+                >O nome do host e o DNS são da Hostinger e só mudam pelo hPanel. Aqui eles ficam só para leitura.</UiAlert
+            >
+            <UiAlert v-else-if="!agent.installed" tone="warning" title="Agente de configuração do host não instalado"
                 >Sem ele, nome do host e DNS ficam só para leitura. No servidor, rode uma vez como root: scripts/install-host-agent.sh</UiAlert
             >
             <UiAlert v-if="active" tone="info" :title="`${active.label} → ${active.value}`">

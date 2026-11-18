@@ -56,6 +56,7 @@ export interface SystemData {
         maintenance: boolean;
         qpdf: boolean;
         gotenberg: boolean;
+        hosting?: 'docker' | 'shared';
     };
     errors: { at: string; level: string; message: string }[];
     integrations: { type: string; active: boolean; ok: boolean | null; last_error: string | null; tested_at: string | null; env: boolean }[];
@@ -373,7 +374,11 @@ const showGitFiles = ref(false);
                     <UiAlert v-if="d.details.maintenance" tone="warning" title="Modo manutenção ativo"
                         >Usuários veem a página de manutenção. <span v-if="d.maintenanceSecret">Acesso: /{{ d.maintenanceSecret }}</span></UiAlert
                     >
-                    <UiAlert v-if="!d.deployAgent" tone="warning" title="Agente de redeploy não instalado"
+                    <UiAlert v-if="!d.deployAgent && d.details.hosting === 'shared'" tone="warning" title="Agente da hospedagem ainda não rodou"
+                        >Confira o cron do agendador no hPanel (docs/hostinger.md): é ele que roda a troca de versão. Sem ele, os pedidos de versão ficam
+                        aguardando.</UiAlert
+                    >
+                    <UiAlert v-else-if="!d.deployAgent" tone="warning" title="Agente de redeploy não instalado"
                         >No servidor, rode uma vez como root: scripts/install-deploy-agent.sh. Sem ele, os pedidos de versão ficam aguardando.</UiAlert
                     >
                     <div v-if="active" class="rounded-sm border border-info-600/30 bg-info-100 px-4 py-3">

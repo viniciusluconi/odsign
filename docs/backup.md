@@ -8,6 +8,10 @@
 
 Todos em `sa-east-1`, com versionamento, sem acesso público e criptografados (SSE-S3). Documentos de produção não expiram sozinhos: quem define a guarda é o cliente (controlador, LGPD); a aplicação apaga. Um documento apagado some dos backups em até 90 dias — isso deve constar da política de privacidade e do DPA.
 
+Na hospedagem compartilhada da Hostinger (`odsign.io`, `docs/hostinger.md`), o banco vai todo dia às 06:00 UTC para
+`~/odsign-backups` (dump conferido e cópia do `.env`, 14 dias) pelo `scripts/hostinger/backup-db.sh`, chamado pelo
+agendador; os backups da própria Hostinger (hPanel › Backups) levam essa pasta e os documentos guardados no servidor.
+
 ## Credenciais
 - App: usuário IAM `odsign-app`, só lê/grava/apaga em `odsign-s3-storage` (cadastrado em Superadmin › Integrações › S3).
 - Backup do banco: usuário IAM `odsign-backup`, perfil `odsign-backup` no AWS CLI do root; **só grava** em `odsign-backup-db` (não lista, não lê, não apaga). Um invasor do servidor não consegue apagar os backups com essa chave.
