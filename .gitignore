@@ -6,6 +6,8 @@
 .phpactor.json
 .phpunit.result.cache
 /.codex
+# Permissões locais do Claude Code (de cada máquina, nunca no repositório)
+/.claude/settings.local.json
 /.cursor/
 /.idea
 /.nova
