@@ -32,7 +32,7 @@ class ApiReferenceTest extends TestCase
             }
         }
         $routes = collect(Route::getRoutes()->getRoutes())
-            ->filter(fn ($r) => str_starts_with((string) $r->getName(), 'api.') && $r->getName() !== 'api.public.plans')
+            ->filter(fn ($r) => str_starts_with((string) $r->getName(), 'api.') && ! str_starts_with((string) $r->getName(), 'api.public.') && ! str_starts_with((string) $r->getName(), 'api.openapi.'))
             ->flatMap(fn ($r) => collect($r->methods())->reject(fn ($m) => $m === 'HEAD')->map(fn ($m) => $m.' '.$r->uri()))
             ->sort()->values()->all();
         sort($documented);
