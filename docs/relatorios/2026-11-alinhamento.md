@@ -4,9 +4,10 @@ Relatório do trabalho pedido no "Prompt de alinhamento — ODSign" de 18/11/202
 do Orvya, medição, conversões (desligadas), funcionalidades da estratégia, SEO com as páginas novas em rascunho e a
 limpeza do código.
 
-Tudo está no ramo **`alinhamento-divulgacao`**, em 31 commits por tema sobre o `main` (`a56aec6`). **Nada foi publicado
-na produção**: o checkout `/root/odsign` e os containers seguem como estavam. O primeiro commit (`413d2a7`) registra as
-185 mudanças que estavam no checkout da produção sem commit, para o ramo partir do que está no ar.
+O trabalho foi feito no ramo **`alinhamento-divulgacao`**, em 31 commits por tema sobre o `main` (`a56aec6`); o primeiro
+(`413d2a7`) registra as 185 mudanças que estavam no checkout da produção sem commit, para o ramo partir do que está no
+ar. **Publicado em 18/11/2026** a pedido do dono (seção [Publicação](#publicação-18112026)), com uma correção a mais
+(`63bd09b`). As páginas novas e a Política 2.11 seguem em rascunho, à espera da revisão do dono.
 
 ## Resumo
 
@@ -173,7 +174,25 @@ ao mudar aquelas classes).
   `install-check-agent.sh` e `install-backup-agent.sh` depois de juntar o ramo (as cópias passam para `/usr/local/lib/odsign`).
 - Levar `/root/odsign-arquivo` (engenharia reversa, vídeos, pacote da identidade visual, rodadas do hillclimb) ao Drive.
 
-## Como levar à produção
+## Publicação (18/11/2026)
+
+1. Backup do banco em `/root/odsign-backups/odsign-20261118T103441Z-antes-do-alinhamento.sql.gz` e cópia do
+   `.claude/settings.local.json`.
+2. Checkout da produção conferido (só as mudanças do `413d2a7` e as do `3dc7f70`), guardado num stash, `main` levado ao
+   ramo por fast-forward e o stash descartado depois de conferido. O `settings.local.json`, os vídeos, o pacote da
+   identidade visual e as rodadas do hillclimb voltaram ao checkout como arquivos locais, agora fora do git.
+3. `migrate --force` (as 5 migrations novas; a do catálogo não mudou nada, como previsto), `optimize:clear`,
+   `optimize` e `queue:restart`; assets do `public/build` iguais, byte a byte, ao build feito no próprio checkout depois
+   do `npm ci`.
+4. `docker compose up -d --remove-orphans`: app, filas e agendador recriados com as montagens só de leitura; Mailpit e
+   S3 de teste removidos. Os quatro agentes do host reinstalados (cópias em `/usr/local/lib/odsign`).
+5. `main` enviado ao GitHub (`a56aec6..9ef4649` e `9ef4649..63bd09b`); o fluxo **Web** do CI passou.
+6. Conferido no ar: `X-Robots-Tag` no app (corrigido em `63bd09b`: faltava nos redirecionamentos de quem não entrou),
+   `/verificar` e o login sem ele, robots do secure., 301 da barra final, sitemap com `lastmod` e sem rascunhos,
+   rascunhos com 404, imagem de compartilhamento e Organization no site, **Para o seu ramo** na central, filas e
+   agendador rodando e nenhum erro no log.
+
+## Como levar à produção (o roteiro seguido)
 
 1. Guardar uma cópia de `.claude/settings.local.json` do checkout da produção: o merge apaga a versão rastreada (7.3).
 2. Conferir que `/root/odsign-arquivo` tem as cópias: o merge apaga do checkout os arquivos que saíram do git (7.10,

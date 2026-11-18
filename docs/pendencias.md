@@ -16,7 +16,7 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - Conferido em 18/11/2026: 2 contas e 3 usuários; cadastro público ligado (Starter); chat do app e do site ligados (teto de US$ 5 por dia no site); jornadas do WhatsApp desligadas; integrações ativas: e-mail (Hostinger), S3, Asaas, WhatsApp, SMS (SMS Mais e Comtele), FreeTSA, selo ICP-Brasil, Google, Anthropic, GitHub e webhooks; um aplicativo OAuth cadastrado.
 - Planos à venda: Starter, Team, Business e Corporate (`docs/estrategia-comercial.md`, "Catálogo à venda").
 - O container `app` roda o servidor embutido do PHP direto (`php -S` com o `server.php` do Laravel, 4 workers via `PHP_CLI_SERVER_WORKERS`), não o `artisan serve`; o plano para o PHP-FPM está em `docs/instalacao.md` (Produção atual).
-- Mailpit e S3 de teste (18/11/2026): saíram do compose da produção e saem do ar na próxima troca de versão (`up -d --remove-orphans`). O e-mail depende da integração de e-mail: o `MAIL_HOST=mailpit` do `.env` deixa de ter serviço, então, sem a integração, o envio falha em vez de cair no Mailpit (ajuste o `.env` para um SMTP real se quiser uma reserva).
+- Mailpit e S3 de teste (18/11/2026): saíram do compose e da produção (`up -d --remove-orphans` na publicação do alinhamento). O e-mail depende da integração de e-mail: o `MAIL_HOST=mailpit` do `.env` deixa de ter serviço, então, sem a integração, o envio falha em vez de cair no Mailpit (ajuste o `.env` para um SMTP real se quiser uma reserva).
 
 ## Pendências abertas
 
@@ -50,8 +50,9 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
   de produto); e o site cita o convite e o código por SMS, com a cota de SMS zerada em todos os planos à venda.
 - Lacuna de produto (parceiros contadores): um usuário pertence a uma conta só, então o contador não alterna entre as
   contas dos clientes que indicou.
-- VPS: reinstalar os agentes do host com os `scripts/install-*-agent.sh` novos (cópias fora da montagem, item 7.2) e
-  levar `/root/odsign-arquivo` (engenharia reversa, vídeos, pacote da identidade visual e rodadas do hillclimb) ao Drive.
+- VPS: os agentes do host foram reinstalados na publicação (cópias em `/usr/local/lib/odsign`; mudou um
+  `scripts/*-agent.sh`, rode o instalador dele de novo). Falta levar `/root/odsign-arquivo` (engenharia reversa, vídeos,
+  pacote da identidade visual e rodadas do hillclimb) ao Drive.
 
 ### Dívida técnica (depois da divulgação, anotada em 18/11/2026)
 
