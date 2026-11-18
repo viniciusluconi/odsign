@@ -8,6 +8,7 @@
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
+        "@hugeicons/core-free-icons": "^4.4.0",
         "@material-symbols/svg-500": "^0.48.3",
         "@tailwindcss/vite": "^4.0.0",
         "@types/node": "^26.6.6",

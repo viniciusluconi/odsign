@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { IconSize } from '@/icons/symbol';
+import type { IconSize } from '@/icons/icon';
 
 /**
- * Logotipo oficial do WhatsApp (glifo), na cor do texto (`currentColor`): marca de terceiro, por isso fora dos Material
- * Symbols. Mesma API dos ícones de @/icons (`size` da escala, padrão 20; `filled` é aceito e ignorado, o logotipo já é
- * cheio) e a mesma área útil: o viewBox com margem deixa o glifo em 20/24 da caixa, como um símbolo redondo do Material.
+ * Logotipo oficial do WhatsApp (glifo), na cor do texto (`currentColor`): marca de terceiro, por isso fora do Hugeicons.
+ * Mesma API dos ícones de @/icons (`size` da escala, padrão 20; `filled` é aceito e ignorado, o logotipo já é cheio) e a
+ * mesma área útil: o viewBox com margem deixa o glifo em 20/24 da caixa, como um ícone redondo do Hugeicons.
  */
 withDefaults(defineProps<{ size?: IconSize; filled?: boolean }>(), { size: 20, filled: false });
 </script>

@@ -1,6 +1,6 @@
 import { computed, defineComponent, h, type Component, type PropType } from 'vue';
 import { usePage } from '@inertiajs/vue3';
-import type { IconSize } from '@/icons/symbol';
+import type { IconSize } from '@/icons/icon';
 import { useSidebar } from '@/composables/useSidebar';
 
 /**

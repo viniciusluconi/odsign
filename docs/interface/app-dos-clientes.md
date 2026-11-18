@@ -84,7 +84,7 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
      pessoal, documentos enviados);
    - o celular sem formatação na confirmação "Enviar as correções?".
 4. Ícones: o WhatsApp com o balão genérico (`MessageCircle`) na página do envelope, enquanto Preparar usa o logotipo
-   (`WhatsAppIcon`, a exceção aos Material Symbols).
+   (`WhatsAppIcon`, a exceção aos ícones do Hugeicons).
 5. Acessibilidade:
    - o `aria-label` do `UiCheckbox` ia para o `<label>` em volta, não para a caixa ("Selecionar todos" das tabelas);
    - a caixa "Selecionar todos" de Envelopes sem o estado parcial (Contatos já tinha);

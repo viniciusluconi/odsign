@@ -16,7 +16,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 - Excluir = soft delete + flash `undo` ("Desfazer"). Glossário: Excluir/Lixeira (nunca Eliminar), Situação (nunca Estado), Duplicar, Código, Comprovante.
 - Simplicidade (15/11/2026): enviar, corrigir e principalmente assinar com o mínimo de campos, decisões e janelas.
 - E-mail só pelo `Notifier` (um layout); SMS só por `SmsService`, WhatsApp só por `WhatsAppService`, celular sempre por `App\Support\Phone`. Nenhum aviso novo pelo celular sem decisão de produto; nunca oferta por WhatsApp ou SMS a quem só assina.
-- Visual: só a paleta e os tokens (`resources/css/tokens.css`, nada de hex solto), DM Sans e nenhuma outra família (pilha `'DM Sans', sans-serif`; as manuscritas só na assinatura digitada), ícones Material Symbols de `@/icons` na escala `IconSize`; foco, cursor e tooltips já definidos (sem `focus:`, `cursor-pointer` nem `title`); tudo cabe em 390 px. Marca sempre **ODSign**, com os logotipos de `public/brand`.
+- Visual: só a paleta e os tokens (`resources/css/tokens.css`, nada de hex solto), DM Sans e nenhuma outra família (pilha `'DM Sans', sans-serif`; as manuscritas só na assinatura digitada), ícones Hugeicons (Stroke Rounded) de `@/icons` na escala `IconSize`, com o traço da escala; foco, cursor e tooltips já definidos (sem `focus:`, `cursor-pointer` nem `title`); tudo cabe em 390 px. Marca sempre **ODSign**, com os logotipos de `public/brand`.
 - Senha mínima 6. Trocar o e-mail de login ou o celular confirmado pede a senha atual e nunca vale no "acessar como"; o e-mail novo só vale pelo link (`EmailChanges`).
 - Login no endereço próprio: toda entrada por `LoginHandoffs::complete` (nunca `Auth::login`); para outro host, `<a>` ou `UiButton external` (nunca `<Link>`); nunca `SESSION_DOMAIN` compartilhado.
 - API v1: contrato só em `App\Services\Docs\OpenApiSpec`; erros em português, sem nomes internos.
@@ -38,7 +38,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 15/11/2026 | Simplicidade; papel, testemunha, rubrica, documentos pedidos, correção com assinaturas e envio em massa | `docs/design-system.md`, `docs/modulos/envelopes-send.md` |
 | 16/11/2026 | Documento pessoal sem reconhecimento; marketing pelo WhatsApp menos para quem pediu para parar; aplicativos conectados (OAuth) | `docs/modulos/auth-document.md`, `docs/estrategia-whatsapp.md`, `docs/integracoes/oauth.md` |
 | 17/11/2026 | Convite e "criar senha" por link; nome do documento assinado; menu lateral curto (e DM Sans em tudo desde 18/11, inclusive no iPhone) | `docs/design-system.md`, `docs/estrategia-login.md`, `docs/modulos/provas-do-envelope.md` |
-| 18/11/2026 | Revisões de IA num lugar só; catálogo à venda (Starter, Team, Business, Corporate); alinhamento para a divulgação | `docs/superadmin.md`, `docs/estrategia-comercial.md`, `docs/relatorios/2026-11-alinhamento.md` |
+| 18/11/2026 | Revisões de IA num lugar só; catálogo à venda (Starter, Team, Business, Corporate); alinhamento para a divulgação; ícones Hugeicons no lugar dos Material Symbols | `docs/superadmin.md`, `docs/estrategia-comercial.md`, `docs/relatorios/2026-11-alinhamento.md`, `docs/design-system.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |

@@ -151,7 +151,7 @@ function retryProof(kind: 'timestamp' | 'seal') {
     router.post(route('envelopes.proofs.retry', [e.value.id, kind]), {}, { preserveScroll: true, onFinish: () => (retrying.value = null) });
 }
 const copyId = () => copyText(e.value.id.toUpperCase(), 'Identificador do envelope');
-/** Os mesmos ícones de Preparar (o WhatsApp com o logotipo dele, a exceção aos Material Symbols). */
+/** Os mesmos ícones de Preparar (o WhatsApp com o logotipo dele, a exceção aos ícones do Hugeicons). */
 const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: WhatsAppIcon, document: IdCard, selfie: ScanFace };
 /** Fotos do documento pessoal ou a selfie com documento (só para quem gerencia o envelope; cada visualização fica no histórico). */
 const docsOf = ref<RecipientInfo | null>(null);

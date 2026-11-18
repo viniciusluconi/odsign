@@ -383,7 +383,7 @@ primeira e última vez) e cada conversa aponta para ela.
   abrir). A alternativa é um chat em TypeScript puro para o site e outro em Vue para o app: duas telas para manter.
   Feito assim em 13/11/2026 (`resources/js/site/chat.ts` monta `SiteChat`, que usa `HelpFab`, `ChatWindow` e
   `ChatThread`, os mesmos do app).
-- Segue o design system: tokens, Material Symbols, raios 8 e 10, foco e cursor globais, tela cheia em 390 px,
+- Segue o design system: tokens, ícones Hugeicons, raios 8 e 10, foco e cursor globais, tela cheia em 390 px,
   `aria-live` para mensagens novas e navegação pelo teclado.
 
 ### 6.10 O que muda no código

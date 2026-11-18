@@ -105,14 +105,15 @@ Fontes de assinatura: referência usa 8 fontes cursivas próprias ("1_DocuSign"�
 | Editor | toolbar, campo posicionável (borda 1 px cor do destinatário, alças nos cantos), barra flutuante, zoom, miniaturas |
 
 ## Ícones
-Referência: fonte `olive-icons` + SVG 20/24 px, preenchidos. Substituição: **Material Symbols Rounded, peso 500** (Apache-2.0; antes Outlined 400 e, antes ainda, Lucide), gerados por `scripts/icons/build.mjs` a partir de `scripts/icons/map.json` — documentado como diferença visual aceita.
+Referência: fonte `olive-icons` + SVG 20/24 px, preenchidos. Substituição: **Hugeicons Stroke Rounded** (desde 18/11/2026: o estilo gratuito do pacote `@hugeicons/core-free-icons`, licença MIT; antes Material Symbols Rounded 500, Outlined 400 e, antes ainda, Lucide), gerados por `scripts/icons/build.mjs` a partir de `scripts/icons/map.json` — documentado como diferença visual aceita. Uma família só no app, no Superadmin, nas páginas de assinatura e nos e-mails; o app do iPhone segue com os Material Symbols até a troca dele, que precisa do Xcode para conferir (`ios/scripts/brand.php`, o único uso que resta do `@material-symbols/svg-500`).
 
-Por que Rounded 500:
-- O pacote `@material-symbols/svg-*` só traz o tamanho óptico de 48 px. No peso 400 o traço é 60/960 da caixa (1 px num ícone de 16 px, 1,25 px em 20 px), uns 20% a 25% mais fino que o desenho do próprio Material para 20 e 24 px (72 e 80/960), e sumia ao lado dos rótulos. O peso 500 (68/960) fica perto do traço óptico de 20 px e do traço dos rótulos em 500 (na Museo Sans, 99/1000 do corpo: 1,4 px em 14 px, 1,6 px em 16 px), sem pesar ao lado do texto corrido.
-- Pontas e cantos arredondados acompanham o traço de ponta redonda do símbolo da marca.
-- O gerador arredonda as coordenadas na grade de 960 (em absoluto, sem acumular erro: no máximo 0,7 unidade, 0,015 px num ícone de 20 px); os pesos interpolados vêm com duas casas decimais e mais que dobravam o JS.
+Por que Hugeicons, e como ele entra:
+- Traço com pontas e cantos redondos, que acompanha o símbolo da marca e a DM Sans, numa grade de 24; o pacote 4.4 traz mais de 6 mil desenhos gratuitos. O mapa escolhe, para cada nome do app, o desenho mais próximo do antigo em significado; as escolhas que não são óbvias ficam em `$notas` no mapa.
+- Traço óptico (`ICON_STROKE` em `resources/js/icons/icon.ts`): o desenho original tem 1,5 na grade de 24, o que dá 1 px num ícone de 16 e 1,25 px num de 20, mais fino que os rótulos ao lado (DM Sans de 12 a 16 px). A escala usa 1,25 px em 16, 1,35 em 18, 1,5 em 20, 1,6 em 24, 1,75 em 28, 2 em 32, 2,25 em 40 e 2,5 em 48: até 20 px o traço acompanha o dos rótulos; daí para cima cresce menos que o ícone, para as ilustrações e as confirmações não pesarem.
+- O gerador guarda o desenho com duas casas na grade de 24 (no máximo 0,005 unidade, 0,01 px num ícone de 48 px) e só os atributos que fogem do padrão; o JS dos 138 ícones ficou menor que o dos Material Symbols.
+- Tamanho (avaliado em 18/11/2026, com capturas do app no computador e no celular): no mesmo tamanho nominal, o Hugeicons já ocupa mais da caixa que o Material (o maior lado do desenho é uns 5% maior na mediana, e a área do contorno, de 11% a 17% maior). Um passo acima (16 → 18, 20 → 22, 24 → 26) deixou os ícones grandes ao lado do texto, aumentou as pílulas de situação (a linha de rótulos do catálogo quebrou), os botões e as linhas do menu lateral (que precisa caber sem rolar a 694 px) e cortou antes os nomes de arquivo. A escala ficou a mesma.
 
-Escala (`IconSize` em `resources/js/icons/symbol.ts`; o vue-tsc recusa outro valor):
+Escala (`IconSize` em `resources/js/icons/icon.ts`; o vue-tsc recusa outro valor):
 
 | px | Onde |
 |---|---|
@@ -132,9 +133,9 @@ tamanhos md 40/20 (listas) e lg 56/28 (cabeçalho de página e de detalhe, tamb�
 mão. Os mapas situação → cor do ícone e da bolinha também saem de `lib/tones.ts` (`TONE_TEXT`, `TONE_DOT`; neutro em
 ink-500).
 
-Preenchimento (`filled`, só nos nomes listados em `fill` no mapa; os demais ignoram):
+Preenchimento (`filled`, só nos nomes listados em `fill` no mapa; os demais ignoram). O estilo gratuito do Hugeicons é só de traço, então a versão cheia sai do mesmo desenho: as formas indicadas no mapa ficam cheias (com o traço junto, do tamanho do contorno) e o resto é recortado delas por máscara (o check do círculo, os ponteiros do relógio, a porta da casa), como no estilo Solid do Hugeicons; o que é linha fora da forma (alça da lupa, haste do plugue, chão do prédio) fica só de traço ("contorno" no mapa). Vale para:
 - destino ativo do menu lateral (no app, preenchido e em ultramar; no Superadmin, na cor luz do item ativo);
-- ícones de situação: sucesso, erro, aviso, informação e neutro (`CircleCheck`, `CircleAlert`, `CircleX`, `TriangleAlert`, `Info`, `CircleMinus`, `Clock`, `Ban`, `ShieldCheck`/`ShieldX`, `BadgeCheck`, `FilePen` no `UiStatus`) e a nota em estrelas (`Star`). Etapa pendente (`CircleDashed`) continua vazada.
+- ícones de situação: sucesso, erro, aviso, informação e neutro (`CircleCheck`, `CircleAlert`, `CircleX`, `TriangleAlert`, `Info`, `CircleMinus`, `Clock`, `Ban`, `ShieldCheck`/`ShieldX`, `BadgeCheck`, `FilePen` no `UiStatus`) e a nota em estrelas (`Star`). Etapa pendente (`CircleDashed`, o círculo tracejado) continua vazada.
 
 O resto é contorno.
 
@@ -152,9 +153,9 @@ Alinhamento: ao lado da primeira linha de texto em `items-start`, o ícone desce
 
 Área de toque: botão só de ícone com 40 px (ícone 24 + `p-2`) ou 32 px (ícone 20 + `p-1.5`); dentro de campo ou linha densa, 26 px (ícone 18 + `p-1`). O fechar dos cabeçalhos usa `-m-2 p-2`: ganha área sem aumentar o cabeçalho. Todo controle menor que 40 px leva a `.ods-hit` (`app.css`, desde 17/11/2026, revisão "Celular e acessibilidade"): uma área invisível de no mínimo 40 × 40 centrada nele, sem mudar o desenho. Já vem no `UiButton` sm e no `link`, no `UiSelect` sm, nas pílulas (`UiPills`, `UiFilterMenu pill`), no `UiChip` (o ✕ com 40 de largura), na paginação, no `UiSwitch`, no `UiCheckbox` sem texto (tabelas), no `UiSegmented` sm, no `UiSortHeader`, no `UiBackLink`, no "Limpar seleção", no abrir do `UiCopyField`, no fechar e no "Desfazer" do toast e no ⓘ (`UiInfoTip`); o elemento só precisa estar posicionado (a classe põe `relative`, e um `absolute` da tela vale por cima). Controles vizinhos com área ampliada ficam a 8 px um do outro (`gap-2`), para as áreas não se sobreporem.
 
-Marca de terceiro: o logotipo do WhatsApp (`resources/js/Components/icons/WhatsAppIcon.vue`) é a única exceção aos Material Symbols, com a mesma API (`size` da escala, `filled` aceito e ignorado) e a mesma área útil (20/24 da caixa).
+Marca de terceiro: o logotipo do WhatsApp (`resources/js/Components/icons/WhatsAppIcon.vue`) e o "G" do Google (`GoogleIcon.vue`, no botão Continuar com o Google) são as exceções ao Hugeicons, com a mesma API (`size` da escala, `filled` aceito e ignorado) e a mesma área útil (20/24 da caixa, como os ícones redondos do Hugeicons).
 
-Site e central de ajuda: os mesmos símbolos (`resources/site/icons.php`), em classes do Tailwind (`size-4` = 16 px como piso, `size-5` padrão, `size-6`/`size-7` em blocos de destaque). E-mails: PNG 2x de 28 px no quadrado de 56 px (`scripts/icons/mail.mjs`).
+Site e central de ajuda: ficam fora deste repositório desde 18/11/2026 (Hostinger), com os ícones de lá; a troca para o Hugeicons neles é à parte. E-mails: PNG 2x de 28 px no quadrado de 56 px (`scripts/icons/mail.mjs`: o desenho do nome do app indicado em "mail" no mapa, em contorno, com o traço de 28 px da escala).
 
 ## Marca
 Nada da marca de referência é usado: nome do produto próprio (**ODSign**), logotipo próprio (monograma), paleta derivada mas não idêntica nos tons de destaque quando possível.
@@ -203,7 +204,7 @@ Tipografia (decisão de 18/11/2026): **DM Sans** em tudo e nenhuma outra famíli
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-Ícones: só Material Symbols Rounded, peso 500 (`@material-symbols/svg-500`; o pacote só traz o desenho óptico de 48 px e, no 400, o traço sumia entre 16 e 24 px), nunca outro pacote nem SVG solto (exceções: os logotipos `WhatsAppIcon` e `GoogleIcon`, marcas de terceiros, com a mesma API): no app `import { Nome } from '@/icons'`, no site `<x-site.icon name="...">` (piso `size-4`), nos e-mails os PNG de `public/email` (`scripts/icons/mail.mjs`). Tamanho só da escala `IconSize` (16 · 18 · 20 · 24 · 28 · 32 · 40 · 48; o vue-tsc recusa o resto): 16 com texto de 12 px e indicadores (link externo, chevron de filtro), 18 em controles de 14 px (botão sm, abas, opções, situação em tabela), 20 em botão md/lg, menu lateral, campos, alertas e toasts, 24 sozinho em botão de 40 px (menu, fechar, ⋮), metade do círculo onde estiver (h-10 → 20, h-14 → 28), 32/40 ilustração de cartão, 48 confirmação. `filled` (só nos nomes de `fill` no mapa) no destino ativo do menu lateral e nos ícones de situação, com a cor de feedback -600; neutro em `ink-500`, nunca `ink-300`; o resto herda a cor do texto, ultramar só para destaque. Ícone novo = nome e símbolo em `scripts/icons/map.json` + `node scripts/icons/build.mjs` (os nomes do app vêm do antigo Lucide). Regras completas (alinhamento, área de toque, site, e-mail): a seção Ícones, acima.
+Ícones: só Hugeicons Stroke Rounded (`@hugeicons/core-free-icons`, o estilo gratuito, licença MIT), nunca outro pacote nem SVG solto (exceções: os logotipos `WhatsAppIcon` e `GoogleIcon`, marcas de terceiros, com a mesma API): no app `import { Nome } from '@/icons'`, nos e-mails os PNG de `public/email` (`scripts/icons/mail.mjs`). Tamanho só da escala `IconSize` (16 · 18 · 20 · 24 · 28 · 32 · 40 · 48; o vue-tsc recusa o resto), com o traço óptico de `ICON_STROKE` (de 1,25 px em 16 a 2,5 px em 48; nunca `stroke-width` à mão): 16 com texto de 12 px e indicadores (link externo, chevron de filtro), 18 em controles de 14 px (botão sm, abas, opções, situação em tabela), 20 em botão md/lg, menu lateral, campos, alertas e toasts, 24 sozinho em botão de 40 px (menu, fechar, ⋮), metade do círculo onde estiver (h-10 → 20, h-14 → 28), 32/40 ilustração de cartão, 48 confirmação; um passo acima foi testado e não entra (18/11/2026). `filled` (só nos nomes de `fill` no mapa: a versão cheia recortada do próprio desenho) no destino ativo do menu lateral e nos ícones de situação, com a cor de feedback -600; neutro em `ink-500`, nunca `ink-300`; o resto herda a cor do texto, ultramar só para destaque. Ícone novo = nome e ícone do Hugeicons em `scripts/icons/map.json` (com a versão cheia, os índices em `fill`) + `node scripts/icons/build.mjs` (os nomes do app vêm do antigo Lucide). Regras completas (traço, alinhamento, área de toque, e-mail): a seção Ícones, acima.
 
 ## Foco, cursor e tooltips
 

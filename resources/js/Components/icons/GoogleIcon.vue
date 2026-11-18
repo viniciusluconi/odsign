@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { IconSize } from '@/icons/symbol';
+import type { IconSize } from '@/icons/icon';
 
 /**
  * Logotipo oficial do Google (o "G" em cores), exigido pelas regras de marca do Google no botão "Continuar com o
- * Google": marca de terceiro, por isso fora dos Material Symbols e com as cores do Google, fora da paleta (exceção
+ * Google": marca de terceiro, por isso fora do Hugeicons e com as cores do Google, fora da paleta (exceção
  * registrada no CLAUDE.md, como o WhatsAppIcon). Mesma API dos ícones de @/icons (`size` da escala, padrão 20; `filled`
  * aceito e ignorado) e a mesma área útil: o viewBox com margem deixa o "G" em 20/24 da caixa.
  */
