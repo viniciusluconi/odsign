@@ -37,5 +37,9 @@ não o IP do servidor do site.
   reinicie `queue`, `queue-assistant` e `scheduler`.
 - Planos: `config/plans.php` (comparativo e "Incluído em todos os planos"), com preços e limites de Superadmin › Planos
   (`App\Services\Billing\PlanCatalog`). Prestador: `config/legal.php` (`LEGAL_*`).
+- DNS (zona na Hostinger): `app.` (registro A próprio) e `secure.` (curinga `*`) apontam para a VPS; `odsign.com.br`,
+  `www` e `docs.` estão estacionados no site da hospedagem, que responde pelos dois domínios e redireciona o www e os
+  domínios provisórios (301). Não tire os domínios estacionados sem conferir o e-mail: o painel avisa que contas de e-mail
+  ligadas a eles seriam apagadas (o e-mail do ODSign é o plano Business Email, à parte). MX e SPF ficam como estão.
 - Testes: `tests/Feature/PublicSiteApiTest.php`, `SupportSiteChatTest.php`, `SiteChatLeadsTest.php` e
   `MarketingMeasurementTest.php`.
