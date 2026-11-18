@@ -69,8 +69,17 @@ do painel; o `install.sh` avisa se faltar alguma.
 
 ## Atualização
 
-- **Pelo painel**, como na VPS: Superadmin › Sistema › Código-fonte (Push GitHub integra o que está no GitHub) e
-  **Alterar versão**; o agente da hospedagem faz o resto no minuto seguinte.
+- **Pelo painel**, como na VPS: Superadmin › Sistema › Código-fonte e **Alterar versão**; o agente da hospedagem faz o
+  resto no minuto seguinte. **Verificar GitHub** busca o remoto e mostra se o servidor está atrás, à frente ou em dia;
+  **Pull remote** traz para o servidor o que está no GitHub, sem enviar nada (avanço rápido, ou merge com os conflitos
+  resolvidos pela IA quando há commits daqui); **Push GitHub** integra e envia. Depois de um pull, use Alterar versão
+  para o composer, o build e as migrações.
+- O build roda com poucas threads (`RAYON_NUM_THREADS`, `TOKIO_WORKER_THREADS`, `UV_THREADPOOL_SIZE` em
+  `scripts/hostinger/lib.sh` e `Hosting::nodeEnv`): o rolldown do Vite abre uma thread por CPU do servidor, e as
+  threads contam no limite de processos da conta (120). Sem isso, o build aborta com "The global thread pool has not
+  been initialized" e a troca de versão volta para a anterior.
+- O token de Integrações › GitHub precisa incluir o repositório do servidor (hoje `viniciusluconi/orvya-hostinger`) com
+  Contents de leitura e escrita; sem ele, o GitHub responde 403 até no fetch.
 - **Pelo GitHub Actions** (`.github/workflows/hostinger.yml`): monta o pacote e roda o `install.sh` pelo SSH, mantendo
   `.env`, `storage/` e `node_modules` (a pasta anterior fica em `~/odsign-backups/app-<data>`). Precisa do secret
   `HOSTINGER_SSH_PASSWORD` (ou `HOSTINGER_SSH_KEY`) e confere a impressão digital ED25519 do servidor mostrada no hPanel

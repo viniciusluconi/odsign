@@ -128,6 +128,28 @@ class ReleaseController extends Controller
         return response()->json($result);
     }
 
+    /** Pull remote: traz do GitHub o que ainda não está no servidor, sem enviar nada (JSON). */
+    public function pull()
+    {
+        @set_time_limit(900);
+        $lock = Cache::lock(self::GIT_LOCK, 900);
+        if (! $lock->get()) {
+            return response()->json(['message' => self::GIT_BUSY], 409);
+        }
+        try {
+            $result = app(GitAssistant::class, ['git' => app(GitRepository::class), 'ai' => app(AnthropicService::class)])->pull();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => 'Não foi possível trazer o código do GitHub: '.Str::limit($e->getMessage(), 500)], 422);
+        } finally {
+            $lock->release();
+        }
+        ActivityLog::record('git_pull', null, ['merged' => $result['merged'], 'resolved' => array_column($result['resolved'], 'path')], $result['message']);
+
+        return response()->json($result);
+    }
+
     public function cancel(AppRelease $release)
     {
         $this->releases->cancel($release);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
-import { ChevronDown, CloudUpload, GitCommitHorizontal, RefreshCw, Rocket, Sparkles } from '@/icons';
+import { ChevronDown, CloudDownload, CloudUpload, GitCommitHorizontal, RefreshCw, Rocket, Sparkles } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -225,6 +225,7 @@ interface GitStatus {
     behind?: number;
     remote?: boolean;
     fetched?: boolean;
+    checked_at?: string | null;
     error?: string | null;
     token?: boolean;
     required: boolean;
@@ -232,7 +233,7 @@ interface GitStatus {
 }
 const git = ref<GitStatus | null>(null);
 const gitLoading = ref(false);
-const gitBusy = ref<'commit' | 'push' | null>(null);
+const gitBusy = ref<'commit' | 'push' | 'pull' | null>(null);
 const gitMessage = ref<{ tone: 'success' | 'danger'; text: string; items?: string[] } | null>(null);
 async function loadGit() {
     gitLoading.value = true;
@@ -248,7 +249,25 @@ const gitSynced = computed(() => !!git.value?.repo && !git.value.error && git.va
 const gitReady = computed(() => !!git.value && (!git.value.required || gitSynced.value));
 const canCommit = computed(() => !!git.value?.repo && (git.value.pending ?? 0) > 0 && git.value.ai);
 const canPush = computed(() => !!git.value?.repo && git.value.pending === 0 && !!git.value.token && !gitSynced.value);
-async function gitAction(kind: 'commit' | 'push') {
+// Pull remote: só traz o que está no GitHub e não está aqui (sem enviar), com tudo commitado.
+const canPull = computed(() => !!git.value?.repo && git.value.pending === 0 && !!git.value.token && !!git.value.remote && (git.value.behind ?? 0) > 0);
+/** Situação do servidor em relação ao GitHub, na última consulta. */
+const remoteState = computed<{ tone: 'success' | 'warning' | 'neutral'; text: string } | null>(() => {
+    const g = git.value;
+    if (!g?.repo || g.error || !g.fetched) return null;
+    if (!g.remote) return { tone: 'neutral', text: 'Branch fora do GitHub' };
+    if (g.behind && g.ahead) return { tone: 'warning', text: `Atrás do GitHub (${g.behind}) e à frente (${g.ahead})` };
+    if (g.behind) return { tone: 'warning', text: `Atrás do GitHub: ${plural(g.behind, 'commit', 'commits')}` };
+    if (g.ahead) return { tone: 'neutral', text: `À frente do GitHub: ${plural(g.ahead, 'commit', 'commits')}` };
+    return { tone: 'success', text: 'Em dia com o GitHub' };
+});
+const checkedAt = computed(() => (git.value?.checked_at ? new Date(git.value.checked_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null));
+async function gitAction(kind: 'commit' | 'push' | 'pull') {
+    if (kind === 'pull') {
+        const g = git.value!;
+        const text = `Trazer ${plural(g.behind ?? 0, 'commit', 'commits')} do GitHub (origin/${g.branch}) para o servidor${g.ahead ? ', juntando com os commits daqui (conflitos resolvidos pela IA)' : ''}? Nada é enviado ao GitHub. Depois, use "Alterar versão" para instalar as dependências, refazer o build e rodar as migrações.`;
+        if (!window.confirm(text)) return;
+    }
     if (kind === 'push') {
         const g = git.value!;
         const text = g.behind
@@ -263,7 +282,7 @@ async function gitAction(kind: 'commit' | 'push') {
             const res = await http<{ message: string; commits: { sha: string; message: string; files: number }[] }>(route('superadmin.system.git.commit'), 'POST');
             gitMessage.value = { tone: 'success', text: res.message, items: res.commits.map((c) => `${c.sha} ${c.message} (${plural(c.files, 'arquivo', 'arquivos')})`) };
         } else {
-            const res = await http<{ message: string; resolved: { path: string; summary: string }[] }>(route('superadmin.system.git.push'), 'POST');
+            const res = await http<{ message: string; resolved: { path: string; summary: string }[] }>(route(kind === 'pull' ? 'superadmin.system.git.pull' : 'superadmin.system.git.push'), 'POST');
             gitMessage.value = { tone: 'success', text: res.message, items: res.resolved.map((r) => `${r.path}: ${r.summary}`) };
         }
     } catch (e) {
@@ -498,7 +517,8 @@ const showGitFiles = ref(false);
                         <h3 class="font-medium">Código-fonte</h3>
                         <UiBadge v-if="git?.branch" tone="neutral">{{ git.branch }}</UiBadge>
                         <UiBadge v-if="git?.required" :tone="gitSynced ? 'success' : 'warning'">{{ gitSynced ? 'Sincronizado com o GitHub' : 'Commit e push obrigatórios' }}</UiBadge>
-                        <UiButton size="sm" variant="ghost" icon class="ml-auto" :loading="gitLoading" :disabled="!!gitBusy" aria-label="Atualizar situação" @click="loadGit"><RefreshCw :size="20" /></UiButton>
+                        <UiBadge v-if="remoteState" :tone="remoteState.tone">{{ remoteState.text }}</UiBadge>
+                        <UiButton size="sm" variant="ghost" class="ml-auto" :loading="gitLoading" :disabled="!!gitBusy" @click="loadGit"><RefreshCw :size="18" /> Verificar GitHub</UiButton>
                     </div>
                     <p v-if="!git && gitLoading" class="mt-2 text-sm text-ink-700">Consultando o repositório e o GitHub…</p>
                     <template v-else-if="git">
@@ -506,6 +526,7 @@ const showGitFiles = ref(false);
                         <template v-if="git.repo">
                             <ul class="mt-2 space-y-1 text-sm text-ink-700">
                                 <li>Último commit: <span class="font-medium tabular-nums text-xs text-ink-900">{{ git.head }}</span></li>
+                                <li v-if="checkedAt">GitHub consultado às <span class="tabular-nums">{{ checkedAt }}</span></li>
                                 <li>
                                     <span :class="git.pending ? 'font-medium text-warning-600' : ''">{{ git.pending ? `${plural(git.pending, 'alteração', 'alterações')} sem commit` : 'Nenhuma alteração sem commit' }}</span>
                                     · {{ git.remote ? `${plural(git.ahead ?? 0, 'commit', 'commits')} a enviar` : 'branch ainda não existe no GitHub' }}
@@ -525,9 +546,10 @@ const showGitFiles = ref(false);
                             </div>
                             <div class="mt-3 flex flex-wrap gap-2">
                                 <UiButton size="sm" :disabled="!canCommit || !!gitBusy" :loading="gitBusy === 'commit'" @click="gitAction('commit')"><GitCommitHorizontal :size="18" /> Fazer commit</UiButton>
+                                <UiButton size="sm" :disabled="!canPull || !!gitBusy" :loading="gitBusy === 'pull'" @click="gitAction('pull')"><CloudDownload :size="18" /> Pull remote</UiButton>
                                 <UiButton size="sm" :disabled="!canPush || !!gitBusy" :loading="gitBusy === 'push'" @click="gitAction('push')"><CloudUpload :size="18" /> Push GitHub</UiButton>
                             </div>
-                            <p v-if="gitBusy" class="mt-2 text-xs text-ink-700">{{ gitBusy === 'commit' ? 'A IA está organizando as alterações em commits…' : 'Sincronizando com o GitHub…' }} Isso pode levar alguns minutos.</p>
+                            <p v-if="gitBusy" class="mt-2 text-xs text-ink-700">{{ gitBusy === 'commit' ? 'A IA está organizando as alterações em commits…' : gitBusy === 'pull' ? 'Trazendo o código do GitHub…' : 'Sincronizando com o GitHub…' }} Isso pode levar alguns minutos.</p>
                             <p v-if="!git.ai || !git.token" class="mt-2 text-xs text-ink-700">
                                 Configure em
                                 <Link v-if="has('superadmin.integrations')" :href="route('superadmin.integrations.index', { tab: !git.ai ? 'anthropic' : 'github' })" class="text-accent-600 hover:underline">Integrações</Link

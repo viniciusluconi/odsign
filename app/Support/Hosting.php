@@ -40,6 +40,19 @@ final class Hosting
     }
 
     /**
+     * Ambiente das ferramentas do Node (build, vue-tsc, eslint). O rolldown do Vite (Rust) abre uma thread por CPU do
+     * servidor (dezenas na Hostinger), e as threads contam no limite de processos da conta (120): a criação falha com
+     * EAGAIN e o build aborta com "The global thread pool has not been initialized". Poucas threads bastam.
+     * O mesmo vale nos scripts da hospedagem (scripts/hostinger/lib.sh).
+     *
+     * @return array<string, string>
+     */
+    public static function nodeEnv(): array
+    {
+        return ['RAYON_NUM_THREADS' => '4', 'TOKIO_WORKER_THREADS' => '2', 'UV_THREADPOOL_SIZE' => '4'];
+    }
+
+    /**
      * Binário configurado no .env: caminho absoluto (só se existir e for executável) ou nome procurado no PATH, em PHP
      * puro (sem shell). Null quando não há.
      */

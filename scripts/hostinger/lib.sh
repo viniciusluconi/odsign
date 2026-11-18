@@ -1,5 +1,9 @@
 # Funções comuns dos scripts da hospedagem compartilhada (docs/hostinger.md). Lido com `source` pelos outros scripts.
 
+# Poucas threads para o Node e o rolldown do Vite: as threads contam no limite de processos da conta (120) e, com uma
+# por CPU do servidor, o build aborta ("The global thread pool has not been initialized"). Ver App\Support\Hosting::nodeEnv.
+export RAYON_NUM_THREADS="${RAYON_NUM_THREADS:-4}" TOKIO_WORKER_THREADS="${TOKIO_WORKER_THREADS:-2}" UV_THREADPOOL_SIZE="${UV_THREADPOOL_SIZE:-4}"
+
 # Raiz do projeto (dois níveis acima deste arquivo, ou ODSIGN_ROOT).
 ROOT="${ODSIGN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 

@@ -97,7 +97,8 @@ class CheckRunner
     {
         $path = getenv('PATH') ?: '/usr/local/bin:/usr/bin:/bin';
         $res = Process::path($this->root ?? base_path())->timeout($timeout)
-            ->run(['env', '-i', 'PATH='.($pathPrefix ? $pathPrefix.':' : '').$path, 'HOME=/tmp', 'LC_ALL=C.UTF-8', ...$cmd]);
+            ->run(['env', '-i', 'PATH='.($pathPrefix ? $pathPrefix.':' : '').$path, 'HOME=/tmp', 'LC_ALL=C.UTF-8',
+                ...array_map(fn ($k, $v) => "{$k}={$v}", array_keys(Hosting::nodeEnv()), Hosting::nodeEnv()), ...$cmd]);
 
         return ['ok' => $res->successful(), 'output' => $this->tail($res->output()."\n".$res->errorOutput())];
     }

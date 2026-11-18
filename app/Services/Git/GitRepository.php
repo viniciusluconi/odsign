@@ -71,7 +71,14 @@ class GitRepository
             throw new RuntimeException('git '.$this->command($args).": tempo limite de {$timeout} s esgotado (sem resposta do GitHub).");
         }
         if ($check && ! $res->successful()) {
-            throw new RuntimeException('git '.$this->command($args).': '.$this->clean($res->errorOutput() ?: $res->output()));
+            $out = $res->errorOutput() ?: $res->output();
+            // Token sem acesso a este repositório (o GitHub responde 403 "Write access to repository not granted" até
+            // no fetch quando o token fino não inclui o repositório ou não tem Contents).
+            if ($auth && $this->token && preg_match('/not granted|error: 403|returned error: 403/i', $out)) {
+                $repo = preg_replace('#^https://github\.com/|\.git$#', '', (string) $this->remoteUrl());
+                throw new RuntimeException('git '.$this->command($args).": o token do GitHub não tem acesso ao repositório {$repo}. Inclua o repositório no token, com permissão Contents de leitura e escrita, e salve-o em Integrações › GitHub.");
+            }
+            throw new RuntimeException('git '.$this->command($args).': '.$this->clean($out));
         }
 
         return $res;
@@ -270,6 +277,8 @@ class GitRepository
             'files' => array_slice(array_map(fn ($f) => $f['status'].' '.$f['path'], $pending), 0, 50),
             ...$ab,
             'fetched' => $fetch && ! $error,
+            // Hora da consulta ao GitHub (o "atrás do GitHub" vale a partir dela).
+            'checked_at' => $fetch && ! $error ? now()->toIso8601String() : null,
             'error' => $error,
             'token' => $this->hasToken(),
         ];

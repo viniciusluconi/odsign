@@ -460,6 +460,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::get('/sistema/git', [Superadmin\ReleaseController::class, 'git'])->name('system.git');
             Route::post('/sistema/git/commit', [Superadmin\ReleaseController::class, 'commit'])->middleware('throttle:10,1')->name('system.git.commit');
             Route::post('/sistema/git/push', [Superadmin\ReleaseController::class, 'push'])->middleware('throttle:10,1')->name('system.git.push');
+            Route::post('/sistema/git/pull', [Superadmin\ReleaseController::class, 'pull'])->middleware('throttle:10,1')->name('system.git.pull');
             Route::post('/sistema/versoes/gerar', [Superadmin\ReleaseController::class, 'generate'])->middleware('throttle:20,1')->name('system.releases.generate');
             Route::post('/sistema/versoes/{release}/cancelar', [Superadmin\ReleaseController::class, 'cancel'])->name('system.releases.cancel');
             Route::get('/sistema/versoes/status', [Superadmin\ReleaseController::class, 'status'])->name('system.releases.status');

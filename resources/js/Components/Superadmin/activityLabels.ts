@@ -76,6 +76,7 @@ export const ACTION_LABELS: Record<string, string> = {
     module_review_queue_cleared: 'esvaziou a fila das revisões pela IA:',
     git_commit: 'fez commit pelo painel:',
     git_push: 'enviou o código ao GitHub:',
+    git_pull: 'trouxe o código do GitHub:',
     system_release: 'pediu a troca de',
     job_retried: 'reprocessou o job com falha',
     job_discarded: 'descartou o job com falha',

@@ -215,44 +215,10 @@ class GitAssistant
      */
     public function sync(): array
     {
-        if (! $this->git->hasToken()) {
-            throw new RuntimeException('Configure o token do GitHub em Integrações › GitHub para fazer push.');
-        }
-        // Sem origin, HEAD destacado/branch inválido, operação interrompida ou conflito: nada é integrado nem enviado.
-        if ($problem = $this->git->problem()) {
-            throw new RuntimeException($problem);
-        }
-        if ($this->git->pending()) {
-            throw new RuntimeException('Há alterações sem commit. Use "Fazer commit" antes do push.');
-        }
-        $branch = $this->git->branch();
+        $branch = $this->ready('push');
         $this->git->fetch();
+        [$merged, $resolved] = $this->integrate($branch, $this->git->aheadBehind());
         $ab = $this->git->aheadBehind();
-        $merged = 0;
-        $resolved = [];
-
-        if ($ab['behind'] > 0) {
-            $merged = $ab['behind'];
-            $res = $this->git->run(['-c', 'user.name=ODSign', '-c', 'user.email=deploy@odsign.local', 'merge', '--no-edit', "refs/remotes/origin/{$branch}"], check: false);
-            if (! $res->successful()) {
-                // Caminho => status (UU, AA, UD...): só conflito de conteúdo vai para a IA.
-                $conflicts = collect($this->git->pending())->filter(fn ($f) => in_array($f['status'], GitRepository::UNMERGED, true))->pluck('status', 'path')->all();
-                if (! $conflicts) {
-                    $this->abortMerge();
-                    throw new RuntimeException('Falha ao integrar o GitHub: '.$this->git->clean($res->errorOutput() ?: $res->output()));
-                }
-                try {
-                    foreach ($conflicts as $path => $status) {
-                        $resolved[] = $this->resolveConflict((string) $path, $status, $branch);
-                    }
-                    $this->git->run(['-c', 'user.name=ODSign', '-c', 'user.email=deploy@odsign.local', 'commit', '--no-edit', '--quiet']);
-                } catch (\Throwable $e) {
-                    $this->abortMerge();
-                    throw new RuntimeException('Conflitos não resolvidos; o merge foi desfeito e nada foi alterado. '.$e->getMessage());
-                }
-            }
-            $ab = $this->git->aheadBehind();
-        }
 
         $pushed = 0;
         if ($ab['ahead'] > 0 || ! $ab['remote']) {
@@ -274,6 +240,86 @@ class GitAssistant
         }
 
         return ['merged' => $merged, 'resolved' => $resolved, 'pushed' => $pushed, 'message' => $message];
+    }
+
+    /**
+     * Pull remote: busca o GitHub e integra aqui o que estiver lá e ainda não está no servidor, sem enviar nada. Sem
+     * commits locais a enviar, é avanço rápido; com eles, merge (conflitos resolvidos pela IA, como no push).
+     *
+     * @return array{merged: int, resolved: list<array{path: string, summary: string}>, ahead: int, message: string}
+     */
+    public function pull(): array
+    {
+        $branch = $this->ready('pull');
+        $this->git->fetch();
+        $ab = $this->git->aheadBehind();
+        if (! $ab['remote']) {
+            throw new RuntimeException("O branch {$branch} ainda não existe no GitHub: não há o que trazer.");
+        }
+        [$merged, $resolved] = $this->integrate($branch, $ab);
+        $ahead = $this->git->aheadBehind()['ahead'];
+        if (! $merged) {
+            $message = 'O servidor já estava em dia com o GitHub.';
+        } else {
+            $message = ucfirst("{$merged} commit(s) do GitHub integrado(s)").($resolved ? ' ('.count($resolved).' conflito(s) resolvido(s) pela IA)' : '').'.'
+                .' Use "Alterar versão" para instalar as dependências, refazer o build do frontend e rodar as migrações.'
+                .($ahead ? " Há {$ahead} commit(s) daqui a enviar com Push GitHub." : '');
+        }
+
+        return ['merged' => $merged, 'resolved' => $resolved, 'ahead' => $ahead, 'message' => $message];
+    }
+
+    /** Confere token, situação do repositório e pendências antes de push/pull; devolve o branch. */
+    protected function ready(string $action): string
+    {
+        if (! $this->git->hasToken()) {
+            throw new RuntimeException("Configure o token do GitHub em Integrações › GitHub para fazer {$action}.");
+        }
+        // Sem origin, HEAD destacado/branch inválido, operação interrompida ou conflito: nada é integrado nem enviado.
+        if ($problem = $this->git->problem()) {
+            throw new RuntimeException($problem);
+        }
+        if ($this->git->pending()) {
+            throw new RuntimeException("Há alterações sem commit. Use \"Fazer commit\" antes do {$action}.");
+        }
+
+        return $this->git->branch();
+    }
+
+    /**
+     * Integra refs/remotes/origin/<branch> quando o GitHub está à frente: avanço rápido sem commits locais; senão,
+     * merge com os conflitos de conteúdo resolvidos pela IA (desfeito por inteiro se algum não for resolvido).
+     *
+     * @param  array{ahead: int, behind: int, remote: bool}  $ab
+     * @return array{0: int, 1: list<array{path: string, summary: string}>}
+     */
+    protected function integrate(string $branch, array $ab): array
+    {
+        if ($ab['behind'] <= 0) {
+            return [0, []];
+        }
+        $resolved = [];
+        $mode = $ab['ahead'] > 0 ? '--no-edit' : '--ff-only';
+        $res = $this->git->run(['-c', 'user.name=ODSign', '-c', 'user.email=deploy@odsign.local', 'merge', $mode, "refs/remotes/origin/{$branch}"], check: false);
+        if (! $res->successful()) {
+            // Caminho => status (UU, AA, UD...): só conflito de conteúdo vai para a IA.
+            $conflicts = collect($this->git->pending())->filter(fn ($f) => in_array($f['status'], GitRepository::UNMERGED, true))->pluck('status', 'path')->all();
+            if (! $conflicts) {
+                $this->abortMerge();
+                throw new RuntimeException('Falha ao integrar o GitHub: '.$this->git->clean($res->errorOutput() ?: $res->output()));
+            }
+            try {
+                foreach ($conflicts as $path => $status) {
+                    $resolved[] = $this->resolveConflict((string) $path, $status, $branch);
+                }
+                $this->git->run(['-c', 'user.name=ODSign', '-c', 'user.email=deploy@odsign.local', 'commit', '--no-edit', '--quiet']);
+            } catch (\Throwable $e) {
+                $this->abortMerge();
+                throw new RuntimeException('Conflitos não resolvidos; o merge foi desfeito e nada foi alterado. '.$e->getMessage());
+            }
+        }
+
+        return [$ab['behind'], $resolved];
     }
 
     /** @return array{path: string, summary: string} */
