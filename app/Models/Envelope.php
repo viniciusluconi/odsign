@@ -158,10 +158,4 @@ class Envelope extends Model
     {
         return $this->is_template ? (string) $this->template_name : (string) $this->subject;
     }
-
-    /** Destinatários que precisam agir (assinar/ver) em ordem de roteamento. */
-    public function actionableRecipients()
-    {
-        return $this->recipients->whereIn('type', ['signer', 'in_person_signer', 'viewer']);
-    }
 }

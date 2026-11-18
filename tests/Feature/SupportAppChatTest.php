@@ -107,7 +107,7 @@ class SupportAppChatTest extends TestCase
 
     protected function tools(SupportConversation $c): SupportTools
     {
-        return new SupportTools($c, $c->appMessages()->latest('id')->first(), app(WhatsAppChat::class), app(DocsRepository::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
+        return new SupportTools($c, SupportMessage::where('conversation_id', $c->id)->latest('id')->first(), app(WhatsAppChat::class), app(DocsRepository::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
     }
 
     public function test_the_chat_belongs_to_the_person_itself(): void

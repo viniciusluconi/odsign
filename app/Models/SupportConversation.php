@@ -91,12 +91,6 @@ class SupportConversation extends Model
         return $this->hasMany(WhatsappReply::class, 'conversation_id');
     }
 
-    /** Mensagens do chat do app. */
-    public function appMessages(): HasMany
-    {
-        return $this->hasMany(SupportMessage::class, 'conversation_id');
-    }
-
     public function isApp(): bool
     {
         return $this->channel === 'app';

@@ -32,11 +32,6 @@ class EnvelopeProof extends Model
         return $this->belongsTo(Envelope::class)->withTrashed();
     }
 
-    public function sealCertificate(): BelongsTo
-    {
-        return $this->belongsTo(SealCertificate::class);
-    }
-
     public function isIssued(): bool
     {
         return $this->status === 'issued' && $this->path && $this->verified_at;

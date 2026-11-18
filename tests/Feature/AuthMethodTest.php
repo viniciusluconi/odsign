@@ -687,16 +687,11 @@ class AuthMethodTest extends TestCase
         }
     }
 
-    public function test_image_analyzer_finds_card_edges_and_separates_sides(): void
+    public function test_image_analyzer_finds_card_edges(): void
     {
-        $a = new ImageAnalyzer;
-        $front = imagecreatefromjpeg($this->cardPhoto('front')->getRealPath());
-        $back = imagecreatefromjpeg($this->cardPhoto('back', 2)->getRealPath());
-        $q = $a->analyze($front);
+        $q = (new ImageAnalyzer)->analyze(imagecreatefromjpeg($this->cardPhoto('front')->getRealPath()));
         $this->assertGreaterThanOrEqual(3, $q['sides']);
         $this->assertGreaterThan(60, $q['sharpness']);
         $this->assertGreaterThan(0.01, $q['density']);
-        $this->assertGreaterThan(6, ImageAnalyzer::distance($q['hash'], $a->analyze($back)['hash']), 'frente e verso têm impressões diferentes');
-        $this->assertLessThanOrEqual(6, ImageAnalyzer::distance($q['hash'], $a->analyze($front)['hash']));
     }
 }

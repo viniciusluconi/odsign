@@ -28,9 +28,4 @@ class UserDevice extends Model
     {
         return $this->belongsTo(ApiToken::class, 'api_token_id');
     }
-
-    public function canReceivePush(): bool
-    {
-        return $this->push_enabled && is_string($this->push_token) && $this->push_token !== '';
-    }
 }

@@ -46,12 +46,6 @@ class Subscription extends Model
         return $this->belongsTo(Coupon::class)->withTrashed();
     }
 
-    /** No teste grátis: o plano da conta antes dele (para onde ela volta se não assinar). */
-    public function previousPlan(): BelongsTo
-    {
-        return $this->belongsTo(Plan::class, 'previous_plan_id')->withTrashed();
-    }
-
     /** Dias que faltam no teste grátis, contando hoje (último dia = 1); null fora do teste. */
     public function trialDaysLeft(): ?int
     {

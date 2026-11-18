@@ -36,12 +36,12 @@ class EnvelopeFlowTest extends TestCase
         $env->refresh()->load(['documents', 'recipients']);
         [$r1, $r2] = [$env->recipients[0], $env->recipients[1]];
         $doc = $env->documents->first();
-        $this->putJson(route('envelopes.fields', $env), ['fields' => [
+        $this->assertSame([], $this->syncFields($env, [
             ['document_id' => $doc->id, 'recipient_id' => $r1->id, 'type' => 'signature', 'page' => 1, 'x' => 72, 'y' => 560, 'width' => 140, 'height' => 44],
             ['document_id' => $doc->id, 'recipient_id' => $r1->id, 'type' => 'date_signed', 'page' => 1, 'x' => 300, 'y' => 570, 'width' => 100, 'height' => 18],
             ['document_id' => $doc->id, 'recipient_id' => $r1->id, 'type' => 'text', 'page' => 2, 'x' => 72, 'y' => 100, 'width' => 150, 'height' => 20, 'required' => true],
             ['document_id' => $doc->id, 'recipient_id' => $r2->id, 'type' => 'signature', 'page' => 2, 'x' => 72, 'y' => 560, 'width' => 140, 'height' => 44],
-        ]])->assertOk()->assertJsonPath('send_errors', []);
+        ]));
 
         return $env->fresh();
     }
@@ -228,7 +228,7 @@ class EnvelopeFlowTest extends TestCase
     {
         $sender = User::factory()->create();
         $env = $this->draftWithTwoSigners($sender);
-        $this->putJson(route('envelopes.fields', $env), ['fields' => []])->assertJsonCount(2, 'send_errors');
+        $this->assertCount(2, $this->syncFields($env, []));
         $this->post(route('envelopes.send', $env))->assertSessionHasErrors('envelope');
         $this->assertSame('created', $env->fresh()->status);
     }

@@ -449,30 +449,6 @@ class EnvelopeController extends Controller
         return redirect()->route($envelope->isEditable() ? 'envelopes.prepare' : 'envelopes.show', $envelope);
     }
 
-    /**
-     * Campos posicionados por JSON (sem tela): envelopes criados antes da forma de autenticação e integrações. Os
-     * campos existentes continuam aplicados no PDF final.
-     */
-    public function saveFields(Request $request, Envelope $envelope)
-    {
-        $this->authorizeManage($envelope);
-        $data = $request->validate([
-            'fields' => ['present', 'array', 'max:2000'],
-            'fields.*.document_id' => ['required', 'integer'],
-            'fields.*.recipient_id' => ['required', 'integer'],
-            'fields.*.type' => ['required', 'string'],
-            'fields.*.page' => ['required', 'integer', 'min:1'],
-            'fields.*.x' => ['required', 'numeric', 'min:0'],
-            'fields.*.y' => ['required', 'numeric', 'min:0'],
-            'fields.*.width' => ['required', 'numeric', 'min:1'],
-            'fields.*.height' => ['required', 'numeric', 'min:1'],
-            'fields.*.options' => ['nullable', 'array'],
-        ]);
-        $this->service->syncFields($envelope, $data['fields']);
-
-        return response()->json(['saved_at' => now()->toIso8601String(), 'send_errors' => $this->service->sendErrors($envelope->fresh())]);
-    }
-
     public function send(Envelope $envelope)
     {
         $this->authorizeManage($envelope);

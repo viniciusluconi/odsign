@@ -6,7 +6,6 @@ use App\Models\Concerns\LogsActivity;
 use Database\Seeders\PlanCatalogSeeder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -33,18 +32,6 @@ class Plan extends Model
     public function accounts(): HasMany
     {
         return $this->hasMany(Account::class);
-    }
-
-    /** No plano anual: o mesmo plano no ciclo mensal (site e Plano e cobrança mostram os dois num cartão só). */
-    public function monthlyPlan(): BelongsTo
-    {
-        return $this->belongsTo(Plan::class, 'monthly_plan_id');
-    }
-
-    /** No plano mensal: as versões anuais ligadas a ele. */
-    public function yearlyPlans(): HasMany
-    {
-        return $this->hasMany(Plan::class, 'monthly_plan_id');
     }
 
     /** Pode ser contratado online agora: à venda, público, contratável e pago. */

@@ -177,7 +177,6 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::get('/envelopes/{envelope}/preparar', [EnvelopeController::class, 'prepare'])->name('envelopes.prepare');
     Route::put('/envelopes/{envelope}', [EnvelopeController::class, 'update'])->name('envelopes.update');
     Route::get('/envelopes/{envelope}/campos', [EnvelopeController::class, 'editor'])->name('envelopes.editor');
-    Route::put('/envelopes/{envelope}/campos', [EnvelopeController::class, 'saveFields'])->name('envelopes.fields');
     Route::post('/envelopes/{envelope}/enviar', [EnvelopeController::class, 'send'])->middleware('can:send')->name('envelopes.send');
     Route::post('/envelopes/{envelope}/reenviar', [EnvelopeController::class, 'resend'])->name('envelopes.resend');
     Route::post('/envelopes/{envelope}/anular', [EnvelopeController::class, 'void'])->name('envelopes.void');

@@ -35,10 +35,4 @@ class AssistantUsage extends Model
     {
         return $this->belongsTo(WhatsappMessage::class, 'whatsapp_message_id');
     }
-
-    /** No app: a mensagem do painel com o texto da IA. */
-    public function supportMessage(): BelongsTo
-    {
-        return $this->belongsTo(SupportMessage::class, 'support_message_id');
-    }
 }

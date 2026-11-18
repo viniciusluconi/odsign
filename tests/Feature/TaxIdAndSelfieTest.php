@@ -233,7 +233,7 @@ class TaxIdAndSelfieTest extends TestCase
 
         $this->post(route('signing.consent', $ta));
         $this->postJson(route('signing.tax-id', $ta), ['tax_id' => '12.abc.345/01de-35'])->assertOk()->assertJson(['value' => '12.ABC.345/01DE-35', 'kind' => 'cnpj']);
-        $this->assertSame('CNPJ: 12.ABC.345/01DE-35', $a->fresh()->taxIdLine());
+        $this->assertSame('12ABC34501DE35', $a->fresh()->tax_id);
 
         // Sem a opção: nada perguntado e a rota não existe para ela.
         $this->get(route('signing.show', $tb))->assertInertia(fn ($p) => $p->where('taxId', null));

@@ -116,9 +116,9 @@ trait InteractsWithProofs
         ])->assertSessionHasNoErrors();
         $env->refresh()->load(['documents', 'recipients']);
         $r = $env->recipients->first();
-        $this->putJson(route('envelopes.fields', $env), ['fields' => [
+        $this->syncFields($env, [
             ['document_id' => $env->documents->first()->id, 'recipient_id' => $r->id, 'type' => 'signature', 'page' => 1, 'x' => 72, 'y' => 560, 'width' => 140, 'height' => 44],
-        ]])->assertOk();
+        ]);
         $this->post(route('envelopes.send', $env))->assertRedirect();
         auth()->logout();
         $t = $r->fresh()->issueToken();

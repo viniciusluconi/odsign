@@ -488,7 +488,7 @@ class SmsIntegrationTest extends TestCase
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $env), ['subject' => 'Contrato de teste', 'recipients' => [array_replace(['type' => 'signer', 'name' => 'Maria Teste', 'email' => 'maria@teste.test', 'routing_order' => 1], $recipient)]])->assertSessionHasNoErrors();
         $env->refresh()->load(['documents', 'recipients']);
-        $this->putJson(route('envelopes.fields', $env), ['fields' => [['document_id' => $env->documents[0]->id, 'recipient_id' => $env->recipients[0]->id, 'type' => 'signature', 'page' => 1, 'x' => 72, 'y' => 560, 'width' => 140, 'height' => 44]]])->assertOk();
+        $this->syncFields($env, [['document_id' => $env->documents[0]->id, 'recipient_id' => $env->recipients[0]->id, 'type' => 'signature', 'page' => 1, 'x' => 72, 'y' => 560, 'width' => 140, 'height' => 44]]);
 
         return $env->fresh();
     }

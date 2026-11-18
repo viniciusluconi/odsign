@@ -72,7 +72,6 @@ final class ImageAnalyzer
             'density' => round($edges / $n, 4),
             'sides' => count(array_filter($flags)),
             'side_flags' => $flags,
-            'hash' => $this->dhash($img),
         ];
     }
 
@@ -155,40 +154,5 @@ final class ImageAnalyzer
         }
 
         return count($peaks) >= 5 && max($peaks) - min($peaks) <= max(3, ($to - $from) * 0.5);
-    }
-
-    /** Impressão da imagem (dHash de 64 bits, 16 dígitos hexadecimais): fotos quase iguais têm impressões próximas. */
-    public function dhash(GdImage $img): string
-    {
-        $small = imagecreatetruecolor(9, 8);
-        imagecopyresampled($small, $img, 0, 0, 0, 0, 9, 8, imagesx($img), imagesy($img));
-        $bits = '';
-        for ($y = 0; $y < 8; $y++) {
-            $previous = null;
-            for ($x = 0; $x < 9; $x++) {
-                $c = imagecolorat($small, $x, $y);
-                $v = (($c >> 16) & 0xFF) * 299 + (($c >> 8) & 0xFF) * 587 + ($c & 0xFF) * 114;
-                if ($previous !== null) {
-                    $bits .= $previous > $v ? '1' : '0';
-                }
-                $previous = $v;
-            }
-        }
-
-        return implode('', array_map(fn ($chunk) => dechex((int) bindec($chunk)), str_split($bits, 4)));
-    }
-
-    /** Bits diferentes entre duas impressões (64 quando uma delas falta). */
-    public static function distance(?string $a, ?string $b): int
-    {
-        if (! $a || ! $b || strlen($a) !== strlen($b)) {
-            return 64;
-        }
-        $bits = 0;
-        for ($i = 0; $i < strlen($a); $i++) {
-            $bits += substr_count(decbin(hexdec($a[$i]) ^ hexdec($b[$i])), '1');
-        }
-
-        return $bits;
     }
 }

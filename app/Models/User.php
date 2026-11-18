@@ -76,12 +76,6 @@ class User extends Authenticatable
         return $this->hasMany(UserSignature::class);
     }
 
-    /** Avisos da central de notificações (sino do cabeçalho). */
-    public function userNotifications(): HasMany
-    {
-        return $this->hasMany(UserNotification::class);
-    }
-
     /** Vínculos de login externo (Continuar com o Google). */
     public function identities(): HasMany
     {

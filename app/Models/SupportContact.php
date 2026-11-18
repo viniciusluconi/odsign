@@ -6,7 +6,6 @@ use App\Support\Phone;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Collection;
 
 /**
  * Pessoa que escreveu pelo chat do site ou da central de ajuda: um contato por celular (o WhatsApp informado no chat),
@@ -50,18 +49,6 @@ class SupportContact extends Model
         $phone = (string) preg_replace('/\D+/', '', (string) $phone);
 
         return $phone !== '' ? User::where('phone', $phone)->where('is_superadmin', false)->orderByDesc('phone_verified_at')->orderByDesc('id')->first() : null;
-    }
-
-    /**
-     * Contatos do site com um número recebido da Meta (wa_id: o celular brasileiro antigo pode vir sem o 9).
-     *
-     * @return Collection<int, self>
-     */
-    public static function byWhatsapp(?string $waId): Collection
-    {
-        $numbers = Phone::fromWhatsapp($waId);
-
-        return $numbers ? self::whereIn('phone', $numbers)->get() : collect();
     }
 
     /** Primeiro nome para as mensagens (o nome digitado no chat). */

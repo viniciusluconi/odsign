@@ -22,8 +22,6 @@ final class Trail
 {
     protected const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
-    protected const MONTHS_LONG = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-
     /** "19 out 2026, 16:03:07" */
     public static function when(?CarbonInterface $d, string $tz): string
     {
@@ -44,14 +42,6 @@ final class Trail
         $d = $d->copy()->timezone($tz);
 
         return $d->format('d').' '.self::MONTHS[$d->month - 1].' '.$d->format('Y').' às '.$d->format('H:i:s');
-    }
-
-    /** "19 de outubro de 2026" */
-    public static function longDate(CarbonInterface $d, string $tz): string
-    {
-        $d = $d->copy()->timezone($tz);
-
-        return $d->format('j').' de '.self::MONTHS_LONG[$d->month - 1].' de '.$d->format('Y');
     }
 
     /** "GMT -03:00 Brasília" (o fuso do remetente, em que todas as datas da trilha estão). */

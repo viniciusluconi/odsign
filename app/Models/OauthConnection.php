@@ -6,7 +6,6 @@ use App\Models\Concerns\BelongsToAccount;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Aplicativo conectado a uma conta (Configurações › API, aba Aplicativos conectados): nasce na troca do código
@@ -36,21 +35,6 @@ class OauthConnection extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class)->withTrashed();
-    }
-
-    public function revoker(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'revoked_by')->withTrashed();
-    }
-
-    public function accessTokens(): HasMany
-    {
-        return $this->hasMany(ApiToken::class);
-    }
-
-    public function refreshTokens(): HasMany
-    {
-        return $this->hasMany(OauthRefreshToken::class);
     }
 
     public function scopeActive(Builder $q): Builder

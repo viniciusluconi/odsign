@@ -2,7 +2,9 @@
 
 namespace Tests;
 
+use App\Models\Envelope;
 use App\Models\Setting;
+use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
 use App\Support\Installation;
 use App\Support\Tenant;
@@ -46,6 +48,21 @@ abstract class TestCase extends BaseTestCase
             Setting::put('installed_at', now()->toIso8601String());
         }
         $this->withoutVite();
+    }
+
+    /**
+     * Campos posicionados no envelope (envelopes antigos e API), como a tela de campos fazia antes de sair do fluxo:
+     * grava pelo EnvelopeService e devolve as pendências de envio.
+     *
+     * @param  list<array<string, mixed>>  $fields
+     * @return list<string>
+     */
+    protected function syncFields(Envelope $envelope, array $fields): array
+    {
+        $service = app(EnvelopeService::class);
+        $service->syncFields($envelope, $fields);
+
+        return $service->sendErrors($envelope->fresh());
     }
 
     protected function fixturePdf(string $name = 'contrato.pdf'): UploadedFile

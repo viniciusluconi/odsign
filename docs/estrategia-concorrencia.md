@@ -460,7 +460,7 @@ prioridade.
   Documenso (marcadores no PDF, 01/2026) e PandaDoc.
 - **Por quê:** fichas, cadastros e propostas precisam de texto, data e caixas preenchidos por quem assina, e alguns
   clientes exigem a assinatura num lugar fixo.
-- **Como:** **Posicionar campos (opcional)** em Preparar, reabrindo o editor que já existe (`envelopes.fields`), sem
+- **Como:** **Posicionar campos (opcional)** em Preparar, reabrindo o editor de campos antigo (hoje fora do fluxo; a rota web `envelopes.fields` saiu em 18/11/2026), sem
   tirar o envio sem campos do padrão. Marcadores no PDF (`{{assinatura:1}}`, `{{cpf:2}}`) e `anchor` na API. Detecção
   automática de linhas de assinatura e rótulos ("Assinatura", "CPF", "Data", "____").
 

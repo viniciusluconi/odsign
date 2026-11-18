@@ -147,7 +147,7 @@ class OutboundWebhookTest extends TestCase
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $env), ['subject' => 'Contrato', 'recipients' => [['type' => 'signer', 'name' => 'Cliente', 'email' => 'cliente@teste.test', 'routing_order' => 1]]])->assertSessionHasNoErrors();
         $env->refresh()->load(['documents', 'recipients']);
-        $this->putJson(route('envelopes.fields', $env), ['fields' => [['document_id' => $env->documents[0]->id, 'recipient_id' => $env->recipients[0]->id, 'type' => 'signature', 'page' => 1, 'x' => 72, 'y' => 560, 'width' => 140, 'height' => 44]]])->assertOk();
+        $this->syncFields($env, [['document_id' => $env->documents[0]->id, 'recipient_id' => $env->recipients[0]->id, 'type' => 'signature', 'page' => 1, 'x' => 72, 'y' => 560, 'width' => 140, 'height' => 44]]);
         $this->post(route('envelopes.send', $env))->assertRedirect();
 
         auth()->logout();

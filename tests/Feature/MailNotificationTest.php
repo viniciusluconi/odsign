@@ -54,7 +54,7 @@ class MailNotificationTest extends TestCase
         $fields = $env->recipients->whereIn('type', ['signer', 'in_person_signer'])->map(fn (Recipient $r) => [
             'document_id' => $env->documents[0]->id, 'recipient_id' => $r->id, 'type' => 'signature', 'page' => 1, 'x' => 72, 'y' => 560, 'width' => 140, 'height' => 44,
         ])->values()->all();
-        $this->putJson(route('envelopes.fields', $env), ['fields' => $fields])->assertOk()->assertJsonPath('send_errors', []);
+        $this->assertSame([], $this->syncFields($env, $fields));
         if ($settings) {
             $env->update($settings);
         }

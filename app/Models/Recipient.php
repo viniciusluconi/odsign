@@ -361,12 +361,6 @@ class Recipient extends Model
         return $this->hasMany(RecipientAttachment::class)->orderBy('id');
     }
 
-    /** "CPF: 123.456.789-09" ou "CNPJ: 12.345.678/0001-95" (vazio sem número informado). */
-    public function taxIdLine(): string
-    {
-        return $this->tax_id ? TaxId::label($this->tax_id).': '.TaxId::format($this->tax_id) : '';
-    }
-
     /** Token de 6 dígitos pedido na hora de assinar: por e-mail ou pelo celular (SMS ou WhatsApp). */
     public function usesToken(): bool
     {
@@ -451,16 +445,6 @@ class Recipient extends Model
     public function identityDocuments(): HasMany
     {
         return $this->hasMany(IdentityDocument::class)->orderByRaw("CASE side WHEN 'front' THEN 0 WHEN 'back' THEN 1 ELSE 2 END");
-    }
-
-    /** Natureza do ato registrado para o participante. */
-    public function actLabel(): string
-    {
-        return match ($this->type) {
-            'cc' => 'Recebeu cópia',
-            'viewer' => 'Visualização registrada',
-            default => 'Assinatura eletrônica com aceite do termo',
-        };
     }
 
     /** E-mail ou celular (forma de envio) para trilha de auditoria e certificado. */

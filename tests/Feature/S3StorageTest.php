@@ -49,9 +49,9 @@ class S3StorageTest extends TestCase
             'recipients' => [['type' => 'signer', 'name' => 'Ana Signatária', 'email' => 'ana@teste.test', 'routing_order' => 1]],
         ])->assertSessionHasNoErrors();
         $env->refresh()->load(['documents', 'recipients']);
-        $this->putJson(route('envelopes.fields', $env), ['fields' => [
+        $this->assertSame([], $this->syncFields($env, [
             ['document_id' => $env->documents[0]->id, 'recipient_id' => $env->recipients[0]->id, 'type' => 'signature', 'page' => 1, 'x' => 72, 'y' => 560, 'width' => 140, 'height' => 44],
-        ]])->assertOk()->assertJsonPath('send_errors', []);
+        ]));
         $this->post(route('envelopes.send', $env))->assertRedirect();
         if ($accessCode) {
             $env->recipients[0]->update(['access_code' => bcrypt($accessCode)]);
