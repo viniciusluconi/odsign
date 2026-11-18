@@ -76,12 +76,12 @@
 <meta charset="utf-8">
 <title>{{ $isTrail ? 'Trilha de assinaturas' : 'Comprovante de conclusão' }} — {{ $id }}</title>
 <style>
-    {{-- Mona Sans (resources/fonts): Regular no normal, SemiBold no negrito e Medium como TrilhaMedia (o DomPDF só conhece
-         normal e negrito por família). --}}
-    @font-face { font-family: 'Trilha'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/MonaSans-Regular.ttf') }}') format('truetype'); }
-    @font-face { font-family: 'Trilha'; font-style: italic; font-weight: normal; src: url('{{ resource_path('fonts/MonaSans-Italic.ttf') }}') format('truetype'); }
-    @font-face { font-family: 'Trilha'; font-style: normal; font-weight: bold; src: url('{{ resource_path('fonts/MonaSans-SemiBold.ttf') }}') format('truetype'); }
-    @font-face { font-family: 'TrilhaMedia'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/MonaSans-Medium.ttf') }}') format('truetype'); }
+    {{-- Museo Sans (resources/fonts): 300 no normal, 700 no negrito e 500 como TrilhaMedia (o DomPDF só conhece normal e
+         negrito por família). --}}
+    @font-face { font-family: 'Trilha'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/MuseoSans-300.ttf') }}') format('truetype'); }
+    @font-face { font-family: 'Trilha'; font-style: italic; font-weight: normal; src: url('{{ resource_path('fonts/MuseoSans-300-Italic.ttf') }}') format('truetype'); }
+    @font-face { font-family: 'Trilha'; font-style: normal; font-weight: bold; src: url('{{ resource_path('fonts/MuseoSans-700.ttf') }}') format('truetype'); }
+    @font-face { font-family: 'TrilhaMedia'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/MuseoSans-500.ttf') }}') format('truetype'); }
     /* A4 = 794 × 1123 px. Cabeçalho a 52 px do topo, conteúdo a partir de 123 px, rodapé a 34 px da base. */
     @page { margin: 123px 72px 84px 72px; }
     * { font-family: 'Trilha', 'DejaVu Sans', sans-serif; }
@@ -101,15 +101,15 @@
     #header .t { font-size: 11.5px; line-height: 16px; font-weight: bold; text-align: right; }
     #header .s { font-size: 10px; line-height: 14px; color: #575D6F; text-align: right; }
     #footer { position: fixed; bottom: -50px; left: 0; right: 0; height: 12px; padding-top: 10px; border-top: 1px solid #DADCE3; font-size: 9.5px; line-height: 12px; color: #575D6F; }
-    /* Imagens e inline-blocks com vertical-align em comprimento: o DomPDF os posiciona pela altura inteira da fonte (1,41 em
-       na Mona Sans), não pela linha de base; os valores abaixo somam 0,21 × o corpo do texto para ficarem onde o modelo põe. */
-    #footer img { width: 10px; height: 10px; margin-right: 6px; vertical-align: 1px; }
+    /* Imagens e inline-blocks com vertical-align em comprimento: o DomPDF os posiciona pela altura inteira da fonte (1,2 em
+       na Museo Sans, a mesma do modelo), então os valores abaixo são os do modelo. */
+    #footer img { width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
     #footer .r { text-align: right; }
 
     .eyebrow { margin-top: 4px; font-size: 9.5px; line-height: 12px; font-weight: bold; letter-spacing: 0.1em; color: #575D6F; }
     h1 { margin: 8px 0 0; font-size: 22px; line-height: 28px; font-weight: bold; letter-spacing: -0.01em; }
     .status { margin-top: 10px; font-size: 11.5px; line-height: 16px; color: #3C4258; }
-    .status .dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; background: #098356; border-radius: 4.5px; vertical-align: 2.4px; }
+    .status .dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; background: #098356; border-radius: 4.5px; vertical-align: 0; }
     .status b { color: #0E132F; }
     .meta { margin-top: 20px; font-size: 11px; line-height: 16px; }
     .meta td { padding: 0 12px 7px 0; }
@@ -148,7 +148,7 @@
 
     .selo { width: 238px; border-top: 1.5px solid #0E132F; border-left: 1.5px solid #0E132F; padding: 9px 0 1px 12px; }
     .selo-t { font-size: 8.5px; line-height: 12px; font-weight: bold; letter-spacing: 0.1em; color: #575D6F; }
-    .selo-t img { width: 12px; height: 12px; margin-right: 6px; vertical-align: -0.2px; }
+    .selo-t img { width: 12px; height: 12px; margin-right: 6px; vertical-align: -2px; }
     .selo-sig { width: 226px; margin-top: 4px; }
     .selo-sig td { height: 43px; vertical-align: bottom; border-bottom: 1px solid #C9CDD8; }
     .selo-sig img { max-height: 42px; max-width: 226px; }

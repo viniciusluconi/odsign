@@ -51,7 +51,7 @@
     --chat-wallpaper: color-mix(in srgb, var(--linha) 85%, var(--branco));
     --chat-outgoing: color-mix(in srgb, var(--selo) 12%, var(--branco));
 
-    --font-sans: 'Mona Sans', Helvetica, Arial, sans-serif;
+    --font-sans: 'Museo Sans', 'Segoe UI', Helvetica, Arial, sans-serif;
     --radius-sm: 4px;
     --radius-md: 8px;
     --radius-lg: 10px;

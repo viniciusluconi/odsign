@@ -1,0 +1,50 @@
+/*
+ * Museo Sans (Jos Buivenga, exljbris), servida pelo próprio app: WOFF2 dos OTF originais da marca
+ * (docs/identidade-visual/00-fontes; origem e licença em resources/fonts/README.md). Importada por app.css e site.css;
+ * o Vite publica os arquivos com hash em /build, e os e-mails apontam para os mesmos (Vite::asset no layout).
+ * A família tem 100/300/500/700/900: entram 300, 500 e 700, cada arquivo cobrindo uma faixa de pesos do CSS para não
+ * haver negrito sintético: 300 → light e normal (300–400, o texto corrido); 500 → medium; 700 → semibold e bold (600–700).
+ * Nunca use arquivos tirados do kit da Adobe Fonts (typekit.com/eulas nos metadados): a licença não cobre.
+ */
+@font-face {
+    font-family: 'Museo Sans';
+    src: url('../fonts/web/MuseoSans-300.woff2') format('woff2');
+    font-weight: 300 400;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Museo Sans';
+    src: url('../fonts/web/MuseoSans-300-Italic.woff2') format('woff2');
+    font-weight: 300 400;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Museo Sans';
+    src: url('../fonts/web/MuseoSans-500.woff2') format('woff2');
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Museo Sans';
+    src: url('../fonts/web/MuseoSans-500-Italic.woff2') format('woff2');
+    font-weight: 500;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Museo Sans';
+    src: url('../fonts/web/MuseoSans-700.woff2') format('woff2');
+    font-weight: 600 700;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Museo Sans';
+    src: url('../fonts/web/MuseoSans-700-Italic.woff2') format('woff2');
+    font-weight: 600 700;
+    font-style: italic;
+    font-display: swap;
+}

@@ -77,7 +77,7 @@ Conferidos: `Notifier` (invitation, completed, carbonCopy, declined, voided, vie
 - Jobs de e-mail já na fila no momento da atualização seguem sem cifra até serem processados; os que estão em `failed_jobs` de antes desta revisão continuam legíveis (apagar com `php artisan queue:flush` depois de conferir, ou reprocessar).
 - O worker roda com `--tries=3` sem intervalo entre tentativas (`docker-compose.yml`, somente leitura nesta revisão): um SMTP que aceitou a mensagem e caiu antes de confirmar pode gerar o mesmo e-mail repetido (mesmo link). Avaliar `--backoff` no worker.
 - Recusa simultânea (dois cliques ao mesmo tempo) ainda pode repetir os avisos de recusa; a troca atômica do envelope passaria por fora do log de atividades do `Envelope`, por isso ficou para a revisão do módulo de assinatura.
-- Desde a identidade visual v2 (template v1.1, 12/11/2026) o layout usa uma família só, inclusive no código e no ID (algarismos tabulares); a Geist Mono e o Google Fonts saíram. Era a Museo Sans; desde 17/11/2026 é a Mona Sans do app (os arquivos latinos 400, 500, 600 e 700 do `@fontsource/mona-sans` publicados pelo build, `Vite::asset`).
+- Desde a identidade visual v2 (template v1.1, 12/11/2026) o layout usa uma família só, inclusive no código e no ID (algarismos tabulares); a Geist Mono e o Google Fonts saíram. Era a Museo Sans; de 17 a 18/11/2026 foi a Mona Sans e, desde 18/11/2026, é de novo a Museo Sans do app (os WOFF2 300, 500 e 700 de `resources/fonts/web` publicados pelo build, `Vite::asset`).
 - Continuam valendo as observações das revisões anteriores (teste real com Mailpit/SES; lembrete de um envelope anulado durante a execução do comando).
 
 ### Revisão de 10/11/2026 13:12 — status: ÍNTEGRO

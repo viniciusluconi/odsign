@@ -6,7 +6,7 @@ Logotipos, ícones, modelos de e-mail e de PDF, campanhas e o handoff para o có
 
 | Pasta | O que tem |
 |---|---|
-| `00-fontes` | Mona Sans (origem e licença em `resources/fonts/README.md`) |
+| `00-fontes` | Museo Sans, a fonte da marca: OTF originais, WOFF2, TTF e TCPDF (uso e licença em `resources/fonts/README.md`) |
 | `01-horizontal` a `04-logotipo` | logotipo horizontal, vertical, símbolo e versões |
 | `05-superadmin` | o selo SUPERADMIN da barra lateral |
 | `06-icone-app` | ícone do app do iPhone |

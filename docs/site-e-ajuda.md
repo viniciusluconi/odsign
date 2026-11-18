@@ -123,8 +123,8 @@ Verificado nas páginas públicas (sem copiar marca, textos ou imagens):
 Inferências (não verificáveis só pelo navegador): uso de design tokens internos e CDN de imagens; o comportamento mobile não
 pôde ser medido (a janela do navegador não redimensionou).
 
-Diferenças propositais: paleta e tipografia do ODSign (a mesma fonte do app, Mona Sans, servida pelo próprio build desde
-17/11/2026; antes, Inter e Outfit e, até 13/11/2026, Museo Sans; só as cores oficiais), botões de periodicidade com `aria-pressed` (o de referência não informava o
+Diferenças propositais: paleta e tipografia do ODSign (a mesma fonte do app, Museo Sans, servida pelo próprio build desde
+18/11/2026; antes, Mona Sans, Inter e Outfit e, até 13/11/2026, Museo Sans; só as cores oficiais), botões de periodicidade com `aria-pressed` (o de referência não informava o
 estado), comparativo em `<table>` semântica. Cookies: só os necessários, com aviso e Preferências de cookies (`App\Support\SiteCookies`).
 
 ## SEO (18/11/2026)
