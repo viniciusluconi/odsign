@@ -1,6 +1,6 @@
 # Agenda do Instagram @odsign.com.br
 
-Programada em 14/11/2026 pelo Meta Business Suite (portfólio Orvya Digital Ltda), sempre às 12:00 de Brasília. O post 1 (Lançamento) foi publicado em 11/11/2026 com a legenda de `legendas.txt`.
+Programada em 14/11/2026 pelo Meta Business Suite (portfólio da empresa no Meta), sempre às 12:00 de Brasília. O post 1 (Lançamento) foi publicado em 11/11/2026 com a legenda de `legendas.txt`.
 
 O Business Suite só agenda até 29 dias à frente e não salva rascunho de post do Instagram ("Finish later" falha). Por isso os posts 21 a 23 ficaram para depois: a partir de 17/11/2026 dá para agendar os três, de 14 a 16/12. O app do Instagram no celular agenda até 75 dias à frente.
 

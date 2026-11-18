@@ -1,5 +1,5 @@
 ODSign · Reel "Formas de envio do link" · 9:16 (1080 x 1920) · 33 s · 30 fps
-Narração: voz feminina sintética em português do Brasil, com o mesmo timbre da narração dos reels do Orvya (identidade visual), gerada com Chatterbox Multilingual (Resemble AI, licença MIT). O modelo inclui uma marca d'água digital inaudível no áudio.
+Narração: voz feminina sintética em português do Brasil, com o timbre de narração próprio do ODSign, gerada com Chatterbox Multilingual (Resemble AI, licença MIT). O modelo inclui uma marca d'água digital inaudível no áudio.
 Pronúncias: ODSign = "ódessaing" (uma palavra só, com som de s); SMS = "esseemeesse" (corrido, sem pausas).
 Trilha e efeitos sonoros: originais, sintetizados para este vídeo
 

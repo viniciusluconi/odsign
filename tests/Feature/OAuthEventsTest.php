@@ -33,7 +33,7 @@ class OAuthEventsTest extends TestCase
         parent::setUp();
         Http::preventStrayRequests();
         OutboundUrl::$resolver = fn (string $host) => ['93.184.216.34'];
-        Http::fake(['app.orvya.test/*' => Http::response('ok', 200), 'hooks.cliente.test/*' => Http::response('ok', 200)]);
+        Http::fake(['app.cliente.test/*' => Http::response('ok', 200), 'hooks.cliente.test/*' => Http::response('ok', 200)]);
         $this->makeClient();
     }
 
@@ -78,7 +78,7 @@ class OAuthEventsTest extends TestCase
             Http::assertSent(function (ClientRequest $r) use ($delivery, $id, $user) {
                 $body = json_decode($r->body(), true);
 
-                return $r->url() === 'https://app.orvya.test/api/v1/webhooks/odsign'
+                return $r->url() === 'https://app.cliente.test/api/v1/webhooks/odsign'
                     && $r->header('X-Signature')[0] === hash_hmac('sha256', $r->body(), (string) $this->eventsSecret)
                     && $r->header('X-Event')[0] === 'envelope.completed'
                     && $r->header('X-Delivery')[0] === (string) $delivery->id
@@ -101,7 +101,7 @@ class OAuthEventsTest extends TestCase
         $id = $tokens['connection']['id'];
         $this->actingAs($user)->get(route('settings.api', ['tab' => 'aplicativos']))->assertOk()
             ->assertInertia(fn ($p) => $p->component('Settings/Api')->where('tab', 'aplicativos')->has('connections', 1)
-                ->where('connections.0.app.name', 'Orvya')->where('connections.0.connected_by', 'Ana Souza')->has('connections.0.scopes', 4));
+                ->where('connections.0.app.name', 'Aplicativo Exemplo')->where('connections.0.connected_by', 'Ana Souza')->has('connections.0.scopes', 4));
 
         $this->delete(route('settings.connections.destroy', $id))->assertRedirect(route('settings.api', ['tab' => 'aplicativos']))->assertSessionHas('success');
         $connection = OauthConnection::find($id);
@@ -160,8 +160,8 @@ class OAuthEventsTest extends TestCase
         $sa = User::factory()->superadmin()->create(['account_id' => null]);
         $this->actingAs($sa)->get(route('superadmin.integrations.index'))->assertOk()
             ->assertInertia(fn ($p) => $p->component('Superadmin/Integrations')->has('oauthClients', 1)
-                ->where('oauthClients.0.name', 'Orvya')->where('oauthClients.0.client_id', $this->client->client_id)
-                ->where('oauthClients.0.active_connections', 1)->where('oauthClients.0.events_url', 'https://app.orvya.test/api/v1/webhooks/odsign')
+                ->where('oauthClients.0.name', 'Aplicativo Exemplo')->where('oauthClients.0.client_id', $this->client->client_id)
+                ->where('oauthClients.0.active_connections', 1)->where('oauthClients.0.events_url', 'https://app.cliente.test/api/v1/webhooks/odsign')
                 ->missing('oauthClients.0.secret_hash'));
         $this->post(route('superadmin.integrations.oauth.toggle', $this->client->id))->assertRedirect()->assertSessionHas('success');
         $this->assertFalse($this->client->fresh()->active);

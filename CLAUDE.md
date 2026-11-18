@@ -24,6 +24,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 - Provas: participantes nunca assinam com ICP-Brasil; a marca ICP-Brasil só com a opção `icp_brand` (autorização do ITI); PFX e senha só pelo `SealVault`. A selfie não é vendida como biometria.
 - Planos, preços e limites só pelo Superadmin › Planos; o plano Interno nunca é alterado; testes de plano usam `Tests\Concerns\TestPlans`.
 - Textos legais (`resources/views/site/legal`, `App\Support\LegalInfo`) só vão ao ar com a revisão do dono; dado novo do cadastro ou da origem pede Política de privacidade nova.
+- Independência do Orvya (18/11/2026): nenhuma ligação visual, de texto, técnica, de infraestrutura ou de credenciais; a única é a conexão OAuth 2.0 + API v1 + webhooks, em que ele é um aplicativo conectado como os outros. Dados da pessoa jurídica só pelo `LegalInfo` (`docs/identidade-visual/README.md`).
 - Em placeholders de templates Vue, nada de `//` literal (quebra o vue-tsc). Data pura ("aaaa-mm-dd") por `Dates::date`.
 
 ## Decisões de produto

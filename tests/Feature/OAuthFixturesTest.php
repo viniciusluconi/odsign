@@ -40,7 +40,7 @@ class OAuthFixturesTest extends TestCase
         parent::setUp();
         Http::preventStrayRequests();
         OutboundUrl::$resolver = fn (string $host) => ['93.184.216.34'];
-        Http::fake(['app.orvya.test/*' => Http::response('{"ok":true}', 200)]);
+        Http::fake(['app.cliente.test/*' => Http::response('{"ok":true}', 200)]);
         $this->makeClient();
         $this->client->forceFill(['events_secret' => self::EVENTS_SECRET])->save();
         $this->eventsSecret = self::EVENTS_SECRET;
@@ -97,7 +97,7 @@ class OAuthFixturesTest extends TestCase
         $deny = $this->post(AuthDomain::appUrl('/oauth/authorize'), ['authorization' => OauthAuthorization::latest('id')->first()->id, 'decision' => 'deny']);
         $this->save('authorize-denied', ['redirect' => $deny->headers->get('Location'), 'query' => $this->returnQuery($deny)]);
         $code = $this->approve($corporate, $verifier);
-        $this->save('authorize-allowed', ['query' => ['code' => '<código de 48 caracteres>', 'state' => 'estado-do-orvya-123', 'iss' => OAuthServer::issuer()], 'code_pattern' => '^[A-Za-z0-9]{48}$']);
+        $this->save('authorize-allowed', ['query' => ['code' => '<código de 48 caracteres>', 'state' => 'estado-do-cliente-123', 'iss' => OAuthServer::issuer()], 'code_pattern' => '^[A-Za-z0-9]{48}$']);
         auth()->guard('web')->logout();
 
         // Token: troca do código, renovação e erros.

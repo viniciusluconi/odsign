@@ -1,9 +1,9 @@
 ODSign · descrição do canal do YouTube
 ======================================
 
-DESCRIÇÃO (832 caracteres; copie o texto entre as linhas)
+DESCRIÇÃO (815 caracteres; copie o texto entre as linhas)
 ----------------------------------------------------------------
-O ODSign é a plataforma de assinatura digital para empresas da Orvya Digital. Envie contratos e documentos para assinatura por e-mail, SMS ou WhatsApp, acompanhe o status de cada signatário e receba o documento concluído, sem imprimir nada.
+O ODSign é a plataforma de assinatura digital para empresas. Envie contratos e documentos para assinatura por e-mail, SMS ou WhatsApp, acompanhe o status de cada signatário e receba o documento concluído, sem imprimir nada.
 
 Neste canal você encontra:
 • Tutoriais passo a passo da plataforma
@@ -17,7 +17,7 @@ Conheça: odsign.com.br
 ----------------------------------------------------------------
 
 PALAVRAS-CHAVE DO CANAL (separadas por vírgula)
-assinatura digital, assinatura eletrônica, ODSign, contrato digital, assinar documentos online, assinatura por WhatsApp, ICP-Brasil, carimbo do tempo, gestão de contratos, Orvya Digital
+assinatura digital, assinatura eletrônica, ODSign, contrato digital, assinar documentos online, assinatura por WhatsApp, ICP-Brasil, carimbo do tempo, gestão de contratos
 
 LINK DO CANAL
 Site: https://odsign.com.br

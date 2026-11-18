@@ -142,7 +142,7 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
 
 ## 8. Publicação (passo a passo)
 
-1. **Conta Apple Developer como organização** (Orvya Digital; precisa do número D-U-N-S, gratuito, alguns dias) e o
+1. **Conta Apple Developer como organização** (a empresa que opera o ODSign; precisa do número D-U-N-S, gratuito, alguns dias) e o
    pagamento anual.
 2. **Chave da API do App Store Connect** (Usuários e acesso › Integrações › chave de equipe, papel Admin): baixar o
    `AuthKey_XXXX.p8` (uma única vez).

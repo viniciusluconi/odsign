@@ -140,7 +140,7 @@ basta, e "Encerrar sessões" e o bloqueio continuam como estão.
 
 ### 4.1 No Google (fora do código, em paralelo)
 
-- **Cliente OAuth:** projeto no Google Cloud da Orvya Digital, com um cliente OAuth do tipo **Aplicativo da Web** e o
+- **Cliente OAuth:** projeto no Google Cloud da operação (o ODSign deve ter um projeto próprio: `docs/relatorios/2026-11-alinhamento.md`), com um cliente OAuth do tipo **Aplicativo da Web** e o
   endereço de retorno `https://secure.odsign.com.br/google/retorno`.
 - **Google Auth Platform › Branding:**
   - nome ODSign, logotipo e e-mail de suporte;

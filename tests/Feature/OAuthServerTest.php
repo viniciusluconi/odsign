@@ -81,7 +81,7 @@ class OAuthServerTest extends TestCase
         ];
         foreach ($cases as [$overrides, $error]) {
             $q = $this->returnQuery($this->actingAs($user)->get($this->authorizeUrl($verifier, $overrides))->assertRedirect());
-            $this->assertSame([$error, 'estado-do-orvya-123', OAuthServer::issuer()], [$q['error'] ?? null, $q['state'] ?? null, $q['iss'] ?? null], json_encode($overrides));
+            $this->assertSame([$error, 'estado-do-cliente-123', OAuthServer::issuer()], [$q['error'] ?? null, $q['state'] ?? null, $q['iss'] ?? null], json_encode($overrides));
             $this->assertNotEmpty($q['error_description']);
         }
         // Sem state: volta sem ele (não há o que devolver), com o iss.
@@ -103,8 +103,8 @@ class OAuthServerTest extends TestCase
         $user = $this->admin(['email' => 'ana@frutuoso.test']);
         $res = $this->actingAs($user)->get($this->authorizeUrl(Str::random(64)))->assertOk();
         $res->assertInertia(fn ($p) => $p->component('OAuth/Authorize')
-            ->where('client.name', 'Orvya')
-            ->where('client.host', 'app.orvya.test')
+            ->where('client.name', 'Aplicativo Exemplo')
+            ->where('client.host', 'app.cliente.test')
             ->where('account.name', 'Frutuoso e Luconi')
             ->where('user.email', 'ana@frutuoso.test')
             ->where('user.role_label', 'Administrador')
@@ -120,7 +120,7 @@ class OAuthServerTest extends TestCase
         $this->assertStringContainsString('no-store', (string) $res->headers->get('Cache-Control'));
         $this->assertSame(['DENY', "frame-ancestors 'none'", 'no-referrer'], [$res->headers->get('X-Frame-Options'), $res->headers->get('Content-Security-Policy'), $res->headers->get('Referrer-Policy')]);
         $authorization = OauthAuthorization::sole();
-        $this->assertSame([$user->id, $user->account_id, 'estado-do-orvya-123', null], [$authorization->user_id, $authorization->account_id, $authorization->state, $authorization->code_hash]);
+        $this->assertSame([$user->id, $user->account_id, 'estado-do-cliente-123', null], [$authorization->user_id, $authorization->account_id, $authorization->state, $authorization->code_hash]);
         $this->assertTrue($authorization->expires_at->between(now()->addMinutes(14), now()->addMinutes(15)));
     }
 
@@ -133,7 +133,7 @@ class OAuthServerTest extends TestCase
         // Pelo Inertia (XHR), a volta ao aplicativo é o 409 com o endereço.
         $res = $this->post(route('oauth.decide'), ['authorization' => $authorization->id, 'decision' => 'allow'], ['X-Inertia' => 'true'])->assertStatus(409);
         $q = $this->returnQuery($res);
-        $this->assertSame(['estado-do-orvya-123', OAuthServer::issuer()], [$q['state'], $q['iss']]);
+        $this->assertSame(['estado-do-cliente-123', OAuthServer::issuer()], [$q['state'], $q['iss']]);
         $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{48}$/', $q['code']);
         $authorization->refresh();
         $this->assertSame(hash('sha256', $q['code']), $authorization->code_hash);
@@ -144,7 +144,7 @@ class OAuthServerTest extends TestCase
         $this->actingAs($user)->get($this->authorizeUrl($verifier))->assertOk();
         $second = OauthAuthorization::latest('id')->first();
         $q = $this->returnQuery($this->post(route('oauth.decide'), ['authorization' => $second->id, 'decision' => 'deny'])->assertRedirect());
-        $this->assertSame(['access_denied', 'estado-do-orvya-123', OAuthServer::issuer()], [$q['error'], $q['state'], $q['iss']]);
+        $this->assertSame(['access_denied', 'estado-do-cliente-123', OAuthServer::issuer()], [$q['error'], $q['state'], $q['iss']]);
         $this->assertArrayNotHasKey('code', $q);
         $this->assertNull($second->fresh()->code_hash);
         // Pedido de outra pessoa não é decidido por ninguém mais.
@@ -308,7 +308,7 @@ class OAuthServerTest extends TestCase
         auth()->guard('web')->logout();
 
         $this->exchange($code, Str::random(64))->assertStatus(400)->assertJsonPath('error', 'invalid_grant');
-        $this->exchange($code, $verifier, ['redirect_uri' => 'https://app.orvya.test/outro'])->assertStatus(400)->assertJsonPath('error', 'invalid_grant');
+        $this->exchange($code, $verifier, ['redirect_uri' => 'https://app.cliente.test/outro'])->assertStatus(400)->assertJsonPath('error', 'invalid_grant');
         $this->exchange($code, $verifier, ['code_verifier' => ''])->assertStatus(400)->assertJsonPath('error', 'invalid_request');
         // Outro aplicativo, com o próprio segredo.
         $mine = [$this->client, $this->clientSecret];
@@ -526,9 +526,9 @@ class OAuthServerTest extends TestCase
 
         $this->assertSame(1, Artisan::call('oauth:client', ['name' => 'Sem retorno']));
         $this->assertSame(1, Artisan::call('oauth:client', ['name' => 'Inseguro', '--redirect' => ['http://exemplo.test/cb']]));
-        $this->assertSame(0, Artisan::call('oauth:client', ['name' => 'Orvya Homologação', '--redirect' => ['https://hml.orvya.test/api/v1/odsign/oauth/callback'], '--events-url' => 'https://hml.orvya.test/api/v1/webhooks/odsign']));
+        $this->assertSame(0, Artisan::call('oauth:client', ['name' => 'Aplicativo Exemplo Homologação', '--redirect' => ['https://hml.cliente.test/api/v1/odsign/oauth/callback'], '--events-url' => 'https://hml.cliente.test/api/v1/webhooks/odsign']));
         $output = Artisan::output();
-        $client = OauthClient::where('name', 'Orvya Homologação')->sole();
+        $client = OauthClient::where('name', 'Aplicativo Exemplo Homologação')->sole();
         preg_match('/client_secret \(mostrado só agora\): (odcs_\S+)/', $output, $m);
         $this->assertTrue($client->verifySecret($m[1]));
         $this->assertStringContainsString($client->client_id, $output);
@@ -538,6 +538,6 @@ class OAuthServerTest extends TestCase
         $this->assertSame(0, Artisan::call('oauth:client', ['--rotate' => $client->client_id]));
         $this->assertFalse($client->fresh()->verifySecret($m[1]));
         $this->assertSame(0, Artisan::call('oauth:client', ['--list' => true]));
-        $this->assertStringContainsString('Orvya Homologação', Artisan::output());
+        $this->assertStringContainsString('Aplicativo Exemplo Homologação', Artisan::output());
     }
 }

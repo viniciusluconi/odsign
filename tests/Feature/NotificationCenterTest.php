@@ -713,17 +713,17 @@ class NotificationCenterTest extends TestCase
         $admin = User::factory()->create(['name' => 'Ana Souza']);
         $colleague = User::factory()->create(['account_id' => $admin->account_id, 'name' => 'Bruno Lima']);
         $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
-        [$client] = OauthClient::register(['name' => 'Orvya', 'redirect_uris' => ['https://app.orvya.test/cb'], 'scopes' => ['account:read']]);
+        [$client] = OauthClient::register(['name' => 'Aplicativo Exemplo', 'redirect_uris' => ['https://app.cliente.test/cb'], 'scopes' => ['account:read']]);
         $connection = OauthConnection::create(['oauth_client_id' => $client->id, 'account_id' => $admin->account_id, 'user_id' => $admin->id, 'scopes' => ['account:read']]);
 
         app(OAuthConnections::class)->connected($connection);
         $on = $this->presented($colleague, 'account.app_connected');
-        $this->assertSame(['Ana Souza conectou o aplicativo Orvya', '/configuracoes/api?tab=aplicativos'], [$on['title'], $on['url']]);
+        $this->assertSame(['Ana Souza conectou o aplicativo Aplicativo Exemplo', '/configuracoes/api?tab=aplicativos'], [$on['title'], $on['url']]);
         $this->assertSame(0, UserNotification::where('user_id', $admin->id)->count(), 'quem autorizou não recebe aviso da própria ação');
 
         app(OAuthConnections::class)->revoke($connection, 'admin', $colleague);
         $off = $this->presented($admin, 'account.app_disconnected');
-        $this->assertSame('O aplicativo Orvya foi desconectado', $off['title']);
+        $this->assertSame('O aplicativo Aplicativo Exemplo foi desconectado', $off['title']);
         $this->assertStringStartsWith('Bruno Lima desconectou.', (string) $off['body']);
         $this->assertSame(0, UserNotification::where('user_id', $colleague->id)->where('type', 'account.app_disconnected')->count());
         $this->assertSame(0, UserNotification::where('user_id', $sender->id)->count(), 'só administradores');

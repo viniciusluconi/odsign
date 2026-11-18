@@ -1,7 +1,8 @@
 # Aplicativos conectados (OAuth 2.0)
 
 Servidor de autorização próprio para que sistemas de outras empresas se conectem a uma conta do ODSign com um botão
-"Conectar com ODSign", sem token colado à mão. O primeiro cliente é o Orvya. Implementação sem pacote de OAuth, no
+"Conectar com ODSign", sem token colado à mão. Todo cliente é um aplicativo conectado como os outros, sem regra, escopo
+ou credencial especial. Implementação sem pacote de OAuth, no
 desenho do login do app do iPhone (`AppLogins`) e sobre o mesmo login (`LoginHandoffs`), com clientes, escopos e
 consentimento genéricos, para servir também ao MCP remoto e a Zapier, Make, n8n e Pluga
 (`docs/estrategia-concorrencia.md` §2.6). A API v1 com token pessoal e os webhooks da conta continuam como estão.
@@ -63,7 +64,7 @@ O token pessoal vale por todos. Sem `scope` no pedido, valem os permitidos ao ap
   `replaced_by`) e emite outro com mais 180 dias. O mesmo token de novo em até 60 s (pedidos simultâneos ou a resposta
   perdida) é aceito; depois disso, revoga a conexão inteira (RFC 9700 §4.14.2).
 - **Conexão** (`oauth_connections`, "Aplicativos conectados"): uma por autorização. A mesma conta pode conectar o mesmo
-  aplicativo mais de uma vez (dois escritórios do Orvya). Desfeita com `revoked_at`, `revoked_by` e `revoke_reason`
+  aplicativo mais de uma vez (dois escritórios no mesmo aplicativo). Desfeita com `revoked_at`, `revoked_by` e `revoke_reason`
   (`admin`, `client`, `reuse`, `code_reuse`, `user`).
 - **Quem autorizou deixa de ser administrador** (ou sai da conta): os tokens param na hora (401) e a próxima renovação
   desfaz a conexão (`user`).
@@ -76,7 +77,7 @@ O token pessoal vale por todos. Sem `scope` no pedido, valem os permitidos ao ap
 de 16/11/2026: só o Administrador autoriza, porque alcança todos os envelopes e gerencia as integrações). Diferente do
 app do iPhone, o Superadmin que é administrador de uma conta conecta por ela, como no token pessoal: a API fica no
 escopo da conta de quem autorizou (`AuthenticateToken`). A recusa ao Superadmin com conta, herdada do app, impediu a
-primeira conexão do Orvya em produção (16/11/2026).
+primeira conexão de um aplicativo em produção (16/11/2026).
 
 | Situação | O que a pessoa vê |
 |---|---|
@@ -126,7 +127,7 @@ eventos e um segredo próprios (`oauth_clients.events_url` e `events_secret`, ci
 | Login pela janela com `AUTH_DOMAIN` ligado e desligado, cadastro (também pelo Google) e celular voltando ao consentimento | — | `OAuthLoginFlowTest`, `OAuthServerTest` |
 | Limitadores nas rotas novas e balde por conexão na API | — | `test_each_connection_has_its_own_rate_limit_bucket` |
 
-O cliente faz a parte dele: o Orvya prende o `state` à sessão, confere o `iss`, usa `postMessage` com a origem exata
+O cliente faz a parte dele: o aplicativo conectado prende o `state` à sessão, confere o `iss`, usa `postMessage` com a origem exata
 (RFC 9700 §4.17.2) e nunca leva token ao navegador.
 
 ## Cabeçalhos

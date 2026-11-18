@@ -12,11 +12,12 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
 /**
- * Aplicativo OAuth de teste (como o Orvya) e os passos do fluxo: pedido, Permitir, troca do código e renovação.
+ * Aplicativo OAuth de teste (um cliente genérico, "Aplicativo Exemplo") e os passos do fluxo: pedido, Permitir, troca do
+ * código e renovação.
  */
 trait UsesOAuth
 {
-    public const REDIRECT = 'https://app.orvya.test/api/v1/odsign/oauth/callback';
+    public const REDIRECT = 'https://app.cliente.test/api/v1/odsign/oauth/callback';
 
     protected OauthClient $client;
 
@@ -27,13 +28,13 @@ trait UsesOAuth
     protected function makeClient(array $overrides = []): OauthClient
     {
         [$client, $secret, $events] = OauthClient::register($overrides + [
-            'name' => 'Orvya',
+            'name' => 'Aplicativo Exemplo',
             'redirect_uris' => [self::REDIRECT],
             'scopes' => array_keys(OAuthServer::SCOPES),
-            'events_url' => 'https://app.orvya.test/api/v1/webhooks/odsign',
-            'homepage_url' => 'https://orvya.test',
-            'privacy_url' => 'https://orvya.test/privacidade',
-            'terms_url' => 'https://orvya.test/termos',
+            'events_url' => 'https://app.cliente.test/api/v1/webhooks/odsign',
+            'homepage_url' => 'https://cliente.test',
+            'privacy_url' => 'https://cliente.test/privacidade',
+            'terms_url' => 'https://cliente.test/termos',
         ]);
         $this->client = $client;
         $this->clientSecret = $secret;
@@ -50,7 +51,7 @@ trait UsesOAuth
             'client_id' => $this->client->client_id,
             'redirect_uri' => self::REDIRECT,
             'scope' => implode(' ', array_keys(OAuthServer::SCOPES)),
-            'state' => 'estado-do-orvya-123',
+            'state' => 'estado-do-cliente-123',
             'code_challenge' => AppLogins::challengeFor($verifier),
             'code_challenge_method' => 'S256',
         ], fn ($v) => $v !== null);
@@ -79,7 +80,7 @@ trait UsesOAuth
         $this->actingAs($user)->get($this->authorizeUrl($verifier, $overrides))->assertOk();
         $authorization = OauthAuthorization::where('user_id', $user->id)->latest('id')->firstOrFail();
         $q = $this->returnQuery($this->post(AuthDomain::appUrl('/oauth/authorize'), ['authorization' => $authorization->id, 'decision' => 'allow']));
-        $this->assertSame('estado-do-orvya-123', $q['state'] ?? null);
+        $this->assertSame('estado-do-cliente-123', $q['state'] ?? null);
 
         return (string) $q['code'];
     }

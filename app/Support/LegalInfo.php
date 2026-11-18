@@ -84,7 +84,7 @@ class LegalInfo
         ];
     }
 
-    /** "ORVYA DIGITAL LTDA, inscrita no CNPJ sob o nº 00.000.000/0000-00" (ou o nome do produto, sem os dados). */
+    /** "EMPRESA EXEMPLO LTDA, inscrita no CNPJ sob o nº 00.000.000/0000-00" (ou o nome do produto, sem os dados). */
     public static function party(?array $legal = null): string
     {
         $legal ??= self::get();

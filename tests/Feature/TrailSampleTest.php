@@ -133,7 +133,7 @@ class TrailSampleTest extends TestCase
         $event('10:55:30', 'consented', "{$carlos->name} aceitou o termo de uso de assinatura eletrônica", $carlos);
         $event('11:02:55', 'signed', "{$carlos->name} assinou o envelope (assinatura manuscrita)", $carlos);
 
-        $icp = ['subject_name' => 'ORVYA DIGITAL LTDA', 'cnpj' => '69553603000117', 'issuer_name' => 'AC CONSULTI RFB', 'development' => false, 'brand' => true];
+        $icp = ['subject_name' => 'EMPRESA EXEMPLO LTDA', 'cnpj' => '11222333000181', 'issuer_name' => 'AC CONSULTI RFB', 'development' => false, 'brand' => true];
 
         return [$env->fresh(), $at('11:03:02'), $icp];
     }

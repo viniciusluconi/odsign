@@ -4,7 +4,7 @@ Decisão de 17/11/2026: crescer o perfil com **público qualificado** (quem assi
 
 ## Ponto de partida (17/11/2026)
 
-- 4 posts (o Reel dos planos fixado), **6 seguidores e 6 seguindo** (contas pessoais e o Orvya), sem destaques.
+- 4 posts (o Reel dos planos fixado), **6 seguidores e 6 seguindo** (contas pessoais), sem destaques.
 - Nome do perfil já com a palavra-chave ("ODSign | Assinatura digital", campo que entra na busca do Instagram e do Google); bio de 117 caracteres; link `ods.li/odsign` (página "Links oficiais").
 - Referência do segmento: a Clicksign tem 10,6 mil seguidores com 499 posts. Assinatura eletrônica é nicho pequeno no Instagram: o público está nos setores que vivem de contrato (contabilidade, imóveis, advocacia, RH), e é lá que vamos buscá-lo.
 

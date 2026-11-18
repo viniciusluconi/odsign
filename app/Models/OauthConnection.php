@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Aplicativo conectado a uma conta (Configurações › API, aba Aplicativos conectados): nasce na troca do código
  * autorizado por um administrador e vale até ser desconectado na conta, pelo próprio aplicativo (/oauth/revoke) ou pela
  * detecção de reuso de um token. Cada autorização é uma conexão: a mesma conta pode conectar o mesmo aplicativo mais de
- * uma vez (por exemplo, dois escritórios no Orvya).
+ * uma vez (por exemplo, dois escritórios no mesmo aplicativo conectado).
  *
  * Conectar e desconectar entram no log de atividades com ações próprias (oauth_connected e oauth_disconnected, gravadas
  * pelo App\Services\OAuth\OAuthConnections), em vez do LogsActivity: a conexão nasce na troca do código, sem sessão, e o

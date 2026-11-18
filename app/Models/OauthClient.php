@@ -9,8 +9,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 /**
- * Aplicativo de outra empresa que pede acesso às contas pelo OAuth 2.0 (App\Services\OAuth\OAuthServer): o primeiro é
- * o Orvya. Cadastrado pela equipe com `php artisan oauth:client` (o segredo aparece uma única vez e fica só em SHA-256)
+ * Aplicativo de outra empresa que pede acesso às contas pelo OAuth 2.0 (App\Services\OAuth\OAuthServer), um aplicativo
+ * conectado como qualquer outro. Cadastrado pela equipe com `php artisan oauth:client` (o segredo aparece uma única vez e fica só em SHA-256)
  * e listado, com o liga e desliga, em Superadmin › Integrações. Desligado, o aplicativo não abre a tela de
  * consentimento, não troca código nem renova token, e os tokens dele deixam de valer na API.
  */
