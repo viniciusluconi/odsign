@@ -32,7 +32,7 @@ class TrailSampleTest extends TestCase
         $trail = $pdf->trail($env, $completedAt);
         $withIcp = $pdf->trail($env, $completedAt, $icp);
         $final = $pdf->renderFinal($env->fresh(), $completedAt, $icp);
-        // 3 páginas (documento e assinaturas, histórico e certificação, anexos); com a DM Sans a página do histórico fica
+        // 3 páginas (documento e assinaturas, histórico e certificação, anexos); com a Commissioner a página do histórico fica
         // quase cheia e, conforme o ID aleatório do envelope quebra a linha, a certificação passa inteira para a seguinte.
         $this->assertContains($this->pages($trail), [3, 4], 'documento e assinaturas, histórico e certificação, anexos');
         $this->assertSame($env->documents->sum('pages') + $this->pages($withIcp), $this->pages($final), 'documento + trilha');

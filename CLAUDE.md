@@ -8,6 +8,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 ## Stack e portões
 - Laravel 13 (PHP 8.3), Inertia 3, Vue 3 + TS, Tailwind 4. pdf.js sempre pela build `pdfjs-dist/legacy` (a moderna quebra no Safari/iOS); FPDI + TCPDF 6 (fixo em ^6) + qpdf nos PDFs; DomPDF na trilha e no comprovante.
 - Antes de concluir: `php artisan test`, `npx vue-tsc --noEmit`, `npx eslint resources/js`, `vendor/bin/pint --test` (o CI `.github/workflows/web.yml` roda os mesmos a cada push). Mudou a API v1: `php artisan api:spec`. Mudou a API do app: fixtures do núcleo do iOS.
+- Ajuste de design ao vivo (HMR), só para o superadmin e com o resto em produção: `docker compose --profile hmr up -d vite`; nunca `public/hot`; para os clientes, `npm run build` (`docs/instalacao.md`).
 
 ## Regras que não se quebram
 - Multi-tenant: `BelongsToAccount` + `App\Support\Tenant`; `SetTenant` roda antes do route model binding; as rotas públicas de assinatura limpam o tenant em `SigningService::resolve()`.
@@ -16,7 +17,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 - Excluir = soft delete + flash `undo` ("Desfazer"). Glossário: Excluir/Lixeira (nunca Eliminar), Situação (nunca Estado), Duplicar, Código, Comprovante.
 - Simplicidade (15/11/2026): enviar, corrigir e principalmente assinar com o mínimo de campos, decisões e janelas.
 - E-mail só pelo `Notifier` (um layout); SMS só por `SmsService`, WhatsApp só por `WhatsAppService`, celular sempre por `App\Support\Phone`. Nenhum aviso novo pelo celular sem decisão de produto; nunca oferta por WhatsApp ou SMS a quem só assina.
-- Visual: só a paleta e os tokens (`resources/css/tokens.css`, nada de hex solto), DM Sans e nenhuma outra família (pilha `'DM Sans', sans-serif`; as manuscritas só na assinatura digitada), ícones Hugeicons (Stroke Rounded) de `@/icons` na escala `IconSize`, com o traço da escala e sempre em contorno (sem versão cheia); foco, cursor e tooltips já definidos (sem `focus:`, `cursor-pointer` nem `title`); tudo cabe em 390 px. Marca sempre **ODSign**, com os logotipos de `public/brand`.
+- Visual: só a paleta e os tokens (`resources/css/tokens.css`, nada de hex solto), Commissioner em tudo (app, Superadmin, assinatura, site, e-mails, PDFs, imagens e iPhone; pilha `'Commissioner', sans-serif`) e nenhuma outra família (as manuscritas só na assinatura digitada), ícones Hugeicons (Stroke Rounded) de `@/icons` na escala `IconSize`, com o traço da escala e sempre em contorno (sem versão cheia); foco, cursor e tooltips já definidos (sem `focus:`, `cursor-pointer` nem `title`); tudo cabe em 390 px. Marca sempre **ODSign**, com os logotipos de `public/brand`.
 - Senha mínima 6. Trocar o e-mail de login ou o celular confirmado pede a senha atual e nunca vale no "acessar como"; o e-mail novo só vale pelo link (`EmailChanges`).
 - Login no endereço próprio: toda entrada por `LoginHandoffs::complete` (nunca `Auth::login`); para outro host, `<a>` ou `UiButton external` (nunca `<Link>`); nunca `SESSION_DOMAIN` compartilhado.
 - API v1: contrato só em `App\Services\Docs\OpenApiSpec`; erros em português, sem nomes internos.
@@ -37,7 +38,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 14/11/2026 | Contatos da conta; cupons; app do iPhone; origem do cadastro pela URL; funcionalidades de base | `docs/modulos/contacts.md`, `docs/modulos/contratacao-online.md`, `docs/estrategia-app-ios.md`, `docs/site-e-ajuda.md` |
 | 15/11/2026 | Simplicidade; papel, testemunha, rubrica, documentos pedidos, correção com assinaturas e envio em massa | `docs/design-system.md`, `docs/modulos/envelopes-send.md` |
 | 16/11/2026 | Documento pessoal sem reconhecimento; marketing pelo WhatsApp menos para quem pediu para parar; aplicativos conectados (OAuth) | `docs/modulos/auth-document.md`, `docs/estrategia-whatsapp.md`, `docs/integracoes/oauth.md` |
-| 17/11/2026 | Convite e "criar senha" por link; nome do documento assinado; menu lateral curto (e DM Sans em tudo desde 18/11, inclusive no iPhone) | `docs/design-system.md`, `docs/estrategia-login.md`, `docs/modulos/provas-do-envelope.md` |
+| 17/11/2026 | Convite e "criar senha" por link; nome do documento assinado; menu lateral curto (e Commissioner em tudo desde 18/11, inclusive no iPhone) | `docs/design-system.md`, `docs/estrategia-login.md`, `docs/modulos/provas-do-envelope.md` |
 | 18/11/2026 | Revisões de IA num lugar só; catálogo à venda (Starter, Team, Business, Corporate); alinhamento para a divulgação; ícones Hugeicons no lugar dos Material Symbols | `docs/superadmin.md`, `docs/estrategia-comercial.md`, `docs/relatorios/2026-11-alinhamento.md`, `docs/design-system.md` |
 
 ## Antes de mexer em X, leia Y

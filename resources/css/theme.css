@@ -4,12 +4,12 @@
  * é removida, então classes como bg-red-500 ou text-gray-600 não geram CSS.
  */
 @theme {
-    /* Uma família só, a DM Sans (fonts.css): font-sans, font-display e até font-mono (códigos, chaves e hashes, com
+    /* Uma família só, a Commissioner (fonts.css): font-sans, font-display e até font-mono (códigos, chaves e hashes, com
        algarismos tabulares) são ela; as de serifa e monoespaçadas do Tailwind saem. */
     --font-*: initial;
-    --font-sans: 'DM Sans', sans-serif;
-    --font-display: 'DM Sans', sans-serif;
-    --font-mono: 'DM Sans', sans-serif;
+    --font-sans: 'Commissioner', sans-serif;
+    --font-display: 'Commissioner', sans-serif;
+    --font-mono: 'Commissioner', sans-serif;
     --color-*: initial;
     --color-white: var(--branco);
     --color-branco: var(--branco);

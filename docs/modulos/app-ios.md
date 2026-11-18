@@ -114,7 +114,7 @@ links de assinatura (`/assinar`, `ods.li`) **não** abrem no app: o signatário 
 |---|---|
 | `ODSignCore/` | Pacote Swift só com Foundation: modelos da API (`Models`), cliente (`API/APIClient`, erros em português, multipart), PKCE e SHA-256 puro (`Auth`), regras e textos (`Domain`: situações, formas de envio e de autenticação, telefone igual ao `App\Support\Phone`, datas em pt-BR), dados de exemplo e servidor falso (`Mock`). Testes com as respostas reais da API em `Tests/ODSignCoreTests/Fixtures`. |
 | `ODSign/App` | Entrada, `AppModel` (sessão, navegação, push, Face ID), Keychain, configuração. |
-| `ODSign/Design` | Paleta, fonte (DM Sans), ícones Hugeicons (`Icon`, com os nomes do app web), componentes (pílula de situação, cartões, botões raio 8, alertas de canto reto), telas do sistema (Safari, compartilhar, scanner, PDF). |
+| `ODSign/Design` | Paleta, fonte (Commissioner), ícones Hugeicons (`Icon`, com os nomes do app web), componentes (pílula de situação, cartões, botões raio 8, alertas de canto reto), telas do sistema (Safari, compartilhar, scanner, PDF). |
 | `ODSign/Features` | Login, Início, Envelopes (lista, detalhes, anular, histórico), Enviar (documentos, destinatários, contatos), Notificações, Conta (Face ID, notificações, ajuda, sair, excluir). |
 | `ODSign/Resources` | Catálogo (ícone do app claro/escuro/tingido, logotipos, cores e, em `Icons`, os ícones gerados por `scripts/icons/build.mjs`), fontes e licenças OFL, `PrivacyInfo.xcprivacy`. |
 | `ODSign/Supporting` | Entitlements (push e associated domains; Info.plist gerado pelo XcodeGen). |

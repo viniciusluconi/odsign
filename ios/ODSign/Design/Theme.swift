@@ -2,7 +2,7 @@ import ODSignCore
 import SwiftUI
 import UIKit
 
-/// Identidade visual v2 no app: só a paleta oficial (mais as cores de feedback), DM Sans em tudo (SemiBold nos títulos
+/// Identidade visual v2 no app: só a paleta oficial (mais as cores de feedback), Commissioner em tudo (SemiBold nos títulos
 /// e números grandes), raio 8 em botões e campos, 10 em cartões. Mesmas regras do site (tokens.json).
 enum Theme {
     // Paleta oficial
@@ -42,34 +42,34 @@ enum Theme {
 
     // Tipografia (Dynamic Type: cada fonte acompanha o tamanho de texto escolhido no iPhone)
     static func display(_ size: CGFloat = 28, relativeTo style: Font.TextStyle = .title) -> Font {
-        .custom("DMSans-SemiBold", size: size, relativeTo: style)
+        .custom("Commissioner-SemiBold", size: size, relativeTo: style)
     }
 
     static func title(_ size: CGFloat = 20, relativeTo style: Font.TextStyle = .title3) -> Font {
-        .custom("DMSans-SemiBold", size: size, relativeTo: style)
+        .custom("Commissioner-SemiBold", size: size, relativeTo: style)
     }
 
     static func subtitle(_ size: CGFloat = 17, relativeTo style: Font.TextStyle = .headline) -> Font {
-        .custom("DMSans-Medium", size: size, relativeTo: style)
+        .custom("Commissioner-Medium", size: size, relativeTo: style)
     }
 
     static func body(_ size: CGFloat = 16, relativeTo style: Font.TextStyle = .body) -> Font {
-        .custom("DMSans-Regular", size: size, relativeTo: style)
+        .custom("Commissioner-Regular", size: size, relativeTo: style)
     }
 
     static func label(_ size: CGFloat = 14, relativeTo style: Font.TextStyle = .subheadline) -> Font {
-        .custom("DMSans-Medium", size: size, relativeTo: style)
+        .custom("Commissioner-Medium", size: size, relativeTo: style)
     }
 
     static func strong(_ size: CGFloat = 16, relativeTo style: Font.TextStyle = .body) -> Font {
-        .custom("DMSans-SemiBold", size: size, relativeTo: style)
+        .custom("Commissioner-SemiBold", size: size, relativeTo: style)
     }
 
     static func bold(_ size: CGFloat = 16, relativeTo style: Font.TextStyle = .body) -> Font {
-        .custom("DMSans-Bold", size: size, relativeTo: style)
+        .custom("Commissioner-Bold", size: size, relativeTo: style)
     }
 
-    /// Dados técnicos (hashes, IPs, códigos): DM Sans 500 com algarismos tabulares.
+    /// Dados técnicos (hashes, IPs, códigos): Commissioner 500 com algarismos tabulares.
     static func data(_ size: CGFloat = 13) -> Font {
         label(size, relativeTo: .footnote).monospacedDigit()
     }
@@ -90,13 +90,13 @@ enum Theme {
     @MainActor
     static func configureAppearance() {
         let ink = UIColor(red: 0x0E / 255, green: 0x13 / 255, blue: 0x2F / 255, alpha: 1)
-        if let large = UIFont(name: "DMSans-SemiBold", size: 32) {
+        if let large = UIFont(name: "Commissioner-SemiBold", size: 32) {
             UINavigationBar.appearance().largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large), .foregroundColor: ink]
         }
-        if let inline = UIFont(name: "DMSans-SemiBold", size: 17) {
+        if let inline = UIFont(name: "Commissioner-SemiBold", size: 17) {
             UINavigationBar.appearance().titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: inline), .foregroundColor: ink]
         }
-        if let tab = UIFont(name: "DMSans-Medium", size: 11) {
+        if let tab = UIFont(name: "Commissioner-Medium", size: 11) {
             UITabBarItem.appearance().setTitleTextAttributes([.font: tab], for: .normal)
             UITabBarItem.appearance().setTitleTextAttributes([.font: tab], for: .selected)
         }
