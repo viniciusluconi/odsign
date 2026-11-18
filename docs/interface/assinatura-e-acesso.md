@@ -143,7 +143,7 @@ arquivo PHP, rota, prop do Inertia, permissão, texto jurídico nem regra de neg
   de 24 que o design system pede para o resultado da verificação (o `UiAlert` usa 20). Um `size` no `UiAlert` ou manter a
   exceção.
 - **"Guardar e fechar"** no `FocusLayout` (Preparar): no Brasil o mais comum é "Salvar e fechar", mas o nome está nos
-  artigos da central de ajuda (`resources/docs/envelopes/criar-envelope.md` e os de modelos); trocar pede atualizar os
+  artigos da central de ajuda (no site: `envelopes/criar-envelope` e os de modelos); trocar pede atualizar os
   artigos junto.
 - **Campos do documento em 9–10 px**: os rótulos "Assinar"/"Rubricar" dentro do PDF seguem a escala da página (mínimo de
   9 px); aumentar muda a posição sobre o documento.

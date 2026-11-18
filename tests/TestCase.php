@@ -6,6 +6,7 @@ use App\Models\Envelope;
 use App\Models\Setting;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
+use App\Services\Help\HelpCenter;
 use App\Support\Installation;
 use App\Support\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -20,6 +21,9 @@ abstract class TestCase extends BaseTestCase
 
     /** Marca a instalação como concluída (os testes de /instalar desligam isto). */
     protected bool $installed = true;
+
+    /** Artigos da central de ajuda (fica no site, fora do app) no formato do artigos.json, lidos uma vez por execução. */
+    protected static ?array $helpArticles = null;
 
     /**
      * Trava de segurança: com o cache de configuração de produção (config:cache) ou as variáveis do container,
@@ -48,6 +52,9 @@ abstract class TestCase extends BaseTestCase
             Setting::put('installed_at', now()->toIso8601String());
         }
         $this->withoutVite();
+        // A central de ajuda vem do site (HelpCenter lê o artigos.json); nos testes, a cópia em tests/Fixtures.
+        self::$helpArticles ??= (array) json_decode((string) file_get_contents(base_path('tests/Fixtures/artigos.json')), true);
+        $this->app->instance(HelpCenter::class, new HelpCenter(self::$helpArticles));
     }
 
     /**

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import PageTabs from '@/Components/Superadmin/PageTabs.vue';
 import LogoUpload from '@/Components/Superadmin/LogoUpload.vue';
@@ -31,20 +31,7 @@ interface Settings {
     signup_privacy_url: string | null;
 }
 interface SignupInfo { url: string; default_plan: string | null; issues: string[] }
-interface DraftPage {
-    key: string;
-    title: string;
-    path: string;
-    published: boolean;
-    preview: string;
-}
-const props = defineProps<{ settings: Settings; signup: SignupInfo; drafts: DraftPage[] }>();
-
-// Páginas novas do site: nascem em rascunho (fora do ar e do sitemap); o link de prévia mostra a página para revisar.
-const publishing = ref<string | null>(null);
-function publish(d: DraftPage, on: boolean) {
-    router.put(route('superadmin.settings.drafts'), { key: d.key, published: on }, { preserveScroll: true, onStart: () => (publishing.value = d.key), onFinish: () => (publishing.value = null) });
-}
+const props = defineProps<{ settings: Settings; signup: SignupInfo }>();
 const { has } = useFeature();
 
 const blank = { logo: null, remove_logo: false, superadmin_logo: null, remove_superadmin_logo: false, favicon: null, remove_favicon: false, superadmin_favicon: null, remove_superadmin_favicon: false };
@@ -187,17 +174,5 @@ function save() {
             </div>
         </form>
 
-        <!-- Fora do formulário: cada interruptor publica na hora (o texto da página é revisado pelo link de prévia). -->
-        <UiCard title="Páginas novas do site" description="Em rascunho até você publicar: fora do ar, do sitemap e dos buscadores. Revise pelo link de prévia." class="mt-6">
-            <ul class="divide-y divide-ink-100">
-                <li v-for="d in drafts" :key="d.key" class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-                    <div class="min-w-[12rem] flex-1">
-                        <p class="font-medium">{{ d.title }}</p>
-                        <a :href="d.preview" target="_blank" rel="noopener" class="text-xs text-accent-600 hover:underline">Abrir a prévia de {{ d.path }}</a>
-                    </div>
-                    <UiSwitch :model-value="d.published" :disabled="publishing === d.key" :label="d.published ? 'Publicada' : 'Rascunho'" @update:model-value="(v) => publish(d, !!v)" />
-                </li>
-            </ul>
-        </UiCard>
     </SuperadminLayout>
 </template>

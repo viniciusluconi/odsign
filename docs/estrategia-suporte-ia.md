@@ -38,7 +38,7 @@ Retrato de 12/11/2026, antes da fase 0; o que ela resolveu está na seção 9.
 | Ponto | Onde |
 |---|---|
 | Conversa natural com roteiro de tom e exemplos; estado do atendimento numa mensagem de sistema fora do cache | `SupportAssistant::systemPrompt`, `context` |
-| Conhecimento gerado do código (16 áreas) + central de ajuda (85 artigos) + planos ao vivo | `ProductReference`, `DocsRepository`, `PlanCatalog` |
+| Conhecimento gerado do código (16 áreas) + central de ajuda (85 artigos) + planos ao vivo | `ProductReference`, `HelpCenter` (o `artigos.json` da central, no site), `PlanCatalog` |
 | Identidade só pelo código no e-mail da conta, respostas neutras (não revelam quem tem conta), Superadmin nunca atendido | `SupportTools::sendCode/confirm/user` |
 | Mensagens em sequência juntadas (4 s), trava por conversa, 20 respostas/h, 6 rodadas, 60 s | `SupportAssistant` |
 | Quem assume tem a palavra (a resposta da IA é descartada) | `SupportAssistant::respond` |
@@ -336,10 +336,10 @@ primeira e última vez) e cada conversa aponta para ela.
 
 ### 6.5 Transporte e tempo real
 
-- **Site e central**: rotas em `routes/site.php` e `routes/docs.php`, no grupo `site` (sem sessão, cookie ou CSRF). O
-  formulário cria a conversa e devolve um token aleatório (guardado só como hash, como o link do destinatário); o chat o
-  guarda no `localStorage` só depois que a pessoa envia o formulário (antes disso nada é gravado no navegador) e manda
-  `Authorization: Bearer`. Sem cookie não há CSRF a proteger; limite por IP e por token.
+- **Site e central** (fora deste repositório desde 18/11/2026): o site chama a API pública do app com a chave dele
+  (`/api/public/site/chat*`, `PublicSiteController`). O começo da conversa devolve um token aleatório (aqui guardado só
+  como hash), que o site guarda num cookie dele e repassa em `X-Chat-Token`; limite por quem está no site (o IP
+  repassado em `X-Visitor-Ip`) e por token.
 - **App**: rotas com sessão; uma conversa contínua por usuário, com atendimentos como no WhatsApp.
 - **Atualização**: consulta curta e adaptativa: a cada 2 s esperando a resposta da IA (até 60 s), a cada 10 a 15 s
   parado, pausada com a aba oculta; `?depois={id}` devolve só o que é novo. Nada de SSE ou long polling com os 4
@@ -673,7 +673,7 @@ no site"), o mesmo botão flutuante do app no site e na central de ajuda, com a 
   sem pedir consentimento; categoria opcional pede consentimento com aceitar e recusar lado a lado) e a Política foi
   para a 2.4, com a tabela de cookies na seção 8.
 - **Ficou para depois.** A avaliação do canal (você decidiu ligar logo, com o artigo
-  [Conversar pelo chat do site](../resources/docs/solucao-de-problemas/chat-do-site.md) já publicado); **Continuar no
+  Conversar pelo chat do site (artigo `solucao-de-problemas/chat-do-site` da central, no site) já publicado); **Continuar no
   WhatsApp**, o Fale conosco no Chat, o ALTCHA se aparecer abuso e, ao usar um cookie opcional, a prova do
   consentimento no servidor.
 

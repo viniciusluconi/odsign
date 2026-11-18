@@ -36,8 +36,7 @@ export interface SupportThread {
 }
 
 /**
- * O que a conversa na tela precisa (ChatThread), igual no app (o estado `support` daqui) e no site e na central de ajuda
- * (o estado `site` de lib/siteSupport.ts).
+ * O que a conversa na tela precisa (ChatThread): o estado `support` daqui.
  */
 export interface ChatView {
     /** A conversa já veio do servidor (antes, o carregando). */

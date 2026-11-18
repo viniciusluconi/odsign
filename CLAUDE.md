@@ -1,7 +1,8 @@
 # ODSign — notas para agentes
 
-Assinatura eletrônica com site (`odsign.com.br`), central de ajuda (`docs.`), app (`app.`), login (`secure.`), links
-curtos (`ods.li`) e app do iPhone (`ios/`). Aqui fica só o essencial; os detalhes estão nos documentos do índice no fim.
+Assinatura eletrônica: app (`app.`), login (`secure.`), links
+curtos (`ods.li`) e app do iPhone (`ios/`). O site (`odsign.com.br`) e a central de ajuda (`docs.`) ficam fora deste
+repositório, na Hostinger, e só consomem a API pública (`/api/public/site*`, `/api/openapi.*`). Aqui fica só o essencial; os detalhes estão nos documentos do índice no fim.
 Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit.
 
 ## Stack e portões
@@ -22,10 +23,10 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 - Documento pessoal (16/11/2026): câmera só pela página (`idCapture.ts`, nunca `<input type="file">`); a tela, a moldura e as mensagens não mudam sem nova decisão.
 - Provas: participantes nunca assinam com ICP-Brasil; a marca ICP-Brasil só com a opção `icp_brand` (autorização do ITI); PFX e senha só pelo `SealVault`. A selfie não é vendida como biometria.
 - Planos, preços e limites só pelo Superadmin › Planos; o plano Interno nunca é alterado; testes de plano usam `Tests\Concerns\TestPlans`.
-- Textos legais (`resources/views/site/legal`, `App\Support\LegalInfo`) só vão ao ar com a revisão do dono; dado novo do cadastro ou da origem pede Política de privacidade nova.
-- Origem da visita só pela URL (`SignupOrigin`, `campaign.ts`), sem cookie nem armazenamento no navegador; somas do site sem IP, navegador nem pessoa (`SiteMetrics`); marcos do funil só por `ConversionTracker::safely`.
+- Textos legais ficam no site (fora deste repositório; os dados do prestador vêm de `App\Support\LegalInfo` pela API pública) e só vão ao ar com a revisão do dono; dado novo do cadastro ou da origem pede Política de privacidade nova.
+- Origem da visita só pela URL (`SignupOrigin`), sem cookie nem armazenamento no navegador; somas do site (pela API pública, com a chave do site) sem IP, navegador nem pessoa (`SiteMetrics`); marcos do funil só por `ConversionTracker::safely`.
 - Independência do Orvya (18/11/2026): nenhuma ligação visual, de texto, técnica, de infraestrutura ou de credenciais; a única é a conexão OAuth 2.0 + API v1 + webhooks, em que ele é um aplicativo conectado como os outros. Dados da pessoa jurídica só pelo `LegalInfo` (`docs/identidade-visual/README.md`).
-- Página nova do site nasce em rascunho (`SiteDrafts`: 404, fora do sitemap, prévia por `?previa=`) até o dono publicar em Superadmin › Configurações gerais; o app e o secure. levam `X-Robots-Tag: noindex` fora de `AppHeaders::INDEXABLE`.
+- O app e o secure. levam `X-Robots-Tag: noindex` fora de `AppHeaders::INDEXABLE`. Site e central de ajuda: nada deles volta para este repositório; o contrato com eles é só a API pública (`PublicSiteController`, chave `SITE_API_KEY`) e o `artigos.json` da central (`App\Services\Help\HelpCenter`).
 - Em placeholders de templates Vue, nada de `//` literal (quebra o vue-tsc). Data pura ("aaaa-mm-dd") por `Dates::date`.
 
 ## Decisões de produto
@@ -51,7 +52,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | Atendimento: chat do WhatsApp, do app e do site, assistente de IA | `docs/modulos/superadmin-support.md`, `docs/estrategia-suporte-ia.md` |
 | WhatsApp e SMS da plataforma | `docs/integracoes/whatsapp.md`, `docs/estrategia-whatsapp.md`, `docs/integracoes/sms.md` |
 | API v1, webhooks e aplicativos conectados | `docs/integracoes.md`, `docs/integracoes/webhooks.md`, `oauth.md` |
-| Site, central de ajuda, SEO, cookies e origem do cadastro | `docs/site-e-ajuda.md` |
+| API pública do site e da central de ajuda (que ficam fora daqui) | `docs/site-e-ajuda.md` |
 | Medição e atribuição: origem, visitas, funil, relatório Origem e conversões | `docs/modulos/medicao-e-atribuicao.md` |
 | Cores, marca, tipografia, ícones, e-mails, celular e componentes | `docs/design-system.md`, `docs/interface/README.md`, `docs/identidade-visual` |
 | Superadmin e Revisões de IA | `docs/superadmin.md` |

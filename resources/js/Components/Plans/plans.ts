@@ -1,5 +1,5 @@
 /**
- * Catálogo de planos de Configurações › Plano e cobrança (`App\Services\Site\PlanCatalog::toArray`, o mesmo do site): os
+ * Catálogo de planos de Configurações › Plano e cobrança (`App\Services\Billing\PlanCatalog::toArray`, o mesmo do site): os
  * cartões mostram só o que muda de um plano para outro; o que vale em todos fica em "Incluído em todos os planos".
  */
 

@@ -9,8 +9,7 @@ import { formatTime } from '@/lib/format';
 import type { ChatView, SupportChatMessage } from '@/lib/support';
 
 /**
- * A conversa com o atendimento, a mesma no painel Ajuda do app (SupportChat) e no chat do site e da central de ajuda
- * (SiteChat): as mensagens (só as da equipe levam o nome de quem escreveu), "escrevendo…", a nota de 1 a 5 quando a IA
+ * A conversa com o atendimento no painel Ajuda do app (SupportChat): as mensagens (só as da equipe levam o nome de quem escreveu), "escrevendo…", a nota de 1 a 5 quando a IA
  * encerra, o erro da última ação e a caixa de mensagem (Enter envia, Shift+Enter quebra a linha). Quem responde (o
  * assistente virtual) fica no título da janela (ChatIdentity): a conversa não repete isso. Para falar com a equipe, a
  * pessoa pede na conversa (a IA chama a equipe). O estado e as ações vêm de quem usa; o texto das mensagens só entra

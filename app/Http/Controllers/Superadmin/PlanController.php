@@ -52,7 +52,7 @@ class PlanController extends Controller
                 ->map(fn (Feature $f) => $f->only(['key', 'name', 'default_enabled']) + ['base' => FeatureManager::isBase($f->key)]),
             // Para ligar o anual ao mensal ("Mesmo plano no ciclo mensal").
             'monthlyPlans' => Plan::where('cycle', 'monthly')->orderBy('sort_order')->orderBy('price')->get(['id', 'name', 'price']),
-            'siteUrl' => config('site.enabled') ? 'https://'.config('site.domain').'/planos' : null,
+            'siteUrl' => filled(config('site.domain')) ? 'https://'.config('site.domain').'/planos' : null,
             // Plano das novas contas do cadastro público (Experimente grátis): o escolhido ou o gratuito à venda.
             'signup' => [
                 'plan_id' => ($id = Setting::get('signup.plan_id')) ? (int) $id : null,

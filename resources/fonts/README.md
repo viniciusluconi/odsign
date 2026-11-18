@@ -18,7 +18,7 @@ Origem: os arquivos variáveis do Google Fonts (`google/fonts`, `ofl/dmsans/DMSa
 
 `DMSans.woff2` e `DMSans-Italic.woff2`: a fonte variável inteira (todos os pesos e o tamanho óptico, que o navegador
 ajusta pelo tamanho do texto), recortada para o latino e o latino estendido. Declaradas em `resources/css/fonts.css`,
-importado por `resources/css/app.css` e `resources/css/site.css` e publicado com hash pelo Vite (nenhum serviço externo).
+importado por `resources/css/app.css` e publicado com hash pelo Vite (nenhum serviço externo).
 
 O e-mail (`resources/views/mail/envelope.blade.php`) aponta para o mesmo `DMSans.woff2` do build (`Vite::asset` pelo
 manifesto); sem o manifesto, ou no cliente que não baixa fontes, fica na sem serifa do cliente.

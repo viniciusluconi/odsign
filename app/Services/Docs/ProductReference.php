@@ -3,7 +3,8 @@
 namespace App\Services\Docs;
 
 use App\Services\Ai\AnthropicService;
-use App\Support\SiteKit;
+use App\Services\Help\HelpCenter;
+use App\Support\Brand;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -41,7 +42,7 @@ class ProductReference
         'verificar-documento' => ['title' => 'Verificar um documento assinado', 'files' => ['resources/js/Pages/Verify.vue', 'app/Http/Controllers/VerifyController.php']],
         'avisos-e-mensagens' => ['title' => 'Avisos por e-mail, WhatsApp e SMS', 'files' => ['app/Services/Notifier.php', 'app/Services/WhatsApp/WhatsAppActions.php', 'app/Services/Sms/SmsActions.php']],
         'notificacoes' => ['title' => 'Notificações (sino do cabeçalho) e preferências', 'files' => ['resources/js/Components/Notifications/*.vue', 'resources/js/Pages/Notifications/Index.vue', 'resources/js/Pages/Settings/Notifications.vue', 'app/Services/Notifications/NotificationCatalog.php', 'app/Http/Controllers/NotificationController.php']],
-        'planos-limites-funcionalidades' => ['title' => 'Planos, limites e funcionalidades', 'files' => ['app/Services/FeatureManager.php', 'app/Models/Plan.php', 'app/Models/Account.php', 'app/Services/Site/PlanCatalog.php', 'config/site.php']],
+        'planos-limites-funcionalidades' => ['title' => 'Planos, limites e funcionalidades', 'files' => ['app/Services/FeatureManager.php', 'app/Models/Plan.php', 'app/Models/Account.php', 'app/Services/Billing/PlanCatalog.php', 'config/plans.php']],
     ];
 
     /** Tamanho máximo das fontes de uma área (caracteres) e de cada arquivo. */
@@ -75,7 +76,7 @@ class ProductReference
         $slug = Str::after(trim($ref), 'ref:');
         $page = $this->pages()->firstWhere('slug', $slug);
 
-        return $page ? ['slug' => $page['ref'], 'title' => $page['title'], 'markdown' => SiteKit::brand((string) file_get_contents($page['path']))] : null;
+        return $page ? ['slug' => $page['ref'], 'title' => $page['title'], 'markdown' => Brand::apply((string) file_get_contents($page['path']))] : null;
     }
 
     /**
@@ -115,7 +116,7 @@ class ProductReference
     /** Normalização da central de ajuda, com "e-mail" e "email" iguais. */
     protected static function normalize(string $text): string
     {
-        return str_replace(' e mail ', ' email ', ' '.DocsRepository::normalize($text).' ');
+        return str_replace(' e mail ', ' email ', ' '.HelpCenter::normalize($text).' ');
     }
 
     /** Parágrafo com mais termos da busca. */

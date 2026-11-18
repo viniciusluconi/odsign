@@ -5,10 +5,10 @@ use Illuminate\Support\Facades\Route;
 
 /*
  * Domínio curto dos links da assinatura (config('site.short_domain'), ex.: ods.li), registrado em bootstrap/app.php
- * com o grupo 'site' (sem sessão nem cookies). Só redireciona para o app; formatos em App\Support\ShortLink.
+ * com o grupo 'short' (sem sessão nem cookies). Só redireciona para o app; formatos em App\Support\ShortLink.
  */
 
-Route::get('/', fn () => redirect()->away(config('site.enabled') ? 'https://'.config('site.domain') : rtrim((string) config('app.url'), '/')))->name('home');
+Route::get('/', fn () => redirect()->away(filled(config('site.domain')) ? 'https://'.config('site.domain') : rtrim((string) config('app.url'), '/')))->name('home');
 Route::get('/robots.txt', fn () => response("User-agent: *\nDisallow: /\n", 200, ['Content-Type' => 'text/plain; charset=UTF-8']))->name('robots');
 
 // Verificação pública: o código (início do SHA-256 em base62) é resolvido pela tela de verificação do app.

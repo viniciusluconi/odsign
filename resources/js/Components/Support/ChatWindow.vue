@@ -3,15 +3,15 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { X } from '@/icons';
 
 /**
- * Janela do atendimento, a mesma no painel Ajuda do app (HelpPanel) e no chat do site e da central de ajuda (SiteChat):
+ * Janela do atendimento no painel Ajuda do app (HelpPanel):
  * abre acima do botão flutuante do canto inferior direito (HelpFab), com 380 px de largura e até 600 px de altura (sem
  * passar do cabeçalho), crescendo a partir dele (e encolhendo de volta ao fechar); no celular ocupa a tela inteira, acompanhando a parte visível
  * (visualViewport: com o teclado aberto, a caixa de mensagem fica colada nele), com a página por trás travada (o iOS
  * rolava a página ao focar o campo e a janela pulava). Não fecha com um clique fora (a pessoa segue as instruções na tela): o X e o Esc
  * emitem `close` (menos o Esc dentro de um menu, de uma lista ou de uma busca), e quem usa fecha e devolve o foco ao
- * botão. Slot `actions`: botões do cabeçalho antes do X; `title`: o lugar do título (o chat do site mostra a identidade
+ * botão. Slot `actions`: botões do cabeçalho antes do X; `title`: o lugar do título (ex.: a identidade
  * do assistente); `bordered` separa o cabeçalho do conteúdo (sem abas).
- * `teleport` false deixa a janela no lugar (no site ela fica dentro da ilha, no escopo `.app-ui` do site.css).
+ * `teleport` false deixa a janela no lugar, dentro de quem a usa.
  */
 const props = withDefaults(defineProps<{ open: boolean; id: string; title: string; bordered?: boolean; teleport?: boolean }>(), { teleport: true });
 const emit = defineEmits<{ close: [] }>();

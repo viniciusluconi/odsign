@@ -4,8 +4,8 @@ namespace App\Support;
 
 use App\Models\Plan;
 use App\Models\User;
+use App\Services\Billing\PlanCatalog;
 use App\Services\FeatureManager;
-use App\Services\Site\PlanCatalog;
 
 /**
  * Recursos que a pessoa não tem por causa do plano da conta, com o plano à venda mais barato que os tem: o app mostra o

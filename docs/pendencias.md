@@ -27,14 +27,23 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 3. **DOCX → PDF**: implementado via Gotenberg (ou LibreOffice local sem `GOTENBERG_URL`), revisado em 15/11/2026 (`docs/modulos/docx-conversion.md`) e coberto com HTTP e processo simulados; falta testar com um .docx real contra o Gotenberg do Docker.
 4. **Validação lado a lado** com a referência (item 2.3) — feita parcialmente nesta sessão (fluxo de envio/assinatura); registrar diferenças restantes.
 
-### Site, central de ajuda e contratação (11/11/2026)
+### Site separado do app (18/11/2026)
+
+- O site e a central de ajuda saíram deste repositório e da VPS: ficam na Hostinger e consomem a API pública
+  (`/api/public/site`, `/api/openapi.*` e, com `SITE_API_KEY`, contato, chat e medição; `docs/site-e-ajuda.md`). O
+  assistente e o painel Ajuda leem a central pelo `artigos.json` (`HelpCenter`, com cópia em storage).
+- Enquanto o domínio próprio não volta, `SITE_DOMAIN` e `DOCS_DOMAIN` apontam para os endereços temporários da
+  Hostinger; ao ligar `odsign.com.br` e `docs.odsign.com.br` lá, troque as duas variáveis, rode `config:clear` e
+  `optimize` e reinicie `queue`, `queue-assistant` e `scheduler`.
+
+### Cadastro e contratação (11/11/2026)
 
 - **Cadastro público** ligado em produção (conferido em 18/11/2026: `signup.enabled` e o Starter como plano do cadastro), com o código por SMS da SMS Mais.
 - **Contratação online em produção não foi executada de ponta a ponta** (o Asaas está em modo produção; só testada com HTTP simulado). Fazer um teste real com valor baixo ou no sandbox, cobrindo as três formas da página de pagamento própria (11/11/2026): cartão aprovado e recusado, Pix (QR Code e copia e cola) e boleto (linha digitável e PDF).
 - **Cartão sem tokenização passa pelo servidor do ODSign** (decisão de produto: nada é guardado, nem o token do Asaas). Isso coloca o app no escopo PCI-DSS de quem recebe dados de cartão: manter HTTPS, não registrar o corpo das requisições em proxies/logs e avaliar com o Asaas o questionário PCI aplicável. Alternativa sem dado de cartão no servidor: tokenização no navegador (`tokenizeCreditCard`), hoje recusada por decisão de produto.
-- **Termos de uso e Política de privacidade** (`/termos-de-uso`, `/privacidade`) foram escritos a partir do funcionamento real do app; falta revisão jurídica e a identificação da empresa (razão social, CNPJ, endereço, encarregado). O cadastro usa essas páginas quando não há link próprio em Configurações gerais.
+- **Termos de uso e Política de privacidade** (`/termos-de-uso`, `/privacidade`, no site) foram escritos a partir do funcionamento real do app; falta revisão jurídica e a identificação da empresa (razão social, CNPJ, endereço, encarregado). O cadastro usa essas páginas quando não há link próprio em Configurações gerais.
 - Sem pacote de envelopes extras (o cancelamento do plano pelo próprio cliente existe desde 13/11/2026, em Plano e cobrança).
-- O formulário Fale conosco envia e-mail aos usuários Superadmin ativos (sem tela própria de mensagens).
+- O Fale conosco do site (pela API pública) envia e-mail aos usuários Superadmin ativos (sem tela própria de mensagens).
 - Pontos encontrados ao escrever a ajuda (comportamento atual do app, documentado como está): erros de `errors.envelope` (limite mensal atingido, correção após assinatura) não aparecem na tela do editor; páginas 404/410 dos links de assinatura são as padrão do Laravel; sem `lang/pt_BR/validation.php` (mensagens padrão em inglês); cota de WhatsApp não é conferida antes do envio (SMS é); certificado não cita os códigos por WhatsApp/SMS; tokens de API não podem ser revogados pelo app; ações em lote aparecem mesmo sem a funcionalidade no plano (servidor responde 403); ~~o seletor de arquivos não oferece xls/xlsx/ppt/pptx, embora o servidor aceite~~ (resolvido em 15/11/2026: o servidor aceita só os formatos de texto da tela e da ajuda, `DocumentConverter::OFFICE`; ver `docs/modulos/docx-conversion.md`).
 
 ### Alinhamento para a divulgação (18/11/2026, `docs/relatorios/2026-11-alinhamento.md`)

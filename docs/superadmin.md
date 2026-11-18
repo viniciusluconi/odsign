@@ -55,7 +55,7 @@ Revisões transversais da experiência visual (`InterfaceReviewCatalog`, chave `
 
 ### Outros módulos
 
-Partes do app que não têm chave de funcionalidade (não se ligam por plano) ficam na aba **Outros módulos**: **Provas do envelope concluído** (`module.proofs`), **Site público e central de ajuda** (`module.site`), **Cadastro público** (`module.signup`), **Contratação online** (`module.checkout`) e **Central de notificações** (`module.notifications`). Mesmas regras e mesma execução, com o escopo de cada um em `App\Services\Review\AppModuleReviewCatalog` (métodos e arquivos, aplicações, o que conferir, termos para os pontos de partida) e o registro em `docs/modulos/<doc>.md` (`provas-do-envelope`, `site-e-ajuda`, `cadastro-publico`, `contratacao-online`, `central-de-notificacoes`). Função nova sem chave de funcionalidade entra nesse catálogo para ganhar revisão.
+Partes do app que não têm chave de funcionalidade (não se ligam por plano) ficam na aba **Outros módulos**: **Provas do envelope concluído** (`module.proofs`), **API pública do site e da central de ajuda** (`module.site`; o site fica fora deste app), **Cadastro público** (`module.signup`), **Contratação online** (`module.checkout`) e **Central de notificações** (`module.notifications`). Mesmas regras e mesma execução, com o escopo de cada um em `App\Services\Review\AppModuleReviewCatalog` (métodos e arquivos, aplicações, o que conferir, termos para os pontos de partida) e o registro em `docs/modulos/<doc>.md` (`provas-do-envelope`, `site-e-ajuda`, `cadastro-publico`, `contratacao-online`, `central-de-notificacoes`). Função nova sem chave de funcionalidade entra nesse catálogo para ganhar revisão.
 
 ### Integrações
 

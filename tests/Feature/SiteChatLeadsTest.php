@@ -45,7 +45,8 @@ class SiteChatLeadsTest extends TestCase
     /** Terça-feira, 10h de Brasília: dentro do horário do marketing. */
     protected const TUESDAY = '2026-11-17 13:00:00';
 
-    protected string $site = 'http://odsign.com.br';
+    /** O que o site (fora do app) manda à API pública: a chave dele, quem está no site e o token da conversa. */
+    protected const SITE = ['X-Site-Key' => 'chave-do-site', 'X-Visitor-Ip' => '203.0.113.10', 'X-Visitor-Agent' => 'Mozilla/5.0 (Macintosh) Safari/605.1'];
 
     protected function setUp(): void
     {
@@ -53,7 +54,7 @@ class SiteChatLeadsTest extends TestCase
         Http::preventStrayRequests();
         Mail::fake();
         Carbon::setTestNow(self::TUESDAY);
-        $this->withCredentials();
+        config(['site.key' => 'chave-do-site']);
     }
 
     protected function tearDown(): void
@@ -67,19 +68,19 @@ class SiteChatLeadsTest extends TestCase
     {
         SiteSupport::save(['enabled' => true]);
 
-        return $this->postJson($this->site.'/atendimento/iniciar', $data + [
-            'nome' => 'Ana Lima', 'celular' => '(11) 98765-4321', 'mensagem' => 'Quanto custa?', 'pagina' => '/planos', '_hp' => '', '_t' => time() - 20,
-        ])->assertCreated();
+        return $this->postJson('/api/public/site/chat/start', $data + [
+            'nome' => 'Ana Lima', 'celular' => '(11) 98765-4321', 'mensagem' => 'Quanto custa?', 'pagina' => 'https://odsign.com.br/planos', '_hp' => '', '_t' => time() - 20,
+        ], self::SITE)->assertCreated();
     }
 
     protected function token(TestResponse $res): string
     {
-        return (string) $res->getCookie(SiteSupport::COOKIE, false)?->getValue();
+        return (string) $res->json('token');
     }
 
     protected function offers(string $token, mixed $accept): TestResponse
     {
-        return $this->withUnencryptedCookie(SiteSupport::COOKIE, $token)->postJson($this->site.'/atendimento/conversa/ofertas', ['aceite' => $accept]);
+        return $this->postJson('/api/public/site/chat/offers', ['aceite' => $accept], self::SITE + ['X-Chat-Token' => $token]);
     }
 
     protected function app(string $name, mixed $parameters = []): string
@@ -145,7 +146,7 @@ class SiteChatLeadsTest extends TestCase
     {
         $token = $this->token($res = $this->start());
         $this->assertTrue($res->json('thread.offer'));
-        $this->postJson($this->site.'/atendimento/conversa/ofertas', ['aceite' => true])->assertNotFound(); // sem o cookie
+        $this->postJson('/api/public/site/chat/offers', ['aceite' => true], self::SITE)->assertNotFound(); // sem o token
         $this->offers($token, 'talvez')->assertStatus(422);
 
         // Quero receber: o aceite com a prova (o texto mostrado e o botão, o IP e o navegador) e a pergunta não volta.
@@ -154,7 +155,7 @@ class SiteChatLeadsTest extends TestCase
         $contact = SupportContact::sole();
         $this->assertNotNull($contact->marketing_whatsapp_at);
         $proof = ConsentEvent::sole();
-        $this->assertSame([null, $contact->id, '5511987654321', 'whatsapp', true, 'site_chat', MarketingConsent::contactText(), '127.0.0.1'], [$proof->user_id, $proof->contact_id, $proof->phone, $proof->channel, $proof->granted, $proof->source, $proof->text, $proof->ip]);
+        $this->assertSame([null, $contact->id, '5511987654321', 'whatsapp', true, 'site_chat', MarketingConsent::contactText(), '203.0.113.10'], [$proof->user_id, $proof->contact_id, $proof->phone, $proof->channel, $proof->granted, $proof->source, $proof->text, $proof->ip]);
         $this->assertStringEndsWith('Resposta: Quero receber.', $proof->text);
         $this->assertSame(1, ActivityLog::where('action', 'support_offers_accepted')->count());
         $this->assertFalse($this->start()->json('thread.offer'), 'outra conversa do mesmo número não pergunta de novo');

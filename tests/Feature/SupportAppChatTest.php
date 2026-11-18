@@ -15,10 +15,10 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\WhatsappMessage;
 use App\Services\Ai\AnthropicService;
-use App\Services\Docs\DocsRepository;
+use App\Services\Billing\PlanCatalog;
 use App\Services\Docs\ProductReference;
+use App\Services\Help\HelpCenter;
 use App\Services\Notifications\NotificationCatalog;
-use App\Services\Site\PlanCatalog;
 use App\Services\Support\AppSupport;
 use App\Services\Verification\EmailCodes;
 use App\Services\WhatsApp\SupportAssistant;
@@ -61,7 +61,7 @@ class SupportAppChatTest extends TestCase
     /** Assistente com o modelo roteirizado (como em SupportAssistantTest): textos finais ou listas de [ferramenta, entrada]. */
     protected function assistant(array $turns): SupportAssistant
     {
-        $fake = new class(new AnthropicService('sk-ant-x'), app(WhatsAppService::class), app(WhatsAppChat::class), app(DocsRepository::class), $turns) extends SupportAssistant
+        $fake = new class(new AnthropicService('sk-ant-x'), app(WhatsAppService::class), app(WhatsAppChat::class), app(HelpCenter::class), $turns) extends SupportAssistant
         {
             public array $sent = [];
 
@@ -69,7 +69,7 @@ class SupportAppChatTest extends TestCase
 
             public array $toolNames = [];
 
-            public function __construct(AnthropicService $ai, WhatsAppService $w, WhatsAppChat $c, DocsRepository $d, public array $turns)
+            public function __construct(AnthropicService $ai, WhatsAppService $w, WhatsAppChat $c, HelpCenter $d, public array $turns)
             {
                 parent::__construct($ai, $w, $c, $d);
             }
@@ -107,7 +107,7 @@ class SupportAppChatTest extends TestCase
 
     protected function tools(SupportConversation $c): SupportTools
     {
-        return new SupportTools($c, SupportMessage::where('conversation_id', $c->id)->latest('id')->first(), app(WhatsAppChat::class), app(DocsRepository::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
+        return new SupportTools($c, SupportMessage::where('conversation_id', $c->id)->latest('id')->first(), app(WhatsAppChat::class), app(HelpCenter::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
     }
 
     public function test_the_chat_belongs_to_the_person_itself(): void
@@ -221,7 +221,7 @@ class SupportAppChatTest extends TestCase
 
         // No WhatsApp, chamar_equipe não existe.
         $wa = SupportConversation::create(['wa_id' => '551187654321', 'phone' => '+5511987654321']);
-        $this->assertTrue((new SupportTools($wa, null, app(WhatsAppChat::class), app(DocsRepository::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class)))->run('chamar_equipe', ['motivo' => 'x'])[1]);
+        $this->assertTrue((new SupportTools($wa, null, app(WhatsAppChat::class), app(HelpCenter::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class)))->run('chamar_equipe', ['motivo' => 'x'])[1]);
     }
 
     public function test_without_the_ai_the_panel_acknowledges_and_the_team_is_told(): void

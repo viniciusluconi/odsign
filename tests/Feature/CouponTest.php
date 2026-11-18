@@ -14,12 +14,12 @@ use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\Billing\PlanCancellation;
+use App\Services\Billing\PlanCatalog;
 use App\Services\Billing\TrialService;
-use App\Services\Docs\DocsRepository;
 use App\Services\Docs\ProductReference;
 use App\Services\FeatureManager;
+use App\Services\Help\HelpCenter;
 use App\Services\Notifications\NotificationCatalog;
-use App\Services\Site\PlanCatalog;
 use App\Services\Verification\EmailCodes;
 use App\Services\WhatsApp\SupportTools;
 use App\Services\WhatsApp\WhatsAppChat;
@@ -488,7 +488,7 @@ class CouponTest extends TestCase
         $full = $this->coupon(['code' => 'CHEIO', 'assistant' => true, 'max_redemptions' => 1]);
         CouponRedemption::create(['coupon_id' => $full->id, 'account_id' => Account::factory()->create()->id, 'discount' => 1, 'value' => 1, 'redeemed_at' => now()]);
 
-        $tools = new SupportTools(SupportConversation::create(['wa_id' => '5511992345678', 'phone' => '5511992345678']), null, app(WhatsAppChat::class), app(DocsRepository::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
+        $tools = new SupportTools(SupportConversation::create(['wa_id' => '5511992345678', 'phone' => '5511992345678']), null, app(WhatsAppChat::class), app(HelpCenter::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
         [$out] = $tools->run('ver_planos', []);
         $plans = collect(json_decode($out, true));
         $firma = $plans->firstWhere('plano', 'Team');

@@ -11,9 +11,7 @@ const publicOrigin = process.env.VITE_PUBLIC_ORIGIN ? new URL(process.env.VITE_P
 export default defineConfig({
     plugins: [
         laravel({
-            // site.css/site.ts: site público e central de ajuda (Blade, sem Vue; a exceção é a ilha do chat, site/chat.ts,
-            // baixada no primeiro clique no botão, com os componentes do app).
-            input: ['resources/css/app.css', 'resources/js/app.ts', 'resources/css/site.css', 'resources/js/site.ts'],
+            input: ['resources/css/app.css', 'resources/js/app.ts'],
             refresh: true,
         }),
         vue({

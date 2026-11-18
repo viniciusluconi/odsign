@@ -25,7 +25,7 @@ nasce com `accounts.partner_id` e, sem outro cupom no link, com o cupom do parce
 oferece até a conta usá-lo (`CheckoutController::signupCoupon`). Parceiro inativo não liga contas novas. A comissão do mês
 (`PartnerCommissions`) é o percentual sobre os pagamentos recebidos no mês das contas do parceiro, com CSV para o
 pagamento, que é manual. O percentual padrão é decisão do dono (a estratégia sugere 20% recorrente). A página pública
-`/parceiros` (com o formulário do Fale conosco, assunto Parcerias) nasce em rascunho (`SiteDrafts`). Lacuna de produto: um
+`/parceiros` (com o formulário do Fale conosco, assunto Parcerias) fica no site, fora deste repositório. Lacuna de produto: um
 usuário pertence a uma conta só, então o contador não alterna entre as contas dos clientes.
 
 O cupom do `/contratar/{plano}?cupom=` também segue na origem até a conta nova (antes, ficava só no `url.intended`, que o

@@ -14,7 +14,7 @@ sem cortes). As regras estão no `CLAUDE.md` (Celular, Foco, Cursor, Tooltips).
 - **Kit** em `resources/js/Components/ui` (todos os componentes) e quem os usa; o sino (`Components/Notifications/NotificationBell.vue`)
   e o menu do usuário (`Components/UserMenu.vue`) do cabeçalho.
 - **Estilos e dicas**: `resources/css/app.css` (foco, cursor, `.ods-table`, movimento reduzido, área de toque, "Pular
-  para o conteúdo"), a ilha do app no site em `resources/css/site.css` (`.app-ui`) e `resources/js/lib/tooltip.ts`;
+  para o conteúdo") e `resources/js/lib/tooltip.ts`;
   avisos em `resources/js/lib/toast.ts`.
 
 ## Padrões e componentes adotados
@@ -25,7 +25,7 @@ sem cortes). As regras estão no `CLAUDE.md` (Celular, Foco, Cursor, Tooltips).
 | Pular para o conteúdo | `Components/ui/UiSkipLink.vue` (novo) + `.ods-skip` (`app.css`) | primeiro item do Tab no `AppLayout` e no `SuperadminLayout`, escondido até o foco; leva ao `<main id="conteudo" tabindex="-1">` |
 | Menu do celular | `composables/useMobileNav.ts` + os dois layouts | ao abrir, o foco entra no primeiro item; o conteúdo, o rodapé e o aviso de comunicações ficam `inert` (o cabeçalho, com o fechar, segue no Tab); Esc fecha e devolve o foco ao botão; fechou por outro painel ou navegação com o foco dentro, o foco volta ao botão |
 | Menu recolhido | `useSidebar.ts` + layouts | nome de cada ícone para o leitor de tela (no Superadmin, `sr-only` no lugar do `aria-label`, para o número de conversas aguardando do Atendimento continuar no nome); "Voltar ao app" é link |
-| Área de toque | `.ods-hit` (`app.css`; no site, `.app-ui .ods-hit` em `site.css`) | 40 × 40 centrado nos controles de 32 px, sem mudar o desenho: `UiButton` sm e `link`, `UiSelect` sm, `UiPills`, `UiFilterMenu pill`, `UiChip`, `UiPagination`, `UiSwitch`, `UiCheckbox` sem texto, `UiSegmented` sm, `UiSortHeader`, `UiBackLink`, `UiBulkBar`, `UiCopyField` (abrir), toast, sino e o ⓘ |
+| Área de toque | `.ods-hit` (`app.css`) | 40 × 40 centrado nos controles de 32 px, sem mudar o desenho: `UiButton` sm e `link`, `UiSelect` sm, `UiPills`, `UiFilterMenu pill`, `UiChip`, `UiPagination`, `UiSwitch`, `UiCheckbox` sem texto, `UiSegmented` sm, `UiSortHeader`, `UiBackLink`, `UiBulkBar`, `UiCopyField` (abrir), toast, sino e o ⓘ |
 | ⓘ ao lado do rótulo | `Components/ui/UiInfoTip.vue` (novo) | o ícone de 16 com a explicação no `UiTooltip`, área de toque de 40 e o nome em `label` (Preparar: Papel, Forma de autenticação, Código de acesso) |
 | Dica | `lib/tooltip.ts` (`v-tooltip`) e `Components/ui/UiTooltip.vue` | Esc fecha com o foco em qualquer lugar (WCAG 1.4.13); a dica que só repete o nome do controle não vira descrição; no `UiTooltip`, o texto também em `sr-only` ligado ao controle por aria-describedby (o motivo do botão desabilitado é lido); o cursor "não permitido" do invólucro vem do `app.css` (`data-disabled-hint`) |
 | Avisos rápidos | `Components/ui/UiToaster.vue` + `lib/toast.ts` (`hold`/`release`) | uma região viva só (`aria-live="polite"`), "Erro:" em `sr-only` no aviso de erro, o tempo parado com o mouse ou o foco no aviso (o "Desfazer" pelo teclado não some no meio, WCAG 2.2.1) |
@@ -86,8 +86,7 @@ sem cortes). As regras estão no `CLAUDE.md` (Celular, Foco, Cursor, Tooltips).
 **Correções**
 
 - `app.css`: `.ods-skip`, `.ods-hit`, alvos de foco sem halo (`main` e `[role=dialog]` com `tabindex="-1"`), regra
-  global de `prefers-reduced-motion` e o cursor do `data-disabled-hint`; `site.css`: a mesma `.ods-hit` dentro de
-  `.app-ui` (o chat do site usa o `UiButton`).
+  global de `prefers-reduced-motion` e o cursor do `data-disabled-hint`.
 - Novos no kit: `UiSkipLink.vue` e `UiInfoTip.vue` (as 3 cópias de Preparar trocadas).
 - `useMobileNav` com o menu (`menu`): foco no primeiro item ao abrir e de volta ao botão; `AppLayout` e
   `SuperadminLayout` com o "Pular para o conteúdo", `<main id="conteudo" tabindex="-1">`, `inert` no conteúdo, no rodapé

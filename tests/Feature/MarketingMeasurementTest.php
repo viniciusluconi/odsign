@@ -42,11 +42,18 @@ class MarketingMeasurementTest extends TestCase
     {
         parent::setUp();
         Carbon::setTestNow('2026-11-18 14:05:00');
+        config(['site.key' => 'chave-do-site']);
     }
 
     protected function site(string $path = '/'): string
     {
-        return 'http://'.config('site.domain').$path;
+        return 'https://'.config('site.domain').$path;
+    }
+
+    /** O que o site (fora do app) manda para a medição: a página vista ou o clique, com o Referer e o navegador. */
+    protected function metric(array $body): void
+    {
+        $this->postJson('/api/public/site/metrics', $body + ['agent' => self::BROWSER], ['X-Site-Key' => 'chave-do-site'])->assertNoContent();
     }
 
     public function test_ad_click_reaches_the_account_with_gclid_campaign_landing_page_referrer_and_arrival(): void
@@ -55,13 +62,13 @@ class MarketingMeasurementTest extends TestCase
         // Gravação dos identificadores de clique ligada (desligada por padrão até a Política de privacidade 2.11).
         Setting::put(SignupOrigin::CLICK_IDS_SETTING, '1');
         // A pessoa clica no anúncio: odsign.com.br/?gclid=TESTE&utm_source=google, vinda do Google.
-        $this->get($this->site('/?gclid=TESTE&utm_source=google'), ['Referer' => 'https://www.google.com/', 'User-Agent' => self::BROWSER])->assertOk();
+        $this->metric(['kind' => 'view', 'url' => $this->site('/?gclid=TESTE&utm_source=google'), 'referer' => 'https://www.google.com/']);
         $entry = DB::table('site_metrics')->where('kind', 'entry')->sole();
         $this->assertSame(['odsign.com.br', '/', 'google', 'google', 'www.google.com', 1], [$entry->host, $entry->path, $entry->source, $entry->click, $entry->referrer, $entry->count]);
 
         // "Comece grátis": o campaign.ts já acrescentou a página de entrada, o domínio de referência e o momento.
         $query = ['gclid' => 'TESTE', 'utm_source' => 'google', 'lp' => 'odsign.com.br', 'src' => 'www.google.com', 'ts' => self::TS];
-        $app = $this->get($this->site('/cadastro?'.http_build_query($query)), ['User-Agent' => self::BROWSER])->assertRedirect()->headers->get('Location');
+        $app = $this->appUrl('/cadastro', $query);
         $secure = $this->get($app)->assertRedirect()->headers->get('Location');
         $this->get($secure)->assertOk();
         $this->inertiaPost(route('signup.start'), ['email' => 'anuncio@empresa.test']);
@@ -89,14 +96,13 @@ class MarketingMeasurementTest extends TestCase
 
     public function test_visits_skip_bots_errors_and_internal_navigation_without_storing_who_visited(): void
     {
-        $this->get($this->site('/planos?utm_source=instagram&utm_medium=bio'), ['User-Agent' => self::BROWSER])->assertOk();
-        $this->get($this->site('/planos'), ['User-Agent' => self::BROWSER, 'Referer' => 'https://odsign.com.br/'])->assertOk();
-        $this->get($this->site('/planos'), ['User-Agent' => 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'])->assertOk();
-        $this->get($this->site('/planos'), ['User-Agent' => self::BROWSER, 'Sec-Purpose' => 'prefetch'])->assertOk();
-        $this->get($this->site('/nao-existe'), ['User-Agent' => self::BROWSER])->assertNotFound();
-        $this->get($this->site('/sitemap.xml'), ['User-Agent' => self::BROWSER])->assertOk();
+        $this->metric(['kind' => 'view', 'url' => $this->site('/planos?utm_source=instagram&utm_medium=bio')]);
+        $this->metric(['kind' => 'view', 'url' => $this->site('/planos'), 'referer' => 'https://odsign.com.br/']);
+        $this->metric(['kind' => 'view', 'url' => $this->site('/planos'), 'agent' => 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)']);
+        $this->metric(['kind' => 'view', 'url' => $this->site('/planos'), 'purpose' => 'prefetch']);
+        $this->metric(['kind' => 'view', 'url' => 'https://outro.test/planos']);
 
-        $this->assertSame(2, (int) DB::table('site_metrics')->where('kind', 'view')->sum('count'), 'robô, pré-carregamento, 404 e XML não contam');
+        $this->assertSame(2, (int) DB::table('site_metrics')->where('kind', 'view')->sum('count'), 'robô, pré-carregamento e outro domínio não contam');
         $this->assertSame(1, (int) DB::table('site_metrics')->where('kind', 'entry')->sum('count'), 'a navegação interna é vista, não entrada');
         $this->assertSame(['instagram', 'bio'], [DB::table('site_metrics')->where('kind', 'entry')->value('source'), DB::table('site_metrics')->where('kind', 'entry')->value('medium')]);
         $columns = DB::getSchemaBuilder()->getColumnListing('site_metrics');
@@ -105,13 +111,12 @@ class MarketingMeasurementTest extends TestCase
 
     public function test_cta_clicks_are_summed_only_from_the_site(): void
     {
-        $send = fn (array $headers, array $body) => $this->call('POST', $this->site('/medicao/clique'), $body, [], [], collect($headers)->mapWithKeys(fn ($v, $k) => ['HTTP_'.strtoupper(str_replace('-', '_', $k)) => $v])->all());
-        $body = ['p' => 'https://odsign.com.br/planos', 'b' => 'contratar-12', 'q' => '?utm_source=google&utm_campaign=contadores&gclid=ABC'];
-        $send(['Origin' => 'https://odsign.com.br', 'User-Agent' => self::BROWSER], $body)->assertNoContent();
-        $send(['Origin' => 'https://odsign.com.br', 'User-Agent' => self::BROWSER], $body)->assertNoContent();
-        $send(['Origin' => 'https://outro.test', 'User-Agent' => self::BROWSER], $body)->assertNoContent();
-        $send(['User-Agent' => self::BROWSER], $body)->assertNoContent();
-        $send(['Origin' => 'https://odsign.com.br', 'User-Agent' => self::BROWSER], ['b' => '<script>'] + $body)->assertNoContent();
+        $body = ['kind' => 'click', 'url' => 'https://odsign.com.br/planos?utm_source=google&utm_campaign=contadores&gclid=ABC', 'button' => 'contratar-12'];
+        $this->metric($body);
+        $this->metric($body);
+        $this->metric(['url' => 'https://outro.test/planos?utm_source=google'] + $body);
+        $this->metric(['button' => '<script>'] + $body);
+        $this->postJson('/api/public/site/metrics', $body + ['agent' => self::BROWSER])->assertUnauthorized();
 
         $click = DB::table('site_metrics')->where('kind', 'click')->sole();
         $this->assertSame(['/planos', 'contratar-12', 'google', 'contadores', 'google', 2], [$click->path, $click->label, $click->source, $click->campaign, $click->click, $click->count]);
@@ -235,9 +240,11 @@ class MarketingMeasurementTest extends TestCase
     {
         Mail::fake();
         User::factory()->superadmin()->create(['email' => 'equipe@odsign.test']);
-        $this->post($this->site('/contato?utm_source=parceiro&parceiro=contab-abc&lp=odsign.com.br%2Fparceiros&ts='.urlencode(self::TS)), [
-            'name' => 'Carla Contadora', 'email' => 'carla@contab.test', 'subject' => 'parcerias', 'message' => 'Quero ser parceira do programa.', 't' => time() - 10,
-        ])->assertOk();
+        // O Fale conosco do site (fora do app) repassa a origem da visita.
+        $this->postJson('/api/public/site/contact', [
+            'name' => 'Carla Contadora', 'email' => 'carla@contab.test', 'subject' => 'parcerias', 'message' => 'Quero ser parceira do programa.',
+            'origin' => ['utm_source' => 'parceiro', 'parceiro' => 'contab-abc', 'lp' => 'odsign.com.br/parceiros', 'ts' => self::TS], 'host' => 'odsign.com.br',
+        ], ['X-Site-Key' => 'chave-do-site'])->assertStatus(202);
         Mail::assertQueued(EnvelopeNotification::class, fn (EnvelopeNotification $m) => collect($m->details)->contains(fn ($d) => $d['label'] === 'Origem' && str_contains($d['value'], 'parceiro CONTAB-ABC')));
 
         $admin = User::factory()->create();

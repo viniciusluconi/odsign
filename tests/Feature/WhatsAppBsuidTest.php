@@ -15,7 +15,7 @@ use App\Models\WhatsappReply;
 use App\Models\WhatsappTemplate;
 use App\Services\Ai\AnthropicService;
 use App\Services\Consent\MarketingConsent;
-use App\Services\Docs\DocsRepository;
+use App\Services\Help\HelpCenter;
 use App\Services\IntegrationConfigurator;
 use App\Services\WhatsApp\MetaClient;
 use App\Services\WhatsApp\SupportAssistant;
@@ -141,9 +141,9 @@ class WhatsAppBsuidTest extends TestCase
     /** Assistente ligado com o modelo roteirizado (cada turno é o texto final ou uma exceção). */
     protected function assistant(array $turns): void
     {
-        $fake = new class(new AnthropicService('sk-ant-x'), app(WhatsAppService::class), app(WhatsAppChat::class), app(DocsRepository::class), $turns) extends SupportAssistant
+        $fake = new class(new AnthropicService('sk-ant-x'), app(WhatsAppService::class), app(WhatsAppChat::class), app(HelpCenter::class), $turns) extends SupportAssistant
         {
-            public function __construct(AnthropicService $ai, WhatsAppService $w, WhatsAppChat $c, DocsRepository $d, public array $turns)
+            public function __construct(AnthropicService $ai, WhatsAppService $w, WhatsAppChat $c, HelpCenter $d, public array $turns)
             {
                 parent::__construct($ai, $w, $c, $d);
             }

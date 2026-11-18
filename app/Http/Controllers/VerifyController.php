@@ -44,7 +44,7 @@ class VerifyController extends Controller
     /** "Verificado pelo ODSign — conheça": o site, com a campanha da verificação pública. */
     protected static function siteUrl(): ?string
     {
-        return config('site.enabled') ? 'https://'.config('site.domain').'/?utm_source=verificacao&utm_medium=pagina-de-verificacao&utm_campaign=verificado' : null;
+        return filled(config('site.domain')) ? 'https://'.config('site.domain').'/?utm_source=verificacao&utm_medium=pagina-de-verificacao&utm_campaign=verificado' : null;
     }
 
     protected function lookup(string $hash, ?string $uploaded = null): array

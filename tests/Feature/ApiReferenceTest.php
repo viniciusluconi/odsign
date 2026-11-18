@@ -17,11 +17,9 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
-/** Contrato OpenAPI, referência interativa (docs.odsign.com.br/api) e as respostas de erro da API que ela documenta. */
+/** Contrato OpenAPI (servido pelo app e lido pela referência interativa da central de ajuda) e as respostas de erro da API. */
 class ApiReferenceTest extends TestCase
 {
-    protected string $docs = 'http://docs.odsign.com.br';
-
     public function test_openapi_contract_covers_every_api_route_and_the_code_constants(): void
     {
         $spec = OpenApiSpec::document();
@@ -32,7 +30,7 @@ class ApiReferenceTest extends TestCase
             }
         }
         $routes = collect(Route::getRoutes()->getRoutes())
-            ->filter(fn ($r) => str_starts_with((string) $r->getName(), 'api.') && $r->getName() !== 'api.public.plans')
+            ->filter(fn ($r) => str_starts_with((string) $r->getName(), 'api.') && ! str_starts_with((string) $r->getName(), 'api.public.') && ! str_starts_with((string) $r->getName(), 'api.openapi.'))
             ->flatMap(fn ($r) => collect($r->methods())->reject(fn ($m) => $m === 'HEAD')->map(fn ($m) => $m.' '.$r->uri()))
             ->sort()->values()->all();
         sort($documented);
@@ -66,31 +64,15 @@ class ApiReferenceTest extends TestCase
         $this->artisan('api:spec --check')->assertExitCode(0);
     }
 
-    public function test_reference_page_and_contract_downloads(): void
+    public function test_contract_downloads(): void
     {
-        $res = $this->get("{$this->docs}/api")->assertOk();
-        $html = $res->getContent();
-        $this->assertNull($res->headers->getCookies()[0] ?? null, 'a referência não cria cookie');
-        foreach (['listEnvelopes', 'createEnvelope', 'getEnvelope', 'sendEnvelope', 'resendEnvelope', 'voidEnvelope', 'listAuditEvents', 'downloadDocument'] as $id) {
-            $this->assertStringContainsString('id="'.$id.'"', $html, $id);
-            $this->assertStringContainsString('data-op="'.$id.'"', $html, $id);
-        }
-        foreach (['Testar esta chamada', 'Token da API', 'Validar e simular um webhook', 'schema-Envelope', 'envelope.completed', 'GuzzleHttp\Client', 'import requests', 'new FormData()', 'id="api-console-config"'] as $needle) {
-            $this->assertStringContainsString($needle, $html, $needle);
-        }
-        // O console começa criando rascunho (send=0) e nunca vem com um e-mail de terceiro preenchido.
-        $this->assertMatchesRegularExpression('/value="send"[^>]*>\s*<input[^>]*value="0"/', $html);
-        $this->assertStringContainsString('placeholder="seu e-mail, para receber o teste"', $html);
-
-        $json = $this->get("{$this->docs}/api/openapi.json")->assertOk()->assertHeader('Access-Control-Allow-Origin', '*');
+        // A referência interativa fica na central de ajuda (no site, fora do app), que lê este contrato.
+        $json = $this->get('/api/openapi.json')->assertOk()->assertHeader('Access-Control-Allow-Origin', '*');
         $this->assertSame('3.1.0', json_decode($json->getContent(), true)['openapi']);
-        $yaml = $this->get("{$this->docs}/api/openapi.yaml")->assertOk();
+        $yaml = $this->get('/api/openapi.yaml')->assertOk();
         $this->assertStringStartsWith('application/yaml', (string) $yaml->headers->get('Content-Type'));
         $this->assertStringContainsString('openapi: "3.1.0"', $yaml->getContent());
-
-        $this->get("{$this->docs}/sitemap.xml")->assertSee("{$this->docs}/api", false);
-        // Artigos apontam para a referência pelo atalho api: (resolvido para o endereço da página).
-        $this->get("{$this->docs}/integracoes/testar-a-api-no-navegador")->assertOk()->assertSee('href="'.$this->docs.'/api#console"', false);
+        $this->assertNull($json->headers->getCookies()[0] ?? null, 'o contrato não cria cookie');
     }
 
     public function test_api_errors_are_clear_and_expose_rate_limit_headers(): void

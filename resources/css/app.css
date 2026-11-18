@@ -5,7 +5,7 @@
  * Tipografia do app (app, Superadmin e páginas de assinatura): DM Sans em tudo, desde 18/11/2026 (antes, Museo Sans e
  * Mona Sans), e nenhuma outra família na interface. Texto corrido em 400, rótulos e legendas em 500, títulos, botões e
  * ênfases em 600 e 700, e os dados com algarismos tabulares. Servida pelo próprio build (fonts.css, a fonte variável do
- * Google Fonts), sem serviço externo. O site e a central de ajuda (site.css), os e-mails e os PDFs usam a mesma família.
+ * Google Fonts), sem serviço externo. Os e-mails e os PDFs usam a mesma família.
  * As cinco manuscritas abaixo servem só à imagem da assinatura digitada (lib/signature.ts), não à interface.
  */
 @import './fonts.css';
@@ -19,12 +19,6 @@
 
 @source '../js/**/*.{vue,ts}';
 @source '../views/**/*.blade.php';
-/* Site e central de ajuda têm CSS próprio (site.css). */
-@source not '../views/site/**';
-@source not '../views/docs/**';
-@source not '../views/components/site/**';
-@source not '../site/**';
-@source not '../docs/**';
 
 
 /* Famílias no tema compartilhado (theme.css e tokens.css): font-sans, font-display e font-mono são a DM Sans. Títulos (h1 a h4)

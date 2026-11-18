@@ -1,5 +1,5 @@
 /*
- * Tema do Tailwind compartilhado pelo app (app.css) e pelo site/central de ajuda (site.css).
+ * Tema do Tailwind do app (app.css).
  * Só existem as cores da paleta oficial (resources/css/tokens.css), mais as cores de feedback (success/danger/warning/info): a paleta padrão do Tailwind
  * é removida, então classes como bg-red-500 ou text-gray-600 não geram CSS.
  */

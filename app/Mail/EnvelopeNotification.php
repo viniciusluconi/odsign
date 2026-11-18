@@ -3,9 +3,9 @@
 namespace App\Mail;
 
 use App\Models\Setting;
+use App\Support\Brand;
 use App\Support\Branding;
 use App\Support\LegalInfo;
-use App\Support\SiteKit;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Mail\Mailable;
@@ -45,7 +45,7 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
      */
     public static function siteUrl(string $icon): string
     {
-        if (! config('site.enabled') || ! config('site.domain')) {
+        if (! config('site.domain')) {
             return rtrim((string) config('app.url'), '/');
         }
 
@@ -64,7 +64,7 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
             $legal = ['company' => null, 'address' => null];
         }
 
-        return ($legal['company'] ?: SiteKit::name()).'. Todos os direitos reservados.'.($legal['address'] ? ' '.$legal['address'] : '');
+        return ($legal['company'] ?: Brand::name()).'. Todos os direitos reservados.'.($legal['address'] ? ' '.$legal['address'] : '');
     }
 
     public const NOTE_TITLE = 'Não compartilhe este e-mail';

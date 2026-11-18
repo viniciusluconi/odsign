@@ -126,7 +126,7 @@ Artisan::command('api:spec {--check : Só confere se docs/openapi.yaml está em 
         return $ok ? 0 : 1;
     }
     file_put_contents($file, $yaml);
-    $this->info('docs/openapi.yaml gravado ('.number_format(strlen($yaml) / 1024, 1).' KB). O mesmo contrato é servido em https://'.config('site.docs_domain').'/api/openapi.yaml.');
+    $this->info('docs/openapi.yaml gravado ('.number_format(strlen($yaml) / 1024, 1).' KB). O mesmo contrato é servido em '.rtrim((string) config('app.url'), '/').'/api/openapi.yaml.');
 })->purpose('Grava docs/openapi.yaml a partir do contrato da API (App\Services\Docs\OpenApiSpec)');
 
 Artisan::command('proofs:sweep', function (ProofManager $proofs) {

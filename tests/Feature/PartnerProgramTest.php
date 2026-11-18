@@ -10,7 +10,6 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Services\Journeys\JourneyService;
 use App\Services\Marketing\OriginReport;
-use App\Support\SiteDrafts;
 use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\UsesAuthDomain;
@@ -66,7 +65,8 @@ class PartnerProgramTest extends TestCase
         $coupon = Coupon::create(['code' => 'CONTAB10', 'discount_pct' => 10, 'active' => true]);
         $partner = Partner::create(['name' => 'Contabilidade Exemplo', 'code' => 'CONTAB-ABC', 'coupon_id' => $coupon->id, 'commission_pct' => 20, 'status' => 'active']);
 
-        $app = $this->get('http://'.config('site.domain').'/cadastro?parceiro=contab-abc&lp=odsign.com.br&ts=2026-11-18T14:00:00Z')->assertRedirect()->headers->get('Location');
+        // O link do parceiro no site (fora do app) chega ao cadastro do app com o código e a página de entrada.
+        $app = $this->appUrl('/cadastro', ['parceiro' => 'contab-abc', 'lp' => 'odsign.com.br', 'ts' => '2026-11-18T14:00:00Z']);
         $secure = $this->get($app)->assertRedirect()->headers->get('Location');
         $this->get($secure)->assertOk();
         $this->inertiaPost(route('signup.start'), ['email' => 'cliente@contab.test']);
@@ -80,19 +80,6 @@ class PartnerProgramTest extends TestCase
         // Parceiro inativo: o link não liga mais a conta.
         $partner->update(['status' => 'inactive']);
         $this->assertNull(Partner::byCode('CONTAB-ABC'));
-    }
-
-    public function test_partners_page_is_a_draft_until_published(): void
-    {
-        $site = 'http://'.config('site.domain');
-        $this->get("{$site}/parceiros")->assertNotFound();
-        $this->get("{$site}/parceiros?previa=errada")->assertNotFound();
-        $this->get("{$site}/parceiros?previa=".SiteDrafts::token())->assertOk()->assertSee('Rascunho', false)->assertSee('noindex,nofollow', false)->assertSee('name="subject"', false);
-
-        $sa = User::factory()->superadmin()->create();
-        $this->actingAs($sa)->put($this->appUrl(route('superadmin.settings.drafts', [], false)), ['key' => 'parceiros', 'published' => true])->assertSessionHas('success');
-        $this->get("{$site}/parceiros")->assertOk()->assertDontSee('Rascunho: esta página')->assertSee('index,follow', false);
-        $this->actingAs($sa)->get($this->appUrl(route('superadmin.settings.general', [], false)))->assertInertia(fn (Assert $p) => $p->where('drafts.0.key', 'parceiros')->where('drafts.0.published', true));
     }
 
     public function test_about_you_is_optional_and_feeds_the_origin_report(): void

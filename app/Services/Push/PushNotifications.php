@@ -7,9 +7,9 @@ use App\Models\UserDevice;
 use App\Models\UserNotification;
 use App\Services\Notifications\NotificationCatalog;
 use App\Services\Notifications\NotificationCenter;
+use App\Support\Brand;
 use App\Support\LegalInfo;
 use App\Support\MobileApp;
-use App\Support\SiteKit;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -89,6 +89,6 @@ class PushNotifications
             return array_filter(['title' => $text['title'], 'body' => $text['body'] ?? null]);
         }
 
-        return ['title' => NotificationCatalog::definition($notification->type)['label'], 'body' => 'Toque para ver no '.SiteKit::name().'.'];
+        return ['title' => NotificationCatalog::definition($notification->type)['label'], 'body' => 'Toque para ver no '.Brand::name().'.'];
     }
 }

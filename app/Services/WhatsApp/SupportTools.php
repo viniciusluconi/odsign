@@ -16,9 +16,9 @@ use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
 use App\Services\Billing\Coupons;
-use App\Services\Docs\DocsRepository;
+use App\Services\Billing\PlanCatalog;
 use App\Services\Docs\ProductReference;
-use App\Services\Site\PlanCatalog;
+use App\Services\Help\HelpCenter;
 use App\Services\Support\AppSupport;
 use App\Services\Verification\EmailCodes;
 use App\Support\Dates;
@@ -33,7 +33,7 @@ use RuntimeException;
 
 /**
  * Ferramentas do assistente do WhatsApp (SupportAssistant), presas a uma conversa. Reaproveitam o que o app já tem:
- * central de ajuda (DocsRepository), referência do produto gerada do código (ProductReference), catálogo de planos
+ * central de ajuda (HelpCenter), referência do produto gerada do código (ProductReference), catálogo de planos
  * (PlanCatalog), "Esqueci minha senha" (Password broker), códigos por e-mail (EmailCodes) e o atendimento
  * (WhatsAppChat: encerrar e nota). Devolvem fatos; a IA escreve a resposta.
  *
@@ -100,7 +100,7 @@ class SupportTools
         protected SupportConversation $conversation,
         protected WhatsappReply|SupportMessage|null $reply,
         protected WhatsAppChat $chat,
-        protected DocsRepository $docs,
+        protected HelpCenter $docs,
         protected PlanCatalog $plans,
         protected EmailCodes $codes,
         protected ProductReference $reference,

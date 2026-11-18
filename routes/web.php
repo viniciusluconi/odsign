@@ -23,10 +23,10 @@ use App\Http\Controllers\Mobile;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OAuth\AuthorizeController as OAuthAuthorizeController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\RobotsController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SigningController;
-use App\Http\Controllers\Site\SeoController;
 use App\Http\Controllers\SmsWebhookController;
 use App\Http\Controllers\Superadmin;
 use App\Http\Controllers\SupportChatController;
@@ -104,8 +104,8 @@ Route::prefix('assinar/{token}')->middleware('throttle:signing')->name('signing.
 Route::get('/s/{token}', fn (string $token) => redirect()->route('signing.show', $token))->where('token', '[A-Za-z0-9]{11,80}')->middleware('throttle:signing')->name('signing.short');
 // Botões das mensagens de relacionamento pelo WhatsApp: registra o clique e leva ao destino da etapa.
 Route::get('/w/{code}', JourneyLinkController::class)->where('code', '[A-Za-z0-9]{2,40}')->middleware('throttle:60,1')->name('journeys.link');
-// robots.txt do app (o site e a ajuda têm os seus): telas logadas e links de assinatura fora dos buscadores.
-Route::get('/robots.txt', [SeoController::class, 'appRobots'])->name('robots');
+// robots.txt do app: telas logadas e links de assinatura fora dos buscadores.
+Route::get('/robots.txt', [RobotsController::class, 'app'])->name('robots');
 // Contratação vinda do site (botões de odsign.com.br/planos): cadastro ou Plano e cobrança.
 Route::get('/contratar/{plan}', [CheckoutController::class, 'start'])->whereNumber('plan')->name('checkout.start');
 Route::get('/verificar/{hash?}', [VerifyController::class, 'show'])->name('verify.show');
@@ -451,7 +451,6 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/sistema/configuracoes', [Superadmin\SystemController::class, 'settings'])->name('system.settings');
             Route::get('/configuracoes', [Superadmin\SettingsController::class, 'index'])->name('settings.index');
             Route::get('/configuracoes/gerais', [Superadmin\SettingsController::class, 'general'])->name('settings.general');
-            Route::put('/configuracoes/gerais/paginas', [Superadmin\SettingsController::class, 'publishDraft'])->name('settings.drafts');
             Route::get('/configuracoes/cadastro/previa', [Superadmin\SettingsController::class, 'signupPreview'])->name('settings.signup.preview');
             Route::get('/configuracoes/vps', [Superadmin\SettingsController::class, 'vps'])->name('settings.vps');
             Route::get('/configuracoes/vps/status', [Superadmin\SettingsController::class, 'status'])->name('settings.vps.status');

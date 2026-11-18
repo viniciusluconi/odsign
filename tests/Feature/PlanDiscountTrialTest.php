@@ -7,8 +7,8 @@ use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Billing\BillingService;
+use App\Services\Billing\PlanCatalog;
 use App\Services\Billing\TrialService;
-use App\Services\Site\PlanCatalog;
 use App\Support\Dates;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Arr;
@@ -114,16 +114,14 @@ class PlanDiscountTrialTest extends TestCase
         $this->assertSame('canceled', $pending->fresh()->status);
     }
 
-    public function test_site_cards_show_the_discount_and_the_trial(): void
+    public function test_site_data_brings_the_discount_and_the_trial(): void
     {
         $this->firmaAnual->update(['discount_pct' => 20]);
         $this->firma->update(['trial_days' => 14]);
-        $html = $this->get('http://'.config('site.domain').'/planos')->assertOk()->getContent();
-        $this->assertStringContainsString('20% de desconto', $html);
-        $this->assertStringContainsString('<s>R$ 299,00</s>', $html, 'o preço de tabela riscado');
-        $this->assertStringContainsString('14 dias grátis, sem cartão', $html);
-        $this->assertStringContainsString('>Testar grátis por 14 dias</a>', $html, 'o botão do mensal com teste');
-        $this->assertStringContainsString('>Assinar agora</a>', $html, 'o anual sem teste segue com o botão padrão');
+        // O site (fora do app) desenha os cartões com estes dados de /api/public/site.
+        $offer = collect($this->getJson('/api/public/site')->assertOk()->json('plans.offers'))->firstWhere('name', $this->firma->name);
+        $this->assertSame([20, 299.0], [$offer['yearly']['discount_pct'], (float) $offer['yearly']['list_price']], 'o desconto e o preço de tabela');
+        $this->assertSame([14, 0], [$offer['monthly']['trial_days'], (int) $offer['yearly']['trial_days']], 'o teste só no mensal');
     }
 
     public function test_trial_starts_once_without_card_and_switches_the_plan(): void

@@ -15,7 +15,7 @@ linha (`envelopes.destroy`/`envelopes.restore`). As ações em lote de Contatos 
 | `resources/js/Pages/Envelopes/Index.vue` | Caixas de seleção (linha e **Selecionar tudo** da página), barra "N selecionados" com **Restaurar** (em Eliminados) ou **Mover para pasta** (com `folders`) e **Eliminar**, **Limpar seleção** e a janela **Mover para pasta**. Tudo só com `has('bulk_actions')`. |
 | `resources/js/Components/ui/UiToaster.vue` | O **Desfazer** do aviso reenvia `envelopes.bulk` com `action=restore` e os ids que o servidor devolve em `flash.undo.data`. |
 | Catálogo | `FeatureManager::CATALOG`, `PlanCatalogSeeder` (desligada no Rubrica e no Firma), `config/site.php` (comparativo do site). |
-| Central de ajuda e assistente | `resources/docs/organizacao/acoes-em-lote.md`, `pastas.md`; `resources/assistant/referencia/envelopes-lista.md`. |
+| Central de ajuda e assistente | artigos `organizacao/acoes-em-lote` e `pastas` da central (no site); `resources/assistant/referencia/envelopes-lista.md`. |
 
 ## Regras importantes
 

@@ -1,9 +1,7 @@
 // Gera os ícones do ODSign a partir dos Material Symbols (@material-symbols/svg-<peso>, Apache-2.0), conforme
 // scripts/icons/map.json (estilo em "style", peso em "weight"):
 //   - resources/js/icons/index.ts: um componente Vue por nome usado no app e no Superadmin (veja symbol.ts), com o
-//     desenho preenchido junto para os nomes listados em "fill" (prop `filled`);
-//   - resources/site/icons.php: o <path> de cada ícone do site e da central de ajuda (SiteKit::icon). No site, a versão
-//     preenchida é um símbolo com o sufixo "-fill" (ex.: "check_circle-fill").
+//     desenho preenchido junto para os nomes listados em "fill" (prop `filled`).
 // Uso: node scripts/icons/build.mjs   (acrescente o nome e o símbolo no map.json e rode de novo)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -139,18 +137,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ].join('\n');
     writeFileSync(join(root, 'resources/js/icons/index.ts'), ts);
 
-    const site = Object.entries(map.site).sort(([a], [b]) => a.localeCompare(b));
-    const php = [
-        '<?php',
-        '',
-        `// Gerado por scripts/icons/build.mjs a partir do ${source}. Não edite à mão:`,
-        '// mude scripts/icons/map.json e rode `node scripts/icons/build.mjs`. SiteKit::icon desenha com viewBox 0 -960 960 960.',
-        'return [',
-        ...site.map(([name, s]) => `    '${name}' => '<path d="${symbolPath(s)}"/>',`),
-        '];',
-        '',
-    ].join('\n');
-    writeFileSync(join(root, 'resources/site/icons.php'), php);
-    console.log(`${app.length} ícones do app (${fill.size - same.length} com versão preenchida) e ${site.length} do site gerados (${source}).`);
+    console.log(`${app.length} ícones do app (${fill.size - same.length} com versão preenchida) gerados (${source}).`);
     if (same.length) console.log(`Preenchido igual ao contorno (sem variante): ${same.join(', ')}.`);
 }

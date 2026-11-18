@@ -18,11 +18,11 @@ use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
 use App\Models\WhatsappTemplate;
 use App\Services\Ai\AnthropicService;
+use App\Services\Billing\PlanCatalog;
 use App\Services\Consent\MarketingConsent;
-use App\Services\Docs\DocsRepository;
 use App\Services\Docs\ProductReference;
+use App\Services\Help\HelpCenter;
 use App\Services\IntegrationConfigurator;
-use App\Services\Site\PlanCatalog;
 use App\Services\Verification\EmailCodes;
 use App\Services\WhatsApp\SupportAssistant;
 use App\Services\WhatsApp\SupportTools;
@@ -127,11 +127,11 @@ class WhatsAppChatTest extends TestCase
      */
     protected function assistant(array $turns, ?Closure $during = null): SupportAssistant
     {
-        $fake = new class(new AnthropicService('sk-ant-x'), app(WhatsAppService::class), app(WhatsAppChat::class), app(DocsRepository::class), $turns, $during) extends SupportAssistant
+        $fake = new class(new AnthropicService('sk-ant-x'), app(WhatsAppService::class), app(WhatsAppChat::class), app(HelpCenter::class), $turns, $during) extends SupportAssistant
         {
             public array $sent = [];
 
-            public function __construct(AnthropicService $ai, WhatsAppService $w, WhatsAppChat $c, DocsRepository $d, public array $turns, public ?Closure $during)
+            public function __construct(AnthropicService $ai, WhatsAppService $w, WhatsAppChat $c, HelpCenter $d, public array $turns, public ?Closure $during)
             {
                 parent::__construct($ai, $w, $c, $d);
             }
@@ -165,7 +165,7 @@ class WhatsAppChatTest extends TestCase
 
     protected function tools(SupportConversation $c): SupportTools
     {
-        return new SupportTools($c, $c->replies()->latest('id')->first(), app(WhatsAppChat::class), app(DocsRepository::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
+        return new SupportTools($c, $c->replies()->latest('id')->first(), app(WhatsAppChat::class), app(HelpCenter::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
     }
 
     // ---------------------------------------------------------------- conversa e histórico
@@ -570,7 +570,7 @@ class WhatsAppChatTest extends TestCase
         $this->assertStringContainsString('Aqui você só ajuda com o ODSign', $prompt);
         $this->assertStringContainsString('não passa a conversa para ninguém', $prompt);
         $this->assertStringNotContainsString('transferir_para_equipe', $prompt);
-        $article = app(DocsRepository::class)->markdown('codigo-nao-chegou');
+        $article = app(HelpCenter::class)->markdown('codigo-nao-chegou');
         $this->assertStringNotContainsString('captura:', $article['markdown']);
         $this->assertStringNotContainsString('](artigo:', $article['markdown']);
         $this->assertStringContainsString('http', $article['markdown']);

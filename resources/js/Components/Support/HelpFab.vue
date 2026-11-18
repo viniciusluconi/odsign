@@ -5,7 +5,7 @@ import { badgeLabel } from '@/lib/format';
 
 /**
  * Botão flutuante da Ajuda, no canto inferior direito (48 px, ultramar, com o símbolo oficial do ODSign em Luz, a
- * versão negativa de public/brand), o mesmo no app (com HelpPanel) e no site e na central de ajuda (com SiteChat):
+ * versão negativa de public/brand), no app com o HelpPanel:
  * abre a janela do atendimento logo acima dele e, aberto, vira a seta para baixo que minimiza (evento toggle; a conversa
  * continua onde estava). O contador mostra as respostas que a pessoa ainda não viu. No celular a janela ocupa a tela e
  * o botão some. Fica numa camada baixa (z-10): o painel do sino (z-20), a gaveta do menu e as janelas passam por cima.

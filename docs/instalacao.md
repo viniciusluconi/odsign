@@ -114,25 +114,17 @@ A integração Anthropic aceita a API key e/ou a assinatura Claude (Pro/Max) do 
 
 É para uso próprio do operador (funções do Superadmin): a política da Anthropic não permite rotear pedidos de outros usuários pela assinatura. A assinatura serve para tudo, inclusive a revisão de módulos: o Claude Code roda só com as ferramentas do servidor MCP do próprio ODSign (`php artisan odsign:review-mcp`), iniciado por ele mesmo.
 
-## Site público e central de ajuda (odsign.com.br e docs.odsign.com.br)
+## Site público e central de ajuda (fora deste app)
 
-O site e a central de ajuda são o mesmo app Laravel, com rotas por domínio (`routes/site.php` e `routes/docs.php`,
-registradas antes das do app em `bootstrap/app.php`). Detalhes em `docs/site-e-ajuda.md`.
+O site e a central de ajuda ficam fora deste repositório e desta VPS (na Hostinger) e consomem a API pública do app
+(`docs/site-e-ajuda.md`). Aqui só é preciso:
 
-1. DNS: `odsign.com.br`, `www.odsign.com.br` e `docs.odsign.com.br` apontando (registro A) para a VPS, como o `app`.
-2. `.env`: `SITE_DOMAIN`, `DOCS_DOMAIN` (padrões acima) e `SITE_ENABLED=true`.
-3. Caddy (`docker/caddy/Caddyfile`): blocos dos três domínios; o Caddy emite e renova os certificados sozinho.
-   Depois de editar: `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`.
-4. `docker compose exec -T app php artisan optimize` e confira que as rotas do site entraram no cache:
-   `docker compose exec -T app php artisan route:list | grep -c odsign.com.br` (deve ser maior que zero; se der 0,
-   rode o `optimize` de novo).
-5. `npm run build` (gera `site.css`/`site.ts` junto com o app).
-6. Documentos legais (`/termos-de-uso`, `/privacidade`, `/tratamento-de-dados`) e rodapé: `LEGAL_COMPANY`, `LEGAL_CNPJ`,
-   `LEGAL_ADDRESS`, `LEGAL_DPO_NAME` e `LEGAL_DPO_EMAIL` (`config/site.php`, `App\Support\LegalInfo`). Sem razão social
-   e CNPJ, valem os do certificado do selo ICP-Brasil ativo. Preencha o encarregado (DPO): a LGPD exige nome e contato
-   públicos.
-
-Em desenvolvimento local, use domínios como `site.localhost`/`ajuda.localhost` em `SITE_DOMAIN`/`DOCS_DOMAIN`.
+1. `.env`: `SITE_DOMAIN` e `DOCS_DOMAIN` (os domínios do site e da central) e `SITE_API_KEY` (`openssl rand -hex 32`; a
+   mesma chave vai na configuração do site). Depois, `php artisan config:clear` e `optimize`, e reinicie `queue`,
+   `queue-assistant` e `scheduler`.
+2. Prestador nos documentos legais do site e no rodapé dos e-mails: `LEGAL_COMPANY`, `LEGAL_CNPJ`, `LEGAL_ADDRESS`,
+   `LEGAL_DPO_NAME` e `LEGAL_DPO_EMAIL` (`config/legal.php`, `App\Support\LegalInfo`). Sem razão social e CNPJ, valem os
+   do certificado do selo ICP-Brasil ativo. Preencha o encarregado (DPO): a LGPD exige nome e contato públicos.
 
 ### Domínio curto dos links (ods.li)
 

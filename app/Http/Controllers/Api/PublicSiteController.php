@@ -10,13 +10,14 @@ use App\Models\Setting;
 use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\Webhook;
+use App\Services\Billing\PlanCatalog;
 use App\Services\Docs\OpenApiSpec;
 use App\Services\Marketing\SiteMetrics;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
 use App\Services\SignupService;
-use App\Services\Site\PlanCatalog;
 use App\Services\Support\SiteSupport;
+use App\Support\Brand;
 use App\Support\Branding;
 use App\Support\LegalInfo;
 use App\Support\Phone;
@@ -69,7 +70,7 @@ class PublicSiteController extends Controller
 
         return response()->json([
             'brand' => [
-                'name' => (string) (config('app.name') ?: config('site.name', 'ODSign')),
+                'name' => Brand::name(),
                 'logo_url' => $logo ? Notifier::url(Branding::SLOTS['app'][2], ['v' => pathinfo($logo, PATHINFO_FILENAME)]) : null,
                 'favicon_url' => $favicon ? Notifier::url(Branding::SLOTS['favicon'][2], ['v' => pathinfo($favicon, PATHINFO_FILENAME)]) : null,
             ],
@@ -108,7 +109,7 @@ class PublicSiteController extends Controller
 
         return response($yaml ? OpenApiSpec::yaml() : OpenApiSpec::json(), 200, [
             'Content-Type' => $yaml ? 'application/yaml; charset=UTF-8' : 'application/json; charset=UTF-8',
-            'Content-Disposition' => 'inline; filename="'.Str::slug((string) (config('app.name') ?: 'ODSign')).'-openapi.'.($yaml ? 'yaml' : 'json').'"',
+            'Content-Disposition' => 'inline; filename="'.Str::slug(Brand::name()).'-openapi.'.($yaml ? 'yaml' : 'json').'"',
             'Access-Control-Allow-Origin' => '*',
             'Cache-Control' => 'public, max-age=300',
         ]);
@@ -131,8 +132,10 @@ class PublicSiteController extends Controller
             'host' => ['nullable', 'string', 'max:190'],
         ], [], ['name' => 'nome', 'email' => 'e-mail', 'phone' => 'telefone', 'company' => 'empresa', 'subject' => 'assunto', 'message' => 'mensagem']);
         $subject = self::CONTACT_SUBJECTS[$data['subject']];
-        $origin = SignupOrigin::label(SignupOrigin::fromQuery(array_filter((array) ($data['origin'] ?? []), fn ($v, $k) => is_string($k) && is_string($v), ARRAY_FILTER_USE_BOTH)));
         $host = preg_match('/^[a-z0-9.\-]{1,190}$/i', (string) ($data['host'] ?? '')) ? (string) $data['host'] : (string) config('site.domain');
+        // A origem da visita (a consulta que o site repassou), limpa pelas mesmas regras do cadastro.
+        $query = array_filter((array) ($data['origin'] ?? []), fn ($v, $k) => is_string($k) && is_string($v), ARRAY_FILTER_USE_BOTH);
+        $origin = SignupOrigin::label(SignupOrigin::fromRequest(Request::create('https://'.$host.'/contato', 'GET', $query)));
 
         app(PlatformAlerts::class)->contact($data, $subject);
         $team = User::where('is_superadmin', true)->where('status', 'active')->pluck('email')->filter()->unique();
@@ -276,7 +279,10 @@ class PublicSiteController extends Controller
             'purpose' => ['nullable', 'string', 'max:60'],
             'button' => ['nullable', 'string', 'max:40'],
         ]);
-        if ($data->fails() || ! in_array(parse_url((string) $request->input('url'), PHP_URL_SCHEME), ['http', 'https'], true)) {
+        // Só páginas do site e da central de ajuda (os domínios de config('site')).
+        $host = mb_strtolower((string) parse_url((string) $request->input('url'), PHP_URL_HOST));
+        $site = array_filter([mb_strtolower((string) config('site.domain')), mb_strtolower((string) config('site.docs_domain'))]);
+        if ($data->fails() || ! in_array(parse_url((string) $request->input('url'), PHP_URL_SCHEME), ['http', 'https'], true) || ! in_array($host, $site, true)) {
             return response()->noContent()->header('Cache-Control', 'no-store');
         }
         $data = $data->validated();

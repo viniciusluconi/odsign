@@ -1,5 +1,4 @@
-/* Botão flutuante do chat: o HelpFab (app, site e central de ajuda) e o botão em Blade do site antes da ilha
-   (components/site/chat.blade.php), os mesmos no app (app.css) e no site (site.css). Fechado, pulsa de leve a cada 3 s
+/* Botão flutuante do chat (HelpFab, no app). Fechado, pulsa de leve a cada 3 s
    (um anel ultramar que se expande e some, com um pequeno aumento do botão); ao passar o mouse, cresce um pouco, com a
    sombra mais forte (e o pulso para); ao clicar, encolhe. A janela (ChatWindow) cresce a partir dele ao abrir e encolhe
    ao fechar. Quem prefere menos movimento não vê nenhuma dessas animações. */

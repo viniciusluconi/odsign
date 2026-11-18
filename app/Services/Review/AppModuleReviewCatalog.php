@@ -34,24 +34,22 @@ final class AppModuleReviewCatalog
             TXT,
         ],
         'site' => [
-            'name' => 'Site público e central de ajuda',
-            'description' => 'odsign.com.br e docs.odsign.com.br: páginas, preços dos planos, Fale conosco, artigos, busca, sitemap e robots.',
+            'name' => 'API pública do site e da central de ajuda',
+            'description' => 'O que o site (odsign.com.br) e a central de ajuda, que ficam fora deste app, consomem: dados das páginas, contrato OpenAPI, Fale conosco, chat do atendimento e medição.',
             'doc' => 'site-e-ajuda',
-            'terms' => ['PlanCatalog', 'PageController', 'SeoController', 'DocsController', 'DocsRepository', 'routes/site.php', 'routes/docs.php', 'site.domain', 'site.docs_domain'],
+            'terms' => ['PublicSiteController', 'SiteApiKey', 'PlanCatalog', 'HelpCenter', 'api/public/site', 'site.domain', 'site.docs_domain', 'site.key'],
             'guidance' => <<<'TXT'
             Métodos e arquivos:
-            - routes/site.php e routes/docs.php (rotas por domínio, registradas antes das do app), bootstrap/app.php e config/site.php.
-            - App\Http\Controllers\Site\PageController (home, pricing, features/feature, solutions/solution, security, integrations, faq, contact/sendContact com throttle, about, terms, privacy, notFound) e SeoController (siteSitemap, docsSitemap, siteRobots, docsRobots, appRobots).
-            - App\Services\Site\PlanCatalog: offers, maxSavings, unlimited, unlimitedPhrase, included, comparison, toArray, featureLabel, checkoutUrl, publicPlans (cartões e comparativo só com o que muda; o que vale em todos em "Incluído em todos os planos"; preços só de Superadmin › Planos; anual sempre é a seleção inicial; economia calculada dos preços).
-            - App\Http\Controllers\Docs\DocsController (home, category, article, search, index = busca.json, notFound) e App\Services\Docs\DocsRepository (categories, articles, find, bySlug, searchIndex, search, normalize, render, split) sobre resources/docs/<categoria>/<slug>.md (formato no README de lá).
-            - Views Blade em resources/views/site e resources/views/docs, resources/css/site.css e resources/js/site.ts (sem Vue, sem sessão). Testes em tests/Feature/SiteTest.php.
-            Aplicações: site comercial com preços e contratação (/contratar/{plano}), páginas legais, formulário Fale conosco, central de ajuda com artigos, capturas e busca instantânea, sitemaps e robots próprios.
+            - routes/api.php: GET /api/public/site, GET /api/openapi.json e .yaml (abertos) e, com a chave do site (App\Http\Middleware\SiteApiKey, cabeçalho X-Site-Key, SITE_API_KEY), POST /api/public/site/contact, /chat/start, GET e POST /chat, /chat/rate, /chat/offers e /metrics.
+            - App\Http\Controllers\Api\PublicSiteController (site, openApi, contact, chatStart, chatShow, chatSend, chatOffers, chatRate, metrics), com o IP e o navegador de quem está no site em X-Visitor-Ip e X-Visitor-Agent e o token da conversa em X-Chat-Token.
+            - App\Services\Billing\PlanCatalog: offers, maxSavings, unlimited, unlimitedPhrase, included, comparison, toArray (cartões e comparativo só com o que muda; preços só de Superadmin › Planos; config/plans.php).
+            - App\Services\Help\HelpCenter: lê https://{site.docs_domain}/artigos.json para o assistente de IA e o painel Ajuda (cache de 1 h e cópia em storage). Testes em tests/Feature/PublicSiteApiTest.php e tests/Fixtures/artigos.json.
+            Aplicações: o site e a central de ajuda mostram planos, marca, dados legais e a referência da API, mandam o Fale conosco, o chat do atendimento (canal "site") e as somas da medição.
             O que conferir:
-            - Rotas por domínio não vazam para o app nem o contrário (sitemap e robots corretos em cada domínio, telas logadas fora da indexação); páginas sem sessão, sem cookies de app e sem CSRF quebrado no Fale conosco.
-            - Preços e limites vêm só dos planos públicos (nada fixo no Blade), anual pré-selecionado, economia coerente com os preços; plano fora de venda não aparece nem é contratável.
-            - Artigos: Markdown renderizado sem XSS (HTML do arquivo, links e imagens), slugs e categorias validados (sem acesso a arquivos fora de resources/docs), só funcionalidades reais, links artigo: e captura: resolvidos, 404 próprio.
-            - Fale conosco: validação, throttle, armadilha para robôs, e-mail pelo Notifier/layout único, sem cabeçalho injetável.
-            - Busca: índice sem conteúdo interno, normalização de acentos, sem erro com termos vazios ou longos.
+            - Nada que muda alguma coisa sem a chave (401; sem chave configurada, 503), comparação em tempo constante, respostas no-store e sem dados internos.
+            - Limites do chat e do contato por quem está no site (o IP repassado), não pelo IP do servidor do site; mesmas validações e mensagens em português.
+            - /api/public/site sem segredo nenhum (só o que já é público nas páginas) e com cache curto.
+            - HelpCenter nunca derruba o assistente quando a central não responde.
             TXT,
         ],
         'signup' => [
@@ -83,7 +81,7 @@ final class AppModuleReviewCatalog
             Métodos e arquivos:
             - App\Http\Controllers\CheckoutController: start (GET /contratar/{plano}, vindo do site: cadastro ou Plano e cobrança), show (Configurações › Plano e cobrança: plano atual, uso, cobranças), store (POST, throttle), cancel (pedido pendente), siteUrl, supportUrl, validDocument/formatDocument (CPF/CNPJ).
             - App\Services\Billing\BillingService: checkout (pedido pendente, assinatura no Asaas), firstInvoiceUrl, cancelPending, activatePending (o plano só muda quando o pagamento entra), handleWebhook/applyPaymentEvent; AsaasClient; modelos Subscription, Payment, Plan, Account.
-            - Página resources/js/Pages/Settings/Plan.vue, middleware can:account-admin, App\Services\Site\PlanCatalog (preços e ciclo anual/mensal). Testes em tests/Feature/CheckoutTest.php.
+            - Página resources/js/Pages/Settings/Plan.vue, middleware can:account-admin, App\Services\Billing\PlanCatalog (preços e ciclo anual/mensal). Testes em tests/Feature/CheckoutTest.php.
             Aplicações: troca e contratação de plano pela própria conta, anual por padrão, a partir do app ou do site.
             O que conferir:
             - Só administradores da conta contratam; um usuário de outra conta nunca vê nem cancela pedidos alheios; plano fora de venda, sem contratação online ou inexistente não é contratável (o plano Interno nunca é alterado).

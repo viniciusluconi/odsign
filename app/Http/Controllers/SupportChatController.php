@@ -4,11 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\SupportConversation;
 use App\Models\User;
-use App\Services\Docs\DocsRepository;
+use App\Services\Help\HelpCenter;
 use App\Services\Support\AppSupport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -65,12 +64,12 @@ class SupportChatController extends Controller
 
     /**
      * Central de ajuda no painel: os artigos da busca (sem a consulta, os primeiros passos), só com título, resumo,
-     * categoria e link. Sem o site ligado, a central não existe (available false).
+     * categoria e link. Sem a central (sem DOCS_DOMAIN ou sem artigos lidos), available false.
      */
-    public function articles(Request $request, DocsRepository $docs): JsonResponse
+    public function articles(Request $request, HelpCenter $docs): JsonResponse
     {
         $data = $request->validate(['q' => ['nullable', 'string', 'max:100']]);
-        if (! config('site.enabled') || ! Route::has('docs.article')) {
+        if (! HelpCenter::url() || ! $docs->available()) {
             return response()->json(['available' => false, 'articles' => [], 'home' => null]);
         }
         $q = trim((string) ($data['q'] ?? ''));
@@ -78,7 +77,7 @@ class SupportChatController extends Controller
 
         return response()->json([
             'available' => true,
-            'home' => Route::has('docs.home') ? route('docs.home') : null,
+            'home' => HelpCenter::url(),
             'articles' => array_map(fn (array $a) => [
                 'title' => (string) $a['title'],
                 'description' => (string) ($a['description'] ?? ''),

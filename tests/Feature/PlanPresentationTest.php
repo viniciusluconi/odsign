@@ -6,8 +6,8 @@ use App\Models\Account;
 use App\Models\FeatureOverride;
 use App\Models\Plan;
 use App\Models\User;
+use App\Services\Billing\PlanCatalog;
 use App\Services\FeatureManager;
-use App\Services\Site\PlanCatalog;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\TestPlans;
 use Tests\TestCase;
@@ -25,8 +25,6 @@ class PlanPresentationTest extends TestCase
         parent::setUp();
         $this->testPlans();
     }
-
-    protected string $site = 'http://odsign.com.br';
 
     public function test_base_features_never_differ_between_plans_and_go_to_included(): void
     {
@@ -91,20 +89,12 @@ class PlanPresentationTest extends TestCase
         $this->assertFalse($usage->has('SMS por mês'));
         $this->assertSame(['Ilimitado'], array_values(array_unique($usage['Usuários']['values'])));
 
-        $html = $this->get("{$this->site}/planos")->assertOk()->getContent();
-        $this->assertStringContainsString('Usuários e WhatsApp ilimitados em todos os planos', $html);
-        $this->assertStringContainsString('id="incluido"', $html);
-        $this->assertStringContainsString('Pago por usuário ou por mensagem de WhatsApp?', $html);
-        $this->assertSame(4, substr_count($html, 'class="s-unlimited'), 'a caixa de ilimitados em todos os cartões');
-        $this->assertStringContainsString('Tudo o que vem em todos os planos', $html);
-        $this->assertStringContainsString('Usuários e WhatsApp ilimitados em todos os planos: escolha o seu', $this->get("{$this->site}/")->getContent());
+        // O site (fora do app) monta o destaque, a caixa de ilimitados e a pergunta com os dados de /api/public/site.
+        $this->getJson('/api/public/site')->assertOk()->assertJsonPath('plans.unlimited.users', true)->assertJsonPath('plans.unlimited.whatsapp', true);
 
-        // Um plano com limite de usuários: o destaque fica só com o WhatsApp, e a pergunta sai.
+        // Um plano com limite de usuários: o destaque fica só com o WhatsApp.
         Plan::where('name', 'Team')->update(['max_users' => 3]);
-        $html = $this->get("{$this->site}/planos")->getContent();
-        $this->assertStringNotContainsString('Usuários e WhatsApp ilimitados', $html);
-        $this->assertStringContainsString('WhatsApp ilimitado em todos os planos', $html);
-        $this->assertStringNotContainsString('Pago por usuário ou por mensagem de WhatsApp?', $html);
+        $this->getJson('/api/public/site')->assertJsonPath('plans.unlimited.users', false)->assertJsonPath('plans.unlimited.whatsapp', true);
     }
 
     public function test_superadmin_cannot_switch_base_features_per_plan(): void

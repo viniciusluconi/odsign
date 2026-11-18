@@ -10,11 +10,9 @@ use App\Services\Host\HostAgent;
 use App\Services\SignupService;
 use App\Services\SystemInfo;
 use App\Support\Branding;
-use App\Support\SiteDrafts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -44,8 +42,6 @@ class SettingsController extends Controller
                 'signup_terms_url' => Setting::get('signup.terms_url'),
                 'signup_privacy_url' => Setting::get('signup.privacy_url'),
             ],
-            // Páginas novas do site, em rascunho até o dono publicar (SiteDrafts), com o link de prévia de cada uma.
-            'drafts' => collect(SiteDrafts::PAGES)->map(fn ($title, $key) => ['key' => $key, 'title' => $title, 'path' => SiteDrafts::PATHS[$key], 'published' => SiteDrafts::published($key), 'preview' => SiteDrafts::previewUrl($key)])->values(),
             'signup' => [
                 'url' => route('signup'),
                 // O plano das novas contas é escolhido em Planos (módulo Planos); aqui só aparece.
@@ -53,16 +49,6 @@ class SettingsController extends Controller
                 'issues' => $signup->issues(),
             ],
         ]);
-    }
-
-    /** Publica ou volta para rascunho uma página nova do site (SiteDrafts). */
-    public function publishDraft(Request $request): RedirectResponse
-    {
-        $data = $request->validate(['key' => ['required', Rule::in(array_keys(SiteDrafts::PAGES))], 'published' => ['required', 'boolean']]);
-        SiteDrafts::setPublished($data['key'], (bool) $data['published']);
-        ActivityLog::record('site_page_published', null, ['page' => $data['key'], 'published' => (bool) $data['published']], SiteDrafts::PAGES[$data['key']]);
-
-        return back()->with('success', $data['published'] ? 'Página publicada no site.' : 'Página de volta para rascunho.');
     }
 
     /**

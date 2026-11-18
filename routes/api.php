@@ -5,7 +5,7 @@ use App\Http\Controllers\Api\EnvelopeApiController;
 use App\Http\Controllers\Api\PublicSiteController;
 use App\Http\Controllers\Mobile;
 use App\Http\Middleware\SiteApiKey;
-use App\Services\Site\PlanCatalog;
+use App\Services\Billing\PlanCatalog;
 use Illuminate\Support\Facades\Route;
 
 // API REST própria (ver docs/openapi.yaml). Autenticação: Bearer token pessoal (Configurações › API) ou o access token

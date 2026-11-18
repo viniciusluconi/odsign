@@ -18,11 +18,11 @@ use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
 use App\Services\Ai\AnthropicService;
-use App\Services\Docs\DocsRepository;
+use App\Services\Billing\PlanCatalog;
 use App\Services\Docs\ProductReference;
+use App\Services\Help\HelpCenter;
 use App\Services\IntegrationConfigurator;
 use App\Services\Journeys\JourneyService;
-use App\Services\Site\PlanCatalog;
 use App\Services\Verification\EmailCodes;
 use App\Services\WhatsApp\AssistantUsageMeter;
 use App\Services\WhatsApp\SupportAssistant;
@@ -124,11 +124,11 @@ class SupportAssistantTest extends TestCase
      */
     protected function assistant(array $turns, ?Closure $during = null, ?WhatsAppService $whatsapp = null): SupportAssistant
     {
-        $fake = new class(new AnthropicService('sk-ant-x'), $whatsapp ?? app(WhatsAppService::class), app(WhatsAppChat::class), app(DocsRepository::class), $turns, $during) extends SupportAssistant
+        $fake = new class(new AnthropicService('sk-ant-x'), $whatsapp ?? app(WhatsAppService::class), app(WhatsAppChat::class), app(HelpCenter::class), $turns, $during) extends SupportAssistant
         {
             public array $sent = [];
 
-            public function __construct(AnthropicService $ai, WhatsAppService $w, WhatsAppChat $c, DocsRepository $d, public array $turns, public ?Closure $during)
+            public function __construct(AnthropicService $ai, WhatsAppService $w, WhatsAppChat $c, HelpCenter $d, public array $turns, public ?Closure $during)
             {
                 parent::__construct($ai, $w, $c, $d);
             }
@@ -172,7 +172,7 @@ class SupportAssistantTest extends TestCase
 
     protected function tools(SupportConversation $c): SupportTools
     {
-        return new SupportTools($c, $c->replies()->latest('id')->first(), app(WhatsAppChat::class), app(DocsRepository::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
+        return new SupportTools($c, $c->replies()->latest('id')->first(), app(WhatsAppChat::class), app(HelpCenter::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
     }
 
     /**
@@ -216,7 +216,7 @@ class SupportAssistantTest extends TestCase
             }
         };
         $ai->transport = $transport;
-        $this->app->instance(SupportAssistant::class, new SupportAssistant($ai, app(WhatsAppService::class), app(WhatsAppChat::class), app(DocsRepository::class)));
+        $this->app->instance(SupportAssistant::class, new SupportAssistant($ai, app(WhatsAppService::class), app(WhatsAppChat::class), app(HelpCenter::class)));
         SupportAssistant::save(['enabled' => true]);
 
         return [$transport, $ai];
@@ -1076,7 +1076,7 @@ class SupportAssistantTest extends TestCase
     public function test_the_reminder_uses_the_prompt_with_only_the_reference_map(): void
     {
         $this->whatsappReady();
-        $fake = new class(new AnthropicService('sk-ant-x'), app(WhatsAppService::class), app(WhatsAppChat::class), app(DocsRepository::class)) extends SupportAssistant
+        $fake = new class(new AnthropicService('sk-ant-x'), app(WhatsAppService::class), app(WhatsAppChat::class), app(HelpCenter::class)) extends SupportAssistant
         {
             /** @var list<string> */
             public array $systems = [];

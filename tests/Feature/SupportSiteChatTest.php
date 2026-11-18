@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Site\SiteChatController;
+use App\Http\Controllers\Api\PublicSiteController;
 use App\Mail\EnvelopeNotification;
 use App\Models\Account;
 use App\Models\ActivityLog;
@@ -15,10 +15,10 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\WhatsappMessage;
 use App\Services\Ai\AnthropicService;
-use App\Services\Docs\DocsRepository;
+use App\Services\Billing\PlanCatalog;
 use App\Services\Docs\ProductReference;
+use App\Services\Help\HelpCenter;
 use App\Services\Notifications\NotificationCatalog;
-use App\Services\Site\PlanCatalog;
 use App\Services\Support\SiteSupport;
 use App\Services\Verification\EmailCodes;
 use App\Services\WhatsApp\SupportAssistant;
@@ -32,10 +32,10 @@ use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
- * Chat do site e da central de ajuda (fase 2 de docs/estrategia-suporte-ia.md): desligado não abre, o começo da conversa
- * (a pergunta, o nome e o WhatsApp do roteiro do chat) barra robôs (campo escondido e tempo mínimo) e limita por IP e por
- * celular, a conversa só abre com o cookie dela (HttpOnly, só em /atendimento, no domínio principal: o site e a central
- * dividem a conversa; Sair apaga o cookie) e o token (guardado como hash), o celular de um cadastro liga a conversa a ele
+ * Chat do site e da central de ajuda (fase 2 de docs/estrategia-suporte-ia.md), pela API pública que o site (fora do
+ * app) chama com a chave dele: desligado não abre, o começo da conversa (a pergunta, o nome e o WhatsApp do roteiro do
+ * chat) barra robôs (campo escondido e tempo mínimo) e limita por IP repassado e por celular, a conversa só abre com o
+ * token dela (o site guarda num cookie dele; aqui fica só o hash), o celular de um cadastro liga a conversa a ele
  * só como pista, vai para a mesma IA com o prompt, as ferramentas e o contexto do site (o nome informado, sem
  * conferência, e a página, sem o WhatsApp), os dados da conta só depois do código no e-mail da conta, o teto de gasto
  * do dia para a IA e manda a confirmação, a resposta da equipe chega no chat (fora dele, pelo WhatsApp: SiteChatLeadsTest),
@@ -54,7 +54,7 @@ class SupportSiteChatTest extends TestCase
         Http::preventStrayRequests();
         Mail::fake();
         $this->travelTo(Carbon::parse('2026-11-20 10:00', 'America/Sao_Paulo'));
-        $this->withCredentials(); // os pedidos JSON levam os cookies, como o fetch da página
+        config(['site.key' => 'chave-do-site']);
     }
 
     protected function enable(float $budget = 5.0): void
@@ -73,27 +73,46 @@ class SupportSiteChatTest extends TestCase
         ];
     }
 
-    protected function start(array $data = [], string $base = ''): TestResponse
+    /**
+     * Cabeçalhos que o site (fora do app) manda à API pública: a chave dele, quem está no site e, com a conversa
+     * aberta, o token dela (que o site guarda no cookie dele).
+     *
+     * @return array<string, string>
+     */
+    protected function siteHeaders(?string $token = null, string $ip = '203.0.113.10'): array
     {
-        return $this->postJson(($base ?: $this->site).'/atendimento/iniciar', $this->form($data));
+        return array_filter(['X-Site-Key' => 'chave-do-site', 'X-Visitor-Ip' => $ip, 'X-Visitor-Agent' => 'Mozilla/5.0 (Macintosh) Safari/605.1', 'X-Chat-Token' => $token]);
+    }
+
+    /** A página relativa vem do domínio de onde a pessoa escreve (o site ou a central): o site repassa o endereço completo. */
+    protected function page(array $data, string $base): array
+    {
+        if (isset($data['pagina']) && is_string($data['pagina']) && str_starts_with($data['pagina'], '/')) {
+            $data['pagina'] = 'https://'.parse_url($base ?: $this->site, PHP_URL_HOST).$data['pagina'];
+        }
+
+        return $data;
+    }
+
+    protected function start(array $data = [], string $base = '', string $ip = '203.0.113.10'): TestResponse
+    {
+        return $this->postJson('/api/public/site/chat/start', $this->page($this->form($data), $base), $this->siteHeaders(null, $ip));
     }
 
     protected function show(string $token, array $query = [], string $base = ''): TestResponse
     {
-        return $this->withUnencryptedCookie(SiteSupport::COOKIE, $token)->getJson(($base ?: $this->site).'/atendimento/conversa'.($query ? '?'.http_build_query($query) : ''));
+        return $this->getJson('/api/public/site/chat'.($query ? '?'.http_build_query($query) : ''), $this->siteHeaders($token));
     }
 
     protected function send(string $token, array $data, string $base = ''): TestResponse
     {
-        return $this->withUnencryptedCookie(SiteSupport::COOKIE, $token)->postJson(($base ?: $this->site).'/atendimento/conversa', $data);
+        return $this->postJson('/api/public/site/chat', $this->page($data, $base), $this->siteHeaders($token));
     }
 
-    /** O token da conversa, que só vem no cookie da resposta (nunca no corpo). */
+    /** O token da conversa, que o site guarda no cookie dele. */
     protected function token(TestResponse $res): string
     {
-        $this->assertNull($res->json('token'), 'o token nunca vai no corpo da resposta');
-
-        return (string) $res->getCookie(SiteSupport::COOKIE, false)?->getValue();
+        return (string) $res->json('token');
     }
 
     /** Rota do app (Superadmin): depois de um pedido ao site, route() montaria o endereço no domínio do site. */
@@ -114,7 +133,7 @@ class SupportSiteChatTest extends TestCase
     /** Assistente com o modelo roteirizado (como em SupportAppChatTest). */
     protected function assistant(array $turns): SupportAssistant
     {
-        $fake = new class(new AnthropicService('sk-ant-x'), app(WhatsAppService::class), app(WhatsAppChat::class), app(DocsRepository::class), $turns) extends SupportAssistant
+        $fake = new class(new AnthropicService('sk-ant-x'), app(WhatsAppService::class), app(WhatsAppChat::class), app(HelpCenter::class), $turns) extends SupportAssistant
         {
             public array $sent = [];
 
@@ -122,7 +141,7 @@ class SupportSiteChatTest extends TestCase
 
             public array $toolNames = [];
 
-            public function __construct(AnthropicService $ai, WhatsAppService $w, WhatsAppChat $c, DocsRepository $d, public array $turns)
+            public function __construct(AnthropicService $ai, WhatsAppService $w, WhatsAppChat $c, HelpCenter $d, public array $turns)
             {
                 parent::__construct($ai, $w, $c, $d);
             }
@@ -154,14 +173,14 @@ class SupportSiteChatTest extends TestCase
 
     protected function tools(SupportConversation $c): SupportTools
     {
-        return new SupportTools($c, SupportMessage::where('conversation_id', $c->id)->latest('id')->first(), app(WhatsAppChat::class), app(DocsRepository::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
+        return new SupportTools($c, SupportMessage::where('conversation_id', $c->id)->latest('id')->first(), app(WhatsAppChat::class), app(HelpCenter::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
     }
 
     public function test_disabled_chat_is_closed_and_the_form_blocks_robots(): void
     {
         $this->start()->assertForbidden();
         $this->show(str_repeat('a', SiteSupport::TOKEN_LENGTH))->assertForbidden();
-        $this->assertStringNotContainsString('data-site-chat', $this->get($this->site.'/')->getContent(), 'desligado, o botão não aparece');
+        $this->getJson('/api/public/site')->assertJsonPath('chat.enabled', false); // desligado, o site esconde o botão
 
         $this->enable();
         // Robôs: campo escondido preenchido, sem a hora do formulário ou rápido demais (resposta genérica).
@@ -185,10 +204,7 @@ class SupportSiteChatTest extends TestCase
         $this->assertSame('no-store, private', $res->headers->get('Cache-Control'));
         $token = $this->token($res);
         $this->assertSame(SiteSupport::TOKEN_LENGTH, strlen($token));
-        // Cookie HttpOnly, só em /atendimento, no domínio principal (o site e a central dividem a conversa), por 30 dias.
-        $cookie = $res->getCookie(SiteSupport::COOKIE, false);
-        $this->assertSame(['/atendimento', 'odsign.com.br', true, 'lax'], [$cookie->getPath(), $cookie->getDomain(), $cookie->isHttpOnly(), $cookie->getSameSite()]);
-        $this->assertEqualsWithDelta(now()->addDays(SiteSupport::COOKIE_DAYS)->getTimestamp(), $cookie->getExpiresTime(), 5);
+        $this->assertSame([], $res->headers->getCookies(), 'o app não cria cookie: o site guarda o token no dele');
         $this->assertSame(['me', 'auto'], array_column($res->json('thread.messages'), 'from'), 'sem a API key, a confirmação automática');
         // Celular brasileiro sem cadastro: o chat pergunta das ofertas, com o texto que vai para a prova do aceite.
         $this->assertTrue($res->json('thread.offer'));
@@ -212,19 +228,18 @@ class SupportSiteChatTest extends TestCase
         $this->assertSame('auto', SupportMessage::where('direction', 'out')->sole()->source);
         $this->assertStringContainsString('responde por aqui e pelo WhatsApp que você informou', SupportMessage::where('direction', 'out')->sole()->body);
 
-        // O cookie abre só a própria conversa; sem cookie, 404; com um que não abre nada, 404 e o cookie é apagado.
-        $this->getJson($this->site.'/atendimento/conversa')->assertNotFound()->assertCookieMissing(SiteSupport::COOKIE);
-        $stale = $this->show(str_repeat('x', SiteSupport::TOKEN_LENGTH))->assertNotFound();
-        $this->assertTrue($stale->getCookie(SiteSupport::COOKIE, false)->isCleared());
+        // O token abre só a própria conversa; sem token ou com um que não abre nada, 404 (o site apaga o cookie dele).
+        $this->getJson('/api/public/site/chat', $this->siteHeaders())->assertNotFound();
+        $this->show(str_repeat('x', SiteSupport::TOKEN_LENGTH))->assertNotFound();
         $this->show('curto')->assertNotFound();
-        $this->withToken($token)->getJson($this->site.'/atendimento/conversa')->assertNotFound(); // o cabeçalho Authorization não vale
+        $this->withToken($token)->getJson('/api/public/site/chat', $this->siteHeaders())->assertNotFound(); // o cabeçalho Authorization não vale
+        $this->getJson('/api/public/site/chat', ['X-Chat-Token' => $token])->assertUnauthorized(); // sem a chave do site
         $show = $this->show($token)->assertOk();
         $this->assertSame('no-store, private', $show->headers->get('Cache-Control'));
         $this->assertSame(['me', 'auto'], array_column($show->json('messages'), 'from'));
 
-        // Escrever pela central de ajuda (a mesma conversa nos dois domínios), com a página do artigo; a mensagem renova o cookie.
-        $fromDocs = $this->send($token, ['text' => 'Achei aqui o artigo', 'pagina' => $this->docs.'/primeiros-passos/tela-inicial#topo'], $this->docs)->assertOk();
-        $this->assertSame($token, $fromDocs->getCookie(SiteSupport::COOKIE, false)->getValue());
+        // Escrever pela central de ajuda (a mesma conversa nos dois domínios), com a página do artigo.
+        $this->send($token, ['text' => 'Achei aqui o artigo', 'pagina' => $this->docs.'/primeiros-passos/tela-inicial#topo'], $this->docs)->assertOk();
         $this->assertSame(['me', 'auto', 'me'], array_column($this->show($token, [], $this->docs)->json('messages'), 'from'));
         $this->assertSame('docs.odsign.com.br/primeiros-passos/tela-inicial', SupportMessage::where('direction', 'in')->latest('id')->first()->page);
         // Página de outro domínio ou com caracteres estranhos é ignorada.
@@ -233,18 +248,6 @@ class SupportSiteChatTest extends TestCase
         $this->assertSame([null, null], SupportMessage::where('direction', 'in')->latest('id')->limit(2)->pluck('page')->all());
         $this->assertSame(0, WhatsappMessage::count(), 'nada sai pelo WhatsApp');
 
-        // Pedidos que mudam alguma coisa: só em JSON e só do site ou da central (o Origin do navegador).
-        $this->withUnencryptedCookie(SiteSupport::COOKIE, $token)->withHeader('Origin', 'https://golpe.example')->postJson($this->site.'/atendimento/conversa', ['text' => 'oi'])->assertForbidden();
-        $this->withUnencryptedCookie(SiteSupport::COOKIE, $token)->withHeader('Origin', 'https://docs.odsign.com.br')->postJson($this->site.'/atendimento/conversa', ['text' => 'pela central'])->assertOk();
-        $this->withUnencryptedCookie(SiteSupport::COOKIE, $token)->post($this->site.'/atendimento/conversa', ['text' => 'formulário'])->assertStatus(415);
-        $this->withHeader('Origin', 'https://golpe.example')->postJson($this->site.'/atendimento/iniciar', $this->form(['celular' => '(11) 91234-5678']))->assertForbidden();
-
-        // Sair da conversa: o cookie é apagado (a conversa continua no Chat da equipe).
-        $this->flushHeaders();
-        $leave = $this->withUnencryptedCookie(SiteSupport::COOKIE, $token)->postJson($this->docs.'/atendimento/sair')->assertNoContent();
-        $cleared = $leave->getCookie(SiteSupport::COOKIE, false);
-        $this->assertTrue($cleared->isCleared());
-        $this->assertSame(['/atendimento', 'odsign.com.br'], [$cleared->getPath(), $cleared->getDomain()]);
         $this->assertSame(1, SupportConversation::count());
     }
 
@@ -426,7 +429,7 @@ class SupportSiteChatTest extends TestCase
         $fromDocs = SupportConversation::create(['channel' => 'site', 'contact_id' => $old->id, 'name' => 'Ana', 'mode' => 'ai', 'origin' => ['page' => 'docs.odsign.com.br/primeiros-passos'], 'last_message_at' => now()]);
         $this->postJson($this->app('superadmin.whatsapp.chat.send', $fromDocs), ['text' => 'Oi! Respondendo pela central.'])->assertOk();
         $mail = collect(Mail::queued(EnvelopeNotification::class))->filter(fn ($m) => $m->hasTo('ana2@cliente.test'))->sole();
-        $this->assertSame([route('docs.home', ['atendimento' => 1]), 'Continuar no site'], [$mail->actionUrl, $mail->actionText]);
+        $this->assertSame(['https://docs.odsign.com.br/?atendimento=1', 'Continuar no site'], [$mail->actionUrl, $mail->actionText]);
         $this->assertSame('email', $this->getJson($this->app('superadmin.whatsapp.chat.show', $fromDocs))->json('conversation.site.reply_notice'));
 
         // O chat da pessoa traz as respostas da equipe.
@@ -494,7 +497,7 @@ class SupportSiteChatTest extends TestCase
     public function test_start_limits_per_phone_per_ip_and_per_minute(): void
     {
         $this->enable();
-        [$perPhone] = SiteChatController::START_LIMITS['phone'];
+        [$perPhone] = PublicSiteController::START_LIMITS['phone'];
         for ($i = 1; $i <= $perPhone; $i++) {
             $this->start()->assertCreated();
         }
@@ -504,13 +507,15 @@ class SupportSiteChatTest extends TestCase
 
         // Conversas começadas pelo mesmo IP na hora (só as que passaram pela validação contam).
         $this->travel(61)->minutes();
-        [$perIp] = SiteChatController::START_LIMITS['ip'];
+        [$perIp] = PublicSiteController::START_LIMITS['ip'];
         for ($i = 1; $i <= $perIp; $i++) {
             $this->travel(61)->seconds(); // o limite de pedidos por minuto fica à parte
             $this->start(['celular' => sprintf('(11) 9%04d-%04d', 1000 + $i, 2000 + $i)])->assertCreated();
         }
         $this->travel(61)->seconds();
         $this->start(['celular' => '(11) 98888-7777'])->assertStatus(429)->assertJsonPath('message', 'Muitas conversas começadas agora. Tente de novo mais tarde ou escreva pelo formulário de contato.');
+        // O limite é por quem está no site (o IP repassado pelo site), não pelo IP do servidor do site.
+        $this->start(['celular' => '(11) 98888-7777'], '', '198.51.100.20')->assertCreated();
 
         // Pedidos por minuto (também os recusados pela validação), com a mensagem em português.
         $this->travel(61)->minutes();

@@ -11,6 +11,7 @@ use App\Models\OauthRefreshToken;
 use App\Models\User;
 use App\Services\Auth\AppLogins;
 use App\Services\Auth\LoginHandoffs;
+use App\Services\Help\HelpCenter;
 use App\Services\PhoneVerification;
 use App\Support\AuthDomain;
 use Illuminate\Http\Request;
@@ -525,7 +526,7 @@ class OAuthServer
             'revocation_endpoint_auth_methods_supported' => ['client_secret_basic', 'client_secret_post'],
             'scopes_supported' => array_keys(self::SCOPES),
             'authorization_response_iss_parameter_supported' => true,
-            'service_documentation' => config('site.enabled') ? 'https://'.config('site.docs_domain').'/integracoes/aplicativos-conectados' : null,
+            'service_documentation' => HelpCenter::url('integracoes/aplicativos-conectados'),
         ];
     }
 

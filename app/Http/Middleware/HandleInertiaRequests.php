@@ -85,11 +85,11 @@ class HandleInertiaRequests extends Middleware
         try {
             $chat = AppSupport::availableFor($user);
 
-            return ['chat' => $chat, 'unread' => $chat ? AppSupport::unread($user) : 0, 'docs' => (bool) config('site.enabled')];
+            return ['chat' => $chat, 'unread' => $chat ? AppSupport::unread($user) : 0, 'docs' => filled(config('site.docs_domain'))];
         } catch (\Throwable $e) {
             report($e);
 
-            return ['chat' => false, 'unread' => 0, 'docs' => (bool) config('site.enabled')];
+            return ['chat' => false, 'unread' => 0, 'docs' => filled(config('site.docs_domain'))];
         }
     }
 

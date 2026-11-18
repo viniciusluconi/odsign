@@ -10,9 +10,9 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\Billing\BillingService;
 use App\Services\Billing\FreePlanService;
+use App\Services\Billing\PlanCatalog;
 use App\Services\Billing\TrialService;
 use App\Services\Notifications\NotificationCatalog;
-use App\Services\Site\PlanCatalog;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -191,7 +191,7 @@ class FreePlanPeriodTest extends TestCase
         $this->assertSame('A conta foi suspensa até contratar um plano em Plano e cobrança.', $this->presented($late, 'billing.trial_ended')['body']);
     }
 
-    public function test_site_signup_and_superadmin_show_the_free_days(): void
+    public function test_site_data_signup_and_superadmin_show_the_free_days(): void
     {
         $this->free->update(['trial_days' => 30]);
         $offer = collect(app(PlanCatalog::class)->offers())->firstWhere('name', 'Starter');
@@ -205,8 +205,8 @@ class FreePlanPeriodTest extends TestCase
         $this->assertSame(45, $this->free->fresh()->freeDays());
         $this->get(route('superadmin.plans.index'))->assertInertia(fn (Assert $p) => $p->where('plans', fn ($plans) => collect($plans)->firstWhere('id', $this->free->id)['free_days'] === 45));
 
-        $html = $this->get('http://'.config('site.domain').'/planos')->assertOk()->getContent();
-        $this->assertStringContainsString('por 45 dias, sem cartão de crédito', $html);
-        $this->assertStringContainsString('Grátis por 45 dias', $html, 'no comparativo');
+        // O site (fora do app) monta os cartões e o comparativo com os dados de /api/public/site.
+        $site = $this->getJson('/api/public/site')->assertOk()->assertJsonPath('free_plan.days', 45);
+        $this->assertSame(45, collect($site->json('plans.offers'))->firstWhere('name', 'Starter')['free_days']);
     }
 }

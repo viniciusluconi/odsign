@@ -185,8 +185,8 @@
             "app/Services/FeatureManager.php",
             "app/Models/Plan.php",
             "app/Models/Account.php",
-            "app/Services/Site/PlanCatalog.php",
-            "config/site.php"
+            "app/Services/Billing/PlanCatalog.php",
+            "config/plans.php"
         ]
     },
     "relatorios": {

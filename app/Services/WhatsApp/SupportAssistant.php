@@ -10,15 +10,15 @@ use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
 use App\Services\Ai\AnthropicService;
-use App\Services\Docs\DocsRepository;
+use App\Services\Billing\PlanCatalog;
 use App\Services\Docs\ProductReference;
+use App\Services\Help\HelpCenter;
 use App\Services\Journeys\JourneyService;
-use App\Services\Site\PlanCatalog;
 use App\Services\Support\AppSupport;
 use App\Services\Support\SiteSupport;
 use App\Services\Verification\EmailCodes;
+use App\Support\Brand;
 use App\Support\Dates;
-use App\Support\SiteKit;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -154,7 +154,7 @@ class SupportAssistant
     /** Canal da resposta em andamento (whatsapp | app | site): prompt e ferramentas de callModel. Null: WhatsApp. */
     protected ?string $channel = null;
 
-    public function __construct(protected AnthropicService $ai, protected WhatsAppService $whatsapp, protected WhatsAppChat $chat, protected DocsRepository $docs) {}
+    public function __construct(protected AnthropicService $ai, protected WhatsAppService $whatsapp, protected WhatsAppChat $chat, protected HelpCenter $docs) {}
 
     /** @return array{enabled: bool, instructions: string, reference_inline: bool} */
     public static function settings(): array
@@ -1148,7 +1148,7 @@ PROMPT;
             return ["## Referência do produto\n(ainda não gerada: use a central de ajuda)", false];
         }
         if ($this->inlineOverride ?? self::settings()['reference_inline']) {
-            $full = $pages->map(fn ($p) => SiteKit::brand((string) file_get_contents($p['path'])));
+            $full = $pages->map(fn ($p) => Brand::apply((string) file_get_contents($p['path'])));
             if ($full->sum(fn ($t) => mb_strlen($t)) <= self::REFERENCE_INLINE_CHARS) {
                 return ["## Referência do produto (gerada do código)\n\n".$pages->map(fn ($p, $i) => "<!-- {$p['ref']} -->\n".trim($full[$i]))->implode("\n\n"), true];
             }

@@ -25,8 +25,8 @@ use App\Models\UserNotification;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
 use App\Services\Ai\AnthropicService;
-use App\Services\Docs\DocsRepository;
 use App\Services\Docs\ProductReference;
+use App\Services\Help\HelpCenter;
 use App\Services\IntegrationConfigurator;
 use App\Services\Journeys\JourneyService;
 use App\Services\Verification\EmailCodes;
@@ -36,8 +36,8 @@ use App\Services\WhatsApp\SupportTools;
 use App\Services\WhatsApp\WhatsAppChat;
 use App\Services\WhatsApp\WhatsAppInbound;
 use App\Services\WhatsApp\WhatsAppService;
+use App\Support\Brand;
 use App\Support\Phone;
-use App\Support\SiteKit;
 use Closure;
 use Database\Seeders\PlanCatalogSeeder;
 use GuzzleHttp\Psr7\Request as PsrRequest;
@@ -566,7 +566,7 @@ class AssistantEvalTest extends TestCase
     protected function recorder(string $mode, array $case): SupportAssistant
     {
         $ai = $mode === 'api' ? $this->apiService($case) : AnthropicService::fromIntegration();
-        $recorder = new class($ai, app(WhatsAppService::class), app(WhatsAppChat::class), app(DocsRepository::class)) extends SupportAssistant
+        $recorder = new class($ai, app(WhatsAppService::class), app(WhatsAppChat::class), app(HelpCenter::class)) extends SupportAssistant
         {
             /** @var list<array<string, mixed>> */
             public array $calls = [];
@@ -1221,8 +1221,8 @@ class AssistantEvalTest extends TestCase
     protected function judgeSystem(): string
     {
         if (self::$judgeSystem === null) {
-            $reference = app(ProductReference::class)->pages()->map(fn (array $p) => "<!-- {$p['ref']} -->\n".trim(SiteKit::brand((string) file_get_contents($p['path']))))->implode("\n\n");
-            $articles = app(DocsRepository::class)->articles()->map(fn (array $a) => "- {$a['title']} — {$a['url']}: {$a['description']}")->implode("\n");
+            $reference = app(ProductReference::class)->pages()->map(fn (array $p) => "<!-- {$p['ref']} -->\n".trim(Brand::apply((string) file_get_contents($p['path']))))->implode("\n\n");
+            $articles = app(HelpCenter::class)->articles()->map(fn (array $a) => "- {$a['title']} — {$a['url']}: {$a['description']}")->implode("\n");
             self::$judgeSystem = Judge::system($reference, $articles, JourneyService::settings()['support_hours']);
         }
 

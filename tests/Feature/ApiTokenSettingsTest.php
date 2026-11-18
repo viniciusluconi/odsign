@@ -82,11 +82,10 @@ class ApiTokenSettingsTest extends TestCase
         $this->actingAs(User::factory()->create());
         $this->get(route('settings.account'))->assertInertia(fn ($p) => $p->component('Settings/Account')->missing('tokens')->missing('newToken'));
 
-        config(['site.enabled' => true]);
         $docs = 'https://'.config('site.docs_domain');
         $this->get(route('settings.api'))->assertInertia(fn ($p) => $p->where('docs.reference', "{$docs}/api")
             ->where('docs.token', "{$docs}/integracoes/token-de-api")->where('docs.signature', "{$docs}/integracoes/validar-webhooks"));
-        config(['site.enabled' => false]);
+        config(['site.docs_domain' => '']);
         $this->get(route('settings.api'))->assertInertia(fn ($p) => $p->where('docs', null));
     }
 }

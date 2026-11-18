@@ -16,6 +16,7 @@ use App\Services\Marketing\ConversionTracker;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Sms\SmsService;
 use App\Support\SignupOrigin;
+use App\Support\SiteLinks;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use RuntimeException;
@@ -54,12 +55,12 @@ class SignupService
     /** Link configurado em Configurações gerais ou, sem ele, a página do site (odsign.com.br/termos-de-uso). */
     public function termsUrl(): ?string
     {
-        return Setting::get('signup.terms_url') ?: (config('site.enabled') ? 'https://'.config('site.domain').'/termos-de-uso' : null);
+        return Setting::get('signup.terms_url') ?: SiteLinks::terms();
     }
 
     public function privacyUrl(): ?string
     {
-        return Setting::get('signup.privacy_url') ?: (config('site.enabled') ? 'https://'.config('site.domain').'/privacidade' : null);
+        return Setting::get('signup.privacy_url') ?: SiteLinks::privacy();
     }
 
     /** O que impede o cadastro agora (vazio = disponível). @return list<string> */

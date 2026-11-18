@@ -1,7 +1,7 @@
 # Política de privacidade 2.11 — rascunho para revisão
 
 **Situação:** rascunho de 18/11/2026, **não publicado**. A versão no ar continua a 2.10 (`App\Support\LegalInfo::VERSION`,
-`resources/views/site/legal/privacy.blade.php`). Precisa da revisão do dono e do jurídico antes de ir ao ar.
+a página `/privacidade` do site, que fica fora deste repositório). Precisa da revisão do dono e do jurídico antes de ir ao ar.
 
 **Por que muda:** a medição da origem dos clientes (`docs/modulos/medicao-e-atribuicao.md`) passa a guardar o
 identificador do clique dos anúncios, a página de entrada, o domínio de onde a pessoa veio, o momento da chegada e os
@@ -112,7 +112,7 @@ Versão **2.11**, vigente desde a data da publicação (atualizar `LegalInfo::VE
 
 ## Para publicar (depois da revisão)
 
-1. Aplicar os textos acima em `resources/views/site/legal/privacy.blade.php` e subir `LegalInfo::VERSION` para `2.11`
+1. Aplicar os textos acima na página `/privacidade` do site (fora deste repositório) e subir `LegalInfo::VERSION` para `2.11`
    (com `EFFECTIVE` na data), ajustando o `SignupOriginTest::test_privacy_policy_explains_the_signup_origin`.
 2. Avisar os administradores das contas (seção 16) antes da vigência.
 3. Ligar, em Superadmin › Cobranças › Origem dos clientes, "Guardar os identificadores de clique".

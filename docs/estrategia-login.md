@@ -68,7 +68,7 @@ Onde está cada parte: CLAUDE.md, `docs/instalacao.md` (endereço do login), `do
 | O site e a central apontam para `/cadastro`, `/contratar/{plano}` e o login do app | `components/site/cta.blade.php`, `docs-layout.blade.php`, `PlanCatalog` |
 | `/contratar/{plano}` guarda o plano na sessão e manda ao cadastro com `?plano=` (planos pagos) | `CheckoutController::start` |
 | Nenhum pacote de OAuth instalado, nenhuma CSP no app e o bloco `app.odsign.com.br` do Caddy sem HSTS | `composer.json`, `docker/caddy/Caddyfile` |
-| Os documentos legais 2.4 listam os endereços do serviço | `LegalInfo::VERSION`, `resources/views/site/legal` |
+| Os documentos legais 2.4 listam os endereços do serviço | `LegalInfo::VERSION`; os textos ficam no site (fora deste repositório) |
 
 ## 3. Fase 1: secure.odsign.com.br
 

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * Identificação do prestador nos documentos legais do site (Termos de uso, Política de privacidade e Acordo de
- * tratamento de dados) e no rodapé (Decreto 7.962/2013, art. 2º). Vem de config('site.legal') (.env LEGAL_*); sem
+ * tratamento de dados) e no rodapé (Decreto 7.962/2013, art. 2º). Vem de config('legal') (.env LEGAL_*); sem
  * razão social ou CNPJ configurados, usa os do certificado do selo ICP-Brasil ativo (o mesmo titular que assina os
  * documentos concluídos), nunca o de uma credencial de desenvolvimento.
  */
@@ -55,7 +55,7 @@ class LegalInfo
     /** @return array{company: ?string, cnpj: ?string, address: ?string, dpo_name: ?string, dpo_email: ?string, privacy_url: string, report: ?string, report_url: ?string, version: string, effective: string} */
     public static function get(): array
     {
-        $cfg = (array) config('site.legal', []);
+        $cfg = (array) config('legal', []);
         $operator = Cache::remember('site.legal.operator', 600, function () {
             try {
                 $cert = SealCertificate::current();
@@ -76,7 +76,7 @@ class LegalInfo
             'address' => trim((string) ($cfg['address'] ?? '')) ?: null,
             'dpo_name' => trim((string) ($cfg['dpo_name'] ?? '')) ?: null,
             'dpo_email' => filter_var($cfg['dpo_email'] ?? '', FILTER_VALIDATE_EMAIL) ?: null,
-            'privacy_url' => route('site.contact', ['assunto' => 'privacidade']),
+            'privacy_url' => SiteLinks::contact('privacidade'),
             'report' => $report ?: null,
             'report_url' => $report === '' ? null : (filter_var($report, FILTER_VALIDATE_EMAIL) ? 'mailto:'.$report : $report),
             'version' => self::VERSION,
@@ -88,7 +88,7 @@ class LegalInfo
     public static function party(?array $legal = null): string
     {
         $legal ??= self::get();
-        $name = $legal['company'] ?: 'a empresa responsável pelo '.SiteKit::name();
+        $name = $legal['company'] ?: 'a empresa responsável pelo '.Brand::name();
 
         return $name.($legal['cnpj'] ? ', inscrita no CNPJ sob o nº '.$legal['cnpj'] : '').($legal['address'] ? ', com sede em '.$legal['address'] : '');
     }

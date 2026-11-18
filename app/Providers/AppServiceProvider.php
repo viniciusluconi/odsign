@@ -15,7 +15,6 @@ use App\Services\Git\GitRepository;
 use App\Services\IntegrationConfigurator;
 use App\Services\Journeys\JourneyService;
 use App\Services\OAuth\OAuthServer;
-use App\Services\Support\SiteSupport;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -64,29 +63,13 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(10)->by('support-send:'.($r->user()?->id ?: $r->ip())),
             Limit::perHour(60)->by('support-send-hour:'.($r->user()?->id ?: $r->ip())),
         ]);
-        // Chat do site (sem login, SiteSupport): pedidos por minuto (as conversas começadas por IP, por e-mail e no total
-        // do dia ficam em SiteChatController::START_LIMITS); consultar e escrever, por conversa (o cookie) e por IP.
-        // Mensagem em português para o chat.
+        // Chat do site (sem login, SiteSupport), pela API pública que o site (fora deste app) chama com a chave dele: pedidos
+        // por minuto (as conversas começadas por IP, por celular e no total do dia ficam em PublicSiteController::START_LIMITS);
+        // consultar e escrever, por conversa (o X-Chat-Token) e por quem está no site (o X-Visitor-Ip repassado; o IP do
+        // pedido é o do servidor do site). Mensagem em português para o chat.
         $siteChat = fn (Limit $limit) => $limit->response(fn (Request $r, array $headers) => response()->json(
             ['message' => 'Muitas tentativas seguidas. Espere um pouco e tente de novo.'], 429, $headers + ['Cache-Control' => 'no-store, private'],
         ));
-        // A conversa pelo cookie; sem ele (quem ainda não começou), pelo IP: nunca uma chave só para todos.
-        $siteToken = fn (Request $r) => is_string($t = $r->cookie(SiteSupport::COOKIE)) && $t !== '' ? 'conversa:'.sha1($t) : 'ip:'.$r->ip();
-        RateLimiter::for('site-chat-start', fn (Request $r) => array_map($siteChat, [
-            Limit::perMinute(10)->by('site-chat-form:'.$r->ip()),
-        ]));
-        RateLimiter::for('site-chat-poll', fn (Request $r) => array_map($siteChat, [
-            Limit::perMinute(90)->by('site-chat-poll:'.$siteToken($r)),
-            Limit::perMinute(240)->by('site-chat-poll-ip:'.$r->ip()),
-        ]));
-        RateLimiter::for('site-chat-send', fn (Request $r) => array_map($siteChat, [
-            Limit::perMinute(10)->by('site-chat-send:'.$siteToken($r)),
-            Limit::perHour(60)->by('site-chat-send-hour:'.$siteToken($r)),
-            Limit::perMinute(30)->by('site-chat-send-ip:'.$r->ip()),
-        ]));
-
-        // Os mesmos baldes para o chat pela API pública que o site (fora deste app) chama com a chave dele: a conversa
-        // pelo X-Chat-Token e quem está no site pelo X-Visitor-Ip repassado (o IP do pedido é o do servidor do site).
         $visitor = fn (Request $r) => SiteApiKey::visitorIp($r);
         $apiToken = fn (Request $r) => is_string($t = $r->header('X-Chat-Token')) && $t !== '' ? 'conversa:'.sha1($t) : 'ip:'.$visitor($r);
         RateLimiter::for('site-api-chat-start', fn (Request $r) => array_map($siteChat, [

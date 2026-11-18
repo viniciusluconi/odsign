@@ -13,13 +13,13 @@ use App\Models\Webhook;
 use App\Services\Billing\AccountUsage;
 use App\Services\OAuth\OAuthServer;
 use App\Services\SignerAttachments;
-use App\Support\SiteKit;
+use App\Support\Brand;
 
 /**
  * Contrato da API REST v1 (OpenAPI 3.1), montado a partir das constantes do código (estados, tipos, formas de
  * autenticação, eventos de webhook): a lista nunca fica diferente do que a API aceita. Fonte única de:
- * - docs.odsign.com.br/api (referência interativa, App\Services\Docs\ApiReference);
- * - docs.odsign.com.br/api/openapi.json e /api/openapi.yaml (Postman, Insomnia, geradores de SDK);
+ * - /api/openapi.json e /api/openapi.yaml do app (Postman, Insomnia, geradores de SDK), lidos também pela referência
+ *   interativa da central de ajuda, que fica no site (fora deste app), junto com /api/public/site (api);
  * - docs/openapi.yaml no repositório (php artisan api:spec; o teste confere se está em dia).
  *
  * Descrições em Markdown. Extensões próprias: x-odsign-sample (valores dos exemplos de código e do console),
@@ -48,7 +48,7 @@ class OpenApiSpec
     /** @return array<string, mixed> */
     public static function document(): array
     {
-        $name = SiteKit::name();
+        $name = Brand::name();
         $site = 'https://'.config('site.domain');
         $docs = 'https://'.config('site.docs_domain');
 

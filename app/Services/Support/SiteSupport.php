@@ -14,7 +14,6 @@ use App\Support\Dates;
 use App\Support\Phone;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
-use Symfony\Component\HttpFoundation\Cookie;
 
 /**
  * Chat do site e da central de ajuda (fase 2 do suporte por IA, docs/estrategia-suporte-ia.md): o canal "site" do
@@ -32,9 +31,8 @@ use Symfony\Component\HttpFoundation\Cookie;
  *   "Agora não" tira o contato do marketing), para a jornada de quem conversou e não se cadastrou
  *   (App\Services\Journeys). O contato entra na agenda do Chat do WhatsApp (WhatsAppChat::contacts).
  * - A conversa fica presa a um token aleatório de TOKEN_LENGTH caracteres, guardado no banco só como hash (token_hash)
- *   e no navegador no cookie COOKIE: HttpOnly (o JavaScript da página não lê), só nos caminhos /atendimento e no
- *   domínio principal (cookieDomain), para o site e a central de ajuda dividirem a mesma conversa. Sem o cookie, a
- *   conversa não abre; Sair da conversa apaga o cookie (a conversa continua com a equipe).
+ *   e entregue ao site (que fica fora deste app e o guarda num cookie dele), que o repassa em cada pedido à API pública
+ *   (App\Http\Controllers\Api\PublicSiteController, cabeçalho X-Chat-Token). Sem o token, a conversa não abre.
  * - Dados da conta só depois do código no e-mail da conta (SupportTools, como no WhatsApp).
  * - A resposta da equipe aparece no chat e, quando a pessoa não está com ele aberto, vai pelo WhatsApp informado
  *   (modelo de utilidade da ação support_reply; nas conversas antigas, por e-mail) (AppSupport::notifyContact).
@@ -59,12 +57,6 @@ class SiteSupport extends AppSupport
 
     /** Tamanho do token do visitante (letras e números; o banco guarda só o SHA-256). */
     public const TOKEN_LENGTH = 40;
-
-    /** Cookie com o token da conversa (HttpOnly, só em /atendimento, no domínio principal do site). */
-    public const COOKIE = 'odsign_atendimento';
-
-    /** Validade do cookie, renovada a cada mensagem: a resposta da equipe por e-mail ainda abre a conversa. */
-    public const COOKIE_DAYS = 30;
 
     /** @return array{enabled: bool, daily_budget_usd: float} */
     public static function settings(): array
@@ -173,7 +165,7 @@ class SiteSupport extends AppSupport
      * Começa a conversa (o roteiro do chat terminou): o contato do celular (um por número; o que já confirmou a
      * identidade não tem o nome trocado), a ligação com o cadastro do mesmo celular (só como pista, como no WhatsApp), a
      * conversa com um token novo e a primeira mensagem, que já segue para a IA (ou para a equipe). Devolve o token, a
-     * única vez que ele existe em texto (vai só no cookie, nunca no corpo da resposta).
+     * única vez que ele existe em texto (o site guarda no cookie dele).
      *
      * @param  array{nome: string, celular: string, mensagem: string, pagina?: ?string}  $form
      * @param  array{page?: ?string, referrer?: ?string, utm?: array<string, string>}  $origin
@@ -242,51 +234,6 @@ class SiteSupport extends AppSupport
         }
         app(MarketingConsent::class)->setContact($contact, $accept, 'site_chat', MarketingConsent::contactText(), $ip, $userAgent);
         ActivityLog::record($accept ? 'support_offers_accepted' : 'support_offers_declined', $c);
-    }
-
-    /**
-     * Domínio do cookie da conversa: o do site quando a central de ajuda é um subdomínio dele (odsign.com.br e
-     * docs.odsign.com.br dividem a conversa). Domínios sem relação: null (cookie só do próprio domínio, sem dividir;
-     * um sufixo comum como "com.br" seria recusado pelo navegador).
-     */
-    public static function cookieDomain(): ?string
-    {
-        $site = mb_strtolower(trim((string) config('site.domain')));
-        $docs = mb_strtolower(trim((string) config('site.docs_domain')));
-        if ($site === '' || $docs === '') {
-            return null;
-        }
-        if ($docs === $site || str_ends_with($docs, '.'.$site)) {
-            return $site;
-        }
-
-        return str_ends_with($site, '.'.$docs) ? $docs : null;
-    }
-
-    /** O cookie com o token (renovado a cada mensagem). */
-    public static function cookie(string $token, bool $secure): Cookie
-    {
-        return cookie(self::COOKIE, $token, self::COOKIE_DAYS * 24 * 60, '/atendimento', self::cookieDomain(), $secure, true, false, 'lax');
-    }
-
-    /** Apaga o cookie (Sair da conversa ou token que não abre mais nada). */
-    public static function forgetCookie(bool $secure): Cookie
-    {
-        return cookie(self::COOKIE, '', -2628000, '/atendimento', self::cookieDomain(), $secure, true, false, 'lax');
-    }
-
-    /**
-     * Pedido que muda alguma coisa vindo de outro lugar: só o site e a central de ajuda (o Origin do navegador). Sem o
-     * Origin (navegador antigo ou programa), vale: quem não está na página também não tem o cookie da pessoa.
-     */
-    public static function trustedOrigin(?string $origin): bool
-    {
-        if ($origin === null || $origin === '') {
-            return true;
-        }
-        $host = mb_strtolower((string) parse_url($origin, PHP_URL_HOST));
-
-        return $host !== '' && in_array($host, array_filter([mb_strtolower((string) config('site.domain')), mb_strtolower((string) config('site.docs_domain'))]), true);
     }
 
     /** A conversa do token que o navegador mandou (null: token inválido, de outra conversa ou apagada). */

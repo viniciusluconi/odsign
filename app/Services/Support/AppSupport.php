@@ -9,6 +9,7 @@ use App\Models\SupportConversation;
 use App\Models\SupportMessage;
 use App\Models\User;
 use App\Services\Docs\ProductReference;
+use App\Services\Help\HelpCenter;
 use App\Services\Journeys\JourneyService;
 use App\Services\Notifications\NotificationCatalog;
 use App\Services\Notifications\NotificationCenter;
@@ -18,10 +19,10 @@ use App\Services\WhatsApp\SupportAssistant;
 use App\Services\WhatsApp\WhatsAppChat;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Phone;
+use App\Support\SiteLinks;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Route;
 
 /**
  * Chat do app (painel Ajuda): o canal "app" do atendimento, com a mesma IA (SupportAssistant) e o mesmo Chat do
@@ -413,8 +414,8 @@ class AppSupport
         try {
             // O token fica no navegador, por domínio: o link volta para onde a conversa começou (site ou central).
             $docs = str_starts_with((string) ($c->origin['page'] ?? ''), mb_strtolower((string) config('site.docs_domain')).'/') || ($c->origin['page'] ?? '') === mb_strtolower((string) config('site.docs_domain'));
-            $home = $docs && Route::has('docs.home') ? 'docs.home' : 'site.home';
-            $url = Route::has($home) ? route($home, ['atendimento' => 1]) : (string) config('app.url');
+            $home = $docs ? HelpCenter::url() : SiteLinks::url();
+            $url = $home ? rtrim($home, '/').'/?atendimento=1' : (string) config('app.url');
             app(Notifier::class)->plain($email, 'Resposta do atendimento do ODSign', 'A equipe do ODSign respondeu', [], 'Continuar no site', $url, 'Se não foi você que escreveu no chat do site do ODSign, ignore este e-mail.', [
                 'icon' => 'lembrete',
                 'lead' => 'Você escreveu no chat do site do ODSign e a equipe respondeu. A conversa continua no chat do site, no mesmo navegador em que você escreveu.',

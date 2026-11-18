@@ -442,8 +442,8 @@ class SettingsController extends Controller
                 'scopes' => collect($c->scopes ?? [])->filter(fn ($s) => isset(OAuthServer::SCOPES[$s]))->map(fn ($s) => ['key' => $s, 'label' => OAuthServer::SCOPES[$s]['label']])->values(),
             ]),
             'webhookTimeout' => min(60, max(1, (int) config('services.webhooks.timeout', 10))),
-            // Central de ajuda e referência da API (com o site desligado, os domínios não respondem).
-            'docs' => config('site.enabled') ? [
+            // Central de ajuda e referência da API (no site, fora deste app; sem DOCS_DOMAIN, sem os links).
+            'docs' => filled(config('site.docs_domain')) ? [
                 'reference' => "{$docs}/api", 'quickstart' => "{$docs}/integracoes/inicio-rapido-da-api", 'token' => "{$docs}/integracoes/token-de-api",
                 'webhooks' => "{$docs}/integracoes/webhooks", 'signature' => "{$docs}/integracoes/validar-webhooks", 'events' => "{$docs}/api#eventos",
             ] : null,

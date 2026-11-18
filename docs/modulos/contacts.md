@@ -22,7 +22,7 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
 | `resources/js/Pages/Contacts/Index.vue` | Tabela (avatar, nome, e-mail, celular, CPF ou CNPJ, empresa; colunas secundárias escondidas no celular), pesquisa, filtro **Exibir** (Ativos/Eliminados), seleção em lote, gaveta **Adicionar/Editar contato**. |
 | `resources/js/Pages/Envelopes/Prepare.vue` + `UiAutocomplete` | Sugestões do campo **Nome** (**Contato** / **Envio recente**), ligação do destinatário (`linked`, `autoLink` ao sair do campo) e **Adicionar aos contatos** em **Mais opções**. |
 | `resources/js/Layouts/AppLayout.vue`, `GlobalSearch.vue` | Item **Contatos** do menu (com a funcionalidade e com conta) e grupo da busca global. |
-| Ajuda e assistente | `resources/docs/organizacao/contatos.md`; referência do assistente `resources/assistant/referencia/contatos.md` (`ProductReference`, área `contatos`). |
+| Ajuda e assistente | artigo `organizacao/contatos` da central (no site, fora deste repositório); referência do assistente `resources/assistant/referencia/contatos.md` (`ProductReference`, área `contatos`). |
 
 ## Regras importantes
 
@@ -82,7 +82,7 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
 - `AppLayout.vue`: item **Contatos** só com conta; `Prepare.vue`: sem conta, sem sugestões e sem **Adicionar aos
   contatos** (`hasBook`).
 - `Contacts/Index.vue`: texto da pesquisa vazia e `preserveScroll` no Restaurar.
-- `resources/docs/organizacao/contatos.md`: nota e problemas comuns alinhados à funcionalidade de base.
+- Artigo `organizacao/contatos` da central (no site): nota e problemas comuns alinhados à funcionalidade de base.
 - `docs/pendencias.md`: linha da revisão.
 - Testes novos em `tests/Feature/ContactListTest.php`: `test_a_user_without_an_account_has_no_contact_book`,
   `test_searching_for_zero_filters_and_restoring_twice_logs_once` e o restaurar de contato eliminado de outra conta.

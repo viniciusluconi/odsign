@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
 use App\Services\Consent\MarketingConsent;
+use App\Services\Help\HelpCenter;
 use App\Services\SignupService;
 use App\Services\WhatsApp\WhatsAppActions;
 use App\Services\WhatsApp\WhatsAppService;
@@ -771,7 +772,7 @@ class JourneyService
     protected function target(string $target, JourneySend $row, ?Account $account): string
     {
         if (str_starts_with($target, 'help:')) {
-            return 'https://'.config('site.docs_domain').'/'.substr($target, 5);
+            return (string) HelpCenter::url(substr($target, 5));
         }
         if (str_starts_with($target, 'site:')) {
             return 'https://'.config('site.domain').'/'.ltrim(substr($target, 5), '/');

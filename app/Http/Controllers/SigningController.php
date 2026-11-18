@@ -116,11 +116,11 @@ class SigningController extends Controller
             'savedSignature' => $default ? ['full_name' => $default->full_name, 'initials' => $default->initials, 'type' => $default->type, 'font' => $default->font] : null,
             // Depois de assinar, um convite discreto para conhecer o ODSign (só com o cadastro público ligado e para quem
             // não tem conta aberta), com a origem na UTM.
-            'signupUrl' => in_array($state, ['signed', 'finalizing', 'completed'], true) && ! $user && config('site.enabled') && app(SignupService::class)->available()
+            'signupUrl' => in_array($state, ['signed', 'finalizing', 'completed'], true) && ! $user && filled(config('site.domain')) && app(SignupService::class)->available()
                 ? 'https://'.config('site.domain').'/cadastro?utm_source=assinatura&utm_medium=pagina-de-assinatura'
                 : null,
             // "Tecnologia ODSign" do rodapé: o site, com a campanha da página de assinatura (nunca oferta a quem assina).
-            'siteUrl' => config('site.enabled') ? 'https://'.config('site.domain').'/?utm_source=assinatura&utm_medium=pagina-de-assinatura&utm_campaign=tecnologia' : null,
+            'siteUrl' => filled(config('site.domain')) ? 'https://'.config('site.domain').'/?utm_source=assinatura&utm_medium=pagina-de-assinatura&utm_campaign=tecnologia' : null,
         ]);
     }
 
