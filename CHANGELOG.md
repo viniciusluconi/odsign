@@ -1,5 +1,43 @@
 # Histórico de versões
 
+## [1.1.0] — 18/11/2026
+
+### Notas da revisão
+
+A versão 1.1.0 permite rodar o ODSign na hospedagem compartilhada da Hostinger (modo HOSTING=shared), sem Docker nem processos permanentes. Ela também reforça a segurança e ganha medição da origem dos clientes. Sem a variável, a VPS segue igual.
+
+Trocar o e-mail ou um celular confirmado passa a pedir a senha atual. O e-mail novo só vale após confirmação. Os links de senha e convite saem na hora. O Superadmin ganha o relatório Origem dos clientes, o programa de parceiros e o Pull remote. O envio de conversões para anúncios vem desligado.
+
+Há cinco migrações novas. Na Hostinger, configure o cron do hPanel para o schedule:run e preencha QPDF_BINARY e similares no .env. Na VPS, rode de novo os instaladores dos agentes. Mailpit e S3 de teste saem da produção.
+
+### Alterações realizadas
+
+- Suporte à hospedagem compartilhada da Hostinger (modo HOSTING=shared), sem Docker nem processos permanentes, com instalador, agente de troca de versão, backup diário do banco e publicação pelo GitHub Actions
+- Proteção da troca do e-mail de login e do celular confirmado com senha atual, confirmação por link no e-mail novo e bloqueio no "acessar como"
+- Relatório Origem dos clientes em Superadmin › Cobranças, com funil do clique ao pagamento por fonte, campanha, página de entrada e parceiro, sem cookie
+- Programa de parceiros em Superadmin › Planos › Parceiros, com link de indicação, cupom ligado e relatório mensal de comissões em CSV
+- Envio de conversões ao Google Ads, à Meta e à Microsoft Ads em Superadmin › Integrações › Anúncios e conversões, desligado por padrão e com opção de oposição no perfil
+- Cupom do link de contratação mantido até a conta nova e oferecido na página de pagamento
+- Etapa opcional "Conte sobre você" no Primeiros passos do administrador, com ramo e como conheceu o ODSign
+- Envio imediato dos links de senha, convite, recuperação de senha e confirmação de e-mail, com fila separada para tarefas demoradas e conclusão do envelope logo após a última assinatura
+- Painel Código-fonte em Superadmin › Sistema com a comparação com o GitHub e o botão Pull remote
+- Isolamento dos agentes do host em relação ao app e ampliação dos testes de separação entre contas
+- Encerramento das sessões de um usuário pelo Superadmin e cancelamento do envio em massa restrito a quem o iniciou ou ao administrador
+- Bloqueio do app para buscadores, com robots.txt próprio no domínio seguro e cabeçalhos aplicados também nos redirecionamentos de quem não entrou
+- Separação do site e da central de ajuda em repositório próprio, com nova API pública (/api/public/site e contrato OpenAPI) para consumo do site
+- Troca da fonte de todo o ODSign pela Commissioner no app, Superadmin, assinatura, e-mails, PDFs e app do iPhone
+- Troca dos ícones do app web, dos e-mails e do app do iPhone pelo Hugeicons, todos em contorno
+- Links do rodapé dos e-mails, da página de assinatura e da verificação pública levando ao site do ODSign, sem oferta
+- Rodapé dos e-mails lido dos dados legais configurados no lugar do texto fixo
+- Catálogo de planos do seeder alinhado ao que está à venda (Starter, Team, Business e Corporate), sem alterar valores existentes
+- Conversão do LibreOffice mais rápida e repetida quando só cria o perfil, e qpdf compatível com a Hostinger, com o app dependendo apenas do proc_open
+- Configurações › VPS somente para leitura na hospedagem compartilhada
+- Remoção do Mailpit e do S3 de teste da produção e do encaminhamento das páginas de links de ods.li
+- Fluxo de CI no GitHub Actions com testes, Pint, vue-tsc e ESLint a cada push
+- Atualização de dependências de desenvolvimento com correção de segurança e .env.example completo
+- Remoção de código, rotas, ícones e configurações sem uso e de arquivos pesados e de engenharia reversa do repositório
+- Reorganização da documentação, com CLAUDE.md enxuto, design system próprio e pendências separadas do estado da produção
+
 ## [1.0.13] — 17/11/2026
 
 ### Notas da revisão
