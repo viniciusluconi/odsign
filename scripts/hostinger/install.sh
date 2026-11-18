@@ -62,7 +62,7 @@ if [[ -n "$missing" ]]; then
     exit 1
 fi
 "$PHP" -m | grep -qix exif || echo "AVISO: sem a extensão exif, as fotos de perfil tiradas de lado não são giradas."
-"$PHP" -r 'foreach (["proc_open", "exec", "shell_exec"] as $f) { if (! function_exists($f)) { fwrite(STDERR, "Função desligada no PHP: $f (necessária para qpdf, openssl e filas)\n"); } }'
+"$PHP" -r 'if (! function_exists("proc_open")) { fwrite(STDERR, "AVISO: proc_open desligado no PHP (disable_functions). Sem ele não rodam o agendador, as filas, o qpdf e o openssl das provas: tire-o do disable_functions em hPanel › Avançado › Configuração do PHP (docs/hostinger.md).\n"); }'
 
 # ---------------------------------------------------------------------------------------------------- código
 if [[ -d "$APP_DIR" ]]; then
@@ -118,6 +118,30 @@ fi
 set_env HOSTING_COMPOSER_BIN "$LOCAL/bin/composer.phar"
 "$PHP" "$LOCAL/bin/composer.phar" --version
 
+# qpdf dos pacotes do AlmaLinux da mesma versão do servidor (CloudLinux/AlmaLinux 8 ou 9): o binário oficial do qpdf
+# pede glibc 2.34, mais nova que a das hospedagens em EL8. Extrai qpdf e qpdf-libs e põe um lançador com as bibliotecas.
+qpdf_el() {
+    local el base list dir rpm file pkg
+    el="$(sed -n 's/^VERSION_ID="\{0,1\}\([0-9]*\).*/\1/p' /etc/os-release 2>/dev/null)"
+    [[ "$el" == 8 || "$el" == 9 ]] || return 1
+    command -v rpm2cpio >/dev/null && command -v cpio >/dev/null || return 1
+    base="https://repo.almalinux.org/almalinux/$el/AppStream/x86_64/os/Packages/"
+    list="$(curl -fsSL "$base")" || return 1
+    dir="$LOCAL/opt/qpdf-el$el"
+    rm -rf "$dir" && mkdir -p "$dir"
+    for pkg in qpdf qpdf-libs; do
+        file="$(grep -o "\"$pkg-[0-9][^\"]*\.el$el[^\"]*\.x86_64\.rpm\"" <<<"$list" | tr -d '"' | sort -V | tail -1)"
+        [[ -n "$file" ]] || return 1
+        rpm="$(mktemp "$LOCAL/opt/qpdf.XXXXXX.rpm")"
+        curl -fsSL -o "$rpm" "$base$file" && (cd "$dir" && rpm2cpio "$rpm" | cpio -idm --quiet)
+        rm -f "$rpm"
+    done
+    [[ -x "$dir/usr/bin/qpdf" ]] || return 1
+    printf '#!/bin/sh\nLD_LIBRARY_PATH="%s/usr/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "%s/usr/bin/qpdf" "$@"\n' "$dir" "$dir" > "$LOCAL/bin/qpdf"
+    chmod +x "$LOCAL/bin/qpdf"
+    "$LOCAL/bin/qpdf" --version >/dev/null 2>&1 && printf '%s' "$LOCAL/bin/qpdf"
+}
+
 step "qpdf (normaliza os PDFs para o FPDI)"
 QPDF="$(env_get QPDF_BINARY)"
 if [[ -z "$QPDF" || ! -x "$QPDF" ]] || ! "$QPDF" --version >/dev/null 2>&1; then
@@ -136,7 +160,8 @@ if [[ -z "$QPDF" || ! -x "$QPDF" ]] || ! "$QPDF" --version >/dev/null 2>&1; then
             "$bin" --version >/dev/null 2>&1 && QPDF="$bin"
         fi
     fi
-    if [[ -n "$QPDF" ]]; then set_env QPDF_BINARY "$QPDF"; else echo "AVISO: qpdf não instalado; PDFs com compressão moderna podem ser recusados."; fi
+    [[ -n "$QPDF" ]] || QPDF="$(qpdf_el || true)"
+    if [[ -n "$QPDF" ]]; then set_env QPDF_BINARY "$QPDF"; else set_env QPDF_BINARY ""; echo "AVISO: qpdf não instalado; PDFs com compressão moderna podem ser recusados."; fi
 fi
 [[ -n "$QPDF" ]] && "$QPDF" --version | head -1
 
@@ -182,7 +207,8 @@ step "Banco, dados de base e cache"
 [[ -n "$(env_get APP_KEY)" ]] || "$PHP" artisan key:generate --force
 "$PHP" artisan migrate --force
 "$PHP" artisan db:seed --force
-"$PHP" artisan storage:link 2>/dev/null || true
+# link do storage pelo bash (o symlink() do PHP vem desligado na Hostinger)
+[[ -e public/storage ]] || ln -s "$APP_DIR/storage/app/public" "$APP_DIR/public/storage"
 "$PHP" artisan optimize:clear >/dev/null
 "$PHP" artisan optimize
 "$PHP" artisan queue:restart || true

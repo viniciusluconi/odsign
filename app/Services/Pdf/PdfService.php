@@ -16,6 +16,7 @@ use Dompdf\FontMetrics;
 use Dompdf\Frame;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
+use Symfony\Component\Process\Process;
 
 class PdfService
 {
@@ -32,7 +33,13 @@ class PdfService
             return $path;
         }
         $out = $this->tempFile('odn');
-        exec(escapeshellcmd($qpdf).' --decrypt --object-streams=disable --compress-streams=y '.escapeshellarg($path).' '.escapeshellarg($out).' 2>&1', $o, $code);
+        // Argumentos em lista (sem shell) pelo Symfony Process, fora do Process do Laravel (como o OpenSsl das provas).
+        $process = new Process([$qpdf, '--decrypt', '--object-streams=disable', '--compress-streams=y', $path, $out], null, null, null, 120);
+        try {
+            $code = $process->run();
+        } catch (\Throwable) {
+            $code = -1;
+        }
 
         // qpdf: 0 = ok, 3 = ok com avisos
         if (in_array($code, [0, 3], true) && is_file($out) && filesize($out) > 0) {
@@ -45,11 +52,11 @@ class PdfService
 
     /**
      * Caminho do qpdf (QPDF_BINARY: nome no PATH ou caminho absoluto, como na hospedagem compartilhada) ou null. Sem
-     * exec/shell_exec (disable_functions de algumas hospedagens), null: chamar a função derrubaria a requisição (PHP 8).
+     * proc_open (disable_functions de algumas hospedagens), null: o PDF segue como veio.
      */
     public static function qpdf(): ?string
     {
-        return function_exists('exec') ? Hosting::binary(config('services.qpdf.binary'), 'qpdf') : null;
+        return Hosting::canSpawn() ? Hosting::binary(config('services.qpdf.binary'), 'qpdf') : null;
     }
 
     /** Arquivo temporário local com sufixo (tempnam() cria o arquivo sem sufixo; renomeado para não sobrar lixo em /tmp). */

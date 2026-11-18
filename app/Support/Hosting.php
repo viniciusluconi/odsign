@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use Symfony\Component\Process\ExecutableFinder;
+
 /**
  * Onde o app roda (config/hosting.php, docs/hostinger.md): na VPS com o docker compose (padrão) ou na hospedagem
  * compartilhada (HOSTING=shared, Hostinger), sem Docker nem root, com as filas e os agentes pelo cron do agendador.
@@ -29,8 +31,17 @@ final class Hosting
     }
 
     /**
-     * Binário configurado no .env: caminho absoluto (só se existir e for executável) ou nome procurado no PATH. Null
-     * quando não há ou quando a hospedagem desliga o shell_exec (chamar a função derrubaria a requisição no PHP 8).
+     * O PHP pode iniciar outros programas (Symfony Process, que usa o proc_open)? A Hostinger desliga proc_open, exec,
+     * shell_exec e outras no disable_functions por padrão; o app só precisa do proc_open (docs/hostinger.md).
+     */
+    public static function canSpawn(): bool
+    {
+        return function_exists('proc_open');
+    }
+
+    /**
+     * Binário configurado no .env: caminho absoluto (só se existir e for executável) ou nome procurado no PATH, em PHP
+     * puro (sem shell). Null quando não há.
      */
     public static function binary(?string $configured, string $default): ?string
     {
@@ -38,10 +49,7 @@ final class Hosting
         if (str_contains($bin, '/')) {
             return is_file($bin) && is_executable($bin) ? $bin : null;
         }
-        if (! function_exists('shell_exec')) {
-            return null;
-        }
 
-        return trim((string) @shell_exec('command -v '.escapeshellarg($bin).' 2>/dev/null')) ?: null;
+        return (new ExecutableFinder)->find($bin);
     }
 }
