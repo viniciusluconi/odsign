@@ -188,9 +188,10 @@ class SmsProvidersTest extends TestCase
         $this->assertSame($first->externalId(), $this->sends('smsmais')[0]['messages'][0]['id']);
         $this->post(route('phone.verify'), ['code' => $this->lastCode('smsmais')])->assertRedirect(route('home'));
 
-        // Sem saldo na SMS Mais (402: nada foi inserido): a Comtele envia na hora e a SMS Mais entra em pausa.
+        // Sem saldo na SMS Mais (402: nada foi inserido): a Comtele envia na hora e a SMS Mais entra em pausa. Com o
+        // celular já confirmado, a troca de número pede a senha atual (RecentPassword).
         $this->travel(2)->minutes();
-        $this->post(route('phone.send'), ['phone' => '(11) 98765-1111', 'channel' => 'sms'])->assertSessionHas('success');
+        $this->post(route('phone.send'), ['phone' => '(11) 98765-1111', 'channel' => 'sms', 'current_password' => 'password'])->assertSessionHas('success');
         $second = SmsMessage::latest('id')->first();
         $this->assertSame(['comtele', 'accepted', true], [$second->provider, $second->status, $second->usedFallback()]);
         $this->assertSame(['smsmais' => 'rejected', 'comtele' => 'accepted'], collect($second->attempts)->pluck('outcome', 'provider')->all());
@@ -198,7 +199,7 @@ class SmsProvidersTest extends TestCase
 
         // Em pausa: o próximo vai direto para a Comtele, sem esperar o mesmo erro.
         $this->travel(2)->minutes();
-        $this->post(route('phone.send'), ['phone' => '(11) 98765-2222', 'channel' => 'sms'])->assertSessionHas('success');
+        $this->post(route('phone.send'), ['phone' => '(11) 98765-2222', 'channel' => 'sms', 'current_password' => 'password'])->assertSessionHas('success');
         $this->assertCount(2, $this->sends('smsmais'));
         $this->assertSame('comtele', SmsMessage::latest('id')->first()->provider);
 
