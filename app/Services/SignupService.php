@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Account;
 use App\Models\ActivityLog;
+use App\Models\Partner;
 use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\Signup;
@@ -120,13 +121,20 @@ class SignupService
                 throw new RuntimeException('Este celular já está confirmado em outra conta. Entre com ela ou use outro número.');
             }
             $name = trim($signup->first_name.' '.$signup->last_name);
+            // Parceiro do link (?parceiro=CODIGO): a conta nasce ligada a ele e, sem outro cupom no link, com o cupom dele.
+            $origin = SignupOrigin::normalize($signup->origin);
+            $partner = Partner::byCode($origin['partner'] ?? null);
+            if ($partner && empty($origin['coupon']) && ($code = $partner->coupon()->whereNull('deleted_at')->value('code'))) {
+                $origin['coupon'] = $code;
+            }
             $account = Account::create([
                 'name' => trim((string) $signup->company) ?: $name,
                 'email' => $signup->email,
                 'plan_id' => $plan->id,
+                'partner_id' => $partner?->id,
                 'status' => 'active',
                 // origin: campanha (UTM) e endereço de onde veio o cadastro (SignupOrigin), para medir anúncios e links.
-                'settings' => ['signup' => ['at' => now()->toIso8601String(), 'marketing_opt_in' => $signup->marketing_opt_in, 'ip' => $signup->ip] + array_filter(['origin' => SignupOrigin::normalize($signup->origin)])],
+                'settings' => ['signup' => ['at' => now()->toIso8601String(), 'marketing_opt_in' => $signup->marketing_opt_in, 'ip' => $signup->ip] + array_filter(['origin' => $origin])],
             ]);
             $user = new User(['account_id' => $account->id, 'name' => $name, 'email' => $signup->email, 'phone' => $signup->phone, 'role' => 'admin', 'status' => 'active']);
             // A senha já está em hash no cadastro (o cast "hashed" não refaz o hash).

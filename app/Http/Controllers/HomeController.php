@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Envelope;
 use App\Models\User;
 use App\Services\Billing\AccountUsage;
+use App\Support\AccountProfile;
 use App\Support\Presenter;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -56,6 +58,8 @@ class HomeController extends Controller
         if ($u->role === 'admin') {
             $steps[] = ['key' => 'team', 'done' => $u->account->users()->count() > 1];
             $steps[] = ['key' => 'company', 'done' => filled($u->account->document)];
+            // Opcional: o ramo e como conheceu (AccountProfile), para as mensagens da conta e o relatório Origem.
+            $steps[] = ['key' => 'about', 'done' => AccountProfile::of($u->account) !== null];
         }
         if (collect($steps)->every('done')) {
             return null;
@@ -90,6 +94,28 @@ class HomeController extends Controller
     }
 
     /** Dispensar o cartão Primeiros passos (fica dispensado para sempre). */
+    /** "Conte sobre você": o ramo e como conheceu o ODSign (opcional; o administrador responde uma vez e pode mudar). */
+    public function about(Request $request)
+    {
+        abort_if($request->session()->has('impersonator_id'), 403, 'O acesso como cliente é só para consulta.');
+        abort_unless($request->user()->role === 'admin' && $request->user()->account, 403);
+        $data = $request->validate([
+            'segment' => ['required', Rule::in(array_keys(AccountProfile::SEGMENTS))],
+            'segment_other' => ['nullable', 'required_if:segment,outro', 'string', 'max:60'],
+            'heard' => ['required', Rule::in(array_keys(AccountProfile::HEARD))],
+            'heard_other' => ['nullable', 'required_if:heard,outro', 'string', 'max:60'],
+        ], [], ['segment' => 'ramo', 'segment_other' => 'qual ramo', 'heard' => 'como conheceu', 'heard_other' => 'onde conheceu']);
+        $account = $request->user()->account;
+        $about = [
+            'segment' => $data['segment'], 'segment_other' => $data['segment'] === 'outro' ? trim((string) $data['segment_other']) : null,
+            'heard' => $data['heard'], 'heard_other' => $data['heard'] === 'outro' ? trim((string) $data['heard_other']) : null,
+            'at' => now()->toIso8601String(), 'by' => $request->user()->id,
+        ];
+        $account->update(['settings' => array_merge($account->settings ?? [], ['about' => $about])]);
+
+        return back()->with('success', 'Obrigado! Isso nos ajuda a mostrar o que mais serve para o seu ramo.');
+    }
+
     public function dismissOnboarding(Request $request)
     {
         abort_if($request->session()->has('impersonator_id'), 403, 'O acesso como cliente é só para consulta.');

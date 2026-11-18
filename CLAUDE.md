@@ -26,6 +26,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 - Textos legais (`resources/views/site/legal`, `App\Support\LegalInfo`) só vão ao ar com a revisão do dono; dado novo do cadastro ou da origem pede Política de privacidade nova.
 - Origem da visita só pela URL (`SignupOrigin`, `campaign.ts`), sem cookie nem armazenamento no navegador; somas do site sem IP, navegador nem pessoa (`SiteMetrics`); marcos do funil só por `ConversionTracker::safely`.
 - Independência do Orvya (18/11/2026): nenhuma ligação visual, de texto, técnica, de infraestrutura ou de credenciais; a única é a conexão OAuth 2.0 + API v1 + webhooks, em que ele é um aplicativo conectado como os outros. Dados da pessoa jurídica só pelo `LegalInfo` (`docs/identidade-visual/README.md`).
+- Página nova do site nasce em rascunho (`SiteDrafts`: 404, fora do sitemap, prévia por `?previa=`) até o dono publicar em Superadmin › Configurações gerais.
 - Em placeholders de templates Vue, nada de `//` literal (quebra o vue-tsc). Data pura ("aaaa-mm-dd") por `Dates::date`.
 
 ## Decisões de produto
@@ -45,7 +46,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | Preparar, envio, assinatura, correção, modelos, envio em massa, links curtos | `docs/modulos/envelopes-send.md` |
 | Formas de autenticação e pedidos a quem assina | `docs/modulos/auth-document.md`, `auth-selfie.md`, `access-code.md`, `signer-attachments.md` |
 | Trilha em PDF, downloads, carimbo do tempo e selo ICP-Brasil | `docs/modulos/provas-do-envelope.md`, `docs/integracoes/freetsa.md`, `selo-icp-brasil.md` |
-| Planos, contratação, cupons, teste grátis, cancelamento e cadeados | `docs/modulos/contratacao-online.md`, `docs/estrategia-comercial.md`, `docs/integracoes/asaas.md` |
+| Planos, contratação, cupons, parceiros, teste grátis, cancelamento e cadeados | `docs/modulos/contratacao-online.md`, `docs/estrategia-comercial.md`, `docs/integracoes/asaas.md` |
 | Login, cadastro, senha, Google e código por SMS | `docs/estrategia-login.md`, `docs/modulos/login-google.md`, `login-sms.md` |
 | Contatos e central de notificações | `docs/modulos/contacts.md`, `central-de-notificacoes.md` |
 | Atendimento: chat do WhatsApp, do app e do site, assistente de IA | `docs/modulos/superadmin-support.md`, `docs/estrategia-suporte-ia.md` |

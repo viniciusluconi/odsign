@@ -24,6 +24,7 @@ export const ACTION_LABELS: Record<string, string> = {
     marketing_spend_updated: 'registrou o gasto com anúncios:',
     marketing_click_ids: 'mudou a gravação dos identificadores de clique:',
     ad_tracking_changed: 'mudou a medição de anúncios de',
+    site_page_published: 'mudou a publicação da página do site',
     feature_toggled: 'alterou a funcionalidade',
     feature_override: 'ajustou funcionalidades de',
     host_hostname: 'alterou o nome do host da VPS para',

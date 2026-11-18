@@ -7,6 +7,7 @@ use App\Models\MarketingEvent;
 use App\Models\Setting;
 use App\Models\Signup;
 use App\Models\Subscription;
+use App\Support\AccountProfile;
 use App\Support\Dates;
 use App\Support\SignupOrigin;
 use Carbon\CarbonImmutable;
@@ -28,6 +29,9 @@ class OriginReport
         'referrer' => 'Domínio de referência',
         'click' => 'Clique de anúncio',
         'partner' => 'Parceiro',
+        // Respostas do "Conte sobre você" (Primeiros passos): só das contas; visitas e cadastros ficam sem origem.
+        'segment' => 'Ramo',
+        'heard' => 'Como conheceu',
     ];
 
     public const PERIODS = ['7d' => 'Últimos 7 dias', '30d' => 'Últimos 30 dias', '90d' => 'Últimos 90 dias', '365d' => 'Últimos 365 dias', 'month' => 'Este mês', 'last_month' => 'Mês passado'];
@@ -84,7 +88,9 @@ class OriginReport
         $mrr = Subscription::whereIn('account_id', $ids)->whereIn('status', ['active', 'overdue'])->where('courtesy', false)->with('plan')->get()
             ->groupBy('account_id')->map(fn ($subs) => $subs->sum(fn (Subscription $s) => (int) round($s->effectiveValue() * 100 / ($s->plan?->cycle === 'yearly' ? 12 : 1))));
         foreach ($accounts as $account) {
-            $key = $this->originKey(SignupOrigin::normalize($account->settings['signup']['origin'] ?? null), $dimension);
+            $key = in_array($dimension, ['segment', 'heard'], true)
+                ? $this->aboutKey($account, $dimension)
+                : $this->originKey(SignupOrigin::normalize($account->settings['signup']['origin'] ?? null), $dimension);
             $row($key);
             $mine = $events[$account->id] ?? collect();
             $rows[$key]['accounts']++;
@@ -139,6 +145,18 @@ class OriginReport
         };
 
         return $value !== '' ? (string) $value : self::NONE;
+    }
+
+    /** A resposta do "Conte sobre você" (o rótulo; "Outro: …" com o texto digitado). */
+    protected function aboutKey(Account $account, string $dimension): string
+    {
+        $about = AccountProfile::of($account);
+        if (! $about || ($dimension === 'heard' && ! $about['heard'])) {
+            return self::NONE;
+        }
+        [$value, $other, $labels] = $dimension === 'segment' ? [$about['segment'], $about['segment_other'], AccountProfile::SEGMENTS] : [$about['heard'], $about['heard_other'], AccountProfile::HEARD];
+
+        return $value === 'outro' && $other ? 'Outro: '.$other : ($labels[$value] ?? self::NONE);
     }
 
     /** O valor da dimensão na origem guardada da conta. */

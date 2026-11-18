@@ -52,6 +52,8 @@ final class WhatsAppActions
         'resposta' => ['label' => 'Resposta da equipe', 'example' => 'Oi! O plano Team tem 40 envelopes por mês e usuários ilimitados.'],
         'limite_gratis' => ['label' => 'Envelopes do plano grátis', 'example' => '5 envelopes por mês'],
         'preco_inicial' => ['label' => 'Preço mensal do plano pago mais barato', 'example' => 'R$ 29,90'],
+        'documentos_ramo' => ['label' => 'Documentos típicos do ramo da conta', 'example' => 'contratos de honorários, procurações e termos de responsabilidade'],
+        'parceiro' => ['label' => 'Parceiro que indicou a conta', 'example' => 'Contabilidade Exemplo'],
     ];
 
     public const GROUPS = ['account' => 'Conta e acesso', 'signing' => 'Destinatários do documento', 'support' => 'Atendimento', 'relationship' => 'Relacionamento com clientes'];
@@ -206,6 +208,17 @@ final class WhatsAppActions
             'quota' => false,
             'recommended' => 'odsign_ajuda',
             'keywords' => ['ajuda'],
+        ],
+        'partner_welcome' => [
+            'group' => 'relationship',
+            'label' => 'Boas-vindas de parceiro',
+            'description' => '1 dia depois do cadastro, às 10h, para as contas indicadas por um parceiro (programa de parceiros). Não vai para quem pediu para parar.',
+            'category' => 'MARKETING',
+            'kind' => 'marketing',
+            'variables' => ['nome', 'parceiro', 'documentos_ramo', 'rastreio'],
+            'quota' => false,
+            'recommended' => 'odsign_parceiro',
+            'keywords' => ['parceiro'],
         ],
         'first_completion' => [
             'group' => 'relationship',
@@ -451,6 +464,12 @@ final class WhatsAppActions
                 'label' => 'Dica do primeiro envio',
                 'category' => 'MARKETING',
                 'body' => "Oi, {{nome}}! Que tal enviar seu primeiro documento pelo *ODSign*?\n\nContratos, propostas, termos e recibos: envie o PDF, indique quem assina e acompanhe cada assinatura.\n\nDica: faça um teste enviando para você mesmo.",
+                'buttons' => [$track('Enviar documento'), $reply('Quero ajuda'), $stop],
+            ],
+            'odsign_parceiro' => [
+                'label' => 'Boas-vindas de parceiro',
+                'category' => 'MARKETING',
+                'body' => "Oi, {{nome}}! Que bom ter você no *ODSign*, por indicação de {{parceiro}}.\n\nComece pelos documentos do dia a dia, como {{documentos_ramo}}: envie o PDF, indique quem assina e acompanhe cada assinatura.",
                 'buttons' => [$track('Enviar documento'), $reply('Quero ajuda'), $stop],
             ],
             'odsign_ajuda' => [

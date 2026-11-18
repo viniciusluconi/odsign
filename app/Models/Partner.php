@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\LogsActivity;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+/**
+ * Parceiro que indica clientes (Superadmin › Planos › Parceiros): o link odsign.com.br/?parceiro=CODIGO leva o código na
+ * origem do cadastro (App\Support\SignupOrigin), a conta nasce ligada a ele (accounts.partner_id) com o cupom dele e a
+ * comissão é o percentual sobre os pagamentos confirmados dessas contas (App\Services\Marketing\PartnerCommissions).
+ */
+class Partner extends Model
+{
+    use LogsActivity, SoftDeletes;
+
+    public const STATUSES = ['active' => 'Ativo', 'inactive' => 'Inativo'];
+
+    protected $fillable = ['name', 'document', 'email', 'phone', 'code', 'coupon_id', 'commission_pct', 'status', 'notes'];
+
+    protected $casts = ['commission_pct' => 'decimal:2'];
+
+    public function coupon(): BelongsTo
+    {
+        return $this->belongsTo(Coupon::class)->withTrashed();
+    }
+
+    public function accounts(): HasMany
+    {
+        return $this->hasMany(Account::class);
+    }
+
+    /** O parceiro ativo do código (a regra dos códigos de cupom, em maiúsculas), ou null. */
+    public static function byCode(?string $code): ?self
+    {
+        return $code ? self::where('code', mb_strtoupper(trim($code)))->where('status', 'active')->first() : null;
+    }
+
+    /** Endereço do link do parceiro no site. */
+    public function link(): string
+    {
+        return 'https://'.config('site.domain').'/?parceiro='.$this->code;
+    }
+}

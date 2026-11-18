@@ -570,7 +570,7 @@ class WhatsAppJourneyTest extends TestCase
         $this->journeyReady();
         $sa = User::factory()->superadmin()->create();
         $this->actingAs($sa)->get(route('superadmin.whatsapp.index', ['tab' => 'journeys']))->assertOk()
-            ->assertInertia(fn ($p) => $p->where('journeys.settings.enabled', true)->where('journeys.portfolio_limit', 2000)->where('journeys.number.id', '444')->has('journeys.steps', 13)->has('journeys.templates', 13)->where('journeys.stopped', 0)->where('journeys.lead_stopped', 0));
+            ->assertInertia(fn ($p) => $p->where('journeys.settings.enabled', true)->where('journeys.portfolio_limit', 2000)->where('journeys.number.id', '444')->has('journeys.steps', 14)->has('journeys.templates', 14)->where('journeys.stopped', 0)->where('journeys.lead_stopped', 0));
 
         $this->put(route('superadmin.whatsapp.journeys.update'), ['enabled' => false, 'budget' => 150, 'cost_marketing' => 0.33, 'cost_utility' => 0.04, 'control_pct' => 10, 'review_url' => '', 'support_hours' => 'dias úteis, das 8h às 17h'])->assertSessionHas('success');
         $this->assertFalse(JourneyService::settings()['enabled']);

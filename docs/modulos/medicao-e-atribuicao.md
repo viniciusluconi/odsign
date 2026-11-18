@@ -67,6 +67,19 @@ agrupamento por fonte, dá o custo por conta e por cliente pagante. Exporta CSV 
 os cadastros não concluídos dos últimos 7 dias, com o e-mail mascarado. A origem também aparece no aviso de nova conta
 do sino (`platform.signup`) e no detalhe da conta.
 
+## "Conte sobre você" e divulgação a quem assina
+
+O Início tem, no Primeiros passos do administrador, o passo opcional "Conte sobre você" (`HomeController::about`): o
+ramo (contabilidade, advocacia, imobiliária ou corretagem, RH ou outro) e como conheceu (Google, Instagram, indicação de
+colega, contador ou parceiro, evento ou outro), em `accounts.settings.about` (`App\Support\AccountProfile`). O relatório
+Origem agrupa por eles, e as jornadas do WhatsApp usam o ramo (`segments` em `JourneySteps`, variável `documentos_ramo`),
+além da etapa `partner_welcome` para as contas de parceiro (as jornadas seguem desligadas).
+
+Quem recebe um documento conhece o produto sem receber oferta: o logotipo e o nome no rodapé dos e-mails levam ao site
+com `utm_source=email-assinatura` e `utm_campaign` convite, lembrete, concluido ou aviso (`EnvelopeNotification::siteUrl`);
+o "Tecnologia ODSign" da página de assinatura e o "Verificado pelo ODSign · conheça a plataforma" da verificação pública
+também. Nunca oferta por WhatsApp ou SMS a quem só assina, nem lista de anúncios com signatários.
+
 ## Envio às plataformas de anúncio (desligado por padrão)
 
 Cada marco novo vira uma linha de saída por destino ligado que o aceita (`marketing_conversions`, uma por marco e

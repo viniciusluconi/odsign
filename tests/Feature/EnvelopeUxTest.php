@@ -189,7 +189,8 @@ class EnvelopeUxTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin)->get(route('home'))->assertInertia(fn ($p) => $p
             ->where('onboarding.steps.0', ['key' => 'send', 'done' => false])
-            ->has('onboarding.steps', 4)
+            ->has('onboarding.steps', 5) // envio, assinatura, equipe, empresa e o "Conte sobre você" (opcional)
+            ->where('onboarding.steps.4', ['key' => 'about', 'done' => false])
             ->where('overview.drafts', 0));
 
         $this->post(route('home.onboarding.dismiss'))->assertRedirect();

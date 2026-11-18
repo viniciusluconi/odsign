@@ -36,7 +36,7 @@ class Account extends Model
     /** Conta da operação (com Superadmin): fora das regras de cobrança, como na suspensão por atraso. */
     protected ?bool $operator = null;
 
-    protected $fillable = ['name', 'document', 'email', 'status', 'plan_id', 'custom_limits', 'settings', 'asaas_customer_id', 'suspended_at'];
+    protected $fillable = ['name', 'document', 'email', 'status', 'plan_id', 'partner_id', 'custom_limits', 'settings', 'asaas_customer_id', 'suspended_at'];
 
     protected $casts = ['custom_limits' => 'array', 'settings' => 'array', 'suspended_at' => 'datetime', 'free_until' => 'date', 'free_reminded_at' => 'datetime', 'free_ended_at' => 'datetime'];
 
@@ -71,6 +71,12 @@ class Account extends Model
     public static function freeUntilFrom(string $start, int $days): string
     {
         return Carbon::parse($start)->addDays(max(1, $days) - 1)->toDateString();
+    }
+
+    /** Parceiro que indicou a conta (programa de parceiros; gravado no cadastro pelo código do link). */
+    public function partner(): BelongsTo
+    {
+        return $this->belongsTo(Partner::class)->withTrashed();
     }
 
     public function plan(): BelongsTo

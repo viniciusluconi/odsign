@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { CircleCheck, ChevronRight, CloudUpload, FilePlus2, Lock, PenLine, LayoutTemplate, Mail } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -8,6 +8,9 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
+import UiInput from '@/Components/ui/UiInput.vue';
+import UiModal from '@/Components/ui/UiModal.vue';
+import UiSelect from '@/Components/ui/UiSelect.vue';
 import { formatDate, relativeTime } from '@/lib/format';
 import { toast } from '@/lib/toast';
 import { useFeature } from '@/composables/useFeature';
@@ -18,7 +21,7 @@ const props = defineProps<{
     activity: EnvelopeRow[];
     overview: { waiting: number; expiring: number; drafts: number; completed: number };
     /** Primeiros passos (some ao concluir tudo ou ao dispensar). */
-    onboarding?: { steps: { key: 'send' | 'signature' | 'team' | 'company'; done: boolean }[]; dismissible: boolean } | null;
+    onboarding?: { steps: { key: 'send' | 'signature' | 'team' | 'company' | 'about'; done: boolean }[]; dismissible: boolean } | null;
     /** Linha do plano para o administrador, só quando importa (dias grátis, teste, cancelado, atraso ou 80% usado). */
     plan?: { name: string; status: string; until: string | null; used: number; limit: number | null } | null;
 }>();
@@ -68,7 +71,30 @@ const STEPS = {
     signature: { title: 'Guarde a sua assinatura', text: 'Desenhe uma vez e use em todos os documentos que você assinar.', action: 'Abrir Perfil e assinatura', href: route('settings.profile') },
     team: { title: 'Chame a sua equipe', text: 'Os usuários são ilimitados: cada pessoa envia e acompanha os seus envelopes.', action: 'Convidar usuário', href: route('settings.users') },
     company: { title: 'Complete os dados da empresa', text: 'O CNPJ e o nome da empresa aparecem para quem assina.', action: 'Abrir dados da empresa', href: route('settings.account') },
+    about: { title: 'Conte sobre você (opcional)', text: 'O seu ramo e como conheceu o ODSign: duas perguntas, para mostrarmos o que mais serve para você.', action: 'Responder', href: null },
 } as const;
+
+// "Conte sobre você": duas escolhas numa janela curta (opcional; o cadastro não pede nada disso).
+const SEGMENTS = [
+    { value: 'contabilidade', label: 'Contabilidade' },
+    { value: 'advocacia', label: 'Advocacia' },
+    { value: 'imobiliaria', label: 'Imobiliária ou corretagem' },
+    { value: 'rh', label: 'RH ou departamento pessoal' },
+    { value: 'outro', label: 'Outro' },
+];
+const HEARD = [
+    { value: 'google', label: 'Google' },
+    { value: 'instagram', label: 'Instagram' },
+    { value: 'indicacao', label: 'Indicação de colega' },
+    { value: 'parceiro', label: 'Contador ou parceiro' },
+    { value: 'evento', label: 'Evento' },
+    { value: 'outro', label: 'Outro' },
+];
+const aboutOpen = ref(false);
+const about = useForm({ segment: '', segment_other: '', heard: '', heard_other: '' });
+function saveAbout() {
+    about.post(route('home.about'), { preserveScroll: true, onSuccess: () => (aboutOpen.value = false) });
+}
 const steps = computed(() => (props.onboarding?.steps ?? []).map((s) => ({ ...s, ...STEPS[s.key] })));
 const doneCount = computed(() => steps.value.filter((s) => s.done).length);
 function dismiss() {
@@ -149,6 +175,7 @@ function lockedTemplates() {
                             </div>
                             <template v-if="!s.done">
                                 <UiButton v-if="s.key === 'send'" size="sm" variant="secondary" @click="start">{{ s.action }}</UiButton>
+                                <UiButton v-else-if="s.key === 'about'" size="sm" variant="secondary" :disabled="!onboarding?.dismissible" @click="aboutOpen = true">{{ s.action }}</UiButton>
                                 <UiButton v-else size="sm" variant="secondary" :href="s.href!">{{ s.action }}</UiButton>
                             </template>
                         </li>
@@ -211,5 +238,25 @@ function lockedTemplates() {
                 </UiCard>
             </div>
         </div>
-    </AppLayout>
+            <UiModal v-model:open="aboutOpen" title="Conte sobre você">
+            <form id="about-form" class="space-y-4" @submit.prevent="saveAbout">
+                <div>
+                    <UiSelect id="about-segment" v-model="about.segment" label="Seu ramo" :options="SEGMENTS" placeholder="Escolha" required :error="about.errors.segment" />
+                </div>
+                <div v-if="about.segment === 'outro'">
+                    <UiInput id="about-segment-other" v-model="about.segment_other" label="Qual?" maxlength="60" required :error="about.errors.segment_other" />
+                </div>
+                <div>
+                    <UiSelect id="about-heard" v-model="about.heard" label="Como conheceu o ODSign" :options="HEARD" placeholder="Escolha" required :error="about.errors.heard" />
+                </div>
+                <div v-if="about.heard === 'outro'">
+                    <UiInput id="about-heard-other" v-model="about.heard_other" label="Onde?" maxlength="60" required :error="about.errors.heard_other" />
+                </div>
+            </form>
+            <template #footer>
+                <UiButton @click="aboutOpen = false">Cancelar</UiButton>
+                <UiButton type="submit" form="about-form" variant="primary" :loading="about.processing" :disabled="!about.segment || !about.heard">Salvar</UiButton>
+            </template>
+        </UiModal>
+</AppLayout>
 </template>

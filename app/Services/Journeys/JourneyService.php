@@ -20,6 +20,7 @@ use App\Services\Consent\MarketingConsent;
 use App\Services\SignupService;
 use App\Services\WhatsApp\WhatsAppActions;
 use App\Services\WhatsApp\WhatsAppService;
+use App\Support\AccountProfile;
 use App\Support\BusinessHours;
 use App\Support\Dates;
 use Database\Seeders\PlanCatalogSeeder;
@@ -210,9 +211,24 @@ class JourneyService
         }
     }
 
+    /** Documentos típicos de cada ramo, para as mensagens (variável documentos_ramo). */
+    public const SEGMENT_DOCUMENTS = [
+        'contabilidade' => 'contratos de honorários, procurações e termos de responsabilidade',
+        'advocacia' => 'procurações, contratos de honorários e acordos',
+        'imobiliaria' => 'contratos de locação, propostas e termos de vistoria',
+        'rh' => 'contratos de trabalho, documentos de admissão e termos',
+        'outro' => 'contratos, propostas, termos e recibos',
+        '' => 'contratos, propostas, termos e recibos',
+    ];
+
     /** Dia 2 (às 10h) e dia 7 depois da criação da conta, se ela ainda não enviou nenhum envelope. */
     protected function discoverNewAccounts(Carbon $now): void
     {
+        // Conta indicada por um parceiro: dia 1, às 10h (a etapa confere de novo ao sair).
+        foreach (Account::where('status', 'active')->whereNotNull('partner_id')->whereBetween('created_at', [$now->copy()->subDays(3), $now->copy()->subDay()])->get() as $account) {
+            $due = Carbon::instance($account->created_at)->timezone(Dates::tz())->addDay()->setTime(BusinessHours::SEND_AT, 0)->timezone(config('app.timezone', 'UTC'));
+            $this->triggerAdmins($account, 'partner_welcome', 'partner', $due);
+        }
         foreach (['first_send' => [2, 'signup'], 'help_offer' => [7, 'signup:d7']] as $step => [$days, $reference]) {
             $accounts = Account::where('status', 'active')->whereBetween('created_at', [$now->copy()->subDays($days + 2), $now->copy()->subDays($days)])->get();
             foreach ($accounts as $account) {
@@ -378,6 +394,13 @@ class JourneyService
         }
         if (! $user->phone) {
             return 'Usuário sem celular cadastrado.';
+        }
+        // Segmento por ramo e etapa de parceiro (preparadas; as jornadas seguem desligadas até o dono ligar).
+        if (isset($step['segments']) && ! in_array(AccountProfile::segment($account), $step['segments'], true)) {
+            return 'Etapa de outro ramo.';
+        }
+        if (! empty($step['partner']) && ! $account->partner_id) {
+            return 'Só para contas indicadas por um parceiro.';
         }
         $audience = $step['audience'] ?? null;
         if ($audience === 'admin' && $user->role !== 'admin') {
@@ -701,6 +724,9 @@ class JourneyService
             'plano' => (string) ($plan?->name ?? 'sem plano'),
             'limite' => self::envelopes($limit),
             'perfil' => User::ROLES[$user->role] ?? (string) $user->role,
+            // Segmento por ramo: os documentos típicos do ramo da conta ("Conte sobre você").
+            'documentos_ramo' => self::SEGMENT_DOCUMENTS[AccountProfile::segment($account) ?? ''] ?? self::SEGMENT_DOCUMENTS[''],
+            'parceiro' => (string) ($account->partner?->name ?? ''),
         ];
         $id = explode(':', $row->reference)[1] ?? '';
         switch ($row->step) {

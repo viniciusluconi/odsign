@@ -152,6 +152,7 @@ Route::middleware('auth')->prefix('ajuda')->name('support.')->group(function () 
 Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::get('/', HomeController::class)->name('home');
     Route::post('/inicio/primeiros-passos/dispensar', [HomeController::class, 'dismissOnboarding'])->name('home.onboarding.dismiss');
+    Route::post('/inicio/sobre', [HomeController::class, 'about'])->name('home.about');
     Route::post('/voltar-superadmin', [ImpersonationController::class, 'stop'])->name('impersonate.stop');
     Route::get('/avatar/{user}', [AvatarController::class, 'show'])->withTrashed()->name('avatar.show');
     Route::get('/buscar', SearchController::class)->middleware('throttle:60,1')->name('search');
@@ -350,6 +351,13 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::put('/planos/cupons/{coupon}', [Superadmin\CouponController::class, 'update'])->name('coupons.update');
             Route::delete('/planos/cupons/{coupon}', [Superadmin\CouponController::class, 'destroy'])->name('coupons.destroy');
             Route::post('/planos/cupons/{coupon}/restaurar', [Superadmin\CouponController::class, 'restore'])->withTrashed()->name('coupons.restore');
+            // Parceiros (programa de indicação de contadores): link, cupom, comissão e o relatório do mês.
+            Route::get('/planos/parceiros', [Superadmin\PartnerController::class, 'index'])->name('partners.index');
+            Route::get('/planos/parceiros/comissao', [Superadmin\PartnerController::class, 'export'])->name('partners.export');
+            Route::post('/planos/parceiros', [Superadmin\PartnerController::class, 'store'])->name('partners.store');
+            Route::put('/planos/parceiros/{partner}', [Superadmin\PartnerController::class, 'update'])->name('partners.update');
+            Route::delete('/planos/parceiros/{partner}', [Superadmin\PartnerController::class, 'destroy'])->name('partners.destroy');
+            Route::post('/planos/parceiros/{partner}/restaurar', [Superadmin\PartnerController::class, 'restore'])->whereNumber('partner')->name('partners.restore');
         });
         Route::middleware('superadmin:billing')->group(function () {
             Route::get('/cobrancas', [Superadmin\BillingController::class, 'index'])->name('billing.index');
@@ -444,6 +452,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/sistema/configuracoes', [Superadmin\SystemController::class, 'settings'])->name('system.settings');
             Route::get('/configuracoes', [Superadmin\SettingsController::class, 'index'])->name('settings.index');
             Route::get('/configuracoes/gerais', [Superadmin\SettingsController::class, 'general'])->name('settings.general');
+            Route::put('/configuracoes/gerais/paginas', [Superadmin\SettingsController::class, 'publishDraft'])->name('settings.drafts');
             Route::get('/configuracoes/cadastro/previa', [Superadmin\SettingsController::class, 'signupPreview'])->name('settings.signup.preview');
             Route::get('/configuracoes/vps', [Superadmin\SettingsController::class, 'vps'])->name('settings.vps');
             Route::get('/configuracoes/vps/status', [Superadmin\SettingsController::class, 'status'])->name('settings.vps.status');
