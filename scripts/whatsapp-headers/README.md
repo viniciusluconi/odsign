@@ -8,7 +8,7 @@ Mesmo visual da imagem do site (`scripts/site-og`). Sem a marca ICP-Brasil (exig
 Para regerar (texto em `render.mjs`), com o Playwright já usado pelas capturas:
 
 ```bash
-cp resources/fonts/web/DMSans.woff2 public/brand/odsign-horizontal-negativo.svg scripts/whatsapp-headers/
+cp resources/fonts/web/PPFraktionSans-Light.woff2 resources/fonts/web/PPFraktionSans-Bold.woff2 public/brand/odsign-horizontal-negativo.svg scripts/whatsapp-headers/
 docker run --rm --network host -v "$PWD/scripts/whatsapp-headers:/w" -v "<pasta com node_modules do playwright@1.49.1>:/w/node_modules:ro" -w /w mcr.microsoft.com/playwright:v1.49.1-noble node render.mjs
 cp scripts/whatsapp-headers/out/*.png public/whatsapp/
 ```

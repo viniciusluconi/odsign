@@ -30,7 +30,7 @@ final class InterfaceReviewCatalog
             - Ao centralizar, o visual das telas que já seguem o padrão continua o mesmo; mude só o que viola as regras.
             - APIs coerentes no kit: os mesmos nomes de props (size, tone, variant) e valores em todos, sem props nem slots mortos, comentário no topo de cada componente dizendo para que serve e como usar; componentes sem uso nenhum saem.
             - Nada fora dos tokens: hex soltos, bg-[#...], cores fora da paleta, tamanhos de ícone fora da escala IconSize, font-mono fora de código, cursor-pointer, focus:/focus-visible:/outline-none nos componentes, atributo title como dica (use v-tooltip), raios e sombras fora do design system.
-            - Tipografia: DM Sans (a única família, inclusive em font-mono) nos pesos de docs/design-system.md, títulos com font-display, números e dados técnicos com tabular-nums.
+            - Tipografia: PP Fraktion Sans (a única família; font-mono, só em código, é a PP Fraktion Mono, da mesma família) nos pesos de docs/design-system.md, títulos com font-display, números e dados técnicos com tabular-nums.
             - Estados de cada componente: desabilitado (com a dica pelo UiTooltip quando a razão não é óbvia), carregando, vazio e erro.
             - A vitrine Pages/Dev/Ui.vue mostra os componentes novos ou mudados.
             TXT,

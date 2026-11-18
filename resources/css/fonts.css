@@ -1,20 +1,64 @@
 /*
- * DM Sans (Colophon Foundry para a Google, SIL OFL 1.1), a única família do ODSign desde 18/11/2026, servida pelo próprio
- * app: os arquivos variáveis do Google Fonts (pesos 100 a 1000 e tamanho óptico 9 a 40 num arquivo só), recortados para o
- * latino e o latino estendido; origem e licença em resources/fonts/README.md. Importada por app.css; o Vite
- * publica os arquivos com hash em /build, e os e-mails apontam para os mesmos (Vite::asset no layout).
+ * PP Fraktion (Pangram Pangram, licença comercial do dono), a família do ODSign desde 18/11/2026, servida pelo próprio
+ * app: a Fraktion Sans em tudo e a Fraktion Mono só em código (font-mono), em arquivos estáticos recortados para o
+ * latino e o latino estendido; origem, licença e como regerar em resources/fonts/README.md. A família chegou em dois
+ * pesos, Light (300) e Bold (700): a Light cobre os pesos 100 a 550 (o 400 do texto corrido e o 500 dos rótulos) e a
+ * Bold, 551 a 1000 (o 600 dos títulos e botões e o 700 das ênfases), sem negrito nem itálico falsos. Importada por
+ * app.css; o Vite publica os arquivos com hash em /build, e os e-mails apontam para os mesmos (Vite::asset no layout).
  */
 @font-face {
-    font-family: 'DM Sans';
-    src: url('../fonts/web/DMSans.woff2') format('woff2');
-    font-weight: 100 1000;
+    font-family: 'PP Fraktion Sans';
+    src: url('../fonts/web/PPFraktionSans-Light.woff2') format('woff2');
+    font-weight: 100 550;
     font-style: normal;
     font-display: swap;
 }
 @font-face {
-    font-family: 'DM Sans';
-    src: url('../fonts/web/DMSans-Italic.woff2') format('woff2');
-    font-weight: 100 1000;
+    font-family: 'PP Fraktion Sans';
+    src: url('../fonts/web/PPFraktionSans-LightItalic.woff2') format('woff2');
+    font-weight: 100 550;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'PP Fraktion Sans';
+    src: url('../fonts/web/PPFraktionSans-Bold.woff2') format('woff2');
+    font-weight: 551 1000;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'PP Fraktion Sans';
+    src: url('../fonts/web/PPFraktionSans-BoldItalic.woff2') format('woff2');
+    font-weight: 551 1000;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'PP Fraktion Mono';
+    src: url('../fonts/web/PPFraktionMono-Regular.woff2') format('woff2');
+    font-weight: 100 550;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'PP Fraktion Mono';
+    src: url('../fonts/web/PPFraktionMono-RegularItalic.woff2') format('woff2');
+    font-weight: 100 550;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'PP Fraktion Mono';
+    src: url('../fonts/web/PPFraktionMono-Bold.woff2') format('woff2');
+    font-weight: 551 1000;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'PP Fraktion Mono';
+    src: url('../fonts/web/PPFraktionMono-BoldItalic.woff2') format('woff2');
+    font-weight: 551 1000;
     font-style: italic;
     font-display: swap;
 }

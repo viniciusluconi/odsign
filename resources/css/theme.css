@@ -4,12 +4,12 @@
  * é removida, então classes como bg-red-500 ou text-gray-600 não geram CSS.
  */
 @theme {
-    /* Uma família só, a DM Sans (fonts.css): font-sans, font-display e até font-mono (códigos, chaves e hashes, com
-       algarismos tabulares) são ela; as de serifa e monoespaçadas do Tailwind saem. */
+    /* Uma família só, a PP Fraktion (fonts.css): font-sans e font-display são a Fraktion Sans, e font-mono (só código:
+       chaves, arquivos, registros) é a Fraktion Mono, da mesma família; as famílias padrão do Tailwind saem. */
     --font-*: initial;
-    --font-sans: 'DM Sans', sans-serif;
-    --font-display: 'DM Sans', sans-serif;
-    --font-mono: 'DM Sans', sans-serif;
+    --font-sans: 'PP Fraktion Sans', sans-serif;
+    --font-display: 'PP Fraktion Sans', sans-serif;
+    --font-mono: 'PP Fraktion Mono', monospace;
     --color-*: initial;
     --color-white: var(--branco);
     --color-branco: var(--branco);
