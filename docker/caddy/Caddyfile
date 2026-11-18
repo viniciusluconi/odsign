@@ -31,11 +31,6 @@ ods.li {
 		max_size 64KB
 	}
 	header Strict-Transport-Security "max-age=31536000"
-	# Páginas de links (ODSign e Orvya): ficam fora deste projeto, em /root/ods-li (container ods-li-links).
-	@links path /odsign /odsign/* /orvya /orvya/*
-	handle @links {
-		reverse_proxy ods-li-links:80
-	}
 	# Só os formatos de routes/short.php chegam ao app; o resto (telas do app abertas por engano neste domínio,
 	# que aqui quebrariam uploads pelo limite de 64KB) vai para o app de verdade.
 	@short path_regexp ^/(|robots\.txt|v/[0-9A-Za-z]{11}|[A-Za-z0-9]{11,80})$
