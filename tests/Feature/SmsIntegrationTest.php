@@ -344,7 +344,7 @@ class SmsIntegrationTest extends TestCase
         $this->fakeComtele();
         $plan = Plan::factory()->create(['name' => 'Starter', 'price' => 0, 'max_users' => 1, 'max_envelopes_month' => 5]);
         Setting::put('signup.enabled', '1');
-        // Plano escolhido em Configurações gerais (sem escolha, valeria o gratuito mais antigo: Rubrica do catálogo).
+        // Plano escolhido em Configurações gerais (sem escolha, valeria o gratuito mais antigo: Starter do catálogo).
         Setting::put('signup.plan_id', (string) $plan->id);
 
         return $plan;
@@ -618,7 +618,7 @@ class SmsIntegrationTest extends TestCase
         $this->smsReady(['billing_reminder', 'billing_overdue']);
         $this->fakeComtele();
         $today = Carbon::parse('2026-11-10');
-        $account = Account::factory()->create(['name' => 'Cliente Boleto', 'plan_id' => Plan::factory()->create(['name' => 'Firma'])->id]);
+        $account = Account::factory()->create(['name' => 'Cliente Boleto', 'plan_id' => Plan::factory()->create(['name' => 'Team'])->id]);
         User::factory()->create(['account_id' => $account->id, 'name' => 'Carla Admin', 'phone' => '5511987650001', 'phone_verified_at' => now()]);
         User::factory()->create(['account_id' => $account->id, 'role' => 'sender', 'phone' => '5511987650002', 'phone_verified_at' => now()]);
         $boleto = Payment::create(['account_id' => $account->id, 'value' => 29.9, 'due_date' => '2026-11-13', 'status' => 'pending', 'billing_type' => 'BOLETO', 'invoice_url' => 'https://www.asaas.com/i/abc']);
@@ -664,6 +664,6 @@ class SmsIntegrationTest extends TestCase
         $this->put(route('superadmin.accounts.update', $account), ['name' => $account->name, 'plan_id' => $plan->id, 'custom_limits' => ['max_sms_month' => 3]])->assertSessionHas('success');
         $this->assertSame(3, $account->fresh()->limit('max_sms_month'));
         $this->get(route('superadmin.accounts.show', $account))->assertInertia(fn ($p) => $p->where('usage.sms_month', 0)->where('usage.max_sms_month', 3));
-        $this->assertSame(10, collect(PlanCatalogSeeder::catalog())->firstWhere('name', 'Firma')['max_sms_month']);
+        $this->assertSame(0, collect(PlanCatalogSeeder::catalog())->firstWhere('name', 'Team')['max_sms_month'], 'o catálogo à venda não tem cota de SMS');
     }
 }

@@ -101,7 +101,7 @@ class WhatsAppChatTest extends TestCase
 
     protected function customer(): User
     {
-        $plan = Plan::factory()->create(['name' => 'Firma', 'price' => 29.9, 'max_envelopes_month' => 40, 'max_users' => 3, 'max_whatsapp_month' => 20]);
+        $plan = Plan::factory()->create(['name' => 'Team', 'price' => 29.9, 'max_envelopes_month' => 40, 'max_users' => 3, 'max_whatsapp_month' => 20]);
         $account = Account::factory()->create(['plan_id' => $plan->id, 'name' => 'Imobiliária Exemplo']);
 
         return User::factory()->create(['account_id' => $account->id, 'name' => 'Maria Souza', 'email' => 'maria@exemplo.com', 'phone' => '5511987654321', 'phone_verified_at' => now()]);
@@ -502,7 +502,7 @@ class WhatsAppChatTest extends TestCase
         [$out, $error] = $tools->run('ver_conta', []);
         $this->assertFalse($error);
         $data = json_decode($out, true);
-        $this->assertSame('Firma', $data['conta']['plano']);
+        $this->assertSame('Team', $data['conta']['plano']);
         $this->assertSame('0 de 40', $data['conta']['uso_do_mes']['envelopes_enviados']);
         $this->assertTrue(ActivityLog::where('action', 'whatsapp_verified')->where('target_id', (string) $c->id)->exists());
         $this->assertTrue(ActivityLog::where('action', 'whatsapp_identity_code')->where('target_id', (string) $c->id)->exists());

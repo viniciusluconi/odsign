@@ -30,6 +30,7 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Tests\Concerns\TestPlans;
 use Tests\TestCase;
 
 /**
@@ -40,6 +41,8 @@ use Tests\TestCase;
  */
 class WhatsAppJourneyTest extends TestCase
 {
+    use TestPlans;
+
     protected const TOKEN = 'EAAG-TOKEN-SECRETO-123';
 
     protected const SECRET = 'segredo-do-app';
@@ -422,10 +425,11 @@ class WhatsAppJourneyTest extends TestCase
     {
         $this->journeyReady();
         $this->fakeMeta();
-        $user = $this->customer();
-        // O catálogo de lançamento (migração) já tem o Firma mensal: R$ 29,90, 40 envelopes, 3 usuários e 20 WhatsApp.
+        // Catálogo dos testes: o Team mensal custa R$ 29,90, com 40 envelopes, 3 usuários e 20 WhatsApp.
+        $plans = $this->testPlans();
+        $user = $this->customer([], $plans['Starter']);
         $firma = app(JourneyService::class)->nextPlan($user->account->plan, 5);
-        $this->assertSame(['Firma', 29.9, 40], [$firma->name, (float) $firma->price, $firma->max_envelopes_month]);
+        $this->assertSame(['Team', 29.9, 40], [$firma->name, (float) $firma->price, $firma->max_envelopes_month]);
         app(MarketingConsent::class)->grant($user, ['whatsapp'], 'profile');
         foreach (range(1, 4) as $i) {
             Envelope::withoutGlobalScopes()->forceCreate(['account_id' => $user->account_id, 'sender_id' => $user->id, 'subject' => "Contrato {$i}", 'status' => 'sent', 'sent_at' => now()->subHours($i)]);
@@ -435,7 +439,7 @@ class WhatsAppJourneyTest extends TestCase
         $warning = JourneySend::where('step', 'limit_warning')->first();
         $this->assertSame('month:2026-11', $warning->reference);
         $this->assertSame('sent', $warning->status);
-        Http::assertSent(fn (HttpRequest $r) => ($r['template']['name'] ?? null) === 'odsign_limite_80' && $this->bodyParams($r) === ['Maria', '4', '5', 'Starter', 'R$ 29,90/mês', 'Firma', '40 envelopes por mês']);
+        Http::assertSent(fn (HttpRequest $r) => ($r['template']['name'] ?? null) === 'odsign_limite_80' && $this->bodyParams($r) === ['Maria', '4', '5', 'Starter', 'R$ 29,90/mês', 'Team', '40 envelopes por mês']);
         $this->assertSame(route('settings.plan', ['plano' => $firma->id]), $warning->links[0]);
 
         // Pedido por Pix há 3 horas, ainda sem pagamento (mensagem da conta: sai sem aceite e fora do teto).
@@ -445,12 +449,12 @@ class WhatsAppJourneyTest extends TestCase
         $order = JourneySend::where('step', 'order_pending')->first();
         $this->assertSame("sub:{$sub->id}:2h", $order->reference);
         $this->assertSame('sent', $order->status);
-        Http::assertSent(fn (HttpRequest $r) => ($r['template']['name'] ?? null) === 'odsign_pedido_pendente' && $this->bodyParams($r) === ['Maria', 'Firma', 'R$ 29,90'] && str_contains($r->url(), '/444/messages'));
+        Http::assertSent(fn (HttpRequest $r) => ($r['template']['name'] ?? null) === 'odsign_pedido_pendente' && $this->bodyParams($r) === ['Maria', 'Team', 'R$ 29,90'] && str_contains($r->url(), '/444/messages'));
 
         // Plano ativado: recursos do novo plano.
         $user->account->update(['plan_id' => $firma->id]);
         $journeys->triggerAdmins($user->account->fresh(), 'plan_active', 'sub:'.$sub->id, null, true);
-        Http::assertSent(fn (HttpRequest $r) => ($r['template']['name'] ?? null) === 'odsign_plano_ativo' && $this->bodyParams($r) === ['Maria', 'Firma', '40 envelopes por mês, até 3 usuários e 20 envios por WhatsApp por mês']);
+        Http::assertSent(fn (HttpRequest $r) => ($r['template']['name'] ?? null) === 'odsign_plano_ativo' && $this->bodyParams($r) === ['Maria', 'Team', '40 envelopes por mês, até 3 usuários e 20 envios por WhatsApp por mês']);
     }
 
     public function test_disabled_journeys_create_and_send_nothing(): void

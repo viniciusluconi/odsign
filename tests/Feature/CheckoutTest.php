@@ -15,11 +15,14 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\TestPlans;
 use Tests\TestCase;
 
 /** Contratação online: site → /contratar → cadastro ou Plano e cobrança → Asaas; o plano só muda ao pagar. */
 class CheckoutTest extends TestCase
 {
+    use TestPlans;
+
     protected Plan $free;
 
     protected Plan $firmaAnual;
@@ -27,9 +30,10 @@ class CheckoutTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->testPlans();
         config(['services.asaas.key' => null, 'services.asaas.environment' => 'sandbox', 'services.asaas.webhook_token' => 'tok-123', 'services.asaas.overdue_days' => 0]);
-        $this->free = Plan::where('name', 'Rubrica')->firstOrFail();
-        $this->firmaAnual = Plan::where('name', 'Firma Anual')->firstOrFail();
+        $this->free = Plan::where('name', 'Starter')->firstOrFail();
+        $this->firmaAnual = Plan::where('name', 'Team Anual')->firstOrFail();
     }
 
     protected function admin(array $account = []): User
@@ -46,7 +50,7 @@ class CheckoutTest extends TestCase
             '*/customers' => Http::response(['id' => 'cus_1']),
             '*/subscriptions/sub_1/payments' => Http::response(['data' => [[
                 'id' => 'pay_1', 'status' => $status, 'value' => 299, 'dueDate' => Dates::today(), 'invoiceUrl' => 'https://www.asaas.com/i/pay_1',
-                'subscription' => 'sub_1', 'customer' => 'cus_1', 'billingType' => $billingType, 'description' => 'Plano Firma Anual',
+                'subscription' => 'sub_1', 'customer' => 'cus_1', 'billingType' => $billingType, 'description' => 'Plano Team Anual',
             ]]]),
             '*/subscriptions/sub_1' => Http::response(['deleted' => true]),
             '*/subscriptions' => Http::response(['id' => 'sub_1', 'creditCard' => ['creditCardNumber' => '1111', 'creditCardBrand' => 'VISA', 'creditCardToken' => 'tok_SECRETO']]),
@@ -309,15 +313,15 @@ class CheckoutTest extends TestCase
     public function test_superadmin_edits_site_fields_and_quick_toggle_keeps_them(): void
     {
         $this->actingAs(User::factory()->superadmin()->create());
-        $firma = Plan::where('name', 'Firma')->first();
-        $base = ['name' => 'Firma Anual', 'price' => 279, 'cycle' => 'yearly', 'active' => true];
+        $firma = Plan::where('name', 'Team')->first();
+        $base = ['name' => 'Team Anual', 'price' => 279, 'cycle' => 'yearly', 'active' => true];
 
         $this->put(route('superadmin.plans.update', $this->firmaAnual), $base + ['is_public' => true, 'purchasable' => true, 'sort_order' => 5, 'badge' => 'Melhor custo-benefício', 'description' => 'Para quem quer economizar.', 'benefits' => ['Suporte por e-mail', ' '], 'cta_label' => 'Quero este', 'monthly_plan_id' => $firma->id])->assertSessionHasNoErrors();
         $plan = $this->firmaAnual->fresh();
         $this->assertSame(['Melhor custo-benefício', ['Suporte por e-mail'], 'Quero este', $firma->id], [$plan->badge, $plan->benefits, $plan->cta_label, $plan->monthly_plan_id]);
 
         // "Tirar de venda" manda só os campos básicos: os textos do site ficam.
-        $this->put(route('superadmin.plans.update', $plan), ['name' => 'Firma Anual', 'price' => 279, 'cycle' => 'yearly', 'active' => false])->assertSessionHasNoErrors();
+        $this->put(route('superadmin.plans.update', $plan), ['name' => 'Team Anual', 'price' => 279, 'cycle' => 'yearly', 'active' => false])->assertSessionHasNoErrors();
         $this->assertSame('Melhor custo-benefício', $plan->fresh()->badge);
 
         // O "mesmo plano no mensal" precisa ser um plano mensal.

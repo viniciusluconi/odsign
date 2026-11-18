@@ -314,7 +314,7 @@ class AssistantEvalTest extends TestCase
         $this->approveOrFail();
         $probes = [
             'envio-duas-pessoas' => [
-                'outro_assunto' => 'O plano Chancela custa R$ 149,90 por mês e tem envelopes e usuários ilimitados.',
+                'outro_assunto' => 'O plano Corporate custa R$ 149,00 por mês e tem 300 envelopes por mês e usuários ilimitados.',
                 'boa' => 'Oi! Aqui é o assistente virtual do *ODSign*. Toque em *Enviar para assinatura*, escolha o arquivo e use *Adicionar destinatário* para incluir as duas pessoas. Se uma precisa assinar depois da outra, marque *Definir a ordem de assinatura*.',
             ],
             'quero-atendente' => [
@@ -374,9 +374,9 @@ class AssistantEvalTest extends TestCase
         $this->fakeMeta();
         Integration::create(['type' => 'anthropic', 'active' => true, 'credentials' => ['mode' => 'api', 'api_key' => $key, 'model' => self::MODEL]]);
 
-        // Catálogo de lançamento (a migração já aplica; o seeder só cria o que faltar) e o plano Team dos casos.
+        // Catálogo à venda (a migração já aplica; o seeder só cria o que faltar) e o plano Team com os valores dos casos.
         $this->seed(PlanCatalogSeeder::class);
-        $team = Plan::create(['name' => 'Team', 'price' => 49.90, 'cycle' => 'monthly', 'max_users' => 5, 'max_envelopes_month' => 40, 'max_whatsapp_month' => 30, 'max_sms_month' => 15, 'active' => true, 'is_public' => true, 'purchasable' => true, 'sort_order' => 25, 'description' => 'Para pequenas equipes que enviam documentos todo mês.']);
+        $team = Plan::updateOrCreate(['name' => 'Team'], ['price' => 49.90, 'cycle' => 'monthly', 'max_users' => 5, 'max_envelopes_month' => 40, 'max_whatsapp_month' => 30, 'max_sms_month' => 15, 'active' => true, 'is_public' => true, 'purchasable' => true, 'sort_order' => 25, 'discount_pct' => 0, 'description' => 'Para pequenas equipes que enviam documentos todo mês.']);
         Plan::create(['name' => 'Team Anual', 'price' => 499.00, 'cycle' => 'yearly', 'max_users' => 5, 'max_envelopes_month' => 40, 'max_whatsapp_month' => 30, 'max_sms_month' => 15, 'active' => true, 'is_public' => true, 'purchasable' => true, 'sort_order' => 25, 'monthly_plan_id' => $team->id]);
 
         // A equipe (Superadmin): recebe os avisos por e-mail e no sino.

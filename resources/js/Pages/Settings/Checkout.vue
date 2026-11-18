@@ -328,7 +328,7 @@ function pixExpiry(v: string | null): string | null {
     const m = v ? /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(v) : null;
     return m ? `${formatDate(m[1])} às ${m[2]}` : null;
 }
-// Nome base da oferta ("Selo"): o ciclo aparece à parte, sem repetir "Selo Anual anual".
+// Nome base da oferta ("Business"): o ciclo aparece à parte, sem repetir "Business Anual anual".
 const orderPlan = computed(() => props.offer.name);
 const shownCycle = computed<Cycle>(() => order.value?.plan.cycle ?? cycle.value);
 const shownPrice = computed(() => order.value?.value ?? total.value);

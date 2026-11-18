@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\TestPlans;
 use Tests\TestCase;
 
 /**
@@ -28,6 +29,8 @@ use Tests\TestCase;
  */
 class PlanCancellationTest extends TestCase
 {
+    use TestPlans;
+
     protected Plan $firma;
 
     protected Plan $firmaAnual;
@@ -38,10 +41,11 @@ class PlanCancellationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->testPlans();
         Carbon::setTestNow('2026-11-20 15:00:00');
         config(['services.asaas.key' => '$aact_TESTE', 'services.asaas.environment' => 'sandbox', 'services.asaas.webhook_token' => 'tok-123', 'services.asaas.overdue_days' => 0]);
-        $this->firma = Plan::where('name', 'Firma')->firstOrFail();
-        $this->firmaAnual = Plan::where('name', 'Firma Anual')->firstOrFail();
+        $this->firma = Plan::where('name', 'Team')->firstOrFail();
+        $this->firmaAnual = Plan::where('name', 'Team Anual')->firstOrFail();
     }
 
     protected function tearDown(): void
@@ -51,7 +55,7 @@ class PlanCancellationTest extends TestCase
     }
 
     /**
-     * Conta no Firma (mensal) paga em 13/11, com a assinatura sub_1 no Asaas: a mensalidade paga (pay_0), a seguinte já
+     * Conta no Team (mensal) paga em 13/11, com a assinatura sub_1 no Asaas: a mensalidade paga (pay_0), a seguinte já
      * gerada (pay_1, vence em 13/12) e uma cobrança avulsa (pay_9) que aqui também fica ligada à assinatura.
      *
      * @return array{0: User, 1: Subscription}
@@ -64,8 +68,8 @@ class PlanCancellationTest extends TestCase
             'account_id' => $acc->id, 'plan_id' => $this->firma->id, 'status' => 'active', 'value' => 89.9, 'discount' => 0, 'courtesy' => false,
             'billing_type' => 'CREDIT_CARD', 'next_due_date' => '2026-12-13', 'asaas_subscription_id' => 'sub_1',
         ]);
-        Payment::create(['account_id' => $acc->id, 'subscription_id' => $s->id, 'value' => 89.9, 'due_date' => '2026-11-13', 'status' => 'received', 'paid_at' => now()->subWeek(), 'asaas_payment_id' => 'pay_0', 'description' => 'Plano Firma']);
-        Payment::create(['account_id' => $acc->id, 'subscription_id' => $s->id, 'value' => 89.9, 'due_date' => '2026-12-13', 'status' => 'pending', 'asaas_payment_id' => 'pay_1', 'description' => 'Plano Firma']);
+        Payment::create(['account_id' => $acc->id, 'subscription_id' => $s->id, 'value' => 89.9, 'due_date' => '2026-11-13', 'status' => 'received', 'paid_at' => now()->subWeek(), 'asaas_payment_id' => 'pay_0', 'description' => 'Plano Team']);
+        Payment::create(['account_id' => $acc->id, 'subscription_id' => $s->id, 'value' => 89.9, 'due_date' => '2026-12-13', 'status' => 'pending', 'asaas_payment_id' => 'pay_1', 'description' => 'Plano Team']);
         Payment::create(['account_id' => $acc->id, 'subscription_id' => $s->id, 'value' => 150, 'due_date' => '2026-11-30', 'status' => 'pending', 'asaas_payment_id' => 'pay_9', 'description' => 'Treinamento']);
 
         return [$admin, $s];
@@ -169,7 +173,7 @@ class PlanCancellationTest extends TestCase
 
         $this->cancel($admin)
             ->assertRedirect(route('settings.plan'))
-            ->assertSessionHas('success', 'Plano Firma cancelado. A cobrança recorrente já foi cancelada e você continua com acesso ao plano até 13/12/2026.');
+            ->assertSessionHas('success', 'Plano Team cancelado. A cobrança recorrente já foi cancelada e você continua com acesso ao plano até 13/12/2026.');
 
         // No Asaas: inativa (para de gerar cobranças) e a mensalidade seguinte, já gerada, sai.
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/subscriptions/sub_1') && $r->data() === ['status' => 'INACTIVE']);
@@ -187,19 +191,19 @@ class PlanCancellationTest extends TestCase
 
         // A página sempre diz que foi cancelado, até quando vale e como desfazer; o botão de cancelar some.
         $this->actingAs($admin->fresh())->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p
-            ->where('cancellation', null)->where('canceled.plan', 'Firma')->where('canceled.until', '2026-12-13')->where('canceled.fallback', null)
+            ->where('cancellation', null)->where('canceled.plan', 'Team')->where('canceled.until', '2026-12-13')->where('canceled.fallback', null)
             ->where('canceled.resumable', true)->where('canceled.resume_due', '2026-12-13')->where('canceled.value', 89.9));
 
         // Avisos: o sino de quem cancelou fica quieto (ele já viu a confirmação); o outro administrador e a equipe sabem.
         $this->assertSame(0, UserNotification::where('user_id', $admin->id)->where('type', 'billing.plan_canceled')->count());
         $notice = NotificationCatalog::present(UserNotification::where('user_id', $other->id)->where('type', 'billing.plan_canceled')->firstOrFail());
-        $this->assertSame(['O plano Firma foi cancelado', 'Marta Gomes cancelou. A cobrança recorrente já foi cancelada e a conta continua com o plano até 13/12/2026.'], [$notice['title'], $notice['body']]);
+        $this->assertSame(['O plano Team foi cancelado', 'Marta Gomes cancelou. A cobrança recorrente já foi cancelada e a conta continua com o plano até 13/12/2026.'], [$notice['title'], $notice['body']]);
         $this->assertTrue(NotificationCatalog::definition('billing.plan_canceled')['locked'], 'aviso obrigatório');
         $platform = NotificationCatalog::present(UserNotification::where('user_id', $team->id)->where('type', 'platform.plan_canceled')->firstOrFail());
-        $this->assertSame([$admin->account->name.' cancelou o plano Firma', 'A renovação foi cancelada; o plano segue até 13/12/2026.'], [$platform['title'], $platform['body']]);
+        $this->assertSame([$admin->account->name.' cancelou o plano Team', 'A renovação foi cancelada; o plano segue até 13/12/2026.'], [$platform['title'], $platform['body']]);
         // E-mail para todos os administradores, quem cancelou inclusive (comprovante).
         foreach ([$admin, $other] as $u) {
-            Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($u->email) && $m->mailSubject === 'Plano Firma cancelado: acesso até 13/12/2026');
+            Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($u->email) && $m->mailSubject === 'Plano Team cancelado: acesso até 13/12/2026');
         }
 
         // Cancelar de novo não faz nada no Asaas.
@@ -261,7 +265,7 @@ class PlanCancellationTest extends TestCase
 
         $this->actingAs($admin)->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('cancellation.ends_at', '2026-11-20')->where('cancellation.unpaid', true));
         $this->cancel($admin)
-            ->assertSessionHas('success', 'Plano Firma cancelado. A cobrança recorrente já foi cancelada e você continua com acesso ao plano até 20/11/2026.');
+            ->assertSessionHas('success', 'Plano Team cancelado. A cobrança recorrente já foi cancelada e você continua com acesso ao plano até 20/11/2026.');
 
         $sub->refresh();
         $this->assertSame(['active', '2026-11-20'], [$sub->status, $sub->ends_at?->toDateString()], 'sem a mensalidade vencida, volta a ativa até hoje');
@@ -279,7 +283,7 @@ class PlanCancellationTest extends TestCase
         Carbon::setTestNow('2026-11-25 10:00:00');
         $this->actingAs($admin->fresh())->post(route('settings.plan.resume'))
             ->assertRedirect(route('settings.plan'))
-            ->assertSessionHas('success', 'Cancelamento desfeito. O plano Firma volta a renovar automaticamente: a próxima cobrança, de R$ 89,90, vence em 13/12/2026.');
+            ->assertSessionHas('success', 'Cancelamento desfeito. O plano Team volta a renovar automaticamente: a próxima cobrança, de R$ 89,90, vence em 13/12/2026.');
 
         // A mesma assinatura (e o cartão dela) volta a ativa, com a próxima cobrança no vencimento de sempre.
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PUT' && $r->data() === ['status' => 'ACTIVE', 'nextDueDate' => '2026-12-13']);
@@ -291,9 +295,9 @@ class PlanCancellationTest extends TestCase
         $this->actingAs($admin->fresh())->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('canceled', null)->where('cancellation.ends_at', '2026-12-13'));
 
         $resumed = NotificationCatalog::present(UserNotification::where('user_id', $other->id)->where('type', 'billing.plan_resumed')->firstOrFail());
-        $this->assertSame(['A renovação do plano Firma voltou', 'Marta Gomes desfez o cancelamento. A próxima cobrança vence em 13/12/2026.'], [$resumed['title'], $resumed['body']]);
-        $this->assertSame($admin->account->name.' desfez o cancelamento do plano Firma', NotificationCatalog::present(UserNotification::where('user_id', $team->id)->where('type', 'platform.plan_resumed')->firstOrFail())['title']);
-        Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Renovação do plano Firma de volta: próxima cobrança em 13/12/2026');
+        $this->assertSame(['A renovação do plano Team voltou', 'Marta Gomes desfez o cancelamento. A próxima cobrança vence em 13/12/2026.'], [$resumed['title'], $resumed['body']]);
+        $this->assertSame($admin->account->name.' desfez o cancelamento do plano Team', NotificationCatalog::present(UserNotification::where('user_id', $team->id)->where('type', 'platform.plan_resumed')->firstOrFail())['title']);
+        Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Renovação do plano Team de volta: próxima cobrança em 13/12/2026');
 
         // Cancelar de novo avisa de novo (um aviso por cancelamento).
         $this->cancel($admin)->assertSessionHas('success');
@@ -309,7 +313,7 @@ class PlanCancellationTest extends TestCase
         $this->cancel($admin);
 
         $this->actingAs($admin->fresh())->post(route('settings.plan.resume'))
-            ->assertSessionHas('success', 'Cancelamento desfeito. O plano Firma volta a renovar automaticamente: a próxima cobrança, de R$ 89,90, vence em 13/12/2026 e chega com um link para pagar (cartão, Pix ou boleto).');
+            ->assertSessionHas('success', 'Cancelamento desfeito. O plano Team volta a renovar automaticamente: a próxima cobrança, de R$ 89,90, vence em 13/12/2026 e chega com um link para pagar (cartão, Pix ou boleto).');
 
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions') && $r['billingType'] === 'UNDEFINED'
             && $r['value'] === 89.9 && $r['nextDueDate'] === '2026-12-13' && $r['cycle'] === 'MONTHLY' && $r['externalReference'] === 'sub:'.$sub->id && $r['customer'] === 'cus_1');
@@ -395,7 +399,7 @@ class PlanCancellationTest extends TestCase
         Carbon::setTestNow('2026-12-11 12:00:00');
         $this->assertSame(['reminded' => 1, 'ended' => 0], $cancellation->sweep());
         $ending = NotificationCatalog::present(UserNotification::where('user_id', $admin->id)->where('type', 'billing.plan_ending')->firstOrFail());
-        $this->assertSame('Seu plano Firma vai até 13/12/2026', $ending['title']);
+        $this->assertSame('Seu plano Team vai até 13/12/2026', $ending['title']);
         $this->assertSame('O plano foi cancelado e não é renovado. Depois, a conta fica suspensa até contratar um plano. Para continuar com ele, desfaça o cancelamento em Plano e cobrança.', $ending['body']);
         $this->assertSame(['reminded' => 0, 'ended' => 0], $cancellation->sweep(), 'o lembrete sai uma vez');
 
@@ -416,11 +420,11 @@ class PlanCancellationTest extends TestCase
         $this->assertTrue($account->awaitingPlan());
         $this->assertSame('canceled', $account->setting(Account::AWAITING_PLAN.'.reason'));
         $ended = NotificationCatalog::present(UserNotification::where('user_id', $admin->id)->where('type', 'billing.plan_ended')->firstOrFail());
-        $this->assertSame(['O plano Firma terminou', 'O período pago do plano cancelado acabou e a conta foi suspensa até contratar um plano em Plano e cobrança.'], [$ended['title'], $ended['body']]);
+        $this->assertSame(['O plano Team terminou', 'O período pago do plano cancelado acabou e a conta foi suspensa até contratar um plano em Plano e cobrança.'], [$ended['title'], $ended['body']]);
         Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($admin->email) && $m->mailSubject === 'Seu plano no '.config('app.name').' terminou');
 
         // O administrador ainda entra para contratar; a página explica o motivo.
-        $this->actingAs($admin->fresh())->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('awaitingPlan.reason', 'canceled')->where('awaitingPlan.plan', 'Firma'));
+        $this->actingAs($admin->fresh())->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('awaitingPlan.reason', 'canceled')->where('awaitingPlan.plan', 'Team'));
     }
 
     public function test_free_days_still_valid_send_the_account_back_to_the_free_plan(): void
@@ -460,7 +464,7 @@ class PlanCancellationTest extends TestCase
 
         $this->actingAs($admin->fresh())->get(route('settings.plan.payment', ['plano' => $this->firma->id]))
             ->assertRedirect(route('settings.plan'))
-            ->assertSessionHas('error', 'O plano Firma continua com você até 13/12/2026, sem renovação. Para continuar com ele, desfaça o cancelamento em Plano e cobrança.');
+            ->assertSessionHas('error', 'O plano Team continua com você até 13/12/2026, sem renovação. Para continuar com ele, desfaça o cancelamento em Plano e cobrança.');
         $this->actingAs($admin->fresh())->get(route('settings.plan.payment', ['plano' => $this->firmaAnual->id]))->assertOk();
     }
 
@@ -470,7 +474,7 @@ class PlanCancellationTest extends TestCase
         $order = Subscription::create(['account_id' => $admin->account_id, 'plan_id' => $this->firmaAnual->id, 'status' => 'pending', 'value' => 899, 'billing_type' => 'PIX', 'next_due_date' => '2026-11-20']);
         $this->fakeAsaas();
 
-        $this->actingAs($admin)->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('cancellation.pending', 'Firma Anual'));
+        $this->actingAs($admin)->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('cancellation.pending', 'Team Anual'));
         $this->cancel($admin)->assertSessionHas('success');
 
         $this->assertSame('canceled', $order->fresh()->status);

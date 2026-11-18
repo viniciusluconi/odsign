@@ -30,7 +30,7 @@ final class SmsActions
         'vencimento' => ['label' => 'Data de vencimento', 'example' => '15/11/2026'],
         'dias' => ['label' => 'Dias para vencer ou de atraso', 'example' => '3'],
         'fatura' => ['label' => 'Link de pagamento', 'example' => 'https://www.asaas.com/i/abc123def456'],
-        'plano' => ['label' => 'Plano da conta', 'example' => 'Firma'],
+        'plano' => ['label' => 'Plano da conta', 'example' => 'Team'],
     ];
 
     public const GROUPS = ['account' => 'Cadastro e acesso', 'signing' => 'Destinatários do documento', 'billing' => 'Cobranças da plataforma'];

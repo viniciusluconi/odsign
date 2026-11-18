@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\TestPlans;
 use Tests\TestCase;
 
 /**
@@ -26,6 +27,8 @@ use Tests\TestCase;
  */
 class FreePlanPeriodTest extends TestCase
 {
+    use TestPlans;
+
     protected Plan $free;
 
     protected Plan $firma;
@@ -33,9 +36,10 @@ class FreePlanPeriodTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->testPlans();
         Carbon::setTestNow('2026-11-13 15:00:00');
-        $this->free = Plan::where('name', 'Rubrica')->firstOrFail();
-        $this->firma = Plan::where('name', 'Firma')->firstOrFail();
+        $this->free = Plan::where('name', 'Starter')->firstOrFail();
+        $this->firma = Plan::where('name', 'Team')->firstOrFail();
     }
 
     protected function tearDown(): void
@@ -91,7 +95,7 @@ class FreePlanPeriodTest extends TestCase
         // O administrador continua entrando, mas só para contratar: o resto leva a Plano e cobrança.
         $this->actingAs($admin->fresh())->get(route('home'))->assertRedirect(route('settings.plan'))->assertSessionHas('error');
         $this->get(route('envelopes.index'))->assertRedirect(route('settings.plan'));
-        $this->get(route('settings.plan'))->assertOk()->assertInertia(fn (Assert $p) => $p->where('awaitingPlan.reason', 'free')->where('awaitingPlan.plan', 'Rubrica')->where('trialAvailable', false));
+        $this->get(route('settings.plan'))->assertOk()->assertInertia(fn (Assert $p) => $p->where('awaitingPlan.reason', 'free')->where('awaitingPlan.plan', 'Starter')->where('trialAvailable', false));
         $this->getJson(route('notifications.summary'))->assertOk();
         // Teste grátis e o próprio gratuito não reativam.
         $this->firma->update(['trial_days' => 14]);
@@ -190,11 +194,11 @@ class FreePlanPeriodTest extends TestCase
     public function test_site_signup_and_superadmin_show_the_free_days(): void
     {
         $this->free->update(['trial_days' => 30]);
-        $offer = collect(app(PlanCatalog::class)->offers())->firstWhere('name', 'Rubrica');
+        $offer = collect(app(PlanCatalog::class)->offers())->firstWhere('name', 'Starter');
         $this->assertSame([true, 30], [$offer['free'], $offer['free_days']]);
 
         $sa = User::factory()->superadmin()->create();
-        $fields = ['name' => 'Rubrica', 'price' => 0, 'cycle' => 'monthly', 'active' => true];
+        $fields = ['name' => 'Starter', 'price' => 0, 'cycle' => 'monthly', 'active' => true];
         $this->actingAs($sa)->put(route('superadmin.plans.update', $this->free), $fields + ['trial_days' => 0])->assertSessionHasErrors(['trial_days' => 'Informe por quantos dias o plano gratuito vale (de 1 a 365).']);
         $this->put(route('superadmin.plans.update', $this->free), $fields + ['trial_days' => 45, 'discount_pct' => 10])->assertSessionHasErrors(['discount_pct' => 'Plano gratuito não tem desconto.']);
         $this->put(route('superadmin.plans.update', $this->free), $fields + ['trial_days' => 45])->assertSessionHasNoErrors();

@@ -1,6 +1,29 @@
 # Estratégia comercial de lançamento (10/11/2026)
 
-Aplicada no Superadmin › Planos (migration `2026_11_10_211000_apply_launch_plan_catalog`, catálogo em `database/seeders/PlanCatalogSeeder.php`). O plano **Interno** não foi alterado.
+O catálogo vale a partir do **Superadmin › Planos** (fonte da verdade: o site, o app e a contratação leem os planos de lá,
+`App\Services\Site\PlanCatalog`). O `database/seeders/PlanCatalogSeeder.php` repete o catálogo à venda só para as
+instalações novas: cria o que falta e nunca muda um valor. O plano **Interno** nunca é alterado.
+
+## Catálogo à venda (conferido na produção em 18/11/2026)
+
+Os nomes de lançamento (seções 3 a 5, abaixo, guardadas como histórico) foram trocados no Superadmin em 13 e 14/11/2026,
+e os anuais saíram de venda. Usuários, WhatsApp e armazenamento são ilimitados em todos os planos; muda o volume de
+envelopes e os recursos.
+
+| | Starter | Team | Business | Corporate |
+|---|---|---|---|---|
+| Preço de tabela | grátis | R$ 34,52/mês | R$ 82,14/mês | R$ 177,38/mês |
+| Com o desconto do plano (16%) | — | **R$ 29,00/mês** | **R$ 69,00/mês** | **R$ 149,00/mês** |
+| Ciclo | dias grátis do cadastro (`trial_days`, hoje 30) | mensal | mensal | mensal |
+| Envelopes/mês | 5 | 40 | 140 | 300 |
+| SMS/mês | 0 | 0 | 0 | 0 |
+| Selo e destaques | — | "Suporte com Agente IA" | **Recomendado** | — |
+| Recursos fora do plano | ações em lote, código de acesso, Word → PDF, lembretes, modelos, pastas, relatórios, webhooks | os mesmos do Starter | código de acesso, lembretes, modelos, webhooks | — (todos) |
+
+As funcionalidades de base (`FeatureManager::BASE`: envio, contatos, documento pessoal, selfie e as formas de entrar)
+valem em todos os planos. Na instalação nova, a migration `2026_11_10_211000_apply_launch_plan_catalog` semeia o
+catálogo de lançamento e a `2026_11_18_110000_align_plan_catalog` o leva a este (na produção, que já tinha o catálogo
+novo, ela não faz nada). Mudou um preço, limite ou recurso no Superadmin? Atualize esta tabela e o seeder.
 
 ## 1. O que o mercado cobra (pesquisa de 10/11/2026)
 
@@ -24,7 +47,7 @@ Conclusões:
 
 "Assinatura eletrônica com mais envelopes pelo mesmo preço, armazenamento ilimitado e avisos pelo WhatsApp inclusos." A ideia é ficar **25% abaixo da entrada do mercado com o dobro de envelopes** e incluir no plano o WhatsApp, que os concorrentes cobram à parte ou não oferecem.
 
-## 3. Linha de planos (nomes próprios)
+## 3. Linha de planos de lançamento (histórico: nomes próprios, trocados em 13/11/2026)
 
 Os nomes seguem o ato de assinar, do traço mais simples à validação oficial:
 
@@ -35,7 +58,7 @@ Os nomes seguem o ato de assinar, do traço mais simples à validação oficial:
 | **Selo** | o selo que fecha e autentica o documento | escritórios e PMEs com equipe |
 | **Chancela** | a aprovação oficial da instituição | empresas com volume alto |
 
-## 4. Preços de lançamento
+## 4. Preços de lançamento (histórico)
 
 | | Rubrica | Firma | Selo | Chancela |
 |---|---|---|---|---|
@@ -53,7 +76,7 @@ Comparação direta:
 - **Selo × ZapSign R$ 89,90 (80 docs) e D4Sign Professional R$ 79,90:** R$ 69,90 por 200 envelopes e 10 usuários.
 - **Chancela × ZapSign ilimitado R$ 149,90:** mesmo preço, mas com usuários ilimitados e 300 WhatsApp.
 
-## 5. Recursos por plano
+## 5. Recursos por plano no lançamento (histórico)
 
 Os overrides ficam na tela de Planos. "Padrão global" significa que o plano segue o estado global da funcionalidade.
 

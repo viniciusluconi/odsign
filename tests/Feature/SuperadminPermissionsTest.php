@@ -112,6 +112,7 @@ class SuperadminPermissionsTest extends TestCase
         $sa = User::factory()->superadmin()->create();
         $this->actingAs($sa);
         $acc = Account::factory()->create(['name' => 'Conta Ajustada']);
+        FeatureOverride::where('feature_key', 'templates')->delete(); // os ajustes de plano do catálogo semeado
         FeatureOverride::create(['feature_key' => 'templates', 'scope' => 'account', 'scope_id' => $acc->id, 'enabled' => false]);
 
         $this->getJson(route('superadmin.features.overrides', 'templates'))->assertOk()

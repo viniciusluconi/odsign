@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\TestPlans;
 use Tests\TestCase;
 
 /**
@@ -38,6 +39,8 @@ use Tests\TestCase;
  */
 class CouponTest extends TestCase
 {
+    use TestPlans;
+
     protected Plan $free;
 
     protected Plan $firma;
@@ -54,13 +57,14 @@ class CouponTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->testPlans();
         Carbon::setTestNow('2026-11-20 15:00:00');
         config(['services.asaas.key' => null, 'services.asaas.environment' => 'sandbox', 'services.asaas.webhook_token' => 'tok-123', 'services.asaas.overdue_days' => 0]);
-        $this->free = Plan::where('name', 'Rubrica')->firstOrFail();
-        $this->firma = Plan::where('name', 'Firma')->firstOrFail();
-        $this->firmaAnual = Plan::where('name', 'Firma Anual')->firstOrFail();
-        $this->selo = Plan::where('name', 'Selo')->firstOrFail();
-        $this->seloAnual = Plan::where('name', 'Selo Anual')->firstOrFail();
+        $this->free = Plan::where('name', 'Starter')->firstOrFail();
+        $this->firma = Plan::where('name', 'Team')->firstOrFail();
+        $this->firmaAnual = Plan::where('name', 'Team Anual')->firstOrFail();
+        $this->selo = Plan::where('name', 'Business')->firstOrFail();
+        $this->seloAnual = Plan::where('name', 'Business Anual')->firstOrFail();
     }
 
     protected function tearDown(): void
@@ -181,8 +185,8 @@ class CouponTest extends TestCase
             ->where('coupons', [])
             ->where('maxPct', 95)
             // Só os pagos, sem o Interno, um item por plano base com o preço de cada ciclo (o anual vai junto do mensal).
-            ->where('plans', fn ($plans) => collect($plans)->pluck('name')->sort()->values()->all() === ['Avulso', 'Chancela', 'Firma', 'Selo']
-                && collect($plans)->firstWhere('name', 'Firma')['prices'] == ['monthly' => 29.9, 'yearly' => 299]));
+            ->where('plans', fn ($plans) => collect($plans)->pluck('name')->sort()->values()->all() === ['Avulso', 'Business', 'Corporate', 'Team']
+                && collect($plans)->firstWhere('name', 'Team')['prices'] == ['monthly' => 29.9, 'yearly' => 299]));
 
         // Validações: formato do código, desconto de 1 a 95%, fim depois do início e planos/ciclos que combinem.
         $this->post(route('superadmin.coupons.store'), ['code' => 'a b', 'discount_pct' => 96])->assertSessionHasErrors(['code', 'discount_pct']);
@@ -250,10 +254,10 @@ class CouponTest extends TestCase
         $this->coupon(['code' => 'ONTEM', 'ends_at' => Carbon::parse('2026-11-20 02:59:59')]);
         $refused('ONTEM', $this->firmaAnual, 'Este cupom expirou em 19/11/2026 às 23:59.');
         $this->coupon(['code' => 'SOSELO', 'plan_ids' => [$this->selo->id]]);
-        $refused('SOSELO', $this->firmaAnual, 'Este cupom não vale para o plano Firma Anual.');
+        $refused('SOSELO', $this->firmaAnual, 'Este cupom não vale para o plano Team Anual.');
         $this->coupon(['code' => 'SOMENSAL', 'cycles' => ['monthly']]);
         $refused('SOMENSAL', $this->firmaAnual, 'Este cupom vale só no plano mensal.');
-        // 95% no Firma mensal (R$ 29,90) daria R$ 1,50 por cobrança: abaixo do mínimo.
+        // 95% no Team mensal (R$ 29,90) daria R$ 1,50 por cobrança: abaixo do mínimo.
         $this->coupon(['code' => 'QUASEGRATIS', 'discount_pct' => 95]);
         $refused('QUASEGRATIS', $this->firma, 'Com este cupom, a cobrança ficaria abaixo de R$ 5,00, o mínimo da contratação online.');
         $deleted = $this->coupon(['code' => 'APAGADO']);
@@ -294,7 +298,7 @@ class CouponTest extends TestCase
             ->json('order');
         // O Asaas recebe o valor final (desconto do plano e do cupom), que vale para todas as renovações da assinatura.
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions') && $r['value'] === 215.28
-            && $r['cycle'] === 'YEARLY' && $r['description'] === 'Plano Firma Anual (20% de desconto, cupom BEMVINDO10 de 10%)');
+            && $r['cycle'] === 'YEARLY' && $r['description'] === 'Plano Team Anual (20% de desconto, cupom BEMVINDO10 de 10%)');
         $pending = Subscription::find($order['id']);
         $this->assertSame([299.0, 83.72, $coupon->id, 23.92, 215.28], [(float) $pending->value, (float) $pending->discount, $pending->coupon_id, (float) $pending->coupon_discount, $pending->effectiveValue()]);
         $this->assertSame(0, CouponRedemption::count(), 'o uso só conta com o pagamento');
@@ -307,7 +311,7 @@ class CouponTest extends TestCase
         $this->assertSame($this->firmaAnual->id, $account->plan_id);
         $redemption = CouponRedemption::sole();
         $this->assertSame([$coupon->id, $account->id, $pending->id, $this->firmaAnual->id, 23.92, 215.28], [$redemption->coupon_id, $redemption->account_id, $redemption->subscription_id, $redemption->plan_id, (float) $redemption->discount, (float) $redemption->value]);
-        $this->assertSame('Cupom BEMVINDO10 (10%) usado na contratação do plano Firma Anual', ActivityLog::where('action', 'coupon_redeemed')->sole()->description);
+        $this->assertSame('Cupom BEMVINDO10 (10%) usado na contratação do plano Team Anual', ActivityLog::where('action', 'coupon_redeemed')->sole()->description);
         $notice = UserNotification::where('user_id', $team->id)->where('type', 'platform.checkout_paid')->sole();
         $this->assertSame('Pagamento confirmado: R$ 215,28, com o cupom BEMVINDO10.', NotificationCatalog::present($notice)['body']);
         $this->assertSame(['used' => 1, 'held' => 0], array_intersect_key($this->superadminList()['BEMVINDO10'], ['used' => 1, 'held' => 1]));
@@ -316,7 +320,7 @@ class CouponTest extends TestCase
 
         // Renovação do ano seguinte, gerada pelo Asaas com o mesmo valor: a assinatura segue com o cupom.
         $this->postJson(route('webhooks.asaas'), ['event' => 'PAYMENT_CREATED', 'payment' => [
-            'id' => 'pay_r2', 'status' => 'PENDING', 'value' => 215.28, 'dueDate' => '2027-11-20', 'subscription' => 'sub_1', 'customer' => 'cus_1', 'billingType' => 'PIX', 'description' => 'Plano Firma Anual (20% de desconto, cupom BEMVINDO10 de 10%)',
+            'id' => 'pay_r2', 'status' => 'PENDING', 'value' => 215.28, 'dueDate' => '2027-11-20', 'subscription' => 'sub_1', 'customer' => 'cus_1', 'billingType' => 'PIX', 'description' => 'Plano Team Anual (20% de desconto, cupom BEMVINDO10 de 10%)',
         ]], ['asaas-access-token' => 'tok-123'])->assertOk();
         $this->assertSame([215.28, $pending->id], [(float) Payment::where('asaas_payment_id', 'pay_r2')->value('value'), (int) Payment::where('asaas_payment_id', 'pay_r2')->value('subscription_id')]);
         $this->assertSame([$coupon->id, 215.28, '2027-11-20'], [$account->subscription->coupon_id, $account->subscription->effectiveValue(), $account->subscription->fresh()->next_due_date->toDateString()]);
@@ -487,12 +491,12 @@ class CouponTest extends TestCase
         $tools = new SupportTools(SupportConversation::create(['wa_id' => '5511992345678', 'phone' => '5511992345678']), null, app(WhatsAppChat::class), app(DocsRepository::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
         [$out] = $tools->run('ver_planos', []);
         $plans = collect(json_decode($out, true));
-        $firma = $plans->firstWhere('plano', 'Firma');
+        $firma = $plans->firstWhere('plano', 'Team');
         $this->assertSame(['codigo' => 'ANUAL15', 'desconto' => '15%', 'preco_com_cupom' => 'R$ 254,15', 'valido_ate' => '31/12/2026 às 23:59', 'quando_oferecer' => 'Só para quem achar o preço alto.', 'contratar_com_cupom' => rtrim((string) config('app.url'), '/').'/contratar/'.$this->firmaAnual->id.'?cupom=ANUAL15'],
             array_diff_key($firma['anual']['cupons_liberados'][0], ['regras' => 1]));
         $this->assertCount(1, $firma['anual']['cupons_liberados']);
         $this->assertArrayNotHasKey('cupons_liberados', $firma['mensal'], 'o cupom vale só no anual');
-        $this->assertArrayNotHasKey('cupons_liberados', $plans->firstWhere('plano', 'Selo')['anual']);
+        $this->assertArrayNotHasKey('cupons_liberados', $plans->firstWhere('plano', 'Business')['anual']);
         $this->assertStringNotContainsString('INTERNO', $out);
         $this->assertStringNotContainsString('VENCIDO', $out);
         $this->assertStringNotContainsString('CHEIO', $out);

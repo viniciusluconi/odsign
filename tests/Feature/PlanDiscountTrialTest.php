@@ -15,6 +15,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\TestPlans;
 use Tests\TestCase;
 
 /**
@@ -24,6 +25,8 @@ use Tests\TestCase;
  */
 class PlanDiscountTrialTest extends TestCase
 {
+    use TestPlans;
+
     protected Plan $free;
 
     protected Plan $firma;
@@ -33,10 +36,11 @@ class PlanDiscountTrialTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->testPlans();
         config(['services.asaas.key' => null, 'services.asaas.environment' => 'sandbox', 'services.asaas.webhook_token' => 'tok-123', 'services.asaas.overdue_days' => 0]);
-        $this->free = Plan::where('name', 'Rubrica')->firstOrFail();
-        $this->firma = Plan::where('name', 'Firma')->firstOrFail();
-        $this->firmaAnual = Plan::where('name', 'Firma Anual')->firstOrFail();
+        $this->free = Plan::where('name', 'Starter')->firstOrFail();
+        $this->firma = Plan::where('name', 'Team')->firstOrFail();
+        $this->firmaAnual = Plan::where('name', 'Team Anual')->firstOrFail();
     }
 
     protected function tearDown(): void
@@ -53,7 +57,7 @@ class PlanDiscountTrialTest extends TestCase
     public function test_superadmin_sets_discount_and_trial_days_on_a_plan(): void
     {
         $sa = User::factory()->superadmin()->create();
-        $fields = ['name' => 'Firma', 'price' => 29.90, 'cycle' => 'monthly', 'active' => true];
+        $fields = ['name' => 'Team', 'price' => 29.90, 'cycle' => 'monthly', 'active' => true];
 
         $this->actingAs($sa)->put(route('superadmin.plans.update', $this->firma), $fields + ['discount_pct' => 20, 'trial_days' => 14])->assertSessionHasNoErrors();
         $this->firma->refresh();
@@ -67,7 +71,7 @@ class PlanDiscountTrialTest extends TestCase
 
         $this->put(route('superadmin.plans.update', $this->firma), $fields + ['discount_pct' => 100, 'trial_days' => 366])->assertSessionHasErrors(['discount_pct', 'trial_days']);
         // No plano gratuito não há desconto; os dias são a duração dele (o plano de entrada do cadastro).
-        $this->put(route('superadmin.plans.update', $this->free), ['name' => 'Rubrica', 'price' => 0, 'cycle' => 'monthly', 'active' => true, 'discount_pct' => 10, 'trial_days' => 7])
+        $this->put(route('superadmin.plans.update', $this->free), ['name' => 'Starter', 'price' => 0, 'cycle' => 'monthly', 'active' => true, 'discount_pct' => 10, 'trial_days' => 7])
             ->assertSessionHasErrors(['discount_pct' => 'Plano gratuito não tem desconto.']);
         $this->assertSame([0, 0], [$this->free->fresh()->discount_pct, $this->free->fresh()->trial_days]);
     }
@@ -76,7 +80,7 @@ class PlanDiscountTrialTest extends TestCase
     {
         $this->firmaAnual->update(['discount_pct' => 20]);
         $this->firma->update(['trial_days' => 14]);
-        $offer = collect(app(PlanCatalog::class)->offers())->firstWhere('name', 'Firma');
+        $offer = collect(app(PlanCatalog::class)->offers())->firstWhere('name', 'Team');
         $this->assertSame(['price' => 239.2, 'list_price' => 299.0, 'discount_pct' => 20, 'per_month' => 19.93, 'trial_days' => 0, 'cta' => 'Assinar agora'], Arr::only($offer['yearly'], ['price', 'list_price', 'discount_pct', 'per_month', 'trial_days', 'cta']));
         $this->assertSame(33, $offer['yearly']['savings_pct'], 'a economia do anual sai dos preços com desconto');
         $this->assertSame(['price' => 29.9, 'list_price' => 29.9, 'discount_pct' => 0, 'trial_days' => 14, 'cta' => 'Testar grátis por 14 dias'], Arr::only($offer['monthly'], ['price', 'list_price', 'discount_pct', 'trial_days', 'cta']));
@@ -89,7 +93,7 @@ class PlanDiscountTrialTest extends TestCase
             '*/customers' => Http::response(['id' => 'cus_1']),
             '*/subscriptions/sub_1/payments' => Http::response(['data' => [[
                 'id' => 'pay_1', 'status' => 'PENDING', 'value' => 239.2, 'dueDate' => Dates::today(), 'invoiceUrl' => 'https://www.asaas.com/i/pay_1',
-                'subscription' => 'sub_1', 'customer' => 'cus_1', 'billingType' => 'PIX', 'description' => 'Plano Firma Anual (20% de desconto)',
+                'subscription' => 'sub_1', 'customer' => 'cus_1', 'billingType' => 'PIX', 'description' => 'Plano Team Anual (20% de desconto)',
             ]]]),
             '*/subscriptions' => Http::response(['id' => 'sub_1']),
             '*/payments/pay_1/pixQrCode' => Http::response(['encodedImage' => 'iVBORw0KGgo=', 'payload' => '00020126PIXCOPIAECOLA', 'expirationDate' => '2026-11-11 23:59:59']),
@@ -99,7 +103,7 @@ class PlanDiscountTrialTest extends TestCase
             ->assertInertia(fn (Assert $p) => $p->component('Settings/Checkout')->where('offer.yearly.price', 239.2)->where('offer.yearly.list_price', 299)->where('trial', null));
         $this->postJson(route('settings.plan.checkout'), ['plan_id' => $this->firmaAnual->id, 'method' => 'pix'])->assertOk()
             ->assertJsonPath('order.value', 239.2)->assertJsonPath('order.list_value', 299)->assertJsonPath('order.discount', 59.8);
-        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions') && (float) $r['value'] === 239.2 && $r['description'] === 'Plano Firma Anual (20% de desconto)' && $r['cycle'] === 'YEARLY');
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions') && (float) $r['value'] === 239.2 && $r['description'] === 'Plano Team Anual (20% de desconto)' && $r['cycle'] === 'YEARLY');
         $pending = $admin->account->fresh()->pendingSubscription;
         $this->assertSame([299.0, 59.8, 239.2], [(float) $pending->value, (float) $pending->discount, $pending->effectiveValue()]);
         $this->actingAs($admin->fresh())->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('pending.value', 239.2));
@@ -128,19 +132,19 @@ class PlanDiscountTrialTest extends TestCase
         $this->firma->update(['trial_days' => 14]);
         $admin = $this->admin();
         $account = $admin->account;
-        $selo = Plan::where('name', 'Selo')->firstOrFail();
+        $selo = Plan::where('name', 'Business')->firstOrFail();
 
         $this->actingAs($admin)->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('trialAvailable', true)->where('trial', null)->where('trialEnded', null));
         $this->post(route('settings.plan.trial'), ['plan_id' => $selo->id])->assertRedirect(route('settings.plan'))->assertSessionHas('error', 'Este plano não oferece teste grátis.');
-        $this->post(route('settings.plan.trial'), ['plan_id' => $this->firma->id])->assertRedirect(route('settings.plan'))->assertSessionHas('success', 'Teste grátis do plano Firma ativado até 26/11/2026. Aproveite!');
+        $this->post(route('settings.plan.trial'), ['plan_id' => $this->firma->id])->assertRedirect(route('settings.plan'))->assertSessionHas('success', 'Teste grátis do plano Team ativado até 26/11/2026. Aproveite!');
 
         $account->refresh();
         $sub = $account->subscription;
         $this->assertSame(['trial', $this->firma->id, $this->free->id, '2026-11-26', 0.0, 14], [$sub->status, $sub->plan_id, $sub->previous_plan_id, $sub->trial_ends_at->toDateString(), $sub->effectiveValue(), $sub->trialDaysLeft()]);
         $this->assertSame($this->firma->id, $account->plan_id);
         $this->assertSame(40, $account->limit('max_envelopes_month'), 'no teste valem os limites do plano');
-        $this->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('trial.plan', 'Firma')->where('trial.until', '2026-11-26')->where('trial.days_left', 14)
-            ->where('trial.fallback', 'Rubrica')->where('trialAvailable', false)->where('subscription.status_label', 'Teste grátis'));
+        $this->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('trial.plan', 'Team')->where('trial.until', '2026-11-26')->where('trial.days_left', 14)
+            ->where('trial.fallback', 'Starter')->where('trialAvailable', false)->where('subscription.status_label', 'Teste grátis'));
 
         // Um por conta, mesmo depois de encerrado.
         $this->post(route('settings.plan.trial'), ['plan_id' => $this->firma->id])->assertSessionHas('error', 'Sua conta já usou o teste grátis. Para continuar com um plano pago, é só contratar.');
@@ -200,7 +204,7 @@ class PlanDiscountTrialTest extends TestCase
         $this->assertSame($this->firma->id, $account->plan_id, 'sem plano gratuito, continua no plano do teste');
         $this->assertTrue($account->trialEnded());
         $this->assertSame([0, 0, 0, 3], [$account->limit('max_envelopes_month'), $account->limit('max_whatsapp_month'), $account->limit('max_sms_month'), $account->limit('max_users')]);
-        $this->actingAs($admin->fresh())->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('trialEnded.plan', 'Firma')->where('trial', null)->where('trialAvailable', false));
+        $this->actingAs($admin->fresh())->get(route('settings.plan'))->assertInertia(fn (Assert $p) => $p->where('trialEnded.plan', 'Team')->where('trial', null)->where('trialAvailable', false));
 
         // Sem plano gratuito para voltar: suspensa até contratar (o administrador só chega a Plano e cobrança).
         $this->assertSame(['suspended', true, 'trial'], [$account->status, $account->awaitingPlan(), $account->setting('awaiting_plan.reason')]);
@@ -232,7 +236,7 @@ class PlanDiscountTrialTest extends TestCase
         ]);
         // O mesmo plano do teste pode ser contratado (é o que encerra o teste).
         $this->actingAs($admin)->get(route('settings.plan.payment', ['plano' => $this->firma->id]))
-            ->assertInertia(fn (Assert $p) => $p->component('Settings/Checkout')->where('trial.plan', 'Firma')->where('trial.until', '2026-11-26'));
+            ->assertInertia(fn (Assert $p) => $p->component('Settings/Checkout')->where('trial.plan', 'Team')->where('trial.until', '2026-11-26'));
         $this->postJson(route('settings.plan.checkout'), ['plan_id' => $this->firma->id, 'method' => 'pix'])->assertOk()->assertJsonPath('order.value', 26.91);
         $this->assertSame('trial', $trial->fresh()->status, 'até pagar, o teste continua');
 
