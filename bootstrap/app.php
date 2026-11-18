@@ -81,12 +81,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->group('site', [RedirectTrailingSlash::class, SubstituteBindings::class, SiteHeaders::class, CountSiteVisit::class]);
         // Atrás do proxy reverso (Caddy) — respeita X-Forwarded-Proto/Host para gerar URLs https.
         $middleware->trustProxies(at: '*');
-        $middleware->web(append: [
+        // AppHeaders na frente do grupo: o Authenticate sobe na ordem de prioridade e, depois dele, o redirecionamento de
+        // quem não entrou saía sem os cabeçalhos (nem o X-Robots-Tag).
+        $middleware->web(prepend: [AppHeaders::class], append: [
             EnsureInstalled::class,
             ExpireImpersonation::class,
             SetTenant::class,
             HandleInertiaRequests::class,
-            AppHeaders::class,
         ]);
         // O escopo por conta precisa existir antes do route model binding (isolamento entre contas).
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: SetTenant::class);
