@@ -495,7 +495,11 @@ class MailNotificationTest extends TestCase
             messages: [['label' => 'Mensagem do remetente', 'text' => '<script>x</script>']],
             details: [['label' => 'Status', 'value' => 'Concluído', 'tone' => 'success']]);
         $mail->assertSeeInHtml('Todos os direitos reservados.');
-        $mail->assertSeeInHtml('Orvya Digital Ltda.');
+        $mail->assertSeeInHtml(config('app.name').'. Todos os direitos reservados.', false); // sem razão social: o nome do produto
+        config(['site.legal.company' => 'Empresa Exemplo Ltda', 'site.legal.address' => 'Rua Exemplo, 100, Curitiba - PR']);
+        $this->assertSame('Empresa Exemplo Ltda. Todos os direitos reservados. Rua Exemplo, 100, Curitiba - PR', EnvelopeNotification::company());
+        config(['site.legal.address' => null]);
+        $this->assertSame('Empresa Exemplo Ltda. Todos os direitos reservados.', EnvelopeNotification::company(), 'o endereço só vai quando configurado');
         $mail->assertDontSeeInHtml('All rights reserved', false);
         $mail->assertSeeInHtml('Linha 1<br>Linha 2', false);
         $mail->assertSeeInHtml('[aqui](https://malicioso.test)', false);

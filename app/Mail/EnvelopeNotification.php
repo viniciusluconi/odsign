@@ -4,6 +4,8 @@ namespace App\Mail;
 
 use App\Models\Setting;
 use App\Support\Branding;
+use App\Support\LegalInfo;
+use App\Support\SiteKit;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Mail\Mailable;
@@ -34,8 +36,20 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
         'codigo' => 'icone-codigo.png',
     ];
 
-    /** Rodapé fixo (empresa responsável pela plataforma). O ano é o corrente. */
-    public const COMPANY = 'Orvya Digital Ltda. Todos os direitos reservados. R. Cuiabá 4624 Centro, Cascavel - PR, CEP 85805-025';
+    /**
+     * Rodapé (empresa responsável pela plataforma), da mesma fonte dos documentos legais (App\Support\LegalInfo): a razão
+     * social e, só quando configurado (LEGAL_ADDRESS), o endereço; sem razão social, o nome do produto. O ano é o corrente.
+     */
+    public static function company(): string
+    {
+        try {
+            $legal = LegalInfo::get();
+        } catch (\Throwable) {
+            $legal = ['company' => null, 'address' => null];
+        }
+
+        return ($legal['company'] ?: SiteKit::name()).'. Todos os direitos reservados.'.($legal['address'] ? ' '.$legal['address'] : '');
+    }
 
     public const NOTE_TITLE = 'Não compartilhe este e-mail';
 
@@ -148,7 +162,7 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
                 'iconUrl' => self::image(self::ICONS[$this->icon]),
                 'preheader' => $this->lead ?? ($this->lines[0] ?? $this->heading),
                 'year' => now()->year,
-                'company' => self::COMPANY,
+                'company' => self::company(),
                 'legalLinks' => self::footerLinks(),
             ],
         );
