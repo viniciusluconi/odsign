@@ -143,7 +143,8 @@ estado), comparativo em `<table>` semântica. Cookies: só os necessários, com 
   assinatura" para o cadastro com a página do modelo no `ref` da origem e o aviso de modelo de referência), `/guias` e
   `/guias/{slug}` (Markdown pelas regras da central, `DocsRepository::render`, com Article e datas) e `/comparar/{slug}`
   (só dados públicos com data e fonte; a página mostra a data da conferência e as fontes). Na prévia, os links entre
-  rascunhos levam o `?previa=` (`SiteDrafts::keep`). Publicar cada grupo é decisão do dono, depois de revisar os textos.
+  rascunhos levam o `?previa=` (`SiteDrafts::keep`). Publicadas em 18/11/2026 a pedido do dono; página nova segue
+  nascendo em rascunho.
 - **Ligações internas:** o artigo da central mostra **Para o seu ramo** com as soluções publicadas que o citam (`help`) e,
   com os modelos publicados, os do mesmo ramo (`DocsController::siteLinks`); a solução reescrita aponta os modelos e guias
   dela; o guia, a solução e os modelos do assunto.

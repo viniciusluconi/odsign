@@ -42,9 +42,10 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - Esperando o dono: o bloco `/orvya` no Caddy (item 3.1); a recompensa da indicação (o código por conta e a antifraude
   só depois dela); o percentual padrão da comissão de parceiros; revisar e publicar a Política de privacidade 2.11
   (`docs/legal/privacidade-2.11.md`) e só então ligar os identificadores de clique (`marketing.click_ids`) e o envio de
-  conversões (Superadmin › Integrações: Meta, Google Ads e Microsoft Ads); revisar e publicar as páginas novas em
-  Superadmin › Configurações gerais › Páginas novas do site (soluções reescritas e de contabilidade, modelos, guias,
-  comparativos e parceiros); verificar os domínios por DNS no Search Console e no Bing (IndexNow fica como opção).
+  conversões (Superadmin › Integrações: Meta, Google Ads e Microsoft Ads); verificar os domínios por DNS no Search
+  Console e no Bing (IndexNow fica como opção). As páginas novas (soluções reescritas e de contabilidade, modelos, guias,
+  comparativos e parceiros) foram publicadas em 18/11/2026 a pedido do dono; os comparativos usam dados de 15/11/2026 e
+  precisam de nova conferência quando os concorrentes mudarem (a data aparece na página).
 - Textos do site atual a decidir: `resources/site/content.php` e o artigo **Forma de autenticação** dizem que o ODSign
   confere a foto do documento pessoal, o que não acontece desde 16/11/2026 (a tela segue igual de propósito, por decisão
   de produto); e o site cita o convite e o código por SMS, com a cota de SMS zerada em todos os planos à venda.

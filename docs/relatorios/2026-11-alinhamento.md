@@ -7,7 +7,8 @@ limpeza do código.
 O trabalho foi feito no ramo **`alinhamento-divulgacao`**, em 31 commits por tema sobre o `main` (`a56aec6`); o primeiro
 (`413d2a7`) registra as 185 mudanças que estavam no checkout da produção sem commit, para o ramo partir do que está no
 ar. **Publicado em 18/11/2026** a pedido do dono (seção [Publicação](#publicação-18112026)), com uma correção a mais
-(`63bd09b`). As páginas novas e a Política 2.11 seguem em rascunho, à espera da revisão do dono.
+(`63bd09b`). As páginas novas também foram publicadas, a pedido do dono; a Política 2.11 segue em rascunho, à espera da
+revisão dele.
 
 ## Resumo
 
@@ -191,6 +192,11 @@ ao mudar aquelas classes).
    `/verificar` e o login sem ele, robots do secure., 301 da barra final, sitemap com `lastmod` e sem rascunhos,
    rascunhos com 404, imagem de compartilhamento e Organization no site, **Para o seu ramo** na central, filas e
    agendador rodando e nenhum erro no log.
+
+7. Páginas novas publicadas a pedido do dono (as seis de `SiteDrafts`, com o registro no log de atividades, como pelo
+   Superadmin): no ar com `index,follow`, sem o aviso de rascunho, no sitemap e no menu (contabilidade em primeiro), o
+   `.docx` dos modelos válido e as ligações da central para os modelos. Imagens de compartilhamento das 17 páginas novas
+   e das cinco soluções reescritas geradas pelo `scripts/site-og`.
 
 ## Como levar à produção (o roteiro seguido)
 
