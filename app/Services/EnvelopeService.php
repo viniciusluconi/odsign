@@ -518,13 +518,31 @@ class EnvelopeService
         app(AccountAlerts::class)->usage($envelope->account);
     }
 
-    /** Ativa (envia) os destinatários da menor ordem pendente; conclui se não houver mais. */
-    public function activateRoutingOrder(Envelope $envelope, bool $corrected = false): void
+    /**
+     * Ativa (envia) os destinatários da menor ordem pendente; conclui se não houver mais. Com $deferCompletion (última
+     * assinatura, pela página), a conclusão (PDF final, selo e comprovante, alguns segundos) roda logo depois da
+     * resposta: a pessoa vê "Finalizando o documento…", que se atualiza sozinho. Se falhar, a rotina
+     * envelopes:process-schedules conclui depois, como quando o armazenamento está fora do ar.
+     */
+    public function activateRoutingOrder(Envelope $envelope, bool $corrected = false, bool $deferCompletion = false): void
     {
         $envelope->load('recipients');
         $pending = $envelope->recipients->filter(fn (Recipient $r) => $r->needsAction() && ! $r->isDone());
 
         if ($pending->isEmpty()) {
+            if ($deferCompletion && ! app()->runningInConsole()) {
+                defer(function () use ($envelope) {
+                    try {
+                        app(CompletionService::class)->complete($envelope);
+                    } catch (DocumentStorageException) {
+                        // Armazenamento fora do ar: a assinatura já está registrada e a rotina conclui depois.
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
+                });
+
+                return;
+            }
             app(CompletionService::class)->complete($envelope);
 
             return;

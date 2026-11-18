@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\JourneySend;
 use App\Services\Journeys\JourneyService;
+use App\Support\Queues;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -14,7 +15,10 @@ class ProcessJourneySend implements ShouldQueue
 
     public int $tries = 1;
 
-    public function __construct(public int $journeySendId) {}
+    public function __construct(public int $journeySendId)
+    {
+        $this->onQueue(Queues::SLOW);
+    }
 
     public function handle(JourneyService $journeys): void
     {

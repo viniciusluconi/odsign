@@ -7,6 +7,7 @@ use App\Models\EnvelopeProof;
 use App\Models\Integration;
 use App\Services\Proofs\ProofException;
 use App\Services\Proofs\SealService;
+use App\Support\Queues;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -20,7 +21,10 @@ class SealCompletionCertificate implements ShouldBeUnique, ShouldQueue
 
     public int $timeout = 180;
 
-    public function __construct(public int $proofId) {}
+    public function __construct(public int $proofId)
+    {
+        $this->onQueue(Queues::SLOW);
+    }
 
     public function handle(SealService $seals): void
     {

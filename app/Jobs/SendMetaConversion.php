@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\MarketingConversion;
 use App\Services\Marketing\MetaConversions;
+use App\Support\Queues;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -26,6 +27,7 @@ class SendMetaConversion implements ShouldQueue
     {
         // Só depois de gravado o que disparou o marco (cadastro, envio, pagamento).
         $this->afterCommit = true;
+        $this->onQueue(Queues::SLOW);
     }
 
     /** @return list<int> */

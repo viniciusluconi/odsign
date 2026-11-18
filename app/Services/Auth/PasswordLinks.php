@@ -87,7 +87,7 @@ class PasswordLinks
         $days = self::DAYS;
         $where = ($user->account?->name ? " na conta {$user->account->name}" : '').(isset(User::ROLES[$user->role]) ? ', com o papel '.User::ROLES[$user->role] : '');
         $who = $by && ! $by->is($user) ? $by->name : null;
-        $this->notifier->plain(
+        $this->notifier->plainNow(
             $user->email,
             $who ? "{$who} convidou você para o {$app}" : "Convite para o {$app}",
             "Convite para o {$app}",
@@ -111,7 +111,7 @@ class PasswordLinks
         $asked = $by && ! $by->is($user)
             ? "{$by->name}, administrador da conta".($user->account?->name ? " {$user->account->name}" : '').", enviou um link para você criar uma nova senha no {$app}."
             : "Você pediu um link para criar uma nova senha no {$app}.";
-        $this->notifier->plain(
+        $this->notifier->plainNow(
             $user->email,
             "Criar uma nova senha — {$app}",
             'Criar uma nova senha',

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\WhatsappReply;
 use App\Services\WhatsApp\WhatsAppChat;
+use App\Support\Queues;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -21,7 +22,10 @@ class FetchWhatsAppMedia implements ShouldQueue
 
     public int $timeout = 120;
 
-    public function __construct(public int $replyId) {}
+    public function __construct(public int $replyId)
+    {
+        $this->onQueue(Queues::SLOW);
+    }
 
     public function handle(WhatsAppChat $chat): void
     {

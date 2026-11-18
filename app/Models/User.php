@@ -129,12 +129,12 @@ class User extends Authenticatable
 
     /**
      * E-mail de redefinição de senha (esqueci a senha e Superadmin › Usuários): em português, com o mesmo layout
-     * dos demais e-mails, link a partir do APP_URL e envio pela fila do Notifier (falha no envio fica no log).
+     * dos demais e-mails, link a partir do APP_URL e envio na hora (Notifier::plainNow: a pessoa espera o link na tela; se falhar, vai pela fila).
      */
     public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
     {
         $minutes = (int) config('auth.passwords.'.config('auth.defaults.passwords').'.expire', 60);
-        app(Notifier::class)->plain(
+        app(Notifier::class)->plainNow(
             $this->email,
             'Redefinição de senha — '.config('app.name'),
             'Criar uma nova senha',

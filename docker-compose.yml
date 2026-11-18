@@ -62,8 +62,9 @@ services:
       timeout: 5s
       retries: 30
 
-  # Worker da fila default (e-mails, envios, webhooks, provas). stop_grace_period acima do job mais longo da fila
-  # (SealCompletionCertificate, 180 s): recriar ou reiniciar o container espera o job em andamento terminar.
+  # Worker das filas default (e-mails, WhatsApp, SMS, push) e slow (provas, webhooks, lotes; App\Support\Queues), nessa
+  # ordem de prioridade. stop_grace_period acima do job mais longo (SealCompletionCertificate, 180 s): recriar ou
+  # reiniciar o container espera o job em andamento terminar.
   queue:
     labels:
       com.odsign.version: "${APP_VERSION:-dev}"
@@ -77,7 +78,7 @@ services:
       - ./docker:/var/www/html/docker:ro
       - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
       - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
-    command: php artisan queue:work --tries=3 --sleep=2
+    command: php artisan queue:work --queue=default,slow --tries=3 --sleep=2
     stop_grace_period: 190s
     environment:
       GOTENBERG_URL: http://gotenberg:3000

@@ -412,4 +412,23 @@ class Notifier
     {
         $this->send($to, new EnvelopeNotification($subject, $heading, $lines, $actionText, $url, $note, ...$options));
     }
+
+    /**
+     * Como o plain, mas sai na hora, sem esperar a fila: links que a pessoa espera na tela (criar senha, convite,
+     * esqueci a senha, confirmar o novo e-mail). Se o envio falhar agora, vai para a fila, que tenta de novo; o fluxo
+     * nunca é interrompido.
+     *
+     * @param  array<int,string>  $lines
+     * @param  array<string,mixed>  $options
+     */
+    public function plainNow(string $to, string $subject, string $heading, array $lines, ?string $actionText = null, ?string $url = null, ?string $note = null, array $options = []): void
+    {
+        $mail = new EnvelopeNotification($subject, $heading, $lines, $actionText, $url, $note, ...$options);
+        try {
+            Mail::to($to)->send($mail);
+        } catch (\Throwable $e) {
+            Log::warning('E-mail não saiu na hora; vai pela fila', ['subject' => $subject, 'error' => self::safeError($e)]);
+            $this->send($to, $mail);
+        }
+    }
 }

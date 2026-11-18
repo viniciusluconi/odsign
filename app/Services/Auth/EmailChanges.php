@@ -48,7 +48,7 @@ class EmailChanges
         ActivityLog::record('email_change_requested', $user, [], $user->activityLabel().' ('.$user->email.' → '.$email.')');
         $app = (string) config('app.name');
         $hours = self::HOURS;
-        $this->notifier->plain(
+        $this->notifier->plainNow(
             $email,
             "Confirme o seu novo e-mail — {$app}",
             'Confirme o seu novo e-mail',

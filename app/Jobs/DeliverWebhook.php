@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\WebhookDelivery;
 use App\Support\OutboundUrl;
+use App\Support\Queues;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\ConnectionException;
@@ -37,7 +38,10 @@ class DeliverWebhook implements ShouldQueue
     /** Bytes da resposta guardados na entrega (o resto não é lido). */
     public const RESPONSE_BYTES = 2000;
 
-    public function __construct(public int $deliveryId) {}
+    public function __construct(public int $deliveryId)
+    {
+        $this->onQueue(Queues::SLOW);
+    }
 
     public function handle(): void
     {

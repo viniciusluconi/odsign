@@ -392,7 +392,7 @@ class SigningService
         $this->audit->log($e, 'signed', "{$r->name} {$r->signedSentence()}{$how}", $r, array_filter(['signature_type' => $r->signature_type, 'auth_method' => $r->authMethod(), 'sign_as' => $r->signAs() ?: null]));
         $this->webhooks->envelope($e, 'recipient.signed', $r);
         try {
-            $this->envelopes->activateRoutingOrder($e->fresh());
+            $this->envelopes->activateRoutingOrder($e->fresh(), deferCompletion: true);
         } catch (DocumentStorageException) {
             // A assinatura já está registrada; o PDF final/certificado não pôde ser gravado (armazenamento fora do ar).
             // O envelope continua em curso, sem caminhos inválidos, e a conclusão é refeita por envelopes:process-schedules.

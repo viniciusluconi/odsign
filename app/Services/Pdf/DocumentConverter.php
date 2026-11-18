@@ -114,6 +114,12 @@ class DocumentConverter
         File::ensureDirectoryExists($dir);
         try {
             copy($path, $dir.'/'.$name);
+            // Perfil já criado numa conversão anterior (storage/app/libreoffice): copiado para a pasta desta conversão,
+            // evita o LibreOffice criar o perfil e reiniciar (código 81) a cada documento.
+            $template = storage_path('app/libreoffice/perfil');
+            if (is_dir($template)) {
+                File::copyDirectory($template, $dir.'/perfil');
+            }
             try {
                 $command = [
                     $soffice, '-env:UserInstallation=file://'.$dir.'/perfil', '--headless', '--convert-to', 'pdf', '--outdir', $dir, $dir.'/'.$name,
@@ -124,6 +130,9 @@ class DocumentConverter
                     $result = Process::timeout(self::TIMEOUT)->path($dir)->env(['HOME' => $dir])->run($command);
                 }
                 $ok = $result->successful();
+                if ($ok && ! is_dir($template) && is_dir($dir.'/perfil')) {
+                    File::copyDirectory($dir.'/perfil', $template);
+                }
             } catch (\Throwable $e) {
                 Log::warning('Conversão de documento: LibreOffice não terminou.', ['error' => $e->getMessage()]);
                 $ok = false;

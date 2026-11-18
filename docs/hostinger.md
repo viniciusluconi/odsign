@@ -11,7 +11,7 @@ O mesmo app da VPS, com todos os módulos, numa hospedagem compartilhada da Host
 |---|---|---|
 | Servidor web e HTTPS | Caddy (`docker/caddy/Caddyfile`) | LiteSpeed com o `public/.htaccess` (HSTS, arquivos ocultos bloqueados, cache longo de CSS/JS) e o SSL do hPanel |
 | PHP | `php -S` no container `app` | PHP 8.3 do painel; linha de comando em `HOSTING_PHP_BIN` (ex.: `/opt/alt/php83/usr/bin/php`), usado pelo app para chamar o artisan |
-| Filas `default` e `assistant` | containers `queue` e `queue-assistant` (`queue:work` permanente) | o agendador roda `queue:work --max-time=55` das duas a cada minuto, um por vez (`withoutOverlapping`): os jobs andam como antes, com até ~1 min de espera depois de uma folga |
+| Filas `default`, `slow` e `assistant` (`App\Support\Queues`) | containers `queue` (`default,slow`, nessa prioridade) e `queue-assistant` (`queue:work` permanente) | o agendador roda `queue:work --max-time=55` a cada minuto: dois workers da `default` (e-mails, WhatsApp, SMS, push), um da `slow` (selo, carimbo, webhooks, mídia, lotes, jornadas, conversões) e um da `assistant`, cada um sem sobrepor a execução anterior (`withoutOverlapping`). Entre um ciclo e outro, o job espera poucos segundos |
 | Agendador | container `scheduler` (`schedule:work`) | cron do hPanel a cada minuto: `php artisan schedule:run` |
 | Banco | MySQL 8.4 no container | MySQL da Hostinger (`localhost`, nome e usuário com o prefixo da conta) |
 | Troca de versão (Superadmin › Sistema) | `scripts/deploy-agent.sh` (root, systemd, recria os containers) | `scripts/hostinger/agent.sh`, pelo agendador: `composer install`, build do frontend (com o Node configurado), migrações, `optimize` e `queue:restart`, no mesmo protocolo de pedidos e status; volta a versão em falha |
@@ -93,8 +93,14 @@ que aponta para a VPS sem antes migrar os dados.
 
 ## Limites conhecidos
 
-- Os workers vivem até ~1 minuto: um job dispatchado logo depois do fim de um ciclo espera o próximo minuto. Jobs longos
-  (selo, até 180 s) passam do minuto; o ciclo seguinte só começa depois.
+- Os workers vivem até ~1 minuto: um job criado logo depois do fim de um ciclo espera o início do próximo (poucos
+  segundos). Jobs longos (selo, até 180 s) ficam na fila `slow` e não seguram os avisos da `default`.
+- O que a pessoa espera na tela não passa pela fila: códigos por e-mail, WhatsApp e SMS e os links de senha, convite e
+  troca de e-mail (`Notifier::plainNow`). A conclusão do envelope (PDF final, selo e comprovante, ~4 s aqui) roda logo
+  depois da resposta da última assinatura (`defer`, com o `litespeed_finish_request`), e a página mostra
+  "Finalizando o documento…" até ficar pronto.
+- O LibreOffice guarda o perfil em `storage/app/libreoffice/perfil` depois da primeira conversão e o copia nas
+  seguintes (cerca de 3 s por DOCX).
 - Sem `pcntl` no PHP de linha de comando, o tempo limite por job não é forçado pelo worker (o `max_execution_time` da
   hospedagem não vale no terminal); os jobs têm tempos limite próprios nas chamadas externas.
 - A CDN da Hostinger fica na frente do domínio quando ligada no hPanel: o app já confia nos cabeçalhos de proxy

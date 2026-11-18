@@ -6,6 +6,7 @@ use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
 use App\Models\User;
 use App\Services\EnvelopeService;
+use App\Support\Queues;
 use App\Support\Tenant;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -26,7 +27,10 @@ class VoidEnvelopeBatch implements ShouldQueue
 
     public int $timeout = 150;
 
-    public function __construct(public int $batchId, public int $userId, public string $reason) {}
+    public function __construct(public int $batchId, public int $userId, public string $reason)
+    {
+        $this->onQueue(Queues::SLOW);
+    }
 
     public function handle(EnvelopeService $envelopes): void
     {

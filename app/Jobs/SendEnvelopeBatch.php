@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Services\BulkSend;
+use App\Support\Queues;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
@@ -19,7 +20,10 @@ class SendEnvelopeBatch implements ShouldQueue
 
     public int $timeout = 120;
 
-    public function __construct(public int $batchId) {}
+    public function __construct(public int $batchId)
+    {
+        $this->onQueue(Queues::SLOW);
+    }
 
     public function handle(BulkSend $bulk): void
     {

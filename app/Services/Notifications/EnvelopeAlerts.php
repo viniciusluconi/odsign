@@ -55,7 +55,9 @@ class EnvelopeAlerts
         NotificationCenter::safely(function () use ($e, $r) {
             $this->resolveFor($e, $r->email);
             $fresh = $e->fresh(['recipients', 'sender']);
-            if (! $fresh || $fresh->status === 'completed') {
+            // Concluído, ou todos já concluíram e o documento final está sendo gerado logo depois da resposta: o aviso é
+            // o "concluído", não o "assinou".
+            if (! $fresh || $fresh->status === 'completed' || $fresh->recipients->every(fn (Recipient $x) => ! $x->needsAction() || $x->isDone())) {
                 return;
             }
             if ($sender = $this->senderOtherThan($fresh, $r->email)) {

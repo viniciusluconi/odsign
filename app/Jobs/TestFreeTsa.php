@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Integration;
 use App\Services\Proofs\TimestampService;
+use App\Support\Queues;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -24,6 +25,11 @@ class TestFreeTsa implements ShouldBeUnique, ShouldQueue
     // Bloqueio de job único com validade (um pouco além do aviso "na fila" de 5 min): se o job se perder, o
     // botão Testar volta a funcionar em vez de ficar descartando os novos testes indefinidamente.
     public int $uniqueFor = 360;
+
+    public function __construct()
+    {
+        $this->onQueue(Queues::SLOW);
+    }
 
     public function handle(TimestampService $timestamps): void
     {
