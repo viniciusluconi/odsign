@@ -14,6 +14,9 @@ use App\Services\Auth\GoogleOAuth;
 use App\Services\Billing\AsaasClient;
 use App\Services\Git\GitRepository;
 use App\Services\IntegrationConfigurator;
+use App\Services\Marketing\ConversionDestinations;
+use App\Services\Marketing\ConversionFeeds;
+use App\Services\Marketing\MetaConversions;
 use App\Services\Notifier;
 use App\Services\Proofs\Seal\ChainValidator;
 use App\Services\Proofs\Seal\SealPolicies;
@@ -62,15 +65,21 @@ class IntegrationController extends Controller
         'icp_seal' => ['operator_cnpj', 'icp_brand'],
         // Continuar com o Google no endereço do login (cliente OAuth do tipo Aplicativo da Web; só openid, email e profile).
         'google' => ['client_id', 'client_secret'],
+        // Conversões para as plataformas de anúncio (ConversionDestinations), desligadas por padrão: Google Ads e
+        // Microsoft Ads leem o arquivo de importação (usuário odsign e a senha gerada aqui), com o nome de cada conversão
+        // como foi criada lá; a Meta recebe pela Conversions API.
+        'google_ads' => ['feed_password', 'name_cadastro', 'name_ativacao', 'name_teste_iniciado', 'name_checkout_iniciado', 'name_pagamento_1', 'name_renovacao'],
+        'meta_ads' => ['dataset_id', 'access_token', 'api_version', 'test_event_code', 'only_meta'],
+        'microsoft_ads' => ['feed_password', 'name_cadastro', 'name_ativacao', 'name_teste_iniciado', 'name_checkout_iniciado', 'name_pagamento_1', 'name_renovacao'],
     ];
 
-    public const SECRETS = ['api_key', 'webhook_token', 'secret', 'password', 'key', 'token', 'oauth_token', 'app_secret', 'client_secret'];
+    public const SECRETS = ['api_key', 'webhook_token', 'secret', 'password', 'key', 'token', 'oauth_token', 'app_secret', 'client_secret', 'access_token', 'feed_password'];
 
     /**
      * Chaves e tokens nunca têm espaços: ao colar um token que quebrou de linha no terminal, os espaços e
      * quebras no meio são removidos (senão a credencial é recusada como inválida). Senhas ficam como vieram.
      */
-    public const COMPACT = ['api_key', 'webhook_token', 'secret', 'key', 'token', 'oauth_token', 'app_secret', 'app_id', 'waba_id', 'phone_number_id', 'verify_token', 'client_id', 'client_secret'];
+    public const COMPACT = ['api_key', 'webhook_token', 'secret', 'key', 'token', 'oauth_token', 'app_secret', 'app_id', 'waba_id', 'phone_number_id', 'verify_token', 'client_id', 'client_secret', 'access_token', 'dataset_id', 'test_event_code'];
 
     /**
      * Integração como vai para as telas: credenciais com os segredos mascarados (•••• + 4 finais) e o último teste.
@@ -108,6 +117,8 @@ class IntegrationController extends Controller
         return Inertia::render('Superadmin/Integrations', [
             'integrations' => collect(array_keys(self::FIELDS))->mapWithKeys(fn ($type) => [$type => self::presented($type)]),
             'webhookUrl' => route('webhooks.asaas'),
+            // Arquivos de importação de conversões (Google Ads e Microsoft Ads): endereço e usuário (a senha fica na integração).
+            'conversionFeeds' => ['user' => ConversionDestinations::FEED_USER, 'google' => route('conversions.feed', 'google'), 'microsoft' => route('conversions.feed', 'microsoft'), 'counts' => ConversionDestinations::counts()],
             'webhookTestUrl' => route('webhooks.test-receiver'),
             // Continuar com o Google: endereço de retorno e domínio para cadastrar no Google Cloud.
             'google' => ['redirect_uri' => GoogleOAuth::redirectUri(), 'origin' => AuthDomain::root(), 'domain' => config('site.domain')],
@@ -142,7 +153,7 @@ class IntegrationController extends Controller
     public static function envFallback(): array
     {
         // S3 pelo .env só vale para documentos com DOCUMENTS_DISK=s3 (só AWS_BUCKET não muda o disco).
-        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'anthropic' => (bool) (config('services.anthropic.mode') === 'subscription' ? config('services.anthropic.oauth_token') : config('services.anthropic.key')), 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'sms' => (bool) config('services.sms.api_key'), 'smsmais' => (bool) config('services.smsmais.token'), 'freetsa' => false, 'icp_seal' => false, 'google' => false];
+        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'anthropic' => (bool) (config('services.anthropic.mode') === 'subscription' ? config('services.anthropic.oauth_token') : config('services.anthropic.key')), 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'sms' => (bool) config('services.sms.api_key'), 'smsmais' => (bool) config('services.smsmais.token'), 'freetsa' => false, 'icp_seal' => false, 'google' => false, 'google_ads' => false, 'meta_ads' => false, 'microsoft_ads' => false];
     }
 
     /** Servidor embutido do PHP atendendo uma requisição por vez (o processo `php -S` só recebe a variável com mais de um worker). */
@@ -235,6 +246,14 @@ class IntegrationController extends Controller
                 'credentials.client_id' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9._-]*$/'],
                 'credentials.client_secret' => ['nullable', 'string', 'max:255'],
             ],
+            'google_ads', 'microsoft_ads' => collect(ConversionDestinations::EVENTS)->mapWithKeys(fn ($e) => ["credentials.name_{$e}" => ['nullable', 'string', 'max:100']])->all(),
+            'meta_ads' => [
+                'credentials.dataset_id' => ['nullable', 'string', 'max:40', 'regex:/^\d*$/'],
+                'credentials.access_token' => ['nullable', 'string', 'max:600'],
+                'credentials.api_version' => ['nullable', 'regex:/^v\d{2,3}\.0$/'],
+                'credentials.test_event_code' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9]*$/'],
+                'credentials.only_meta' => ['nullable', 'boolean'],
+            ],
             'icp_seal' => ['credentials.operator_cnpj' => ['nullable', 'string', 'max:20', function ($attr, $value, $fail) {
                 if ($value !== null && $value !== '' && ! Cnpj::valid($value)) {
                     $fail('Informe um CNPJ válido.');
@@ -271,6 +290,14 @@ class IntegrationController extends Controller
         }
         if ($type === 'smsmais') {
             $current['long_sms'] = filter_var($current['long_sms'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        }
+        if ($type === 'google_ads' || $type === 'microsoft_ads') {
+            // Senha do arquivo de importação (Basic, usuário odsign): gerada uma vez, aqui.
+            $current['feed_password'] = ($current['feed_password'] ?? null) ?: Str::random(40);
+        }
+        if ($type === 'meta_ads') {
+            $current['only_meta'] = filter_var($current['only_meta'] ?? true, FILTER_VALIDATE_BOOLEAN);
+            $current['api_version'] = ($current['api_version'] ?? null) ?: MetaClient::DEFAULT_VERSION;
         }
         if ($type === 'anthropic') {
             $current['mode'] = ($current['mode'] ?? null) ?: AnthropicService::DEFAULT_MODE;
@@ -540,6 +567,21 @@ class IntegrationController extends Controller
                     break;
                 case 'google':
                     $msg = app(GoogleOAuth::class)->test($c);
+                    $ok = true;
+                    break;
+                case 'google_ads':
+                case 'microsoft_ads':
+                    $destination = $type === 'google_ads' ? 'google' : 'microsoft';
+                    $names = collect(ConversionDestinations::EVENTS)->filter(fn ($e) => trim((string) ($c["name_{$e}"] ?? '')) !== '')->count();
+                    if (! $names) {
+                        throw new \RuntimeException('Informe o nome de pelo menos uma conversão, igual ao criado na plataforma.');
+                    }
+                    $lines = max(0, substr_count(app(ConversionFeeds::class)->csv($destination, false), "\n") - 2);
+                    $ok = true;
+                    $msg = "Arquivo pronto: {$lines} conversões, {$names} nomes de conversão configurados.";
+                    break;
+                case 'meta_ads':
+                    $msg = MetaConversions::test($c);
                     $ok = true;
                     break;
                 case 'anthropic':

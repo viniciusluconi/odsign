@@ -31,7 +31,8 @@ const props = defineProps<{
     phone: { number: string | null; formatted: string; verified: boolean; whatsapp: boolean };
     signature: { full_name: string; initials: string; type: string; image: string | null } | null;
     timezones: string[];
-    communications: { whatsapp: boolean; email: boolean; since: Record<'whatsapp' | 'email', { at: string; source: string } | null>; impersonating: boolean };
+    /** ads: a medição de anúncios (envio das conversões às plataformas), null quando nenhuma está ligada para a pessoa ver. */
+    communications: { whatsapp: boolean; email: boolean; since: Record<'whatsapp' | 'email', { at: string; source: string } | null>; impersonating: boolean; ads: boolean | null };
     /** Formas de entrar: Google (null sem a integração e sem vínculo) e código por SMS (celular mascarado, quando vale). */
     logins: { google: { email: string | null; linked_at: string | null } | null; sms: string | null; superadmin: boolean };
 }>();
@@ -50,7 +51,7 @@ function unlinkGoogle() {
 // Comunicações: dicas, novidades e ofertas por canal, salvas a cada mudança (cada mudança fica registrada: data, origem e
 // IP). Uma gravação por vez: a mudança feita durante uma gravação sai logo depois dela, com o estado final. O WhatsApp
 // fica ligado até a pessoa pedir para parar; o e-mail, só com o aceite.
-const comms = useForm({ whatsapp: props.communications.whatsapp, email: props.communications.email });
+const comms = useForm({ whatsapp: props.communications.whatsapp, email: props.communications.email, ads: props.communications.ads });
 const sinceLabel = (c: 'whatsapp' | 'email') => {
     const s = props.communications.since[c];
     if (s) return `Autorizado em ${formatDateTime(s.at)} (${s.source}).`;
@@ -71,7 +72,7 @@ function saveComms() {
         },
     });
 }
-watch(() => [comms.whatsapp, comms.email], saveComms);
+watch(() => [comms.whatsapp, comms.email, comms.ads], saveComms);
 
 const form = useForm({ ...props.profile, current_password: '' });
 // Trocar o e-mail de login pede a senha atual (a não ser que tenha sido confirmada há pouco) e só vale depois do link
@@ -309,6 +310,15 @@ async function saveSignature() {
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <UiSwitch v-model="comms.whatsapp" :disabled="communications.impersonating" label="Pelo WhatsApp" :description="sinceLabel('whatsapp')" />
                     <UiSwitch v-model="comms.email" :disabled="communications.impersonating" label="Por e-mail" :description="sinceLabel('email')" />
+                    <!-- Oposição ao envio das conversões às plataformas de anúncio (Política de privacidade, seção 13): vale para a conta. -->
+                    <UiSwitch
+                        v-if="communications.ads !== null"
+                        :model-value="!!comms.ads"
+                        :disabled="communications.impersonating"
+                        label="Medição de anúncios"
+                        description="Informar ao Google, à Meta e à Microsoft que o anúncio que trouxe você virou cadastro ou pagamento (e-mail e celular só em código)."
+                        @update:model-value="(v) => (comms.ads = !!v)"
+                    />
                 </div>
                 <p v-if="communications.impersonating" class="mt-4 text-xs text-warning-600">O aceite é da própria pessoa: não dá para alterar no "acessar como".</p>
                 <p v-else class="mt-4 text-xs text-ink-700">Cada mudança é salva na hora. As mensagens da sua conta, como pagamentos e o plano, continuam chegando mesmo desligadas.</p>

@@ -123,7 +123,7 @@ const infoRows = computed(() => [
 
 // ---------------------------------------------------------------- integrações
 const { has } = useFeature();
-const integrationNames: Record<string, string> = { asaas: 'Asaas', s3: 'Armazenamento S3', mail: 'E-mail', webhooks: 'Webhooks', github: 'GitHub', anthropic: 'Anthropic', whatsapp: 'WhatsApp', smsmais: 'SMS Mais', sms: 'Comtele (SMS)', freetsa: 'FreeTSA (carimbo do tempo)', icp_seal: 'Selo ICP-Brasil', google: 'Google (login)' };
+const integrationNames: Record<string, string> = { asaas: 'Asaas', s3: 'Armazenamento S3', mail: 'E-mail', webhooks: 'Webhooks', github: 'GitHub', anthropic: 'Anthropic', whatsapp: 'WhatsApp', smsmais: 'SMS Mais', sms: 'Comtele (SMS)', freetsa: 'FreeTSA (carimbo do tempo)', icp_seal: 'Selo ICP-Brasil', google: 'Google (login)', google_ads: 'Google Ads (conversões)', meta_ads: 'Meta (conversões)', microsoft_ads: 'Microsoft Ads (conversões)' };
 const integrations = computed(() =>
     d.value.integrations.map((i) => {
         let note: string;

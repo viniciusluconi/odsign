@@ -15,6 +15,7 @@ use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\PasswordLinks;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Docs\OpenApiSpec;
+use App\Services\Marketing\ConversionDestinations;
 use App\Services\Notifier;
 use App\Services\OAuth\OAuthConnections;
 use App\Services\OAuth\OAuthServer;
@@ -49,7 +50,9 @@ class SettingsController extends Controller
             'phone' => ['number' => $u->phone, 'formatted' => Phone::format($u->phone), 'verified' => (bool) $u->phone_verified_at, 'whatsapp' => app(PhoneVerification::class)->available()],
             'signature' => $sig ? ['full_name' => $sig->full_name, 'initials' => $sig->initials, 'type' => $sig->type, 'image' => $this->dataUri($sig->signature_path)] : null,
             'timezones' => ['America/Sao_Paulo', 'America/Manaus', 'America/Belem', 'America/Fortaleza', 'America/Recife', 'America/Cuiaba', 'America/Rio_Branco', 'America/Noronha', 'UTC', 'Europe/Lisbon'],
-            'communications' => app(MarketingConsent::class)->status($u) + ['impersonating' => $request->session()->has('impersonator_id')],
+            'communications' => app(MarketingConsent::class)->status($u) + ['impersonating' => $request->session()->has('impersonator_id'),
+                // Medição de anúncios: a oposição ao envio das conversões, só quando alguma plataforma está ligada (ou já se opôs).
+                'ads' => ConversionDestinations::anyEnabled() || $u->ad_tracking_opt_out_at ? ! $u->ad_tracking_opt_out_at : null],
             'logins' => $this->logins($u),
         ]);
     }
@@ -84,10 +87,15 @@ class SettingsController extends Controller
     public function updateCommunications(Request $request, MarketingConsent $consent)
     {
         abort_if($request->session()->has('impersonator_id'), 403, 'O aceite é da própria pessoa: não pode ser alterado no "acessar como".');
-        $data = $request->validate(['whatsapp' => ['required', 'boolean'], 'email' => ['required', 'boolean']]);
+        $data = $request->validate(['whatsapp' => ['required', 'boolean'], 'email' => ['required', 'boolean'], 'ads' => ['nullable', 'boolean']]);
         $u = $request->user();
         foreach (['whatsapp', 'email'] as $channel) {
             $consent->set($u, $channel, (bool) $data[$channel], 'profile', MarketingConsent::text(), $request->ip(), $request->userAgent());
+        }
+        // Oposição ao envio das conversões às plataformas de anúncio: o envio respeita a de qualquer pessoa da conta.
+        if (isset($data['ads']) && (bool) $data['ads'] === (bool) $u->ad_tracking_opt_out_at) {
+            $u->forceFill(['ad_tracking_opt_out_at' => $data['ads'] ? null : now()])->save();
+            ActivityLog::record('ad_tracking_changed', $u, ['enabled' => (bool) $data['ads']], $u->activityLabel().($data['ads'] ? ' (medição ligada)' : ' (oposição registrada)'));
         }
 
         return back()->with('success', 'Preferências de comunicação salvas.');

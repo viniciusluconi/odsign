@@ -10,6 +10,7 @@ use App\Http\Controllers\BatchController;
 use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\ConversionFeedController;
 use App\Http\Controllers\DevUiController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EnvelopeController;
@@ -122,6 +123,10 @@ Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])-
 // SMS: situação de entrega (e respostas, na Comtele); o token secreto da URL substitui a assinatura que os provedores não têm.
 Route::post('/webhooks/sms/{token}', SmsWebhookController::class)->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.sms');
 Route::post('/webhooks/smsmais/{token}', [SmsWebhookController::class, 'smsMais'])->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.smsmais');
+
+// Conversões offline para as plataformas de anúncio (Google Ads lê pela importação programada; a Microsoft Ads é por
+// arquivo): usuário e senha da integração, só com ela ligada (ConversionFeeds).
+Route::get('/conversoes/{destination}.csv', [ConversionFeedController::class, 'show'])->whereIn('destination', ['google', 'microsoft'])->middleware('throttle:30,1')->name('conversions.feed');
 
 // Link de confirmação do e-mail novo (Meu perfil › E-mail): vale sem estar logado; assinado, 24 h e de uso único.
 Route::get('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'confirm'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->middleware('throttle:20,1')->name('email.confirm');
@@ -359,6 +364,9 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::get('/origem', [Superadmin\OriginController::class, 'index'])->name('origin.index');
             Route::get('/origem/exportar', [Superadmin\OriginController::class, 'export'])->name('origin.export');
             Route::put('/origem/gasto', [Superadmin\OriginController::class, 'spend'])->name('origin.spend');
+            // Guardar os identificadores de clique (desligado até a Política de privacidade 2.11) e o arquivo de cada destino.
+            Route::put('/origem/identificadores', [Superadmin\OriginController::class, 'clickIds'])->name('origin.click-ids');
+            Route::get('/origem/conversoes/{destination}.csv', [Superadmin\OriginController::class, 'feed'])->whereIn('destination', ['google', 'microsoft'])->name('origin.feed');
         });
         Route::get('/funcionalidades', [Superadmin\FeatureController::class, 'index'])->name('features.index');
         Route::put('/funcionalidades', [Superadmin\FeatureController::class, 'update'])->name('features.update');

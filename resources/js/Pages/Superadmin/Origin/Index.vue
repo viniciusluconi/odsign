@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Download, Megaphone } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
@@ -10,6 +10,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
+import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import { formatDate, formatDateTime, money } from '@/lib/format';
 
 /**
@@ -44,7 +45,26 @@ const props = defineProps<{
     funnel: { rows: Row[]; totals: Row };
     spend: { month: string; sources: { source: string; value: number }[] }[];
     unfinished: { id: number; created_at: string | null; email: string; name: string | null; step: string; origin: string | null }[];
+    conversions: { click_ids: boolean; destinations: { key: string; enabled: boolean; counts: Record<string, number> }[] };
 }>();
+
+// Identificadores de clique e plataformas de anúncio: ligar só depois de publicada a Política de privacidade 2.11.
+const DESTINATION = { google: 'Google Ads', meta: 'Meta (Conversions API)', microsoft: 'Microsoft Ads' } as Record<string, string>;
+const togglingIds = ref(false);
+function toggleClickIds(v: boolean | undefined) {
+    router.put(route('superadmin.origin.click-ids'), { enabled: !!v }, { preserveScroll: true, onStart: () => (togglingIds.value = true), onFinish: () => (togglingIds.value = false) });
+}
+const countsLabel = (c: Record<string, number>) =>
+    [
+        ['pending', 'na fila'],
+        ['sent', 'enviadas'],
+        ['exported', 'exportadas'],
+        ['failed', 'com falha'],
+        ['skipped', 'sem envio (oposição)'],
+    ]
+        .filter(([k]) => c[k])
+        .map(([k, l]) => `${c[k]} ${l}`)
+        .join(' · ') || 'nenhuma ainda';
 
 const apply = (p: Record<string, string>) => router.get(route('superadmin.origin.index'), { ...props.filters, ...p }, { preserveState: true, preserveScroll: true, replace: true });
 const dimensionLabel = computed(() => props.dimensions.find((d) => d.value === props.filters.dimension)?.label ?? 'Origem');
@@ -144,6 +164,26 @@ const monthLabel = (m: string) => {
                     </div>
                 </dl>
                 <template #footer><UiButton type="submit" form="spend-form" variant="primary" :loading="spendForm.processing">Salvar gasto</UiButton></template>
+            </UiCard>
+
+            <UiCard title="Conversões para as plataformas de anúncio" description="Tudo desligado até publicar a Política de privacidade 2.11 (docs/legal/privacidade-2.11.md).">
+                <UiSwitch
+                    :model-value="conversions.click_ids"
+                    :disabled="togglingIds"
+                    label="Guardar os identificadores de clique"
+                    description="gclid, gbraid e wbraid (Google), fbclid (Meta) e msclkid (Microsoft) na origem dos cadastros. Desligado, eles seguem no endereço, mas não são guardados."
+                    @update:model-value="toggleClickIds"
+                />
+                <ul class="mt-5 space-y-3 text-sm">
+                    <li v-for="d in conversions.destinations" :key="d.key" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                        <span class="min-w-[12rem] flex-1">
+                            <b class="font-medium">{{ DESTINATION[d.key] ?? d.key }}</b> · {{ d.enabled ? 'ligada' : 'desligada' }}
+                            <span class="block text-xs text-ink-700">{{ countsLabel(d.counts) }}</span>
+                        </span>
+                        <UiButton v-if="d.key !== 'meta'" size="sm" :href="route('superadmin.origin.feed', d.key)" external><Download :size="18" />Arquivo</UiButton>
+                    </li>
+                </ul>
+                <p class="mt-4 text-xs text-ink-700">Credenciais e nomes das conversões em Integrações › Anúncios e conversões.</p>
             </UiCard>
 
             <UiCard title="Cadastros não concluídos" description="Dos últimos 7 dias (depois disso, os dados do cadastro são apagados).">

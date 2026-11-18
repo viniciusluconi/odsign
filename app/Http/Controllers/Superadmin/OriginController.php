@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\Setting;
+use App\Services\Marketing\ConversionDestinations;
+use App\Services\Marketing\ConversionFeeds;
 use App\Services\Marketing\OriginReport;
 use App\Support\SignupOrigin;
 use Illuminate\Http\RedirectResponse;
@@ -32,7 +35,28 @@ class OriginController extends Controller
             'funnel' => $report->funnel($from, $to, $dimension),
             'spend' => collect(OriginReport::spend())->map(fn ($sources, $month) => ['month' => $month, 'sources' => collect($sources)->map(fn ($c, $s) => ['source' => $s, 'value' => $c / 100])->values()])->values(),
             'unfinished' => $report->unfinished(),
+            // Identificadores de clique (desligados até a Política 2.11) e a situação de cada plataforma de anúncio.
+            'conversions' => [
+                'click_ids' => SignupOrigin::clickIdsEnabled(),
+                'destinations' => collect(ConversionDestinations::TYPES)->map(fn ($type, $dest) => ['key' => $dest, 'enabled' => ConversionDestinations::enabled($dest), 'counts' => ConversionDestinations::counts()[$dest] ?? []])->values(),
+            ],
         ]);
+    }
+
+    /** Liga ou desliga a gravação dos identificadores de clique (gclid, fbclid, msclkid...). */
+    public function clickIds(Request $request): RedirectResponse
+    {
+        $on = $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
+        Setting::put(SignupOrigin::CLICK_IDS_SETTING, $on ? '1' : '0');
+        ActivityLog::record('marketing_click_ids', null, ['enabled' => (bool) $on], $on ? 'Identificadores de clique ligados' : 'Identificadores de clique desligados');
+
+        return back()->with('success', $on ? 'Os identificadores de clique passam a ser guardados na origem dos cadastros.' : 'Os identificadores de clique deixam de ser guardados.');
+    }
+
+    /** O arquivo de importação de conversões (Microsoft Ads, ou o do Google para conferir), sem marcar como exportado. */
+    public function feed(string $destination, ConversionFeeds $feeds): \Illuminate\Http\Response
+    {
+        return response($feeds->csv($destination, false), 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="conversoes-'.$destination.'-'.now()->format('Y-m-d').'.csv"', 'Cache-Control' => 'no-store']);
     }
 
     /** CSV do funil, com os mesmos filtros da tela. */

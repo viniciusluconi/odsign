@@ -2,7 +2,7 @@
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, CircleMinus, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, MessagesSquare, Sparkles, Stamp, Webhook } from '@/icons';
+import { BarChart3, CircleAlert, CircleCheck, CircleMinus, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, Megaphone, MessageCircle, MessageSquareText, MessagesSquare, Sparkles, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
@@ -29,7 +29,7 @@ import { TONE_TEXT } from '@/lib/tones';
 interface I { type: string; active: boolean; credentials: Record<string, string | null>; last_tested_at: string | null; last_test_ok: boolean | null; last_error: string | null }
 type Tone = 'success' | 'danger' | 'warning' | 'neutral';
 interface FreeTsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
-const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; oauthClients: OAuthClientRow[] }>();
+const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; conversionFeeds: { user: string; google: string; microsoft: string; counts: Record<string, Record<string, number>> }; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; oauthClients: OAuthClientRow[] }>();
 
 /** Grupos da visão geral, na ordem em que aparecem. */
 const GROUPS = [
@@ -37,6 +37,7 @@ const GROUPS = [
     { key: 'platform', label: 'Cobrança, arquivos e login' },
     { key: 'proofs', label: 'Provas do envelope' },
     { key: 'dev', label: 'API, código e IA' },
+    { key: 'ads', label: 'Anúncios e conversões' },
 ] as const;
 type GroupKey = (typeof GROUPS)[number]['key'];
 
@@ -57,11 +58,26 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
     { type: 'github', group: 'dev', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Push do código pelo painel antes da troca de versão, com sincronização do remoto.', icon: GitBranch },
+    { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada. Desligado até a Política de privacidade 2.11.', icon: BarChart3 },
+    { type: 'meta_ads', group: 'ads', name: 'Meta', title: 'Meta (Conversions API)', description: 'Os mesmos marcos para o conjunto de dados do ODSign, pelo servidor, sem pixel: e-mail e celular só em SHA-256. Desligado até a Política de privacidade 2.11.', icon: Megaphone },
+    { type: 'microsoft_ads', group: 'ads', name: 'Microsoft Ads', title: 'Microsoft Ads (conversões offline)', description: 'Os marcos de quem clicou num anúncio da Microsoft (msclkid), pelo arquivo de importação. Desligado até a Política de privacidade 2.11.', icon: BarChart3 },
     { type: 'anthropic', group: 'dev', name: 'Anthropic', title: 'Anthropic (Claude)', description: 'IA no Superadmin (textos e commits da troca de versão, Revisões de IA), pela API key ou pela sua assinatura Claude; o assistente do Chat do WhatsApp usa só a API key.', icon: Sparkles },
 ];
 
 /** Valores iniciais de campos com padrão (SMS: Painel Novo da Comtele). */
-const withDefaults = (k: string, credentials: Record<string, string | null>) => (k === 'sms' && !credentials.api ? { ...credentials, api: 'v4' } : { ...credentials });
+const withDefaults = (k: string, credentials: Record<string, string | null>) =>
+    k === 'sms' && !credentials.api ? { ...credentials, api: 'v4' } : k === 'meta_ads' && credentials.only_meta === null ? { ...credentials, only_meta: true as never } : { ...credentials };
+/** Marcos que podem ir às plataformas de anúncio, com o nome sugerido da conversão (igual ao criado lá). */
+const AD_EVENTS = [
+    { key: 'cadastro', label: 'Cadastro', placeholder: 'ODSign - Cadastro' },
+    { key: 'ativacao', label: '1º envio a outra pessoa', placeholder: 'ODSign - Ativação' },
+    { key: 'teste_iniciado', label: 'Teste grátis iniciado', placeholder: 'ODSign - Teste' },
+    { key: 'checkout_iniciado', label: 'Contratação iniciada', placeholder: 'ODSign - Pedido' },
+    { key: 'pagamento_1', label: '1º pagamento (com o valor)', placeholder: 'ODSign - Pagamento' },
+    { key: 'renovacao', label: 'Renovação (com o valor)', placeholder: 'ODSign - Renovação' },
+];
+const onlyMeta = computed(() => ![false, 0, '0', 'false'].includes(forms.meta_ads?.credentials.only_meta as never));
+const feedCounts = (d: string) => props.conversionFeeds.counts[d] ?? {};
 const forms = reactive<Record<string, { active: boolean; credentials: Record<string, string | null> }>>(Object.fromEntries(Object.entries(props.integrations).map(([k, v]) => [k, { active: v.active, credentials: withDefaults(k, v.credentials) }])));
 watch(
     () => props.integrations,
@@ -123,6 +139,9 @@ const OFF_IMPACT: Record<string, string> = {
     smsmais: 'os SMS saem só pela Comtele, se ela estiver pronta; sem ela, nenhum SMS da plataforma sai.',
     sms: 'a Comtele deixa de ser a reserva: se a SMS Mais recusar ou sair do ar, os SMS não saem.',
     asaas: 'param as cobranças, os links de pagamento, a contratação online e a suspensão por inadimplência.',
+    google_ads: 'o arquivo de conversões do Google Ads passa a pedir autenticação e nada novo entra nele.',
+    meta_ads: 'nenhuma conversão nova vai para a Meta; as que estão na fila param.',
+    microsoft_ads: 'o arquivo de conversões da Microsoft Ads deixa de ser servido e nada novo entra nele.',
     s3: 'os documentos voltam para o disco deste servidor, e os que já estão no S3 ficam inacessíveis pelo ODSign.',
     google: 'o botão Continuar com o Google some do login e do cadastro; quem entrava por ele usa a senha (ou Esqueci minha senha) ou o código por SMS.',
     freetsa: 'os envelopes concluídos a partir de agora saem sem o carimbo do tempo (os já carimbados não mudam).',
@@ -361,6 +380,36 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <p class="text-xs text-ink-700">Domínio autorizado na marca (Branding): <b class="font-medium">{{ google.domain }}</b>, confirmado no Search Console.</p>
                             </div>
                             <p class="text-xs text-ink-700">Escopos só openid, email e profile (não sensíveis). Para o nome e o logotipo aparecerem na tela do Google, faça a verificação da marca. Com a integração ligada, o botão Continuar com o Google aparece no login e no cadastro.</p>
+                        </template>
+                        <template v-else-if="current.type === 'google_ads' || current.type === 'microsoft_ads'">
+                            <p class="text-sm text-ink-700">
+                                Só os marcos de quem chegou por um clique {{ current.type === 'google_ads' ? 'do Google Ads (gclid)' : 'da Microsoft Ads (msclkid)' }}, até 90 dias depois do clique, com o identificador guardado
+                                (Cobranças › Origem dos clientes, Identificadores de clique). Deixe em branco o que não deve ir.
+                            </p>
+                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <UiInput v-for="e in AD_EVENTS" :id="`${current.type}-name-${e.key}`" :key="e.key" v-model="forms[current.type].credentials[`name_${e.key}`]" :label="e.label" :placeholder="e.placeholder" help="Nome da conversão, igual ao criado na plataforma." :error="credError(`name_${e.key}`)" />
+                            </div>
+                            <div class="space-y-2 rounded-sm border border-ink-100 bg-surface-muted p-3">
+                                <UiCopyField :value="current.type === 'google_ads' ? conversionFeeds.google : conversionFeeds.microsoft" what="Endereço do arquivo" label="Arquivo de importação (HTTPS)" />
+                                <p class="text-xs text-ink-700">Usuário <b class="font-medium">{{ conversionFeeds.user }}</b> e a senha do campo abaixo (gerada ao salvar). {{ current.type === 'google_ads' ? 'No Google Ads: Metas › Conversões › Importar › importação programada por HTTPS, todo dia.' : 'Na Microsoft Ads, baixe o arquivo em Cobranças › Origem dos clientes e envie em Conversões offline.' }}</p>
+                                <p class="text-xs text-ink-700">Na fila: {{ feedCounts(current.type === 'google_ads' ? 'google' : 'microsoft').pending ?? 0 }} · já exportadas: {{ feedCounts(current.type === 'google_ads' ? 'google' : 'microsoft').exported ?? 0 }} · sem envio por oposição: {{ feedCounts(current.type === 'google_ads' ? 'google' : 'microsoft').skipped ?? 0 }}</p>
+                            </div>
+                            <UiInput :id="`${current.type}-feed-password`" v-model="forms[current.type].credentials.feed_password" label="Senha do arquivo" autocomplete="off" help="Gerada ao salvar; para trocar, apague e salve." :error="credError('feed_password')" />
+                        </template>
+                        <template v-else-if="current.type === 'meta_ads'">
+                            <UiInput id="meta-dataset" v-model="forms.meta_ads.credentials.dataset_id" label="ID do conjunto de dados" placeholder="123456789012345" autocomplete="off" help="O conjunto de dados próprio do ODSign (Gerenciador de Eventos)." :error="credError('dataset_id')" />
+                            <UiInput id="meta-token" v-model="forms.meta_ads.credentials.access_token" label="Token da Conversions API" autocomplete="off" :error="credError('access_token')" />
+                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <UiInput id="meta-version" v-model="forms.meta_ads.credentials.api_version" label="Versão da Graph API" placeholder="v27.0" :error="credError('api_version')" />
+                                <UiInput id="meta-test-code" v-model="forms.meta_ads.credentials.test_event_code" label="Código de teste (opcional)" placeholder="TEST12345" help="Com ele, os eventos vão só para Testar eventos." :error="credError('test_event_code')" />
+                            </div>
+                            <UiSwitch
+                                :model-value="onlyMeta"
+                                label="Só contas que vieram da Meta"
+                                description="Com o fbclid ou a campanha (utm_source) facebook, instagram ou meta. Desligado, vão os marcos de todas as contas (o e-mail e o celular sempre em SHA-256)."
+                                @update:model-value="(v) => (forms.meta_ads.credentials.only_meta = (v ? true : false) as never)"
+                            />
+                            <p class="text-xs text-ink-700">Eventos: Cadastro → CompleteRegistration, 1º envio → ActivateAccount, Teste → StartTrial, Pedido → InitiateCheckout, 1º pagamento → Purchase, Renovação → Subscribe. Na fila: {{ feedCounts('meta').pending ?? 0 }} · enviados: {{ feedCounts('meta').sent ?? 0 }} · com falha: {{ feedCounts('meta').failed ?? 0 }}</p>
                         </template>
                         <template v-else>
                             <p class="text-sm text-ink-700">Os webhooks de cada conta são cadastrados pelo cliente em Configurações › API, na aba Webhooks. Aqui fica apenas o tempo limite global.</p>

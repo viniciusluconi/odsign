@@ -67,7 +67,32 @@ agrupamento por fonte, dá o custo por conta e por cliente pagante. Exporta CSV 
 os cadastros não concluídos dos últimos 7 dias, com o e-mail mascarado. A origem também aparece no aviso de nova conta
 do sino (`platform.signup`) e no detalhe da conta.
 
+## Envio às plataformas de anúncio (desligado por padrão)
+
+Cada marco novo vira uma linha de saída por destino ligado que o aceita (`marketing_conversions`, uma por marco e
+destino: `pending`, `sent`, `exported`, `failed` ou `skipped`), criada pelo `ConversionTracker` (`queue`), sem nunca
+interromper o fluxo. As integrações ficam em Superadmin › Integrações › Anúncios e conversões (credenciais cifradas,
+lidas na hora, `ConversionDestinations`):
+
+| Destino | Integração | Como sai | Quem vai |
+|---|---|---|---|
+| Google Ads | `google_ads` | arquivo CSV em `GET /conversoes/google.csv` (Basic, usuário `odsign` e a senha gerada na integração), lido pela importação programada do Google Ads; colunas `Google Click ID, Conversion Name, Conversion Time, Conversion Value, Conversion Currency`, fuso `America/Sao_Paulo` | marcos de quem tem `gclid`, até 90 dias depois do clique, com o nome da conversão configurado |
+| Meta | `meta_ads` | Conversions API pela fila (`SendMetaConversion`, 5 tentativas): `event_id` = id da linha, e-mail, celular e conta em SHA-256, `fbc` (`fb.1.<ms da chegada>.<fbclid>`), IP e navegador do cadastro, valor | por padrão, só as contas vindas da Meta (`fbclid` ou `utm_source` facebook, instagram, meta) |
+| Microsoft Ads | `microsoft_ads` | arquivo CSV em `GET /conversoes/microsoft.csv` (o mesmo Basic), baixado em Cobranças › Origem dos clientes e enviado em Conversões offline; colunas `Microsoft Click Id, Conversion Name, Conversion Time, Conversion Value, Conversion Currency Code`, fuso `-0300` | marcos de quem tem `msclkid`, até 90 dias depois do clique |
+
+Eventos da Meta: Cadastro → `CompleteRegistration`, 1º envio → `ActivateAccount`, Teste → `StartTrial`, Pedido →
+`InitiateCheckout`, 1º pagamento → `Purchase`, Renovação → `Subscribe`. A oposição de qualquer pessoa da conta
+(Meu perfil › Comunicações › Medição de anúncios, `users.ad_tracking_opt_out_at`, no log como `ad_tracking_changed`) faz
+as linhas nascerem `skipped`.
+
+O Google chama a importação por arquivo de legado: o `gbraid` e o `wbraid` (cliques no iPhone) e o envio direto pedem a
+API (`UploadClickConversions`), que exige o token de desenvolvedor do Google Ads. Confira o modelo de arquivo atual de
+cada plataforma antes da primeira importação.
+
 ## Pendente (decisão ou credencial)
 
 - Política de privacidade 2.11 (rascunho em `docs/legal/privacidade-2.11.md`) antes de ligar `marketing.click_ids` e o
   envio de conversões às plataformas de anúncio.
+- Contas próprias do ODSign no Google Ads, na Meta (conta de anúncios e conjunto de dados) e na Microsoft Advertising,
+  com as conversões criadas com os mesmos nomes da integração.
+- Google Ads pela API (gbraid e wbraid), depois do token de desenvolvedor.

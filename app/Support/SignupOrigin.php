@@ -195,7 +195,7 @@ final class SignupOrigin
         $clean = array_filter(['utm' => $utm ?: null, 'click' => $click ?: null] + $codes + [
             'lp' => is_string($origin['lp'] ?? null) ? self::path($origin['lp']) : null,
             'src' => is_string($origin['src'] ?? null) ? self::domain($origin['src']) : null,
-            'ts' => is_string($origin['ts'] ?? null) ? self::moment($origin['ts']) : null,
+            'ts' => is_string($origin['ts'] ?? null) ? self::moment($origin['ts'], false) : null,
             'ref' => is_string($origin['ref'] ?? null) ? self::refValue($origin['ref']) : null,
             'at' => $at,
         ]);
@@ -278,8 +278,11 @@ final class SignupOrigin
         return in_array($host, $own, true) || ($base !== '' && str_ends_with($host, '.'.$base));
     }
 
-    /** Momento da chegada em UTC ("2026-11-18T14:03:05Z"), nunca no futuro nem há mais de 90 dias. */
-    public static function moment(string $value): ?string
+    /**
+     * Momento da chegada em UTC ("2026-11-18T14:03:05Z"), nunca no futuro. $fresh: vindo agora na URL, não vale um de
+     * mais de 90 dias (link antigo salvo); o já guardado vale sempre.
+     */
+    public static function moment(string $value, bool $fresh = true): ?string
     {
         if (! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z$/', trim($value))) {
             return null;
@@ -289,7 +292,7 @@ final class SignupOrigin
         } catch (\Throwable) {
             return null;
         }
-        if ($at->greaterThan(now()->addMinutes(10)) || $at->lessThan(now()->subDays(90))) {
+        if ($at->greaterThan(now()->addMinutes(10)) || ($fresh && $at->lessThan(now()->subDays(90)))) {
             return null;
         }
 

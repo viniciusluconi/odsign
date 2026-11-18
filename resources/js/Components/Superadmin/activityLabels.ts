@@ -22,6 +22,8 @@ export const ACTION_LABELS: Record<string, string> = {
     email_changed: 'confirmou a troca do e-mail de login de',
     email_change_canceled: 'cancelou a troca do e-mail de login de',
     marketing_spend_updated: 'registrou o gasto com anúncios:',
+    marketing_click_ids: 'mudou a gravação dos identificadores de clique:',
+    ad_tracking_changed: 'mudou a medição de anúncios de',
     feature_toggled: 'alterou a funcionalidade',
     feature_override: 'ajustou funcionalidades de',
     host_hostname: 'alterou o nome do host da VPS para',
