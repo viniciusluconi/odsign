@@ -15,7 +15,8 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - Conferir `SHORT_DOMAIN` no `.env` (11/11/2026 10:10): na revisão do SMS ele apareceu vazio. Vazio, os links pessoais saem como `APP_URL/s/{token}` e convites e lembretes por SMS passam de 160 caracteres (saem pela Comtele). Se não for intencional, use `SHORT_DOMAIN=ods.li` e rode `php artisan optimize` (ver `docs/integracoes/sms.md`, Pendências).
 - Conferido em 18/11/2026: 2 contas e 3 usuários; cadastro público ligado (Starter); chat do app e do site ligados (teto de US$ 5 por dia no site); jornadas do WhatsApp desligadas; integrações ativas: e-mail (Hostinger), S3, Asaas, WhatsApp, SMS (SMS Mais e Comtele), FreeTSA, selo ICP-Brasil, Google, Anthropic, GitHub e webhooks; um aplicativo OAuth cadastrado.
 - Planos à venda: Starter, Team, Business e Corporate (`docs/estrategia-comercial.md`, "Catálogo à venda").
-- O container `app` roda o servidor embutido do PHP direto (`php -S` com o `server.php` do Laravel, 4 workers via `PHP_CLI_SERVER_WORKERS`), não o `artisan serve`; ainda assim `MAIL_HOST`/`GOTENBERG_URL` devem estar no `.env`.
+- O container `app` roda o servidor embutido do PHP direto (`php -S` com o `server.php` do Laravel, 4 workers via `PHP_CLI_SERVER_WORKERS`), não o `artisan serve`; o plano para o PHP-FPM está em `docs/instalacao.md` (Produção atual).
+- Mailpit e S3 de teste (18/11/2026): saíram do compose da produção e saem do ar na próxima troca de versão (`up -d --remove-orphans`). O e-mail depende da integração de e-mail: o `MAIL_HOST=mailpit` do `.env` deixa de ter serviço, então, sem a integração, o envio falha em vez de cair no Mailpit (ajuste o `.env` para um SMTP real se quiser uma reserva).
 
 ## Pendências abertas
 
@@ -36,6 +37,34 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - O formulário Fale conosco envia e-mail aos usuários Superadmin ativos (sem tela própria de mensagens).
 - Pontos encontrados ao escrever a ajuda (comportamento atual do app, documentado como está): erros de `errors.envelope` (limite mensal atingido, correção após assinatura) não aparecem na tela do editor; páginas 404/410 dos links de assinatura são as padrão do Laravel; sem `lang/pt_BR/validation.php` (mensagens padrão em inglês); cota de WhatsApp não é conferida antes do envio (SMS é); certificado não cita os códigos por WhatsApp/SMS; tokens de API não podem ser revogados pelo app; ações em lote aparecem mesmo sem a funcionalidade no plano (servidor responde 403); ~~o seletor de arquivos não oferece xls/xlsx/ppt/pptx, embora o servidor aceite~~ (resolvido em 15/11/2026: o servidor aceita só os formatos de texto da tela e da ajuda, `DocumentConverter::OFFICE`; ver `docs/modulos/docx-conversion.md`).
 
+### Alinhamento para a divulgação (18/11/2026, `docs/relatorios/2026-11-alinhamento.md`)
+
+- Esperando o dono: o bloco `/orvya` no Caddy (item 3.1); a recompensa da indicação (o código por conta e a antifraude
+  só depois dela); o percentual padrão da comissão de parceiros; revisar e publicar a Política de privacidade 2.11
+  (`docs/legal/privacidade-2.11.md`) e só então ligar os identificadores de clique (`marketing.click_ids`) e o envio de
+  conversões (Superadmin › Integrações: Meta, Google Ads e Microsoft Ads); revisar e publicar as páginas novas em
+  Superadmin › Configurações gerais › Páginas novas do site (soluções reescritas e de contabilidade, modelos, guias,
+  comparativos e parceiros); verificar os domínios por DNS no Search Console e no Bing (IndexNow fica como opção).
+- Textos do site atual a decidir: `resources/site/content.php` e o artigo **Forma de autenticação** dizem que o ODSign
+  confere a foto do documento pessoal, o que não acontece desde 16/11/2026 (a tela segue igual de propósito, por decisão
+  de produto); e o site cita o convite e o código por SMS, com a cota de SMS zerada em todos os planos à venda.
+- Lacuna de produto (parceiros contadores): um usuário pertence a uma conta só, então o contador não alterna entre as
+  contas dos clientes que indicou.
+- VPS: reinstalar os agentes do host com os `scripts/install-*-agent.sh` novos (cópias fora da montagem, item 7.2) e
+  levar `/root/odsign-arquivo` (engenharia reversa, vídeos, pacote da identidade visual e rodadas do hillclimb) ao Drive.
+
+### Dívida técnica (depois da divulgação, anotada em 18/11/2026)
+
+- Dividir os maiores arquivos: `WhatsAppChat.php` (1.375 linhas), `SupportAssistant.php` (1.185), `Prepare.vue` (998) e
+  `Signing/Show.vue` (935); unir as duplicações (busca global, câmera da assinatura, cota de SMS e WhatsApp, prompts) e
+  levar o atendimento para `App\Services\Support`.
+- Fixar a versão do Claude Code no `docker/php/Dockerfile` e conferir se o uso da assinatura do operador em
+  `AnthropicService.php` está de acordo com os termos da Anthropic.
+- Migrations que importam código do app (`2026_11_11_170000` com `WhatsAppActions`, `2026_11_12_100000` e
+  `2026_11_12_200000` com `Phone`, `2026_11_17_110000` com `TaxId`): ao mudar essas classes, copie os valores usados para
+  dentro da migration, como foi feito com a `2026_11_10_211000` (catálogo de lançamento) em 18/11/2026.
+- Testes de navegador (Playwright) do cadastro com origem e da assinatura, além dos de feature.
+
 ### Pendências conhecidas
 
 - Aplicativos conectados (OAuth 2.0, 16/11/2026, `docs/integracoes/oauth.md`): publicado (tabelas `oauth_*` e um aplicativo cadastrado na produção, conferido em 18/11/2026). Falta: (1) a referência do assistente (`assistant:reference`) com o OAuth, na rodada das 05:00; (2) as capturas da tela de consentimento e da aba Aplicativos conectados na central de ajuda; (3) fora desta entrega: tela de cadastro de aplicativos no Superadmin (hoje só o comando), `Idempotency-Key`, ambiente de testes e escopos para contatos e webhooks (`docs/estrategia-concorrencia.md` §2.5); (4) o limitador `api` é por IP para o token pessoal e o do aparelho, porque o `throttle` roda antes do `auth.token`: decidir se o pessoal também passa a ser por usuário.
@@ -49,7 +78,7 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - Documento pessoal com a rubrica (anotado na revisão do módulo `auth_selfie` em 15/11/2026, fora dele): em `resources/js/Pages/Signing/Show.vue`, `finish()`, com a frente e o verso já aceitos (janela da câmera fechada antes de concluir, ou fotos tiradas no celular) e a rubrica pendente, **Assinar** conclui direto, sem abrir "Documento reconhecido" com as iniciais: a rubrica é confirmada sem aparecer. Na selfie já foi corrigido (abre em "Selfie aceita"); falta repetir no documento pessoal, na revisão do módulo `auth_document` (abrir `IdDocumentCapture` também quando `initialsPending`).
 - Token por SMS/WhatsApp só aparece como disponível com a ação "Código do signatário" pronta e com cota no plano. SMS: ligada em produção em 11/11/2026 (texto padrão, 110 caracteres; cota da conta da operação 1000/mês). WhatsApp: a ação segue sem modelo aprovado e o plano da conta tem cota 0 de WhatsApp (Superadmin › WhatsApp e Superadmin › Planos).
 - Rascunhos e modelos com "Exigir código pelo WhatsApp/SMS para abrir" viram "Token" quando abertos e salvos em Preparar (sem conversão em massa); envelopes já enviados mantêm o código para abrir.
-- Central de ajuda: as capturas do editor de campos saíram dos artigos; faltam capturas novas da forma de autenticação e da captura do documento (o roteiro `scripts/docs-screenshots` ainda tem a captura `editor-campos`, que abre a rota antiga e agora cai em Preparar).
+- Central de ajuda: as capturas do editor de campos saíram dos artigos e do roteiro (18/11/2026, com a `assinatura-consentimento` refeita); faltam capturas novas da forma de autenticação e da captura do documento.
 - A captura do documento roda o OCR na requisição (~1 a 2 s por foto no servidor embutido do PHP com 4 workers): com muitos signatários ao mesmo tempo, considerar fila ou PHP-FPM.
 - Documento pessoal (revisão de 12/11/2026, `docs/modulos/auth-document.md`): (1) as fotos de quem recusou e as de envelopes anulados ou expirados continuam guardadas e visíveis ao remetente e aos administradores; apagá-las quando o processo termina sem assinatura é decisão de produto e jurídica (necessidade, LGPD art. 6º, III; entra no RIPD citado abaixo). (2) Antes desta revisão, retirar um destinatário numa correção apagava só o registro da foto: os arquivos cifrados desses casos continuam no armazenamento, sem dono (localizar comparando `envelopes/*/*/identity/` com `identity_documents.path` e apagar os que sobram). (3) A captura `assinatura-documento-pessoal` da central de ajuda é anterior à troca da dica "a foto sai sozinha" pela de tocar em "Tirar a foto": refazer com `scripts/docs-screenshots`.
 - Planos (18/11/2026, `docs/estrategia-comercial.md`, "Catálogo à venda"): em produção, Starter (grátis no cadastro), Team, Business e Corporate, só mensais e com 16% de desconto; os nomes de lançamento (Rubrica, Firma, Selo e Chancela) e os anuais saíram de venda. O `PlanCatalogSeeder` repete esse catálogo para instalações novas (a migration de alinhamento leva o de lançamento a ele) e um `db:seed` na produção não cria nem muda nada. Armazenamento é ilimitado. Falta pacote de envelopes extras.
