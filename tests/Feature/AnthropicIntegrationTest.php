@@ -39,7 +39,7 @@ class AnthropicIntegrationTest extends TestCase
         $this->assertSame('claude-opus-5-5', $ai->model());
         $this->assertSame('high', $ai->effort());
         $this->assertSame('medium', (new AnthropicService('k', null, 'invalido'))->effort());
-        $this->get(route('superadmin.settings.system'))->assertInertia(fn ($p) => $p->where('system.ai.configured', true));
+        $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->where('system.ai.configured', true));
     }
 
     public function test_generate_requires_configured_integration(): void

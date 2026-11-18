@@ -43,7 +43,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 15/11/2026 | Simplicidade; papel, testemunha, rubrica, documentos pedidos, correção com assinaturas e envio em massa | `docs/design-system.md`, `docs/modulos/envelopes-send.md` |
 | 16/11/2026 | Documento pessoal sem reconhecimento; marketing pelo WhatsApp menos para quem pediu para parar; aplicativos conectados (OAuth) | `docs/modulos/auth-document.md`, `docs/estrategia-whatsapp.md`, `docs/integracoes/oauth.md` |
 | 17/11/2026 | Convite e "criar senha" por link; nome do documento assinado; menu lateral curto (e Commissioner em tudo desde 18/11, inclusive no iPhone) | `docs/design-system.md`, `docs/estrategia-login.md`, `docs/modulos/provas-do-envelope.md` |
-| 18/11/2026 | Revisões de IA num lugar só; catálogo à venda (Starter, Team, Business, Corporate); alinhamento para a divulgação; ícones Hugeicons no lugar dos Material Symbols; produção na hospedagem compartilhada da Hostinger (`app.odsign.com.br`) | `docs/superadmin.md`, `docs/estrategia-comercial.md`, `docs/relatorios/2026-11-alinhamento.md`, `docs/design-system.md`, `docs/hostinger.md` |
+| 18/11/2026 | Revisões de IA num lugar só; catálogo à venda (Starter, Team, Business, Corporate); alinhamento para a divulgação; ícones Hugeicons no lugar dos Material Symbols; produção na hospedagem compartilhada da Hostinger (`app.odsign.com.br`); menu do Superadmin com o Dashboard (a antiga aba Configurações › Sistema), sem Hoje, WhatsApp e SMS (abertos por Integrações) | `docs/superadmin.md`, `docs/estrategia-comercial.md`, `docs/relatorios/2026-11-alinhamento.md`, `docs/design-system.md`, `docs/hostinger.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |

@@ -147,9 +147,9 @@ class SuperadminTest extends TestCase
 
     public function test_system_page_and_predefined_actions(): void
     {
-        // O sistema fica em Configurações › Sistema (antes, no Painel).
-        $this->get(route('superadmin.system.index'))->assertRedirect(route('superadmin.settings.system'));
-        $this->get(route('superadmin.settings.system'))->assertInertia(fn ($p) => $p->has('system.health')->has('system.details')->missing('system.vps')->missing('system.settings')->has('system.integrations', 15)->where('system.ai.configured', false)->has('system.releases')->has('system.actions'));
+        // O sistema fica no Dashboard (antes, a aba Configurações › Sistema).
+        $this->get(route('superadmin.system.index'))->assertRedirect(route('superadmin.system.dashboard'));
+        $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->has('system.health')->has('system.details')->missing('system.vps')->missing('system.settings')->has('system.integrations', 15)->where('system.ai.configured', false)->has('system.releases')->has('system.actions'));
         $this->post(route('superadmin.system.action', 'clear-cache'))->assertSessionHas('success');
         $this->post(route('superadmin.system.action', 'rm-rf'))->assertNotFound();
     }
@@ -163,10 +163,10 @@ class SuperadminTest extends TestCase
         // A linha de outro ambiente (como a suíte de testes no log de produção) não entra nos erros deste.
         file_put_contents($dir.'/logs/laravel.log', "[2026-01-01 10:00:00] testing.ERROR: Falhou algo\n[2026-01-01 10:00:01] local.ERROR: Erro de outro ambiente\n");
 
-        $this->get(route('superadmin.settings.system'))->assertInertia(fn ($p) => $p->has('system.errors', 1)->where('system.errors.0.message', 'Falhou algo'));
+        $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->has('system.errors', 1)->where('system.errors.0.message', 'Falhou algo'));
         $this->delete(route('superadmin.system.errors.clear'))->assertSessionHas('success');
         $this->assertSame('', file_get_contents($dir.'/logs/laravel.log'));
-        $this->get(route('superadmin.settings.system'))->assertInertia(fn ($p) => $p->has('system.errors', 0));
+        $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->has('system.errors', 0));
         $this->assertDatabaseHas('activity_log', ['action' => 'system_clear-errors']);
 
         @unlink($dir.'/logs/laravel.log');
@@ -329,7 +329,7 @@ class SuperadminTest extends TestCase
 
         file_put_contents("$dir/deploy/status/{$r->id}.status", "success\n");
         file_put_contents("$dir/VERSION", "1.0.1\n");
-        $this->get(route('superadmin.settings.system'))->assertInertia(fn ($p) => $p->where('system.releases.0.status', 'success')->where('system.details.app_version', '1.0.1')->where('app.version', '1.0.1'));
+        $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->where('system.releases.0.status', 'success')->where('system.details.app_version', '1.0.1')->where('app.version', '1.0.1'));
         $this->assertNotNull($r->fresh()->finished_at);
     }
 
@@ -348,7 +348,7 @@ class SuperadminTest extends TestCase
 
     public function test_system_settings_expose_vps_resources(): void
     {
-        $this->get(route('superadmin.settings.system'))->assertOk()
+        $this->get(route('superadmin.system.dashboard'))->assertOk()
             ->assertInertia(fn ($p) => $p->has('resources.cpu')->has('resources.memory')->has('resources.disk')->has('resources.history'));
         $this->getJson(route('superadmin.resources'))->assertOk()->assertJsonStructure(['cpu' => ['percent', 'cores'], 'memory' => ['percent', 'used_mb', 'total_mb'], 'disk' => ['percent', 'used_gb', 'total_gb'], 'network' => ['rx_bps', 'tx_bps', 'rx_total', 'tx_total', 'interface'], 'history']);
     }
@@ -366,7 +366,7 @@ class SuperadminTest extends TestCase
         \DB::table('feature_overrides')->insert(['scope' => 'user', 'scope_id' => $this->sa->id, 'feature_key' => 'superadmin.system', 'enabled' => false, 'created_at' => now(), 'updated_at' => now()]);
         app(FeatureManager::class)->flush();
         $this->get(route('superadmin.dashboard'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/Dashboard')->has('kpis')->has('attention')->missing('resources')->missing('system'));
-        $this->get(route('superadmin.settings.system'))->assertForbidden();
+        $this->get(route('superadmin.system.dashboard'))->assertForbidden();
     }
 
     public function test_customers_users_tab_lists_only_client_users(): void

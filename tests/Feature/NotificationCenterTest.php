@@ -759,8 +759,8 @@ class NotificationCenterTest extends TestCase
         app(PlatformAlerts::class)->proofFailed($proof);
         $one = $this->presented($system, 'platform.proof_failed');
         $this->assertSame('O carimbo do tempo de um envelope falhou', $one['title']);
-        $this->assertSame('Última: Cartório Prova — Sem sucesso após 10 tentativas. Reemita em Configurações › Sistema.', $one['body']);
-        $this->assertSame(route('superadmin.settings.system', [], false).'#provas', $one['url']);
+        $this->assertSame('Última: Cartório Prova — Sem sucesso após 10 tentativas. Reemita no Dashboard.', $one['body']);
+        $this->assertSame(route('superadmin.system.dashboard', [], false).'#provas', $one['url']);
         app(PlatformAlerts::class)->proofFailed($proof->forceFill(['id' => 502, 'kind' => 'seal']));
         $this->assertSame(1, UserNotification::where('user_id', $system->id)->where('type', 'platform.proof_failed')->count());
         $this->assertSame('2 provas de envelopes falharam', $this->presented($system, 'platform.proof_failed')['title']);
@@ -773,7 +773,7 @@ class NotificationCenterTest extends TestCase
         $this->assertSame(1, app(PlatformAlerts::class)->failedJobs());
         $jobs = $this->presented($system, 'platform.jobs_failed');
         $this->assertSame('1 job com falha na fila', $jobs['title']);
-        $this->assertSame('Último: DeliverWebhook (fila default). Reprocesse ou descarte em Configurações › Sistema.', $jobs['body']);
+        $this->assertSame('Último: DeliverWebhook (fila default). Reprocesse ou descarte no Dashboard.', $jobs['body']);
         $this->assertSame(0, app(PlatformAlerts::class)->failedJobs(), 'nada novo: nada sai');
         $insert('SendWhatsAppMessage');
         app(PlatformAlerts::class)->failedJobs();

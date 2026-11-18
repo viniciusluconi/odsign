@@ -483,8 +483,10 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::get('/planos/cupons/{coupon}/usos', [Superadmin\CouponController::class, 'redemptions'])->withTrashed()->name('coupons.redemptions');
         });
         Route::middleware('superadmin:system')->group(function () {
-            // Configurações › Sistema: uso da VPS, saúde, versões e a saúde da plataforma (jobs com falha e provas).
-            Route::get('/configuracoes/sistema', [Superadmin\SettingsController::class, 'system'])->name('settings.system');
+            // Dashboard (item próprio do menu, antes a aba Configurações › Sistema): uso da VPS, saúde, versões e a saúde da
+            // plataforma (jobs com falha e provas). O endereço antigo da aba segue levando para lá.
+            Route::get('/dashboard', [Superadmin\SystemController::class, 'dashboard'])->name('system.dashboard');
+            Route::redirect('/configuracoes/sistema', '/superadmin/dashboard');
             Route::post('/sistema/jobs/{uuid}/reprocessar', [Superadmin\HealthController::class, 'retryJob'])->name('system.jobs.retry');
             Route::delete('/sistema/jobs/{uuid}', [Superadmin\HealthController::class, 'forgetJob'])->name('system.jobs.forget');
             Route::post('/sistema/provas/{proof}/reemitir', [Superadmin\HealthController::class, 'retryProof'])->whereNumber('proof')->middleware('throttle:30,1')->name('system.proofs.retry');

@@ -3,11 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import ResourceCard from '@/Components/ResourceCard.vue';
-import PageTabs from '@/Components/Superadmin/PageTabs.vue';
 import SystemPanel, { type SystemData } from '@/Components/Superadmin/SystemPanel.vue';
 import FailedJobs, { type FailedJobsData } from '@/Components/Superadmin/FailedJobs.vue';
 import ProofQueue, { type ProofQueueData } from '@/Components/Superadmin/ProofQueue.vue';
-import { settingsTabs } from '@/Components/Superadmin/settingsTabs';
 import { http } from '@/lib/http';
 
 interface Resources {
@@ -19,8 +17,8 @@ interface Resources {
 }
 
 /**
- * Configurações › Sistema (módulo Sistema): uso da VPS (atualizado a cada 5 s), saúde dos serviços, integrações, ações,
- * erros e versões (o antigo bloco do Painel) e a saúde da plataforma: jobs com falha e provas dos envelopes.
+ * Dashboard (módulo Sistema; item próprio do menu, antes a aba Configurações › Sistema): uso da VPS (atualizado a cada
+ * 5 s), saúde dos serviços, integrações, ações, erros e versões e a saúde da plataforma: jobs com falha e provas dos envelopes.
  */
 const props = defineProps<{ resources: Resources; system: SystemData; failedJobs: FailedJobsData; proofs: ProofQueueData }>();
 
@@ -65,9 +63,8 @@ const diskDetail = computed(() => `${num(res.value.disk.used_gb)} de ${num(res.v
 </script>
 
 <template>
-    <Head title="Configurações · Sistema" />
-    <SuperadminLayout title="Configurações">
-        <PageTabs model-value="system" :tabs="settingsTabs()" label="Configurações" />
+    <Head title="Dashboard" />
+    <SuperadminLayout title="Dashboard">
         <!-- Celular: vCPUs na largura toda e o resto em pares. Tablet: os três percentuais numa linha e o tráfego na outra. -->
         <div class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-6 xl:grid-cols-5">
             <ResourceCard class="col-span-2 xl:col-span-1" label="vCPUs" :value="res.cpu.percent" :detail="cpuDetail" :points="series('cpu')" />

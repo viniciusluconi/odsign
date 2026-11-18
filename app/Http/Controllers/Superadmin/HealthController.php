@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Saúde da plataforma em Configurações › Sistema (módulo Sistema): os jobs com falha da fila (reprocessar ou descartar um
+ * Saúde da plataforma no Dashboard (módulo Sistema): os jobs com falha da fila (reprocessar ou descartar um
  * a um; "Reprocessar todos" é a ação do sistema) e as provas dos envelopes concluídos (carimbo e selo) pendentes ou com
  * falha, com "Reemitir" pelo mesmo reprocessamento da página do envelope (ProofManager::retry).
  */

@@ -17,6 +17,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
 
 /** Painel de sistema: apenas ações predefinidas, sem terminal. */
 class SystemController extends Controller
@@ -29,13 +31,28 @@ class SystemController extends Controller
         'maintenance-off' => 'Desativar modo manutenção',
     ];
 
-    /** A página Sistema fica em Configurações › Sistema (antes, no Painel). */
+    /** O antigo endereço da página Sistema leva ao Dashboard. */
     public function index(): RedirectResponse
     {
-        return redirect()->route('superadmin.settings.system');
+        return redirect()->route('superadmin.system.dashboard');
     }
 
-    /** Dados de sistema de Configurações › Sistema (saúde, versão, ações, erros, versões). Nome, marca e VPS: SettingsController. */
+    /**
+     * Dashboard (item próprio do menu, antes a aba Configurações › Sistema): uso da VPS (gráficos, consultados a cada 5 s
+     * em superadmin.resources), saúde dos serviços, integrações, ações, erros e versões e a saúde da plataforma: jobs com
+     * falha e provas dos envelopes pendentes ou com falha.
+     */
+    public function dashboard(SystemInfo $info, ReleaseService $releases): Response
+    {
+        return Inertia::render('Superadmin/System', [
+            'resources' => $info->resources(),
+            'system' => self::panelData($info, $releases),
+            'failedJobs' => HealthController::failedJobs(),
+            'proofs' => HealthController::proofs(),
+        ]);
+    }
+
+    /** Dados de sistema do Dashboard (saúde, versão, ações, erros, versões). Nome, marca e VPS: SettingsController. */
     public static function panelData(SystemInfo $info, ReleaseService $releases): array
     {
         $releases->sync();

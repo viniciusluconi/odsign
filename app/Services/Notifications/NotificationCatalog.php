@@ -518,25 +518,25 @@ class NotificationCatalog
             ],
             'platform.release_finished' => [
                 'title' => ($v['status'] ?? '') === 'success' ? 'Versão '.($v['version'] ?? '').' publicada' : 'A troca para a versão '.($v['version'] ?? '').' falhou',
-                'body' => ($v['status'] ?? '') === 'success' ? 'A nova versão já está no ar.' : 'O app segue na versão anterior. Veja o log da troca em Configurações › Sistema.',
-                'url' => self::path('superadmin.settings.system'),
+                'body' => ($v['status'] ?? '') === 'success' ? 'A nova versão já está no ar.' : 'O app segue na versão anterior. Veja o log da troca no Dashboard.',
+                'url' => self::path('superadmin.system.dashboard'),
                 'tone' => ($v['status'] ?? '') === 'success' ? 'success' : 'danger',
             ],
             'platform.proof_failed' => [
                 'title' => (int) ($v['count'] ?? 1) > 1 ? (int) $v['count'].' provas de envelopes falharam' : 'O '.($v['kind'] ?? 'carimbo do tempo').' de um envelope falhou',
                 'body' => self::join([
                     ! empty($v['account']) ? 'Última: '.$v['account'].(! empty($v['error']) ? ' — '.self::sentence(self::clip((string) $v['error'], 140)) : '.') : null,
-                    'Reemita em Configurações › Sistema.',
+                    'Reemita no Dashboard.',
                 ]),
-                'url' => ($url = self::path('superadmin.settings.system')) ? $url.'#provas' : null,
+                'url' => ($url = self::path('superadmin.system.dashboard')) ? $url.'#provas' : null,
             ],
             'platform.jobs_failed' => [
                 'title' => (int) ($v['total'] ?? 1) === 1 ? '1 job com falha na fila' : (int) ($v['total'] ?? 0).' jobs com falha na fila',
                 'body' => self::join([
                     ! empty($v['job']) ? 'Último: '.$v['job'].(! empty($v['queue']) ? ' (fila '.$v['queue'].')' : '').'.' : null,
-                    'Reprocesse ou descarte em Configurações › Sistema.',
+                    'Reprocesse ou descarte no Dashboard.',
                 ]),
-                'url' => ($url = self::path('superadmin.settings.system')) ? $url.'#jobs' : null,
+                'url' => ($url = self::path('superadmin.system.dashboard')) ? $url.'#jobs' : null,
             ],
             default => ['title' => 'Notificação'],
         };

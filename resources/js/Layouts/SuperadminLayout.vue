@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, MessageCircle, MessageSquareText, Headset, Menu, PanelLeftClose, PanelLeftOpen, Search, SearchCheck, X } from '@/icons';
+import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, Headset, Menu, PanelLeftClose, PanelLeftOpen, Search, SearchCheck, X } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
@@ -38,23 +38,23 @@ const { open: mobileOpen, top: navTop } = useMobileNav(headerEl, menuEl);
 // Computador: menu recolhido só com os ícones, a mesma escolha do app (fica no navegador); o botão de recolher fica no topo
 // do menu aberto e o de expandir, recolhido, no cabeçalho antes da busca (useSidebarToggle).
 const { mini, collapseButton, expandButton, toggleMenu } = useSidebarToggle();
-interface NavItem { label: string; route: string; prefix: string | string[]; exact?: boolean; icon: unknown; show?: boolean }
+interface NavItem { label: string; route: string; prefix: string | string[]; icon: unknown; show?: boolean }
 // Lista única, sem divisórias nem títulos (aberto ou recolhido), como no app (decisão de 17/11/2026). "Clientes" une
 // contas e usuários (abas). "Atendimento" é o Chat dos três canais (WhatsApp, app e site), com o módulo próprio
 // (superadmin.support) e o número de conversas aguardando. "Revisões de IA" junta todas as revisões pela IA (interface,
 // funcionalidades, módulos, integrações, fila e histórico) e, como a revisão altera o código local, exige o módulo Sistema.
+// "Dashboard" é a antiga aba Configurações › Sistema (uso da VPS, saúde, versões, jobs e provas; módulo Sistema), no lugar
+// do antigo item Hoje. WhatsApp e SMS não têm item próprio: abrem pelos atalhos de Integrações, que fica aceso neles.
 const items = computed(() => {
     const all: NavItem[] = [
-        { label: 'Hoje', route: 'superadmin.dashboard', prefix: '/superadmin', exact: true, icon: LayoutDashboard },
+        { label: 'Dashboard', route: 'superadmin.system.dashboard', prefix: '/superadmin/dashboard', icon: LayoutDashboard, show: has('superadmin.system') },
         { label: 'Clientes', route: has('superadmin.accounts') ? 'superadmin.accounts.index' : 'superadmin.users.index', prefix: ['/superadmin/contas', '/superadmin/usuarios'], icon: Building2, show: has('superadmin.accounts') || has('superadmin.users') },
         { label: 'Atendimento', route: 'superadmin.support.index', prefix: '/superadmin/atendimento', icon: withSupportWaiting(Headset), show: has('superadmin.support') },
         { label: 'Planos', route: 'superadmin.plans.index', prefix: '/superadmin/planos', icon: Package, show: has('superadmin.plans') },
         // Cobranças inclui a Origem dos clientes (o funil por campanha, aba de Cobranças): o menu segue cabendo sem rolar.
         { label: 'Cobranças', route: 'superadmin.billing.index', prefix: ['/superadmin/cobrancas', '/superadmin/origem'], icon: Receipt, show: has('superadmin.billing') },
         { label: 'Funcionalidades', route: 'superadmin.features.index', prefix: '/superadmin/funcionalidades', icon: ToggleRight },
-        { label: 'Integrações', route: 'superadmin.integrations.index', prefix: '/superadmin/integracoes', icon: Plug, show: has('superadmin.integrations') },
-        { label: 'WhatsApp', route: 'superadmin.whatsapp.index', prefix: '/superadmin/whatsapp', icon: MessageCircle, show: has('superadmin.integrations') },
-        { label: 'SMS', route: 'superadmin.sms.index', prefix: '/superadmin/sms', icon: MessageSquareText, show: has('superadmin.integrations') },
+        { label: 'Integrações', route: 'superadmin.integrations.index', prefix: ['/superadmin/integracoes', '/superadmin/whatsapp', '/superadmin/sms'], icon: Plug, show: has('superadmin.integrations') },
         { label: 'Revisões de IA', route: 'superadmin.reviews.index', prefix: '/superadmin/revisoes', icon: SearchCheck, show: has('superadmin.system') },
         { label: 'Equipe Superadmin', route: 'superadmin.team.index', prefix: '/superadmin/equipe', icon: ShieldCheck, show: has('superadmin.team') },
         { label: 'Log de atividades', route: 'superadmin.activity', prefix: '/superadmin/atividades', icon: History },
@@ -72,7 +72,7 @@ watch(
     () => (searchOpen.value = false),
 );
 const path = computed(() => page.url.split('?')[0]);
-const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as string[]).concat(i.prefix).some((p) => path.value.startsWith(p)));
+const isActive = (i: NavItem) => ([] as string[]).concat(i.prefix).some((p) => path.value.startsWith(p));
 </script>
 
 <template>
@@ -113,7 +113,7 @@ const isActive = (i: NavItem) => (i.exact ? path.value === i.prefix : ([] as str
                         <PanelLeftClose :size="24" />
                     </button>
                 </div>
-                <!-- Aberto, itens sem espaço entre eles e de 32 px no computador (36 px no celular), para os 13 itens caberem sem
+                <!-- Aberto, itens sem espaço entre eles e de 32 px no computador (36 px no celular), para os itens caberem sem
                      rolar numa tela de 694 px de altura (1534 × 694, Windows a 125%) com o logotipo vertical; recolhido, os
                      quadrados de 40 px mantêm o respiro. -->
                 <nav class="flex-1 overflow-y-auto overscroll-contain px-2 pt-3 lg:pt-0" :class="{ 'space-y-0.5': mini }" aria-label="Superadmin">
