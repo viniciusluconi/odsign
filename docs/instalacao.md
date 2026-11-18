@@ -49,6 +49,25 @@ Logins do DemoSeeder (senha `password`): `superadmin@odsign.test`, `admin@demo.t
 Troca de versão pelo painel (Superadmin > Painel > Sistema): instale o agente de redeploy uma vez, como root, com `scripts/install-deploy-agent.sh` (detalhes em `docs/superadmin.md`).
 Nome do host e DNS pelo painel (Superadmin > Configurações > Detalhes da VPS): instale o agente de host uma vez, como root, com `scripts/install-host-agent.sh`.
 Revisões de IA (Superadmin > Revisões de IA): instale o agente de verificações uma vez, como root, com `scripts/install-check-agent.sh`.
+
+### Agentes do host e o que os containers podem alterar
+
+Os quatro agentes (redeploy, host, verificações e backup) rodam como root. O código do projeto é montado com escrita
+nos containers do PHP (a revisão pela IA edita a árvore viva), então:
+
+- os instaladores copiam o script para `/usr/local/lib/odsign/` (dono root, 0700) e a unidade do systemd roda essa
+  cópia, com `ODSIGN_ROOT` apontando para o projeto. **Depois de mudar um script de `scripts/`, rode o instalador de
+  novo**: até lá, o root segue executando a cópia anterior;
+- nos containers, `scripts/`, `docker/` e os dois arquivos do compose são montados só para leitura (o app não consegue
+  trocar o que o root executa nem o compose que o agente de redeploy sobe), e o agente sempre passa `-f` com os arquivos
+  do projeto (um `COMPOSE_FILE` no `.env` não vale);
+- `storage/` é compartilhado: os agentes recusam caminhos que sejam links simbólicos, só leem pedidos que sejam arquivos
+  comuns, criam as respostas como arquivos novos (`mktemp` + `mv`) e guardam as travas em `/run/lock/odsign` e as cópias
+  de `/etc` do agente de host em `/var/lib/odsign/host-backup`, fora do alcance do app.
+
+Ainda fica gravável o resto do código (a revisão pela IA e o assistente de commits dependem disso). Montar o projeto
+inteiro só para leitura, com `storage/` e `bootstrap/cache/` graváveis, fecha o resto, mas exige levar a revisão pela IA
+para fora do container do app: é decisão pendente (`docs/relatorios/2026-11-alinhamento.md`).
 Para voltar a produção: remova o serviço `vite` (e as rotas dele no Caddy), apague `public/hot`, rode `npm run build` e use `APP_ENV=production`, `APP_DEBUG=false`.
 
 ## Opção B — Produção (Nginx + PHP-FPM + MySQL)

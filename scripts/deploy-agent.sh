@@ -7,17 +7,45 @@
 # Variáveis: DEPLOY_DRY_RUN=1 (não executa docker), HEALTH_URL (padrão http://127.0.0.1:8000/up).
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Instalado fora do checkout (/usr/local/lib/odsign, cópia do root): o caminho do projeto vem da unidade do systemd.
+ROOT="${ODSIGN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+LOCKS="${ODSIGN_LOCK_DIR:-/run/lock/odsign}"
 DIR="$ROOT/storage/app/deploy"
 REQ="$DIR/requests"
 ST="$DIR/status"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8000/up}"
 DRY="${DEPLOY_DRY_RUN:-0}"
 
+# storage/ é gravável pelos containers: um link simbólico deixado lá faria o root ler ou sobrescrever um arquivo do
+# sistema. Os caminhos compartilhados nunca podem ser links, os arquivos de pedido são lidos só se forem arquivos
+# comuns, e os de resposta são criados novos (mktemp + mv, que troca o nome sem seguir o destino).
+no_links() { local p; for p in "$@"; do if [[ -L "$p" ]]; then echo "Recusado: $p é um link simbólico." >&2; exit 1; fi; done; }
+plain_file() { [[ -f "$1" && ! -L "$1" ]]; }
+put_file() { # put_file <destino> <conteúdo>
+    local tmp; tmp="$(mktemp "$(dirname "$1")/.tmp.XXXXXX")" || return 1
+    printf '%s\n' "$2" > "$tmp" && chmod 644 "$tmp" && mv -f -- "$tmp" "$1"
+}
+open_log() { # open_log <destino>: o descritor 3 passa a escrever num arquivo novo, já com o nome do log
+    local tmp; tmp="$(mktemp "$(dirname "$1")/.log.XXXXXX")" || return 1
+    exec 3>"$tmp" && chmod 644 "$tmp" && mv -f -- "$tmp" "$1"
+}
+
+no_links "$ROOT/storage" "$ROOT/storage/app" "$DIR" "$REQ" "$REQ/done" "$ST"
 mkdir -p "$REQ/done" "$ST"
-exec 9>"$DIR/.lock"
+no_links "$DIR" "$REQ" "$REQ/done" "$ST"
+mkdir -p -m 700 "$LOCKS"
+exec 9>"$LOCKS/deploy.lock"
 flock -n 9 || exit 0
 cd "$ROOT" || exit 1
+# Arquivos do projeto lidos ou regravados aqui (VERSION, .env, CHANGELOG.md e os do compose): nunca links.
+no_links VERSION .env CHANGELOG.md docker-compose.yml docker-compose.override.yml
+
+# Sempre os arquivos do compose do projeto, nunca um COMPOSE_FILE vindo do .env (que o app consegue alterar).
+compose() {
+    local files=(-f docker-compose.yml)
+    [[ -f docker-compose.override.yml ]] && files+=(-f docker-compose.override.yml)
+    docker compose --project-directory "$ROOT" "${files[@]}" "$@"
+}
 
 step() { printf '\n[%s] ==> %s\n' "$(date '+%H:%M:%S')" "$*"; }
 run() {
@@ -27,6 +55,7 @@ run() {
 }
 
 set_env() { # set_env CHAVE valor (no .env, lido pelo Laravel e pela interpolação do docker compose)
+    no_links .env
     if grep -q "^$1=" .env 2>/dev/null; then
         sed -i "s|^$1=.*|$1=$2|" .env
     else
@@ -47,49 +76,50 @@ wait_healthy() {
 deploy() { # deploy <versão>
     local version="$1"
     step "Versão $PREV -> $version"
-    printf '%s\n' "$version" > VERSION
+    put_file "$ROOT/VERSION" "$version"
     set_env APP_VERSION "$version"
 
     step "Atualizando imagens externas (mailpit, gotenberg, s3, caddy, node...)"
-    run docker compose pull --ignore-buildable --ignore-pull-failures || true
+    run compose pull --ignore-buildable --ignore-pull-failures || true
 
     step "Construindo odsign-php:$version"
-    run docker compose build --pull || return 1
+    run compose build --pull || return 1
 
     step "Recriando todos os containers com a versão $version"
-    run docker compose up -d --remove-orphans || return 1
+    run compose up -d --remove-orphans || return 1
 
     step "Aguardando o app responder"
     wait_healthy || return 1
 
     step "Migrações, cache e workers"
-    run docker compose exec -T app php artisan migrate --force || return 1
-    run docker compose exec -T app php artisan optimize:clear || true
-    run docker compose exec -T app php artisan queue:restart || true
+    run compose exec -T app php artisan migrate --force || return 1
+    run compose exec -T app php artisan optimize:clear || true
+    run compose exec -T app php artisan queue:restart || true
 
     step "Containers"
-    [[ "$DRY" == "1" ]] || docker compose ps --format 'table {{.Name}}\t{{.Image}}\t{{.Status}}' || true
+    [[ "$DRY" == "1" ]] || compose ps --format 'table {{.Name}}\t{{.Image}}\t{{.Status}}' || true
     return 0
 }
 
 rollback() {
     step "Falhou — voltando para $PREV"
-    printf '%s\n' "$PREV" > VERSION
+    put_file "$ROOT/VERSION" "$PREV"
     set_env APP_VERSION "$PREV"
-    run docker compose up -d --remove-orphans || true
+    run compose up -d --remove-orphans || true
     wait_healthy || true
 }
 
 prepend_changelog() { # prepend_changelog <arquivo-da-entrada>
     local entry="$1" tmp
-    tmp="$(mktemp)"
+    no_links CHANGELOG.md
+    tmp="$(mktemp "$ROOT/.CHANGELOG.XXXXXX")"
     {
         printf '# Histórico de versões\n\n'
         cat "$entry"
         printf '\n'
         if [[ -f CHANGELOG.md ]]; then sed '1{/^# Histórico de versões$/d}' CHANGELOG.md | sed '1{/^$/d}'; fi
     } > "$tmp"
-    mv "$tmp" CHANGELOG.md
+    chmod 644 "$tmp" && mv -f -- "$tmp" CHANGELOG.md
 }
 
 shopt -s nullglob
@@ -98,25 +128,26 @@ for req in "$REQ"/*.version; do
     entry="$REQ/$id.changelog.md"
     log="$ST/$id.log"
     status="$ST/$id.status"
-    if [[ ! "$id" =~ ^[0-9]+$ ]]; then mv -f "$req" "$REQ/done/"; continue; fi
+    if [[ ! "$id" =~ ^[0-9]+$ ]] || ! plain_file "$req"; then mv -f -- "$req" "$REQ/done/"; continue; fi
 
     version="$(tr -d '[:space:]' < "$req")"
-    : > "$log"
-    echo running > "$status"
+    open_log "$log" || continue
+    put_file "$status" running
     PREV="$(tr -d '[:space:]' < VERSION 2>/dev/null)"; PREV="${PREV:-1.0.0}"
 
     if [[ ! "$version" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]]; then
-        echo "Versão inválida: $version" >> "$log"
-        echo failed > "$status"
-    elif deploy "$version" >> "$log" 2>&1; then
-        [[ -f "$entry" ]] && prepend_changelog "$entry"
-        step "Concluído: versão $version no ar" >> "$log"
-        echo success > "$status"
+        echo "Versão inválida." >&3
+        put_file "$status" failed
+    elif deploy "$version" >&3 2>&1; then
+        plain_file "$entry" && prepend_changelog "$entry"
+        step "Concluído: versão $version no ar" >&3
+        put_file "$status" success
     else
-        rollback >> "$log" 2>&1
-        echo failed > "$status"
+        rollback >&3 2>&1
+        put_file "$status" failed
     fi
-    mv -f "$req" "$REQ/done/"
-    [[ -f "$entry" ]] && mv -f "$entry" "$REQ/done/"
+    exec 3>&-
+    mv -f -- "$req" "$REQ/done/"
+    plain_file "$entry" && mv -f -- "$entry" "$REQ/done/"
 done
 exit 0

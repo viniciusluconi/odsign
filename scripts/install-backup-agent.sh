@@ -4,7 +4,11 @@
 # Roda todo dia às 06:00 UTC (03:00 de Brasília); se o servidor estava desligado no horário, roda ao ligar.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-chmod +x "$ROOT/scripts/backup-db.sh"
+# O systemd roda como root uma cópia fora do checkout (que os containers montam com escrita): mudar o script no
+# repositório não muda o que o root executa até instalar de novo (rode este instalador depois de cada mudança).
+LIB=/usr/local/lib/odsign
+install -d -o root -g root -m 0755 "$LIB"
+install -o root -g root -m 0700 "$ROOT/scripts/backup-db.sh" "$LIB/backup-db.sh"
 
 cat > /etc/systemd/system/odsign-backup-db.service <<UNIT
 [Unit]
@@ -16,7 +20,8 @@ Requires=docker.service
 Type=oneshot
 WorkingDirectory=$ROOT
 Environment=HOME=/root
-ExecStart=$ROOT/scripts/backup-db.sh
+Environment=ODSIGN_ROOT=$ROOT
+ExecStart=$LIB/backup-db.sh
 TimeoutStartSec=1800
 UNIT
 

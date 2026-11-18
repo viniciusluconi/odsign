@@ -2,7 +2,11 @@
 # Instala o agente de redeploy (systemd) no servidor. Rode uma vez, como root: scripts/install-deploy-agent.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-chmod +x "$ROOT/scripts/deploy-agent.sh"
+# O systemd roda como root uma cópia fora do checkout (que os containers montam com escrita): mudar o script no
+# repositório não muda o que o root executa até instalar de novo (rode este instalador depois de cada mudança).
+LIB=/usr/local/lib/odsign
+install -d -o root -g root -m 0755 "$LIB"
+install -o root -g root -m 0700 "$ROOT/scripts/deploy-agent.sh" "$LIB/deploy-agent.sh"
 mkdir -p "$ROOT/storage/app/deploy/requests/done" "$ROOT/storage/app/deploy/status"
 
 cat > /etc/systemd/system/odsign-deploy.service <<UNIT
@@ -14,7 +18,8 @@ Requires=docker.service
 [Service]
 Type=oneshot
 WorkingDirectory=$ROOT
-ExecStart=$ROOT/scripts/deploy-agent.sh
+Environment=ODSIGN_ROOT=$ROOT
+ExecStart=$LIB/deploy-agent.sh
 TimeoutStartSec=1800
 UNIT
 

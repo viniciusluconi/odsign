@@ -12,16 +12,35 @@
 #             scripts/host-agent.sh --state    só atualiza o arquivo de estado
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Instalado fora do checkout (/usr/local/lib/odsign, cópia do root): o caminho do projeto vem da unidade do systemd.
+ROOT="${ODSIGN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+LOCKS="${ODSIGN_LOCK_DIR:-/run/lock/odsign}"
 DIR="$ROOT/storage/app/host"
 REQ="$DIR/requests"
 ST="$DIR/status"
-BK="$DIR/backup"
+# Cópias de /etc antes de cada mudança: fora do storage/ (que o app altera), para a restauração não usar um arquivo trocado.
+BK="${HOST_AGENT_BACKUP:-/var/lib/odsign/host-backup}"
 ETC="${HOST_AGENT_ETC:-/etc}"
 DRY="${HOST_AGENT_DRY_RUN:-0}"
+# storage/ é gravável pelos containers: um link simbólico deixado lá faria o root ler ou sobrescrever um arquivo do
+# sistema. Os caminhos compartilhados nunca podem ser links, os arquivos de pedido são lidos só se forem arquivos
+# comuns, e os de resposta são criados novos (mktemp + mv, que troca o nome sem seguir o destino).
+no_links() { local p; for p in "$@"; do if [[ -L "$p" ]]; then echo "Recusado: $p é um link simbólico." >&2; exit 1; fi; done; }
+plain_file() { [[ -f "$1" && ! -L "$1" ]]; }
+put_file() { # put_file <destino> <conteúdo>
+    local tmp; tmp="$(mktemp "$(dirname "$1")/.tmp.XXXXXX")" || return 1
+    printf '%s\n' "$2" > "$tmp" && chmod 644 "$tmp" && mv -f -- "$tmp" "$1"
+}
+open_log() { # open_log <destino>: o descritor 3 passa a escrever num arquivo novo, já com o nome do log
+    local tmp; tmp="$(mktemp "$(dirname "$1")/.log.XXXXXX")" || return 1
+    exec 3>"$tmp" && chmod 644 "$tmp" && mv -f -- "$tmp" "$1"
+}
 
-mkdir -p "$REQ/done" "$ST" "$BK"
-exec 9>"$DIR/.lock"
+no_links "$ROOT/storage" "$ROOT/storage/app" "$DIR" "$REQ" "$REQ/done" "$ST"
+mkdir -p "$REQ/done" "$ST"
+no_links "$DIR" "$REQ" "$REQ/done" "$ST"
+mkdir -p -m 700 "$BK" "$LOCKS"
+exec 9>"$LOCKS/host.lock"
 flock -n 9 || exit 0
 
 step() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
@@ -41,7 +60,7 @@ iface() { # interface da rota padrão (ex.: eth0)
 }
 
 current_dns() {
-    if [[ "$DRY" == "1" ]]; then cat "$DIR/.dry-dns" 2>/dev/null; return; fi
+    if [[ "$DRY" == "1" ]]; then plain_file "$DIR/.dry-dns" && cat "$DIR/.dry-dns"; return; fi
     local i; i="$(iface)"
     [[ -n "$i" ]] && resolvectl dns "$i" 2>/dev/null | sed -E 's/^[^:]*:[[:space:]]*//'
 }
@@ -51,7 +70,8 @@ write_state() {
     short="$(tr -d '[:space:]' < "$ETC/hostname" 2>/dev/null)"
     # nome com domínio que começa pelo hostname atual (o /etc/hosts pode ter linhas 127.0.1.1 antigas, ex.: ubuntu-24.localhost)
     fqdn="$(awk -v s="$short" '$1=="127.0.1.1" { for (i = 2; i <= NF; i++) if (index($i, s ".") == 1) { print $i; exit } }' "$ETC/hosts" 2>/dev/null)"
-    tmp="$(mktemp)"
+    no_links "$DIR/state"
+    tmp="$(mktemp "$DIR/.tmp.XXXXXX")"
     {
         printf 'hostname=%s\n' "$short"
         printf 'fqdn=%s\n' "${fqdn:-$short}"
@@ -126,7 +146,7 @@ op_dns() { # op_dns <servidor>...
     cp -a "$ETC/netplan" "$BK/$ID/netplan"
 
     if [[ "$DRY" == "1" ]]; then
-        printf '%s\n' "${servers[*]}" > "$DIR/.dry-dns"
+        put_file "$DIR/.dry-dns" "${servers[*]}"
         echo "(simulação) netplan set ethernets.$i.nameservers.addresses=[$csv]"
         return 0
     fi
@@ -165,24 +185,24 @@ for req in "$REQ"/*.req; do
     ID="$(basename "$req" .req)"
     log="$ST/$ID.log"
     status="$ST/$ID.status"
-    if [[ ! "$ID" =~ ^[0-9]{1,20}$ ]]; then mv -f "$req" "$REQ/done/"; continue; fi
+    if [[ ! "$ID" =~ ^[0-9]{1,20}$ ]] || ! plain_file "$req"; then mv -f -- "$req" "$REQ/done/"; continue; fi
 
     op="$(sed -n 's/^op=//p' "$req" | head -1)"
     value="$(sed -n 's/^value=//p' "$req" | head -1)"
-    : > "$log"
-    echo running > "$status"
-    chmod 644 "$log" "$status"
+    open_log "$log" || continue
+    put_file "$status" running
 
     case "$op" in
         hostname)
             read -r -a args <<< "$value"
-            if [[ ${#args[@]} -eq 1 ]]; then op_hostname "${args[0]}" >> "$log" 2>&1; rc=$?; else echo "Nome do host inválido: $value" >> "$log"; rc=1; fi
+            if [[ ${#args[@]} -eq 1 ]]; then op_hostname "${args[0]}" >&3 2>&1; rc=$?; else echo "Nome do host inválido." >&3; rc=1; fi
             ;;
-        dns) read -r -a args <<< "$value"; op_dns "${args[@]}" >> "$log" 2>&1; rc=$? ;;
-        *) echo "Operação desconhecida: $op" >> "$log"; rc=1 ;;
+        dns) read -r -a args <<< "$value"; op_dns "${args[@]}" >&3 2>&1; rc=$? ;;
+        *) echo "Operação desconhecida." >&3; rc=1 ;;
     esac
-    if [[ ${rc:-1} -eq 0 ]]; then step "Concluído." >> "$log"; echo success > "$status"; else step "Falhou; nada mais foi alterado." >> "$log"; echo failed > "$status"; fi
-    mv -f "$req" "$REQ/done/"
+    if [[ ${rc:-1} -eq 0 ]]; then step "Concluído." >&3; put_file "$status" success; else step "Falhou; nada mais foi alterado." >&3; put_file "$status" failed; fi
+    exec 3>&-
+    mv -f -- "$req" "$REQ/done/"
 done
 write_state
 exit 0

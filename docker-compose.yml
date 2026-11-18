@@ -9,6 +9,12 @@ services:
     working_dir: /var/www/html
     volumes:
       - ./:/var/www/html
+      # Somente leitura dentro do container: os agentes do host (root) usam estes arquivos (compose, Dockerfile e os
+      # próprios scripts), então o app não pode alterá-los (scripts/install-*-agent.sh, docs/instalacao.md).
+      - ./scripts:/var/www/html/scripts:ro
+      - ./docker:/var/www/html/docker:ro
+      - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
+      - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
       # rede do host (somente leitura) para o painel medir o tráfego da VPS, não só do container
       - /proc/1/net:/host/proc-net:ro
       # identificação do host (somente leitura) para "Detalhes da VPS" no painel
@@ -67,6 +73,12 @@ services:
     working_dir: /var/www/html
     volumes:
       - ./:/var/www/html
+      # Somente leitura dentro do container: os agentes do host (root) usam estes arquivos (compose, Dockerfile e os
+      # próprios scripts), então o app não pode alterá-los (scripts/install-*-agent.sh, docs/instalacao.md).
+      - ./scripts:/var/www/html/scripts:ro
+      - ./docker:/var/www/html/docker:ro
+      - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
+      - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
     command: php artisan queue:work --tries=3 --sleep=2
     stop_grace_period: 190s
     environment:
@@ -88,6 +100,12 @@ services:
     working_dir: /var/www/html
     volumes:
       - ./:/var/www/html
+      # Somente leitura dentro do container: os agentes do host (root) usam estes arquivos (compose, Dockerfile e os
+      # próprios scripts), então o app não pode alterá-los (scripts/install-*-agent.sh, docs/instalacao.md).
+      - ./scripts:/var/www/html/scripts:ro
+      - ./docker:/var/www/html/docker:ro
+      - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
+      - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
     command: php artisan queue:work --queue=assistant --tries=2 --timeout=160 --sleep=1
     stop_grace_period: 170s
     environment:
@@ -105,6 +123,12 @@ services:
     working_dir: /var/www/html
     volumes:
       - ./:/var/www/html
+      # Somente leitura dentro do container: os agentes do host (root) usam estes arquivos (compose, Dockerfile e os
+      # próprios scripts), então o app não pode alterá-los (scripts/install-*-agent.sh, docs/instalacao.md).
+      - ./scripts:/var/www/html/scripts:ro
+      - ./docker:/var/www/html/docker:ro
+      - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
+      - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
     command: php artisan schedule:work
     environment:
       MAIL_HOST: mailpit
