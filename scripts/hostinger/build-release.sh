@@ -33,6 +33,22 @@ git gc --quiet --prune=now || true
 
 echo "==> vendor (composer install)"
 composer install --no-interaction --no-progress --prefer-dist --optimize-autoloader --quiet
+# Sem acesso aos zips do GitHub, o composer instala pelo git: clone completo, com histórico, testes e ferramentas (vários
+# GB). Cada pacote assim vira o mesmo conteúdo do zip oficial: git archive do commit instalado, que respeita o
+# export-ignore do .gitattributes do pacote, sem o .git. Com os zips (GitHub Actions), não há o que fazer aqui.
+converted=0
+for git_dir in vendor/*/*/.git; do
+    [[ -d "$git_dir" ]] || continue
+    pkg="$(dirname "$git_dir")"
+    rm -rf "$pkg.dist" && mkdir -p "$pkg.dist"
+    git -C "$pkg" archive --format=tar HEAD | tar -x -C "$pkg.dist"
+    rm -rf "$pkg" && mv "$pkg.dist" "$pkg"
+    converted=$((converted + 1))
+done
+if [[ $converted -gt 0 ]]; then
+    echo "    $converted pacote(s) instalados pelo git reduzidos ao conteúdo do zip"
+    composer dump-autoload --optimize --quiet
+fi
 echo "==> public/build (npm ci + vite build)"
 npm ci --no-audit --no-fund --loglevel=error
 npm run build --silent
