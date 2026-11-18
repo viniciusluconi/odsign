@@ -13,11 +13,11 @@ const page = usePage();
 </script>
 
 <template>
-    <div class="flex min-h-screen items-center justify-center bg-surface-muted px-4 py-8 sm:py-10">
+    <div class="flex min-h-screen items-center ods-auth justify-center px-4 py-8 sm:py-10">
         <main class="w-full" :class="wide ? 'max-w-xl' : 'max-w-md'">
             <div class="mb-6 flex justify-center sm:mb-8"><AppLogo :name="page.props.app?.name ?? 'ODSign'" /></div>
-            <div class="rounded-lg border border-ink-100 bg-white p-6 sm:p-8">
-                <h1 class="text-2xl font-semibold">{{ title }}</h1>
+            <div class="ods-panel p-6 sm:p-8">
+                <h1 class="ods-page-title">{{ title }}</h1>
                 <p v-if="subtitle" class="mt-1 text-sm text-ink-700">{{ subtitle }}</p>
                 <div class="mt-6"><slot /></div>
             </div>

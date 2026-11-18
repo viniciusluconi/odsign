@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, type Component } from 'vue';
+import UiMetricCard from './ui/UiMetricCard.vue';
 import { formatTime } from '@/lib/format';
 
 /**
@@ -13,6 +14,7 @@ const props = defineProps<{
     detail?: string;
     points: { t: number; v: number | null }[];
     format?: (v: number) => string;
+    icon?: Component;
 }>();
 
 const W = 120;
@@ -31,8 +33,8 @@ const display = computed(() => {
 
 const tone = computed(() => {
     const p = isPercent.value ? (props.value ?? 0) : 0;
-    if (p >= 90) return { text: 'text-danger-600', stroke: 'var(--danger-600)', dot: 'bg-danger-600' };
-    if (p >= 75) return { text: 'text-warning-600', stroke: 'var(--warning-600)', dot: 'bg-warning-600' };
+    if (p >= 90) return { text: 'text-danger-ink', stroke: 'var(--danger-600)', dot: 'bg-danger-600' };
+    if (p >= 75) return { text: 'text-warning-ink', stroke: 'var(--warning-600)', dot: 'bg-warning-600' };
     return { text: 'text-accent-600', stroke: 'var(--accent-600)', dot: 'bg-accent-600' };
 });
 
@@ -75,14 +77,10 @@ function time(t: number): string {
 </script>
 
 <template>
-    <div class="@container rounded-lg border border-ink-100 bg-white px-4 py-3 sm:px-5 sm:py-4">
+    <UiMetricCard :label="label" :icon="icon">
         <!-- Estreito (duas colunas no celular), o gráfico desce para baixo do valor e ocupa a largura toda. -->
-        <div class="flex items-baseline justify-between gap-2">
-            <p class="truncate text-sm text-ink-700">{{ label }}</p>
-            <p v-if="hovered" class="shrink-0 text-xs text-ink-700 tabular-nums"><span class="font-medium text-ink-900">{{ fmt(hovered.v) }}</span><span class="hidden @[13rem]:inline"> · {{ time(hovered.t) }}</span></p>
-        </div>
-        <div class="mt-1 grid grid-cols-1 items-end gap-x-3 @[13rem]:grid-cols-[minmax(0,1fr)_auto]">
-            <p class="truncate font-display text-2xl font-semibold tabular-nums @[16rem]:text-3xl" :class="tone.text">
+        <div class="relative grid grid-cols-1 items-end gap-x-3 @[13rem]:grid-cols-[minmax(0,1fr)_auto]">
+            <p class="ods-metric-value truncate" :class="tone.text">
                 {{ display.num }}<span v-if="display.unit" class="ml-1 text-sm font-medium">{{ display.unit }}</span>
             </p>
             <div class="relative mt-1.5 h-8 w-full @[13rem]:mt-0 @[13rem]:h-9 @[13rem]:w-24 @[13rem]:self-end @[16rem]:row-span-2 @[16rem]:h-10 @[18rem]:w-32">
@@ -105,7 +103,8 @@ function time(t: number): string {
                     :style="{ left: `${(marker.x / W) * 100}%`, top: `${(marker.y / H) * 100}%` }"
                 />
             </div>
-            <p v-if="detail" class="mt-1 truncate text-xs text-ink-700 @[13rem]:col-span-2 @[13rem]:mt-0 @[16rem]:col-span-1" v-tooltip.truncated="detail">{{ detail }}</p>
+            <p v-if="hovered" class="absolute right-0 bottom-0 rounded-sm bg-white px-1 text-xs text-ink-700 tabular-nums">{{ fmt(hovered.v) }} · {{ time(hovered.t) }}</p>
+            <p v-else-if="detail" class="mt-1 truncate text-xs text-ink-700 @[13rem]:col-span-2 @[13rem]:mt-0 @[16rem]:col-span-1" v-tooltip.truncated="detail">{{ detail }}</p>
         </div>
-    </div>
+    </UiMetricCard>
 </template>

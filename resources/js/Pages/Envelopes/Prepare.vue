@@ -610,7 +610,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                     </template>
                 </UiAlert>
 
-                <section v-if="isTemplate" class="mb-6 grid grid-cols-1 gap-4 rounded-lg border border-ink-100 bg-white p-6 md:grid-cols-2">
+                <section v-if="isTemplate" class="mb-6 grid grid-cols-1 gap-4 ods-panel p-6 md:grid-cols-2">
                     <UiInput id="tname" v-model="form.template_name" label="Nome do modelo" required maxlength="150" :error="errors.template_name" />
                     <UiInput id="tdesc" v-model="form.template_description" label="Descrição (opcional)" maxlength="1000" />
                 </section>
@@ -618,12 +618,12 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                 <!-- Documentos -->
                 <section class="border-b border-ink-300 pb-6">
                     <button type="button" class="flex w-full items-center justify-between py-4 text-left" :aria-expanded="sections.docs" aria-controls="secao-docs" @click="sections.docs = !sections.docs">
-                        <h2 class="text-2xl font-semibold">Adicionar documentos</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.docs }" />
+                        <h2 class="ods-section-title">Adicionar documentos</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.docs }" />
                     </button>
                     <UiCollapse id="secao-docs" :open="sections.docs">
                         <div class="space-y-3">
                             <!-- Uma linha por documento, com o nome inteiro: abre o PDF, muda a ordem ou elimina -->
-                            <ul v-if="documents.length" class="divide-y divide-linha-tabela rounded-lg border border-ink-100 bg-white">
+                            <ul v-if="documents.length" class="divide-y divide-linha-tabela ods-panel">
                                 <li v-for="(d, i) in documents" :key="d.id" class="flex items-center gap-3 px-3 py-3 sm:px-4">
                                     <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-ink-050"><FileText :size="20" class="text-ink-500" aria-hidden="true" /></span>
                                     <div class="min-w-0 flex-1">
@@ -675,7 +675,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                 <!-- Destinatários -->
                 <section class="border-b border-ink-300 pb-6">
                     <button type="button" class="flex w-full items-center justify-between py-4 text-left" :aria-expanded="sections.recipients" aria-controls="secao-recipients" @click="sections.recipients = !sections.recipients">
-                        <h2 class="text-2xl font-semibold">Adicionar destinatários</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.recipients }" />
+                        <h2 class="ods-section-title">Adicionar destinatários</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.recipients }" />
                     </button>
                     <UiCollapse id="secao-recipients" :open="sections.recipients">
                         <div class="space-y-4">
@@ -683,7 +683,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                 <UiCheckbox v-if="!isTemplate" v-model="onlySigner" label="Sou o único signatário" />
                                 <UiCheckbox v-model="form.signing_order_enabled" label="Definir a ordem de assinatura" @update:model-value="(v?: boolean) => { if (!v) form.recipients.forEach((r) => (r.routing_order = 1)); }" />
                             </div>
-                            <div v-for="(r, i) in form.recipients" :key="r.key" class="relative flex rounded-lg border border-ink-100 bg-white" :aria-label="r.name || `Destinatário ${i + 1}`" role="group">
+                            <div v-for="(r, i) in form.recipients" :key="r.key" class="relative flex ods-panel" :aria-label="r.name || `Destinatário ${i + 1}`" role="group">
                                 <div class="w-2 shrink-0 rounded-l-lg" :style="{ background: tokens.color.recipientBorder[i % tokens.color.recipientBorder.length] }" />
                                 <!-- Correção: quem já assinou aparece resumido, sem campos (fica como está) -->
                                 <div v-if="r.locked" class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 p-4 sm:px-5">
@@ -897,7 +897,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                 <!-- Mensagem -->
                 <section class="pb-10">
                     <button type="button" class="flex w-full items-center justify-between py-4 text-left" :aria-expanded="sections.message" aria-controls="secao-message" @click="sections.message = !sections.message">
-                        <h2 class="text-2xl font-semibold">Adicionar mensagem</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.message }" />
+                        <h2 class="ods-section-title">Adicionar mensagem</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.message }" />
                     </button>
                     <UiCollapse id="secao-message" :open="sections.message">
                         <div class="max-w-[1120px] space-y-4">

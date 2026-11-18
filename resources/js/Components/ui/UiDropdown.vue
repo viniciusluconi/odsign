@@ -35,14 +35,16 @@ function place() {
     const el = menu.value;
     if (!trigger || !el) return;
     const { width, height } = el.getBoundingClientRect();
-    const vw = window.innerWidth;
+    const vw = document.documentElement.clientWidth;
     const vh = window.innerHeight;
-    let left = props.align === 'right' ? trigger.right - width : trigger.left;
-    left = Math.min(Math.max(left, MARGIN), vw - width - MARGIN);
-    const below = trigger.bottom + GAP;
-    const fitsBelow = below + height <= vh - MARGIN;
-    const top = fitsBelow || trigger.top - GAP - height < MARGIN ? below : trigger.top - GAP - height;
-    pos.value = { top: `${top}px`, left: `${left}px` };
+    const preferredLeft = props.align === 'right' ? trigger.right - width : trigger.left;
+    const left = Math.max(MARGIN, Math.min(preferredLeft, vw - width - MARGIN));
+    const below = vh - trigger.bottom - GAP - MARGIN;
+    const above = trigger.top - GAP - MARGIN;
+    const up = height > below && above > below;
+    const maxHeight = Math.max(1, up ? above : below);
+    const top = up ? Math.max(MARGIN, trigger.top - GAP - Math.min(height, maxHeight)) : trigger.bottom + GAP;
+    pos.value = { top: `${top}px`, left: `${left}px`, maxHeight: `${maxHeight}px` };
 }
 const triggerEl = () => root.value?.querySelector<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"])') ?? null;
 const itemEls = () => Array.from(menu.value?.querySelectorAll<HTMLElement>('[data-menu-item]:not(:disabled)') ?? []);
@@ -143,7 +145,7 @@ const checkable = () => props.items.some((i) => i.checked !== undefined);
                 ref="menu"
                 role="menu"
                 :aria-label="label"
-                class="fixed z-[60] min-w-[220px] overflow-hidden rounded-sm border border-ink-100 bg-white py-1 shadow-menu"
+                class="ods-menu fixed z-[60] min-w-[min(220px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain p-1"
                 :style="pos"
                 @keydown="onMenuKey"
             >
@@ -159,7 +161,7 @@ const checkable = () => props.items.some((i) => i.checked !== undefined);
                         :role="i.checked === undefined ? 'menuitem' : 'menuitemcheckbox'"
                         :aria-checked="i.checked === undefined ? undefined : i.checked"
                         :disabled="i.disabled"
-                        class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm hover:bg-ink-050 disabled:opacity-40"
+                        class="ods-menu-item w-full hover:bg-surface-tint disabled:opacity-40"
                         :class="i.danger ? 'text-danger-600' : 'text-ink-900'"
                         @click="run(i)"
                     >

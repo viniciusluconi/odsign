@@ -29,7 +29,7 @@ function onKey(e: KeyboardEvent) {
             <!-- Celular: a janela sobe da base da tela (folha), com os botões ao alcance do polegar; do sm para cima, centralizada. -->
             <div
                 v-if="open"
-                class="fixed inset-0 z-50 flex justify-center bg-brand-950/40"
+                class="fixed inset-0 z-50 flex justify-center bg-brand-950/30 backdrop-blur-[2px]"
                 :class="size === 'full' ? 'items-center p-4' : 'items-end sm:items-center sm:p-4'"
                 @mousedown.self="dismissible && (open = false)"
             >
@@ -55,7 +55,7 @@ function onKey(e: KeyboardEvent) {
                     </header>
                     <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6"><slot /></div>
                     <!-- Celular: botões empilhados na largura toda, a ação principal (a última) em cima. -->
-                    <footer v-if="$slots.footer" class="flex flex-col-reverse gap-2 border-t border-ink-100 px-4 py-3 sm:flex-row sm:flex-wrap sm:justify-end sm:gap-3 sm:px-6 sm:py-4 [&>*]:max-sm:w-full"><slot name="footer" /></footer>
+                    <footer v-if="$slots.footer" class="flex flex-col-reverse gap-2 border-t border-linha-tabela bg-workspace px-4 py-3 sm:flex-row sm:flex-wrap sm:justify-end sm:gap-3 sm:px-6 sm:py-4 [&>*]:max-sm:w-full"><slot name="footer" /></footer>
                 </div>
             </div>
         </Transition>

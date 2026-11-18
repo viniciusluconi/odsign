@@ -352,7 +352,7 @@ const appName = computed(() => usePage().props.app.name);
         <div class="grid grid-cols-1 max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
             <!-- Resumo do pedido: primeiro no celular, fixo ao lado no computador -->
             <aside class="lg:sticky lg:top-24 lg:order-2" aria-labelledby="resumo-titulo">
-                <section class="rounded-lg border border-ink-100 bg-white">
+                <section class="ods-panel">
                     <div class="border-b border-ink-100 p-5">
                         <p id="resumo-titulo" class="text-xs font-semibold tracking-wide text-ink-700 uppercase">Resumo do pedido</p>
                         <div class="mt-3 flex items-start justify-between gap-2">
@@ -427,7 +427,7 @@ const appName = computed(() => usePage().props.app.name);
 
             <div class="min-w-0 space-y-4 lg:order-1">
                 <!-- Pagamento confirmado -->
-                <section v-if="order?.state === 'paid'" class="rounded-lg border border-ink-100 bg-white p-8 text-center">
+                <section v-if="order?.state === 'paid'" class="ods-panel p-8 text-center">
                     <CircleCheck :size="48" class="mx-auto text-success-600" />
                     <h2 class="mt-4 text-2xl font-semibold">Pagamento confirmado</h2>
                     <p class="mt-2 text-ink-700">Seu plano <b class="text-ink-900">{{ orderPlan }}</b> já está ativo. Obrigado por escolher o {{ appName }}!</p>
@@ -438,7 +438,7 @@ const appName = computed(() => usePage().props.app.name);
                 </section>
 
                 <!-- Cartão sendo confirmado -->
-                <section v-else-if="order?.state === 'processing'" class="rounded-lg border border-ink-100 bg-white p-8 text-center" aria-live="polite">
+                <section v-else-if="order?.state === 'processing'" class="ods-panel p-8 text-center" aria-live="polite">
                     <UiSpinner size="lg" label="Confirmando o pagamento" />
                     <h2 class="mt-4 text-xl font-semibold">Confirmando o pagamento com a operadora do cartão</h2>
                     <p class="mt-2 text-sm text-ink-700">Isso costuma levar poucos segundos. Não feche nem atualize esta página.</p>

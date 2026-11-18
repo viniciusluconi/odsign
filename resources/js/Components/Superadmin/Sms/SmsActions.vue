@@ -40,7 +40,7 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
 
 <template>
     <div class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink-100 bg-white px-4 py-4 sm:px-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 ods-panel px-4 py-4 sm:px-5">
             <p class="min-w-[12rem] flex-1 text-sm text-ink-700">
                 No SMS não há modelo para aprovar: cada ação usa o texto abaixo (o padrão foi adaptado das mensagens do WhatsApp). Clique numa ação para editar o texto, ver a prévia com o número de partes e enviar um teste.
             </p>

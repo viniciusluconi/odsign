@@ -10,8 +10,8 @@ defineProps<{ title: string; description?: string; compact?: boolean }>();
 </script>
 
 <template>
-    <div class="flex flex-col items-center justify-center text-center" :class="compact ? 'px-6 py-10' : 'px-6 py-16'">
-        <div class="flex h-14 w-14 items-center justify-center rounded-full bg-ink-050 text-ink-700" :class="compact ? 'mb-3' : 'mb-4'" aria-hidden="true"><slot name="icon"><Inbox :size="28" /></slot></div>
+    <div class="flex flex-col items-center justify-center text-center" :class="compact ? 'px-5 py-7' : 'px-5 py-9 sm:py-11'">
+        <div class="flex h-14 w-14 items-center justify-center rounded-full bg-surface-tint text-accent-600" :class="compact ? 'mb-3' : 'mb-4'" aria-hidden="true"><slot name="icon"><Inbox :size="28" /></slot></div>
         <h3 :class="compact ? 'text-base font-medium' : 'text-lg font-semibold'">{{ title }}</h3>
         <p v-if="description" class="mt-1 text-sm text-ink-700" :class="compact ? 'max-w-xs' : 'max-w-md'">{{ description }}</p>
         <div v-if="$slots.default" class="mt-5"><slot /></div>

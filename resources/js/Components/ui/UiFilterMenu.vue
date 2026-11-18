@@ -52,7 +52,7 @@ const items = computed(() => props.options.map((o) => ({ label: `${o.label}${o.c
         <button
             type="button"
             class="inline-flex items-center gap-1 text-sm whitespace-nowrap"
-            :class="[pill ? 'ods-hit h-8 rounded-full pr-2.5 pl-3.5' : 'h-10 rounded-md pr-2 pl-3', variant === 'outline' ? 'border border-ink-500 hover:bg-ink-050' : 'bg-ink-050 hover:bg-ink-100']"
+            :class="[pill ? 'ods-hit h-8 rounded-full pr-2.5 pl-3.5' : 'min-h-(--control-md) rounded-md pr-2 pl-3', variant === 'outline' ? 'border border-control-edge bg-white hover:bg-surface-tint' : 'bg-ink-050 hover:bg-ink-100']"
             :aria-label="buttonLabel"
         >
             {{ text }}<ChevronDown :size="16" aria-hidden="true" />

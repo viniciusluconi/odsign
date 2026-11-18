@@ -102,7 +102,7 @@ function send() {
     <AppLayout>
         <div class="mx-auto max-w-6xl px-4 py-6 sm:px-8 lg:py-8">
             <UiBackLink :href="route('templates.index')" label="Modelos" />
-            <h1 class="text-2xl leading-8 font-semibold sm:text-[32px] sm:leading-10">Envio em massa</h1>
+            <h1 class="ods-page-title">Envio em massa</h1>
             <p class="mt-1 flex items-center gap-1.5 text-ink-700"><FileText :size="20" class="shrink-0 text-ink-500" aria-hidden="true" /><span class="min-w-0 break-words">{{ template.name }}</span></p>
             <p class="mt-3 max-w-3xl text-sm text-ink-700">Cada linha da planilha vira um envelope com os documentos, as funções e as formas de envio e de autenticação do modelo. Cada envelope conta no limite do seu plano.</p>
 

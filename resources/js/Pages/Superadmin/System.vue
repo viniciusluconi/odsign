@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
+import { Server, BarChart3, HardDrive, ArrowDown, ArrowUp } from '@/icons';
 import ResourceCard from '@/Components/ResourceCard.vue';
 import SystemPanel, { type SystemData } from '@/Components/Superadmin/SystemPanel.vue';
 import FailedJobs, { type FailedJobsData } from '@/Components/Superadmin/FailedJobs.vue';
@@ -66,13 +67,16 @@ const diskDetail = computed(() => `${num(res.value.disk.used_gb)} de ${num(res.v
     <Head title="Dashboard" />
     <SuperadminLayout title="Dashboard">
         <!-- Celular: vCPUs na largura toda e o resto em pares. Tablet: os três percentuais numa linha e o tráfego na outra. -->
-        <div class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-6 xl:grid-cols-5">
-            <ResourceCard class="col-span-2 xl:col-span-1" label="vCPUs" :value="res.cpu.percent" :detail="cpuDetail" :points="series('cpu')" />
-            <ResourceCard class="md:col-span-2 xl:col-span-1" label="Memória RAM" :value="res.memory.percent" :detail="memDetail" :points="series('mem')" />
-            <ResourceCard class="md:col-span-2 xl:col-span-1" label="Armazenamento" :value="res.disk.percent" :detail="diskDetail" :points="series('disk')" />
-            <ResourceCard class="md:col-span-3 xl:col-span-1" label="Tráfego de entrada" :value="res.network.rx_bps" :detail="netDetail(res.network.rx_total)" :points="series('rx')" :format="rate" />
-            <ResourceCard class="md:col-span-3 xl:col-span-1" label="Tráfego de saída" :value="res.network.tx_bps" :detail="netDetail(res.network.tx_total)" :points="series('tx')" :format="rate" />
-        </div>
+        <section aria-labelledby="recursos-title">
+            <h2 id="recursos-title" class="ods-section-title mb-3">Uso de recursos</h2>
+            <div class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-6 xl:grid-cols-5">
+                <ResourceCard class="col-span-2 xl:col-span-1" label="vCPUs" :icon="Server" :value="res.cpu.percent" :detail="cpuDetail" :points="series('cpu')" />
+                <ResourceCard class="md:col-span-2 xl:col-span-1" label="Memória RAM" :icon="BarChart3" :value="res.memory.percent" :detail="memDetail" :points="series('mem')" />
+                <ResourceCard class="md:col-span-2 xl:col-span-1" label="Armazenamento" :icon="HardDrive" :value="res.disk.percent" :detail="diskDetail" :points="series('disk')" />
+                <ResourceCard class="md:col-span-3 xl:col-span-1" label="Tráfego de entrada" :icon="ArrowDown" :value="res.network.rx_bps" :detail="netDetail(res.network.rx_total)" :points="series('rx')" :format="rate" />
+                <ResourceCard class="md:col-span-3 xl:col-span-1" label="Tráfego de saída" :icon="ArrowUp" :value="res.network.tx_bps" :detail="netDetail(res.network.tx_total)" :points="series('tx')" :format="rate" />
+            </div>
+        </section>
         <SystemPanel :data="system" />
         <section class="mt-6 grid grid-cols-1 items-start gap-6 xl:grid-cols-2" aria-label="Saúde da plataforma">
             <FailedJobs id="jobs" :data="failedJobs" class="scroll-mt-24" />

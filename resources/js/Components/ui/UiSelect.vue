@@ -213,10 +213,9 @@ const triggerClasses = computed(() => {
     if (props.triggerClass) return props.triggerClass;
     if (props.variant === 'bare') return 'w-full rounded-sm bg-transparent text-sm';
     return [
-        'w-full rounded-md border bg-white pl-3 pr-2',
-        props.error ? 'border-danger-600' : 'border-ink-500',
-        // sm: 32 px com a área de toque de 40 (ods-hit, app.css).
-        props.size === 'sm' ? 'ods-hit h-8 text-sm' : 'h-10',
+        'ods-field w-full border bg-white pl-3 pr-2',
+        props.error ? 'border-danger-600' : 'border-control-edge',
+        { 'ods-hit ods-field--sm': props.size === 'sm' },
     ];
 });
 </script>
@@ -253,7 +252,7 @@ const triggerClasses = computed(() => {
                 ref="list"
                 role="listbox"
                 :aria-label="label ?? (attrs['aria-label'] as string | undefined)"
-                class="fixed z-[60] overflow-y-auto rounded-sm border border-ink-100 bg-white py-1 shadow-menu"
+                class="ods-menu fixed z-[60] overflow-y-auto p-1"
                 :style="pos"
             >
                 <li
@@ -264,10 +263,10 @@ const triggerClasses = computed(() => {
                     role="option"
                     :aria-selected="o.value === (model ?? null)"
                     :aria-disabled="o.disabled || undefined"
-                    class="flex items-center gap-2 px-4 py-2 text-left text-sm sm:whitespace-nowrap"
+                    class="ods-menu-item sm:whitespace-nowrap"
                     :class="[
                         o.disabled ? 'opacity-40' : 'text-ink-900',
-                        i === active && !o.disabled ? 'bg-ink-050' : '',
+                        i === active && !o.disabled ? 'bg-surface-tint' : '',
                         o.value === (model ?? null) ? 'font-medium text-accent-600' : '',
                     ]"
                     @mouseenter="!o.disabled && (active = i)"

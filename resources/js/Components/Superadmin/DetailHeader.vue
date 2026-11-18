@@ -10,7 +10,7 @@ defineProps<{ title: string }>();
 </script>
 
 <template>
-    <section class="mb-6 rounded-lg border border-ink-100 bg-white">
+    <section class="mb-6 ods-panel">
         <div class="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:p-6">
             <div class="flex min-w-0 flex-1 items-start gap-4">
                 <slot name="avatar" />

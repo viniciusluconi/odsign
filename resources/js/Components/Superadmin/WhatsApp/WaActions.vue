@@ -45,7 +45,7 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
 
 <template>
     <div class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink-100 bg-white px-4 py-4 sm:px-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 ods-panel px-4 py-4 sm:px-5">
             <p class="min-w-[12rem] flex-1 text-sm text-ink-700">
                 Cada ação usa um modelo aprovado da conta.
                 <template v-if="suggestions">{{ suggestions === 1 ? 'Há 1 ação com modelo correspondente para ligar.' : `Há ${suggestions} ações com modelo correspondente para ligar.` }}</template>

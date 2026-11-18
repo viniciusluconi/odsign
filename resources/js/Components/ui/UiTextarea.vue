@@ -48,10 +48,10 @@ defineExpose({ focus: () => el.value?.focus(), el });
                 :aria-required="required || undefined"
                 :aria-invalid="error ? true : undefined"
                 :aria-describedby="describedBy"
-                class="w-full border bg-white text-ink-900 placeholder:text-ink-500"
+                class="ods-field w-full border bg-white text-ink-900"
                 :class="[
                     pill ? 'rounded-3xl py-[13px]' : 'rounded-md py-2',
-                    error ? 'border-danger-600' : pill ? 'border-transparent' : 'border-ink-500',
+                    error ? 'border-danger-600' : pill ? 'border-transparent' : 'border-control-edge',
                     slots.append ? (pill ? 'block pr-14' : 'block pr-12') : pill ? 'pr-5' : 'pr-3',
                     slots.prepend ? (pill ? 'pl-[5.75rem]' : 'pl-20') : pill ? 'pl-5' : 'pl-3',
                     autoGrow ? 'resize-none' : '',

@@ -123,7 +123,7 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
 
 <template>
     <Head :title="title" />
-    <div class="min-h-screen bg-white" :class="{ 'pt-11': preview }">
+    <div class="ods-auth min-h-screen" :class="{ 'pt-11': preview }">
         <div v-if="preview" class="fixed inset-x-0 top-0 z-30 flex h-11 flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-brand-950 px-4 text-sm text-white">
             <span class="font-medium">Pré-visualização do cadastro público · nada é enviado</span>
             <span class="flex flex-wrap gap-1">
@@ -140,13 +140,13 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
         </div>
         <!-- 1/3: página limpa, como a entrada do trial do DocuSign -->
         <template v-if="step === 'email'">
-            <header class="flex h-16 items-center justify-between gap-4 border-b border-ink-100 px-4 sm:px-8">
+            <header class="ods-topbar flex items-center justify-between gap-4 px-4 sm:px-8">
                 <a :href="route('login')" :aria-label="`${appName}: entrar`"><AppLogo :name="appName" size="lg" /></a>
                 <p class="text-sm text-ink-700">Já tem uma conta? <a :href="route('login')" class="font-medium text-accent-600 hover:underline">Entrar</a></p>
             </header>
-            <main class="mx-auto max-w-md px-4 pt-14 pb-16 sm:pt-20">
+            <main class="ods-panel mx-auto mt-6 mb-12 w-[calc(100%-2rem)] max-w-md p-5 sm:mt-12 sm:p-8">
                 <template v-if="existing">
-                    <h1 class="text-center text-2xl leading-8 font-semibold sm:text-[32px] sm:leading-10">Bem-vindo(a) de volta!</h1>
+                    <h1 class="text-center ods-page-title">Bem-vindo(a) de volta!</h1>
                     <p class="mt-3 text-center text-ink-700">Você já tem uma conta com <b class="text-ink-900">{{ existing }}</b>. Entre para continuar.</p>
                     <div class="mt-8 space-y-3">
                         <UiButton variant="primary" size="lg" block :href="route('login', { email: existing })"><LogIn :size="20" />Continuar para o login</UiButton>
@@ -155,7 +155,7 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                     <p class="mt-6 text-center"><button type="button" class="text-sm text-accent-600 hover:underline" @click="restart">Usar um endereço de e-mail diferente</button></p>
                 </template>
                 <template v-else>
-                    <h1 class="text-center text-2xl leading-8 font-semibold sm:text-[32px] sm:leading-10">Experimente o {{ appName }} gratuitamente</h1>
+                    <h1 class="text-center ods-page-title">Experimente o {{ appName }} gratuitamente</h1>
                     <p class="mt-2 text-center font-medium">Sem exigência de cartão de crédito</p>
                     <UiAlert v-if="chosenPlan && available" tone="info" class="mt-6">
                         Você escolheu o plano <b>{{ chosenPlan.name }}</b> ({{ chosenPlan.cycle === 'yearly' ? 'anual' : 'mensal' }}, {{ money(chosenPlan.price) }}/{{ chosenPlan.cycle === 'yearly' ? 'ano' : 'mês' }}). Crie
@@ -197,7 +197,7 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                         </div>
 
                         <template v-if="step === 'details'">
-                            <h1 id="signup-title" class="mt-4 text-2xl leading-8 font-semibold sm:text-[32px] sm:leading-10">Vamos começar!</h1>
+                            <h1 id="signup-title" class="mt-4 ods-page-title">Vamos começar!</h1>
                             <p class="mt-2 text-ink-700">Conte um pouco sobre você.</p>
                             <form class="mt-6 space-y-4" novalidate @submit.prevent="next">
                                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
@@ -212,7 +212,7 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                         </template>
 
                         <template v-else>
-                            <h1 id="signup-title" class="mt-4 text-2xl leading-8 font-semibold sm:text-[32px] sm:leading-10">Confirme seu celular</h1>
+                            <h1 id="signup-title" class="mt-4 ods-page-title">Confirme seu celular</h1>
                             <p class="mt-2 text-ink-700">Enviamos um código de 6 dígitos por SMS para <b class="text-ink-900 tabular-nums">{{ masked }}</b>. Digite-o para liberar o acesso.</p>
                             <form class="mt-6 space-y-4" @submit.prevent="verify">
                                 <UiCodeInput id="code" v-model="codeForm.code" required autofocus :error="codeError" :help="`O código vale por ${ttl} minutos.`" />

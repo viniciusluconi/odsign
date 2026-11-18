@@ -78,34 +78,30 @@ const isActive = (i: NavItem) => ([] as string[]).concat(i.prefix).some((p) => p
 </script>
 
 <template>
-    <div class="flex min-h-screen">
+    <div class="flex min-h-screen bg-workspace">
         <UiSkipLink />
         <!-- Celular: tela cheia abaixo do cabeçalho (z-20, o cabeçalho é z-30). A caixa de fora corta o painel na linha de baixo
              do cabeçalho; o painel desce de trás dele com fade ao abrir e sobe ao fechar. Computador: a barra lateral de sempre. -->
         <aside
             id="menu-principal"
             ref="menuEl"
-            class="fixed inset-x-0 top-(--nav-top) bottom-0 z-20 shrink-0 overflow-hidden transition-[visibility] duration-300 motion-reduce:transition-none lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-screen lg:overflow-visible lg:transition-[width] lg:duration-200"
+            class="fixed inset-x-0 top-(--nav-top) bottom-0 z-20 shrink-0 overflow-hidden transition-[visibility] duration-300 motion-reduce:transition-none lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-screen lg:overflow-visible lg:border-r lg:border-panel-edge lg:transition-[width] lg:duration-200"
             :class="[mobileOpen ? '' : 'max-lg:pointer-events-none max-lg:invisible', mini ? 'lg:w-[4.5rem]' : 'lg:w-64']"
             :style="{ '--nav-top': `${navTop}px` }"
         >
             <div
-                class="flex h-full flex-col bg-brand-950 text-white transition-[translate,opacity] duration-300 motion-reduce:transition-none lg:translate-y-0 lg:opacity-100 lg:transition-none"
+                class="flex h-full flex-col bg-white transition-[translate,opacity] duration-300 motion-reduce:transition-none lg:translate-y-0 lg:opacity-100 lg:transition-none"
                 :class="mobileOpen ? 'translate-y-0 opacity-100 ease-out' : '-translate-y-full opacity-0 ease-in'"
             >
-                <!-- Barra lateral escura: versão vertical negativa da marca do Superadmin (identidade visual v2); recolhida, só o
-                     símbolo em Luz. No celular não aparece: o cabeçalho, logo acima, já mostra a marca. -->
                 <div v-if="mini" class="hidden h-16 shrink-0 items-center justify-center lg:flex">
-                    <Link :href="home" aria-label="Painel do Superadmin" v-tooltip.right="'Superadmin'"><AppLogo dark name="" size="lg" /></Link>
+                    <Link :href="home" aria-label="Painel do Superadmin" v-tooltip.right="'Superadmin'"><AppLogo name="" size="lg" /></Link>
                 </div>
-                <div v-else class="relative hidden shrink-0 justify-center px-5 pt-5 pb-3 lg:flex">
-                    <Link :href="home"><AppLogo dark superadmin :name="page.props.app.name" /></Link>
-                    <!-- Recolhe o menu para só os ícones: alinhado ao meio do cabeçalho ao lado e a 20 px da borda, como no app;
-                         sem fundo no hover, o ícone clareia. -->
+                <div v-else class="ods-sidebar-brand hidden shrink-0 justify-between lg:flex">
+                    <Link :href="home"><AppLogo superadmin :name="page.props.app.name" /></Link>
                     <button
                         ref="collapseButton"
                         type="button"
-                        class="absolute top-3 right-3 rounded-sm p-2 text-white/70 transition-colors hover:text-white"
+                        class="shrink-0 rounded-md p-2 text-ink-700 transition-colors hover:bg-surface-tint hover:text-ink-900"
                         aria-label="Recolher o menu"
                         aria-controls="menu-principal"
                         aria-expanded="true"
@@ -115,40 +111,36 @@ const isActive = (i: NavItem) => ([] as string[]).concat(i.prefix).some((p) => p
                         <PanelLeftClose :size="24" />
                     </button>
                 </div>
-                <!-- Aberto, itens sem espaço entre eles e de 32 px no computador (36 px no celular), para os itens caberem sem
-                     rolar numa tela de 694 px de altura (1534 × 694, Windows a 125%) com o logotipo vertical; recolhido, os
-                     quadrados de 40 px mantêm o respiro. -->
-                <nav class="flex-1 overflow-y-auto overscroll-contain px-2 pt-3 lg:pt-0" :class="{ 'space-y-0.5': mini }" aria-label="Superadmin">
+                <nav class="flex-1 overflow-y-auto overscroll-contain px-3 py-3" :class="{ 'space-y-0.5': mini }" aria-label="Superadmin">
                     <Link
                         v-for="i in items"
                         :key="i.route"
                         :href="route(i.route)"
-                        class="flex items-center gap-3 rounded-sm text-sm transition-colors"
-                        :class="[isActive(i) ? 'bg-white/10 font-semibold text-accent-300' : 'font-medium text-white/80 hover:bg-white/10', mini ? 'mx-auto h-10 w-10 justify-center' : 'px-3 py-2 lg:py-1.5']"
+                        class="ods-nav-item"
+                        :class="mini ? 'mx-auto h-10 w-10 justify-center' : 'px-3 py-2.5'"
                         :aria-current="isActive(i) ? 'page' : undefined"
                         v-tooltip.right="mini ? i.label : null"
                         ><!-- Recolhido, o nome fica só para o leitor de tela (sr-only, no lugar do aria-label, que escondia o número de
                              conversas aguardando do Atendimento). --><component :is="i.icon" :size="20" class="shrink-0" /><span :class="{ 'sr-only': mini }">{{ i.label }}</span></Link
                     >
                 </nav>
-                <div class="shrink-0 p-3" :class="{ 'pb-1': !mini }">
+                <div class="shrink-0 border-t border-panel-edge p-3" :class="{ 'pb-1': !mini }">
                     <!-- Navegação: link (abre em outra aba, o leitor de tela diz "link"), no lugar do botão com router.visit. -->
                     <Link
                         :href="route('home')"
-                        class="flex items-center gap-3 rounded-sm text-sm font-medium text-white/80 hover:bg-white/10"
+                        class="ods-nav-item"
                         :class="mini ? 'mx-auto h-10 w-10 justify-center' : 'w-full px-3 py-2'"
                         v-tooltip.right="mini ? 'Voltar ao app' : null"
                     >
                         <ArrowLeft :size="20" class="shrink-0" /><span :class="{ 'sr-only': mini }">Voltar ao app</span>
                     </Link>
                 </div>
-                <!-- 11 px em branco a 60% sobre o nanquim (o de 40% ficava abaixo do contraste de 4,5:1 do texto pequeno). -->
-                <p v-if="!mini" class="px-6 pb-2 text-[11px] text-white/60">Versão {{ page.props.app.version }}</p>
+                <p v-if="!mini" class="px-6 pb-3 text-xs text-ink-700">Versão {{ page.props.app.version }}</p>
             </div>
         </aside>
-        <div class="flex min-w-0 flex-1 flex-col bg-white">
+        <div class="flex min-w-0 flex-1 flex-col bg-workspace">
             <!-- Recuo lateral igual ao do conteúdo (px-4 · sm:px-8 · lg:px-12): o botão de expandir e a busca alinham com o título. -->
-            <header ref="headerEl" class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-100 bg-white px-4 sm:px-8 lg:relative lg:px-12">
+            <header ref="headerEl" class="ods-topbar ods-shell-bar sticky top-0 z-30 flex shrink-0 items-center gap-3 px-4 sm:px-8 lg:px-12">
                 <button
                     type="button"
                     class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden"
@@ -160,9 +152,7 @@ const isActive = (i: NavItem) => ([] as string[]).concat(i.prefix).some((p) => p
                 >
                     <component :is="mobileOpen ? X : Menu" :size="24" />
                 </button>
-                <!-- Barra superior clara no celular (a lateral fica recolhida): horizontal em cor. A versão com o selo
-                     SUPERADMIN pede 32 px de altura (≈ 270 px) e não cabe ao lado do menu, do sino e do avatar em 390 px. -->
-                <Link :href="home" class="shrink-0 lg:hidden" aria-label="Superadmin"><AppLogo :name="page.props.app.name" /></Link>
+                <Link :href="home" class="flex min-w-0 shrink-0 flex-col items-start lg:hidden" aria-label="Superadmin"><AppLogo :name="page.props.app.name" /><span class="mt-0.5 text-xs leading-none text-ink-700">Superadmin</span></Link>
                 <!-- Computador com o menu recolhido: o botão de expandir fica aqui, antes da busca (aberto, no topo do menu). O
                      -m-2 p-2 mantém a área de toque de 40 px com o ícone no recuo do cabeçalho (alinhado ao conteúdo) e a
                      busca a 12 px dele; sem fundo no hover, o ícone escurece. -->
@@ -201,7 +191,7 @@ const isActive = (i: NavItem) => ([] as string[]).concat(i.prefix).some((p) => p
             </div>
             <!-- Espaçamento de página do design system (o mesmo do app): px-4 py-6 · sm:px-8 · lg:px-12 lg:py-8. tabindex -1: alvo
                  do "Pular para o conteúdo"; inert com o menu do celular aberto por cima. -->
-            <main id="conteudo" tabindex="-1" class="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:px-12 lg:py-8" :inert="mobileOpen">
+            <main id="conteudo" tabindex="-1" class="mx-auto w-full max-w-[104rem] min-w-0 flex-1 px-4 py-6 sm:px-8 lg:px-12 lg:py-8" :inert="mobileOpen">
                 <!-- Título e botões da página no conteúdo, como no app (o cabeçalho fica com o sino e o menu do usuário). -->
                 <UiBackLink v-if="back" :href="back.href" :label="back.label" :action="back.action" />
                 <UiPageHeader v-else :title="title" class="mb-6"><slot name="actions" /></UiPageHeader>

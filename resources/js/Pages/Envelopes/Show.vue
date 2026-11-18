@@ -183,7 +183,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         <span v-if="missingText" class="min-w-0"><template v-if="waiting && waiting.total_count > 1">{{ waiting.signed_count }} de {{ waiting.total_count }} · </template>{{ missingText }}</span>
                         <span v-if="inProgress && e.expires_at">{{ missingText ? '· ' : '' }}Expira em {{ formatDate(e.expires_at, false) }}</span>
                     </div>
-                    <h1 class="mt-2 text-2xl font-semibold break-words">{{ e.subject }}</h1>
+                    <h1 class="mt-2 ods-page-title">{{ e.subject }}</h1>
                     <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-700">
                         De: <a :href="`mailto:${e.sender.email}`" class="text-accent-600 hover:underline">{{ e.sender.name }}</a> ·
                         <button type="button" class="inline-flex items-center gap-1 hover:text-ink-900" v-tooltip="'Copiar identificador'" @click="copyId">ID {{ e.id.slice(0, 8).toUpperCase() }}… <Copy :size="16" /></button>

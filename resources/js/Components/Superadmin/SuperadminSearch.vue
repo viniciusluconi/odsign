@@ -126,6 +126,7 @@ defineExpose({ focus: () => field.value?.focus() });
             ref="field"
             v-model="q"
             class="w-full"
+            pill
             :placeholder="`Buscar no Superadmin (${shortcut})`"
             label="Buscar clientes, usuários, cobranças, envelopes e conversas"
             role="combobox"
@@ -138,7 +139,7 @@ defineExpose({ focus: () => field.value?.focus() });
             @keydown="onKey"
             @focus="open = true"
         />
-        <div v-if="showPanel" id="busca-superadmin" role="listbox" class="absolute inset-x-0 z-40 mt-1 max-h-[70vh] overflow-y-auto rounded-sm border border-ink-100 bg-white py-1 shadow-menu md:right-auto md:w-[480px]">
+        <div v-if="showPanel" id="busca-superadmin" role="listbox" class="absolute inset-x-0 z-40 mt-1 ods-menu max-h-[70vh] overflow-y-auto p-1 md:right-auto md:w-[480px]">
             <div v-if="loading && !results" class="flex items-center gap-2 px-3 py-3 text-sm text-ink-700"><UiSpinner size="sm" />Pesquisando…</div>
             <p v-else-if="!groups.length && !loading" class="px-3 py-3 text-sm text-ink-700">Nada encontrado para “{{ q.trim() }}”. Busque pelo nome, e-mail, CPF ou CNPJ, celular, ID do Asaas ou do envelope.</p>
             <div v-for="g in groups" :key="g.key" role="group" :aria-label="g.label" class="py-1">
@@ -149,8 +150,8 @@ defineExpose({ focus: () => field.value?.focus() });
                     :key="`${g.key}-${h.id}`"
                     role="option"
                     :aria-selected="indexOf(h) === active"
-                    class="flex items-center gap-3 px-3 py-2 hover:bg-ink-050"
-                    :class="{ 'bg-ink-050': indexOf(h) === active }"
+                    class="ods-menu-item hover:bg-surface-tint"
+                    :class="{ 'bg-surface-tint': indexOf(h) === active }"
                     @mousedown.prevent="go(h.url)"
                     @mousemove="active = indexOf(h)"
                 >

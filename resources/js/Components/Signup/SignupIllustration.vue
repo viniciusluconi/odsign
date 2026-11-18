@@ -26,7 +26,7 @@ const perks = computed(() => [
 <template>
     <div class="flex-col justify-center gap-8 bg-accent-100 p-10">
         <template v-if="variant === 'details'">
-            <div class="mx-auto w-full max-w-xs rounded-lg border border-ink-100 bg-white p-5 shadow-menu">
+            <div class="mx-auto w-full max-w-xs ods-panel p-5 shadow-menu">
                 <div class="flex items-center justify-between">
                     <span class="h-3 w-24 rounded-full bg-ink-100" />
                     <UiBadge tone="success"><BadgeCheck :size="16" />Assinado</UiBadge>

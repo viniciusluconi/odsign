@@ -25,7 +25,7 @@ const uid = useId();
                  do contraste de 3:1 de um controle). -->
             <button
                 type="button"
-                class="ods-hit flex h-8 w-8 items-center justify-center rounded-md border border-ink-500 text-ink-900 transition-colors hover:bg-ink-050 disabled:border-ink-100 disabled:text-ink-300 disabled:hover:bg-transparent"
+                class="ods-hit flex h-8 w-8 items-center justify-center rounded-md border border-control-edge bg-white text-ink-900 transition-colors hover:bg-ink-050 disabled:border-ink-100 disabled:text-ink-300 disabled:hover:bg-transparent"
                 :disabled="meta.current_page <= 1"
                 aria-label="Página anterior"
                 @click="emit('page', meta.current_page - 1)"
@@ -34,7 +34,7 @@ const uid = useId();
             </button>
             <button
                 type="button"
-                class="ods-hit flex h-8 w-8 items-center justify-center rounded-md border border-ink-500 text-ink-900 transition-colors hover:bg-ink-050 disabled:border-ink-100 disabled:text-ink-300 disabled:hover:bg-transparent"
+                class="ods-hit flex h-8 w-8 items-center justify-center rounded-md border border-control-edge bg-white text-ink-900 transition-colors hover:bg-ink-050 disabled:border-ink-100 disabled:text-ink-300 disabled:hover:bg-transparent"
                 :disabled="meta.current_page >= meta.last_page"
                 aria-label="Próxima página"
                 @click="emit('page', meta.current_page + 1)"

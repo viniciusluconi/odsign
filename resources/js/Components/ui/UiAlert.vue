@@ -17,11 +17,11 @@ withDefaults(defineProps<{ tone?: 'info' | 'success' | 'warning' | 'danger' | 'a
         class="flex items-start gap-3 rounded-canto-lg border px-4 py-3 text-sm"
         :class="
             {
-                info: 'border-info-600 bg-info-100',
-                success: 'border-success-600 bg-success-100',
-                warning: 'border-warning-600 bg-warning-100',
-                danger: 'border-danger-600 bg-danger-100',
-                accent: 'border-accent-600 bg-accent-100',
+                info: 'border-info-600/25 bg-info-100',
+                success: 'border-success-600/25 bg-success-100',
+                warning: 'border-warning-600/25 bg-warning-100',
+                danger: 'border-danger-600/25 bg-danger-100',
+                accent: 'border-accent-600/25 bg-accent-100',
             }[tone]
         "
         :role="tone === 'danger' || tone === 'warning' ? 'alert' : 'status'"

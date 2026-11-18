@@ -34,8 +34,8 @@ const international = computed(() => value.value.trim().startsWith('+'));
             <span
                 v-if="!international"
                 v-tooltip="'Brasil (+55). Para outro país, comece com +'"
-                class="flex shrink-0 items-center rounded-md border border-ink-100 bg-ink-050 px-2.5 text-sm text-ink-700 tabular-nums"
-                :class="size === 'sm' ? 'h-8' : 'h-10'"
+                class="ods-field flex shrink-0 items-center border border-panel-edge bg-workspace px-2.5 text-sm text-ink-700 tabular-nums"
+                :class="{ 'ods-field--sm': size === 'sm' }"
                 aria-hidden="true"
                 >+55</span
             >
@@ -50,8 +50,8 @@ const international = computed(() => value.value.trim().startsWith('+'));
                 :required="required"
                 :aria-invalid="error ? true : undefined"
                 :aria-describedby="describedBy"
-                class="w-full min-w-0 rounded-md border bg-white px-3 text-ink-900 tabular-nums placeholder:text-ink-500"
-                :class="[error ? 'border-danger-600' : 'border-ink-500', size === 'sm' ? 'h-8 text-sm' : 'h-10']"
+                class="ods-field w-full min-w-0 border bg-white px-3 text-ink-900 tabular-nums"
+                :class="[error ? 'border-danger-600' : 'border-control-edge', { 'ods-field--sm': size === 'sm' }]"
             />
         </div>
     </UiField>

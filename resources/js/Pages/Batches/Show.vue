@@ -76,7 +76,7 @@ function voidAll() {
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="min-w-[12rem] flex-1">
                     <BatchStatus :batch="batch" />
-                    <h1 class="mt-2 text-2xl leading-8 font-semibold break-words">{{ batch.name }}</h1>
+                    <h1 class="mt-2 ods-page-title">{{ batch.name }}</h1>
                     <p class="mt-1 text-sm text-ink-700">Iniciado por {{ batch.user ?? '—' }} em {{ formatDateTime(batch.created_at) }}<template v-if="batch.finished_at"> · terminou em {{ formatDateTime(batch.finished_at) }}</template></p>
                 </div>
                 <!-- Ver envelopes à direita; o relatório ao lado; anular, que não tem Desfazer, no menu ⋮. -->

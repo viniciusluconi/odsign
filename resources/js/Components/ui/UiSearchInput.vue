@@ -23,8 +23,8 @@ defineExpose({ focus: () => input.value?.focus(), blur: () => input.value?.blur(
             type="search"
             :placeholder="placeholder"
             :aria-label="label ?? placeholder"
-            class="block h-10 w-full border"
-            :class="pill ? 'rounded-full border-transparent bg-ink-050 pr-4 pl-11' : 'rounded-md border-ink-500 bg-white pr-3 pl-10'"
+            class="ods-field block w-full border"
+            :class="pill ? 'rounded-full border-panel-edge bg-workspace pr-4 pl-11' : 'border-control-edge bg-white pr-3 pl-10'"
         />
     </label>
 </template>

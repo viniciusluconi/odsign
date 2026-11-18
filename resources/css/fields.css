@@ -1,5 +1,5 @@
-/* Rótulo, ajuda e erro dos campos do kit de UI (UiField, UiInput, UiTextarea, UiPhoneInput...): no app (app.css). */
-.ods-label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 4px; }
-/* Entrelinha própria: a do corpo (24 px) deixava a ajuda de duas linhas espaçada demais. */
-.ods-help { font-size: 12px; line-height: 18px; color: var(--ink-700); }
-.ods-error { font-size: 12px; line-height: 18px; color: var(--danger-600); margin-top: 4px; }
+/* Rótulos, instruções e erros compartilhados por todos os controles de formulário. */
+.ods-label { display: block; margin-bottom: .375rem; color: var(--ink-900); font-size: var(--type-control); font-weight: 500; line-height: 1.4; }
+.ods-help, .ods-error { font-size: var(--type-caption); line-height: 1.5; }
+.ods-help { color: var(--ink-700); }
+.ods-error { margin-top: .25rem; color: var(--danger-ink); }

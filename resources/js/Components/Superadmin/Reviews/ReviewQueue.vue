@@ -34,7 +34,7 @@ const since = computed(() => {
 </script>
 
 <template>
-    <section class="mb-6 overflow-hidden rounded-lg border border-ink-100 bg-white" aria-label="Revisão em andamento e fila">
+    <section class="mb-6 overflow-hidden ods-panel" aria-label="Revisão em andamento e fila">
         <div v-if="running" class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-5">
             <div class="flex min-w-[12rem] flex-1 items-center gap-3">
                 <UiIconAvatar :icon="itemIcon(running.key, items[running.key]?.category ?? '')" />

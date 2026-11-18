@@ -13,7 +13,7 @@ const note = computed(() => (props.max === null ? 'Ilimitado' : props.max === 0 
 </script>
 
 <template>
-    <div class="rounded-lg border border-ink-100 bg-white px-4 py-3 sm:px-5 sm:py-4">
+    <div class="ods-panel px-4 py-3 sm:px-5 sm:py-4">
         <!-- Rótulo em até duas linhas (em 2 colunas no celular, "WhatsApp neste mês" não cabe numa só). -->
         <p v-tooltip.truncated="label" class="line-clamp-2 min-h-10 text-sm text-ink-700 sm:min-h-0">{{ label }}</p>
         <p class="mt-1 truncate font-display text-2xl font-semibold tabular-nums">

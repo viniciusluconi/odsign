@@ -17,7 +17,7 @@ defineProps<{ items: { key: string; label: string; href: string; count?: number 
             :key="i.key"
             :href="i.href"
             class="ods-hit inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3.5 text-sm whitespace-nowrap transition-colors"
-            :class="i.key === active ? 'bg-accent-100 font-medium text-accent-600' : 'bg-ink-050 text-ink-700 hover:bg-ink-100'"
+            :class="i.key === active ? 'bg-accent-100 font-medium text-accent-600' : 'bg-white text-ink-700 ring-1 ring-inset ring-panel-edge hover:bg-surface-tint'"
             :aria-current="i.key === active ? 'page' : undefined"
         >
             {{ i.label }}<span v-if="i.count !== undefined" class="tabular-nums">{{ i.count }}</span>

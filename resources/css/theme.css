@@ -35,6 +35,9 @@
     --color-accent-700: var(--accent-700);
     --color-accent-300: var(--accent-300);
     --color-accent-100: var(--accent-100);
+    --color-success-ink: var(--success-ink);
+    --color-warning-ink: var(--warning-ink);
+    --color-danger-ink: var(--danger-ink);
     --color-success-600: var(--success-600);
     --color-success-100: var(--success-100);
     --color-danger-600: var(--danger-600);
@@ -43,16 +46,20 @@
     --color-warning-100: var(--warning-100);
     --color-info-600: var(--info-600);
     --color-info-100: var(--info-100);
+    --color-workspace: var(--workspace);
+    --color-surface-tint: var(--surface-tint);
+    --color-panel-edge: var(--panel-edge);
+    --color-control-edge: var(--control-edge);
     --color-surface-muted: var(--surface-muted);
     --color-chat-wallpaper: var(--chat-wallpaper);
     --color-chat-outgoing: var(--chat-outgoing);
-    --radius-sm: 4px;
-    --radius-md: 8px;
-    --radius-lg: 10px;
+    --radius-sm: var(--ui-radius-small);
+    --radius-md: var(--ui-radius-control);
+    --radius-lg: var(--ui-radius-panel);
     --shadow-*: initial;
     --shadow-sm: 0 1px 3px 0 rgba(14, 19, 47, 0.1), 0 1px 2px -1px rgba(14, 19, 47, 0.1);
-    --shadow-menu: 0 4px 16px rgba(14, 19, 47, 0.16);
-    --shadow-modal: 0 16px 48px rgba(14, 19, 47, 0.24);
+    --shadow-menu: var(--ui-shadow-menu);
+    --shadow-modal: var(--ui-shadow-modal);
 }
 
 /* Canto reto do símbolo (Identidade visual v2): selos, marcadores numerados e caixas de destaque. */

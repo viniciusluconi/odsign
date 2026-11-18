@@ -67,7 +67,7 @@ const rowMenu = [{ label: 'Editar' }, { label: 'Duplicar' }, { divider: true, la
     <Head title="Catálogo de UI" />
     <AppLayout>
         <div class="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
-            <h1 class="text-2xl leading-8 font-semibold sm:text-[32px] sm:leading-10">Catálogo de componentes (somente local)</h1>
+            <h1 class="ods-page-title">Catálogo de componentes (somente local)</h1>
             <UiCard title="Cores (tokens)">
                 <div class="flex flex-wrap gap-3">
                     <div v-for="(v, k) in tokens.color.palette" :key="k" class="w-28 text-xs"><div class="h-12 rounded-sm border border-ink-100" :style="{ background: v }" />{{ k }} <span class="tabular-nums">{{ v }}</span></div>

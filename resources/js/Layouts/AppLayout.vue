@@ -177,14 +177,14 @@ const menu = computed(() => [
 </script>
 
 <template>
-    <div class="flex min-h-screen">
+    <div class="flex min-h-screen bg-workspace">
         <UiSkipLink />
         <!-- Celular: tela cheia abaixo do cabeçalho (z-20, o cabeçalho é z-30). A caixa de fora corta o painel na linha de baixo
              do cabeçalho; o painel desce de trás dele com fade ao abrir e sobe ao fechar. Computador: o menu lateral de sempre. -->
         <aside
             id="menu-principal"
             ref="menuEl"
-            class="fixed inset-x-0 top-(--nav-top) bottom-0 z-20 shrink-0 overflow-hidden transition-[visibility] duration-300 motion-reduce:transition-none lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-screen lg:overflow-visible lg:border-r lg:border-ink-100 lg:transition-[width] lg:duration-200"
+            class="fixed inset-x-0 top-(--nav-top) bottom-0 z-20 shrink-0 overflow-hidden transition-[visibility] duration-300 motion-reduce:transition-none lg:sticky lg:inset-auto lg:top-0 lg:z-auto lg:h-screen lg:overflow-visible lg:border-r lg:border-panel-edge lg:transition-[width] lg:duration-200"
             :class="[mobileOpen ? '' : 'max-lg:pointer-events-none max-lg:invisible', mini ? 'lg:w-[4.5rem]' : 'lg:w-64']"
             :style="{ '--nav-top': `${navTop}px` }"
         >
@@ -192,19 +192,15 @@ const menu = computed(() => [
                 class="flex h-full flex-col bg-white transition-[translate,opacity] duration-300 motion-reduce:transition-none lg:translate-y-0 lg:opacity-100 lg:transition-none"
                 :class="mobileOpen ? 'translate-y-0 opacity-100 ease-out' : '-translate-y-full opacity-0 ease-in'"
             >
-                <!-- Versão vertical em cor da marca, do tamanho da do Superadmin (120 px de largura); recolhido, só o símbolo. No
-                     celular não aparece: o cabeçalho, logo acima, já mostra a marca. -->
                 <div v-if="mini" class="hidden h-16 shrink-0 items-center justify-center px-3 lg:flex">
                     <Link :href="route('home')" aria-label="Início"><AppLogo name="" size="lg" /></Link>
                 </div>
-                <div v-else class="relative hidden shrink-0 justify-center px-5 pt-5 pb-3 lg:flex">
-                    <Link :href="route('home')"><AppLogo vertical :name="page.props.app.name" size="lg" /></Link>
-                    <!-- Recolhe o menu para só os ícones: alinhado ao meio do cabeçalho ao lado e a 20 px da borda, como no
-                         Superadmin; sem fundo no hover, o ícone escurece. Recolhido, o de expandir fica no cabeçalho, antes da busca. -->
+                <div v-else class="ods-sidebar-brand hidden shrink-0 justify-between lg:flex">
+                    <Link :href="route('home')"><AppLogo :name="page.props.app.name" size="lg" /></Link>
                     <button
                         ref="collapseButton"
                         type="button"
-                        class="absolute top-3 right-3 rounded-sm p-2 text-ink-700 transition-colors hover:text-ink-900"
+                        class="shrink-0 rounded-md p-2 text-ink-700 transition-colors hover:bg-surface-tint hover:text-ink-900"
                         aria-label="Recolher o menu"
                         aria-controls="menu-principal"
                         aria-expanded="true"
@@ -214,15 +210,13 @@ const menu = computed(() => [
                         <PanelLeftClose :size="24" />
                     </button>
                 </div>
-                <!-- No computador, só 8 px no fim da lista: com o logotipo vertical, o menu cabe sem rolar numa tela de 694 px de
-                     altura (1534 × 694, Windows a 125%) mesmo com Configurações aberto e o link do Superadmin no rodapé. -->
-                <nav class="flex-1 space-y-0.5 overflow-y-auto overscroll-contain px-3 pt-3 pb-4 lg:pt-0 lg:pb-2" aria-label="Principal">
+                <nav class="flex-1 space-y-0.5 overflow-y-auto overscroll-contain px-3 py-3" aria-label="Principal">
                     <template v-for="i in items" :key="i.key">
                         <!-- Fora do plano: o item aparece com cadeado e leva a Plano e cobrança (administrador) ou explica. -->
                         <button
                             v-if="i.locked"
                             type="button"
-                            class="flex items-center rounded-sm text-sm font-medium text-ink-700 transition-colors hover:bg-ink-050 hover:text-ink-900"
+                            class="ods-nav-item"
                             :class="mini ? 'mx-auto h-10 w-10 justify-center' : 'w-full gap-3 px-3 py-2.5 text-left'"
                             :aria-label="`${i.label} (no plano ${i.locked})`"
                             v-tooltip.right="`No plano ${i.locked}`"
@@ -235,8 +229,7 @@ const menu = computed(() => [
                         <Link
                             v-else-if="mini"
                             :href="i.href!"
-                            class="relative mx-auto flex h-10 w-10 items-center justify-center rounded-sm transition-colors"
-                            :class="i.active ? 'bg-accent-100 text-accent-600' : 'text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
+                            class="ods-nav-item relative mx-auto h-10 w-10 justify-center"
                             :aria-label="i.count ? `${i.label} (${i.count} aguardando você)` : i.label"
                             :aria-current="i.active ? 'page' : undefined"
                             v-tooltip.right="i.label"
@@ -245,8 +238,7 @@ const menu = computed(() => [
                         <Link
                             v-else-if="!i.children"
                             :href="i.href!"
-                            class="flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm transition-colors"
-                            :class="i.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
+                            class="ods-nav-item px-3 py-2.5"
                             :aria-current="i.active ? 'page' : undefined"
                             ><component :is="i.icon" :size="20" class="shrink-0" :class="{ 'text-accent-600': i.active }" /><span class="flex-1">{{ i.label }}</span
                             ><span v-if="i.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600" v-tooltip.right="'Aguardando você'"
@@ -256,8 +248,8 @@ const menu = computed(() => [
                         <div v-else>
                             <button
                                 type="button"
-                                class="flex w-full items-center gap-3 rounded-sm px-3 py-2.5 text-left text-sm transition-colors"
-                                :class="i.active ? 'font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
+                                class="ods-nav-item w-full px-3 py-2.5 text-left"
+                                :data-section-active="i.active"
                                 :aria-expanded="expanded === i.key"
                                 :aria-controls="`nav-${i.key}`"
                                 @click="toggle(i.key)"
@@ -273,8 +265,7 @@ const menu = computed(() => [
                                         v-for="c in i.children"
                                         :key="c.key"
                                         :href="c.href"
-                                        class="flex items-center gap-2.5 rounded-sm px-3 py-2 text-sm transition-colors"
-                                        :class="c.active ? 'bg-accent-100 font-semibold text-ink-900' : 'font-medium text-ink-700 hover:bg-ink-050 hover:text-ink-900'"
+                                        class="ods-nav-item px-3 py-2"
                                         :aria-current="c.active ? 'page' : undefined"
                                     >
                                         <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
@@ -313,7 +304,7 @@ const menu = computed(() => [
                 <span>Você está acessando como <b>{{ user?.name }}</b> ({{ user?.email }})<template v-if="imp.since"> desde {{ formatTime(imp.since) }}; termina sozinho às {{ formatTime(imp.until ?? imp.since) }}</template>.</span>
                 <button type="button" class="font-semibold text-accent-600 underline" @click="router.post(route('impersonate.stop'))">Voltar ao Superadmin</button>
             </div>
-            <header ref="headerEl" class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-ink-100 bg-white px-4">
+            <header ref="headerEl" class="ods-topbar ods-shell-bar sticky top-0 z-30 flex shrink-0 items-center gap-3 px-4 sm:px-8 lg:px-12">
                 <button
                     type="button"
                     class="rounded-sm p-2 text-ink-700 hover:bg-ink-050 lg:hidden"
@@ -362,13 +353,13 @@ const menu = computed(() => [
             <div v-if="user && searchOpen" id="busca-celular" class="sticky top-16 z-30 border-b border-ink-100 bg-white px-4 py-2 sm:hidden">
                 <GlobalSearch class="!w-full" autofocus />
             </div>
-            <div v-if="user?.marketing_prompt" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-100 bg-accent-100 px-4 py-2.5 text-sm" :inert="mobileOpen">
+            <div v-if="user?.marketing_prompt" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-panel-edge bg-surface-tint px-4 py-2 text-sm sm:px-8 lg:px-12" :inert="mobileOpen">
                 <span class="flex min-w-0 flex-[1_1_320px] items-start gap-2">
                     <MessageCircle :size="20" class="shrink-0 text-accent-600" />
                     <span>Quer receber dicas, novidades e ofertas do {{ page.props.app.name }} pelo WhatsApp e por e-mail? Você pode cancelar quando quiser.</span>
                 </span>
                 <span class="flex shrink-0 gap-2">
-                    <UiButton size="sm" variant="primary" :loading="prompting" @click="answerPrompt(true)">Quero receber</UiButton>
+                    <UiButton size="sm" variant="secondary" :loading="prompting" @click="answerPrompt(true)">Quero receber</UiButton>
                     <UiButton size="sm" variant="ghost" :disabled="prompting" @click="answerPrompt(false)">Agora não</UiButton>
                 </span>
             </div>
@@ -377,7 +368,7 @@ const menu = computed(() => [
             <main id="conteudo" tabindex="-1" class="flex-1" :inert="mobileOpen"><slot /></main>
             <!-- Com a Ajuda, folga à direita para o botão flutuante não cobrir o texto. -->
             <footer
-                class="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-ink-100 py-2 pl-4 text-[10px] text-ink-700 sm:pl-6"
+                class="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-panel-edge bg-white py-2 pl-4 text-xs text-ink-700 sm:pl-6"
                 :class="help ? 'pr-20 sm:pr-24' : 'pr-4 sm:pr-6'"
                 :inert="mobileOpen"
             >

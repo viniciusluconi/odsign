@@ -66,7 +66,7 @@ watch(model, () =>
             :aria-selected="model === t.key"
             :tabindex="model === t.key || (!tabs.some((x) => x.key === model) && i === 0) ? 0 : -1"
             class="-mb-px shrink-0 border-b-3 px-1 pb-3 text-sm font-medium whitespace-nowrap transition-colors"
-            :class="model === t.key ? 'border-brand-900 text-ink-900' : 'border-transparent text-ink-700 hover:text-ink-900'"
+            :class="model === t.key ? 'border-accent-600 font-semibold text-accent-600' : 'border-transparent text-ink-700 hover:text-ink-900'"
             @click="model = t.key"
             @keydown="onKey($event, tabs, i)"
         >

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { CircleCheck, ChevronRight, CloudUpload, FilePlus2, Lock, PenLine, LayoutTemplate, Mail } from '@/icons';
+import { CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, FilePlus2, Lock, PenLine, LayoutTemplate, Mail } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
+import StatCard from '@/Components/StatCard.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
@@ -34,10 +35,10 @@ const admin = computed(() => page.props.auth.user?.role === 'admin');
 const firstName = computed(() => (page.props.auth.user?.name ?? '').trim().split(/\s+/)[0] ?? '');
 // Os números abrem a lista com o mesmo filtro: o que você enviou ou recebeu (sender=me).
 const overviewRows = computed(() => [
-    { label: 'Aguardando outras pessoas', value: props.overview.waiting, href: route('envelopes.index', { folder: 'inprogress', sender: 'me' }) },
-    { label: 'Expiram em breve', value: props.overview.expiring, href: route('envelopes.index', { folder: 'expiring', sender: 'me' }) },
-    { label: 'Rascunhos', value: props.overview.drafts, href: route('envelopes.index', { folder: 'drafts' }) },
-    { label: 'Concluídos (6 meses)', value: props.overview.completed, href: route('envelopes.index', { folder: 'completed', sender: 'me' }) },
+    { label: 'Aguardando outras pessoas', value: props.overview.waiting, icon: Clock, href: route('envelopes.index', { folder: 'inprogress', sender: 'me' }) },
+    { label: 'Expiram em breve', value: props.overview.expiring, icon: AlarmClock, href: route('envelopes.index', { folder: 'expiring', sender: 'me' }) },
+    { label: 'Rascunhos', value: props.overview.drafts, icon: FilePen, href: route('envelopes.index', { folder: 'drafts' }) },
+    { label: 'Concluídos (6 meses)', value: props.overview.completed, icon: FileCheck, href: route('envelopes.index', { folder: 'completed', sender: 'me' }) },
 ]);
 
 // ---------------------------------------------------------------- soltar o arquivo no Início já começa o envio
@@ -127,16 +128,31 @@ function lockedTemplates() {
 <template>
     <Head title="Início" />
     <AppLayout>
-        <div class="mx-auto max-w-6xl px-4 py-6 sm:px-8 lg:py-8" @dragover="onDragOver" @dragleave.self="dragging = false" @drop.prevent="onDrop">
-            <!-- Título e atalhos alinhados com os cartões; no celular, os botões na largura toda, o principal em cima. -->
-            <div class="flex flex-wrap items-center justify-between gap-4">
-                <h1 class="min-w-0 text-2xl leading-8 font-semibold break-words sm:text-[32px] sm:leading-10">{{ firstName ? `Olá, ${firstName}` : 'Olá' }}</h1>
-                <div v-if="canSend || has('templates') || templatesLock" class="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:gap-3">
-                    <UiButton v-if="has('templates')" variant="secondary" :href="route('templates.index')"><LayoutTemplate :size="20" />Usar modelo</UiButton>
-                    <UiButton v-else-if="templatesLock && canSend" variant="secondary" @click="lockedTemplates"><Lock :size="20" />Usar modelo</UiButton>
-                    <UiButton v-if="canSend" variant="primary" @click="start"><FilePlus2 :size="20" />Enviar para assinatura</UiButton>
+        <div class="mx-auto max-w-[90rem] px-4 py-6 sm:px-8 lg:px-12 lg:py-8" @dragover="onDragOver" @dragleave.self="dragging = false" @drop.prevent="onDrop">
+            <section class="ods-actions-panel" aria-labelledby="inicio-title">
+                <div class="flex flex-wrap items-center justify-between gap-4">
+                    <h1 id="inicio-title" class="ods-page-title">{{ firstName ? `Olá, ${firstName}` : 'Olá' }}</h1>
+                    <div v-if="canSend || has('templates') || templatesLock" class="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:gap-3">
+                        <UiButton v-if="has('templates')" variant="secondary" :href="route('templates.index')"><LayoutTemplate :size="20" />Usar modelo</UiButton>
+                        <UiButton v-else-if="templatesLock && canSend" variant="secondary" @click="lockedTemplates"><Lock :size="20" />Usar modelo</UiButton>
+                        <UiButton v-if="canSend" variant="primary" @click="start"><FilePlus2 :size="20" />Enviar para assinatura</UiButton>
+                    </div>
                 </div>
-            </div>
+                <button
+                    v-if="canSend"
+                    type="button"
+                    class="ods-upload"
+                    :data-dragging="dragging"
+                    :disabled="uploading"
+                    @click="fileInput?.click()"
+                >
+                    <CloudUpload :size="24" class="shrink-0 text-accent-600" aria-hidden="true" />
+                    <span class="ods-upload-desktop text-ink-700">{{ uploading ? 'Enviando o arquivo…' : 'Solte o PDF aqui para enviar para assinatura' }}</span>
+                    <span v-if="!uploading" class="ods-upload-desktop font-medium text-accent-600">ou escolha o arquivo</span>
+                    <span class="ods-upload-touch font-medium text-accent-600">{{ uploading ? 'Enviando o arquivo…' : 'Escolher arquivo para assinatura' }}</span>
+                </button>
+                <input ref="fileInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files)" />
+            </section>
 
             <!-- Linha do plano (administrador), só quando importa. -->
             <div v-if="planLine" class="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-canto px-4 py-3 text-sm" :class="planLine.warn ? 'bg-warning-100 text-ink-900' : 'bg-accent-100 text-ink-900'">
@@ -144,24 +160,56 @@ function lockedTemplates() {
                 <Link :href="route('settings.plan')" class="font-medium text-accent-600 hover:underline">{{ planLine.action }}</Link>
             </div>
 
-            <!-- Soltar o arquivo aqui (ou escolher) já começa o envio, com o documento em Preparar. -->
-            <button
-                v-if="canSend"
-                type="button"
-                class="mt-6 flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-canto-lg border-2 border-dashed px-4 py-4 text-sm transition-colors"
-                :class="dragging ? 'border-accent-600 bg-accent-100' : 'border-linha bg-white hover:border-accent-600'"
-                :disabled="uploading"
-                @click="fileInput?.click()"
-            >
-                <CloudUpload :size="24" class="shrink-0 text-accent-600" aria-hidden="true" />
-                <span class="text-ink-700">{{ uploading ? 'Enviando o arquivo…' : 'Solte o PDF aqui para enviar para assinatura' }}</span>
-                <span v-if="!uploading" class="font-medium text-accent-600">ou escolha o arquivo</span>
-            </button>
-            <input ref="fileInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files)" />
+            <section class="mt-6" aria-labelledby="visao-geral">
+                <h2 id="visao-geral" class="ods-section-title mb-3">Visão geral</h2>
+                <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <StatCard v-for="o in overviewRows" :key="o.label" :label="o.label" :value="o.value" :icon="o.icon" :href="o.href" />
+                </div>
+            </section>
 
-            <!-- Até 1280 px, uma coluna: Primeiros passos, Aguardando você, Visão geral e Atividade recente; na tela larga, a Visão geral fica na coluna da direita. -->
-            <div class="mt-6 grid grid-cols-1 gap-6 lg:mt-8 xl:grid-cols-3">
-                <UiCard v-if="steps.length" title="Primeiros passos" :description="`${doneCount} de ${steps.length} concluídos`" :padded="false" class="min-w-0 xl:col-span-2">
+            <div class="mt-6 grid min-w-0 grid-cols-1 items-start gap-5" :class="{ 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]': steps.length }">
+                <div class="grid min-w-0 gap-5">
+                    <UiCard title="Aguardando você" :padded="false" class="min-w-0">
+                        <template v-if="tasks.length >= 5" #actions>
+                            <Link :href="route('envelopes.index', { folder: 'action' })" class="text-sm font-medium text-accent-600 hover:underline">Ver todos</Link>
+                        </template>
+                        <UiEmptyState v-if="!tasks.length" title="Nada para você assinar" description="Quando alguém enviar um documento para você, ele aparece aqui.">
+                            <template #icon><PenLine :size="28" /></template>
+                        </UiEmptyState>
+                        <ul v-else class="divide-y divide-ink-100">
+                            <li v-for="t in tasks" :key="t.id" class="flex items-center gap-3 px-4 py-4 sm:gap-4 sm:px-5">
+                                <UiAvatar :name="t.sender" :src="t.sender_avatar_url" :color-index="t.sender_id" size="md" />
+                                <div class="min-w-0 flex-1">
+                                    <p class="line-clamp-2 font-medium break-words">{{ t.subject }}</p>
+                                    <p class="truncate text-xs text-ink-700">De {{ t.sender }} · {{ relativeTime(t.updated_at) }}</p>
+                                </div>
+                                <UiButton variant="primary" class="shrink-0" @click="router.post(route('envelopes.sign-now', t.id))">Assinar</UiButton>
+                            </li>
+                        </ul>
+                    </UiCard>
+                    <UiCard title="Atividade recente" :padded="false" class="min-w-0">
+                        <template v-if="activity.length" #actions>
+                            <Link :href="route('envelopes.index')" class="text-sm font-medium text-accent-600 hover:underline">Ver todos</Link>
+                        </template>
+                        <UiEmptyState v-if="!activity.length" title="Nenhum envelope ainda" :description="canSend ? 'Envie seu primeiro documento para assinatura e acompanhe aqui quem já assinou.' : 'Os envelopes enviados por você ou para você aparecem aqui.'">
+                            <template #icon><Mail :size="28" /></template>
+                            <UiButton v-if="canSend" variant="primary" @click="start">Enviar para assinatura</UiButton>
+                        </UiEmptyState>
+                        <ul v-else class="divide-y divide-ink-100">
+                            <li v-for="a in activity" :key="a.id">
+                                <!-- Celular: a situação embaixo do nome, que fica com a largura toda. -->
+                                <Link :href="route('envelopes.show', a.id)" class="flex flex-col items-start gap-2 px-4 py-4 hover:bg-ink-050 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5">
+                                    <div class="w-full min-w-0 sm:w-auto sm:flex-1">
+                                        <p class="truncate font-medium" v-tooltip.truncated="a.subject">{{ a.subject }}</p>
+                                        <p class="text-xs text-ink-700">{{ relativeTime(a.updated_at) }}</p>
+                                    </div>
+                                    <UiStatus :status="a.status" :label="a.status_label" :progress="a.progress" :waiting-for="a.waiting_for" :signed-count="a.signed_count" :total-count="a.total_count" :waiting-names="a.waiting_names" />
+                                </Link>
+                            </li>
+                        </ul>
+                    </UiCard>
+                </div>
+                <UiCard v-if="steps.length" title="Primeiros passos" :description="`${doneCount} de ${steps.length} concluídos`" :padded="false" class="min-w-0">
                     <template v-if="onboarding?.dismissible" #actions>
                         <button type="button" class="text-sm font-medium text-accent-600 hover:underline" @click="dismiss">Dispensar</button>
                     </template>
@@ -181,64 +229,9 @@ function lockedTemplates() {
                         </li>
                     </ul>
                 </UiCard>
-
-                <UiCard title="Aguardando você" :padded="false" class="min-w-0 xl:col-span-2">
-                    <template v-if="tasks.length >= 5" #actions>
-                        <Link :href="route('envelopes.index', { folder: 'action' })" class="text-sm font-medium text-accent-600 hover:underline">Ver todos</Link>
-                    </template>
-                    <UiEmptyState v-if="!tasks.length" title="Nada para você assinar" description="Quando alguém enviar um documento para você, ele aparece aqui.">
-                        <template #icon><PenLine :size="28" /></template>
-                    </UiEmptyState>
-                    <ul v-else class="divide-y divide-ink-100">
-                        <li v-for="t in tasks" :key="t.id" class="flex items-center gap-3 px-4 py-4 sm:gap-4 sm:px-5">
-                            <UiAvatar :name="t.sender" :src="t.sender_avatar_url" :color-index="t.sender_id" size="md" />
-                            <div class="min-w-0 flex-1">
-                                <p class="line-clamp-2 font-medium break-words">{{ t.subject }}</p>
-                                <p class="truncate text-xs text-ink-700">De {{ t.sender }} · {{ relativeTime(t.updated_at) }}</p>
-                            </div>
-                            <UiButton variant="primary" class="shrink-0" @click="router.post(route('envelopes.sign-now', t.id))">Assinar</UiButton>
-                        </li>
-                    </ul>
-                </UiCard>
-
-                <UiCard title="Visão geral" :padded="false" class="xl:col-start-3 xl:row-span-3 xl:row-start-1 xl:self-start">
-                    <ul class="divide-y divide-ink-100">
-                        <li v-for="o in overviewRows" :key="o.label">
-                            <Link :href="o.href" class="flex items-center justify-between gap-4 px-4 py-3.5 hover:bg-ink-050 sm:px-5">
-                                <span class="min-w-0">{{ o.label }}</span>
-                                <span class="flex shrink-0 items-center gap-2">
-                                    <span class="font-display text-2xl font-semibold tabular-nums">{{ o.value }}</span>
-                                    <ChevronRight :size="16" class="text-ink-500" aria-hidden="true" />
-                                </span>
-                            </Link>
-                        </li>
-                    </ul>
-                </UiCard>
-
-                <UiCard title="Atividade recente" :padded="false" class="min-w-0 xl:col-span-2">
-                    <template v-if="activity.length" #actions>
-                        <Link :href="route('envelopes.index')" class="text-sm font-medium text-accent-600 hover:underline">Ver todos</Link>
-                    </template>
-                    <UiEmptyState v-if="!activity.length" title="Nenhum envelope ainda" :description="canSend ? 'Envie seu primeiro documento para assinatura e acompanhe aqui quem já assinou.' : 'Os envelopes enviados por você ou para você aparecem aqui.'">
-                        <template #icon><Mail :size="28" /></template>
-                        <UiButton v-if="canSend" variant="primary" @click="start">Enviar para assinatura</UiButton>
-                    </UiEmptyState>
-                    <ul v-else class="divide-y divide-ink-100">
-                        <li v-for="a in activity" :key="a.id">
-                            <!-- Celular: a situação embaixo do nome, que fica com a largura toda. -->
-                            <Link :href="route('envelopes.show', a.id)" class="flex flex-col items-start gap-2 px-4 py-4 hover:bg-ink-050 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5">
-                                <div class="w-full min-w-0 sm:w-auto sm:flex-1">
-                                    <p class="truncate font-medium" v-tooltip.truncated="a.subject">{{ a.subject }}</p>
-                                    <p class="text-xs text-ink-700">{{ relativeTime(a.updated_at) }}</p>
-                                </div>
-                                <UiStatus :status="a.status" :label="a.status_label" :progress="a.progress" :waiting-for="a.waiting_for" :signed-count="a.signed_count" :total-count="a.total_count" :waiting-names="a.waiting_names" />
-                            </Link>
-                        </li>
-                    </ul>
-                </UiCard>
             </div>
         </div>
-            <UiModal v-model:open="aboutOpen" title="Conte sobre você">
+        <UiModal v-model:open="aboutOpen" title="Conte sobre você">
             <form id="about-form" class="space-y-4" @submit.prevent="saveAbout">
                 <div>
                     <UiSelect id="about-segment" v-model="about.segment" label="Seu ramo" :options="SEGMENTS" placeholder="Escolha" required :error="about.errors.segment" />
@@ -258,5 +251,5 @@ function lockedTemplates() {
                 <UiButton type="submit" form="about-form" variant="primary" :loading="about.processing" :disabled="!about.segment || !about.heard">Salvar</UiButton>
             </template>
         </UiModal>
-</AppLayout>
+    </AppLayout>
 </template>

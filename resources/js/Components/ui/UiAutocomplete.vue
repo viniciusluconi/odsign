@@ -90,12 +90,12 @@ function onKey(e: KeyboardEvent) {
                 autocomplete="off"
                 :placeholder="placeholder"
                 :disabled="disabled"
-                class="h-10 w-full rounded-md border bg-white px-3 disabled:opacity-50"
-                :class="error ? 'border-danger-600' : 'border-ink-500'"
+                class="ods-field w-full border bg-white px-3 disabled:opacity-50"
+                :class="error ? 'border-danger-600' : 'border-control-edge'"
                 @keydown="onKey"
                 @blur="onBlur"
             />
-            <ul v-show="open" :id="listId" role="listbox" :aria-label="label ?? 'Sugestões'" class="absolute z-30 mt-1 w-full overflow-hidden rounded-sm border border-ink-100 bg-white py-1 shadow-menu">
+            <ul v-show="open" :id="listId" role="listbox" :aria-label="label ?? 'Sugestões'" class="ods-menu absolute z-30 mt-1 w-full overflow-hidden p-1">
                 <li
                     v-for="(s, i) in items"
                     :id="`${listId}-${i}`"

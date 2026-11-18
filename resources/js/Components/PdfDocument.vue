@@ -74,7 +74,7 @@ onBeforeUnmount(() => void doc.value?.cleanup());
     <div class="flex flex-col items-center gap-6">
         <div v-if="loading" class="py-16"><UiSpinner size="lg" label="Carregando o documento" /></div>
         <!-- Falha ao abrir (rede instável no celular, por exemplo): o motivo e como tentar de novo, sem recarregar a página -->
-        <div v-if="error" class="mx-4 flex max-w-sm flex-col items-center rounded-lg border border-ink-100 bg-white px-6 py-8 text-center" role="alert">
+        <div v-if="error" class="mx-4 flex max-w-sm flex-col items-center ods-panel px-6 py-8 text-center" role="alert">
             <FileText :size="32" class="text-ink-500" aria-hidden="true" />
             <p class="mt-3 font-medium">{{ error }}</p>
             <p class="mt-1 text-sm text-ink-700">Confira a sua conexão e tente de novo.</p>

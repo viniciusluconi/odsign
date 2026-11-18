@@ -16,7 +16,7 @@ const emit = defineEmits<{ close: [] }>();
 
 <template>
     <div class="flex h-screen flex-col bg-surface-muted">
-        <header class="z-30 flex h-16 shrink-0 items-center gap-3 border-b border-ink-100 bg-white px-4">
+        <header class="ods-topbar z-30 flex shrink-0 items-center gap-3 px-4">
             <button type="button" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Guardar e fechar" v-tooltip="'Guardar e fechar'" @click="emit('close')"><X :size="24" /></button>
             <a v-if="backHref" :href="backHref" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Voltar"><ArrowLeft :size="24" /></a>
             <span class="h-8 w-px bg-ink-100" aria-hidden="true" />

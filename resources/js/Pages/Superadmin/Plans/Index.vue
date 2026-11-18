@@ -206,7 +206,7 @@ const FEATURE_OPTS = [
         </div>
 
         <!-- Plano em que começam as contas criadas pelo cadastro público (antes em Configurações gerais). -->
-        <div class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-ink-100 bg-white px-4 py-3 sm:px-5">
+        <div class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 ods-panel px-4 py-3 sm:px-5">
             <div class="min-w-[12rem] flex-1">
                 <p class="text-sm font-medium">Plano das novas contas do cadastro</p>
                 <p class="text-xs text-ink-700">Quem se cadastra pelo Experimente grátis começa neste plano. Só planos à venda.</p>

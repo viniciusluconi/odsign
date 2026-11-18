@@ -11,7 +11,7 @@ defineProps<{ icon: Component; title: string; steps: string[] }>();
 </script>
 
 <template>
-    <section class="mb-6 flex flex-wrap items-start gap-5 rounded-lg border border-ink-100 bg-white p-4 sm:p-6">
+    <section class="mb-6 flex flex-wrap items-start gap-5 ods-panel p-4 sm:p-6">
         <UiIconAvatar :icon="icon" tone="accent" size="lg" />
         <div class="min-w-[14rem] flex-1">
             <h2 class="text-xl font-semibold">{{ title }}</h2>
