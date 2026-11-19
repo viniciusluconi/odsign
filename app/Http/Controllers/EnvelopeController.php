@@ -19,6 +19,7 @@ use App\Services\SignerAttachments;
 use App\Services\Sms\SmsService;
 use App\Services\Storage\DocumentStorage;
 use App\Services\WhatsApp\WhatsAppService;
+use App\Support\Dates;
 use App\Support\DocumentUploads;
 use App\Support\Downloads;
 use App\Support\EnvelopeCsv;
@@ -100,10 +101,18 @@ class EnvelopeController extends Controller
         }
         $date = $request->input('date', self::defaultDate($request));
         $from = match ($date) {
-            '24h' => now()->subDay(), '7d' => now()->subDays(7), '30d' => now()->subDays(30),
+            '24h' => now()->subDay(), '7d' => now()->subDays(7), '15d' => now()->subDays(15), '30d' => now()->subDays(30),
             '6m' => now()->subMonths(6), '12m' => now()->subMonths(12), default => null,
         };
-        if ($from) {
+        if ($date === 'custom') {
+            $request->validate([
+                'from' => ['required', 'date_format:Y-m-d'],
+                'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+            ]);
+            // O último dia inteiro entra no intervalo, inclusive as horas que já são do dia seguinte em UTC.
+            $q->where('updated_at', '>=', $request->date('from', '!Y-m-d', Dates::tz())->utc())
+                ->where('updated_at', '<', $request->date('to', '!Y-m-d', Dates::tz())->addDay()->utc());
+        } elseif ($from) {
             $q->where('updated_at', '>=', $from);
         }
 
@@ -149,6 +158,8 @@ class EnvelopeController extends Controller
                 'q' => $request->input('q', ''),
                 'status' => array_values((array) $request->input('status', [])),
                 'date' => $request->input('date', self::defaultDate($request)),
+                'from' => $request->input('date') === 'custom' ? $request->input('from') : null,
+                'to' => $request->input('date') === 'custom' ? $request->input('to') : null,
                 'sender' => $request->input('sender', self::defaultSender($u, $folder)),
                 'sort' => $request->input('sort', 'updated_at'),
                 'dir' => $request->input('dir', 'desc'),

@@ -87,6 +87,38 @@ class EnvelopeUxTest extends TestCase
         $this->get(route('envelopes.index', ['q' => 'Rua A', 'date' => '6m']))->assertInertia(fn ($p) => $p->has('envelopes.data', 0));
     }
 
+    public function test_custom_period_includes_the_whole_local_day_in_the_list_and_csv(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        foreach ([
+            [$user, 'Antes do intervalo', '2026-11-19 02:59:59'],
+            [$user, 'Primeiro instante', '2026-11-19 03:00:00'],
+            [$user, 'Último instante', '2026-11-20 02:59:59'],
+            [$user, 'Dia seguinte', '2026-11-20 03:00:00'],
+            [$other, 'Outra conta', '2026-11-19 12:00:00'],
+        ] as [$owner, $subject, $updatedAt]) {
+            Envelope::forceCreate(['account_id' => $owner->account_id, 'sender_id' => $owner->id, 'subject' => $subject, 'status' => 'created', 'updated_at' => $updatedAt]);
+        }
+        $filters = ['date' => 'custom', 'from' => '2026-11-19', 'to' => '2026-11-19'];
+        $this->actingAs($user)->get(route('envelopes.index', $filters))->assertInertia(fn ($p) => $p
+            ->where('envelopes.meta.total', 2)->where('filters.from', $filters['from'])->where('filters.to', $filters['to'])
+            ->where('envelopes.data.0.subject', 'Último instante')->where('envelopes.data.1.subject', 'Primeiro instante'));
+        $csv = $this->get(route('envelopes.export', $filters))->assertOk()->streamedContent();
+        $this->assertStringContainsString('Último instante', $csv);
+        $this->assertStringContainsString('Primeiro instante', $csv);
+        $this->assertStringNotContainsString('Dia seguinte', $csv);
+        $this->assertStringNotContainsString('Outra conta', $csv);
+    }
+
+    public function test_custom_period_rejects_missing_impossible_and_reversed_dates(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->getJson(route('envelopes.index', ['date' => 'custom']))->assertUnprocessable()->assertInvalid(['from', 'to']);
+        $this->getJson(route('envelopes.export', ['date' => 'custom', 'from' => '2026-02-30', 'to' => '2026-03-01']))->assertUnprocessable()->assertInvalid('from');
+        $this->getJson(route('envelopes.index', ['date' => 'custom', 'from' => '2026-11-20', 'to' => '2026-11-19']))->assertUnprocessable()->assertInvalid('to');
+    }
+
     public function test_parallel_signer_sees_sign_and_who_is_missing(): void
     {
         $sender = User::factory()->create();

@@ -1,16 +1,17 @@
 <script setup lang="ts">
+import { AlarmClock, Clock, Download, FileCheck, FilePen, Folder, Mail, Pencil, PenLine, RotateCcw, Settings2, Trash2 } from '@/icons';
 import UiBulkBar from '@/Components/ui/UiBulkBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
-import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
+import EnvelopeFilterFields, { type EnvelopeCriteria } from '@/Components/EnvelopeFilterFields.vue';
+import { parseDay } from '@/lib/calendar';
 import UiChip from '@/Components/ui/UiChip.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiSortHeader from '@/Components/ui/UiSortHeader.vue';
-import UiPills from '@/Components/ui/UiPills.vue';
+import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
@@ -28,7 +29,7 @@ import type { EnvelopeRow, Paginated } from '@/types';
 
 const props = defineProps<{
     envelopes: Paginated<EnvelopeRow>;
-    filters: { folder: string; q: string; status: string[]; date: string; sender: string; sort: string; dir: string; per_page: number; lote?: number | null; category?: string | null };
+    filters: { folder: string; q: string; status: string[]; date: string; from?: string | null; to?: string | null; sender: string; sort: string; dir: string; per_page: number; lote?: number | null; category?: string | null };
     /** Nome do envio em massa filtrado (null sem o filtro). */
     batch?: string | null;
     folders: { id: number; name: string }[];
@@ -40,7 +41,6 @@ const page = usePage();
 const user = computed(() => page.props.auth.user!);
 const counts = computed(() => page.props.envelopeCounts);
 const { has } = useFeature();
-const q = ref(props.filters.q);
 const selected = ref<string[]>([]);
 const voidId = ref<string | null>(null);
 const voidOpen = ref(false);
@@ -53,41 +53,65 @@ const canSend = computed(() => has('envelopes.send') && user.value.role !== 'vie
 const bulkEnabled = computed(() => has('bulk_actions'));
 const canManage = (e: EnvelopeRow) => user.value.role === 'admin' || e.sender_id === user.value.id;
 
-/** Situações em pílulas no topo da lista (antes ficavam no menu lateral), com os contadores do menu, como em Modelos. */
+/** Situações em abas no topo da lista (antes ficavam no menu lateral), com os contadores do menu, como em Modelos. */
 const views = computed(() =>
     [
-        { key: 'all', label: 'Todos' },
-        { key: 'action', label: 'Aguardando você', count: counts.value?.action || undefined },
-        { key: 'drafts', label: 'Rascunhos', count: counts.value?.drafts || undefined },
-        { key: 'inprogress', label: 'Em curso' },
-        { key: 'completed', label: 'Concluídos' },
-        { key: 'expiring', label: 'Expiram em breve' },
-        { key: 'deleted', label: 'Lixeira' },
+        { key: 'all', icon: Mail, label: 'Todos' },
+        { key: 'action', icon: PenLine, label: 'Aguardando você', count: counts.value?.action || undefined },
+        { key: 'drafts', icon: FilePen, label: 'Rascunhos', count: counts.value?.drafts || undefined },
+        { key: 'inprogress', icon: Clock, label: 'Em curso' },
+        { key: 'completed', icon: FileCheck, label: 'Concluídos' },
+        { key: 'expiring', icon: AlarmClock, label: 'Expiram em breve' },
+        { key: 'deleted', icon: Trash2, label: 'Lixeira' },
     ].map((v) => ({ ...v, href: route('envelopes.index', v.key === 'all' ? {} : { folder: v.key }) })),
 );
 const currentFolder = computed(() => (props.filters.folder.startsWith('f') ? (props.folders.find((f) => `f${f.id}` === props.filters.folder) ?? null) : null));
 const title = computed(() => currentFolder.value?.name ?? 'Envelopes');
 
-/**
- * Período e remetente: enquanto a pessoa não escolhe, o servidor decide (6 meses, ou qualquer data com texto na busca;
- * os rascunhos são os seus), então eles não vão no endereço.
- */
-const initial = new URLSearchParams(window.location.search);
-const dateChosen = ref(initial.has('date'));
-const senderChosen = ref(initial.has('sender'));
-function apply(patch: Record<string, unknown>) {
-    if ('date' in patch) dateChosen.value = true;
-    if ('sender' in patch) senderChosen.value = true;
-    const params: Record<string, unknown> = { ...props.filters, ...patch, page: patch.page ?? 1 };
-    if (!dateChosen.value) delete params.date;
-    if (!senderChosen.value) delete params.sender;
+// Uma escolha explícita de data ou remetente permanece na URL. Sem escolha, valem os padrões da busca e da aba.
+const query = computed(() => new URLSearchParams(page.url.split('?')[1] ?? ''));
+function appliedCriteria(): EnvelopeCriteria {
+    const f = props.filters;
+    return {
+        q: f.q || '', category: f.category || '', status: [...f.status],
+        sender: query.value.has('sender') ? f.sender : '',
+        period: { date: query.value.has('date') ? f.date : '', from: f.from || '', to: f.to || '' },
+    };
+}
+const draft = ref(appliedCriteria());
+const advanced = ref(appliedCriteria());
+const advancedOpen = ref(false);
+const senderDefault = computed(() => user.value.role === 'sender' || props.filters.folder === 'drafts' ? 'me' : 'all');
+const advancedCount = computed(() => Number(!!props.filters.category) + Number(props.filters.sender !== senderDefault.value));
+function periodError(c: EnvelopeCriteria) {
+    if (c.period.date !== 'custom') return '';
+    if (!parseDay(c.period.from) || !parseDay(c.period.to)) return 'Informe as duas datas.';
+    return c.period.from > c.period.to ? 'A data final deve ser igual ou posterior à inicial.' : '';
+}
+watch(() => [page.url, props.filters], () => { draft.value = appliedCriteria(); });
+function openAdvanced() {
+    advanced.value = { ...draft.value, status: [...draft.value.status], period: { ...draft.value.period } };
+    advancedOpen.value = true;
+}
+function apply(patch: Record<string, unknown>, criteria = appliedCriteria()) {
+    const { period, sender, q, category, status } = criteria;
+    const params = {
+        folder: props.filters.folder, sort: props.filters.sort, dir: props.filters.dir, per_page: props.filters.per_page,
+        ...(props.filters.lote ? { lote: props.filters.lote } : {}), ...(q.trim() ? { q: q.trim() } : {}), ...(category ? { category } : {}),
+        ...(status.length ? { status } : {}), ...(sender ? { sender } : {}), ...(period.date ? { date: period.date } : {}),
+        ...(period.date === 'custom' ? { from: period.from, to: period.to } : {}), ...patch,
+    };
     router.get(route('envelopes.index'), params as Record<string, any>, { preserveState: true, preserveScroll: true, replace: true });
 }
-let t: ReturnType<typeof setTimeout> | undefined;
-watch(q, (v) => {
-    clearTimeout(t);
-    t = setTimeout(() => apply({ q: v }), 350);
-});
+function submit(advancedForm = false) {
+    const criteria = advancedForm ? advanced.value : draft.value;
+    if (periodError(criteria)) return;
+    if (advancedForm) {
+        draft.value = criteria;
+        advancedOpen.value = false;
+    }
+    apply({}, criteria);
+}
 watch(() => props.envelopes.data, () => (selected.value = selected.value.filter((id) => props.envelopes.data.some((e) => e.id === id))));
 
 const allChecked = computed({
@@ -95,15 +119,6 @@ const allChecked = computed({
     set: (v: boolean) => (selected.value = v ? props.envelopes.data.map((e) => e.id) : []),
 });
 const someChecked = computed(() => !!selected.value.length && !allChecked.value);
-const dateLabels: Record<string, string> = { '24h': 'Últimas 24 horas', '7d': 'Últimos 7 dias', '30d': 'Últimos 30 dias', '6m': 'Últimos 6 meses', '12m': 'Últimos 12 meses', all: 'Qualquer data' };
-const statusOptions = [
-    { key: 'inprogress', label: 'Em curso' },
-    { key: 'completed', label: 'Concluído' },
-    { key: 'declined', label: 'Recusado' },
-    { key: 'voided', label: 'Anulado' },
-    { key: 'expired', label: 'Expirado' },
-    { key: 'created', label: 'Rascunho' },
-];
 function sortBy(col: string) {
     apply({ sort: col, dir: props.filters.sort === col && props.filters.dir === 'desc' ? 'asc' : 'desc' });
 }
@@ -139,14 +154,12 @@ function bulk(action: 'delete' | 'restore') {
 }
 const exportUrl = computed(() => route('envelopes.export', { ...props.filters }));
 /** "Limpar filtros" volta a busca, a situação e a data ao padrão (o envio em massa sai no X do próprio filtro). */
-const clearable = computed(() => !!(props.filters.status.length || props.filters.q || props.filters.category || (dateChosen.value && props.filters.date !== '6m')));
+const clearable = computed(() => !!(props.filters.status.length || props.filters.q || props.filters.category || (query.value.has('date') && props.filters.date !== '6m')));
 const filtered = computed(() => clearable.value || !!props.filters.lote);
 function clearFilters() {
-    q.value = '';
-    dateChosen.value = false;
-    const params: Record<string, unknown> = { folder: props.filters.folder, per_page: props.filters.per_page };
-    if (senderChosen.value) params.sender = props.filters.sender;
-    router.get(route('envelopes.index'), params as Record<string, any>, { preserveState: true, preserveScroll: true, replace: true });
+    const criteria = appliedCriteria();
+    draft.value = { q: '', status: [], category: '', sender: criteria.sender, period: { date: '', from: '', to: '' } };
+    apply({}, draft.value);
 }
 /** Lista vazia: com filtros, o caminho é limpá-los; sem filtros, o texto e o botão de cada aba. */
 const empty = computed(() => {
@@ -156,7 +169,7 @@ const empty = computed(() => {
     if (props.filters.folder === 'drafts') return { title: 'Nenhum rascunho', description: 'Os envelopes que você começa a preparar e ainda não enviou ficam aqui.', send: canSend.value };
     return { title: 'Nenhum envelope aqui', description: 'Envie um documento para assinatura para começar.', send: canSend.value };
 });
-const selectedText = computed(() => (selected.value.length === 1 ? '1 selecionado' : `${selected.value.length} selecionados`));
+const selectedText = computed(() => (selected.value.length === 1 ? '1 envelope selecionado' : `${selected.value.length} envelopes selecionados`));
 
 // ---------------------------------------------------------------- pasta aberta: renomear e excluir
 const renameOpen = ref(false);
@@ -174,9 +187,9 @@ function deleteFolder() {
     router.delete(route('folders.destroy', props.filters.folder.slice(1)));
 }
 const headerMenu = computed(() => [
-    { label: 'Exportar CSV', action: () => (window.location.href = exportUrl.value) },
+    { label: 'Exportar CSV', icon: Download, action: () => (window.location.href = exportUrl.value) },
     ...(currentFolder.value
-        ? [{ divider: true, label: '' }, { label: 'Renomear pasta', action: openRename }, { label: 'Excluir pasta', action: deleteFolder, danger: true }]
+        ? [{ divider: true, label: '' }, { label: 'Renomear pasta', icon: Pencil, action: openRename }, { label: 'Excluir pasta', icon: Trash2, action: deleteFolder, danger: true }]
         : []),
 ]);
 /** "De" para quem vê envelopes da equipe (administrador e Visualizador): o remetente quando não é você. */
@@ -186,48 +199,31 @@ const showSender = computed(() => user.value.role !== 'sender');
 <template>
     <Head :title="title" />
     <AppLayout>
-        <div class="flex min-h-[calc(100vh-112px)]">
-            <section class="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
+        <div class="flex">
+            <section class="min-w-0 flex-1 ods-page">
                 <UiPageHeader :title="title">
                     <UiButton v-if="canSend" variant="primary" @click="router.post(route('envelopes.store'))">Enviar para assinatura</UiButton>
                     <UiRowMenu :items="headerMenu" label="Mais ações da lista" bordered />
                 </UiPageHeader>
 
-                <UiPills class="mt-6" :items="views" :active="filters.folder" label="Situações dos envelopes" />
+                <UiPageTabs class="mt-6" :tabs="views" :model-value="filters.folder" label="Situações dos envelopes" />
 
-                <UiFilterBar class="mt-4" :clearable="clearable" @clear="clearFilters">
-                    <UiSearchInput v-model="q" class="w-full sm:w-72" placeholder="Pesquisar envelopes" />
-                    <UiFilterMenu label="Data" placeholder="Qualquer data" :model-value="filters.date" :options="Object.entries(dateLabels).map(([value, label]) => ({ value, label }))" @update:model-value="(v) => apply({ date: v })" />
-                    <UiFilterMenu
-                        v-if="user.role !== 'sender'"
-                        label="Remetente"
-                        :model-value="filters.sender === 'me' ? 'me' : 'all'"
-                        :options="[
-                            { value: 'me', label: 'Enviados por mim' },
-                            { value: 'all', label: 'Todos os remetentes' },
-                        ]"
-                        @update:model-value="(v) => apply({ sender: v })"
-                    />
-                    <UiFilterMenu label="Situação" variant="outline" multiple :model-value="filters.status" :options="statusOptions.map((s) => ({ value: s.key, label: s.label }))" @update:model-value="(v) => apply({ status: v })" />
-                    <UiFilterMenu
-                        v-if="categories?.length"
-                        label="Categoria"
-                        variant="outline"
-                        placeholder="Todas"
-                        :model-value="filters.category ?? ''"
-                        :options="[{ value: '', label: 'Todas' }, ...categories.map((c) => ({ value: c, label: c }))]"
-                        @update:model-value="(v) => apply({ category: v || null })"
-                    />
+                <UiFilterBar as="form" class="mt-4 ods-envelope-filters" :clearable="clearable" @clear="clearFilters" @submit.prevent="submit()">
+                    <EnvelopeFilterFields v-model="draft" :show-sender="showSender" :sender-default="senderDefault" :period-error="periodError(draft)" />
+                    <div class="ods-filter-actions">
+                        <UiButton type="submit" variant="primary" :disabled="!!periodError(draft)">Filtrar</UiButton>
+                        <UiButton variant="secondary" @click="openAdvanced"><Settings2 :size="18" />Mais filtros<span v-if="advancedCount"> ({{ advancedCount }})</span></UiButton>
+                    </div>
                     <UiChip v-if="filters.lote" removable @click="router.visit(route('batches.show', filters.lote))" @remove="apply({ lote: null })">Envio em massa: {{ batch ?? `#${filters.lote}` }}</UiChip>
                 </UiFilterBar>
 
                 <UiBulkBar v-if="bulkEnabled && selected.length" :label="selectedText" @clear="selected = []">
                     <template v-if="filters.folder === 'deleted'">
-                        <UiButton size="sm" variant="secondary" @click="bulk('restore')">Restaurar</UiButton>
+                        <UiButton size="sm" variant="secondary" @click="bulk('restore')"><RotateCcw :size="18" />Restaurar</UiButton>
                     </template>
                     <template v-else>
-                        <UiButton v-if="has('folders')" size="sm" variant="secondary" @click="((moveIds = [...selected]), (moveOpen = true))">Mover para pasta</UiButton>
-                        <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')">Excluir</UiButton>
+                        <UiButton v-if="has('folders')" size="sm" variant="secondary" @click="((moveIds = [...selected]), (moveOpen = true))"><Folder :size="18" />Mover para pasta</UiButton>
+                        <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')"><Trash2 :size="18" />Excluir</UiButton>
                     </template>
                 </UiBulkBar>
 
@@ -279,6 +275,15 @@ const showSender = computed(() => user.value.role !== 'sender');
             </section>
         </div>
 
+        <UiModal v-model:open="advancedOpen" title="Mais filtros" size="lg">
+            <form id="envelope-advanced-filters" class="ods-advanced-fields" @submit.prevent="submit(true)">
+                <EnvelopeFilterFields v-model="advanced" advanced :categories="categories" :show-sender="showSender" :sender-default="senderDefault" :period-error="periodError(advanced)" />
+            </form>
+            <template #footer>
+                <UiButton variant="ghost" @click="advancedOpen = false">Cancelar</UiButton>
+                <UiButton type="submit" form="envelope-advanced-filters" variant="primary" :disabled="!!periodError(advanced)">Aplicar filtros</UiButton>
+            </template>
+        </UiModal>
         <VoidDialog v-model:open="voidOpen" :envelope-id="voidId" />
         <CorrectDialog v-model:open="correctOpen" :envelope-id="correctId" />
         <MoveDialog v-model:open="moveOpen" :ids="moveIds" @done="selected = []" />
