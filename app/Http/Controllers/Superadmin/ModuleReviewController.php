@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Superadmin;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\ModuleReview;
+use App\Models\Setting;
+use App\Services\Ai\AiRouting;
 use App\Services\FeatureManager;
 use App\Services\Review\ModuleReviewService;
 use App\Services\Review\ReviewCatalog;
@@ -13,6 +15,7 @@ use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -32,6 +35,8 @@ class ModuleReviewController extends Controller
         $openReview = $open ? ModuleReview::find($open, ['id', 'feature_key']) : null;
 
         return Inertia::render('Superadmin/Reviews/Index', [
+            'aiSettings' => AiRouting::saved() + AiRouting::defaults(),
+            'modelCatalog' => ['openai' => AiRouting::models('openai_api'), 'anthropic' => AiRouting::models('anthropic_api')],
             'categories' => ReviewCatalog::categories(),
             // As funcionalidades novas do catálogo entram na tabela antes de listar (só na visita inteira; as
             // atualizações parciais da página não pedem os itens).
@@ -50,6 +55,20 @@ class ModuleReviewController extends Controller
             // ?revisao= (aviso do sino, link direto): a página abre a gaveta dessa revisão.
             'open' => $openReview ? ['id' => $openReview->id, 'key' => $openReview->feature_key] : null,
         ]);
+    }
+
+    public function settings(Request $request): RedirectResponse
+    {
+        $rules = [];
+        foreach (['reviews' => ['anthropic_api', 'openai_api', 'claude', 'codex'], 'support' => ['anthropic_api', 'openai_api']] as $area => $choices) {
+            $rules[$area] = ['required', 'array:connection,model'];
+            $rules[$area.'.connection'] = ['required', 'string', Rule::in($choices)];
+            $key = $request->input($area.'.connection');
+            $rules[$area.'.model'] = ['required', 'string', Rule::in(array_keys(AiRouting::models(is_string($key) ? $key : '')))];
+        }
+        Setting::put(AiRouting::KEY, json_encode($request->validate($rules), JSON_THROW_ON_ERROR));
+
+        return back()->with('success', 'Configurações de IA salvas.');
     }
 
     /** Um item (`key`) ou vários (`keys`, a revisão de uma categoria inteira): o primeiro começa e os outros vão à fila. */

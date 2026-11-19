@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, History, Sparkles } from '@/icons';
+import { CircleAlert, CircleCheck, History, Settings, Sparkles } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
@@ -15,6 +15,7 @@ import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { useConfirm } from '@/Components/Superadmin/useConfirm';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import AiSettings from '@/Components/Superadmin/Reviews/AiSettings.vue';
 import ReviewDrawer from '@/Components/Superadmin/Reviews/ReviewDrawer.vue';
 import ReviewHistoryTable from '@/Components/Superadmin/Reviews/ReviewHistoryTable.vue';
 import ReviewItemsTable from '@/Components/Superadmin/Reviews/ReviewItemsTable.vue';
@@ -29,6 +30,8 @@ import { toast } from '@/lib/toast';
  * fila, e a revisão completa (ou "Revisar todos") põe a categoria inteira, na ordem da lista.
  */
 const props = defineProps<{
+    aiSettings: Record<'reviews' | 'support', { connection: string; model: string }>;
+    modelCatalog: Record<'openai' | 'anthropic', Record<string, string>>;
     categories: ReviewCategory[];
     items: ReviewItem[];
     reviews: Record<string, ReviewSummary>;
@@ -41,7 +44,7 @@ const props = defineProps<{
     open: { id: number; key: string } | null;
 }>();
 
-const tab = useTabUrl(props.tab, [...props.categories.map((c) => c.key), 'history'], props.categories[0]?.key ?? 'interface');
+const tab = useTabUrl(props.tab, [...props.categories.map((c) => c.key), 'history', 'configuracoes'], props.categories[0]?.key ?? 'interface');
 const q = ref('');
 const view = ref('all');
 watch(tab, () => ((q.value = ''), (view.value = 'all')));
@@ -89,6 +92,7 @@ const tabs = computed(() => [
         const list = props.items.filter((i) => i.category === c.key);
         return { key: c.key, label: c.label, icon: CATEGORY_ICON[c.key], count: list.length, tone: list.some((i) => needsAttention(props.reviews[i.key])) ? ('danger' as const) : null };
     }),
+    { key: 'configuracoes', label: 'Configurações', icon: Settings },
     { key: 'history', label: 'Histórico', icon: History, count: props.history.meta.total },
 ]);
 const category = computed(() => props.categories.find((c) => c.key === tab.value) ?? null);
@@ -283,7 +287,8 @@ onMounted(() => {
 
         <PageTabs v-model="tab" :tabs="tabs" label="Categorias de revisão" />
 
-        <template v-if="tab !== 'history'">
+        <AiSettings v-if="tab === 'configuracoes'" :settings="aiSettings" :catalog="modelCatalog" />
+        <template v-else-if="tab !== 'history'">
             <p v-if="category" class="-mt-1 mb-4 max-w-4xl text-sm text-ink-700">{{ category.description }}</p>
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <UiFilterBar>

@@ -4,10 +4,14 @@ namespace App\Services\Review;
 
 use Anthropic\Lib\Streaming\MessageAccumulator;
 use App\Models\ModuleReview;
+use App\Services\Ai\AiProvider;
 use App\Services\Ai\AnthropicService;
+use App\Services\Ai\CodexAccount;
+use App\Services\Ai\OpenAiService;
 use App\Support\Dates;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -46,7 +50,7 @@ class ReviewAgent
 
     protected ReviewTools $tools;
 
-    public function __construct(protected AnthropicService $ai, protected ReviewWorkspace $workspace, protected CheckRunner $checks) {}
+    public function __construct(protected AiProvider $ai, protected ReviewWorkspace $workspace, protected CheckRunner $checks) {}
 
     public function run(ModuleReview $review): ModuleReview
     {
@@ -64,7 +68,7 @@ class ReviewAgent
         $this->target = $target;
         $this->tools = new ReviewTools($review, $this->target, $this->workspace, $this->checks);
         $this->tools->usage = ['input' => 0, 'output' => 0, 'cache_read' => 0, 'cache_write' => 0, 'turns' => 0];
-        $subscription = $this->ai->mode() === 'subscription';
+        $subscription = $this->ai instanceof AnthropicService && $this->ai->mode() === 'subscription';
         $review->fill(['model' => $this->ai->model(), 'started_at' => $review->started_at ?? now(), 'heartbeat_at' => now()])->save();
         $this->tools->log("Revisão de {$this->target->name} ({$this->target->key}) com {$this->ai->model()}, esforço {$this->effort()}".($subscription ? ', pela assinatura Claude (Claude Code).' : '.'));
 
@@ -145,6 +149,26 @@ class ReviewAgent
      */
     protected function callModel(array $messages): array
     {
+        if ($this->ai instanceof CodexAccount) {
+            // O Codex escolhe uma ação por passo. O executor existente valida caminhos, cancelamento e conclusão.
+            $definitions = $this->tools->definitions();
+            $schema = ['type' => 'object', 'additionalProperties' => false, 'required' => ['tool', 'arguments'], 'properties' => [
+                'tool' => ['type' => 'string', 'enum' => array_column($definitions, 'name')],
+                'arguments' => ['type' => 'string', 'description' => 'Objeto JSON com os argumentos da ferramenta escolhida.'],
+            ]];
+            $action = $this->ai->json($this->systemPrompt()."\nEscolha a próxima ferramenta do ODSign. Esquemas: ".json_encode($definitions, JSON_THROW_ON_ERROR), json_encode($messages, JSON_THROW_ON_ERROR), $schema);
+            $args = json_decode($action['arguments'], true, flags: JSON_THROW_ON_ERROR);
+            $id = (string) Str::uuid();
+
+            return ['text' => '', 'stop' => 'tool_use', 'usage' => [], 'content' => [['type' => 'tool_use', 'id' => $id, 'name' => $action['tool'], 'input' => $args]], 'tools' => [['id' => $id, 'name' => $action['tool'], 'input' => $args]]];
+        }
+        if ($this->ai instanceof OpenAiService) {
+            $turn = $this->ai->turn($this->systemPrompt(), $messages, $this->apiTools(), 900, 64000, effort: $this->effort());
+            $u = $turn['usage'];
+            $turn['usage'] = ['input' => $u['input_tokens'], 'output' => $u['output_tokens'], 'cache_read' => $u['cache_read_input_tokens'], 'cache_write' => 0];
+
+            return $turn;
+        }
         $acc = MessageAccumulator::forBetaMessages();
         $stream = $this->ai->client(timeout: 900)->beta->messages->createStream(
             maxTokens: 64000,

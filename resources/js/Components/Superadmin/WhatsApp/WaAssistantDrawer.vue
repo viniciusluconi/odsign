@@ -162,7 +162,7 @@ const referenceHelp = computed(
                 help="Valem para todas as conversas. Ex.: uma promoção em vigor ou como tratar um assunto."
             />
             <p class="text-xs text-ink-700">
-                Modelo: {{ assistant.model }}, escolhido em Integrações › Anthropic. O assistente usa a API key (a assinatura Claude não pode atender clientes) e cada resposta consome tokens da API. A quem pede para falar com
+                O assistente usa {{ assistant.model }}, escolhido em Integrações. Com a OpenAI, o atendimento usa a chave da API ou a assinatura ChatGPT conectada. Com a Anthropic, usa a chave da API. A quem pede para falar com
                 alguém, ele informa o horário de atendimento da equipe: {{ supportHours }} (Jornadas › Ajustes).
             </p>
         </form>

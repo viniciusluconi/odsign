@@ -4,7 +4,8 @@ namespace App\Services\Review;
 
 use App\Models\ModuleReview;
 use App\Models\User;
-use App\Services\Ai\AnthropicService;
+use App\Services\Ai\AiProvider;
+use App\Services\Ai\AiRouting;
 use App\Services\Git\GitRepository;
 use App\Support\Dates;
 use App\Support\Hosting;
@@ -32,7 +33,7 @@ class ModuleReviewService
     /** Trava de quem mexe na fila (pedir e começar a próxima), entre processos e containers (cache no banco). */
     protected const LOCK = 'module-reviews:queue';
 
-    public function __construct(protected AnthropicService $ai, protected CheckRunner $checks, protected GitRepository $git) {}
+    public function __construct(protected AiProvider $ai, protected CheckRunner $checks, protected GitRepository $git) {}
 
     /**
      * Pede a revisão de um ou mais itens: sem nenhuma em andamento, a primeira começa na hora; as outras (e todas, se já
@@ -54,11 +55,12 @@ class ModuleReviewService
             throw ValidationException::withMessages(['review' => 'Escolha o que revisar.']);
         }
         $this->reapStale();
-        $this->assertReady();
+        $choice = AiRouting::saved()['reviews'] ?? null;
+        $this->assertReady(AiRouting::resolve($choice, $user->id, $this->ai));
 
         $created = [];
         $skipped = [];
-        Cache::lock(self::LOCK, 30)->block(10, function () use ($user, $targets, &$created, &$skipped) {
+        Cache::lock(self::LOCK, 30)->block(10, function () use ($user, $targets, $choice, &$created, &$skipped) {
             $active = ModuleReview::whereIn('status', ['running', 'queued'])->pluck('status', 'feature_key');
             foreach ($targets as $key => $target) {
                 $reason = match ($active[$key] ?? null) {
@@ -73,7 +75,7 @@ class ModuleReviewService
 
                     continue;
                 }
-                $created[] = ModuleReview::create(['feature_key' => $key, 'status' => 'queued', 'requested_by' => $user->id]);
+                $created[] = ModuleReview::create(['feature_key' => $key, 'status' => 'queued', 'requested_by' => $user->id, 'ai_choice' => $choice]);
             }
         });
         if (! $created) {
@@ -99,10 +101,14 @@ class ModuleReviewService
                 return null;
             }
             $next = ModuleReview::where('status', 'queued')->orderBy('id')->first();
-            if (! $next || $this->blockers()) {
+            if (! $next) {
                 return null;
             }
-            $next->forceFill(['status' => 'running', 'started_at' => now(), 'heartbeat_at' => now(), 'model' => $this->ai->model()])->save();
+            $provider = AiRouting::resolve($next->ai_choice, $next->requested_by, $this->ai);
+            if ($this->blockers($provider)) {
+                return null;
+            }
+            $next->forceFill(['status' => 'running', 'started_at' => now(), 'heartbeat_at' => now(), 'model' => $provider->model()])->save();
 
             return $next;
         });
@@ -242,7 +248,7 @@ class ModuleReviewService
         $prefixes = ['interface' => InterfaceReviewCatalog::PREFIX, 'integrations' => ReviewTarget::INTEGRATION_PREFIX, 'others' => AppModuleReviewCatalog::PREFIX, 'superadmin' => 'superadmin.'];
         $p = ModuleReview::where('status', '!=', 'queued')
             ->when($key, fn ($q) => $q->where('feature_key', $key))
-            ->when(isset($prefixes[$category]), fn ($q) => $q->where('feature_key', 'like', $prefixes[$category].'%'))
+            ->when(isset($prefixes[$category]), fn ($q) => $q->whereLike('feature_key', $prefixes[$category].'%'))
             ->when($category === 'app', fn ($q) => $q->where(fn ($w) => collect($prefixes)->each(fn ($prefix) => $w->where('feature_key', 'not like', $prefix.'%'))))
             ->with('requester:id,name')
             ->latest('id')
@@ -318,10 +324,10 @@ class ModuleReviewService
     }
 
     /** Recusa o pedido com o primeiro pré-requisito que falta (as mensagens dizem como resolver). */
-    protected function assertReady(): void
+    protected function assertReady(AiProvider $provider): void
     {
-        if (! $this->ai->configured()) {
-            throw ValidationException::withMessages(['review' => 'Configure a integração com a Anthropic (API key ou assinatura Claude) em Integrações › Anthropic para usar as revisões de IA.']);
+        if (! $provider->configured()) {
+            throw ValidationException::withMessages(['review' => 'Configure a OpenAI ou a Anthropic em Integrações para usar as revisões de IA.']);
         }
         if (! $this->checks->hostAgentInstalled()) {
             throw ValidationException::withMessages(['review' => Hosting::shared()
@@ -335,11 +341,12 @@ class ModuleReviewService
     }
 
     /** Pré-requisitos que faltam (para avisar na página antes de clicar). */
-    public function blockers(): array
+    public function blockers(?AiProvider $provider = null): array
     {
+        $provider ??= AiRouting::resolve(AiRouting::saved()['reviews'] ?? null, auth()->id(), $this->ai);
         $out = [];
-        if (! $this->ai->configured()) {
-            $out[] = 'Integração com a Anthropic não configurada: informe a API key ou o token da assinatura Claude em Integrações › Anthropic.';
+        if (! $provider->configured()) {
+            $out[] = 'Configure o provedor de IA em Integrações › OpenAI ou Anthropic.';
         }
         if (! $this->checks->hostAgentInstalled()) {
             $out[] = Hosting::shared()

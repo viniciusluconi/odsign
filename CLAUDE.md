@@ -1,13 +1,13 @@
 # ODSign — notas para agentes
 
 Assinatura eletrônica: app (`app.`), login (`secure.`), links
-curtos (`ods.li`) e app do iPhone (`ios/`). Roda na VPS (docker compose) ou na hospedagem compartilhada da Hostinger
+curtos (`ods.li`) e app do iPhone (`ios/`). Roda na VPS (Docker Compose e PostgreSQL 19) ou na hospedagem compartilhada da Hostinger
 (`HOSTING=shared`, instância em `odsign.io`). O site (`odsign.com.br`) e a central de ajuda (`docs.`) ficam fora deste
 repositório, na Hostinger, e só consomem a API pública (`/api/public/site*`, `/api/openapi.*`). Aqui fica só o essencial; os detalhes estão nos documentos do índice no fim.
 Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit.
 
 ## Stack e portões
-- Laravel 13 (PHP 8.3), Inertia 3, Vue 3 + TS, Tailwind 4. pdf.js sempre pela build `pdfjs-dist/legacy` (a moderna quebra no Safari/iOS); FPDI + TCPDF 6 (fixo em ^6) + qpdf nos PDFs; DomPDF na trilha e no comprovante.
+- Laravel 13 (PHP 8.5), Inertia 3, Vue 3 + TS, Tailwind 4. pdf.js sempre pela build `pdfjs-dist/legacy` (a moderna quebra no Safari/iOS); FPDI + TCPDF 6 (fixo em ^6) + qpdf nos PDFs; DomPDF na trilha e no comprovante.
 - Antes de concluir: `php artisan test`, `npx vue-tsc --noEmit`, `npx eslint resources/js`, `vendor/bin/pint --test` (o CI `.github/workflows/web.yml` roda os mesmos a cada push). Mudou a API v1: `php artisan api:spec`. Mudou a API do app: fixtures do núcleo do iOS.
 - Ajuste de design ao vivo (HMR), só para o superadmin e com o resto em produção: `docker compose --profile hmr up -d vite`; nunca `public/hot`; para os clientes, `npm run build` (`docs/instalacao.md`).
 
@@ -33,6 +33,8 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 - Hospedagem compartilhada (18/11/2026, `docs/hostinger.md`): nada que dependa de processo permanente, Docker ou root
   sem o par do `HOSTING=shared` (filas, agendador e agentes pelo cron do agendador); binário externo por caminho no
   `.env` (`Hosting::binary`) e o PHP de linha de comando por `Hosting::php()`, nunca `'php'` solto num `Process`.
+
+- Revisões de IA › Configurações seleciona conexão e modelo por área. A assinatura Codex serve às ações de Git e versão do titular e às revisões que ele solicitar com essa opção. O atendimento usa API da plataforma (`docs/superadmin.md`, `docs/integracoes.md`).
 
 ## Decisões de produto
 | Data | Decisão | Onde |

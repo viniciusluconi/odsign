@@ -31,11 +31,12 @@ class ModuleReview extends Model
     /** Tamanho máximo do log (caracteres finais mantidos). */
     public const LOG_MAX = 300_000;
 
-    protected $fillable = ['feature_key', 'status', 'summary', 'findings', 'changed_files', 'checks', 'log', 'usage', 'model', 'requested_by', 'cancel_requested', 'heartbeat_at', 'started_at', 'finished_at'];
+    protected $fillable = ['feature_key', 'ai_choice', 'status', 'summary', 'findings', 'changed_files', 'checks', 'log', 'usage', 'model', 'requested_by', 'cancel_requested', 'heartbeat_at', 'started_at', 'finished_at'];
 
     protected function casts(): array
     {
         return [
+            'ai_choice' => 'array',
             'findings' => 'array',
             'changed_files' => 'array',
             'checks' => 'array',

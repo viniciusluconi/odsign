@@ -29,6 +29,8 @@ class AssistantUsageMeter
      * não usa nenhum dos dois.
      */
     public const PRICES = [
+        'gpt-6.2-sol' => ['input' => 2.0, 'cache_write_5m' => 2.5, 'cache_write_1h' => 5.0, 'cache_read' => 0.1, 'output' => 10.0],
+        'gpt-6.2-astra' => ['input' => 8.0, 'cache_write_5m' => 10.0, 'cache_write_1h' => 20.0, 'cache_read' => 0.4, 'output' => 40.0],
         'claude-opus-5-5' => ['input' => 4.0, 'cache_write_5m' => 5.0, 'cache_write_1h' => 8.0, 'cache_read' => 0.2, 'output' => 20.0],
         'claude-sonnet-5-5' => ['input' => 2.0, 'cache_write_5m' => 2.5, 'cache_write_1h' => 4.0, 'cache_read' => 0.1, 'output' => 10.0],
         'claude-haiku-5-5' => [
@@ -87,7 +89,9 @@ class AssistantUsageMeter
                 $this->tokens['cache_write'] += $part['write_5m'] + $part['write_1h'];
                 $this->tokens['cache_read'] += $part['read'];
                 $this->tokens['output'] += $part['output'];
-                $this->cost += self::partCost($part, $this->configured);
+                if (empty($usage['subscription'])) {
+                    $this->cost += self::partCost($part, $this->configured);
+                }
             }
             if (is_string($usage['model'] ?? null) && $usage['model'] !== '') {
                 $this->model = $usage['model'];
@@ -200,6 +204,11 @@ class AssistantUsageMeter
     public static function price(string $model, string $default = AnthropicService::DEFAULT_MODEL, int $prompt = 0): array
     {
         $table = self::PRICES[self::known($model) ?? self::known($default) ?? AnthropicService::DEFAULT_MODEL];
+        if (str_starts_with(self::known($model) ?? self::known($default) ?? '', 'gpt-') && $prompt > 272000) {
+            $table['input'] *= 2;
+            $table['cache_read'] *= 2;
+            $table['output'] *= 1.5;
+        }
         if (isset($table['long']) && $prompt > self::LONG_PROMPT_TOKENS) {
             return $table['long'];
         }

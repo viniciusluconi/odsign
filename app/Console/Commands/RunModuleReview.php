@@ -3,7 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Models\ModuleReview;
-use App\Services\Ai\AnthropicService;
+use App\Services\Ai\AiProvider;
+use App\Services\Ai\AiRouting;
 use App\Services\Review\CheckRunner;
 use App\Services\Review\ModuleReviewService;
 use App\Services\Review\ReviewAgent;
@@ -34,7 +35,7 @@ class RunModuleReview extends Command
             }
 
             $agent = new ReviewAgent(
-                AnthropicService::fromIntegration(),
+                AiRouting::resolve($review->ai_choice, $review->requested_by, app(AiProvider::class)),
                 new ReviewWorkspace(base_path(), ReviewAgent::stateDir($review)),
                 new CheckRunner,
             );

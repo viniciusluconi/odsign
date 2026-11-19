@@ -15,6 +15,8 @@ use App\Models\SupportMessage;
 use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
+use App\Services\Ai\AiRouting;
+use App\Services\Ai\OpenAiService;
 use App\Services\Billing\Coupons;
 use App\Services\Billing\PlanCatalog;
 use App\Services\Docs\ProductReference;
@@ -73,9 +75,9 @@ class SupportTools
     public const SITE_TOOLS = ['buscar', 'ler', 'ver_planos', 'enviar_link_senha', 'enviar_codigo_identidade', 'confirmar_identidade', 'ver_conta', 'ver_envelopes', 'encerrar_atendimento', 'registrar_nota', 'chamar_equipe'];
 
     /** Os Dados do Cliente ainda ficam fora da API (antes do fim do aviso de 30 dias)? Depois da data, tudo volta sozinho. */
-    public static function customerDataHidden(): bool
+    public static function customerDataHidden(?bool $openai = null): bool
     {
-        return ! LegalInfo::anthropicSubprocessor();
+        return ! LegalInfo::anthropicSubprocessor() || ($openai ?? AiRouting::support() instanceof OpenAiService);
     }
 
     /** Dia em que os Dados do Cliente passam a ir à API (13/12/2026). */
@@ -91,9 +93,9 @@ class SupportTools
     }
 
     /** Observação que acompanha os resultados com dados ocultos. */
-    protected static function hiddenNote(): string
+    protected function hiddenNote(): string
     {
-        return 'Até '.self::customerDataFrom().' assuntos de envelopes e nomes de pessoas e de empresas ficam ocultos aqui (proteção dos dados dos clientes): diga que eles aparecem no app ou no próprio convite (e-mail ou mensagem), sem adivinhar.';
+        return (($this->openai ?? AiRouting::support() instanceof OpenAiService) ? 'Neste atendimento, ' : 'Até '.self::customerDataFrom().' ').'assuntos de envelopes e nomes de pessoas e de empresas ficam ocultos aqui (proteção dos dados dos clientes): diga que eles aparecem no app ou no próprio convite (e-mail ou mensagem), sem adivinhar.';
     }
 
     public function __construct(
@@ -104,6 +106,7 @@ class SupportTools
         protected PlanCatalog $plans,
         protected EmailCodes $codes,
         protected ProductReference $reference,
+        protected ?bool $openai = null,
     ) {}
 
     /**
@@ -331,7 +334,7 @@ class SupportTools
     protected function invites(): array
     {
         $ids = WhatsappMessage::where('conversation_id', $this->conversation->id)->whereNotNull('recipient_id')->latest('id')->limit(30)->pluck('recipient_id')->unique()->take(10);
-        $hide = self::customerDataHidden();
+        $hide = self::customerDataHidden($this->openai);
         $list = Recipient::with(['envelope' => fn ($q) => $q->withoutGlobalScopes()->withTrashed()->with(['sender:id,name', 'account:id,name'])])->whereIn('id', $ids)->get()
             ->filter(fn (Recipient $r) => $r->envelope)
             ->map(fn (Recipient $r) => [
@@ -345,7 +348,7 @@ class SupportTools
                 'prazo' => $r->envelope->expires_at ? Dates::date($r->envelope->expires_at) : 'sem prazo',
             ])->values()->all();
 
-        return $list ? ['documentos' => $list, 'observacao' => 'O link pessoal está na mensagem do convite. Reenviar, corrigir o contato ou mudar o prazo cabe a quem enviou.'.($hide ? ' '.self::hiddenNote() : '')]
+        return $list ? ['documentos' => $list, 'observacao' => 'O link pessoal está na mensagem do convite. Reenviar, corrigir o contato ou mudar o prazo cabe a quem enviou.'.($hide ? ' '.$this->hiddenNote() : '')]
             : ['documentos' => [], 'observacao' => 'Este número não recebeu convites de documentos pelo WhatsApp.'];
     }
 
@@ -486,17 +489,17 @@ class SupportTools
     protected function envelopes(User $user, string $search): array
     {
         // Assunto oculto até a data do Acordo: a busca por ele também espera (o resultado revelaria o que o assunto tem).
-        $ignored = self::customerDataHidden() && $search !== '';
+        $ignored = self::customerDataHidden($this->openai) && $search !== '';
         if ($ignored) {
             $search = '';
         }
         // No app, o que a pessoa vê na lista de envelopes; no WhatsApp, administrador vê a conta e os demais, os próprios.
         $q = Envelope::withoutGlobalScopes()->with('recipients')->where('account_id', $user->account_id)->where('is_template', false)->whereNull('deleted_at')
             ->when($this->conversation->isApp(), fn ($q) => $q->visibleFor($user), fn ($q) => $q->when(! $user->isAdmin(), fn ($q) => $q->where('sender_id', $user->id)))
-            ->when($search !== '', fn ($q) => $q->where('subject', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%'))
+            ->when($search !== '', fn ($q) => $q->whereLike('subject', '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%'))
             ->latest('updated_at')->limit(8);
         // Dados do Cliente ocultos: o assunto e os destinatários na ordem de assinatura ("Destinatário 1"), com a situação.
-        $hide = self::customerDataHidden();
+        $hide = self::customerDataHidden($this->openai);
         $list = $q->get()->map(fn (Envelope $e) => [
             'assunto' => $hide ? self::HIDDEN_IN_APP : ($e->subject ?: '(sem assunto)'),
             'situacao' => $e->statusLabel(),
@@ -506,7 +509,7 @@ class SupportTools
             'destinatarios' => $e->recipients->values()->map(fn (Recipient $r, int $i) => ($hide ? 'Destinatário '.($i + 1) : $r->name).': '.(Recipient::STATUS_LABELS[$r->status] ?? $r->status))->all(),
         ])->all();
 
-        $note = $hide ? self::hiddenNote().($ignored ? ' A busca pelo assunto também só volta nessa data: estes são os últimos envelopes.' : '') : null;
+        $note = $hide ? $this->hiddenNote().($ignored ? ' A busca pelo assunto também só volta nessa data: estes são os últimos envelopes.' : '') : null;
 
         return $list ? ['envelopes' => $list] + ($note ? ['observacao' => $note] : [])
             : ['resultado' => $search !== '' ? 'Nenhum envelope com esse assunto.' : 'A conta ainda não tem envelopes.'];

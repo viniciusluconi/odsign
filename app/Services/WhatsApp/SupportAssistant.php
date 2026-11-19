@@ -9,7 +9,10 @@ use App\Models\SupportMessage;
 use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
+use App\Services\Ai\AiProvider;
+use App\Services\Ai\AiRouting;
 use App\Services\Ai\AnthropicService;
+use App\Services\Ai\OpenAiService;
 use App\Services\Billing\PlanCatalog;
 use App\Services\Docs\ProductReference;
 use App\Services\Help\HelpCenter;
@@ -19,6 +22,7 @@ use App\Services\Support\SiteSupport;
 use App\Services\Verification\EmailCodes;
 use App\Support\Brand;
 use App\Support\Dates;
+use App\Support\LegalInfo;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -154,7 +158,10 @@ class SupportAssistant
     /** Canal da resposta em andamento (whatsapp | app | site): prompt e ferramentas de callModel. Null: WhatsApp. */
     protected ?string $channel = null;
 
-    public function __construct(protected AnthropicService $ai, protected WhatsAppService $whatsapp, protected WhatsAppChat $chat, protected HelpCenter $docs) {}
+    public function __construct(protected AiProvider $ai, protected WhatsAppService $whatsapp, protected WhatsAppChat $chat, protected HelpCenter $docs)
+    {
+        $this->ai = AiRouting::resolve(AiRouting::saved()['support'] ?? null, null, $ai);
+    }
 
     /** @return array{enabled: bool, instructions: string, reference_inline: bool} */
     public static function settings(): array
@@ -175,8 +182,8 @@ class SupportAssistant
     public function status(): array
     {
         $issues = [];
-        if (! $this->ai->hasApiKey()) {
-            $issues[] = 'Cadastre a API key em Integrações › Anthropic: o assistente atende clientes e não pode usar a assinatura Claude.';
+        if (! $this->ai->supportConfigured()) {
+            $issues[] = 'Configure a OpenAI em Integrações ou cadastre a API key da Anthropic para o atendimento.';
         }
         if (! $this->whatsapp->configured()) {
             $issues[] = 'Conecte o WhatsApp em Superadmin › WhatsApp › Conexão.';
@@ -201,7 +208,7 @@ class SupportAssistant
      */
     public function appStatus(): array
     {
-        $issues = $this->ai->hasApiKey() ? [] : ['Cadastre a API key em Integrações › Anthropic: o assistente atende clientes e não pode usar a assinatura Claude.'];
+        $issues = $this->ai->supportConfigured() ? [] : ['Configure a OpenAI em Integrações ou cadastre a API key da Anthropic para o atendimento.'];
 
         return ['enabled' => AppSupport::settings()['enabled'], 'ready' => ! $issues, 'issues' => $issues, 'model' => AnthropicService::MODELS[$this->ai->model()] ?? $this->ai->model()];
     }
@@ -214,7 +221,7 @@ class SupportAssistant
      */
     public function siteStatus(): array
     {
-        $issues = $this->ai->hasApiKey() ? [] : ['Cadastre a API key em Integrações › Anthropic: o assistente atende clientes e não pode usar a assinatura Claude.'];
+        $issues = $this->ai->supportConfigured() ? [] : ['Configure a OpenAI em Integrações ou cadastre a API key da Anthropic para o atendimento.'];
 
         return ['enabled' => SiteSupport::settings()['enabled'], 'ready' => ! $issues, 'issues' => $issues, 'model' => AnthropicService::MODELS[$this->ai->model()] ?? $this->ai->model(), 'over_budget' => SiteSupport::overBudget()];
     }
@@ -517,7 +524,7 @@ class SupportAssistant
 
     protected function tools(SupportConversation $c, WhatsappReply|SupportMessage $reply): SupportTools
     {
-        return new SupportTools($c, $reply, $this->chat, $this->docs, app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
+        return new SupportTools($c, $reply, $this->chat, $this->docs, app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class), $this->ai instanceof OpenAiService);
     }
 
     // ---------------------------------------------------------------- modelo
@@ -589,6 +596,9 @@ class SupportAssistant
      */
     protected function callModel(string $system, array $messages): array
     {
+        if ($this->ai instanceof OpenAiService) {
+            return $this->ai->turn($system, $messages, $this->toolParams(), $this->modelTimeout(), 16000);
+        }
         $message = $this->ai->client(timeout: $this->modelTimeout(), enforce: true, maxRetries: self::MODEL_RETRIES)->beta->messages->create(
             maxTokens: 16000,
             messages: $messages,
@@ -706,7 +716,7 @@ class SupportAssistant
         $failed = in_array($item['status'], ['failed', 'skipped'], true) ? ' (não entregue)' : '';
 
         return match ($item['source']) {
-            'ai' => ($this->maskedAnswer($item) ? '[Resposta anterior da IA, oculta até '.SupportTools::customerDataFrom().']' : $text).$failed,
+            'ai' => ($this->maskedAnswer($item) ? ($this->ai instanceof OpenAiService ? '[Resposta anterior da IA, oculta]' : '[Resposta anterior da IA, oculta até '.SupportTools::customerDataFrom().']') : $text).$failed,
             'team' => '[Equipe: '.$item['label'].'] '.$text.$failed,
             'auto' => '[Resposta automática] '.$text.$failed,
             // Avisos de envelope (convite, lembrete, código, concluído) levam assunto e nomes: sempre só o rótulo,
@@ -724,7 +734,12 @@ class SupportAssistant
      */
     protected function maskedAnswer(array $item): bool
     {
-        return SupportTools::customerDataHidden() && ! empty($item['at']) && Carbon::parse((string) $item['at'])->lt(SupportTools::hiddenSince());
+        if (! SupportTools::customerDataHidden($this->ai instanceof OpenAiService) || empty($item['at'])) {
+            return false;
+        }
+        $at = Carbon::parse((string) $item['at']);
+
+        return $at->lt(SupportTools::hiddenSince()) || ($this->ai instanceof OpenAiService && $at->toDateString() >= LegalInfo::ANTHROPIC_SUBPROCESSOR_FROM);
     }
 
     /** Estado desta resposta (muda a cada mensagem; fica fora do prompt em cache). */
@@ -760,8 +775,8 @@ class SupportAssistant
         if ($c->nudged_at) {
             $lines[] = '- O lembrete de inatividade deste atendimento já foi enviado: não repita.';
         }
-        if (SupportTools::customerDataHidden()) {
-            $lines[] = '- Proteção dos dados dos clientes (até '.SupportTools::customerDataFrom().'): assuntos de envelopes, nomes de quem enviou ou recebeu documentos e a empresa de quem enviou aparecem ocultos nas ferramentas, e as suas respostas de antes de '.SupportTools::hiddenSince()->format('d/m/Y').' aparecem ocultas no histórico. Se a pessoa perguntar por eles, diga que estão no app ou no próprio convite (e-mail ou mensagem), sem adivinhar.';
+        if (SupportTools::customerDataHidden($this->ai instanceof OpenAiService)) {
+            $lines[] = '- Proteção dos dados dos clientes'.($this->ai instanceof OpenAiService ? '' : ' (até '.SupportTools::customerDataFrom().')').': assuntos de envelopes, nomes de quem enviou ou recebeu documentos e a empresa de quem enviou aparecem ocultos nas ferramentas, e as suas respostas de antes de '.SupportTools::hiddenSince()->format('d/m/Y').' aparecem ocultas no histórico. Se a pessoa perguntar por eles, diga que estão no app ou no próprio convite (e-mail ou mensagem), sem adivinhar.';
         }
         if ($task) {
             $lines[] = '- Tarefa: '.$task;
@@ -984,8 +999,8 @@ PROMPT;
         if ($c->rating_requested_at) {
             $lines[] = '- Você já perguntou se podia encerrar e o painel mostra os botões da nota. Se a pessoa trouxe outro assunto, siga normalmente.';
         }
-        if (SupportTools::customerDataHidden()) {
-            $lines[] = '- Proteção dos dados dos clientes (até '.SupportTools::customerDataFrom().'): assuntos de envelopes, nomes de quem enviou ou recebeu documentos e a empresa de quem enviou aparecem ocultos nas ferramentas. Se a pessoa perguntar por eles, diga que estão na tela do app (em *Envelopes*), sem adivinhar.';
+        if (SupportTools::customerDataHidden($this->ai instanceof OpenAiService)) {
+            $lines[] = '- Proteção dos dados dos clientes'.($this->ai instanceof OpenAiService ? '' : ' (até '.SupportTools::customerDataFrom().')').': assuntos de envelopes, nomes de quem enviou ou recebeu documentos e a empresa de quem enviou aparecem ocultos nas ferramentas. Se a pessoa perguntar por eles, diga que estão na tela do app (em *Envelopes*), sem adivinhar.';
         }
 
         return implode("\n", $lines);
@@ -1108,8 +1123,8 @@ PROMPT;
         if ($c->rating_requested_at) {
             $lines[] = '- Você já perguntou se podia encerrar e o chat mostra os botões da nota. Se a pessoa trouxe outro assunto, siga normalmente.';
         }
-        if (SupportTools::customerDataHidden()) {
-            $lines[] = '- Proteção dos dados dos clientes (até '.SupportTools::customerDataFrom().'): assuntos de envelopes, nomes de quem enviou ou recebeu documentos e a empresa de quem enviou aparecem ocultos nas ferramentas. Se a pessoa perguntar por eles, diga que estão no app ou no próprio convite (e-mail ou mensagem), sem adivinhar.';
+        if (SupportTools::customerDataHidden($this->ai instanceof OpenAiService)) {
+            $lines[] = '- Proteção dos dados dos clientes'.($this->ai instanceof OpenAiService ? '' : ' (até '.SupportTools::customerDataFrom().')').': assuntos de envelopes, nomes de quem enviou ou recebeu documentos e a empresa de quem enviou aparecem ocultos nas ferramentas. Se a pessoa perguntar por eles, diga que estão no app ou no próprio convite (e-mail ou mensagem), sem adivinhar.';
         }
 
         return implode("\n", $lines);
