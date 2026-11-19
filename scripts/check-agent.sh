@@ -32,11 +32,11 @@ exec 9>"$LOCKS/checks.lock"
 flock -n 9 || exit 0
 cd "$ROOT" || exit 1
 
-node_exec() { # comando no container vite (dev) ou num node:22-alpine temporário (sem o serviço vite)
+node_exec() { # comando no container vite (dev) ou num node:26-trixie-slim temporário (sem o serviço vite)
     if [[ -n "$(docker compose --project-directory "$ROOT" -f docker-compose.yml ps -q --status running vite 2>/dev/null)" ]]; then
         timeout 600 docker compose --project-directory "$ROOT" -f docker-compose.yml exec -T vite sh -c "$1"
     else
-        timeout 600 docker run --rm -v "$ROOT":/var/www/html -w /var/www/html node:22-alpine sh -c "$1"
+        timeout 600 docker run --rm -v "$ROOT":/var/www/html -w /var/www/html node:26-trixie-slim sh -c "$1"
     fi
 }
 
