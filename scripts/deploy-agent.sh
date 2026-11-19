@@ -79,7 +79,7 @@ deploy() { # deploy <versão>
     put_file "$ROOT/VERSION" "$version"
     set_env APP_VERSION "$version"
 
-    step "Atualizando imagens externas (mysql, gotenberg, caddy...)"
+    step "Atualizando imagens externas (postgres, gotenberg, caddy...)"
     run compose pull --ignore-buildable --ignore-pull-failures || true
 
     step "Construindo odsign-php:$version"

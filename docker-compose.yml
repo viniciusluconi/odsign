@@ -35,29 +35,27 @@ services:
     environment:
       PHP_CLI_SERVER_WORKERS: 4
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       gotenberg:
         condition: service_started
 
-  # Banco de produção. Credenciais em .env (DB_DATABASE, DB_USERNAME, DB_PASSWORD, DB_ROOT_PASSWORD); sem porta pública.
-  mysql:
-    labels:
-      com.odsign.version: "${APP_VERSION:-dev}"
-    image: mysql:8.4
+  postgres:
+    image: postgres:19.0
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: "${DB_DATABASE:-odsign}"
-      MYSQL_USER: "${DB_USERNAME:-odsign}"
-      MYSQL_PASSWORD: "${DB_PASSWORD:?defina DB_PASSWORD no .env}"
-      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?defina DB_ROOT_PASSWORD no .env}"
-    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+      POSTGRES_DB: "${DB_DATABASE:-odsign}"
+      POSTGRES_USER: postgres
+      ODSIGN_DB_USER: "${DB_USERNAME:-odsign}"
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin
+      ODSIGN_DB_PASSWORD: "${DB_PASSWORD:?defina DB_PASSWORD no .env}"
+    secrets:
+      - postgres_admin
     volumes:
-      - mysql_data:/var/lib/mysql
-    ports:
-      - "127.0.0.1:3306:3306"
+      - postgres19_data:/var/lib/postgresql
+      - ./docker/postgres/create-app-role.sh:/docker-entrypoint-initdb.d/10-create-app-role.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
       retries: 30
@@ -129,10 +127,14 @@ services:
   gotenberg:
     labels:
       com.odsign.version: "${APP_VERSION:-dev}"
-    image: gotenberg/gotenberg:8
+    image: gotenberg/gotenberg:9.9.0
     ports:
       - "3000:3000"
 
 volumes:
-  mysql_data:
+  postgres19_data:
 
+
+secrets:
+  postgres_admin:
+    file: ${POSTGRES_ADMIN_FILE:-/etc/odsign/postgres-admin}

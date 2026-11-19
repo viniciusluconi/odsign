@@ -1,6 +1,6 @@
 # Produção em app.odsign.com.br: Caddy (80/443) é o único exposto; demais serviços só em localhost.
 # Assets compilados em public/build (npm run build); sem Vite/HMR. E-mail pela integração de e-mail do Superadmin.
-# Banco: serviço mysql (docker-compose.yml). Documentos: integração S3 (bucket odsign-s3-storage).
+# Banco: serviço postgres (docker-compose.yml). Documentos: integração S3 (bucket odsign-s3-storage).
 services:
   app:
     ports: !override
