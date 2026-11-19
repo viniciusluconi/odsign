@@ -76,21 +76,13 @@
 <meta charset="utf-8">
 <title>{{ $isTrail ? 'Trilha de assinaturas' : 'Comprovante de conclusão' }} — {{ $id }}</title>
 <style>
-    {{-- Commissioner (resources/fonts): 400 no normal, SemiBold 600 no negrito e Medium 500 como TrilhaMedia (o DomPDF só conhece
-         normal e negrito por família). --}}
-    @font-face { font-family: 'Trilha'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/Commissioner-Regular.ttf') }}') format('truetype'); }
-    @font-face { font-family: 'Trilha'; font-style: italic; font-weight: normal; src: url('{{ resource_path('fonts/Commissioner-Italic.ttf') }}') format('truetype'); }
-    @font-face { font-family: 'Trilha'; font-style: normal; font-weight: bold; src: url('{{ resource_path('fonts/Commissioner-SemiBold.ttf') }}') format('truetype'); }
-    @font-face { font-family: 'TrilhaMedia'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/Commissioner-Medium.ttf') }}') format('truetype'); }
     /* A4 = 794 × 1123 px. Cabeçalho a 52 px do topo, conteúdo a partir de 123 px, rodapé a 34 px da base. */
     @page { margin: 123px 72px 84px 72px; }
-    * { font-family: 'Trilha'; }
-    body { margin: 0; color: #0E132F; font-size: 10.5px; line-height: 15px; }
+    body { font-family: "DejaVu Sans", sans-serif; margin: 0; color: #0E132F; font-size: 10.5px; line-height: 15px; }
     table { width: 100%; border-collapse: collapse; }
     td { vertical-align: top; padding: 0; }
     b { font-weight: bold; }
     a { color: #2F4BE3; text-decoration: none; }
-    .md { font-family: 'TrilhaMedia'; }
     .muted { color: #575D6F; }
     .keep { page-break-inside: avoid; }
     .newpage { page-break-before: always; }
@@ -101,8 +93,8 @@
     #header .t { font-size: 11.5px; line-height: 16px; font-weight: bold; text-align: right; }
     #header .s { font-size: 10px; line-height: 14px; color: #575D6F; text-align: right; }
     #footer { position: fixed; bottom: -50px; left: 0; right: 0; height: 12px; padding-top: 10px; border-top: 1px solid #DADCE3; font-size: 9.5px; line-height: 12px; color: #575D6F; }
-    /* Imagens e inline-blocks com vertical-align em comprimento: o DomPDF os posiciona pela altura inteira da fonte (1,223 em
-       na Commissioner). */
+    /* Imagens e inline-blocks com vertical-align em comprimento: o DomPDF os posiciona pela altura inteira da fonte (1,164 em
+       na DejaVu Sans). */
     #footer img { width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
     #footer .r { text-align: right; }
 
@@ -154,7 +146,7 @@
     .selo-sig img { max-height: 42px; max-width: 226px; }
     .selo-n { margin-top: 6px; font-size: 14px; line-height: 18px; font-weight: bold; letter-spacing: -0.005em; }
     .selo-m { margin-top: 1px; font-size: 10.5px; line-height: 14px; color: #3C4258; }
-    .selo-f { margin-top: 5px; font-family: 'TrilhaMedia'; font-size: 9.5px; line-height: 12px; color: #575D6F; }
+    .selo-f { margin-top: 5px; font-size: 9.5px; line-height: 12px; color: #575D6F; }
 
         .log td { padding: 4.5px 0; border-bottom: 1px solid #E6E7EC; }
     .log .t { width: 118px; color: #575D6F; }
@@ -225,19 +217,19 @@
 <h1>{{ $docNames ?: $envelope->subject }}</h1>
 <div class="status"><span class="dot"></span><b>{{ $isTrail ? 'Concluído' : $envelope->statusLabel() }}</b>@if ($signers->isNotEmpty()) · {{ $signed }} de {{ $plural($signers->count(), 'assinatura', 'assinaturas') }}@endif</div>
 <table class="meta">
-    <tr><td class="k">Envelope</td><td class="md" colspan="3">{{ $id }}</td></tr>
+    <tr><td class="k">Envelope</td><td colspan="3">{{ $id }}</td></tr>
     @if ($envelope->subject && $docNames !== $envelope->subject)
-        <tr><td class="k">Assunto</td><td class="md" colspan="3">{{ $envelope->subject }}</td></tr>
+        <tr><td class="k">Assunto</td><td colspan="3">{{ $envelope->subject }}</td></tr>
     @endif
-    <tr><td class="k">Remetente</td><td class="md" colspan="3">{{ $envelope->sender?->name }}@if ($envelope->sender?->email) · {{ $envelope->sender->email }}@endif</td></tr>
+    <tr><td class="k">Remetente</td><td colspan="3">{{ $envelope->sender?->name }}@if ($envelope->sender?->email) · {{ $envelope->sender->email }}@endif</td></tr>
     <tr>
-        <td class="k k1">Conta</td><td class="md v1">{{ $envelope->account?->name ?? '—' }}</td>
+        <td class="k k1">Conta</td><td class="v1">{{ $envelope->account?->name ?? '—' }}</td>
         <td class="k k2">Páginas</td>
-        <td class="md v2">{{ $pages }} do documento + @if ($isTrail)<span data-numero="total" style="visibility: hidden">88 desta trilha</span>@else{{ $trailEmbedded ? 'trilha de assinaturas' : '—' }}@endif</td>
+        <td class="v2">{{ $pages }} do documento + @if ($isTrail)<span data-numero="total" style="visibility: hidden">88 desta trilha</span>@else{{ $trailEmbedded ? 'trilha de assinaturas' : '—' }}@endif</td>
     </tr>
     <tr>
-        <td class="k k1">Criado em</td><td class="md v1">{{ $at($envelope->created_at) }}</td>
-        <td class="k k2">Concluído em</td><td class="md v2">{{ $at($isTrail ? $generated : $envelope->completed_at) }}</td>
+        <td class="k k1">Criado em</td><td class="v1">{{ $at($envelope->created_at) }}</td>
+        <td class="k k2">Concluído em</td><td class="v2">{{ $at($isTrail ? $generated : $envelope->completed_at) }}</td>
     </tr>
 </table>
 <div class="hash">
@@ -245,10 +237,10 @@
         <tr>
             <td class="txt">
                 <div class="k">Hash SHA-256 do documento original</div>
-                <div class="v md">{{ $envelope->original_sha256 ?? '—' }}</div>
+                <div class="v">{{ $envelope->original_sha256 ?? '—' }}</div>
                 @unless ($isTrail)
                     <div class="k" style="margin-top: 9px">Hash SHA-256 do documento assinado</div>
-                    <div class="v md">{{ $envelope->final_sha256 ?? '—' }}</div>
+                    <div class="v">{{ $envelope->final_sha256 ?? '—' }}</div>
                 @endunless
                 <div class="u">Confira a autenticidade em <a href="{{ $qrTarget }}"><b>{{ $bare($qrTarget) }}</b></a>{{ $isTrail ? ' enviando este arquivo em PDF.' : '.' }}</div>
             </td>
@@ -271,15 +263,15 @@
                 <div class="n">{{ $r->name }}</div>
                 @if ($rc = Trail::roleContact($r))<div class="rc">{{ $rc }}</div>@endif
                 <table class="kv">
-                    @if ($role = Trail::roleLine($r))<tr><td class="k">Papel</td><td class="md v">{{ $role }}</td></tr>@endif
-                    <tr><td class="k">Autenticação</td><td class="md v">{{ $auth }}</td></tr>
-                    @if ($r->tax_id)<tr><td class="k">{{ \App\Support\TaxId::label($r->tax_id) }}</td><td class="md v">{{ \App\Support\TaxId::format($r->tax_id) }}</td></tr>@endif
-                    @if ($rub = Trail::initialsLine($r, $envelope, $tz))<tr><td class="k">Rubrica</td><td class="md v">{{ $rub }}</td></tr>@endif
-                    @if ($docsSent = Trail::attachmentsLine($r))<tr><td class="k">Documentos</td><td class="md v">{{ $docsSent }}</td></tr>@endif
-                    @unless ($isTrail)<tr><td class="k">Método</td><td class="md v">{{ $r->methodLabel() }}</td></tr>@endunless
-                    <tr><td class="k">{{ $viewer ? 'Visualizou em' : 'Assinou em' }}</td><td class="md v">{{ $at($r->signed_at) }}</td></tr>
-                    @if ($r->signed_ip)<tr><td class="k">IP</td><td class="md v">{{ $r->signed_ip }}</td></tr>@endif
-                    @if ($browser = Trail::browser($r->signed_user_agent))<tr><td class="k">Navegador</td><td class="md v">{{ $browser }}</td></tr>@endif
+                    @if ($role = Trail::roleLine($r))<tr><td class="k">Papel</td><td class="v">{{ $role }}</td></tr>@endif
+                    <tr><td class="k">Autenticação</td><td class="v">{{ $auth }}</td></tr>
+                    @if ($r->tax_id)<tr><td class="k">{{ \App\Support\TaxId::label($r->tax_id) }}</td><td class="v">{{ \App\Support\TaxId::format($r->tax_id) }}</td></tr>@endif
+                    @if ($rub = Trail::initialsLine($r, $envelope, $tz))<tr><td class="k">Rubrica</td><td class="v">{{ $rub }}</td></tr>@endif
+                    @if ($docsSent = Trail::attachmentsLine($r))<tr><td class="k">Documentos</td><td class="v">{{ $docsSent }}</td></tr>@endif
+                    @unless ($isTrail)<tr><td class="k">Método</td><td class="v">{{ $r->methodLabel() }}</td></tr>@endunless
+                    <tr><td class="k">{{ $viewer ? 'Visualizou em' : 'Assinou em' }}</td><td class="v">{{ $at($r->signed_at) }}</td></tr>
+                    @if ($r->signed_ip)<tr><td class="k">IP</td><td class="v">{{ $r->signed_ip }}</td></tr>@endif
+                    @if ($browser = Trail::browser($r->signed_user_agent))<tr><td class="k">Navegador</td><td class="v">{{ $browser }}</td></tr>@endif
                 </table>
             </td>
             <td class="s">
@@ -309,7 +301,7 @@
         <table class="h2"><tr><td><h2>Provas de integridade</h2></td></tr></table>
         <div class="proof">
             <div class="t">Contrato final</div>
-            ID do envelope <b>{{ $id }}</b> · SHA-256 dos bytes exatos do PDF final entregue (documento e trilha): <span class="md">{{ $envelope->final_sha256 ?? '—' }}</span>
+            ID do envelope <b>{{ $id }}</b> · SHA-256 dos bytes exatos do PDF final entregue (documento e trilha): <span>{{ $envelope->final_sha256 ?? '—' }}</span>
             @if (! empty($completedMeta['icp']))<br>{{ $events->firstWhere('action', 'document_sealed')?->description ?? 'Documento assinado digitalmente com o certificado ICP-Brasil da operadora' }}, na conclusão, antes do SHA-256 acima (o carimbo do tempo cobre o arquivo já assinado).@endif
         </div>
         <div class="proof">
@@ -350,7 +342,7 @@
             @foreach ($uploads as $u)
                 <tr>
                     <td class="t">{{ $at($u['file']->created_at) }}</td>
-                    <td class="d"><b>{{ $u['who'] }}</b> · {{ $u['what'] }} · {{ $u['file']->name }} ({{ \App\Support\Trail::size($u['file']->size) }})<br><span class="muted">SHA-256 <span class="md">{{ $u['file']->sha256 }}</span></span></td>
+                    <td class="d"><b>{{ $u['who'] }}</b> · {{ $u['what'] }} · {{ $u['file']->name }} ({{ \App\Support\Trail::size($u['file']->size) }})<br><span class="muted">SHA-256 <span>{{ $u['file']->sha256 }}</span></span></td>
                     <td class="ip">{{ $u['file']->ip ?? '—' }}</td>
                 </tr>
             @endforeach
@@ -368,15 +360,15 @@
                             <h3>{{ $isTrail ? 'Documento assinado digitalmente com certificado ICP-Brasil.' : 'Comprovante selado digitalmente com certificado ICP-Brasil.' }}</h3>
                             <p>A assinatura digital da plataforma foi aplicada a este PDF como última operação e garante a integridade do arquivo.</p>
                             <table class="kv">
-                                <tr><td class="k">Titular</td><td class="md v">{{ $icpSeal['subject_name'] }} (CNPJ {{ $cnpj($icpSeal['cnpj']) }})</td></tr>
-                                <tr><td class="k">Certificado emitido por</td><td class="md v">{{ $icpSeal['issuer_name'] }}</td></tr>
-                                <tr><td class="k">Como verificar</td><td class="md v">No leitor de PDF, em validar.iti.gov.br ou em {{ $bare($verifyPage) }}, enviando {{ $isTrail ? 'este arquivo em PDF' : 'este comprovante ou o documento assinado em PDF' }}</td></tr>
+                                <tr><td class="k">Titular</td><td class="v">{{ $icpSeal['subject_name'] }} (CNPJ {{ $cnpj($icpSeal['cnpj']) }})</td></tr>
+                                <tr><td class="k">Certificado emitido por</td><td class="v">{{ $icpSeal['issuer_name'] }}</td></tr>
+                                <tr><td class="k">Como verificar</td><td class="v">No leitor de PDF, em validar.iti.gov.br ou em {{ $bare($verifyPage) }}, enviando {{ $isTrail ? 'este arquivo em PDF' : 'este comprovante ou o documento assinado em PDF' }}</td></tr>
                             </table>
                             @if (! empty($icpSeal['development']))<div class="dev">CREDENCIAL DE DESENVOLVIMENTO — fictícia, sem validade jurídica (não é ICP-Brasil).</div>@endif
                         @else
                             <h3>Documento assinado eletronicamente com validade jurídica.</h3>
                             <table class="kv">
-                                <tr><td class="k">Como verificar</td><td class="md v">Em {{ $bare($verifyPage) }}, enviando {{ $isTrail ? 'este arquivo em PDF' : 'este comprovante ou o documento assinado em PDF' }}</td></tr>
+                                <tr><td class="k">Como verificar</td><td class="v">Em {{ $bare($verifyPage) }}, enviando {{ $isTrail ? 'este arquivo em PDF' : 'este comprovante ou o documento assinado em PDF' }}</td></tr>
                             </table>
                         @endif
                     </td>
@@ -419,7 +411,7 @@
                                 <td class="c">
                                     <div class="foto">
                                         <table><tr><td class="img">@if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="{{ $doc->sideLabel() }} do documento pessoal">@endif</td></tr></table>
-                                        <div class="cap"><b>{{ $doc->typeLabel() }} · {{ $doc->side === 'back' ? 'verso' : 'frente' }}</b>SHA-256 <span class="md">{{ Trail::shortHash($doc->sha256) }}</span></div>
+                                        <div class="cap"><b>{{ $doc->typeLabel() }} · {{ $doc->side === 'back' ? 'verso' : 'frente' }}</b>SHA-256 <span>{{ Trail::shortHash($doc->sha256) }}</span></div>
                                     </div>
                                 </td>
                             @endforeach
@@ -436,7 +428,7 @@
                             <td class="c">
                                 <div class="foto">
                                     <table><tr><td class="img alta">@if ($photo = Trail::photo($doc))<img src="{{ $photo }}" alt="Selfie com o documento pessoal">@endif</td></tr></table>
-                                    <div class="cap"><b>Selfie · {{ $doc->typeLabel() }}</b>Rosto detectado na moldura e documento ao lado · SHA-256 <span class="md">{{ Trail::shortHash($doc->sha256) }}</span></div>
+                                    <div class="cap"><b>Selfie · {{ $doc->typeLabel() }}</b>Rosto detectado na moldura e documento ao lado · SHA-256 <span>{{ Trail::shortHash($doc->sha256) }}</span></div>
                                 </div>
                             </td>
                             <td class="gap"></td><td class="c"></td>
@@ -459,7 +451,7 @@
                             <td class="c">
                                 <div class="foto">
                                     <table><tr><td class="img sig"><img src="{{ $sig['uri'] }}" alt="Assinatura de {{ $r->name }}"></td></tr></table>
-                                    <div class="cap"><b>Imagem da assinatura</b>SHA-256 <span class="md">{{ Trail::shortHash($sig['sha']) }}</span></div>
+                                    <div class="cap"><b>Imagem da assinatura</b>SHA-256 <span>{{ Trail::shortHash($sig['sha']) }}</span></div>
                                 </div>
                             </td>
                             <td class="gap"></td><td class="c"></td>

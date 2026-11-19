@@ -3,19 +3,16 @@
     tabelas e estilos inline (compatível com Outlook/Gmail), adaptado para celular pela media query. Só cores da paleta:
     branco #FFFFFF, nanquim #0E132F, ultramar #2F4BE3, luz #8EA5FD, névoa #E9EEFF, grafite #575D6F, selo #098356,
     linha #E4E3E4 (+ as de apoio do handoff: #C9D2FA na frase de apoio, #2A3046 no texto e #F0EEF4 na divisória dos
-    detalhes) e danger #EC004C só no status de recusa/anulação. Commissioner em tudo, inclusive no código e nos dados
+    detalhes) e danger #EC004C só no status de recusa/anulação. Fonte do sistema em todo o e-mail, inclusive no código e nos dados
     técnicos (algarismos tabulares, sem fonte monoespaçada). Todo texto vindo de usuários passa por {{ }} ou htmlLine().
     Cantos: o mesmo raio nos quatro (destaque, cartão, botão, caixas e ícones), sem o canto reto do modelo (17/11/2026).
 --}}
 @php
-    $font = "'Commissioner', sans-serif";
+    $font = "-apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
     // Tons das linhas de detalhes: status em 700 na cor da situação; "mono" = dados técnicos (ID, hash) em 500 tabular.
     $tones = ['success' => 'color:#098356;font-weight:700;', 'danger' => 'color:#EC004C;font-weight:700;', 'mono' => 'font-weight:500;font-variant-numeric:tabular-nums;word-break:break-all;'];
     $hasCard = $fromName || $lines || $messages || $details;
     $beforeDetails = $fromName || $lines || $messages;
-    // Commissioner servida pelo app: o mesmo arquivo variável (todos os pesos, recorte latino) que o build do Vite publica
-    // para o app (resources/fonts/web); sem o manifesto do build, o cliente usa a sem serifa dele.
-    $webFont = rescue(fn () => \Illuminate\Support\Facades\Vite::asset('resources/fonts/web/Commissioner-latin.woff2'), null, false);
 @endphp
 <!doctype html>
 <html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
@@ -30,9 +27,6 @@
 <title>{{ $mailSubject }}</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
 <style>
-@if ($webFont)
-    @font-face { font-family: 'Commissioner'; src: url('{{ $webFont }}') format('woff2'); font-weight: 100 900; font-style: normal; }
-@endif
     body { margin: 0 !important; padding: 0 !important; width: 100% !important; background: #FFFFFF; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
     table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
     img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; }
@@ -64,16 +58,16 @@
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
         <tr><td class="od-hero" bgcolor="#0E132F" style="background:#0E132F;border-radius:16px;padding:40px;">
             <img src="{{ $iconUrl }}" width="56" height="56" alt="" style="display:block;width:56px;height:56px;border:0;">
-            <h1 class="od-h1" style="margin:28px 0 0;font-family:{{ $font }};font-size:26px;line-height:34px;font-weight:700;letter-spacing:-0.3px;color:#FFFFFF;">{{ $heading }}</h1>
+            <h1 class="od-h1" style="margin:28px 0 0;font-family:{{ $font }};font-size:26px;line-height:34px;font-weight:600;letter-spacing:-0.3px;color:#FFFFFF;">{{ $heading }}</h1>
             @if ($lead)
-            <p style="margin:10px 0 0;font-family:{{ $font }};font-size:15px;line-height:24px;color:#C9D2FA;">{!! \App\Mail\EnvelopeNotification::htmlLine($lead) !!}</p>
+            <p style="margin:10px 0 0;font-family:{{ $font }};font-size:16px;line-height:24px;color:#C9D2FA;">{!! \App\Mail\EnvelopeNotification::htmlLine($lead) !!}</p>
             @endif
             @if ($code)
             <p style="margin:24px 0 0;font-family:{{ $font }};font-variant-numeric:tabular-nums;font-size:30px;line-height:38px;font-weight:500;letter-spacing:6px;color:#FFFFFF;">{{ $code }}</p>
             @elseif ($actionUrl)
             <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px;">
             <tr><td bgcolor="#8EA5FD" style="background:#8EA5FD;border-radius:10px;mso-padding-alt:14px 26px;">
-                <a href="{{ $actionUrl }}" target="_blank" style="display:inline-block;padding:14px 26px;font-family:{{ $font }};font-size:15px;line-height:20px;font-weight:700;color:#0E132F;text-decoration:none;border-radius:10px;">{{ $actionText ?? 'Abrir' }}</a>
+                <a href="{{ $actionUrl }}" target="_blank" style="display:inline-block;padding:14px 26px;font-family:{{ $font }};font-size:14px;line-height:20px;font-weight:600;color:#0E132F;text-decoration:none;border-radius:10px;">{{ $actionText ?? 'Abrir' }}</a>
             </td></tr>
             </table>
             @endif
@@ -95,7 +89,7 @@
             @endif
             @endif
             @foreach ($lines as $line)
-            <p style="margin:{{ $loop->first ? ($fromName ? '24px' : '0') : '12px' }} 0 0;font-family:{{ $font }};font-size:15px;line-height:24px;color:#2A3046;">{!! \App\Mail\EnvelopeNotification::htmlLine($line) !!}</p>
+            <p style="margin:{{ $loop->first ? ($fromName ? '24px' : '0') : '12px' }} 0 0;font-family:{{ $font }};font-size:16px;line-height:24px;color:#2A3046;">{!! \App\Mail\EnvelopeNotification::htmlLine($line) !!}</p>
             @endforeach
             @foreach ($messages as $message)
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">

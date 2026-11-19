@@ -3,9 +3,9 @@
 /* Base */
 
 body,
-body *:not(html):not(style):not(br):not(tr):not(code) {
+body *:not(html):not(style):not(br):not(tr) {
     box-sizing: border-box;
-    font-family: 'Commissioner', sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     position: relative;
 }
 
@@ -41,21 +41,21 @@ a img {
 h1 {
     color: #0E132F;
     font-size: 18px;
-    font-weight: bold;
+    font-weight: 600;
     margin-top: 0;
     text-align: start;
 }
 
 h2 {
     font-size: 16px;
-    font-weight: bold;
+    font-weight: 600;
     margin-top: 0;
     text-align: start;
 }
 
 h3 {
     font-size: 14px;
-    font-weight: bold;
+    font-weight: 600;
     margin-top: 0;
     text-align: left;
 }
