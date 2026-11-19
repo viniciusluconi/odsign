@@ -3,7 +3,7 @@
 namespace App\Services\Git;
 
 use App\Models\User;
-use App\Services\Ai\AnthropicService;
+use App\Services\Ai\AiProvider;
 use App\Support\Hosting;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
@@ -27,7 +27,7 @@ class GitAssistant
     /** Conteúdo que não sai do servidor (só o nome do arquivo vai para a IA). */
     public const PRIVATE_PATHS = ['.env'];
 
-    public function __construct(protected GitRepository $git, protected AnthropicService $ai) {}
+    public function __construct(protected GitRepository $git, protected AiProvider $ai) {}
 
     /**
      * @return array{commits: list<array{sha: string, message: string, files: int}>}
@@ -52,7 +52,7 @@ class GitAssistant
             throw new RuntimeException('Arquivo(s) de ambiente com credenciais não entram em commit: '.implode(', ', array_slice($env, 0, 5)).'. Inclua no .gitignore ou remova do diretório no servidor.');
         }
         if (! $this->ai->configured()) {
-            throw new RuntimeException('Configure a integração com a Anthropic em Integrações para gerar os commits.');
+            throw new RuntimeException('Configure a OpenAI ou a Anthropic em Integrações para gerar os commits.');
         }
 
         $plan = $this->plan($pending);

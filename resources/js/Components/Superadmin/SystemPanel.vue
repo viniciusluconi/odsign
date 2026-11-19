@@ -124,7 +124,7 @@ const infoRows = computed(() => [
 
 // ---------------------------------------------------------------- integrações
 const { has } = useFeature();
-const integrationNames: Record<string, string> = { asaas: 'Asaas', s3: 'Armazenamento S3', mail: 'E-mail', webhooks: 'Webhooks', github: 'GitHub', anthropic: 'Anthropic', whatsapp: 'WhatsApp', smsmais: 'SMS Mais', sms: 'Comtele (SMS)', freetsa: 'FreeTSA (carimbo do tempo)', icp_seal: 'Selo ICP-Brasil', google: 'Google (login)', google_ads: 'Google Ads (conversões)', meta_ads: 'Meta (conversões)', microsoft_ads: 'Microsoft Ads (conversões)' };
+const integrationNames: Record<string, string> = { asaas: 'Asaas', s3: 'Armazenamento S3', mail: 'E-mail', webhooks: 'Webhooks', github: 'GitHub', anthropic: 'Anthropic', openai: 'OpenAI e ChatGPT', whatsapp: 'WhatsApp', smsmais: 'SMS Mais', sms: 'Comtele (SMS)', freetsa: 'FreeTSA (carimbo do tempo)', icp_seal: 'Selo ICP-Brasil', google: 'Google (login)', google_ads: 'Google Ads (conversões)', meta_ads: 'Meta (conversões)', microsoft_ads: 'Microsoft Ads (conversões)' };
 const integrations = computed(() =>
     d.value.integrations.map((i) => {
         let note: string;
@@ -568,7 +568,7 @@ const showGitFiles = ref(false);
                             <p v-if="!git.ai || !git.token" class="mt-2 text-xs text-ink-700">
                                 Configure em
                                 <Link v-if="has('superadmin.integrations')" :href="route('superadmin.integrations.index', { tab: !git.ai ? 'anthropic' : 'github' })" class="text-accent-600 hover:underline">Integrações</Link
-                                ><template v-else>Integrações</template>: {{ [!git.ai ? 'Anthropic (commits pela IA)' : '', !git.token ? 'GitHub (push)' : ''].filter(Boolean).join(' e ') }}.
+                                ><template v-else>Integrações</template>: {{ [!git.ai ? 'Provedor de IA (commits)' : '', !git.token ? 'GitHub (push)' : ''].filter(Boolean).join(' e ') }}.
                             </p>
                         </template>
                     </template>
@@ -610,8 +610,8 @@ const showGitFiles = ref(false);
                 <p class="text-xs text-ink-700">
                     <template v-if="d.ai.configured">Textos gerados com {{ d.ai.model }} (esforço {{ d.ai.effort }}) a partir dos commits e alterações desde a última versão. Revise antes de confirmar.</template>
                     <template v-else
-                        >Para gerar os textos com IA, configure a integração com a Anthropic em
-                        <Link v-if="has('superadmin.integrations')" :href="route('superadmin.integrations.index', { tab: 'anthropic' })" class="text-accent-600 hover:underline">Integrações</Link
+                        >Para gerar os textos com IA, configure a OpenAI ou a Anthropic em
+                        <Link v-if="has('superadmin.integrations')" :href="route('superadmin.integrations.index', { tab: d.ai.model?.toLowerCase().startsWith('gpt-') ? 'openai' : 'anthropic' })" class="text-accent-600 hover:underline">Integrações</Link
                         ><template v-else>Integrações</template>.</template
                     >
                 </p>

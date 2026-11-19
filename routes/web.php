@@ -401,6 +401,14 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         });
         Route::middleware('superadmin:integrations')->group(function () {
             Route::get('/integracoes', [Superadmin\IntegrationController::class, 'index'])->name('integrations.index');
+            Route::get('/integracoes/openai/codex', [Superadmin\CodexConnectionController::class, 'status'])->name('integrations.codex.status');
+            Route::post('/integracoes/openai/codex', [Superadmin\CodexConnectionController::class, 'connect'])->middleware('throttle:10,1')->name('integrations.codex.connect');
+            Route::delete('/integracoes/openai/codex', [Superadmin\CodexConnectionController::class, 'disconnect'])->middleware('throttle:10,1')->name('integrations.codex.disconnect');
+            Route::post('/integracoes/openai/codex/testar', [Superadmin\CodexConnectionController::class, 'test'])->middleware('throttle:10,1')->name('integrations.codex.test');
+            Route::post('/integracoes/openai/conectar', [Superadmin\OpenAiConnectionController::class, 'connect'])->middleware('throttle:10,1')->name('integrations.openai.connect');
+            Route::get('/integracoes/openai/retorno', [Superadmin\OpenAiConnectionController::class, 'callback'])->middleware('throttle:30,1')->name('integrations.openai.callback');
+            Route::post('/integracoes/openai/assinatura/testar', [Superadmin\OpenAiConnectionController::class, 'test'])->middleware('throttle:10,1')->name('integrations.openai.test');
+            Route::delete('/integracoes/openai/conexao', [Superadmin\OpenAiConnectionController::class, 'disconnect'])->name('integrations.openai.disconnect');
             Route::put('/integracoes/{type}', [Superadmin\IntegrationController::class, 'update'])->name('integrations.update');
             Route::post('/integracoes/oauth/{oauthClient}/ativo', [Superadmin\OAuthClientController::class, 'toggle'])->name('integrations.oauth.toggle');
             Route::post('/integracoes/{type}/testar', [Superadmin\IntegrationController::class, 'test'])->middleware('throttle:30,1')->name('integrations.test');
@@ -443,6 +451,7 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/sistema/acao/{action}', [Superadmin\SystemController::class, 'action'])->name('system.action');
             // Revisões de IA: interface, funcionalidades, módulos do Superadmin, outros módulos e integrações, com a fila.
             Route::get('/revisoes', [Superadmin\ModuleReviewController::class, 'index'])->name('reviews.index');
+            Route::put('/revisoes/configuracoes', [Superadmin\ModuleReviewController::class, 'settings'])->name('reviews.settings');
             Route::post('/revisoes', [Superadmin\ModuleReviewController::class, 'store'])->middleware('throttle:10,1')->name('reviews.store');
             Route::delete('/revisoes/fila', [Superadmin\ModuleReviewController::class, 'clearQueue'])->name('reviews.queue.clear');
             Route::get('/revisoes/{review}', [Superadmin\ModuleReviewController::class, 'show'])->whereNumber('review')->name('reviews.show');

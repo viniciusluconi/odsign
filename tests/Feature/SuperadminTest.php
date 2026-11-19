@@ -149,7 +149,7 @@ class SuperadminTest extends TestCase
     {
         // O sistema fica no Dashboard (antes, a aba Configurações › Sistema).
         $this->get(route('superadmin.system.index'))->assertRedirect(route('superadmin.system.dashboard'));
-        $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->has('system.health')->has('system.details')->missing('system.vps')->missing('system.settings')->has('system.integrations', 15)->where('system.ai.configured', false)->has('system.releases')->has('system.actions'));
+        $this->get(route('superadmin.system.dashboard'))->assertInertia(fn ($p) => $p->has('system.health')->has('system.details')->missing('system.vps')->missing('system.settings')->has('system.integrations', 16)->where('system.ai.configured', false)->has('system.releases')->has('system.actions'));
         $this->post(route('superadmin.system.action', 'clear-cache'))->assertSessionHas('success');
         $this->post(route('superadmin.system.action', 'rm-rf'))->assertNotFound();
     }

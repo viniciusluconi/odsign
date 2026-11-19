@@ -39,3 +39,6 @@ Thumbs.db
 /docs/identidade-visual/Claude outputs/
 /docs/identidade-visual/*/*.mp4
 /.claude/hillclimb/
+
+/storage/codex-accounts/
+/storage/codex-bin/

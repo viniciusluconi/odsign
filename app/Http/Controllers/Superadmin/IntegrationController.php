@@ -10,6 +10,8 @@ use App\Models\SealCertificate;
 use App\Models\Setting;
 use App\Models\WhatsappTemplate;
 use App\Services\Ai\AnthropicService;
+use App\Services\Ai\ChatGptGrant;
+use App\Services\Ai\OpenAiService;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Billing\AsaasClient;
 use App\Services\Git\GitRepository;
@@ -39,6 +41,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -51,6 +54,7 @@ class IntegrationController extends Controller
         's3' => ['key', 'secret', 'region', 'bucket', 'endpoint'],
         'mail' => ['driver', 'host', 'port', 'username', 'password', 'encryption', 'key', 'secret', 'region', 'from_address', 'from_name'],
         'webhooks' => ['timeout'],
+        'openai' => ['mode', 'model', 'effort', 'api_key', 'client_id'],
         'anthropic' => ['mode', 'api_key', 'oauth_token', 'model', 'effort'],
         'github' => ['token'],
         // WhatsApp da plataforma (Cloud API da Meta): exclusivo do Superadmin; contas e usuários não conectam o próprio.
@@ -114,6 +118,8 @@ class IntegrationController extends Controller
             return redirect()->route($page, ['tab' => 'conexao']);
         }
 
+        $grant = new ChatGptGrant($request->user()->id);
+
         return Inertia::render('Superadmin/Integrations', [
             'integrations' => collect(array_keys(self::FIELDS))->mapWithKeys(fn ($type) => [$type => self::presented($type)]),
             'webhookUrl' => route('webhooks.asaas'),
@@ -128,6 +134,7 @@ class IntegrationController extends Controller
                 return $git->isRepo() ? ['url' => $git->remoteUrl(), 'branch' => $git->branch()] : null;
             })(),
             'envFallback' => self::envFallback(),
+            'openai' => ['callback' => ChatGptGrant::callback(), 'connected' => $grant->connected((string) Integration::where('type', 'openai')->first()?->credential('client_id')), 'selected' => $grant->selected()],
             'anthropicModels' => collect(AnthropicService::MODELS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'anthropicModes' => collect(AnthropicService::MODES)->map(fn ($m, $value) => ['value' => $value] + $m)->values(),
             'anthropicEfforts' => collect(AnthropicService::EFFORTS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
@@ -199,6 +206,13 @@ class IntegrationController extends Controller
     {
         abort_unless(isset(self::FIELDS[$type]), 404);
         $request->validate(['active' => ['boolean'], 'credentials' => ['array']] + match ($type) {
+            'openai' => [
+                'credentials.mode' => ['nullable', 'in:api'],
+                'credentials.api_key' => ['nullable', 'string', 'max:1024'],
+                'credentials.model' => ['nullable', Rule::in(OpenAiService::MODELS)],
+                'credentials.effort' => ['nullable', 'in:low,medium,high'],
+                'credentials.client_id' => ['nullable', 'string', 'max:200', 'not_in:dynamic_agent_client'],
+            ],
             'anthropic' => [
                 'credentials.mode' => ['nullable', 'in:'.implode(',', array_keys(AnthropicService::MODES))],
                 'credentials.model' => ['nullable', 'in:'.implode(',', array_keys(AnthropicService::MODELS))],
@@ -321,6 +335,9 @@ class IntegrationController extends Controller
             if ($request->boolean('active') && ! $cert?->hasSecrets()) {
                 return back()->with('error', 'Envie e valide o certificado de selo (.pfx/.p12) antes de ativar o selo.');
             }
+        }
+        if ($type === 'openai' && $request->boolean('active', (bool) $i->active) && ! (new OpenAiService($current))->configured()) {
+            return back()->with('error', 'Informe a chave da API antes de ativar a integração da plataforma.');
         }
         $i->credentials = $current;
         $i->active = $request->boolean('active', $i->active ?? false);
@@ -583,6 +600,11 @@ class IntegrationController extends Controller
                 case 'meta_ads':
                     $msg = MetaConversions::test($c);
                     $ok = true;
+                    break;
+                case 'openai':
+                    (new OpenAiService($c))->complete('Teste de conexão do ODSign.', 'Responda apenas OK.', 1024);
+                    $ok = true;
+                    $msg = 'A OpenAI concluiu uma solicitação com o modelo e a conexão selecionados.';
                     break;
                 case 'anthropic':
                     $ai = new AnthropicService($c['api_key'] ?? null, $c['model'] ?? null, $c['effort'] ?? null, $c['mode'] ?? null, $c['oauth_token'] ?? null);

@@ -19,6 +19,7 @@ return [
 
     // Composer e Node.js da pasta do usuário (troca de versão e verificações de frontend). Vazios: os do PATH.
     'composer' => env('HOSTING_COMPOSER_BIN'),
+    'codex' => env('ODSIGN_CODEX_BIN'),
     'node' => env('HOSTING_NODE_BIN'),
 
     // Cada execução dos workers das filas pelo agendador (só na hospedagem compartilhada) dura até N segundos: o cron

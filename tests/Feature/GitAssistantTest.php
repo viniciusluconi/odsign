@@ -5,12 +5,15 @@ namespace Tests\Feature;
 use App\Http\Controllers\Superadmin\ReleaseController;
 use App\Models\Integration;
 use App\Models\User;
+use App\Services\Ai\AiProvider;
 use App\Services\Ai\AnthropicService;
+use App\Services\Ai\ReleaseNotesGenerator;
 use App\Services\Git\GitAssistant;
 use App\Services\Git\GitRepository;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
 use Tests\TestCase;
@@ -106,6 +109,25 @@ class GitAssistantTest extends TestCase
         $this->assertSame('busca.vue', $this->sh($this->local, 'git show --name-only --pretty=format: HEAD~2'));
         $this->assertSame('Ana Admin <ana@odsign.test>', $this->sh($this->local, 'git log -1 --pretty=format:"%an <%ae>" HEAD~1'));
         $this->assertStringContainsString('linha 1 alterada', $ai->prompts[0]);
+    }
+
+    public function test_openai_generates_notes_and_commits_then_pushes_to_local_remote(): void
+    {
+        Integration::create(['type' => 'openai', 'active' => true, 'credentials' => ['mode' => 'api', 'api_key' => 'test']]);
+        file_put_contents("{$this->local}/novo.txt", "Novo recurso\n");
+        $response = fn ($text) => ['status' => 'completed', 'output' => [['type' => 'message', 'content' => [['type' => 'output_text', 'text' => $text]]]]];
+        Http::preventStrayRequests();
+        Http::fake(['https://api.openai.com/v1/responses' => Http::sequence()
+            ->push($response('Adicionado novo recurso.'))
+            ->push($response(json_encode(['commits' => [['subject' => 'Adiciona recurso', 'body' => '', 'files' => ['novo.txt']]]])))]);
+        $ai = app(AiProvider::class);
+        $notes = (new ReleaseNotesGenerator($ai, $this->local))->generate('notes', []);
+        $this->assertSame('Adicionado novo recurso.', $notes);
+        $git = new GitAssistant($this->repo(), $ai);
+        $git->commit($this->sa);
+        $this->assertSame(1, $git->sync()['pushed']);
+        $this->assertSame('Adiciona recurso', $this->sh($this->tmp, "git --git-dir={$this->remote} log -1 --pretty=format:%s main"));
+        Http::assertSent(fn ($r) => ($r['text']['format']['type'] ?? '') === 'json_schema');
     }
 
     public function test_sync_pushes_when_ahead(): void

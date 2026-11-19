@@ -22,7 +22,7 @@ class ReleaseNotesGenerator
         ':(exclude)*.min.js', ':(exclude)*.map', ':(exclude).env*',
     ];
 
-    public function __construct(protected AnthropicService $ai, protected ?string $repo = null) {}
+    public function __construct(protected AiProvider $ai, protected ?string $repo = null) {}
 
     /**
      * @param  'notes'|'changes'  $kind

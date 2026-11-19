@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CodexConnection from '@/Components/Superadmin/CodexConnection.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
@@ -29,7 +30,7 @@ import { TONE_TEXT } from '@/lib/tones';
 interface I { type: string; active: boolean; credentials: Record<string, string | null>; last_tested_at: string | null; last_test_ok: boolean | null; last_error: string | null }
 type Tone = 'success' | 'danger' | 'warning' | 'neutral';
 interface FreeTsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
-const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; conversionFeeds: { user: string; google: string; microsoft: string; counts: Record<string, Record<string, number>> }; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; oauthClients: OAuthClientRow[] }>();
+const props = defineProps<{ integrations: Record<string, I>; openai: { callback: string; connected: boolean; selected: boolean }; webhookUrl: string; conversionFeeds: { user: string; google: string; microsoft: string; counts: Record<string, Record<string, number>> }; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; oauthClients: OAuthClientRow[] }>();
 
 /** Grupos da visão geral, na ordem em que aparecem. */
 const GROUPS = [
@@ -61,12 +62,13 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada. Desligado até a Política de privacidade 2.11.', icon: BarChart3 },
     { type: 'meta_ads', group: 'ads', name: 'Meta', title: 'Meta (Conversions API)', description: 'Os mesmos marcos para o conjunto de dados do ODSign, pelo servidor, sem pixel: e-mail e celular só em SHA-256. Desligado até a Política de privacidade 2.11.', icon: Megaphone },
     { type: 'microsoft_ads', group: 'ads', name: 'Microsoft Ads', title: 'Microsoft Ads (conversões offline)', description: 'Os marcos de quem clicou num anúncio da Microsoft (msclkid), pelo arquivo de importação. Desligado até a Política de privacidade 2.11.', icon: BarChart3 },
+    { type: 'openai', group: 'dev', name: 'OpenAI', title: 'OpenAI e ChatGPT', description: 'API da plataforma e assinatura pessoal do superadmin para notas de versão e operações de Git.', icon: Sparkles },
     { type: 'anthropic', group: 'dev', name: 'Anthropic', title: 'Anthropic (Claude)', description: 'IA no Superadmin (textos e commits da troca de versão, Revisões de IA), pela API key ou pela sua assinatura Claude; o assistente do Chat do WhatsApp usa só a API key.', icon: Sparkles },
 ];
 
 /** Valores iniciais de campos com padrão (SMS: Painel Novo da Comtele). */
 const withDefaults = (k: string, credentials: Record<string, string | null>) =>
-    k === 'sms' && !credentials.api ? { ...credentials, api: 'v4' } : k === 'meta_ads' && credentials.only_meta === null ? { ...credentials, only_meta: true as never } : { ...credentials };
+    k === 'openai' ? { ...credentials, mode: 'api', model: credentials.model || 'gpt-6.2-sol', effort: credentials.effort || 'medium' } : k === 'sms' && !credentials.api ? { ...credentials, api: 'v4' } : k === 'meta_ads' && credentials.only_meta === null ? { ...credentials, only_meta: true as never } : { ...credentials };
 /** Marcos que podem ir às plataformas de anúncio, com o nome sugerido da conversão (igual ao criado lá). */
 const AD_EVENTS = [
     { key: 'cadastro', label: 'Cadastro', placeholder: 'ODSign - Cadastro' },
@@ -84,6 +86,7 @@ watch(
     (list) => Object.entries(list).forEach(([k, v]) => (forms[k] = { active: v.active, credentials: withDefaults(k, v.credentials) })),
 );
 
+const googleHomepage = computed(() => `https://${props.google.domain}/`);
 const page = usePage();
 /** Erro de validação de um campo das credenciais (ex.: ambiente ou dias do Asaas). */
 const credError = (f: string) => ((page.props.errors ?? {}) as Record<string, string>)[`credentials.${f}`];
@@ -148,6 +151,7 @@ const OFF_IMPACT: Record<string, string> = {
     icp_seal: 'os envelopes concluídos a partir de agora saem sem o selo ICP-Brasil da operadora e a trilha diz só "eletronicamente" (os já selados não mudam).',
     webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
     github: 'o push do código para o GitHub pelo painel (antes da troca de versão) para de funcionar.',
+    openai: 'o sistema volta a usar a integração Anthropic configurada.',
     anthropic: 'param a IA do Superadmin (notas da versão, commits e Revisões de IA) e o assistente do Atendimento, que volta às respostas automáticas.',
 };
 function offText(t: string): string {
@@ -322,6 +326,18 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <div><dt class="text-xs text-ink-700">Branch atual</dt><dd class="text-xs font-medium tabular-nums">{{ gitRemote?.branch ?? '—' }}</dd></div>
                             </dl>
                         </template>
+                        <template v-else-if="current.type === 'openai'">
+                            <UiInput v-model="forms.openai.credentials.api_key" type="password" label="Chave da API da plataforma" autocomplete="new-password" :error="credError('api_key')" />
+
+                            <template v-if="integrations.openai.credentials.client_id">
+                                <UiInput v-model="forms.openai.credentials.client_id" label="Client ID do parceiro SIWC" />
+                                <UiCopyField :value="openai.callback" label="URI de retorno SIWC" what="Endereço" />
+                                <UiButton v-if="!openai.connected" type="button" @click="router.post(route('superadmin.integrations.openai.connect'))">Continuar com ChatGPT (SIWC)</UiButton>
+                                <UiButton v-if="openai.selected" type="button" @click="router.delete(route('superadmin.integrations.openai.disconnect'))">Desconectar SIWC</UiButton>
+                            </template>
+                            <UiSelect v-model="forms.openai.credentials.model" label="Modelo" :options="[{ value: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' }, { value: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' }]" />
+                            <UiSelect v-model="forms.openai.credentials.effort" label="Esforço" :options="[{ value: 'low', label: 'Baixo' }, { value: 'medium', label: 'Médio' }, { value: 'high', label: 'Alto' }]" />
+                        </template>
                         <template v-else-if="current.type === 'anthropic'">
                             <UiField label="Conexão usada">
                                 <UiRadio v-model="forms.anthropic.credentials.mode" name="anthropic-mode" :options="anthropicModes" />
@@ -377,7 +393,9 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <UiInput id="google-client-secret" v-model="forms.google.credentials.client_secret" label="Client secret" placeholder="GOCSPX-..." autocomplete="off" :error="credError('client_secret')" />
                             <div class="space-y-2 rounded-sm border border-ink-100 bg-surface-muted p-3">
                                 <UiCopyField :value="google.redirect_uri" what="Endereço de retorno" label="URI de redirecionamento autorizado (cliente OAuth do tipo Aplicativo da Web)" />
-                                <p class="text-xs text-ink-700">Domínio autorizado na marca (Branding): <b class="font-medium">{{ google.domain }}</b>, confirmado no Search Console.</p>
+                                <UiCopyField :value="googleHomepage" what="Endereço" label="Página inicial pública para Google Auth Platform › Branding" />
+                                <UiCopyField :value="googleHomepage + 'privacidade'" what="Endereço" label="Política de privacidade para o Google" />
+                                <p class="text-xs text-ink-700">Verifique o domínio <b>{{ google.domain }}</b> no <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer" class="underline">Search Console</a> com uma conta proprietária ou editora do projeto OAuth. Depois confira a página inicial em <a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer" class="underline">Branding</a> e reenvie a verificação.</p>
                             </div>
                             <p class="text-xs text-ink-700">Escopos só openid, email e profile (não sensíveis). Para o nome e o logotipo aparecerem na tela do Google, faça a verificação da marca. Com a integração ligada, o botão Continuar com o Google aparece no login e no cadastro.</p>
                         </template>
@@ -425,6 +443,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                 </UiCard>
 
                 <div class="space-y-6">
+                    <CodexConnection v-if="current.type === 'openai'" />
                     <UiCard title="Saúde da conexão">
                         <div class="flex items-start gap-3">
                             <component :is="current.s.icon" :size="20" class="shrink-0" :class="TONE_TEXT[current.s.tone]" />
