@@ -19,7 +19,7 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
   `Components/GlobalSearch.vue`, `Components/UserMenu.vue` e as janelas `CorrectDialog.vue`, `MoveDialog.vue` e
   `VoidDialog.vue`.
 - **Fluxos**: enviar um documento (soltar o arquivo no Início, Preparar, Enviar para assinatura), acompanhar e lembrar
-  quem falta, corrigir, usar um modelo e o envio em massa, achar um envelope pela busca e pelas pílulas, cadastrar
+  quem falta, corrigir, usar um modelo e o envio em massa, achar um envelope pela busca e pelas abas, cadastrar
   contatos, ver relatórios, mudar as configurações da conta e o plano.
 
 ## Padrões e componentes adotados
@@ -28,7 +28,7 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
 |---|---|---|
 | Cabeçalho de lista | `Components/ui/UiPageHeader.vue` | título e as ações da página (uma principal) em todas as listas e em Configurações |
 | Voltar | `Components/ui/UiBackLink.vue` (novo) | página do envelope, envio em massa (detalhe e novo) e `SuperadminLayout` com `back` |
-| Visões da lista | `Components/ui/UiPills.vue` | Envelopes (situações), Modelos, Contatos e Usuários (Todos · Lixeira) |
+| Visões da lista | `Components/ui/UiPageTabs.vue` | Envelopes (situações), Modelos, Contatos e Usuários (Todos · Lixeira) |
 | Filtros | `Components/ui/UiFilterBar.vue`, `UiFilterMenu.vue`, `UiSearchInput.vue`, `UiChip.vue` | busca → filtros → "Limpar filtros" |
 | Tabela | `Components/ui/UiDataTable.vue`, `UiSortHeader.vue`, `UiPagination.vue`, `.ods-table` | célula principal encolhe, colunas secundárias escondidas, o essencial sob o nome |
 | Seleção em lote | `Components/ui/UiCheckbox.vue` (`v-model="selected" :value="id"`) + `UiBulkBar.vue` | Envelopes e Contatos (e as abas de Clientes do Superadmin) |
@@ -84,7 +84,7 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
      pessoal, documentos enviados);
    - o celular sem formatação na confirmação "Enviar as correções?".
 4. Ícones: o WhatsApp com o balão genérico (`MessageCircle`) na página do envelope, enquanto Preparar usa o logotipo
-   (`WhatsAppIcon`, a exceção aos ícones do Hugeicons).
+   (`WhatsAppIcon`, glifo do Bootstrap Icons).
 5. Acessibilidade:
    - o `aria-label` do `UiCheckbox` ia para o `<label>` em volta, não para a caixa ("Selecionar todos" das tabelas);
    - a caixa "Selecionar todos" de Envelopes sem o estado parcial (Contatos já tinha);
@@ -125,9 +125,7 @@ Inertia, permissão ou regra de negócio mudou.
   depende de escolher o padrão.
 - **Contraste do `ink-500` em texto**: segue em metadados pequenos (canal "WhatsApp"/"SMS" sob o celular na página do
   envelope, categoria dos artigos da Ajuda); trocar o token ou os textos é decisão de identidade, como registrado antes.
-- **Notificações em abas, listas em pílulas**: a página Notificações e o sino usam `UiTabs` (Todas · Não lidas ·
-  Arquivadas, filtradas na própria página), enquanto as listas do servidor usam `UiPills`. Mudar pede decidir se as
-  visões da caixa de entrada também vão para o endereço como pílulas.
+- A caixa de entrada usa `UiTabs` para trocar o feed. As listas do servidor usam `UiPageTabs` e cada visão conserva seu endereço, inclusive quando a navegação parte da visão geral.
 - **Restaurar na Lixeira de Contatos**: em Envelopes e Modelos o Restaurar é o botão da linha; em Contatos e Usuários fica
   só no ⋮ (e na seleção em lote). Trazer o botão para a linha muda a coluna de ações dessas tabelas.
 - **Escolher pasta sem rodapé**: "Mover para pasta" (`MoveDialog`) é uma lista de opções que age no clique, sem o rodapé

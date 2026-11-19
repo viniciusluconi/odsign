@@ -2,263 +2,235 @@
 
 ## Para que serve
 
-O ODSign avisa automaticamente as pessoas envolvidas em cada etapa de um envelope: quem precisa assinar, quem recebe cópia e quem enviou. Também envia códigos de segurança, mensagens sobre a conta e cobranças.
+O ODSign avisa as pessoas automaticamente em cada etapa do envelope: envio, lembretes, conclusão, recusa e anulação. Também envia os códigos de verificação e algumas mensagens sobre a conta e o plano.
 
-- **E-mail:** é o canal principal e cobre todos os avisos.
-- **WhatsApp e SMS:** enviam só o essencial, porque cada mensagem tem custo e ocupa o celular da pessoa.
+- **E-mail**: recebe todos os avisos do envelope.
+- **WhatsApp e SMS**: recebem só o essencial, porque cada mensagem tem custo e ocupa o celular da pessoa.
 - Se um aviso falhar, o envelope continua normalmente. A falha não trava a assinatura.
 
-## Quem recebe aviso pelo celular
+## Forma de envio do destinatário
 
-O destinatário só recebe convite e lembrete pelo celular quando a **forma de envio** escolhida para ele é WhatsApp ou SMS e há um celular cadastrado.
+Cada destinatário recebe os avisos pela forma de envio escolhida no envelope: e-mail, WhatsApp ou SMS.
 
-- Se a forma de envio é e-mail e o celular foi informado só para o código de verificação, a pessoa **não** recebe convite nem lembrete no celular.
-- Se a forma de envio é WhatsApp ou SMS e a pessoa também tem e-mail, ela recebe os avisos pelos dois canais.
+- **WhatsApp ou SMS**: a pessoa recebe no celular o convite, os lembretes e, se não tiver e-mail, o aviso de documento concluído.
+- **E-mail com celular informado só para o código**: a pessoa **não** recebe convite nem lembrete no celular. Tudo chega por e-mail, e o celular serve apenas para o código.
+- Convite, reenvio do convite e lembrete enviados pelo celular ficam registrados na trilha de auditoria do envelope.
 
-Avisos que vão pelo celular (WhatsApp ou SMS) para quem tem essa forma de envio:
+## O que vai por cada canal
 
-- **Convite**, inclusive no reenvio e na correção. O novo link substitui o anterior.
-- **Lembrete**: os lembretes automáticos do envelope (até 3) e o aviso de que o prazo está acabando, que traz um novo link pessoal.
-- **Documento concluído**: só para quem **não tem e-mail**, inclusive quem é apenas cópia. Com ele, a pessoa baixa a via assinada e o certificado.
+| Aviso | E-mail | WhatsApp / SMS |
+|---|---|---|
+| Convite (também no reenvio e na correção) | Sim | Sim, se a forma de envio for WhatsApp ou SMS |
+| Lembretes automáticos (até 3) | Sim | Sim, com o novo link pessoal |
+| Documento expira em breve | Sim | Vai como lembrete, com o novo link |
+| Documento concluído | Sim | Só para quem não tem e-mail, inclusive quem é apenas cópia |
+| Recusa, anulação, expiração | Sim | Não |
+| Avisos ao remetente (visualizou, recusou, concluiu) | Sim | Não |
 
-Avisos que vão **só por e-mail**, nunca pelo celular:
+No histórico de mensagens antigas podem aparecer nomes como **Documento recusado**, **Documento anulado**, **Documento expirado**, **Cópia do documento concluído** ou **Envelope concluído (remetente)**. Esses avisos pelo celular foram retirados e hoje só são enviados por e-mail.
 
-- Recusa
-- Anulação
-- Expiração
-- Cópia para quem tem e-mail
-- Todos os avisos para o remetente
+## E-mails para quem assina ou recebe o documento
 
-## E-mails para quem assina ou visualiza
+Todo e-mail traz um quadro com **Documento**, **Status** e **ID do documento**, além de linhas extras conforme o caso. Os e-mails com link pessoal terminam com este aviso:
+
+> Este e-mail contém um link seguro e pessoal para o seu documento. Não encaminhe este e-mail nem o link para outras pessoas.
 
 ### Convite
 
-- **Assunto:** o nome do documento. No reenvio após correção, o assunto começa com **Corrigido:**.
-- **Título:** "[remetente] enviou um documento para você [ação]". O verbo da ação muda conforme o papel da pessoa:
-  - assinar
-  - aprovar
-  - homologar
-  - confirmar o recebimento
-  - visualizar
-- **Botão:** depende do papel da pessoa.
+- **Assunto**: o assunto do documento. Na correção, vem com o prefixo **Corrigido:**.
+- **Título**: "[remetente] enviou um documento para você [ação]". Na correção, "[remetente] corrigiu um documento para você [ação]".
+- **Botão**, conforme o papel da pessoa:
 
-  | Papel | Botão |
-  |---|---|
-  | Assinar | **Revisar e assinar** |
-  | Aprovar | **Revisar e aprovar** |
-  | Homologar | **Revisar e homologar** |
-  | Confirmar o recebimento | **Revisar e confirmar** |
-  | Visualizar | **Revisar documento** |
+| Papel | Botão |
+|---|---|
+| Assinar | **Revisar e assinar** |
+| Aprovar | **Revisar e aprovar** |
+| Homologar | **Revisar e homologar** |
+| Confirmar o recebimento | **Revisar e confirmar** |
+| Visualizar | **Revisar documento** |
 
-- **Texto de abertura:**
-  - Para quem assina: "Revise o documento e assine em poucos minutos, sem precisar criar uma conta."
-  - Para quem visualiza: "Abra o documento pelo botão abaixo, sem precisar criar uma conta."
-- **Mensagens** (aparecem quando o remetente as escreveu):
-  - **Mensagem do remetente**: vale para todos os destinatários.
-  - **Mensagem para você**: mensagem particular para aquela pessoa.
-- **Detalhes do documento:**
-  - **Documento**
-  - **Status**, por exemplo "Aguardando sua assinatura"
-  - **Você assina como**, quando há uma qualificação definida
-  - **Rubrica**: "Todas as páginas, junto com a assinatura", quando pedida
-  - **Documentos pedidos**, quando o remetente pediu anexos
-  - **Disponível até**, quando o envelope tem prazo
-  - **ID do documento**
-- **Aviso no rodapé:** "Este e-mail contém um link seguro e pessoal para o seu documento. Não encaminhe este e-mail nem o link para outras pessoas."
-- O e-mail mostra o nome e o e-mail de quem enviou o documento.
-
-### Convite corrigido
-
-- O assunto começa com **Corrigido:** e o título fica "[remetente] corrigiu um documento para você [ação]".
-- O texto avisa: "O remetente corrigiu o envelope. Revise a versão atualizada pelo botão abaixo; o link anterior deixou de valer."
+- **Detalhes que podem aparecer**:
+  - **Você assina como**: a qualificação da pessoa.
+  - **Rubrica**: "Todas as páginas, junto com a assinatura".
+  - **Documentos pedidos**: os anexos solicitados.
+  - **Disponível até**: o prazo do envelope.
+- **Mensagens**: **Mensagem do remetente** (a mensagem geral do envelope) e **Mensagem para você** (a mensagem privada para aquele destinatário).
+- Quem assina não precisa criar conta.
+- **Na correção**, o e-mail avisa: "O remetente corrigiu o envelope. Revise a versão atualizada pelo botão abaixo; o link anterior deixou de valer."
 
 ### Lembrete
 
-- **Assunto:** começa com **Lembrete:**.
-- **Título:** "Um documento aguarda sua assinatura" ou "Um documento aguarda sua visualização".
-- **Texto:** "[remetente] ainda aguarda você [ação] “[documento]”."
-- **Botão:** **Assinar agora** para quem assina, ou **Revisar documento** para quem visualiza.
+- **Assunto**: **Lembrete:** + o assunto do documento.
+- **Título**: "Um documento aguarda sua assinatura" ou "Um documento aguarda sua visualização".
+- **Botão**: **Assinar agora** para quem assina. Para os outros papéis, o mesmo botão do convite.
 
 ### Expira em breve
 
-- **Assunto:** "Expira em breve: [documento]".
-- **Título:** "O documento expira em breve".
-- **Texto:** "O prazo termina em [data]. Depois disso, o link deixa de funcionar."
-- **Detalhes:** mostram **Expira em**.
-- **Botão:** **Assinar agora** ou **Revisar documento**.
-- Esse aviso traz um **novo link**. Para quem recebe pelo celular, ele chega como lembrete, também com o link novo.
+- **Assunto**: **Expira em breve:** + o assunto do documento.
+- Informa a data de término e avisa: "Depois disso, o link deixa de funcionar."
+- **Botão**: **Assinar agora**, ou **Revisar documento** para quem só visualiza.
+- Esse aviso gera um novo link pessoal. Quem recebe pelo celular ganha o novo link na forma de lembrete.
 
-### Documento concluído
+### Documento concluído e cópia
 
-- **Assunto:** "Concluído: [documento]".
-- **Título:** "O documento foi concluído".
-- **Texto:** "Todas as partes assinaram. A versão final do documento já está disponível."
-- **Botão:** **Ver documento concluído**, para baixar o documento assinado e o certificado de conclusão.
-- **Detalhes:** mostram **Concluído em**, no formato dd/mm/aaaa às HH:mm.
+- **Concluído**:
+  - **Assunto**: **Concluído:** + o assunto do documento.
+  - **Botão**: **Ver documento concluído**, para baixar o documento assinado e o certificado de conclusão.
+  - **Detalhe**: **Concluído em**.
+- **Cópia**:
+  - **Assunto**: **Cópia:** + o assunto do documento.
+  - Enviado a quem foi incluído como destinatário de cópia, quando todas as partes já assinaram.
+  - Tem o mesmo botão **Ver documento concluído**.
 
-### Cópia
+### Recusa (aviso aos demais destinatários)
 
-- Vai para quem foi incluído como destinatário de cópia, depois que todos assinaram.
-- **Assunto:** "Cópia: [documento]".
-- **Título:** "Você recebeu uma cópia".
-- **Botão:** **Ver documento concluído**.
-
-### Recusa (para os demais destinatários)
-
-- **Assunto:** "[nome] recusou: [documento]".
-- **Texto:** "Com a recusa, o documento foi encerrado e não pode mais ser assinado."
-- Mostra o **Motivo da recusa**, ou "Não informado" quando a pessoa não escreveu um motivo.
+- **Assunto**: "[nome] recusou: [documento]".
+- Informa: "Com a recusa, o documento foi encerrado e não pode mais ser assinado."
+- Mostra o **Motivo da recusa**, ou "Não informado" se a pessoa não escreveu nada.
 - Não tem botão e não mostra o e-mail de quem recusou.
 
 ### Anulação
 
-- **Assunto:** "Anulado: [documento]".
-- **Título:** "O documento foi anulado".
-- **Texto:** "[remetente] anulou “[documento]”. Não é mais preciso assinar." e "O link de assinatura não está mais disponível."
-- Mostra o **Motivo da anulação** (ou "Não informado") e a data em **Anulado em**.
+- **Assunto**: **Anulado:** + o assunto do documento.
+- Informa: "Não é mais preciso assinar." e "O link de assinatura não está mais disponível."
+- Mostra o **Motivo da anulação**, ou "Não informado".
 
-## E-mails para quem enviou (remetente)
+## E-mails para o remetente
 
-Os avisos ao remetente vão só por e-mail:
+- **Visualização**:
+  - **Assunto**: "[nome] visualizou: [documento]".
+  - É enviado só na **primeira** vez que a pessoa abre o documento.
+  - **Botão**: **Ver detalhes**.
+  - Não é enviado quando o próprio remetente abre um envelope em que também assina.
+- **Recusa**: tem o mesmo conteúdo do aviso aos destinatários, mais o e-mail de quem recusou e o botão **Ver detalhes**.
+- **Concluído**: tem o título "Seu documento foi concluído" e o botão **Ver documento concluído**.
 
-- **Visualizou**
-  - Enviado quando um destinatário abre o documento **pela primeira vez**.
-  - Botão **Ver detalhes**.
-  - Não é enviado quando o próprio remetente também é destinatário e abre o envelope. O sistema compara os e-mails sem diferenciar maiúsculas e espaços.
-- **Recusou**
-  - Assunto: "[nome] recusou: [documento]".
-  - Mostra o e-mail de quem recusou, o **Motivo da recusa** e **Recusado em**.
-  - Botão **Ver detalhes**.
-- **Concluído**
-  - Título: "Seu documento foi concluído".
-  - Botão **Ver documento concluído**.
+### Como desligar esses e-mails
 
-O remetente pode desligar os e-mails de **visualizou**, **recusou** e **concluído** em **Configurações › Preferências de notificação**. O aviso no sino da plataforma continua aparecendo.
+O remetente pode desligar os e-mails de **visualização**, **recusa** e **conclusão** em **Configurações › Preferências de notificação**. O aviso no sino da plataforma continua aparecendo.
 
-## Mensagens pelo WhatsApp e SMS para destinatários
+## Mensagens no WhatsApp e no SMS
 
-- **WhatsApp:**
-  - A mensagem chega com o nome da pessoa, o documento e quem enviou.
-  - O link vem em um botão: **Revisar e assinar** no convite e no lembrete, ou **Baixar documento** no aviso de conclusão.
-  - O rodapé diz: "Link pessoal: não encaminhe esta mensagem."
-- **SMS:**
-  - O texto é curto e começa com o nome do sistema.
-  - Traz o link pessoal por extenso, em formato de link curto.
-- No envelope, a trilha de auditoria registra o envio pelo celular como **Convite**, **Convite reenviado** ou **Lembrete**.
+### WhatsApp
+
+- As mensagens chegam com um botão que abre o documento, por exemplo **Revisar e assinar** ou **Baixar documento**.
+- O rodapé costuma trazer "Link pessoal: não encaminhe esta mensagem."
+
+### SMS
+
+- O link pessoal vem escrito por extenso, em formato curto (endereço ods.li/…).
+- Os textos padrão são estes:
+
+| Aviso | Texto padrão |
+|---|---|
+| Convite | "ODSign: Olá, [nome]. [remetente] enviou o documento "[documento]" para você assinar: [link]" |
+| Lembrete | "ODSign: lembrete, [nome]: o documento "[documento]", de [remetente], aguarda sua assinatura: [link]" |
+| Concluído | "ODSign: o documento "[documento]" foi assinado por todos. Baixe a via assinada e o certificado: [link]" |
+
+### Sempre vale o link mais recente
+
+Na correção, no reenvio e no aviso de prazo acabando, o novo link substitui o anterior.
 
 ## Códigos de verificação
 
 ### Código para assinar
 
-O código usado para assinar depende da forma de autenticação escolhida pelo remetente:
+O código para assinar é pedido na hora da assinatura e chega de acordo com a forma de autenticação escolhida no envelope:
 
-- **Token por e-mail**
-  - Assunto: "Seu código de assinatura: [código]".
+- **Token por e-mail**:
+  - **Assunto**: "Seu código de assinatura: [código]".
   - O e-mail informa por quantos minutos o código vale.
-- **Código pelo WhatsApp** ou **Código por SMS**
-  - Pedido na hora de assinar.
-  - Em envelopes antigos, esse código também era usado para abrir o documento.
-- O código é pessoal e vale só para aquela assinatura. Se a pessoa não pediu o código, pode ignorar a mensagem: ninguém assina sem ele.
+  - Avisa: "Não o informe a ninguém, nem a quem disser falar em nome do ODSign."
+- **Código pelo WhatsApp** e **Código por SMS**: chegam no celular informado.
+- O código do signatário sai **mesmo com a cota do plano esgotada**, para não travar a assinatura de um envelope já enviado.
+
+**Erro**: "Não foi possível enviar o código por e-mail agora. Tente de novo em instantes."
+
+- **Como resolver**: aguardar alguns instantes e pedir o código de novo. O código não fica valendo se o e-mail não saiu.
 
 ### Códigos da conta
 
-- **Confirmação do celular**: pedida no primeiro acesso e na troca de número. Chega por WhatsApp ou SMS.
-- **Recuperação de senha**: em **Esqueci minha senha**, o código por WhatsApp ou SMS é uma alternativa ao link por e-mail.
-- **Código para entrar** (SMS):
-  - Usado em **Receber código por SMS**, na tela de login.
-  - Também confirma a primeira entrada com o Google numa conta já usada.
-- **Código do cadastro** (SMS): confirma o celular no cadastro **Experimente grátis**. A conta só é criada depois desse código.
+- **Confirmação do celular**: no primeiro acesso e na troca de número, por WhatsApp ou SMS.
+- **Recuperação de senha**: em "Esqueci minha senha", como alternativa ao link por e-mail.
+- **Código para entrar**: opção **Receber código por SMS** no login. Também é usado para confirmar a primeira entrada com o Google numa conta já usada.
+- **Código do cadastro**: no **Experimente grátis**, por SMS. A conta só é criada depois da confirmação.
+- Esses códigos **não contam na cota** do plano e nunca são barrados.
 
-### Código para confirmar identidade no atendimento
+### Código do atendimento
 
-- Quando alguém pede atendimento pelo WhatsApp ou pelo chat do site, pode receber por e-mail o assunto "Código para confirmar sua identidade: [código]".
-- No pedido feito pelo WhatsApp, o e-mail mostra parte do número da conversa.
-- A pessoa deve digitar o código **somente na mesma conversa** em que pediu atendimento.
-- A equipe nunca pede esse código por telefone, e-mail ou outro número.
+Quando a pessoa pede atendimento pelo WhatsApp do ODSign ou pelo chat do site, ela pode receber por e-mail um "Código para confirmar sua identidade".
+
+- O código deve ser digitado **somente na mesma conversa** em que o atendimento foi pedido.
+- A equipe do ODSign nunca pede esse código por telefone, e-mail ou outro número.
+- Se a pessoa não pediu atendimento, basta ignorar o e-mail.
 
 ## Cota do plano
 
-Os envios por WhatsApp e SMS para destinatários contam na cota mensal do plano. Isso vale para:
+- Contam na cota mensal de WhatsApp ou de SMS do plano:
+  - convite;
+  - lembrete;
+  - documento concluído;
+  - código do signatário.
+- Só o código do signatário sai com a cota esgotada. Os demais avisos dessa lista não têm essa exceção.
+- **Não contam na cota**:
+  - códigos da conta;
+  - mensagens de relacionamento e da conta;
+  - cobranças da plataforma.
 
-- convite
-- lembrete
-- documento concluído
-- código do signatário
-
-O **código do signatário** sai mesmo com a cota esgotada, para não travar a assinatura de um envelope já enviado.
-
-Não contam na cota:
-
-- códigos de acesso da conta (confirmação do celular, recuperação de senha, código para entrar e código do cadastro)
-- mensagens sobre a conta e o relacionamento
-- respostas do atendimento
-- SMS de cobrança
-
-## Mensagens sobre a conta (WhatsApp)
+## Mensagens sobre a conta e o plano (WhatsApp)
 
 ### Mensagens da conta
 
-Estas mensagens sempre podem ser enviadas, porque tratam da própria conta:
+Estas mensagens são sempre enviadas:
 
-- **Boas-vindas**: na hora do cadastro público, com o plano e os primeiros passos.
-- **Boas-vindas da equipe**: no primeiro acesso de um usuário criado por um administrador. Mostra a conta e o perfil do usuário.
-- **Pedido aguardando pagamento**: 2 horas e 24 horas depois de um pedido de plano por Pix ou boleto ainda sem pagamento.
-- **Cartão recusado**: 15 minutos depois de uma recusa do cartão na contratação, se o plano ainda não foi contratado. Sugere tentar outro cartão, Pix ou boleto.
-- **Plano ativado**: quando o pagamento que ativa ou troca o plano é confirmado.
+- **Boas-vindas**: logo após o cadastro.
+- **Boas-vindas da equipe**: no primeiro acesso de um usuário criado por um administrador.
+- **Pedido aguardando pagamento**: 2 e 24 horas depois de um pedido por Pix ou boleto ainda sem pagamento.
+- **Cartão recusado**: 15 minutos depois da recusa do cartão, se o plano ainda não foi contratado.
+- **Plano ativado**: quando o pagamento é confirmado.
 
-### Mensagens promocionais
+### Mensagens de dicas e ofertas
 
-Estas mensagens não vão para quem pediu para parar:
-
-- **Dica do primeiro envio**: 2 dias depois do cadastro, às 10h, se a conta ainda não enviou nada.
-- **Oferta de ajuda**: 7 dias depois do cadastro sem nenhum envio, ou após 60 dias sem envios numa conta que já usou.
+- **Dica do primeiro envio**: 2 dias após o cadastro, às 10h, se a conta ainda não enviou nada.
+- **Oferta de ajuda**: 7 dias sem nenhum envio desde o cadastro, ou 60 dias sem envios numa conta que já usou.
+- **Boas-vindas de parceiro**: para contas indicadas por um parceiro.
 - **Primeira conclusão**: 1 hora depois do primeiro envelope concluído, com a pergunta "Como foi a experiência?".
-- **80% do limite do plano**: quando a conta chega a 80% dos envelopes do mês e existe um plano acima. Vai para administradores.
-- **Limite do plano atingido**: quando a conta usa todos os envelopes do mês e existe um plano acima. Vai para administradores.
+- **80% do limite do plano** e **Limite do plano atingido**: para administradores, quando existe um plano acima do atual.
 
-Para deixar de receber as mensagens promocionais, toque em **Parar promoções** na própria mensagem. As mensagens da conta continuam chegando.
-
-### Contatos do chat do site
-
-Quem conversou no chat do site e não tem cadastro pode receber até três mensagens pelo WhatsApp:
-
-- **Retorno**: 1 dia depois da conversa.
-- **Como funciona**: 4 dias depois.
-- **Planos**: 9 dias depois.
-
-Essas mensagens não vão para quem pediu para parar ou respondeu "Agora não" às ofertas no chat.
+**Como parar**: o botão **Parar promoções** tira a pessoa das mensagens de dicas e ofertas. As mensagens da conta continuam chegando.
 
 ### Resposta do atendimento
 
-- Se a equipe responde no chat do site e a pessoa já saiu dele, a resposta vai para o WhatsApp informado no chat.
-- O envio é limitado a no máximo um aviso a cada 30 minutos por conversa.
-- Se a pessoa responder pelo WhatsApp, a conversa continua por lá.
+Se a equipe responder no chat do site e a pessoa já tiver saído, a resposta vai para o WhatsApp informado no chat.
 
-## Cobranças por SMS
+- O limite é de um aviso a cada 30 minutos por conversa.
+- A conversa pode continuar pelo WhatsApp.
 
-- **Lembrete de vencimento**: alguns dias antes do vencimento da mensalidade, com o link de pagamento. Não é enviado para assinaturas no cartão de crédito, que são cobradas automaticamente.
-- **Cobrança em atraso**: enviada em alguns dias de atraso enquanto a fatura não é paga. O texto pede para regularizar e evitar a suspensão.
+## Cobranças da plataforma (SMS)
 
-## Mensagens de erro
-
-- **"Não foi possível enviar o código por e-mail agora. Tente de novo em instantes."**
-  - Quando aparece: o código de assinatura (ou de atendimento) não saiu por e-mail. Nesse caso, ele não fica valendo.
-  - Como resolver: aguarde um pouco e peça o código de novo na mesma tela ou conversa.
+- **Lembrete de vencimento**: alguns dias antes do vencimento da mensalidade, com o link de pagamento. Não é enviado para planos pagos no cartão de crédito, que são cobrados automaticamente.
+- **Cobrança em atraso**: em alguns dias de atraso, enquanto a fatura estiver em aberto, com o link para regularizar.
 
 ## Dúvidas comuns
 
-- **Não recebi o convite por e-mail.**
-  - Confira a caixa de spam e lixo eletrônico.
-  - Confirme com o remetente se o e-mail cadastrado está correto.
-  - O remetente pode reenviar o convite.
-- **O link do e-mail ou da mensagem não funciona.** Um link deixa de valer quando:
-  - o envelope foi corrigido ou o convite foi reenviado (vale o link mais recente);
-  - chegou o aviso de que o prazo está acabando (vale o link novo);
-  - o prazo terminou;
-  - o documento foi recusado ou anulado.
-- **Recebo pelo WhatsApp, mas não chegou aviso de recusa ou anulação.** É o esperado: esses avisos vão só por e-mail.
-- **Recebo por WhatsApp ou SMS e não recebi o documento concluído no celular.** Se você tem e-mail cadastrado, o aviso de conclusão vai só por e-mail, com o link para baixar.
-- **Sou remetente e não recebo avisos no WhatsApp.** É o esperado: os avisos ao remetente vão só por e-mail. Se também não chegam por e-mail, veja se não estão desligados em **Configurações › Preferências de notificação**.
-- **Assinei meu próprio envelope e não recebi "visualizou".** É o esperado: o remetente não recebe aviso quando ele mesmo abre o envelope.
-- **Posso encaminhar o e-mail para outra pessoa assinar?** Não. O link é pessoal. Peça ao remetente para incluir ou corrigir o destinatário.
-- **Alguém pediu meu código.** Não informe o código a ninguém, nem a quem disser falar em nome do ODSign. Ele só deve ser digitado na tela de assinatura ou na conversa em que você pediu atendimento.
+**"O signatário não recebeu o convite no WhatsApp/SMS."**
+- Confira se a forma de envio dele é WhatsApp ou SMS. Com forma de envio e-mail, o celular serve só para o código.
+- Confira se o número está correto.
+- Confira se ainda há cota de mensagens no plano.
+
+**"O link antigo não abre."**
+- Depois de correção, reenvio ou aviso de prazo acabando, o link anterior deixa de valer.
+- Use a mensagem mais recente.
+- Se o envelope foi anulado ou recusado, o link não fica mais disponível.
+
+**"A recusa ou a anulação não chegou no WhatsApp."**
+- Esses avisos vão só por e-mail.
+
+**"Não estou recebendo o e-mail de conclusão, visualização ou recusa."**
+- Verifique **Configurações › Preferências de notificação**. O aviso no sino continua aparecendo.
+
+**"O destinatário não tem e-mail. Como ele recebe o documento final?"**
+- Ele recebe pelo WhatsApp ou SMS, com o link para baixar a via assinada e o certificado de conclusão. Isso vale também para quem é apenas cópia.
+
+**"Recebi um código que não pedi."**
+- Ignore a mensagem e não compartilhe o código. Sem ele, ninguém assina nem acessa a conta.

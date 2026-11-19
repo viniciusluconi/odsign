@@ -51,7 +51,7 @@ Na visão **Lixeira**, o menu tem só **Restaurar**. A mensagem é "Contato rest
 
 ## Ações em lote
 - Marque a caixa ao lado de cada contato. A caixa do cabeçalho (**Selecionar todos**) marca todos os contatos da página atual.
-- Uma barra mostra "1 selecionado" ou "N selecionados". Ela também permite limpar a seleção.
+- Uma barra fixa no rodapé mostra quantos contatos estão selecionados. Ela também permite limpar a seleção.
 - Na visão **Todos**, o botão da barra é **Excluir**. A mensagem é "N contato(s) excluído(s)." e traz **Desfazer**.
 - Na visão **Lixeira**, o botão da barra é **Restaurar**. A mensagem é "N contato(s) restaurado(s)."
 

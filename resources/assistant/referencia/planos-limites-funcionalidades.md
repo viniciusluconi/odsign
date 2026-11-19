@@ -1,119 +1,147 @@
 # Planos, limites e funcionalidades
 
 ## Para que serve
-- Mostra o que cada plano inclui: limites de uso (envelopes, usuários, WhatsApp e SMS) e funcionalidades.
-- Explica o plano gratuito de entrada, o teste grátis dos planos pagos e o plano anual.
-- Explica o que acontece com a conta quando o período grátis, o teste ou um plano cancelado chega ao fim.
-- Os preços, limites e textos dos planos vêm sempre do cadastro de planos do ODSign. São os mesmos no site e no app.
+Mostra os planos disponíveis, o que cada um inclui (limites mensais e funcionalidades) e as regras do plano gratuito, do teste grátis e do fim de um plano. Preços, limites, textos e funcionalidades vêm do cadastro de planos do ODSign. Consulte sempre a tela ou o site para ver valores e números atuais.
 
-## Onde ver
-- No site do ODSign, na página de planos.
-- No app, na tela **Plano e cobrança**.
-- As duas mostram os mesmos cartões, o mesmo comparativo e a mesma seção **Incluído em todos os planos**.
+## Onde fica
+- No app: **Configurações › Plano e cobrança**.
+- No site do ODSign, na página de planos, com os mesmos cartões e o mesmo comparativo.
 
-## O cartão de cada plano
-- Cada cartão traz o nome do plano e, quando cadastrados, uma descrição, um selo de destaque e uma lista de benefícios.
-- **Mensal e anual no mesmo cartão:** quando o plano tem versão mensal e anual, as duas aparecem juntas.
+## Cartões dos planos
+Cada cartão junta o plano mensal e o anual correspondente. Ele pode mostrar:
+- **Nome**, descrição, selo de destaque e lista de benefícios.
+- **Preço por ciclo (mensal ou anual):**
+  - O preço exibido já tem o desconto do plano. O preço de tabela pode aparecer ao lado.
   - No anual, aparece também o valor equivalente por mês.
-  - Quando o anual sai mais barato que 12 meses do mensal, o cartão mostra a economia em porcentagem e em reais.
-  - Quando a economia equivale a um número inteiro de meses, o cartão mostra também quantos meses saem grátis.
-  - A porcentagem de economia é sempre arredondada para baixo, para nunca prometer mais do que o desconto real.
-- O site pode exibir o selo **Economize até X%**, com a maior economia do anual entre os planos.
-- **Preço:** o valor exibido já considera o desconto do plano, quando houver. É esse valor que a contratação online cobra a cada ciclo.
-- **Linhas de limite do cartão:**
-  - **Usuários ilimitados**, **1 usuário** ou "N usuários".
-  - **Envelopes ilimitados** ou "N envelopes por mês".
-  - **WhatsApp ilimitado** ou "N mensagens de WhatsApp por mês". Não aparece se o plano não inclui WhatsApp.
-  - **SMS ilimitado** ou "N SMS por mês". Não aparece se o plano não inclui SMS.
-  - **Armazenamento ilimitado**, em todos os planos.
-- **O que o plano traz a mais:** o cartão lista as funcionalidades que ele tem e o plano anterior da lista não tem. O que vale em todos os planos não se repete nos cartões.
-- **Botão do cartão:**
-  - **Começar grátis** no plano gratuito.
-  - **Testar grátis por X dias** em plano pago com teste grátis.
-  - **Assinar agora** nos demais.
-  - Alguns planos podem ter um texto de botão próprio.
+- **Economia do anual:** percentual e valor economizados em relação a 12 meses do mensal.
+  - O percentual é arredondado para baixo e nunca promete mais do que o cliente realmente economiza.
+  - Quando a conta fecha certinho, aparece também quantos meses saem "de graça".
+  - No topo pode aparecer o selo **Economize até X%**, com a maior economia entre os planos.
+- **Limites do plano**, gerados automaticamente a partir do cadastro:
+  - **Usuários ilimitados**, **1 usuário** ou **N usuários**.
+  - **Envelopes ilimitados** ou **N envelopes por mês**.
+  - **WhatsApp ilimitado** ou **N mensagens de WhatsApp por mês**. A linha não aparece se o plano não inclui WhatsApp.
+  - **SMS ilimitado** ou **N SMS por mês**. A linha não aparece se o plano não inclui SMS.
+  - **Armazenamento ilimitado**.
+- **Tudo do plano anterior, e mais:** lista só as funcionalidades que este plano tem e o anterior não tem.
+- **Botão de contratação**, com um destes textos:
+  - **Começar grátis**, no plano gratuito.
+  - **Testar grátis por X dias**, quando o plano pago oferece teste.
+  - **Assinar agora**, nos demais casos.
+  - Um texto próprio definido para aquele plano.
 
-## Comparativo entre os planos
-O comparativo mostra só o que muda de um plano para outro, organizado nestes grupos:
-
-- **Uso**
-  - **Envelopes por mês:** cada envio para assinatura conta um envelope, com quantos documentos e destinatários precisar.
-  - **Usuários:** pessoas da sua equipe com acesso à conta.
-  - **Mensagens de WhatsApp por mês:** convites, lembretes, avisos e códigos (como o token de assinatura) enviados pelo WhatsApp da plataforma.
-  - **SMS por mês:** os mesmos tipos de mensagem, enviados por SMS.
-  - **Armazenamento:** **Ilimitado**.
-- **Envio e assinatura:** **Modelos reutilizáveis**, **Envio em massa por planilha**, **Documentos pedidos a quem assina**, **Lembretes automáticos e validade**, **Conversão de Word (DOCX) em PDF**.
+## Comparativo de planos
+Mostra apenas o que muda de um plano para outro. Está organizado nestes grupos:
+- **Uso:**
+  - **Envelopes por mês**, **Usuários**, **Mensagens de WhatsApp por mês**, **SMS por mês** e **Armazenamento** (**Ilimitado**).
+  - Um limite que nenhum plano inclui não aparece, por exemplo SMS quando nenhum plano tem SMS.
+- **Envio e assinatura:** **Modelos reutilizáveis**, **Envio em massa por planilha**, **Documentos pedidos a quem assina**, **Lembretes automáticos e validade** e **Conversão de Word (DOCX) em PDF**.
 - **Segurança:** **Código de acesso para o signatário**.
-- **Organização e gestão:** **Pastas**, **Relatórios**, **Ações em lote**.
+- **Organização e gestão:** **Pastas**, **Relatórios** e **Ações em lote**.
 - **Integrações:** **Webhooks de saída**.
 
-Regras do comparativo:
-- Um limite aparece como **Ilimitado**, como um número ou como não incluído.
-- Um limite que nenhum plano inclui (por exemplo, SMS em nenhum plano) não aparece.
-- Uma funcionalidade igual em todos os planos sai do comparativo e vai para **Incluído em todos os planos**.
+Uma funcionalidade igual em todos os planos sai do comparativo e vai para **Incluído em todos os planos**.
 
 ## Incluído em todos os planos
-- **Destaques do topo:**
-  - **Usuários ilimitados**, **WhatsApp ilimitado**, **Envelopes ilimitados** e **SMS ilimitado** aparecem só quando são ilimitados em todos os planos.
-  - **Armazenamento ilimitado** aparece sempre.
-- **Envio e gestão:**
-  - Sempre aparecem: **Envio de documentos para assinatura**, **Contatos**, **Assinatura pelo computador ou celular**, **Papel na assinatura e testemunhas**, **Rubrica em todas as páginas** e **API REST**.
-  - As demais funcionalidades desse grupo aparecem só quando valem em todos os planos.
-- **Autenticação de quem assina:** **Link pessoal e token por e-mail**, **Assinatura manuscrita desenhada na tela**, **Documento pessoal pela câmera** e **Selfie com documento**. O código de acesso entra aqui só se valer em todos os planos.
-- **Validade e segurança:** **Trilha de assinaturas e comprovante de conclusão**, **Selo ICP-Brasil no documento concluído** e **Verificação pública por código**.
-- Também fazem parte de todos os planos: **Entrar com o Google** e **Entrar com código por SMS**.
+**Destaques do topo.** Cada destaque só aparece quando vale para todos os planos:
+- **Usuários ilimitados**
+- **WhatsApp ilimitado**
+- **Envelopes ilimitados**
+- **SMS ilimitado**
+- **Armazenamento ilimitado**
 
-## Limites do plano
-- São quatro: envelopes por mês, usuários, mensagens de WhatsApp por mês e SMS por mês.
-- Cada limite pode ser ilimitado, ter um número definido ou não estar incluído no plano.
-- Uma conta pode ter limites personalizados combinados com o ODSign. Nesse caso, eles valem no lugar dos limites do plano.
+**Envio e gestão:**
+- **Envio de documentos para assinatura**
+- **Assinatura pelo computador ou celular**: quem assina não precisa de conta nem de aplicativo.
+- **Papel na assinatura e testemunhas**
+- **Rubrica em todas as páginas**
+- **Contatos**
+- **API REST**
+- As funcionalidades que estiverem ligadas em todos os planos, como modelos, lembretes, pastas, relatórios e webhooks.
 
-## Como as funcionalidades valem para a sua conta
-- Em geral, a conta tem as funcionalidades do plano.
-- Em casos especiais, o ODSign pode ligar ou desligar uma funcionalidade só para a sua conta ou só para um usuário. Esse ajuste vale acima do plano.
-- **Envio em massa por planilha depende de Modelos:** sem a funcionalidade de modelos, o envio em massa não fica disponível, nem no app nem no site.
+**Autenticação de quem assina:**
+- **Link pessoal e token por e-mail**: código de 6 dígitos enviado ao e-mail.
+- **Assinatura manuscrita desenhada na tela**
+- **Documento pessoal pela câmera**
+- **Selfie com documento**
+- **Código de acesso**, quando estiver em todos os planos.
 
-## Plano gratuito de entrada
-- É o plano de preço zero, com o botão **Começar grátis**.
-- Vale pelo número de dias indicado no plano, contando a partir do dia em que a conta entra nele (o primeiro dia conta).
+**Validade e segurança:**
+- **Trilha de assinaturas e comprovante de conclusão**: IP, data e hora, e-mail e hash de cada etapa.
+- **Selo ICP-Brasil no documento concluído**
+- **Verificação pública por código**
+
+## Funcionalidades presentes em qualquer plano
+Estas fazem parte do produto e não mudam de um plano para outro:
+- Enviar envelopes
+- Contatos
+- Autenticação por documento pessoal
+- Autenticação por selfie com documento
+- Entrar com o Google
+- Entrar com código por SMS
+
+## Funcionalidades que variam por plano
+- Modelos
+- Envio em massa por planilha
+- Relatórios
+- Webhooks de saída
+- Ações em lote
+- Código de acesso (assinatura avançada)
+- Lembretes automáticos
+- Conversão DOCX → PDF
+- Pastas
+- Documentos pedidos a quem assina
+
+**Dependência:** o **Envio em massa por planilha** só funciona com **Modelos** ligado, porque o envio em massa parte de um modelo. Sem Modelos, o envio em massa fica indisponível mesmo que o plano o inclua.
+
+**Casos especiais:** a equipe do ODSign pode ligar ou desligar uma funcionalidade para uma conta inteira ou para um usuário específico. Por isso o que aparece no app pode ser diferente do cartão do plano.
+
+## Limites mensais
+- **Envelopes:** cada envio para assinatura conta um envelope, com quantos documentos e destinatários forem necessários.
+- **Usuários:** pessoas da equipe com acesso à conta.
+- **WhatsApp e SMS:** contam os convites, lembretes, avisos e códigos (como o token de assinatura) enviados pela plataforma.
+  - Se a linha não aparece no plano, o canal não está incluído.
+- **Limite personalizado:** a equipe do ODSign pode definir limites próprios para uma conta. Eles valem no lugar dos limites do plano.
+
+## Plano gratuito de entrada ("Experimente grátis")
+- Vale por um número de dias, que aparece no cartão do plano.
+  - A contagem começa no dia da entrada no plano, e esse primeiro dia conta.
+  - Os dias restantes contam o dia de hoje: no último dia, falta 1.
 - Só pode ser usado no cadastro e uma vez por conta. Ele não renova, nem se a conta voltar para ele depois.
-- Quando os dias acabam sem um plano pago:
-  1. a conta deixa de enviar envelopes, WhatsApp e SMS novos;
-  2. em seguida, a conta é suspensa até que um plano pago seja contratado.
-- Contas com cortesia ou com assinatura paga em vigor não seguem esse limite de dias.
+- Quando o período acaba sem um plano pago:
+  - Nenhum envelope, WhatsApp ou SMS novo é enviado.
+  - Em seguida, a conta é suspensa até a contratação de um plano pago.
 
-## Teste grátis dos planos pagos
-- Alguns planos pagos oferecem dias de teste grátis sem cartão. O botão fica **Testar grátis por X dias**.
-- Cada conta pode usar o teste grátis uma única vez, em qualquer plano.
+## Teste grátis de plano pago
+- Alguns planos pagos oferecem teste grátis sem cartão. O botão mostra **Testar grátis por X dias**.
+- É permitido um teste grátis por conta, mesmo que ele já tenha terminado.
 - Quando o teste acaba sem assinatura:
-  - a conta continua no plano do teste;
-  - todos continuam entrando, vendo e baixando tudo;
-  - quem já recebeu um envelope ainda consegue terminar de assinar;
-  - não é possível enviar envelopes, WhatsApp nem SMS novos.
-- A conta volta a enviar normalmente quando uma assinatura paga entra em vigor.
+  - A conta continua com acesso para entrar, ver e baixar tudo.
+  - Quem já recebeu um envelope consegue terminar de assinar.
+  - Não é possível enviar envelopes, WhatsApp ou SMS novos até assinar um plano pago.
+  - A conta pode ser suspensa aguardando a contratação.
 
-## Contratar ou trocar de plano
-- A contratação online acontece pelo botão do cartão, no site ou em **Plano e cobrança**.
-- Só podem ser contratados online os planos pagos que estão à venda. Nem todo plano exibido pode ser contratado online. Nesses casos, fale com o atendimento.
-- **O plano só muda depois do primeiro pagamento.** Até lá, a contratação fica aguardando pagamento e o plano atual continua valendo.
-- Se a conta tiver aplicativos conectados, eles são avisados quando o plano, os limites ou a situação da conta mudam.
+## Contratação e troca de plano
+- O botão do cartão leva à contratação. Quem ainda não tem conta passa pelo cadastro. Quem já tem vai para **Plano e cobrança**.
+- Na contratação online, o plano só muda depois que o primeiro pagamento é confirmado.
+- Alguns planos podem não estar disponíveis para contratação online.
+- Aplicativos conectados à conta são avisados quando o plano, os limites ou a situação da conta mudam.
 
-## Plano cancelado
-- Depois do último dia de um plano cancelado pelo cliente, a conta deixa de enviar envelopes, WhatsApp e SMS novos.
-- Em seguida, a conta é suspensa até a contratação de um plano pago.
+## Cancelamento do plano
+- O plano cancelado continua valendo até o último dia do período.
+- Depois do último dia, nada novo é enviado e a conta é suspensa até a contratação de um plano pago.
 
 ## Conta suspensa aguardando plano
 - Acontece no fim do período grátis, no fim do teste sem assinatura ou no fim de um plano cancelado.
-- Nessa situação, só o **administrador** consegue entrar, e apenas para contratar um plano.
-- Quando o pagamento do plano pago é confirmado (ou uma cortesia entra em vigor), a conta é reativada automaticamente.
+- Durante a suspensão, apenas o **administrador** consegue entrar, e somente para contratar um plano.
+- A conta é reativada sozinha quando o pagamento é confirmado.
 
 ## Dúvidas comuns
-- **"Não consigo enviar mais envelopes."**
-  - Veja se o período grátis, o teste ou o plano cancelado terminou. Nesses casos, os envios ficam pausados até contratar um plano pago.
-  - Se não for isso, veja se o limite de envelopes do mês foi atingido.
+- **"Não acho tal recurso no cartão do plano."** Ele provavelmente está em **Incluído em todos os planos**. Os cartões não repetem o que todos os planos têm.
+- **"Meu plano inclui envio em massa, mas não funciona."** Confira se **Modelos** está disponível para a conta. O envio em massa depende dele.
+- **"Não aparece WhatsApp ou SMS no meu plano."** Esse canal não está incluído no plano.
+- **"Posso usar o plano grátis ou o teste de novo?"** Não. Cada um vale uma vez por conta.
 - **"Contratei, mas o plano não mudou."** O plano só muda depois que o primeiro pagamento é confirmado.
-- **"Quero usar o plano grátis de novo."** Não é possível. Ele vale uma vez por conta, só no cadastro, e não renova.
-- **"Posso fazer outro teste grátis?"** Não. O teste grátis é um por conta, em qualquer plano.
-- **"O envio em massa não aparece."** Ele depende da funcionalidade **Modelos** estar disponível na conta.
-- **"Vários documentos no mesmo envio contam como vários envelopes?"** Não. Cada envio conta um envelope, com quantos documentos e destinatários precisar.
-- **"Meus colegas não conseguem entrar na conta suspensa."** Durante a suspensão por falta de plano, só o administrador entra, e apenas para contratar.
+- **"Meu teste acabou. Quem recebeu meu documento ainda pode assinar?"** Sim. Só os envios novos ficam bloqueados até contratar.
+- **"Envelope com vários documentos conta mais de um?"** Não. Cada envio conta um envelope.
+- **"Vejo um recurso que outra conta do mesmo plano não tem, ou o contrário."** Pode ser um ajuste especial feito pela equipe do ODSign para aquela conta ou usuário.

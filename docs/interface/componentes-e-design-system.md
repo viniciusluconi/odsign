@@ -7,7 +7,7 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 ## O que a área cobre
 
 - **Kit** em `resources/js/Components/ui` e os cartões `resources/js/Components/StatCard.vue` e `ResourceCard.vue`.
-- **Superadmin** que embrulha o kit: `Components/Superadmin/PageTabs.vue`, `ViewPills.vue`, `SearchInput.vue`,
+- **Superadmin** que embrulha o kit: `ViewPills.vue`, `SearchInput.vue`,
   `ConfirmDialog.vue` + `useConfirm.ts`.
 - **Tokens e estilos**: `resources/css/tokens.css` (espelho em `resources/js/tokens.json`), `theme.css` (o tema do
   Tailwind, só a paleta oficial e as cores de feedback), `app.css` (foco, cursor, barra de rolagem, `.ods-table`) e
@@ -23,7 +23,7 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 | Botão | `ui/UiButton.vue` | `variant` primary · accent · secondary · secondary-danger · ghost · danger · link; `size` sm/md/lg; `icon` quadrado só com ícone; `loading` com spinner e `aria-busy`; uma ação principal por área |
 | ⋮ de mais ações | `ui/UiRowMenu.vue` (novo) | sempre ele, nunca o botão escrito à mão; na linha sem moldura, `bordered` ao lado dos botões do cabeçalho; `label` é o nome do botão e do menu |
 | Menu suspenso | `ui/UiDropdown.vue` | no `<body>`, dentro da tela; teclado completo; gatilho com aria-haspopup/aria-expanded automáticos; `checked` para opções de filtro |
-| Filtros | `ui/UiFilterBar.vue`, `ui/UiFilterMenu.vue`, `ui/UiChip.vue`, `ui/UiSearchInput.vue`, `ui/UiPills.vue` | busca → filtros → "Limpar filtros"; a opção escolhida com a marca ✓ e aria-checked; visões da lista em pílulas no topo |
+| Filtros | `ui/UiFilterBar.vue`, `ui/UiFilterMenu.vue`, `ui/UiChip.vue`, `ui/UiSearchInput.vue` | busca → filtros → "Limpar filtros"; a opção escolhida com a marca ✓ e aria-checked; visões da lista em pílulas no topo |
 | Tabela | `ui/UiDataTable.vue`, `ui/UiPagination.vue`, `ui/UiSortHeader.vue`, `.ods-table` (`app.css`) | célula principal encolhe, secundárias `hidden md:table-cell`, essencial repetido sob a primeira coluna; ordenação com a seta e aria-sort; linha que abre detalhe com `data-clickable` e um botão na linha |
 | Cartão | `ui/UiCard.vue` | raio 10, título 16/600, `description` numa linha, ações no `footer` |
 | Indicador | `StatCard.vue`, `ResourceCard.vue` | 2 colunas no celular; número em `font-display` 600 tabular |
@@ -42,11 +42,11 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 | Carregando | `ui/UiSpinner.vue` | sm 16 · md 24 · lg 48, com `role="status"` |
 | Janela e gaveta | `ui/UiModal.vue`, `ui/UiDrawer.vue`, `composables/useDialogFocus.ts` (novo) | rodapé [Cancelar] [Principal]; folha no celular; foco entra, gira no Tab e volta a quem abriu; Esc fecha |
 | Confirmação do Superadmin | `Superadmin/ConfirmDialog.vue` + `useConfirm.ts` | impacto em frases curtas, dados do alvo com `UiDetail` |
-| Abas | `ui/UiTabs.vue`, `Superadmin/PageTabs.vue` | rolam de lado no celular; UiTabs com ← → Home End e só a ativa no Tab; bolinha do PageTabs com o texto em `sr-only` |
+| Abas | `ui/UiTabs.vue`, `ui/UiPageTabs.vue` | rolam de lado no celular; UiTabs com ← → Home End e só a ativa no Tab; bolinha do PageTabs com o texto em `sr-only` |
 | Campos | `ui/UiField.vue`, `UiInput`, `UiSelect`, `UiTextarea`, `UiPhoneInput`, `UiAutocomplete`, `UiCheckbox`, `UiRadio`, `UiSwitch` | rótulo ligado por `for`/id (gerado quando a tela não passa), erro e ajuda em aria-describedby (`fieldDescription`), asterisco só visual com aria-required/required; interruptor desligado em ink-500; `UiCheckbox` com `value` marca as linhas das tabelas (lista dos marcados) e põe o `aria-label` na caixa |
 | Dica | `v-tooltip` (`lib/tooltip.ts`) e `ui/UiTooltip.vue` (botão desabilitado), `ui/UiInfoTip.vue` (ⓘ ao lado do rótulo, revisão "Celular e acessibilidade") | nunca o atributo `title`; o texto do `UiTooltip` também em `sr-only` ligado ao controle |
 | Área de toque e atalhos | `.ods-hit` e `ui/UiSkipLink.vue` (`app.css`, revisão "Celular e acessibilidade") | 40 × 40 nos controles de 32 px sem mudar o desenho; "Pular para o conteúdo" nos layouts com menu |
-| Foco e cursor | `app.css` | halo único de 2 px accent-100; cursor único, inclusive no rótulo que envolve caixa, opção, interruptor e arquivo; nada de `focus:`, `outline-none` ou `cursor-pointer` nos componentes |
+| Foco e cursor | `app.css` | campo ativo com borda de 1 px e halo contínuo de 3 px no app e no Superadmin (`workspace.css`); cursor único, inclusive no rótulo que envolve caixa, opção, interruptor e arquivo; nada de `focus:`, `outline-none` ou `cursor-pointer` nos componentes |
 | Datas | `lib/format.ts` | `formatDate` com a barra " \| " só em tabela; dentro de frase, `formatDateTime` ("em 17/11/2026 às 21:22") |
 
 ## Integridade
