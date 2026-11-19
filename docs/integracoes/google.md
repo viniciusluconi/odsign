@@ -55,6 +55,8 @@ com "A confirmação do Google expirou. Crie uma senha para concluir o cadastro.
 4. **ODSign:** cole o Client ID e o Client secret em Superadmin › Integrações › Google, **Testar conexão** (troca um
    código inválido: `invalid_grant` = credenciais aceitas) e ligue a integração. O botão aparece no login e no cadastro.
 
+Se a revisão informar que a página inicial não está registrada para você, use a propriedade de domínio `odsign.com.br` no Search Console com uma conta proprietária ou editora do projeto. Publique o TXT que o Google emitir para essa conta e confirme a verificação no Search Console. Em **Google Auth Platform › Branding**, use a página pública `https://odsign.com.br/` e a política indicada acima. O endereço `app.odsign.com.br` redireciona ao login. Reenvie o pedido no projeto após confirmar a propriedade.
+
 ## Pontos de entrada
 
 | Onde | O quê |
