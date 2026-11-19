@@ -18,8 +18,8 @@ class EnvelopeFlowTest extends TestCase
 
     protected function draftWithTwoSigners(User $sender, bool $order = true): Envelope
     {
-        $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $response = $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
+        $env = Envelope::findOrFail(basename(dirname(parse_url($response->headers->get('Location'), PHP_URL_PATH))));
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk()->assertJsonPath('documents.0.pages', 2);
 
         $this->put(route('envelopes.update', $env), [

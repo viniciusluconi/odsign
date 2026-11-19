@@ -364,8 +364,8 @@ class WhatsAppIntegrationTest extends TestCase
 
     protected function sentEnvelope(User $sender, array $recipient): Envelope
     {
-        $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $response = $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
+        $env = Envelope::findOrFail(basename(dirname(parse_url($response->headers->get('Location'), PHP_URL_PATH))));
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
         $this->put(route('envelopes.update', $env), ['subject' => 'Contrato de teste', 'recipients' => [array_replace(['type' => 'signer', 'name' => 'Maria Teste', 'email' => 'maria@teste.test', 'routing_order' => 1], $recipient)]])->assertSessionHasNoErrors();
         $env->refresh()->load(['documents', 'recipients']);

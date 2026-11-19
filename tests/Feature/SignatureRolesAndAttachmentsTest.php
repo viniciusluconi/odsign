@@ -30,8 +30,8 @@ class SignatureRolesAndAttachmentsTest extends TestCase
 {
     protected function draft(User $sender): Envelope
     {
-        $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
-        $env = Envelope::latest()->first();
+        $response = $this->actingAs($sender)->post(route('envelopes.store'))->assertRedirect();
+        $env = Envelope::findOrFail(basename(dirname(parse_url($response->headers->get('Location'), PHP_URL_PATH))));
         $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
 
         return $env;
