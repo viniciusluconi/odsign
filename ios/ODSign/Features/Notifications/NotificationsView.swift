@@ -206,17 +206,17 @@ struct NotificationRow: View {
                 .background(Circle().fill(colors.background))
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title)
-                    .font(item.read ? Theme.body(15) : Theme.strong(15))
+                    .font(item.read ? .subheadline : .subheadline.weight(.semibold))
                     .foregroundStyle(Theme.ink900)
                     .multilineTextAlignment(.leading)
                 if let detail = item.body {
                     Text(detail)
-                        .font(Theme.body(14))
+                        .font(.subheadline)
                         .foregroundStyle(Theme.ink700)
                         .multilineTextAlignment(.leading)
                 }
                 Text(Formatting.relative(item.createdAt))
-                    .font(Theme.label(12, relativeTo: .caption))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(Theme.ink500)
             }
             Spacer(minLength: 0)

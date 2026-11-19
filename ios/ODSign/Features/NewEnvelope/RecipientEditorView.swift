@@ -39,19 +39,19 @@ struct RecipientEditorView: View {
                 Section {
                     TextField("Nome completo", text: $recipient.name)
                         .textContentType(.name)
-                        .font(Theme.body(16))
+                        .font(.body)
                         .accessibilityIdentifier("recipient-name")
                     TextField(recipient.channel == .email ? "E-mail" : "E-mail (opcional)", text: $recipient.email)
                         .keyboardType(.emailAddress)
                         .textContentType(.emailAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .font(Theme.body(16))
+                        .font(.body)
                         .accessibilityIdentifier("recipient-email")
                     TextField(recipient.channel == .email ? "Celular com DDD (opcional)" : "Celular com DDD", text: Binding(get: { recipient.phone }, set: { recipient.phone = PhoneNumber.typing($0) }))
                         .keyboardType(.phonePad)
                         .textContentType(.telephoneNumber)
-                        .font(Theme.body(16))
+                        .font(.body)
                 } header: {
                     Text("Destinatário")
                 }
@@ -61,7 +61,7 @@ struct RecipientEditorView: View {
                             Text(kind.label).tag(kind)
                         }
                     }
-                    .font(Theme.body(16))
+                    .font(.body)
                 }
                 Section {
                     Picker("Forma de envio", selection: $recipient.channel) {
@@ -79,7 +79,7 @@ struct RecipientEditorView: View {
                     authSection
                     Section {
                         Toggle("Pedir CPF ou CNPJ antes de assinar", isOn: $recipient.requireTaxId)
-                            .font(Theme.body(16))
+                            .font(.body)
                     } footer: {
                         Text("O número digitado vai para a trilha de assinaturas.")
                     }
@@ -88,7 +88,7 @@ struct RecipientEditorView: View {
                     Section {
                         ForEach(problems, id: \.self) { problem in
                             Text(problem)
-                                .font(Theme.body(14))
+                                .font(.subheadline)
                                 .foregroundStyle(Theme.danger600)
                         }
                     }
@@ -116,7 +116,7 @@ struct RecipientEditorView: View {
                             dismiss()
                         }
                     }
-                    .font(Theme.strong(16))
+                    .font(.body.weight(.semibold))
                     .accessibilityIdentifier("save-recipient")
                 }
             }
@@ -151,7 +151,7 @@ struct RecipientEditorView: View {
             } label: {
                 Label {
                     Text("Escolher dos contatos")
-                        .font(Theme.strong(16))
+                        .font(.body.weight(.semibold))
                 } icon: {
                     Icon("Contact", size: 20)
                 }
@@ -164,10 +164,10 @@ struct RecipientEditorView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name)
-                            .font(Theme.label(15))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(Theme.ink900)
                         Text(item.subtitle)
-                            .font(Theme.body(13))
+                            .font(.footnote)
                             .foregroundStyle(Theme.ink700)
                     }
                 }
@@ -190,10 +190,10 @@ struct RecipientEditorView: View {
                             .padding(.top, 2)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(method.label)
-                                .font(Theme.label(15))
+                                .font(.subheadline.weight(.medium))
                                 .foregroundStyle(reason == nil ? Theme.ink900 : Theme.ink500)
                             Text(reason ?? method.detail)
-                                .font(Theme.body(13))
+                                .font(.footnote)
                                 .foregroundStyle(Theme.ink700)
                                 .multilineTextAlignment(.leading)
                         }

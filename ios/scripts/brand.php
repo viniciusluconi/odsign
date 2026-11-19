@@ -3,13 +3,11 @@
 /*
  * Recursos de marca do app do iPhone, gerados a partir dos mesmos arquivos do site (identidade visual v2):
  *
- * - fonte Commissioner (400, 500, 600, 700), os mesmos TTF dos PDFs (resources/fonts, instâncias da fonte variável do Google
- *   Fonts), com a licença SIL OFL;
  * - logotipos oficiais de public/brand;
  * - ícone do app a partir de docs/identidade-visual/06-icone-app (claro, escuro e tingido do iOS 18+);
  * - cores AccentColor (ultramar) e LaunchBackground (branco).
  *
- * Os ícones (Assets.xcassets/Icons: Hugeicons Stroke Rounded e o glifo do WhatsApp) não saem daqui: vêm do mesmo gerador
+ * Os ícones (Assets.xcassets/Icons: Bootstrap Icons) não saem daqui: vêm do mesmo gerador
  * do app web, `node scripts/icons/build.mjs`, a partir de scripts/icons/map.json ("ios").
  *
  * Uso: php ios/scripts/brand.php   (na raiz do repositório; precisa da extensão GD)
@@ -34,48 +32,6 @@ function catalogInfo(): array
 {
     return ['author' => 'xcode', 'version' => 1];
 }
-
-/** Nome PostScript (nameID 6) da fonte, o que o SwiftUI usa em Font.custom. */
-function postScriptName(string $sfnt): string
-{
-    $num = unpack('n', substr($sfnt, 4, 2))[1];
-    for ($i = 0; $i < $num; $i++) {
-        $r = unpack('a4tag/Nchecksum/Noffset/Nlength', substr($sfnt, 12 + 16 * $i, 16));
-        if ($r['tag'] !== 'name') {
-            continue;
-        }
-        $table = substr($sfnt, $r['offset'], $r['length']);
-        $head = unpack('nformat/ncount/nstorage', substr($table, 0, 6));
-        for ($j = 0; $j < $head['count']; $j++) {
-            $n = unpack('nplatform/nencoding/nlanguage/nname/nlength/noffset', substr($table, 6 + 12 * $j, 12));
-            if ($n['name'] === 6) {
-                $raw = substr($table, $head['storage'] + $n['offset'], $n['length']);
-
-                return $n['platform'] === 3 || $n['platform'] === 0 ? mb_convert_encoding($raw, 'UTF-8', 'UTF-16BE') : $raw;
-            }
-        }
-    }
-    throw new RuntimeException('Fonte sem nome PostScript.');
-}
-
-// ---------------------------------------------------------------- fontes
-$fonts = ['Commissioner-Regular', 'Commissioner-Medium', 'Commissioner-SemiBold', 'Commissioner-Bold'];
-@mkdir("{$app}/Fonts", 0777, true);
-foreach (glob("{$app}/Fonts/*.ttf") as $old) {
-    unlink($old);
-}
-$names = [];
-foreach ($fonts as $file) {
-    $sfnt = (string) file_get_contents("{$root}/resources/fonts/{$file}.ttf");
-    $name = postScriptName($sfnt);
-    file_put_contents("{$app}/Fonts/{$name}.ttf", $sfnt);
-    $names[] = $name;
-    out("fonte {$name}.ttf");
-}
-foreach (glob("{$app}/Fonts/LICENSE-*.txt") as $old) {
-    unlink($old);
-}
-copy("{$root}/resources/fonts/OFL-Commissioner.txt", "{$app}/Fonts/LICENSE-Commissioner.txt");
 
 // ---------------------------------------------------------------- catálogo: marca e cores (Icons vem de scripts/icons/build.mjs)
 writeJson("{$assets}/Contents.json", ['info' => catalogInfo()]);
@@ -172,4 +128,3 @@ writeJson("{$iconSet}/Contents.json", [
     'info' => catalogInfo(),
 ]);
 out('ícone do app (claro, escuro e tingido)');
-out('Fontes para o Info.plist (UIAppFonts): '.implode(', ', array_map(fn ($n) => "{$n}.ttf", $names)));

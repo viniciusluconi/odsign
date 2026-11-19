@@ -10,7 +10,7 @@ struct PrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.strong(16, relativeTo: .headline))
+            .font(.headline.weight(.semibold))
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 50)
             .padding(.horizontal, 16)
@@ -26,7 +26,7 @@ struct SecondaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.strong(16, relativeTo: .headline))
+            .font(.headline.weight(.semibold))
             .foregroundStyle(tone.opacity(isEnabled ? 1 : 0.45))
             .frame(maxWidth: .infinity, minHeight: 50)
             .padding(.horizontal, 16)
@@ -46,7 +46,7 @@ struct StatusPill: View {
     var body: some View {
         let colors = Self.colors(status)
         Text(label ?? status.label)
-            .font(Theme.label(12, relativeTo: .caption))
+            .font(.caption.weight(.medium))
             .foregroundStyle(colors.foreground)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
@@ -73,7 +73,7 @@ struct RecipientStatusBadge: View {
         HStack(spacing: 4) {
             Icon(status.icon, size: 16)
             Text(status.label)
-                .font(Theme.label(12, relativeTo: .caption))
+                .font(.caption.weight(.medium))
         }
         .foregroundStyle(colors.foreground)
         .padding(.horizontal, 8)
@@ -110,13 +110,13 @@ struct SectionTitle: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(text)
-                .font(Theme.title(17, relativeTo: .headline))
+                .font(.headline.weight(.semibold))
                 .foregroundStyle(Theme.ink900)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             if let trailing, let action {
                 Button(trailing, action: action)
-                    .font(Theme.label(14))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Theme.accent)
             }
         }
@@ -159,7 +159,7 @@ struct AvatarView: View {
     var body: some View {
         let colors = Self.palette[abs(colorIndex) % Self.palette.count]
         Text(initials.isEmpty ? "?" : initials)
-            .font(Theme.strong(size * 0.38))
+            .font(.system(size: size * 0.38, weight: .semibold))
             .foregroundStyle(colors.1)
             .frame(width: size, height: size)
             .background(Circle().fill(colors.0))
@@ -181,12 +181,12 @@ struct EmptyStateView: View {
             Icon(icon, size: 40)
                 .foregroundStyle(Theme.ink500)
             Text(title)
-                .font(Theme.subtitle(17))
+                .font(.headline.weight(.medium))
                 .foregroundStyle(Theme.ink900)
                 .multilineTextAlignment(.center)
             if let message {
                 Text(message)
-                    .font(Theme.body(15))
+                    .font(.subheadline)
                     .foregroundStyle(Theme.ink700)
                     .multilineTextAlignment(.center)
             }
@@ -216,12 +216,12 @@ struct NoticeBanner: View {
                 .foregroundStyle(colors.foreground)
             VStack(alignment: .leading, spacing: 6) {
                 Text(message)
-                    .font(Theme.body(14))
+                    .font(.subheadline)
                     .foregroundStyle(Theme.ink900)
                     .fixedSize(horizontal: false, vertical: true)
                 if let actionTitle, let action {
                     Button(actionTitle, action: action)
-                        .font(Theme.strong(14))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(colors.foreground)
                 }
             }
@@ -239,7 +239,7 @@ struct LoadingView: View {
         VStack(spacing: 12) {
             ProgressView()
             Text(text)
-                .font(Theme.label(14))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(Theme.ink700)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -254,7 +254,7 @@ struct ToastView: View {
             Icon(toast.isError ? "CircleAlert" : "CircleCheck", size: 20)
                 .foregroundStyle(toast.isError ? Theme.danger600 : Theme.success600)
             Text(toast.message)
-                .font(Theme.label(14))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(.white)
                 .fixedSize(horizontal: false, vertical: true)
         }

@@ -57,11 +57,6 @@ targets:
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageName: Symbol
-        UIAppFonts:
-          - Commissioner-Regular.ttf
-          - Commissioner-Medium.ttf
-          - Commissioner-SemiBold.ttf
-          - Commissioner-Bold.ttf
         NSCameraUsageDescription: O ODSign usa a câmera para digitalizar documentos em papel e enviá-los para assinatura.
         NSFaceIDUsageDescription: Use o Face ID para desbloquear o ODSign.
         LSSupportsOpeningDocumentsInPlace: false

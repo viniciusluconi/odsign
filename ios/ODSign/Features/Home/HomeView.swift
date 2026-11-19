@@ -83,11 +83,11 @@ struct HomeView: View {
     private var greeting: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(greetingText)
-                .font(Theme.display(26))
+                .font(.title.weight(.semibold))
                 .foregroundStyle(Theme.ink900)
             if let account = app.me?.account.name {
                 Text(account)
-                    .font(Theme.body(15))
+                    .font(.subheadline)
                     .foregroundStyle(Theme.ink700)
             }
         }
@@ -163,7 +163,7 @@ struct HomeView: View {
     }
 }
 
-/// Indicador do Início (2 colunas), com o número grande em Commissioner SemiBold.
+/// Indicador do Início (2 colunas), com o número grande em semibold.
 struct StatCard: View {
     let title: String
     let value: Int
@@ -180,10 +180,10 @@ struct StatCard: View {
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(colors.background))
                 Text("\(value)")
-                    .font(Theme.display(28, relativeTo: .title))
+                    .font(.title.weight(.semibold))
                     .foregroundStyle(Theme.ink900)
                 Text(title)
-                    .font(Theme.label(13, relativeTo: .footnote))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Theme.ink700)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)

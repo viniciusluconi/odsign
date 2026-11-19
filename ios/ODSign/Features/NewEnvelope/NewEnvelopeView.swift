@@ -106,7 +106,7 @@ struct NewEnvelopeView: View {
                         Button {
                             Task { await model.send(app) }
                         } label: {
-                            if model.sending { ProgressView() } else { Text("Enviar").font(Theme.strong(16)) }
+                            if model.sending { ProgressView() } else { Text("Enviar").font(.body.weight(.semibold)) }
                         }
                         .disabled(model.sending)
                         .accessibilityIdentifier("send-envelope")
@@ -141,11 +141,11 @@ struct NewEnvelopeView: View {
             documentsSection
             Section {
                 TextField("Assunto", text: Binding(get: { model.draft.subject }, set: { model.draft.subject = String($0.prefix(100)); model.subjectEdited = true }))
-                    .font(Theme.body(16))
+                    .font(.body)
                     .accessibilityIdentifier("subject")
                 TextField("Mensagem para os destinatários (opcional)", text: $model.draft.message, axis: .vertical)
                     .lineLimit(3...6)
-                    .font(Theme.body(16))
+                    .font(.body)
             } header: {
                 Text("Assunto e mensagem")
             }
@@ -158,7 +158,7 @@ struct NewEnvelopeView: View {
                         Icon("ListOrdered", size: 20)
                     }
                 }
-                .font(Theme.body(16))
+                .font(.body)
             } footer: {
                 Text(model.draft.signingOrder ? "Cada pessoa recebe o convite depois que a anterior concluir." : "Todos recebem o convite ao mesmo tempo.")
             }
@@ -167,7 +167,7 @@ struct NewEnvelopeView: View {
                     ForEach(problems, id: \.self) { problem in
                         Label {
                             Text(problem)
-                                .font(Theme.body(14))
+                                .font(.subheadline)
                         } icon: {
                             Icon("CircleAlert", size: 18)
                         }
@@ -226,11 +226,11 @@ struct NewEnvelopeView: View {
                         .foregroundStyle(Theme.accent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(file.filename)
-                            .font(Theme.label(15))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(Theme.ink900)
                             .lineLimit(2)
                         Text([Formatting.pages(file.pages), Formatting.fileSize(file.data.count)].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(Theme.body(13))
+                            .font(.footnote)
                             .foregroundStyle(Theme.ink700)
                     }
                 }
@@ -257,7 +257,7 @@ struct NewEnvelopeView: View {
             } label: {
                 Label {
                     Text(model.draft.files.isEmpty ? "Adicionar documento" : "Adicionar outro documento")
-                        .font(Theme.strong(16))
+                        .font(.body.weight(.semibold))
                 } icon: {
                     Icon("FileUp", size: 20)
                 }
@@ -298,7 +298,7 @@ struct NewEnvelopeView: View {
             } label: {
                 Label {
                     Text("Adicionar destinatário")
-                        .font(Theme.strong(16))
+                        .font(.body.weight(.semibold))
                 } icon: {
                     Icon("UserPlus", size: 20)
                 }
@@ -349,17 +349,17 @@ struct DraftRecipientRow: View {
         HStack(spacing: 12) {
             if let order {
                 Text("\(order)")
-                    .font(Theme.bold(12, relativeTo: .caption))
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
                     .frame(width: 22, height: 22)
                     .background(RoundedRectangle(cornerRadius: 2).fill(Theme.nanquim))
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(recipient.name.isEmpty ? "Sem nome" : recipient.name)
-                    .font(Theme.strong(15))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.ink900)
                 Text(contact)
-                    .font(Theme.body(13))
+                    .font(.footnote)
                     .foregroundStyle(Theme.ink700)
                     .lineLimit(1)
                 HStack(spacing: 6) {
@@ -369,11 +369,11 @@ struct DraftRecipientRow: View {
                     Text(recipient.kind.signs ? recipient.authMethod.label : recipient.kind.label)
                         .lineLimit(1)
                 }
-                .font(Theme.label(12, relativeTo: .caption))
+                .font(.caption.weight(.medium))
                 .foregroundStyle(Theme.ink500)
                 if let problem {
                     Text(problem)
-                        .font(Theme.body(12))
+                        .font(.caption)
                         .foregroundStyle(Theme.danger600)
                 }
             }
@@ -405,14 +405,14 @@ struct SentView: View {
             Icon("CircleCheck", size: 48)
                 .foregroundStyle(Theme.selo)
             Text("Envelope enviado")
-                .font(Theme.display(26))
+                .font(.title.weight(.semibold))
                 .foregroundStyle(Theme.ink900)
             Text(detail.recipients.count == 1 ? "\(detail.recipients[0].displayName) vai receber o convite para \(detail.recipients[0].kind == .cc ? "a cópia" : "assinar")." : "Os destinatários vão receber o convite\(detail.signingOrderEnabled ? ", um de cada vez, na ordem da lista" : "").")
-                .font(Theme.body(16))
+                .font(.body)
                 .foregroundStyle(Theme.ink700)
                 .multilineTextAlignment(.center)
             Text("Você recebe um aviso a cada assinatura.")
-                .font(Theme.body(14))
+                .font(.subheadline)
                 .foregroundStyle(Theme.ink500)
             Spacer()
             Button("Ver envelope", action: onOpen)

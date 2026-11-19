@@ -21,13 +21,13 @@ struct AccountView: View {
                             AvatarView(name: me.user.name, colorIndex: me.user.id, size: 56)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(me.user.name)
-                                    .font(Theme.title(19))
+                                    .font(.title3.weight(.semibold))
                                     .foregroundStyle(Theme.ink900)
                                 Text(me.user.email)
-                                    .font(Theme.body(14))
+                                    .font(.subheadline)
                                     .foregroundStyle(Theme.ink700)
                                 Text([me.user.roleLabel, me.account.name].compactMap { $0 }.joined(separator: " · "))
-                                    .font(Theme.label(13, relativeTo: .footnote))
+                                    .font(.footnote.weight(.medium))
                                     .foregroundStyle(Theme.ink500)
                             }
                         }
@@ -42,7 +42,7 @@ struct AccountView: View {
                             Icon("Lock", size: 20).foregroundStyle(Theme.accent)
                         }
                     }
-                    .font(Theme.body(16))
+                    .font(.body)
                 } header: {
                     Text("Segurança")
                 } footer: {
@@ -57,10 +57,10 @@ struct AccountView: View {
                         }
                         Spacer()
                         Text(pushLabel)
-                            .font(Theme.label(14))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(pushStatus == .authorized ? Theme.selo : Theme.ink500)
                     }
-                    .font(Theme.body(16))
+                    .font(.body)
                     if pushStatus == .denied {
                         Button("Ativar nos Ajustes do iPhone") {
                             if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -110,7 +110,7 @@ struct AccountView: View {
                     }
                 } footer: {
                     Text("ODSign \(AppConfig.version) (\(AppConfig.build))")
-                        .font(Theme.data(12))
+                        .font(.caption.weight(.medium).monospacedDigit())
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.top, 12)
                 }
@@ -160,7 +160,7 @@ struct AccountView: View {
                 Icon("ExternalLink", size: 16)
                     .foregroundStyle(Theme.ink500)
             }
-            .font(Theme.body(16))
+            .font(.body)
         }
     }
 }
@@ -183,14 +183,14 @@ struct DeleteAccountView: View {
                         Text("Se você administra a conta da empresa, diga no motivo se ela também deve ser excluída.")
                     }
                 }
-                .font(Theme.body(15))
+                .font(.subheadline)
                 .foregroundStyle(Theme.ink900)
                 .padding(.vertical, 4)
             }
             Section {
                 TextField("Conte por que quer excluir (opcional)", text: $reason, axis: .vertical)
                     .lineLimit(2...5)
-                    .font(Theme.body(16))
+                    .font(.body)
                     .onChange(of: reason) { _, value in
                         if value.count > 500 {
                             reason = String(value.prefix(500))

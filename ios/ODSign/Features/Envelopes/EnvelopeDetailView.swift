@@ -114,7 +114,7 @@ struct EnvelopeDetailView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         SectionTitle(text: "Mensagem")
                         Text(message)
-                            .font(Theme.body(15))
+                            .font(.subheadline)
                             .foregroundStyle(Theme.ink900)
                             .card()
                     }
@@ -133,22 +133,22 @@ struct EnvelopeDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             StatusPill(status: detail.envelopeStatus, label: detail.statusLabel)
             Text(detail.displaySubject)
-                .font(Theme.display(24, relativeTo: .title))
+                .font(.title.weight(.semibold))
                 .foregroundStyle(Theme.ink900)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 4) {
                 if let sent = Self.sentLine(detail) {
                     Text(sent)
-                        .font(Theme.body(14))
+                        .font(.subheadline)
                         .foregroundStyle(Theme.ink700)
                 }
                 if detail.envelopeStatus == .completed, let completed = detail.completedAt {
                     Text("Concluído em \(Formatting.dateTime(completed))")
-                        .font(Theme.label(14))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(Theme.selo)
                 } else if detail.envelopeStatus.isInProgress, let expiry = Formatting.expiry(detail.expiresAt) {
                     Text(expiry)
-                        .font(Theme.label(14))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(Formatting.isExpiringSoon(detail.expiresAt) ? Theme.warning600 : Theme.ink700)
                 }
             }
@@ -157,7 +157,7 @@ struct EnvelopeDetailView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ProgressBar(value: detail.progress / 100)
                     Text("\(done) de \(detail.actionableRecipients.count) concluíram")
-                        .font(Theme.label(13, relativeTo: .footnote))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(Theme.ink700)
                 }
                 .padding(.top, 4)
@@ -201,11 +201,11 @@ struct EnvelopeDetailView: View {
                 Icon("FilePen", size: 24)
                     .foregroundStyle(Theme.accent)
                 Text("Chegou a sua vez de assinar")
-                    .font(Theme.subtitle(17))
+                    .font(.headline.weight(.medium))
                     .foregroundStyle(Theme.ink900)
             }
             Text("A assinatura abre na página segura do ODSign, com a forma de autenticação escolhida pelo remetente.")
-                .font(Theme.body(14))
+                .font(.subheadline)
                 .foregroundStyle(Theme.ink700)
             Button {
                 Task {
@@ -245,12 +245,12 @@ struct EnvelopeDetailView: View {
                                 .foregroundStyle(Theme.accent)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(document.name)
-                                    .font(Theme.label(15))
+                                    .font(.subheadline.weight(.medium))
                                     .foregroundStyle(Theme.ink900)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
                                 Text([Formatting.pages(document.pages), Formatting.fileSize(document.size)].filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(Theme.body(13))
+                                    .font(.footnote)
                                     .foregroundStyle(Theme.ink700)
                             }
                             Spacer()
@@ -280,7 +280,7 @@ struct EnvelopeDetailView: View {
             SectionTitle(text: "Destinatários")
             if detail.signingOrderEnabled {
                 Text("Na ordem da lista: cada pessoa recebe o convite depois da anterior.")
-                    .font(Theme.body(13))
+                    .font(.footnote)
                     .foregroundStyle(Theme.ink700)
             }
             VStack(spacing: 0) {
@@ -308,10 +308,10 @@ struct EnvelopeDetailView: View {
                                 .foregroundStyle(file == .signed ? Theme.selo : Theme.accent)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(file.label)
-                                    .font(Theme.label(15))
+                                    .font(.subheadline.weight(.medium))
                                     .foregroundStyle(Theme.ink900)
                                 Text(file.detail)
-                                    .font(Theme.body(13))
+                                    .font(.footnote)
                                     .foregroundStyle(Theme.ink700)
                                     .multilineTextAlignment(.leading)
                             }
@@ -387,15 +387,15 @@ struct EnvelopeDetailView: View {
         if let hash = detail.finalSha256 ?? detail.originalSha256 {
             VStack(alignment: .leading, spacing: 6) {
                 Text(detail.finalSha256 != nil ? "SHA-256 do documento assinado" : "SHA-256 do documento original")
-                    .font(Theme.label(12, relativeTo: .caption))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(Theme.ink700)
                 Text(hash)
-                    .font(Theme.data(12))
+                    .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(Theme.ink900)
                     .textSelection(.enabled)
                 if let timestamp = detail.proofs?.timestamp, timestamp.issued {
                     Text("Carimbo do tempo emitido em \(Formatting.dateTime(timestamp.issuedAt))")
-                        .font(Theme.body(12))
+                        .font(.caption)
                         .foregroundStyle(Theme.ink700)
                 }
             }
@@ -445,7 +445,7 @@ struct RecipientRow: View {
                 AvatarView(name: recipient.displayName, colorIndex: colorIndex, size: 40)
                 if let order {
                     Text("\(order)")
-                        .font(Theme.bold(10, relativeTo: .caption2))
+                        .font(.caption2.weight(.bold))
                         .foregroundStyle(.white)
                         .frame(width: 18, height: 18)
                         .background(RoundedRectangle(cornerRadius: 2).fill(Theme.nanquim))
@@ -455,11 +455,11 @@ struct RecipientRow: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(recipient.displayName)
-                    .font(Theme.strong(15))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.ink900)
                 if !recipient.contact.isEmpty {
                     Text(recipient.contact)
-                        .font(Theme.body(13))
+                        .font(.footnote)
                         .foregroundStyle(Theme.ink700)
                         .lineLimit(1)
                 }
@@ -475,16 +475,16 @@ struct RecipientRow: View {
                         Text("· Recebe uma cópia")
                     }
                 }
-                .font(Theme.label(12, relativeTo: .caption))
+                .font(.caption.weight(.medium))
                 .foregroundStyle(Theme.ink500)
                 if let line = timeline {
                     Text(line)
-                        .font(Theme.body(12))
+                        .font(.caption)
                         .foregroundStyle(Theme.ink700)
                 }
                 if let reason = recipient.declineReason, recipient.recipientStatus == .declined {
                     Text("Motivo: \(reason)")
-                        .font(Theme.body(12))
+                        .font(.caption)
                         .foregroundStyle(Theme.danger600)
                 }
             }
@@ -531,7 +531,7 @@ struct VoidSheet: View {
                 Section {
                     TextField("Motivo", text: $reason, axis: .vertical)
                         .lineLimit(3...6)
-                        .font(Theme.body(16))
+                        .font(.body)
                         .onChange(of: reason) { _, value in
                             if value.count > 200 {
                                 reason = String(value.prefix(200))
@@ -539,7 +539,7 @@ struct VoidSheet: View {
                         }
                 } footer: {
                     Text("Ninguém mais consegue assinar este envelope. Os destinatários são avisados por e-mail e o motivo fica na trilha.")
-                        .font(Theme.body(13))
+                        .font(.footnote)
                 }
             }
             .navigationTitle("Anular envelope")
@@ -589,16 +589,16 @@ struct AuditView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(event.actionLabel)
-                            .font(Theme.strong(15))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.ink900)
                         Spacer()
                         Text(Formatting.dateTime(event.createdAt))
-                            .font(Theme.data(12))
+                            .font(.caption.weight(.medium).monospacedDigit())
                             .foregroundStyle(Theme.ink500)
                     }
                     if let description = event.description {
                         Text(description)
-                            .font(Theme.body(14))
+                            .font(.subheadline)
                             .foregroundStyle(Theme.ink700)
                     }
                     HStack(spacing: 8) {
@@ -607,10 +607,10 @@ struct AuditView: View {
                         }
                         if let ip = event.ip {
                             Text("IP \(ip)")
-                                .font(Theme.data(12))
+                                .font(.caption.weight(.medium).monospacedDigit())
                         }
                     }
-                    .font(Theme.label(12, relativeTo: .caption))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(Theme.ink500)
                 }
                 .padding(.vertical, 4)

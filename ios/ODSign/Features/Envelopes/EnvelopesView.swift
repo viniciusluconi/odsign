@@ -147,7 +147,7 @@ struct FilterBar: View {
                         selection = filter
                     } label: {
                         Text(filter.label)
-                            .font(Theme.label(14))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(selection == filter ? Color.white : Theme.ink900)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
@@ -172,34 +172,34 @@ struct EnvelopeRowView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(row.subject)
-                    .font(Theme.strong(16))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Theme.ink900)
                     .lineLimit(2)
                 Spacer(minLength: 8)
                 Text(Formatting.relative(row.updatedAt))
-                    .font(Theme.label(12, relativeTo: .caption))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(Theme.ink500)
             }
             Text(row.recipients)
-                .font(Theme.body(14))
+                .font(.subheadline)
                 .foregroundStyle(Theme.ink700)
                 .lineLimit(1)
             HStack(spacing: 8) {
                 StatusPill(status: row.envelopeStatus, label: row.statusLabel)
                 if row.isWaitingForMe {
                     Text("Sua vez de assinar")
-                        .font(Theme.strong(13, relativeTo: .footnote))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.accent)
                 } else if let waiting = row.waitingFor {
                     Text("Aguardando \(waiting)")
-                        .font(Theme.label(13, relativeTo: .footnote))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(Theme.ink700)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if row.envelopeStatus.isInProgress, Formatting.isExpiringSoon(row.expiresAt), let expiry = Formatting.expiry(row.expiresAt) {
                     Text(expiry)
-                        .font(Theme.label(12, relativeTo: .caption))
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(Theme.warning600)
                 }
             }
