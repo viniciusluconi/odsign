@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Backup do banco de produção (MySQL do docker compose) para o S3. Rodado pelo timer odsign-backup-db
+# Backup do banco de produção (PostgreSQL do docker compose) para o S3. Rodado pelo timer odsign-backup-db
 # (scripts/install-backup-agent.sh); pode ser rodado à mão, como root: scripts/backup-db.sh
 #
 # Envia para s3://$BACKUP_BUCKET/:
-#   mysql/odsign-<data>.sql.gz  dump completo (transação única, sem travar o app)
+#   postgresql/odsign-<data>.sql.gz  dump completo (transação única, sem travar o app)
 #   config/env-<data>           cópia do .env (o APP_KEY decifra as credenciais das integrações guardadas no banco)
 # A retenção (35 dias) é feita pela regra de ciclo de vida do bucket, não por este script.
 # Credenciais: perfil do AWS CLI $AWS_PROFILE, que só pode gravar nesse bucket (não lê nem apaga).
 set -euo pipefail
+umask 077
 # Instalado fora do checkout (/usr/local/lib/odsign, cópia do root): o caminho do projeto vem da unidade do systemd.
 ROOT="${ODSIGN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 BACKUP_BUCKET="${BACKUP_BUCKET:-odsign-backup-db}"
@@ -15,7 +16,12 @@ export AWS_PROFILE="${AWS_PROFILE:-odsign-backup}"
 STATUS_DIR="$ROOT/storage/app/backup"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 TMP="$(mktemp -d /var/tmp/odsign-backup.XXXXXX)"
-trap 'rm -rf "$TMP"' EXIT
+archive=''
+cleanup() {
+    rm -rf -- "$TMP"
+    [[ -z "$archive" ]] || rm -f -- "$archive"
+}
+trap cleanup EXIT
 # storage/ é gravável pelos containers: nunca seguir um link simbólico deixado lá (o root sobrescreveria o destino).
 for p in "$ROOT/storage" "$ROOT/storage/app" "$STATUS_DIR"; do [[ -L "$p" ]] && { echo "Recusado: $p é um link simbólico." >&2; exit 1; }; done
 mkdir -p "$STATUS_DIR"
@@ -37,22 +43,30 @@ compose() {
     docker compose --project-directory "$ROOT" "${files[@]}" "$@"
 }
 DUMP="$TMP/odsign-$STAMP.sql.gz"
-# A senha vem do ambiente do container (MYSQL_PWD), nunca da linha de comando.
-compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -uroot \
-    --single-transaction --quick --routines --triggers --events --hex-blob --no-tablespaces \
-    --set-gtid-purged=OFF --default-character-set=utf8mb4 "$MYSQL_DATABASE"' | gzip -9 > "$DUMP" \
-    || falhou "mysqldump falhou"
+compose exec -T postgres sh -c 'exec pg_dump --no-owner --no-acl --username="$POSTGRES_USER" "$POSTGRES_DB"' | gzip -9 > "$DUMP" \
+    || falhou "pg_dump falhou"
 
 gzip -t "$DUMP" || falhou "arquivo do dump corrompido"
-zcat "$DUMP" | tail -n 1 | grep -q "Dump completed" || falhou "dump incompleto (sem a linha final do mysqldump)"
 
-aws s3 cp "$DUMP" "s3://$BACKUP_BUCKET/mysql/$(basename "$DUMP")" --only-show-errors --checksum-algorithm SHA256 \
-    || falhou "envio do dump para o S3 falhou"
 [[ -f "$ROOT/.env" && ! -L "$ROOT/.env" ]] || falhou ".env ausente ou link simbólico"
+if [[ -n "${ODSIGN_BACKUP_LOCAL_DIR:-}" ]]; then
+    install -d -m 0700 "$ODSIGN_BACKUP_LOCAL_DIR"
+    archive="$(mktemp "$ODSIGN_BACKUP_LOCAL_DIR/.incomplete.XXXXXX")"
+    tar -czf "$archive" -C "$TMP" "$(basename "$DUMP")" -C "$ROOT" .env storage/app || falhou "cópia local falhou"
+    tar -tzf "$archive" >/dev/null || falhou "cópia local inválida"
+    mv -- "$archive" "$ODSIGN_BACKUP_LOCAL_DIR/odsign-$STAMP.tar.gz"
+    find "$ODSIGN_BACKUP_LOCAL_DIR" -maxdepth 1 -type f -name 'odsign-*.tar.gz' -mmin +20160 -delete
+    put_file "$STATUS_DIR/last-success" "$(date -Iseconds) $ODSIGN_BACKUP_LOCAL_DIR/odsign-$STAMP.tar.gz"
+    rm -f "$STATUS_DIR/last-error"
+    exit 0
+fi
+
+aws s3 cp "$DUMP" "s3://$BACKUP_BUCKET/postgresql/$(basename "$DUMP")" --only-show-errors --checksum-algorithm SHA256 \
+    || falhou "envio do dump para o S3 falhou"
 aws s3 cp "$ROOT/.env" "s3://$BACKUP_BUCKET/config/env-$STAMP" --only-show-errors --checksum-algorithm SHA256 \
     || falhou "envio do .env para o S3 falhou"
 
 TAMANHO="$(stat -c %s "$DUMP")"
-put_file "$STATUS_DIR/last-success" "$(date -Iseconds) s3://$BACKUP_BUCKET/mysql/$(basename "$DUMP") $TAMANHO bytes"
+put_file "$STATUS_DIR/last-success" "$(date -Iseconds) s3://$BACKUP_BUCKET/postgresql/$(basename "$DUMP") $TAMANHO bytes"
 rm -f "$STATUS_DIR/last-error"
-echo "Backup enviado: s3://$BACKUP_BUCKET/mysql/$(basename "$DUMP") ($TAMANHO bytes)"
+echo "Backup enviado: s3://$BACKUP_BUCKET/postgresql/$(basename "$DUMP") ($TAMANHO bytes)"

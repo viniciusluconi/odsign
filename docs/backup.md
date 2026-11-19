@@ -3,7 +3,7 @@
 | O quê | Onde | Como | Retenção |
 |---|---|---|---|
 | Documentos, assinaturas, PDFs finais, logotipos (bucket `odsign-s3-storage`) | `odsign-s3-bkp` | Replicação nativa do S3 (regra `documentos-para-backup`, papel IAM `odsign-s3-replicacao`): cada gravação é copiada em segundos; exclusões viram marcador de exclusão no backup | Arquivos atuais: enquanto existirem na origem. Apagados ou substituídos: 90 dias (depois de 30 dias vão para Glacier Instant Retrieval) |
-| Banco MySQL (`odsign`) | `odsign-backup-db/mysql/odsign-<data>.sql.gz` | `scripts/backup-db.sh` (mysqldump em transação única, conferido antes do envio), pelo timer diário `odsign-backup-db` às 06:00 UTC | 35 dias (ciclo de vida do bucket) |
+| Banco PostgreSQL (`odsign`) | `odsign-backup-db/postgresql/odsign-<data>.sql.gz` | `scripts/backup-db.sh` (pg_dump em transação única, conferido antes do envio), pelo timer diário `odsign-backup-db` às 06:00 UTC | 35 dias (ciclo de vida do bucket) |
 | `.env` (contém o `APP_KEY`, que decifra as credenciais das integrações) | `odsign-backup-db/config/env-<data>` | junto com o dump do banco | 35 dias |
 
 Todos em `sa-east-1`, com versionamento, sem acesso público e criptografados (SSE-S3). Documentos de produção não expiram sozinhos: quem define a guarda é o cliente (controlador, LGPD); a aplicação apaga. Um documento apagado some dos backups em até 90 dias — isso deve constar da política de privacidade e do DPA.
@@ -11,6 +11,8 @@ Todos em `sa-east-1`, com versionamento, sem acesso público e criptografados (S
 Na hospedagem compartilhada da Hostinger (`odsign.io`, `docs/hostinger.md`), o banco vai todo dia às 06:00 UTC para
 `~/odsign-backups` (dump conferido e cópia do `.env`, 14 dias) pelo `scripts/hostinger/backup-db.sh`, chamado pelo
 agendador; os backups da própria Hostinger (hPanel › Backups) levam essa pasta e os documentos guardados no servidor.
+
+Na VPS de `app.odsign.com.br`, o timer usa `ODSIGN_BACKUP_LOCAL_DIR=/var/backups/odsign`. O arquivo diário reúne o dump PostgreSQL, o `.env` e `storage/app`, com acesso exclusivo do root e retenção de 14 dias. Os documentos armazenados no S3 continuam no bucket original.
 
 ## Credenciais
 - App: usuário IAM `odsign-app`, só lê/grava/apaga em `odsign-s3-storage` (cadastrado em Superadmin › Integrações › S3).
@@ -25,14 +27,14 @@ Conferir: `systemctl list-timers odsign-backup-db.timer` · rodar agora: `system
 
 ## Restaurar o banco
 ```bash
-aws s3 ls s3://odsign-backup-db/mysql/                       # escolha o arquivo
-aws s3 cp s3://odsign-backup-db/mysql/odsign-<data>.sql.gz /var/tmp/
+aws s3 ls s3://odsign-backup-db/postgresql/                       # escolha o arquivo
+aws s3 cp s3://odsign-backup-db/postgresql/odsign-<data>.sql.gz /var/tmp/
 docker compose exec -T app php artisan down
-zcat /var/tmp/odsign-<data>.sql.gz | docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot "$MYSQL_DATABASE"'
+zcat /var/tmp/odsign-<data>.sql.gz | docker compose exec -T postgres sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$ODSIGN_DB_USER" "$POSTGRES_DB"'
 docker compose exec -T app php artisan up
 docker compose restart queue queue-assistant scheduler
 ```
-O dump recria as tabelas (DROP TABLE + CREATE). Para conferir antes, restaure num banco temporário (`CREATE DATABASE odsign_restore_test`) e compare. Se o servidor foi perdido, restaure também o `.env` de `config/` (mesmo `APP_KEY`), senão as credenciais das integrações não decifram.
+Restaure sempre em um banco vazio. Para conferir antes, restaure num banco temporário (`CREATE DATABASE odsign_restore_test`) e compare. Se o servidor foi perdido, restaure também o `.env` de `config/` (mesmo `APP_KEY`), senão as credenciais das integrações não decifram.
 
 ## Restaurar documentos
 - **Um arquivo apagado ou sobrescrito há menos de 30 dias:** está nas versões do próprio `odsign-s3-storage` (`aws s3api list-object-versions --bucket odsign-s3-storage --prefix <caminho>`; copie a versão desejada por cima).

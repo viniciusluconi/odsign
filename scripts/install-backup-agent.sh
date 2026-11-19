@@ -12,7 +12,7 @@ install -o root -g root -m 0700 "$ROOT/scripts/backup-db.sh" "$LIB/backup-db.sh"
 
 cat > /etc/systemd/system/odsign-backup-db.service <<UNIT
 [Unit]
-Description=ODSign - backup do banco de produção para o S3
+Description=ODSign - backup do banco de produção
 After=docker.service
 Requires=docker.service
 
