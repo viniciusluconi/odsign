@@ -1,5 +1,43 @@
 # Histórico de versões
 
+## [1.1.2] — 19/11/2026
+
+### Notas da revisão
+
+A versão 1.1.2 unifica a interface do aplicativo e do Superadmin. As duas áreas passam a ter o mesmo cabeçalho, menu lateral com grupos, abas sublinhadas, campos padronizados e barra de ações em lote no rodapé. O tema claro ou escuro e o tamanho do texto ficam guardados por navegador. Os ícones passam a ser Bootstrap Icons, e a fonte Commissioner dá lugar à fonte do sistema na web, nos e-mails e no iPhone. Nos PDFs gerados, a fonte passa a ser DejaVu Sans.
+
+A lista de envelopes ganha o período de 15 dias e um filtro com datas de início e fim, com o último dia incluído por inteiro. Os e-mails têm ilustrações próprias para cada ação.
+
+Não há migrações nem configurações novas. Recompile o front-end no deploy. O iPhone só recebe as mudanças num novo build do app.
+
+### Alterações realizadas
+
+- Unificação do layout do aplicativo e do Superadmin, com o mesmo cabeçalho, menu lateral com grupos e ícones alinhados, barra Ultramar na página atual e botão Menu para recolher e expandir a lateral
+- Troca das pílulas por abas sublinhadas nas visões das listas de Envelopes, Modelos, Contatos e Usuários
+- Tema claro ou escuro e quatro tamanhos de texto guardados por navegador, com os controles de aparência dentro do menu no celular
+- Padronização de campos e botões, com rótulos uniformes, borda de foco com halo contínuo e listas dos seletores alinhadas ao campo
+- Seleção múltipla nos filtros que mantém as opções abertas e indica a seleção parcial em Marcar todos
+- Barra fixa no rodapé com a contagem e as ações em lote das linhas selecionadas
+- Filtro de período personalizado na lista de envelopes, com datas digitadas ou escolhidas no calendário e o último dia incluído por inteiro no fuso de exibição
+- Inclusão do período de 15 dias nos períodos prontos da lista de envelopes
+- Botões Filtrar e Mais filtros em Envelopes e no Log de atividades, com escolha de pessoa e conta e confirmação em Aplicar filtros no Log
+- Paginação acima da tabela e menu de reticências com as ações de cada linha
+- Novo Início do app, com faixa de ações para enviar, usar modelos e escolher arquivo, documentos aguardando assinatura, atividade recente, resumo da conta e atalhos
+- Dashboard do Superadmin com faixa de indicadores de uso e atalhos operacionais junto de Integrações
+- Menu Clientes do Superadmin que expande Contas e Usuários conforme os módulos liberados
+- Valor da fatura em Cobranças › Faturas que abre os detalhes da cobrança e as ações disponíveis
+- Painel do sino na borda direita até o rodapé da janela, com título, Marcar todas como lidas e caixa ao lado de cada aviso para alternar a leitura
+- Menu do perfil com foto ou iniciais e link Superadmin no rodapé do menu lateral
+- Troca dos ícones Hugeicons pelos Bootstrap Icons no app, Superadmin, assinatura, e-mails e iPhone, com o glifo do WhatsApp e a marca colorida oficial no botão do Google
+- Troca da fonte Commissioner pela fonte do sistema na web, nos e-mails e nos cabeçalhos do WhatsApp, sem download de arquivos de fonte
+- Uso da DejaVu Sans nos PDFs gerados, incluindo trilha, comprovante, carimbo do envelope, rubricas, texto dos campos e PDFs de exemplo
+- Caixas de seleção e botões de opção preenchidos no PDF desenhados com marca de verificação e ponto na cor e no tamanho do campo
+- Ilustrações próprias por ação nos e-mails, como visualização, cópia, teste de envio, atendimento, cobrança, cancelamento desfeito e pedido de exclusão de conta, com os ícones regerados
+- Tipografia nativa com Dynamic Type e ícones Bootstrap Icons no app do iPhone
+- Regeração das imagens de cabeçalho dos modelos do WhatsApp com a fonte do sistema
+- Inclusão da licença dos Bootstrap Icons
+- Atualização da documentação, da referência do assistente e dos catálogos de revisão com o novo visual
+
 ## [1.1.1] — 18/11/2026
 
 ### Notas da revisão
