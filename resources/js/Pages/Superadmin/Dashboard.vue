@@ -24,7 +24,7 @@ const grid = computed(() => (props.kpis.length >= 4 ? 'xl:grid-cols-4' : props.k
 <template>
     <Head title="Hoje" />
     <SuperadminLayout title="Hoje">
-        <div v-if="kpis.length" class="mb-6 grid grid-cols-2 gap-3 sm:gap-4" :class="grid">
+        <div v-if="kpis.length" class="ods-action-band mb-5 grid grid-cols-2 gap-3 sm:gap-4" :class="grid">
             <StatCard v-for="(k, i) in kpis" :key="k.key" :label="k.label" :value="k.money ? money(k.value) : k.value.toLocaleString('pt-BR')" :detail="k.detail" :href="k.href ?? undefined" :tone="i === 0 ? 'accent' : 'default'" />
         </div>
 

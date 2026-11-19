@@ -3,11 +3,11 @@ import UiBulkBar from '@/Components/ui/UiBulkBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
-import UiPills from '@/Components/ui/UiPills.vue';
+import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import UiSortHeader from '@/Components/ui/UiSortHeader.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { UserRound } from '@/icons';
+import { RotateCcw, Trash2, UserRound } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -38,11 +38,11 @@ const form = useForm({ name: '', email: '', phone: '', tax_id: '', company: '' }
 /** CPF ou CNPJ com a pontuação posta enquanto digita (o CNPJ alfanumérico tem letras). */
 const taxId = computed({ get: () => form.tax_id, set: (v: string | number | null | undefined) => (form.tax_id = maskTaxId(String(v ?? ''), true)) });
 const apply = (p: Record<string, unknown>) => router.get(route('contacts.index'), { ...props.filters, ...p } as Record<string, any>, { preserveState: true, replace: true });
-/** Todos · Lixeira em pílulas no topo, como em Envelopes e Modelos (o link mantém a pesquisa digitada). */
+/** Todos · Lixeira em abas no topo, como em Envelopes e Modelos (o link mantém a pesquisa digitada). */
 const views = computed(() =>
     [
-        { key: 'all', label: 'Todos' },
-        { key: 'deleted', label: 'Lixeira' },
+        { key: 'all', icon: UserRound, label: 'Todos' },
+        { key: 'deleted', icon: Trash2, label: 'Lixeira' },
     ].map((v) => ({ ...v, href: route('contacts.index', { ...(v.key === 'deleted' ? { view: 'deleted' } : {}), ...(props.filters.q ? { q: props.filters.q } : {}) }) })),
 );
 let t: ReturnType<typeof setTimeout> | undefined;
@@ -87,7 +87,7 @@ function submit() {
     if (editing.value) form.put(route('contacts.update', editing.value.id), opts);
     else form.post(route('contacts.store'), opts);
 }
-const selectedText = computed(() => (selected.value.length === 1 ? '1 selecionado' : `${selected.value.length} selecionados`));
+const selectedText = computed(() => (selected.value.length === 1 ? '1 contato selecionado' : `${selected.value.length} contatos selecionados`));
 const { has } = useFeature();
 const user = usePage().props.auth.user;
 /** Enviar documento: para quem envia envelopes (a mesma regra do botão Enviar para assinatura). */
@@ -117,17 +117,17 @@ const empty = computed(() => {
 <template>
     <Head title="Contatos" />
     <AppLayout>
-        <div class="px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
+        <div class="ods-page">
             <UiPageHeader title="Contatos">
                 <UiButton variant="primary" @click="open()">Adicionar contato</UiButton>
             </UiPageHeader>
-            <UiPills class="mt-6" :items="views" :active="filters.view === 'deleted' ? 'deleted' : 'all'" label="Visões dos contatos" />
+            <UiPageTabs class="mt-6" :tabs="views" :model-value="filters.view === 'deleted' ? 'deleted' : 'all'" label="Visões dos contatos" />
             <UiFilterBar class="mt-4">
-                <UiSearchInput v-model="q" class="w-full sm:w-72" placeholder="Pesquisar contatos" />
+                <UiSearchInput caption="Pesquisa" v-model="q" class="w-full sm:w-72" placeholder="Pesquisar contatos" />
             </UiFilterBar>
             <UiBulkBar v-if="selected.length" :label="selectedText" @clear="selected = []">
-                <UiButton v-if="filters.view === 'deleted'" size="sm" variant="secondary" :disabled="bulking" @click="bulk('restore')">Restaurar</UiButton>
-                <UiButton v-else size="sm" variant="secondary-danger" :disabled="bulking" @click="bulk('delete')">Excluir</UiButton>
+                <UiButton v-if="filters.view === 'deleted'" size="sm" variant="secondary" :disabled="bulking" @click="bulk('restore')"><RotateCcw :size="18" />Restaurar</UiButton>
+                <UiButton v-else size="sm" variant="secondary-danger" :disabled="bulking" @click="bulk('delete')"><Trash2 :size="18" />Excluir</UiButton>
             </UiBulkBar>
             <UiDataTable :meta="contacts.data.length || contacts.meta.current_page > 1 ? contacts.meta : null" @page="(n) => apply({ page: n })">
                 <table v-if="contacts.data.length" class="ods-table">

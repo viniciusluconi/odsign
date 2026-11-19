@@ -17,7 +17,7 @@ export function fieldDescription(id: string, error?: string | null, help?: strin
 </script>
 
 <template>
-    <div>
+    <div class="ods-field-group">
         <label v-if="label" class="ods-label" :for="$props.for">{{ label }}<span v-if="required" class="text-danger-600" aria-hidden="true"> *</span></label>
         <slot />
         <p v-if="error" :id="$props.for ? `${$props.for}-error` : undefined" class="ods-error">{{ error }}</p>

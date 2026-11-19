@@ -17,7 +17,7 @@ export interface PageTab {
 }
 
 /**
- * Abas de seção das páginas do Superadmin: ícone, rótulo, contador ou bolinha de situação. Sem espaço (celular), a
+ * Abas de seção do aplicativo e do Superadmin: ícone, rótulo, contador ou bolinha de situação. Sem espaço (celular), a
  * linha rola de lado: a aba ativa entra na tela ao abrir e a borda direita esmaece enquanto houver abas escondidas.
  */
 defineProps<{ tabs: PageTab[]; label: string }>();
@@ -57,7 +57,7 @@ watch(model, () =>
 <template>
     <nav
         ref="nav"
-        class="scrollbar-none relative mb-5 flex gap-6 overflow-x-auto border-b border-ink-100"
+        class="ods-page-tabs scrollbar-none"
         :class="{ '[mask-image:linear-gradient(to_right,black_85%,transparent)]': more }"
         :aria-label="label"
         @scroll.passive="update"
@@ -68,12 +68,11 @@ watch(model, () =>
             :key="t.key"
             :href="t.href"
             :type="t.href ? undefined : 'button'"
-            class="-mb-px flex shrink-0 items-center gap-2 border-b-3 px-1 pb-3 text-sm font-medium whitespace-nowrap transition-colors"
-            :class="model === t.key ? 'border-brand-900 text-ink-900' : 'border-transparent text-ink-700 hover:text-ink-900'"
+            class="ods-page-tab"
             :aria-current="model === t.key ? 'page' : undefined"
             @click="!t.href && (model = t.key)"
         >
-            <component :is="t.icon" v-if="t.icon" :size="18" class="shrink-0" />{{ t.label }}
+            <span v-if="t.icon" class="ods-tab-icon" aria-hidden="true"><component :is="t.icon" :size="18" /></span>{{ t.label }}
             <span v-if="t.count !== undefined" class="rounded-full bg-ink-050 px-2 py-0.5 text-xs tabular-nums">{{ t.count }}</span>
             <template v-if="t.tone"><span class="h-2 w-2 rounded-full" :class="TONE_DOT[t.tone]" aria-hidden="true" /><span class="sr-only">({{ t.toneLabel ?? TONE_LABEL[t.tone] }})</span></template>
         </component>

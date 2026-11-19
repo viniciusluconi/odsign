@@ -103,7 +103,7 @@ function time(t: number): string {
                     :style="{ left: `${(marker.x / W) * 100}%`, top: `${(marker.y / H) * 100}%` }"
                 />
             </div>
-            <p v-if="hovered" class="absolute right-0 bottom-0 rounded-sm bg-white px-1 text-xs text-ink-700 tabular-nums">{{ fmt(hovered.v) }} · {{ time(hovered.t) }}</p>
+            <p v-if="hovered" class="absolute right-0 bottom-0 rounded-sm bg-surface px-1 text-xs text-ink-700 tabular-nums">{{ fmt(hovered.v) }} · {{ time(hovered.t) }}</p>
             <p v-else-if="detail" class="mt-1 truncate text-xs text-ink-700 @[13rem]:col-span-2 @[13rem]:mt-0 @[16rem]:col-span-1" v-tooltip.truncated="detail">{{ detail }}</p>
         </div>
     </UiMetricCard>

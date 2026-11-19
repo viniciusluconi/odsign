@@ -1,3 +1,4 @@
+import { Ban, Copy, Download, FilePen, Folder, History, LayoutTemplate, Pencil, RotateCcw, Send, Trash2 } from '@/icons';
 import { router } from '@inertiajs/vue3';
 import type { MenuItem } from '@/Components/ui/UiDropdown.vue';
 
@@ -21,21 +22,21 @@ export function envelopeMenu(
     const inProgress = ['sent', 'delivered', 'correct'].includes(e.status);
     const post = (name: string) => () => router.post(route(name, e.id), {}, { preserveScroll: true });
     if (e.deleted) {
-        return [{ label: 'Restaurar', action: post('envelopes.restore'), hidden: !opts.canManage }];
+        return [{ label: 'Restaurar', icon: RotateCcw, action: post('envelopes.restore'), hidden: !opts.canManage }];
     }
     const canSend = opts.canSend ?? true;
     return [
-        { label: 'Continuar editando', action: () => router.visit(route('envelopes.prepare', e.id)), hidden: e.status !== 'created' || !opts.canManage },
-        { label: 'Continuar correção', action: () => router.visit(route('envelopes.prepare', e.id)), hidden: e.status !== 'correct' || !opts.canManage },
-        { label: 'Reenviar', action: post('envelopes.resend'), hidden: !inProgress || e.status === 'correct' || !opts.canManage },
-        { label: 'Corrigir', action: opts.onCorrect ?? post('envelopes.correct'), hidden: !inProgress || e.status === 'correct' || !opts.canManage },
-        { label: 'Baixar documento', action: () => (window.location.href = route('envelopes.download', [e.id, e.status === 'completed' ? 'signed' : 'original'])) },
-        { label: 'Mover para pasta', action: () => opts.onMove?.(), hidden: !opts.onMove || !opts.canManage },
-        { label: 'Duplicar', action: post('envelopes.duplicate'), hidden: !canSend },
-        { label: 'Salvar como modelo', action: post('envelopes.save-template'), hidden: !opts.templates || !canSend },
-        { label: 'Histórico', action: opts.onHistory ?? (() => router.visit(route('envelopes.show', e.id) + '?historico=1')) },
+        { label: 'Continuar editando', icon: Pencil, action: () => router.visit(route('envelopes.prepare', e.id)), hidden: e.status !== 'created' || !opts.canManage },
+        { label: 'Continuar correção', icon: FilePen, action: () => router.visit(route('envelopes.prepare', e.id)), hidden: e.status !== 'correct' || !opts.canManage },
+        { label: 'Reenviar', icon: Send, action: post('envelopes.resend'), hidden: !inProgress || e.status === 'correct' || !opts.canManage },
+        { label: 'Corrigir', icon: FilePen, action: opts.onCorrect ?? post('envelopes.correct'), hidden: !inProgress || e.status === 'correct' || !opts.canManage },
+        { label: 'Baixar documento', icon: Download, action: () => (window.location.href = route('envelopes.download', [e.id, e.status === 'completed' ? 'signed' : 'original'])) },
+        { label: 'Mover para pasta', icon: Folder, action: () => opts.onMove?.(), hidden: !opts.onMove || !opts.canManage },
+        { label: 'Duplicar', icon: Copy, action: post('envelopes.duplicate'), hidden: !canSend },
+        { label: 'Salvar como modelo', icon: LayoutTemplate, action: post('envelopes.save-template'), hidden: !opts.templates || !canSend },
+        { label: 'Histórico', icon: History, action: opts.onHistory ?? (() => router.visit(route('envelopes.show', e.id) + '?historico=1')) },
         { divider: true, label: '', hidden: !opts.canManage },
-        { label: 'Anular', action: opts.onVoid, danger: true, hidden: !inProgress || !opts.canManage },
-        { label: 'Excluir', action: () => router.delete(route('envelopes.destroy', e.id), { preserveScroll: true }), danger: true, hidden: inProgress || !opts.canManage },
+        { label: 'Anular', icon: Ban, action: opts.onVoid, danger: true, hidden: !inProgress || !opts.canManage },
+        { label: 'Excluir', icon: Trash2, action: () => router.delete(route('envelopes.destroy', e.id), { preserveScroll: true }), danger: true, hidden: inProgress || !opts.canManage },
     ];
 }

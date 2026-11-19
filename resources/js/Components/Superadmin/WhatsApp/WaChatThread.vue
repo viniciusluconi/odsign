@@ -128,7 +128,7 @@ const SOURCE_ICON = { ai: Bot, team: Headset, auto: Zap, template: FileText } as
 function statusIcon(it: WaChatItem) {
     return ({ queued: Clock, accepted: Check, sent: Check, delivered: CheckCheck, read: CheckCheck, failed: CircleAlert, skipped: Ban } as const)[it.status ?? ''] ?? Clock;
 }
-const statusColor = (it: WaChatItem) => (it.status === 'read' ? 'text-ultramar' : it.status === 'failed' ? 'text-danger-600' : it.status === 'skipped' ? 'text-warning-600' : 'text-ink-500');
+const statusColor = (it: WaChatItem) => (it.status === 'read' ? 'text-accent-600' : it.status === 'failed' ? 'text-danger-600' : it.status === 'skipped' ? 'text-warning-600' : 'text-ink-500');
 // Sombra curta dos balões e selos do WhatsApp (1px para baixo), em nanquim.
 const SHADOW = 'shadow-[0_1px_0.5px_rgba(14,19,47,0.13)]';
 
@@ -228,21 +228,21 @@ const windowText = computed(() => {
             <p v-if="!thread.items.length" class="py-10 text-center text-sm text-ink-700">Nenhuma mensagem nesta conversa.</p>
             <template v-for="(it, i) in thread.items" :key="it.key">
                 <div v-if="dayChanged(i)" class="flex justify-center pt-3 pb-1">
-                    <span class="rounded-md bg-white px-3 py-[5px] text-xs leading-4 text-ink-700" :class="SHADOW">{{ waDay(it.at) }}</span>
+                    <span class="rounded-md bg-surface px-3 py-[5px] text-xs leading-4 text-ink-700" :class="SHADOW">{{ waDay(it.at) }}</span>
                 </div>
                 <p v-if="it.kind === 'event'" class="flex justify-center" :class="dayChanged(i) ? 'mt-1.5' : 'mt-3'">
-                    <span class="max-w-xl rounded-md bg-white px-3 py-[5px] text-center text-xs leading-4 text-ink-700" :class="SHADOW">{{ it.text }} · {{ time(it.at) }}</span>
+                    <span class="max-w-xl rounded-md bg-surface px-3 py-[5px] text-center text-xs leading-4 text-ink-700" :class="SHADOW">{{ it.text }} · {{ time(it.at) }}</span>
                 </p>
                 <div v-else class="flex" :class="[it.kind === 'out' ? 'justify-end' : 'justify-start', dayChanged(i) ? 'mt-1.5' : starts(i) ? 'mt-3' : 'mt-1']">
                     <div
                         class="relative max-w-[85%] rounded-md pt-1.5 pr-[7px] pb-2 pl-[9px] text-sm leading-[19px] md:max-w-[65%]"
-                        :class="[SHADOW, it.kind === 'out' ? 'bg-chat-outgoing' : 'bg-white', starts(i) ? (it.kind === 'out' ? 'rounded-tr-none' : 'rounded-tl-none') : '']"
+                        :class="[SHADOW, it.kind === 'out' ? 'bg-chat-outgoing' : 'bg-surface', starts(i) ? (it.kind === 'out' ? 'rounded-tr-none' : 'rounded-tl-none') : '']"
                     >
                         <svg
                             v-if="starts(i)"
                             viewBox="0 0 8 13"
                             class="absolute top-0 h-[13px] w-2 drop-shadow-[0_1px_0.5px_rgba(14,19,47,0.13)]"
-                            :class="it.kind === 'out' ? '-right-2 -scale-x-100 text-chat-outgoing' : '-left-2 text-white'"
+                            :class="it.kind === 'out' ? '-right-2 -scale-x-100 text-chat-outgoing' : '-left-2 text-surface'"
                             aria-hidden="true"
                         >
                             <path fill="currentColor" d="M8 0H1.6C.4 0-.1 1.5.7 2.5L8 11.6V0Z" />
@@ -296,7 +296,7 @@ const windowText = computed(() => {
                 @replies="emit('replies')"
                 @typing="emit('typing')"
             />
-            <div v-else class="flex flex-wrap items-center gap-3 rounded-lg bg-white px-4 py-3 shadow-sm">
+            <div v-else class="flex flex-wrap items-center gap-3 rounded-lg bg-surface px-4 py-3 shadow-sm">
                 <Clock :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
                 <p class="min-w-[12rem] flex-1 text-sm text-ink-700">
                     <strong class="font-medium text-ink-900">{{ c.has_inbound ? 'Janela de 24 h fechada.' : 'Conversa ainda não aberta.' }}</strong>

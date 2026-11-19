@@ -4,7 +4,7 @@ import { Head, router, useForm } from '@inertiajs/vue3';
 import { ChevronDown, Copy, Lock, Pencil, Plus, X } from '@/icons';
 import { copyText } from '@/lib/clipboard';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
-import PageTabs from '@/Components/Superadmin/PageTabs.vue';
+import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';

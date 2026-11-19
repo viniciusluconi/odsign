@@ -206,14 +206,14 @@ const fieldError = computed(() => problem.value ?? (sent.value === 'send' ? prop
 <template>
     <form class="relative" @submit.prevent="submit">
         <!-- Menu do "+" e emojis abrem acima da caixa, como no WhatsApp. -->
-        <div v-if="menuOpen" ref="menu" class="absolute bottom-full left-0 z-20 mb-2 w-60 overflow-hidden rounded-xl border border-ink-100 bg-white py-1.5 shadow-menu" role="menu" aria-label="Anexar">
+        <div v-if="menuOpen" ref="menu" class="absolute bottom-full left-0 z-20 mb-2 w-60 overflow-hidden rounded-xl border border-ink-100 bg-surface py-1.5 shadow-menu" role="menu" aria-label="Anexar">
             <button v-for="m in MENU" :key="m.label" type="button" role="menuitem" class="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-ink-900 hover:bg-ink-050" @click="m.run">
                 <component :is="m.icon" :size="20" class="shrink-0 text-ink-700" aria-hidden="true" />{{ m.label }}
                 <kbd v-if="'hint' in m" class="ml-auto rounded-sm border border-ink-100 px-1.5 font-sans text-xs text-ink-700" v-tooltip="'Digite / na caixa de mensagem'">{{ m.hint }}</kbd>
             </button>
         </div>
         <WaEmojiPicker v-if="emojiOpen" class="absolute bottom-full left-0 z-20 mb-2" @pick="insert" @close="emojiOpen = false" />
-        <ul v-if="suggestions.length" class="absolute right-0 bottom-full left-0 z-20 mb-2 max-h-72 overflow-y-auto rounded-xl border border-ink-100 bg-white py-1.5 shadow-menu" role="listbox" aria-label="Respostas rápidas">
+        <ul v-if="suggestions.length" class="absolute right-0 bottom-full left-0 z-20 mb-2 max-h-72 overflow-y-auto rounded-xl border border-ink-100 bg-surface py-1.5 shadow-menu" role="listbox" aria-label="Respostas rápidas">
             <li v-for="(r, i) in suggestions" :key="r.shortcut" role="option" :aria-selected="i === highlighted">
                 <button type="button" class="block w-full px-4 py-2 text-left" :class="i === highlighted ? 'bg-ink-050' : 'hover:bg-ink-050'" @mousedown.prevent="fill(r)" @mouseenter="highlighted = i">
                     <span class="block text-sm font-medium text-ink-900">/{{ r.shortcut }}</span>

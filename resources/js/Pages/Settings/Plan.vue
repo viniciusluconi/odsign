@@ -337,7 +337,7 @@ const subscriptionTone = computed<'success' | 'danger' | 'info'>(() => (props.su
                     <article
                         v-for="o in offers"
                         :key="o.key"
-                        class="relative flex flex-col rounded-lg border bg-white p-5"
+                        class="relative flex flex-col rounded-lg border bg-surface p-5"
                         :class="o.badge || isSelected(o) ? 'border-2 border-accent-600' : 'border-ink-100'"
                     >
                         <span v-if="o.badge" class="absolute -top-3 left-5 rounded-sm bg-accent-600 px-2 py-0.5 text-xs font-semibold text-white">{{ o.badge }}</span>

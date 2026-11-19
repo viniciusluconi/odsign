@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
-import UiPills from '@/Components/ui/UiPills.vue';
+import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import { computed, ref } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
@@ -125,7 +125,7 @@ function actions(u: U) {
         </template>
         <!-- Todos · Lixeira em pílulas, como nas outras listas; à direita, quantos usuários o plano permite. -->
         <div class="flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <UiPills :items="views" :active="deleted ? 'deleted' : 'all'" label="Visões dos usuários" class="min-w-0" />
+            <UiPageTabs :tabs="views" :model-value="deleted ? 'deleted' : 'all'" label="Visões dos usuários" class="min-w-0" />
             <span class="text-sm text-ink-700" :class="{ 'font-medium text-warning-600': atLimit }">{{ countLabel }}</span>
         </div>
         <UiDataTable class="max-w-5xl">

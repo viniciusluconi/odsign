@@ -2,10 +2,10 @@
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
-import UiPills from '@/Components/ui/UiPills.vue';
+import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { LayoutTemplate } from '@/icons';
+import { LayoutTemplate, Trash2, UserRound } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -20,7 +20,7 @@ import { useFeature } from '@/composables/useFeature';
 import type { Paginated } from '@/types';
 
 /**
- * Modelos: as visões Todos · Meus · Lixeira em pílulas no topo (?view= na URL) e o atalho para Envios em massa no
+ * Modelos: as visões Todos · Meus · Lixeira em abas no topo (?view= na URL) e o atalho para Envios em massa no
  * cabeçalho. Usar é a ação principal: o botão da linha e o próprio nome do modelo criam o envelope a partir dele; Editar,
  * Duplicar, Enviar em massa e Excluir ficam no menu ⋮.
  */
@@ -33,12 +33,12 @@ watch(q, (v) => {
     clearTimeout(t);
     t = setTimeout(() => apply({ q: v, page: 1 }), 350);
 });
-/** Visões em pílulas: o link mantém a pesquisa digitada. */
+/** Visões em abas: o link mantém a pesquisa digitada. */
 const views = computed(() =>
     [
-        { key: 'all', label: 'Todos' },
-        { key: 'mine', label: 'Meus' },
-        { key: 'deleted', label: 'Lixeira' },
+        { key: 'all', icon: LayoutTemplate, label: 'Todos' },
+        { key: 'mine', icon: UserRound, label: 'Meus' },
+        { key: 'deleted', icon: Trash2, label: 'Lixeira' },
     ].map((v) => ({ ...v, href: route('templates.index', { ...(v.key === 'all' ? {} : { view: v.key }), ...(props.filters.q ? { q: props.filters.q } : {}) }) })),
 );
 const view = computed(() => (['mine', 'deleted'].includes(props.filters.view) ? props.filters.view : 'all'));
@@ -73,14 +73,14 @@ const time = (iso: string) => formatDate(iso).split('| ')[1] ?? '';
 <template>
     <Head title="Modelos" />
     <AppLayout>
-        <div class="flex min-h-[calc(100vh-112px)]">
-            <section class="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
+        <div class="flex">
+            <section class="min-w-0 flex-1 ods-page">
                 <UiPageHeader title="Modelos">
                     <UiButton v-if="bulkOn" variant="secondary" :href="route('batches.index')">Envios em massa</UiButton>
                     <UiButton variant="primary" @click="create">Criar modelo</UiButton>
                 </UiPageHeader>
-                <UiPills class="mt-6" :items="views" :active="view" label="Visões dos modelos" />
-                <UiFilterBar class="mt-4"><UiSearchInput v-model="q" class="w-full sm:w-72" placeholder="Pesquisar modelos" /></UiFilterBar>
+                <UiPageTabs class="mt-6" :tabs="views" :model-value="view" label="Visões dos modelos" />
+                <UiFilterBar class="mt-4"><UiSearchInput caption="Pesquisa" v-model="q" class="w-full sm:w-72" placeholder="Pesquisar modelos" /></UiFilterBar>
                 <UiDataTable :meta="templates.data.length || templates.meta.current_page > 1 ? templates.meta : null" @page="(n) => apply({ page: n })">
                     <table v-if="templates.data.length" class="ods-table">
                         <thead>

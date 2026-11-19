@@ -26,7 +26,7 @@ const describedBy = computed(() => fieldDescription(fieldId.value, props.error, 
             :required="required"
             :aria-invalid="error ? true : undefined"
             :aria-describedby="describedBy"
-            class="ods-field w-full border bg-white px-3 text-ink-900 disabled:opacity-50"
+            class="ods-field w-full border bg-surface px-3 text-ink-900 disabled:opacity-50"
             :class="[error ? 'border-danger-600' : 'border-control-edge', { 'ods-field--sm': size === 'sm' }]"
         />
         <p v-if="counter" class="ods-help mt-1 text-right tabular-nums">{{ String(model ?? '').length }}/{{ counter }}</p>

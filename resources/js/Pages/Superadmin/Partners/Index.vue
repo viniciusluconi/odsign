@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Download, Plus, Users } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
-import PageTabs from '@/Components/Superadmin/PageTabs.vue';
+import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import { planTabs } from '@/Components/Superadmin/planTabs';
 import StatCard from '@/Components/StatCard.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';

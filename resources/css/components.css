@@ -12,7 +12,7 @@
         font-size: var(--type-page);
         font-weight: 600;
         line-height: 1.22;
-        letter-spacing: -.03em;
+        letter-spacing: -.02em;
         overflow-wrap: anywhere;
     }
     .ods-section-title {
@@ -94,8 +94,6 @@
             backdrop-filter: blur(12px);
         }
     }
-    .ods-sidebar-brand { align-items: center; height: var(--header-h); padding-inline: 1rem .625rem; gap: .375rem; }
-    .ods-sidebar-brand > a { min-width: 0; }
     .ods-nav-item {
         display: flex;
         align-items: center;
@@ -109,6 +107,10 @@
     }
     .ods-nav-item:hover { background: var(--surface-tint); color: var(--ink-900); }
     .ods-nav-item[aria-current='page'], .ods-nav-item[data-section-active='true'] { background: var(--nevoa); color: var(--accent-hover); font-weight: 600; }
+    .ods-section-tabs { position: relative; display: flex; gap: 1.5rem; overflow-x: auto; border-bottom: 1px solid var(--panel-edge); }
+    .ods-section-tab { flex: none; padding: .5rem .25rem .75rem; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink-700); font-size: var(--type-control); font-weight: 500; white-space: nowrap; }
+    .ods-section-tab:hover { color: var(--ink-900); }
+    .ods-section-tab[aria-selected='true'] { border-bottom-color: currentColor; color: var(--accent-600); font-weight: 600; }
     .ods-metric-head { display: flex; align-items: center; gap: .625rem; min-width: 0; }
     .ods-metric-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; color: var(--accent-600); background: var(--surface-tint); }
     .ods-metric-label { min-width: 0; color: var(--ink-700); font-size: var(--type-control); line-height: 1.35; overflow-wrap: anywhere; }
@@ -117,37 +119,12 @@
         .ods-metric-head:has(.ods-metric-icon) .ods-metric-label { grid-column: 1 / -1; grid-row: 2; min-height: 2.7em; }
         .ods-metric-head > svg { grid-column: 2; grid-row: 1; }
     }
-    .ods-metric-value { font-size: clamp(1.5rem, 1.3rem + 1vw, 2rem); font-weight: 600; line-height: 1.2; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+    .ods-metric-value { font-size: clamp(1.5rem, 1.3rem + 1vw, 2rem); font-weight: 600; line-height: 1.2; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
     a.ods-panel { transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
     a.ods-panel:hover { border-color: var(--luz); box-shadow: 0 4px 14px -8px color-mix(in srgb, var(--ultramar) 35%, transparent); }
-    .ods-actions-panel {
-        padding: clamp(1rem, 2.3vw, 1.75rem);
-        border: 1px solid var(--panel-edge);
-        border-radius: var(--ui-radius-panel);
-        background: linear-gradient(112deg, var(--branco) 26%, var(--surface-tint) 76%, var(--nevoa));
-    }
-    .ods-upload {
-        display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .25rem .65rem;
-        width: 100%; min-height: 3.25rem; margin-top: 1rem; padding: .65rem 1rem;
-        border: 1px dashed var(--control-edge); border-radius: var(--ui-radius-control);
-        background: var(--surface); font-size: var(--type-control); line-height: 1.45;
-        transition: border-color var(--motion-fast), background-color var(--motion-fast);
-    }
-    .ods-upload-touch { display: none; }
-    .ods-upload:hover, .ods-upload[data-dragging='true'] { border-color: var(--accent-600); background: var(--surface-tint); }
     .ods-auth { background: radial-gradient(ellipse at 80% 0%, var(--nevoa), transparent 48%), var(--workspace); }
-    @media (hover: none) and (pointer: coarse) {
-        .ods-upload-desktop { display: none; }
-        .ods-upload-touch { display: inline; }
-    }
     @media (pointer: coarse) {
         .ods-button:not(.ods-button--link), .ods-field, .ods-nav-item, .ods-menu-item { min-height: 44px; }
         input.ods-field, textarea.ods-field { font-size: var(--type-body); }
     }
-}
-
-/* Em 320 px, a marca, o menu, a busca, o sino e o perfil compartilham a linha do cabeçalho. */
-@media (max-width: 359px) {
-    .ods-shell-bar { gap: .25rem; padding-inline: .5rem; }
-    .ods-shell-bar > .ml-auto { gap: .125rem; }
 }

@@ -14,7 +14,7 @@ defineProps<{ items: MenuItem[]; label: string; bordered?: boolean; align?: 'lef
 
 <template>
     <UiDropdown :items="items" :label="label" :align="align">
-        <UiButton v-if="bordered" variant="secondary" icon :aria-label="label"><MoreVertical :size="24" /></UiButton>
-        <button v-else type="button" class="rounded-sm p-2 hover:bg-ink-050" :aria-label="label"><MoreVertical :size="24" /></button>
+        <UiButton v-if="bordered" variant="secondary" icon :aria-label="label"><MoreVertical class="rotate-90" :size="20" /></UiButton>
+        <button v-else type="button" class="ods-row-action" :aria-label="label"><MoreVertical class="rotate-90" :size="20" /></button>
     </UiDropdown>
 </template>

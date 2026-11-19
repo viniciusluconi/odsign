@@ -5,7 +5,7 @@ import { CircleAlert, CircleCheck, History, LayoutGrid, ListChecks, MessageSquar
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import ChannelFailures, { type FailedSend, type FailureFilters } from '@/Components/Superadmin/ChannelFailures.vue';
-import PageTabs from '@/Components/Superadmin/PageTabs.vue';
+import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import SmsActionDrawer from '@/Components/Superadmin/Sms/SmsActionDrawer.vue';
 import SmsActions from '@/Components/Superadmin/Sms/SmsActions.vue';

@@ -14,7 +14,7 @@ const uid = useId();
 </script>
 
 <template>
-    <!-- Sem texto (linhas e cabeçalho de tabela), a caixa de 16 px ganha a área de toque de 40 (ods-hit) no rótulo em volta. -->
+    <!-- Sem texto (linhas e cabeçalho de tabela), a caixa ganha a área de toque de 40 (ods-hit) no rótulo em volta. -->
     <label class="inline-flex items-start gap-2 text-sm" :class="{ 'opacity-50': disabled, 'ods-hit': !label && !$slots.default }">
         <input
             v-model="model"
@@ -24,7 +24,7 @@ const uid = useId();
             :indeterminate="indeterminate"
             :aria-label="ariaLabel"
             :aria-describedby="description ? `${uid}-desc` : undefined"
-            class="mt-0.5 h-4 w-4 shrink-0 rounded-sm border-ink-500 accent-accent-600"
+            class="ods-checkbox-input mt-0.5 h-4 w-4 shrink-0 rounded-sm border-ink-500 accent-accent-600"
         />
         <span v-if="label || $slots.default">
             <slot>{{ label }}</slot>

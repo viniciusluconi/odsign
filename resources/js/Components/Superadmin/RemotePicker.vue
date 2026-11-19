@@ -53,6 +53,7 @@ let seq = 0;
 watch(q, (v) => {
     clearTimeout(timer);
     active.value = -1;
+    const mine = ++seq;
     const s = v.trim();
     if (s.length < 2) {
         items.value = [];
@@ -61,7 +62,6 @@ watch(q, (v) => {
     }
     loading.value = true;
     timer = setTimeout(async () => {
-        const mine = ++seq;
         try {
             const found = await props.fetcher(s);
             if (mine === seq) items.value = found;
@@ -100,7 +100,8 @@ function choose(item: PickItem | null) {
 }
 function onKey(e: KeyboardEvent) {
     const n = options.value.length;
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && open.value) {
+        e.stopPropagation();
         open.value = false;
         e.preventDefault();
     } else if (e.key === 'ArrowDown' && n) {
@@ -109,9 +110,9 @@ function onKey(e: KeyboardEvent) {
     } else if (e.key === 'ArrowUp' && n) {
         active.value = active.value <= 0 ? n - 1 : active.value - 1;
         e.preventDefault();
-    } else if (e.key === 'Enter' && n) {
+    } else if (e.key === 'Enter' && open.value) {
         e.preventDefault();
-        choose(options.value[active.value >= 0 ? active.value : 0]);
+        if (n) choose(options.value[active.value >= 0 ? active.value : 0]);
     }
 }
 function onFocusOut(e: FocusEvent) {
@@ -122,18 +123,19 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
 
 <template>
     <!-- Filtro das listas: chip com o nome escolhido e a busca num painel logo abaixo. -->
-    <div v-if="variant === 'chip'" ref="root" class="relative" @focusout="onFocusOut">
+    <div v-if="variant === 'chip'" ref="root" class="ods-filter-field relative" @focusout="onFocusOut">
+        <span class="ods-filter-label">{{ label }}</span>
         <button
             type="button"
-            class="inline-flex h-10 max-w-[16rem] items-center gap-1 rounded-md bg-ink-050 pr-2 pl-3 text-sm whitespace-nowrap hover:bg-ink-100"
+            class="ods-filter-control"
             :aria-label="`${label}: ${selected?.name ?? placeholder}`"
             :aria-expanded="open"
             :aria-controls="listId"
             @click="open ? (open = false) : openList()"
         >
-            <span class="truncate">{{ selected?.name ?? placeholder }}</span><ChevronDown :size="16" class="shrink-0" aria-hidden="true" />
+            <span class="truncate">{{ selected?.name ?? placeholder }}</span><span class="ods-filter-chevron"><ChevronDown :size="16" aria-hidden="true" /></span>
         </button>
-        <div v-if="open" class="absolute top-full z-30 mt-1 rounded-sm border border-ink-100 bg-white p-2 shadow-menu" :style="panelPos">
+        <div v-if="open" class="absolute top-full z-30 mt-1 rounded-sm border border-ink-100 bg-surface p-2 shadow-menu" :style="panelPos">
             <UiSearchInput
                 ref="field"
                 v-model="q"
@@ -173,7 +175,7 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
 
     <!-- Campo de formulário: a escolhida numa caixa (com Trocar) ou a busca com a lista embaixo. -->
     <UiField v-else :label="label" :error="error" :help="help" :required="required" :for="id">
-        <div v-if="selected" class="flex min-h-10 items-center gap-2 rounded-md border border-ink-500 bg-white px-3 py-1.5" :class="{ 'opacity-60': disabled }">
+        <div v-if="selected" class="flex min-h-10 items-center gap-2 rounded-md border border-ink-500 bg-surface px-3 py-1.5" :class="{ 'opacity-60': disabled }">
             <span class="min-w-0 flex-1">
                 <span class="block truncate text-sm font-medium">{{ selected.name }}</span>
                 <span v-if="selected.detail" class="block truncate text-xs text-ink-700">{{ selected.detail }}</span>
@@ -198,7 +200,7 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                 @keydown="onKey"
             />
             <!-- A lista fica no fluxo (empurra o resto, como a busca de candidatos da Equipe): nada é cortado na gaveta ou na janela. -->
-            <div v-if="open && (ready || loading)" class="mt-1 rounded-sm border border-ink-100 bg-white py-1">
+            <div v-if="open && (ready || loading)" class="mt-1 rounded-sm border border-ink-100 bg-surface py-1">
                 <ul :id="listId" role="listbox" :aria-label="label" class="max-h-64 overflow-y-auto">
                     <li
                         v-for="(o, i) in items"

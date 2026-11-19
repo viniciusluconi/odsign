@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { Bell, CheckCheck, Settings, X } from '@/icons';
+import { Bell, Settings, X } from '@/icons';
 import UiTabs from '@/Components/ui/UiTabs.vue';
 import NotificationList from './NotificationList.vue';
 import { applySummary, markAllRead, markSeen, refreshSummary, summary, titleWithCount, useNotificationFeed, type NotificationFilter } from '@/lib/notifications';
@@ -10,12 +10,8 @@ import { PANEL_EVENT } from '@/lib/support';
 
 /**
  * Sino do cabeçalho (app e Superadmin). O contador mostra as novas desde a última abertura ("9+" a partir de 10) e zera
- * ao abrir o painel; cada aviso continua não lido até ser aberto. O painel é lateral: encostado na borda direita da
- * tela, logo abaixo do cabeçalho (que continua visível, com o sino para fechar) e com a altura toda, descendo de trás do
- * cabeçalho (fica numa camada abaixo dele, z-20 contra z-30); no celular ocupa a largura toda. No topo, na mesma linha,
- * as abas Todas e Não lidas e os botões "Marcar todas como lidas", preferências e fechar (sem título); no pé, o link
- * para a página completa; fecha no X, no Esc, num clique fora, ao navegar ou quando o painel Ajuda abre (abrir o
- * sino fecha a Ajuda: os dois ficam no mesmo lugar).
+ * ao abrir o painel. O painel encosta à direita, abaixo do cabeçalho, e ocupa a largura disponível no celular.
+ * O feed mantém os estados visto, lido e arquivado e fecha junto com a navegação.
  * Os contadores chegam a cada página e são consultados a cada minuto com a aba visível (5 min em segundo plano); o
  * título da aba leva o contador, como "(3) Envelopes · ODSign". No "acessar como", tudo fica só para leitura.
  */
@@ -53,29 +49,27 @@ watch(filter, (f) => {
     void load();
 });
 
-const WIDTH = 416;
-/**
- * Encostado na borda direita, da linha de baixo do cabeçalho até o fim da tela. O cabeçalho do Superadmin rola com a
- * página no computador e o aviso do "acessar como" fica acima do cabeçalho: o topo acompanha a rolagem.
- */
 function place() {
-    const header = (trigger.value?.closest('header') ?? trigger.value)?.getBoundingClientRect();
+    const header = trigger.value?.closest('header')?.getBoundingClientRect();
     if (!header) return;
-    const top = `${Math.max(0, Math.round(header.bottom))}px`;
     const vw = document.documentElement.clientWidth;
-    pos.value = vw < 640 ? { top, left: '0px', right: '0px', bottom: '0px' } : { top, right: '0px', bottom: '0px', width: `${Math.min(WIDTH, vw)}px` };
+    const mobile = vw < 640;
+    const top = Math.max(0, Math.round(header.bottom));
+    const width = mobile ? vw : Math.min(448, vw - 16);
+    const inset = mobile ? '0px' : '6px';
+    pos.value = { top: top + 'px', right: inset, bottom: inset, width: width + 'px' };
 }
 function onScroll(e: Event) {
     if (open.value && !panel.value?.contains(e.target as Node)) place();
 }
 
-async function show() {
+async function show(fromKeyboard: boolean) {
     place();
     open.value = true;
     window.dispatchEvent(new CustomEvent(PANEL_EVENT, { detail: 'notificacoes' }));
     await nextTick();
-    // Foco na aba ativa (o painel mantém a sombra; quem usa teclado começa pelas abas).
-    panel.value?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    const initial = fromKeyboard ? panel.value?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') : panel.value;
+    initial?.focus({ preventScroll: true });
     void load();
     if (!readonly.value) void markSeen();
 }
@@ -84,9 +78,9 @@ function hide(focusTrigger = false) {
     open.value = false;
     if (focusTrigger) trigger.value?.focus();
 }
-function toggle() {
+function toggle(event: MouseEvent) {
     if (open.value) hide();
-    else void show();
+    else void show(event.detail === 0);
 }
 function onDoc(e: MouseEvent) {
     const t = e.target as Node;
@@ -108,7 +102,7 @@ function onKey(e: KeyboardEvent) {
  */
 function onPanelKey(e: KeyboardEvent) {
     if (e.key !== 'Tab' || !panel.value) return;
-    const items = Array.from(panel.value.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter((n) => n.getClientRects().length > 0);
+    const items = Array.from(panel.value.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]')).filter((n) => n.tabIndex >= 0 && n.getClientRects().length > 0);
     const first = items[0];
     const last = items[items.length - 1];
     if (e.shiftKey && document.activeElement === first) {
@@ -175,7 +169,8 @@ onBeforeUnmount(() => {
         <button
             ref="trigger"
             type="button"
-            class="relative rounded-sm p-2 hover:bg-ink-050"
+            class="ods-tool relative"
+            v-tooltip.bottom="open ? null : 'Notificações'"
             :class="open ? 'bg-ink-050 text-ink-900' : 'text-ink-700'"
             :aria-label="label"
             :aria-expanded="open"
@@ -183,7 +178,7 @@ onBeforeUnmount(() => {
             aria-controls="painel-notificacoes"
             @click="toggle"
         >
-            <Bell :size="24" />
+            <Bell :size="20" />
             <span
                 v-if="summary.unseen"
                 class="absolute top-1 right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent-600 px-1 text-[11px] leading-none font-semibold text-white ring-2 ring-white"
@@ -194,44 +189,36 @@ onBeforeUnmount(() => {
         <span class="sr-only" aria-live="polite">{{ announce }}</span>
         <Teleport to="body">
             <Transition
-                enter-from-class="-translate-y-full"
-                leave-to-class="-translate-y-full"
-                enter-active-class="transition-transform duration-200 ease-out motion-reduce:transition-none"
-                leave-active-class="transition-transform duration-150 ease-in motion-reduce:transition-none"
+                enter-from-class="-translate-y-1 opacity-0"
+                leave-to-class="-translate-y-1 opacity-0"
+                enter-active-class="transition duration-150 ease-out motion-reduce:transition-none"
+                leave-active-class="transition duration-100 ease-in motion-reduce:transition-none"
             >
                 <aside
                     v-if="open"
                     id="painel-notificacoes"
                     ref="panel"
                     role="dialog"
+                    tabindex="-1"
                     aria-label="Notificações"
-                    class="fixed z-20 flex flex-col overflow-hidden bg-white shadow-menu sm:border-l sm:border-ink-100"
+                    class="ods-notifications ods-menu fixed z-20 flex flex-col overflow-hidden"
                     :style="pos"
                     @keydown="onPanelKey"
                 >
-                    <!-- Abas e botões na mesma linha, sobre a divisória das abas (a borda é da linha inteira). -->
-                    <div class="flex shrink-0 items-end gap-2 border-b border-ink-100 px-4 pt-2">
-                        <UiTabs v-model="filter" :tabs="tabs" class="min-w-0 flex-1 border-b-0!" />
-                        <!-- Botões de 32 px com a área de toque de 40 (ods-hit); gap-2 para as áreas não se sobreporem. -->
-                        <div class="-mr-1.5 flex shrink-0 items-center gap-2 pb-2">
-                            <button
-                                v-if="!readonly"
-                                type="button"
-                                class="ods-hit rounded-sm p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900 disabled:opacity-40"
-                                :disabled="!summary.unread"
-                                aria-label="Marcar todas como lidas"
-                                v-tooltip.bottom="summary.unread ? 'Marcar todas como lidas' : null"
-                                @click="markAllRead()"
-                            >
-                                <CheckCheck :size="20" />
-                            </button>
+                    <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-2">
+                        <h2 class="text-lg font-semibold">Notificações</h2>
+                        <button v-if="!readonly" type="button" class="ods-hit text-xs font-medium text-accent-600 hover:underline disabled:text-ink-500" :disabled="!summary.unread" @click="markAllRead()">Marcar todas como lidas</button>
+                    </div>
+                    <div class="flex shrink-0 items-end gap-2 border-b border-panel-edge px-4 pt-2">
+                        <UiTabs v-model="filter" :tabs="tabs" label="Filtrar notificações" class="min-w-0 flex-1 border-b-0!" />
+                        <div class="flex shrink-0 items-center gap-2 pb-2">
                             <Link :href="route('settings.notifications')" class="ods-hit rounded-sm p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Preferências de notificação" v-tooltip.bottom="'Preferências'">
                                 <Settings :size="20" />
                             </Link>
                             <button type="button" class="ods-hit rounded-sm p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Fechar notificações" v-tooltip.bottom="'Fechar'" @click="hide(true)"><X :size="20" /></button>
                         </div>
                     </div>
-                    <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1">
+                    <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-2">
                         <NotificationList :feed="feed" compact :readonly="readonly" @navigate="hide()" @retry="load()" @more="more()" />
                     </div>
                     <div class="shrink-0 border-t border-ink-100 px-4 py-3 text-center">

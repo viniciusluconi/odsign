@@ -38,7 +38,7 @@ const empty = computed(
     <div :aria-busy="feed.loading">
         <ul v-if="!feed.loaded && (feed.loading || !feed.error)" aria-label="Carregando notificações">
             <li v-for="i in 3" :key="i" class="flex gap-3 px-4 py-3">
-                <span class="h-10 w-10 shrink-0 animate-pulse rounded-full bg-ink-050" />
+                <span v-if="!compact" class="h-10 w-10 shrink-0 animate-pulse rounded-full bg-ink-050" />
                 <span class="flex-1 space-y-2 pt-1">
                     <span class="block h-3.5 w-11/12 animate-pulse rounded-sm bg-ink-050" />
                     <span class="block h-3.5 w-2/3 animate-pulse rounded-sm bg-ink-050" />
@@ -55,8 +55,8 @@ const empty = computed(
         </UiEmptyState>
         <template v-else>
             <section v-for="g in groups" :key="g.label" :aria-label="g.label">
-                <h3 class="px-4 pt-3 pb-1 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</h3>
-                <ul>
+                <h3 :class="{ 'sr-only': compact }" class="px-4 pt-3 pb-1 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</h3>
+                <ul class="divide-y divide-panel-edge">
                     <NotificationItem v-for="n in g.items" :key="n.id" :notification="n" :compact="compact" :readonly="readonly" :show-category="showCategory" @navigate="emit('navigate')" />
                 </ul>
             </section>

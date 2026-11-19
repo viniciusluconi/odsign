@@ -113,7 +113,7 @@ defineExpose({ el });
                 ref="el"
                 role="dialog"
                 aria-label="Ajuda"
-                class="fixed flex origin-bottom-right flex-col overflow-hidden overscroll-contain bg-white shadow-menu sm:right-6 sm:bottom-[5.25rem] sm:h-[min(600px,calc(100dvh-10rem))] sm:w-[380px] sm:rounded-lg sm:border sm:border-ink-100"
+                class="fixed flex origin-bottom-right flex-col overflow-hidden overscroll-contain bg-surface shadow-menu sm:right-6 sm:bottom-[5.25rem] sm:h-[min(600px,calc(100dvh-10rem))] sm:w-[380px] sm:rounded-lg sm:border sm:border-ink-100"
                 :class="mobile ? 'z-50' : 'z-40'"
                 :style="pos"
                 @focusin="onFocusIn"

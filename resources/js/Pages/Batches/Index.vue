@@ -34,7 +34,7 @@ const shown = computed(() => {
 <template>
     <Head title="Envios em massa" />
     <AppLayout>
-        <section class="px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
+        <section class="ods-page">
             <UiPageHeader title="Envios em massa">
                 <UiButton variant="primary" @click="choose">Novo envio em massa</UiButton>
             </UiPageHeader>

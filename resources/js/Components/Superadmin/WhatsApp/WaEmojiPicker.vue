@@ -100,7 +100,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="root" class="w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-ink-100 bg-white shadow-menu" role="dialog" aria-label="Emojis">
+    <div ref="root" class="w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-ink-100 bg-surface shadow-menu" role="dialog" aria-label="Emojis">
         <div class="flex border-b border-ink-100 px-1" role="tablist" aria-label="Categorias de emojis">
             <button
                 type="button"

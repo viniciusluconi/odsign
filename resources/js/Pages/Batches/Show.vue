@@ -71,7 +71,7 @@ function voidAll() {
 <template>
     <Head :title="batch.name" />
     <AppLayout>
-        <div class="mx-auto max-w-6xl px-4 py-6 sm:px-8 lg:py-8">
+        <div class="ods-page max-w-6xl">
             <UiBackLink :href="route('batches.index')" label="Envios em massa" />
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="min-w-[12rem] flex-1">

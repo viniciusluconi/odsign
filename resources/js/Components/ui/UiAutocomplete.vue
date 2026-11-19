@@ -90,7 +90,7 @@ function onKey(e: KeyboardEvent) {
                 autocomplete="off"
                 :placeholder="placeholder"
                 :disabled="disabled"
-                class="ods-field w-full border bg-white px-3 disabled:opacity-50"
+                class="ods-field w-full border bg-surface px-3 disabled:opacity-50"
                 :class="error ? 'border-danger-600' : 'border-control-edge'"
                 @keydown="onKey"
                 @blur="onBlur"

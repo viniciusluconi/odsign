@@ -292,8 +292,8 @@ function when(iso: string | null) {
         <!-- Tela cheia: da linha de baixo do cabeçalho (h-16) até o fim da tela e da borda da barra lateral (aberta ou
              recolhida) até a direita; o cabeçalho com o sino e o menu do usuário continua aparecendo. -->
         <div
-            class="grid grid-cols-1 overflow-hidden bg-white lg:grid-cols-[340px_1fr]"
-            :class="[full ? 'fixed top-16 right-0 bottom-0 left-0 z-20 lg:left-[var(--sidebar-w,16rem)]' : 'h-[72vh] min-h-[560px] rounded-lg border border-ink-100', thread?.summary ? '2xl:grid-cols-[340px_1fr_300px]' : '']"
+            class="grid grid-cols-1 overflow-hidden bg-surface lg:grid-cols-[340px_1fr]"
+            :class="[full ? 'fixed top-(--header-h) right-0 bottom-0 left-0 z-20 lg:left-[calc(max(var(--frame-gutter),(100%_-_var(--frame-width))/2)_+_var(--sidebar-w)_+_var(--column-gap))]' : 'h-[72vh] min-h-[560px] rounded-lg border border-ink-100', thread?.summary ? '2xl:grid-cols-[340px_1fr_300px]' : '']"
         >
             <aside class="min-h-0 flex-col border-ink-100 lg:flex lg:border-r" :class="thread ? 'hidden' : 'flex'" aria-label="Conversas">
                 <WaChatContacts v-if="panel === 'new'" @back="panel = 'list'" @open="(id) => ((panel = 'list'), open(id))" @opened="opened" />
@@ -350,7 +350,7 @@ function when(iso: string | null) {
                             <span class="relative shrink-0">
                                 <UiAvatar :name="c.title" :src="c.avatar_url" :color-index="c.id" />
                                 <!-- Selo do canal no avatar (o UiAvatar esconde o que passa da borda): só nas do app, que são a exceção. -->
-                                <span v-if="c.channel === 'app' || c.channel === 'site'" class="absolute -right-1 -bottom-1 flex h-5 w-5 items-center justify-center rounded-full bg-white text-accent-600 ring-1 ring-ink-100" aria-hidden="true"
+                                <span v-if="c.channel === 'app' || c.channel === 'site'" class="absolute -right-1 -bottom-1 flex h-5 w-5 items-center justify-center rounded-full bg-surface text-accent-600 ring-1 ring-ink-100" aria-hidden="true"
                                     ><component :is="c.channel === 'site' ? Globe : CircleHelp" :size="16"
                                 /></span>
                             </span>
@@ -415,7 +415,7 @@ function when(iso: string | null) {
                 @summary="summaryOpen = true"
             />
             <!-- Tela larga: o resumo da conta numa terceira coluna, ao lado da conversa. -->
-            <aside v-if="thread.summary" class="hidden min-h-0 overflow-y-auto border-l border-ink-100 bg-white p-4 2xl:block" aria-label="Resumo da conta">
+            <aside v-if="thread.summary" class="hidden min-h-0 overflow-y-auto border-l border-ink-100 bg-surface p-4 2xl:block" aria-label="Resumo da conta">
                 <h2 class="mb-4 text-base font-semibold">Resumo da conta</h2>
                 <WaAccountSummary :summary="thread.summary" />
             </aside>

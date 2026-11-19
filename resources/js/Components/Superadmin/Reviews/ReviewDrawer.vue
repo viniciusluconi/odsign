@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { CircleCheck, CircleX, FileCode } from '@/icons';
+import { Bot, Check, CircleCheck, CircleX, FileCode, Info, Settings, TriangleAlert, X } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
@@ -127,13 +127,13 @@ const logEntries = computed<LogEntry[]>(() => {
     }
     return out;
 });
-const MARK: Record<LogKind, { glyph: string; class: string }> = {
-    ai: { glyph: '●', class: 'text-white' },
-    tool: { glyph: '●', class: 'text-success-600' },
-    ok: { glyph: '✓', class: 'text-success-600' },
-    fail: { glyph: '✗', class: 'text-danger-600' },
-    warn: { glyph: '●', class: 'text-warning-600' },
-    info: { glyph: '●', class: 'text-luz' },
+const MARK: Record<LogKind, { icon: typeof Check; class: string }> = {
+    ai: { icon: Bot, class: 'text-white' },
+    tool: { icon: Settings, class: 'text-success-600' },
+    ok: { icon: Check, class: 'text-success-600' },
+    fail: { icon: X, class: 'text-danger-600' },
+    warn: { icon: TriangleAlert, class: 'text-warning-600' },
+    info: { icon: Info, class: 'text-luz' },
 };
 const isResult = (e: LogEntry) => e.kind === 'ok' || e.kind === 'fail';
 const logEl = ref<HTMLElement | null>(null);
@@ -254,13 +254,13 @@ const finished = computed(() => !!review.value && !['running', 'queued'].include
                 <h3 class="mb-2 font-semibold">Registro</h3>
                 <div ref="logEl" role="log" class="max-h-96 overflow-auto rounded-md bg-nanquim px-4 py-3 font-mono text-xs leading-5 text-white">
                     <div v-for="(e, i) in logEntries" :key="i" class="flex gap-2" :class="{ 'mt-2': i > 0 && !isResult(e) }">
-                        <span class="w-3 shrink-0 select-none" :class="isResult(e) ? '' : MARK[e.kind].class">{{ isResult(e) ? '' : MARK[e.kind].glyph }}</span>
+                        <span class="w-4 shrink-0"><component :is="MARK[e.kind].icon" v-if="!isResult(e)" :size="16" :class="MARK[e.kind].class" /></span>
                         <div class="min-w-0 flex-1 break-words whitespace-pre-wrap">
                             <template v-if="e.kind === 'tool'">
                                 <span class="font-semibold">{{ e.name }}</span><span class="text-white/60">({{ e.text }})</span>
                             </template>
                             <template v-else-if="isResult(e)">
-                                <span class="select-none text-white/40">⎿&nbsp;&nbsp;</span><span :class="MARK[e.kind].class">{{ MARK[e.kind].glyph }}</span>
+                                <span class="select-none text-white/40">⎿&nbsp;&nbsp;</span><component :is="MARK[e.kind].icon" :size="16" class="inline-block align-text-bottom" :class="MARK[e.kind].class" :aria-label="e.kind === 'ok' ? 'Sucesso' : 'Falha'" />
                                 <span :class="e.kind === 'fail' ? 'text-danger-600' : 'text-white/70'">{{ e.text }}</span>
                             </template>
                             <span v-else :class="{ 'text-white/60': e.kind === 'info', 'text-warning-600': e.kind === 'warn' }">{{ e.text }}</span>

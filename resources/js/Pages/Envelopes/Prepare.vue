@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, ChevronDown, X, Mail, MessageSquareText, PenLine, IdCard, Send, Link2, MailCheck, ScanFace, Contact, FilePlus2, Plus, Lock, Clock } from '@/icons';
-import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
+import { WhatsApp as WhatsAppIcon, Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, ChevronDown, X, Mail, MessageSquareText, PenLine, IdCard, Send, Link2, MailCheck, ScanFace, Contact, FilePlus2, Plus, Lock, Clock } from '@/icons';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -700,14 +699,14 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                         <div v-if="form.signing_order_enabled" class="w-24 shrink-0 sm:w-20">
                                             <UiInput v-model.number="r.routing_order" label="Ordem" type="number" :min="orderFloor" max="50" @change="() => { if (r.routing_order < orderFloor) r.routing_order = orderFloor; sortRecipients(); }" />
                                         </div>
-                                        <div class="min-w-0 flex-1 space-y-4">
+                                        <div class="@container/recipient min-w-0 flex-1 space-y-4">
                                             <!-- Envelope de um modelo: a função de cada pessoa (Locatário, Fiador) no topo do cartão. -->
                                             <p v-if="!isTemplate && r.role_name" class="-mb-1 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ r.role_name }}</p>
                                             <!--
                                                 Os quatro campos essenciais numa grade de duas colunas, alinhados: quem é e por onde recebe o
                                                 convite; como participa e como confirma a assinatura. O resto fica em "Mais opções".
                                             -->
-                                            <div class="grid grid-cols-1 gap-x-3 gap-y-4 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
+                                            <div class="grid grid-cols-1 gap-x-3 gap-y-4 @min-[44rem]/recipient:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
                                                 <!-- No modelo: a função e, embaixo, o nome de quem já é conhecido (opcional) -->
                                                 <div v-if="isTemplate" class="space-y-4">
                                                     <UiInput v-model="r.role_name" label="Função" required placeholder="Ex.: Cliente, Testemunha" :error="errors[`r${i}.role_name`]" />
@@ -724,15 +723,17 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                         @select="(s) => pickContact(r, s)"
                                                     />
                                                 </div>
-                                                <div role="group" :aria-labelledby="`rsend-${r.key}`">
-                                                    <span :id="`rsend-${r.key}`" class="ods-label">Forma de envio<span v-if="!isTemplate" class="text-danger-600"> *</span></span>
+                                                <div class="ods-field-group min-w-0" role="group" :aria-labelledby="`rsend-${r.key}`">
+                                                    <label :id="`rsend-${r.key}`" :for="`rsend-${r.key}-control`" class="ods-label">Forma de envio<span v-if="!isTemplate" class="text-danger-600" aria-hidden="true"> *</span></label>
                                                     <!-- No celular, o e-mail ou o celular embaixo da forma de envio, com a largura toda -->
                                                     <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-2.5">
                                                         <UiSelect
+                                                            :id="`rsend-${r.key}-control`"
                                                             :model-value="r.channel"
                                                             class="w-full shrink-0 sm:w-[164px]"
                                                             :options="channelOptions(r)"
                                                             aria-label="Forma de envio"
+                                                            :required="!isTemplate"
                                                             :disabled="channelOptions(r).length < 2"
                                                             @update:model-value="(v) => setChannel(r, v)"
                                                         />
@@ -755,11 +756,10 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                     </div>
                                                 </div>
                                                 <!-- Papel: assinar (com até três qualificações, como parte e fiador), uma ação (aprovar, homologar, acusar recebimento) ou não assinar (cópia, visualização) -->
-                                                <div role="group" :aria-labelledby="`rrole-${r.key}`">
-                                                    <div class="flex items-center gap-1.5">
-                                                        <span :id="`rrole-${r.key}`" class="ods-label">Papel</span>
+                                                <div class="ods-field-group min-w-0" role="group" :aria-labelledby="`rrole-${r.key}`">
+                                                    <div class="ods-label ods-label-row">
+                                                        <label :id="`rrole-${r.key}`" :for="`rrole-${r.key}-0`">Papel</label>
                                                         <UiInfoTip
-                                                            class="mb-1"
                                                             label="Sobre o papel"
                                                             text="Como a pessoa participa. O papel aparece para quem assina e na trilha de assinaturas (ex.: assinou como testemunha); Aprovar, Homologar e Acusar recebimento trocam o botão de assinar pela ação. Testemunhas informam o CPF; pela Lei 14.620/2023, elas são dispensáveis no título executivo eletrônico, mas continuam aceitas."
                                                         />
@@ -767,6 +767,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                     <div class="space-y-2">
                                                         <div v-for="(role, ri) in (signs(r) && r.sign_as.length ? r.sign_as : [''])" :key="`${r.key}-role-${ri}`" class="flex items-start gap-1.5">
                                                             <UiSelect
+                                                                :id="`rrole-${r.key}-${ri}`"
                                                                 :model-value="ri === 0 ? firstRoleValue(r) : role || null"
                                                                 class="min-w-0 flex-1"
                                                                 :options="ri === 0 ? firstRoleOptions : moreRoleOptions(r, ri)"
@@ -782,17 +783,19 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                     </div>
                                                 </div>
                                                 <!-- Forma de autenticação (mesmo formato da forma de envio): só para quem assina -->
-                                                <div v-if="signs(r)" role="group" :aria-labelledby="`rauth-${r.key}`">
-                                                    <div class="flex items-center gap-1.5">
-                                                        <span :id="`rauth-${r.key}`" class="ods-label">Forma de autenticação<span v-if="!isTemplate" class="text-danger-600"> *</span></span>
-                                                        <UiInfoTip class="mb-1" label="Sobre a forma de autenticação" :text="authTooltip" />
+                                                <div v-if="signs(r)" class="ods-field-group min-w-0" role="group" :aria-labelledby="`rauth-${r.key}`">
+                                                    <div class="ods-label ods-label-row">
+                                                        <label :id="`rauth-${r.key}`" :for="`rauth-${r.key}-control`">Forma de autenticação<span v-if="!isTemplate" class="text-danger-600" aria-hidden="true"> *</span></label>
+                                                        <UiInfoTip label="Sobre a forma de autenticação" :text="authTooltip" />
                                                     </div>
                                                     <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-2.5">
                                                         <UiSelect
+                                                            :id="`rauth-${r.key}-control`"
                                                             :model-value="r.auth_method"
                                                             :class="needsAuthPhone(r) ? 'w-full shrink-0 sm:w-[200px]' : 'w-full'"
                                                             :options="authOptions(r)"
                                                             aria-label="Forma de autenticação"
+                                                            :required="!isTemplate"
                                                             :error="errors[`r${i}.auth`] || errors[`recipients.${i}.auth_method`]"
                                                             @update:model-value="(v) => setAuth(r, v)"
                                                         />
@@ -910,7 +913,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                     <span class="ods-label" aria-hidden="true">Lembretes e expiração</span>
                                     <button
                                         type="button"
-                                        class="flex h-10 w-full items-center gap-2 rounded-md border border-ink-500 bg-white pr-3 pl-3 text-left hover:bg-ink-050"
+                                        class="flex h-10 w-full items-center gap-2 rounded-md border border-control-edge bg-surface pr-3 pl-3 text-left hover:bg-ink-050"
                                         :aria-label="`Lembretes e expiração: ${remindersSummary}. Alterar`"
                                         @click="advanced = true"
                                     >

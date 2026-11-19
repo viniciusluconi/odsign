@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { Building2, Users } from '@/icons';
 import StatCard from '@/Components/StatCard.vue';
-import PageTabs from './PageTabs.vue';
+import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import type { CustomerCan, CustomerKpis } from './types';
 
 /** Topo comum de Clientes: indicadores da base e abas Contas | Usuários (cada aba é uma rota). */

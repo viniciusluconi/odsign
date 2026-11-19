@@ -67,7 +67,7 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                 </thead>
                 <tbody v-for="(g, gi) in groups" :key="g.key">
                     <tr>
-                        <th colspan="5" scope="rowgroup" class="bg-white tracking-wide text-ink-700 uppercase"><span class="block" :class="{ 'pt-4': gi > 0 }">{{ g.label }}</span></th>
+                        <th colspan="5" scope="rowgroup" class="bg-surface tracking-wide text-ink-700 uppercase"><span class="block" :class="{ 'pt-4': gi > 0 }">{{ g.label }}</span></th>
                     </tr>
                     <tr v-for="a in g.items" :key="a.key">
                         <td class="w-full max-w-0">

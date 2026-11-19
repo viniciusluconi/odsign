@@ -22,10 +22,11 @@ import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
+import UiModal from '@/Components/ui/UiModal.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
-import PageTabs from '@/Components/Superadmin/PageTabs.vue';
+import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import { useFeature } from '@/composables/useFeature';
@@ -116,6 +117,10 @@ const tabs = computed(() => [
     { key: 'origin', label: 'Origem dos clientes', icon: Megaphone, href: route('superadmin.origin.index') },
 ]);
 const payMenu = (p: Pay) => paymentMenu(p, ask, { account: has('superadmin.accounts') });
+const detailId = ref<number | null>(null);
+const payment = computed(() => props.payments.data.find((p) => p.id === detailId.value));
+const paymentOpen = computed({ get: () => !!payment.value, set: (value: boolean) => { if (!value) detailId.value = null; } });
+const detailMenu = computed(() => payment.value ? payMenu(payment.value).filter((i) => !i.hidden) : []);
 const editingSub = ref<Sub | null>(null);
 const subDraft = computed<SubscriptionDraft | null>(() => (editingSub.value ? { plan_id: editingSub.value.plan_id, discount: editingSub.value.discount, courtesy: editingSub.value.courtesy, billing_type: editingSub.value.billing_type, next_due_date: editingSub.value.next_due_date } : null));
 const editSub = (s?: Sub) => {
@@ -168,7 +173,7 @@ function clearFilters() {
         <!-- Faturas -->
         <template v-if="tab === 'payments'">
             <UiFilterBar :clearable="paymentsFiltered" @clear="clearFilters">
-                <SearchInput v-model="q" placeholder="ID do Asaas, descrição ou conta" width="w-full sm:w-72" />
+                <SearchInput caption="Pesquisa" v-model="q" placeholder="ID do Asaas, descrição ou conta" width="w-full sm:w-72" />
                 <ViewPills v-model="status" :views="views" />
                 <RemotePicker label="Conta" placeholder="Todas as contas" all-label="Todas as contas" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" :selected="accountFilter" @update:selected="(a) => apply({ account: a?.id ?? null, page: 1 })" />
                 <UiFilterMenu label="Período" :model-value="filters.period" :options="Object.entries(periods).map(([value, label]) => ({ value, label }))" @update:model-value="(v) => apply({ period: v, page: 1 })" />
@@ -200,7 +205,9 @@ function clearFilters() {
                                 <span class="block max-w-xs">{{ p.description ?? '—' }}</span>
                                 <UiBadge v-if="p.asaas" tone="info" class="mt-1">Asaas</UiBadge>
                             </td>
-                            <td class="text-right font-medium whitespace-nowrap tabular-nums">{{ money(p.value) }}</td>
+                            <td class="text-right font-medium whitespace-nowrap tabular-nums">
+                                <button type="button" class="ods-hit rounded-sm text-accent-600 hover:underline" :aria-label="`Ver detalhes da cobrança de ${money(p.value)}`" @click="detailId = p.id">{{ money(p.value) }}</button>
+                            </td>
                             <td class="hidden whitespace-nowrap md:table-cell">
                                 {{ formatDate(p.due_date, false) }}
                                 <span v-if="p.status === 'overdue' || isLate(p.due_date, p.status)" class="block text-xs text-danger-600">{{ relativeTime(p.due_date) }}</span>
@@ -223,7 +230,7 @@ function clearFilters() {
         <!-- Assinaturas -->
         <template v-else-if="tab === 'subscriptions'">
         <UiFilterBar :clearable="subsFiltered" @clear="clearSubFilters">
-            <SearchInput v-model="subQ" placeholder="Conta, e-mail ou CPF/CNPJ" width="w-full sm:w-72" />
+            <SearchInput caption="Pesquisa" v-model="subQ" placeholder="Conta, e-mail ou CPF/CNPJ" width="w-full sm:w-72" />
             <ViewPills v-model="subView" :views="subViews" />
         </UiFilterBar>
         <UiDataTable :meta="subscriptions.meta" @page="(n) => apply({ sub_page: n }, 'subscriptions')">
@@ -294,6 +301,22 @@ function clearFilters() {
             </UiCard>
         </div>
 
+        <UiModal v-model:open="paymentOpen" title="Detalhes da cobrança" size="xl">
+            <template v-if="detailMenu.length" #actions><UiRowMenu :items="detailMenu" label="Mais ações da cobrança" /></template>
+            <template v-if="payment">
+                <dl class="ods-detail-summary ods-payment-summary">
+                    <div><dt>Cobrança</dt><dd>#{{ payment.id }}</dd></div>
+                    <div><dt>Vencimento</dt><dd>{{ formatDate(payment.due_date, false) }}</dd></div>
+                    <div><dt>Valor</dt><dd class="text-xl font-semibold tabular-nums">{{ money(payment.value) }}</dd></div>
+                </dl>
+                <dl class="ods-payment-details">
+                    <div><dt>Conta</dt><dd>{{ payment.account ?? '—' }}</dd></div>
+                    <div><dt>Forma de pagamento</dt><dd>{{ typeLabel(payment.billing_type) }}</dd></div>
+                    <div><dt>Situação</dt><dd><UiBadge :tone="tone(payment.status)">{{ payment.status_label }}</UiBadge></dd></div>
+                    <div v-if="payment.description"><dt>Descrição</dt><dd>{{ payment.description }}</dd></div>
+                </dl>
+            </template>
+        </UiModal>
         <ConfirmDialog v-model:request="confirmRequest" />
         <SubscriptionDrawer v-model:open="subDrawer" :plans="plans" :account="editingSub ? { id: editingSub.account_id, name: editingSub.account } : null" :draft="subDraft" />
         <OneOffDrawer v-model:open="payDrawer" />

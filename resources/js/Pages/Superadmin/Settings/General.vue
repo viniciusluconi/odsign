@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
-import PageTabs from '@/Components/Superadmin/PageTabs.vue';
+import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import LogoUpload from '@/Components/Superadmin/LogoUpload.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';

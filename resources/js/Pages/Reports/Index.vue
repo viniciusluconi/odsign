@@ -65,7 +65,7 @@ const chartLabel = computed(() => `Envelopes enviados e concluídos nos últimos
 <template>
     <Head title="Relatórios" />
     <AppLayout>
-        <div class="mx-auto max-w-6xl px-4 py-6 sm:px-8 lg:py-8">
+        <div class="ods-page max-w-6xl">
             <!-- Mesmo arranjo das listas: título e exportação no cabeçalho, o período na linha de filtros. -->
             <UiPageHeader title="Relatórios">
                 <UiButton variant="secondary" external :href="csv"><Download :size="20" />Exportar CSV</UiButton>

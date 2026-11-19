@@ -4,7 +4,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { Plus } from '@/icons';
+import { ArrowLeftRight, Ban, CircleCheck, KeyRound, Plus, RotateCcw, Trash2 } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -89,20 +89,20 @@ const sorts = [
 
 <template>
     <UiFilterBar :clearable="filtered" @clear="clearFilters">
-        <SearchInput v-model="q" placeholder="Nome, e-mail ou celular" width="w-full sm:w-72" />
+        <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome, e-mail ou celular" width="w-full sm:w-72" />
         <ViewPills v-model="view" :views="views" />
         <RemotePicker label="Conta" placeholder="Todas as contas" all-label="Todas as contas" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" :selected="accountFilter" @update:selected="(a) => apply({ account: a?.id ?? null, page: 1 })" />
         <UiFilterMenu label="Papel" :model-value="filters.role" :options="[{ value: null, label: 'Todos os papéis' }, ...Object.entries(roles).map(([value, label]) => ({ value, label }))]" @update:model-value="(v) => apply({ role: v, page: 1 })" />
         <UiFilterMenu label="Ordenar" :model-value="filters.sort" :options="sorts" @update:model-value="(v) => apply({ sort: v, page: 1 })" />
     </UiFilterBar>
-    <UiBulkBar v-if="selected.length" :label="plural(selected.length, 'selecionado', 'selecionados')" @clear="selected = []">
-        <UiButton v-if="filters.view === 'deleted'" size="sm" @click="bulk('restore')">Restaurar</UiButton>
+    <UiBulkBar v-if="selected.length" :label="plural(selected.length, 'usuário selecionado', 'usuários selecionados')" @clear="selected = []">
+        <UiButton v-if="filters.view === 'deleted'" size="sm" @click="bulk('restore')"><RotateCcw :size="18" />Restaurar</UiButton>
         <template v-else>
-            <UiButton size="sm" @click="bulk('block')">Bloquear</UiButton>
-            <UiButton size="sm" @click="bulk('unblock')">Desbloquear</UiButton>
-            <UiButton size="sm" @click="openMove">Mover de conta</UiButton>
-            <UiButton size="sm" @click="bulk('logout')">Encerrar sessões</UiButton>
-            <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')">Excluir</UiButton>
+            <UiButton size="sm" @click="bulk('block')"><Ban :size="18" />Bloquear</UiButton>
+            <UiButton size="sm" @click="bulk('unblock')"><CircleCheck :size="18" />Desbloquear</UiButton>
+            <UiButton size="sm" @click="openMove"><ArrowLeftRight :size="18" />Mover de conta</UiButton>
+            <UiButton size="sm" @click="bulk('logout')"><KeyRound :size="18" />Encerrar sessões</UiButton>
+            <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')"><Trash2 :size="18" />Excluir</UiButton>
         </template>
     </UiBulkBar>
     <UiDataTable :meta="users.meta" @page="(n) => apply({ page: n })">

@@ -239,7 +239,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                     </thead>
                     <tbody v-for="(g, gi) in groups" :key="g.key">
                         <tr>
-                            <th :colspan="columns" scope="rowgroup" class="bg-white tracking-wide text-ink-700 uppercase"><span class="block" :class="{ 'pt-4': gi > 0 }">{{ g.label }}</span></th>
+                            <th :colspan="columns" scope="rowgroup" class="bg-surface tracking-wide text-ink-700 uppercase"><span class="block" :class="{ 'pt-4': gi > 0 }">{{ g.label }}</span></th>
                         </tr>
                         <tr v-for="x in g.items" :key="x.type">
                             <!-- Célula principal encolhe (w-full max-w-0): com o menu lateral aberto, a área do conteúdo fica mais

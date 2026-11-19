@@ -10,7 +10,7 @@ withDefaults(defineProps<{ title?: string; description?: string; padded?: boolea
 <template>
     <section class="ods-panel">
         <header v-if="title || $slots.actions" class="flex flex-wrap items-center justify-between gap-3 border-b border-linha-tabela px-4 py-4 sm:px-5">
-            <div class="min-w-[12rem] flex-1">
+            <div class="min-w-0 flex-auto">
                 <h3 class="ods-section-title break-words">{{ title }}</h3>
                 <p v-if="description" class="mt-0.5 text-sm text-ink-700">{{ description }}</p>
             </div>

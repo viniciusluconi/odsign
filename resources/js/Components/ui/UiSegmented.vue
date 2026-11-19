@@ -43,7 +43,7 @@ function move(e: KeyboardEvent, i: number) {
             :tabindex="model === o.value || (!options.some((x) => x.value === model) && i === 0) ? 0 : -1"
             :class="[
                 size === 'sm' ? 'ods-hit rounded-sm px-2.5 py-1 text-xs' : 'flex h-9 flex-1 items-center justify-center gap-2 rounded-md px-3 text-sm',
-                model === o.value ? ['bg-white font-semibold text-accent-600', size === 'md' ? 'shadow-sm' : ''] : 'text-ink-700 hover:text-ink-900',
+                model === o.value ? ['bg-surface font-semibold text-accent-600', size === 'md' ? 'shadow-sm' : ''] : 'text-ink-700 hover:text-ink-900',
             ]"
             @click="model = o.value"
             @keydown="move($event, i)"

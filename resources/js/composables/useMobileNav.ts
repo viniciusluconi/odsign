@@ -3,14 +3,12 @@ import { usePage } from '@inertiajs/vue3';
 import { PANEL_EVENT } from '@/lib/support';
 
 /**
- * Menu do celular (abaixo de lg) nos layouts do app e do Superadmin: abre em tela cheia abaixo do cabeçalho, descendo de
- * trás dele com fade, e fecha subindo (o layout desenha; aqui fica o estado). O topo é a linha de baixo do cabeçalho,
+ * Menu do celular (abaixo de lg) nos layouts do app e do Superadmin. Ocupa a tela abaixo do cabeçalho. O topo é a linha de baixo do cabeçalho,
  * medida ao abrir (o aviso do "acessar como" fica acima dele). Fecha ao navegar, com Esc (o foco volta ao botão do
  * menu), quando outro painel abre (sino, Ajuda: o mesmo PANEL_EVENT) e ao passar para o computador; enquanto está
  * aberto, a página não rola.
  *
- * Teclado e leitor de tela: com `menu` (o <aside> do menu), o foco entra no primeiro item ao abrir (no DOM, o menu vem
- * antes do cabeçalho: sem isso o Tab seguia para a página escondida atrás dele). O layout deixa o resto da página `inert`
+ * Teclado e leitor de tela: com `menu` (o <aside> do menu), o foco entra no primeiro item ao abrir. O layout deixa o resto da página `inert`
  * enquanto `open` (o cabeçalho, com o botão de fechar, continua no Tab).
  */
 export function useMobileNav(header: Ref<HTMLElement | null>, menu?: Ref<HTMLElement | null>) {
@@ -34,11 +32,14 @@ export function useMobileNav(header: Ref<HTMLElement | null>, menu?: Ref<HTMLEle
     const onDesktop = (e: MediaQueryListEvent) => {
         if (e.matches) open.value = false;
     };
+    function measure() {
+        if (open.value && header.value) top.value = Math.max(0, Math.round(header.value.getBoundingClientRect().bottom));
+    }
+    let headerSize: ResizeObserver | undefined;
     let desktop: MediaQueryList | null = null;
     watch(open, (v, was) => {
         if (v) {
-            const bottom = header.value?.getBoundingClientRect().bottom;
-            if (bottom !== undefined) top.value = Math.max(0, Math.round(bottom));
+            measure();
             window.dispatchEvent(new CustomEvent(PANEL_EVENT, { detail: 'menu' }));
             // O painel fica `invisible` até a classe mudar: o foco entra depois da renderização.
             nextTick(() => menu?.value?.querySelector<HTMLElement>('nav a[href], nav button:not([disabled])')?.focus({ preventScroll: true }));
@@ -51,6 +52,10 @@ export function useMobileNav(header: Ref<HTMLElement | null>, menu?: Ref<HTMLEle
         else window.removeEventListener('keydown', onKey);
     });
     onMounted(() => {
+        if (header.value) {
+            headerSize = new ResizeObserver(measure);
+            headerSize.observe(header.value);
+        }
         window.addEventListener(PANEL_EVENT, onPanel);
         desktop = window.matchMedia('(min-width: 1024px)');
         desktop.addEventListener('change', onDesktop);
@@ -58,6 +63,7 @@ export function useMobileNav(header: Ref<HTMLElement | null>, menu?: Ref<HTMLEle
     onBeforeUnmount(() => {
         document.documentElement.classList.remove('overflow-hidden');
         window.removeEventListener('keydown', onKey);
+        headerSize?.disconnect();
         window.removeEventListener(PANEL_EVENT, onPanel);
         desktop?.removeEventListener('change', onDesktop);
     });

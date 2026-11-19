@@ -31,7 +31,7 @@ function onKey(e: KeyboardEvent) {
                     aria-modal="true"
                     :aria-label="title"
                     tabindex="-1"
-                    class="absolute top-0 right-0 flex h-full w-full flex-col bg-white shadow-modal"
+                    class="absolute top-0 right-0 flex h-full w-full flex-col bg-surface shadow-modal"
                     :class="wide ? 'max-w-[640px]' : 'max-w-[480px]'"
                     @keydown="onKey"
                 >

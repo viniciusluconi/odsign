@@ -4,13 +4,13 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ChevronRight, History } from '@/icons';
+import { ChevronRight, History, Settings2 } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
-import UiDrawer from '@/Components/ui/UiDrawer.vue';
+import UiModal from '@/Components/ui/UiModal.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
@@ -30,31 +30,37 @@ const props = defineProps<{
     kpis: { today: number; week: number; deletes_week: number; impersonations_30d: number; actors_30d: number };
 }>();
 const { has } = useFeature();
-const q = ref(props.filters.q);
+
 const apply = (p: Record<string, unknown>) => {
     const { actor_name: _a, account_name: _b, ...filters } = props.filters;
     router.get(route('superadmin.activity'), { ...filters, ...p } as Record<string, any>, { preserveState: true, replace: true });
 };
-const actor = computed(() => picked(props.filters.actor, props.filters.actor_name));
-const account = computed(() => picked(props.filters.account, props.filters.account_name));
-/** O seletor de conta busca no servidor com os módulos de clientes ou cobranças; o filtro vindo de um link aparece sempre. */
+function criteria() {
+    return { q: props.filters.q || '', type: props.filters.type, period: props.filters.period,
+        actor: picked(props.filters.actor, props.filters.actor_name), account: picked(props.filters.account, props.filters.account_name) };
+}
+const draft = ref(criteria());
+const advanced = ref(criteria());
+const filtersOpen = ref(false);
+watch(() => props.filters, () => { draft.value = criteria(); });
 const canPickAccount = computed(() => has('superadmin.accounts') || has('superadmin.users') || has('superadmin.billing') || !!props.filters.account);
-let t: ReturnType<typeof setTimeout> | undefined;
-let skipSearch = false;
-watch(q, (v) => {
-    clearTimeout(t);
-    if (skipSearch) return void (skipSearch = false);
-    t = setTimeout(() => apply({ q: v, page: 1 }), 350);
-});
-/** Fora do padrão (todas as ações, qualquer pessoa e conta, últimos 7 dias)? */
-const filtered = computed(() => !!props.filters.q || props.filters.type !== 'all' || !!props.filters.actor || !!props.filters.account || props.filters.period !== '7d');
-/** Volta busca, tipo, pessoa, conta e período ao padrão num pedido só. */
+const advancedCount = computed(() => Number(!!props.filters.actor) + Number(!!props.filters.account));
+const filtered = computed(() => !!props.filters.q || props.filters.type !== 'all' || !!advancedCount.value || props.filters.period !== '7d');
 function clearFilters() {
-    if (q.value) skipSearch = true;
-    q.value = '';
     apply({ q: '', type: 'all', actor: null, user: null, account: null, period: '7d', page: 1 });
 }
-const type = computed({ get: () => props.filters.type, set: (v: string) => apply({ type: v, page: 1 }) });
+function openFilters() {
+    advanced.value = { ...draft.value };
+    filtersOpen.value = true;
+}
+function submit(advancedForm = false) {
+    if (advancedForm) {
+        draft.value = advanced.value;
+        filtersOpen.value = false;
+    }
+    const { q, type, period, actor, account } = draft.value;
+    apply({ q, type, period, actor: actor?.id ?? null, user: null, account: account?.id ?? null, page: 1 });
+}
 const views = computed(() => [
     { key: 'all', label: 'Todas', count: props.counts.all },
     { key: 'team', label: 'Só equipe', count: props.counts.team },
@@ -98,13 +104,29 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
             <StatCard label="“Acessar como”" :value="kpis.impersonations_30d" detail="sessões nos últimos 30 dias" :tone="kpis.impersonations_30d ? 'warning' : 'default'" :href="route('superadmin.activity', { q: 'impersonate_start', period: '30d' })" />
         </div>
 
-        <UiFilterBar :clearable="filtered" @clear="clearFilters">
-            <SearchInput v-model="q" placeholder="Ação, alvo, descrição ou IP" width="w-full sm:w-72" />
-            <ViewPills v-model="type" :views="views" label="Tipo" />
-            <RemotePicker label="Pessoa" placeholder="Todas as pessoas" all-label="Todas as pessoas" search-placeholder="Nome, e-mail ou celular" :fetcher="searchPeople" :selected="actor" @update:selected="(u) => apply({ actor: u?.id ?? null, user: null, page: 1 })" />
-            <RemotePicker v-if="canPickAccount" label="Conta" placeholder="Todas as contas" all-label="Todas as contas" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" :selected="account" @update:selected="(a) => apply({ account: a?.id ?? null, page: 1 })" />
-            <UiFilterMenu label="Período" :model-value="filters.period" :options="periods" @update:model-value="(v) => apply({ period: v, page: 1 })" />
+        <UiFilterBar as="form" :clearable="filtered" @clear="clearFilters" @submit.prevent="submit()">
+            <SearchInput caption="Pesquisa" v-model="draft.q" placeholder="Ação, alvo, descrição ou IP" width="w-full sm:w-72" />
+            <ViewPills v-model="draft.type" :views="views" label="Tipo" />
+            <UiFilterMenu label="Período" :model-value="draft.period" :options="periods" @update:model-value="draft.period = String($event)" />
+            <div class="ods-filter-actions">
+                <UiButton type="submit" variant="primary">Filtrar</UiButton>
+                <UiButton @click="openFilters"><Settings2 :size="18" />Mais filtros<span v-if="advancedCount"> ({{ advancedCount }})</span></UiButton>
+            </div>
         </UiFilterBar>
+
+        <UiModal v-model:open="filtersOpen" title="Mais filtros" size="lg">
+            <form id="activity-filters" class="ods-advanced-fields" @submit.prevent="submit(true)">
+                <SearchInput caption="Pesquisa" v-model="advanced.q" placeholder="Ação, alvo, descrição ou IP" width="ods-envelope-search" />
+                <ViewPills v-model="advanced.type" :views="views" label="Tipo" />
+                <UiFilterMenu label="Período" :model-value="advanced.period" :options="periods" @update:model-value="advanced.period = String($event)" />
+                <RemotePicker id="activity-person" v-model:selected="advanced.actor" variant="field" label="Pessoa" search-placeholder="Nome, e-mail ou celular" :fetcher="searchPeople" />
+                <RemotePicker v-if="canPickAccount" id="activity-account" v-model:selected="advanced.account" variant="field" label="Conta" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" />
+            </form>
+            <template #footer>
+                <UiButton variant="ghost" @click="filtersOpen = false">Cancelar</UiButton>
+                <UiButton type="submit" form="activity-filters" variant="primary">Aplicar filtros</UiButton>
+            </template>
+        </UiModal>
 
         <!-- Celular: quem, a ação e quando numa célula só; o alvo (com os campos alterados) entra no tablet e a data e o IP no computador largo. A linha inteira abre os detalhes. -->
         <UiDataTable :meta="logs.meta" @page="(n) => apply({ page: n })">
@@ -155,9 +177,9 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
             </UiEmptyState>
         </UiDataTable>
 
-        <UiDrawer v-model:open="open" title="Detalhes do evento">
+        <UiModal v-model:open="open" title="Detalhes do evento" size="lg">
             <template v-if="detail">
-                <div class="mb-5 flex items-center gap-3">
+                <div class="ods-detail-summary mb-5 flex items-center gap-3">
                     <UiAvatar :name="detail.user" :src="detail.avatar_url" :color-index="detail.user_id ?? 0" />
                     <div>
                         <p class="text-sm"><b class="font-medium">{{ detail.user }}</b> {{ actionLabel(detail.action) }} {{ detail.target_type ? (TARGET_LABELS[detail.target_type] ?? detail.target_type) : '' }} <b v-if="!hidesTarget(detail.action)" class="font-medium">{{ detail.description }}</b></p>
@@ -183,6 +205,6 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                 </div>
                 <Link v-if="targetHref(detail)" :href="targetHref(detail)!" class="mt-5 inline-block text-sm font-medium text-accent-600 hover:underline">Abrir {{ TARGET_LABELS[detail.target_type ?? ''] ?? 'alvo' }}</Link>
             </template>
-        </UiDrawer>
+        </UiModal>
     </SuperadminLayout>
 </template>

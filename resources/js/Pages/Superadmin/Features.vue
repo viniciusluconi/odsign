@@ -14,7 +14,7 @@ import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
 import FeatureOverridesDrawer from '@/Components/Superadmin/FeatureOverridesDrawer.vue';
 import { useConfirm } from '@/Components/Superadmin/useConfirm';
-import PageTabs from '@/Components/Superadmin/PageTabs.vue';
+import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
@@ -98,7 +98,7 @@ const label = (f: { name: string }) => f.name.replace('Superadmin: ', '');
         <PageTabs v-model="tab" :tabs="tabs" label="Funcionalidades" />
 
         <UiFilterBar class="mb-4">
-            <SearchInput v-model="q" placeholder="Nome ou chave" width="w-full sm:w-72" />
+            <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou chave" width="w-full sm:w-72" />
             <ViewPills v-model="state" :views="pillViews" />
         </UiFilterBar>
 

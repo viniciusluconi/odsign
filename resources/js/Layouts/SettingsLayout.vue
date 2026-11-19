@@ -12,8 +12,8 @@ defineProps<{ title: string; width?: string; description?: string }>();
 
 <template>
     <AppLayout>
-        <div class="flex min-h-[calc(100vh-112px)]">
-            <section class="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
+        <div class="flex">
+            <section class="min-w-0 flex-1 ods-page">
                 <div class="mb-6" :class="width">
                     <UiPageHeader :title="title"><slot name="actions" /></UiPageHeader>
                     <p v-if="description || $slots.description" class="mt-2 max-w-3xl text-sm text-ink-700">

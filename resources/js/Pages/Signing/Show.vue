@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { PenLine, MoreVertical, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageSquareText, IdCard, FileCheck, FileText, FileArchive, Link2, MailCheck, ScanFace, FilePlus2 } from '@/icons';
+import { WhatsApp as WhatsAppIcon, PenLine, MoreVertical, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageSquareText, IdCard, FileCheck, FileText, FileArchive, Link2, MailCheck, ScanFace, FilePlus2 } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
-import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
 import PdfDocument from '@/Components/PdfDocument.vue';
 import SignatureAdopt from '@/Components/SignatureAdopt.vue';
 import IdDocumentCapture from '@/Components/Signing/IdDocumentCapture.vue';

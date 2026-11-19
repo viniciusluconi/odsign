@@ -16,7 +16,7 @@ defineProps<{ plans: { key: string; name: string; badge: string | null; current:
             <caption class="sr-only">Comparativo do que muda entre os planos</caption>
             <thead>
                 <tr>
-                    <th scope="col" class="sticky left-0 z-[1] w-[34%] bg-white"><span class="sr-only">Recurso</span></th>
+                    <th scope="col" class="sticky left-0 z-[1] w-[34%] bg-surface"><span class="sr-only">Recurso</span></th>
                     <th v-for="p in plans" :key="p.key" scope="col" class="text-center whitespace-normal" :class="{ 'bg-accent-100': p.badge }">
                         <span class="block text-sm font-semibold text-ink-900">{{ p.name }}</span>
                         <UiBadge v-if="p.current" tone="success" class="mt-1">Seu plano</UiBadge>
@@ -30,7 +30,7 @@ defineProps<{ plans: { key: string; name: string; badge: string | null; current:
                     </th>
                 </tr>
                 <tr v-for="row in rows" :key="row.label">
-                    <th scope="row" class="sticky left-0 z-[1] bg-white font-normal whitespace-normal">
+                    <th scope="row" class="sticky left-0 z-[1] bg-surface font-normal whitespace-normal">
                         <span class="block text-sm font-medium text-ink-900">{{ row.label }}</span>
                         <span v-if="row.help" class="block text-xs text-ink-700">{{ row.help }}</span>
                     </th>

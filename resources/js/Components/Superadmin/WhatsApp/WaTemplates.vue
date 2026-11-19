@@ -79,7 +79,7 @@ const menu = (t: WaTemplate) => [
 <template>
     <div>
         <UiFilterBar class="mb-4">
-            <SearchInput v-model="q" placeholder="Nome ou texto" width="w-full sm:w-72" />
+            <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou texto" width="w-full sm:w-72" />
             <ViewPills v-model="view" :views="views" />
             <UiButton v-if="missingRecommended" class="sm:ml-auto" :disabled="!configured" @click="emit('recommended')"><Sparkles :size="20" />Criar recomendados ({{ missingRecommended }})</UiButton>
         </UiFilterBar>

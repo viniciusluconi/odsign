@@ -6,13 +6,13 @@ import UiButton from './UiButton.vue';
  * mostra o "Limpar filtros" no fim da linha (sempre o mesmo link, nunca escrito à mão) e emite `clear`: a tela volta a
  * busca e os filtros ao padrão num pedido só. O estado vazio com filtros repete a ação no botão do UiEmptyState.
  */
-defineProps<{ clearable?: boolean }>();
+withDefaults(defineProps<{ clearable?: boolean; as?: 'div' | 'form' }>(), { as: 'div' });
 const emit = defineEmits<{ clear: [] }>();
 </script>
 
 <template>
-    <div class="flex flex-wrap items-center gap-2">
+    <component :is="as" class="ods-filter-bar">
         <slot />
         <UiButton v-if="clearable" variant="link" @click="emit('clear')">Limpar filtros</UiButton>
-    </div>
+    </component>
 </template>

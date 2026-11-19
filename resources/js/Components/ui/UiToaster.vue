@@ -34,7 +34,7 @@ watch(
             <div
                 v-for="t in toasts"
                 :key="t.id"
-                class="pointer-events-auto flex items-start gap-3 rounded-sm border bg-white px-4 py-3 text-sm shadow-menu"
+                class="pointer-events-auto flex items-start gap-3 rounded-sm border bg-surface px-4 py-3 text-sm shadow-menu"
                 :class="t.kind === 'error' ? 'border-danger-600' : 'border-ink-100'"
                 @mouseenter="hold(t.id)"
                 @mouseleave="release(t.id)"

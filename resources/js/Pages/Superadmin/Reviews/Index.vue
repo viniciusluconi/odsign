@@ -10,7 +10,7 @@ import UiChip from '@/Components/ui/UiChip.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
-import PageTabs from '@/Components/Superadmin/PageTabs.vue';
+import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { useConfirm } from '@/Components/Superadmin/useConfirm';
@@ -287,7 +287,7 @@ onMounted(() => {
             <p v-if="category" class="-mt-1 mb-4 max-w-4xl text-sm text-ink-700">{{ category.description }}</p>
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <UiFilterBar>
-                    <SearchInput v-model="q" placeholder="Nome ou chave" width="w-full sm:w-72" />
+                    <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou chave" width="w-full sm:w-72" />
                     <ViewPills v-model="view" :views="views" />
                 </UiFilterBar>
                 <UiTooltip v-if="bulkBlocked" :text="bulkBlocked" class="max-sm:w-full">

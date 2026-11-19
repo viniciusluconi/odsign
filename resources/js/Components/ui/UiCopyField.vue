@@ -17,7 +17,7 @@ defineProps<{ value: string | null; what: string; label?: string; compact?: bool
 <template>
     <div>
         <p v-if="label" class="ods-label">{{ label }}</p>
-        <div class="flex items-center gap-2 rounded-md border border-ink-100 bg-white py-1 pr-1 pl-3">
+        <div class="flex items-center gap-2 rounded-md border border-ink-100 bg-surface py-1 pr-1 pl-3">
             <code class="min-w-0 flex-1 font-sans text-xs font-medium break-all text-ink-900 tabular-nums">{{ value || '—' }}</code>
             <UiButton v-if="compact" v-tooltip="'Copiar'" size="sm" variant="ghost" icon class="shrink-0" :disabled="!value" :aria-label="`Copiar ${what.toLowerCase()}`" @click="value && copyText(value, what)"><Copy :size="18" /></UiButton>
             <UiButton v-else size="sm" variant="ghost" class="shrink-0" :disabled="!value" :aria-label="`Copiar ${what.toLowerCase()}`" @click="value && copyText(value, what)"><Copy :size="18" />Copiar</UiButton>

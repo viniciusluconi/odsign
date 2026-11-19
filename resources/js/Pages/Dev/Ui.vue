@@ -66,7 +66,7 @@ const rowMenu = [{ label: 'Editar' }, { label: 'Duplicar' }, { divider: true, la
 <template>
     <Head title="Catálogo de UI" />
     <AppLayout>
-        <div class="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
+        <div class="mx-auto max-w-6xl space-y-8 ods-page">
             <h1 class="ods-page-title">Catálogo de componentes (somente local)</h1>
             <UiCard title="Cores (tokens)">
                 <div class="flex flex-wrap gap-3">
@@ -108,7 +108,7 @@ const rowMenu = [{ label: 'Editar' }, { label: 'Duplicar' }, { divider: true, la
             </UiCard>
             <UiCard title="Filtros e menus" description="Teclado: Enter ou ↓ abre, ↑ ↓ andam, Esc fecha e devolve o foco.">
                 <UiFilterBar>
-                    <UiSearchInput v-model="search" class="w-full sm:w-72" placeholder="Pesquisar envelopes" />
+                    <UiSearchInput caption="Pesquisa" v-model="search" class="w-full sm:w-72" placeholder="Pesquisar envelopes" />
                     <UiFilterMenu v-model="period" label="Data" :options="[{ value: '30', label: 'Últimos 30 dias' }, { value: '180', label: 'Últimos 6 meses' }]" />
                     <UiFilterMenu v-model="situations" label="Situação" variant="outline" multiple :options="[{ value: 'sent', label: 'Em curso' }, { value: 'completed', label: 'Concluídos' }]" />
                     <UiChip removable remove-label="Remover o filtro do envio em massa">Envio em massa: Lote 3</UiChip>

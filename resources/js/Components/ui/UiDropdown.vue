@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { Check } from '@/icons';
+import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch, type Component } from 'vue';
+import { Check, Minus } from '@/icons';
+import { anchoredPosition } from '@/composables/useAnchoredPopover';
 
 export interface MenuItem {
     label: string;
+    icon?: Component;
     action?: () => void;
     href?: string;
     danger?: boolean;
@@ -11,7 +13,7 @@ export interface MenuItem {
     divider?: boolean;
     hidden?: boolean;
     /** Opção de filtro: true marcada, false desmarcada (o leitor de tela anuncia "marcada"); undefined, item comum. */
-    checked?: boolean;
+    checked?: boolean | 'mixed';
 }
 
 /**
@@ -21,40 +23,36 @@ export interface MenuItem {
  * gatilho, que recebe aria-haspopup e aria-expanded sozinho. Slot `header`: topo informativo (nome e e-mail no menu do
  * usuário). Para o ⋮ de mais ações, use o UiRowMenu.
  */
-const props = withDefaults(defineProps<{ items: MenuItem[]; align?: 'left' | 'right'; label?: string }>(), { align: 'right' });
+const props = withDefaults(defineProps<{ items: MenuItem[]; align?: 'left' | 'right'; label?: string; kind?: 'actions' | 'single' | 'multiple'; matchWidth?: boolean }>(), { align: 'right', kind: 'actions' });
 const open = ref(false);
 const root = ref<HTMLElement | null>(null);
 const menu = ref<HTMLElement | null>(null);
 /** Posição fixa calculada a partir do gatilho: o menu vai para o <body> e não é cortado por containers com overflow (tabelas). */
 const pos = ref<Record<string, string>>({});
 
-const GAP = 4;
-const MARGIN = 8;
+const uid = useId();
+const target = ref<HTMLElement | string>('body');
 function place() {
-    const trigger = root.value?.getBoundingClientRect();
-    const el = menu.value;
-    if (!trigger || !el) return;
-    const { width, height } = el.getBoundingClientRect();
-    const vw = document.documentElement.clientWidth;
-    const vh = window.innerHeight;
-    const preferredLeft = props.align === 'right' ? trigger.right - width : trigger.left;
-    const left = Math.max(MARGIN, Math.min(preferredLeft, vw - width - MARGIN));
-    const below = vh - trigger.bottom - GAP - MARGIN;
-    const above = trigger.top - GAP - MARGIN;
-    const up = height > below && above > below;
-    const maxHeight = Math.max(1, up ? above : below);
-    const top = up ? Math.max(MARGIN, trigger.top - GAP - Math.min(height, maxHeight)) : trigger.bottom + GAP;
-    pos.value = { top: `${top}px`, left: `${left}px`, maxHeight: `${maxHeight}px` };
+    if (root.value && menu.value) pos.value = anchoredPosition(root.value, menu.value, {
+        align: props.align, width: props.matchWidth ? 'trigger' : undefined,
+        gap: props.kind === 'actions' ? 4 : 0, maxHeight: props.kind === 'actions' ? undefined : 320,
+    });
 }
 const triggerEl = () => root.value?.querySelector<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"])') ?? null;
 const itemEls = () => Array.from(menu.value?.querySelectorAll<HTMLElement>('[data-menu-item]:not(:disabled)') ?? []);
 
-async function show(focusFirst: boolean) {
+function focusOption(last = false) {
+    const items = itemEls();
+    const checked = props.kind === 'single' && items.find((el) => el.getAttribute('aria-checked') === 'true');
+    (checked || items[last ? items.length - 1 : 0])?.focus();
+}
+async function show(focusFirst: boolean, last = false) {
+    target.value = root.value?.closest<HTMLElement>('[role="dialog"]') ?? 'body';
     open.value = true;
     pos.value = { top: '-9999px', left: '-9999px' };
     await nextTick();
     place();
-    if (focusFirst) itemEls()[0]?.focus();
+    if (focusFirst) focusOption(last);
 }
 /** Clique no gatilho; aberto pelo teclado (Enter ou espaço, `detail` 0), o foco vai ao primeiro item. */
 function toggle(e: MouseEvent) {
@@ -69,10 +67,11 @@ function onTriggerKey(e: KeyboardEvent) {
     if (e.key === 'Escape' && open.value) {
         e.stopPropagation();
         close(true);
-    } else if (e.key === 'ArrowDown' && !open.value) {
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
-        show(true);
-    }
+        if (open.value) focusOption(e.key === 'ArrowUp');
+        else void show(true, e.key === 'ArrowUp');
+    } else if (e.key === 'Tab' && open.value) close();
 }
 function onMenuKey(e: KeyboardEvent) {
     const list = itemEls();
@@ -92,11 +91,18 @@ function onMenuKey(e: KeyboardEvent) {
             e.preventDefault();
             return go(-1);
         case 'Escape':
-        case 'Tab':
-            // O menu fica no fim do <body>: o Tab sairia da página. Fecha e volta ao gatilho, de onde o Tab segue.
             e.preventDefault();
             e.stopPropagation();
             return close(true);
+        case 'Tab':
+            // O Tab segue a ordem do formulário a partir do gatilho do menu teletransportado.
+            return close(true);
+        default: {
+            if (e.key.length !== 1 || !e.key.trim() || e.ctrlKey || e.metaKey || e.altKey) return;
+            const sequence = [...list.slice(i + 1), ...list.slice(0, i + 1)];
+            const item = sequence.find((el) => el.textContent?.trim().toLocaleLowerCase('pt-BR').startsWith(e.key.toLocaleLowerCase('pt-BR')));
+            if (item) { e.preventDefault(); item.focus(); }
+        }
     }
 }
 function onDoc(e: MouseEvent) {
@@ -112,14 +118,15 @@ function onResize() {
 }
 function run(i: MenuItem) {
     // O foco volta ao gatilho antes da ação: a janela que ela abrir devolve o foco a ele ao fechar.
-    close(true);
     if (i.disabled) return;
+    if (props.kind !== 'multiple') close(true);
     if (i.href) window.location.href = i.href;
     else i.action?.();
 }
 watch(open, (v) => triggerEl()?.setAttribute('aria-expanded', String(v)));
 onMounted(() => {
     const t = triggerEl();
+    t?.setAttribute('aria-controls', uid);
     if (t && !t.hasAttribute('aria-haspopup')) t.setAttribute('aria-haspopup', 'menu');
     if (t && !t.hasAttribute('aria-expanded')) t.setAttribute('aria-expanded', 'false');
     document.addEventListener('mousedown', onDoc);
@@ -139,13 +146,16 @@ const checkable = () => props.items.some((i) => i.checked !== undefined);
         <div @click="toggle" @keydown="onTriggerKey">
             <slot :open="open" />
         </div>
-        <Teleport to="body">
+        <Teleport :to="target">
             <div
                 v-if="open"
+                :id="uid"
                 ref="menu"
                 role="menu"
                 :aria-label="label"
                 class="ods-menu fixed z-[60] min-w-[min(220px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain p-1"
+                :class="{ 'ods-choice-menu': kind !== 'actions', 'ods-action-menu': kind === 'actions' }"
+                :data-match="matchWidth || undefined"
                 :style="pos"
                 @keydown="onMenuKey"
             >
@@ -158,15 +168,18 @@ const checkable = () => props.items.some((i) => i.checked !== undefined);
                         type="button"
                         data-menu-item
                         tabindex="-1"
-                        :role="i.checked === undefined ? 'menuitem' : 'menuitemcheckbox'"
+                        :role="i.checked === undefined ? 'menuitem' : kind === 'single' ? 'menuitemradio' : 'menuitemcheckbox'"
                         :aria-checked="i.checked === undefined ? undefined : i.checked"
                         :disabled="i.disabled"
                         class="ods-menu-item w-full hover:bg-surface-tint disabled:opacity-40"
                         :class="i.danger ? 'text-danger-600' : 'text-ink-900'"
                         @click="run(i)"
                     >
-                        <!-- Filtros: a marca da opção escolhida numa coluna própria, com os rótulos alinhados. -->
-                        <span v-if="checkable()" class="flex w-[18px] shrink-0 justify-center text-accent-600"><Check v-if="i.checked" :size="18" /></span>
+                        <span v-if="kind === 'multiple'" class="ods-check-mark" :data-checked="i.checked" aria-hidden="true">
+                            <Minus v-if="i.checked === 'mixed'" :size="16" /><Check v-else-if="i.checked" :size="16" />
+                        </span>
+                        <span v-else-if="kind === 'actions' && checkable()" class="flex w-[18px] shrink-0 justify-center text-accent-600"><Check v-if="i.checked" :size="18" /></span>
+                        <component :is="i.icon" v-if="i.icon" :size="18" class="shrink-0" aria-hidden="true" />
                         {{ i.label }}
                     </button>
                 </template>

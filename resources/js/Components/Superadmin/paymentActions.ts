@@ -1,3 +1,4 @@
+import { Ban, Building2, CircleCheck, ExternalLink, Send } from '@/icons';
 import { router } from '@inertiajs/vue3';
 import type { MenuItem } from '@/Components/ui/UiDropdown.vue';
 import { formatDate, money } from '@/lib/format';
@@ -92,11 +93,11 @@ export function confirmCancel(p: PaymentRow, done?: () => void): ConfirmRequest 
 /** Menu ⋮ de uma cobrança. `account`: mostra "Ver conta" (fora da própria página da conta). */
 export function paymentMenu(p: PaymentRow, ask: (r: ConfirmRequest) => void, opts: { account?: boolean } = {}): MenuItem[] {
     return [
-        { label: 'Abrir link de pagamento', action: () => window.open(p.invoice_url!, '_blank', 'noopener'), hidden: !p.invoice_url },
-        { label: 'Reenviar link', action: () => router.post(route('superadmin.billing.resend', p.id), {}, { preserveScroll: true }), hidden: !p.invoice_url },
-        { label: 'Marcar como paga', action: () => ask(confirmPaid(p)), hidden: settled(p) },
-        { label: 'Ver conta', hidden: !opts.account, action: () => router.visit(route('superadmin.accounts.show', { account: p.account_id, tab: 'billing' })) },
+        { label: 'Abrir link de pagamento', icon: ExternalLink, action: () => window.open(p.invoice_url!, '_blank', 'noopener'), hidden: !p.invoice_url },
+        { label: 'Reenviar link', icon: Send, action: () => router.post(route('superadmin.billing.resend', p.id), {}, { preserveScroll: true }), hidden: !p.invoice_url },
+        { label: 'Marcar como paga', icon: CircleCheck, action: () => ask(confirmPaid(p)), hidden: settled(p) },
+        { label: 'Ver conta', icon: Building2, hidden: !opts.account, action: () => router.visit(route('superadmin.accounts.show', { account: p.account_id, tab: 'billing' })) },
         { divider: true, label: '', hidden: settled(p) },
-        { label: 'Cancelar cobrança', danger: true, action: () => ask(confirmCancel(p)), hidden: settled(p) },
+        { label: 'Cancelar cobrança', icon: Ban, danger: true, action: () => ask(confirmCancel(p)), hidden: settled(p) },
     ];
 }

@@ -4,6 +4,7 @@ import { useForm } from '@inertiajs/vue3';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
+import UiDateInput from '@/Components/ui/UiDateInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import { todayISO } from '@/lib/format';
 import RemotePicker, { type PickItem } from './RemotePicker.vue';
@@ -33,7 +34,7 @@ const submit = () => form.post(route('superadmin.billing.one-off'), { preserveSc
             <UiInput id="pay-description" v-model="form.description" label="Descrição" required placeholder="Ex.: Implantação e treinamento" :error="form.errors.description" />
             <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
                 <UiInput id="pay-value" v-model="form.value" type="number" step="0.01" min="1" label="Valor (R$)" required :error="form.errors.value" />
-                <UiInput id="pay-due" v-model="form.due_date" type="date" label="Vencimento" required :error="form.errors.due_date" />
+                <UiDateInput id="pay-due" v-model="form.due_date" label="Vencimento" required :error="form.errors.due_date" />
             </div>
             <UiSelect id="pay-type" v-model="form.billing_type" label="Forma de pagamento" :options="BILLING_TYPES" :error="form.errors.billing_type" />
         </form>

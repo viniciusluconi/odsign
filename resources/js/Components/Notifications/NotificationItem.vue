@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { Archive, ArchiveRestore } from '@/icons';
+import { Archive, ArchiveRestore, ArrowRight, Check } from '@/icons';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import { formatDate, relativeTime } from '@/lib/format';
 import { TONE_SOFT } from '@/lib/tones';
@@ -10,7 +10,7 @@ import { markRead, setArchived, toggleRead, type AppNotification } from '@/lib/n
 
 /**
  * Um aviso da central de notificações: ícone do tipo no círculo da cor da situação, título com quem agiu em negrito,
- * texto de apoio e há quanto tempo. A linha inteira abre o destino (e marca como lida); à direita, a bolinha liga e
+ * texto de apoio e há quanto tempo. A linha inteira abre o destino (e marca como lida); à direita, a caixa marca e
  * desliga "não lida" e o arquivo tira da caixa de entrada. readonly: "acessar como" (só leitura).
  */
 const props = defineProps<{ notification: AppNotification; compact?: boolean; readonly?: boolean; showCategory?: boolean }>();
@@ -30,37 +30,37 @@ function open() {
 </script>
 
 <template>
-    <li class="group relative flex gap-3 px-4 py-3 transition-colors hover:bg-ink-050" :class="{ 'bg-accent-100/40': !n.read }">
-        <UiIconAvatar :icon="icon" :tone="n.tone in TONE_SOFT ? n.tone : 'neutral'" />
+    <li class="group relative flex gap-3 px-4 py-3 transition-colors hover:bg-surface-tint" :class="{ 'bg-workspace': !n.read, 'ods-feed-item': compact }">
+        <UiIconAvatar v-if="!compact" :icon="icon" :tone="n.tone in TONE_SOFT ? n.tone : 'neutral'" />
         <div class="min-w-0 flex-1">
             <component
                 :is="linkIs"
                 :href="n.url ?? undefined"
                 class="block text-sm leading-5 break-words after:absolute after:inset-0 after:content-['']"
-                :class="n.read ? 'text-ink-700' : 'font-medium text-ink-900'"
+                :class="compact ? 'font-semibold text-ink-900' : n.read ? 'text-ink-700' : 'font-medium text-ink-900'"
                 @click="open"
             >
                 <span v-if="!n.read" class="sr-only">Não lida: </span><strong v-if="lead" class="font-semibold text-ink-900">{{ lead }}</strong>{{ rest }}
             </component>
-            <p v-if="n.body" class="mt-0.5 text-sm leading-5 break-words text-ink-700" :class="{ 'line-clamp-2': compact }">{{ n.body }}</p>
-            <p class="mt-1 text-xs leading-4 text-ink-700">
+            <p v-if="n.body" class="mt-0.5 leading-5 break-words text-ink-700" :class="compact ? 'text-xs' : 'text-sm'">{{ n.body }}</p>
+            <p class="mt-1 text-xs leading-4 text-ink-700" :class="{ 'ods-feed-meta': compact }">
+                <span v-if="compact && n.url" class="ods-feed-link" aria-hidden="true">{{ n.type.startsWith('envelope.') ? 'Ver envelope' : 'Ver detalhes' }}<ArrowRight :size="16" /></span>
                 <time :datetime="n.created_at ?? undefined" class="relative z-10" v-tooltip="formatDate(n.created_at)">{{ relativeTime(n.created_at) }}</time>
                 <template v-if="showCategory && n.category_label"> · {{ n.category_label }}</template>
             </p>
         </div>
         <!-- Na tela de toque (sem passar o mouse), os botões ficam sempre à vista e um pouco maiores, para o dedo acertar. -->
-        <div v-if="!readonly" class="relative z-10 -mr-1.5 flex shrink-0 items-start gap-0.5">
+        <div v-if="!readonly" class="relative z-10 -mr-1.5 flex shrink-0 items-start gap-0.5" :class="{ 'flex-col': compact }">
             <button
                 type="button"
                 class="flex h-[26px] w-[26px] items-center justify-center rounded-sm hover:bg-ink-100 [@media(hover:none)]:h-8 [@media(hover:none)]:w-8"
-                :aria-label="n.read ? 'Marcar como não lida' : 'Marcar como lida'"
+                role="checkbox" :aria-checked="n.read" aria-label="Marcar como lida"
                 v-tooltip="n.read ? 'Marcar como não lida' : 'Marcar como lida'"
                 @click="toggleRead(n)"
             >
-                <span
-                    class="h-2.5 w-2.5 rounded-full transition-opacity"
-                    :class="n.read ? 'border-[1.5px] border-ink-500 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100' : 'bg-accent-600'"
-                />
+                <span aria-hidden="true" class="ods-check-mark" :data-checked="n.read">
+                    <Check v-if="n.read" :size="16" />
+                </span>
             </button>
             <button
                 type="button"

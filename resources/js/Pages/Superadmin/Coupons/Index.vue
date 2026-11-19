@@ -14,7 +14,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
-import PageTabs from '@/Components/Superadmin/PageTabs.vue';
+import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import CouponUsesDrawer from '@/Components/Superadmin/CouponUsesDrawer.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { planTabs } from '@/Components/Superadmin/planTabs';

@@ -4,6 +4,7 @@ import { useForm } from '@inertiajs/vue3';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
+import UiDateInput from '@/Components/ui/UiDateInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import { money, todayISO } from '@/lib/format';
@@ -70,7 +71,7 @@ const submit = () => form.post(route('superadmin.billing.subscribe'), { preserve
             </div>
             <div class="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-2">
                 <UiSelect id="sub-type" v-model="form.billing_type" label="Forma de pagamento" :options="TYPES" :error="form.errors.billing_type" />
-                <UiInput id="sub-due" v-model="form.next_due_date" type="date" label="Primeiro vencimento" :error="form.errors.next_due_date" />
+                <UiDateInput id="sub-due" v-model="form.next_due_date" label="Primeiro vencimento" :error="form.errors.next_due_date" />
             </div>
             <p class="ods-help">A assinatura em vigor da conta é trocada por esta, aqui e no Asaas. Se o Asaas recusar, nada muda.</p>
         </form>

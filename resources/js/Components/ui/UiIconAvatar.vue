@@ -20,7 +20,7 @@ const bg = computed(() => (props.tone ? undefined : { background: props.colorInd
 <template>
     <span
         class="inline-flex shrink-0 items-center justify-center rounded-full"
-        :class="[{ xs: 'h-5 w-5', sm: 'h-7 w-7', md: 'h-10 w-10', lg: 'h-14 w-14' }[size], tone ? TONE_SOFT[tone] : 'text-ink-900']"
+        :class="[{ xs: 'h-5 w-5', sm: 'h-7 w-7', md: 'h-10 w-10', lg: 'h-14 w-14' }[size], tone ? TONE_SOFT[tone] : 'text-nanquim']"
         :style="bg"
         aria-hidden="true"
         ><component :is="icon" :size="ICON[size]"

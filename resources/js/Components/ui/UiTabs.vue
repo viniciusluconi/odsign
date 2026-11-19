@@ -4,7 +4,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 /**
  * Abas da página (role tab), com o v-model na chave da aba ativa e `count` entre parênteses. Sem espaço (celular), a
  * linha rola de lado: a aba ativa entra na tela ao abrir e a borda direita esmaece enquanto houver abas escondidas (como
- * as abas do Superadmin, PageTabs). Teclado: só a aba ativa entra no Tab; ← → Home End mudam de aba. `label`: o nome do
+ * as abas de página, UiPageTabs). Teclado: só a aba ativa entra no Tab; ← → Home End mudam de aba. `label`: o nome do
  * grupo de abas para o leitor de tela.
  */
 defineProps<{ tabs: { key: string; label: string; count?: number }[]; label?: string }>();
@@ -54,7 +54,7 @@ watch(model, () =>
         ref="list"
         role="tablist"
         :aria-label="label"
-        class="scrollbar-none relative flex gap-6 overflow-x-auto border-b border-ink-100"
+        class="ods-section-tabs scrollbar-none"
         :class="{ '[mask-image:linear-gradient(to_right,black_85%,transparent)]': more }"
         @scroll.passive="update"
     >
@@ -65,8 +65,7 @@ watch(model, () =>
             type="button"
             :aria-selected="model === t.key"
             :tabindex="model === t.key || (!tabs.some((x) => x.key === model) && i === 0) ? 0 : -1"
-            class="-mb-px shrink-0 border-b-3 px-1 pb-3 text-sm font-medium whitespace-nowrap transition-colors"
-            :class="model === t.key ? 'border-accent-600 font-semibold text-accent-600' : 'border-transparent text-ink-700 hover:text-ink-900'"
+            class="ods-section-tab"
             @click="model = t.key"
             @keydown="onKey($event, tabs, i)"
         >

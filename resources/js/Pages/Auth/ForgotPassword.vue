@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { MessageSquareText } from '@/icons';
+import { WhatsApp as WhatsAppIcon, MessageSquareText } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import OrDivider from '@/Components/Auth/OrDivider.vue';
-import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useAttrs, useId, watch, type Component } from 'vue';
+import { anchoredPosition } from '@/composables/useAnchoredPopover';
 import { ChevronDown } from '@/icons';
 import UiField, { fieldDescription } from './UiField.vue';
 
@@ -62,34 +63,12 @@ const active = ref(-1);
 const trigger = ref<HTMLButtonElement | null>(null);
 const list = ref<HTMLUListElement | null>(null);
 const pos = ref<Record<string, string>>({});
-const MARGIN = 8;
-
+const target = ref<HTMLElement | string>('body');
 function place() {
-    const el = trigger.value;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - r.bottom;
-    const spaceAbove = r.top;
-    const up = spaceBelow < 240 && spaceAbove > spaceBelow;
-    const maxH = Math.max(120, Math.min(320, (up ? spaceAbove : spaceBelow) - 12));
-    const vw = document.documentElement.clientWidth;
-    // Dentro da tela (celular de 390 px): nunca mais larga que ela, e a lista que passaria da borda direita volta para a
-    // esquerda depois de medida (`fit`).
-    pos.value = {
-        left: `${Math.max(MARGIN, Math.min(r.left, vw - r.width - MARGIN))}px`,
-        minWidth: `${Math.min(r.width, vw - 2 * MARGIN)}px`,
-        maxWidth: `${vw - 2 * MARGIN}px`,
-        maxHeight: `${maxH}px`,
-        ...(up ? { bottom: `${window.innerHeight - r.top + 4}px` } : { top: `${r.bottom + 4}px` }),
-    };
-    nextTick(fit);
-}
-function fit() {
-    const el = list.value;
-    if (!el) return;
-    const vw = document.documentElement.clientWidth;
-    const { left, width } = el.getBoundingClientRect();
-    if (left + width > vw - MARGIN) pos.value = { ...pos.value, left: `${Math.max(MARGIN, vw - width - MARGIN)}px` };
+    if (!trigger.value || !list.value) return;
+    pos.value = anchoredPosition(trigger.value, list.value, {
+        width: props.variant === 'bare' ? undefined : 'trigger', maxHeight: 320,
+    });
 }
 
 function scrollActive() {
@@ -98,8 +77,10 @@ function scrollActive() {
 
 function show() {
     if (props.disabled || open.value) return;
-    place();
+    target.value = trigger.value?.closest<HTMLElement>('[role="dialog"]') ?? 'body';
+    pos.value = { visibility: 'hidden' };
     open.value = true;
+    nextTick(place);
     const idx = allOptions.value.findIndex((o) => o.value === (model.value ?? null));
     active.value = idx >= 0 ? idx : firstEnabled(0, 1);
     scrollActive();
@@ -213,7 +194,7 @@ const triggerClasses = computed(() => {
     if (props.triggerClass) return props.triggerClass;
     if (props.variant === 'bare') return 'w-full rounded-sm bg-transparent text-sm';
     return [
-        'ods-field w-full border bg-white pl-3 pr-2',
+        'ods-field ods-select-control w-full border bg-surface pl-3 pr-2',
         props.error ? 'border-danger-600' : 'border-control-edge',
         { 'ods-hit ods-field--sm': props.size === 'sm' },
     ];
@@ -243,16 +224,16 @@ const triggerClasses = computed(() => {
         >
             <component :is="current.icon" v-if="current?.icon" :size="compact ? 18 : 20" aria-hidden="true" class="shrink-0" />
             <span class="min-w-0 flex-1 truncate" :class="{ 'text-ink-700': isPlaceholder }">{{ display }}</span>
-            <ChevronDown :size="compact ? 16 : 20" aria-hidden="true" class="shrink-0 transition-transform" :class="{ 'rotate-180': open }" />
+            <span class="ods-select-arrow"><ChevronDown :size="16" aria-hidden="true" :class="{ 'rotate-180': open }" /></span>
         </button>
-        <Teleport to="body">
+        <Teleport :to="target">
             <ul
                 v-if="open"
                 :id="listId"
                 ref="list"
                 role="listbox"
                 :aria-label="label ?? (attrs['aria-label'] as string | undefined)"
-                class="ods-menu fixed z-[60] overflow-y-auto p-1"
+                class="ods-menu ods-choice-menu fixed z-[60] overflow-y-auto p-1"
                 :style="pos"
             >
                 <li
@@ -263,7 +244,7 @@ const triggerClasses = computed(() => {
                     role="option"
                     :aria-selected="o.value === (model ?? null)"
                     :aria-disabled="o.disabled || undefined"
-                    class="ods-menu-item sm:whitespace-nowrap"
+                    class="ods-menu-item"
                     :class="[
                         o.disabled ? 'opacity-40' : 'text-ink-900',
                         i === active && !o.disabled ? 'bg-surface-tint' : '',

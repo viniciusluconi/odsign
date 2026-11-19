@@ -10,7 +10,7 @@ import { useDialogFocus } from '@/composables/useDialogFocus';
  * `dismissible` false: sem o X, o Esc e o clique fora (enquanto algo é gravado). Slot `header` no lugar do título.
  * O foco entra na janela ao abrir, gira dentro dela e volta para quem abriu (useDialogFocus).
  */
-const props = withDefaults(defineProps<{ title?: string; size?: 'sm' | 'md' | 'lg' | 'full'; dismissible?: boolean }>(), { size: 'md', dismissible: true });
+const props = withDefaults(defineProps<{ title?: string; size?: 'sm' | 'md' | 'lg' | 'xl' | 'full'; dismissible?: boolean }>(), { size: 'md', dismissible: true });
 const open = defineModel<boolean>('open', { default: false });
 const panel = ref<HTMLElement | null>(null);
 const { trapTab } = useDialogFocus(panel, open);
@@ -29,7 +29,7 @@ function onKey(e: KeyboardEvent) {
             <!-- Celular: a janela sobe da base da tela (folha), com os botões ao alcance do polegar; do sm para cima, centralizada. -->
             <div
                 v-if="open"
-                class="fixed inset-0 z-50 flex justify-center bg-brand-950/30 backdrop-blur-[2px]"
+                class="ods-modal-backdrop fixed inset-0 z-50 flex justify-center bg-brand-950/30 backdrop-blur-[2px]"
                 :class="size === 'full' ? 'items-center p-4' : 'items-end sm:items-center sm:p-4'"
                 @mousedown.self="dismissible && (open = false)"
             >
@@ -39,21 +39,25 @@ function onKey(e: KeyboardEvent) {
                     aria-modal="true"
                     :aria-label="title"
                     tabindex="-1"
-                    class="flex w-full flex-col overflow-hidden bg-white shadow-modal"
+                    class="ods-modal flex w-full flex-col overflow-hidden bg-surface shadow-modal"
                     :class="{
                         'max-h-[92dvh] rounded-t-lg sm:max-h-[92vh] sm:rounded-lg': size !== 'full',
                         'sm:max-w-md': size === 'sm',
                         'sm:max-w-xl': size === 'md',
-                        'sm:max-w-3xl': size === 'lg',
+                        'sm:max-w-[46rem]': size === 'lg',
+                        'sm:max-w-[54rem]': size === 'xl',
                         'h-full max-h-[92vh] max-w-none rounded-none': size === 'full',
                     }"
                     @keydown="onKey"
                 >
                     <header v-if="title || $slots.header" class="flex items-center justify-between gap-3 border-b border-ink-100 px-4 py-4 sm:px-6">
                         <slot name="header"><h2 class="text-xl font-semibold">{{ title }}</h2></slot>
-                        <button v-if="dismissible" type="button" class="-m-2 shrink-0 rounded-sm p-2 hover:bg-ink-050" aria-label="Fechar" @click="open = false"><X :size="24" /></button>
+                        <div v-if="$slots.actions || dismissible" class="ml-auto flex shrink-0 items-center gap-2">
+                            <slot name="actions" />
+                            <button v-if="dismissible" type="button" class="-m-2 shrink-0 rounded-sm p-2 hover:bg-ink-050" aria-label="Fechar" @click="open = false"><X :size="20" /></button>
+                        </div>
                     </header>
-                    <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6"><slot /></div>
+                    <div class="ods-modal-body min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6"><slot /></div>
                     <!-- Celular: botões empilhados na largura toda, a ação principal (a última) em cima. -->
                     <footer v-if="$slots.footer" class="flex flex-col-reverse gap-2 border-t border-linha-tabela bg-workspace px-4 py-3 sm:flex-row sm:flex-wrap sm:justify-end sm:gap-3 sm:px-6 sm:py-4 [&>*]:max-sm:w-full"><slot name="footer" /></footer>
                 </div>

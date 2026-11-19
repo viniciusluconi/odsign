@@ -50,7 +50,7 @@ const international = computed(() => value.value.trim().startsWith('+'));
                 :required="required"
                 :aria-invalid="error ? true : undefined"
                 :aria-describedby="describedBy"
-                class="ods-field w-full min-w-0 border bg-white px-3 text-ink-900 tabular-nums"
+                class="ods-field w-full min-w-0 border bg-surface px-3 text-ink-900 tabular-nums"
                 :class="[error ? 'border-danger-600' : 'border-control-edge', { 'ods-field--sm': size === 'sm' }]"
             />
         </div>

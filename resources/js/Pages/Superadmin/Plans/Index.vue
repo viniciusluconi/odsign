@@ -18,7 +18,7 @@ import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
-import PageTabs from '@/Components/Superadmin/PageTabs.vue';
+import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import { planTabs } from '@/Components/Superadmin/planTabs';
 import { useFeature } from '@/composables/useFeature';
 import { money } from '@/lib/format';

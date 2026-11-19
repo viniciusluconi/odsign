@@ -51,7 +51,7 @@ const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.chec
 <template>
     <div>
         <UiFilterBar class="mb-4">
-            <SearchInput v-model="q" placeholder="Celular, conta ou texto" width="w-full sm:w-72" />
+            <SearchInput caption="Pesquisa" v-model="q" placeholder="Celular, conta ou texto" width="w-full sm:w-72" />
             <ViewPills v-model="view" :views="views" />
             <UiFilterMenu label="Ação" placeholder="Todas" :model-value="filters.action" :options="[{ value: null, label: 'Todas as ações' }, ...actions.map((a) => ({ value: a.key, label: a.label }))]" @update:model-value="(v) => apply({ action: v, page: 1 })" />
             <UiFilterMenu label="Provedor" placeholder="Todos" :model-value="filters.provider" :options="[{ value: null, label: 'Todos os provedores' }, ...providers.map((p) => ({ value: p.key, label: p.label }))]" @update:model-value="(v) => apply({ provider: v, page: 1 })" />

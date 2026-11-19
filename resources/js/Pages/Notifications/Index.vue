@@ -50,7 +50,7 @@ onMounted(() => {
 <template>
     <Head title="Notificações" />
     <AppLayout>
-        <div class="px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
+        <div class="ods-page">
             <!-- Cabeçalho só com as preferências; as ações sobre a lista ficam na linha do filtro, logo acima dela. -->
             <UiPageHeader title="Notificações" class="max-w-4xl">
                 <UiButton size="sm" variant="ghost" :href="route('settings.notifications')"><Settings :size="18" />Preferências</UiButton>

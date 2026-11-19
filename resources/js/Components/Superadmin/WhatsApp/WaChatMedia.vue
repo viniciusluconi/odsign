@@ -54,6 +54,6 @@ const download = computed(() => (url.value ? `${url.value}?baixar=1` : null));
             <span class="block truncate text-sm font-medium text-ink-900" v-tooltip.truncated="media.name ?? 'Documento'">{{ media.name ?? 'Documento' }}</span>
             <span class="block text-xs text-ink-700">{{ [kind, media.size ? bytes(media.size) : null].filter(Boolean).join(' · ') }}</span>
         </span>
-        <a :href="download!" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-700 hover:bg-white" aria-label="Baixar o documento" v-tooltip="'Baixar'"><Download :size="20" /></a>
+        <a :href="download!" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-700 hover:bg-surface" aria-label="Baixar o documento" v-tooltip="'Baixar'"><Download :size="20" /></a>
     </div>
 </template>

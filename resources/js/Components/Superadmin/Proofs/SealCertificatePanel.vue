@@ -132,7 +132,7 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
             <form v-if="showUpload" class="mt-4 space-y-4 border-t border-ink-100 pt-4" @submit.prevent="submit">
                 <p v-if="cert" class="text-sm text-ink-700">O novo certificado é validado por completo (e sela um PDF de teste) antes de substituir o atual. Envelopes já selados não mudam.</p>
                 <UiField label="Arquivo do certificado (.pfx ou .p12)" :error="form.errors.certificate" help="Selo eletrônico em software (SE-S) ou e-CNPJ A1 da ICP-Brasil, do CNPJ da operadora." for="seal-file">
-                    <input id="seal-file" ref="fileInput" type="file" accept=".pfx,.p12,application/x-pkcs12" class="block w-full text-sm file:mr-3 file:rounded-sm file:border file:border-ink-500 file:bg-white file:px-3 file:py-1.5 file:text-sm" @change="pick" />
+                    <input id="seal-file" ref="fileInput" type="file" accept=".pfx,.p12,application/x-pkcs12" class="block w-full text-sm file:mr-3 file:rounded-sm file:border file:border-ink-500 file:bg-surface file:px-3 file:py-1.5 file:text-sm" @change="pick" />
                 </UiField>
                 <UiInput id="seal-password" v-model="form.password" type="password" label="Senha do arquivo" autocomplete="new-password" :error="form.errors.password" help="Usada só para abrir o arquivo; fica cifrada no cofre do selo e nunca é exibida." />
                 <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

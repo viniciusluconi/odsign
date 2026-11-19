@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Copy, Download, FileText, ShieldCheck, MessageSquareText, PenLine, IdCard, Link2, MailCheck, ScanFace, Users, FileSignature, FilePlus2, Eye, BadgeCheck, Trash2 } from '@/icons';
-import WhatsAppIcon from '@/Components/icons/WhatsAppIcon.vue';
+import { WhatsApp as WhatsAppIcon, Copy, Download, Printer, FileText, ShieldCheck, MessageSquareText, PenLine, IdCard, Link2, MailCheck, ScanFace, Users, FileSignature, FilePlus2, Eye, BadgeCheck, Trash2 } from '@/icons';
 import { bytes } from '@/lib/format';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
@@ -125,7 +124,10 @@ function cancelCorrection() {
 /** As últimas atividades da aba Histórico, da mais recente para a mais antiga (a trilha inteira fica na janela). */
 const recentAudit = computed(() => props.audit.slice(-8).reverse());
 
-const printPage = () => window.print();
+const historyActions = computed(() => [
+    { label: 'Imprimir', icon: Printer, action: () => window.print() },
+    { label: 'Baixar comprovante', icon: Download, href: route('envelopes.download', [e.value.id, 'certificate']), hidden: !e.value.has_final },
+]);
 const proofs = computed(() => e.value.proofs ?? null);
 const hasProofs = computed(() => !!proofs.value && (!!proofs.value.timestamp || !!proofs.value.seal));
 /**
@@ -151,7 +153,7 @@ function retryProof(kind: 'timestamp' | 'seal') {
     router.post(route('envelopes.proofs.retry', [e.value.id, kind]), {}, { preserveScroll: true, onFinish: () => (retrying.value = null) });
 }
 const copyId = () => copyText(e.value.id.toUpperCase(), 'Identificador do envelope');
-/** Os mesmos ícones de Preparar (o WhatsApp com o logotipo dele, a exceção aos ícones do Hugeicons). */
+/** Os mesmos ícones de Preparar (inclusive o glifo do WhatsApp). */
 const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: WhatsAppIcon, document: IdCard, selfie: ScanFace };
 /** Fotos do documento pessoal ou a selfie com documento (só para quem gerencia o envelope; cada visualização fica no histórico). */
 const docsOf = ref<RecipientInfo | null>(null);
@@ -172,7 +174,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
 <template>
     <Head :title="e.subject ?? 'Envelope'" />
     <AppLayout>
-        <div class="mx-auto max-w-6xl px-4 py-6 sm:px-8 lg:py-8">
+        <div class="ods-page max-w-6xl">
             <UiBackLink :href="route('envelopes.index')" label="Envelopes" />
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="min-w-[12rem] flex-1">
@@ -339,8 +341,9 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
             </div>
         </div>
 
-        <UiModal v-model:open="historyOpen" title="Histórico do envelope" size="full">
-            <dl class="grid grid-cols-1 gap-x-12 gap-y-4 text-sm sm:px-4 md:grid-cols-2">
+        <UiModal v-model:open="historyOpen" title="Histórico do envelope" size="xl">
+            <template #actions><UiRowMenu :items="historyActions" label="Ações do histórico" /></template>
+            <dl class="ods-history-summary ods-detail-summary grid grid-cols-1 gap-x-12 gap-y-4 text-sm sm:px-4 md:grid-cols-2">
                 <div><dt class="text-ink-700">Assunto</dt><dd class="mt-0.5 break-words">{{ e.subject }}</dd></div>
                 <div><dt class="text-ink-700">Documentos</dt><dd class="mt-0.5 break-words">{{ e.documents.map((d) => d.name).join(', ') }}</dd></div>
                 <div><dt class="text-ink-700">ID do envelope</dt><dd class="mt-0.5 font-medium tabular-nums break-all">{{ e.id.toUpperCase() }}</dd></div>
@@ -371,10 +374,6 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     </tbody>
                 </table>
             </div>
-            <template #footer>
-                <UiButton variant="secondary" @click="printPage">Imprimir</UiButton>
-                <UiButton v-if="e.has_final" variant="primary" external :href="route('envelopes.download', [e.id, 'certificate'])"><Download :size="20" />Baixar comprovante</UiButton>
-            </template>
         </UiModal>
 
         <UiModal v-model:open="docsOpen" :title="docsSelfie ? `Selfie com documento de ${docsOf?.name ?? ''}` : `Documento pessoal de ${docsOf?.name ?? ''}`" size="lg">

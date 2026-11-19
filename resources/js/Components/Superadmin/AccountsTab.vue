@@ -4,7 +4,7 @@ import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { Plus, Building2 } from '@/icons';
+import { Ban, Building2, CircleCheck, Plus, RotateCcw, Trash2 } from '@/icons';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -94,17 +94,17 @@ const sorts = [
 
 <template>
     <UiFilterBar :clearable="filtered" @clear="clearFilters">
-        <SearchInput v-model="q" placeholder="Conta, CPF/CNPJ, e-mail ou celular" label="Buscar por nome da conta, CPF ou CNPJ, e-mail ou celular de quem usa" width="w-full sm:w-80" />
+        <SearchInput caption="Pesquisa" v-model="q" placeholder="Conta, CPF/CNPJ, e-mail ou celular" label="Buscar por nome da conta, CPF ou CNPJ, e-mail ou celular de quem usa" width="w-full sm:w-80" />
         <ViewPills v-model="view" :views="views" />
         <UiFilterMenu label="Plano" placeholder="Todos" :model-value="filters.plan ? Number(filters.plan) : null" :options="[{ value: null, label: 'Todos os planos' }, ...plans.map((p) => ({ value: p.id, label: p.name }))]" @update:model-value="(v) => apply({ plan: v, page: 1 })" />
         <UiFilterMenu label="Ordenar" :model-value="filters.sort" :options="sorts" @update:model-value="(v) => apply({ sort: v, page: 1 })" />
     </UiFilterBar>
-    <UiBulkBar v-if="selected.length" :label="plural(selected.length, 'selecionada', 'selecionadas')" @clear="selected = []">
-        <UiButton v-if="filters.view === 'deleted'" size="sm" @click="bulk('restore')">Restaurar</UiButton>
+    <UiBulkBar v-if="selected.length" :label="plural(selected.length, 'conta selecionada', 'contas selecionadas')" @clear="selected = []">
+        <UiButton v-if="filters.view === 'deleted'" size="sm" @click="bulk('restore')"><RotateCcw :size="18" />Restaurar</UiButton>
         <template v-else>
-            <UiButton size="sm" @click="bulk('suspend')">Suspender</UiButton>
-            <UiButton size="sm" @click="bulk('activate')">Reativar</UiButton>
-            <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')">Excluir</UiButton>
+            <UiButton size="sm" @click="bulk('suspend')"><Ban :size="18" />Suspender</UiButton>
+            <UiButton size="sm" @click="bulk('activate')"><CircleCheck :size="18" />Reativar</UiButton>
+            <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')"><Trash2 :size="18" />Excluir</UiButton>
         </template>
     </UiBulkBar>
     <UiDataTable :meta="accounts.meta" @page="(n) => apply({ page: n })">

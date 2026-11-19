@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
+import { nextTick, computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import { LayoutTemplate, Mail, UserRound, X } from '@/icons';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
@@ -151,13 +151,15 @@ function onKey(e: KeyboardEvent) {
 }
 
 // Atalho "/": foca a busca, exceto quando o usuário já está digitando em outro campo.
+const emit = defineEmits<{ shortcut: [] }>();
 function onGlobalKey(e: KeyboardEvent) {
     if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
     if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
     e.preventDefault();
-    field.value?.focus();
+    emit('shortcut');
+    nextTick(() => field.value?.focus());
 }
 function onFocusOut(e: FocusEvent) {
     if (!root.value?.contains(e.relatedTarget as Node | null)) open.value = false;
@@ -178,7 +180,6 @@ onBeforeUnmount(() => {
             ref="field"
             v-model="q"
             class="w-full"
-            pill
             placeholder="Digite / para pesquisar"
             label="Pesquisar envelopes, modelos e contatos"
             role="combobox"

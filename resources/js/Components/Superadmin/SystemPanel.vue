@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
-import { ChevronDown, CloudDownload, CloudUpload, GitCommitHorizontal, RefreshCw, Rocket, Sparkles } from '@/icons';
+import { Building2, Headset, History, ChevronDown, CloudDownload, CloudUpload, GitCommitHorizontal, RefreshCw, Rocket, Sparkles } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -379,7 +379,7 @@ const showGitFiles = ref(false);
 
 <template>
     <section class="mt-6 space-y-6" aria-label="Sistema">
-        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+        <div class="ods-home-grid">
             <UiCard title="Sistema" :padded="false">
                 <template #actions>
                     <div class="flex flex-wrap items-center gap-2">
@@ -427,20 +427,29 @@ const showGitFiles = ref(false);
                 </dl>
             </UiCard>
 
-            <UiCard title="Integrações" :padded="false">
-                <template v-if="has('superadmin.integrations')" #actions>
-                    <Link :href="route('superadmin.integrations.index')" class="text-sm text-accent-600 hover:underline">Gerenciar</Link>
-                </template>
-                <dl class="divide-y divide-ink-100 text-sm">
-                    <div v-for="i in integrations" :key="i.key" class="flex items-center justify-between gap-4 px-5 py-2.5" v-tooltip="i.error ?? undefined">
-                        <dt class="shrink-0 text-ink-700">{{ i.label }}</dt>
-                        <dd class="flex min-w-0 items-center gap-2">
-                            <span class="truncate" :class="i.error ? 'text-danger-600' : i.state === 'off' ? 'text-ink-500' : ''">{{ i.note }}</span>
-                            <span class="h-2 w-2 shrink-0 rounded-full" :class="dotClass[i.state]" aria-hidden="true" />
-                        </dd>
+            <aside class="ods-home-column" aria-label="Atalhos e integrações">
+                <UiCard title="Acesso rápido">
+                    <div class="ods-quick-links">
+                        <Link v-if="has('superadmin.accounts') || has('superadmin.users')" :href="route(has('superadmin.accounts') ? 'superadmin.accounts.index' : 'superadmin.users.index')"><span><Building2 :size="20" /></span>Clientes</Link>
+                        <Link v-if="has('superadmin.support')" :href="route('superadmin.support.index')"><span><Headset :size="20" /></span>Atendimento</Link>
+                        <Link :href="route('superadmin.activity')"><span><History :size="20" /></span>Atividades</Link>
                     </div>
-                </dl>
-            </UiCard>
+                </UiCard>
+                <UiCard title="Integrações" :padded="false">
+                    <template v-if="has('superadmin.integrations')" #actions>
+                        <Link :href="route('superadmin.integrations.index')" class="text-sm text-accent-600 hover:underline">Gerenciar</Link>
+                    </template>
+                    <dl class="divide-y divide-ink-100 text-sm">
+                        <div v-for="i in integrations" :key="i.key" class="flex items-center justify-between gap-4 px-5 py-2.5" v-tooltip="i.error ?? undefined">
+                            <dt class="shrink-0 text-ink-700">{{ i.label }}</dt>
+                            <dd class="flex min-w-0 items-center gap-2">
+                                <span class="truncate" :class="i.error ? 'text-danger-600' : i.state === 'off' ? 'text-ink-500' : ''">{{ i.note }}</span>
+                                <span class="h-2 w-2 shrink-0 rounded-full" :class="dotClass[i.state]" aria-hidden="true" />
+                            </dd>
+                        </div>
+                    </dl>
+                </UiCard>
+            </aside>
         </div>
 
         <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">

@@ -100,7 +100,7 @@ function send() {
 <template>
     <Head title="Envio em massa" />
     <AppLayout>
-        <div class="mx-auto max-w-6xl px-4 py-6 sm:px-8 lg:py-8">
+        <div class="ods-page max-w-6xl">
             <UiBackLink :href="route('templates.index')" label="Modelos" />
             <h1 class="ods-page-title">Envio em massa</h1>
             <p class="mt-1 flex items-center gap-1.5 text-ink-700"><FileText :size="20" class="shrink-0 text-ink-500" aria-hidden="true" /><span class="min-w-0 break-words">{{ template.name }}</span></p>

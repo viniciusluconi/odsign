@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
+import { nextTick, computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { Building2, Headset, Mail, Receipt, UserRound } from '@/icons';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
@@ -99,11 +99,13 @@ function onKey(e: KeyboardEvent) {
     }
 }
 // Ctrl/⌘+K: foca a busca de qualquer lugar (também com outro campo em foco, como nos editores).
+const emit = defineEmits<{ shortcut: [] }>();
 function onGlobalKey(e: KeyboardEvent) {
     if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.defaultPrevented) return;
     if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
     e.preventDefault();
-    field.value?.focus();
+    emit('shortcut');
+    nextTick(() => field.value?.focus());
     open.value = true;
 }
 function onFocusOut(e: FocusEvent) {
@@ -126,7 +128,6 @@ defineExpose({ focus: () => field.value?.focus() });
             ref="field"
             v-model="q"
             class="w-full"
-            pill
             :placeholder="`Buscar no Superadmin (${shortcut})`"
             label="Buscar clientes, usuários, cobranças, envelopes e conversas"
             role="combobox"
