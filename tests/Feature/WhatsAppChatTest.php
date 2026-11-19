@@ -524,8 +524,8 @@ class WhatsAppChatTest extends TestCase
         $unknown = $tools->run('enviar_link_senha', ['email' => 'ninguem@exemplo.com']);
         $this->assertSame($known, $unknown);
         $this->assertFalse($known[1]);
-        Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo($user->email) && $m->actionText === 'Criar nova senha');
-        Mail::assertQueued(EnvelopeNotification::class, 1);
+        Mail::assertSent(EnvelopeNotification::class, fn ($m) => $m->hasTo($user->email) && $m->actionText === 'Criar nova senha');
+        Mail::assertSent(EnvelopeNotification::class, 1);
         $this->assertTrue(ActivityLog::where('action', 'whatsapp_password_link')->where('changes->detalhe', 'm••••@exemplo.com')->exists());
 
         $tools->run('enviar_link_senha', ['email' => $user->email]);

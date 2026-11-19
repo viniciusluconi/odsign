@@ -98,7 +98,7 @@ class AssistantQueueTest extends TestCase
         $this->assertCount(1, $assistant, 'docker-compose.yml precisa de um worker para a fila da IA (serviço queue-assistant)');
         $this->assertSame('queue-assistant', $assistant[0]['service']);
         $this->assertSame([AnswerWhatsAppReply::QUEUE], $assistant[0]['queues'], 'o worker da IA não atende outras filas');
-        $this->assertContains(['default'], array_column($workers, 'queues'), 'e-mails e envios seguem no worker da fila default');
+        $this->assertContains(['default', 'slow'], array_column($workers, 'queues'), 'e-mails e envios seguem no worker da fila default');
     }
 
     public function test_retry_after_stays_above_every_job_and_worker_timeout(): void

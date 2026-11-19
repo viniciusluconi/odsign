@@ -37,7 +37,7 @@ class ProfileSecurityTest extends TestCase
     /** Link enviado ao endereço novo (o botão do e-mail). */
     protected function confirmationUrl(string $to): string
     {
-        $mail = Mail::queued(EnvelopeNotification::class, fn (EnvelopeNotification $m) => $m->hasTo($to))->last();
+        $mail = Mail::sent(EnvelopeNotification::class, fn (EnvelopeNotification $m) => $m->hasTo($to))->last();
         $this->assertNotNull($mail, "nenhum e-mail para {$to}");
 
         return (string) $mail->actionUrl;

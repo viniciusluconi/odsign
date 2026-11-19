@@ -21,7 +21,7 @@ class UserInviteTest extends TestCase
     /** @return Collection<int, EnvelopeNotification> */
     protected function mailsTo(string $email): Collection
     {
-        return Mail::queued(EnvelopeNotification::class, fn (EnvelopeNotification $m) => collect($m->to)->contains(fn ($to) => strcasecmp($to['address'], $email) === 0))->values();
+        return Mail::sent(EnvelopeNotification::class, fn (EnvelopeNotification $m) => collect($m->to)->contains(fn ($to) => strcasecmp($to['address'], $email) === 0))->values();
     }
 
     public function test_admin_invites_with_name_email_and_role_and_the_person_creates_the_password_by_the_link(): void

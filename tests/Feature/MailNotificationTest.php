@@ -551,7 +551,7 @@ class MailNotificationTest extends TestCase
         $user = User::factory()->create(['email' => 'ana@teste.test', 'name' => 'Ana']);
         $this->withHeaders(['X-Forwarded-Host' => 'malicioso.test'])->post(route('password.email'), ['email' => 'ana@teste.test'])->assertSessionHas('status');
 
-        $mails = $this->mailsTo('ana@teste.test');
+        $mails = Mail::sent(EnvelopeNotification::class, fn ($m) => $m->hasTo('ana@teste.test'));
         $this->assertCount(1, $mails);
         $m = $mails[0];
         $this->assertStringStartsWith('Redefinição de senha', $m->mailSubject);
@@ -561,7 +561,7 @@ class MailNotificationTest extends TestCase
         $this->assertTrue(Password::broker()->tokenExists($user, $token));
 
         $this->post(route('password.email'), ['email' => 'ninguem@teste.test'])->assertSessionHas('status');
-        $this->assertCount(0, $this->mailsTo('ninguem@teste.test'));
+        $this->assertCount(0, Mail::sent(EnvelopeNotification::class, fn ($m) => $m->hasTo('ninguem@teste.test')));
     }
 
     public function test_superadmin_reset_link_reports_throttle(): void
@@ -570,7 +570,7 @@ class MailNotificationTest extends TestCase
         $user = User::factory()->create();
         $this->actingAs($sa)->post(route('superadmin.users.reset-link', $user))->assertSessionHas('success');
         $this->post(route('superadmin.users.reset-link', $user))->assertSessionHas('error');
-        $this->assertCount(1, $this->mailsTo($user->email));
+        $this->assertCount(1, Mail::sent(EnvelopeNotification::class, fn ($m) => $m->hasTo($user->email)));
     }
 
     public function test_sender_settings_precedence_and_validation(): void
