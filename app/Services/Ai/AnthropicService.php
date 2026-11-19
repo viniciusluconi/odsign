@@ -20,7 +20,7 @@ use RuntimeException;
  *   servidor ({@see ClaudeCodeCli}), autenticado com o token de `claude setup-token`. Serve tudo: textos/JSON
  *   (complete/json) e a revisão de módulos, que roda o CLI com as ferramentas do servidor MCP do ODSign.
  */
-class AnthropicService
+class AnthropicService implements AiProvider
 {
     public const DEFAULT_MODE = 'api';
 
@@ -69,15 +69,15 @@ class AnthropicService
     }
 
     /** Instância configurada pela integração ativa (ou pelo .env). */
-    public static function fromIntegration(): self
+    public static function fromIntegration(?string $model = null, ?string $mode = null): self
     {
         $i = Integration::active('anthropic');
 
         return new self(
             $i?->credential('api_key') ?: config('services.anthropic.key'),
-            $i?->credential('model') ?: config('services.anthropic.model'),
+            $model ?: $i?->credential('model') ?: config('services.anthropic.model'),
             $i?->credential('effort') ?: config('services.anthropic.effort'),
-            $i?->credential('mode') ?: config('services.anthropic.mode'),
+            $mode ?: $i?->credential('mode') ?: config('services.anthropic.mode'),
             $i?->credential('oauth_token') ?: config('services.anthropic.oauth_token'),
         );
     }
@@ -98,6 +98,11 @@ class AnthropicService
      * Há API key, qualquer que seja a conexão escolhida. O assistente do WhatsApp atende clientes e só usa a API (a
      * política da Anthropic não permite atender outras pessoas pela assinatura Claude; ver ClaudeCodeCli).
      */
+    public function supportConfigured(): bool
+    {
+        return $this->hasApiKey();
+    }
+
     public function hasApiKey(): bool
     {
         return (bool) $this->apiKey;

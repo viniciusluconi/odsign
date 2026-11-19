@@ -5,9 +5,12 @@ namespace App\Providers;
 use App\Http\Middleware\SiteApiKey;
 use App\Models\ActivityLog;
 use App\Models\Envelope;
+use App\Models\Integration;
 use App\Models\Signup;
 use App\Models\User;
+use App\Services\Ai\AiProvider;
 use App\Services\Ai\AnthropicService;
+use App\Services\Ai\OpenAiService;
 use App\Services\Auth\LoginHandoffs;
 use App\Services\Billing\AsaasClient;
 use App\Services\FeatureManager;
@@ -32,6 +35,11 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(FeatureManager::class);
         $this->app->bind(AnthropicService::class, fn () => AnthropicService::fromIntegration());
+        $this->app->bind(AiProvider::class, function () {
+            $openai = Integration::active('openai');
+
+            return $openai && $openai->credential('mode') !== 'subscription' ? new OpenAiService($openai->credentials ?? []) : app(AnthropicService::class);
+        });
         $this->app->bind(GitRepository::class, fn () => GitRepository::fromIntegration());
         // Sem este binding o container montaria AsaasClient sem chave (BillingService injetado nunca falaria com o Asaas).
         $this->app->bind(AsaasClient::class, fn () => AsaasClient::fromConfig());

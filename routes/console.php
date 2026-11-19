@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\OauthClient;
-use App\Services\Ai\AnthropicService;
+use App\Services\Ai\AiProvider;
 use App\Services\Billing\BillingReminders;
 use App\Services\Billing\BillingService;
 use App\Services\Billing\FreePlanService;
@@ -57,7 +57,7 @@ Artisan::command('assistant:reference {area?*} {--force}', function (ProductRefe
 
         return;
     }
-    $done = $reference->build(AnthropicService::fromIntegration(), $only, (bool) $this->option('force'), fn (string $m) => $this->line($m));
+    $done = $reference->build(app(AiProvider::class), $only, (bool) $this->option('force'), fn (string $m) => $this->line($m));
     $this->info(count($done).' área(s) gerada(s): '.implode(', ', $done));
 })->purpose('Gera, a partir do código, a referência do produto usada pelo assistente do WhatsApp (sem argumentos: só as áreas que mudaram)');
 

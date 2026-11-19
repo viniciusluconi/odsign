@@ -2,7 +2,7 @@
 
 namespace App\Services\Docs;
 
-use App\Services\Ai\AnthropicService;
+use App\Services\Ai\AiProvider;
 use App\Services\Help\HelpCenter;
 use App\Support\Brand;
 use Illuminate\Support\Collection;
@@ -177,7 +177,7 @@ class ProductReference
      * @param  callable(string): void|null  $log
      * @return list<string>
      */
-    public function build(AnthropicService $ai, ?array $only = null, bool $force = false, ?callable $log = null): array
+    public function build(AiProvider $ai, ?array $only = null, bool $force = false, ?callable $log = null): array
     {
         if (! $ai->configured()) {
             throw new RuntimeException('Configure a integração Anthropic (Superadmin › Integrações) para gerar a referência do produto.');
