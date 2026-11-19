@@ -50,7 +50,7 @@ class SearchController extends Controller
         }
         if (feature('superadmin.billing', $me) && mb_strlen($s) >= 4) {
             $like = '%'.self::escape($s).'%';
-            $out['payments'] = Payment::with('account:id,name')->where('asaas_payment_id', 'like', $like)->latest('due_date')->limit(self::LIMIT)->get()->map(fn (Payment $p) => [
+            $out['payments'] = Payment::with('account:id,name')->whereLike('asaas_payment_id', $like)->latest('due_date')->limit(self::LIMIT)->get()->map(fn (Payment $p) => [
                 'id' => $p->id, 'title' => 'R$ '.number_format((float) $p->value, 2, ',', '.').' · '.($p->account?->name ?? 'sem conta'),
                 'subtitle' => implode(' · ', array_filter([$p->asaas_payment_id, 'vence '.Dates::date($p->due_date?->toDateString()), Payment::STATUS_LABELS[$p->status] ?? $p->status])),
                 'url' => route('superadmin.billing.index', ['q' => $p->asaas_payment_id]),
@@ -115,10 +115,10 @@ class SearchController extends Controller
         $digits = (string) preg_replace('/\D+/', '', $s);
         $q ??= Account::query();
 
-        return $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('email', 'like', $like)
-            ->when(strlen($doc) >= 3 && $digits !== '', fn ($w) => $w->orWhere('document_digits', 'like', '%'.$doc.'%'))
-            ->when($people, fn ($w) => $w->orWhereHas('users', fn ($u) => $u->where('email', 'like', $like)->orWhere('name', 'like', $like)
-                ->when(strlen($digits) >= 4, fn ($u) => $u->orWhere('phone', 'like', '%'.$digits.'%')))));
+        return $q->where(fn ($w) => $w->whereLike('name', $like)->orWhereLike('email', $like)
+            ->when(strlen($doc) >= 3 && $digits !== '', fn ($w) => $w->orWhereLike('document_digits', '%'.$doc.'%'))
+            ->when($people, fn ($w) => $w->orWhereHas('users', fn ($u) => $u->whereLike('email', $like)->orWhereLike('name', $like)
+                ->when(strlen($digits) >= 4, fn ($u) => $u->orWhereLike('phone', '%'.$digits.'%')))));
     }
 
     /** Pessoas por nome, e-mail ou celular (só os dígitos, com ao menos 4). */
@@ -128,8 +128,8 @@ class SearchController extends Controller
         $digits = (string) preg_replace('/\D+/', '', $s);
         $q ??= User::query();
 
-        return $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('email', 'like', $like)
-            ->when(strlen($digits) >= 4, fn ($w) => $w->orWhere('phone', 'like', '%'.$digits.'%')));
+        return $q->where(fn ($w) => $w->whereLike('name', $like)->orWhereLike('email', $like)
+            ->when(strlen($digits) >= 4, fn ($w) => $w->orWhereLike('phone', '%'.$digits.'%')));
     }
 
     /** Envelope pelo ID (o UUID inteiro ou o começo, com 8 ou mais caracteres): leva à conta. @return list<array<string, mixed>> */
@@ -141,7 +141,7 @@ class SearchController extends Controller
         }
 
         // Sem os escopos globais: todas as contas e também os excluídos.
-        return Envelope::withoutGlobalScopes()->with('account:id,name')->where('id', 'like', self::escape($id).'%')->limit(self::LIMIT)->get(['id', 'account_id', 'status', 'sent_at', 'is_template'])
+        return Envelope::withoutGlobalScopes()->with('account:id,name')->whereLike('id', self::escape($id).'%')->limit(self::LIMIT)->get(['id', 'account_id', 'status', 'sent_at', 'is_template'])
             ->map(fn (Envelope $e) => [
                 'id' => $e->id, 'title' => 'Envelope '.substr($e->id, 0, 8).($e->is_template ? ' (modelo)' : ''),
                 'subtitle' => implode(' · ', array_filter([$e->account?->name, $e->statusLabel(), $e->sent_at ? 'enviado em '.Dates::date($e->sent_at->toDateString()) : null])),
@@ -156,10 +156,10 @@ class SearchController extends Controller
         $digits = (string) preg_replace('/\D+/', '', $s);
 
         return SupportConversation::with(['user:id,name,email', 'contact:id,name,email,phone'])->whereNotNull('last_message_at')
-            ->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('contact_name', 'like', $like)
-                ->when(strlen($digits) >= 4, fn ($w) => $w->orWhere('phone', 'like', '%'.$digits.'%')->orWhere('wa_id', 'like', '%'.$digits.'%'))
-                ->orWhereHas('user', fn ($u) => $u->where('name', 'like', $like)->orWhere('email', 'like', $like))
-                ->orWhereHas('contact', fn ($k) => $k->where('name', 'like', $like)->when(strlen($digits) >= 4, fn ($k) => $k->orWhere('phone', 'like', '%'.$digits.'%'))))
+            ->where(fn ($w) => $w->whereLike('name', $like)->orWhereLike('contact_name', $like)
+                ->when(strlen($digits) >= 4, fn ($w) => $w->orWhereLike('phone', '%'.$digits.'%')->orWhereLike('wa_id', '%'.$digits.'%'))
+                ->orWhereHas('user', fn ($u) => $u->whereLike('name', $like)->orWhereLike('email', $like))
+                ->orWhereHas('contact', fn ($k) => $k->whereLike('name', $like)->when(strlen($digits) >= 4, fn ($k) => $k->orWhereLike('phone', '%'.$digits.'%'))))
             ->orderByDesc('last_message_at')->limit(self::LIMIT)->get()
             ->map(fn (SupportConversation $c) => [
                 'id' => $c->id, 'title' => $c->title(),

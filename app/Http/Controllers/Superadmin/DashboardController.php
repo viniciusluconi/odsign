@@ -72,7 +72,7 @@ class DashboardController extends Controller
         $prefixes = array_map(fn ($c) => rtrim($c, '*'), array_filter($codes, fn ($c) => str_ends_with($c, '*')));
 
         // O "_" do prefixo também é curinga no LIKE; nenhum outro código começa com o mesmo texto.
-        return $q->where(fn ($w) => $w->whereIn('action', $exact ?: [''])->when($prefixes, fn ($w) => collect($prefixes)->each(fn ($p) => $w->orWhere('action', 'like', $p.'%'))));
+        return $q->where(fn ($w) => $w->whereIn('action', $exact ?: [''])->when($prefixes, fn ($w) => collect($prefixes)->each(fn ($p) => $w->orWhereLike('action', $p.'%'))));
     }
 
     public function activity(Request $request): Response
@@ -93,7 +93,7 @@ class DashboardController extends Controller
                 $q->where('created_at', '>=', $since);
             }
             if ($s = trim((string) $request->input('q'))) {
-                $q->where(fn ($w) => $w->where('action', 'like', "%{$s}%")->orWhere('description', 'like', "%{$s}%")->orWhere('target_type', 'like', "%{$s}%")->orWhere('ip', 'like', "%{$s}%"));
+                $q->where(fn ($w) => $w->whereLike('action', "%{$s}%")->orWhereLike('description', "%{$s}%")->orWhereLike('target_type', "%{$s}%")->orWhereLike('ip', "%{$s}%"));
             }
             // Quem fez (?actor=, o link "Ver atividade" da Equipe; ?user= dos links antigos) e a conta (?account=).
             if ($actor) {

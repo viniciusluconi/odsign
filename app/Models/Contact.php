@@ -46,12 +46,12 @@ class Contact extends Model
         $digits = (string) preg_replace('/\D+/', '', $text);
 
         return $q->where(function ($w) use ($like, $digits, $company, $text) {
-            $w->where('name', 'like', $like)->orWhere('email', 'like', $like);
+            $w->whereLike('name', $like)->orWhereLike('email', $like);
             if ($company) {
-                $w->orWhere('company', 'like', $like);
+                $w->orWhereLike('company', $like);
             }
             if (strlen($digits) >= 3) {
-                $w->orWhere('phone', 'like', "%{$digits}%")->orWhere('tax_id', 'like', '%'.TaxId::normalize($text).'%');
+                $w->orWhereLike('phone', "%{$digits}%")->orWhereLike('tax_id', '%'.TaxId::normalize($text).'%');
             }
         });
     }

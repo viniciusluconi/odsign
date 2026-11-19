@@ -124,7 +124,7 @@ class SiteMetrics
             DB::table('site_metrics')->upsert(
                 [['day' => $day, 'kind' => $kind, 'key_hash' => sha1(implode("\x1f", $dims))] + $dims + ['count' => 1]],
                 ['day', 'kind', 'key_hash'],
-                ['count' => DB::raw('count + 1')],
+                ['count' => DB::raw('site_metrics.count + 1')],
             );
         } catch (\Throwable $e) {
             Log::warning('Não foi possível somar a métrica do site.', ['kind' => $kind, 'error' => $e->getMessage()]);

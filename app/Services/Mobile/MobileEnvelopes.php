@@ -51,8 +51,8 @@ class MobileEnvelopes
         $search = trim((string) $search);
         if ($search !== '') {
             $like = '%'.addcslashes(mb_substr($search, 0, 100), '%_\\').'%';
-            $q->where(fn ($w) => $w->where('subject', 'like', $like)
-                ->orWhereHas('recipients', fn ($r) => $r->where('name', 'like', $like)->orWhere('email', 'like', $like)));
+            $q->where(fn ($w) => $w->whereLike('subject', $like)
+                ->orWhereHas('recipients', fn ($r) => $r->whereLike('name', $like)->orWhereLike('email', $like)));
         }
 
         return $q->with(['recipients', 'sender'])->orderByDesc('updated_at');

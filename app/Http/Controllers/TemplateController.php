@@ -23,7 +23,7 @@ class TemplateController extends Controller
             $q->where('sender_id', $request->user()->id);
         }
         if ($s = trim((string) $request->input('q'))) {
-            $q->where(fn ($w) => $w->where('template_name', 'like', "%{$s}%")->orWhere('template_description', 'like', "%{$s}%"));
+            $q->where(fn ($w) => $w->whereLike('template_name', "%{$s}%")->orWhereLike('template_description', "%{$s}%"));
         }
         $sort = in_array($request->input('sort'), ['template_name', 'created_at', 'updated_at', 'template_use_count'], true) ? $request->input('sort') : 'updated_at';
         $page = $q->orderBy($sort, $request->input('dir') === 'asc' ? 'asc' : 'desc')->paginate(25)->withQueryString();

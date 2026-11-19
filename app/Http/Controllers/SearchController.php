@@ -7,6 +7,7 @@ use App\Models\Envelope;
 use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 /** Busca global do cabeçalho: envelopes (todos os estados), modelos e contatos. */
 class SearchController extends Controller
@@ -23,8 +24,8 @@ class SearchController extends Controller
         $like = '%'.addcslashes($s, '%_\\').'%';
 
         $envelopes = Envelope::envelopes()->visibleFor($u)->with('recipients')
-            ->where(fn ($w) => $w->where('subject', 'like', $like)->orWhere('id', $s)
-                ->orWhereHas('recipients', fn ($r) => $r->where('name', 'like', $like)->orWhere('email', 'like', $like)))
+            ->where(fn ($w) => $w->whereLike('subject', $like)->when(Str::isUuid($s), fn ($q) => $q->orWhere('id', $s))
+                ->orWhereHas('recipients', fn ($r) => $r->whereLike('name', $like)->orWhereLike('email', $like)))
             ->latest('updated_at')->limit(self::LIMIT)->get()
             ->map(fn (Envelope $e) => [
                 'id' => $e->id,
@@ -36,7 +37,7 @@ class SearchController extends Controller
             ]);
 
         $templates = ! feature('templates') ? collect() : Envelope::templates()
-            ->where(fn ($w) => $w->where('template_name', 'like', $like)->orWhere('template_description', 'like', $like))
+            ->where(fn ($w) => $w->whereLike('template_name', $like)->orWhereLike('template_description', $like))
             ->latest('updated_at')->limit(self::LIMIT)->get()
             ->map(fn (Envelope $t) => [
                 'id' => $t->id,

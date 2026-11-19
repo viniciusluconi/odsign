@@ -48,7 +48,7 @@ class ContactController extends Controller implements HasMiddleware
         if ($data['action'] === 'restore') {
             $q->onlyTrashed();
         }
-        $contacts = $q->get();
+        $contacts = $q->orderBy('id')->get();
         foreach ($contacts as $c) {
             $data['action'] === 'delete' ? $c->delete() : $c->restore();
         }
@@ -94,7 +94,7 @@ class ContactController extends Controller implements HasMiddleware
             ->map(fn (Contact $c) => ['contact_id' => $c->id, 'name' => $c->name, 'email' => $c->email, 'phone' => $c->phone]);
         $like = '%'.addcslashes($s, '%_\\').'%';
         $recent = Recipient::query()->whereHas('envelope', fn ($e) => $e->where('sender_id', $request->user()->id))
-            ->when($typed, fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('email', 'like', $like)))
+            ->when($typed, fn ($q) => $q->where(fn ($w) => $w->whereLike('name', $like)->orWhereLike('email', $like)))
             ->whereNotNull('email')->whereNotNull('name')->latest('id')->limit(20)->get(['name', 'email'])
             ->map(fn (Recipient $r) => ['contact_id' => null, 'name' => $r->name, 'email' => $r->email, 'phone' => null]);
 

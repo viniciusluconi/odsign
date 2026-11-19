@@ -64,7 +64,7 @@ class TeamController extends Controller
         }
 
         return response()->json(User::where('is_superadmin', false)->where('status', 'active')
-            ->where(fn ($w) => $w->where('name', 'like', "%{$s}%")->orWhere('email', 'like', "%{$s}%"))
+            ->where(fn ($w) => $w->whereLike('name', "%{$s}%")->orWhereLike('email', "%{$s}%"))
             ->with('account:id,name')->orderBy('name')->limit(8)->get()
             ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'avatar_url' => $u->avatarUrl(), 'account' => $u->account?->name]));
     }

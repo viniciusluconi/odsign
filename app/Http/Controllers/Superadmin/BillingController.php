@@ -36,7 +36,7 @@ class BillingController extends Controller
             $query->when($from, fn ($w) => $w->whereDate('due_date', '>=', $from))->when($to, fn ($w) => $w->whereDate('due_date', '<=', $to));
             if ($q !== '') {
                 $like = '%'.SearchController::escape($q).'%';
-                $query->where(fn ($w) => $w->where('asaas_payment_id', 'like', $like)->orWhere('description', 'like', $like)->orWhereIn('account_id', SearchController::accountQuery($q)->select('id')));
+                $query->where(fn ($w) => $w->whereLike('asaas_payment_id', $like)->orWhereLike('description', $like)->orWhereIn('account_id', SearchController::accountQuery($q)->select('id')));
             }
 
             return $query;

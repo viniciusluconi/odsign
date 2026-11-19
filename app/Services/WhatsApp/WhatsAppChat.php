@@ -673,17 +673,17 @@ class WhatsAppChat
         };
         $match = fn (Builder $q, array $columns, ?string $phone) => $search === '' ? $q : $q->where(function ($w) use ($columns, $phone, $like, $phoneLike) {
             foreach ($columns as $column) {
-                $w->orWhere($column, 'like', $like);
+                $w->orWhereLike($column, $like);
             }
             if ($phone && $phoneLike) {
-                $w->orWhere($phone, 'like', $phoneLike);
+                $w->orWhereLike($phone, $phoneLike);
             }
         });
 
         // Só quem tem número: a "Nova conversa" começa pelo número. A conversa de quem usa nome de usuário (só o BSUID)
         // continua na lista do Chat.
         $conversations = SupportConversation::with(['user:id,name,avatar_path', 'account:id,name'])->whereNotNull('wa_id')
-            ->where(fn ($q) => $match($q, ['contact_name', 'name'], 'phone')->when($search !== '', fn ($q) => $q->orWhereHas('user', fn ($u) => $u->where('name', 'like', $like))))
+            ->where(fn ($q) => $match($q, ['contact_name', 'name'], 'phone')->when($search !== '', fn ($q) => $q->orWhereHas('user', fn ($u) => $u->whereLike('name', $like))))
             ->latest('last_message_at')->limit(500)->get();
         foreach ($conversations as $c) {
             $source = match (true) {
@@ -973,11 +973,11 @@ class WhatsAppChat
         if (($search = trim($search)) !== '') {
             $digits = (string) preg_replace('/\D+/', '', $search);
             $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%';
-            $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('contact_name', 'like', $like)
-                ->when(strlen($digits) >= 4, fn ($w) => $w->orWhere('phone', 'like', "%{$digits}%")->orWhere('wa_id', 'like', "%{$digits}%"))
-                ->orWhereHas('user', fn ($u) => $u->where('name', 'like', $like)->orWhere('email', 'like', $like))
-                ->orWhereHas('contact', fn ($k) => $k->where('name', 'like', $like)->orWhere('email', 'like', $like)->when(strlen($digits) >= 4, fn ($k) => $k->orWhere('phone', 'like', "%{$digits}%")))
-                ->orWhereHas('account', fn ($a) => $a->where('name', 'like', $like)));
+            $q->where(fn ($w) => $w->whereLike('name', $like)->orWhereLike('contact_name', $like)
+                ->when(strlen($digits) >= 4, fn ($w) => $w->orWhereLike('phone', "%{$digits}%")->orWhereLike('wa_id', "%{$digits}%"))
+                ->orWhereHas('user', fn ($u) => $u->whereLike('name', $like)->orWhereLike('email', $like))
+                ->orWhereHas('contact', fn ($k) => $k->whereLike('name', $like)->orWhereLike('email', $like)->when(strlen($digits) >= 4, fn ($k) => $k->orWhereLike('phone', "%{$digits}%")))
+                ->orWhereHas('account', fn ($a) => $a->whereLike('name', $like)));
         }
         $rows = $q->orderByDesc('last_message_at')->orderByDesc('id')->limit($limit + 1)->get();
 

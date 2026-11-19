@@ -81,7 +81,7 @@ class ContactBook
         $pattern = collect(explode(' ', Str::squish($name)))->map(fn (string $w) => addcslashes($w, '%_\\'))->implode('%');
 
         return Contact::query()->where('account_id', $accountId)
-            ->where('name', 'like', $pattern)
+            ->whereLike('name', $pattern)
             ->orderBy('id')->limit(50)->get()
             ->filter(fn (Contact $c) => Contact::nameKey($c->name) === $key
                 && ! $differs($email, Contact::normalizedEmail($c->email)) && ! $differs($phone, $c->phone))

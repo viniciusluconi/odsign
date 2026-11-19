@@ -88,8 +88,8 @@ class EnvelopeController extends Controller
             $q->where('batch_id', $batch);
         }
         if ($s = trim((string) $request->input('q'))) {
-            $q->where(fn ($w) => $w->where('subject', 'like', "%{$s}%")->orWhere('id', $s)
-                ->orWhereHas('recipients', fn ($r) => $r->where('name', 'like', "%{$s}%")->orWhere('email', 'like', "%{$s}%")));
+            $q->where(fn ($w) => $w->whereLike('subject', "%{$s}%")->when(Str::isUuid($s), fn ($q) => $q->orWhere('id', $s))
+                ->orWhereHas('recipients', fn ($r) => $r->whereLike('name', "%{$s}%")->orWhereLike('email', "%{$s}%")));
         }
         // Categoria escolhida em Preparar (filtro da lista e coluna do CSV).
         if ($category = trim((string) $request->input('category'))) {

@@ -182,9 +182,9 @@ class SmsController extends Controller
         }
         if ($search = trim((string) $request->input('q', ''))) {
             $digits = preg_replace('/\D+/', '', $search);
-            $q->where(fn ($w) => $w->when($digits !== '', fn ($w) => $w->orWhere('to', 'like', "%{$digits}%"))
-                ->orWhereHas('account', fn ($a) => $a->where('name', 'like', "%{$search}%"))
-                ->orWhere('body', 'like', "%{$search}%"));
+            $q->where(fn ($w) => $w->when($digits !== '', fn ($w) => $w->orWhereLike('to', "%{$digits}%"))
+                ->orWhereHas('account', fn ($a) => $a->whereLike('name', "%{$search}%"))
+                ->orWhereLike('body', "%{$search}%"));
         }
         $page = $q->paginate(25)->withQueryString();
         $lookup = collect(SmsProviders::PROVIDERS)->map(fn ($d, $key) => $this->sms->providers()->client($key)->supportsLookup())->all();
