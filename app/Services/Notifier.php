@@ -138,6 +138,7 @@ class Notifier
             self::DO_NOT_FORWARD,
             $sender->email,
             icon: $reminder ? 'lembrete' : 'assinar',
+            illustration: $viewer && ! $reminder ? 'visualizar' : null,
             lead: match (true) {
                 $reminder => "{$sender->name} ainda aguarda você {$verb} “{$e->subject}”.",
                 $corrected => 'O remetente corrigiu o envelope. Revise a versão atualizada pelo botão abaixo; o link anterior deixou de valer.',
@@ -216,6 +217,7 @@ class Notifier
             $url,
             self::DO_NOT_FORWARD,
             icon: 'concluido',
+            illustration: 'copia',
             lead: 'O documento foi concluído e a versão final já está disponível.',
             fromName: $e->sender->name,
             fromEmail: $e->sender->email,
@@ -275,6 +277,7 @@ class Notifier
             'Ver detalhes',
             self::url('envelopes.show', $e),
             icon: 'assinar',
+            illustration: 'visualizar',
             lead: 'Acompanhe o andamento das assinaturas pela plataforma.',
             fromName: $r->name,
             fromEmail: $r->email,
@@ -394,6 +397,7 @@ class Notifier
                 'Teste de e-mail',
                 ["Se você recebeu esta mensagem, o envio de e-mails do {$app} está configurado corretamente."],
                 icon: 'concluido',
+                illustration: 'entrega',
                 lead: 'Convites, lembretes e avisos vão sair com este remetente e este layout.',
             ));
         } catch (\Throwable $e) {

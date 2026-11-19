@@ -380,6 +380,7 @@ class WhatsAppInbound
         foreach ($team as $to) {
             app(Notifier::class)->plain($to, 'WhatsApp: '.$label.($user ? ' de '.$user->name : ''), $label.' pelo WhatsApp', [], $url ? 'Responder no Chat' : null, $url, null, [
                 'icon' => 'lembrete',
+                'illustration' => 'atendimento',
                 'lead' => $aiAnswering
                     ? 'A pessoa pediu para falar com alguém no WhatsApp da plataforma. A IA continua atendendo; para falar você com a pessoa, assuma a conversa em Superadmin › Atendimento (dentro de 24 h da última mensagem da pessoa).'
                     : 'Mensagem recebida no WhatsApp da plataforma. Responda em Superadmin › Atendimento (dentro de 24 h da última mensagem da pessoa) ou pelo e-mail.',

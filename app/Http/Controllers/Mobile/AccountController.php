@@ -140,7 +140,7 @@ class AccountController extends Controller
                 'Recebemos pelo app do celular o seu pedido para excluir a sua conta no '.config('app.name').'.',
                 'A equipe confirma a exclusão por este e-mail em até 15 dias. Se não foi você quem pediu, responda a este e-mail.',
                 'Documentos assinados e trilhas de assinatura podem ser guardados pelo prazo exigido em lei, como explica a Política de privacidade.',
-            ]);
+            ], options: ['illustration' => 'solicitacao']);
         }
 
         return response()->json(['message' => self::DELETION_MESSAGE]);

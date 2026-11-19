@@ -142,6 +142,7 @@ class PublicSiteController extends Controller
         foreach ($team as $to) {
             $notifier->plain($to, 'Fale conosco: '.$subject, 'Nova mensagem pelo site', [], null, null, null, [
                 'icon' => 'lembrete',
+                'illustration' => 'atendimento',
                 'lead' => 'Mensagem enviada pelo formulário Fale conosco de '.$host.'. Responda direto a este e-mail.',
                 'replyToEmail' => $data['email'],
                 'details' => array_values(array_filter([

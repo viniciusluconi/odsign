@@ -380,6 +380,7 @@ class MailNotificationTest extends TestCase
         $this->get(route('signing.show', $t))->assertOk();
         $viewed = $this->mailsTo('remetente@teste.test', 'Um visualizou');
         $this->assertCount(1, $viewed);
+        $viewed[0]->assertSeeInHtml(self::APP_URL.'/email/icone-visualizar.png', false);
         $this->assertSame(self::APP_URL.'/envelopes/'.$env->id, $viewed[0]->actionUrl);
 
         $own = $this->tokenFrom($this->mailsTo('Remetente@Teste.test', 'Contrato')[0]);

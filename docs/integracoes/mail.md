@@ -2,6 +2,8 @@
 
 Envia todos os e-mails do sistema: convites de assinatura, lembretes, aviso de expiração, avisos ao remetente (visualização, recusa), avisos de recusa e anulação aos destinatários, aviso de conclusão com link do documento assinado, cópias (CC) e e-mails de conta (redefinição de senha). O transporte é SMTP ou Amazon SES, configurado em Superadmin › Integrações › E-mail; sem a integração ativa vale o `.env` (`MAIL_*`).
 
+Os ícones do cabeçalho são PNGs 2× gerados do Bootstrap Icons por `node scripts/icons/mail.mjs`. Quando o mesmo modelo atende a ações diferentes, `illustration` seleciona o desenho específico, como visualizar um documento ou receber uma cobrança. A campanha do link continua associada ao modelo.
+
 ## Pontos de entrada
 
 | Onde | O quê |
@@ -77,7 +79,7 @@ Conferidos: `Notifier` (invitation, completed, carbonCopy, declined, voided, vie
 - Jobs de e-mail já na fila no momento da atualização seguem sem cifra até serem processados; os que estão em `failed_jobs` de antes desta revisão continuam legíveis (apagar com `php artisan queue:flush` depois de conferir, ou reprocessar).
 - O worker roda com `--tries=3` sem intervalo entre tentativas (`docker-compose.yml`, somente leitura nesta revisão): um SMTP que aceitou a mensagem e caiu antes de confirmar pode gerar o mesmo e-mail repetido (mesmo link). Avaliar `--backoff` no worker.
 - Recusa simultânea (dois cliques ao mesmo tempo) ainda pode repetir os avisos de recusa; a troca atômica do envelope passaria por fora do log de atividades do `Envelope`, por isso ficou para a revisão do módulo de assinatura.
-- Desde a identidade visual v2 (template v1.1, 12/11/2026) o layout usa uma família só, inclusive no código e no ID (algarismos tabulares); a Geist Mono e o Google Fonts saíram. Era a Museo Sans; de 17 a 18/11/2026 foi a Mona Sans e, em 18/11/2026, de novo a Museo Sans; desde 18/11/2026 é a Commissioner do app (o WOFF2 variável `resources/fonts/web/Commissioner-latin.woff2` publicado pelo build, `Vite::asset`), com a pilha `'Commissioner', sans-serif` (antes, no mesmo dia, a DM Sans).
+- O layout usa a pilha do sistema iniciada por `-apple-system` nos estilos inline, inclusive no código e no ID, com algarismos tabulares. A mensagem dispensa download de fontes.
 - Continuam valendo as observações das revisões anteriores (teste real com Mailpit/SES; lembrete de um envelope anulado durante a execução do comando).
 
 ### Revisão de 10/11/2026 13:12 — status: ÍNTEGRO

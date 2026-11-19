@@ -33,6 +33,13 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
         'concluido' => 'icone-concluido.png',
         'recusado' => 'icone-recusado.png',
         'cancelado' => 'icone-cancelado.png',
+        'visualizar' => 'icone-visualizar.png',
+        'copia' => 'icone-copia.png',
+        'entrega' => 'icone-entrega.png',
+        'atendimento' => 'icone-atendimento.png',
+        'cobranca' => 'icone-cobranca.png',
+        'confirmacao' => 'icone-confirmacao.png',
+        'solicitacao' => 'icone-solicitacao.png',
         'codigo' => 'icone-codigo.png',
     ];
 
@@ -84,7 +91,8 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
     /**
      * @param  array<int,string>  $lines  texto do modelo, um parágrafo por item (no cartão da mensagem)
      * @param  ?string  $note  aviso de segurança abaixo do cartão (título em $noteTitle)
-     * @param  string  $icon  chave de self::ICONS
+     * @param  string  $icon  modelo do aviso, também usado na atribuição do link do site
+     * @param  string|null  $illustration  desenho específico quando o modelo atende a mais de uma ação
      * @param  ?string  $lead  frase de apoio no destaque, abaixo do título
      * @param  ?string  $fromName  pessoa em destaque no topo do cartão ("Enviado por", "Recusado por"...)
      * @param  array<int,array{label:string,text:string}>  $messages  caixas opcionais (mensagem do remetente, mensagem para você, motivo)
@@ -108,6 +116,7 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
         public array $details = [],
         public ?string $code = null,
         public string $noteTitle = self::NOTE_TITLE,
+        public ?string $illustration = null,
     ) {
         $this->locale = 'pt_BR';
         if (! isset(self::ICONS[$this->icon])) {
@@ -175,7 +184,7 @@ class EnvelopeNotification extends Mailable implements ShouldBeEncrypted
                 // Logotipo enviado no Superadmin (PNG) substitui o do cabeçalho; o rodapé é fixo (símbolo e copyright).
                 'logoUrl' => Branding::emailLogoUrl() ?? self::image('logo.png'),
                 'symbolUrl' => self::image('simbolo.png'),
-                'iconUrl' => self::image(self::ICONS[$this->icon]),
+                'iconUrl' => self::image(self::ICONS[$this->illustration ?? ''] ?? self::ICONS[$this->icon]),
                 'preheader' => $this->lead ?? ($this->lines[0] ?? $this->heading),
                 'year' => now()->year,
                 'company' => self::company(),

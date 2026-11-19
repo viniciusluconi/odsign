@@ -372,6 +372,7 @@ class AppSupport
         try {
             app(Notifier::class)->plain($user->email, 'Resposta do atendimento do ODSign', 'A equipe do ODSign respondeu', [], 'Abrir a conversa', route('home', ['ajuda' => 1]), null, [
                 'icon' => 'lembrete',
+                'illustration' => 'atendimento',
                 'lead' => 'Você pediu ajuda no painel Ajuda do ODSign e a equipe respondeu. A conversa continua no app, no botão Ajuda.',
                 'messages' => [['label' => $author, 'text' => (string) $message->body]],
             ]);
@@ -418,6 +419,7 @@ class AppSupport
             $url = $home ? rtrim($home, '/').'/?atendimento=1' : (string) config('app.url');
             app(Notifier::class)->plain($email, 'Resposta do atendimento do ODSign', 'A equipe do ODSign respondeu', [], 'Continuar no site', $url, 'Se não foi você que escreveu no chat do site do ODSign, ignore este e-mail.', [
                 'icon' => 'lembrete',
+                'illustration' => 'atendimento',
                 'lead' => 'Você escreveu no chat do site do ODSign e a equipe respondeu. A conversa continua no chat do site, no mesmo navegador em que você escreveu.',
                 'messages' => [['label' => $author, 'text' => (string) $message->body]],
             ]);
@@ -461,6 +463,7 @@ class AppSupport
             foreach (self::teamEmails() as $to) {
                 app(Notifier::class)->plain($to, ($site ? 'Site: ' : 'App: ').$label.($who ? ' de '.$who : ''), $label.($site ? ' pelo chat do site' : ' pelo chat do app'), [], 'Responder no Chat', $url, null, [
                     'icon' => 'lembrete',
+                    'illustration' => 'atendimento',
                     'lead' => $aiAnswering
                         ? "A pessoa pediu para falar com alguém {$where}. A IA continua atendendo; para falar você com a pessoa, assuma a conversa em Superadmin › Atendimento: {$answer}."
                         : "Mensagem recebida {$where}. Responda em Superadmin › Atendimento: {$answer}.",
