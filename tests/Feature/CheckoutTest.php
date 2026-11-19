@@ -68,7 +68,7 @@ class CheckoutTest extends TestCase
             'method' => 'credit_card',
             'card_number' => '4111 1111 1111 1111',
             'card_expiry' => '12/'.substr((string) (now()->year + 3), 2),
-            'card_cvv' => '123',
+            'card_cvv' => '023',
             'card_name' => 'MARIA SILVA',
             'holder_document' => '529.982.247-25',
             'holder_postal_code' => '01310-100',
@@ -169,7 +169,7 @@ class CheckoutTest extends TestCase
 
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions')
             && $r['billingType'] === 'CREDIT_CARD'
-            && $r['creditCard'] === ['holderName' => 'MARIA SILVA', 'number' => '4111111111111111', 'expiryMonth' => '12', 'expiryYear' => (string) (now()->year + 3), 'ccv' => '123']
+            && $r['creditCard'] === ['holderName' => 'MARIA SILVA', 'number' => '4111111111111111', 'expiryMonth' => '12', 'expiryYear' => (string) (now()->year + 3), 'ccv' => '023']
             && $r['creditCardHolderInfo']['cpfCnpj'] === '52998224725' && $r['creditCardHolderInfo']['postalCode'] === '01310100'
             && $r['creditCardHolderInfo']['addressNumber'] === '100' && $r['creditCardHolderInfo']['phone'] === '11992345678'
             && $r['creditCardHolderInfo']['email'] === $admin->email
@@ -185,7 +185,7 @@ class CheckoutTest extends TestCase
 
         // Nada do cartão (nem o token devolvido pelo Asaas) fica no banco, no log de atividades ou na sessão.
         $dump = json_encode([DB::table('subscriptions')->get(), DB::table('payments')->get(), DB::table('activity_log')->get(), DB::table('accounts')->get(), session()->all()]);
-        foreach (['4111111111111111', '4111 1111 1111 1111', 'tok_SECRETO', '"123"'] as $secret) {
+        foreach (['4111111111111111', '4111 1111 1111 1111', 'tok_SECRETO', '"023"'] as $secret) {
             $this->assertStringNotContainsString($secret, $dump);
         }
     }
