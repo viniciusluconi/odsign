@@ -1,7 +1,9 @@
 # Instalação na VPS
 
+Nesta VPS, configure `APP_URL=https://app.odsign.com.br`, `SHORT_DOMAIN=` e `AUTH_DOMAIN=`. O Caddy serve o app diretamente nesse domínio.
+
 ## Requisitos
-- Linux (Ubuntu 22.04/24.04 recomendado) com Docker + Docker Compose **ou** PHP 8.3 (extensões: pdo_mysql/pdo_sqlite, gd, zip, intl, bcmath, exif, pcntl, mbstring, opcache, redis), Composer 2, Node 20+.
+- Linux (Ubuntu 22.04/24.04 recomendado) com Docker + Docker Compose **ou** PHP 8.5 (extensões: pdo_pgsql/pdo_sqlite, gd, zip, intl, bcmath, exif, pcntl, mbstring, opcache, redis), Composer 2, Node 26 LTS.
 - `qpdf` instalado (normaliza PDFs para aplicar assinaturas): `apt install qpdf`.
 - Opcional: Gotenberg (conversão DOCX → PDF), Redis.
 
@@ -9,15 +11,23 @@
 ```bash
 unzip APP_COMPLETO_DOCUSIGN_REF.zip -d odsign && cd odsign
 cp .env.example .env
+# Defina DB_PASSWORD no .env. Guarde a senha administrativa fora do checkout.
+install -d -m 700 /etc/odsign
+(umask 077; set -C; openssl rand -hex 32 > /etc/odsign/postgres-admin)
 # ajuste no .env: APP_URL=http://SEU_IP:8000, MAIL_HOST=mailpit, MAIL_PORT=1025, GOTENBERG_URL=http://gotenberg:3000
-docker build -t odsign-php:dev docker/php
+docker compose build app
 docker compose run --rm app composer install
 docker compose run --rm app php artisan key:generate
-touch database/database.sqlite
 docker compose run --rm app php artisan migrate --seed
 npm ci && npm run build          # ou use o public/build já incluído no zip
 docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dev.yml up -d
 ```
+Enquanto o Docker Hub não publicar a tag `postgres:19.0`, a mesma imagem pode ser construída a partir da revisão do Docker Official Images utilizada nesta VPS. Execute antes de iniciar o Compose:
+
+```bash
+docker build -t postgres:19.0 'https://github.com/docker-library/postgres.git#8672300fdf4f4ce8a8eac7511031fd08b6d2c886:19/trixie'
+```
+
 Acesse `http://SEU_IP:8000/instalar` → crie empresa + Superadmin (uma única vez; depois a rota retorna 404).
 Serviços: app :8000 · Gotenberg :3000 e, só no desenvolvimento (`docker-compose.dev.yml`), Mailpit (e-mails de teste)
 :8025 e S3 de teste (s3mock) :9090. Sem porta:
@@ -75,7 +85,7 @@ Para voltar a produção: remova o serviço `vite` (e as rotas dele no Caddy), a
 
 A produção roda a Opção A, com o `docker-compose.override.yml` da produção: Caddy (80/443, HTTPS automático) na frente
 do serviço `app`, que é o **servidor embutido do PHP** (`php -S` com 4 workers, `PHP_CLI_SERVER_WORKERS`, o mesmo do
-`artisan serve`, que lê o `.env` a cada requisição), mais MySQL 8.4, Gotenberg, as duas filas e o agendador. E-mail e
+`artisan serve`, que lê o `.env` a cada requisição), mais PostgreSQL 19, Gotenberg, as duas filas e o agendador. E-mail e
 documentos saem pelas integrações do Superadmin (e-mail pela Hostinger e S3 na AWS); o Mailpit e o S3 de teste não
 sobem mais na produção (na próxima troca de versão, o `up -d --remove-orphans` do agente os remove). Assets de
 `public/build`, sem Vite.
@@ -92,9 +102,9 @@ reciclagem de processos nem fila de conexões). **Plano para PHP-FPM** (a fazer,
 4. Teste de carga e das chamadas do app a ele mesmo (teste de webhooks, que travava com um worker só) antes de trocar.
 5. Desfazer: voltar o `command` do `app` para o `php -S` e o Caddy para `reverse_proxy app:8000`.
 
-## Opção B — Produção (Nginx + PHP-FPM + MySQL)
+## Opção B — Produção (Nginx + PHP-FPM + PostgreSQL)
 1. `composer install --no-dev -o` · `npm ci && npm run build`
-2. `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://seu-dominio`, `DB_CONNECTION=mysql` (+ credenciais), `QUEUE_CONNECTION=database` (ou redis), `DOCUMENTS_DISK=s3` (+ `AWS_*`), SMTP real.
+2. `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://seu-dominio`, `DB_CONNECTION=pgsql` (+ credenciais), `QUEUE_CONNECTION=database` (ou redis), `DOCUMENTS_DISK=s3` (+ `AWS_*`), SMTP real.
 3. `php artisan key:generate && php artisan migrate --force --seed && php artisan optimize`
 4. Nginx apontando para `public/`; HTTPS (certbot).
 5. Dois workers de fila (systemd/supervisor): `php artisan queue:work --tries=3` (fila `default`) e

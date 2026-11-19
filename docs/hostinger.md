@@ -13,16 +13,16 @@ O mesmo app da VPS, com todos os módulos, numa hospedagem compartilhada da Host
 | PHP | `php -S` no container `app` | PHP 8.3 do painel; linha de comando em `HOSTING_PHP_BIN` (ex.: `/opt/alt/php83/usr/bin/php`), usado pelo app para chamar o artisan |
 | Filas `default`, `slow` e `assistant` (`App\Support\Queues`) | containers `queue` (`default,slow`, nessa prioridade) e `queue-assistant` (`queue:work` permanente) | o agendador roda `queue:work --max-time=55` a cada minuto: dois workers da `default` (e-mails, WhatsApp, SMS, push), um da `slow` (selo, carimbo, webhooks, mídia, lotes, jornadas, conversões) e um da `assistant`, cada um sem sobrepor a execução anterior (`withoutOverlapping`). Entre um ciclo e outro, o job espera poucos segundos |
 | Agendador | container `scheduler` (`schedule:work`) | cron do hPanel a cada minuto: `php artisan schedule:run` |
-| Banco | MySQL 8.4 no container | MySQL da Hostinger (`localhost`, nome e usuário com o prefixo da conta) |
+| Banco | PostgreSQL 19 no container | MySQL da Hostinger (`localhost`, nome e usuário com o prefixo da conta) |
 | Troca de versão (Superadmin › Sistema) | `scripts/deploy-agent.sh` (root, systemd, recria os containers) | `scripts/hostinger/agent.sh`, pelo agendador: `composer install`, build do frontend (com o Node configurado), migrações, `optimize` e `queue:restart`, no mesmo protocolo de pedidos e status; volta a versão em falha |
 | Verificações da revisão de módulo | `scripts/check-agent.sh` (root, Node em container) | o app roda `vue-tsc`, `eslint` e o build direto com o Node da pasta do usuário (`HOSTING_NODE_BIN`; `npm ci` na primeira vez) |
 | Nome do host e DNS (Configurações › VPS) | `scripts/host-agent.sh` (root) | da Hostinger: a tela fica só para leitura e os pedidos são recusados |
-| Backup do banco | `scripts/backup-db.sh` para o S3 (root, AWS CLI) | `scripts/hostinger/backup-db.sh`, pelo agendador às 06:00 UTC: dump conferido e cópia do `.env` em `~/odsign-backups` (14 dias), levados também pelos backups da própria Hostinger |
+| Backup do banco | `scripts/backup-db.sh` pelo timer da VPS (destino em `docs/backup.md`) | `scripts/hostinger/backup-db.sh`, pelo agendador às 06:00 UTC: dump conferido e cópia do `.env` em `~/odsign-backups` (14 dias), levados também pelos backups da própria Hostinger |
 | qpdf | pacote do sistema | binário oficial em `~/.local/opt/qpdf` (`QPDF_BINARY`) |
 | DOCX, ODT, RTF e TXT → PDF | Gotenberg (container) | LibreOffice na pasta do usuário (`LIBREOFFICE_BINARY`, com `--libreoffice`) ou um Gotenberg externo (`GOTENBERG_URL`) |
 | OCR do documento pessoal | Tesseract (pacote) | opcional (`TESSERACT_BINARY`): sem ele, a selfie com documento segue igual (o OCR só registra o tipo do documento quando lê) |
 | Claude Code (Anthropic pela assinatura e revisões) | na imagem | instalador oficial em `~/.local/bin` (`CLAUDE_CODE_BIN`, com `--claude`) |
-| Domínios (`app.`, `secure.`, `ods.li`) | blocos do Caddy | um site ou subdomínio no hPanel por domínio, com o `public_html` apontando para a mesma pasta `public` (ver abaixo) |
+| Domínios (`app.`, `secure.`, `ods.li`) | Caddy atende apenas `app.odsign.com.br` | um site ou subdomínio no hPanel por domínio, com o `public_html` apontando para a mesma pasta `public` (ver abaixo) |
 
 Funções que dependem de `proc_open`/`exec` (qpdf, openssl das provas, filas, revisões) precisam delas ligadas no PHP
 do painel; o `install.sh` avisa se faltar alguma.

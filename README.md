@@ -6,7 +6,7 @@ trilha de assinaturas no PDF final, carimbo do tempo e selo eletrônico ICP-Bras
 Contas com usuários, modelos, contatos, envio em massa e relatórios; API REST v1 com webhooks e aplicativos conectados
 (OAuth 2.0); Superadmin multi-conta com planos, cobrança (Asaas), WhatsApp e SMS da plataforma, atendimento com IA e
 revisões de IA; site, central de ajuda e app do iPhone. Laravel 13 + Inertia 3 + Vue 3 + TypeScript + Tailwind 4,
-PHP 8.3 e MySQL 8.4.
+PHP 8.5 e PostgreSQL 19.
 
 Funcionamento e fluxos especificados a partir de engenharia reversa observacional do DocuSign (conta própria) — **código 100% próprio**, sem marca, textos ou chamadas à API da referência.
 
@@ -20,16 +20,14 @@ Funcionamento e fluxos especificados a partir de engenharia reversa observaciona
 
 | Domínio | O que serve |
 |---|---|
-| `odsign.com.br` | site público (Blade, `routes/site.php`) |
-| `docs.odsign.com.br` | central de ajuda e referência da API (`routes/docs.php`, artigos em `resources/docs`) |
-| `app.odsign.com.br` | o app (Inertia, `routes/web.php`) e a API (`routes/api.php`) |
-| `secure.odsign.com.br` | entrar, cadastro e senha (`routes/secure.php`) |
-| `ods.li` | links curtos da assinatura e da verificação (`routes/short.php`) |
+| `odsign.com.br` | site público hospedado separadamente |
+| `docs.odsign.com.br` | central de ajuda e referência da API, hospedadas separadamente |
+| `app.odsign.com.br` | app, login, assinatura, verificação e API |
 
 ## Serviços (docker-compose.yml)
 
-`app` (PHP 8.3 com qpdf, Ghostscript e Tesseract), `queue` (fila padrão: e-mails, envios, webhooks e provas),
-`queue-assistant` (fila `assistant`, respostas da IA), `scheduler`, `mysql`, `gotenberg` (Word → PDF) e, na produção,
+`app` (PHP 8.5 com qpdf, Ghostscript e Tesseract), `queue` (fila padrão: e-mails, envios, webhooks e provas),
+`queue-assistant` (fila `assistant`, respostas da IA), `scheduler`, `postgres`, `gotenberg` (Word → PDF) e, na produção,
 `caddy` (`docker-compose.override.yml`). `mailpit` e `s3` são de desenvolvimento. Os agentes do host (redeploy, host,
 verificações e backup) ficam em `scripts/` e são instalados pelo systemd (`docs/instalacao.md`).
 
