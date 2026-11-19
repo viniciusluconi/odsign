@@ -1,5 +1,27 @@
 # Histórico de versões
 
+## [1.1.1] — 18/11/2026
+
+### Notas da revisão
+
+A versão 1.1.1 reorganiza o menu do Superadmin. A antiga aba Configurações › Sistema passa a ser o Dashboard, primeiro item do menu, em /superadmin/dashboard. Ele reúne o uso da VPS, a saúde dos serviços, as versões, os jobs com falha e as provas. Os endereços antigos redirecionam para ele, e os avisos do sino também levam para lá.
+
+O item Hoje sai do menu. O logotipo, o link Superadmin do app e o "Voltar ao Superadmin" sem a tela de origem agora abrem o Dashboard. Quem não tem o módulo Sistema continua indo para o painel Hoje. WhatsApp e SMS também saem do menu e abrem pelos atalhos de Integrações, que fica destacado nessas telas.
+
+Não há migrações nem configurações novas.
+
+### Alterações realizadas
+
+- Aba Configurações › Sistema transformada no Dashboard, primeiro item do menu do Superadmin, com uso da VPS, saúde dos serviços, versões, jobs com falha e provas
+- Redirecionamento dos endereços antigos /superadmin/sistema e /superadmin/configuracoes/sistema para o Dashboard
+- Logotipo do menu e do cabeçalho, link Superadmin do app e "Voltar ao Superadmin" sem a tela de origem levando ao Dashboard, ou ao painel Hoje para quem não tem o módulo Sistema
+- Remoção do item Hoje do menu do Superadmin
+- Remoção dos itens WhatsApp e SMS do menu, que passam a abrir pelos atalhos de Integrações, com o item Integrações destacado nessas telas
+- Avisos do sino de versão com falha, provas com falha e jobs com falha levando ao Dashboard, com os textos atualizados
+- Itens "Jobs com falha" e "Provas com falha" do painel Hoje levando ao Dashboard
+- Remoção da aba Sistema de Superadmin › Configurações, que fica com Configurações gerais e Detalhes da VPS
+- Atualização da documentação do Superadmin com o novo menu
+
 ## [1.1.0] — 18/11/2026
 
 ### Notas da revisão
