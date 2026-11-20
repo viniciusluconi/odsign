@@ -8,6 +8,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
+import BatchPeople from '@/Components/Batches/BatchPeople.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import { http } from '@/lib/http';
@@ -66,14 +67,16 @@ const admin = computed(() => usePage().props.auth.user?.role === 'admin');
 
 async function check(list: FileList | null) {
     const file = list?.[0];
-    if (!file) return;
+    if (!file || checking.value || sending.value) return;
+    preview.value = null;
+    fileName.value = null;
     if (file.size > 2 * 1024 * 1024) {
-        toast('A planilha passa de 2 MB.', 'error');
+        if (input.value) input.value.value = '';
+        toast('A planilha passa de 2 MB. Escolha um arquivo menor.', 'error');
         return;
     }
     checking.value = true;
     fileName.value = file.name;
-    preview.value = null;
     const fd = new FormData();
     fd.append('file', file);
     try {
@@ -144,7 +147,7 @@ function send() {
                     </p>
                     <input ref="input" type="file" class="hidden" accept=".csv,text/csv" aria-label="Planilha em CSV" @change="check(($event.target as HTMLInputElement).files)" />
                     <template #footer>
-                        <UiButton :variant="preview ? 'secondary' : 'primary'" :loading="checking" :disabled="!template.documents" @click="input?.click()"><Upload :size="20" />{{ preview ? 'Enviar outra planilha' : 'Escolher planilha (.csv)' }}</UiButton>
+                        <UiButton :variant="preview ? 'secondary' : 'primary'" :loading="checking" :disabled="!template.documents || sending" @click="input?.click()"><Upload :size="20" />{{ preview ? 'Enviar outra planilha' : 'Escolher planilha (.csv)' }}</UiButton>
                     </template>
                 </UiCard>
             </div>
@@ -168,9 +171,7 @@ function send() {
                             <tr v-for="r in shownRows" :key="r.line">
                                 <td class="tabular-nums">{{ r.line }}</td>
                                 <td class="w-full max-w-0 md:w-auto md:max-w-none">
-                                    <p v-for="p in r.people" :key="p.role" class="truncate text-sm" v-tooltip.truncated="`${p.role}: ${p.name} (${p.contact})`">
-                                        <span class="text-ink-700">{{ p.role }}:</span> {{ p.name || '—' }}<span v-if="p.contact" class="text-ink-700"> · {{ p.contact }}</span>
-                                    </p>
+                                    <BatchPeople :people="r.people" />
                                     <p v-if="r.subject" class="truncate text-xs text-ink-700">Assunto: {{ r.subject }}</p>
                                     <!-- Celular: erros e avisos da linha embaixo das pessoas (a coluna Situação fica escondida). -->
                                     <ul v-if="r.errors.length" class="mt-1 space-y-0.5 text-xs text-danger-600 md:hidden"><li v-for="e in r.errors" :key="e">{{ e }}</li></ul>

@@ -13,6 +13,7 @@ import UiTabs from '@/Components/ui/UiTabs.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import StatCard from '@/Components/StatCard.vue';
 import BatchStatus from '@/Components/Batches/BatchStatus.vue';
+import BatchPeople from '@/Components/Batches/BatchPeople.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
 import { formatDateTime } from '@/lib/format';
 import type { BatchRow } from '@/Components/Batches/types';
@@ -112,7 +113,7 @@ function voidAll() {
                         <tr v-for="r in shown" :key="r.id">
                             <td class="tabular-nums">{{ r.line }}</td>
                             <td class="w-full max-w-0 md:w-auto md:max-w-none">
-                                <p v-for="p in r.people" :key="p.role" class="truncate text-sm" v-tooltip.truncated="`${p.role}: ${p.name} (${p.contact})`"><span class="text-ink-700">{{ p.role }}:</span> {{ p.name }}<span v-if="p.contact" class="text-ink-700"> · {{ p.contact }}</span></p>
+                                <BatchPeople :people="r.people" />
                                 <!-- Celular: a situação, o erro e o link do envelope embaixo das pessoas (as colunas ficam escondidas). -->
                                 <div class="mt-1 md:hidden">
                                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">

@@ -46,6 +46,20 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
 
 ## Integridade
 
+### Revisão de 19/11/2026 20:20
+
+**Pastas e envelopes.** Criar e renomear pasta usavam formulários distintos, sem indicar a gravação ou associar o erro ao nome. `resources/js/Components/FolderNameDialog.vue` atende aos dois fluxos com `UiModal`, `UiInput` e `UiButton`. A lista de envelopes agora usa **Continuar correção** para retomar uma correção aberta. A janela de mover indica o caminho Envelopes › Pastas › Nova pasta. O histórico recente usa `formatDateTime`. Ao compartilhar um link, o aviso de cópia vem do resultado da operação.
+
+**Modelos, planos e configurações.** `resources/js/Components/Plans/PlanLock.vue` identifica o plano dos envios em massa em Modelos e dos webhooks em Configurações › API. O administrador consegue abrir Plano e cobrança pelo cadeado. Em Preparar, o bloqueio dos lembretes pelo plano identifica a oferta, e o desligamento administrativo oculta os controles. Os destaques de recursos incluídos usam `resources/js/Components/ui/UiIconAvatar.vue`.
+
+**Envio em massa.** Escolher uma planilha acima de 2 MB mantinha a prévia anterior disponível para envio. A escolha de outro arquivo agora invalida a prévia, e a troca fica bloqueada durante o envio. `resources/js/Components/Batches/BatchPeople.vue` apresenta função, nome e contato na conferência e no acompanhamento, com quebra de linha no celular.
+
+**Ajuda e acessibilidade.** A busca de artigos usa `resources/js/Components/ui/UiSearchError.vue` para permitir repetir a consulta após uma falha. Ao mudar o termo, descarta a resposta anterior. Os grupos de abas da Ajuda e da API têm nomes acessíveis.
+
+**Status das verificações: aprovado.** Após as correções, passaram `vue-tsc --noEmit`, `eslint resources/js`, `vite build` e `vendor/bin/pint --test`. A suíte `php artisan test` concluiu com 825 testes aprovados, 1 ignorado e 13.852 asserções. A avaliação de responsividade em 390 px e 1534 × 694 foi feita por inspeção do código, sem medição em navegador.
+
+**Para decidir.** Permanecem as decisões registradas em 17/11 sobre o cabeçalho de detalhe, contraste, restauração na linha e confirmação ao mover para pasta.
+
 ### Revisão de 17/11/2026 22:25
 
 **Status: íntegro.**
