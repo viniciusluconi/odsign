@@ -8,6 +8,7 @@ import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
@@ -25,7 +26,12 @@ const props = defineProps<{ features: F[]; tab: string; can: { app: boolean; sup
 const tab = useTabUrl(props.tab, ['app', 'superadmin']);
 const q = ref('');
 const state = ref('all');
-watch(tab, () => ((q.value = ''), (state.value = 'all')));
+const filtered = computed(() => q.value !== '' || state.value !== 'all');
+function clearFilters() {
+    q.value = '';
+    state.value = 'all';
+}
+watch(tab, clearFilters);
 
 const { request: confirmRequest, ask } = useConfirm();
 /** Quem pode mudar a linha: as do app com o módulo Planos, os módulos do Superadmin com o módulo Equipe. */
@@ -97,7 +103,7 @@ const label = (f: { name: string }) => f.name.replace('Superadmin: ', '');
 
         <PageTabs v-model="tab" :tabs="tabs" label="Funcionalidades" />
 
-        <UiFilterBar class="mb-4">
+        <UiFilterBar class="mb-4" :clearable="filtered" @clear="clearFilters">
             <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou chave" width="w-full sm:w-72" />
             <ViewPills v-model="state" :views="pillViews" />
         </UiFilterBar>
@@ -141,7 +147,9 @@ const label = (f: { name: string }) => f.name.replace('Superadmin: ', '');
                     </tr>
                 </tbody>
             </table>
-            <UiEmptyState v-else title="Nenhuma funcionalidade encontrada" description="Ajuste a busca ou o filtro." />
+            <UiEmptyState v-else title="Nenhuma funcionalidade encontrada" :description="filtered ? 'Ajuste a busca ou a situação para ver outros resultados.' : undefined">
+                <UiButton v-if="filtered" variant="secondary" size="sm" @click="clearFilters">Limpar filtros</UiButton>
+            </UiEmptyState>
         </UiDataTable>
         <p v-if="tab === 'superadmin'" class="mt-3 text-xs text-ink-700">Para dar ou tirar módulos de um membro específico, use Equipe Superadmin › Permissões.</p>
         <p v-if="tab === 'app' && !can.app" class="mt-3 text-xs text-ink-700">As funcionalidades do app mudam só com o módulo Planos.</p>

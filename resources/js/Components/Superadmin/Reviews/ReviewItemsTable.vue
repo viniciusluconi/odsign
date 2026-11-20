@@ -72,8 +72,9 @@ function findings(item: ReviewItem): { text: string; tone: 'warning' | null } | 
                                 <button v-if="shown(item)" type="button" class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-left md:hidden" :aria-label="`Ver a revisão de ${item.name}`" @click="emit('open', shown(item)!.id, item)">
                                     <UiBadge :tone="shown(item)!.tone"><UiSpinner v-if="shown(item)!.running" size="sm" label="Em andamento" />{{ shown(item)!.label }}</UiBadge>
                                     <span v-if="shown(item)!.when" class="text-xs text-ink-700">{{ shown(item)!.when }}</span>
-                                    <span v-if="findings(item)" class="text-xs" :class="findings(item)!.tone ? 'text-warning-600' : 'text-ink-700'">· {{ findings(item)!.text }}</span>
                                 </button>
+                                <span v-else class="block text-xs text-ink-700 md:hidden">Nunca revisado</span>
+                                <span v-if="findings(item)" class="mt-1 block text-xs xl:hidden" :class="findings(item)!.tone ? 'text-warning-600' : 'text-ink-700'">Achados · {{ findings(item)!.text }}</span>
                             </div>
                         </div>
                     </td>
@@ -98,6 +99,8 @@ function findings(item: ReviewItem): { text: string; tone: 'warning' | null } | 
                 </tr>
             </tbody>
         </table>
-        <UiEmptyState v-else title="Nenhum item encontrado" description="Ajuste a busca ou o filtro." />
+        <UiEmptyState v-else title="Nenhum item encontrado">
+            <slot name="empty-action" />
+        </UiEmptyState>
     </UiDataTable>
 </template>

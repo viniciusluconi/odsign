@@ -44,6 +44,20 @@ regras de cada tela estão em `docs/superadmin.md`; os controllers em `app/Http/
 
 ## Integridade
 
+### Revisão de 19/11/2026 20:01
+
+**Status da verificação local.** As cinco verificações passaram. A suíte PHP concluiu 825 testes com sucesso, com 1 ignorado e 13.852 asserções. O Pint aprovou 546 arquivos. A conferência de responsividade foi feita pelo código.
+
+- **Busca.** Uma resposta atrasada podia mostrar resultados de outra consulta e levar à escolha da conta ou pessoa errada. As buscas do cabeçalho do app e do Superadmin, o seletor `resources/js/Components/Superadmin/RemotePicker.vue` e a busca de candidatos da Equipe usam `resources/js/composables/useRemoteSearch.ts`. A edição do termo limpa a lista anterior. Falhas oferecem **Tentar de novo** por `resources/js/Components/ui/UiSearchError.vue`. O seletor associa erro e ajuda ao campo para leitores de tela.
+- **Atendimento.** Em `resources/js/Components/Superadmin/WhatsApp/WaChat.vue`, uma resposta atrasada de abertura, atualização automática ou ação podia substituir a conversa escolhida. A abertura verifica a versão do pedido, e a atualização verifica a conversa exibida antes de aplicar os dados.
+- **Navegação.** Os onze destinos, os subitens de Clientes e o rodapé disputavam a altura disponível a 1534 × 694. `resources/js/Layouts/SuperadminLayout.vue` identifica a área para a regra compacta em `resources/css/workspace.css`, aplicada ao desktop com ponteiro preciso e altura de até 760 px. A rolagem continua disponível quando a escala de texto exige mais espaço.
+- **Filtros e tabelas.** Funcionalidades, categorias de Revisões de IA e Histórico oferecem **Limpar filtros** na barra e no resultado vazio. Em `resources/js/Components/Superadmin/Reviews/ReviewItemsTable.vue`, os achados aparecem sob o nome até a largura em que sua coluna fica visível. O celular também informa quando o item nunca foi revisado.
+- **Verificações executadas.** `vue_tsc`, `eslint` e `build` passaram após as correções. A análise de dimensões foi feita pelo código, sem medição no navegador.
+
+**Para decidir**
+
+Continuam registradas na revisão anterior as decisões sobre convite por link no Superadmin, ações em destaque na conta e disposição dos filtros de triagem do Atendimento.
+
 ### Revisão de 17/11/2026 21:55
 
 **Status: íntegro.**

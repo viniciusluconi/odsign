@@ -47,7 +47,11 @@ const props = defineProps<{
 const tab = useTabUrl(props.tab, [...props.categories.map((c) => c.key), 'history', 'configuracoes'], props.categories[0]?.key ?? 'interface');
 const q = ref('');
 const view = ref('all');
-watch(tab, () => ((q.value = ''), (view.value = 'all')));
+function clearFilters() {
+    q.value = '';
+    view.value = 'all';
+}
+watch(tab, clearFilters);
 
 const byKey = computed<Record<string, ReviewItem>>(() => Object.fromEntries(props.items.map((i) => [i.key, i])));
 const categoryLabel = computed<Record<string, string>>(() => Object.fromEntries(props.categories.map((c) => [c.key, c.label])));
@@ -291,7 +295,7 @@ onMounted(() => {
         <template v-else-if="tab !== 'history'">
             <p v-if="category" class="-mt-1 mb-4 max-w-4xl text-sm text-ink-700">{{ category.description }}</p>
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <UiFilterBar>
+                <UiFilterBar :clearable="filtered" @clear="clearFilters">
                     <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou chave" width="w-full sm:w-72" />
                     <ViewPills v-model="view" :views="views" />
                 </UiFilterBar>
@@ -300,11 +304,15 @@ onMounted(() => {
                 </UiTooltip>
                 <UiButton v-else :variant="complete ? 'primary' : 'secondary'" class="max-sm:w-full" @click="askList"><Sparkles :size="20" />{{ bulkLabel }}</UiButton>
             </div>
-            <ReviewItemsTable :items="rows" :reviews="reviews" :active="active" :blocked-reason="blockedReason" :now="now" @review="askOne" @open="(id, item) => openReview(id, item.key)" />
+            <ReviewItemsTable :items="rows" :reviews="reviews" :active="active" :blocked-reason="blockedReason" :now="now" @review="askOne" @open="(id, item) => openReview(id, item.key)">
+                <template v-if="filtered" #empty-action>
+                    <UiButton size="sm" @click="clearFilters">Limpar filtros</UiButton>
+                </template>
+            </ReviewItemsTable>
         </template>
 
         <template v-else>
-            <UiFilterBar class="mb-4">
+            <UiFilterBar class="mb-4" :clearable="!!(historyFilter.item || historyFilter.category)" @clear="historyVisit({ item: null, category: null })">
                 <ViewPills v-model="historyCategory" :views="historyViews" label="Categoria" />
                 <UiChip v-if="historyFilter.item" removable @remove="historyVisit({ item: null })">{{ byKey[historyFilter.item]?.name ?? historyFilter.item }}</UiChip>
             </UiFilterBar>
@@ -315,7 +323,11 @@ onMounted(() => {
                 :filtered="historyFilter.item ? (byKey[historyFilter.item]?.name ?? historyFilter.item) : null"
                 @open="(r) => openReview(r.id, r.key)"
                 @page="(n) => historyVisit({ page: n })"
-            />
+            >
+                <template v-if="historyFilter.item || historyFilter.category" #empty-action>
+                    <UiButton size="sm" @click="historyVisit({ item: null, category: null })">Limpar filtros</UiButton>
+                </template>
+            </ReviewHistoryTable>
         </template>
 
         <p class="mt-3 text-xs text-ink-700">Uma revisão roda por vez e as outras esperam na fila, na ordem do pedido. Depois de concluir, o item pode ser revisado de novo após 1 hora. Nada é commitado nem publicado: confira as alterações no git.</p>

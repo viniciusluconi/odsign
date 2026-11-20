@@ -63,6 +63,7 @@ const findingsText = (r: HistoryRow) => (r.status === 'running' ? '—' : r.find
         </table>
         <UiEmptyState v-else :title="filtered ? `Nenhuma revisão de ${filtered}` : 'Nenhuma revisão ainda'" description="As revisões aparecem aqui assim que começam, com o resultado, os achados e o registro de cada uma.">
             <template #icon><History :size="28" /></template>
+            <template v-if="$slots['empty-action']" #default><slot name="empty-action" /></template>
         </UiEmptyState>
     </UiDataTable>
 </template>

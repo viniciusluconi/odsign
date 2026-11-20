@@ -54,7 +54,7 @@ watch(path, () => { if (inCustomers.value) customersOpen.value = true; });
 </script>
 
 <template>
-    <WorkspaceLayout superadmin :home="home">
+    <WorkspaceLayout superadmin :home="home" class="ods-workspace--superadmin">
         <template #navigation="{ mini }">
             <nav class="ods-rail-nav" aria-label="Superadmin">
                 <template v-for="i in items" :key="i.route">
