@@ -17,7 +17,7 @@ import UiStatus from '@/Components/ui/UiStatus.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
-import UiInput from '@/Components/ui/UiInput.vue';
+import FolderNameDialog from '@/Components/FolderNameDialog.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import VoidDialog from '@/Components/VoidDialog.vue';
 import CorrectDialog from '@/Components/CorrectDialog.vue';
@@ -134,7 +134,7 @@ function primary(e: EnvelopeRow): { label: string; run: () => void; primary?: bo
     if (e.waiting_for === 'me') return { label: 'Assinar', run: () => router.post(route('envelopes.sign-now', e.id)), primary: true };
     if (e.status === 'created') return canManage(e) ? { label: 'Editar', run: () => router.visit(route('envelopes.prepare', e.id)) } : open;
     // Em correção: volta à tela de correção.
-    if (e.status === 'correct') return canManage(e) ? { label: 'Corrigir', run: () => router.visit(route('envelopes.prepare', e.id)) } : open;
+    if (e.status === 'correct') return canManage(e) ? { label: 'Continuar correção', run: () => router.visit(route('envelopes.prepare', e.id)) } : open;
     if (['sent', 'delivered'].includes(e.status)) return canManage(e) ? { label: 'Reenviar', run: () => router.post(route('envelopes.resend', e.id), {}, { preserveScroll: true }) } : open;
     if (e.status === 'completed') return { label: 'Baixar', run: () => (window.location.href = route('envelopes.download', [e.id, 'signed'])) };
     return canSend.value ? { label: 'Duplicar', run: () => router.post(route('envelopes.duplicate', e.id)) } : open;
@@ -173,14 +173,8 @@ const selectedText = computed(() => (selected.value.length === 1 ? '1 envelope s
 
 // ---------------------------------------------------------------- pasta aberta: renomear e excluir
 const renameOpen = ref(false);
-const folderName = ref('');
 function openRename() {
-    folderName.value = currentFolder.value?.name ?? '';
     renameOpen.value = true;
-}
-function rename() {
-    if (!currentFolder.value) return;
-    router.put(route('folders.update', currentFolder.value.id), { name: folderName.value }, { preserveScroll: true, onSuccess: () => (renameOpen.value = false) });
 }
 /** Excluir pasta: vale na hora e o aviso traz o Desfazer (os envelopes não saem de Todos). */
 function deleteFolder() {
@@ -287,12 +281,6 @@ const showSender = computed(() => user.value.role !== 'sender');
         <VoidDialog v-model:open="voidOpen" :envelope-id="voidId" />
         <CorrectDialog v-model:open="correctOpen" :envelope-id="correctId" />
         <MoveDialog v-model:open="moveOpen" :ids="moveIds" @done="selected = []" />
-        <UiModal v-model:open="renameOpen" title="Renomear pasta" size="sm">
-            <form id="rename-folder-form" @submit.prevent="rename"><UiInput id="folder-name" v-model="folderName" label="Nome da pasta" required maxlength="80" autofocus /></form>
-            <template #footer>
-                <UiButton variant="ghost" @click="renameOpen = false">Cancelar</UiButton>
-                <UiButton variant="primary" type="submit" form="rename-folder-form" :disabled="!folderName.trim()">Salvar</UiButton>
-            </template>
-        </UiModal>
+        <FolderNameDialog v-if="currentFolder" v-model:open="renameOpen" :folder="currentFolder" />
     </AppLayout>
 </template>

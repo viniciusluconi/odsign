@@ -16,8 +16,7 @@ import {
 import HelpFab from '@/Components/Support/HelpFab.vue';
 import HelpPanel from '@/Components/Support/HelpPanel.vue';
 import { support, toggleSupport } from '@/lib/support';
-import UiModal from '@/Components/ui/UiModal.vue';
-import UiInput from '@/Components/ui/UiInput.vue';
+import FolderNameDialog from '@/Components/FolderNameDialog.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiNavGroup from '@/Components/ui/UiNavGroup.vue';
 import { toast } from '@/lib/toast';
@@ -137,10 +136,6 @@ function answerPrompt(accept: boolean) {
 }
 
 const folderModal = ref(false);
-const folderName = ref('');
-function createFolder() {
-    router.post(route('folders.store'), { name: folderName.value }, { onSuccess: () => ((folderModal.value = false), (folderName.value = '')) });
-}
 </script>
 
 <template>
@@ -236,13 +231,7 @@ function createFolder() {
             </footer>
         </template>
         <template #overlays>
-            <UiModal v-model:open="folderModal" title="Nova pasta" size="sm">
-                <form id="nav-folder-form" @submit.prevent="createFolder"><UiInput v-model="folderName" label="Nome da pasta" required maxlength="80" autofocus /></form>
-                <template #footer>
-                    <UiButton variant="ghost" @click="folderModal = false">Cancelar</UiButton>
-                    <UiButton variant="primary" type="submit" form="nav-folder-form" :disabled="!folderName">Criar</UiButton>
-                </template>
-            </UiModal>
+            <FolderNameDialog v-model:open="folderModal" />
             <HelpPanel v-if="user && help" />
             <HelpFab v-if="user && help" :open="support.open" :unread="support.unread" controls="painel-ajuda" @toggle="toggleSupport()" />
         </template>

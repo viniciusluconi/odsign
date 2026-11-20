@@ -302,7 +302,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         <!-- Data numa coluna própria (no celular, em cima do texto) e o histórico completo no fim da lista. -->
                         <ol class="divide-y divide-linha-tabela">
                             <li v-for="a in recentAudit" :key="a.id" class="flex flex-col gap-0.5 py-3 text-sm sm:flex-row sm:gap-4">
-                                <time :datetime="a.created_at" class="shrink-0 text-ink-700 tabular-nums sm:w-36">{{ formatDate(a.created_at) }}</time>
+                                <time :datetime="a.created_at" class="shrink-0 text-ink-700 tabular-nums sm:w-40">{{ formatDateTime(a.created_at) }}</time>
                                 <span class="min-w-0 break-words">{{ a.description }}</span>
                             </li>
                         </ol>
@@ -409,7 +409,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
         <MoveDialog v-model:open="moveOpen" :ids="[e.id]" />
         <!-- Link de assinatura copiado: o endereço à vista, para copiar de novo ou conferir. -->
         <UiModal v-model:open="sharedOpen" :title="`Link de assinatura de ${shared?.name ?? ''}`" size="sm">
-            <p class="text-sm text-ink-700">O link foi copiado. Envie só para essa pessoa (é pessoal), pelo seu WhatsApp ou e-mail. O link do convite continua valendo.</p>
+            <p class="text-sm text-ink-700">Envie este link apenas para {{ shared?.name || 'o destinatário' }}, pelo WhatsApp ou por e-mail. O link do convite continua valendo.</p>
             <UiCopyField v-if="shared" class="mt-4" :value="shared.url" what="Link" />
             <p v-if="shared?.expires_at" class="mt-2 text-xs text-ink-700">Vale até {{ formatDate(shared.expires_at, false) }}.</p>
             <template #footer><UiButton variant="primary" @click="sharedOpen = false">Fechar</UiButton></template>
