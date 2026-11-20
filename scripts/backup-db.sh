@@ -12,7 +12,6 @@ umask 077
 # Instalado fora do checkout (/usr/local/lib/odsign, cópia do root): o caminho do projeto vem da unidade do systemd.
 ROOT="${ODSIGN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 BACKUP_BUCKET="${BACKUP_BUCKET:-odsign-backup-db}"
-export AWS_PROFILE="${AWS_PROFILE:-odsign-backup}"
 STATUS_DIR="$ROOT/storage/app/backup"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 TMP="$(mktemp -d /var/tmp/odsign-backup.XXXXXX)"
@@ -56,11 +55,17 @@ if [[ -n "${ODSIGN_BACKUP_LOCAL_DIR:-}" ]]; then
     tar -tzf "$archive" >/dev/null || falhou "cópia local inválida"
     mv -- "$archive" "$ODSIGN_BACKUP_LOCAL_DIR/odsign-$STAMP.tar.gz"
     find "$ODSIGN_BACKUP_LOCAL_DIR" -maxdepth 1 -type f -name 'odsign-*.tar.gz' -mmin +20160 -delete
+    if [[ "${ODSIGN_VPS_S3_BACKUP:-0}" == 1 ]]; then
+        /usr/local/lib/odsign/backup-vps-s3.py "$ODSIGN_BACKUP_LOCAL_DIR/odsign-$STAMP.tar.gz" \
+            || falhou "cópia local concluída, envio ao bucket de backup falhou"
+        touch "$ODSIGN_BACKUP_LOCAL_DIR/.last-remote-success"
+    fi
     put_file "$STATUS_DIR/last-success" "$(date -Iseconds) $ODSIGN_BACKUP_LOCAL_DIR/odsign-$STAMP.tar.gz"
     rm -f "$STATUS_DIR/last-error"
     exit 0
 fi
 
+export AWS_PROFILE="${AWS_PROFILE:-odsign-backup}"
 aws s3 cp "$DUMP" "s3://$BACKUP_BUCKET/postgresql/$(basename "$DUMP")" --only-show-errors --checksum-algorithm SHA256 \
     || falhou "envio do dump para o S3 falhou"
 aws s3 cp "$ROOT/.env" "s3://$BACKUP_BUCKET/config/env-$STAMP" --only-show-errors --checksum-algorithm SHA256 \

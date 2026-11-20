@@ -9,6 +9,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LIB=/usr/local/lib/odsign
 install -d -o root -g root -m 0755 "$LIB"
 install -o root -g root -m 0700 "$ROOT/scripts/backup-db.sh" "$LIB/backup-db.sh"
+install -o root -g root -m 0700 "$ROOT/scripts/backup-vps-s3.py" "$LIB/backup-vps-s3.py"
 
 cat > /etc/systemd/system/odsign-backup-db.service <<UNIT
 [Unit]

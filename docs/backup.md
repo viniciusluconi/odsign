@@ -13,6 +13,13 @@ Na hospedagem compartilhada da Hostinger (`odsign.io`, `docs/hostinger.md`), o b
 agendador; os backups da própria Hostinger (hPanel › Backups) levam essa pasta e os documentos guardados no servidor.
 
 Na VPS de `app.odsign.com.br`, o timer usa `ODSIGN_BACKUP_LOCAL_DIR=/var/backups/odsign`. O arquivo diário reúne o dump PostgreSQL, o `.env` e `storage/app`, com acesso exclusivo do root e retenção de 14 dias. Os documentos armazenados no S3 continuam no bucket original.
+Com `ODSIGN_VPS_S3_BACKUP=1`, o mesmo timer também envia o arquivo completo para
+`s3://odsign-backup-db/postgresql/odsign-vps-<data>.tar.gz`, usando a credencial da integração de documentos,
+criptografia SSE-S3 e conferência da conta proprietária. A cópia local é concluída antes da tentativa externa.
+O usuário IAM precisa de `s3:PutObject` nesse prefixo. Uma recusa do S3 marca o serviço como falho e aciona o alerta do Superadmin. Depois de ajustar a permissão, `systemctl start odsign-backup-db.service` cria uma nova cópia e tenta o envio.
+Em 19/11/2026, a AWS identificou a credencial em uso como `odsign-app` e recusou o envio a `odsign-backup-db` com `AccessDenied`. A replicação descrita acima corresponde à configuração documentada do S3. A credencial do aplicativo também não tem acesso a consultas de configuração da replicação.
+O teste de recuperação de 19/11/2026 restaurou o PostgreSQL em um container isolado, conferiu o arquivo de configuração e extraiu os arquivos de `storage/app`. Os objetos do bucket de documentos têm replicação e permissões independentes deste arquivo da VPS.
+
 
 ## Credenciais
 - App: usuário IAM `odsign-app`, só lê/grava/apaga em `odsign-s3-storage` (cadastrado em Superadmin › Integrações › S3).
