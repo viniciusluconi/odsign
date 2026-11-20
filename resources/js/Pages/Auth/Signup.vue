@@ -63,7 +63,7 @@ const appName = computed(() => page.props.app?.name ?? 'ODSign');
 // ---------------------------------------------------------------- 1/3 e-mail
 const emailForm = useForm({ email: props.google?.email ?? props.email ?? '', marketing: false, website: '' });
 const emailTouched = ref(false);
-const emailLocal = computed(() => (emailTouched.value && emailForm.email ? emailError(emailForm.email) : null));
+const emailLocal = computed(() => (emailTouched.value ? emailError(emailForm.email) : null));
 function start() {
     emailTouched.value = true;
     if (emailError(emailForm.email) || blocked()) return;

@@ -79,7 +79,7 @@ async function remove(f: SignerFileInfo) {
                     </p>
                     <p v-if="q.help" class="text-sm text-ink-700">{{ q.help }}</p>
                 </div>
-                <UiButton :variant="q.files.length ? 'secondary' : 'primary'" :loading="uploading === q.id" :disabled="q.files.length >= MAX_FILES || (!!uploading && uploading !== q.id)" @click="inputs[q.id]?.click()">
+                <UiButton :variant="q.files.length ? 'secondary' : 'primary'" :loading="uploading === q.id" :disabled="q.files.length >= MAX_FILES || busy" @click="inputs[q.id]?.click()">
                     <Upload v-if="uploading !== q.id" :size="20" aria-hidden="true" />{{ q.files.length ? 'Enviar mais um' : 'Enviar arquivo' }}
                 </UiButton>
                 <input
@@ -96,16 +96,18 @@ async function remove(f: SignerFileInfo) {
                 <li v-for="f in q.files" :key="f.id" class="flex min-w-0 items-center gap-2 rounded-md bg-ink-050 py-1 pr-1 pl-3 text-sm">
                     <span class="min-w-0 truncate" v-tooltip.truncated="f.name">{{ f.name }}</span>
                     <span class="shrink-0 text-xs text-ink-700 tabular-nums">{{ bytes(f.size) }}</span>
-                    <button
-                        type="button"
-                        class="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-700 hover:bg-white hover:text-ink-900"
-                        :disabled="removing === f.id"
+                    <UiButton
+                        variant="ghost"
+                        icon
+                        class="ml-auto min-h-11 min-w-11 shrink-0"
+                        :loading="removing === f.id"
+                        :disabled="busy"
                         :aria-label="`Retirar ${f.name}`"
                         v-tooltip="'Retirar'"
                         @click="remove(f)"
                     >
-                        <X :size="18" />
-                    </button>
+                        <X v-if="removing !== f.id" :size="24" />
+                    </UiButton>
                 </li>
             </ul>
         </li>

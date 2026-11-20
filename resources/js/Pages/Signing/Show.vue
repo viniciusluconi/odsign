@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, PenLine, MoreVertical, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageSquareText, IdCard, FileCheck, FileText, FileArchive, Link2, MailCheck, ScanFace, FilePlus2 } from '@/icons';
+import { WhatsApp as WhatsAppIcon, PenLine, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageSquareText, IdCard, FileCheck, FileText, FileArchive, Link2, MailCheck, ScanFace, FilePlus2 } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import PdfDocument from '@/Components/PdfDocument.vue';
 import SignatureAdopt from '@/Components/SignatureAdopt.vue';
@@ -14,7 +14,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
-import UiDropdown from '@/Components/ui/UiDropdown.vue';
+import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
@@ -477,10 +477,13 @@ function finish() {
         linkConfirmOpen.value = true;
         return;
     }
-    if (method.value === 'document' && !(props.auth?.document?.front && props.auth?.document?.back)) {
-        if (!props.auth?.document?.available) return toast('A verificação de documentos está indisponível no momento. Tente de novo mais tarde.', 'error');
-        captureOpen.value = true;
-        return;
+    if (method.value === 'document') {
+        const photosReady = !!(props.auth?.document?.front && props.auth.document.back);
+        if (!photosReady && !props.auth?.document?.available) return toast('A verificação de documentos está indisponível no momento. Tente de novo mais tarde.', 'error');
+        if (!photosReady || initialsPending.value) {
+            captureOpen.value = true;
+            return;
+        }
     }
     // Selfie já aceita (janela fechada antes de concluir, ou tirada no celular): com a rubrica pendente, a câmera abre
     // em "Selfie aceita", que mostra as iniciais junto do botão final; a rubrica nunca é confirmada sem aparecer.
@@ -548,14 +551,18 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
     <div class="flex min-h-screen flex-col bg-surface-muted" :class="{ 'pb-44 sm:pb-36': barVisible }">
         <header class="sticky top-0 z-30 flex h-[70px] items-center gap-3 bg-brand-950 px-4 text-white sm:gap-4 sm:px-5">
             <AppLogo dark name="" />
-            <!-- O documento sempre à vista, também ao rolar a página (o aviso do topo, com quem enviou, sai da tela) -->
-            <h1 v-tooltip.truncated.bottom="envelope.subject" class="min-w-0 truncate text-lg font-semibold sm:text-xl">{{ envelope.subject }}</h1>
+            <div class="min-w-0 flex-1">
+                <h1 v-tooltip.truncated.bottom="envelope.subject" class="truncate text-lg font-semibold sm:text-xl">{{ envelope.subject }}</h1>
+                <p v-if="envelope.sender.name" v-tooltip.truncated.bottom="envelope.sender.name" class="truncate text-xs text-white/80">Enviado por {{ envelope.sender.name }}</p>
+            </div>
             <div v-if="state === 'sign' && !locked" class="ml-auto flex shrink-0 items-center gap-2">
                 <!-- No celular, o botão fica só na barra de baixo (ao alcance do polegar) quando ela aparece -->
                 <UiButton variant="secondary" class="!border-white/70 !text-white hover:!bg-white/10" :class="{ '!bg-accent-600 !border-accent-600': ready, 'max-sm:hidden': barVisible }" :loading="finishing" @click="finish">{{ actionLabel }}</UiButton>
-                <UiDropdown :items="[{ label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Para continuar, abra o mesmo link que você recebeu.', 'info') }, { label: 'Recusar assinatura', action: () => (declineOpen = true), danger: true }]" label="Outras ações">
-                    <button type="button" class="flex h-10 w-10 items-center justify-center rounded-md hover:bg-white/10" aria-label="Outras ações"><MoreVertical :size="24" /></button>
-                </UiDropdown>
+                <UiRowMenu
+                    inverse
+                    label="Outras ações"
+                    :items="[{ label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Para continuar, abra o mesmo link que você recebeu.', 'info') }, { label: 'Recusar assinatura', action: () => (declineOpen = true), danger: true }]"
+                />
             </div>
         </header>
 
@@ -637,6 +644,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 <section class="mx-auto mb-4 w-full rounded-lg border border-ink-100 bg-white p-4 sm:p-5" :style="alignStyle">
                     <h2 class="text-base font-semibold break-words">{{ envelope.subject }}</h2>
                     <p class="mt-1 text-sm"><b class="font-semibold">{{ envelope.sender.name }}</b> enviou este documento para você {{ purpose }}.</p>
+                    <p v-if="method" class="mt-1 text-sm text-ink-700">{{ stepsText }}</p>
                     <p class="mt-0.5 flex flex-wrap gap-x-2 text-xs text-ink-700">
                         <span class="break-all">{{ envelope.sender.email }}</span>
                         <template v-if="envelope.expires_at"><span aria-hidden="true">·</span><span>Expira em {{ formatDate(envelope.expires_at, false) }}</span></template>

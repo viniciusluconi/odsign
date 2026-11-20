@@ -52,6 +52,22 @@ botão principal fica só nela; o documento pessoal só pela câmera da página;
 
 ## Integridade
 
+### Revisão de 19/11/2026 20:39
+
+**Achados e correções**
+
+- Em `resources/js/Pages/Signing/Show.vue`, o remetente desaparecia ao rolar. O cabeçalho agora mantém o assunto e o nome juntos. O aviso inicial usa a mesma frase da barra para explicar os próximos passos.
+- Ao retomar uma assinatura com as duas fotos do documento já aceitas, era possível concluir sem ver a rubrica pendente. A página agora abre a confirmação existente de `resources/js/Components/Signing/IdDocumentCapture.vue`, com as iniciais e a ação final, sem pedir novas fotos.
+- Em `resources/js/Components/Signing/SignerRequests.vue`, retirar um arquivo podia coincidir com outro envio ou retirada. Os controles agora aguardam a operação em andamento. Retirar usa `resources/js/Components/ui/UiButton.vue`, com área mínima de 44 × 44 px e indicador de carregamento no arquivo escolhido.
+- Em `resources/js/Components/Signing/CaptureCard.vue`, a centralização podia deixar o início de um cartão alto fora da área de rolagem. O cartão de documento ou selfie agora se alinha ao topo quando falta altura.
+- Em `resources/js/Pages/Auth/Signup.vue`, tentar começar com o e-mail vazio interrompia o cadastro sem explicar o motivo. O campo agora apresenta a mensagem de `resources/js/lib/validation.ts`.
+
+**Verificações executadas** — `vue_tsc`, `eslint` e `build` passaram na rodada intermediária. O Pint passou nos 546 arquivos e a suíte PHP passou com 825 testes aprovados e um ignorado. A responsividade em 390 px e em 1534 × 694 foi avaliada por inspeção do código. O comportamento com teclado virtual e câmera física ainda requer validação em aparelho.
+
+**Status** — Revisão de código íntegra, sujeita à repetição das verificações no encerramento.
+
+**Para decidir** — Permanecem os itens da revisão de 17/11, incluindo a posição de Iniciar/Próximo em envelopes antigos com campos.
+
 ### Revisão de 17/11/2026 22:44
 
 **Status: íntegro.**
