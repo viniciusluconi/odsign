@@ -1,181 +1,153 @@
 # Lista de envelopes, pastas e ações em lote
 
-## Para que serve
-Aqui você acompanha todos os envelopes que pode ver e age sobre eles: assinar, reenviar, corrigir, anular, baixar, duplicar, excluir e restaurar. Também organiza os envelopes em pastas e altera vários de uma vez.
+No menu, abra **Envelopes**. A lista reúne os envelopes que você pode consultar. Clique no nome de um envelope para abrir os detalhes; use o botão da linha para a ação mais útil naquele momento, como **Assinar** ou **Continuar correção**. Ao abrir uma pasta pessoal, o nome dela passa a ser o título da página.
 
-## Onde fica
-- Abra **Envelopes** no menu. O título da página é **Envelopes**.
-- Quando você abre uma pasta, o título passa a ser o nome da pasta.
+## O que cada perfil pode fazer
 
-## Topo da página
-- **Enviar para assinatura**: cria um envelope novo e abre a preparação.
-  - Só aparece se o plano permite enviar envelopes e se você não tem o perfil Visualizador.
-- Menu **⋮** (**Mais ações da lista**):
-  - **Exportar CSV**: baixa uma planilha com os envelopes da lista, respeitando a aba e os filtros aplicados. O limite é de 5.000 envelopes por arquivo. A planilha inclui a categoria de cada envelope.
-  - **Renomear pasta** e **Excluir pasta**: aparecem só quando você está dentro de uma pasta. Veja a seção "Pastas".
+| Perfil | O que vê e pode fazer |
+|---|---|
+| Administrador | Pode consultar e gerenciar os envelopes da conta, inclusive os enviados por outras pessoas. |
+| Remetente | Vê os envelopes que enviou e os que recebeu. Pode gerenciar os que enviou. Receber um envelope não dá permissão para corrigi-lo, reenviá-lo ou excluí-lo. |
+| Visualizador | Pode consultar os envelopes da conta, ver o histórico e baixar documentos disponíveis. Não tem as opções de criar envelopes, duplicar ou salvar como modelo. Ver um envelope de outra pessoa não dá permissão para alterá-lo. |
 
-## Abas de situação
-As abas ficam no topo da lista:
-- **Todos**: todos os envelopes que você pode ver.
-- **Aguardando você**: envelopes em que é a sua vez de assinar. Valem os envelopes enviados ao seu e-mail. Mostra um contador.
-- **Rascunhos**: envelopes preparados e ainda não enviados. Mostra um contador. Por padrão aparecem só os seus rascunhos, inclusive para administradores.
-- **Em curso**: envelopes enviados que ainda aguardam assinaturas, incluindo os que estão em correção.
-- **Concluídos**: todos já assinaram.
-- **Expiram em breve**: envelopes em curso cujo prazo de expiração vence nos próximos 7 dias.
-- **Lixeira**: envelopes excluídos, que podem ser restaurados.
+- As ações de gerenciamento exigem que você seja administrador ou a pessoa que enviou aquele envelope. Já **Assinar** depende de ser a sua vez como destinatário, não de você poder gerenciar o envio.
+- **Enviar para assinatura** aparece para administrador e remetente quando o plano permite enviar envelopes. Na lista, esse botão **cria um rascunho e abre a preparação**; o documento ainda não foi enviado.
+- Pastas, ações em lote e modelos são recursos distintos. Por exemplo, com pastas no plano, é possível mover um envelope pelo menu da linha mesmo sem ter ações em lote.
 
-## Quem vê o quê
-- **Remetente**: vê os envelopes que enviou e os que recebeu.
-- **Administrador** e **Visualizador**: veem os envelopes de toda a conta. Podem usar o filtro **Remetente**:
-  - **Enviados por mim**: mostra só os seus envelopes, enviados e recebidos.
-  - **Todos os remetentes**: mostra os envelopes da conta inteira.
-- Para administradores e Visualizadores, a linha mostra **De:** com o nome do remetente quando o envelope não foi enviado por você.
+## Escolha a aba
 
-Sobre alterar envelopes:
-- Só o **administrador** ou o **remetente do próprio envelope** pode alterá-lo. Isso inclui reenviar, corrigir, anular, excluir, restaurar, editar e mover para pasta.
-- Quem apenas recebeu o envelope, ou é Visualizador, vê **Abrir** no lugar dessas ações.
+| Aba | O que mostra |
+|---|---|
+| **Todos** | Envelopes visíveis para você, de todas as situações, exceto os excluídos. O período e os demais filtros continuam importantes: a aba não significa “qualquer data”. |
+| **Aguardando você** | Envelopes enviados ou entregues em que seu e-mail é o de um destinatário pendente **na vez atual**. Use **Assinar** para entrar na assinatura. |
+| **Rascunhos** | Envelopes em preparação, ainda não enviados. Por padrão, a aba usa **Enviados por mim**. |
+| **Em curso** | Envelopes cujo processo ainda está em andamento, inclusive os que estão em correção. |
+| **Concluídos** | Envelopes concluídos. |
+| **Expiram em breve** | Envelopes enviados ou entregues com vencimento definido até o limite de sete dias a partir de agora. |
+| **Lixeira** | Envelopes excluídos. Quem pode gerenciá-los pode restaurá-los. |
 
-## Busca e filtros
-- **Pesquisar envelopes**: procura pelo nome do envelope, pelo código do envelope (completo) ou pelo nome ou e-mail de um destinatário. Pressione Enter ou clique em **Filtrar** para atualizar a lista.
-- **Período** considera a data da última alteração.
-  - Opções: **Últimas 24 horas**, **Últimos 7 dias**, **Últimos 15 dias**, **Últimos 30 dias**, **Últimos 6 meses**, **Últimos 12 meses** e **Qualquer data**. Em **Personalizado**, digite ou escolha **A partir de** e **Até** no calendário. O intervalo inclui os dois dias.
-  - Se você não escolher nada, a lista mostra os últimos 6 meses.
-  - Com texto na busca, ela procura em qualquer data.
-- **Mais filtros** dá acesso a remetente e categoria. **Aplicar filtros** atualiza a lista e **Cancelar** descarta as alterações feitas nessa janela.
-- **Remetente**: só para administrador e Visualizador (veja acima).
-- **Situação** permite usar **Marcar todos** ou selecionar individualmente **Em curso**, **Concluído**, **Recusado**, **Anulado**, **Expirado** e **Rascunho**. Clique em **Filtrar** para aplicar.
-- **Categoria**: só aparece se a conta já tem envelopes com categoria escolhida na preparação. A opção **Todas** remove o filtro.
-- **Envio em massa: (nome)**:
-  - Esse filtro aparece quando você chega pela tela de envios em massa, ao ver os envelopes de um envio.
-  - Clicar no filtro abre o envio em massa.
-  - O **X** remove o filtro.
-- **Limpar filtros**: volta a busca, a situação, a categoria e a data ao padrão. Não remove o filtro de envio em massa nem a escolha de remetente.
+**Aguardando você** e **Rascunhos** exibem um contador quando ele é maior que zero. Trocar de aba abre a nova visão com os padrões dela. No celular, deslize a faixa de abas para os lados se alguma estiver fora da tela.
 
-## Colunas, ordenação e paginação
-- **Nome**: nome do envelope, **Para:** com os destinatários e, quando for o caso, **De:**. Clique no nome para abrir o envelope.
-- **Situação**: andamento das assinaturas. Em telas pequenas, aparece abaixo do nome.
-- **Última alteração**: data e hora. Em telas menores, aparece como tempo relativo ao lado dos destinatários.
-- Para ordenar, clique no título de **Nome**, **Situação** ou **Última alteração**. Cada clique alterna entre ordem crescente e decrescente. O padrão é a última alteração, da mais recente para a mais antiga.
-- Na barra acima dos resultados, escolha 5, 10, 25 ou 50. O padrão é 25.
+## Pesquisa e filtros
 
-## Botão principal de cada linha
-O botão muda conforme a situação do envelope e a sua permissão:
+Na barra da lista, ajuste os campos e clique em **Filtrar**:
 
-| Situação | Quem pode alterar o envelope | Os demais |
-|---|---|---|
-| Na **Lixeira** | **Restaurar** | **Abrir** |
-| É a sua vez de assinar | **Assinar** (em destaque) | **Assinar** |
-| Rascunho | **Editar** | **Abrir** |
-| Em correção | **Corrigir** (volta à tela de correção) | **Abrir** |
-| Enviado, aguardando assinaturas | **Reenviar** | **Abrir** |
-| Concluído | **Baixar** (documento assinado) | **Baixar** |
-| Recusado, anulado ou expirado | **Duplicar**, se você pode enviar | **Abrir** |
+- **Pesquisa** — em **Pesquisar envelopes**, digite parte do assunto, do nome ou do e-mail de um destinatário. Também é possível pesquisar pelo identificador completo do envelope.
+- **Período** — considera a **última alteração**, não o dia da criação nem o vencimento. As opções são **Últimos 7 dias**, **Últimos 15 dias**, **Últimos 30 dias**, **Últimas 24 horas**, **Últimos 6 meses**, **Últimos 12 meses**, **Qualquer data** e **Personalizado**. Para um intervalo, o controle mostra a data inicial e a final.
+- **Situação** — aceita mais de uma opção: **Em curso**, **Concluído**, **Recusado**, **Anulado**, **Expirado** e **Rascunho**. Sem seleção, aparece **Todas**. O filtro atua dentro da aba ou pasta aberta.
 
-No celular, o botão **Assinar** aparece logo abaixo do nome.
+**Não encontrou um contrato antigo?** Sem texto na pesquisa, o período padrão é **Últimos 6 meses**. Com texto, o padrão passa a **Qualquer data**, a menos que você tenha escolhido um período explicitamente. Nesse caso, mude o período para ampliar a busca.
 
-## Menu de reticências de cada envelope (Mais ações)
-- **Continuar editando**: em rascunhos. Só para quem pode alterar o envelope.
-- **Continuar correção**: em envelopes em correção. Só para quem pode alterar o envelope.
-- **Reenviar**: envia de novo aos destinatários. Aparece em envelopes enviados que aguardam assinaturas. Só para quem pode alterar o envelope.
-  - Mensagem: **"(nome)" foi reenviado aos destinatários.**
-- **Corrigir**: abre uma confirmação. A correção pausa as assinaturas e leva à tela de preparação. Só para quem pode alterar o envelope.
-  - Mensagem: **Faça as correções e envie novamente.**
-- **Baixar documento**: em envelopes concluídos, baixa o documento assinado; nos demais, o original. Disponível para todos que veem o envelope.
-- **Mover para pasta**: exige pastas no plano e permissão para alterar o envelope.
-- **Duplicar**: cria uma cópia como rascunho e abre a preparação. Aparece para quem pode enviar envelopes, ou seja, fora do perfil Visualizador.
-  - Mensagem: **Cópia criada como rascunho.**
-- **Salvar como modelo**: cria um modelo a partir do envelope. Exige modelos no plano e permissão para enviar.
-  - Mensagem: **Modelo criado a partir do envelope.**
-- **Histórico**: abre o envelope já no histórico.
-- **Anular**: para envelopes em curso, inclusive em correção. Só para quem pode alterar o envelope. Veja a seção abaixo.
-- **Excluir**: move o envelope para a **Lixeira**. Só para envelopes que não estão em curso e para quem pode alterá-los.
-  - Mensagem: **Envelope excluído.**, com o botão **Desfazer**.
-- Na **Lixeira**, o menu só tem **Restaurar**.
-  - Mensagem: **Restaurado.**
+Em **Personalizado**, preencha **A partir de** e **Até**. Editar uma dessas datas também torna o intervalo personalizado. O último dia entra inteiro na busca. Enquanto houver erro, **Filtrar** e **Aplicar filtros** não aplicam aquele intervalo:
+
+| Aviso | Como resolver |
+|---|---|
+| **Informe as duas datas.** | Preencha os dois campos com datas válidas. |
+| **A data final deve ser igual ou posterior à inicial.** | Ajuste **Até** ou **A partir de**. Para buscar um único dia, use a mesma data nos dois campos. |
+
+## Mais filtros e envio em massa
+
+**Mais filtros** abre uma janela com os critérios que estão na barra. Nela também podem aparecer:
+
+- **Remetente** — para administrador e visualizador. **Todos os remetentes** abrange a conta; **Enviados por mim** restringe a lista aos envelopes que você enviou ou recebeu. O padrão é **Todos os remetentes**, exceto em **Rascunhos**. O perfil remetente não tem esse seletor.
+- **Categoria** — aparece somente se houver categorias já usadas na conta. Escolha **Todas** ou uma das categorias da lista, que apresenta até 50 em ordem alfabética.
+
+Clique em **Aplicar filtros** para fechar a janela e atualizar a lista. **Cancelar** fecha sem aplicar as mudanças feitas na janela. O número ao lado de **Mais filtros** conta a categoria escolhida e a escolha de remetente diferente do padrão; não é o total de todos os critérios da busca.
+
+Ao chegar por **Envios em massa** › **Ver envelopes**, a lista fica restrita àquele envio. O marcador **Envio em massa:** mostra o nome ou, na falta dele, o número precedido de **#**. Clique no marcador para abrir o envio em massa ou no **X** para retirar apenas essa restrição.
+
+**Limpar filtros** apaga a pesquisa, as situações e a categoria e volta ao período padrão. Não altera a escolha de remetente nem remove o envio em massa. Se o envio em massa for a única restrição, use o **X** do marcador.
+
+## Como ler, ordenar e exportar a lista
+
+- **Nome** mostra o assunto; clique nele para abrir o envelope. Abaixo, **Para:** mostra os destinatários ou **—** se não houver nomes. Para administrador e visualizador, **De:** identifica o remetente quando é outra pessoa e o nome está disponível.
+- **Situação** mostra o estado e, conforme o envelope, o progresso das assinaturas e de quem se aguarda uma ação. **Última alteração** mostra data e hora. Em telas menores, o tempo desde a alteração aparece junto aos destinatários; no celular, a situação fica abaixo do nome e **Assinar** ganha destaque quando for a sua vez.
+- Clique em **Nome**, **Situação** ou **Última alteração** para ordenar. A seta indica o sentido. A lista começa pela alteração mais recente; escolher outra coluna inicia em ordem decrescente, e clicar novamente alterna o sentido.
+- Em **itens por página**, escolha **5**, **10**, **25** ou **50**. O padrão é **25**. O rodapé mostra o total de itens e a página atual em relação à última. Use **Anterior** e **Próxima**; cada botão fica indisponível quando não há página naquela direção.
+- Para baixar a listagem, abra **Mais ações da lista** › **Exportar CSV**. A exportação respeita a aba ou pasta, os filtros, a visibilidade e a ordenação. Inclui a categoria e traz até **5.000 envelopes**; não se limita à página atual nem às linhas marcadas.
+
+## Ações em um envelope
+
+O botão da linha muda conforme a situação e a sua permissão. O menu **Mais ações para [assunto]** reúne as demais opções disponíveis. Nos exemplos de avisos abaixo, `[assunto]` representa o nome real do envelope.
+
+| Ação | Quando usar e o que acontece |
+|---|---|
+| **Abrir** | Abre os detalhes. É a ação principal quando não cabe uma ação específica para você. Clicar no nome também abre os detalhes. |
+| **Assinar** | Tem prioridade quando é a sua vez. Abre a assinatura daquele envelope. |
+| **Editar** ou **Continuar editando** | Para quem gerencia um rascunho. Abre a preparação para continuar de onde parou. |
+| **Reenviar** | Para quem gerencia um envelope enviado ou entregue, fora de correção. Reenvia aos destinatários. Aviso: **"[assunto]" foi reenviado aos destinatários.** |
+| **Corrigir** | Para quem gerencia um envelope enviado ou entregue. Abre uma confirmação, pois iniciar a correção pausa as assinaturas. Ao confirmar, a preparação é aberta com **Faça as correções e envie novamente.** |
+| **Continuar correção** | Reabre a preparação de um envelope já em correção. Enquanto ele estiver assim, não aparece **Reenviar**. |
+| **Baixar** ou **Baixar documento** | **Baixar** é o botão principal dos concluídos. **Baixar documento** fica no menu dos envelopes fora da lixeira. Para um concluído, o download é do documento assinado com a trilha de assinaturas; nos demais casos, é do original. Se ainda não houver documento final, o download usa o original disponível. |
+| **Duplicar** | Para quem pode enviar e tem acesso ao envelope, mesmo sem ser o remetente dele. Abre a preparação de uma nova cópia, sem alterar o original. Aviso: **Cópia criada como rascunho.** É o botão principal, por exemplo, para um envelope anulado quando você pode enviar. |
+| **Salvar como modelo** | Exige que você possa enviar e que o plano inclua modelos. Cria um modelo a partir do envelope e abre sua preparação. Aviso: **Modelo criado a partir do envelope.** |
+| **Histórico** | Abre os detalhes do envelope com o histórico. |
+| **Mover para pasta** | Para quem gerencia o envelope e tem pastas no plano. Abre a escolha de destino. Você pode colocá-lo em uma pasta sua ou tirá-lo da pasta. Avisos: **Envelope movido para a pasta.** ou **Envelope tirado da pasta.** |
+| **Anular** | Disponível para quem gerencia um envelope em curso, inclusive em correção. Abre a escolha do motivo; não é o mesmo que excluir. |
+| **Excluir** | Para quem gerencia um envelope que não está em curso. Move o envelope para a **Lixeira**. O aviso **Envelope excluído.** oferece **Desfazer**. |
+| **Restaurar** | Na **Lixeira**, devolve o envelope à listagem fora da lixeira. Aviso: **Restaurado.** É a única ação do menu da linha para quem pode gerenciar o envelope excluído. |
+
+**Fechar não é enviar.** Se fechar um rascunho preenchido, ele volta para **Rascunhos** com **Rascunho salvo.** Um rascunho totalmente vazio é descartado sem esse aviso. Ao enviar pela preparação, a confirmação é **Envelope enviado para assinatura.** Se também for a sua vez de assinar, aparece **Envelope enviado. Agora é a sua vez de assinar.** e a assinatura é aberta.
+
+**Fechar uma correção também não libera as assinaturas.** A mensagem é **Correção salva. Os destinatários só voltam a assinar depois de você enviar as correções.** Use **Continuar correção** e envie as alterações; a confirmação é **Correções enviadas aos destinatários.** Enquanto nada foi alterado, é possível desistir da correção. Nesse caso, o aviso é **Correção cancelada. Os destinatários podem assinar de novo.**
 
 ## Anular envelope
-Ao clicar em **Anular**, abre a janela **Anular envelope**. O aviso diz que:
-- as assinaturas pendentes são canceladas;
-- quem já assinou recebe um e-mail com o motivo;
-- quem ainda não assinou perde o acesso ao documento;
-- não dá para desfazer.
 
-Como preencher:
-- **Motivo da anulação** é obrigatório. Escolha uma das opções:
-  - **Uma ou mais partes recusaram os termos**
-  - **É necessário atualizar e reenviar o documento**
-  - **Outro motivo**: abre o campo **Descreva o motivo**, com até 200 caracteres.
-- Com **Outro motivo**, o botão **Anular** só fica disponível depois que você escreve o motivo.
-- **Cancelar** fecha a janela sem anular.
+Em **Anular envelope**, leia o aviso antes de confirmar:
 
-O que acontece depois:
-- Se der certo, aparece **"(nome)" foi anulado.**
-- Se aparecer **Informe o motivo da anulação.**, escolha uma opção ou escreva o motivo.
+**Ao anular, as assinaturas pendentes são canceladas. Quem já assinou recebe um e-mail com o motivo; quem ainda não assinou perde o acesso ao documento. Não dá para desfazer.**
 
-## Pastas
-- As pastas são **pessoais**: cada pessoa vê e usa só as próprias pastas.
-- Mover envelopes para pastas exige pastas no plano.
-- Se você tentar abrir uma pasta excluída ou de outra pessoa, volta para a lista de todos os envelopes.
+Em **Motivo da anulação \***, escolha:
 
-Criar uma pasta:
-- Abra **Envelopes › Pastas › Nova pasta** no menu.
-- O nome é obrigatório e tem até 80 caracteres.
-- Depois de criada, aparece **Pasta criada.** e a pasta é aberta.
+- **Uma ou mais partes recusaram os termos** — opção inicialmente selecionada.
+- **É necessário atualizar e reenviar o documento**.
+- **Outro motivo** — preencha **Descreva o motivo**, com até **200 caracteres**. Sem texto, **Anular** fica indisponível nessa opção.
 
-Renomear uma pasta:
-1. Dentro da pasta, abra o menu **⋮** e clique em **Renomear pasta**.
-2. Preencha o campo **Nome da pasta** (obrigatório, até 80 caracteres).
-3. Clique em **Salvar**. O botão fica indisponível enquanto o campo está vazio. **Cancelar** fecha sem salvar.
+**Cancelar** fecha sem anular. **Anular** confirma e exibe **"[assunto]" foi anulado.** Se aparecer **Informe o motivo da anulação.**, selecione um dos motivos ou preencha o texto de **Outro motivo**. Se a intenção for ajustar o envio para que as assinaturas continuem, use **Corrigir**, não **Anular**.
 
-Ao salvar, aparece **Pasta renomeada.**
+## Pastas pessoais
 
-Excluir uma pasta:
-- Dentro da pasta, abra o menu **⋮** e clique em **Excluir pasta**. A exclusão vale na hora, sem pedir confirmação.
-- Aparece **Pasta excluída. Os envelopes continuam em "Todos os envelopes".**, com o botão **Desfazer**.
-- Os envelopes não são excluídos. Se você clicar em **Desfazer**, a pasta volta com os mesmos envelopes e aparece **Pasta restaurada.**
+As pastas pertencem a quem as criou. Você pode renomear, excluir e restaurar suas próprias pastas. O nome é obrigatório e aceita até **80 caracteres**.
 
-Mover um envelope:
-- Use **Mover para pasta** no menu **⋮** do envelope.
-- As mensagens possíveis são **Envelope movido para a pasta.** ou **Envelope tirado da pasta.**
+- **Criar uma pasta:** informe um nome. Ao concluir, a pasta é aberta e aparece **Pasta criada.**
+- **Renomear pasta:** com a pasta aberta, entre em **Mais ações da lista** › **Renomear pasta** e informe o novo nome. Aviso: **Pasta renomeada.**
+- **Excluir pasta:** em **Mais ações da lista** › **Excluir pasta**, a exclusão é imediata e a lista volta para **Todos**. O aviso é **Pasta excluída. Os envelopes continuam em "Todos os envelopes".** Excluir a pasta **não** envia seus envelopes à lixeira.
+- **Desfazer:** no aviso de exclusão da pasta, restaura a pasta com seus envelopes e a abre novamente. Aviso: **Pasta restaurada.**
+
+Se tentar abrir uma pasta excluída, inexistente ou que não seja sua, você volta para **Todos**. Se estiver movendo envelopes e aparecer **A pasta escolhida não existe mais. Atualize a página e tente de novo.**, nenhum deles é movido: atualize a lista e escolha uma pasta sua que ainda exista.
 
 ## Ações em lote
-- Exigem ações em lote no plano. Sem esse recurso, as caixas de seleção nem aparecem.
-- Marque a caixa de cada envelope, ou use **Selecionar todos**, que marca os envelopes da página atual.
-- Uma barra fixa no rodapé mostra **1 envelope selecionado** ou **N envelopes selecionados**. O **X** desmarca tudo.
-- Fora da Lixeira, a barra oferece:
-  - **Mover para pasta**: só com pastas no plano.
-  - **Excluir**.
-- Na **Lixeira**, a barra oferece **Restaurar**.
-- O limite é de até 500 envelopes por ação.
-- Quem não é administrador só altera os envelopes que enviou. Os outros selecionados são ignorados.
 
-Mensagens das ações em lote:
-- **N envelope(s) excluído(s).**, com **Desfazer**. O Desfazer restaura apenas os envelopes excluídos nessa ação.
-- **N envelope(s) restaurado(s).**
-- **N envelope(s) movido(s).**
-- Se a mensagem terminar com **N em curso não foram alterados (anule antes).**, esses envelopes ainda aguardam assinaturas. Anule-os primeiro e depois exclua.
+Sem ações em lote no plano, as caixas de seleção não aparecem. Com o recurso disponível:
 
-## Mensagens de erro e como resolver
-- **A pasta escolhida não existe mais. Atualize a página e tente de novo.**: a pasta foi excluída. Atualize a página e escolha outra pasta.
-- **Funcionalidade não disponível no seu plano.**: o recurso de pastas não faz parte do plano. Fale com o administrador da conta sobre mudar de plano.
-- **Você não tem permissão para alterar este envelope.** ou **Você não tem permissão para mover este envelope.**: só o administrador ou quem enviou o envelope pode fazer isso.
-- **Você não tem acesso a este envelope.**: o envelope não está entre os que você pode ver.
+1. Marque as linhas desejadas ou use **Selecionar todos** para marcar **somente a página atual**, não todos os resultados. Ao mudar de página ou filtrar, não ficam selecionados itens que saíram da tela.
+2. Confira a barra: ela mostra **1 envelope selecionado** ou **[n] envelopes selecionados**. Você pode limpar a seleção sem executar uma ação.
+3. Fora da **Lixeira**, escolha **Excluir** ou, se o plano também incluir pastas, **Mover para pasta**. Na **Lixeira**, a ação da barra é **Restaurar**. Depois que a operação é concluída, a seleção é limpa.
 
-## Lista vazia
-- Com filtros aplicados: **Nenhum resultado** – "Tente outro termo ou limpe os filtros." Use o botão **Limpar filtros**.
-- **Lixeira**: **A lixeira está vazia** – "Os envelopes excluídos ficam aqui e podem ser restaurados."
-- **Aguardando você**: **Nada para você assinar** – "Quando alguém enviar um documento para você, ele aparece aqui."
-- **Rascunhos**: **Nenhum rascunho** – "Os envelopes que você começa a preparar e ainda não enviou ficam aqui." Mostra **Enviar para assinatura**, se você pode enviar.
-- Demais abas: **Nenhum envelope aqui** – "Envie um documento para assinatura para começar." Mostra **Enviar para assinatura**, se você pode enviar.
+Cada operação aceita até **500 envelopes**; pela lista, a seleção fica limitada aos itens exibidos na página, no máximo **50**. O administrador pode agir sobre os envelopes da conta. Para os demais perfis, envelopes enviados por outras pessoas são ignorados, mesmo que estejam marcados.
 
-## Dúvidas comuns
-- **"Não acho um envelope antigo."**
-  - Sem busca, a lista mostra só os últimos 6 meses.
-  - Digite o nome do envelope, o nome ou e-mail do destinatário, ou escolha **Qualquer data** em **Data**.
-- **"Não aparece Excluir no envelope."** Envelopes em curso não podem ser excluídos. Anule o envelope antes.
-- **"Não vejo as caixas de seleção."** O plano não inclui ações em lote.
-- **"Não vejo Enviar para assinatura nem Duplicar."** Você tem o perfil Visualizador ou o plano não permite enviar.
-- **"Sou administrador e não vejo os rascunhos dos colegas."** Por padrão, **Rascunhos** mostra só os seus. Escolha **Todos os remetentes** em **Remetente**.
-- **"Sou remetente e não vejo os envelopes dos colegas."** O perfil Remetente vê apenas o que enviou e o que recebeu.
-- **"Excluí uma pasta sem querer."** Clique em **Desfazer** no aviso. Os envelopes continuam disponíveis em **Todos**.
-- **"Excluí um envelope sem querer."** Clique em **Desfazer** no aviso, ou abra a **Lixeira** e use **Restaurar**.
+| Ação | Resultado |
+|---|---|
+| **Excluir** | Envia os itens permitidos à lixeira. O aviso **[n] envelope(s) excluído(s).** oferece **Desfazer** se algo foi excluído. Ele restaura só o que essa operação excluiu. |
+| **Restaurar** | Recupera os itens excluídos que você pode gerenciar. Aviso: **[n] envelope(s) restaurado(s).** |
+| **Mover para pasta** | Abre a escolha de destino para colocar os itens em uma pasta sua ou tirá-los da pasta. O resultado em lote é **[n] envelope(s) movido(s).** |
+
+Os números do aviso indicam o que de fato mudou, não necessariamente tudo o que você marcou. Se uma exclusão encontrar envelopes em curso, o aviso acrescenta **[n] em curso não foram alterados (anule antes).** Para excluí-los, primeiro verifique se deseja realmente interromper as assinaturas: **Anular** é irreversível.
+
+## Quando a lista está vazia
+
+| O que aparece | O que fazer |
+|---|---|
+| **Nenhum resultado** — **Tente outro termo ou limpe os filtros.** | Revise o termo, o período e os demais critérios. Use **Limpar filtros** quando disponível. Para sair de um envio em massa, retire o marcador no **X**. |
+| **A lixeira está vazia** — **Os envelopes excluídos ficam aqui e podem ser restaurados.** | Não há envelope para restaurar nessa visão. |
+| **Nada para você assinar** — **Quando alguém enviar um documento para você, ele aparece aqui.** | Não há assinatura na sua vez nessa visão. Para consultar outros envelopes, abra **Todos**. |
+| **Nenhum rascunho** — **Os envelopes que você começa a preparar e ainda não enviou ficam aqui.** | Se puder enviar, use **Enviar para assinatura** para começar. |
+| **Nenhum envelope aqui** — **Envie um documento para assinatura para começar.** | Verifique a aba ou pasta. O botão **Enviar para assinatura** aparece se você puder enviar. |
+
+## Avisos de acesso e edição
+
+- **Você não tem acesso a este envelope.** — Abra um envelope visível na sua própria lista. O acesso depende do seu perfil e da sua relação com o envio.
+- **Você não tem permissão para alterar este envelope.** ou **Você não tem permissão para mover este envelope.** — Peça a ação ao remetente do envelope ou a um administrador da conta.
+- **Você não tem permissão para enviar envelopes.** — O envio precisa ser feito por alguém com permissão para enviar.
+- **Funcionalidade não disponível no seu plano.** — Ao tentar colocar envelopes em uma pasta, confira se o plano inclui pastas.
+- **Envelope enviado não pode ser alterado.** — Não tente editá-lo como rascunho. Se ainda estiver enviado ou entregue e você puder gerenciá-lo, use **Corrigir**.

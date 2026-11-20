@@ -1,8 +1,8 @@
 {
     "api-e-webhooks": {
-        "hash": "7e29581460b5af701c07276b2440bac2",
-        "summary": "Configurações › API: criar e revogar tokens, configurar e testar webhooks de saída e desconectar aplicativos conectados à conta.",
-        "generated_at": "2026-11-19T05:10:20+00:00",
+        "hash": "e92ea2b391df819d355be4775da03831",
+        "summary": "Veja quem pode usar a API, como criar e revogar tokens, configurar e testar webhooks e gerenciar aplicativos conectados à conta.",
+        "generated_at": "2026-11-20T05:12:46+00:00",
         "sources": [
             "resources/js/Pages/Settings/Api.vue",
             "resources/js/Components/Settings/ApiConnectedApps.vue",
@@ -14,9 +14,9 @@
         ]
     },
     "assinar-documento": {
-        "hash": "b06262df1ffc1006bd9f410f5238e471",
-        "summary": "Como abrir, preencher, assinar (ou aprovar, homologar, acusar recebimento) ou recusar um documento recebido pelo link do ODSign, e baixar o resultado.",
-        "generated_at": "2026-11-19T05:12:08+00:00",
+        "hash": "6ad8adcff43a4db7f4cf178666cdd76e",
+        "summary": "Como abrir um documento pelo link recebido, preencher o que foi pedido, confirmar ou recusar a assinatura e baixar os arquivos após a conclusão.",
+        "generated_at": "2026-11-20T05:14:46+00:00",
         "sources": [
             "resources/js/Pages/Signing/Show.vue",
             "resources/js/Components/Signing/CameraErrorPanel.vue",
@@ -34,9 +34,9 @@
         ]
     },
     "avisos-e-mensagens": {
-        "hash": "5ade15750e3af8d2d390729ee7810fd0",
-        "summary": "Quais avisos o ODSign envia por e-mail, WhatsApp e SMS, o que cada um contém, quando chegam, limites de cota e dúvidas comuns.",
-        "generated_at": "2026-11-19T05:15:27+00:00",
+        "hash": "d144f8b7cb184ad435de3bec2d9a7993",
+        "summary": "Saiba quais avisos chegam por e-mail, WhatsApp ou SMS, qual link usar e como funcionam os códigos, as preferências do remetente e as cotas.",
+        "generated_at": "2026-11-20T05:17:54+00:00",
         "sources": [
             "app/Services/Notifier.php",
             "app/Services/WhatsApp/WhatsAppActions.php",
@@ -44,9 +44,9 @@
         ]
     },
     "conta-e-usuarios": {
-        "hash": "e15d1fc219d53d657afd680e7d5a806f",
-        "summary": "Dados da empresa (nome, CPF/CNPJ, e-mail de cobrança, padrões de lembretes e validade) e usuários: convites, papéis, bloqueio, senha e lixeira.",
-        "generated_at": "2026-11-19T05:07:33+00:00",
+        "hash": "96a9233e3d2611a14c6154357edd4c34",
+        "summary": "Saiba como alterar os dados da empresa, definir lembretes e prazos dos envelopes e gerenciar usuários, convites e acessos da equipe.",
+        "generated_at": "2026-11-20T05:09:44+00:00",
         "sources": [
             "resources/js/Pages/Settings/Account.vue",
             "resources/js/Pages/Settings/Users.vue",
@@ -54,9 +54,9 @@
         ]
     },
     "contatos": {
-        "hash": "4522a316252392d82005669eb893ec18",
-        "summary": "Agenda de contatos da conta: cadastrar, editar, pesquisar, excluir e restaurar contatos, e como eles se ligam aos envelopes e às assinaturas.",
-        "generated_at": "2026-11-19T18:25:36+00:00",
+        "hash": "1189dde0a4913deec375c1ee910d7d32",
+        "summary": "Saiba como cadastrar, pesquisar, editar e restaurar contatos da conta e usá-los como destinatários de envelopes.",
+        "generated_at": "2026-11-20T05:07:18+00:00",
         "sources": [
             "resources/js/Pages/Contacts/Index.vue",
             "app/Http/Controllers/ContactController.php",
@@ -64,9 +64,9 @@
         ]
     },
     "entrar-cadastro-senha": {
-        "hash": "2e1644288e5c8ed7b411f01f4dfce985",
-        "summary": "Como entrar (senha, Google ou código por SMS), criar conta grátis, recuperar ou criar a senha e confirmar ou trocar o celular, com avisos e erros.",
-        "generated_at": "2026-11-19T05:13:36+00:00",
+        "hash": "476f9dd88243e87fc826887952e8cb78",
+        "summary": "Saiba como entrar no ODSign, criar uma conta, recuperar a senha e confirmar ou trocar o celular, inclusive quando um código ou link não funciona.",
+        "generated_at": "2026-11-20T05:16:37+00:00",
         "sources": [
             "resources/js/Pages/Auth/ForgotPassword.vue",
             "resources/js/Pages/Auth/GoogleConfirm.vue",
@@ -87,9 +87,9 @@
         ]
     },
     "envelope-detalhes": {
-        "hash": "42ec8f9b0c7c5b6ca982533e171df73e",
-        "summary": "Página de detalhes do envelope: situação, destinatários, lembretes, reenvio, correção, anulação, histórico, provas e download dos documentos.",
-        "generated_at": "2026-11-19T18:25:36+00:00",
+        "hash": "9228a877b2696d3f5fa78f6723ae77a0",
+        "summary": "Veja quem falta assinar, quando lembrar ou reenviar, como corrigir ou anular o envelope e quais documentos, provas e registros você pode baixar.",
+        "generated_at": "2026-11-20T05:06:00+00:00",
         "sources": [
             "resources/js/Pages/Envelopes/Show.vue",
             "resources/js/Components/Proofs/ProofStatus.vue",
@@ -98,9 +98,9 @@
         ]
     },
     "envelope-preparar": {
-        "hash": "ab5362013208944bca04b17c2de1e585",
-        "summary": "Como preparar um envelope ou modelo: documentos, destinatários, papéis, autenticação, mensagem, lembretes, envio, correções, limites e erros.",
-        "generated_at": "2026-11-19T05:04:05+00:00",
+        "hash": "a9e539d1312927479821297dae9621fd",
+        "summary": "Prepare documentos e destinatários, escolha como cada pessoa recebe e assina e saiba quando enviar, guardar o rascunho ou corrigir o envelope.",
+        "generated_at": "2026-11-20T05:04:40+00:00",
         "sources": [
             "resources/js/Pages/Envelopes/Prepare.vue",
             "app/Services/EnvelopeService.php",
@@ -108,9 +108,9 @@
         ]
     },
     "envelopes-lista": {
-        "hash": "35204456accd96ce133f413a251994e6",
-        "summary": "Lista de envelopes: abas de situação, busca e filtros, ações de cada envelope, anulação, pastas, exportação CSV e ações em lote.",
-        "generated_at": "2026-11-19T18:25:36+00:00",
+        "hash": "29c478db8d419dccc1ec1cfa615f1ddd",
+        "summary": "Veja como localizar envelopes, acompanhar assinaturas, organizar pastas e excluir, mover ou restaurar vários envelopes de uma vez.",
+        "generated_at": "2026-11-20T05:02:37+00:00",
         "sources": [
             "resources/js/Pages/Envelopes/Index.vue",
             "resources/js/Components/ui/UiPageTabs.vue",
@@ -124,9 +124,9 @@
         ]
     },
     "inicio-e-navegacao": {
-        "hash": "8b9438fac1ab1173fa1b2069cb5aa9f8",
-        "summary": "Tela Início (atalhos de envio, visão geral, pendências, primeiros passos, aviso do plano), menu lateral, cabeçalho e busca global.",
-        "generated_at": "2026-11-19T18:25:36+00:00",
+        "hash": "4b376896e8f71c97c38d07a4426459e5",
+        "summary": "Veja como enviar e assinar pelo Início, entender os contadores, navegar pelo menu e encontrar envelopes, modelos e contatos na busca.",
+        "generated_at": "2026-11-20T05:01:13+00:00",
         "sources": [
             "resources/js/Pages/Home.vue",
             "resources/js/Layouts/AppLayout.vue",
@@ -138,18 +138,18 @@
         ]
     },
     "modelos": {
-        "hash": "938d7d5d8a7116479fec7d33379353d1",
-        "summary": "Lista de modelos de envelope: criar, usar, editar, duplicar, enviar em massa, excluir e restaurar, com as permissões por perfil e plano.",
-        "generated_at": "2026-11-18T05:06:06+00:00",
+        "hash": "ef0d2d036baae8d84282bf3335056740",
+        "summary": "Veja como criar e usar modelos de envelope, localizar modelos, gerenciar cópias e exclusões e identificar quando o envio em massa está disponível.",
+        "generated_at": "2026-11-20T05:06:30+00:00",
         "sources": [
             "resources/js/Pages/Templates/Index.vue",
             "app/Http/Controllers/TemplateController.php"
         ]
     },
     "notificacoes": {
-        "hash": "4e3afabbe27f4be95c0d3752cbd0e3bf",
-        "summary": "Sino de notificações, página Notificações e Preferências de notificação: avisos por perfil, marcar como lida, arquivar e escolher o que chega por e-mail.",
-        "generated_at": "2026-11-19T18:25:36+00:00",
+        "hash": "1973ffd32ccc72b2cf48683bf24c78de",
+        "summary": "Saiba consultar o sino, organizar notificações e escolher quais avisos receber no app e por e-mail, de acordo com o seu perfil.",
+        "generated_at": "2026-11-20T05:19:12+00:00",
         "sources": [
             "resources/js/Components/Notifications/NotificationBell.vue",
             "resources/js/Components/Notifications/NotificationItem.vue",
@@ -161,9 +161,9 @@
         ]
     },
     "perfil-e-assinatura": {
-        "hash": "ccbcd352598389cd367c0aed666be39e",
-        "summary": "Meu perfil: foto, nome, e-mail de login, fuso, celular, assinatura salva, senha, entrada com Google ou SMS e preferências de comunicação.",
-        "generated_at": "2026-11-19T05:06:30+00:00",
+        "hash": "26b3745e3757dfbd8bc4dd71ff3f30dc",
+        "summary": "Veja como atualizar seu perfil, confirmar o celular, salvar uma assinatura, gerenciar o login e escolher quais comunicações receber.",
+        "generated_at": "2026-11-20T05:09:04+00:00",
         "sources": [
             "resources/js/Pages/Settings/Profile.vue",
             "resources/js/Components/SignatureAdopt.vue",
@@ -171,13 +171,14 @@
         ]
     },
     "plano-e-cobranca": {
-        "hash": "1ca1ab9bbf87e70bbf278edb13bb0a8c",
-        "summary": "Plano e cobrança: plano atual, uso do mês, cobranças, escolha de plano, teste grátis, pagamento (cartão, Pix, boleto), cupom e cancelamento.",
-        "generated_at": "2026-11-19T05:09:15+00:00",
+        "hash": "01fa02cbfb19f49a7f9d08a441fd877a",
+        "summary": "Consulte o plano e as cobranças da conta, compare ofertas e saiba como testar, contratar, pagar, cancelar ou retomar a renovação.",
+        "generated_at": "2026-11-20T05:11:50+00:00",
         "sources": [
             "resources/js/Pages/Settings/Plan.vue",
             "resources/js/Components/Plans/PlanCompare.vue",
             "resources/js/Components/Plans/PlanIncluded.vue",
+            "resources/js/Components/Plans/PlanLock.vue",
             "resources/js/Components/Plans/PlanQuotas.vue",
             "resources/js/Pages/Settings/Checkout.vue",
             "app/Http/Controllers/CheckoutController.php",
@@ -197,9 +198,9 @@
         ]
     },
     "relatorios": {
-        "hash": "f07a87bdb905fbd5874c266e4c841876",
-        "summary": "Relatórios de envelopes por período: cartões de totais, gráfico de enviados e concluídos, exportação em CSV e o que cada perfil vê.",
-        "generated_at": "2026-11-18T05:07:26+00:00",
+        "hash": "aea5de9dae3940ec19588f84b1d42502",
+        "summary": "Consulte os envios e as conclusões por período, abra a lista de envelopes de cada contagem e exporte os dados em CSV.",
+        "generated_at": "2026-11-20T05:07:58+00:00",
         "sources": [
             "resources/js/Pages/Reports/Index.vue",
             "app/Http/Controllers/ReportController.php"
