@@ -169,26 +169,35 @@ function apply(data: Thread) {
     if (row) Object.assign(row, { ...data.conversation, unread: 0 });
 }
 
+let threadVersion = 0;
 async function open(id: number) {
-    if (thread.value?.conversation.id === id) return;
+    if (thread.value?.conversation.id === id || opening.value === id) return;
+    const version = ++threadVersion;
     opening.value = id;
     error.value = null;
+    thread.value = null;
+    setUrl(null);
     try {
-        thread.value = null;
-        apply(await http<Thread>(route('superadmin.whatsapp.chat.show', id)));
+        const data = await http<Thread>(route('superadmin.whatsapp.chat.show', id));
+        if (version !== threadVersion) return;
+        apply(data);
         setUrl(id);
     } catch (e) {
-        toast(e instanceof HttpError ? e.message : 'Não foi possível abrir a conversa.', 'error');
+        if (version === threadVersion) toast(e instanceof HttpError ? e.message : 'Não foi possível abrir a conversa.', 'error');
     } finally {
-        opening.value = null;
+        if (version === threadVersion) opening.value = null;
     }
 }
 function close() {
+    threadVersion++;
+    opening.value = null;
     thread.value = null;
     setUrl(null);
 }
 /** Conversa aberta pela agenda ou por um modelo enviado: mostra e, se ela já tem mensagens, põe na lista. */
 function opened(data: Thread) {
+    threadVersion++;
+    opening.value = null;
     if (thread.value?.conversation.id !== data.conversation.id) thread.value = null;
     apply(data);
     setUrl(data.conversation.id);
@@ -196,9 +205,11 @@ function opened(data: Thread) {
     loadList();
 }
 async function refreshThread() {
-    if (!thread.value || busy.value || loadingOlder.value) return;
+    const current = thread.value;
+    if (!current || busy.value || loadingOlder.value) return;
     try {
-        apply(await http<Thread>(route('superadmin.whatsapp.chat.show', thread.value.conversation.id)));
+        const data = await http<Thread>(route('superadmin.whatsapp.chat.show', current.conversation.id));
+        if (thread.value === current && !busy.value && !loadingOlder.value) apply(data);
     } catch {
         // tenta de novo no próximo ciclo
     }
@@ -220,27 +231,31 @@ async function older() {
 type Action = { kind: 'send'; text: string } | { kind: 'media'; file: File; caption: string } | { kind: 'contact'; name: string } | { kind: 'take' } | { kind: 'release' };
 async function act(a: Action) {
     const t = thread.value;
-    if (!t) return;
+    if (!t || busy.value) return;
+    const version = threadVersion;
+    function applyAction(data: Thread) {
+        if (version === threadVersion) apply(data);
+    }
     busy.value = a.kind;
     error.value = null;
     try {
         const id = t.conversation.id;
-        if (a.kind === 'send') apply(await http<Thread>(route('superadmin.whatsapp.chat.send', id), 'POST', { text: a.text }));
+        if (a.kind === 'send') applyAction(await http<Thread>(route('superadmin.whatsapp.chat.send', id), 'POST', { text: a.text }));
         else if (a.kind === 'media') {
             const form = new FormData();
             form.append('file', a.file);
             if (a.caption.trim()) form.append('caption', a.caption.trim());
-            apply(await http<Thread>(route('superadmin.whatsapp.chat.media', id), 'POST', form));
+            applyAction(await http<Thread>(route('superadmin.whatsapp.chat.media', id), 'POST', form));
         } else if (a.kind === 'contact') {
-            apply(await http<Thread>(route('superadmin.whatsapp.chat.contact', id), 'PUT', { name: a.name }));
+            applyAction(await http<Thread>(route('superadmin.whatsapp.chat.contact', id), 'PUT', { name: a.name }));
             toast(a.name.trim() ? 'Contato salvo.' : 'O contato voltou para o nome do cadastro.');
         } else {
-            apply(await http<Thread>(route(a.kind === 'take' ? 'superadmin.whatsapp.chat.take' : 'superadmin.whatsapp.chat.release', id), 'POST', {}));
+            applyAction(await http<Thread>(route(a.kind === 'take' ? 'superadmin.whatsapp.chat.take' : 'superadmin.whatsapp.chat.release', id), 'POST', {}));
             toast(a.kind === 'take' ? 'Você assumiu a conversa: a IA não responde mais nela.' : activeFor(t.conversation) ? 'Conversa devolvida para a IA.' : 'Conversa devolvida para as respostas automáticas.');
         }
     } catch (e) {
         const message = e instanceof HttpError ? e.message : 'Não foi possível concluir. Tente de novo.';
-        if (a.kind === 'send' || a.kind === 'media') error.value = message;
+        if (version === threadVersion && (a.kind === 'send' || a.kind === 'media')) error.value = message;
         else toast(message, 'error');
     } finally {
         busy.value = null;
@@ -261,6 +276,8 @@ onMounted(() => {
     if (props.chat.open) open(props.chat.open);
 });
 onBeforeUnmount(() => {
+    threadVersion++;
+    thread.value = null;
     window.removeEventListener('keydown', onKey);
     document.documentElement.classList.remove('overflow-hidden');
     clearInterval(listTimer);
