@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
+import { useRemoteSearch } from '@/composables/useRemoteSearch';
 import { ChevronDown, X } from '@/icons';
-import UiField from '@/Components/ui/UiField.vue';
+import UiField, { fieldDescription } from '@/Components/ui/UiField.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
+import UiSearchError from '@/Components/ui/UiSearchError.vue';
 
 export interface PickItem {
     id: number;
@@ -38,8 +40,8 @@ const selected = defineModel<PickItem | null>('selected', { default: null });
 const uid = useId();
 const listId = `picker-${uid}`;
 const q = ref('');
-const items = ref<PickItem[]>([]);
-const loading = ref(false);
+const { results, loading, failed, retry } = useRemoteSearch(q, (term) => props.fetcher(term));
+const items = computed(() => results.value ?? []);
 const open = ref(false);
 const active = ref(-1);
 const root = ref<HTMLElement>();
@@ -48,31 +50,7 @@ const ready = computed(() => q.value.trim().length >= 2);
 /** Opções da lista: no chip com filtro ligado, a primeira limpa. */
 const options = computed<(PickItem | null)[]>(() => [...(props.variant === 'chip' && selected.value ? [null] : []), ...items.value]);
 
-let timer: ReturnType<typeof setTimeout> | undefined;
-let seq = 0;
-watch(q, (v) => {
-    clearTimeout(timer);
-    active.value = -1;
-    const mine = ++seq;
-    const s = v.trim();
-    if (s.length < 2) {
-        items.value = [];
-        loading.value = false;
-        return;
-    }
-    loading.value = true;
-    timer = setTimeout(async () => {
-        try {
-            const found = await props.fetcher(s);
-            if (mine === seq) items.value = found;
-        } catch {
-            if (mine === seq) items.value = [];
-        } finally {
-            if (mine === seq) loading.value = false;
-        }
-    }, 250);
-});
-onBeforeUnmount(() => clearTimeout(timer));
+watch(q, () => { active.value = -1; });
 
 /**
  * Chip: o painel abre logo abaixo e se desloca para a esquerda quando passaria da borda da tela (cabe em 390 px). Ele
@@ -169,6 +147,7 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                 </li>
             </ul>
             <p v-if="loading" class="flex items-center gap-2 px-2 py-2 text-sm text-ink-700"><UiSpinner size="sm" />Buscando…</p>
+            <UiSearchError v-else-if="failed" @retry="field?.focus(); retry()" />
             <p v-else-if="hint" class="px-2 py-2 text-xs text-ink-700">{{ hint }}</p>
         </div>
     </div>
@@ -193,6 +172,9 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                 role="combobox"
                 autocomplete="off"
                 :disabled="disabled"
+                :aria-required="required || undefined"
+                :aria-invalid="!!error || undefined"
+                :aria-describedby="id ? fieldDescription(id, error, help) : undefined"
                 :aria-controls="listId"
                 :aria-expanded="open && (ready || loading)"
                 :aria-activedescendant="active >= 0 ? `${listId}-${active}` : undefined"
@@ -218,6 +200,7 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                     </li>
                 </ul>
                 <p v-if="loading" class="flex items-center gap-2 px-3 py-2 text-sm text-ink-700"><UiSpinner size="sm" />Buscando…</p>
+                <UiSearchError v-else-if="failed" @retry="field?.focus(); retry()" />
                 <p v-else-if="hint" class="px-3 py-2 text-xs text-ink-700">{{ hint }}</p>
             </div>
         </div>

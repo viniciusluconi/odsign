@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ExternalLink } from '@/icons';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
+import UiSearchError from '@/Components/ui/UiSearchError.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { searchArticles, type HelpArticle } from '@/lib/support';
 
@@ -15,7 +16,9 @@ let debounce: ReturnType<typeof setTimeout> | undefined;
 let seq = 0;
 
 async function run() {
+    clearTimeout(debounce);
     const mine = ++seq;
+    state.error = '';
     state.loading = true;
     try {
         const res = await searchArticles(q.value);
@@ -30,11 +33,18 @@ async function run() {
     }
 }
 watch(q, () => {
+    seq++;
     clearTimeout(debounce);
+    state.articles = [];
+    state.error = '';
+    state.loading = true;
     debounce = setTimeout(run, 300);
 });
 onMounted(run);
-onBeforeUnmount(() => clearTimeout(debounce));
+onBeforeUnmount(() => {
+    seq++;
+    clearTimeout(debounce);
+});
 </script>
 
 <template>
@@ -42,7 +52,7 @@ onBeforeUnmount(() => clearTimeout(debounce));
         <div class="shrink-0 px-4 pt-3"><UiSearchInput v-model="q" placeholder="Buscar na central de ajuda" /></div>
         <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2" aria-live="polite">
             <div v-if="state.loading && !state.articles.length" class="flex justify-center py-10"><UiSpinner /></div>
-            <p v-else-if="state.error" class="px-2 py-6 text-center text-sm text-ink-700">{{ state.error }}</p>
+            <UiSearchError v-else-if="state.error" @retry="run" />
             <p v-else-if="!state.articles.length" class="px-2 py-6 text-center text-sm text-ink-700">Nada com essas palavras. Tente o nome da tela, do botão ou o texto do erro.</p>
             <ul v-else>
                 <li v-for="a in state.articles" :key="a.url">

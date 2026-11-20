@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { useRemoteSearch } from '@/composables/useRemoteSearch';
+import UiSearchError from '@/Components/ui/UiSearchError.vue';
+import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { History, MonitorSmartphone, Plus, ShieldCheck } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
@@ -76,28 +79,19 @@ function revoke() {
 const addOpen = ref(false);
 const addMode = ref('promote');
 const search = ref('');
-const candidates = ref<Candidate[]>([]);
 const picked = ref<Candidate | null>(null);
 const addMods = ref<Record<string, boolean>>({});
 const form = useForm({ name: '', email: '', phone: '', password: '' });
 function openAdd() {
     addMode.value = 'promote';
     search.value = '';
-    candidates.value = [];
     picked.value = null;
     addMods.value = Object.fromEntries(props.modules.map((m) => [m.key, true]));
     form.reset();
     form.clearErrors();
     addOpen.value = true;
 }
-let t: ReturnType<typeof setTimeout> | undefined;
-watch(search, (q) => {
-    clearTimeout(t);
-    if (q.length < 2) return void (candidates.value = []);
-    t = setTimeout(async () => {
-        candidates.value = await http<Candidate[]>(route('superadmin.team.candidates', { q })).catch(() => []);
-    }, 250);
-});
+const { results, loading, failed, retry } = useRemoteSearch(search, (q) => http<Candidate[]>(route('superadmin.team.candidates', { q })));
 const addList = computed(() => Object.keys(addMods.value).filter((k) => addMods.value[k]));
 function submitAdd() {
     const o = { preserveScroll: true, onSuccess: () => (addOpen.value = false) };
@@ -190,8 +184,10 @@ onMounted(() => {
                         </div>
                         <template v-else>
                             <UiSearchInput v-model="search" placeholder="Buscar usuário por nome ou e-mail" label="Buscar usuário" />
-                            <ul v-if="candidates.length" class="mt-2 divide-y divide-ink-100 rounded-md border border-ink-100">
-                                <li v-for="c in candidates" :key="c.id">
+                            <p v-if="loading" role="status" class="mt-2 flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" />Buscando usuários…</p>
+                            <UiSearchError v-else-if="failed" @retry="retry" />
+                            <ul v-else-if="results?.length" class="mt-2 divide-y divide-ink-100 rounded-md border border-ink-100">
+                                <li v-for="c in results" :key="c.id">
                                     <button type="button" class="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-ink-050" @click="picked = c">
                                         <UiAvatar :name="c.name" :src="c.avatar_url" :color-index="c.id" size="md" />
                                         <span class="min-w-0"><span class="block truncate text-sm font-medium">{{ c.name }}</span><span class="block truncate text-xs text-ink-700">{{ c.email }} · {{ c.account ?? 'sem conta' }}</span></span>

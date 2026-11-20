@@ -5,6 +5,8 @@ import { Building2, Headset, Mail, Receipt, UserRound } from '@/icons';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { http } from '@/lib/http';
+import { useRemoteSearch } from '@/composables/useRemoteSearch';
+import UiSearchError from '@/Components/ui/UiSearchError.vue';
 
 interface Hit {
     id: string | number;
@@ -28,8 +30,7 @@ const GROUPS: { key: Kind; label: string; icon: Component }[] = [
     { key: 'conversations', label: 'Conversas', icon: Headset },
 ];
 const q = ref('');
-const results = ref<Results | null>(null);
-const loading = ref(false);
+const { results, loading, failed, retry } = useRemoteSearch(q, (term) => http<Results>(route('superadmin.search', { q: term })));
 const open = ref(false);
 const active = ref(-1);
 const field = ref<InstanceType<typeof UiSearchInput>>();
@@ -43,30 +44,9 @@ const flat = computed(() => groups.value.flatMap((g) => g.hits));
 const indexOf = (h: Hit) => flat.value.indexOf(h);
 const showPanel = computed(() => open.value && ready.value);
 
-let timer: ReturnType<typeof setTimeout> | undefined;
-let seq = 0;
-watch(q, (v) => {
-    clearTimeout(timer);
+watch(q, () => {
     active.value = -1;
-    const s = v.trim();
-    if (s.length < 2) {
-        results.value = null;
-        loading.value = false;
-        return;
-    }
-    loading.value = true;
-    open.value = true;
-    timer = setTimeout(async () => {
-        const mine = ++seq;
-        try {
-            const data = await http<Results>(route('superadmin.search', { q: s }));
-            if (mine === seq) results.value = data;
-        } catch {
-            if (mine === seq) results.value = { accounts: [], users: [], payments: [], envelopes: [], conversations: [] };
-        } finally {
-            if (mine === seq) loading.value = false;
-        }
-    }, 250);
+    open.value = ready.value;
 });
 
 function go(url: string) {
@@ -117,7 +97,6 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
     window.removeEventListener('keydown', onGlobalKey);
-    clearTimeout(timer);
 });
 defineExpose({ focus: () => field.value?.focus() });
 </script>
@@ -142,6 +121,7 @@ defineExpose({ focus: () => field.value?.focus() });
         />
         <div v-if="showPanel" id="busca-superadmin" role="listbox" class="absolute inset-x-0 z-40 mt-1 ods-menu max-h-[70vh] overflow-y-auto p-1 md:right-auto md:w-[480px]">
             <div v-if="loading && !results" class="flex items-center gap-2 px-3 py-3 text-sm text-ink-700"><UiSpinner size="sm" />Pesquisando…</div>
+            <UiSearchError v-else-if="failed" @retry="field?.focus(); retry()" />
             <p v-else-if="!groups.length && !loading" class="px-3 py-3 text-sm text-ink-700">Nada encontrado para “{{ q.trim() }}”. Busque pelo nome, e-mail, CPF ou CNPJ, celular, ID do Asaas ou do envelope.</p>
             <div v-for="g in groups" :key="g.key" role="group" :aria-label="g.label" class="py-1">
                 <p class="px-3 pt-1 pb-1 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</p>

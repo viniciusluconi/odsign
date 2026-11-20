@@ -70,7 +70,7 @@ onBeforeUnmount(() => setSupportMounted(false));
     <ChatWindow ref="win" id="painel-ajuda" :open="support.open" title="Ajuda" @close="close">
         <!-- Com o chat, o título é quem responde (como no site); só com a central de ajuda, "Ajuda". -->
         <template v-if="chat" #title><ChatIdentity :brand="page.props.app.name" /></template>
-        <UiTabs v-if="tabs.length > 1" v-model="tab" :tabs="tabs" class="mx-4 mt-2 shrink-0" />
+        <UiTabs v-if="tabs.length > 1" v-model="tab" :tabs="tabs" label="Canais de ajuda" class="mx-4 mt-2 shrink-0" />
         <div role="tabpanel" :aria-label="tab === 'chat' ? 'Conversar' : 'Central de ajuda'" class="flex min-h-0 flex-1 flex-col">
             <SupportChat v-if="tab === 'chat' && chat" class="min-h-0 flex-1" />
             <HelpArticles v-else-if="docs" class="min-h-0 flex-1" />

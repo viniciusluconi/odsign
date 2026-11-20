@@ -6,6 +6,8 @@ import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
 import { http } from '@/lib/http';
+import { useRemoteSearch } from '@/composables/useRemoteSearch';
+import UiSearchError from '@/Components/ui/UiSearchError.vue';
 import { useFeature } from '@/composables/useFeature';
 
 interface Hit {
@@ -34,8 +36,7 @@ const features: Record<Kind, string | null> = { envelopes: null, templates: 'tem
 /** autofocus: foca o campo ao aparecer (busca do celular, aberta pelo botão do cabeçalho). */
 const props = defineProps<{ autofocus?: boolean }>();
 const q = ref('');
-const results = ref<Results | null>(null);
-const loading = ref(false);
+const { results, loading, failed, retry } = useRemoteSearch(q, (term) => http<Results>(route('search', { q: term })));
 const open = ref(false);
 const active = ref(-1);
 const field = ref<InstanceType<typeof UiSearchInput>>();
@@ -92,30 +93,9 @@ const indexOf = (h: Hit) => flat.value.findIndex((f) => f.hit === h);
 const kindOf = (g: Group, h: Hit): Kind => (g.key === 'recent' ? (h as Recent).kind : g.key);
 const showPanel = computed(() => open.value && (ready.value || visibleRecent.value.length > 0));
 
-let timer: ReturnType<typeof setTimeout> | undefined;
-let seq = 0;
-watch(q, (v) => {
-    clearTimeout(timer);
+watch(q, () => {
     active.value = -1;
-    const s = v.trim();
-    if (s.length < 2) {
-        results.value = null;
-        loading.value = false;
-        return;
-    }
-    loading.value = true;
-    open.value = true;
-    timer = setTimeout(async () => {
-        const mine = ++seq;
-        try {
-            const data = await http<Results>(route('search', { q: s }));
-            if (mine === seq) results.value = data;
-        } catch {
-            if (mine === seq) results.value = { envelopes: [], templates: [], contacts: [] };
-        } finally {
-            if (mine === seq) loading.value = false;
-        }
-    }, 250);
+    if (ready.value) open.value = true;
 });
 
 function go(url: string, kind?: Kind, hit?: Hit) {
@@ -170,7 +150,6 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
     window.removeEventListener('keydown', onGlobalKey);
-    clearTimeout(timer);
 });
 </script>
 
@@ -195,6 +174,7 @@ onBeforeUnmount(() => {
         <!-- Do tablet para cima, o painel é mais largo que o campo: o nome do envelope cabe ao lado da situação. -->
         <div v-if="showPanel" id="busca-global" role="listbox" class="absolute inset-x-0 z-40 mt-1 ods-menu max-h-[70vh] overflow-y-auto p-1 md:right-auto md:w-[480px]">
             <div v-if="ready && loading && !results" class="flex items-center gap-2 px-3 py-3 text-sm text-ink-700"><UiSpinner size="sm" />Pesquisando…</div>
+            <UiSearchError v-else-if="failed" @retry="field?.focus(); retry()" />
             <p v-else-if="ready && !groups.length && !loading" class="px-3 py-3 text-sm text-ink-700">Nenhum resultado para “{{ q.trim() }}”.</p>
             <div v-for="g in groups" :key="g.key" role="group" :aria-label="g.label" class="py-1">
                 <div class="flex items-center justify-between px-3 pt-1 pb-1">
