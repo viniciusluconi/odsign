@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Check } from '@/icons';
+import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import type { PlanIncluded } from './plans';
 import { planIcon } from './planIcons';
 
@@ -14,7 +15,7 @@ defineProps<{ included: PlanIncluded }>();
     <div>
         <ul v-if="included.highlights.length" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <li v-for="h in included.highlights" :key="h.label" class="flex gap-3 rounded-canto bg-accent-100 p-3">
-                <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-accent-600"><component :is="planIcon(h.key)" :size="20" /></span>
+                <UiIconAvatar :icon="planIcon(h.key)" tone="accent" class="bg-surface!" />
                 <div class="min-w-0">
                     <p class="text-sm font-semibold">{{ h.label }}</p>
                     <p v-if="h.help" class="text-xs text-ink-700">{{ h.help }}</p>

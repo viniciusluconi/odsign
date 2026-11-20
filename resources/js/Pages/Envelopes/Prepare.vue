@@ -932,12 +932,14 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
         <!-- Os mesmos nomes e a mesma arrumação dos padrões em Configurações › Conta -->
         <UiModal v-model:open="advanced" title="Lembretes e expiração" size="md">
             <div class="-my-4 divide-y divide-linha-tabela">
-                <div class="py-4">
+                <p v-if="!remindersEnabled && locked('reminders')" class="flex items-center gap-2 py-4 text-sm text-ink-700">
+                    <Lock :size="18" class="shrink-0" aria-hidden="true" />Lembretes automáticos fazem parte do plano {{ locked('reminders') }}.
+                </p>
+                <div v-if="remindersEnabled" class="py-4">
                     <UiSwitch
                         v-model="form.reminder_enabled"
                         label="Lembretes automáticos"
-                        :description="!remindersEnabled && locked('reminders') ? `Fazem parte do plano ${locked('reminders')}.` : 'Quem ainda não assinou recebe um lembrete pela forma de envio, até assinar ou recusar.'"
-                        :disabled="!remindersEnabled"
+                        description="Quem ainda não assinou recebe um lembrete pela forma de envio, até assinar ou recusar."
                     />
                     <div v-if="form.reminder_enabled" class="mt-3 grid grid-cols-2 gap-3 sm:pl-12">
                         <UiInput id="adv-reminder-delay" v-model.number="form.reminder_delay_days" type="number" min="1" max="60" inputmode="numeric" label="Primeiro após (dias)" />

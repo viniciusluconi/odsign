@@ -6,6 +6,7 @@ import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { LayoutTemplate, Trash2, UserRound } from '@/icons';
+import PlanLock from '@/Components/Plans/PlanLock.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -77,6 +78,7 @@ const time = (iso: string) => formatDate(iso).split('| ')[1] ?? '';
             <section class="min-w-0 flex-1 ods-page">
                 <UiPageHeader title="Modelos">
                     <UiButton v-if="bulkOn" variant="secondary" :href="route('batches.index')">Envios em massa</UiButton>
+                    <PlanLock v-else-if="canSend" feature="bulk_send" label="Envios em massa" />
                     <UiButton variant="primary" @click="create">Criar modelo</UiButton>
                 </UiPageHeader>
                 <UiPageTabs class="mt-6" :tabs="views" :model-value="view" label="Visões dos modelos" />

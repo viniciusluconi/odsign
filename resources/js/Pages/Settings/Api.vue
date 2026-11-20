@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
 import { Plus } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
+import PlanLock from '@/Components/Plans/PlanLock.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
 import ApiTokens from '@/Components/Settings/ApiTokens.vue';
@@ -50,6 +51,7 @@ const webhooksTab = ref<InstanceType<typeof ApiWebhooks> | null>(null);
     <Head title="API" />
     <SettingsLayout title="API" width="max-w-6xl">
         <template #actions>
+            <PlanLock v-if="!webhooks" feature="webhooks" label="Webhooks" />
             <UiButton v-if="tab === 'webhooks' && webhooks" variant="primary" @click="webhooksTab?.openCreate()"><Plus :size="20" />Novo webhook</UiButton>
             <UiButton v-else-if="tab === 'tokens'" variant="primary" @click="tokensTab?.openCreate()"><Plus :size="20" />Novo token</UiButton>
         </template>
@@ -57,7 +59,7 @@ const webhooksTab = ref<InstanceType<typeof ApiWebhooks> | null>(null);
             Conecte o {{ appName }} aos sistemas da sua empresa: com os tokens, eles usam a API REST para criar, enviar e acompanhar envelopes<template v-if="webhooks">; com os webhooks, são avisados na hora do que acontece com cada envelope</template>. Os aplicativos conectados entram pelo botão Conectar de cada aplicativo.
         </template>
         <div class="max-w-6xl">
-            <UiTabs v-model="tab" :tabs="tabs" class="mb-6" />
+            <UiTabs v-model="tab" :tabs="tabs" label="Recursos da API" class="mb-6" />
             <section v-show="tab === 'tokens'" aria-label="Tokens">
                 <ApiTokens ref="tokensTab" :tokens="tokens" :new-token="newToken" :api-url="apiUrl" :docs="docs" />
             </section>
