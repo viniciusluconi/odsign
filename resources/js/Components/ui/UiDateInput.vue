@@ -6,6 +6,7 @@ import { calendarDay, isoDay, parseDay } from '@/lib/calendar';
 import { formatDate, todayISO } from '@/lib/format';
 import UiField, { fieldDescription } from './UiField.vue';
 
+/** Campo de data com digitação e calendário por teclado. Use v-model com uma data AAAA-MM-DD e min/max para limitar o período. */
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ id?: string; label: string; min?: string; max?: string; required?: boolean; disabled?: boolean; error?: string | null; help?: string }>();
 const model = defineModel<string | null>();

@@ -6,6 +6,8 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
+import UiDateInput from '@/Components/ui/UiDateInput.vue';
+import UiAutocomplete from '@/Components/ui/UiAutocomplete.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
@@ -46,6 +48,12 @@ import tokens from '@/tokens.json';
 /** Vitrine do kit (só no ambiente local): cada componente com as variações em uso nas telas. */
 const text = ref('');
 const phone = ref('');
+const dueDate = ref<string | null>(null);
+const recipientName = ref<string | null>('');
+const exampleContacts = [{ name: 'Ana Souza', email: 'ana@example.com', contact_id: 1 }];
+function suggestContacts(query: string) {
+    return Promise.resolve(exampleContacts.filter(({ name }) => name.toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR'))));
+}
 const search = ref('');
 const sel = ref<string | number | null>('a');
 const chk = ref(true);
@@ -81,6 +89,7 @@ const rowMenu = [{ label: 'Editar' }, { label: 'Duplicar' }, { divider: true, la
                     <UiTooltip text="Salve antes de testar: o teste usa as credenciais salvas."><UiButton disabled variant="primary">Desabilitado com a dica</UiButton></UiTooltip>
                     <span class="inline-flex items-center gap-1.5 text-sm">Explicação ao lado do rótulo<UiInfoTip label="Sobre a explicação" text="O ⓘ do UiInfoTip: a dica abre no foco e no toque, e o leitor de tela lê o texto como descrição." /></span>
                     <UiRowMenu :items="rowMenu" label="Mais ações (cabeçalho)" bordered />
+                    <div class="rounded-md bg-brand-950 p-1"><UiRowMenu :items="rowMenu" label="Mais ações na barra de assinatura" inverse /></div>
                 </div>
             </UiCard>
             <UiCard title="Formulário" description="Rótulo, ajuda e erro ligados ao campo (aria-describedby); ids gerados quando a tela não passa.">
@@ -89,6 +98,8 @@ const rowMenu = [{ label: 'Editar' }, { label: 'Duplicar' }, { divider: true, la
                     <UiInput model-value="x" label="Com erro" error="Mensagem de erro" />
                     <UiSelect v-model="sel" label="Seleção" :options="[{ value: 'a', label: 'Opção A' }, { value: 'b', label: 'Opção B' }, { value: 'c', label: 'Indisponível', disabled: true }]" />
                     <UiPhoneInput v-model="phone" label="Celular" help="Para outro país, comece com +." />
+                    <UiDateInput v-model="dueDate" label="Vencimento" />
+                    <UiAutocomplete v-model="recipientName" label="Destinatário" placeholder="Digite Ana para buscar" required :fetcher="suggestContacts" @select="recipientName = $event.name" />
                     <UiTextarea v-model="text" label="Área de texto" :counter="200" />
                     <UiSearchInput v-model="search" placeholder="Pesquisar" />
                     <div class="space-y-3">
@@ -110,7 +121,7 @@ const rowMenu = [{ label: 'Editar' }, { label: 'Duplicar' }, { divider: true, la
                 <UiFilterBar>
                     <UiSearchInput caption="Pesquisa" v-model="search" class="w-full sm:w-72" placeholder="Pesquisar envelopes" />
                     <UiFilterMenu v-model="period" label="Data" :options="[{ value: '30', label: 'Últimos 30 dias' }, { value: '180', label: 'Últimos 6 meses' }]" />
-                    <UiFilterMenu v-model="situations" label="Situação" variant="outline" multiple :options="[{ value: 'sent', label: 'Em curso' }, { value: 'completed', label: 'Concluídos' }]" />
+                    <UiFilterMenu v-model="situations" label="Situação" multiple :options="[{ value: 'sent', label: 'Em curso' }, { value: 'completed', label: 'Concluídos' }]" />
                     <UiChip removable remove-label="Remover o filtro do envio em massa">Envio em massa: Lote 3</UiChip>
                     <UiDropdown :items="rowMenu" label="Menu de exemplo"><UiButton>Menu <ChevronDown :size="20" aria-hidden="true" /></UiButton></UiDropdown>
                     <UiRowMenu :items="rowMenu" label="Ações para Ana Souza" />

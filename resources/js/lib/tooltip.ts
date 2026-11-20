@@ -50,7 +50,12 @@ let owner: HTMLElement | null = null;
 function hide() {
     if (!owner) return;
     const s = states.get(owner);
-    if (s?.ownsDescribedBy) owner.removeAttribute('aria-describedby');
+    if (s?.ownsDescribedBy) {
+        const ids = (owner.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id && id !== BUBBLE_ID);
+        if (ids.length) owner.setAttribute('aria-describedby', ids.join(' '));
+        else owner.removeAttribute('aria-describedby');
+        s.ownsDescribedBy = false;
+    }
     owner = null;
     bubble?.remove();
     window.removeEventListener('scroll', hide, true);
@@ -88,8 +93,11 @@ function show(el: HTMLElement) {
     document.body.appendChild(bubble);
     Object.assign(bubble.style, placeTooltip(el.getBoundingClientRect(), bubble, s.position));
     owner = el;
-    s.ownsDescribedBy = !el.hasAttribute('aria-describedby') && !repeatsName(el, s.text);
-    if (s.ownsDescribedBy) el.setAttribute('aria-describedby', BUBBLE_ID);
+    const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+    if (!repeatsName(el, s.text) && !ids.includes(BUBBLE_ID)) {
+        el.setAttribute('aria-describedby', [...ids, BUBBLE_ID].join(' '));
+        s.ownsDescribedBy = true;
+    }
     window.addEventListener('scroll', hide, true);
     window.addEventListener('resize', hide);
     document.addEventListener('keydown', onEscape, true);

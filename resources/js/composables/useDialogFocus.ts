@@ -37,7 +37,12 @@ export function useDialogFocus(panel: Ref<HTMLElement | null>, open: Ref<boolean
         if (e.key !== 'Tab') return;
         const el = panel.value;
         if (!el) return;
-        const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((n) => n.getClientRects().length > 0);
+        const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((item) =>
+            !item.matches(':disabled, [tabindex^="-"]') &&
+            !item.closest('[inert]') &&
+            item.getClientRects().length > 0 &&
+            getComputedStyle(item).visibility === 'visible',
+        );
         if (!items.length) {
             e.preventDefault();
             return;

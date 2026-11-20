@@ -40,6 +40,19 @@ sem cortes). As regras estão no `CLAUDE.md` (Celular, Foco, Cursor, Tooltips).
 
 ## Integridade
 
+### Revisão de 19/11/2026 20:49
+
+**Status da revisão por código.** Correções aplicadas. Tipos, lint e build passaram.
+
+- Em `resources/js/composables/useDialogFocus.ts`, o cálculo do primeiro e do último destino de Tab incluía botões com `tabindex` negativo e controles invisíveis ou inertes. `UiModal` e `UiDrawer` agora consideram essas condições ao manter o foco no painel.
+- Em `resources/js/Components/ui/UiModal.vue`, o botão Fechar tinha 36 px na escala padrão. O ícone de 24 px com 8 px de cada lado dá ao botão os mesmos 40 px do controle equivalente em `resources/js/Components/ui/UiDrawer.vue`.
+- Em `resources/js/lib/tooltip.ts`, campos que já descreviam um erro ou uma ajuda perdiam a descrição adicional da dica. A diretiva agora acrescenta sua referência e remove apenas essa referência ao fechar, inclusive quando o controle recebe foco durante o hover.
+- Em `resources/js/Components/ui/UiAutocomplete.vue`, as sugestões de destinatário tinham menos de 40 px de altura e dependiam de `mousedown` para selecionar. Cada linha agora tem altura mínima de 40 px na escala padrão e aceita `click`, inclusive o acionamento por tecnologia assistiva. Enter continua selecionando a opção ativa.
+
+**Verificações executadas.** `vue_tsc`, `eslint` e `build` passaram. A busca transversal nos templates Vue encontrou contêineres relativos nos usos explícitos de `overflow-x-auto`. A inspeção foi estática. A leitura por voz e as dimensões de 390 px e 1534 × 694 não foram medidas em navegador.
+
+**Para decidir.** Seguem registradas abaixo as questões de produto da revisão anterior.
+
 ### Revisão de 17/11/2026 23:03
 
 **Status: íntegro.**

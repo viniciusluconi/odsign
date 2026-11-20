@@ -29,31 +29,43 @@ const fieldId = computed(() => props.id ?? `campo-${uid}`);
 const listId = computed(() => `${fieldId.value}-sugestoes`);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-watch(model, (q) => {
-    clearTimeout(timer);
-    if (!q || q.length < 2 || props.disabled) {
-        items.value = [];
-        open.value = false;
-        return;
-    }
+const focused = ref(false);
+let selectedName: string | undefined;
+
+watch([model, focused, () => props.disabled], ([q, hasFocus, disabled], _, onCleanup) => {
+    items.value = [];
+    open.value = false;
+    active.value = -1;
+    const selected = q === selectedName;
+    selectedName = undefined;
+    if (!hasFocus || disabled || !q || q.length < 2 || selected) return;
+
+    let current = true;
+    onCleanup(() => {
+        current = false;
+        clearTimeout(timer);
+    });
     timer = setTimeout(async () => {
         try {
-            items.value = await props.fetcher(q);
-            open.value = items.value.length > 0;
-            active.value = -1;
+            const suggestions = await props.fetcher(q);
+            if (current && focused.value && model.value === q && !props.disabled) {
+                items.value = suggestions;
+                open.value = suggestions.length > 0;
+            }
         } catch {
-            items.value = [];
-            open.value = false;
+            // A digitação manual continua disponível quando a consulta falha.
         }
     }, 250);
 });
 
 function choose(s: Suggestion) {
+    selectedName = s.name;
     emit('select', s);
     open.value = false;
 }
 function onBlur() {
-    setTimeout(() => (open.value = false), 150);
+    focused.value = false;
+    open.value = false;
 }
 function onKey(e: KeyboardEvent) {
     if (!open.value) return;
@@ -83,6 +95,7 @@ function onKey(e: KeyboardEvent) {
                 role="combobox"
                 aria-autocomplete="list"
                 :aria-expanded="open"
+                :aria-required="required || undefined"
                 :aria-controls="listId"
                 :aria-activedescendant="open && active >= 0 ? `${listId}-${active}` : undefined"
                 :aria-invalid="error ? true : undefined"
@@ -93,6 +106,7 @@ function onKey(e: KeyboardEvent) {
                 class="ods-field w-full border bg-surface px-3 disabled:opacity-50"
                 :class="error ? 'border-danger-600' : 'border-control-edge'"
                 @keydown="onKey"
+                @focus="focused = true"
                 @blur="onBlur"
             />
             <ul v-show="open" :id="listId" role="listbox" :aria-label="label ?? 'Sugestões'" class="ods-menu absolute z-30 mt-1 w-full overflow-hidden p-1">
@@ -102,9 +116,10 @@ function onKey(e: KeyboardEvent) {
                     :key="i"
                     role="option"
                     :aria-selected="i === active"
-                    class="flex items-baseline gap-2 px-3 py-2 text-sm hover:bg-ink-050"
+                    class="flex min-h-10 items-center gap-2 px-3 py-2 text-sm hover:bg-ink-050"
                     :class="{ 'bg-ink-050': i === active }"
-                    @mousedown.prevent="choose(s)"
+                    @mousedown.prevent
+                    @click="choose(s)"
                 >
                     <span class="min-w-0 flex-1 truncate">
                         <span class="font-medium">{{ s.name }}</span> <span class="text-ink-700">{{ s.email || formatPhone(s.phone) }}</span>

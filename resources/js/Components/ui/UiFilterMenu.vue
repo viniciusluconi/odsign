@@ -11,8 +11,8 @@ export interface FilterOption {
     short?: string;
 }
 
-const props = withDefaults(defineProps<{ label: string; options: FilterOption[]; variant?: 'chip' | 'outline'; multiple?: boolean; placeholder?: string; pill?: boolean }>(), {
-    variant: 'chip',
+/** Filtro com rótulo e opções. Use multiple para selecionar várias opções e pill para o controle compacto. */
+const props = withDefaults(defineProps<{ label: string; options: FilterOption[]; multiple?: boolean; placeholder?: string; pill?: boolean }>(), {
     multiple: false,
     placeholder: 'Todos',
     pill: false,
@@ -28,7 +28,7 @@ const text = computed(() => {
         return `${selected.value.length} selecionados`;
     }
     if (props.multiple) return `${props.label}${selected.value.length ? ` (${selected.value.length})` : ''}`;
-    return props.variant === 'outline' && !current.value ? props.label : (current.value?.short ?? current.value?.label ?? props.placeholder);
+    return current.value?.short ?? current.value?.label ?? props.placeholder;
 });
 const isActive = (o: FilterOption) => (props.multiple ? selected.value.includes(o.value as string | number) : o.value === model.value);
 function choose(o: FilterOption) {

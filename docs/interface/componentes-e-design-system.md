@@ -51,6 +51,18 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 
 ## Integridade
 
+### Revisão de 19/11/2026 19:47
+
+**Status da revisão por código: íntegro nos itens corrigidos.** As cinco verificações automatizadas passaram. A inspeção não incluiu medição em navegador a 390 px e 1534 × 694.
+
+- A barra de assinatura duplicava o botão de mais ações. `resources/js/Pages/Signing/Show.vue` agora usa `resources/js/Components/ui/UiRowMenu.vue` com `inverse`, mantendo o ícone branco de 24 px e o alvo de 40 px.
+- Em Preparar, uma consulta antiga podia mostrar sugestões de outro nome ou reabrir a lista depois da saída do campo. `resources/js/Components/ui/UiAutocomplete.vue` descarta respostas desatualizadas e informa ao leitor de tela quando o nome é obrigatório.
+- A única ocorrência da variante `outline` de `resources/js/Components/ui/UiFilterMenu.vue` era um exemplo de seleção múltipla em que ela não tinha efeito. A prop e seu uso foram removidos.
+- `resources/js/Pages/Dev/Ui.vue` demonstra o menu na barra escura, a busca de destinatário e o calendário de `resources/js/Components/ui/UiDateInput.vue`.
+- `vue_tsc`, `eslint` e `build` passaram após a última alteração no frontend. A suíte PHP teve 825 testes aprovados, um ignorado e 13.852 asserções. O Pint passou nos 546 arquivos verificados.
+
+**Para decidir** — A ação principal do cabeçalho de detalhe continua dependendo da escolha de produto registrada na revisão anterior.
+
 ### Revisão de 17/11/2026 21:22
 
 **Status: íntegro.**
