@@ -29,6 +29,25 @@ use Illuminate\Support\Facades\DB;
  */
 class PlatformAlerts
 {
+    public const SECURITY_EVENTS = [
+        'login' => 'Cinco tentativas de senha incorreta para a mesma conta em dez minutos.',
+        'admin' => 'Uma conta recebeu permissões administrativas.',
+        'ssh' => 'Foram registradas várias falhas de autenticação SSH na VPS.',
+        'backup' => 'A cópia de segurança falhou ou está atrasada. Confira o backup local e o envio externo.',
+        'malware' => 'O ClamAV encontrou um arquivo suspeito no armazenamento local. Confira a varredura na VPS.',
+        'protection' => 'Uma proteção da VPS ou a verificação HTTPS do aplicativo falhou.',
+        'boot_ok' => 'A VPS reiniciou. SSH, HTTP, HTTPS, WAF, banco de dados e antivírus passaram na verificação após a inicialização.',
+        'dependencies' => 'A auditoria de dependências encontrou um aviso ou não conseguiu concluir.',
+    ];
+
+    public function security(string $event, ?int $userId = null): int
+    {
+        $team = $this->team()->reject(fn (User $user) => $event === 'admin' && $user->id === $userId);
+
+        return $this->center->send($team, 'platform.security', ['event' => $event, 'user_id' => $userId],
+            $userId ? 'user' : null, $userId, 'security-'.$event.($userId ? '-'.$userId : ''));
+    }
+
     /** Dias antes do vencimento do certificado do selo em que sai o aviso. */
     public const SEAL_WARN_DAYS = [30, 7, 1];
 

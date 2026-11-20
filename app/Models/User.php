@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\LogsActivity;
+use App\Services\Notifications\NotificationCenter;
+use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
 use App\Support\Avatar;
 use App\Support\Phone;
@@ -14,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 
 class User extends Authenticatable
 {
@@ -52,6 +55,20 @@ class User extends Authenticatable
 
     protected static function booted(): void
     {
+        $alertAdmin = static function (User $user): void {
+            if ($user->isAdmin()) {
+                DB::afterCommit(fn () => NotificationCenter::safely(
+                    fn () => app(PlatformAlerts::class)->security('admin', $user->id)
+                ));
+            }
+        };
+        static::created($alertAdmin);
+        static::updated(static function (User $user) use ($alertAdmin) {
+            if (($user->wasChanged('role') && $user->role === 'admin') || ($user->wasChanged('is_superadmin') && $user->is_superadmin)) {
+                $alertAdmin($user);
+            }
+        });
+
         // Número trocado por quem não confirmou o código (admin, Superadmin): precisa ser confirmado de novo.
         static::updating(function (User $u) {
             if ($u->isDirty('phone') && ! $u->isDirty('phone_verified_at')) {

@@ -17,6 +17,8 @@ return [
         'timeout' => (int) env('WEBHOOK_TIMEOUT', 10),
     ],
 
+    'clamav' => ['socket' => env('CLAMAV_SOCKET')],
+
     'github' => [
         'token' => env('GITHUB_TOKEN'),
         // Exige commit e push (código igual ao GitHub) antes de trocar a versão pelo painel.

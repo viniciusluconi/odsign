@@ -96,7 +96,7 @@ class SupportModuleTest extends TestCase
 
         app(PlatformAlerts::class)->supportApp($c, 'Preciso de ajuda', 'Pedido para falar com a equipe');
         $this->assertSame(1, UserNotification::where('user_id', $agent->id)->where('type', 'platform.support_app')->count());
-        $this->assertSame(0, UserNotification::where('user_id', $finance->id)->count(), 'sem o módulo Atendimento');
+        $this->assertSame(0, UserNotification::where('user_id', $finance->id)->where('type', '!=', 'platform.security')->count(), 'sem o módulo Atendimento');
         $this->assertSame(['atende@sa.test'], AppSupport::teamEmails()->all());
     }
 

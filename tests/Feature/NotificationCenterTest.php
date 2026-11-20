@@ -571,7 +571,7 @@ class NotificationCenterTest extends TestCase
         $this->assertSame('Nova conta: '.$customer->account->name, $signup['title']);
         $this->assertSame('Cliente Novo · '.$customer->email.' · plano Grátis', $signup['body']);
         $this->assertSame(route('superadmin.accounts.show', $customer->account_id, false), $signup['url']);
-        $this->assertSame(0, UserNotification::where('user_id', $noAccounts->id)->count(), 'sem o módulo Contas');
+        $this->assertSame(0, UserNotification::where('user_id', $noAccounts->id)->where('type', '!=', 'platform.security')->count(), 'sem o módulo Contas');
         $this->assertSame(0, UserNotification::where('user_id', $customer->id)->count());
 
         $template = WhatsappTemplate::create(['name' => 'convite_assinatura', 'language' => 'pt_BR', 'category' => 'UTILITY', 'status' => 'APPROVED']);
@@ -626,7 +626,7 @@ class NotificationCenterTest extends TestCase
         $this->assertSame('Maria Souza pediu para falar com a equipe no chat do app', $notice['title']);
         $this->assertSame('“Quero falar com alguém sobre a cobrança”', $notice['body']);
         $this->assertSame(route('superadmin.support.index', ['conversa' => $conversation->id], false), $notice['url']);
-        $this->assertSame(0, UserNotification::where('user_id', $noSupport->id)->count(), 'sem o módulo Atendimento');
+        $this->assertSame(0, UserNotification::where('user_id', $noSupport->id)->where('type', '!=', 'platform.security')->count(), 'sem o módulo Atendimento');
         app(PlatformAlerts::class)->supportApp($conversation, 'Alguém aí?', 'Mensagem para a equipe');
         $this->assertSame('Maria Souza mandou 2 mensagens no chat do app', $this->presented($team, 'platform.support_app')['title'], 'junta o não lido da mesma conversa');
 
@@ -696,7 +696,7 @@ class NotificationCenterTest extends TestCase
         $this->assertStringStartsWith('Estava alta na Meta. É o número que envia códigos, convites e avisos de todas as contas.', $notice['body']);
         $this->assertSame('warning', $notice['tone']);
         $this->assertSame(route('superadmin.whatsapp.index', [], false), $notice['url']);
-        $this->assertSame(0, UserNotification::where('user_id', $noIntegrations->id)->count(), 'sem o módulo Integrações');
+        $this->assertSame(0, UserNotification::where('user_id', $noIntegrations->id)->where('type', '!=', 'platform.security')->count(), 'sem o módulo Integrações');
         $sync(); // continua média: sem aviso novo
         $sync(); // sem avaliação: não muda a referência
         $this->assertSame(1, UserNotification::where('type', 'platform.whatsapp_quality')->count());
@@ -764,7 +764,7 @@ class NotificationCenterTest extends TestCase
         app(PlatformAlerts::class)->proofFailed($proof->forceFill(['id' => 502, 'kind' => 'seal']));
         $this->assertSame(1, UserNotification::where('user_id', $system->id)->where('type', 'platform.proof_failed')->count());
         $this->assertSame('2 provas de envelopes falharam', $this->presented($system, 'platform.proof_failed')['title']);
-        $this->assertSame(0, UserNotification::where('user_id', $noSystem->id)->count(), 'sem o módulo Sistema');
+        $this->assertSame(0, UserNotification::where('user_id', $noSystem->id)->where('type', '!=', 'platform.security')->count(), 'sem o módulo Sistema');
 
         // Jobs com falha (varredura do notifications:sweep): só os novos desde a última olhada, num aviso que acompanha o total.
         $this->assertSame(0, app(PlatformAlerts::class)->failedJobs());
@@ -779,7 +779,7 @@ class NotificationCenterTest extends TestCase
         app(PlatformAlerts::class)->failedJobs();
         $this->assertSame(1, UserNotification::where('user_id', $system->id)->where('type', 'platform.jobs_failed')->count());
         $this->assertSame('2 jobs com falha na fila', $this->presented($system, 'platform.jobs_failed')['title']);
-        $this->assertSame(0, UserNotification::where('user_id', $noSystem->id)->count());
+        $this->assertSame(0, UserNotification::where('user_id', $noSystem->id)->where('type', '!=', 'platform.security')->count());
     }
 
     public function test_people_labels_and_merge_rules(): void

@@ -7,6 +7,8 @@ use App\Models\User;
 use App\Services\Auth\AppLogins;
 use App\Services\Auth\GoogleLogin;
 use App\Services\Auth\LoginHandoffs;
+use App\Services\Notifications\NotificationCenter;
+use App\Services\Notifications\PlatformAlerts;
 use App\Services\SignupService;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
@@ -80,6 +82,10 @@ class LoginController extends Controller
         $guard = Auth::guard('web');
         // Só confere a senha: a sessão é aberta pelo LoginHandoffs (aqui mesmo ou, no secure., no app).
         if (! $guard->validate($credentials + ['status' => 'active'])) {
+            $alertKey = 'security-login:'.hash('sha256', mb_strtolower(trim($credentials['email'])));
+            if (RateLimiter::hit($alertKey, 600) === 5) {
+                NotificationCenter::safely(fn () => app(PlatformAlerts::class)->security('login'));
+            }
             throw ValidationException::withMessages(['email' => 'E-mail ou senha incorretos.']);
         }
         $user = $guard->getLastAttempted();

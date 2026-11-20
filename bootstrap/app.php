@@ -13,6 +13,7 @@ use App\Http\Middleware\ExpireImpersonation;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\PublicHeaders;
 use App\Http\Middleware\RequireLoginState;
+use App\Http\Middleware\ScanUploads;
 use App\Http\Middleware\SecureHeaders;
 use App\Http\Middleware\SecureSession;
 use App\Http\Middleware\SetTenant;
@@ -76,6 +77,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Domínio curto (ods.li): só redirecionamentos, sem sessão, cookies, CSRF nem tenant.
         $middleware->group('short', [SubstituteBindings::class, PublicHeaders::class]);
         // Atrás do proxy reverso (Caddy) — respeita X-Forwarded-Proto/Host para gerar URLs https.
+        $middleware->appendToGroup('web', ScanUploads::class);
+        $middleware->appendToGroup('api', ScanUploads::class);
         $middleware->trustProxies(at: '*');
         // AppHeaders na frente do grupo: o Authenticate sobe na ordem de prioridade e, depois dele, o redirecionamento de
         // quem não entrou saía sem os cabeçalhos (nem o X-Robots-Tag).
