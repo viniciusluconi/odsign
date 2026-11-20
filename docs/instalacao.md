@@ -219,3 +219,15 @@ vendor/bin/pint --test  # lint PHP
 
 ## Política de senha
 Mínimo de 6 caracteres, sem outras regras — decisão de produto (backend `Password::defaults()` + `resources/js/lib/validation.ts`).
+
+## Segurança da VPS de app.odsign.com.br
+
+O UFW permite 22/TCP (SSH), 80/TCP (redirecionamento para HTTPS), 443/TCP e 443/UDP (HTTP/3). A unidade `odsign-docker-firewall.service` aplica essas restrições de publicação web aos containers na cadeia `DOCKER-USER`. O Caddy renova o certificado e encaminha as requisições HTTPS ao serviço interno `waf`, que usa ModSecurity e OWASP Core Rule Set. Só o proxy público define o endereço de cliente usado para limitar pedidos de login e recuperação de senha.
+
+A imagem do WAF é fixada pelo digest em `docker-compose.override.yml`. Para validar uma atualização, teste o serviço interno, o acesso normal a `/login` e a resposta 403 de `GET /up` com o cabeçalho `X-ODSign-WAF-Check: verify-block`. O acesso normal a `/up` deve responder 200. Aplique mudanças de configuração do Caddy com `caddy validate` e `caddy reload` no container.
+
+O ClamAV atualiza as assinaturas via `clamav-freshclam`. O serviço web recebe o socket de `clamav-daemon` em `CLAMAV_SOCKET` na VPS. O middleware verifica uploads multipart e imagens de assinatura e rubrica recebidas em base64. Se detectar uma ameaça, recusa o envio com 422. Se o serviço de verificação falhar, responde 503. O timer `odsign-security-scan.timer` confere diariamente os arquivos em `storage/app`.
+
+O Ubuntu instala correções de segurança pelo `unattended-upgrades`. O timer `odsign-security-audit.timer` executa as auditorias do Composer e do npm toda segunda-feira. As mudanças de dependências passam pelos testes antes da publicação.
+
+Consulte o sino do Superadmin com acesso ao módulo Sistema para falhas repetidas de senha no aplicativo, novas permissões administrativas e alertas da VPS. A verificação da VPS roda a cada cinco minutos por `odsign-security-monitor.timer` e também grava alertas no journal com o identificador `odsign-security`. Os relatórios da auditoria e da varredura local ficam em `/var/lib/odsign-security`, acessível ao root.

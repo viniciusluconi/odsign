@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Executado por um timer do root. Os marcadores evitam repetir o aviso a cada verificação.
+set -euo pipefail
+umask 077
+state=/var/lib/odsign-security
+compose=(docker compose -f docker-compose.yml -f docker-compose.override.yml)
+report() {
+    local event=$1 stamp="$state/alert-$1" now
+    now=$(date +%s)
+    if [[ -f $stamp ]] && ((now - $(stat -c %Y "$stamp") < 86400)); then return; fi
+    logger -p authpriv.warning -t odsign-security "ODSign: $event"
+    "${compose[@]}" exec -T app php artisan odsign:security-alert "$event" && touch "$stamp"
+}
+case "${1:-monitor}" in
+    scan)
+        result=0
+        clamdscan --stream --infected --no-summary storage/app > "$state/local-scan.log" || result=$?
+        case $result in
+            0) rm -f "$state/alert-malware" ;;
+            1) report malware; exit 1 ;;
+            *) report protection; exit 2 ;;
+        esac
+        ;;
+    audit)
+        result=0
+        "${compose[@]}" exec -T app composer --no-plugins --no-scripts audit --locked --format=json > "$state/composer-audit.json.tmp" || result=1
+        mv "$state/composer-audit.json.tmp" "$state/composer-audit.json"
+        npm audit --ignore-scripts --json > "$state/npm-audit.json.tmp" || result=1
+        mv "$state/npm-audit.json.tmp" "$state/npm-audit.json"
+        if ((result)); then report dependencies; exit 1; fi
+        rm -f "$state/alert-dependencies"
+        ;;
+    monitor)
+        failures=$(journalctl -q -u ssh.service --since '5 minutes ago' --no-pager -o cat | awk '/Failed (password|publickey|keyboard-interactive)/ {n++} END {print n+0}')
+        if ((failures >= 5)); then report ssh; fi
+        web=$(curl -sS -o /dev/null --max-time 8 -w '%{http_code}' -H 'X-ODSign-WAF-Check: verify-block' https://app.odsign.com.br/up || true)
+        if ! systemctl is-active --quiet clamav-daemon || ! systemctl is-active --quiet clamav-freshclam ||
+            ! ufw status | grep -qx 'Status: active' || [[ $web != 403 ]] ||
+            ! curl -fsS -o /dev/null --max-time 8 https://app.odsign.com.br/up; then
+            report protection
+        else
+            rm -f "$state/alert-protection"
+        fi
+        if systemctl is-failed --quiet odsign-backup-db.service ||
+            [[ -z $(find /var/backups/odsign -maxdepth 1 -type f -name .last-remote-success -mmin -1800 -print -quit) ]] ||
+            [[ -z $(find /var/backups/odsign -maxdepth 1 -type f -name 'odsign-*.tar.gz' -mmin -1800 -print -quit) ]]; then
+            report backup
+        else
+            rm -f "$state/alert-backup"
+        fi
+        ;;
+    *) exit 2 ;;
+esac

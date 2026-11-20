@@ -3,12 +3,37 @@
 # Banco: serviço postgres (docker-compose.yml). Documentos: integração S3 (bucket odsign-s3-storage).
 services:
   app:
+    environment:
+      CLAMAV_SOCKET: /run/clamav/clamd.ctl
+    volumes:
+      - /run/clamav:/run/clamav:ro
     ports: !override
       - "127.0.0.1:8000:8000"
   gotenberg:
     ports: !override
       - "127.0.0.1:3000:3000"
     restart: unless-stopped
+  waf:
+    image: owasp/modsecurity-crs@sha256:f7b4ec036553aa65e65fe792394099f597d6130465e63ff58d84f087617f5412
+    restart: unless-stopped
+    environment:
+      BACKEND: http://app:8000
+      RESOLVERS: 127.0.0.11
+      RESOLVER_CONFIG: "valid=5s ipv6=off"
+      NGINX_WORKER_PROCESSES: "2"
+      MODSEC_RULE_ENGINE: "On"
+      MODSEC_REQ_BODY_LIMIT: "30000000"
+      MODSEC_REQ_BODY_NOFILES_LIMIT: "30000000"
+      MODSEC_RESP_BODY_ACCESS: "Off"
+      MODSEC_AUDIT_ENGINE: "Off"
+      ALLOWED_METHODS: "GET HEAD POST PUT PATCH DELETE OPTIONS"
+    volumes:
+      - ./docker/waf/site.conf.template:/etc/nginx/templates/conf.d/default.conf.template:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider --header='Host: app.odsign.com.br' http://127.0.0.1:8080/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
   caddy:
     labels:
       com.odsign.version: "${APP_VERSION:-dev}"
@@ -22,7 +47,7 @@ services:
       - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    depends_on: [app]
+    depends_on: [app, waf]
 volumes:
   caddy_data:
   caddy_config:

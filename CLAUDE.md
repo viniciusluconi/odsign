@@ -36,6 +36,8 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 
 - Revisões de IA › Configurações seleciona conexão e modelo por área. A assinatura Codex serve às ações de Git e versão do titular e às revisões que ele solicitar com essa opção. O atendimento usa API da plataforma (`docs/superadmin.md`, `docs/integracoes.md`).
 
+- Na VPS, o Caddy termina o TLS e encaminha ao WAF. O aplicativo verifica uploads pelo socket local do ClamAV. Operação, alertas e recuperação em `docs/instalacao.md` e `docs/backup.md`.
+
 ## Decisões de produto
 | Data | Decisão | Onde |
 |---|---|---|
