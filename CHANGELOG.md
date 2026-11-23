@@ -1,5 +1,34 @@
 # Histórico de versões
 
+## [1.1.4] — 23/11/2026
+
+### Notas da revisão
+
+Na versão 1.1.4, o Superadmin escolhe a inteligência (esforço) da IA nas revisões, junto da conexão e do modelo. O nível escolhido vale como está; o Alto é o padrão recomendado. Os pedidos feitos antes da opção seguem no mínimo com o esforço alto.
+
+As páginas do app e do Superadmin passam a ocupar a mesma largura do Início. A assinatura confirma a rubrica pendente com as iniciais à vista, a verificação aceita só o hash no formato correto e o teclado, o leitor de tela e o movimento reduzido ficam mais consistentes nos campos, menus e listas.
+
+A API pública do site mostra no comparativo só o que muda entre os planos e não guarda em cache as respostas protegidas. Não há migração nesta versão.
+
+### Alterações realizadas
+
+- Escolha da inteligência (esforço) da IA nas revisões em Revisões de IA › Configurações: de Baixo a Máximo na Anthropic e de Baixo a Alto na OpenAI e no Codex, com o Alto como padrão
+- Registro do esforço escolhido em cada pedido de revisão, com o mínimo alto mantido para os pedidos anteriores à opção
+- Páginas do app e do Superadmin na largura do Início, com cabeçalho e conteúdo alinhados no mesmo quadro
+- Aviso do limite de dez arquivos no Início antes de criar o envelope, com a orientação de acrescentar os demais em Preparar
+- Confirmação da rubrica pendente com as iniciais à vista ao retomar a assinatura, e lista dos anexos obrigatórios que faltam
+- Validação do hash em hexadecimal na verificação de documentos, com indicação de carregamento
+- Limpar filtros dos envelopes também remove remetente, período e envio em massa; a aba Não enviadas do lote inclui as linhas canceladas e com falha
+- Carregamento e opção de tentar de novo na troca de filtro das notificações, sem mostrar avisos da aba anterior
+- Mesmos ícones das formas de autenticação em Preparar, no detalhe do envelope e na assinatura
+- Seleção, calendário, menus e busca de contas mais consistentes no teclado e no leitor de tela, com rolagem suave só quando o navegador permite movimento
+- Atalho Pular para o conteúdo ajustado ao menu do celular no app e no Superadmin
+- Prévia do logotipo e do favicon fiel à marca salva ao descartar alterações no Superadmin
+- Relatório da revisão protegido contra respostas atrasadas, com Tentar de novo na falha inicial
+- Permissão de envio conferida também ao salvar e enviar em Preparar e ao enviar pela API v1
+- Comparativo de planos da API pública só com as diferenças entre as ofertas e respostas protegidas sem cache
+- Atualização dos guias do assistente e da documentação da API pública do site e da central de ajuda
+
 ## [1.1.3] — 20/11/2026
 
 ### Notas da revisão
