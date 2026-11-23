@@ -8,7 +8,6 @@
     --workspace: color-mix(in srgb, var(--nevoa) 32%, var(--branco));
     --panel-edge: color-mix(in srgb, var(--nevoa) 65%, var(--linha));
     --control-edge: color-mix(in srgb, var(--grafite) 32%, var(--nevoa));
-    --field-halo: color-mix(in srgb, var(--focus-ring) 26%, transparent);
     --surface-tint: color-mix(in srgb, var(--nevoa) 76%, var(--branco));
     --type-section: 1rem;
     --control-md: 3rem;
@@ -366,28 +365,29 @@
     }
 }
 
-/* O limite nítido do campo e o halo se tocam, inclusive quando a lista recebe o foco. */
-:root[data-ods-workspace] :where(button, a[href], input[type='checkbox'], input[type='radio']):focus-visible {
+/* O limite nítido do campo e o halo se tocam, inclusive quando a lista recebe o foco. Vale também nas páginas públicas
+   (entrar, recuperar a senha, cadastro: `.ods-auth`), que não levam o tema nem a escala do painel. */
+:root:is([data-ods-workspace], :has(.ods-auth)) :where(button, a[href], input[type='checkbox'], input[type='radio']):focus-visible {
     outline: 1px solid var(--focus-ring);
     outline-offset: 0;
     box-shadow: 0 0 0 3px var(--field-halo);
 }
-:root[data-ods-workspace] .ods-section-tabs [role='tab']:focus-visible {
+:root:is([data-ods-workspace], :has(.ods-auth)) .ods-section-tabs [role='tab']:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: -4px;
     box-shadow: none;
 }
-:root[data-ods-workspace] :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']), textarea, select, [role='combobox']):focus,
-:root[data-ods-workspace] :is(.ods-field, .ods-filter-control, .ods-date-field):is(:focus, [aria-expanded='true'], :focus-within, [data-open='true']) {
+:root:is([data-ods-workspace], :has(.ods-auth)) :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']), textarea, select, [role='combobox']):focus,
+:root:is([data-ods-workspace], :has(.ods-auth)) :is(.ods-field, .ods-filter-control, .ods-date-field):is(:focus, [aria-expanded='true'], :focus-within, [data-open='true']) {
     border-color: var(--focus-ring);
     outline: none;
     outline-offset: 0;
     box-shadow: 0 0 0 3px var(--field-halo);
 }
-:root[data-ods-workspace] :is(.ods-field, .ods-filter-control, .ods-date-field):is([aria-invalid='true'], [data-invalid='true']) {
+:root:is([data-ods-workspace], :has(.ods-auth)) :is(.ods-field, .ods-filter-control, .ods-date-field):is([aria-invalid='true'], [data-invalid='true']) {
     border-color: var(--danger-ink);
 }
-:root[data-ods-workspace] :is(.ods-field-group, .ods-filter-field, label):is(:focus-within, :has([aria-expanded='true'])) > :is(.ods-label, .ods-filter-label) { color: var(--accent-600); }
+:root:is([data-ods-workspace], :has(.ods-auth)) :is(.ods-field-group, .ods-filter-field, label):is(:focus-within, :has([aria-expanded='true'])) > :is(.ods-label, .ods-filter-label) { color: var(--accent-600); }
 :root[data-ods-workspace] .ods-toolbar-search .ods-field { border-radius: var(--ui-radius-control); }
 :root[data-ods-workspace] .ods-filter-label, :root[data-ods-workspace] .ods-field-group > .ods-label {
     margin: 0 0 .3rem .75rem;
@@ -523,7 +523,7 @@
     .ods-calendar-nav button { min-width: 40px; min-height: 40px; }
 }
 @media (forced-colors: active) {
-    :root[data-ods-workspace] :is(.ods-field, .ods-filter-control, .ods-date-field):is(:focus, :focus-within, [aria-expanded='true'], [data-open='true']) { outline: 2px solid Highlight; outline-offset: 0; }
+    :root:is([data-ods-workspace], :has(.ods-auth)) :is(.ods-field, .ods-filter-control, .ods-date-field):is(:focus, :focus-within, [aria-expanded='true'], [data-open='true']) { outline: 2px solid Highlight; outline-offset: 0; }
     :root[data-ods-workspace] :is(.ods-checkbox-input, .ods-radio-input) { appearance: auto; }
     :root[data-ods-workspace] .ods-checkbox-input::after { display: none; }
     .ods-calendar-grid [aria-selected='true'] button { outline: 1px solid Highlight; }
