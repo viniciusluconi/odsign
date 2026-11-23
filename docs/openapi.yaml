@@ -1025,6 +1025,7 @@ paths:
         | `signed` | **Documento assinado** (PDF): os documentos com a trilha de assinaturas no fim. É o arquivo do `final_sha256` |
         | `original` | **Documento original** (PDF): os documentos como foram enviados, antes das assinaturas |
         | `package` | **Trilha completa** (ZIP): documento assinado, original, comprovante de conclusão, carimbo do tempo `.tsr` (quando emitido) e `LEIA-ME.txt` |
+        | `combined` | Trilha completa em ZIP quando há carimbo ou selo emitido. Nos demais casos, o mesmo PDF de `signed` |
         | `final` | o contrato final exatamente como gravado na conclusão (bytes do `final_sha256`) |
         | `certificate` | comprovante de conclusão (PDF), selado com o selo eletrônico ICP-Brasil da plataforma quando `proofs.seal.issued` |
         | `timestamp` | carimbo do tempo RFC 3161 da FreeTSA sobre o contrato final (`.tsr`) |
@@ -1053,6 +1054,7 @@ paths:
               - "final"
               - "certificate"
               - "timestamp"
+              - "combined"
           example: "signed"
       responses:
         "200":

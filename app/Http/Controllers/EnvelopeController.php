@@ -667,11 +667,10 @@ class EnvelopeController extends Controller
             abort_if(in_array($kind, ['timestamp', 'package'], true), 404);
             $file = $package->original($envelope);
             abort_unless($file, 404);
-        } elseif ($kind === 'package' || ($kind === 'combined' && $envelope->hasIssuedProofs())) {
-            // Com carimbo ou selo emitidos, juntar os PDFs destruiria as provas: o "tudo junto" vira ZIP.
+        } elseif ($kind === 'package') {
             $file = $package->zip($envelope);
         } elseif ($kind === 'signed' || $kind === 'combined') {
-            $file = $package->signed($envelope);
+            $file = $kind === 'combined' ? $package->combined($envelope) : $package->signed($envelope);
             abort_unless($file, 404);
         } else {
             $file = $package->file($envelope, $kind);

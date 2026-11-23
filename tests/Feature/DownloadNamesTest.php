@@ -69,7 +69,7 @@ class DownloadNamesTest extends TestCase
         $archive = new \ZipArchive;
         $this->assertTrue($archive->open($path));
         $this->assertNotFalse($archive->locateName('Contrato de Locação Ana-ODSign.pdf'));
-        $this->assertStringContainsString('sha256sum "Contrato de Locação Ana-ODSign.pdf"', $archive->getFromName('LEIA-ME.txt'));
+        $this->assertStringContainsString("sha256sum './Contrato de Locação Ana-ODSign.pdf'", $archive->getFromName('LEIA-ME.txt'));
         $archive->close();
         @unlink($path);
     }

@@ -47,14 +47,15 @@ class ProofManager
     /** Reprocessar (falhou ou ficou pendente): volta para pendente e entra na fila; a emitida não muda. */
     public function retry(EnvelopeProof $proof): bool
     {
-        if ($proof->status === 'issued') {
+        $waiting = $proof->status === 'pending' && $proof->next_attempt_at?->isFuture();
+        // A fila pode ter emitido a prova desde que o controller a consultou.
+        $updated = $proof->newQueryWithoutScopes()->whereKey($proof->id)
+            ->where('account_id', $proof->account_id)
+            ->whereIn('status', ['failed', 'pending'])
+            ->update(['status' => 'pending', 'attempts' => 0, 'next_attempt_at' => null]);
+        if (! $updated) {
             return false;
         }
-        // Pendente à espera da próxima tentativa: o job devolvido à fila com atraso (release) segura o bloqueio de
-        // job único até rodar (até 2 h); sem soltá-lo, o novo envio seria descartado em silêncio. Se o job atrasado
-        // ainda rodar depois, encontra a prova emitida (ou a trava da emissão) e não carimba de novo.
-        $waiting = $proof->status === 'pending' && $proof->next_attempt_at?->isFuture();
-        $proof->forceFill(['status' => 'pending', 'attempts' => 0, 'next_attempt_at' => null])->save();
         if ($waiting) {
             (new UniqueLock(app(Cache::class)))->release($this->job($proof));
         }

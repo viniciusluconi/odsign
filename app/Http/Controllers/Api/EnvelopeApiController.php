@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 class EnvelopeApiController extends Controller
 {
     /** Tipos aceitos em GET /envelopes/{id}/documents/{kind} (a referência da API lê esta lista). */
-    public const DOCUMENT_KINDS = ['signed', 'original', 'package', 'final', 'certificate', 'timestamp'];
+    public const DOCUMENT_KINDS = ['signed', 'original', 'package', 'final', 'certificate', 'timestamp', 'combined'];
 
     /** Formatos aceitos em POST /envelopes (doc e docx entram com a funcionalidade docx_conversion). */
     public const FILE_TYPES = ['pdf', 'jpg', 'jpeg', 'png'];
@@ -205,6 +205,7 @@ class EnvelopeApiController extends Controller
         $package = app(ProofPackage::class);
         $file = match ($kind) {
             'package' => $package->zip($envelope),
+            'combined' => $package->combined($envelope),
             'signed' => $package->signed($envelope),
             'original' => $package->original($envelope),
             default => $package->file($envelope, $kind),

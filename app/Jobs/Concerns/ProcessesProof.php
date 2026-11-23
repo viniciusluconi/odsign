@@ -36,7 +36,7 @@ trait ProcessesProof
             $run($proof);
         } catch (\Throwable $e) {
             $transient = $e instanceof ProofException ? $e->transient : ! ($e instanceof \InvalidArgumentException || $e instanceof \LogicException);
-            $message = Str::limit($e instanceof ProofException ? $e->getMessage() : 'Erro inesperado: '.class_basename($e).' — '.$e->getMessage(), 480);
+            $message = $e instanceof ProofException ? Str::limit($e->getMessage(), 480) : 'Ocorreu um erro inesperado durante a emissão da prova.';
             $schedule = $this->backoffSchedule();
             if ($transient && $proof->attempts < $this->maxAttempts()) {
                 $delay = $schedule[min($proof->attempts - 1, count($schedule) - 1)] ?? 60;

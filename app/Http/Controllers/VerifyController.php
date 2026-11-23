@@ -101,7 +101,7 @@ class VerifyController extends Controller
             'subject' => $e->subject,
             'completed_at' => $e->completed_at?->toIso8601String(),
             'final_sha256' => $e->final_sha256,
-            'signers' => $e->recipients->whereIn('status', ['completed', 'signed'])->where('type', '!=', 'cc')
+            'signers' => $e->recipients->whereIn('status', ['completed', 'signed'])->filter(fn ($r) => $r->signs())
                 ->map(fn ($r) => ['name' => $r->name, 'signed_at' => $r->signed_at?->toIso8601String(), 'method' => $r->methodLabel()])->values(),
             'timestamp' => $proofs['timestamp'],
             'seal' => $proofs['seal'],

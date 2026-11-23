@@ -68,6 +68,12 @@ class ProofPackage
         return ['content' => app(PdfService::class)->merge([$final['content'], $this->storage->get($e->certificate_path)]), 'name' => $final['name'], 'type' => 'application/pdf'];
     }
 
+    /** Download combinado nos links antigos do envelope, do signatário e da API. */
+    public function combined(Envelope $envelope): ?array
+    {
+        return $envelope->hasIssuedProofs() ? $this->zip($envelope) : $this->signed($envelope);
+    }
+
     /** "Documento original": os PDFs enviados, na ordem, antes de qualquer assinatura (o SHA-256 do original). */
     public function original(Envelope $e): ?array
     {
@@ -143,7 +149,7 @@ class ProofPackage
             '',
             'Documento assinado'.(self::hasTrail($e) ? ' (documento + trilha de assinaturas no fim)' : '').': '.$final['name'],
             'SHA-256: '.$e->final_sha256,
-            '(é o mesmo SHA-256 impresso no comprovante; confira com: sha256sum "'.$final['name'].'")',
+            '(é o mesmo SHA-256 impresso no comprovante; confira com: sha256sum '.escapeshellarg('./'.$final['name']).')',
             '',
             'Documento original (antes das assinaturas): '.self::slug($e).'-original.pdf'.($e->documents->count() > 1 ? ' (os documentos juntos, na ordem do envelope)' : ''),
             ...$e->documents->map(fn ($d) => '  SHA-256 de "'.$d->name.'" como enviado: '.$d->sha256)->all(),
@@ -156,7 +162,7 @@ class ProofPackage
             array_push($lines,
                 '  Emitido em '.$ts->issued_at?->copy()->timezone('UTC')->format('Y-m-d H:i:s').' UTC (genTime informado pela FreeTSA), série '.strtoupper((string) $ts->meta('serial')).'.',
                 '  Verificação independente (OpenSSL):',
-                '    openssl ts -verify -data "'.$final['name'].'" -in "'.$tsr['name'].'" -CAfile verificacao/freetsa-cacert.pem -untrusted verificacao/freetsa-tsa.crt',
+                '    openssl ts -verify -data '.escapeshellarg('./'.$final['name']).' -in '.escapeshellarg('./'.$tsr['name']).' -CAfile verificacao/freetsa-cacert.pem -untrusted verificacao/freetsa-tsa.crt',
                 '  Resultado esperado: "Verification: OK". Qualquer alteração no PDF faz a verificação falhar.',
             );
         } else {

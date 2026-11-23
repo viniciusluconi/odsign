@@ -430,12 +430,13 @@ class SigningController extends Controller
         $e = $r->envelope;
         // Quem já concluiu a sua parte baixa o original antes de todos assinarem (o assinado sai na conclusão).
         $ownOriginal = $kind === 'original' && in_array($r->status, ['signed', 'completed'], true) && ! in_array($e->status, ['voided', 'declined'], true);
-        abort_unless($ownOriginal || ($e->status === 'completed' && $e->final_document_path && in_array($kind, ['signed', 'original', 'package', 'final', 'certificate', 'timestamp'], true)), 404);
+        abort_unless($ownOriginal || ($e->status === 'completed' && $e->final_document_path && in_array($kind, ['signed', 'original', 'package', 'combined', 'final', 'certificate', 'timestamp'], true)), 404);
         // Mesma barreira do documento e da tela: com código de acesso ou pelo celular, o link sozinho não basta.
         abort_if($this->signing->locked($r), 403);
         $package = app(ProofPackage::class);
         $file = match ($kind) {
             'package' => $package->zip($e),
+            'combined' => $package->combined($e),
             'signed' => $package->signed($e),
             'original' => $package->original($e),
             default => $package->file($e, $kind),

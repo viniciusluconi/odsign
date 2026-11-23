@@ -194,6 +194,9 @@ class SealService
             if ($envelope->status !== 'completed' || $envelope->final_sha256 !== $proof->subject_sha256) {
                 throw new ProofException('O contrato final do envelope não é a versão registrada para o selo.');
             }
+            if (! $envelope->final_document_path || ! hash_equals($proof->subject_sha256, hash('sha256', $this->storage->get($envelope->final_document_path)))) {
+                throw new ProofException('O arquivo do contrato final no armazenamento não corresponde ao SHA-256 registrado.');
+            }
             $cert = SealCertificate::current();
             if (! $cert?->hasSecrets()) {
                 throw new ProofException('Nenhum certificado de selo ativo em Superadmin › Integrações.');
@@ -267,7 +270,7 @@ class SealService
     /** @return array{pdf: string, verification: array} */
     protected function trial(SealCredential $credential): array
     {
-        $sample = DomPdf::loadHTML('<html><head><style>body { font-family: "DejaVu Sans", sans-serif; }</style></head><body><h1>ODSign — PDF de exemplo do selo</h1><p>Arquivo gerado em '.now()->format('d/m/Y H:i:s').' UTC para testar o selo eletrônico. Não é um documento válido.</p></body></html>')->setPaper('a4')->output();
+        $sample = DomPdf::loadHTML('<html><head><style>@font-face { font-family: \'Roboto\'; src: url(\''.resource_path('fonts/Roboto-Regular.ttf').'\') format(\'truetype\'); } body { font-family: \'Roboto\'; }</style></head><body><h1>ODSign — PDF de exemplo do selo</h1><p>Arquivo gerado em '.now()->format('d/m/Y H:i:s').' UTC para testar o selo eletrônico. Não é um documento válido.</p></body></html>')->setPaper('a4')->output();
         $signed = $this->signer->sign($sample, $credential, ['name' => 'ODSign', 'reason' => 'Teste do selo eletrônico'], now(), array_filter([SealPolicies::signaturePolicyAttribute()]));
         $verification = $this->verifier->verify($signed);
         if (! $verification['valid']) {
