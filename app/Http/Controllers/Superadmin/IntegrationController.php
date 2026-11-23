@@ -210,7 +210,7 @@ class IntegrationController extends Controller
                 'credentials.mode' => ['nullable', 'in:api'],
                 'credentials.api_key' => ['nullable', 'string', 'max:1024'],
                 'credentials.model' => ['nullable', Rule::in(OpenAiService::MODELS)],
-                'credentials.effort' => ['nullable', 'in:low,medium,high'],
+                'credentials.effort' => ['nullable', 'in:'.implode(',', array_keys(OpenAiService::EFFORTS))],
                 'credentials.client_id' => ['nullable', 'string', 'max:200', 'not_in:dynamic_agent_client'],
             ],
             'anthropic' => [

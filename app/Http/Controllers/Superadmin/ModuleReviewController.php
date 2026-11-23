@@ -35,8 +35,9 @@ class ModuleReviewController extends Controller
         $openReview = $open ? ModuleReview::find($open, ['id', 'feature_key']) : null;
 
         return Inertia::render('Superadmin/Reviews/Index', [
-            'aiSettings' => AiRouting::saved() + AiRouting::defaults(),
+            'aiSettings' => AiRouting::current(),
             'modelCatalog' => ['openai' => AiRouting::models('openai_api'), 'anthropic' => AiRouting::models('anthropic_api')],
+            'effortCatalog' => ['openai' => AiRouting::efforts('openai_api'), 'anthropic' => AiRouting::efforts('anthropic_api')],
             'categories' => ReviewCatalog::categories(),
             // As funcionalidades novas do catálogo entram na tabela antes de listar (só na visita inteira; as
             // atualizações parciais da página não pedem os itens).
@@ -61,10 +62,16 @@ class ModuleReviewController extends Controller
     {
         $rules = [];
         foreach (['reviews' => ['anthropic_api', 'openai_api', 'claude', 'codex'], 'support' => ['anthropic_api', 'openai_api']] as $area => $choices) {
-            $rules[$area] = ['required', 'array:connection,model'];
+            // O esforço só se escolhe nas revisões; o atendimento segue com o da integração.
+            $rules[$area] = ['required', $area === 'reviews' ? 'array:connection,model,effort' : 'array:connection,model'];
             $rules[$area.'.connection'] = ['required', 'string', Rule::in($choices)];
             $key = $request->input($area.'.connection');
-            $rules[$area.'.model'] = ['required', 'string', Rule::in(array_keys(AiRouting::models(is_string($key) ? $key : '')))];
+            $key = is_string($key) ? $key : '';
+            $rules[$area.'.model'] = ['required', 'string', Rule::in(array_keys(AiRouting::models($key)))];
+            if ($area === 'reviews') {
+                // Sem esforço (a tela de antes do build novo), a revisão segue com o da integração, no mínimo high.
+                $rules[$area.'.effort'] = ['nullable', 'string', Rule::in(array_keys(AiRouting::efforts($key)))];
+            }
         }
         Setting::put(AiRouting::KEY, json_encode($request->validate($rules), JSON_THROW_ON_ERROR));
 

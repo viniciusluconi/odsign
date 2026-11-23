@@ -147,7 +147,7 @@ watch(
     <SuperadminLayout title="Configurações">
         <PageTabs model-value="vps" :tabs="settingsTabs()" label="Configurações" />
 
-        <div class="max-w-6xl space-y-6">
+        <div class="space-y-6">
             <UiAlert v-if="agent.shared" tone="info" title="Hospedagem compartilhada (Hostinger)"
                 >O nome do host e o DNS são da Hostinger e só mudam pelo hPanel. Aqui eles ficam só para leitura.</UiAlert
             >

@@ -10,6 +10,13 @@ class OpenAiService implements AiProvider
 {
     public const MODELS = ['gpt-6.2-sol', 'gpt-6.2-astra'];
 
+    /** Níveis de esforço (reasoning.effort) oferecidos; os mesmos da integração e da assinatura Codex. */
+    public const EFFORTS = [
+        'low' => 'Baixo (mais rápido e econômico)',
+        'medium' => 'Médio',
+        'high' => 'Alto',
+    ];
+
     public function __construct(#[\SensitiveParameter] private array $settings, private ?ChatGptGrant $grant = null) {}
 
     public function model(): string

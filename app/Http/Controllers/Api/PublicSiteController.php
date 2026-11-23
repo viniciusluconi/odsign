@@ -281,19 +281,22 @@ class PublicSiteController extends Controller
             'button' => ['nullable', 'string', 'max:40'],
         ]);
         // Só páginas do site e da central de ajuda (os domínios de config('site')).
-        $host = mb_strtolower((string) parse_url((string) $request->input('url'), PHP_URL_HOST));
-        $site = array_filter([mb_strtolower((string) config('site.domain')), mb_strtolower((string) config('site.docs_domain'))]);
-        if ($data->fails() || ! in_array(parse_url((string) $request->input('url'), PHP_URL_SCHEME), ['http', 'https'], true) || ! in_array($host, $site, true)) {
+        if ($data->fails()) {
             return response()->noContent()->header('Cache-Control', 'no-store');
         }
         $data = $data->validated();
+        $host = mb_strtolower((string) parse_url($data['url'], PHP_URL_HOST));
+        $site = array_filter([mb_strtolower((string) config('site.domain')), mb_strtolower((string) config('site.docs_domain'))]);
+        if (! in_array(parse_url($data['url'], PHP_URL_SCHEME), ['http', 'https'], true) || ! in_array($host, $site, true)) {
+            return response()->noContent()->header('Cache-Control', 'no-store');
+        }
         $server = array_filter([
             'HTTP_USER_AGENT' => $data['agent'] ?? null,
             'HTTP_REFERER' => $data['referer'] ?? null,
             'HTTP_SEC_PURPOSE' => $data['purpose'] ?? null,
         ]);
-        $visit = Request::create($data['url'], 'GET', [], [], [], $server);
         try {
+            $visit = Request::create($data['url'], 'GET', [], [], [], $server);
             if ($data['kind'] === 'view') {
                 $metrics->visit($visit, response('', 200, ['Content-Type' => 'text/html; charset=UTF-8']));
             } elseif (preg_match('/^[a-z0-9-]{1,40}$/', (string) ($data['button'] ?? ''))) {

@@ -69,7 +69,9 @@ const count = computed(() => props.connections.length);
                                         <p v-tooltip.truncated="c.app.name ?? ''" class="truncate font-medium">{{ c.app.name }}</p>
                                         <p class="text-xs text-ink-700">Conectado em {{ formatDateTime(c.connected_at) }}</p>
                                         <!-- Celular: o essencial das colunas escondidas. -->
-                                        <p class="text-xs text-ink-700 md:hidden">{{ c.connected_by ? `Por ${c.connected_by} · ` : '' }}{{ lastUse(c) }}</p>
+                                        <p v-if="c.connected_by" class="text-xs text-ink-700 md:hidden">Por {{ c.connected_by }}</p>
+                                        <p class="text-xs text-ink-700 sm:hidden">{{ c.last_used_at ? `Último uso em ${formatDateTime(c.last_used_at)}` : 'Nunca usado' }}</p>
+                                        <p v-if="c.scopes.length" class="text-xs text-ink-700 [overflow-wrap:anywhere] xl:hidden">Permissões: {{ c.scopes.map((scope) => scope.label).join(', ') }}</p>
                                     </div>
                                 </div>
                             </td>

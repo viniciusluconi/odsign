@@ -332,6 +332,10 @@ class EnvelopeController extends Controller
     public function update(Request $request, Envelope $envelope)
     {
         $this->authorizeManage($envelope);
+        $send = $request->boolean('send') && ! $envelope->is_template;
+        if ($send) {
+            abort_unless($request->user()->can('send'), 403, 'Você não tem permissão para enviar envelopes.');
+        }
         $data = $request->validate([
             'subject' => ['nullable', 'string', 'max:100'],
             'message' => ['nullable', 'string', 'max:10000'],

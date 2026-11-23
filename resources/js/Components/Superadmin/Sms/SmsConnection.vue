@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, watch } from 'vue';
+import { scrollToElement } from '@/lib/scroll';
 import SmsProviderCard from './SmsProviderCard.vue';
 import type { SmsProvider } from './types';
 
@@ -11,7 +12,7 @@ const props = defineProps<{ providers: SmsProvider[]; apis: { value: string; lab
 
 function reveal() {
     if (!props.focus) return;
-    nextTick(() => document.getElementById(`sms-conexao-${props.focus}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    nextTick(() => scrollToElement(document.getElementById(`sms-conexao-${props.focus}`), 'start'));
 }
 onMounted(reveal);
 watch(() => props.focus, reveal);

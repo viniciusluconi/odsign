@@ -46,6 +46,16 @@ sem cortes). As regras estão no `CLAUDE.md` (Celular, Foco, Cursor, Tooltips).
 
 ## Integridade
 
+### Revisão de 22/11/2026 23:26
+
+**Navegação no celular.** No app e no Superadmin, o link «Pular para o conteúdo» continuava no percurso do Tab enquanto o menu tornava seu destino inerte. `resources/js/Layouts/WorkspaceLayout.vue` agora exibe `resources/js/Components/ui/UiSkipLink.vue` quando o conteúdo principal está disponível. Ao fechar o menu, o atalho volta a ser o primeiro link.
+
+**Movimento reduzido.** Quatro telas pediam rolagem suave diretamente ao navegador, inclusive para quem havia escolhido reduzir movimento. `resources/js/lib/scroll.ts` consulta a preferência no momento da ação. Preparar (`resources/js/Pages/Envelopes/Prepare.vue`), assinatura (`resources/js/Pages/Signing/Show.vue`), Plano e cobrança (`resources/js/Pages/Settings/Plan.vue`) e conexão de SMS (`resources/js/Components/Superadmin/Sms/SmsConnection.vue`) usam a mesma função e preservam o alinhamento de cada destino.
+
+**Status e verificações.** Correções aplicadas. `vue_tsc`, `eslint` e `build` passaram. A inspeção de foco, semântica e rolagem foi feita pelo código. A navegação com leitor de tela e as dimensões de 390 px e 1534 × 694 aguardam validação em navegador.
+
+**Para decidir.** Estas duas correções seguem as regras vigentes. As decisões em aberto nas revisões anteriores permanecem registradas abaixo.
+
 ### Revisão de 20/11/2026 21:28
 
 **Status: íntegro.** Revisão por código (layouts, kit, `useMobileNav`, `useSidebar`, `useDialogFocus`, `app.css`,

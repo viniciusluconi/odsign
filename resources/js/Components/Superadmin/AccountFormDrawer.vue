@@ -76,9 +76,9 @@ function submit() {
             <!-- Limites personalizados: recolhidos, com o resumo do que vale -->
             <div>
                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <button type="button" class="inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline" :aria-expanded="limitsOpen" aria-controls="acc-limits" @click="showLimits = !limitsOpen">
+                    <UiButton variant="link" size="sm" :aria-expanded="limitsOpen" aria-controls="acc-limits" @click="showLimits = !limitsOpen">
                         <ChevronDown :size="18" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': limitsOpen }" aria-hidden="true" />Limites personalizados
-                    </button>
+                    </UiButton>
                     <span v-if="!limitsOpen" class="text-sm text-ink-700">{{ limitsSummary }}</span>
                 </div>
                 <UiCollapse id="acc-limits" :open="limitsOpen">

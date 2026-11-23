@@ -8,7 +8,7 @@ defineProps<{ text: string; pages: number; date: string }>();
 
 <template>
     <div class="flex items-center gap-4 rounded-canto bg-ink-050 p-3">
-        <div class="shrink-0 border-t border-l border-ink-900 bg-white px-2.5 pt-1.5 pb-1" aria-hidden="true">
+        <div class="shrink-0 border-t border-l border-ink-900 bg-white px-2.5 pt-1.5 pb-1">
             <p class="font-display text-lg leading-6 font-semibold text-ink-900">{{ text }}</p>
             <p class="text-xs text-ink-700">Rubrica · {{ date }}</p>
         </div>

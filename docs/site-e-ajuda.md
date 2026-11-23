@@ -20,6 +20,8 @@ Os pedidos que mudam alguma coisa levam a chave do site no cabeçalho `X-Site-Ke
 `X-Visitor-Ip` e `X-Visitor-Agent`: os limites do chat e do contato e a prova do aceite das ofertas usam esses valores,
 não o IP do servidor do site.
 
+O comparativo de planos mostra somente as linhas cujos valores diferem entre as ofertas. Os limites de cada oferta continuam disponíveis em `plans.offers`. Nas rotas protegidas, inclusive em erros de validação, as respostas usam `Cache-Control: no-store, private`. A medição descarta entradas inválidas e responde com 204.
+
 ## O que este app lê do site
 
 - **Artigos da central** para o assistente de IA e o painel Ajuda: `https://{DOCS_DOMAIN}/artigos.json`

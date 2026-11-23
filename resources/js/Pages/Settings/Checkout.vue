@@ -344,9 +344,9 @@ const appName = computed(() => usePage().props.app.name);
 
 <template>
     <Head title="Pagamento" />
-    <SettingsLayout title="Contratar plano" width="max-w-5xl" :back="{ href: route('settings.plan'), label: 'Plano e cobrança' }">
+    <SettingsLayout title="Contratar plano" :back="{ href: route('settings.plan'), label: 'Plano e cobrança' }">
 
-        <div class="grid grid-cols-1 max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
             <!-- Resumo do pedido: primeiro no celular, fixo ao lado no computador -->
             <aside class="lg:sticky lg:top-24 lg:order-2" aria-labelledby="resumo-titulo">
                 <section class="ods-panel">

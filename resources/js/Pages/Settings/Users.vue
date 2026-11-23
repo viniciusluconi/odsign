@@ -116,7 +116,7 @@ function actions(u: U) {
 
 <template>
     <Head title="Usuários" />
-    <SettingsLayout title="Usuários" width="max-w-5xl">
+    <SettingsLayout title="Usuários">
         <template #actions>
             <UiTooltip v-if="atLimit" :text="`O plano permite até ${limit} ${limit === 1 ? 'usuário' : 'usuários'}. Para convidar mais, mude de plano em Plano e cobrança.`">
                 <UiButton variant="primary" disabled>Convidar usuário</UiButton>
@@ -124,11 +124,11 @@ function actions(u: U) {
             <UiButton v-else variant="primary" @click="open()">Convidar usuário</UiButton>
         </template>
         <!-- Todos · Lixeira nas abas de página, como nas outras listas; à direita, quantos usuários o plano permite. -->
-        <div class="flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <UiPageTabs :tabs="views" :model-value="deleted ? 'deleted' : 'all'" label="Visões dos usuários" class="min-w-0" />
             <span class="text-sm text-ink-700" :class="{ 'font-medium text-warning-600': atLimit }">{{ countLabel }}</span>
         </div>
-        <UiDataTable class="max-w-5xl">
+        <UiDataTable>
             <UiEmptyState v-if="!users.length" :title="deleted ? 'A lixeira está vazia' : 'Nenhum usuário'" :description="deleted ? 'Os usuários excluídos ficam aqui e podem ser restaurados.' : 'Convide as pessoas da sua equipe que vão usar a conta.'">
                 <template #icon><UsersIcon :size="28" /></template>
             </UiEmptyState>

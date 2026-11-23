@@ -160,16 +160,13 @@ class PlanCatalog
             foreach ($items as $item) {
                 if (isset($item['limit'])) {
                     $values = array_map(fn (array $o) => $this->limitText($item['limit'], $o['limits'][$item['limit']] ?? null), $offers);
-                    if (! array_filter($values, fn ($v) => $v !== false)) {
-                        continue; // nenhum plano inclui (ex.: SMS zerado em todos)
-                    }
                 } elseif (isset($item['feature'])) {
                     $values = array_map(fn (array $o) => (bool) ($o['features'][$item['feature']] ?? true), $offers);
-                    if (count(array_unique($values)) < 2) {
-                        continue; // igual em todos: em "Incluído em todos os planos" (ou em nenhum)
-                    }
                 } else {
-                    $values = array_fill(0, count($offers), $item['value'] ?? true);
+                    continue;
+                }
+                if (count(array_unique($values)) < 2) {
+                    continue;
                 }
                 $rows[$group][] = ['label' => $item['label'], 'help' => $item['help'] ?? null, 'values' => $values] + (isset($item['limit']) ? ['limit' => $item['limit']] : []);
             }

@@ -34,10 +34,10 @@ const props = defineProps<{
 }>();
 
 const filter = ref('all');
-const shown = computed(() => (filter.value === 'failed' ? props.rows.filter((r) => r.status === 'failed') : props.rows));
+const shown = computed(() => (filter.value === 'failed' ? props.rows.filter((r) => r.status === 'failed' || r.status === 'canceled') : props.rows));
 const rowTabs = computed(() => [
     { key: 'all', label: 'Todas', count: props.rows.length },
-    { key: 'failed', label: 'Não enviadas', count: props.batch.failed },
+    { key: 'failed', label: 'Não enviadas', count: props.batch.failed + props.batch.canceled },
 ]);
 const done = computed(() => props.batch.sent + props.batch.failed + props.batch.canceled);
 const progress = computed(() => (props.batch.total ? Math.round((done.value / props.batch.total) * 100) : 0));
@@ -73,7 +73,7 @@ function voidAll() {
 <template>
     <Head :title="batch.name" />
     <AppLayout>
-        <div class="ods-page max-w-6xl">
+        <div class="ods-page">
             <UiBackLink :href="route('batches.index')" label="Envios em massa" />
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="min-w-[12rem] flex-1">
@@ -106,7 +106,7 @@ function voidAll() {
             <UiAlert v-if="batch.failed" tone="warning" class="mt-4">{{ batch.failed === 1 ? '1 linha não foi enviada' : `${batch.failed} linhas não foram enviadas` }}. O motivo está em cada linha e no relatório; corrija a planilha e envie só essas linhas de novo.</UiAlert>
 
             <h2 class="mt-8 text-base font-semibold">Linhas da planilha</h2>
-            <UiTabs v-if="batch.failed" v-model="filter" class="mt-3" :tabs="rowTabs" />
+            <UiTabs v-if="batch.failed || batch.canceled" v-model="filter" class="mt-3" :tabs="rowTabs" label="Filtrar linhas da planilha" />
             <UiDataTable class="mt-3">
                 <table class="ods-table">
                     <thead><tr><th class="w-16">Linha</th><th>Pessoas</th><th class="hidden md:table-cell">Situação</th><th class="hidden md:table-cell"><span class="sr-only">Envelope</span></th></tr></thead>

@@ -73,7 +73,7 @@ function toggleNav() {
 
 <template>
     <div class="ods-workspace" :class="{ 'ods-workspace--mini': mini }">
-        <UiSkipLink />
+        <UiSkipLink v-if="!mobileOpen" />
         <slot name="notice" />
         <header ref="header" class="ods-workspace-header">
             <div class="ods-frame ods-workspace-bar">

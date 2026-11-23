@@ -15,11 +15,13 @@ const file = defineModel<File | null>('file', { default: null });
 const remove = defineModel<boolean>('remove', { default: false });
 
 const input = ref<HTMLInputElement | null>(null);
-const preview = ref<string | null>(props.current);
-watch(
-    () => props.current,
-    (v) => (preview.value = v),
-);
+const localPreview = ref<string | null>(null);
+watch(file, (chosen, _, onCleanup) => {
+    const url = chosen ? URL.createObjectURL(chosen) : null;
+    localPreview.value = url;
+    if (url) onCleanup(() => URL.revokeObjectURL(url));
+}, { immediate: true });
+const preview = computed(() => remove.value ? null : localPreview.value ?? props.current);
 // Formulário limpo após salvar: zera o input de arquivo.
 watch(file, (v) => !v && input.value && (input.value.value = ''));
 
@@ -28,12 +30,10 @@ function pick(e: Event) {
     if (!f) return;
     file.value = f;
     remove.value = false;
-    preview.value = URL.createObjectURL(f);
 }
 function clear() {
     file.value = null;
     remove.value = true;
-    preview.value = null;
 }
 </script>
 

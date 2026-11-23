@@ -49,7 +49,7 @@ const webhooksTab = ref<InstanceType<typeof ApiWebhooks> | null>(null);
 
 <template>
     <Head title="API" />
-    <SettingsLayout title="API" width="max-w-6xl">
+    <SettingsLayout title="API">
         <template #actions>
             <PlanLock v-if="!webhooks" feature="webhooks" label="Webhooks" />
             <UiButton v-if="tab === 'webhooks' && webhooks" variant="primary" @click="webhooksTab?.openCreate()"><Plus :size="20" />Novo webhook</UiButton>
@@ -58,7 +58,7 @@ const webhooksTab = ref<InstanceType<typeof ApiWebhooks> | null>(null);
         <template #description>
             Conecte o {{ appName }} aos sistemas da sua empresa: com os tokens, eles usam a API REST para criar, enviar e acompanhar envelopes<template v-if="webhooks">; com os webhooks, são avisados na hora do que acontece com cada envelope</template>. Os aplicativos conectados entram pelo botão Conectar de cada aplicativo.
         </template>
-        <div class="max-w-6xl">
+        <div>
             <UiTabs v-model="tab" :tabs="tabs" label="Recursos da API" class="mb-6" />
             <section v-show="tab === 'tokens'" aria-label="Tokens">
                 <ApiTokens ref="tokensTab" :tokens="tokens" :new-token="newToken" :api-url="apiUrl" :docs="docs" />

@@ -273,6 +273,22 @@ class ModuleReviewTest extends TestCase
         return new AnthropicService('sk-ant-api-nao-usar', 'claude-sonnet-5-5', 'low', 'subscription', 'sk-ant-oat01-token');
     }
 
+    public function test_effort_chosen_in_settings_is_used_as_is_and_old_requests_keep_the_minimum(): void
+    {
+        $effort = function (?array $choice) {
+            $agent = new ReviewAgent($this->subscriptionAi(), $this->workspace(), $this->checks());
+            $review = $this->review();
+            $review->ai_choice = $choice;
+            (fn () => $this->review = $review)->call($agent);
+
+            return (fn () => $this->effort())->call($agent);
+        };
+
+        $this->assertSame('low', $effort(['connection' => 'claude', 'model' => 'claude-sonnet-5-5', 'effort' => 'low']));
+        $this->assertSame(ReviewAgent::MIN_EFFORT, $effort(['connection' => 'claude', 'model' => 'claude-sonnet-5-5']));
+        $this->assertSame(ReviewAgent::MIN_EFFORT, $effort(null));
+    }
+
     public function test_mcp_server_handshake_lists_and_calls_review_tools(): void
     {
         $review = $this->review();

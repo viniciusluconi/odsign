@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, PenLine, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageSquareText, IdCard, FileCheck, FileText, FileArchive, Link2, MailCheck, ScanFace, FilePlus2 } from '@/icons';
+import { WhatsApp as WhatsAppIcon, PenLine, CircleCheck, Ban, CircleX, Clock, Lock, Download, ChevronRight, MessageSquareText, FileCheck, FileText, FileArchive, FilePlus2 } from '@/icons';
+import { AUTH_ICONS } from '@/lib/authMethodIcons';
 import AppLogo from '@/Components/AppLogo.vue';
 import PdfDocument from '@/Components/PdfDocument.vue';
 import SignatureAdopt from '@/Components/SignatureAdopt.vue';
@@ -25,6 +26,7 @@ import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
 import { http } from '@/lib/http';
 import { formatDate } from '@/lib/format';
+import { scrollToElement } from '@/lib/scroll';
 import { codeHint } from '@/lib/validation';
 import type { AuthMethod } from '@/types';
 import { toast } from '@/lib/toast';
@@ -276,7 +278,6 @@ const downloads = computed(() => {
 });
 /** Rótulo do campo para o leitor de tela, quando o remetente não deu um. */
 const FIELD_LABELS: Record<string, string> = { text: 'Texto', number: 'Número', company: 'Empresa', title: 'Cargo', email: 'E-mail', date: 'Data' };
-const AUTH_ICONS: Record<AuthMethod, Component> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: WhatsAppIcon, document: IdCard, selfie: ScanFace };
 /** Verbo do botão: Assinar, ou a ação escolhida pelo remetente (Aprovar, Homologar, Acusar recebimento). */
 const actionLabel = computed(() => (method.value ? (props.signAs?.action ?? 'Assinar') : 'Concluir'));
 /** "assinar como testemunha", "aprovar", "homologar", "confirmar o recebimento de" (o texto de "enviou este documento para você…"). */
@@ -429,7 +430,7 @@ function goNext() {
     const next = pending.value[0];
     if (!next) return;
     const el = document.querySelector<HTMLElement>(`[data-field-id="${next.id}"]`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    scrollToElement(el, 'center');
     nextTick(() => (el?.querySelector('input,select,textarea,button') as HTMLElement | null)?.focus());
 }
 function clickSignature(f: FieldInfo) {
@@ -499,6 +500,10 @@ function finish() {
         selfieOpen.value = true;
         return;
     }
+    if (initialsPending.value) {
+        linkConfirmOpen.value = true;
+        return;
+    }
     submitFinish();
 }
 function submitFinish(code?: string) {
@@ -518,6 +523,7 @@ function submitFinish(code?: string) {
             } else if (e.tax_id) {
                 taxIdValue.value = null;
                 tokenOpen.value = false;
+                linkConfirmOpen.value = false;
                 continueAfterTaxId.value = true;
                 taxIdOpen.value = true;
             } else if (e.document) captureOpen.value = true;
@@ -668,7 +674,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                         <FilePlus2 v-if="missingRequests.length" :size="18" class="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />
                         <CircleCheck v-else :size="18" class="mt-0.5 shrink-0 text-success-600" aria-hidden="true" />
                         <p class="min-w-0">
-                            {{ missingRequests.length ? `Antes de ${actionLabel.toLowerCase()}, envie: ${requests.map((q) => q.name + (q.required ? '' : ' (opcional)')).join(', ')}.` : 'Documentos pedidos enviados.' }}
+                            {{ missingRequests.length ? `Antes de ${actionLabel.toLowerCase()}, envie: ${missingRequests.map((q) => q.name).join(', ')}.` : requests.every((q) => q.files.length) ? 'Documentos pedidos enviados.' : 'Você pode enviar documentos opcionais.' }}
                             <UiButton variant="link" :loading="consenting && requestsFromNotice" @click="(requestsFromNotice = !consented), openRequests()">{{ missingRequests.length ? 'Enviar agora' : 'Ver ou trocar' }}</UiButton>
                         </p>
                     </div>
@@ -719,7 +725,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                             </div>
                             <!-- caixa de seleção -->
                             <label v-else-if="f.type === 'checkbox'" class="flex h-full w-full items-center justify-center rounded-[2px] border border-accent-600 bg-accent-100/70">
-                                <input type="checkbox" class="h-full w-full accent-accent-600" :checked="f.value === '1'" :aria-label="f.label || 'Caixa de seleção'" @change="save(f, ($event.target as HTMLInputElement).checked ? '1' : null)" />
+                                <input type="checkbox" class="h-full w-full accent-accent-600" :disabled="f.read_only" :checked="f.value === '1'" :aria-label="f.label || 'Caixa de seleção'" @change="save(f, ($event.target as HTMLInputElement).checked ? '1' : null)" />
                             </label>
                             <!-- lista -->
                             <UiSelect

@@ -13,8 +13,9 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
-import { formatDate, relativeTime, TZ } from '@/lib/format';
+import { formatDate, formatDateTime, relativeTime, TZ } from '@/lib/format';
 import { toast } from '@/lib/toast';
+import { envelopeFileAccept } from '@/lib/envelopeFiles';
 import { useFeature } from '@/composables/useFeature';
 import type { EnvelopeRow } from '@/types';
 
@@ -44,13 +45,18 @@ const overviewRows = computed(() => [
 ]);
 
 // ---------------------------------------------------------------- soltar o arquivo no Início já começa o envio
-const ACCEPT = computed(() => ['.pdf', '.png', '.jpg', '.jpeg', ...(has('docx_conversion') ? ['.doc', '.docx', '.odt', '.rtf', '.txt'] : [])].join(','));
+const ACCEPT = computed(() => envelopeFileAccept(has('docx_conversion')));
 const dragging = ref(false);
 const uploading = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
 function upload(files: FileList | File[] | null | undefined) {
-    const list = Array.from(files ?? []).slice(0, 10);
+    const list = Array.from(files ?? []);
     if (!list.length || uploading.value) return;
+    if (list.length > 10) {
+        toast('Escolha até 10 arquivos para começar o envelope. Você pode adicionar os demais em Preparar.', 'error');
+        if (fileInput.value) fileInput.value.value = '';
+        return;
+    }
     router.post(route('envelopes.store'), { files: list }, {
         forceFormData: true,
         onStart: () => (uploading.value = true),
@@ -110,10 +116,10 @@ const planLine = computed(() => {
     if (!p) return null;
     const usage = p.limit !== null ? `${p.used} de ${p.limit} envelopes usados neste mês` : null;
     const parts: Record<string, string> = {
-        free: `Plano ${p.name}${p.until ? `, grátis até ${formatDate(p.until)}` : ''}`,
+        free: `Plano ${p.name}${p.until ? `, grátis até ${formatDateTime(p.until)}` : ''}`,
         free_ended: `Os dias grátis do plano ${p.name} terminaram`,
-        trial: `Teste grátis do plano ${p.name}${p.until ? ` até ${formatDate(p.until)}` : ''}`,
-        canceled: `Plano ${p.name} cancelado${p.until ? `: acesso até ${formatDate(p.until)}` : ''}`,
+        trial: `Teste grátis do plano ${p.name}${p.until ? ` até ${formatDateTime(p.until)}` : ''}`,
+        canceled: `Plano ${p.name} cancelado${p.until ? `: acesso até ${formatDateTime(p.until)}` : ''}`,
         overdue: `Pagamento do plano ${p.name} em atraso`,
     };
     const head = parts[p.status] ?? `Plano ${p.name}`;
@@ -176,7 +182,7 @@ function lockedTemplates() {
                             <li v-for="a in activity" :key="a.id">
                                 <!-- Celular: a situação embaixo do nome, que fica com a largura toda. -->
                                 <Link :href="route('envelopes.show', a.id)" class="ods-activity-row">
-                                    <time v-if="a.updated_at" :datetime="a.updated_at" class="ods-date-badge" :aria-label="formatDate(a.updated_at)">
+                                    <time v-if="a.updated_at" :datetime="a.updated_at" class="ods-date-badge" :aria-label="formatDateTime(a.updated_at)">
                                         <strong>{{ formatDate(a.updated_at, false).slice(0, 2) }}</strong>
                                         <span>{{ monthLabel.format(new Date(a.updated_at)).replace('.', '') }}</span>
                                     </time>

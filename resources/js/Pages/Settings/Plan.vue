@@ -18,6 +18,7 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UsageMeter from '@/Components/Superadmin/UsageMeter.vue';
 import { formatDate, money } from '@/lib/format';
+import { scrollToElement } from '@/lib/scroll';
 import { billingTone } from '@/lib/tones';
 
 interface Offer {
@@ -161,7 +162,7 @@ const includedOpen = ref(false);
 const includedCount = computed(() => (included.value ? included.value.highlights.length + Object.values(included.value.groups).reduce((n, items) => n + items.length, 0) : 0));
 function showIncluded() {
     includedOpen.value = true;
-    document.getElementById('incluido-planos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollToElement(document.getElementById('incluido-planos'), 'start');
 }
 
 // Cobranças: as 3 mais recentes e as que esperam pagamento; o resto abre em "Ver todas".
@@ -176,8 +177,8 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
 
 <template>
     <Head title="Plano e cobrança" />
-    <SettingsLayout title="Plano e cobrança" width="max-w-6xl">
-        <div class="grid max-w-6xl grid-cols-1 gap-6">
+    <SettingsLayout title="Plano e cobrança">
+        <div class="grid grid-cols-1 gap-6">
             <UiAlert v-if="pending" tone="warning" title="Aguardando pagamento">
                 <p>
                     Pedido do plano <b>{{ pending.plan }}</b> ({{ cycleLabel(pending.cycle) }}) de <b>{{ money(pending.value) }}</b><template v-if="pending.coupon">, com o cupom {{ pending.coupon.code }}</template>. O novo plano é ativado assim que o pagamento for confirmado; até lá

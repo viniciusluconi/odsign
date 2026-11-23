@@ -105,7 +105,7 @@ function sendTest() {
                 <UiSelect :model-value="templateId" label="Modelo de mensagem" placeholder="Nenhum (não envia pelo WhatsApp)" :options="options" @update:model-value="pick" />
                 <p v-if="!options.length" class="ods-help mt-1">
                     Nenhum modelo de {{ action.category === 'AUTHENTICATION' ? 'autenticação' : action.category === 'MARKETING' ? 'marketing' : 'utilidade' }} ainda.
-                    <button type="button" class="text-accent-600 hover:underline" @click="emit('create')">Criar modelo</button>
+                    <UiButton variant="link" @click="emit('create')">Criar modelo</UiButton>
                 </p>
                 <p v-else class="ods-help mt-1">
                     {{
@@ -118,7 +118,7 @@ function sendTest() {
                 </p>
                 <p v-if="suggested" class="mt-2 text-sm">
                     Modelo correspondente na conta: <b>{{ suggested.name }}</b> ({{ suggested.status_label.toLowerCase() }}).
-                    <button type="button" class="text-accent-600 hover:underline" @click="pick(suggested.id)">Usar este</button>
+                    <UiButton variant="link" @click="pick(suggested.id)">Usar este</UiButton>
                 </p>
                 <p v-if="action.fallback && !templateId" class="ods-help mt-1">Sem modelo, esta ação usa o de "{{ action.fallback }}".</p>
             </div>

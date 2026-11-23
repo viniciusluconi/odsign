@@ -31,6 +31,13 @@ function upload(e: Event) {
     form.file = (e.target as HTMLInputElement).files?.[0] ?? null;
     if (form.file) form.post(route('verify.check'), { forceFormData: true });
 }
+const checkingHash = ref(false);
+const validHash = computed(() => /^[a-f0-9]{64}$/i.test(h.value.trim()));
+function verifyHash() {
+    if (!validHash.value || checkingHash.value || form.processing) return;
+    checkingHash.value = true;
+    router.get(route('verify.show', h.value.trim()), {}, { onFinish: () => (checkingHash.value = false) });
+}
 const r = computed(() => props.result);
 const liveSeal = computed(() => r.value?.live?.seal ?? null);
 const liveTs = computed(() => r.value?.live?.timestamp ?? null);
@@ -147,12 +154,12 @@ const sealChecks = computed(() =>
                 <UiSpinner v-if="form.processing" size="md" label="Calculando" />
                 <Upload v-else :size="24" class="text-accent-600" />
                 <span class="font-medium">{{ form.processing ? 'Calculando…' : 'Enviar o PDF assinado ou o comprovante' }}</span>
-                <input id="verify-file" type="file" accept="application/pdf" class="sr-only" :disabled="form.processing" @change="upload" />
+                <input id="verify-file" type="file" accept="application/pdf" class="sr-only" :disabled="form.processing || checkingHash" @change="upload" />
             </label>
             <p v-if="form.errors.file" class="ods-error" role="alert">{{ form.errors.file }}</p>
-            <form class="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="router.get(route('verify.show', h.trim()))">
-                <div class="min-w-0 flex-1"><UiInput id="verify-hash" v-model="h" label="Ou cole o hash SHA-256" placeholder="64 caracteres hexadecimais" autocomplete="off" spellcheck="false" /></div>
-                <UiButton type="submit" variant="secondary" class="w-full sm:w-auto" :disabled="h.trim().length !== 64">Verificar hash</UiButton>
+            <form class="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="verifyHash">
+                <div class="min-w-0 flex-1"><UiInput id="verify-hash" v-model="h" label="Ou cole o hash SHA-256" help="Use os 64 caracteres do hash, com números de 0 a 9 e letras de A a F." autocomplete="off" autocapitalize="none" spellcheck="false" /></div>
+                <UiButton type="submit" variant="secondary" class="w-full sm:w-auto" :loading="checkingHash" :disabled="!validHash || form.processing">Verificar hash</UiButton>
             </form>
         </section>
         <!-- Quem verifica conhece a plataforma que emitiu as provas (link discreto, com a campanha da verificação). -->

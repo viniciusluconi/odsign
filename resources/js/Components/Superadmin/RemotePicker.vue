@@ -45,12 +45,16 @@ const items = computed(() => results.value ?? []);
 const open = ref(false);
 const active = ref(-1);
 const root = ref<HTMLElement>();
+const trigger = ref<HTMLButtonElement>();
 const field = ref<InstanceType<typeof UiSearchInput>>();
 const ready = computed(() => q.value.trim().length >= 2);
 /** Opções da lista: no chip com filtro ligado, a primeira limpa. */
 const options = computed<(PickItem | null)[]>(() => [...(props.variant === 'chip' && selected.value ? [null] : []), ...items.value]);
 
-watch(q, () => { active.value = -1; });
+watch(q, () => {
+    active.value = -1;
+    if (ready.value && field.value?.el === document.activeElement) open.value = true;
+});
 
 /**
  * Chip: o painel abre logo abaixo e se desloca para a esquerda quando passaria da borda da tela (cabe em 390 px). Ele
@@ -71,22 +75,28 @@ async function openList() {
     await nextTick();
     field.value?.focus();
 }
+function closeList() {
+    open.value = false;
+    active.value = -1;
+    nextTick(() => trigger.value?.focus());
+}
 function choose(item: PickItem | null) {
     selected.value = item;
-    open.value = false;
+    closeList();
     q.value = '';
 }
 function onKey(e: KeyboardEvent) {
     const n = options.value.length;
     if (e.key === 'Escape' && open.value) {
         e.stopPropagation();
-        open.value = false;
+        closeList();
         e.preventDefault();
-    } else if (e.key === 'ArrowDown' && n) {
-        active.value = (active.value + 1) % n;
-        e.preventDefault();
-    } else if (e.key === 'ArrowUp' && n) {
-        active.value = active.value <= 0 ? n - 1 : active.value - 1;
+    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n) {
+        open.value = true;
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        const start = active.value < 0 && step < 0 ? 0 : active.value;
+        active.value = (start + step + n) % n;
+        nextTick(() => document.getElementById(`${listId}-${active.value}`)?.scrollIntoView({ block: 'nearest' }));
         e.preventDefault();
     } else if (e.key === 'Enter' && open.value) {
         e.preventDefault();
@@ -105,7 +115,9 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
         <span class="ods-filter-label">{{ label }}</span>
         <button
             type="button"
+            ref="trigger"
             class="ods-filter-control"
+            :disabled="disabled"
             :aria-label="`${label}: ${selected?.name ?? placeholder}`"
             :aria-expanded="open"
             :aria-controls="listId"
@@ -124,7 +136,7 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                 autocomplete="off"
                 :aria-controls="listId"
                 :aria-expanded="true"
-                :aria-activedescendant="active >= 0 ? `${listId}-${active}` : undefined"
+                :aria-activedescendant="open && active >= 0 && active < options.length ? `${listId}-${active}` : undefined"
                 @keydown="onKey"
             />
             <ul :id="listId" role="listbox" :aria-label="label" class="mt-1 max-h-72 overflow-y-auto">
@@ -160,7 +172,7 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                 <span class="block truncate text-sm font-medium">{{ selected.name }}</span>
                 <span v-if="selected.detail" class="block truncate text-xs text-ink-700">{{ selected.detail }}</span>
             </span>
-            <button v-if="!disabled" type="button" class="-mr-1 shrink-0 rounded-sm p-1 text-ink-700 hover:bg-ink-050" :aria-label="`Trocar ${label.toLocaleLowerCase('pt-BR')}`" @click="(selected = null), openList()"><X :size="18" /></button>
+            <button v-if="!disabled" ref="trigger" type="button" class="ods-hit -mr-1 shrink-0 rounded-sm p-1 text-ink-700 hover:bg-ink-050" :aria-label="`Trocar ${label.toLocaleLowerCase('pt-BR')}`" @click="(selected = null), openList()"><X :size="18" /></button>
         </div>
         <div v-else ref="root" class="relative" @focusout="onFocusOut">
             <UiSearchInput
@@ -178,7 +190,7 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                 :aria-describedby="id ? fieldDescription(id, error, help) : undefined"
                 :aria-controls="listId"
                 :aria-expanded="open && (ready || loading)"
-                :aria-activedescendant="active >= 0 ? `${listId}-${active}` : undefined"
+                :aria-activedescendant="open && active >= 0 && active < options.length ? `${listId}-${active}` : undefined"
                 @focus="open = true"
                 @keydown="onKey"
             />

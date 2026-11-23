@@ -20,7 +20,7 @@ regras de cada tela estão em `docs/superadmin.md`; os controllers em `app/Http/
 
 | Padrão | Componente | Regra |
 |---|---|---|
-| Espaçamento de página | `Layouts/SuperadminLayout.vue` | o mesmo do app: `px-4 py-6 sm:px-8 lg:px-12 lg:py-8` no `<main>`; o cabeçalho com o mesmo recuo lateral (`px-4 sm:px-8 lg:px-12`), alinhando o botão de expandir e a busca ao título |
+| Espaçamento de página | `resources/js/Layouts/WorkspaceLayout.vue`, `resources/js/Layouts/SuperadminLayout.vue` e `resources/css/workspace.css` | Cabeçalho e conteúdo usam o mesmo `.ods-frame`. A coluna da página ocupa o espaço disponível ao lado do menu, que passa a 72 px quando recolhido na escala padrão. Abaixo de 1024 px, o menu abre sob o cabeçalho e a página ocupa a largura do quadro. |
 | Título e ações da página | `ui/UiPageHeader.vue` pelo slot `actions` do layout | uma ação principal (primary) por página; ações que só valem numa aba aparecem só nela (Cobranças, WhatsApp) |
 | Voltar das páginas de detalhe | `back` do `SuperadminLayout` | `{ href, label }`; com `action`, volta sem nova visita (a página de uma integração, que é uma aba com `useTabUrl` em `push`) |
 | Cabeçalho de detalhe | `Superadmin/DetailHeader.vue` (novo) | avatar ou ícone (slot `avatar`, lg), nome 20/24 px, pílulas (`badges`), dados (slot padrão), ações (`actions`, no celular numa linha própria) e a faixa de baixo (`footer`): conta, usuário, integração e Origem dos clientes. Com `back`, o layout não mostra o título nem o slot `actions`: a página com voltar traz o próprio `DetailHeader` |
@@ -46,6 +46,23 @@ regras de cada tela estão em `docs/superadmin.md`; os controllers em `app/Http/
 | Aviso | `ui/UiAlert.vue` | nunca a caixa colorida escrita à mão (pedido em andamento da VPS) |
 
 ## Integridade
+
+### Revisão de 22/11/2026 22:40
+
+**Status da verificação local.** As cinco verificações passaram. A suíte PHP teve 840 testes aprovados, um ignorado e 14.035 asserções. O Pint aprovou 547 arquivos. A revisão de responsividade foi feita pelo código, sem medição no navegador.
+
+- Em `resources/js/Components/Superadmin/LogoUpload.vue`, descartar a troca ou a remoção de uma imagem podia deixar a prévia diferente da marca salva. Os quatro campos de logotipo e favicon agora derivam a prévia do formulário e liberam a URL temporária ao trocar o arquivo ou sair da tela.
+- Em `resources/js/Components/Superadmin/RemotePicker.vue`, as setas mantêm o resultado ativo à vista. Escape devolve o foco ao filtro e a escolha de uma conta leva o foco ao controle disponível. O botão Trocar ganhou área de toque ampliada. A busca de usos identificou oito seletores em Clientes, Cobranças e Log de atividades.
+- Em `resources/js/Components/Superadmin/Reviews/ReviewDrawer.vue`, uma resposta atrasada podia substituir o relatório escolhido ou reiniciar a atualização depois do fechamento. A gaveta agora valida o pedido antes de aplicar a resposta, oferece **Tentar de novo** na falha inicial e anuncia o resultado de cada verificação ao leitor de tela.
+- Em `resources/js/Pages/Superadmin/Reviews/Index.vue`, a confirmação passou a explicar o consumo da conexão selecionada nas configurações.
+- Em `resources/js/Pages/Superadmin/Origin/Index.vue`, a etapa e a data do cadastro aparecem sob a identificação quando as respectivas colunas ficam ocultas.
+- As ações em texto das gavetas de conta, revisão e ação do WhatsApp e das visões gerais de WhatsApp e SMS passaram a usar `resources/js/Components/ui/UiButton.vue` com `variant="link"`.
+
+**Verificações executadas.** `vue_tsc`, `eslint` e `build` passaram após os ajustes do seletor e novamente após as demais alterações de frontend. A conclusão pelo painel inclui a suíte PHP e o Pint.
+
+**Para decidir**
+
+As decisões de produto pendentes estão registradas nas revisões anteriores, abaixo.
 
 ### Revisão de 20/11/2026 20:41
 

@@ -51,6 +51,20 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
 
 ## Integridade
 
+### Revisão de 22/11/2026 22:57
+
+**Status da revisão por código:** correções aplicadas. A avaliação de 390 px e 1534 × 694 considera as classes, as quebras e os contêineres de rolagem, sem medição em navegador.
+
+- **Início e Preparar.** Ao selecionar mais de dez arquivos, o Início descartava silenciosamente os excedentes. Agora explica o limite antes de criar o envelope e orienta a acrescentar os demais em Preparar. Os dois seletores consultam `resources/js/lib/envelopeFiles.ts`. Em Preparar, nomes longos de documentos quebram por inteiro. `resources/js/Layouts/FocusLayout.vue` identifica a etapa com um título também no celular, e o formulário usa a largura de `.ods-frame` de `resources/css/workspace.css`.
+- **Autenticação e datas.** Preparar, o detalhe do envelope e a página de assinatura usam o mesmo mapa de Bootstrap Icons em `resources/js/lib/authMethodIcons.ts`. O Início usa `formatDateTime` de `resources/js/lib/format.ts` nas frases do plano e no nome acessível da data da atividade.
+- **Listas.** Em `resources/js/Pages/Envelopes/Index.vue`, Limpar filtros também remove remetente, período explícito e envio em massa, inclusive no resultado vazio. A aba e a ordenação são preservadas. Em `resources/js/Pages/Batches/Show.vue`, a aba Não enviadas inclui as linhas canceladas e as que falharam, em acordo com a contagem do resumo.
+- **Notificações.** `resources/js/Components/Notifications/NotificationList.vue` mostra o carregamento na troca de filtro e oferece Tentar de novo se a consulta falhar, inclusive depois de uma consulta bem-sucedida. Isso evita apresentar avisos da aba anterior sob o novo filtro no sino e na página.
+- **Configurações.** Dados da empresa usa `resources/js/Components/Plans/PlanLock.vue` para identificar o plano dos lembretes automáticos. O desligamento administrativo oculta o controle. Em `resources/js/Components/Settings/ApiConnectedApps.vue`, as permissões ficam sob o nome quando a coluna não cabe, e o último uso ganha rótulo no celular.
+
+**Verificações executadas.** Passaram `vue_tsc`, `eslint`, `build`, `pint` e `php_tests`. A suíte PHP registrou 840 testes aprovados, 1 ignorado e 14.035 asserções.
+
+**Para decidir.** Seguem em aberto os itens das revisões anteriores, incluindo a navegação até Ver todos na busca global, o padrão de cabeçalho de detalhe e a confirmação ao mover para pasta.
+
 ### Revisão de 20/11/2026 20:56
 
 **Status: íntegro.**

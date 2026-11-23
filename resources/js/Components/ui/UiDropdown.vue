@@ -123,10 +123,14 @@ function run(i: MenuItem) {
     if (i.href) window.location.href = i.href;
     else i.action?.();
 }
-watch(open, (v) => triggerEl()?.setAttribute('aria-expanded', String(v)));
+watch(open, (expanded) => {
+    const trigger = triggerEl();
+    trigger?.setAttribute('aria-expanded', String(expanded));
+    if (expanded) trigger?.setAttribute('aria-controls', uid);
+    else trigger?.removeAttribute('aria-controls');
+});
 onMounted(() => {
     const t = triggerEl();
-    t?.setAttribute('aria-controls', uid);
     if (t && !t.hasAttribute('aria-haspopup')) t.setAttribute('aria-haspopup', 'menu');
     if (t && !t.hasAttribute('aria-expanded')) t.setAttribute('aria-expanded', 'false');
     document.addEventListener('mousedown', onDoc);

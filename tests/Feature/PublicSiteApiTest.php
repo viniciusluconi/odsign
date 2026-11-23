@@ -70,7 +70,10 @@ class PublicSiteApiTest extends TestCase
     public function test_contact_reaches_the_superadmin_team_with_the_origin(): void
     {
         User::factory()->superadmin()->create(['email' => 'equipe@odsign.test']);
-        $this->postJson('/api/public/site/contact', ['name' => 'Ana'], $this->site())->assertStatus(422)->assertJsonValidationErrors(['email', 'subject', 'message']);
+        $this->postJson('/api/public/site/contact', ['name' => 'Ana'], $this->site())
+            ->assertStatus(422)
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonValidationErrors(['email', 'subject', 'message']);
 
         $this->postJson('/api/public/site/contact', [
             'name' => 'Ana Lima', 'email' => 'ana@example.com', 'subject' => 'comercial', 'message' => 'Quero conhecer o plano Business.',
@@ -98,6 +101,13 @@ class PublicSiteApiTest extends TestCase
         $this->postJson('/api/public/site/chat', ['text' => ''], $this->site(['X-Chat-Token' => $token]))->assertStatus(422);
         $this->postJson('/api/public/site/chat', ['intent' => 'human', 'pagina' => 'https://docs.odsign.com.br/primeiros-passos'], $this->site(['X-Chat-Token' => $token]))->assertOk();
         $this->postJson('/api/public/site/chat/rate', ['nota' => 5], $this->site(['X-Chat-Token' => $token]))->assertStatus(422);
+    }
+
+    public function test_metrics_ignore_an_invalid_url_without_recording_a_visit(): void
+    {
+        $this->postJson('/api/public/site/metrics', ['kind' => 'view', 'url' => ['planos']], $this->site())->assertNoContent();
+
+        $this->assertDatabaseCount('site_metrics', 0);
     }
 
     public function test_metrics_sum_views_and_clicks_from_the_forwarded_page(): void

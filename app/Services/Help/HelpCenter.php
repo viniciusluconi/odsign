@@ -170,7 +170,8 @@ class HelpCenter
         try {
             $res = Http::timeout(8)->acceptJson()->get($url);
             $data = $res->successful() ? $res->json() : null;
-            if (! is_array($data) || ! is_array($data['articles'] ?? null) || $data['articles'] === []) {
+            $data = is_array($data) ? self::shape($data) : null;
+            if (empty($data['articles'])) {
                 Log::warning('Central de ajuda sem artigos válidos.', ['status' => $res->status()]);
 
                 return null;

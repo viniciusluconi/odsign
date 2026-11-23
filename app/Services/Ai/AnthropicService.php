@@ -69,14 +69,14 @@ class AnthropicService implements AiProvider
     }
 
     /** Instância configurada pela integração ativa (ou pelo .env). */
-    public static function fromIntegration(?string $model = null, ?string $mode = null): self
+    public static function fromIntegration(?string $model = null, ?string $mode = null, ?string $effort = null): self
     {
         $i = Integration::active('anthropic');
 
         return new self(
             $i?->credential('api_key') ?: config('services.anthropic.key'),
             $model ?: $i?->credential('model') ?: config('services.anthropic.model'),
-            $i?->credential('effort') ?: config('services.anthropic.effort'),
+            $effort ?: $i?->credential('effort') ?: config('services.anthropic.effort'),
             $mode ?: $i?->credential('mode') ?: config('services.anthropic.mode'),
             $i?->credential('oauth_token') ?: config('services.anthropic.oauth_token'),
         );

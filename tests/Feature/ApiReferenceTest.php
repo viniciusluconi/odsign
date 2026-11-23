@@ -64,6 +64,22 @@ class ApiReferenceTest extends TestCase
         $this->artisan('api:spec --check')->assertExitCode(0);
     }
 
+    public function test_api_rechecks_sender_permission_before_sending_an_existing_draft(): void
+    {
+        $sender = User::factory()->create(['role' => 'sender']);
+        [, $token] = ApiToken::issue($sender, 'ERP');
+        $this->withToken($token)->withHeader('Accept', 'application/json');
+        $id = $this->post('/api/v1/envelopes', [
+            'subject' => 'Contrato',
+            'files' => [$this->fixturePdf()],
+            'recipients' => [['name' => 'Maria', 'email' => 'maria@teste.test', 'auth_method' => 'link']],
+        ])->assertCreated()->json('data.id');
+
+        $sender->update(['role' => 'viewer']);
+        $this->postJson(route('api.envelopes.send', $id))->assertForbidden();
+        $this->assertDatabaseHas('envelopes', ['id' => $id, 'status' => 'created', 'sent_at' => null]);
+    }
+
     public function test_contract_downloads(): void
     {
         // A referência interativa fica na central de ajuda (no site, fora do app), que lê este contrato.

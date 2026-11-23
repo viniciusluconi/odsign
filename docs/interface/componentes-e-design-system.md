@@ -52,6 +52,24 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 
 ## Integridade
 
+### Revisão de 22/11/2026 22:24
+
+**Achado e correção.** A agenda em `resources/js/Components/Superadmin/WhatsApp/WaChatContacts.vue` repetia o círculo de ícone nas ações Novo contato e Conversar com um número fora da agenda. As duas ações passaram a usar `resources/js/Components/ui/UiIconAvatar.vue` com `tone="selo"`. O círculo mantém 40 px, o ícone branco mantém 20 px e o texto ao lado dá nome ao botão. A variante está na vitrine `resources/js/Pages/Dev/Ui.vue` e em `docs/design-system.md`.
+
+**Verificações.** A busca em `resources/js` identificou os consumidores de `UiIconAvatar`. `vue_tsc`, `eslint` e `build` passaram após a alteração. A conferência de dimensões foi feita pelo código, sem medição em navegador a 390 px ou 1534 × 694.
+
+**Seleção por teclado e leitor de tela.** Em `resources/js/Components/ui/UiSelect.vue`, a lista agora recebe o rótulo externo usado pela paginação. Ao abrir, o destaque começa em uma opção habilitada. Se a lista mudar, Enter ignora uma opção removida, e o campo só anuncia uma opção ativa existente e habilitada. Desabilitar o campo fecha a lista e impede a escolha pelo mouse. A busca pelos usos do componente confirmou que sua API pública foi preservada. A análise de tipos, o lint e o build passaram.
+
+**Calendário e nome do destinatário.** Em `resources/js/Components/ui/UiDateInput.vue`, desabilitar o campo fecha o calendário e impede a escolha de uma data pelo painel. O botão referencia o diálogo apenas enquanto ele existe. Em `resources/js/Components/ui/UiAutocomplete.vue`, o campo aplica `required` ao input quando a tela exige o nome. O nome opcional de um modelo continua opcional. Ambos os componentes têm exemplos em `resources/js/Pages/Dev/Ui.vue`.
+
+**Menus.** Em `resources/js/Components/ui/UiDropdown.vue`, o botão de abertura agora informa `aria-controls` apenas enquanto o menu está presente. O ajuste alcança os filtros, as ações de linha e o perfil.
+
+**Verificações adicionais.** A suíte PHP passou com 840 testes aprovados, um ignorado e 14.035 asserções. O Pint passou nos 547 arquivos.
+
+**Status de integridade dos itens corrigidos.** Íntegro por inspeção de código. Após a última alteração no menu, `vue_tsc`, `eslint` e `build` passaram novamente. Os resultados de `php_tests` e `pint` estão registrados acima. A avaliação de responsividade se limita às regras de layout no código.
+
+**Para decidir.** A adoção do tom Selo preserva o desenho existente da agenda. As decisões de produto pendentes estão registradas nas revisões anteriores.
+
 ### Revisão de 20/11/2026 20:17
 
 **Status: íntegro.** Revisão feita pelo código (classes, componentes, estados e textos), sem medição em navegador a

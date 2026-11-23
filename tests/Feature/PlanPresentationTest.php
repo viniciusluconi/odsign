@@ -84,10 +84,9 @@ class PlanPresentationTest extends TestCase
         $firma = collect($offers)->firstWhere('name', 'Team');
         $this->assertSame([['envelopes', '40', false], ['users', null, true], ['whatsapp', null, true]], array_map(fn ($q) => [$q['key'], $q['value'], $q['unlimited']], $firma['quotas']));
 
-        // Comparativo: SMS (em nenhum plano) some; usuários e WhatsApp ficam, ilimitados.
-        $usage = collect($catalog->comparison($offers)['Uso'])->keyBy('label');
-        $this->assertFalse($usage->has('SMS por mês'));
-        $this->assertSame(['Ilimitado'], array_values(array_unique($usage['Usuários']['values'])));
+        // Apenas a quantidade de envelopes varia entre essas ofertas.
+        $usage = collect($catalog->comparison($offers)['Uso'])->pluck('label')->all();
+        $this->assertSame(['Envelopes por mês'], $usage);
 
         // O site (fora do app) monta o destaque, a caixa de ilimitados e a pergunta com os dados de /api/public/site.
         $this->getJson('/api/public/site')->assertOk()->assertJsonPath('plans.unlimited.users', true)->assertJsonPath('plans.unlimited.whatsapp', true);

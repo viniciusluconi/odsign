@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useAttrs, useId } from 'vue';
+import { computed, nextTick, ref, useAttrs, useId, watch } from 'vue';
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from '@/icons';
 import { useAnchoredPopover } from '@/composables/useAnchoredPopover';
 import { calendarDay, isoDay, parseDay } from '@/lib/calendar';
@@ -58,8 +58,11 @@ function dismiss() {
     close();
     toggle.value?.focus({ preventScroll: true });
 }
+watch(() => props.disabled, (disabled) => {
+    if (disabled && open.value) close();
+});
 function pick(iso: string) {
-    if (!allowed(iso)) return;
+    if (props.disabled || !allowed(iso)) return;
     model.value = iso;
     dismiss();
 }
@@ -115,7 +118,7 @@ function panelKey(e: KeyboardEvent) {
         <div ref="group" class="ods-date-field" :data-open="open" :data-invalid="!!error">
             <input :id="id" v-model="model" v-bind="{ ...attrs, class: undefined }" type="date" :min="min" :max="max" :required="required" :disabled="disabled"
                 :aria-invalid="error ? true : undefined" :aria-describedby="fieldDescription(id, error, help, attrs['aria-describedby'])" @keydown.alt.down.prevent="openCalendar" />
-            <button ref="toggle" type="button" :aria-label="`Abrir calendário de ${label}`" :aria-controls="`${uid}-cal`" aria-haspopup="dialog" :aria-expanded="open" :disabled="disabled" @click="openCalendar">
+            <button ref="toggle" type="button" :aria-label="`Abrir calendário de ${label}`" :aria-controls="open ? `${uid}-cal` : undefined" aria-haspopup="dialog" :aria-expanded="open" :disabled="disabled" @click="openCalendar">
                 <Calendar :size="20" aria-hidden="true" />
             </button>
         </div>

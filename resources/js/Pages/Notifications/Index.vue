@@ -53,10 +53,10 @@ onMounted(() => {
     <AppLayout>
         <div class="ods-page">
             <!-- Cabeçalho só com as preferências; as ações sobre a lista ficam na linha do filtro, logo acima dela. -->
-            <UiPageHeader title="Notificações" class="max-w-4xl">
+            <UiPageHeader title="Notificações">
                 <UiButton size="sm" variant="ghost" :href="route('settings.notifications')"><Settings :size="18" />Preferências</UiButton>
             </UiPageHeader>
-            <div class="mt-6 max-w-4xl">
+            <div class="mt-6">
                 <UiTabs v-model="filter" :tabs="tabs" />
                 <div v-if="categories.length > 1 || !readonly" class="mt-4 flex flex-wrap items-center gap-2">
                     <UiFilterMenu v-if="categories.length > 1" v-model="category" label="Categoria" :options="categoryOptions" placeholder="Todas as categorias" />

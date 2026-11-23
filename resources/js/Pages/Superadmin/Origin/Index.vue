@@ -203,6 +203,8 @@ const monthLabel = (m: string) => {
                                 <td class="w-full max-w-0">
                                     <p class="truncate font-medium">{{ s.name ?? s.email }}</p>
                                     <p class="truncate text-xs text-ink-700">{{ s.name ? s.email : '' }}{{ s.name && s.origin ? ' · ' : '' }}{{ s.origin ?? (s.name ? '' : 'sem origem') }}</p>
+                                    <p class="text-xs text-ink-700 sm:hidden">Parou em {{ s.step }}</p>
+                                    <p v-if="s.created_at" class="text-xs text-ink-700 md:hidden">{{ formatDateTime(s.created_at) }}</p>
                                 </td>
                                 <td class="hidden whitespace-nowrap sm:table-cell">{{ s.step }}</td>
                                 <td class="hidden whitespace-nowrap md:table-cell">{{ s.created_at ? formatDateTime(s.created_at) : '—' }}</td>

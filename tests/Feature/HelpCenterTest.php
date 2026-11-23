@@ -20,6 +20,19 @@ class HelpCenterTest extends TestCase
         config(['site.docs_domain' => 'docs.odsign.com.br']);
     }
 
+    public function test_invalid_remote_articles_preserve_the_last_valid_copy(): void
+    {
+        Storage::fake('local');
+        Cache::forget(HelpCenter::CACHE_KEY);
+        $fixture = (string) file_get_contents(base_path('tests/Fixtures/artigos.json'));
+        Storage::disk('local')->put(HelpCenter::COPY, $fixture);
+        Http::fake(['*' => Http::response(['articles' => [['title' => 'Artigo incompleto']]])]);
+
+        $help = new HelpCenter;
+        $this->assertNotNull($help->markdown('codigo-nao-chegou'));
+        $this->assertSame($fixture, Storage::disk('local')->get(HelpCenter::COPY));
+    }
+
     public function test_reads_the_site_keeps_a_copy_and_falls_back_to_it(): void
     {
         $fixture = (string) file_get_contents(base_path('tests/Fixtures/artigos.json'));

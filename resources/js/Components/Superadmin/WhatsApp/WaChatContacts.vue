@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ArrowLeft, Contact, MessageSquarePlus, UserPlus } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
+import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -109,13 +110,13 @@ const empty = computed(() => !loading.value && !data.value.contacts.length && !d
         <ul class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
             <li>
                 <button type="button" class="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-ink-050/60" @click="newContact">
-                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-selo text-white"><UserPlus :size="20" /></span>
+                    <UiIconAvatar :icon="UserPlus" tone="selo" />
                     <span class="text-sm font-semibold text-ink-900">Novo contato</span>
                 </button>
             </li>
             <li v-if="data.typed">
                 <button type="button" class="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-ink-050/60" @click="typed(data.typed.number)">
-                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-selo text-white"><MessageSquarePlus :size="20" /></span>
+                    <UiIconAvatar :icon="MessageSquarePlus" tone="selo" />
                     <span class="min-w-0">
                         <span class="block text-sm font-semibold text-ink-900">Conversar com <span class="whitespace-nowrap">{{ data.typed.phone }}</span></span>
                         <span class="block text-sm text-ink-700">Número fora da agenda</span>

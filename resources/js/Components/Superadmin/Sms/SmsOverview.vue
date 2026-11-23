@@ -100,7 +100,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                                     <span class="mt-1 block sm:hidden"><UiBadge :tone="providerState(p).tone" class="whitespace-nowrap">{{ providerState(p).label }}</UiBadge></span>
                                     <span v-if="p.paused" class="mt-1 block text-xs text-ink-700 sm:hidden">
                                         até {{ formatTime(p.paused.until) }} ·
-                                        <button type="button" class="text-accent-600 hover:underline" @click="resume(p)">Retomar agora</button>
+                                        <UiButton variant="link" @click="resume(p)">Retomar agora</UiButton>
                                     </span>
                                     <span class="mt-0.5 block text-xs text-ink-700 tabular-nums">
                                         Saldo {{ providerBalance(p) }}<template v-if="p.snapshot.sms !== null && p.snapshot.sms !== undefined"> (≈ {{ p.snapshot.sms.toLocaleString('pt-BR') }} SMS)</template> · {{ p.month }} no mês
@@ -112,7 +112,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                                     </UiTooltip>
                                     <span v-if="p.paused" class="mt-1 block text-xs text-ink-700">
                                         até {{ formatTime(p.paused.until) }} ·
-                                        <button type="button" class="text-accent-600 hover:underline" @click="resume(p)">Retomar agora</button>
+                                        <UiButton variant="link" @click="resume(p)">Retomar agora</UiButton>
                                     </span>
                                 </td>
                                 <td><UiSwitch :model-value="p.enabled" :disabled="saving" :aria-label="`Usar ${p.label} no envio`" @update:model-value="(v) => toggle(p, !!v)" /></td>

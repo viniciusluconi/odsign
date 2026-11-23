@@ -165,9 +165,10 @@ class EnvelopeApiController extends Controller
         return response()->json(['data' => Presenter::envelope($e->fresh())], 201);
     }
 
-    public function send(Envelope $envelope)
+    public function send(Request $request, Envelope $envelope)
     {
         $this->own($envelope);
+        abort_unless($request->user()->can('send'), 403, 'O seu perfil não tem permissão para enviar envelopes.');
         $this->service->send($envelope);
 
         return response()->json(['data' => Presenter::envelope($envelope->fresh())]);

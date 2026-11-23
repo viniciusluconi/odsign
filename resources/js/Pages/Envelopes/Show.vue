@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, Copy, Download, Printer, FileText, ShieldCheck, MessageSquareText, PenLine, IdCard, Link2, MailCheck, ScanFace, Users, FileSignature, FilePlus2, Eye, BadgeCheck, Trash2 } from '@/icons';
+import { WhatsApp as WhatsAppIcon, Copy, Download, Printer, FileText, ShieldCheck, MessageSquareText, Link2, Users, FileSignature, FilePlus2, Eye, BadgeCheck, Trash2 } from '@/icons';
+import { AUTH_ICONS } from '@/lib/authMethodIcons';
 import { bytes } from '@/lib/format';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
@@ -27,7 +28,7 @@ import { envelopeMenu } from '@/Components/EnvelopeActions';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { formatPhone } from '@/lib/phone';
 import { toast } from '@/lib/toast';
-import type { AuthMethod, EnvelopeInfo, RecipientInfo } from '@/types';
+import type { EnvelopeInfo, RecipientInfo } from '@/types';
 
 interface Audit {
     id: number;
@@ -154,8 +155,6 @@ function retryProof(kind: 'timestamp' | 'seal') {
     router.post(route('envelopes.proofs.retry', [e.value.id, kind]), {}, { preserveScroll: true, onFinish: () => (retrying.value = null) });
 }
 const copyId = () => copyText(e.value.id.toUpperCase(), 'Identificador do envelope');
-/** Os mesmos ícones de Preparar (inclusive o glifo do WhatsApp). */
-const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: WhatsAppIcon, document: IdCard, selfie: ScanFace };
 /** Fotos do documento pessoal ou a selfie com documento (só para quem gerencia o envelope; cada visualização fica no histórico). */
 const docsOf = ref<RecipientInfo | null>(null);
 const docsSelfie = computed(() => docsOf.value?.auth_method === 'selfie' || !!docsOf.value?.identity_documents?.every((d) => d.side === 'selfie'));
@@ -175,7 +174,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
 <template>
     <Head :title="e.subject ?? 'Envelope'" />
     <AppLayout>
-        <div class="ods-page max-w-6xl">
+        <div class="ods-page">
             <UiBackLink :href="route('envelopes.index')" label="Envelopes" />
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="min-w-[12rem] flex-1">

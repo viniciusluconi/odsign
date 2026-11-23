@@ -154,17 +154,15 @@ function bulk(action: 'delete' | 'restore') {
     router.post(route('envelopes.bulk'), { action, ids: selected.value }, { preserveScroll: true, onSuccess: () => (selected.value = []) });
 }
 const exportUrl = computed(() => route('envelopes.export', { ...props.filters }));
-/** "Limpar filtros" volta a busca, a situação e a data ao padrão (o envio em massa sai no X do próprio filtro). */
-const clearable = computed(() => !!(props.filters.status.length || props.filters.q || props.filters.category || (query.value.has('date') && props.filters.date !== '6m')));
-const filtered = computed(() => clearable.value || !!props.filters.lote);
+/** Limpar mantém a aba e a ordenação, inclusive quando a lista está vazia. */
+const clearable = computed(() => !!(props.filters.status.length || props.filters.q || props.filters.category || props.filters.lote || query.value.has('date') || query.value.has('sender')));
 function clearFilters() {
-    const criteria = appliedCriteria();
-    draft.value = { q: '', status: [], category: '', sender: criteria.sender, period: { date: '', from: '', to: '' } };
-    apply({}, draft.value);
+    draft.value = { q: '', status: [], category: '', sender: '', period: { date: '', from: '', to: '' } };
+    apply({ lote: null }, draft.value);
 }
 /** Lista vazia: com filtros, o caminho é limpá-los; sem filtros, o texto e o botão de cada aba. */
 const empty = computed(() => {
-    if (filtered.value) return { title: 'Nenhum resultado', description: 'Tente outro termo ou limpe os filtros.', send: false };
+    if (clearable.value) return { title: 'Nenhum resultado', description: 'Tente outro termo ou limpe os filtros.', send: false };
     if (props.filters.folder === 'deleted') return { title: 'A lixeira está vazia', description: 'Os envelopes excluídos ficam aqui e podem ser restaurados.', send: false };
     if (props.filters.folder === 'action') return { title: 'Nada para você assinar', description: 'Quando alguém enviar um documento para você, ele aparece aqui.', send: false };
     if (props.filters.folder === 'drafts') return { title: 'Nenhum rascunho', description: 'Os envelopes que você começa a preparar e ainda não enviou ficam aqui.', send: canSend.value };

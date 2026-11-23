@@ -92,7 +92,7 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
 <template>
     <Head title="Catálogo de UI" />
     <AppLayout>
-        <div class="mx-auto max-w-6xl space-y-8 ods-page">
+        <div class="space-y-8 ods-page">
             <UiPageHeader title="Catálogo de componentes (somente local)"><UiButton variant="primary">Ação principal</UiButton></UiPageHeader>
             <UiCard title="Cores (tokens)">
                 <div class="flex flex-wrap gap-3">
@@ -150,7 +150,7 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                     <UiBadge>Neutro</UiBadge><UiBadge tone="success">Sucesso</UiBadge><UiBadge tone="danger">Perigo</UiBadge><UiBadge tone="warning">Aviso</UiBadge><UiBadge tone="info">Info</UiBadge><UiBadge tone="accent">Destaque</UiBadge><UiBadge tone="selo">Concluído</UiBadge><UiBadge tone="rascunho">Rascunho</UiBadge>
                     <UiStatus status="completed" label="Concluído" /><UiStatus status="declined" label="Recusado" /><UiStatus status="expired" label="Expirado" /><UiStatus status="voided" label="Anulado" /><UiStatus status="created" label="Rascunho" /><UiStatus status="correct" label="A corrigir" /><UiStatus status="sent" label="Em curso" /><UiStatus status="sent" label="Em curso" :progress="50" :signed-count="1" :total-count="3" :waiting-names="['Maria', 'João']" />
                     <UiAvatar name="Ana Souza" /><UiAvatar name="João" :color-index="1" />
-                    <UiIconAvatar :icon="Building2" :color-index="2" /><UiIconAvatar :icon="Plug" tone="accent" /><UiIconAvatar :icon="CircleCheck" tone="success" /><UiIconAvatar :icon="TriangleAlert" tone="warning" /><UiIconAvatar :icon="Bot" tone="neutral" /><UiIconAvatar :icon="Plug" tone="accent" size="lg" />
+                    <UiIconAvatar :icon="Building2" :color-index="2" /><UiIconAvatar :icon="Plug" tone="accent" /><UiIconAvatar :icon="CircleCheck" tone="success" /><UiIconAvatar :icon="MessageSquareText" tone="selo" /><UiIconAvatar :icon="TriangleAlert" tone="warning" /><UiIconAvatar :icon="Bot" tone="neutral" /><UiIconAvatar :icon="Plug" tone="accent" size="lg" />
                     <UiSpinner size="sm" /><UiSpinner /><UiSpinner size="lg" />
                 </div>
             </UiCard>

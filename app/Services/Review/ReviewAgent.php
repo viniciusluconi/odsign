@@ -380,8 +380,15 @@ class ReviewAgent
         return $sum;
     }
 
+    /**
+     * O esforço escolhido em Revisões de IA › Configurações vale como está; sem escolha (pedidos de antes da opção),
+     * o da integração, nunca abaixo de MIN_EFFORT.
+     */
     protected function effort(): string
     {
+        if (isset($this->review->ai_choice['effort'])) {
+            return $this->ai->effort();
+        }
         $levels = array_keys(AnthropicService::EFFORTS);
 
         return array_search($this->ai->effort(), $levels, true) < array_search(self::MIN_EFFORT, $levels, true) ? self::MIN_EFFORT : $this->ai->effort();

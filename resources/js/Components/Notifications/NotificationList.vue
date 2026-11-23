@@ -36,7 +36,7 @@ const empty = computed(
 
 <template>
     <div :aria-busy="feed.loading">
-        <ul v-if="!feed.loaded && (feed.loading || !feed.error)" aria-label="Carregando notificações">
+        <ul v-if="feed.loading || (!feed.loaded && !feed.error)" aria-label="Carregando notificações">
             <li v-for="i in 3" :key="i" class="flex gap-3 px-4 py-3">
                 <span v-if="!compact" class="h-10 w-10 shrink-0 animate-pulse rounded-full bg-ink-050" />
                 <span class="flex-1 space-y-2 pt-1">
@@ -46,7 +46,7 @@ const empty = computed(
                 </span>
             </li>
         </ul>
-        <div v-else-if="feed.error && !feed.items.length" class="flex flex-col items-center gap-3 px-6 py-10 text-center">
+        <div v-else-if="feed.error" class="flex flex-col items-center gap-3 px-6 py-10 text-center">
             <p class="text-sm text-ink-700">Não foi possível carregar as notificações.</p>
             <UiButton size="sm" variant="secondary" @click="emit('retry')">Tentar de novo</UiButton>
         </div>

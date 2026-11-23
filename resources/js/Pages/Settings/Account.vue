@@ -4,7 +4,11 @@ import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import PlanLock from '@/Components/Plans/PlanLock.vue';
+import { useFeature } from '@/composables/useFeature';
 import UiButton from '@/Components/ui/UiButton.vue';
+
+const { has } = useFeature();
 
 // Dados da empresa: os dados da conta e os padrões dos envelopes novos (valem para toda a conta). Os tokens da API ficam
 // em Configurações › API (Pages/Settings/Api.vue), junto com os webhooks; o e-mail de abertura do documento, nas
@@ -19,8 +23,8 @@ const form = useForm({ name: props.account.name, document: props.account.documen
 
 <template>
     <Head title="Dados da empresa" />
-    <SettingsLayout title="Dados da empresa" width="max-w-4xl" description="Os dados da empresa e os padrões dos envelopes novos valem para toda a conta.">
-        <form class="grid max-w-4xl grid-cols-1 gap-6" @submit.prevent="form.put(route('settings.account.update'), { preserveScroll: true })">
+    <SettingsLayout title="Dados da empresa" description="Os dados da empresa e os padrões dos envelopes novos valem para toda a conta.">
+        <form class="grid grid-cols-1 gap-6" @submit.prevent="form.put(route('settings.account.update'), { preserveScroll: true })">
             <UiCard title="Empresa">
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="sm:col-span-2"><UiInput id="account-name" v-model="form.name" label="Nome" required :error="form.errors.name" /></div>
@@ -36,7 +40,8 @@ const form = useForm({ name: props.account.name, document: props.account.documen
 
             <UiCard title="Padrões dos envelopes" description="Valem para os envelopes novos. Em cada envelope, dá para mudar em Lembretes e expiração.">
                 <div class="-my-4 divide-y divide-linha-tabela">
-                    <div class="py-4">
+                    <PlanLock v-if="!has('reminders')" feature="reminders" label="Lembretes automáticos" class="my-4" />
+                    <div v-else class="py-4">
                         <UiSwitch v-model="form.reminders.enabled" label="Lembretes automáticos" description="Os envelopes novos saem com lembretes para quem ainda não assinou." />
                         <div v-if="form.reminders.enabled || form.errors['reminders.delay'] || form.errors['reminders.frequency']" class="mt-3 grid grid-cols-2 gap-3 sm:max-w-md sm:pl-12">
                             <UiInput id="reminders-delay" v-model.number="form.reminders.delay" type="number" min="1" max="60" inputmode="numeric" label="Primeiro após (dias)" :error="form.errors['reminders.delay']" />

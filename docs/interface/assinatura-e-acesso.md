@@ -55,6 +55,20 @@ botão principal fica só nela; o documento pessoal só pela câmera da página;
 
 ## Integridade
 
+### Revisão de 22/11/2026 23:17
+
+**Achados e correções**
+
+- Em `resources/js/Pages/Signing/Show.vue`, retomar uma assinatura com o desenho já salvo ou concluir um envelope antigo podia confirmar a rubrica sem mostrar as iniciais. Quando a rubrica está pendente, a página reutiliza a confirmação final. `resources/js/Components/Signing/InitialsNote.vue` também expõe as iniciais e a data ao leitor de tela.
+- Na mesma página, a correção do CPF após uma tentativa de conclusão fecha a confirmação anterior. O aviso de anexos lista os obrigatórios que faltam e distingue os opcionais disponíveis dos enviados. Caixas de seleção de campos somente leitura respeitam essa condição.
+- Em `resources/js/Pages/Verify.vue`, a consulta pelo hash aceitava qualquer sequência de 64 caracteres. O campo `resources/js/Components/ui/UiInput.vue` explica o formato hexadecimal. A validação também se aplica ao envio por teclado, e `resources/js/Components/ui/UiButton.vue` indica o carregamento. A consulta e o envio do PDF aguardam um ao outro.
+
+**Verificações executadas** — `vue_tsc`, `eslint` e `build` passaram. A revisão de layout foi feita pelo código. Teclado virtual, câmera física e dimensões renderizadas em 390 px e 1534 × 694 não foram testados em aparelho ou navegador.
+
+**Status** — Correções verificadas no frontend. A validação final do projeto ocorre no encerramento.
+
+**Para decidir** — Permanecem as decisões de produto registradas em 20/11 sobre as molduras, a área segura, os alvos de toque do kit e os envelopes antigos.
+
 ### Revisão de 20/11/2026 21:12
 
 **Status: íntegro.**

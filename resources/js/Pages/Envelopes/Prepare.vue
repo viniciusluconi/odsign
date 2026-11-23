@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, ChevronDown, X, Mail, MessageSquareText, PenLine, IdCard, Send, Link2, MailCheck, ScanFace, Contact, FilePlus2, Plus, Lock, Clock } from '@/icons';
+import { WhatsApp as WhatsAppIcon, Upload, FileText, Trash2, ArrowUp, ArrowDown, UserPlus, ChevronDown, X, Mail, MessageSquareText, Send, Contact, FilePlus2, Plus, Lock, Clock } from '@/icons';
+import { AUTH_ICONS } from '@/lib/authMethodIcons';
 import FocusLayout from '@/Layouts/FocusLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -19,8 +20,10 @@ import UiAutocomplete, { type Suggestion } from '@/Components/ui/UiAutocomplete.
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import { formatPhone, normalizePhone, phoneError, phoneFieldValue } from '@/lib/phone';
 import { http } from '@/lib/http';
+import { scrollToElement } from '@/lib/scroll';
 import { toast } from '@/lib/toast';
 import { bytes } from '@/lib/format';
+import { envelopeFileAccept } from '@/lib/envelopeFiles';
 import { useFeature } from '@/composables/useFeature';
 import tokens from '@/tokens.json';
 import type { AuthMethod, DocumentInfo, EnvelopeInfo, RecipientType } from '@/types';
@@ -251,7 +254,7 @@ async function autoLink(r: RecipientForm) {
 // ---------------------------------------------------------------- documentos
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 // Os formatos de texto são os de DocumentConverter::OFFICE (o servidor confere o conteúdo e a extensão do nome).
-const accept = computed(() => ['.pdf', '.png', '.jpg', '.jpeg', ...(props.docxEnabled ? ['.doc', '.docx', '.odt', '.rtf', '.txt'] : [])].join(','));
+const accept = computed(() => envelopeFileAccept(props.docxEnabled));
 async function upload(files: FileList | File[] | null) {
     if (!files || !files.length) return;
     // Um arquivo por requisição: juntos, vários arquivos passariam do limite do corpo (30 MB) e o proxy responde 413.
@@ -380,7 +383,7 @@ async function focusFirstError() {
     // A seção abre com animação: espera ela abrir para rolar até o campo.
     setTimeout(() => {
         const el = document.querySelector<HTMLElement>('[aria-invalid="true"]') ?? document.querySelector<HTMLElement>('.ods-error');
-        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        scrollToElement(el, 'center');
         if (el && el.matches('input, textarea, select, button')) el.focus({ preventScroll: true });
     }, 250);
 }
@@ -438,7 +441,6 @@ function setChannel(r: RecipientForm, v?: string | number | null) {
 }
 // ---------------------------------------------------------------- forma de autenticação
 const signs = (r: RecipientForm) => r.type === 'signer' || r.type === 'in_person_signer';
-const AUTH_ICONS: Record<AuthMethod, unknown> = { link: Link2, signature: PenLine, email: MailCheck, sms: MessageSquareText, whatsapp: WhatsAppIcon, document: IdCard, selfie: ScanFace };
 /** Uma linha embaixo da forma de autenticação: o que a pessoa faz para assinar. */
 const AUTH_HELP: Record<AuthMethod, string> = {
     link: 'Assina pelo link pessoal, sem outra confirmação.',
@@ -458,7 +460,7 @@ const authOptions = (r: RecipientForm) =>
         return {
             value: k,
             label: props.authMethods[k].label + (!props.authMethods[k].available ? ' (indisponível)' : k === 'email' && emailTokenBlocked(r) ? ' (só com envio por e-mail)' : ''),
-            icon: AUTH_ICONS[k] as never,
+            icon: AUTH_ICONS[k],
             disabled: off && r.auth_method !== k,
         };
     });
@@ -594,7 +596,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
         </template>
 
         <div class="h-full overflow-y-auto">
-            <div class="mx-auto max-w-[1040px] px-4 py-6 sm:px-8 lg:py-8">
+            <div class="ods-frame py-6 lg:py-8">
                 <UiAlert v-if="envelope.status === 'correct'" tone="accent" class="mb-6" title="Corrigindo um envelope enviado">
                     Ninguém consegue assinar enquanto a correção está aberta.<template v-if="documentsLocked"> Quem já assinou e os documentos ficam como estão.</template><template v-else-if="keptSignatures.length"> Quem já assinou fica como está.</template> Ao enviar as correções, quem ainda não assinou recebe um novo convite.
                 </UiAlert>
@@ -626,7 +628,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                 <li v-for="(d, i) in documents" :key="d.id" class="flex items-center gap-3 px-3 py-3 sm:px-4">
                                     <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-ink-050"><FileText :size="20" class="text-ink-500" aria-hidden="true" /></span>
                                     <div class="min-w-0 flex-1">
-                                        <a :href="d.url" target="_blank" rel="noopener" class="line-clamp-2 font-medium break-words hover:underline sm:line-clamp-1" v-tooltip.truncated="d.name">{{ d.name }}<span class="sr-only"> (abre em outra aba)</span></a>
+                                        <a :href="d.url" target="_blank" rel="noopener" class="block font-medium [overflow-wrap:anywhere] hover:underline">{{ d.name }}<span class="sr-only"> (abre em outra aba)</span></a>
                                         <p class="text-xs text-ink-700">{{ d.pages }} {{ d.pages === 1 ? 'página' : 'páginas' }} · {{ bytes(d.size) }}</p>
                                     </div>
                                     <p v-if="documentsLocked" v-tooltip="'Já há assinaturas: para trocar um documento, anule o envelope e envie uma cópia corrigida.'" class="flex shrink-0 items-center gap-1.5 text-xs text-ink-700"><Lock :size="16" class="shrink-0 text-ink-500" aria-hidden="true" />Assinado, não muda</p>
@@ -904,7 +906,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                         <h2 class="ods-section-title">Adicionar mensagem</h2><ChevronDown :size="24" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': sections.message }" />
                     </button>
                     <UiCollapse id="secao-message" :open="sections.message">
-                        <div class="max-w-[1120px] space-y-4">
+                        <div class="space-y-4">
                             <UiInput id="subject" v-model="form.subject" label="Assunto" :required="!isTemplate" maxlength="100" :counter="100" :error="errors.subject" />
                             <UiTextarea id="message" v-model="form.message" label="Mensagem" maxlength="10000" :counter="10000" :rows="5" placeholder="Escreva uma mensagem para os destinatários" />
                             <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">

@@ -81,8 +81,8 @@ function show() {
     pos.value = { visibility: 'hidden' };
     open.value = true;
     nextTick(place);
-    const idx = allOptions.value.findIndex((o) => o.value === (model.value ?? null));
-    active.value = idx >= 0 ? idx : firstEnabled(0, 1);
+    const idx = allOptions.value.findIndex((o) => !o.disabled && o.value === (model.value ?? null));
+    active.value = idx >= 0 ? idx : allOptions.value.findIndex((o) => !o.disabled);
     scrollActive();
 }
 function hide(focus = false) {
@@ -93,8 +93,8 @@ function toggle() {
     if (open.value) hide();
     else show();
 }
-function choose(o: SelectOption) {
-    if (o.disabled) return;
+function choose(o: SelectOption | undefined) {
+    if (!o || props.disabled || o.disabled) return;
     hide(true);
     if (o.value !== model.value) {
         model.value = o.value;
@@ -169,6 +169,9 @@ function onScroll(e: Event) {
     if (list.value && list.value.contains(e.target as Node)) return;
     place();
 }
+watch(() => props.disabled, (disabled) => {
+    if (disabled && open.value) hide();
+});
 watch(open, (v) => {
     if (v) {
         document.addEventListener('mousedown', onDocDown);
@@ -210,8 +213,8 @@ const triggerClasses = computed(() => {
             role="combobox"
             aria-haspopup="listbox"
             :aria-expanded="open"
-            :aria-controls="listId"
-            :aria-activedescendant="open && active >= 0 ? `${listId}-${active}` : undefined"
+            :aria-controls="open ? listId : undefined"
+            :aria-activedescendant="open && allOptions[active] && !allOptions[active].disabled ? `${listId}-${active}` : undefined"
             :aria-invalid="error ? true : undefined"
             :aria-required="required || undefined"
             :disabled="disabled"
@@ -232,6 +235,7 @@ const triggerClasses = computed(() => {
                 :id="listId"
                 ref="list"
                 role="listbox"
+                :aria-labelledby="(attrs['aria-labelledby'] as string | undefined)"
                 :aria-label="label ?? (attrs['aria-label'] as string | undefined)"
                 class="ods-menu ods-choice-menu fixed z-[60] overflow-y-auto p-1"
                 :style="pos"

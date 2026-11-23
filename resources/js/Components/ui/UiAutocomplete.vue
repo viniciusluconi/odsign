@@ -97,7 +97,7 @@ function onKey(e: KeyboardEvent) {
                 role="combobox"
                 aria-autocomplete="list"
                 :aria-expanded="open"
-                :aria-required="required || undefined"
+                :required="required"
                 :aria-controls="listId"
                 :aria-activedescendant="open && active >= 0 ? `${listId}-${active}` : undefined"
                 :aria-invalid="error ? true : undefined"

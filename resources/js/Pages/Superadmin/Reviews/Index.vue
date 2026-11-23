@@ -31,8 +31,9 @@ import { toast } from '@/lib/toast';
  * fila, e a revisão completa (ou "Revisar todos") põe a categoria inteira, na ordem da lista.
  */
 const props = defineProps<{
-    aiSettings: Record<'reviews' | 'support', { connection: string; model: string }>;
+    aiSettings: Record<'reviews' | 'support', { connection: string; model: string; effort?: string }>;
     modelCatalog: Record<'openai' | 'anthropic', Record<string, string>>;
+    effortCatalog: Record<'openai' | 'anthropic', Record<string, string>>;
     categories: ReviewCategory[];
     items: ReviewItem[];
     reviews: Record<string, ReviewSummary>;
@@ -163,7 +164,7 @@ function askOne(item: ReviewItem) {
         body: [
             'A IA revisa direto no código local, na branch main: procura problemas, corrige o que encontrar, roda testes, lint, tipos e build e registra a integridade na documentação.',
             NOTE[item.category] ?? '',
-            'Nada é commitado nem publicado: as alterações ficam no código local para você conferir. Leva de minutos a mais de uma hora e consome créditos da API ou os limites da assinatura Claude.',
+            'As alterações ficam no código local para você conferir. A revisão pode levar de minutos a mais de uma hora e usa os créditos da API ou os limites da assinatura escolhida nas configurações de Revisões de IA.',
             running.value ? 'Uma revisão já está em andamento: esta entra na fila e começa sozinha quando chegar a vez.' : 'Depois de concluir, o item só pode ser revisado de novo após 1 hora.',
         ],
         confirm: running.value ? 'Colocar na fila' : 'Iniciar revisão',
@@ -300,7 +301,7 @@ onMounted(() => {
 
         <PageTabs v-model="tab" :tabs="tabs" label="Categorias de revisão" />
 
-        <AiSettings v-if="tab === 'configuracoes'" :settings="aiSettings" :catalog="modelCatalog" />
+        <AiSettings v-if="tab === 'configuracoes'" :settings="aiSettings" :catalog="modelCatalog" :efforts="effortCatalog" />
         <template v-else-if="tab !== 'history'">
             <p v-if="category" class="-mt-1 mb-4 max-w-4xl text-sm text-ink-700">{{ category.description }}</p>
             <!-- Filtros e tabela num painel só, como nas outras listagens. -->

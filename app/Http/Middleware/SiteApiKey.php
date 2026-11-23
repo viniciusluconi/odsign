@@ -24,7 +24,10 @@ class SiteApiKey
             return response()->json(['message' => 'Chave do site inválida.'], 401, ['Cache-Control' => 'no-store, private']);
         }
 
-        return $next($request);
+        $response = $next($request);
+        $response->headers->set('Cache-Control', 'no-store, private');
+
+        return $response;
     }
 
     /** IP de quem está no site (X-Visitor-Ip, repassado pelo site); sem ele ou inválido, o do pedido. */

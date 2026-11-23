@@ -55,16 +55,23 @@ const emit = defineEmits<{ changed: []; rerun: [key: string]; history: [key: str
 const review = ref<ReviewDetail | null>(null);
 const failed = ref(false);
 let timer: ReturnType<typeof setTimeout> | undefined;
+let requestVersion = 0;
 
 async function load() {
     clearTimeout(timer);
-    if (!open.value || !props.reviewId) return;
+    const version = ++requestVersion;
+    const id = props.reviewId;
+    if (!open.value || !id) return;
+    const current = () => version === requestVersion && open.value && props.reviewId === id;
+    failed.value = false;
     try {
+        const detail = await http<ReviewDetail>(route('superadmin.reviews.show', id));
+        if (!current()) return;
         const before = review.value?.status;
-        review.value = await http<ReviewDetail>(route('superadmin.reviews.show', props.reviewId));
-        failed.value = false;
-        if (before && before !== review.value.status) emit('changed');
+        review.value = detail;
+        if (before && before !== detail.status) emit('changed');
     } catch {
+        if (!current()) return;
         failed.value = true;
     }
     // Em andamento: a cada 4 s (o registro cresce). Na fila: a cada 10 s, até começar.
@@ -79,7 +86,10 @@ watch(
     },
     { immediate: true },
 );
-onBeforeUnmount(() => clearTimeout(timer));
+onBeforeUnmount(() => {
+    requestVersion++;
+    clearTimeout(timer);
+});
 
 const title = computed(() => `Revisão · ${review.value?.name || props.name}`);
 const SEVERITY: Record<string, { label: string; tone: 'danger' | 'warning' | 'neutral' }> = {
@@ -168,8 +178,11 @@ const finished = computed(() => !!review.value && !['running', 'queued'].include
 <template>
     <UiDrawer v-model:open="open" :title="title" wide>
         <div v-if="!review" class="flex items-center gap-2 text-sm text-ink-700">
-            <template v-if="failed">Não foi possível carregar a revisão.</template>
-            <template v-else><UiSpinner size="sm" /> Carregando…</template>
+            <template v-if="failed">
+                <span role="alert">Não foi possível carregar a revisão.</span>
+                <UiButton size="sm" @click="load">Tentar de novo</UiButton>
+            </template>
+            <span v-else role="status" class="flex items-center gap-2"><UiSpinner size="sm" /> Carregando…</span>
         </div>
         <div v-else class="space-y-6 text-sm">
             <div class="flex flex-wrap items-center gap-3">
@@ -209,7 +222,7 @@ const finished = computed(() => !!review.value && !['running', 'queued'].include
                     <dd>{{ tokens }}</dd>
                 </template>
             </dl>
-            <button v-if="review.status !== 'queued'" type="button" class="-mt-3 text-sm font-medium text-accent-600 hover:underline" @click="emit('history', review.feature_key)">Ver todas as revisões deste item</button>
+            <UiButton v-if="review.status !== 'queued'" variant="link" class="-mt-3" @click="emit('history', review.feature_key)">Ver todas as revisões deste item</UiButton>
 
             <section v-if="review.summary">
                 <h3 class="mb-1.5 font-semibold">Resultado</h3>
@@ -237,7 +250,8 @@ const finished = computed(() => !!review.value && !['running', 'queued'].include
                 <h3 class="mb-2 font-semibold">Verificações finais</h3>
                 <ul class="space-y-1">
                     <li v-for="c in review.checks" :key="c.key" class="flex items-center gap-2">
-                        <component :is="c.ok ? CircleCheck : CircleX" :size="18" class="shrink-0" :class="c.ok ? 'text-success-600' : 'text-danger-600'" />{{ c.label }}
+                        <component :is="c.ok ? CircleCheck : CircleX" :size="18" class="shrink-0" :class="c.ok ? 'text-success-600' : 'text-danger-600'" aria-hidden="true" />
+                        <span>{{ c.label }}<span class="sr-only"> — {{ c.ok ? 'Passou' : 'Falhou' }}</span></span>
                     </li>
                 </ul>
             </section>

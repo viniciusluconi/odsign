@@ -59,7 +59,7 @@ watch(() => [form.app, form.email], save, { deep: true });
 
 <template>
     <Head title="Preferências de notificação" />
-    <SettingsLayout title="Preferências de notificação" width="max-w-4xl">
+    <SettingsLayout title="Preferências de notificação">
         <template #actions>
             <UiButton variant="ghost" :href="route('notifications.index')">Ver notificações</UiButton>
         </template>
@@ -67,7 +67,7 @@ watch(() => [form.app, form.email], save, { deep: true });
             As notificações chegam no sino do cabeçalho. Aqui você escolhe o que aparece nele e o que também chega por e-mail. Cada mudança é salva na hora e vale só para você.
             <template v-if="sendsEnvelopes">Os destinatários dos seus envelopes continuam recebendo os convites e avisos de sempre.</template>
         </template>
-        <div class="grid max-w-4xl grid-cols-1 gap-6">
+        <div class="grid grid-cols-1 gap-6">
             <UiAlert v-if="impersonating" tone="warning">As preferências são da própria pessoa: no "acessar como" elas não podem ser alteradas.</UiAlert>
             <UiCard v-for="g in groups" :key="g.key" :title="g.label" :description="g.description" :padded="false">
                 <div class="hidden grid-cols-[1fr_96px_96px] gap-4 border-b border-ink-100 px-5 pt-3 pb-2 text-xs font-semibold text-ink-700 sm:grid">

@@ -169,8 +169,8 @@ async function saveSignature() {
 
 <template>
     <Head title="Perfil" />
-    <SettingsLayout title="Perfil e assinatura" width="max-w-4xl">
-        <div class="grid max-w-4xl grid-cols-1 gap-6">
+    <SettingsLayout title="Perfil e assinatura">
+        <div class="grid grid-cols-1 gap-6">
             <UiCard title="Dados pessoais">
                 <div class="grid grid-cols-1 gap-6 xl:grid-cols-[auto_minmax(0,1fr)] xl:gap-8">
                     <!-- Foto: enviada na hora, fora do formulário (clique na foto ou em Trocar foto); ao lado dos campos só em telas largas. -->
