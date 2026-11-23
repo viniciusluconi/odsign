@@ -169,13 +169,14 @@ class PdfService
      */
     protected function stamp(OdsFpdi $pdf, Envelope $envelope, float $pageHeight): float
     {
+        Roboto::register($pdf);
         $px = 0.75; // 1 px em pontos
         $name = (string) config('app.name', 'ODSign');
         $rest = ' · Envelope '.strtoupper($envelope->id);
         $size = 9 * $px;
-        $pdf->SetFont('dejavusans', 'B', $size);
+        $pdf->SetFont(Roboto::FAMILY, 'B', $size);
         $w1 = $pdf->GetStringWidth($name);
-        $pdf->SetFont('dejavusans', '', $size);
+        $pdf->SetFont(Roboto::FAMILY, '', $size);
         $w2 = $pdf->GetStringWidth($rest);
         $w = 24 * $px + $w1 + $w2 + 10 * $px;
         $h = 18 * $px;
@@ -191,10 +192,10 @@ class PdfService
         $pdf->setCellPaddings(0, 0, 0, 0);
         $pdf->SetXY($x + 24 * $px, $y + 5 * $px);
         $pdf->SetTextColor(14, 19, 47); // nanquim
-        $pdf->SetFont('dejavusans', 'B', $size);
+        $pdf->SetFont(Roboto::FAMILY, 'B', $size);
         $pdf->Cell($w1, 12 * $px, $name, 0, 0, 'L', false, '', 0, false, 'T', 'M');
         $pdf->SetTextColor(60, 66, 88); // texto secundário dos documentos
-        $pdf->SetFont('dejavusans', '', $size);
+        $pdf->SetFont(Roboto::FAMILY, '', $size);
         $pdf->Cell($w2, 12 * $px, $rest, 0, 0, 'L', false, '', 0, false, 'T', 'M');
         $pdf->setCellPaddings($paddings['L'], $paddings['T'], $paddings['R'], $paddings['B']);
 
@@ -210,6 +211,7 @@ class PdfService
      */
     protected function initials(OdsFpdi $pdf, Collection $people, float $pageWidth, float $pageHeight, float $stampRight, string $tz): void
     {
+        Roboto::register($pdf);
         $px = 0.75;
         $w = 78 * $px;
         $h = 34 * $px;
@@ -233,11 +235,11 @@ class PdfService
             $pdf->Line($x, $y + $px / 2, $x + $w, $y + $px / 2);
             $pdf->Line($x + $px / 2, $y, $x + $px / 2, $y + $h);
             $pdf->SetTextColor(14, 19, 47); // nanquim
-            $pdf->SetFont('dejavusans', 'B', 12 * $px);
+            $pdf->SetFont(Roboto::FAMILY, 'B', 12 * $px);
             $pdf->SetXY($x + 7 * $px, $y + 4 * $px);
             $pdf->Cell($w - 10 * $px, 15 * $px, $r->initialsText(), 0, 0, 'L', false, '', 1, false, 'T', 'M');
             $pdf->SetTextColor(87, 93, 111); // grafite
-            $pdf->SetFont('dejavusans', '', 7 * $px);
+            $pdf->SetFont(Roboto::FAMILY, '', 7 * $px);
             $pdf->SetXY($x + 7 * $px, $y + 20 * $px);
             $pdf->Cell($w - 10 * $px, 9 * $px, 'Rubrica · '.$r->initialed_at->copy()->timezone($tz)->format('d/m/Y'), 0, 0, 'L', false, '', 1, false, 'T', 'M');
         }
@@ -246,6 +248,7 @@ class PdfService
 
     protected function drawField(OdsFpdi $pdf, Field $field): void
     {
+        Roboto::register($pdf);
         if (! $field->isFilled()) {
             return;
         }
@@ -274,7 +277,7 @@ class PdfService
                     $bottom = 3;
                     if ($field->type === 'signature') {
                         $pdf->ImageSVG(public_path('brand/odsign-simbolo-ultramar.svg'), $x + 4, $y + 3.5, 5, 5);
-                        $pdf->SetFont('dejavusans', 'B', 4.6);
+                        $pdf->SetFont(Roboto::FAMILY, 'B', 4.6);
                         $pdf->setFontSpacing(0.46);
                         $pdf->SetTextColor(87, 93, 111); // grafite
                         $pdf->Text($x + 11, $y + 2.6, 'ASSINADO ELETRONICAMENTE');
@@ -284,7 +287,7 @@ class PdfService
                     }
                     $pdf->Image($img, $x + 4, $y + $top, $w - 8, $h - $top - $bottom, 'PNG', '', '', true, 300, '', false, false, 0, 'CM');
                     if ($field->type === 'signature' && $recipient->signature_hash) {
-                        $pdf->SetFont('dejavusans', '', 4.5);
+                        $pdf->SetFont(Roboto::FAMILY, '', 4.5);
                         $pdf->SetTextColor(87, 93, 111);
                         $pdf->Text($x + 4, $y + $h - 7, 'ID '.strtoupper($recipient->signature_hash));
                     }
@@ -307,7 +310,7 @@ class PdfService
                 break;
             default:
                 $value = $field->value;
-                $pdf->SetFont('dejavusans', '', (int) $field->font_size);
+                $pdf->SetFont(Roboto::FAMILY, '', (int) $field->font_size);
                 $pdf->SetTextColor($r, $g, $b);
                 $pdf->SetXY($x, $y);
                 $pdf->MultiCell($w, $h, $value, 0, 'L', false, 1, $x, $y, true, 0, false, true, $h, 'M', true);
@@ -347,10 +350,10 @@ class PdfService
         $fonts = storage_path('fonts');
         File::ensureDirectoryExists($fonts);
         $pdf = DomPdf::loadView($view, $data)->setPaper('a4')->setOption([
-            'defaultFont' => 'DejaVu Sans', 'isFontSubsettingEnabled' => true, 'isRemoteEnabled' => false, 'fontDir' => $fonts, 'fontCache' => $fonts, 'chroot' => base_path(),
-            // O DomPDF multiplica o line-height pela altura da fonte (ascendente − descendente do hhea, 1,164 em na DejaVu Sans)
-            // vezes esta razão: com 1/1,164 as entrelinhas do CSS da trilha valem exatamente o que está escrito.
-            'fontHeightRatio' => 1 / 1.164,
+            'defaultFont' => 'Roboto', 'isFontSubsettingEnabled' => true, 'isRemoteEnabled' => false, 'fontDir' => $fonts, 'fontCache' => $fonts, 'chroot' => base_path(),
+            // O DomPDF multiplica o line-height pela altura da fonte (ascendente − descendente do hhea, 1,1719 em na Roboto)
+            // vezes esta razão: com 1/1,1719 as entrelinhas do CSS da trilha valem exatamente o que está escrito.
+            'fontHeightRatio' => 1 / 1.1719,
         ]);
         $dompdf = $pdf->getDomPDF();
         // Os quadros de cada página somem depois de desenhados: a posição dos marcadores é guardada durante o render

@@ -3,16 +3,19 @@
     tabelas e estilos inline (compatível com Outlook/Gmail), adaptado para celular pela media query. Só cores da paleta:
     branco #FFFFFF, nanquim #0E132F, ultramar #2F4BE3, luz #8EA5FD, névoa #E9EEFF, grafite #575D6F, selo #098356,
     linha #E4E3E4 (+ as de apoio do handoff: #C9D2FA na frase de apoio, #2A3046 no texto e #F0EEF4 na divisória dos
-    detalhes) e danger #EC004C só no status de recusa/anulação. Fonte do sistema em todo o e-mail, inclusive no código e nos dados
+    detalhes) e danger #EC004C só no status de recusa/anulação. Roboto em todo o e-mail, inclusive no código e nos dados
     técnicos (algarismos tabulares, sem fonte monoespaçada). Todo texto vindo de usuários passa por {{ }} ou htmlLine().
     Cantos: o mesmo raio nos quatro (destaque, cartão, botão, caixas e ícones), sem o canto reto do modelo (17/11/2026).
 --}}
 @php
-    $font = "-apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+    $font = "'Roboto', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif";
     // Tons das linhas de detalhes: status em 700 na cor da situação; "mono" = dados técnicos (ID, hash) em 500 tabular.
     $tones = ['success' => 'color:#098356;font-weight:700;', 'danger' => 'color:#EC004C;font-weight:700;', 'mono' => 'font-weight:500;font-variant-numeric:tabular-nums;word-break:break-all;'];
     $hasCard = $fromName || $lines || $messages || $details;
     $beforeDetails = $fromName || $lines || $messages;
+    // Roboto servida pelo app: o mesmo arquivo variável (todos os pesos, recorte latino) que o build do Vite publica para o
+    // app (resources/fonts/web); sem o manifesto do build, ou no cliente que não baixa fontes, fica a próxima da pilha.
+    $webFont = rescue(fn () => \Illuminate\Support\Facades\Vite::asset('resources/fonts/web/Roboto-latin-normal.woff2'), null, false);
 @endphp
 <!doctype html>
 <html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
@@ -27,6 +30,9 @@
 <title>{{ $mailSubject }}</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
 <style>
+@if ($webFont)
+    @font-face { font-family: 'Roboto'; src: url('{{ $webFont }}') format('woff2'); font-weight: 100 900; font-style: normal; }
+@endif
     body { margin: 0 !important; padding: 0 !important; width: 100% !important; background: #FFFFFF; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
     table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
     img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; }

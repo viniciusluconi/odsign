@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './fonts.css';
 @import './tokens.css';
 @import './theme.css';
 /* As manuscritas são exclusivas da assinatura digitada. */
@@ -16,7 +17,7 @@
 @source '../views/**/*.blade.php';
 
 
-/* Famílias no tema compartilhado (theme.css e tokens.css): font-sans, font-display e font-mono usam a fonte do sistema. Títulos (h1 a h4)
+/* Famílias no tema compartilhado (theme.css e tokens.css): font-sans, font-display e font-mono usam a Roboto (fonts.css). Títulos (h1 a h4)
    usam a de display; o peso vem de cada um (600 em display e títulos, 500 em subtítulos). */
 @layer base {
     h1,

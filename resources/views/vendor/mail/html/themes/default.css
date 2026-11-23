@@ -5,7 +5,7 @@
 body,
 body *:not(html):not(style):not(br):not(tr) {
     box-sizing: border-box;
-    font-family: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif;
     position: relative;
 }
 

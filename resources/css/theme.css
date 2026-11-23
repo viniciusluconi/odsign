@@ -56,7 +56,7 @@
     --radius-md: var(--ui-radius-control);
     --radius-lg: var(--ui-radius-panel);
     --shadow-*: initial;
-    --shadow-sm: 0 1px 3px 0 rgba(14, 19, 47, 0.1), 0 1px 2px -1px rgba(14, 19, 47, 0.1);
+    --shadow-sm: 0 1px 3px 0 color-mix(in srgb, var(--nanquim) 10%, transparent), 0 1px 2px -1px color-mix(in srgb, var(--nanquim) 10%, transparent);
     --shadow-menu: var(--ui-shadow-menu);
     --shadow-modal: var(--ui-shadow-modal);
 }

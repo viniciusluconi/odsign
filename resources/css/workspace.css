@@ -92,7 +92,7 @@
         color: var(--ink-900);
     }
     .ods-menu-toggle { flex-direction: column; gap: 0; }
-    .ods-menu-toggle span { font-size: .625rem; font-weight: 650; text-transform: uppercase; line-height: 1; }
+    .ods-menu-toggle span { font-size: .625rem; font-weight: 600; text-transform: uppercase; line-height: 1; }
     .ods-toolbar { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: .5rem; }
     .ods-toolbar-search { min-width: 0; margin-right: auto; }
     .ods-toolbar-search > div { width: clamp(12rem, 19vw, 19rem); }
@@ -142,7 +142,7 @@
         line-height: 1.45;
     }
     .ods-account-switch:hover { background: color-mix(in srgb, var(--nanquim) 86%, var(--ultramar)); }
-    .ods-account-switch strong { font-size: .875rem; font-weight: 650; }
+    .ods-account-switch strong { font-size: .875rem; font-weight: 600; }
     .ods-account-icon { display: grid; flex: none; place-items: center; width: 2.25rem; height: 2.25rem; color: var(--ultramar); background: var(--branco); border-radius: 50%; }
     .ods-rail { --rail-gutter: .875rem; }
     .ods-rail-nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .5rem var(--rail-gutter) 1.25rem; }
@@ -328,7 +328,6 @@
     .ods-page-navigation button:disabled { color: var(--ink-500); opacity: .65; }
     .ods-page-number { display: grid; place-items: center; min-width: 2.25rem; min-height: 2.5rem; border: 1px solid var(--panel-edge); border-radius: var(--ui-radius-small); background: var(--workspace); font-variant-numeric: tabular-nums; }
     .ods-page-total { justify-self: end; color: var(--ink-700); font-variant-numeric: tabular-nums; }
-    .ods-workspace .ods-page-title { font-weight: 650; }
     .ods-workspace .ods-button--secondary { border-color: var(--accent-600); color: var(--accent-600); }
     .ods-workspace .ods-table .ods-button { --button-height: var(--control-sm); }
     .ods-workspace .ods-table .ods-button--secondary { border-color: transparent; }
@@ -519,6 +518,9 @@
 }
 @media (pointer: coarse) {
     .ods-period-options [role='radiogroup'] label, .ods-calendar-grid button { min-height: 44px; }
+    /* Mês e ano anterior e seguinte do calendário: 32 × 36 com o mouse, 40 × 40 no toque (cabem os quatro e os campos
+       de mês e ano nos 350 px do calendário). */
+    .ods-calendar-nav button { min-width: 40px; min-height: 40px; }
 }
 @media (forced-colors: active) {
     :root[data-ods-workspace] :is(.ods-field, .ods-filter-control, .ods-date-field):is(:focus, :focus-within, [aria-expanded='true'], [data-open='true']) { outline: 2px solid Highlight; outline-offset: 0; }

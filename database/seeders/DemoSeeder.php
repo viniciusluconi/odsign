@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Models\Webhook;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
+use App\Services\Pdf\Roboto;
 use App\Services\SigningService;
 use App\Support\Tenant;
 use Illuminate\Database\Seeder;
@@ -286,20 +287,21 @@ class DemoSeeder extends Seeder
         $pdf->SetMargins(72, 72, 72);
         $pdf->SetAutoPageBreak(true, 72);
         $pdf->SetTitle($title);
+        $font = Roboto::register($pdf);
         $clauses = ['Do objeto', 'Das obrigações das partes', 'Do preço e da forma de pagamento', 'Do prazo e da rescisão', 'Da confidencialidade', 'Do foro'];
         $pdf->AddPage();
-        $pdf->SetFont('dejavusans', 'B', 16);
+        $pdf->SetFont($font, 'B', 16);
         $pdf->MultiCell(0, 22, mb_strtoupper($title), 0, 'L');
-        $pdf->SetFont('dejavusans', '', 10);
+        $pdf->SetFont($font, '', 10);
         $pdf->Cell(0, 18, 'Cidade: ____________________', 0, 1, 'R');
         $pdf->Ln(6);
         foreach ($clauses as $i => $c) {
             if ($i === 4) {
                 $pdf->AddPage();
             }
-            $pdf->SetFont('dejavusans', 'B', 11);
+            $pdf->SetFont($font, 'B', 11);
             $pdf->Cell(0, 18, 'Cláusula '.($i + 1).' — '.$c, 0, 1);
-            $pdf->SetFont('dejavusans', '', 10);
+            $pdf->SetFont($font, '', 10);
             $pdf->MultiCell(0, 14, fake('pt_BR')->paragraphs(2, true), 0, 'J');
             $pdf->Ln(6);
         }
