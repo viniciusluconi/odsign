@@ -350,6 +350,23 @@ class SmsIntegrationTest extends TestCase
         return $plan;
     }
 
+    public function test_signup_prune_removes_only_unfinished_registrations_older_than_seven_days(): void
+    {
+        $this->freezeTime();
+        $old = Signup::create(['email' => 'antigo@teste.test']);
+        $boundary = Signup::create(['email' => 'limite@teste.test']);
+        $completed = Signup::create(['email' => 'concluido@teste.test', 'completed_at' => now()->subDays(8)]);
+        $old->forceFill(['created_at' => now()->subDays(7)->subSecond()])->save();
+        $boundary->forceFill(['created_at' => now()->subDays(7)])->save();
+        $completed->forceFill(['created_at' => now()->subDays(8)])->save();
+
+        $this->artisan('signup:prune')->assertSuccessful();
+
+        $this->assertModelMissing($old);
+        $this->assertModelExists($boundary);
+        $this->assertModelExists($completed);
+    }
+
     public function test_public_signup_is_unavailable_without_sms(): void
     {
         Setting::put('signup.enabled', '1');
@@ -433,6 +450,20 @@ class SmsIntegrationTest extends TestCase
         $this->post(route('signup.details'), ['first_name' => 'Li', 'last_name' => 'Mite', 'phone' => '(11) 95555-4444', 'password' => '123456'])->assertSessionHasErrors('phone');
     }
 
+    public function test_signup_limits_sms_from_one_ip_across_different_phones(): void
+    {
+        $this->signupReady();
+        $details = ['first_name' => 'Ana', 'last_name' => 'Silva', 'password' => '123456'];
+        foreach (range(1, SignupService::MAX_SMS_PER_IP_HOUR) as $i) {
+            $this->post(route('signup.start'), ['email' => 'cadastro'.$i.'@teste.test'])->assertSessionHasNoErrors();
+            $this->post(route('signup.details'), $details + ['phone' => '1198765430'.$i])->assertSessionHasNoErrors();
+            $this->travel(61)->seconds();
+        }
+
+        $this->post(route('signup.details'), $details + ['phone' => '11987654309'])->assertSessionHasErrors(['phone' => 'Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora.']);
+        $this->assertCount(SignupService::MAX_SMS_PER_IP_HOUR, $this->sends());
+    }
+
     public function test_signup_completion_rechecks_the_phone_and_the_signup_switch(): void
     {
         $this->signupReady();
@@ -450,7 +481,11 @@ class SmsIntegrationTest extends TestCase
         $this->post(route('signup.start'), ['email' => 'desligado@teste.test']);
         $this->post(route('signup.details'), ['first_name' => 'Des', 'last_name' => 'Ligado', 'phone' => '(11) 96666-5555', 'password' => '123456'])->assertSessionHasNoErrors();
         $code = $this->lastCode();
+        $this->travel(61)->seconds();
         Setting::put('signup.enabled', '0');
+        $sent = count($this->sends());
+        $this->post(route('signup.resend'))->assertSessionHasErrors(['code' => 'O cadastro está indisponível no momento. Tente mais tarde.']);
+        $this->assertCount($sent, $this->sends());
         $this->post(route('signup.verify'), ['code' => $code])->assertSessionHasErrors('code');
         $this->assertGuest();
         $this->assertFalse(User::where('email', 'desligado@teste.test')->exists());

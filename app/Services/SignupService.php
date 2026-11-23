@@ -95,14 +95,13 @@ class SignupService
     public function guardSms(string $phone, ?string $ip): void
     {
         $key = 'signup-sms:'.($ip ?: 'sem-ip');
-        if (RateLimiter::tooManyAttempts($key, self::MAX_SMS_PER_IP_HOUR)) {
-            throw new RuntimeException('Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora.');
-        }
         $today = SmsMessage::where('action', 'signup_verification')->where('to', $phone)->where('created_at', '>=', now()->subDay())->count();
         if ($today >= self::MAX_SMS_PER_PHONE_DAY) {
             throw new RuntimeException('Muitos códigos pedidos para este celular. Tente de novo amanhã ou use outro número.');
         }
-        RateLimiter::hit($key, 3600);
+        if (RateLimiter::hit($key, 3600) > self::MAX_SMS_PER_IP_HOUR) {
+            throw new RuntimeException('Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora.');
+        }
     }
 
     /**
@@ -112,9 +111,14 @@ class SignupService
      */
     public function complete(Signup $signup): User
     {
-        $plan = ($this->enabled() ? $this->plan() : null) ?? throw new RuntimeException('O cadastro está indisponível no momento. Tente mais tarde.');
+        $plan = $this->plan() ?? throw new RuntimeException('O cadastro está indisponível no momento. Tente mais tarde.');
 
         $user = DB::transaction(function () use ($signup, $plan) {
+            // A mesma linha serializa as conclusões e o desligamento do cadastro pelo Superadmin.
+            $enabled = Setting::whereKey('signup.enabled')->lockForUpdate()->first();
+            if ($enabled?->value !== '1') {
+                throw new RuntimeException('O cadastro está indisponível no momento. Tente mais tarde.');
+            }
             if (User::withTrashed()->where('email', $signup->email)->exists()) {
                 throw new RuntimeException('Este e-mail já tem uma conta. Entre com ele ou recupere a senha.');
             }

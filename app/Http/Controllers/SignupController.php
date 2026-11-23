@@ -19,6 +19,7 @@ use App\Support\Phone;
 use App\Support\SignupOrigin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
@@ -247,6 +248,10 @@ class SignupController extends Controller
             return redirect()->route('signup');
         }
 
+        if (! $this->signups->available()) {
+            return back()->withErrors(['code' => 'O cadastro está indisponível no momento. Tente mais tarde.']);
+        }
+
         return $this->sendCode($request, $signup, 'code');
     }
 
@@ -270,11 +275,18 @@ class SignupController extends Controller
 
     protected function sendCode(Request $request, Signup $signup, string $errorField): RedirectResponse
     {
+        $phone = (string) $signup->phone;
+        $lock = Cache::lock('signup-sms-phone:'.hash('sha256', $phone), 120);
+        if (! $lock->get()) {
+            return back()->withErrors([$errorField => 'Já há um envio em andamento para este celular. Aguarde um instante.']);
+        }
         try {
-            $this->signups->guardSms((string) $signup->phone, $request->ip());
-            $this->codes->send('signup', $signup, (string) $signup->phone, ['signup_id' => $signup->id], ['nome' => $signup->first_name]);
+            $this->signups->guardSms($phone, $request->ip());
+            $this->codes->send('signup', $signup, $phone, ['signup_id' => $signup->id], ['nome' => $signup->first_name]);
         } catch (RuntimeException $e) {
             return back()->withErrors([$errorField => $e->getMessage()]);
+        } finally {
+            $lock->release();
         }
         $request->session()->forget('signup.editing');
 
