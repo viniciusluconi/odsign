@@ -6,7 +6,7 @@ Espelha no Asaas (API v3) as cobranças do Superadmin: clientes, assinaturas dos
 
 | Onde | O quê |
 |---|---|
-| `App\Services\Billing\AsaasClient` | cliente HTTP mínimo. `fromConfig()` (config `services.asaas.*`), `configured()`, `baseUrl()` (`production` → `https://api.asaas.com/v3`; qualquer outro valor → `https://api-sandbox.asaas.com/v3`), `testConnection()` (`GET /myAccount/commercialInfo/`, "Recuperar dados comerciais": `name`/`email` da conta dona da API key), `createCustomer`, `createSubscription`, `updateSubscription`, `cancelSubscription`, `createPayment`, `cancelPayment`, `receiveInCash`, `subscriptionPayments`. Cabeçalho `access_token`, `connectTimeout` 10 s e `timeout` 20 s. Registrado no container (`AppServiceProvider`) como `AsaasClient::fromConfig()` |
+| `App\Services\Billing\AsaasClient` | cliente HTTP mínimo. `fromConfig()` (config `services.asaas.*`), `configured()`, `baseUrl()` (`production` → `https://api.asaas.com/v3`; qualquer outro valor → `https://api-sandbox.asaas.com/v3`), `testConnection()` (`GET /myAccount/commercialInfo/`, "Recuperar dados comerciais": `name`/`email` da conta dona da API key), `createCustomer`, `updateCustomer` (`PUT /customers/{id}`), `createSubscription`, `updateSubscription`, `cancelSubscription`, `createPayment`, `cancelPayment`, `receiveInCash`, `subscriptionPayments`. Cabeçalho `access_token`, `connectTimeout` 10 s e `timeout` 20 s. Registrado no container (`AppServiceProvider`) como `AsaasClient::fromConfig()` |
 | `App\Services\Billing\BillingService` | `ensureCustomer`, `subscribe`, `oneOff`, `cancelPayment`, `markPaid`, `handleWebhook`, `suspendOverdue` |
 | `POST /webhooks/asaas` (`AsaasWebhookController`, rota `webhooks.asaas`) | webhook do Asaas, sem CSRF, cabeçalho `asaas-access-token` |
 | `billing:suspend-overdue` (`routes/console.php`) | diário às 03:00 (`bootstrap/app.php`, `withSchedule`): marca as cobranças só locais em atraso como vencidas (`BillingService::markLocalOverdue`) e suspende (`suspendOverdue`, lê `services.asaas.overdue_days`) |
@@ -62,16 +62,26 @@ retomada). Campos do cartão na ordem número → validade → CVV → nome (Bay
     **Nada do cartão é gravado**: nem número/CVV (só passam na requisição JSON, fora da sessão, `dontFlash` em
     `bootstrap/app.php`), nem o `creditCardToken` que o Asaas devolve (só o id da assinatura é lido). A página limpa
     número, validade e CVV da memória depois do envio.
-  - **Recusa** (HTTP 400): nada é criado; a mensagem do Asaas aparece sem o prefixo técnico, com orientação. 5 recusas
-    por conta em 1 h pausam o cartão (`RateLimiter`, 429); Pix e boleto seguem liberados.
+  - **Recusa** (HTTP 400/422): nada é criado; a mensagem do Asaas aparece sem o prefixo técnico, com orientação. 5 recusas
+    por conta em 1 h pausam o cartão (`RateLimiter`, 429); Pix e boleto seguem liberados. Desde 20/11/2026, só a recusa
+    dos dados conta para a pausa e dispara o aviso `card_declined`: chave inválida (401/403), registro de outro ambiente
+    (404), limite de requisições (429), falta de rede e 5xx mostram "Não foi possível processar o pagamento agora. Tente
+    de novo em alguns minutos.", sem orientação de cartão.
+  - **CPF ou CNPJ**: informado na página de pagamento para uma conta cujo cliente do Asaas já existia (criado sem
+    documento), vai também para o cliente (`PUT /customers/{id}`, `BillingService::syncCustomerDocument`); falha não
+    impede nada (a cobrança devolve o erro do Asaas, se houver).
   - **Sem resposta** (timeout/rede/5xx → `AsaasUncertainException`): a assinatura pode ter sido criada e cobrada. O
     pedido fica pendente sem id remoto, a página mostra "Confirmando…" e consulta a situação; `reconcile` procura
     `GET /subscriptions?customer=&externalReference=sub:ID`: achou → grava o id e espelha a cobrança; não achou depois
     de 3 min → descarta o pedido (nada foi cobrado). Enquanto não se sabe, nova tentativa é recusada.
   - **Pix**: `GET /payments/{id}/pixQrCode` (imagem base64 + copia e cola + validade), em cache por 10 min.
   - **Boleto**: `GET /payments/{id}/identificationField` + `bankSlipUrl` de `GET /payments/{id}`, em cache por 1 h.
-- **Um pedido por vez**: mesmo plano e mesma forma (Pix/boleto) com cobrança em aberto reaproveita a cobrança; outra
-  forma ou plano cancela o pedido anterior. Pedido no cartão com a 1ª cobrança ainda pendente não é substituído nos
+- **Um pedido por vez**: `checkout` roda sob a trava `checkout:ID da conta` (150 s; o envio seguinte espera até
+  `services.asaas.checkout_lock_wait`, 10 s, e depois recebe "aguarde"), então dois envios simultâneos não criam dois
+  pedidos nem duas assinaturas no Asaas; a ativação do pedido pago cancela qualquer outro pedido da conta que tenha
+  sobrado (aqui e no Asaas). Mesmo plano e mesma forma (Pix/boleto) com cobrança em aberto reaproveita a cobrança; outra
+  forma ou plano cancela o pedido anterior. **Cancelar pedido** de uma tentativa no cartão ainda sem resposta do Asaas
+  confere antes (`reconcile`): cobrada → o plano é ativado; ainda sem saber → "aguarde"; não chegou ao Asaas → cancela. Pedido no cartão com a 1ª cobrança ainda pendente não é substituído nos
   primeiros 10 min (para não cancelar uma cobrança que a operadora ainda vai aprovar). Se mesmo assim uma cobrança de
   pedido cancelado for paga, fica no log `checkout_paid_after_cancel` para a equipe resolver.
 - **Situação** (`status`, consultada pela página a cada 3–15 s): `refreshPending` atualiza pelo Asaas no máximo a cada
@@ -98,7 +108,7 @@ retomada). Campos do cartão na ordem número → validade → CVV → nome (Bay
 
 ## Testes
 
-- `tests/Feature/CheckoutTest.php`: página de pagamento (Pix com QR Code, boleto com linha digitável e PDF, cartão enviado sem token e nada gravado em banco/log/sessão, próximo vencimento um ano depois do plano anual pago, recusa sem efeito e pausa após recusas, cartão sem resposta não repetido e conferido por referência, descarte após 3 min, isolamento entre contas, só administradores). Vencimentos comparados com o dia de Brasília (`Dates::today()`), não com o de UTC.
+- `tests/Feature/CheckoutTest.php`: página de pagamento (Pix com QR Code, boleto com linha digitável e PDF, cartão enviado sem token e nada gravado em banco/log/sessão, próximo vencimento um ano depois do plano anual pago, recusa sem efeito e pausa após recusas, cartão sem resposta não repetido e conferido por referência, descarte após 3 min, isolamento entre contas, só administradores; desde 20/11/2026, envios simultâneos da mesma conta sob a trava, pedido que sobrou cancelado ao ativar outro, cancelar pedido no cartão sem resposta conferindo antes, falhas que não são do cartão sem contar como recusa e com texto genérico, plano na lixeira, documento enviado ao cliente já existente e entrada pelo site só para administradores e planos à venda). Vencimentos comparados com o dia de Brasília (`Dates::today()`), não com o de UTC.
 - `tests/Feature/AsaasIntegrationTest.php`: cliente (sandbox/produção, container, mensagens de erro sem a chave, timeout), teste de conexão pelo painel (`/myAccount/commercialInfo/`), validação ao salvar, assinatura/avulsa pelo painel com valores em reais, recusa do Asaas sem efeito parcial, troca de plano, baixa manual/cancelamento só de cobranças em aberto, webhook (token, eventos desconhecidos/malformados, espelhamento único, idempotência, fora de ordem, mapeamento de status, vínculo por referência sem cruzar contas, sem tenant), suspensão (dias, conta paga, conta do Superadmin, limite "mais de N dias", cobranças só locais marcadas como vencidas) e reativação (só automática, só depois de quitar tudo, sem contar a cobrança de pedido abandonado), pedido pendente preservado quando o Asaas recusa a assinatura, pedido cancelado nunca como assinatura em vigor (ativação do pedido pago, troca pelo painel e avulsa), uma assinatura em vigor por conta mesmo com duplicadas, próximo vencimento acompanhando as mensalidades, suspensão/reativação no histórico da própria conta, datas no fuso de exibição (dia do pagamento, recebido no mês), agendamento diário.
 - `tests/Feature/CouponTest.php`: cadastro dos cupons no Superadmin (validações, código e desconto fixos, lixeira com Desfazer, permissão de Planos), conferência de cada regra na página de pagamento e pelo link `?cupom=`, valor final no Asaas e nas renovações, uso só com o pagamento, vaga segura pelo pedido (e devolvida ao cancelar, e solta depois de 7 dias), aviso de esgotado uma vez por limite, recusas sem efeito (cupom desligado antes de pagar, cartão recusado), teste grátis, cancelar e desfazer com o cupom, troca de plano sem ele e os cupons liberados para o assistente.
 - `tests/Feature/SuperadminTest.php`: fluxo local de cobranças + webhook + suspensão; cliente no sandbox.

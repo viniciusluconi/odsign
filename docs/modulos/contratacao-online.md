@@ -31,3 +31,50 @@ usuário pertence a uma conta só, então o contador não alterna entre as conta
 O cupom do `/contratar/{plano}?cupom=` também segue na origem até a conta nova (antes, ficava só no `url.intended`, que o
 cadastro apagava): a página do plano abre com ele depois do cadastro (`CouponSignupTest`).
 
+## Contratação online: o que faz e pontos de entrada
+
+A conta troca ou contrata o plano sozinha, anual por padrão, a partir do app ou do site. O plano só muda quando o 1º
+pagamento entra. Detalhes do Asaas (formas, cartão sem tokenização, Pix, boleto, webhook): [../integracoes/asaas.md](../integracoes/asaas.md).
+
+| Onde | O quê |
+|---|---|
+| `GET /contratar/{plano}` (`CheckoutController::start`, rota `checkout.start`, pública) | entrada vinda do site: sem sessão, guarda a escolha e vai ao cadastro (`AuthDomain::entryUrl('signup')`); administrador, vai a Plano e cobrança com `?plano=` (e `?cupom=`); quem não administra a conta volta ao Início com o aviso; plano fora de venda ou na lixeira não segue (Plano e cobrança sem escolha, o site ou 404) |
+| Configurações › Plano e cobrança (`show`, `settings.plan`, `Pages/Settings/Plan.vue`) | plano atual (preço da assinatura em vigor ou do plano), uso do mês (`AccountUsage::usage`, os mesmos limites de `Account::limit` que barram os envios e os convites), as 12 últimas cobranças, o pedido aguardando pagamento, teste grátis, cancelamento e o catálogo (`PlanCatalog::toArray`, ciclo anual/mensal) |
+| Página de pagamento (`payment`, `pay`, `status`, `coupon`; `Pages/Settings/Checkout.vue`) | cartão, Pix ou boleto pelo Asaas; `pay` com `throttle:10,1`, `coupon` com `throttle:20,1`, `status` com `throttle:60,1` |
+| `POST /configuracoes/plano/cancelar` (`cancel`) | desiste do pedido ainda não pago |
+| `BillingService::checkout` / `activatePending` / `cancelPending` / `reconcile` / `handleWebhook` | o pedido (`subscriptions.status = pending`), a ativação com o pagamento, a desistência, a conferência do cartão sem resposta e o webhook idempotente |
+| Middleware | todas as rotas de Configurações › Plano e cobrança ficam em `can:account-admin`; `SetTenant::AWAITING_PLAN_ROUTES` deixa a conta suspensa aguardando um plano entrar só nelas |
+
+**Regras importantes**
+
+- Só administradores contratam; pedidos e situação só da própria conta (`status` responde 404 para pedido de outra conta; `cancel` age só no pedido da conta de quem chamou).
+- Contratável é só o plano `selfServiceAvailable()`: ativo, público, contratável, fora da lixeira e pago (o Interno e o gratuito, de preço zero, nunca). A página de pagamento ainda exige que o plano esteja num cartão do catálogo.
+- O valor e o ciclo vêm do plano: preço de tabela em `value`, desconto do plano e do cupom em `discount`, ciclo `YEARLY`/`MONTHLY` conforme `plans.cycle`; o cartão do catálogo junta o mensal e o anual ligado a ele (`monthly_plan_id`).
+- Um pedido por conta de cada vez (trava `checkout:ID`, 20/11/2026); a ativação cancela qualquer outro pedido que tenha sobrado. Pedido cancelado ou descartado nunca ativa (`activatePending` só aceita `pending`; o pagamento que chega mesmo assim fica no log `checkout_paid_after_cancel`). Reentrega do webhook não muda nada.
+- CPF ou CNPJ com dígitos verificadores (`validDocument`), gravado formatado (`formatDocument`) e enviado também ao cliente do Asaas que já existia sem ele. Mensagens do Asaas sem o prefixo técnico, sem a API key e, para falhas de configuração, rede ou serviço, um texto genérico.
+
+## Integridade
+
+### Revisão de 20/11/2026 23:48 — status: ÍNTEGRO
+
+Escopo: `CheckoutController` (`start`, `show`, `payment`, `pay`, `status`, `cancel`, `siteUrl`, `supportUrl`, `validDocument`/`formatDocument`), `BillingService` (`checkout`, `firstInvoiceUrl`, `cancelPending`, `activatePending`, `reconcile`, `handleWebhook`/`applyPaymentEvent`), `AsaasClient`, modelos `Subscription`, `Payment`, `Plan` e `Account`, `PlanCatalog`, `AccountUsage`, `Pages/Settings/Plan.vue`, middleware `can:account-admin` e `tests/Feature/CheckoutTest.php`. Conferidos sem problema: autorização por administrador em todas as rotas, isolamento entre contas em `status` e `cancel`, plano fora de venda/gratuito/Interno não contratável, o plano mudando só com o pagamento, idempotência do webhook, valores e ciclo vindos do plano, uso e limites iguais aos que barram envios e convites, Http::fake com `preventStrayRequests` em todos os testes.
+
+**Achados e correções**
+
+| # | Severidade | Achado | Correção |
+|---|---|---|---|
+| 1 | alta | **Duas assinaturas.** `BillingService::checkout` não tinha trava por conta: dois envios simultâneos (clique duplo, duas abas) liam "sem pedido", criavam dois pedidos e duas assinaturas no Asaas (e podiam criar dois clientes). O pedido que sobrava continuava `pending` com a assinatura viva lá; pago, virava uma segunda cobrança | `checkout` roda sob `Cache::lock('checkout:ID da conta', 150)` e relê a conta dentro da trava; o envio seguinte espera até 10 s (`services.asaas.checkout_lock_wait`) e reaproveita/substitui o pedido, ou recebe "aguarde". `activatePending` cancela, aqui e no Asaas, qualquer outro pedido da conta ainda pendente |
+| 2 | média | **Cancelar pedido** de uma tentativa no cartão que ficou sem resposta do Asaas cancelava só aqui: a assinatura podia existir e já ter cobrado lá, e o pagamento caía num pedido cancelado (plano não ativava) | `cancel` confere antes (`reconcile`): cobrada → ativa o plano e avisa; ainda sem saber → "aguarde"; não chegou ao Asaas (3 min) → cancela. Sem pedido, avisa "Não há pedido aguardando pagamento." em vez de "Pedido cancelado" |
+| 3 | média | Qualquer erro "Asaas:" no cartão contava como recusa: chave inválida (401), registro de outro ambiente (404), limite (429) ou rede ao criar o cliente pausavam o cartão da conta após 5 tentativas, disparavam o WhatsApp "cartão recusado" e diziam "use outro cartão" | só 400/422 (`AsaasRequestException`) contam como recusa; o resto não pausa nem avisa |
+| 4 | baixa | Mensagens de falha técnica chegavam à pessoa como "sem resposta do servidor (tempo esgotado…)" (em minúsculas) ou "resposta sem identificador do registro" | sem resposta, 429, 5xx e resposta inesperada → "Não foi possível processar o pagamento agora. Tente de novo em alguns minutos."; a descrição do Asaas (4xx) com inicial maiúscula |
+| 5 | baixa | Plano na lixeira passava pela validação de `pay` (`exists` ignora `deleted_at`) e respondia 404 em vez do erro no campo | `exists` com `whereNull('deleted_at')` |
+| 6 | baixa | CPF/CNPJ informado na página de pagamento não chegava ao cliente do Asaas criado antes sem documento (assinatura pelo painel), e o Asaas não gera cobrança sem ele | `BillingService::syncCustomerDocument` (`AsaasClient::updateCustomer`, `PUT /customers/{id}`) quando o documento muda; falha não impede nada |
+
+**Testes novos** (`tests/Feature/CheckoutTest.php`, todos com `Http::fake` e `Http::preventStrayRequests()`): envios simultâneos da mesma conta (trava presa: nada criado nem enviado ao Asaas; trava solta: um pedido só e o clique duplo reaproveita o Pix; outra conta não espera), pedido pago cancela o pedido que sobrou (DELETE no Asaas) e reentrega do webhook sem efeito, cancelar pedido no cartão sem resposta (outra conta não cancela, "aguarde", conferência que ativa o plano sem DELETE), falhas que não são do cartão (401 seis vezes sem contar recusa, Pix sem rede, regra 400 com inicial maiúscula), plano na lixeira (pagamento, página e `/contratar`), documento enviado ao cliente existente sem criar outro, entrada pelo site só para administradores e planos à venda (quem não administra recebe 403 em Plano e cobrança, pagamento e cancelar).
+
+**Verificações executadas**: `php artisan test` (834 testes: 833 passaram, 1 ignorado; `CheckoutTest` com 16), `vendor/bin/pint --test`, `npx vue-tsc --noEmit`, `npx eslint resources/js` e `vite build`: todos passaram.
+
+**Observações**
+- `PUT /customers/{id}` segue a referência atual da API v3 ("Atualizar cliente existente"); confirmar com a API key sandbox junto com o restante da pendência do Asaas (`docs/pendencias.md`).
+- `cancel` continua liberado no "acessar como" (desistir de um pedido não pago não muda o plano); cancelar o plano e desfazer seguem bloqueados nele.
+

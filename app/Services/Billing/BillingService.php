@@ -78,6 +78,24 @@ class BillingService
         return $id;
     }
 
+    /**
+     * CPF ou CNPJ informado agora (página de pagamento) para uma conta cujo cliente do Asaas já existe: o cliente pode ter
+     * sido criado sem documento (assinatura pelo painel antes do cadastro completo) e o Asaas não gera cobrança sem ele.
+     * Falha não impede nada: se o Asaas ainda recusar, a contratação devolve a mensagem dele.
+     */
+    public function syncCustomerDocument(Account $account): void
+    {
+        $digits = preg_replace('/\D/', '', (string) $account->document);
+        if (! $account->asaas_customer_id || ! $digits || ! $this->asaas->configured()) {
+            return;
+        }
+        try {
+            $this->asaas->updateCustomer($account->asaas_customer_id, ['cpfCnpj' => $digits]);
+        } catch (\Throwable) {
+            // segue: a cobrança mostra o erro do Asaas, se houver
+        }
+    }
+
     /** Cria ou troca a assinatura da conta para o plano informado. Se o Asaas recusar, nada muda localmente. */
     public function subscribe(Account $account, Plan $plan, array $opts = []): Subscription
     {
@@ -186,6 +204,10 @@ class BillingService
      * com o desconto do plano, fica gravado no pedido (coupon_id, coupon_discount) e o uso só conta quando o pagamento é
      * confirmado (activatePending).
      *
+     * Um pedido por conta de cada vez: tudo roda sob a trava `checkout:ID da conta`, então dois envios simultâneos (clique
+     * duplo, duas abas) não criam dois pedidos nem duas assinaturas no Asaas; o segundo espera o primeiro e reaproveita o
+     * Pix/boleto dele (ou o substitui), ou recebe "aguarde" se o primeiro ainda não terminou.
+     *
      * @param  array{creditCard: array<string, string>, creditCardHolderInfo: array<string, string>}|null  $card
      * @return array{0: Subscription, 1: Payment|null} o pedido e a 1ª cobrança (null se o Asaas ainda não a gerou:
      *                                                 chega pelo webhook)
@@ -194,6 +216,22 @@ class BillingService
      * @throws CouponException cupom que não pode ser usado (mensagem para a pessoa)
      */
     public function checkout(Account $account, Plan $plan, string $billingType = 'UNDEFINED', ?array $card = null, ?string $remoteIp = null, ?string $couponCode = null, ?array $origin = null): array
+    {
+        try {
+            // 150 s: cobre a chamada do cartão (60 s), a criação do cliente e as conferências antes dela.
+            return Cache::lock(self::CHECKOUT_LOCK.$account->id, 150)->block((int) config('services.asaas.checkout_lock_wait', 10),
+                // Relida dentro da trava: o cliente do Asaas (e o documento) pode ter sido gravado pelo envio anterior.
+                fn () => $this->createOrder($account->refresh(), $plan, $billingType, $card, $remoteIp, $couponCode, $origin));
+        } catch (LockTimeoutException) {
+            throw new RuntimeException('Estamos gerando a cobrança do pedido anterior. Aguarde um instante e confira em Plano e cobrança antes de tentar de novo.');
+        }
+    }
+
+    /** Trava da contratação online por conta (BillingService::checkout). */
+    public const CHECKOUT_LOCK = 'checkout:';
+
+    /** @return array{0: Subscription, 1: Payment|null} */
+    protected function createOrder(Account $account, Plan $plan, string $billingType, ?array $card, ?string $remoteIp, ?string $couponCode, ?array $origin): array
     {
         if (! $this->asaas->configured()) {
             throw new RuntimeException('A contratação online está indisponível no momento. Fale com o suporte.');
@@ -509,6 +547,10 @@ class BillingService
         $this->retireOthers($account, $sub);
         $sub->update(['status' => 'active']);
         $account->update(['plan_id' => $sub->plan_id]);
+        // Outro pedido da conta ainda aguardando pagamento (sobra de uma corrida antiga) perde o sentido: cancelado aqui e
+        // no Asaas, para nunca virar uma segunda assinatura cobrando.
+        Subscription::where('account_id', $account->id)->where('status', 'pending')->whereKeyNot($sub->id)->get()
+            ->each(fn (Subscription $other) => $this->cancelPending($other));
         ActivityLog::record('checkout_paid', $account, ['plan' => $sub->plan?->name], 'Plano ativado após o pagamento: '.$sub->plan?->name);
         // Cupom: o uso conta agora, com o pagamento confirmado. Uma falha aqui nunca impede a ativação.
         try {

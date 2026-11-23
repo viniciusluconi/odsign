@@ -101,6 +101,12 @@ class AsaasClient
         return $this->call('post', '/customers', $data);
     }
 
+    /** PUT /customers/{id} ("Atualizar cliente existente"): só os campos enviados mudam. */
+    public function updateCustomer(string $id, array $data): array
+    {
+        return $this->call('put', "/customers/{$id}", $data);
+    }
+
     public function createSubscription(array $data): array
     {
         return $this->call('post', '/subscriptions', $data);

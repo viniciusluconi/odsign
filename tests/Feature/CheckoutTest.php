@@ -12,8 +12,10 @@ use App\Support\Dates;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\TestPlans;
 use Tests\TestCase;
@@ -308,6 +310,166 @@ class CheckoutTest extends TestCase
         // Só administradores da conta.
         $sender = User::factory()->create(['account_id' => $admin->account_id, 'role' => 'sender', 'phone_verified_at' => now()]);
         $this->actingAs($sender)->postJson(route('settings.plan.checkout'), ['plan_id' => $this->firmaAnual->id, 'method' => 'pix'])->assertForbidden();
+    }
+
+    public function test_simultaneous_checkouts_of_the_same_account_never_create_two_orders(): void
+    {
+        $this->fakeAsaas();
+        config(['services.asaas.checkout_lock_wait' => 0]);
+        $admin = $this->admin(['document' => '529.982.247-25']);
+
+        // Outro envio da mesma conta em andamento (a trava está com ele): este espera e, sem a vez, nada cria.
+        $lock = Cache::lock(BillingService::CHECKOUT_LOCK.$admin->account_id, 150);
+        $this->assertTrue($lock->get());
+        $this->actingAs($admin)->postJson(route('settings.plan.checkout'), ['plan_id' => $this->firmaAnual->id, 'method' => 'pix'])
+            ->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'Aguarde um instante'));
+        $this->assertSame(0, Subscription::count());
+        Http::assertNotSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions'));
+
+        // Com a vez, o envio seguinte cria o pedido; um terceiro (clique duplo) reaproveita o mesmo Pix.
+        $lock->release();
+        $id = $this->actingAs($admin)->postJson(route('settings.plan.checkout'), ['plan_id' => $this->firmaAnual->id, 'method' => 'pix'])->assertOk()->json('order.id');
+        $this->actingAs($admin)->postJson(route('settings.plan.checkout'), ['plan_id' => $this->firmaAnual->id, 'method' => 'pix'])->assertJsonPath('order.id', $id);
+        $this->assertSame(1, Subscription::where('account_id', $admin->account_id)->count());
+
+        // A trava é por conta: com a desta presa, outra conta contrata normalmente.
+        $this->assertTrue($lock->get(), 'a trava é solta ao terminar');
+        $other = $this->admin(['document' => '529.982.247-25']);
+        $this->actingAs($other)->postJson(route('settings.plan.checkout'), ['plan_id' => $this->firmaAnual->id, 'method' => 'pix'])->assertOk();
+        $lock->release();
+    }
+
+    public function test_paid_order_cancels_any_other_order_left_pending(): void
+    {
+        $this->fakeAsaas('PENDING', 'PIX', ['*/subscriptions/sub_old' => Http::response(['deleted' => true])]);
+        $admin = $this->admin(['document' => '529.982.247-25', 'asaas_customer_id' => 'cus_1']);
+        $order = fn (string $remote) => Subscription::create(['account_id' => $admin->account_id, 'plan_id' => $this->firmaAnual->id, 'status' => 'pending', 'value' => 299, 'discount' => 0, 'courtesy' => false, 'billing_type' => 'PIX', 'next_due_date' => Dates::today(), 'asaas_subscription_id' => $remote]);
+        // Sobra de uma corrida antiga: dois pedidos aguardando pagamento na mesma conta.
+        $old = $order('sub_old');
+        $paid = $order('sub_1');
+
+        $this->postJson(route('webhooks.asaas'), ['event' => 'PAYMENT_RECEIVED', 'payment' => ['id' => 'pay_1', 'status' => 'RECEIVED', 'value' => 299, 'dueDate' => Dates::today(), 'subscription' => 'sub_1', 'customer' => 'cus_1', 'paymentDate' => Dates::today()]], ['asaas-access-token' => 'tok-123'])->assertOk();
+
+        $this->assertSame(['active', 'canceled'], [$paid->fresh()->status, $old->fresh()->status]);
+        $this->assertSame($this->firmaAnual->id, $admin->account->fresh()->plan_id);
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/subscriptions/sub_old'));
+
+        // Reentrega do mesmo pagamento: nada muda (o pedido já é a assinatura em vigor).
+        $this->postJson(route('webhooks.asaas'), ['event' => 'PAYMENT_RECEIVED', 'payment' => ['id' => 'pay_1', 'status' => 'RECEIVED', 'value' => 299, 'subscription' => 'sub_1', 'customer' => 'cus_1']], ['asaas-access-token' => 'tok-123'])->assertOk();
+        $this->assertSame(1, Subscription::where('account_id', $admin->account_id)->where('status', 'active')->count());
+        $this->assertSame(1, Payment::where('asaas_payment_id', 'pay_1')->count());
+    }
+
+    public function test_canceling_an_unconfirmed_card_order_checks_the_asaas_first(): void
+    {
+        config(['services.asaas.key' => '$aact_TESTE']);
+        Http::preventStrayRequests();
+        $found = false;
+        Http::fake(function (HttpRequest $r) use (&$found) {
+            $url = $r->url();
+            if (str_contains($url, '/subscriptions?')) {
+                return Http::response(['data' => $found ? [['id' => 'sub_9', 'customer' => 'cus_1', 'externalReference' => $r['externalReference']]] : []]);
+            }
+            if (str_ends_with($url, '/subscriptions/sub_9/payments')) {
+                return Http::response(['data' => [['id' => 'pay_9', 'status' => 'CONFIRMED', 'value' => 299, 'dueDate' => Dates::today(), 'subscription' => 'sub_9', 'customer' => 'cus_1', 'billingType' => 'CREDIT_CARD']]]);
+            }
+
+            return Http::response([], 404);
+        });
+        $admin = $this->admin(['document' => '529.982.247-25', 'asaas_customer_id' => 'cus_1']);
+        $sub = Subscription::create(['account_id' => $admin->account_id, 'plan_id' => $this->firmaAnual->id, 'status' => 'pending', 'value' => 299, 'discount' => 0, 'courtesy' => false, 'billing_type' => 'CREDIT_CARD', 'next_due_date' => Dates::today()]);
+
+        // Administrador de outra conta não vê nem cancela o pedido.
+        $other = $this->admin();
+        $this->actingAs($other)->post(route('settings.plan.cancel'))->assertSessionHas('error', 'Não há pedido aguardando pagamento.');
+        $this->assertSame('pending', $sub->fresh()->status);
+
+        // Ainda sem resposta do Asaas: não cancela às cegas (a cobrança pode ter passado).
+        $this->actingAs($admin)->post(route('settings.plan.cancel'))->assertSessionHas('error', fn ($m) => str_contains($m, 'confirmando'));
+        $this->assertSame('pending', $sub->fresh()->status);
+
+        // O Asaas tinha cobrado: a conferência ativa o plano em vez de cancelar.
+        $found = true;
+        $this->actingAs($admin)->post(route('settings.plan.cancel'))->assertSessionHas('success', fn ($m) => str_contains($m, 'já está ativo'));
+        $this->assertSame(['active', 'sub_9'], [$sub->fresh()->status, $sub->fresh()->asaas_subscription_id]);
+        $this->assertSame($this->firmaAnual->id, $admin->account->fresh()->plan_id);
+        Http::assertNotSent(fn (HttpRequest $r) => $r->method() === 'DELETE');
+    }
+
+    public function test_asaas_failures_that_are_not_the_card_do_not_count_as_refusals_and_hide_details(): void
+    {
+        config(['services.asaas.key' => '$aact_TESTE']);
+        Http::preventStrayRequests();
+        $mode = 'unauthorized';
+        Http::fake(function (HttpRequest $r) use (&$mode) {
+            if (str_ends_with($r->url(), '/customers')) {
+                return Http::response(['id' => 'cus_1']);
+            }
+            if ($r->method() === 'POST' && str_ends_with($r->url(), '/subscriptions')) {
+                return match ($mode) {
+                    'unauthorized' => Http::response([], 401),
+                    'offline' => throw new ConnectionException('timeout'),
+                    default => Http::response(['errors' => [['description' => 'o valor mínimo de uma cobrança é R$ 5,00.']]], 400),
+                };
+            }
+
+            return Http::response([], 404);
+        });
+        $admin = $this->admin(['document' => '529.982.247-25']);
+
+        // Chave inválida: mensagem genérica (sem "HTTP" nem "API key"), sem orientação de cartão e sem contar como recusa.
+        for ($i = 0; $i < 6; $i++) {
+            $this->actingAs($admin)->postJson(route('settings.plan.checkout'), $this->card())
+                ->assertStatus(422)->assertJsonPath('message', 'Não foi possível processar o pagamento agora. Tente de novo em alguns minutos.');
+        }
+        $this->assertSame(0, RateLimiter::attempts('checkout-card-refused:'.$admin->account_id));
+        $this->assertSame(0, Subscription::count());
+
+        // Pix sem resposta do Asaas: texto genérico, nunca "sem resposta do servidor".
+        $mode = 'offline';
+        $this->actingAs($admin)->postJson(route('settings.plan.checkout'), ['plan_id' => $this->firmaAnual->id, 'method' => 'pix'])
+            ->assertStatus(422)->assertJsonPath('message', 'Não foi possível processar o pagamento agora. Tente de novo em alguns minutos.');
+
+        // Regra do Asaas (400) fora do cartão: a descrição dele, com inicial maiúscula.
+        $mode = 'rule';
+        $this->actingAs($admin)->postJson(route('settings.plan.checkout'), ['plan_id' => $this->firmaAnual->id, 'method' => 'pix'])
+            ->assertStatus(422)->assertJsonPath('message', 'O valor mínimo de uma cobrança é R$ 5,00.');
+        $this->assertSame(0, Subscription::count());
+    }
+
+    public function test_plan_in_the_trash_is_not_purchasable_and_document_reaches_the_existing_customer(): void
+    {
+        $this->fakeAsaas('PENDING', 'PIX', ['*/customers/cus_1' => Http::response(['id' => 'cus_1'])]);
+        // Cliente do Asaas criado antes, sem CPF/CNPJ (assinatura pelo painel antes do cadastro completo).
+        $admin = $this->admin(['asaas_customer_id' => 'cus_1']);
+
+        $trashed = Plan::factory()->create(['name' => 'Antigo', 'price' => 99, 'is_public' => true, 'purchasable' => true]);
+        $trashed->delete();
+        $this->actingAs($admin)->postJson(route('settings.plan.checkout'), ['plan_id' => $trashed->id, 'method' => 'pix', 'document' => '529.982.247-25'])->assertJsonValidationErrors('plan_id');
+        $this->actingAs($admin)->get(route('settings.plan.payment', ['plano' => $trashed->id]))->assertRedirect(route('settings.plan'));
+        $this->get(route('checkout.start', $trashed->id))->assertNotFound();
+
+        $this->actingAs($admin)->postJson(route('settings.plan.checkout'), ['plan_id' => $this->firmaAnual->id, 'method' => 'pix', 'document' => '529.982.247-25'])->assertOk();
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/customers/cus_1') && $r['cpfCnpj'] === '52998224725');
+        Http::assertNotSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/customers'));
+    }
+
+    public function test_site_entry_sends_only_admins_to_plan_and_billing_and_never_to_plans_off_sale(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->get(route('checkout.start', $this->firmaAnual->id))->assertRedirect(route('settings.plan', ['plano' => $this->firmaAnual->id]));
+
+        // Quem não administra a conta não contrata (nem abre Plano e cobrança ou a página de pagamento).
+        $sender = User::factory()->create(['account_id' => $admin->account_id, 'role' => 'sender', 'phone_verified_at' => now()]);
+        $this->actingAs($sender)->get(route('checkout.start', $this->firmaAnual->id))->assertRedirect(route('home'))->assertSessionHas('error');
+        $this->actingAs($sender)->get(route('settings.plan'))->assertForbidden();
+        $this->actingAs($sender)->get(route('settings.plan.payment', ['plano' => $this->firmaAnual->id]))->assertForbidden();
+        $this->actingAs($sender)->post(route('settings.plan.cancel'))->assertForbidden();
+
+        // Plano fora de venda: volta para os planos, sem levar a escolha.
+        $this->firmaAnual->update(['active' => false]);
+        $this->actingAs($admin)->get(route('checkout.start', $this->firmaAnual->id))->assertRedirect(route('settings.plan'));
+        $this->actingAs($admin)->get(route('settings.plan', ['plano' => $this->firmaAnual->id]))->assertInertia(fn (Assert $p) => $p->where('selected', null));
     }
 
     public function test_superadmin_edits_site_fields_and_quick_toggle_keeps_them(): void

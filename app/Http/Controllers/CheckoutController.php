@@ -11,6 +11,7 @@ use App\Models\Setting;
 use App\Models\Subscription;
 use App\Services\Billing\AccountUsage;
 use App\Services\Billing\AsaasClient;
+use App\Services\Billing\AsaasRequestException;
 use App\Services\Billing\AsaasUncertainException;
 use App\Services\Billing\BillingService;
 use App\Services\Billing\CouponException;
@@ -313,7 +314,7 @@ class CheckoutController extends Controller
             }
         };
         $data = $request->validate([
-            'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('active', true)->where('is_public', true)],
+            'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('active', true)->where('is_public', true)->whereNull('deleted_at')],
             'method' => ['required', Rule::in(array_keys(self::METHODS))],
             'document' => [Rule::requiredIf(! preg_replace('/\D/', '', (string) $account->document)), 'nullable', 'string', 'max:20', $document],
             'card_number' => [Rule::requiredIf($card), 'nullable', 'string', 'max:30', function ($a, $v, $fail) {
@@ -349,8 +350,13 @@ class CheckoutController extends Controller
             return response()->json(['message' => 'Muitas tentativas recusadas no cartão. Tente de novo mais tarde ou pague por Pix ou boleto.'], 429);
         }
         if (! empty($data['document'])) {
+            $changed = preg_replace('/\D/', '', (string) $account->document) !== preg_replace('/\D/', '', $data['document']);
             $account->update(['document' => self::formatDocument($data['document'])]);
             $account->refresh();
+            // Cliente do Asaas criado antes, sem o documento: recebe o CPF ou CNPJ agora (sem ele não há cobrança).
+            if ($changed) {
+                $this->billing()->syncCustomerDocument($account);
+            }
         }
         $plan = Plan::findOrFail($data['plan_id']);
         $user = $request->user();
@@ -391,13 +397,17 @@ class CheckoutController extends Controller
 
             return response()->json(['order' => $pending ? $this->orderState($pending) : null]);
         } catch (RuntimeException $e) {
-            if ($card && str_starts_with($e->getMessage(), 'Asaas: ')) {
+            // Recusa do cartão = o Asaas recusou os dados (400/422). Chave inválida (401/403), registro de outro ambiente (404),
+            // limite de requisições ou falta de rede não são culpa do cartão: não contam para a pausa nem disparam o aviso
+            // de cartão recusado.
+            $refused = $card && $e instanceof AsaasRequestException && in_array($e->status, [400, 422], true);
+            if ($refused) {
                 RateLimiter::hit($refusals, 3600);
                 // Cartão recusado: 15 min depois, pelo WhatsApp, as outras formas de pagamento (uma vez por plano e dia).
                 JourneyService::safely(fn (JourneyService $j) => $j->trigger($user, 'card_declined', 'plan:'.$plan->id.':'.now(Dates::tz())->format('Ymd'), now()->addMinutes(15)));
             }
 
-            return response()->json(['message' => self::userMessage($e->getMessage(), $card)], 422);
+            return response()->json(['message' => self::userMessage($e, $refused)], 422);
         } catch (\Throwable $e) {
             report($e);
 
@@ -458,18 +468,26 @@ class CheckoutController extends Controller
         ];
     }
 
-    /** Mensagem do Asaas para a pessoa: sem o prefixo técnico; recusa do cartão com orientação. */
-    protected static function userMessage(string $message, bool $card): string
+    /**
+     * Mensagem do Asaas para a pessoa: sem o prefixo técnico, com inicial maiúscula; falha de configuração, de rede ou do
+     * serviço vira um texto genérico (nada de "HTTP", "API key" ou "servidor"); só a recusa do cartão leva a orientação.
+     */
+    protected static function userMessage(RuntimeException $e, bool $cardRefused): string
     {
+        $message = $e->getMessage();
         if (! str_starts_with($message, 'Asaas: ')) {
             return $message;
         }
         $text = trim(substr($message, 7));
-        if (str_contains($text, 'HTTP ') || str_contains($text, 'API key')) {
+        // Só a recusa com uma regra do Asaas (4xx com descrição) é mostrada; o resto (sem resposta, 429, 5xx, resposta
+        // inesperada) não diz nada útil à pessoa.
+        $unavailable = ! $e instanceof AsaasRequestException || $e->status === 0 || $e->status === 429 || $e->status >= 500;
+        if ($text === '' || $unavailable || str_contains($text, 'HTTP ') || str_contains($text, 'API key')) {
             return 'Não foi possível processar o pagamento agora. Tente de novo em alguns minutos.';
         }
+        $text = mb_ucfirst($text);
 
-        return $card ? rtrim($text, '.').'. Confira os dados ou use outro cartão, Pix ou boleto.' : $text;
+        return $cardRefused ? rtrim($text, '.').'. Confira os dados ou use outro cartão, Pix ou boleto.' : $text;
     }
 
     /** Número de cartão: 13 a 19 dígitos com dígito verificador (Luhn) correto. */
@@ -570,13 +588,28 @@ class CheckoutController extends Controller
             .($viaLink ? ' e chega com um link para pagar (cartão, Pix ou boleto).' : '.'));
     }
 
-    /** POST /configuracoes/plano/cancelar: desiste do pedido ainda não pago. */
+    /**
+     * POST /configuracoes/plano/cancelar: desiste do pedido ainda não pago. Tentativa no cartão que ficou sem resposta do
+     * Asaas é conferida antes (reconcile): cancelar só aqui deixaria uma assinatura que talvez já tenha cobrado.
+     */
     public function cancel(Request $request): RedirectResponse
     {
         $pending = $request->user()->account->pendingSubscription;
-        if ($pending) {
-            $this->billing()->cancelPending($pending);
+        if (! $pending) {
+            return redirect()->route('settings.plan')->with('error', 'Não há pedido aguardando pagamento.');
         }
+        $billing = $this->billing();
+        if (! $pending->asaas_subscription_id && AsaasClient::fromConfig()->configured()) {
+            $billing->reconcile($pending);
+            $pending->refresh();
+            if (in_array($pending->status, ['active', 'overdue'], true)) {
+                return redirect()->route('settings.plan')->with('success', 'O pagamento foi aprovado e o plano '.$pending->plan?->name.' já está ativo.');
+            }
+            if ($pending->status === 'pending' && ! $pending->asaas_subscription_id) {
+                return redirect()->route('settings.plan')->with('error', 'Ainda estamos confirmando o pagamento no cartão com a operadora. Aguarde um minuto e confira de novo antes de cancelar.');
+            }
+        }
+        $billing->cancelPending($pending);
 
         return redirect()->route('settings.plan')->with('success', 'Pedido cancelado. Seu plano atual continua o mesmo.');
     }

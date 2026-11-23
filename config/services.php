@@ -46,6 +46,8 @@ return [
         'environment' => env('ASAAS_ENVIRONMENT', 'sandbox'),
         'webhook_token' => env('ASAAS_WEBHOOK_TOKEN'),
         'overdue_days' => (int) env('ASAAS_SUSPEND_AFTER_DAYS', 0),
+        // Segundos que um envio da contratação online espera o outro da mesma conta (BillingService::checkout).
+        'checkout_lock_wait' => 10,
     ],
 
     // WhatsApp da plataforma (Cloud API da Meta); as credenciais de Superadmin › Integrações › WhatsApp têm prioridade.
