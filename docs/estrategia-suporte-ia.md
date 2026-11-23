@@ -508,7 +508,9 @@ resolve as lacunas 6, 8, 12, 13 e 14, a 11 (com a máscara até 13/12/2026) e pa
   **Quero ajuda** ou **Falar com alguém** também avisa a equipe no sino e por e-mail, dizendo que a IA continua
   atendendo só quando a resposta dela saiu. (2) "Digitando…" no início da resposta e a cada 20 s entre as rodadas. (3)
   Referência inteira no prompt em cache (ajuste `reference_inline`, ligado por padrão; `REFERENCE_INLINE_CHARS` de 200
-  mil), com as descrições de `buscar` e `ler` conforme o modo que o prompt usou. (4) Uso e custo de cada resposta e
+  mil, 300 mil desde 20/11/2026: a referência regenerada chegou a 228.891 caracteres, cerca de 112 mil tokens no
+  prompt inteiro pela proporção de 13/11/2026, e o limite folga até cerca de 143 mil; falta confirmar com
+  `count_tokens`), com as descrições de `buscar` e `ler` conforme o modo que o prompt usou. (4) Uso e custo de cada resposta e
   lembrete numa tabela própria, `assistant_usages`, e não na mensagem `chat_ai`, porque respostas descartadas, vazias
   e com falha também gastam tokens; o painel mostra o custo estimado dos últimos 30 dias. (5) `strict: true` nas
   ferramentas. (6) Fila `assistant` com o worker `queue-assistant` (`--timeout=160`, `stop_grace_period` de 170 s, job de 150 s; o

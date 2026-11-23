@@ -1,55 +1,56 @@
 # Modelos de envelope
 
-## Para que serve e onde fica
+Acesse **Modelos** no menu. Um modelo guarda documentos, funções de destinatários e formas de envio e de autenticação para reutilizar em novos envelopes. A diferença principal é: **Usar** cria um envelope para envio; **Duplicar** cria outro modelo.
 
-No menu, acesse **Modelos**. Um modelo guarda documentos, funções de destinatários e formas de envio e de autenticação para reutilizar em novos envelopes. **Usar** prepara um envelope a partir do modelo; **Editar** altera o próprio modelo.
+## Encontrar um modelo
 
-## Localizar um modelo
+- **Todos**: mostra os modelos que não estão na lixeira, inclusive os criados por outras pessoas.
+- **Meus**: mostra apenas os modelos que você criou e que não estão na lixeira.
+- **Lixeira**: mostra os modelos excluídos.
 
-- **Todos**: mostra os modelos que não estão na lixeira, inclusive os de outros proprietários.
-- **Meus**: mostra apenas os modelos criados por você que não estão na lixeira.
-- **Lixeira**: mostra os modelos excluídos. Eles não podem ser usados enquanto estiverem nessa aba.
-- **Pesquisa**: digite parte do nome ou da descrição em **Pesquisar modelos**. A lista é filtrada automaticamente e volta à primeira página. Ao trocar de aba, o termo pesquisado é mantido.
-
-A lista mostra até 25 modelos por página, por padrão do alterado mais recentemente para o mais antigo. Use a paginação para ver os demais.
+No campo **Pesquisa**, com a indicação **Pesquisar modelos**, digite parte do nome ou da descrição. A pesquisa é aplicada enquanto você digita e é mantida ao trocar de aba. A lista mostra até 25 modelos por página e, por padrão, os alterados mais recentemente aparecem primeiro.
 
 ## O que aparece na lista
 
 - **Nome**: nome do modelo e, se houver, sua descrição. Se não houver nome, aparece **Modelo sem título**.
-- **Funções**: funções dos destinatários do modelo. Se uma função não tiver nome próprio, aparece o nome do destinatário, quando disponível. Em telas pequenas, as funções ficam abaixo do nome do modelo.
-- **Proprietário**: nome e avatar de quem criou o modelo, quando identificado.
-- **Usos**: quantidade de vezes que o modelo foi usado.
-- **Última alteração**: data e hora da alteração mais recente.
+- **Funções**: funções dos destinatários. Quando não há nome de função, aparece o nome do destinatário. Em telas menores, essas informações ficam abaixo do nome do modelo.
+- **Proprietário**: nome e avatar de quem criou o modelo, quando disponíveis.
+- **Usos**: quantidade de usos do modelo.
+- **Última alteração**: data da atualização mais recente.
 
-Em telas menores, as colunas **Proprietário**, **Usos** e **Última alteração** podem não aparecer.
+As colunas **Proprietário**, **Usos** e **Última alteração** podem não aparecer em telas menores.
 
 ## Criar, usar ou duplicar
 
-- **Criar modelo**: cria um modelo em rascunho e abre sua preparação. O botão fica no topo da página.
-- **Usar**: cria um envelope a partir do modelo e abre a preparação desse envelope. Aparece **Modelo aplicado. Preencha os destinatários e envie.** O envelope não é enviado automaticamente. Clicar no nome do modelo tem o mesmo efeito quando você pode enviar e o modelo tem documento.
-- **Usar** desabilitado: o aviso é **Adicione um documento ao modelo para usá-lo**. Abra **Editar** e adicione um documento. Se não puder editar, peça ao proprietário ou a um administrador.
-- **Editar**: no menu de três pontos, abre a preparação do próprio modelo. Se o nome do modelo não puder ser usado para criar um envelope, clicar nele abre a edição para quem tem permissão; para as demais pessoas, o nome é apenas texto.
-- **Duplicar**: no menu de três pontos, cria outro modelo e abre a cópia para preparação. A confirmação é **Modelo duplicado.** Use essa opção para trabalhar em uma versão separada, em vez de editar o original.
+- **Criar modelo**: cria um modelo em rascunho e abre sua preparação.
+- **Usar**: cria um envelope a partir de um modelo com pelo menos um documento e abre a preparação do novo envelope. Aparece **Modelo aplicado. Preencha os destinatários e envie.** O envelope não é enviado ao clicar. Quando **Usar** está disponível e habilitado, clicar no nome do modelo tem o mesmo efeito.
+- **Duplicar**: no menu de mais ações (⋮) da linha, cria uma cópia como modelo e abre a preparação da cópia. Aparece **Modelo duplicado.** Escolha essa opção se quiser criar uma variação do modelo, em vez de preparar um envio.
+- **Editar**: no menu ⋮, abre a preparação do próprio modelo. Se o nome de um modelo ativo não estiver disponível para uso, clicar nele abre a edição para quem pode editá-lo. Para as demais pessoas, o nome aparece sem ação.
+
+Se **Usar** estiver desabilitado, o aviso é **Adicione um documento ao modelo para usá-lo**. Abra **Editar** e adicione um documento. Se você não puder editar, peça ao proprietário ou a um administrador.
+
+## Perfis e recursos do plano
+
+- **Administrador:** pode editar, excluir e restaurar qualquer modelo.
+- **Remetente:** pode editar, excluir e restaurar apenas os modelos que criou.
+- **Visualizador:** não tem a ação **Usar** nem acesso aos atalhos de envio em massa nesta página. Para editar, excluir ou restaurar, vale a regra de propriedade: essas ações só aparecem nos modelos que criou.
+- **Criar modelo** e **Duplicar** não têm distinção de perfil na lista. **Duplicar** aparece apenas em modelos fora da lixeira.
+- Para administradores e remetentes, **Usar** depende de o plano permitir o envio de envelopes. Não é necessário ser o proprietário para usar um modelo.
 
 ## Envio em massa
 
-- **Envios em massa**, no topo, abre a área de envios em massa. Para quem pode enviar envelopes, o atalho está disponível se o plano incluir envio em massa; caso contrário, aparece bloqueado. Ele não aparece para quem não pode enviar.
-- **Enviar em massa**, no menu de três pontos de um modelo, inicia a preparação de um envio por planilha com aquele modelo, com um envelope por linha. A opção só aparece se você puder enviar, o plano incluir envio em massa e o modelo tiver pelo menos um documento.
+**Envios em massa**, no topo da página, abre a área de envios em massa. Para quem pode enviar envelopes, mas não tem o recurso de envio em massa no plano, o atalho aparece bloqueado.
 
-## Excluir, desfazer e restaurar
+Com o recurso disponível, o menu ⋮ de cada modelo com documento oferece **Enviar em massa**. Essa opção abre a preparação de um envio por planilha a partir daquele modelo, com um envelope por linha.
 
-- **Excluir**: no menu de três pontos, move o modelo para **Lixeira**. Após a confirmação **Modelo excluído.**, use **Desfazer** para reverter a exclusão.
-- **Restaurar**: na aba **Lixeira**, clique no botão da linha para devolver o modelo à lista de modelos ativos. A confirmação é **Modelo restaurado.** Na lixeira não há menu de três pontos; **Restaurar** é a única ação da linha e só aparece para quem tem permissão.
+## Excluir e restaurar
 
-## Permissões por perfil
-
-- **Administrador**: pode **Editar**, **Excluir** e **Restaurar** qualquer modelo.
-- **Remetente**: pode **Editar**, **Excluir** e **Restaurar** apenas os próprios modelos. Tanto o remetente quanto o administrador precisam que o plano permita enviar envelopes para ter a ação **Usar**.
-- **Visualizador**: não tem **Usar**, **Enviar em massa** nem o atalho **Envios em massa**. Para **Editar**, **Excluir** e **Restaurar**, vale a regra de propriedade: essas ações só aparecem se o modelo for seu.
-- Na lista, **Criar modelo** e **Duplicar** não dependem do perfil nem da permissão de envio. **Duplicar** aparece no menu dos modelos fora da lixeira, inclusive nos de outro proprietário.
+1. No menu ⋮, **Excluir** move o modelo para a **Lixeira**. Aparece **Modelo excluído.**, com a opção **Desfazer** para restaurá-lo.
+2. Para recuperar o modelo depois, abra **Lixeira** e clique em **Restaurar** na linha correspondente. Aparece **Modelo restaurado.**, e o modelo volta à lista de ativos.
+3. Na **Lixeira**, não há menu ⋮ nem botão **Usar**. **Restaurar** é a única ação da linha e só aparece para o proprietário ou um administrador.
 
 ## Quando a lista está vazia
 
-- Com pesquisa sem resultados: **Nenhum modelo encontrado** e **Tente outro termo de pesquisa.** Troque ou apague o termo. Se você mudou de aba, confira se a pesquisa anterior continua preenchida.
-- Em **Todos**, sem modelos: **Nenhum modelo**. Em **Meus**, se você ainda não criou nenhum: **Você ainda não criou modelos**. Nos dois casos, aparece **Modelos guardam documentos, funções e as formas de envio e de autenticação para reutilizar em novos envios.** Clique em **Criar modelo** para começar.
-- Em **Lixeira**, sem modelos excluídos: **A lixeira está vazia** e **Os modelos excluídos ficam aqui e podem ser restaurados.**
+- **Nenhum modelo encontrado** — **Tente outro termo de pesquisa.** Altere o termo ou clique em **Limpar pesquisa** para ver a aba sem o filtro.
+- **Nenhum modelo**, em **Todos**, ou **Você ainda não criou modelos**, em **Meus** — aparece a orientação **Modelos guardam documentos, funções e as formas de envio e de autenticação para reutilizar em novos envios.** Clique em **Criar modelo** para começar.
+- **A lixeira está vazia** — **Os modelos excluídos ficam aqui e podem ser restaurados.** Não há modelo a recuperar nessa aba.

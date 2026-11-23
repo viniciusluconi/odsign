@@ -135,9 +135,12 @@ class SupportAssistant
      * o mapa e a leitura sob demanda. Medido com count_tokens em 13/11/2026 (claude-opus-5-5, com as ferramentas): o
      * prompt só com o mapa tinha 12.526 tokens e a referência inteira (135.876 caracteres, cerca de 2,3 caracteres por
      * token) soma 58.808, perto de 70 mil no total, bem abaixo dos 200 mil que a Anthropic indica para pôr a base
-     * inteira no prompt com cache em vez de busca. 200 mil caracteres dão folga para a referência crescer.
+     * inteira no prompt com cache em vez de busca. Em 20/11/2026 a referência regenerada chegou a 228.891 caracteres e
+     * passou dos 200 mil de antes (o assistente caía para só o mapa): o limite subiu para 300 mil, que pela mesma
+     * proporção dão cerca de 130 mil tokens, perto de 143 mil no prompt inteiro, ainda abaixo dos 200 mil tokens. É uma
+     * estimativa: confirme com count_tokens (docs/estrategia-suporte-ia.md).
      */
-    public const REFERENCE_INLINE_CHARS = 200_000;
+    public const REFERENCE_INLINE_CHARS = 300_000;
 
     /** Tokens do prompt fixo só com o mapa da referência (count_tokens em 13/11/2026): base da estimativa na tela. */
     public const PROMPT_BASE_TOKENS = 12_526;
