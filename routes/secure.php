@@ -19,8 +19,8 @@ Route::middleware('guest')->group(function () {
     Route::post('/cadastro/dados', [SignupController::class, 'details'])->middleware('throttle:10,1')->name('signup.details');
     Route::post('/cadastro/codigo', [SignupController::class, 'verify'])->middleware('throttle:10,1')->name('signup.verify');
     Route::post('/cadastro/reenviar', [SignupController::class, 'resend'])->middleware('throttle:10,1')->name('signup.resend');
-    Route::post('/cadastro/alterar', [SignupController::class, 'edit'])->name('signup.edit');
-    Route::post('/cadastro/recomecar', [SignupController::class, 'restart'])->name('signup.restart');
+    Route::post('/cadastro/alterar', [SignupController::class, 'edit'])->middleware('throttle:10,1')->name('signup.edit');
+    Route::post('/cadastro/recomecar', [SignupController::class, 'restart'])->middleware('throttle:10,1')->name('signup.restart');
     Route::get('/login', [LoginController::class, 'show'])->middleware('login.state:login')->name('login');
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login');
     // Entrar com código por SMS: o e-mail digitado no login; o código vai ao celular confirmado da conta.
