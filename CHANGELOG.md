@@ -1,5 +1,30 @@
 # Histórico de versões
 
+## [1.1.5] — 23/11/2026
+
+### Notas da revisão
+
+Na versão 1.1.5, o app, o Superadmin, a assinatura e as páginas públicas passam a usar a SF Pro (Text no corpo, Display nos títulos), com o texto centrado nos botões e campos em qualquer sistema. E-mails e PDFs seguem na Roboto. Entrar, recuperar a senha e cadastro ganham o mesmo foco dos campos do painel.
+
+O envio de envelopes fica protegido contra clique duplo e novas tentativas, sem registro nem webhook em dobro. Assinar só aparece com o envelope em curso, sem reemitir link revogado em anulados ou expirados. Se a nova ordem dos documentos não for salva, a lista volta atrás e avisa.
+
+Commit, push, pull e textos da versão seguem a conexão e o modelo das revisões. Não há migração. O deploy precisa do build do Vite para publicar as novas fontes.
+
+### Alterações realizadas
+
+- Adoção da SF Pro no app, no Superadmin, na assinatura e nas páginas públicas, com SF Pro Text no corpo e SF Pro Display nos títulos e números grandes
+- Texto centrado com os ícones em botões, campos, abas e selos em qualquer sistema, inclusive no Chrome do Windows
+- Manutenção da Roboto nos e-mails, imagens e PDFs gerados, com o mesmo ajuste de centralização no e-mail
+- Mesma borda de foco e halo do painel nas páginas públicas de entrar, recuperar a senha e cadastro, também em botões e links pelo teclado
+- Envio de envelopes protegido contra clique duplo e novas tentativas pela API, sem registro na trilha nem webhook envelope.sent em dobro, com o aviso "Este envelope já foi enviado."
+- Assinar só com o envelope em curso: sem o botão em envelopes anulados, expirados, recusados ou em correção, e sem reemitir o link de assinatura já revogado
+- Aviso ao tentar assinar um envelope em correção ou sem assinatura pendente, e Continuar correção no lugar de Assinar na lista de envelopes
+- Ordem dos documentos em Preparar volta à anterior com aviso de erro quando a nova ordem não é salva
+- Validação dos identificadores na reordenação de documentos, sem erro interno com valores inválidos
+- Commit, push, pull e geração dos textos da versão seguem a conexão e o modelo escolhidos em Revisões de IA › Configurações, com a assinatura de quem pede no Codex
+- Aviso em Revisões de IA › Configurações de que a seleção vale também para o commit, o push e os textos da versão
+- Atualização da documentação do design system, das fontes, do Superadmin e do módulo de envio de envelopes
+
 ## [1.1.4] — 23/11/2026
 
 ### Notas da revisão
