@@ -63,6 +63,8 @@
     --control-edge: color-mix(in srgb, var(--grafite) 71%, var(--branco));
     --panel-edge: color-mix(in srgb, var(--ultramar) 5%, var(--linha));
     --focus-ring: var(--ultramar);
+    /* Halo encostado à borda do campo focado (app, Superadmin e páginas públicas); acompanha o --focus-ring do tema. */
+    --field-halo: color-mix(in srgb, var(--focus-ring) 26%, transparent);
     --type-page: clamp(1.5rem, 1.24rem + 1.1vw, 2rem);
     --type-section: 1.125rem;
     --type-body: 1rem;
@@ -78,7 +80,8 @@
     --ui-shadow-menu: 0 8px 28px -9px color-mix(in srgb, var(--nanquim) 24%, transparent);
     --ui-shadow-modal: 0 22px 70px -16px color-mix(in srgb, var(--nanquim) 32%, transparent);
 
-    --ods-font-family: 'Roboto', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif;
+    --ods-font-family: 'SF Pro Text', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --ods-font-display: 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     --radius-sm: var(--ui-radius-small);
     --radius-md: var(--ui-radius-control);
     --radius-lg: var(--ui-radius-panel);

@@ -13,8 +13,9 @@
     $tones = ['success' => 'color:#098356;font-weight:700;', 'danger' => 'color:#EC004C;font-weight:700;', 'mono' => 'font-weight:500;font-variant-numeric:tabular-nums;word-break:break-all;'];
     $hasCard = $fromName || $lines || $messages || $details;
     $beforeDetails = $fromName || $lines || $messages;
-    // Roboto servida pelo app: o mesmo arquivo variável (todos os pesos, recorte latino) que o build do Vite publica para o
-    // app (resources/fonts/web); sem o manifesto do build, ou no cliente que não baixa fontes, fica a próxima da pilha.
+    // Roboto servida pelo app (o app usa a SF Pro desde 23/11/2026; o e-mail segue na Roboto): o arquivo variável (todos os
+    // pesos, recorte latino) que o build do Vite publica como entrada própria (vite.config.ts); sem o manifesto do build, ou
+    // no cliente que não baixa fontes, fica a próxima da pilha.
     $webFont = rescue(fn () => \Illuminate\Support\Facades\Vite::asset('resources/fonts/web/Roboto-latin-normal.woff2'), null, false);
 @endphp
 <!doctype html>
@@ -31,7 +32,7 @@
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
 <style>
 @if ($webFont)
-    @font-face { font-family: 'Roboto'; src: url('{{ $webFont }}') format('woff2'); font-weight: 100 900; font-style: normal; }
+    @font-face { font-family: 'Roboto'; src: url('{{ $webFont }}') format('woff2'); font-weight: 100 900; font-style: normal; ascent-override: 92.7734%; descent-override: 21.6797%; line-gap-override: 0%; }
 @endif
     body { margin: 0 !important; padding: 0 !important; width: 100% !important; background: #FFFFFF; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
     table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }

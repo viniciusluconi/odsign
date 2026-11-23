@@ -10,7 +10,7 @@ Até 18/11/2026 este arquivo ficava em `docs/engenharia-reversa/DESIGN-SYSTEM.md
 
 ## Interface compartilhada do aplicativo e do Superadmin
 
-As capturas do Efí Empresas fornecidas em 19/11/2026 orientam a disposição da interface web autenticada. O ODSign usa sua própria marca, os tons Ultramar, Névoa e Nanquim, as cores de situação da plataforma e a fonte Roboto.
+As capturas do Efí Empresas fornecidas em 19/11/2026 orientam a disposição da interface web autenticada. O ODSign usa sua própria marca, os tons Ultramar, Névoa e Nanquim, as cores de situação da plataforma e a fonte SF Pro.
 
 | Elemento | Aplicação no ODSign |
 |---|---|
@@ -53,7 +53,8 @@ As tabelas de cores, dimensões e layout a seguir registram o estudo inicial de 
 ## Tipografia
 Fonte da referência inicial: **DS Indigo** (proprietária) 400/500/600/700; assinatura usa também **Maven Pro**.
 
-- Desde 22/11/2026 (pedido do dono), app, Superadmin, assinatura, e-mails e imagens usam a **Roboto** (Google, SIL OFL 1.1), servida pelo próprio app, sem serviço externo: `'Roboto', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif` (`resources/css/fonts.css`, arquivo variável de 100 a 900, normal e itálico). O corpo usa 400, rótulos e subtítulos 500, títulos e controles 600 e ênfase forte 700. As cinco fontes manuscritas servem à assinatura digitada. Origem dos arquivos e como regerar em `resources/fonts/README.md`.
+- Desde 23/11/2026 (pedido do dono), app, Superadmin, assinatura e páginas públicas usam a **SF Pro** (Apple), com os arquivos do kit enviado pelo dono servidos pelo próprio app, sem serviço externo: `'SF Pro Text'` no corpo, nos controles e em `font-mono`, e `'SF Pro Display'` em `font-display` (h1, h2, títulos de página e números grandes, 20 px ou mais, como a Apple orienta), seguidas de `-apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif` (`resources/css/fonts.css`, `resources/css/tokens.css`). O corpo usa 400, rótulos e subtítulos 500, títulos e controles 600 e ênfase forte 700; itálico em 400 e 600. A licença da SF Pro é da Apple (uso em interfaces das plataformas Apple); servi-la na web foi decisão do dono, ciente disso. E-mails, imagens e PDFs gerados seguem na **Roboto** (Google, SIL OFL 1.1) da decisão de 22/11/2026. As cinco fontes manuscritas servem à assinatura digitada. Origem dos arquivos em `resources/fonts/README.md`.
+- Métricas verticais fixas (23/11/2026): cada `@font-face` declara a ascendente do arquivo e, como descendente, a ascendente menos a altura das maiúsculas, sem entrelinha extra (SF Pro: `ascent-override: 95.2148%`, 1950/2048, e `descent-override: 24.7559%`, 507/2048; Roboto do e-mail: 92.7734% e 21.6797%). O meio das maiúsculas cai no meio da linha, e texto e ícone ficam centrados juntos em botões, campos, abas e selos em qualquer sistema (sem isso, o Chrome no Windows arredonda as métricas e deixava o texto cerca de 1,5 px acima do centro). Não centralize texto com `padding` ou `translate` desiguais por componente; trocando a fonte, recalcule pelos valores do hhea e do `sCapHeight`.
 - Nos PDFs gerados no servidor, DomPDF (trilha, comprovante, teste do selo) e TCPDF (carimbo, rubricas, selo e texto dos campos, por `App\Services\Pdf\Roboto`) incorporam Roboto regular e negrito, com itálico no DomPDF, em subconjunto. No iPhone, por ora, os estilos semânticos do SwiftUI seguem com a fonte do sistema e o Dynamic Type. O site e a central de ajuda ficam fora deste repositório e trocam a fonte por lá. No modelo Word, a família de reserva é Arial.
 - **Antes, de 19 a 22/11/2026**: pilha do sistema iniciada por `-apple-system` na web, nos e-mails e nas imagens, e DejaVu Sans nos PDFs.
 - **Antes, em 18/11/2026**: TASA Orbiter na interface e DM Sans no resto (à tarde) e DM Sans em tudo.
@@ -218,7 +219,7 @@ Avatares: pessoas usam `UiAvatar` (foto de perfil `avatar_url` ou iniciais); con
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-A escala de tipografia da seção **Tipografia** vale também para a assinatura, o site e o Superadmin. `font-sans`, `font-display` e `font-mono` usam a mesma pilha, iniciada pela Roboto. Códigos, IDs e valores numéricos usam `tabular-nums`.
+A escala de tipografia da seção **Tipografia** vale também para a assinatura, o site e o Superadmin. `font-sans` e `font-mono` usam a pilha iniciada pela SF Pro Text, e `font-display` a iniciada pela SF Pro Display. Códigos, IDs e valores numéricos usam `tabular-nums`.
 
 ## Ícones (resumo)
 
@@ -230,7 +231,7 @@ Consulte a seção Ícones para o mapa do Bootstrap Icons, os tamanhos dos contr
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-No app e no Superadmin, o campo focado ou aberto tem borda de 1 px no tom de foco, halo de 3 px encostado à borda e rótulo realçado. O tema escuro usa Luz. O modo de cores forçadas usa o destaque do sistema. Os seletores alinham a lista às bordas do campo. A seleção múltipla mantém as opções abertas e indica a seleção parcial em **Marcar todos**. O período dos envelopes aceita datas digitadas e calendário por teclado. As regras ficam em `resources/css/workspace.css` e o foco das demais superfícies vem de `resources/css/app.css`.
+No app, no Superadmin e nas páginas públicas (entrar, recuperar a senha, cadastro, verificar documento e as demais em `.ods-auth`, desde 23/11/2026), o campo focado ou aberto tem borda de 1 px no tom de foco, halo de 3 px encostado à borda e rótulo realçado; botões e links ganham o mesmo halo no foco por teclado. O tema escuro (só no app e no Superadmin) usa Luz. O modo de cores forçadas usa o destaque do sistema. Os seletores alinham a lista às bordas do campo. A seleção múltipla mantém as opções abertas e indica a seleção parcial em **Marcar todos**. O período dos envelopes aceita datas digitadas e calendário por teclado. As regras ficam em `resources/css/workspace.css` e o foco das demais superfícies vem de `resources/css/app.css`.
 
 Cursor: mãozinha em tudo que é clicável e "não permitido" quando desabilitado, definido uma vez em `resources/css/app.css`; não adicione `cursor-pointer` nos componentes.
 

@@ -1,39 +1,103 @@
 /*
- * Roboto (Google, SIL OFL 1.1, resources/fonts/OFL-Roboto.txt), a família do ODSign desde 22/11/2026 no app, no
- * Superadmin, nas páginas de assinatura, nos e-mails e nos PDFs. Servida pelo próprio app (nenhum serviço externo): o
- * arquivo variável do Google Fonts pelo Fontsource (@fontsource-variable/roboto 5.3.0, eixo de peso de 100 a 900), normal
- * e itálico, nos recortes latino e latino estendido. Importada por app.css; o Vite publica os arquivos com hash em /build,
- * e os e-mails apontam para o latino normal (Vite::asset no layout). Origem e como regerar em resources/fonts/README.md.
+ * SF Pro (Apple), a família do ODSign desde 23/11/2026 (pedido do dono) no app, no Superadmin, nas páginas de assinatura e
+ * nas páginas públicas (.ods-auth). Servida pelo próprio app (nenhum serviço externo): os arquivos estáticos do kit
+ * enviado pelo dono, recorte latino (português e o latino estendido dos nomes), em resources/fonts/web/sf-pro.
+ * "SF Pro Text" no corpo e nos controles (--font-sans) e "SF Pro Display" nos títulos e números grandes (--font-display),
+ * como a Apple orienta (Text até 19 px, Display a partir de 20 px). Pesos: 400, 500, 600 e 700 no Text (itálico em 400 e
+ * 600) e 400, 600 e 700 no Display. Licença, origem e o que fica na Roboto (e-mails e PDFs) em resources/fonts/README.md.
+ *
+ * Métricas verticais fixas (23/11/2026): a ascendente é a do próprio arquivo (hhea 1950/2048) e a descendente é a
+ * ascendente menos a altura das maiúsculas (1950 − 1443 = 507/2048), sem entrelinha extra. Assim o meio das maiúsculas
+ * cai no meio da linha, e o texto fica centrado com os ícones em botões, campos, abas e selos em qualquer sistema (o
+ * Chrome no Windows arredonda as métricas originais e deixava o texto acima do centro).
  */
 @font-face {
-    font-family: 'Roboto';
-    src: url('../fonts/web/Roboto-latin-ext-normal.woff2') format('woff2');
-    font-weight: 100 900;
+    font-family: 'SF Pro Text';
+    src: url('../fonts/web/sf-pro/SF-Pro-Text-Regular.woff2') format('woff2');
+    font-weight: 400;
     font-style: normal;
     font-display: swap;
-    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    ascent-override: 95.2148%;
+    descent-override: 24.7559%;
+    line-gap-override: 0%;
 }
 @font-face {
-    font-family: 'Roboto';
-    src: url('../fonts/web/Roboto-latin-normal.woff2') format('woff2');
-    font-weight: 100 900;
+    font-family: 'SF Pro Text';
+    src: url('../fonts/web/sf-pro/SF-Pro-Text-RegularItalic.woff2') format('woff2');
+    font-weight: 400;
+    font-style: italic;
+    font-display: swap;
+    ascent-override: 95.2148%;
+    descent-override: 24.7559%;
+    line-gap-override: 0%;
+}
+@font-face {
+    font-family: 'SF Pro Text';
+    src: url('../fonts/web/sf-pro/SF-Pro-Text-Medium.woff2') format('woff2');
+    font-weight: 500;
     font-style: normal;
     font-display: swap;
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    ascent-override: 95.2148%;
+    descent-override: 24.7559%;
+    line-gap-override: 0%;
 }
 @font-face {
-    font-family: 'Roboto';
-    src: url('../fonts/web/Roboto-latin-ext-italic.woff2') format('woff2');
-    font-weight: 100 900;
-    font-style: italic;
+    font-family: 'SF Pro Text';
+    src: url('../fonts/web/sf-pro/SF-Pro-Text-Semibold.woff2') format('woff2');
+    font-weight: 600;
+    font-style: normal;
     font-display: swap;
-    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    ascent-override: 95.2148%;
+    descent-override: 24.7559%;
+    line-gap-override: 0%;
 }
 @font-face {
-    font-family: 'Roboto';
-    src: url('../fonts/web/Roboto-latin-italic.woff2') format('woff2');
-    font-weight: 100 900;
+    font-family: 'SF Pro Text';
+    src: url('../fonts/web/sf-pro/SF-Pro-Text-SemiboldItalic.woff2') format('woff2');
+    font-weight: 600;
     font-style: italic;
     font-display: swap;
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    ascent-override: 95.2148%;
+    descent-override: 24.7559%;
+    line-gap-override: 0%;
+}
+@font-face {
+    font-family: 'SF Pro Text';
+    src: url('../fonts/web/sf-pro/SF-Pro-Text-Bold.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+    ascent-override: 95.2148%;
+    descent-override: 24.7559%;
+    line-gap-override: 0%;
+}
+@font-face {
+    font-family: 'SF Pro Display';
+    src: url('../fonts/web/sf-pro/SF-Pro-Display-Regular.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+    ascent-override: 95.2148%;
+    descent-override: 24.7559%;
+    line-gap-override: 0%;
+}
+@font-face {
+    font-family: 'SF Pro Display';
+    src: url('../fonts/web/sf-pro/SF-Pro-Display-Semibold.woff2') format('woff2');
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+    ascent-override: 95.2148%;
+    descent-override: 24.7559%;
+    line-gap-override: 0%;
+}
+@font-face {
+    font-family: 'SF Pro Display';
+    src: url('../fonts/web/sf-pro/SF-Pro-Display-Bold.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+    ascent-override: 95.2148%;
+    descent-override: 24.7559%;
+    line-gap-override: 0%;
 }

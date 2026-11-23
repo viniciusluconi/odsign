@@ -17,13 +17,12 @@
 @source '../views/**/*.blade.php';
 
 
-/* Famílias no tema compartilhado (theme.css e tokens.css): font-sans, font-display e font-mono usam a Roboto (fonts.css). Títulos (h1 a h4)
-   usam a de display; o peso vem de cada um (600 em display e títulos, 500 em subtítulos). */
+/* Famílias no tema compartilhado (theme.css e tokens.css): font-sans e font-mono usam a SF Pro Text e font-display a SF Pro Display (fonts.css). Títulos de página
+   e de seção grandes (h1 e h2) usam a de display, feita para 20 px ou mais; h3 e h4, quase sempre de 12 a 16 px, ficam na
+   Text. O peso vem de cada um (600 em display e títulos, 500 em subtítulos). */
 @layer base {
     h1,
-    h2,
-    h3,
-    h4 {
+    h2 {
         font-family: var(--font-display);
     }
 }

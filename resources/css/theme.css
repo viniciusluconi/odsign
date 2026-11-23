@@ -6,7 +6,7 @@
 @theme {
     --font-*: initial;
     --font-sans: var(--ods-font-family);
-    --font-display: var(--ods-font-family);
+    --font-display: var(--ods-font-display);
     --font-mono: var(--ods-font-family);
     --color-*: initial;
     --color-white: var(--branco);

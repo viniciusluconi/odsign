@@ -1,25 +1,44 @@
 # Fontes do ODSign
 
-Desde 22/11/2026 (pedido do dono) o ODSign usa a **Roboto** (Google, SIL Open Font License 1.1, `OFL-Roboto.txt`) no
-app, no Superadmin, nas páginas de assinatura, nos e-mails, nas imagens geradas e nos PDFs gerados. Nenhum arquivo vem de
-serviço externo: tudo sai desta pasta. As cinco fontes manuscritas (`@fontsource/dancing-script`, `great-vibes`,
-`allura`, `sacramento` e `caveat`, importadas em `resources/css/app.css`) só desenham a assinatura digitada. No iPhone,
-por ora, ficam os estilos nativos do SwiftUI com o tamanho de texto escolhido pelo usuário. O site e a central de ajuda
-ficam fora deste repositório.
+Desde 23/11/2026 (pedido do dono) o app, o Superadmin, as páginas de assinatura e as páginas públicas usam a **SF Pro**
+(Apple): **SF Pro Text** no corpo e nos controles e **SF Pro Display** nos títulos e números grandes. Os e-mails, as
+imagens geradas e os PDFs gerados seguem na **Roboto** (Google, SIL Open Font License 1.1, `OFL-Roboto.txt`), da decisão
+de 22/11/2026. Nenhum arquivo vem de serviço externo: tudo sai desta pasta. As cinco fontes manuscritas
+(`@fontsource/dancing-script`, `great-vibes`, `allura`, `sacramento` e `caveat`, importadas em `resources/css/app.css`) só
+desenham a assinatura digitada. No iPhone, por ora, ficam os estilos nativos do SwiftUI (a própria SF Pro do sistema) com
+o tamanho de texto escolhido pelo usuário. O site e a central de ajuda ficam fora deste repositório.
 
-Antes: pilha do sistema na web e DejaVu Sans nos PDFs (19 a 22/11/2026); antes ainda Commissioner, DM Sans, Museo Sans,
-Mona Sans, Inter e Outfit (`docs/design-system.md#tipografia`).
+Antes: Roboto em tudo (22 a 23/11/2026); pilha do sistema na web e DejaVu Sans nos PDFs (19 a 22/11/2026); antes ainda
+Commissioner, DM Sans, Museo Sans, Mona Sans, Inter e Outfit (`docs/design-system.md#tipografia`).
 
-## Web e e-mails (`web/`)
+## Web (`web/sf-pro/`)
 
-`Roboto-latin-normal.woff2`, `Roboto-latin-ext-normal.woff2`, `Roboto-latin-italic.woff2` e
-`Roboto-latin-ext-italic.woff2`: o arquivo variável do Google Fonts pelo Fontsource (`@fontsource-variable/roboto` 5.3.0,
-arquivos `roboto-<recorte>-wght-<estilo>.woff2`, só o eixo de peso, de 100 a 900). Declarados em `resources/css/fonts.css`,
-importado por `resources/css/app.css` e publicado com hash pelo Vite. A pilha fica em `resources/css/tokens.css`
-(`--ods-font-family`) e `resources/js/tokens.json`.
+Arquivos estáticos do kit "SF Pro — kit web (WOFF2)" enviado pelo dono em 23/11/2026, recorte `woff2-latin` (latim
+completo: português, o latino estendido dos nomes, pontuação, R$ e €): `SF-Pro-Text-Regular`, `-RegularItalic`,
+`-Medium`, `-Semibold`, `-SemiboldItalic` e `-Bold`, e `SF-Pro-Display-Regular`, `-Semibold` e `-Bold` (`.woff2`, cerca de
+80 KB cada; o navegador baixa só os pesos usados na tela). Declarados em `resources/css/fonts.css`, importado por
+`resources/css/app.css` e publicado com hash pelo Vite. As pilhas ficam em `resources/css/tokens.css`
+(`--ods-font-family` e `--ods-font-display`) e `resources/js/tokens.json`. Para outro peso, copie o arquivo do mesmo kit e
+declare a face em `fonts.css`.
 
-O e-mail (`resources/views/mail/envelope.blade.php`) aponta para o mesmo `Roboto-latin-normal.woff2` do build
-(`Vite::asset` pelo manifesto); sem o manifesto, ou no cliente que não baixa fontes, fica a próxima da pilha.
+**Licença:** os arquivos dizem "Your use of the San Francisco font is subject to the terms of the applicable iOS Software
+License Agreement". A Apple licencia a SF Pro para interfaces das plataformas Apple; servi-la como fonte web a todos os
+clientes foi decisão do dono, ciente disso, em 23/11/2026. Não reutilize estes arquivos no site, na central de ajuda, nos
+e-mails ou nos PDFs sem nova decisão.
+
+Todas as faces declaram métricas verticais fixas (`ascent-override: 95.2148%`, `descent-override: 24.7559%`,
+`line-gap-override: 0%`): a ascendente é a do hhea (1950 em 2048) e a descendente é a ascendente menos a altura das
+maiúsculas (1950 − 1443 = 507 em 2048), para o texto ficar centrado na linha, com os ícones, em qualquer sistema. Se trocar
+os arquivos, confira o hhea e o `sCapHeight` e recalcule (`docs/design-system.md#tipografia`).
+
+## E-mails (`web/`)
+
+`Roboto-latin-normal.woff2`: o arquivo variável do Google Fonts pelo Fontsource (`@fontsource-variable/roboto` 5.3.0,
+`roboto-latin-wght-normal.woff2`, eixo de peso de 100 a 900). Entrada própria do Vite (`vite.config.ts`) para seguir no
+manifesto: o e-mail (`resources/views/mail/envelope.blade.php`) aponta para ele por `Vite::asset`, com as métricas fixas
+da Roboto (`ascent-override: 92.7734%`, `descent-override: 21.6797%`, 1900 e 444 em 2048); sem o manifesto, ou no cliente
+que não baixa fontes, fica a próxima da pilha. `Roboto-latin-ext-normal`, `Roboto-latin-italic` e
+`Roboto-latin-ext-italic` ficaram da Roboto no app (22 a 23/11/2026) e não são carregados.
 
 ## PDFs (raiz desta pasta)
 
