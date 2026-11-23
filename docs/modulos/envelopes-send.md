@@ -5,6 +5,35 @@ a página de assinatura, a correção com assinaturas, os modelos, o envio em ma
 assinaturas, os downloads e as provas ficam em [provas-do-envelope.md](provas-do-envelope.md); o documento pessoal e a
 selfie, em [auth-document.md](auth-document.md) e [auth-selfie.md](auth-selfie.md).
 
+## Pontos de entrada
+
+- **Funcionalidade** `envelopes.send` (de base, `FeatureManager::BASE`): o portão `send` (`AppServiceProvider`) exige o
+  perfil que envia (`User::canSend`: administrador, remetente ou Superadmin) e a funcionalidade. As telas escondem o
+  envio do Visualizador e de quem está sem a funcionalidade (`has('envelopes.send')` no Início, Envelopes, Modelos e Contatos).
+- **Rotas web** (`routes/web.php`): `envelopes.store` (rascunho, com arquivos soltos no Início ou com um contato),
+  `envelopes.prepare` (tela Preparar), `envelopes.update` (salvar; `send` salva e envia; `close` guarda ou descarta o
+  rascunho vazio), `envelopes.send`, `envelopes.resend`, `envelopes.void`, `envelopes.correct`,
+  `envelopes.correct.cancel`, `envelopes.recipients.remind`, `envelopes.recipients.link`, `envelopes.sign-now`,
+  `envelopes.duplicate`, `documents.store|reorder|destroy`.
+- **API v1** `POST /api/v1/envelopes` (com `send`) e `POST /api/v1/envelopes/{id}/send` (`EnvelopeApiController`);
+  **app do iPhone** `POST /api/app/envelopes/{id}/send` (`Mobile\EnvelopeController`).
+- **Telas**: `Pages/Envelopes/Prepare.vue`, `Show.vue` e `Index.vue`; o "Assinar" também no `Home.vue`.
+- **Serviços**: `EnvelopeService` (rascunho, documentos, destinatários, `sendErrors`, `send`, `activateRoutingOrder`,
+  reenvio, lembrete, correção, anulação, cópia), `BulkSend` e o job `SendEnvelopeBatch` (envio em massa),
+  `ContactBook::remember` (agenda depois do envio), `Notifier::invitation` (convites).
+
+## Regras importantes
+
+- Só o remetente e os administradores da conta alteram, enviam, corrigem ou anulam (`authorizeManage`); ver, copiar e
+  baixar seguem a visibilidade da lista (`Envelope::visibleTo`). O isolamento entre contas vem do tenant
+  (`BelongsToAccount`), e os contatos e destinatários informados são sempre conferidos na conta ou no envelope.
+- O envio confere tudo antes (`sendErrors`) e conta no limite do mês (a correção não conta de novo). A troca para
+  "enviado" é atômica e fica na mesma transação da gravação: o mesmo envelope sai uma vez só, sem trilha nem webhook
+  `envelope.sent` em dobro (23/11/2026).
+- **Assinar** (página do envelope, lista, Início e iPhone) só com o envelope em curso (`sent`/`delivered`) e na vez da
+  pessoa: anulado, expirado, recusado ou em correção, o destinatário continua "Enviado", mas o botão não aparece e o
+  `envelopes.sign-now` volta com o aviso, sem emitir de novo o link para compartilhar já revogado (23/11/2026).
+
 ## Modelos
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
@@ -40,3 +69,44 @@ Coordenadas de campos (envelopes antigos e API): pontos PDF, origem superior esq
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
 Links curtos da assinatura: domínio próprio `ods.li` (`SHORT_DOMAIN`, `routes/short.php`, só redireciona para o app), montados por `App\Support\ShortLink` (nunca encurtador de terceiros nem Sqids). Link pessoal = o próprio token aleatório de 11 caracteres (`Recipient::TOKEN_LENGTH`, 65 bits; guardado só como hash) em `ods.li/{token}`; o link para compartilhar (**Copiar link de assinatura** na página do envelope e o "Assinar" do app e do iPhone) é `Recipient::shareToken`: sempre o mesmo enquanto vale (HMAC da chave do app com `share_nonce`, só o hash em `share_token_hash`, até o prazo do envelope), ao lado do link do convite, que continua valendo, e revogado com ele (`token_hash` nulo), saindo diferente depois; cada cópia fica na trilha (`link_shared`); verificação = `ods.li/v/{código}` (60 bits iniciais do `final_sha256` em base62, resolvido em `VerifyController`). SMS e certificado usam o curto; e-mail segue em `APP_URL/assinar/`; os modelos aprovados do WhatsApp seguem em `APP_URL/s/{{1}}`. Detalhes: `docs/instalacao.md`.
+
+## Integridade
+
+### Revisão de 23/11/2026 10:19 — íntegro
+
+Revisados: rotas web, da API v1 e do app do iPhone ligadas ao envio; `EnvelopeController` (lista, criação, Preparar,
+salvar e enviar, enviar, reenviar, anular, corrigir, desistir da correção, lembrar, link para compartilhar, assinar
+agora, cópia, exclusão), `DocumentController`, `EnvelopeService` (rascunho, destinatários, conferência e envio, vez da
+ordem, reenvio, correção, anulação, cópia, limite do mês), `Recipient`/`Envelope`, `BulkSend`/`SendEnvelopeBatch`,
+`ProcessEnvelopeSchedules` e as telas `Prepare.vue`, `Show.vue` e `Index.vue`. Autorização (remetente ou administrador;
+portão `send` com o perfil e a funcionalidade), isolamento entre contas (tenant no route model binding; contatos e
+destinatários conferidos na conta e no envelope) e validação de entrada estavam corretos, com exceção dos achados abaixo.
+
+Achados e correções:
+
+1. **"Assinar" em envelope que não aceita mais assinatura (média, corrigido).** A anulação e a expiração revogam o link,
+   mas o destinatário continua "Enviado". A página do envelope (`can.sign_now`) e o `envelopes.sign-now` olhavam só o
+   destinatário: o botão aparecia em envelopes anulados, expirados, recusados e em correção. Na correção, o botão
+   tomava o lugar de "Continuar correção" para quem envia e também assina. E o `sign-now` voltava a emitir o link para
+   compartilhar já revogado. Agora as duas telas exigem o envelope em curso (`sent`/`delivered`), como o app do iPhone
+   (`pendingFor`) e o Início. O `sign-now` volta com o aviso, sem link, e a lista não oferece "Assinar" em correção
+   (`Index.vue`).
+2. **Envio em dobro (média, corrigido).** Dois pedidos ao mesmo tempo (clique duplo, nova tentativa pela API) passavam
+   pela conferência da situação e registravam o envio duas vezes na trilha, com dois webhooks `envelope.sent`. Agora
+   a troca para "enviado" em `EnvelopeService::send` é atômica (`UPDATE … WHERE status = <anterior>`) e fica na mesma
+   transação da gravação. O segundo pedido recebe "Este envelope já foi enviado.".
+3. **Ordem dos documentos com id que não é número (baixa, corrigido).** `documents.reorder` aceitava qualquer valor em
+   `ids`, e no PostgreSQL um texto comparado à chave inteira dava erro 500. Agora `ids.*` precisa ser inteiro (422).
+   Em Preparar, se a nova ordem não for salva, a lista volta à ordem anterior e mostra o erro (antes, a tela mostrava
+   uma ordem que não estava salva e a falha passava em silêncio).
+4. **Código morto (baixa, corrigido).** A permissão de envio era conferida duas vezes em `EnvelopeController::update`.
+   A segunda conferência saiu e o bloco de envio passou a usar a variável `$send`.
+
+Testes: `tests/Feature/EnvelopeSendIntegrityTest.php` cobre o "Assinar" em correção, depois da anulação e depois da
+expiração (sem botão e sem link emitido de novo), o envio único com um segundo pedido sobre o rascunho já lido e a
+validação e a autorização da ordem dos documentos.
+
+Verificações executadas: `php artisan test` (suíte completa), `vendor/bin/pint --test`, `npx vue-tsc --noEmit`,
+`npx eslint resources/js` e `vite build`, todas passando.
+
+Status: **íntegro**.

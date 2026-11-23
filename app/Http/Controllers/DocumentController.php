@@ -47,7 +47,8 @@ class DocumentController extends Controller
     public function reorder(Request $request, Envelope $envelope)
     {
         abort_unless($request->user()->isAdmin() || $envelope->sender_id === $request->user()->id, 403);
-        $data = $request->validate(['ids' => ['required', 'array']]);
+        // Ids numéricos (no PostgreSQL, um texto comparado à chave inteira virava erro 500).
+        $data = $request->validate(['ids' => ['required', 'array'], 'ids.*' => ['integer']]);
         $this->service->reorderDocuments($envelope, $data['ids']);
 
         return response()->noContent();

@@ -132,7 +132,8 @@ const dirOf = (col: string): 'asc' | 'desc' | null => (props.filters.sort === co
 function primary(e: EnvelopeRow): { label: string; run: () => void; primary?: boolean } {
     const open = { label: 'Abrir', run: () => router.visit(route('envelopes.show', e.id)) };
     if (e.deleted) return canManage(e) ? { label: 'Restaurar', run: () => router.post(route('envelopes.restore', e.id), {}, { preserveScroll: true }) } : open;
-    if (e.waiting_for === 'me') return { label: 'Assinar', run: () => router.post(route('envelopes.sign-now', e.id)), primary: true };
+    // Em correção ninguém assina (waiting_for continua "me"): a ação é continuar a correção.
+    if (e.waiting_for === 'me' && e.status !== 'correct') return { label: 'Assinar', run: () => router.post(route('envelopes.sign-now', e.id)), primary: true };
     if (e.status === 'created') return canManage(e) ? { label: 'Editar', run: () => router.visit(route('envelopes.prepare', e.id)) } : open;
     // Em correção: volta à tela de correção.
     if (e.status === 'correct') return canManage(e) ? { label: 'Continuar correção', run: () => router.visit(route('envelopes.prepare', e.id)) } : open;

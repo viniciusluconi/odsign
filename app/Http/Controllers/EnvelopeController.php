@@ -207,7 +207,10 @@ class EnvelopeController extends Controller
         $this->authorizeView($envelope);
         $envelope->load(['auditEvents', 'documents', 'recipients.identityDocuments', 'recipients.attachments', 'sender']);
         $u = auth()->user();
-        $myRecipient = $envelope->recipients->first(fn (Recipient $r) => $r->email === $u->email && in_array($r->status, ['sent', 'delivered'], true) && $r->routing_order === $envelope->current_routing_order);
+        // Assinar: só com o envelope em curso (anulado, expirado, recusado ou em correção, o destinatário segue "Enviado").
+        $myRecipient = in_array($envelope->status, ['sent', 'delivered'], true)
+            ? $envelope->recipients->first(fn (Recipient $r) => $r->email === $u->email && in_array($r->status, ['sent', 'delivered'], true) && $r->routing_order === $envelope->current_routing_order)
+            : null;
 
         $manage = $u->isAdmin() || $envelope->sender_id === $u->id;
         $presented = Presenter::envelope($envelope);
@@ -257,12 +260,23 @@ class EnvelopeController extends Controller
         ]);
     }
 
-    /** Assinar agora: o destinatário atual é o próprio usuário logado — gera link de sessão. */
+    /**
+     * Assinar agora: o destinatário atual é o próprio usuário logado — gera link de sessão. Só com o envelope em curso,
+     * como no app do iPhone: anulado ou expirado, o link já foi revogado e não volta a ser emitido; em correção, ninguém
+     * assina até as correções saírem.
+     */
     public function signNow(Envelope $envelope)
     {
         $u = auth()->user();
-        $r = $envelope->recipients()->where('email', $u->email)->whereIn('status', ['sent', 'delivered'])
-            ->where('routing_order', $envelope->current_routing_order)->firstOrFail();
+        $r = in_array($envelope->status, ['sent', 'delivered'], true)
+            ? $envelope->recipients()->where('email', $u->email)->whereIn('status', ['sent', 'delivered'])
+                ->where('routing_order', $envelope->current_routing_order)->first()
+            : null;
+        if (! $r) {
+            return back()->with('error', $envelope->status === 'correct'
+                ? 'O envelope está em correção: ninguém assina até as correções serem enviadas.'
+                : 'Não há assinatura sua aguardando neste envelope.');
+        }
 
         // O link para compartilhar (o mesmo do "Copiar link"): o do convite, no e-mail, continua abrindo.
         return redirect()->route('signing.show', $r->shareToken());
@@ -414,8 +428,7 @@ class EnvelopeController extends Controller
         $envelope->update(collect($data)->except('recipients')->all());
 
         // "Enviar para assinatura" (no topo de Preparar): salva e envia na mesma ação, sem a etapa de campos.
-        if ($request->boolean('send') && ! $envelope->is_template) {
-            abort_unless($request->user()->can('send'), 403, 'Você não tem permissão para enviar envelopes.');
+        if ($send) {
             $corrected = $envelope->status === 'correct';
             try {
                 $this->service->send($envelope->fresh());

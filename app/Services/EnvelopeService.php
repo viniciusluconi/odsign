@@ -497,15 +497,23 @@ class EnvelopeService
         // assinatura, os documentos não mudam (assertDocumentsEditable) e o resumo do original fica o mesmo.
         $signedAny = $envelope->recipients->contains(fn (Recipient $r) => in_array($r->status, ['signed', 'completed'], true));
         $original = $this->pdf->merge($envelope->documents->map(fn ($d) => $this->storage->get($d->pdf_path))->all());
-        $envelope->forceFill([
-            'status' => 'sent',
-            'sent_at' => $envelope->sent_at ?? now(),
-            'status_changed_at' => now(),
-            'expires_at' => $envelope->expire_enabled ? now()->addDays($envelope->expire_after_days) : null,
-            // Novo prazo (envio ou reenvio corrigido): o aviso "expira em breve" vale para ele.
-            'expire_warned' => false,
-            'original_sha256' => $envelope->original_sha256 && ($signedAny || ! $corrected) ? $envelope->original_sha256 : hash('sha256', $original),
-        ])->save();
+        // Envio uma vez só: a troca da situação é atômica, então dois pedidos ao mesmo tempo (clique duplo, nova tentativa
+        // da API) não registram o envio duas vezes na trilha nem disparam o webhook envelope.sent em dobro. Na mesma
+        // transação da gravação: se ela falhar, o envelope continua como estava (nunca "enviado" sem convites).
+        DB::transaction(function () use ($envelope, $signedAny, $corrected, $original) {
+            if ($envelope->newQueryWithoutScopes()->whereKey($envelope->getKey())->where('status', $envelope->status)->update(['status' => 'sent']) !== 1) {
+                throw ValidationException::withMessages(['envelope' => 'Este envelope já foi enviado.']);
+            }
+            $envelope->forceFill([
+                'status' => 'sent',
+                'sent_at' => $envelope->sent_at ?? now(),
+                'status_changed_at' => now(),
+                'expires_at' => $envelope->expire_enabled ? now()->addDays($envelope->expire_after_days) : null,
+                // Novo prazo (envio ou reenvio corrigido): o aviso "expira em breve" vale para ele.
+                'expire_warned' => false,
+                'original_sha256' => $envelope->original_sha256 && ($signedAny || ! $corrected) ? $envelope->original_sha256 : hash('sha256', $original),
+            ])->save();
+        });
 
         $this->audit->log($envelope, $corrected ? 'corrected' : 'sent', $corrected ? 'O envelope foi corrigido e reenviado' : 'O envelope foi enviado', null, [], $envelope->original_sha256);
         $this->webhooks->envelope($envelope, 'envelope.sent');

@@ -294,7 +294,13 @@ async function moveDoc(i: number, dir: -1 | 1) {
     const j = i + dir;
     if (j < 0 || j >= documents.value.length) return;
     [documents.value[i], documents.value[j]] = [documents.value[j], documents.value[i]];
-    await http(route('documents.reorder', props.envelope.id), 'PUT', { ids: documents.value.map((d) => d.id) });
+    try {
+        await http(route('documents.reorder', props.envelope.id), 'PUT', { ids: documents.value.map((d) => d.id) });
+    } catch (e) {
+        // Não salvou (ex.: correção com assinaturas, sessão expirada): a lista volta à ordem que vale no servidor.
+        [documents.value[i], documents.value[j]] = [documents.value[j], documents.value[i]];
+        toast((e as Error).message, 'error');
+    }
 }
 
 // ---------------------------------------------------------------- salvar
