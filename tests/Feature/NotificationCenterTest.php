@@ -782,6 +782,63 @@ class NotificationCenterTest extends TestCase
         $this->assertSame(0, UserNotification::where('user_id', $noSystem->id)->where('type', '!=', 'platform.security')->count());
     }
 
+    public function test_the_same_person_in_two_turns_keeps_the_request_until_her_last_turn(): void
+    {
+        $sender = User::factory()->create(['name' => 'Carla Dias']);
+        $colleague = User::factory()->role('sender')->create(['account_id' => $sender->account_id, 'name' => 'Bruno Lima', 'email' => 'bruno@empresa.test']);
+        // Bruno assina como parte e depois como testemunha (o mesmo e-mail em duas ordens).
+        $env = $this->sendEnvelope($sender, [$this->signer('Bruno Lima', 'bruno@empresa.test'), $this->signer('Bruno Lima', 'bruno@empresa.test', 2)]);
+        $this->assertFalse($this->presented($colleague, 'envelope.action_required')['read']);
+
+        $this->sign($env->recipients[0]);
+        $request = UserNotification::where('user_id', $colleague->id)->where('type', 'envelope.action_required')->sole();
+        $this->assertNull($request->read_at, 'a segunda vez dele já chegou: o aviso continua não lido');
+        $this->assertNull($request->seen_at, 'e volta a acender o sino');
+
+        $this->sign($env->recipients[1]);
+        $this->assertSame('completed', $env->fresh()->status);
+        $this->assertNotNull($request->fresh()->read_at, 'a última parte dele terminou');
+    }
+
+    public function test_the_bell_only_shows_what_still_applies_and_nothing_from_another_account(): void
+    {
+        $super = User::factory()->superadmin()->create();
+        $customer = User::factory()->create(['name' => 'Cliente Novo']);
+        $center = app(NotificationCenter::class);
+        app(PlatformAlerts::class)->signup($customer->account, $customer, null);
+        app(PlatformAlerts::class)->contact(['name' => 'Visitante', 'email' => 'visitante@site.test', 'message' => 'Olá'], 'Comercial');
+        $center->send($super, 'envelope.completed', ['envelope' => 'Contrato'], 'envelope', 'e1');
+        $types = fn () => collect($center->feed($super->fresh())['items'])->pluck('type')->reject(fn ($t) => $t === 'platform.security')->sort()->values()->all();
+        $this->assertSame(['envelope.completed', 'platform.contact', 'platform.signup'], $types());
+
+        // Sem o módulo Contas: a nova conta sai da lista, do contador e das marcações.
+        FeatureOverride::create(['feature_key' => 'superadmin.accounts', 'scope' => 'user', 'scope_id' => $super->id, 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $this->assertSame(['envelope.completed', 'platform.contact'], $types());
+        $signup = UserNotification::where('user_id', $super->id)->where('type', 'platform.signup')->sole();
+        $this->assertSame([], $center->apply($super->fresh(), 'read', [$signup->id]));
+        $this->assertNull($signup->fresh()->read_at);
+
+        // Fora da equipe: nenhum aviso da plataforma (dados de outras contas) continua no sino, nem no contador.
+        $super->update(['is_superadmin' => false]);
+        $this->actingAs($super->fresh())->getJson(route('notifications.feed'))->assertOk()
+            ->assertJsonCount(1, 'items')->assertJsonPath('items.0.type', 'envelope.completed')
+            ->assertJsonPath('summary', ['unseen' => 1, 'unread' => 1]);
+        $this->get(route('home'))->assertInertia(fn ($p) => $p->where('notifications', ['unseen' => 1, 'unread' => 1]));
+        $this->postJson(route('notifications.seen'))->assertOk();
+        $this->assertNull($signup->fresh()->seen_at, 'o que ela não vê também não é marcado');
+
+        // Movida para outra conta (Superadmin › Usuários › Mover): os avisos da conta anterior saem do sino.
+        $moved = User::factory()->role('sender')->create();
+        $center->send($moved, 'envelope.completed', ['envelope' => 'Contrato da conta antiga'], 'envelope', 'e2');
+        $center->send($moved, 'envelope.action_required', ['envelope' => 'Outro contrato', 'actor' => 'Colega'], 'envelope', 'e3');
+        $this->assertSame(2, UserNotification::where('user_id', $moved->id)->count());
+        $team = User::factory()->superadmin()->create();
+        $this->actingAs($team)->post(route('superadmin.users.bulk'), ['action' => 'move', 'ids' => [$moved->id], 'account_id' => Account::factory()->create()->id])->assertRedirect();
+        $this->assertSame(0, UserNotification::where('user_id', $moved->id)->count());
+        $this->actingAs($moved->fresh())->getJson(route('notifications.feed'))->assertJsonCount(0, 'items')->assertJsonPath('summary', ['unseen' => 0, 'unread' => 0]);
+    }
+
     public function test_people_labels_and_merge_rules(): void
     {
         $this->assertSame('Ana', NotificationCatalog::people(['Ana']));

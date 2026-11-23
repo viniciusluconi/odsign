@@ -67,6 +67,10 @@ class User extends Authenticatable
             if (($user->wasChanged('role') && $user->role === 'admin') || ($user->wasChanged('is_superadmin') && $user->is_superadmin)) {
                 $alertAdmin($user);
             }
+            // Movida para outra conta: nada da conta anterior continua no sino dela.
+            if ($user->wasChanged('account_id')) {
+                app(NotificationCenter::class)->forgetAccount($user);
+            }
         });
 
         // Número trocado por quem não confirmou o código (admin, Superadmin): precisa ser confirmado de novo.

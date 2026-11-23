@@ -84,6 +84,9 @@ class NotificationCenter
             // Informativo (silent): entra na lista já visto e lido, sem acender o sino nem contar nas não lidas.
             $silent = $def['silent'] ? now() : null;
             if ($group !== null) {
+                // Uma entrega por vez para a pessoa: duas chegadas simultâneas do mesmo evento (webhook reentregue,
+                // varredura junto com a tela) não gravam dois avisos "uma vez" nem dois avisos do mesmo assunto.
+                User::whereKey($user->id)->lockForUpdate()->value('id');
                 $same = UserNotification::where('user_id', $user->id)->where('group_key', $group)->where('type', $type);
                 if ($once) {
                     if ($same->exists()) {
@@ -142,7 +145,7 @@ class NotificationCenter
     public function summary(User $user, ?array $types = null): array
     {
         $row = UserNotification::where('user_id', $user->id)->whereNull('archived_at')->whereNull('read_at')
-            ->when($types !== null, fn ($q) => $q->whereIn('type', $types ?: ['']))
+            ->whereIn('type', $this->visible($user, $types))
             ->selectRaw('count(*) as unread, sum(case when seen_at is null then 1 else 0 end) as unseen')->first();
 
         return ['unseen' => (int) ($row->unseen ?? 0), 'unread' => (int) ($row->unread ?? 0)];
@@ -157,7 +160,7 @@ class NotificationCenter
      */
     public function feed(User $user, string $filter = 'all', ?string $category = null, ?string $cursor = null, int $limit = self::PAGE, ?array $types = null): array
     {
-        $q = UserNotification::where('user_id', $user->id)->when($types !== null, fn ($w) => $w->whereIn('type', $types ?: ['']));
+        $q = UserNotification::where('user_id', $user->id)->whereIn('type', $this->visible($user, $types));
         match ($filter) {
             'unread' => $q->whereNull('archived_at')->whereNull('read_at'),
             'archived' => $q->whereNotNull('archived_at'),
@@ -188,7 +191,34 @@ class NotificationCenter
      */
     public function markSeen(User $user, ?array $types = null): int
     {
-        return UserNotification::where('user_id', $user->id)->whereNull('seen_at')->when($types !== null, fn ($q) => $q->whereIn('type', $types ?: ['']))->update(['seen_at' => now()]);
+        return UserNotification::where('user_id', $user->id)->whereNull('seen_at')->whereIn('type', $this->visible($user, $types))->update(['seen_at' => now()]);
+    }
+
+    /**
+     * Tipos que a pessoa pode ver hoje (NotificationCatalog::relevant: papel na conta, Superadmin e módulos), só os de
+     * $only quando informado. Quem deixou a equipe ou perdeu um módulo ou o papel não vê mais os avisos já gravados
+     * (dados de outras contas, cobranças), que ficam até a limpeza de 90 dias.
+     *
+     * @param  list<string>|null  $only
+     * @return list<string> nunca vazia (um tipo que não existe, para o whereIn não virar "tudo")
+     */
+    protected function visible(User $user, ?array $only = null): array
+    {
+        $types = NotificationCatalog::typesFor($user);
+        if ($only !== null) {
+            $types = array_values(array_intersect($types, $only));
+        }
+
+        return $types ?: [''];
+    }
+
+    /**
+     * A pessoa mudou de conta (Superadmin › Usuários › Mover): os avisos da conta anterior (envelopes, documentos para
+     * assinar, plano e cobranças) saem do sino dela. Os da plataforma (equipe do Superadmin) não são de uma conta.
+     */
+    public function forgetAccount(User $user): int
+    {
+        return UserNotification::where('user_id', $user->id)->where('category', '!=', 'platform')->delete();
     }
 
     /**
@@ -204,7 +234,7 @@ class NotificationCenter
         if (! in_array($action, self::ACTIONS, true)) {
             throw new \InvalidArgumentException("Ação desconhecida: {$action}");
         }
-        $q = UserNotification::where('user_id', $user->id)->when($types !== null, fn ($w) => $w->whereIn('type', $types ?: ['']));
+        $q = UserNotification::where('user_id', $user->id)->whereIn('type', $this->visible($user, $types));
         if ($ids !== null) {
             $q->whereIn('id', array_slice(array_map('intval', $ids), 0, 500));
         } elseif (in_array($action, ['read', 'archive'], true)) {

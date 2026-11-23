@@ -182,17 +182,18 @@ class PlatformAlerts
     /** Varredura (notifications:sweep): certificado do selo em uso a 30, 7 e 1 dia do vencimento (um aviso por marco). */
     public function sealExpiring(): int
     {
-        $cert = SealCertificate::current();
-        if (! $cert?->not_after || $cert->not_after->isPast()) {
-            return 0;
-        }
-        $days = (int) ceil(now()->diffInSeconds($cert->not_after) / 86400);
-        $mark = collect(self::SEAL_WARN_DAYS)->sort()->first(fn (int $d) => $days <= $d);
-        if ($mark === null) {
-            return 0;
-        }
         $sent = 0;
-        NotificationCenter::safely(function () use ($cert, $days, $mark, &$sent) {
+        // Tudo dentro do safely: uma falha ao ler o certificado não derruba o resto da varredura (jobs com falha).
+        NotificationCenter::safely(function () use (&$sent) {
+            $cert = SealCertificate::current();
+            if (! $cert?->not_after || $cert->not_after->isPast()) {
+                return;
+            }
+            $days = (int) ceil(now()->diffInSeconds($cert->not_after) / 86400);
+            $mark = collect(self::SEAL_WARN_DAYS)->sort()->first(fn (int $d) => $days <= $d);
+            if ($mark === null) {
+                return;
+            }
             $sent = $this->center->send($this->team(), 'platform.seal_expiring', [
                 'not_after' => $cert->not_after->toIso8601String(), 'days' => $days, 'subject' => $cert->subject_name,
             ], 'seal_certificate', $cert->id, "seal:{$cert->id}:{$mark}", once: true);

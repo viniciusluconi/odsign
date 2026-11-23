@@ -22,7 +22,10 @@ interromper, agrupar eventos do mesmo assunto).
 | Informativos (`silent`) | Entram na lista já vistos e lidos ("abriu o documento", "pagamento confirmado"): não acendem o sino nem enchem as não lidas. |
 | Agrupamento (`group_key`) | Eventos do mesmo assunto juntam no aviso ainda não lido (por 7 dias): "Bruno Lima e Ana Souza abriram…", "Marcos mandou 2 mensagens no WhatsApp". O aviso sobe para o topo e volta a acender o sino. |
 | Uma vez (`once`) | Um único aviso por `group_key`, lido ou não: limites do mês, cada cobrança, cada mensagem que falhou, cada prazo, cada conclusão. |
-| Resolvidos | "Documento para você assinar" vira lido quando a parte da pessoa termina ou quando o envelope é concluído, recusado, anulado ou expira. |
+| Resolvidos | "Documento para você assinar" vira lido quando a parte da pessoa termina ou quando o envelope é concluído, recusado, anulado ou expira. Com o mesmo e-mail em outra parte já convidada (parte e testemunha), continua não lido até a última. |
+| Só o que vale hoje | Lista, contadores, "vistas" e marcações só consideram os tipos que valem para a pessoa agora (`NotificationCatalog::typesFor`): quem sai da equipe do Superadmin, perde um módulo ou muda de papel não vê mais os avisos já gravados desses tipos (ficam até a limpeza). |
+| Troca de conta | Movida para outra conta (Superadmin › Usuários › Mover), a pessoa perde do sino todos os avisos que não são da plataforma (`NotificationCenter::forgetAccount`, pelo evento `updated` de `User`). |
+| Concorrência | Com `group`, a gravação trava a linha do usuário (`lockForUpdate`) para duas entregas simultâneas não gravarem dois avisos "uma vez" nem dois do mesmo assunto. |
 | Retenção | 90 dias (`notifications:prune`, todo dia às 04:30). O histórico do envelope continua na trilha de auditoria. |
 | "Acessar como" | Só leitura: o painel abre, mas não zera o contador, e marcações e preferências são recusadas (403). |
 
@@ -76,13 +79,13 @@ pelo celular (regra do WhatsApp/SMS: só o essencial, decisão de produto).
 
 | Onde | O quê |
 |---|---|
-| `App\Services\Notifications\NotificationCenter` | `send` (pessoa ativa, tipo relevante, preferência ligada; `group`/`once`), `merge`, `summary`, `feed` (cursor "segundos-id"), `markSeen`, `apply` (read, unread, archive, unarchive; `all`), `resolve`, `prune`, `safely` (falha vai para o log e nunca interrompe quem chamou; nos testes, sobe). |
+| `App\Services\Notifications\NotificationCenter` | `send` (pessoa ativa, tipo relevante, preferência ligada; `group`/`once`), `merge`, `summary`, `feed` (cursor "segundos-id"), `markSeen`, `apply` (read, unread, archive, unarchive; `all`), os quatro só nos tipos que valem hoje (`visible`), `resolve`, `forgetAccount`, `prune`, `safely` (falha vai para o log e nunca interrompe quem chamou; nos testes, sobe). |
 | `App\Services\Notifications\NotificationCatalog` | Tipos, categorias (na ordem da tela: Para você, Envelopes, Conta e plano, Plataforma), `relevant`/`typesFor`/`categoriesFor`, `wants`/`emailEnabled`/`normalizePreferences`, `present`/`text` (texto sem HTML; o nome de quem agiu em negrito é feito no front quando o título começa com `actor`). |
 | `EnvelopeAlerts`, `AccountAlerts`, `PlatformAlerts` | Disparos de cada área (lista no catálogo acima). |
 | `App\Http\Controllers\NotificationController` | `GET /notificacoes` (página), `GET /notificacoes/lista` (JSON: `filter` all/unread/archived, `category`, `cursor`, `limit`), `GET /notificacoes/resumo`, `POST /notificacoes/vistas`, `POST /notificacoes/marcar` (`action` + `ids` ou `all` + `category`), todos com `throttle:120,1`; `GET/PUT /configuracoes/notificacoes`. |
 | `HandleInertiaRequests` | Prop compartilhada `notifications` (`unseen`, `unread`), protegida por try/catch. |
 | `Notifier` | `completed` (remetente), `declined` (remetente) e `viewedBySender` respeitam `NotificationCatalog::emailEnabled`. |
-| Agendador | `notifications:sweep` a cada 5 min (convites que não chegaram e certificado do selo) e `notifications:prune` às 04:30. |
+| Agendador | `notifications:sweep` a cada 5 min (convites que não chegaram, certificado do selo e jobs com falha; cada mensagem e o selo isolados por `safely`, para um problema não parar o resto) e `notifications:prune` às 04:30. |
 | Frontend | `resources/js/lib/notifications.ts` (contadores compartilhados, listas, marcações otimistas com "Desfazer", grupos por dia no fuso de exibição), `Components/Notifications/NotificationBell.vue` (sino, painel na borda direita, da base do cabeçalho ao rodapé da janela, com rolagem própria e largura total no celular, consulta a cada 60 s com a aba visível e 5 min em segundo plano, título da aba), `NotificationList.vue`, `NotificationItem.vue`, `Pages/Notifications/Index.vue`, `Pages/Settings/Notifications.vue` (página "Preferências de notificação" de Configurações, único controle do e-mail de abertura). |
 
 ## Testes
@@ -91,9 +94,40 @@ pelo celular (regra do WhatsApp/SMS: só o essencial, decisão de produto).
 agrupar, concluir, resolver), remetente que também assina, recusa, preferências (sino, e-mail e obrigatório), lista e
 marcações com isolamento entre pessoas, "acessar como", prazo e expiração pelo comando, anulação por outra pessoa,
 limite do mês, convites que não chegaram (WhatsApp sem cota e SMS com falha), cobranças, avisos da plataforma por
-módulo e a limpeza de 90 dias.
+módulo e a limpeza de 90 dias; desde 20/11/2026 também a mesma pessoa em duas vezes do envelope e o sino só com o que
+vale hoje (módulo retirado, saída da equipe e troca de conta pelo Superadmin).
 
 ## Integridade
+
+### Revisão de 20/11/2026 22:43 — status: íntegro
+
+Conferido: catálogo (tipos, público, `silent`, `email`, `locked`, módulo), `relevant`/`typesFor`/`categoriesFor`,
+preferências (só o que difere do padrão; obrigatórios não desligam; e-mail do remetente desligado não sai pelo
+`Notifier`, os dos destinatários sempre saem), `send`/`group`/`once`, `summary`, `feed` e cursor, `markSeen`, `apply`
+(ids de outra pessoa ignorados), `resolve`, `prune`, todos os disparos (`EnvelopeAlerts`, `AccountAlerts`,
+`PlatformAlerts` e os modelos) sempre por `safely`, a prop compartilhada com try/catch, o "acessar como" só leitura
+(painel e página não zeram o contador, marcações e preferências recusadas com 403, interruptores desligados), textos sem
+HTML, links relativos (só o Fale conosco com `mailto:`), datas puras ou no fuso de exibição e nenhum aviso novo pelo celular.
+
+Achados e correções:
+
+| Severidade | Achado | Correção |
+|---|---|---|
+| Alta | Quem saía da equipe do Superadmin (Equipe › Revogar) ou perdia um módulo continuava vendo no sino, por até 90 dias, os avisos da plataforma já gravados (nomes e e-mails de contas, Fale conosco, pagamentos), com contador e marcações. | `summary`, `feed`, `markSeen` e `apply` só consideram os tipos que valem para a pessoa hoje (`NotificationCenter::visible`, sobre `NotificationCatalog::typesFor`), também no app do celular. |
+| Alta | Usuário movido de conta (Superadmin › Usuários › Mover) levava para a conta nova o sino da anterior (assuntos de envelopes, nomes, motivos, cobranças). | `NotificationCenter::forgetAccount`, chamado no `updated` de `User` quando `account_id` muda, apaga os avisos que não são da plataforma. |
+| Média | Com o mesmo e-mail em duas vezes do envelope (parte e testemunha), o "assinou" da primeira marcava como lido o "Documento para você assinar" que acabava de voltar para a segunda vez. | `EnvelopeAlerts::signed` só resolve quando a pessoa não tem outra parte já convidada e pendente. |
+| Média | `once` e `group` conferiam e gravavam sem trava: duas entregas simultâneas (webhook reentregue junto com outro evento) podiam gravar dois avisos "uma vez". | A gravação com `group` trava a linha do usuário (`lockForUpdate`) dentro da transação. |
+| Média | Na varredura `notifications:sweep`, uma mensagem com problema (ou o certificado do selo ilegível) interrompia o comando inteiro, e os avisos de selo e de jobs com falha deixavam de sair. | Cada mensagem passa por `safely` e a leitura do certificado foi para dentro do `safely` de `sealExpiring`. |
+| Baixa | No painel, "Envio em massa concluído" mostrava "Ver envelope", mas abre a página do envio. | `NotificationItem.vue` mostra "Ver envio" para `envelope.batch_done`. |
+
+Testes novos em `NotificationCenterTest`: `test_the_same_person_in_two_turns_keeps_the_request_until_her_last_turn` e
+`test_the_bell_only_shows_what_still_applies_and_nothing_from_another_account` (módulo desligado, saída da equipe pela
+lista, contador, prop compartilhada e "vistas", troca de conta pela rota do Superadmin). A trava e o isolamento da
+varredura não têm teste próprio (o SQLite dos testes ignora `lockForUpdate` e `safely` sobe a falha nos testes).
+
+Verificações: `NotificationCenterTest` (26 testes, 388 asserções), suíte completa `php artisan test` (827 passaram,
+1 ignorado), `vendor/bin/pint --test`, `npx vue-tsc --noEmit`, `npx eslint resources/js` e `vite build`, todos sem
+erros. `docs/superadmin.md` (Usuários › Mover e Equipe › Revogar) atualizado.
 
 ### Criação em 12/11/2026 — status: íntegro
 

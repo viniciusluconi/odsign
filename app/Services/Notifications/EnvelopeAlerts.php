@@ -53,8 +53,14 @@ class EnvelopeAlerts
     public function signed(Envelope $e, Recipient $r): void
     {
         NotificationCenter::safely(function () use ($e, $r) {
-            $this->resolveFor($e, $r->email);
             $fresh = $e->fresh(['recipients', 'sender']);
+            // A mesma pessoa em outra parte já convidada (parte e testemunha, por exemplo): o "para você assinar"
+            // continua não lido, porque ainda falta a vez dela.
+            $stillDue = $fresh?->recipients->contains(fn (Recipient $x) => $x->id !== $r->id && $x->needsAction() && ! $x->isDone()
+                && in_array($x->status, ['sent', 'delivered'], true) && Notifier::sameEmail($x->email, $r->email));
+            if (! $stillDue) {
+                $this->resolveFor($e, $r->email);
+            }
             // Concluído, ou todos já concluíram e o documento final está sendo gerado logo depois da resposta: o aviso é
             // o "concluído", não o "assinou".
             if (! $fresh || $fresh->status === 'completed' || $fresh->recipients->every(fn (Recipient $x) => ! $x->needsAction() || $x->isDone())) {
@@ -165,8 +171,11 @@ class EnvelopeAlerts
                 ->where(fn ($q) => $q->where(fn ($f) => $f->where('status', 'failed')->where('failed_at', '>=', $since))
                     ->orWhere(fn ($s) => $s->where('status', 'skipped')->where('created_at', '>=', $since)))
                 ->chunkById(200, function (Collection $messages) use ($channel, &$count) {
+                    // Uma mensagem com problema não impede as outras nem o resto da varredura (selo e jobs com falha).
                     foreach ($messages as $m) {
-                        $count += $this->deliveryFailed($channel, $m);
+                        NotificationCenter::safely(function () use ($channel, $m, &$count) {
+                            $count += $this->deliveryFailed($channel, $m);
+                        });
                     }
                 });
         }
