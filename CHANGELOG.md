@@ -1,5 +1,50 @@
 # Histórico de versões
 
+## [1.1.3] — 20/11/2026
+
+### Notas da revisão
+
+Na versão 1.1.3, o ODSign pede a rubrica pendente ao retomar a assinatura, mesmo após aceitar as fotos. No envio em massa, trocar a planilha descarta a prévia anterior e evita o envio do lote errado. A conferência e o acompanhamento mostram função, nome e contato de cada destinatário.
+
+No Superadmin, o administrador escolhe a conexão e o modelo de IA para revisões e atendimento, com opções da OpenAI e da Anthropic. A equipe de Sistema recebe alertas sobre falhas repetidas de login, novos acessos administrativos e eventos da VPS.
+
+A VPS passa a usar PostgreSQL 19, PHP 8.5, firewall de aplicação e ClamAV para verificar uploads. No deploy, aplique a migração que registra a escolha de IA nas revisões. O envio do backup ao S3 depende da liberação de escrita no bucket.
+
+### Alterações realizadas
+
+- Correção da retomada da assinatura para solicitar a rubrica pendente mesmo após a aprovação das fotos
+- Descarte da prévia ao trocar a planilha de envio em massa, impedindo o envio do lote anterior quando a nova planilha excede o limite
+- Exibição da função, do nome e do contato de cada destinatário na conferência e no acompanhamento do lote
+- Verificação por antivírus antes de aceitar arquivos, assinaturas e rubricas enviados pela web ou pela API
+- Alertas à equipe de Sistema sobre falhas repetidas de login, concessões de acesso administrativo e ocorrências de segurança ou backup na VPS
+- Integração da OpenAI à plataforma e escolha da conexão e do modelo de IA por área no Superadmin, com registro da escolha em cada pedido de revisão
+- Conexão da assinatura pessoal do ChatGPT no Superadmin para usar o Codex nas revisões do titular e priorizá-lo na geração de commits e notas de versão
+- Contabilização do consumo de IA por modelo no atendimento, com ocultação de assuntos de envelopes e nomes de pessoas e empresas nas consultas pela OpenAI
+- Preservação da conversa selecionada no WhatsApp quando chega uma atualização atrasada de outra conversa
+- Exibição do remetente durante a leitura do documento e bloqueio de ações simultâneas nos anexos do signatário
+- Indicação dos planos que incluem envios em massa, lembretes e webhooks, com acesso a Plano e cobrança pelos cadeados de Modelos e da API
+- Indicação de envelopes em correção, exibição do horário no histórico e confirmação da cópia do link apenas após o sucesso da operação
+- Unificação do formulário de criação e renomeação de pastas, com indicação de progresso e mensagens de erro
+- Descarte de resultados e sugestões de destinatários ao alterar o termo de busca, com opção de repetir consultas que falharam
+- Indicação de que o e-mail é obrigatório já no início do cadastro
+- Ajuste do menu do Superadmin para telas de pouca altura e da exibição dos resultados de revisão em telas estreitas
+- Opção de limpar os filtros de funcionalidades e revisões mesmo quando a lista está vazia
+- Correção do foco do teclado nos diálogos e preservação das descrições dos campos quando há dicas na tela
+- Centralização do login, da assinatura e da verificação de documentos em app.odsign.com.br na VPS
+- Proteção do tráfego da VPS com firewall de aplicação e restrição das portas expostas pelos serviços
+- Atualização da VPS para PostgreSQL 19 e PHP 8.5, com preservação das buscas sem distinção entre maiúsculas e minúsculas
+- Retenção local por 14 dias do backup do banco, das configurações e dos arquivos da aplicação, com procedimento de restauração documentado
+- Preparação do envio do backup completo ao S3 após a conclusão da cópia local, com permissão de escrita no destino ainda pendente
+- Atualização dos guias do assistente para refletir as telas, permissões e mensagens do aplicativo
+- Inclusão de orientações para verificar a propriedade do domínio e cadastrar a página pública na revisão do login com Google
+- Adoção da fonte Roboto, servida pelo próprio ODSign, no aplicativo, no Superadmin, nas páginas de assinatura, nos e-mails, nos cabeçalhos do WhatsApp e nos PDFs gerados (trilha, comprovante, carimbo, rubricas e campos)
+- Proteção das provas do envelope: o reprocessamento não reabre uma prova já emitida, o selo confere o hash do PDF armazenado, a verificação pública lista só quem assina e a trilha guarda uma mensagem genérica para falhas inesperadas
+- Download do pacote completo também pelo link de quem assina e pela API v1, com os comandos do LEIA-ME protegidos contra nomes de arquivo com caracteres especiais
+- Um pedido de contratação por conta de cada vez, sem cobranças duplicadas por clique duplo ou duas abas, com o CPF ou CNPJ enviado ao Asaas quando o cliente foi criado sem ele
+- Separação entre a recusa do cartão e as falhas do serviço de pagamento, com conferência do pagamento no cartão antes de cancelar um pedido pendente
+- Envio do código do cadastro sem pedidos simultâneos para o mesmo celular e respeito ao cadastro desligado também no reenvio e na conclusão
+- Aviso de "para você assinar" mantido enquanto a mesma pessoa ainda tem outra parte a assinar, avisos da conta anterior retirados ao mover um usuário e falhas isoladas na varredura de notificações
+
 ## [1.1.2] — 19/11/2026
 
 ### Notas da revisão
