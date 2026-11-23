@@ -15,9 +15,9 @@ final class CodexAccount implements AiProvider
 {
     public function __construct(private int $userId, private array $settings = []) {}
 
-    public static function forOperator(int $userId): AiProvider
+    public static function forOperator(int $userId, ?string $model = null): AiProvider
     {
-        $settings = Integration::where('type', 'openai')->first()?->credentials ?? [];
+        $settings = array_replace(Integration::where('type', 'openai')->first()?->credentials ?? [], $model ? ['model' => $model] : []);
         $codex = new self($userId, $settings);
         if ($codex->configured()) {
             return $codex;

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Process;
 use RuntimeException;
 
 /**
- * Commit e sincronização com o GitHub conduzidos pela IA (integração Anthropic):
+ * Commit e sincronização com o GitHub conduzidos pela IA (a conexão de Revisões de IA › Configurações, AiRouting::operator):
  * - commit(): agrupa as alterações pendentes em um ou mais commits com mensagens adequadas;
  * - sync(): busca o GitHub, integra o que estiver no remoto (merge, sem reescrever histórico), resolve
  *   conflitos arquivo a arquivo com a IA e faz push. Nunca usa force push; em qualquer falha o merge é abortado.

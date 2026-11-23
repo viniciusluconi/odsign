@@ -7,8 +7,8 @@ use App\Mail\EnvelopeNotification;
 use App\Models\ActivityLog;
 use App\Models\AppRelease;
 use App\Models\Setting;
+use App\Services\Ai\AiRouting;
 use App\Services\Ai\AnthropicService;
-use App\Services\Ai\CodexAccount;
 use App\Services\Deploy\ReleaseService;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\SystemInfo;
@@ -67,7 +67,7 @@ class SystemController extends Controller
             'maintenanceSecret' => session('maintenanceSecret'),
             'deployAgent' => $releases->agentInstalled(),
             'ai' => (function () {
-                $ai = CodexAccount::forOperator(request()->user()->id);
+                $ai = AiRouting::operator(request()->user()->id);
 
                 return ['configured' => $ai->configured(), 'model' => AnthropicService::MODELS[$ai->model()] ?? $ai->model(), 'effort' => $ai->effort()];
             })(),

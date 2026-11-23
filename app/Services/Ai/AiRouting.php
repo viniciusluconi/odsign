@@ -78,6 +78,24 @@ final class AiRouting
         };
     }
 
+    /**
+     * Ações de Git e versão (commit, push, pull e textos da versão) de quem pede: a conexão e o modelo escolhidos para
+     * as revisões, com o esforço da integração. No Codex, a assinatura dessa pessoa. Sem nada salvo, a integração (de
+     * onde vem o padrão que a tela mostra), como nas revisões.
+     */
+    public static function operator(int $user): AiProvider
+    {
+        $choice = self::saved()['reviews'] ?? null;
+        if (! $choice) {
+            return app(AiProvider::class);
+        }
+        if ($choice['connection'] === 'codex') {
+            return CodexAccount::forOperator($user, $choice['model']);
+        }
+
+        return self::resolve(['connection' => $choice['connection'], 'model' => $choice['model']], $user, app(AiProvider::class));
+    }
+
     public static function support(): AiProvider
     {
         return self::resolve(self::saved()['support'] ?? null, null, app(AiProvider::class));

@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Superadmin;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\AppRelease;
-use App\Services\Ai\CodexAccount;
+use App\Services\Ai\AiRouting;
 use App\Services\Ai\ReleaseNotesGenerator;
 use App\Services\Deploy\ReleaseService;
 use App\Services\Git\GitAssistant;
@@ -48,7 +48,7 @@ class ReleaseController extends Controller
         return back()->with('success', "Versão {$release->version} enviada para redeploy. O sistema pode ficar indisponível por alguns instantes.");
     }
 
-    /** Gera o texto de "Notas da revisão" ou "Alterações realizadas" pela integração Anthropic (JSON). */
+    /** Gera o texto de "Notas da revisão" ou "Alterações realizadas" pela conexão escolhida para as revisões (JSON). */
     public function generate(Request $request)
     {
         $data = $request->validate([
@@ -57,7 +57,7 @@ class ReleaseController extends Controller
             'notes' => ['nullable', 'string', 'max:5000'],
             'changes' => ['nullable', 'string', 'max:10000'],
         ]);
-        $ai = CodexAccount::forOperator(request()->user()->id);
+        $ai = AiRouting::operator(request()->user()->id);
         if (! $ai->configured()) {
             return response()->json(['message' => 'Verifique sua conexão de IA em Integrações para gerar textos.'], 422);
         }
@@ -80,7 +80,7 @@ class ReleaseController extends Controller
 
         return response()->json($git->status() + [
             'required' => (bool) config('services.github.require_sync'),
-            'ai' => CodexAccount::forOperator(request()->user()->id)->configured(),
+            'ai' => AiRouting::operator(request()->user()->id)->configured(),
         ]);
     }
 
@@ -93,7 +93,7 @@ class ReleaseController extends Controller
             return response()->json(['message' => self::GIT_BUSY], 409);
         }
         try {
-            $result = app(GitAssistant::class, ['git' => app(GitRepository::class), 'ai' => CodexAccount::forOperator(request()->user()->id)])->commit($request->user());
+            $result = app(GitAssistant::class, ['git' => app(GitRepository::class), 'ai' => AiRouting::operator(request()->user()->id)])->commit($request->user());
         } catch (\Throwable $e) {
             report($e);
 
@@ -115,7 +115,7 @@ class ReleaseController extends Controller
             return response()->json(['message' => self::GIT_BUSY], 409);
         }
         try {
-            $result = app(GitAssistant::class, ['git' => app(GitRepository::class), 'ai' => CodexAccount::forOperator(request()->user()->id)])->sync();
+            $result = app(GitAssistant::class, ['git' => app(GitRepository::class), 'ai' => AiRouting::operator(request()->user()->id)])->sync();
         } catch (\Throwable $e) {
             report($e);
 
@@ -137,7 +137,7 @@ class ReleaseController extends Controller
             return response()->json(['message' => self::GIT_BUSY], 409);
         }
         try {
-            $result = app(GitAssistant::class, ['git' => app(GitRepository::class), 'ai' => CodexAccount::forOperator(request()->user()->id)])->pull();
+            $result = app(GitAssistant::class, ['git' => app(GitRepository::class), 'ai' => AiRouting::operator(request()->user()->id)])->pull();
         } catch (\Throwable $e) {
             report($e);
 

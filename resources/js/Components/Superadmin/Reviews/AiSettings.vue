@@ -33,7 +33,7 @@ function select(key: Area, connection: string | number | boolean | null | undefi
                 <UiSelect v-model="form[section.key].model" label="Modelo" :options="models(section.key)" :error="form.errors[`${section.key}.model`]" />
                 <UiSelect v-if="section.key === 'reviews'" v-model="form.reviews.effort" label="Inteligência (esforço)" :options="efforts()" :error="form.errors['reviews.effort']" help="Mais esforço revisa com mais cuidado, mas demora e gasta mais." />
             </div>
-            <p class="mt-3 text-sm text-ink-700">{{ section.key === 'reviews' ? 'A seleção vale para novas revisões. Com Codex, cada pessoa usa a assinatura que conectou.' : 'O atendimento aos clientes usa a chave de API da plataforma.' }}</p>
+            <p class="mt-3 text-sm text-ink-700">{{ section.key === 'reviews' ? 'A seleção vale para novas revisões e para o commit, o push e os textos da versão. Com Codex, cada pessoa usa a assinatura que conectou.' : 'O atendimento aos clientes usa a chave de API da plataforma.' }}</p>
             <Link v-if="section.key === 'reviews' && form.reviews.connection === 'codex'" class="text-sm text-accent-600 underline" :href="route('superadmin.integrations.index', { tab: 'openai' })">Conectar minha assinatura Codex</Link>
         </UiCard>
         <UiButton type="submit" :loading="form.processing">Salvar configurações</UiButton>
