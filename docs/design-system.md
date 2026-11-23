@@ -53,7 +53,7 @@ As tabelas de cores, dimensões e layout a seguir registram o estudo inicial de 
 ## Tipografia
 Fonte da referência inicial: **DS Indigo** (proprietária) 400/500/600/700; assinatura usa também **Maven Pro**.
 
-- Desde 23/11/2026 (pedido do dono), app, Superadmin, assinatura e páginas públicas usam a **SF Pro** (Apple), com os arquivos do kit enviado pelo dono servidos pelo próprio app, sem serviço externo: `'SF Pro Text'` no corpo, nos controles e em `font-mono`, e `'SF Pro Display'` em `font-display` (h1, h2, títulos de página e números grandes, 20 px ou mais, como a Apple orienta), seguidas de `-apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif` (`resources/css/fonts.css`, `resources/css/tokens.css`). O corpo usa 400, rótulos e subtítulos 500, títulos e controles 600 e ênfase forte 700; itálico em 400 e 600. A licença da SF Pro é da Apple (uso em interfaces das plataformas Apple); servi-la na web foi decisão do dono, ciente disso. E-mails, imagens e PDFs gerados seguem na **Roboto** (Google, SIL OFL 1.1) da decisão de 22/11/2026. As cinco fontes manuscritas servem à assinatura digitada. Origem dos arquivos em `resources/fonts/README.md`.
+- Desde 23/11/2026 (pedido do dono), app, Superadmin, assinatura e páginas públicas usam a **SF Pro** (Apple), com os arquivos do kit enviado pelo dono servidos pelo próprio app, sem serviço externo: `'SF Pro Text'` no corpo, nos controles e em `font-mono`, e `'SF Pro Display'` em `font-display` (h1, h2, títulos de página e números grandes, 20 px ou mais, como a Apple orienta), seguidas de `-apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif` (`resources/css/fonts.css`, `resources/css/tokens.css`). O corpo usa 400, rótulos e subtítulos 500, títulos e controles 600 (menos os botões do app e do Superadmin, em 400 desde 23/11/2026) e ênfase forte 700; itálico em 400 e 600. A licença da SF Pro é da Apple (uso em interfaces das plataformas Apple); servi-la na web foi decisão do dono, ciente disso. E-mails, imagens e PDFs gerados seguem na **Roboto** (Google, SIL OFL 1.1) da decisão de 22/11/2026. As cinco fontes manuscritas servem à assinatura digitada. Origem dos arquivos em `resources/fonts/README.md`.
 - Métricas verticais fixas (23/11/2026): cada `@font-face` declara a ascendente do arquivo e, como descendente, a ascendente menos a altura das maiúsculas, sem entrelinha extra (SF Pro: `ascent-override: 95.2148%`, 1950/2048, e `descent-override: 24.7559%`, 507/2048; Roboto do e-mail: 92.7734% e 21.6797%). O meio das maiúsculas cai no meio da linha, e texto e ícone ficam centrados juntos em botões, campos, abas e selos em qualquer sistema (sem isso, o Chrome no Windows arredonda as métricas e deixava o texto cerca de 1,5 px acima do centro). Não centralize texto com `padding` ou `translate` desiguais por componente; trocando a fonte, recalcule pelos valores do hhea e do `sCapHeight`.
 - Nos PDFs gerados no servidor, DomPDF (trilha, comprovante, teste do selo) e TCPDF (carimbo, rubricas, selo e texto dos campos, por `App\Services\Pdf\Roboto`) incorporam Roboto regular e negrito, com itálico no DomPDF, em subconjunto. No iPhone, por ora, os estilos semânticos do SwiftUI seguem com a fonte do sistema e o Dynamic Type. O site e a central de ajuda ficam fora deste repositório e trocam a fonte por lá. No modelo Word, a família de reserva é Arial.
 - **Antes, de 19 a 22/11/2026**: pilha do sistema iniciada por `-apple-system` na web, nos e-mails e nas imagens, e DejaVu Sans nos PDFs.
@@ -67,7 +67,7 @@ Fonte da referência inicial: **DS Indigo** (proprietária) 400/500/600/700; ass
 | Subtítulo (h3) | 16 a 18 / 500 |
 | Número grande (`font-display`) | 20 a 30 / 600 |
 | Corpo, título da linha da tabela | 16 / 400 / 24 |
-| Botão do aplicativo e do Superadmin | 14 / 600 em todos os tamanhos |
+| Botão do aplicativo e do Superadmin | 14 / 400 em todos os tamanhos (desde 23/11/2026; 600 na assinatura e nas páginas públicas) |
 | Item de menu do cabeçalho | 16 / 600 / 24 |
 | Texto pequeno, célula, chip, item da lateral | 14 / 400 / 19.6 (ativo 600) |
 | Cabeçalho de tabela | 12 / 600 / 18 |
@@ -98,11 +98,11 @@ Fontes de assinatura: referência usa 8 fontes cursivas próprias ("1_DocuSign"�
 ## Componentes e estados
 | Componente | Especificação |
 |---|---|
-| **Button** primary | Ultramar, texto branco, altura mínima 48 px na área autenticada, raio de 8 px e rótulo 14/600 |
+| **Button** primary | Ultramar, texto branco, altura mínima 48 px na área autenticada, raio de 8 px e rótulo 14/400 no app e no Superadmin (14/600 na assinatura e nas páginas públicas) |
 | Button accent (CTA) | bg accent-600 (Enviar, Seguinte, Concluir) |
 | Button secondary | Superfície do painel com texto e contorno Ultramar |
 | Button ghost/tertiary | sem borda, hover ink-050 |
-| Button sm | Altura mínima 36 px no painel, rótulo 14/600 |
+| Button sm | Altura mínima 36 px no painel, rótulo 14/400 |
 | Input / Select | Na área autenticada, altura mínima de 48 px ou 36 px no compacto, foco ultramar de 2 px |
 | Combobox/autocomplete | input + lista (contactos, pesquisa) |
 | Checkbox / Radio / Switch | 16–20 px; switch "Necessário" roxo; nosso interruptor ligado em ultramar e desligado em ink-500 (3:1 com o branco, o mínimo de um controle), com a descrição ligada por aria-describedby; o `UiCheckbox` também marca as linhas de uma tabela (`v-model="selected" :value="id"`, a lista dos marcados) e leva o `aria-label` para a própria caixa (desde 17/11/2026, revisão "App dos clientes") |
