@@ -16,7 +16,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
-import { formatDate } from '@/lib/format';
+import UiDateCell from '@/Components/ui/UiDateCell.vue';
 import { useFeature } from '@/composables/useFeature';
 import type { Paginated } from '@/types';
 
@@ -68,7 +68,6 @@ const empty = computed(() => {
     if (view.value === 'mine') return { title: 'Você ainda não criou modelos', description: 'Modelos guardam documentos, funções e as formas de envio e de autenticação para reutilizar em novos envios.', create: true };
     return { title: 'Nenhum modelo', description: 'Modelos guardam documentos, funções e as formas de envio e de autenticação para reutilizar em novos envios.', create: true };
 });
-const time = (iso: string) => formatDate(iso).split('| ')[1] ?? '';
 </script>
 
 <template>
@@ -110,7 +109,7 @@ const time = (iso: string) => formatDate(iso).split('| ')[1] ?? '';
                                     <span v-if="tpl.owner" class="flex items-center gap-3 whitespace-nowrap"><UiAvatar :name="tpl.owner" :src="tpl.owner_avatar_url" :color-index="tpl.owner_id ?? 0" size="md" />{{ tpl.owner }}</span>
                                 </td>
                                 <td class="hidden xl:table-cell">{{ tpl.uses }}</td>
-                                <td class="hidden whitespace-nowrap lg:table-cell">{{ formatDate(tpl.updated_at, false) }}<br /><span class="text-xs text-ink-700">{{ time(tpl.updated_at) }}</span></td>
+                                <td class="hidden whitespace-nowrap lg:table-cell"><UiDateCell :value="tpl.updated_at" /></td>
                                 <td>
                                     <div class="flex items-center justify-end gap-2">
                                         <template v-if="tpl.deleted"><UiButton v-if="canManage(tpl)" variant="secondary" @click="router.post(route('templates.restore', tpl.id))">Restaurar</UiButton></template>
@@ -127,7 +126,8 @@ const time = (iso: string) => formatDate(iso).split('| ')[1] ?? '';
                     </table>
                     <UiEmptyState v-else :title="empty.title" :description="empty.description">
                         <template #icon><LayoutTemplate :size="28" /></template>
-                        <UiButton v-if="empty.create" variant="primary" @click="create">Criar modelo</UiButton>
+                        <UiButton v-if="filters.q" variant="secondary" @click="q = ''">Limpar pesquisa</UiButton>
+                        <UiButton v-else-if="empty.create" variant="primary" @click="create">Criar modelo</UiButton>
                     </UiEmptyState>
                 </UiDataTable>
             </section>

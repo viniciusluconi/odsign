@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import { WhatsApp as WhatsAppIcon, MessageSquareText } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
@@ -10,8 +10,10 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiResendButton from '@/Components/ui/UiResendButton.vue';
 import UiSegmented from '@/Components/ui/UiSegmented.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
 import { phoneError } from '@/lib/phone';
+import { codeHint } from '@/lib/validation';
 
 /**
  * Confirmação do celular pelo WhatsApp ou por SMS: obrigatória antes de liberar o app (quando o Superadmin exige)
@@ -39,6 +41,8 @@ const by = computed(() => (phoneForm.channel === 'sms' ? 'por SMS' : 'pelo Whats
 const ChannelIcon = computed(() => (phoneForm.channel === 'sms' ? MessageSquareText : WhatsAppIcon));
 const codeForm = useForm({ code: '' });
 const step = ref(props.step);
+/** Saindo da conta pelo link de baixo (o carregamento aparece nele). */
+const leaving = ref(false);
 watch(
     () => props.step,
     (s) => (step.value = s),
@@ -100,17 +104,19 @@ const subtitle = computed(() =>
                 <p>Enviamos um código {{ by }} para <b class="tabular-nums">{{ masked }}</b>.</p>
             </UiAlert>
             <UiCodeInput id="code" v-model="codeForm.code" required autofocus :error="codeForm.errors.code" :help="`O código vale por ${ttl} minutos.`" />
-            <UiButton type="submit" variant="primary" block :loading="codeForm.processing" :disabled="codeForm.code.length !== 6">Confirmar</UiButton>
+            <UiTooltip class="w-full" :text="codeHint(codeForm.code)">
+                <UiButton type="submit" variant="primary" block :loading="codeForm.processing" :disabled="codeForm.code.length !== 6">Confirmar</UiButton>
+            </UiTooltip>
             <div class="flex flex-wrap items-center justify-between gap-x-4 text-sm">
                 <UiResendButton :wait="wait" :sending="phoneForm.processing" @resend="resend" />
-                <button type="button" class="inline-flex min-h-11 items-center text-accent-600 hover:underline" @click="step = 'phone'">Usar outro número</button>
+                <UiButton variant="link" class="min-h-11" @click="step = 'phone'">Usar outro número</UiButton>
             </div>
             <p v-if="phoneForm.errors.phone || phoneForm.errors.current_password" class="ods-error" role="alert">{{ phoneForm.errors.phone || phoneForm.errors.current_password }}</p>
         </form>
 
         <template #below>
-            <Link v-if="changing" :href="route('settings.profile')" class="text-accent-600 hover:underline">Cancelar e voltar ao perfil</Link>
-            <button v-else type="button" class="text-accent-600 hover:underline" @click="router.post(route('logout'))">Sair</button>
+            <UiButton v-if="changing" variant="link" :href="route('settings.profile')">Cancelar e voltar ao perfil</UiButton>
+            <UiButton v-else variant="link" :loading="leaving" @click="router.post(route('logout'), {}, { onStart: () => (leaving = true), onFinish: () => (leaving = false) })">Sair</UiButton>
         </template>
     </AuthLayout>
 </template>

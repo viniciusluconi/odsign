@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -29,7 +29,7 @@ const form = useForm({ name: props.account.name, document: props.account.documen
                 </div>
                 <div class="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-linha-tabela pt-4 text-sm">
                     <span class="text-ink-700">Plano atual: <b class="font-semibold text-ink-900">{{ account.plan ?? 'Sem plano' }}</b></span>
-                    <Link :href="route('settings.plan')" class="font-medium text-accent-600 hover:underline">Ver plano e cobrança</Link>
+                    <UiButton variant="link" :href="route('settings.plan')">Ver plano e cobrança</UiButton>
                 </div>
                 <template #footer><UiButton type="submit" variant="primary" :loading="form.processing">Salvar</UiButton></template>
             </UiCard>

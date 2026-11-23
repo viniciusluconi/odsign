@@ -170,7 +170,8 @@ const empty = computed(() => {
                 </table>
                 <UiEmptyState v-else :title="empty.title" :description="empty.description">
                     <template #icon><UserRound :size="28" /></template>
-                    <UiButton v-if="empty.add" variant="primary" @click="open()">Adicionar contato</UiButton>
+                    <UiButton v-if="filters.q" variant="secondary" @click="q = ''">Limpar pesquisa</UiButton>
+                    <UiButton v-else-if="empty.add" variant="primary" @click="open()">Adicionar contato</UiButton>
                 </UiEmptyState>
             </UiDataTable>
         </div>

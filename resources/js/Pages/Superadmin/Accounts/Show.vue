@@ -28,11 +28,12 @@ import SubscriptionDrawer, { type PlanOption, type SubscriptionDraft } from '@/C
 import UsageMeter from '@/Components/Superadmin/UsageMeter.vue';
 import UserFormDrawer from '@/Components/Superadmin/UserFormDrawer.vue';
 import { confirmSuspend } from '@/Components/Superadmin/accountActions';
-import { billingTone, paymentMenu, type PaymentRow } from '@/Components/Superadmin/paymentActions';
+import { paymentMenu, type PaymentRow } from '@/Components/Superadmin/paymentActions';
 import { useConfirm } from '@/Components/Superadmin/useConfirm';
 import { userMenu, userStatus } from '@/Components/Superadmin/userActions';
 import type { AccountSituation, CustomerCan, FeatureRow, Option, UserRow } from '@/Components/Superadmin/types';
 import { formatDate, money, relativeTime } from '@/lib/format';
+import { billingTone } from '@/lib/tones';
 
 interface Sub { status: string; status_label: string; value: number; next_due_date: string | null; trial_ends_at: string | null; canceled_at: string | null; ends_at: string | null; plan_id: number | null; discount: number; courtesy: boolean; billing_type: string | null; cycle: string | null }
 const props = defineProps<{
@@ -182,7 +183,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
             <!-- Tablet: plano e pessoas lado a lado e a atividade embaixo, na largura toda. -->
             <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-2 lg:grid-cols-3">
                 <UiCard title="Plano e assinatura">
-                    <template v-if="can.billing && !account.deleted" #actions><button type="button" class="text-sm text-accent-600 hover:underline" @click="openSubscription(false)">Trocar plano</button></template>
+                    <template v-if="can.billing && !account.deleted" #actions><UiButton variant="link" @click="openSubscription(false)">Trocar plano</UiButton></template>
                     <dl class="space-y-2.5 text-sm">
                         <UiDetail label="Plano"><span class="font-medium">{{ account.plan ?? 'Sem plano' }}</span></UiDetail>
                         <UiDetail v-if="customLimits" label="Limites"><UiBadge tone="accent">personalizados</UiBadge></UiDetail>
@@ -203,7 +204,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                     <UiAlert v-if="planNote" :tone="planNote.tone" class="mt-4">{{ planNote.text }}</UiAlert>
                 </UiCard>
                 <UiCard title="Pessoas">
-                    <template v-if="activeUsers.length" #actions><button type="button" class="text-sm text-accent-600 hover:underline" @click="tab = 'users'">Ver todos</button></template>
+                    <template v-if="activeUsers.length" #actions><UiButton variant="link" @click="tab = 'users'">Ver todos</UiButton></template>
                     <ul v-if="activeUsers.length" class="space-y-3">
                         <li v-for="u in activeUsers.slice(0, 5)" :key="u.id" class="flex items-center gap-3">
                             <UiAvatar :name="u.name" :src="u.avatar_url" :color-index="u.id" size="md" />
@@ -222,7 +223,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
                     </template>
                 </UiCard>
                 <UiCard title="Atividade recente" class="md:col-span-2 lg:col-span-1">
-                    <template v-if="timeline.length" #actions><button type="button" class="text-sm text-accent-600 hover:underline" @click="tab = 'activity'">Ver tudo</button></template>
+                    <template v-if="timeline.length" #actions><UiButton variant="link" @click="tab = 'activity'">Ver tudo</UiButton></template>
                     <AccountTimeline :items="timeline.slice(0, 5)" />
                 </UiCard>
             </div>
@@ -303,7 +304,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
         </template>
 
         <UiCard v-else title="Atividade da conta" description="O log, as cobranças e as conversas de atendimento, do mais novo para o mais antigo.">
-            <template #actions><Link :href="logUrl" class="text-sm text-accent-600 hover:underline">Ver tudo no Log</Link></template>
+            <template #actions><UiButton variant="link" :href="logUrl">Ver tudo no Log</UiButton></template>
             <AccountTimeline :items="timeline" />
         </UiCard>
 

@@ -10,6 +10,7 @@ import SelfieCapture from '@/Components/Signing/SelfieCapture.vue';
 import TaxIdDialog from '@/Components/Signing/TaxIdDialog.vue';
 import SignerRequests from '@/Components/Signing/SignerRequests.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
+import SigningGate from '@/Components/Signing/SigningGate.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -24,6 +25,7 @@ import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
 import { http } from '@/lib/http';
 import { formatDate } from '@/lib/format';
+import { codeHint } from '@/lib/validation';
 import type { AuthMethod } from '@/types';
 import { toast } from '@/lib/toast';
 import type { DocumentInfo, FieldInfo, SignerRequestInfo } from '@/types';
@@ -345,6 +347,11 @@ const requestsOpen = ref(false);
 const requestsBusy = ref(false);
 /** A janela dos documentos foi aberta pelo botão de assinar: ao continuar, a assinatura segue. */
 const continueAfterRequests = ref(false);
+/** A janela foi pedida pelo "Enviar agora" do aviso: o carregamento do aceite do termo aparece nele, não no Assinar. */
+const requestsFromNotice = ref(false);
+watch(consenting, (v) => !v && (requestsFromNotice.value = false));
+/** Assinar carregando (cabeçalho e barra): aceitando o termo por ele ou concluindo a assinatura. */
+const signBusy = computed(() => finishing.value || (consenting.value && !requestsFromNotice.value));
 function openRequests(continueAfter = false) {
     // Enviar os documentos pedidos já é parte da assinatura: o termo vale a partir daqui.
     if (!consented.value) return ensureConsent(() => openRequests(continueAfter));
@@ -556,8 +563,15 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 <p v-if="envelope.sender.name" v-tooltip.truncated.bottom="envelope.sender.name" class="truncate text-xs text-white/80">Enviado por {{ envelope.sender.name }}</p>
             </div>
             <div v-if="state === 'sign' && !locked" class="ml-auto flex shrink-0 items-center gap-2">
-                <!-- No celular, o botão fica só na barra de baixo (ao alcance do polegar) quando ela aparece -->
-                <UiButton variant="secondary" class="!border-white/70 !text-white hover:!bg-white/10" :class="{ '!bg-accent-600 !border-accent-600': ready, 'max-sm:hidden': barVisible }" :loading="finishing" @click="finish">{{ actionLabel }}</UiButton>
+                <!-- No celular, o botão fica só na barra de baixo (ao alcance do polegar) quando ela aparece. Com campos
+                     pendentes, o contorno branco sobre o cabeçalho escuro (o fundo do secundário é branco); pronto, o ultramar. -->
+                <UiButton
+                    :variant="ready ? 'accent' : 'secondary'"
+                    :class="{ '!border-white/70 !bg-transparent !text-white hover:!bg-white/10': !ready, 'max-sm:hidden': barVisible }"
+                    :loading="signBusy"
+                    @click="finish"
+                    >{{ actionLabel }}</UiButton
+                >
                 <UiRowMenu
                     inverse
                     label="Outras ações"
@@ -567,38 +581,32 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         </header>
 
         <!-- Código de acesso -->
-        <main v-if="needsCode" class="flex flex-1 items-center justify-center px-4 py-8 sm:p-6">
-            <form class="w-full max-w-sm rounded-lg border border-ink-100 bg-white p-6 sm:p-8" @submit.prevent="codeForm.post(route('signing.code', token))">
-                <Lock :size="32" class="mb-3 text-accent-600" />
-                <h2 class="text-xl font-semibold">Código de acesso</h2>
+        <SigningGate v-if="needsCode" :icon="Lock" title="Código de acesso" :contact="`Não tem o código? Fale com ${envelope.sender.name} (${envelope.sender.email}).`">
+            <form @submit.prevent="codeForm.post(route('signing.code', token))">
                 <p class="mt-1 text-sm text-ink-700">{{ envelope.sender.name }} protegeu este documento. Digite o código combinado com o remetente.</p>
                 <div class="mt-5"><UiInput id="code" v-model="codeForm.code" label="Código" required autofocus autocomplete="off" maxlength="50" :error="codeForm.errors.code" /></div>
                 <UiButton type="submit" variant="primary" block class="mt-4" :loading="codeForm.processing">Validar</UiButton>
-                <p class="mt-5 border-t border-ink-100 pt-4 text-xs break-words text-ink-700">Não tem o código? Fale com {{ envelope.sender.name }} ({{ envelope.sender.email }}).</p>
             </form>
-        </main>
+        </SigningGate>
 
         <!-- Código pelo WhatsApp ou por SMS (a mesma tela, só muda o canal) -->
-        <main v-else-if="phoneGate" class="flex flex-1 items-center justify-center px-4 py-8 sm:p-6">
-            <div class="w-full max-w-sm rounded-lg border border-ink-100 bg-white p-6 sm:p-8">
-                <component :is="phoneGate.icon" :size="32" class="mb-3 text-accent-600" />
-                <h2 class="text-xl font-semibold">Confirme que é você</h2>
-                <p class="mt-1 text-sm text-ink-700">
-                    {{ envelope.sender.name }} pediu uma confirmação extra. {{ phoneGate.info.sent ? 'Enviamos' : 'Enviaremos' }} um código {{ phoneGate.via }} para
-                    <b class="text-ink-900 tabular-nums">{{ phoneGate.info.masked }}</b>.
-                </p>
-                <UiButton v-if="!phoneGate.info.sent" variant="primary" block class="mt-5" :loading="phoneGate.sending" @click="sendPhoneCode">
-                    <component :is="phoneGate.icon" v-if="!phoneGate.sending" :size="20" />Enviar código {{ phoneGate.via }}
-                </UiButton>
-                <form v-else class="mt-5 space-y-4" @submit.prevent="verifyPhoneCode">
-                    <UiCodeInput :id="phoneGate.inputId" v-model="phoneGate.form.code" required autofocus :error="phoneGate.form.errors.code" :help="`O código vale por ${phoneGate.info.ttl} minutos.`" />
+        <SigningGate v-else-if="phoneGate" :icon="phoneGate.icon" title="Confirme que é você" :contact="`Não reconhece este número? Fale com ${envelope.sender.name} (${envelope.sender.email}).`">
+            <p class="mt-1 text-sm text-ink-700">
+                {{ envelope.sender.name }} pediu uma confirmação extra. {{ phoneGate.info.sent ? 'Enviamos' : 'Enviaremos' }} um código {{ phoneGate.via }} para
+                <b class="text-ink-900 tabular-nums">{{ phoneGate.info.masked }}</b>.
+            </p>
+            <UiButton v-if="!phoneGate.info.sent" variant="primary" block class="mt-5" :loading="phoneGate.sending" @click="sendPhoneCode">
+                <component :is="phoneGate.icon" v-if="!phoneGate.sending" :size="20" />Enviar código {{ phoneGate.via }}
+            </UiButton>
+            <form v-else class="mt-5 space-y-4" @submit.prevent="verifyPhoneCode">
+                <UiCodeInput :id="phoneGate.inputId" v-model="phoneGate.form.code" required autofocus :error="phoneGate.form.errors.code" :help="`O código vale por ${phoneGate.info.ttl} minutos.`" />
+                <UiTooltip class="w-full" :text="codeHint(phoneGate.form.code)">
                     <UiButton type="submit" variant="primary" block :loading="phoneGate.form.processing" :disabled="phoneGate.form.code.length !== 6">Validar</UiButton>
-                    <UiResendButton :wait="phoneGate.wait" :sending="phoneGate.sending" @resend="sendPhoneCode" />
-                </form>
-                <p v-if="phoneGate.error" class="ods-error" role="alert">{{ phoneGate.error }}</p>
-                <p class="mt-5 border-t border-ink-100 pt-4 text-xs break-words text-ink-700">Não reconhece este número? Fale com {{ envelope.sender.name }} ({{ envelope.sender.email }}).</p>
-            </div>
-        </main>
+                </UiTooltip>
+                <UiResendButton :wait="phoneGate.wait" :sending="phoneGate.sending" @resend="sendPhoneCode" />
+            </form>
+            <p v-if="phoneGate.error" class="ods-error" role="alert">{{ phoneGate.error }}</p>
+        </SigningGate>
 
         <!-- Estados finais -->
         <main v-else-if="doneInfo" class="flex flex-1 flex-col items-center px-4 py-6 sm:p-6" :class="{ 'justify-center': !envelope.final_url }">
@@ -616,7 +624,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                         class="flex min-h-14 items-center gap-3 rounded-md border px-4 py-3 transition-colors hover:bg-ink-050"
                         :class="d.main ? 'border-accent-600' : 'border-ink-100'"
                     >
-                        <component :is="d.icon" :size="24" class="shrink-0 text-accent-600" aria-hidden="true" />
+                        <component :is="d.icon" :size="20" class="shrink-0 text-accent-600" aria-hidden="true" />
                         <span class="min-w-0 flex-1"><span class="block font-medium text-ink-900">{{ d.label }}</span><span class="block text-sm text-ink-700">{{ d.help }}</span></span>
                         <Download :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
                     </a>
@@ -646,7 +654,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     <p class="mt-1 text-sm"><b class="font-semibold">{{ envelope.sender.name }}</b> enviou este documento para você {{ purpose }}.</p>
                     <p v-if="method" class="mt-1 text-sm text-ink-700">{{ stepsText }}</p>
                     <p class="mt-0.5 flex flex-wrap gap-x-2 text-xs text-ink-700">
-                        <span class="break-all">{{ envelope.sender.email }}</span>
+                        <span class="min-w-0 [overflow-wrap:anywhere]">{{ envelope.sender.email }}</span>
                         <template v-if="envelope.expires_at"><span aria-hidden="true">·</span><span>Expira em {{ formatDate(envelope.expires_at, false) }}</span></template>
                     </p>
                     <p v-if="envelope.message" class="mt-3 border-l-2 border-ink-100 pl-3 text-sm whitespace-pre-line text-ink-700">{{ envelope.message }}</p>
@@ -661,7 +669,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                         <CircleCheck v-else :size="18" class="mt-0.5 shrink-0 text-success-600" aria-hidden="true" />
                         <p class="min-w-0">
                             {{ missingRequests.length ? `Antes de ${actionLabel.toLowerCase()}, envie: ${requests.map((q) => q.name + (q.required ? '' : ' (opcional)')).join(', ')}.` : 'Documentos pedidos enviados.' }}
-                            <button type="button" class="font-medium text-accent-600 hover:underline" @click="openRequests()">{{ missingRequests.length ? 'Enviar agora' : 'Ver ou trocar' }}</button>
+                            <UiButton variant="link" :loading="consenting && requestsFromNotice" @click="(requestsFromNotice = !consented), openRequests()">{{ missingRequests.length ? 'Enviar agora' : 'Ver ou trocar' }}</UiButton>
                         </p>
                     </div>
                 </section>
@@ -754,7 +762,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             </div>
 
             <!-- Barra de baixo: no celular, compacta (a frase e o botão na largura toda) para o documento continuar à vista -->
-            <div v-if="barVisible" class="fixed inset-x-0 bottom-0 z-20 border-t border-ink-100 bg-white px-4 py-3 shadow-modal sm:px-6 sm:py-4">
+            <div v-if="barVisible" class="fixed inset-x-0 bottom-0 z-20 border-t border-ink-100 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-modal sm:px-6 sm:py-4">
                 <div class="mx-auto flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6" :style="alignStyle">
                     <div class="flex items-start gap-3 sm:min-w-0 sm:flex-1 sm:items-center">
                         <UiIconAvatar v-if="method" :icon="AUTH_ICONS[method]" tone="accent" size="lg" class="max-sm:hidden" />
@@ -766,17 +774,17 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                             </p>
                             <p v-if="taxId && taxIdValue" class="mt-1 text-sm text-ink-700">
                                 {{ taxId.kind === 'cnpj' || taxIdValue.length > 14 ? 'CNPJ' : 'CPF' }} <b class="font-medium text-ink-900 tabular-nums">{{ taxIdValue }}</b> ·
-                                <button type="button" class="text-accent-600 hover:underline" @click="changeTaxId">Alterar</button>
+                                <UiButton variant="link" :aria-label="`Alterar o ${taxId.kind === 'cnpj' || taxIdValue.length > 14 ? 'CNPJ' : 'CPF'}`" @click="changeTaxId">Alterar</UiButton>
                             </p>
                         </div>
                     </div>
-                    <UiButton variant="accent" size="lg" class="w-full shrink-0 sm:w-auto sm:min-w-40" :loading="finishing || consenting" @click="finish">{{ actionLabel }}</UiButton>
+                    <UiButton variant="accent" size="lg" class="w-full shrink-0 sm:w-auto sm:min-w-40" :loading="signBusy" @click="finish">{{ actionLabel }}</UiButton>
                 </div>
             </div>
         </main>
 
         <footer class="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-t border-ink-100 bg-white px-4 py-3 text-xs text-ink-700 sm:px-6">
-            <a v-if="siteUrl" :href="siteUrl" target="_blank" rel="noopener" class="hover:underline">Tecnologia {{ appName }}</a><span v-else>Tecnologia {{ appName }}</span><a href="/verificar" class="hover:underline">Verificar documento</a><a v-if="legal?.privacy_url" :href="legal.privacy_url" target="_blank" rel="noopener" class="hover:underline">Privacidade</a><span class="w-full sm:ml-auto sm:w-auto">Assinatura eletrônica · Lei 14.063/2020</span>
+            <a v-if="siteUrl" :href="siteUrl" target="_blank" rel="noopener" class="hover:underline">Tecnologia {{ appName }}<span class="sr-only"> (abre em outra aba)</span></a><span v-else>Tecnologia {{ appName }}</span><a href="/verificar" class="hover:underline">Verificar documento</a><a v-if="legal?.privacy_url" :href="legal.privacy_url" target="_blank" rel="noopener" class="hover:underline">Privacidade<span class="sr-only"> (abre em outra aba)</span></a><span class="w-full sm:ml-auto sm:w-auto">Assinatura eletrônica · Lei 14.063/2020</span>
         </footer>
 
         <!-- Consentimento -->
@@ -797,7 +805,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 <p class="mt-2">Você pode recusar a assinatura a qualquer momento pelo menu "Outras ações" e solicitar uma cópia em papel ao remetente.</p>
                 <p v-if="legal?.terms_url || legal?.privacy_url" class="mt-2">
                     {{ envelope.sender.name }} é responsável pelo documento e pelos dados pedidos nele; o {{ appName }} trata esses dados em nome do remetente, só para viabilizar a assinatura. Saiba mais
-                    <template v-if="legal.terms_url">nos <a :href="legal.terms_url" target="_blank" rel="noopener" class="text-accent-600 underline">Termos de uso</a></template><template v-if="legal.terms_url && legal.privacy_url"> e </template><template v-if="legal.privacy_url">na <a :href="legal.privacy_url" target="_blank" rel="noopener" class="text-accent-600 underline">Política de privacidade</a></template>.
+                    <template v-if="legal.terms_url">nos <a :href="legal.terms_url" target="_blank" rel="noopener" class="text-accent-600 underline">Termos de uso<span class="sr-only"> (abre em outra aba)</span></a></template><template v-if="legal.terms_url && legal.privacy_url"> e </template><template v-if="legal.privacy_url">na <a :href="legal.privacy_url" target="_blank" rel="noopener" class="text-accent-600 underline">Política de privacidade<span class="sr-only"> (abre em outra aba)</span></a></template>.
                 </p>
                 <div class="pointer-events-none sticky bottom-0 -mx-4 h-8 bg-gradient-to-t from-white to-transparent" aria-hidden="true" />
             </div>
@@ -843,7 +851,9 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             <p class="mt-4 border-t border-ink-100 pt-3 text-xs break-words text-ink-700">Não reconhece {{ method === 'email' ? 'este e-mail' : 'este número' }}? Fale com {{ envelope.sender.name }} ({{ envelope.sender.email }}).</p>
             <template #footer>
                 <UiButton variant="ghost" @click="tokenOpen = false">Cancelar</UiButton>
-                <UiButton variant="accent" :disabled="tokenCode.length !== 6" :loading="finishing" @click="submitFinish(tokenCode)">{{ confirmLabel }}</UiButton>
+                <UiTooltip :text="codeHint(tokenCode)">
+                    <UiButton variant="accent" class="max-sm:w-full" :disabled="tokenCode.length !== 6" :loading="finishing" @click="submitFinish(tokenCode)">{{ confirmLabel }}</UiButton>
+                </UiTooltip>
             </template>
         </UiModal>
 
@@ -882,7 +892,9 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             <SignerRequests v-model="requests" v-model:busy="requestsBusy" :token="token" />
             <template #footer>
                 <UiButton variant="ghost" @click="requestsOpen = false">{{ continueAfterRequests ? 'Cancelar' : 'Fechar' }}</UiButton>
-                <UiButton v-if="continueAfterRequests" variant="primary" :disabled="!!missingRequests.length || requestsBusy" @click="requestsDone">Continuar</UiButton>
+                <UiTooltip v-if="continueAfterRequests" :text="requestsBusy ? 'Espere o envio do arquivo terminar.' : missingRequests.length ? `Envie ${missingRequests.map((q) => q.name).join(', ')} para continuar.` : null">
+                    <UiButton variant="primary" class="max-sm:w-full" :disabled="!!missingRequests.length || requestsBusy" @click="requestsDone">Continuar</UiButton>
+                </UiTooltip>
             </template>
         </UiModal>
 

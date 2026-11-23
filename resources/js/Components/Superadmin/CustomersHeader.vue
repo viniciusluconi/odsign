@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { Building2, Users } from '@/icons';
 import StatCard from '@/Components/StatCard.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
+import StatGrid from './StatGrid.vue';
 import type { CustomerCan, CustomerKpis } from './types';
 
 /** Topo comum de Clientes: indicadores da base e abas Contas | Usuários (cada aba é uma rota). */
@@ -21,11 +22,11 @@ const accountsDetail = computed(() => [props.kpis.accounts_suspended ? count(pro
 </script>
 
 <template>
-    <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+    <StatGrid>
         <StatCard label="Contas ativas" :value="kpis.accounts_active" :detail="accountsDetail" :href="can.accounts ? route('superadmin.accounts.index', { view: 'active' }) : undefined" />
         <StatCard label="Usuários" :value="kpis.users" :detail="count(kpis.users_blocked, 'bloqueado', 'bloqueados')" :href="can.users ? route('superadmin.users.index') : undefined" />
         <StatCard label="Ativos em 7 dias" :value="kpis.users_active_7d" :detail="`${pct(kpis.users_active_7d, kpis.users)}% dos usuários`" tone="accent" :href="can.users ? route('superadmin.users.index', { sort: 'login' }) : undefined" />
         <StatCard label="Envelopes no mês" :value="kpis.envelopes_month" detail="de todas as contas" />
-    </div>
+    </StatGrid>
     <PageTabs :model-value="tab" :tabs="tabs" label="Clientes" />
 </template>

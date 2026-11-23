@@ -35,12 +35,17 @@ const tab = computed<SupportTab>({
 
 const win = ref<InstanceType<typeof ChatWindow> | null>(null);
 
-/** X ou Esc: fecha e, se o foco estava na janela, devolve ao botão flutuante. */
-function close() {
+/**
+ * X ou Esc: fecha e, se o foco estava na janela, devolve ao botão flutuante (depois da renderização: no celular o botão
+ * fica escondido enquanto a janela está aberta e ainda não recebe o foco no mesmo instante).
+ */
+async function close() {
     const el = win.value?.el;
     const inside = !!el && (el.contains(document.activeElement) || document.activeElement === document.body);
     closeSupport();
-    if (inside) document.querySelector<HTMLElement>('[data-help-trigger]')?.focus();
+    if (!inside) return;
+    await nextTick();
+    document.querySelector<HTMLElement>('[data-help-trigger]')?.focus();
 }
 
 watch(

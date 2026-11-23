@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue';
 import { Info, CircleCheck, CircleAlert, TriangleAlert } from '@/icons';
+import { TONE_TEXT } from '@/lib/tones';
 
 /**
  * Aviso na página (canto reto, borda e fundo da cor de feedback, ícone de situação preenchido de 20): `tone` info,
@@ -30,7 +31,7 @@ withDefaults(defineProps<{ tone?: 'info' | 'success' | 'warning' | 'danger' | 'a
             :is="icon ?? { info: Info, success: CircleCheck, warning: TriangleAlert, danger: CircleAlert, accent: Info }[tone]"
             :size="20"
             class="shrink-0"
-            :class="{ info: 'text-info-600', success: 'text-success-600', warning: 'text-warning-600', danger: 'text-danger-600', accent: 'text-accent-600' }[tone]"
+            :class="TONE_TEXT[tone]"
             aria-hidden="true"
         />
         <div class="min-w-0 flex-1"><p v-if="title" class="font-semibold">{{ title }}</p><slot /></div>

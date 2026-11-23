@@ -3,6 +3,11 @@ import type { Component } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { ChevronRight } from '@/icons';
 
+/**
+ * Moldura comum dos cartões de indicador (StatCard e ResourceCard; use um deles nas telas): o ícone de 18 e o rótulo em
+ * cima e, no slot, o valor. Com `href`, o cartão inteiro vira link, com a seta no fim do rótulo. Dois por linha no
+ * celular (a grade é da tela).
+ */
 defineProps<{ label: string; href?: string; icon?: Component }>();
 </script>
 

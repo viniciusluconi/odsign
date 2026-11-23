@@ -11,8 +11,8 @@ principalmente no celular de 390 px.
   situações finais com os downloads) e os componentes de `resources/js/Components/Signing`: `TaxIdDialog.vue` (CPF ou
   CNPJ), `SignerRequests.vue` (documentos pedidos), `IdDocumentCapture.vue` (documento pessoal), `SelfieCapture.vue`
   (selfie com documento), `CameraErrorPanel.vue`, `CaptureHandoff.vue` (continuar no celular), `InitialsNote.vue`
-  (rubrica na confirmação final) e os novos `CaptureCard.vue`, `DocTypeChoice.vue` e `CaptureTips.vue`; mais
-  `resources/js/Components/SignatureAdopt.vue` (também em Meu perfil).
+  (rubrica na confirmação final), `CaptureCard.vue`, `DocTypeChoice.vue`, `CaptureTips.vue` e `SigningGate.vue` (o
+  passo antes do documento, desde 20/11/2026); mais `resources/js/Components/SignatureAdopt.vue` (também em Meu perfil).
 - **Câmera**: `resources/js/lib/idCapture.ts`, `selfieCapture.ts` e `faceDetect.ts`, só a interface em volta. A tela, a
   moldura e as mensagens do documento pessoal são iguais de propósito (decisão de produto de 16/11/2026 no `CLAUDE.md`):
   nada disso mudou.
@@ -32,11 +32,14 @@ principalmente no celular de 390 px.
 |---|---|---|
 | Cartão de um passo | `Layouts/AuthLayout.vue` | entrar, código, senha, celular, Google, Verificar, OAuth |
 | Código de 6 dígitos | `Components/ui/UiCodeInput.vue` (novo) | código por SMS do login, recuperação pelo celular, confirmar o celular, cadastro, Google, código pelo celular antes do documento e o código da assinatura |
-| Reenviar o código | `Components/ui/UiResendButton.vue` (novo) + `composables/useCountdown.ts` (novo) | os mesmos sete lugares: "Reenviar em N s", "Enviando…", "Reenviar código", com 44 px de toque |
+| Reenviar o código | `Components/ui/UiResendButton.vue` (novo) + `composables/useCountdown.ts` (novo) | os mesmos sete lugares: "Reenviar em N s", "Enviando…", "Reenviar código", com 44 px de toque; desde 20/11/2026 sobre o `UiButton variant="link"` |
+| Confirmar o código desabilitado | `Components/ui/UiTooltip.vue` + `codeHint` em `resources/js/lib/validation.ts` | "Digite os 6 dígitos do código." nos sete botões que esperam o código completo |
+| Passo antes do documento | `Components/Signing/SigningGate.vue` (novo, 20/11/2026) | código de acesso e código pelo WhatsApp ou SMS: cartão sob o cabeçalho escuro, ícone de 32, título de 20 e o contato do remetente no pé |
+| Link de texto | `Components/ui/UiButton.vue` `variant="link"` (área de 40 px pela `.ods-hit`; `min-h-11` ao lado do reenviar) | Esqueci minha senha, Experimente grátis, Voltar para o login, Entrar com a senha, Receber o link por e-mail, Usar outro número, Sair, Alterar celular, Usar um endereço de e-mail diferente, Entrar (cadastro, `external`), Entrar com outra conta (OAuth), Enviar agora e Alterar o CPF (assinatura), teclado com letras do CNPJ, Fotografar de novo e Tirar de novo; os links dentro de frases (termos, privacidade, site) seguem como `<a>` com "(abre em outra aba)" em `sr-only` |
 | Para onde o código foi | `Components/ui/UiAlert.vue` com `tone="accent"` e `icon` (novo) | SMS, WhatsApp e Google nas telas de código e na confirmação do Google |
 | Outras formas de entrar | `Components/Auth/LoginAlternatives.vue` + `OrDivider.vue` (novo) | Google (`UiButton external`, ida a outro domínio) e código por SMS conforme `login.google`/`login.sms`; o divisor "ou" também na recuperação de senha e na confirmação do Google |
 | Janela (folha no celular) | `Components/ui/UiModal.vue` | termo, assinatura, confirmação do link, código, documentos pedidos, CPF e recusa; rodapé [Cancelar] [Principal] |
-| Botão desabilitado com a dica | `Components/ui/UiTooltip.vue` | Recusar sem o motivo |
+| Botão desabilitado com a dica | `Components/ui/UiTooltip.vue` | Recusar sem o motivo; Continuar dos documentos pedidos (o que falta ou "Espere o envio do arquivo terminar.") e do CPF ("Digite o CPF completo para continuar."); os botões do código |
 | Câmera fora do vídeo | `Components/Signing/CaptureCard.vue`, `DocTypeChoice.vue`, `CaptureTips.vue` (novos) | introdução, conclusão, erro e continuar no celular do documento pessoal e da selfie, com o mesmo visual de antes |
 | Rubrica | `Components/Signing/InitialsNote.vue` | na janela final de cada forma de autenticação, nunca num passo à parte |
 | Situação | `Components/ui/UiBadge.vue` | "Assinado" da ilustração do cadastro; o plano na autorização de aplicativo |
@@ -51,6 +54,74 @@ botão principal fica só nela; o documento pessoal só pela câmera da página;
 "Comprovante" no glossário.
 
 ## Integridade
+
+### Revisão de 20/11/2026 21:12
+
+**Status: íntegro.**
+
+**Achados**
+
+1. Hierarquia e identidade visual:
+   - o botão principal do cabeçalho da assinatura (`resources/js/Pages/Signing/Show.vue`) era o secundário (fundo
+     branco) com o texto branco forçado: com campos pendentes (envelopes antigos), o "Assinar" ficava branco sobre branco;
+     pronto, o `hover:!bg-white/10` vencia o `!bg-accent-600` e o botão ultramar ficava transparente ao passar o mouse;
+     ele também não mostrava o carregamento do aceite do termo (só a barra de baixo mostrava);
+   - os ícones dos downloads da página final em 24 px numa linha de duas linhas de texto (a escala pede 20).
+2. Padrões copiados no lugar de um componente:
+   - o cartão do código de acesso e o do código pelo WhatsApp ou SMS, com o mesmo markup duas vezes em `Show.vue`;
+   - links de texto escritos à mão (`text-accent-600 hover:underline`), sem a área de toque do kit: Esqueci minha senha,
+     Experimente grátis, Voltar para o login (3 telas), Entrar com a senha, Receber o link por e-mail, Usar outro número,
+     Sair, Cancelar e voltar ao perfil, Entrar, Usar um endereço de e-mail diferente (2) e Alterar celular do cadastro,
+     Entrar com outra conta (OAuth), Enviar agora e Alterar o CPF (assinatura), o teclado com letras do CNPJ
+     (`TaxIdDialog.vue`), Fotografar de novo (`IdDocumentCapture.vue`, 12 px, cerca de 16 px de altura) e Tirar de novo
+     (`SelfieCapture.vue`); o `UiResendButton` com o próprio estilo, em 400, ao lado dos links em 600.
+3. Estados:
+   - botões desabilitados sem a dica: Continuar dos documentos pedidos e do CPF e os sete botões que esperam o código de
+     6 dígitos (entrar por SMS, recuperar a senha, confirmar o celular, cadastro, Google, código pelo celular e código da
+     assinatura);
+   - sem carregamento: Entrar com outra conta, Sair, Voltar para o login da confirmação do Google, Usar outro e-mail e
+     Alterar celular do cadastro, Enviar agora (aceite do termo) e Fotografar/Tirar de novo (abrindo a câmera).
+4. Acessibilidade e celular:
+   - o erro da janela da assinatura (`SignatureAdopt.vue`) e o do envio em Verificar sem `role="alert"`;
+   - links para outra aba (termos, privacidade, site) sem o "(abre em outra aba)" que o resto do app lê;
+   - "Alterar" do CPF sem dizer o quê ao leitor de tela; "Fotografar de novo" sem dizer qual lado;
+   - a barra fixa de baixo sem a margem da área segura (a do `FocusLayout`); o e-mail do remetente no aviso com
+     `break-all` (quebrava no meio da palavra mesmo cabendo).
+
+**Correções**
+
+- `resources/js/Components/Signing/SigningGate.vue` (novo) nos dois passos antes do documento, com os mesmos textos e
+  medidas.
+- Cabeçalho: `accent` quando pronto, o contorno branco transparente com campos pendentes e o carregamento do termo
+  (`signBusy`); "Enviar agora" com o próprio carregamento, sem acender o do Assinar.
+- Todos os links de texto acima pelo `UiButton variant="link"` (`min-h-11` ao lado do reenviar; `external` no Entrar do
+  cadastro, que segue como página inteira); `UiResendButton` sobre o mesmo link, com o "Reenviar em N s" em grafite.
+- `codeHint` em `resources/js/lib/validation.ts` com o `UiTooltip` nos sete botões de código; dicas no Continuar dos
+  documentos pedidos (o que falta ou "Espere o envio do arquivo terminar.") e do CPF.
+- Carregamento nos links listados; ícones dos downloads em 20; `role="alert"` nos dois erros; "(abre em outra aba)" em
+  `sr-only` nos links da assinatura, do cadastro, de OAuth e de Verificar; `aria-label` em "Alterar o CPF" e
+  "Fotografar a frente/o verso de novo"; a barra de baixo com `pb-[max(0.75rem,env(safe-area-inset-bottom))]`; o
+  e-mail com `[overflow-wrap:anywhere]`.
+- A câmera (vídeo, moldura e mensagens do documento pessoal e da selfie) não mudou; só os links da confirmação final.
+- Documentação: `docs/design-system.md` e `docs/interface/componentes-e-design-system.md` (o reenviar como link do kit e
+  o `codeHint`).
+
+**Verificações executadas** — `vue_tsc`, `eslint` e `build` passaram (duas rodadas); `php_tests` com 825 testes aprovados
+e 1 ignorado; `pint` nos 546 arquivos. Nenhum arquivo PHP, rota, prop do Inertia, permissão, texto jurídico nem regra de
+negócio mudou. A responsividade em 390 px e em 1534 × 694 foi conferida pelo código (classes e larguras); teclado
+virtual, câmera física e o iPhone com a barra de gestos ainda pedem conferência no aparelho.
+
+**Para decidir**
+
+- **Moldura dos passos** (atualiza o item de 17/11): os dois passos da assinatura agora são o `SigningGate`; falta
+  decidir se o `CaptureCard` das câmeras e o cartão do `AuthLayout` (com o logotipo em cima) passam a usar a mesma moldura.
+- **`viewport-fit=cover`** em `resources/views/app.blade.php`: sem ele o `env(safe-area-inset-bottom)` das barras fixas
+  (assinatura e Preparar) vale 0 e o Safari reserva a faixa da barra de gestos sozinho; com ele, as barras ocupariam a
+  tela toda e a margem passaria a valer. Muda todas as telas.
+- **Área de toque do link do kit**: a `.ods-hit` dá 40 px; a assinatura pede 44 px. Subir a `.ods-hit` para 44 px
+  vale para o app e o Superadmin inteiros (e pede o `gap-3` entre vizinhos).
+- Seguem os itens anteriores: Iniciar/Próximo dos envelopes antigos, o tamanho do escudo do veredito de Verificar,
+  "Guardar e fechar" e os campos do documento em 9–10 px.
 
 ### Revisão de 19/11/2026 20:39
 

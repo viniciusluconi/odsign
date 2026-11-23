@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import { Download, FileText } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
@@ -91,8 +92,8 @@ function voidAll() {
             <div class="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
                 <StatCard label="Linhas" :value="batch.total" />
                 <StatCard label="Enviados" :value="batch.sent" tone="accent" :detail="batch.completed ? `${batch.completed} já concluídos` : null" />
-                <StatCard label="Na fila" :value="batch.pending" :tone="batch.pending ? 'default' : 'muted'" />
-                <StatCard label="Não enviados" :value="batch.failed + batch.canceled" :tone="batch.failed ? 'danger' : 'muted'" :detail="batch.canceled ? `${batch.canceled} cancelados` : null" />
+                <StatCard label="Na fila" :value="batch.pending" :tone="batch.pending ? undefined : 'neutral'" />
+                <StatCard label="Não enviados" :value="batch.failed + batch.canceled" :tone="batch.failed ? 'danger' : 'neutral'" :detail="batch.canceled ? `${batch.canceled} cancelados` : null" />
             </div>
             <!-- Enquanto envia: o progresso e, ao lado dele, o botão que interrompe o que ainda está na fila. -->
             <div v-if="batch.running" class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -106,7 +107,7 @@ function voidAll() {
 
             <h2 class="mt-8 text-base font-semibold">Linhas da planilha</h2>
             <UiTabs v-if="batch.failed" v-model="filter" class="mt-3" :tabs="rowTabs" />
-            <div class="relative mt-3 overflow-x-auto">
+            <UiDataTable class="mt-3">
                 <table class="ods-table">
                     <thead><tr><th class="w-16">Linha</th><th>Pessoas</th><th class="hidden md:table-cell">Situação</th><th class="hidden md:table-cell"><span class="sr-only">Envelope</span></th></tr></thead>
                     <tbody>
@@ -119,7 +120,7 @@ function voidAll() {
                                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                                         <UiStatus v-if="r.envelope" :status="r.envelope.status" :label="r.envelope.status_label" />
                                         <UiBadge v-else :tone="r.status === 'failed' ? 'danger' : r.status === 'canceled' ? 'rascunho' : 'accent'">{{ r.status_label }}</UiBadge>
-                                        <Link v-if="r.envelope" :href="route('envelopes.show', r.envelope.id)" class="text-sm text-accent-600 hover:underline">Abrir</Link>
+                                        <UiButton v-if="r.envelope" variant="link" :href="route('envelopes.show', r.envelope.id)">Abrir<span class="sr-only"> o envelope da linha {{ r.line }}</span></UiButton>
                                     </div>
                                     <p v-if="r.error" class="mt-1 text-xs text-danger-600">{{ r.error }}</p>
                                 </div>
@@ -130,12 +131,12 @@ function voidAll() {
                                 <p v-if="r.error" class="mt-1 max-w-sm text-xs text-danger-600">{{ r.error }}</p>
                             </td>
                             <td class="hidden md:table-cell">
-                                <Link v-if="r.envelope" :href="route('envelopes.show', r.envelope.id)" class="inline-flex items-center gap-1 text-sm text-accent-600 hover:underline"><FileText :size="18" aria-hidden="true" />Abrir</Link>
+                                <UiButton v-if="r.envelope" variant="link" :href="route('envelopes.show', r.envelope.id)"><FileText :size="18" aria-hidden="true" />Abrir<span class="sr-only"> o envelope da linha {{ r.line }}</span></UiButton>
                             </td>
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </UiDataTable>
         </div>
 
         <UiModal v-model:open="voidOpen" title="Anular os envelopes em curso" size="md">

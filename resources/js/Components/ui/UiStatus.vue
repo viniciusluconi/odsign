@@ -48,8 +48,11 @@ const count = computed(() => (props.totalCount && props.totalCount > 1 ? `${prop
             <span v-if="count" class="shrink-0 text-xs font-medium text-ink-700 tabular-nums">{{ count }}</span>
         </div>
         <UiBadge tone="accent" class="max-w-full">
-            <!-- Mais de uma pessoa na vez: a dica mostra todos os nomes. -->
-            <span v-if="waitingFor !== 'me' && waitingNames && waitingNames.length > 1" v-tooltip="`Falta ${waitingNames.join(', ')}`" class="min-w-0 truncate">{{ waitingText }}</span>
+            <!-- Mais de uma pessoa na vez: a dica mostra todos os nomes (só com o mouse); o leitor de tela lê a lista inteira. -->
+            <template v-if="waitingFor !== 'me' && waitingNames && waitingNames.length > 1">
+                <span v-tooltip="`Falta ${waitingNames.join(', ')}`" class="min-w-0 truncate" aria-hidden="true">{{ waitingText }}</span>
+                <span class="sr-only">Falta {{ waitingNames.join(', ') }}</span>
+            </template>
             <span v-else v-tooltip.truncated="waitingText" class="min-w-0 truncate">{{ waitingText }}</span>
         </UiBadge>
     </div>

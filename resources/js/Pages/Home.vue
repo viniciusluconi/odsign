@@ -11,6 +11,8 @@ import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
+import UiAlert from '@/Components/ui/UiAlert.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDate, relativeTime, TZ } from '@/lib/format';
 import { toast } from '@/lib/toast';
 import { useFeature } from '@/composables/useFeature';
@@ -137,7 +139,10 @@ function lockedTemplates() {
                         <div class="ods-action-tiles">
                             <button v-if="canSend" type="button" class="ods-action-tile" @click="start"><FilePlus2 :size="20" />Enviar para assinatura</button>
                             <Link v-if="has('templates')" :href="route('templates.index')" class="ods-action-tile"><LayoutTemplate :size="20" />Usar modelo</Link>
-                            <button v-else-if="templatesLock && canSend" type="button" class="ods-action-tile" v-tooltip="`No plano ${templatesLock}`" @click="lockedTemplates"><Lock :size="20" />Usar modelo</button>
+                            <!-- Fora do plano: o mesmo ícone do recurso e o cadeado no fim, como no menu lateral. -->
+                            <button v-else-if="templatesLock && canSend" type="button" class="ods-action-tile" :aria-label="`Usar modelo (no plano ${templatesLock})`" v-tooltip="`No plano ${templatesLock}`" @click="lockedTemplates">
+                                <LayoutTemplate :size="20" /><span class="min-w-0 flex-1">Usar modelo</span><Lock :size="16" class="text-ink-500!" aria-hidden="true" />
+                            </button>
                             <button v-if="canSend" class="ods-action-tile" type="button" :disabled="uploading" :data-dragging="dragging" @click="fileInput?.click()">
                                 <CloudUpload :size="20" />
                                 <span>{{ uploading ? 'Enviando arquivo…' : dragging ? 'Solte o arquivo aqui' : 'Escolher arquivo' }}<small v-if="!dragging && !uploading" class="block text-xs font-normal text-ink-700 [@media(hover:none)]:hidden">ou arraste até aqui</small></span>
@@ -147,7 +152,7 @@ function lockedTemplates() {
                     </section>
                     <UiCard v-if="tasks.length" title="Aguardando você" :padded="false" class="min-w-0">
                         <template v-if="tasks.length >= 5" #actions>
-                            <Link :href="route('envelopes.index', { folder: 'action' })" class="text-sm font-medium text-accent-600 hover:underline">Ver todos</Link>
+                            <UiButton variant="link" :href="route('envelopes.index', { folder: 'action' })">Ver todos</UiButton>
                         </template>
                         <ul class="divide-y divide-ink-100">
                             <li v-for="t in tasks" :key="t.id" class="flex items-center gap-3 px-4 py-4 sm:gap-4 sm:px-5">
@@ -162,11 +167,11 @@ function lockedTemplates() {
                     </UiCard>
                     <UiCard title="Atividade recente" :padded="false" class="min-w-0">
                         <template v-if="activity.length" #actions>
-                            <Link :href="route('envelopes.index')" class="text-sm font-medium text-accent-600 hover:underline">Ver todos</Link>
+                            <UiButton variant="link" :href="route('envelopes.index')">Ver todos</UiButton>
                         </template>
                         <UiEmptyState v-if="!activity.length" title="Nenhum envelope ainda" :description="canSend ? 'Envie seu primeiro documento para assinatura e acompanhe aqui quem já assinou.' : 'Os envelopes enviados por você ou para você aparecem aqui.'">
                             <template #icon><Mail :size="28" /></template>
-                            </UiEmptyState>
+                        </UiEmptyState>
                         <ul v-else class="divide-y divide-ink-100">
                             <li v-for="a in activity" :key="a.id">
                                 <!-- Celular: a situação embaixo do nome, que fica com a largura toda. -->
@@ -187,10 +192,10 @@ function lockedTemplates() {
                 </div>
                 <aside class="ods-home-column" aria-label="Resumo e atalhos">
                     <!-- Linha do plano (administrador), só quando importa. -->
-                    <div v-if="planLine" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-4 py-3 text-sm" :class="planLine.warn ? 'bg-warning-100 text-ink-900' : 'bg-accent-100 text-ink-900'">
-                        <span class="min-w-[12rem] flex-1">{{ planLine.text }}</span>
-                        <Link :href="route('settings.plan')" class="font-medium text-accent-600 hover:underline">{{ planLine.action }}</Link>
-                    </div>
+                    <UiAlert v-if="planLine" :tone="planLine.warn ? 'warning' : 'accent'">
+                        <p>{{ planLine.text }}</p>
+                        <UiButton variant="link" class="mt-1" :href="route('settings.plan')">{{ planLine.action }}</UiButton>
+                    </UiAlert>
                     <UiCard title="Visão geral" :padded="false">
                         <ul class="divide-y divide-linha-tabela">
                             <li v-for="o in overviewRows" :key="o.label"><Link :href="o.href" class="ods-summary-row">
@@ -207,19 +212,23 @@ function lockedTemplates() {
                     </UiCard>
                     <UiCard v-if="steps.length" title="Primeiros passos" :description="`${doneCount} de ${steps.length} concluídos`" :padded="false" class="min-w-0">
                         <template v-if="onboarding?.dismissible" #actions>
-                            <button type="button" class="text-sm font-medium text-accent-600 hover:underline" @click="dismiss">Dispensar</button>
+                            <UiButton variant="link" @click="dismiss">Dispensar</UiButton>
                         </template>
                         <ul class="divide-y divide-ink-100">
                             <li v-for="(s, i) in steps" :key="s.key" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 sm:px-5">
                                 <CircleCheck v-if="s.done" :size="24" class="shrink-0 text-success-600" aria-hidden="true" />
-                                <span v-else class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ultramar text-xs font-bold text-white" aria-hidden="true">{{ i + 1 }}</span>
+                                <!-- Marcador numerado com o canto reto da marca (o mesmo da ordem de assinatura no envelope). -->
+                                <span v-else class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-canto-sm bg-ultramar text-xs font-bold text-white" aria-hidden="true">{{ i + 1 }}</span>
                                 <div class="min-w-0 flex-[1_1_9rem]">
                                     <p class="font-medium" :class="{ 'text-ink-700 line-through': s.done }">{{ s.title }}</p>
                                     <p v-if="!s.done" class="text-sm text-ink-700">{{ s.text }}</p>
                                 </div>
                                 <template v-if="!s.done">
                                     <UiButton v-if="s.key === 'send'" size="sm" variant="secondary" @click="start">{{ s.action }}</UiButton>
-                                    <UiButton v-else-if="s.key === 'about'" size="sm" variant="secondary" :disabled="!onboarding?.dismissible" @click="aboutOpen = true">{{ s.action }}</UiButton>
+                                    <!-- No "acessar como" (sem Dispensar), quem responde é a própria pessoa: o motivo fica na dica. -->
+                                    <UiTooltip v-else-if="s.key === 'about'" :text="onboarding?.dismissible ? null : 'No “acessar como”, só a própria pessoa responde.'">
+                                        <UiButton size="sm" variant="secondary" :disabled="!onboarding?.dismissible" @click="aboutOpen = true">{{ s.action }}</UiButton>
+                                    </UiTooltip>
                                     <UiButton v-else size="sm" variant="secondary" :href="s.href!">{{ s.action }}</UiButton>
                                 </template>
                             </li>
@@ -244,7 +253,7 @@ function lockedTemplates() {
                 </div>
             </form>
             <template #footer>
-                <UiButton @click="aboutOpen = false">Cancelar</UiButton>
+                <UiButton variant="ghost" @click="aboutOpen = false">Cancelar</UiButton>
                 <UiButton type="submit" form="about-form" variant="primary" :loading="about.processing" :disabled="!about.segment || !about.heard">Salvar</UiButton>
             </template>
         </UiModal>

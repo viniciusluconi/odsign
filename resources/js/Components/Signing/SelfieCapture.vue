@@ -359,7 +359,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
                     </div>
                     <p v-if="taken?.recognized" class="mt-2 text-center text-xs text-ink-700">{{ taken.recognized }}</p>
                     <div class="mt-2 flex justify-center">
-                        <button type="button" class="inline-flex items-center gap-1 text-sm text-accent-600 hover:underline" @click="start()"><RotateCcw :size="18" />Tirar de novo</button>
+                        <UiButton variant="link" :loading="opening" @click="start()"><RotateCcw v-if="!opening" :size="18" />Tirar de novo</UiButton>
                     </div>
                     <InitialsNote v-if="initials" class="mt-5" :text="initials.text" :pages="initials.pages" :date="initials.date" />
                     <UiButton variant="accent" size="lg" block class="mt-6" @click="emit('done')">{{ confirmLabel ?? 'Concluir assinatura' }}</UiButton>

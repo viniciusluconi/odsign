@@ -14,9 +14,10 @@ import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiResendButton from '@/Components/ui/UiResendButton.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
 import { phoneError } from '@/lib/phone';
-import { emailError, passwordError, PASSWORD_MIN } from '@/lib/validation';
+import { codeHint, emailError, passwordError, PASSWORD_MIN } from '@/lib/validation';
 import { toast } from '@/lib/toast';
 import { money } from '@/lib/format';
 
@@ -69,7 +70,9 @@ function start() {
     if (emailError(emailForm.email) || blocked()) return;
     emailForm.post(route('signup.start'), { preserveScroll: true });
 }
-const restart = () => !blocked() && router.post(route('signup.restart'));
+/** Voltar ao começo (outro e-mail) e alterar o celular: o carregamento aparece no próprio link. */
+const restarting = ref(false);
+const restart = () => !blocked() && router.post(route('signup.restart'), {}, { onStart: () => (restarting.value = true), onFinish: () => (restarting.value = false) });
 /** "1 envelope", "5 envelopes": plural certo, nunca "envelope(s)". */
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const planLine = computed(() => {
@@ -113,7 +116,8 @@ const { wait } = useCountdown(() => props.resendIn);
 const verify = () => !blocked() && codeForm.post(route('signup.verify'), { preserveScroll: true });
 const resending = ref(false);
 const resend = () => !blocked() && router.post(route('signup.resend'), {}, { preserveScroll: true, onStart: () => (resending.value = true), onFinish: () => (resending.value = false) });
-const editPhone = () => !blocked() && router.post(route('signup.edit'));
+const editingPhone = ref(false);
+const editPhone = () => !blocked() && router.post(route('signup.edit'), {}, { onStart: () => (editingPhone.value = true), onFinish: () => (editingPhone.value = false) });
 const codeError = computed(() => codeForm.errors.code || ((page.props.errors ?? {}) as Record<string, string>).code);
 
 const title = computed(() => ({ email: 'Experimente grátis', details: 'Seus dados', code: 'Confirme seu celular' })[props.step]);
@@ -142,7 +146,7 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
         <template v-if="step === 'email'">
             <header class="ods-topbar flex items-center justify-between gap-4 px-4 sm:px-8">
                 <a :href="route('login')" :aria-label="`${appName}: entrar`"><AppLogo :name="appName" size="lg" /></a>
-                <p class="text-sm text-ink-700">Já tem uma conta? <a :href="route('login')" class="font-medium text-accent-600 hover:underline">Entrar</a></p>
+                <p class="text-sm text-ink-700">Já tem uma conta? <UiButton variant="link" external :href="route('login')">Entrar</UiButton></p>
             </header>
             <main class="ods-panel mx-auto mt-6 mb-12 w-[calc(100%-2rem)] max-w-md p-5 sm:mt-12 sm:p-8">
                 <template v-if="existing">
@@ -152,7 +156,7 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                         <UiButton variant="primary" size="lg" block :href="route('login', { email: existing })"><LogIn :size="20" />Continuar para o login</UiButton>
                         <UiButton variant="secondary" size="lg" block :href="route('password.request')">Esqueci minha senha</UiButton>
                     </div>
-                    <p class="mt-6 text-center"><button type="button" class="text-sm text-accent-600 hover:underline" @click="restart">Usar um endereço de e-mail diferente</button></p>
+                    <p class="mt-6 text-center"><UiButton variant="link" :loading="restarting" @click="restart">Usar um endereço de e-mail diferente</UiButton></p>
                 </template>
                 <template v-else>
                     <h1 class="text-center ods-page-title">Experimente o {{ appName }} gratuitamente</h1>
@@ -171,9 +175,9 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                         <UiCheckbox v-model="emailForm.marketing">Quero receber dicas, novidades e ofertas do {{ appName }} por <span class="whitespace-nowrap">e-mail</span>. Posso cancelar quando quiser.</UiCheckbox>
                         <p class="text-xs leading-5 text-ink-700">
                             Ao selecionar Começar agora, você concorda com os
-                            <a v-if="termsUrl" :href="termsUrl" target="_blank" rel="noopener" class="text-accent-600 underline">Termos de Uso</a><template v-else>Termos de Uso</template>
+                            <a v-if="termsUrl" :href="termsUrl" target="_blank" rel="noopener" class="text-accent-600 underline">Termos de Uso<span class="sr-only"> (abre em outra aba)</span></a><template v-else>Termos de Uso</template>
                             e a
-                            <a v-if="privacyUrl" :href="privacyUrl" target="_blank" rel="noopener" class="text-accent-600 underline">Política de Privacidade</a><template v-else>Política de Privacidade</template>
+                            <a v-if="privacyUrl" :href="privacyUrl" target="_blank" rel="noopener" class="text-accent-600 underline">Política de Privacidade<span class="sr-only"> (abre em outra aba)</span></a><template v-else>Política de Privacidade</template>
                             do {{ appName }}.
                         </p>
                         <UiButton type="submit" variant="primary" size="lg" block :loading="emailForm.processing">Começar agora</UiButton>
@@ -216,10 +220,12 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                             <p class="mt-2 text-ink-700">Enviamos um código de 6 dígitos por SMS para <b class="text-ink-900 tabular-nums">{{ masked }}</b>. Digite-o para liberar o acesso.</p>
                             <form class="mt-6 space-y-4" @submit.prevent="verify">
                                 <UiCodeInput id="code" v-model="codeForm.code" required autofocus :error="codeError" :help="`O código vale por ${ttl} minutos.`" />
-                                <UiButton type="submit" variant="primary" size="lg" block :loading="codeForm.processing" :disabled="codeForm.code.length !== 6">Confirmar e entrar</UiButton>
+                                <UiTooltip class="w-full" :text="codeHint(codeForm.code)">
+                                    <UiButton type="submit" variant="primary" size="lg" block :loading="codeForm.processing" :disabled="codeForm.code.length !== 6">Confirmar e entrar</UiButton>
+                                </UiTooltip>
                                 <div class="flex flex-wrap items-center justify-between gap-x-4 text-sm">
                                     <UiResendButton :wait="wait" :sending="resending" @resend="resend" />
-                                    <button type="button" class="inline-flex min-h-11 items-center text-accent-600 hover:underline" @click="editPhone">Alterar celular</button>
+                                    <UiButton variant="link" class="min-h-11" :loading="editingPhone" @click="editPhone">Alterar celular</UiButton>
                                 </div>
                             </form>
                         </template>
@@ -228,7 +234,7 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                         <div class="mt-auto pt-8">
                             <div class="space-y-1 border-t border-ink-100 pt-4 text-sm">
                                 <p class="text-ink-700">E-mail da conta: <b class="font-medium break-all text-ink-900">{{ email }}</b><template v-if="google"> (entra com o Google)</template></p>
-                                <button type="button" class="text-accent-600 hover:underline" @click="restart">Usar um endereço de e-mail diferente</button>
+                                <UiButton variant="link" :loading="restarting" @click="restart">Usar um endereço de e-mail diferente</UiButton>
                             </div>
                         </div>
                     </div>

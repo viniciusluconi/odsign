@@ -17,6 +17,7 @@ import HelpFab from '@/Components/Support/HelpFab.vue';
 import HelpPanel from '@/Components/Support/HelpPanel.vue';
 import { support, toggleSupport } from '@/lib/support';
 import FolderNameDialog from '@/Components/FolderNameDialog.vue';
+import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiNavGroup from '@/Components/ui/UiNavGroup.vue';
 import { toast } from '@/lib/toast';
@@ -209,16 +210,14 @@ const folderModal = ref(false);
             </div>
         </template>
         <template #banner>
-            <div v-if="user?.marketing_prompt" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-panel-edge bg-surface-tint rounded-md px-4 py-2 text-sm">
-                <span class="flex min-w-0 flex-[1_1_320px] items-start gap-2">
-                    <MessageCircle :size="20" class="shrink-0 text-accent-600" />
-                    <span>Quer receber dicas, novidades e ofertas do {{ page.props.app.name }} pelo WhatsApp e por e-mail? Você pode cancelar quando quiser.</span>
-                </span>
-                <span class="flex shrink-0 gap-2">
+            <!-- O aviso do kit (névoa e ultramar, canto reto), com as duas respostas embaixo do texto. -->
+            <UiAlert v-if="user?.marketing_prompt" tone="accent" :icon="MessageCircle">
+                <p>Quer receber dicas, novidades e ofertas do {{ page.props.app.name }} pelo WhatsApp e por e-mail? Você pode cancelar quando quiser.</p>
+                <div class="mt-3 flex flex-wrap gap-2">
                     <UiButton size="sm" variant="secondary" :loading="prompting" @click="answerPrompt(true)">Quero receber</UiButton>
                     <UiButton size="sm" variant="ghost" :disabled="prompting" @click="answerPrompt(false)">Agora não</UiButton>
-                </span>
-            </div>
+                </div>
+            </UiAlert>
         </template>
         <slot />
         <template #footer>

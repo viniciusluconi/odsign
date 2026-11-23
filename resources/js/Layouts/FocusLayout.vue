@@ -8,7 +8,8 @@ import HelpFab from '@/Components/Support/HelpFab.vue';
 import HelpPanel from '@/Components/Support/HelpPanel.vue';
 import { support, toggleSupport } from '@/lib/support';
 
-// Preparar: o botão flutuante da Ajuda só no computador (no celular ele cobriria os botões do fluxo).
+// Preparar: o botão flutuante da Ajuda só no computador (no celular ele cobriria os botões do fluxo). No celular, as ações
+// (slot `actions`) saem do cabeçalho e vão para a barra de baixo, ao alcance do polegar.
 const page = usePage();
 useWorkspaceAppearance();
 
@@ -25,9 +26,14 @@ const emit = defineEmits<{ close: [] }>();
             <!-- Uma etapa só (Preparar): o nome dela, que no celular sai para os botões caberem. -->
             <span v-if="steps.length === 1" class="min-w-0 truncate text-sm font-medium text-ink-900 max-sm:hidden">{{ steps[0].label }}</span>
             <UiStepper v-else :steps="steps" :current="current" />
-            <div class="ml-auto flex items-center gap-2"><slot name="actions" /></div>
+            <div class="ml-auto flex items-center gap-2 max-sm:hidden"><slot name="actions" /></div>
         </header>
-        <div class="min-h-0 flex-1"><slot /></div>
+        <!-- Região principal (o leitor de tela pula para ela pelas regiões, como no app). -->
+        <main id="conteudo" tabindex="-1" class="min-h-0 flex-1"><slot /></main>
+        <!-- Celular: as ações do fluxo numa barra fixa compacta embaixo, na zona do polegar (a principal por último, a mais larga). -->
+        <div v-if="$slots.actions" class="flex shrink-0 items-center gap-2 border-t border-panel-edge bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden [&>*:last-child]:flex-1">
+            <slot name="actions" />
+        </div>
         <HelpPanel v-if="page.props.support" />
         <HelpFab v-if="page.props.support" :open="support.open" :unread="support.unread" controls="painel-ajuda" class="max-lg:hidden" @toggle="toggleSupport()" />
         <UiToaster />

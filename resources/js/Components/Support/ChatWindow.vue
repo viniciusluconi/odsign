@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { X } from '@/icons';
+import { trapTabWithin } from '@/composables/useDialogFocus';
 
 /**
  * Janela do atendimento no painel Ajuda do app (HelpPanel):
@@ -75,10 +76,23 @@ function onKey(e: KeyboardEvent) {
     emit('close');
 }
 
+/**
+ * Celular: a janela cobre a tela inteira, então se comporta como uma janela modal: o foco entra nela ao abrir (no painel,
+ * sem abrir o teclado), o Tab gira dentro dela e o leitor de tela não lê a página escondida atrás (aria-modal). No
+ * computador ela fica ao lado da página, que segue no Tab.
+ */
 watch(
     () => props.open,
-    () => place(),
+    async (open) => {
+        place();
+        if (!open || !mobile.value) return;
+        await nextTick();
+        if (el.value && !el.value.contains(document.activeElement)) el.value.focus({ preventScroll: true });
+    },
 );
+function onPanelKey(e: KeyboardEvent) {
+    if (mobile.value && el.value) trapTabWithin(el.value, e);
+}
 onMounted(() => {
     window.addEventListener('resize', schedule);
     window.visualViewport?.addEventListener('resize', schedule);
@@ -113,10 +127,13 @@ defineExpose({ el });
                 ref="el"
                 role="dialog"
                 aria-label="Ajuda"
+                :aria-modal="mobile ? 'true' : undefined"
+                tabindex="-1"
                 class="fixed flex origin-bottom-right flex-col overflow-hidden overscroll-contain bg-surface shadow-menu sm:right-6 sm:bottom-[5.25rem] sm:h-[min(600px,calc(100dvh-10rem))] sm:w-[380px] sm:rounded-lg sm:border sm:border-ink-100"
                 :class="mobile ? 'z-50' : 'z-40'"
                 :style="pos"
                 @focusin="onFocusIn"
+                @keydown="onPanelKey"
             >
                 <div class="flex shrink-0 items-center justify-between gap-2 px-4" :class="bordered ? 'border-b border-ink-100 py-3' : 'pt-3'">
                     <slot name="title">
@@ -124,7 +141,7 @@ defineExpose({ el });
                     </slot>
                     <div class="flex shrink-0 items-center gap-1">
                         <slot name="actions" />
-                        <button type="button" class="-mr-1.5 rounded-sm p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Fechar a Ajuda" v-tooltip.bottom="'Fechar'" @click="emit('close')">
+                        <button type="button" class="ods-hit -mr-1.5 rounded-sm p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Fechar a Ajuda" v-tooltip.bottom="'Fechar'" @click="emit('close')">
                             <X :size="20" />
                         </button>
                     </div>

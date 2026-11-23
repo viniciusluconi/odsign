@@ -3,6 +3,11 @@ import { useId } from 'vue';
 import { ChevronLeft, ChevronRight } from '@/icons';
 import UiSelect from './UiSelect.vue';
 
+/**
+ * Paginação das listas (no topo do UiDataTable): "itens por página" à esquerda (com `perPageOptions`; o rótulo ligado ao
+ * seletor por um id único, para duas listas na mesma página), Anterior · página / total · Próxima no meio e o total à
+ * direita; no celular, a navegação desce para uma linha própria. Some quando não há itens. Emite `page` e `perPage`.
+ */
 defineProps<{ meta: { current_page: number; last_page: number; total: number; per_page?: number }; perPageOptions?: number[] }>();
 const emit = defineEmits<{ page: [n: number]; perPage: [n: number] }>();
 const uid = useId();

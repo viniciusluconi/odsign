@@ -174,6 +174,6 @@ defineExpose({ produce });
                 </label>
             </div>
         </div>
-        <p v-if="error" class="ods-error">{{ error }}</p>
+        <p v-if="error" class="ods-error" role="alert">{{ error }}</p>
     </div>
 </template>

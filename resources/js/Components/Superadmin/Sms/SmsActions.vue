@@ -8,6 +8,7 @@ import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import TableGroupRow from '../TableGroupRow.vue';
 import type { SmsAction } from './types';
 
 /** Ações da plataforma por grupo (cadastro e acesso, destinatários, cobranças): texto, situação e liga/desliga. */
@@ -59,9 +60,7 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
                     </tr>
                 </thead>
                 <tbody v-for="(g, gi) in groups" :key="g.key">
-                    <tr>
-                        <th colspan="5" scope="rowgroup" class="bg-surface tracking-wide text-ink-700 uppercase"><span class="block" :class="{ 'pt-4': gi > 0 }">{{ g.label }}</span></th>
-                    </tr>
+                    <TableGroupRow :label="g.label" :colspan="5" :first="gi === 0" />
                     <tr v-for="a in g.items" :key="a.key">
                         <td class="w-full max-w-0">
                             <button type="button" class="flex w-full items-center gap-3 text-left" @click="emit('configure', a)">

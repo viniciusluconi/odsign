@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { CircleCheck, Dialpad, Keyboard } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { http } from '@/lib/http';
 import { maskTaxId, taxIdChars, taxIdError, taxIdKind, taxIdValid } from '@/lib/taxId';
 
@@ -100,15 +101,17 @@ async function submit() {
                 <CircleCheck v-if="valid && !serverError" :size="24" class="absolute top-1/2 right-4 -translate-y-1/2 text-success-600" aria-hidden="true" />
             </div>
             <p id="sign-tax-id-help" class="mt-2 text-sm" :class="feedback.tone === 'error' ? 'text-danger-600' : feedback.tone === 'ok' ? 'text-success-600' : 'text-ink-700'" :role="feedback.tone === 'error' ? 'alert' : undefined">{{ feedback.text }}</p>
-            <button type="button" class="mt-3 inline-flex items-center gap-1.5 text-sm text-accent-600 hover:underline" @click="toggleLetters">
-                <template v-if="letters"><Dialpad :size="18" aria-hidden="true" />Voltar ao teclado de números</template>
-                <template v-else><Keyboard :size="18" aria-hidden="true" />O CNPJ tem letras? Usar o teclado com letras</template>
-            </button>
+            <UiButton variant="link" class="mt-3 text-left" @click="toggleLetters">
+                <template v-if="letters"><Dialpad :size="18" />Voltar ao teclado de números</template>
+                <template v-else><Keyboard :size="18" />O CNPJ tem letras? Usar o teclado com letras</template>
+            </UiButton>
             <p class="mt-4 text-xs text-ink-700">O número fica registrado na trilha de assinaturas do documento.</p>
         </form>
         <template #footer>
             <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>
-            <UiButton variant="primary" :disabled="!valid" :loading="saving" @click="submit">Continuar</UiButton>
+            <UiTooltip :text="valid ? null : `Digite o ${isCnpj ? 'CNPJ' : 'CPF'} completo para continuar.`">
+                <UiButton variant="primary" class="max-sm:w-full" :disabled="!valid" :loading="saving" @click="submit">Continuar</UiButton>
+            </UiTooltip>
         </template>
     </UiModal>
 </template>

@@ -9,6 +9,7 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import NotificationList from '@/Components/Notifications/NotificationList.vue';
 import { archiveRead, markAllRead, markSeen, summary, useNotificationFeed, type NotificationFilter } from '@/lib/notifications';
 
@@ -60,7 +61,9 @@ onMounted(() => {
                 <div v-if="categories.length > 1 || !readonly" class="mt-4 flex flex-wrap items-center gap-2">
                     <UiFilterMenu v-if="categories.length > 1" v-model="category" label="Categoria" :options="categoryOptions" placeholder="Todas as categorias" />
                     <div v-if="!readonly" class="ml-auto flex flex-wrap items-center gap-1">
-                        <UiButton size="sm" variant="ghost" :disabled="!summary.unread" @click="markAllRead(category)"><CheckCheck :size="18" />Marcar todas como lidas</UiButton>
+                        <UiTooltip :text="summary.unread ? null : 'Nenhuma notificação não lida.'">
+                            <UiButton size="sm" variant="ghost" :disabled="!summary.unread" @click="markAllRead(category)"><CheckCheck :size="18" />Marcar todas como lidas</UiButton>
+                        </UiTooltip>
                         <UiButton v-if="filter !== 'archived'" size="sm" variant="ghost" @click="archiveRead(category)"><Archive :size="18" />Arquivar lidas</UiButton>
                     </div>
                 </div>

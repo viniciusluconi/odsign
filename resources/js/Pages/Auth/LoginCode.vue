@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import { MessageSquareText } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiResendButton from '@/Components/ui/UiResendButton.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
+import { codeHint } from '@/lib/validation';
 
 /** Entrar com código por SMS: o código no celular confirmado da conta do e-mail digitado no login. */
 const props = defineProps<{ email: string; ttl: number; resendIn: number }>();
@@ -37,10 +39,12 @@ function resend() {
         </UiAlert>
         <form class="space-y-4" @submit.prevent="form.post(route('login.code.verify'))">
             <UiCodeInput id="code" v-model="form.code" required autofocus :error="form.errors.code" />
-            <UiButton type="submit" variant="primary" block :loading="form.processing" :disabled="form.code.length !== 6">Entrar</UiButton>
+            <UiTooltip class="w-full" :text="codeHint(form.code)">
+                <UiButton type="submit" variant="primary" block :loading="form.processing" :disabled="form.code.length !== 6">Entrar</UiButton>
+            </UiTooltip>
             <div class="flex flex-wrap items-center justify-between gap-x-4 text-sm">
                 <UiResendButton :wait="wait" :sending="resending" @resend="resend" />
-                <Link :href="route('login', { email })" class="inline-flex min-h-11 items-center text-accent-600 hover:underline">Entrar com a senha</Link>
+                <UiButton variant="link" class="min-h-11" :href="route('login', { email })">Entrar com a senha</UiButton>
             </div>
         </form>
     </AuthLayout>

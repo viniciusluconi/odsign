@@ -10,6 +10,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
+import UiDateCell from '@/Components/ui/UiDateCell.vue';
 import BatchStatus from '@/Components/Batches/BatchStatus.vue';
 import { formatDate } from '@/lib/format';
 import type { Paginated } from '@/types';
@@ -17,7 +18,6 @@ import type { BatchRow } from '@/Components/Batches/types';
 
 /** `templates`: os modelos da conta com documento, para o Novo envio em massa (a janela escolhe e segue para o envio dele). */
 const props = defineProps<{ batches: Paginated<BatchRow>; templates: { id: string; name: string }[] }>();
-const time = (iso: string | null) => formatDate(iso).split('| ')[1] ?? '';
 
 const choosing = ref(false);
 const q = ref('');
@@ -57,7 +57,7 @@ const shown = computed(() => {
                                 <span v-if="b.user" class="flex items-center gap-3 whitespace-nowrap"><UiAvatar :name="b.user" :src="b.user_avatar_url" :color-index="b.user_id ?? 0" size="md" />{{ b.user }}</span>
                             </td>
                             <td class="hidden whitespace-nowrap md:table-cell tabular-nums">{{ b.sent }} de {{ b.total }}<span v-if="b.failed" class="block text-xs text-danger-600">{{ b.failed }} com erro</span></td>
-                            <td class="hidden whitespace-nowrap md:table-cell">{{ formatDate(b.created_at, false) }}<br /><span class="text-xs text-ink-700">{{ time(b.created_at) }}</span></td>
+                            <td class="hidden whitespace-nowrap md:table-cell"><UiDateCell :value="b.created_at" /></td>
                         </tr>
                     </tbody>
                 </table>

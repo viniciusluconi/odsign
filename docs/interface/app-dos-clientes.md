@@ -43,8 +43,99 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
 | Cópia | `Components/ui/UiCopyField.vue` e `resources/js/lib/clipboard.ts` (`copyText`) | tokens, segredos, link de assinatura, ID do envelope, Pix e boleto |
 | Recurso fora do plano | `useFeature().locked` | menu, Início (Usar modelo), Preparar (Word, documentos pedidos, código de acesso, lembretes) |
 | Datas | `resources/js/lib/format.ts` | `formatDate` com a barra só em tabela; `formatDateTime` nas frases e nas listas de detalhes |
+| Data e hora em tabela | `Components/ui/UiDateCell.vue` (novo em 20/11) | Última alteração de Envelopes e Modelos e a Data de Envios em massa (data em cima, hora embaixo) |
+| Link de texto | `Components/ui/UiButton.vue` com `variant="link"` | "Ver todos", "Dispensar", "Ver detalhes", "Ver todas as notificações", "Pagar", "Abrir", "Remover" (cupom), "ou contratar agora" |
+| Voltar nas Configurações | `Layouts/SettingsLayout.vue` com `back` (usa o `UiBackLink`) | Contratar plano: "← Plano e cobrança" |
+| Ações de Preparar no celular | `Layouts/FocusLayout.vue` (slot `actions`) | abaixo de 640 px, numa barra fixa embaixo, com a principal por último e na largura que sobra |
+| Avisos na página | `Components/ui/UiAlert.vue` | linha do plano no Início e o convite de dicas e ofertas do `AppLayout` (antes caixas à mão) |
 
 ## Integridade
+
+### Revisão de 20/11/2026 20:56
+
+**Status: íntegro.**
+
+**Achados**
+
+1. Padrões copiados no lugar do kit:
+   - a célula "data em cima, hora embaixo" escrita em três listas (Envelopes, Modelos e Envios em massa), duas com um
+     `time()` local e a terceira inline, todas tirando a hora com `formatDate(x).split('| ')[1]`;
+   - links de texto à mão (`text-sm font-medium text-accent-600 hover:underline`, sem a área de toque de 40 px) nos
+     cabeçalhos de cartão e nas linhas: "Ver todos" (2) e "Dispensar" no Início, "Ver detalhes" na página do envelope,
+     "Ver todas as notificações" no sino, "Pagar" (2) e "ou contratar agora" em Plano e cobrança, "Ver plano e
+     cobrança" em Dados da empresa, "Remover" do cupom no pagamento e "Abrir" (2) no detalhe do envio em massa;
+   - a linha do plano do Início e o convite de dicas e ofertas do `AppLayout` como caixas à mão (raio de cartão, sem o
+     canto reto nem o papel de aviso do `UiAlert`);
+   - o "Voltar aos planos" do pagamento como botão fantasma nas ações do título, no lugar do `UiBackLink` das páginas
+     de detalhe;
+   - a tabela de linhas do detalhe do envio em massa fora do painel do `UiDataTable`;
+   - os dois "Carregar" da área de envio de Preparar desenhados à mão (`rounded-md`, 500, 32 e 40 px), fora das medidas
+     do botão do kit.
+2. Medidas e identidade:
+   - "Lembretes e expiração" em Preparar com 40 px e raio próprio, ao lado da Categoria (campo de 48 px) na mesma linha;
+   - o campo do Pix copia e cola com 40 px, ao lado do botão Copiar de 48 px;
+   - os marcadores numerados dos Primeiros passos redondos (a marca pede canto reto, como a ordem de assinatura na página
+     do envelope);
+   - o atalho "Usar modelo" fora do plano trocava o ícone do recurso pelo cadeado (no menu lateral, o ícone fica e o
+     cadeado vai no fim).
+3. Celular: em Preparar, **Enviar para assinatura** (a ação principal do fluxo) ficava no cabeçalho, no alto da tela,
+   longe do polegar, e encurtado para "Enviar"/"Salvar".
+4. Estados e próxima ação:
+   - "Marcar todas como lidas" (sino e página Notificações) e "Responder" (Primeiros passos, no "acessar como")
+     desabilitados sem dizer o motivo;
+   - Modelos e Contatos sem resultado na pesquisa, sem o botão para limpar a pesquisa (Envelopes já tinha);
+   - o Cancelar da janela "Conte sobre você" como botão secundário (nas outras janelas é o fantasma).
+5. Acessibilidade:
+   - links que abrem em outra aba sem avisar: o PDF em Preparar (também sem `rel="noopener"`), "Abrir" dos documentos
+     enviados na página do envelope, "Fale com o suporte"/"Fale com a gente" em Plano e cobrança, "Abra a cobrança",
+     "Baixar boleto (PDF)" e "Abrir a cobrança" no pagamento;
+   - "Abrir" e "Pagar" repetidos nas linhas sem dizer de qual envelope ou cobrança;
+   - o fechar da Ajuda (32 px) e o enviar da conversa (32 px) sem a `.ods-hit`.
+
+**Correções**
+
+- Kit: `Components/ui/UiDateCell.vue` (novo), com a data, a hora e o `<time>`; as três cópias trocadas e os `time()`
+  locais removidos; exemplo na vitrine (`Pages/Dev/Ui.vue`, coluna Última alteração).
+- Os 13 links de texto passaram a `UiButton variant="link"` (com o nome da linha em `sr-only` em "Abrir" e "Pagar", e
+  o cupom no `aria-label` do "Remover").
+- Início: linha do plano e o convite de dicas e ofertas (`AppLayout`) com o `UiAlert` (`accent`, ou `warning` quando
+  pede ação; o convite com o ícone do WhatsApp da conversa e as respostas embaixo do texto, sem mudar o texto);
+  marcadores em `rounded-canto-sm`; "Usar modelo" fora do plano com o ícone do recurso, o cadeado no fim e o plano no
+  nome acessível; Cancelar fantasma; a dica do "Responder" no "acessar como".
+- `Layouts/SettingsLayout.vue` com o `back` (o `UiBackLink`); o pagamento usa "← Plano e cobrança" e deixa o botão das
+  ações; a referência do assistente (`resources/assistant/referencia/plano-e-cobranca.md`) acompanha.
+- Preparar: "Lembretes e expiração" com a `ods-field` (48 px, o raio e a borda dos campos); os "Carregar" com as
+  classes do botão do kit (`ods-button--primary`, sm e md; continuam `span`, porque a área toda é o rótulo do campo de
+  arquivo); o PDF com `rel="noopener"` e o aviso de outra aba; "elimina" → "exclui" nos comentários.
+- `Layouts/FocusLayout.vue`: abaixo de 640 px, as ações saem do cabeçalho para uma barra fixa compacta embaixo (com a
+  margem da área segura do iPhone), a principal por último e na largura que sobra; o botão mostra sempre o nome inteiro
+  (**Enviar para assinatura**, **Enviar correções**, **Salvar modelo**); a referência do assistente
+  (`envelope-preparar.md`) acompanha.
+- Pagamento: o campo do Pix com a `ods-field` (a altura do Copiar); avisos de outra aba nos links e botões externos.
+- Detalhe do envio em massa: as linhas dentro do `UiDataTable`.
+- "Marcar todas como lidas" com a dica "Nenhuma notificação não lida." (`UiTooltip`) no sino e na página; Modelos e
+  Contatos com **Limpar pesquisa** no estado vazio da busca; `.ods-hit` no fechar da Ajuda e no enviar da conversa.
+- `docs/design-system.md`: linhas Voltar (o `back` do `SettingsLayout`), Data e hora em tabela e Link de texto na
+  tabela de componentes; a barra de baixo de Preparar em "Celular e layout responsivo".
+
+**Verificações executadas**: `vue-tsc --noEmit`, `eslint resources/js`, `vite build`, `vendor/bin/pint --test` e
+`php artisan test` (825 passando, 1 ignorado, 13.852 asserções), todos passando. Nenhuma rota, prop do Inertia,
+permissão, controller ou regra de negócio mudou. A responsividade em 390 px e em 1534 × 694 foi conferida pelo código
+(classes e quebras), sem medição em navegador.
+
+**Para decidir**
+
+- **"Ver todos" da busca global pelo teclado**: o link de cada grupo (Envelopes, Modelos, Contatos) fica fora das
+  setas (`tabindex="-1"`), e o Enter sem item escolhido abre o primeiro resultado. Pôr "Ver todos" como a última opção
+  de cada grupo muda a ordem visual da lista de resultados.
+- **Central de ajuda (fora deste repositório)**: os artigos que citam "no celular, **Enviar**" em Preparar ou o "Voltar
+  aos planos" do pagamento precisam do texto novo (barra de baixo com **Enviar para assinatura**; "← Plano e cobrança").
+- ~~**Botões de lida e arquivar do aviso** (`NotificationItem`): 26 px a 2 px um do outro; a `.ods-hit` pede 8 px entre
+  vizinhos, o que muda o desenho da linha do sino.~~ Resolvido em 20/11/2026 (revisão "Celular e acessibilidade"): 40 px
+  só na tela de toque, sem mudar o desenho com o mouse.
+- Seguem as decisões registradas antes: cabeçalho de detalhe (`UiDetailHeader`), contraste do `ink-500` em metadados,
+  Restaurar na linha da Lixeira de Contatos e Usuários, escolher pasta sem rodapé e "Guardar e fechar" no `FocusLayout`
+  (`docs/interface/assinatura-e-acesso.md`).
 
 ### Revisão de 19/11/2026 20:20
 

@@ -588,9 +588,9 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
     <Head :title="isTemplate ? 'Modelo' : 'Preparar envelope'" />
     <FocusLayout :steps="steps" :current="0" @close="save(false)">
         <template #actions>
-            <!-- O envelope em correção já foi enviado: não é rascunho e o servidor só o elimina depois de anulado. -->
+            <!-- O envelope em correção já foi enviado: não é rascunho e o servidor só o exclui depois de anulado. -->
             <UiButton v-if="envelope.status !== 'correct'" variant="secondary-danger" :aria-label="discardLabel" :disabled="saving" @click="discard"><Trash2 :size="20" /><span class="hidden sm:inline">{{ discardLabel }}</span></UiButton>
-            <UiButton variant="accent" :loading="saving" @click="save(true)"><Send v-if="!isTemplate" :size="20" /><span class="sm:hidden">{{ isTemplate ? 'Salvar' : 'Enviar' }}</span><span class="hidden sm:inline">{{ sendLabel }}</span></UiButton>
+            <UiButton variant="accent" :loading="saving" @click="save(true)"><Send v-if="!isTemplate" :size="20" />{{ sendLabel }}</UiButton>
         </template>
 
         <div class="h-full overflow-y-auto">
@@ -621,12 +621,12 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                     </button>
                     <UiCollapse id="secao-docs" :open="sections.docs">
                         <div class="space-y-3">
-                            <!-- Uma linha por documento, com o nome inteiro: abre o PDF, muda a ordem ou elimina -->
+                            <!-- Uma linha por documento, com o nome inteiro: abre o PDF, muda a ordem ou exclui -->
                             <ul v-if="documents.length" class="divide-y divide-linha-tabela ods-panel">
                                 <li v-for="(d, i) in documents" :key="d.id" class="flex items-center gap-3 px-3 py-3 sm:px-4">
                                     <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-ink-050"><FileText :size="20" class="text-ink-500" aria-hidden="true" /></span>
                                     <div class="min-w-0 flex-1">
-                                        <a :href="d.url" target="_blank" class="line-clamp-2 font-medium break-words hover:underline sm:line-clamp-1" v-tooltip.truncated="d.name">{{ d.name }}</a>
+                                        <a :href="d.url" target="_blank" rel="noopener" class="line-clamp-2 font-medium break-words hover:underline sm:line-clamp-1" v-tooltip.truncated="d.name">{{ d.name }}<span class="sr-only"> (abre em outra aba)</span></a>
                                         <p class="text-xs text-ink-700">{{ d.pages }} {{ d.pages === 1 ? 'página' : 'páginas' }} · {{ bytes(d.size) }}</p>
                                     </div>
                                     <p v-if="documentsLocked" v-tooltip="'Já há assinaturas: para trocar um documento, anule o envelope e envie uma cópia corrigida.'" class="flex shrink-0 items-center gap-1.5 text-xs text-ink-700"><Lock :size="16" class="shrink-0 text-ink-500" aria-hidden="true" />Assinado, não muda</p>
@@ -655,13 +655,14 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                 <template v-else-if="documents.length">
                                     <Upload :size="20" class="shrink-0 text-ink-700" aria-hidden="true" />
                                     <span class="hidden sm:inline">Arraste mais arquivos aqui ou</span>
-                                    <span class="inline-flex h-8 items-center rounded-md bg-accent-600 px-3 text-sm font-medium text-white">Carregar<span class="sm:hidden">&nbsp;mais documentos</span></span>
+                                    <!-- O visual do botão do kit (a área toda é o rótulo do campo de arquivo, por isso não é um <button>). -->
+                                    <span class="ods-button ods-button--primary ods-button--sm">Carregar<span class="sm:hidden">&nbsp;mais documentos</span></span>
                                     <span class="hidden text-xs text-ink-700 md:inline">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB{{ !docxEnabled && locked('docx_conversion') ? ` · Word no plano ${locked('docx_conversion')}` : '' }}</span>
                                 </template>
                                 <template v-else>
                                     <span class="flex h-12 w-12 items-center justify-center rounded-sm bg-ink-100"><Upload :size="24" /></span>
                                     <span>Arraste os arquivos aqui ou</span>
-                                    <span class="inline-flex h-10 items-center rounded-md bg-accent-600 px-4 text-sm font-medium text-white">Carregar</span>
+                                    <span class="ods-button ods-button--primary ods-button--md">Carregar</span>
                                     <span class="text-xs text-ink-700">PDF, imagens{{ docxEnabled ? ', DOCX' : '' }} · até 25 MB{{ !docxEnabled && locked('docx_conversion') ? ` · Word no plano ${locked('docx_conversion')}` : '' }}</span>
                                 </template>
                                 <input type="file" class="sr-only" multiple :accept="accept" @change="upload(($event.target as HTMLInputElement).files)" />
@@ -911,9 +912,10 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                 <!-- Lembretes e expiração: o resumo do que vale, e a janela para mudar -->
                                 <div>
                                     <span class="ods-label" aria-hidden="true">Lembretes e expiração</span>
+                                    <!-- ods-field: a altura, o raio e a borda dos campos, alinhado à Categoria ao lado. -->
                                     <button
                                         type="button"
-                                        class="flex h-10 w-full items-center gap-2 rounded-md border border-control-edge bg-surface pr-3 pl-3 text-left hover:bg-ink-050"
+                                        class="ods-field flex w-full items-center gap-2 border border-control-edge bg-surface px-3 text-left"
                                         :aria-label="`Lembretes e expiração: ${remindersSummary}. Alterar`"
                                         @click="advanced = true"
                                     >

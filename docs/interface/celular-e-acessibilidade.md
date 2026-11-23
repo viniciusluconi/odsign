@@ -25,7 +25,13 @@ sem cortes). As regras estão no `CLAUDE.md` (Celular, Foco, Cursor, Tooltips).
 | Pular para o conteúdo | `Components/ui/UiSkipLink.vue` (novo) + `.ods-skip` (`app.css`) | primeiro item do Tab no `AppLayout` e no `SuperadminLayout`, escondido até o foco; leva ao `<main id="conteudo" tabindex="-1">` |
 | Menu do celular | `composables/useMobileNav.ts` + os dois layouts | ao abrir, o foco entra no primeiro item; o conteúdo, o rodapé e o aviso de comunicações ficam `inert` (o cabeçalho, com o fechar, segue no Tab); Esc fecha e devolve o foco ao botão; fechou por outro painel ou navegação com o foco dentro, o foco volta ao botão |
 | Menu recolhido | `useSidebar.ts` + layouts | nome de cada ícone para o leitor de tela (no Superadmin, `sr-only` no lugar do `aria-label`, para o número de conversas aguardando do Atendimento continuar no nome); "Voltar ao app" é link |
-| Área de toque | `.ods-hit` (`app.css`) | 40 × 40 centrado nos controles de 32 px, sem mudar o desenho: `UiButton` sm e `link`, `UiSelect` sm, `UiPills`, `UiFilterMenu pill`, `UiChip`, `UiPagination`, `UiSwitch`, `UiCheckbox` sem texto, `UiSegmented` sm, `UiSortHeader`, `UiBackLink`, `UiBulkBar`, `UiCopyField` (abrir), toast, sino e o ⓘ |
+| Área de toque | `.ods-hit` (`app.css`) | 40 × 40 centrado nos controles de 32 px, sem mudar o desenho: `UiButton` sm e `link`, `UiSelect` sm, `UiPills`, `UiFilterMenu pill`, `UiChip`, `UiPagination`, `UiSwitch`, `UiCheckbox` sem texto, `UiSegmented` (sm e md), `UiSortHeader`, `UiBackLink`, `UiBulkBar` (Limpar seleção), `UiCopyField` (abrir), toast, sino, remover dos recentes da busca e o ⓘ |
+| Toque com vizinhos colados | `Components/Notifications/NotificationItem.vue`, `resources/css/workspace.css` (`pointer: coarse`) | lida e arquivar do aviso e mês/ano do calendário (`UiDateInput`) com 40 px só na tela de toque; com o mouse, o desenho de antes |
+| Nome e descrição dos controles com rótulo | `Components/ui/UiSwitch.vue`, `UiCheckbox.vue`, `UiRadio.vue` | o nome é só o rótulo (`aria-labelledby`) e a `description` vai por `aria-describedby` (antes era lida duas vezes) |
+| Código do país do celular | `Components/ui/UiPhoneInput.vue` | "Brasil (+55). Para outro país, comece com +" também em `sr-only`, na descrição do campo (o "+55" é visual e a dica só abre com o mouse) |
+| Escolher na lista com o mouse | `GlobalSearch`, `SuperadminSearch`, `Superadmin/RemotePicker`, `WaChatComposer` (como no `UiAutocomplete`) | `@mousedown.prevent` (o campo não perde o foco) e a escolha no `@click`, que também chega pelo leitor de tela; opções com 40 px no `RemotePicker` |
+| Janela da Ajuda no celular | `Components/Support/ChatWindow.vue` + `trapTabWithin` (`composables/useDialogFocus.ts`) | na tela cheia do celular, `aria-modal`, o foco entra no painel ao abrir (sem abrir o teclado), o Tab gira dentro e, ao fechar, volta ao botão flutuante (`HelpPanel`, depois da renderização) |
+| Região principal | `Layouts/FocusLayout.vue` | Preparar com `<main id="conteudo" tabindex="-1">`, como o app, o Superadmin, a assinatura e o acesso |
 | ⓘ ao lado do rótulo | `Components/ui/UiInfoTip.vue` (novo) | o ícone de 16 com a explicação no `UiTooltip`, área de toque de 40 e o nome em `label` (Preparar: Papel, Forma de autenticação, Código de acesso) |
 | Dica | `lib/tooltip.ts` (`v-tooltip`) e `Components/ui/UiTooltip.vue` | Esc fecha com o foco em qualquer lugar (WCAG 1.4.13); a dica que só repete o nome do controle não vira descrição; no `UiTooltip`, o texto também em `sr-only` ligado ao controle por aria-describedby (o motivo do botão desabilitado é lido); o cursor "não permitido" do invólucro vem do `app.css` (`data-disabled-hint`) |
 | Avisos rápidos | `Components/ui/UiToaster.vue` + `lib/toast.ts` (`hold`/`release`) | uma região viva só (`aria-live="polite"`), "Erro:" em `sr-only` no aviso de erro, o tempo parado com o mouse ou o foco no aviso (o "Desfazer" pelo teclado não some no meio, WCAG 2.2.1) |
@@ -39,6 +45,83 @@ sem cortes). As regras estão no `CLAUDE.md` (Celular, Foco, Cursor, Tooltips).
 | Celular | `CLAUDE.md` › Celular | grades com `grid-cols-1` na base, tabelas no `UiDataTable` (`relative overflow-x-auto`), rolagem lateral só em container `relative` (agora também no `UiPills`) |
 
 ## Integridade
+
+### Revisão de 20/11/2026 21:28
+
+**Status: íntegro.** Revisão por código (layouts, kit, `useMobileNav`, `useSidebar`, `useDialogFocus`, `app.css`,
+`workspace.css`, `lib/tooltip.ts` e as telas que usam o kit).
+
+**Achados**
+
+1. Teclado e foco:
+   - a janela da Ajuda (`ChatWindow`) cobre a tela inteira no celular, mas era uma janela não modal: o Tab e o leitor de
+     tela seguiam para a página escondida atrás, e o foco não entrava nela ao abrir (no celular o campo não recebe o
+     foco, para o teclado não subir sozinho);
+   - ao fechar a Ajuda no celular, o foco não voltava ao botão flutuante: ele ainda estava escondido (`max-sm:hidden`)
+     no instante do `focus()`.
+2. Leitor de tela:
+   - `UiSwitch`, `UiCheckbox` e `UiRadio` com `description`: a descrição ficava dentro do `<label>` e entrava no nome do
+     controle, além do aria-describedby (lida duas vezes);
+   - `UiPhoneInput`: o "+55" é `aria-hidden` e a dica "Para outro país, comece com +" só abria com o mouse (nem o
+     teclado nem o leitor de tela sabiam como digitar um número de outro país);
+   - `UiStatus`: com mais de uma pessoa na vez, os nomes completos só apareciam na dica do mouse;
+   - Preparar (`FocusLayout`) sem a região principal (`<main>`);
+   - `UiCard` só com ações e sem título deixava um `<h3>` vazio;
+   - busca global, busca do Superadmin, `RemotePicker` e respostas rápidas do Chat escolhiam a opção no `mousedown`: o
+     acionamento pelo leitor de tela (que dispara `click`) não escolhia nada (o mesmo corrigido no `UiAutocomplete` na
+     revisão anterior);
+   - registro da revisão de IA (`ReviewDrawer`): a hora em branco a 30% sobre o nanquim (abaixo de 3:1), o "⎿" lido
+     pelo leitor de tela e a área com rolagem própria fora do Tab.
+3. Celular e toque:
+   - "Limpar seleção" do `UiBulkBar` com 32 px de altura no celular (`workspace.css`) e sem a `.ods-hit`, embora o
+     registro anterior a desse como aplicada;
+   - lida e arquivar do aviso (`NotificationItem`) com 32 px na tela de toque;
+   - mês e ano anterior e seguinte do calendário (`UiDateInput`) com 32 × 36 px também no toque;
+   - `UiSegmented` md com 36 px de altura;
+   - remover dos recentes da busca global com 24 px; opções do `RemotePicker` com 36 px.
+
+**Correções**
+
+- `composables/useDialogFocus.ts`: `trapTabWithin(el, e)` exportado (o mesmo cálculo do `UiModal` e do `UiDrawer`);
+  `ChatWindow` com `aria-modal`, `tabindex="-1"`, foco no painel ao abrir e o Tab preso, só no celular (no computador a
+  Ajuda continua ao lado da página); `HelpPanel` devolve o foco depois da renderização.
+- `UiSwitch`, `UiCheckbox` (com `description`) e `UiRadio` (opção com `description`): nome por `aria-labelledby` só no
+  rótulo.
+- `UiPhoneInput`: o texto da dica também em `sr-only`, ligado ao campo por aria-describedby (some com o "+" digitado).
+- `UiStatus`: o texto visível `aria-hidden` e "Falta Ana, Bruno e Carla" em `sr-only`.
+- `FocusLayout`: `<main id="conteudo" tabindex="-1">`. `UiCard`: o `<h3>` só com `title`.
+- `GlobalSearch`, `SuperadminSearch`, `RemotePicker` e `WaChatComposer`: `@mousedown.prevent` + `@click`; `RemotePicker`
+  com opções de 40 px; o remover dos recentes com `.ods-hit`.
+- `ReviewDrawer`: hora em branco a 60%, "⎿" `aria-hidden`, o registro com nome, `tabindex="0"` e `relative`.
+- `UiBulkBar` e `UiSegmented` md com `.ods-hit`; `NotificationItem` com 40 px na tela de toque
+  (`[@media(hover:none)]:h-10 w-10`, sem mudar o desenho com o mouse); `workspace.css`: as setas do calendário com
+  40 × 40 em `pointer: coarse`.
+- Documentação: `docs/design-system.md` (área de toque e a escolha no `@click`) e `docs/interface/app-dos-clientes.md`
+  (o "Para decidir" dos botões do aviso, resolvido sem mudar o desenho com o mouse).
+
+Conferido e já de acordo (sem mudança): ícones de `@/icons` escondidos do leitor de tela por padrão (só com
+`aria-label` viram imagem); "Pular para o conteúdo" e `inert` com o menu do celular; `UiModal`/`UiDrawer` (Esc, foco
+preso e devolvido, folha no celular, todos com título); `UiDropdown`, `UiSelect`, `UiTabs`, `UiSegmented` e calendário
+pelo teclado; nenhum `title` como dica, `focus:`, `outline-none` nem `cursor-pointer` nos componentes; nenhum texto em
+`ink-300`; grades de 2 colunas na base só nos indicadores e pares curtos; rolagem lateral só em `relative
+overflow-x-auto`; larguras fixas com `max-w-full`; botões só de ícone com nome; campos soltos com `aria-label` ou
+`for`; movimento reduzido global.
+
+**Verificações executadas**: `vue-tsc --noEmit`, `eslint resources/js` e `vite build` passando durante e no fim do
+trabalho; a conclusão roda todas outra vez (`php artisan test`, `vendor/bin/pint --test`). Nenhum arquivo PHP, rota,
+prop do Inertia, permissão, texto jurídico nem regra de negócio mudou. A leitura por voz e as medidas de 390 px e
+1534 × 694 não foram feitas num navegador.
+
+**Para decidir**
+
+- **Ícone do modo escuro**: o botão usa o caractere "☾" (`WorkspaceAppearance.vue`, `.ods-moon`), fora dos Bootstrap
+  Icons; o catálogo de `@/icons` não tem `moon` e o gerador de ícones é somente leitura nesta revisão: incluir `moon`
+  (contorno, 16 × 16) pelo gerador e trocar o caractere.
+- **"Ver todos" da busca global pelo teclado**: segue em `docs/interface/app-dos-clientes.md`.
+- **Altura das abas**: no app e no Superadmin as abas internas (`.ods-section-tabs`) já têm 44 px (`workspace.css`);
+  a decisão anterior vale só para as abas fora deles.
+- Seguem as demais da revisão de 17/11/2026 (anunciar a página nova, contraste do `ink-500`, rodapé em 10 px, botão
+  desabilitado fora do Tab).
 
 ### Revisão de 19/11/2026 20:49
 

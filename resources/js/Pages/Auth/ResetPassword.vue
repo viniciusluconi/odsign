@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
+import { Head, useForm, usePage } from '@inertiajs/vue3';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -43,7 +43,7 @@ function submit() {
             <UiButton type="submit" variant="primary" block :loading="form.processing" :disabled="!!localError || !!confirmErr">{{ creating ? 'Criar senha' : 'Salvar senha' }}</UiButton>
         </form>
         <template v-if="creating" #below>
-            <Link :href="route('login')" class="text-accent-600 hover:underline">Voltar para o login</Link>
+            <UiButton variant="link" :href="route('login')">Voltar para o login</UiButton>
         </template>
     </AuthLayout>
 </template>

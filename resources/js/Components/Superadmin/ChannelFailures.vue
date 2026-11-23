@@ -7,7 +7,6 @@ import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
-import UiPagination from '@/Components/ui/UiPagination.vue';
 import { useFeature } from '@/composables/useFeature';
 import { formatDate } from '@/lib/format';
 import type { Paginated } from '@/types';
@@ -64,11 +63,12 @@ const codeLabel = (r: FailedSend) => (r.code ? `${props.provider === 'Meta' ? 'E
 
 <template>
     <div>
-        <UiFilterBar class="mb-4">
+        <UiFilterBar>
             <ViewPills v-model="failure" :views="views" />
             <UiFilterMenu label="Período" :model-value="filters.period" :options="PERIODS" @update:model-value="(v) => apply({ period: v, page: 1 })" />
         </UiFilterBar>
-        <UiDataTable>
+        <!-- A paginação pelo `meta` do UiDataTable, em cima da tabela, como nas outras listagens. -->
+        <UiDataTable :meta="rows.data.length ? rows.meta : null" @page="(n) => apply({ page: n })">
             <table v-if="rows.data.length" class="ods-table">
                 <thead>
                     <tr>
@@ -109,6 +109,5 @@ const codeLabel = (r: FailedSend) => (r.code ? `${props.provider === 'Meta' ? 'E
                 <template #icon><CircleCheck :size="28" /></template>
             </UiEmptyState>
         </UiDataTable>
-        <UiPagination v-if="rows.data.length" :meta="rows.meta" @page="(n) => apply({ page: n })" />
     </div>
 </template>

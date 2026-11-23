@@ -10,7 +10,9 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiResendButton from '@/Components/ui/UiResendButton.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
+import { codeHint } from '@/lib/validation';
 
 /**
  * Primeira entrada com o Google numa conta já usada: a pessoa confirma uma vez, com a senha atual ou com o código por
@@ -48,7 +50,8 @@ function sendCode() {
     );
 }
 const confirmCode = () => codeForm.post(route('google.confirm.code'));
-const cancel = () => router.post(route('google.confirm.cancel'));
+const canceling = ref(false);
+const cancel = () => router.post(route('google.confirm.cancel'), {}, { onStart: () => (canceling.value = true), onFinish: () => (canceling.value = false) });
 </script>
 
 <template>
@@ -71,12 +74,14 @@ const cancel = () => router.post(route('google.confirm.cancel'));
             </template>
             <form v-else class="space-y-4" @submit.prevent="confirmCode">
                 <UiCodeInput id="code" v-model="codeForm.code" required :error="codeForm.errors.code" :help="`Enviado por SMS para ${sms}. Vale por ${ttl} minutos.`" />
-                <UiButton type="submit" variant="secondary" block :loading="codeForm.processing" :disabled="codeForm.code.length !== 6">Confirmar com o código</UiButton>
+                <UiTooltip class="w-full" :text="codeHint(codeForm.code)">
+                    <UiButton type="submit" variant="secondary" block :loading="codeForm.processing" :disabled="codeForm.code.length !== 6">Confirmar com o código</UiButton>
+                </UiTooltip>
                 <UiResendButton :wait="wait" :sending="sending" @resend="sendCode" />
             </form>
         </template>
         <template #below>
-            <button type="button" class="text-accent-600 hover:underline" @click="cancel">Voltar para o login</button>
+            <UiButton variant="link" :loading="canceling" @click="cancel">Voltar para o login</UiButton>
         </template>
     </AuthLayout>
 </template>

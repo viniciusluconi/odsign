@@ -32,15 +32,6 @@ export const BILLING_TYPES = [
     { value: 'CREDIT_CARD', label: 'Cartão' },
 ];
 
-/** Cor da pílula da situação de uma cobrança ou assinatura (paga e ativa em verde, vencida em vermelho, pendente em
- * amarelo, teste e cortesia em azul, as demais neutras). */
-export function billingTone(status: string): 'success' | 'danger' | 'warning' | 'info' | 'neutral' {
-    if (status === 'received' || status === 'active') return 'success';
-    if (status === 'overdue') return 'danger';
-    if (status === 'pending') return 'warning';
-    return status === 'courtesy' || status === 'trial' ? 'info' : 'neutral';
-}
-
 /** Só pendentes e vencidas podem ser pagas ou canceladas (o servidor recusa as demais). */
 export const settled = (p: Pick<PaymentRow, 'status'>) => !['pending', 'overdue'].includes(p.status);
 

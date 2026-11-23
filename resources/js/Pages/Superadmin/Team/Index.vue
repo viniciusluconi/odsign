@@ -8,6 +8,7 @@ import { Head, router, useForm } from '@inertiajs/vue3';
 import { History, MonitorSmartphone, Plus, ShieldCheck } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
+import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -113,11 +114,11 @@ onMounted(() => {
     <Head title="Equipe Superadmin" />
     <SuperadminLayout title="Equipe Superadmin">
         <template #actions><UiButton variant="primary" @click="openAdd"><Plus :size="20" />Adicionar membro</UiButton></template>
-        <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+        <StatGrid :columns="3">
             <StatCard label="Membros da equipe" :value="stats.members" :icon="ShieldCheck" tone="accent" />
             <StatCard label="Ativos em 7 dias" :value="stats.active_7d" :detail="`de ${plural(stats.members, 'membro', 'membros')}`" />
-            <StatCard class="col-span-2 sm:col-span-1" label="“Acessar como”" :value="stats.impersonations_30d" detail="sessões nos últimos 30 dias" :href="route('superadmin.activity', { q: 'impersonate_start', period: '30d' })" />
-        </div>
+            <StatCard label="“Acessar como”" :value="stats.impersonations_30d" detail="sessões nos últimos 30 dias" :href="route('superadmin.activity', { q: 'impersonate_start', period: '30d' })" />
+        </StatGrid>
 
         <UiDataTable>
             <table class="ods-table">
@@ -138,7 +139,10 @@ onMounted(() => {
                         <td class="hidden md:table-cell">
                             <p class="text-sm font-medium">{{ presetOf(enabledOf(m)) }}</p>
                             <div class="mt-1 flex flex-wrap gap-1">
-                                <span v-for="mod in modules" :key="mod.key" class="rounded-sm px-1.5 py-0.5 text-[11px]" :class="m.modules[mod.key] ? 'bg-accent-100 text-accent-600' : 'bg-ink-050 text-ink-500 line-through'" v-tooltip="mod.description">{{ mod.name }}</span>
+                                <!-- O riscado não chega ao leitor de tela: a situação de cada módulo vai em texto escondido. -->
+                                <span v-for="mod in modules" :key="mod.key" class="rounded-sm px-1.5 py-0.5 text-xs leading-4" :class="m.modules[mod.key] ? 'bg-accent-100 text-accent-600' : 'bg-ink-050 text-ink-700 line-through'" v-tooltip="mod.description"
+                                    >{{ mod.name }}<span class="sr-only">{{ m.modules[mod.key] ? ' (com acesso)' : ' (sem acesso)' }}</span></span
+                                >
                             </div>
                         </td>
                         <td class="hidden whitespace-nowrap text-ink-700 xl:table-cell" v-tooltip="formatDate(m.last_login_at)">{{ m.last_login_at ? relativeTime(m.last_login_at) : 'nunca' }}</td>
@@ -180,7 +184,7 @@ onMounted(() => {
                         <div v-if="picked" class="flex items-center gap-3 rounded-md border border-accent-600/40 bg-accent-100/30 px-3 py-2">
                             <UiAvatar :name="picked.name" :src="picked.avatar_url" :color-index="picked.id" size="sm" />
                             <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ picked.name }}</p><p class="truncate text-xs text-ink-700">{{ picked.email }} · {{ picked.account ?? 'sem conta' }}</p></div>
-                            <button type="button" class="text-sm text-accent-600 hover:underline" @click="picked = null">Trocar</button>
+                            <UiButton variant="link" :aria-label="`Trocar ${picked.name} por outro usuário`" @click="picked = null">Trocar</UiButton>
                         </div>
                         <template v-else>
                             <UiSearchInput v-model="search" placeholder="Buscar usuário por nome ou e-mail" label="Buscar usuário" />

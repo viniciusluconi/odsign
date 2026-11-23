@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { Bot, Building2, ChevronDown, CircleCheck, MessageSquareText, Plug, TriangleAlert } from '@/icons';
+import { Bot, Building2, ChevronDown, CircleCheck, FileText, MessageSquareText, Plug, Server, TriangleAlert, Users } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import ResourceCard from '@/Components/ResourceCard.vue';
 import StatCard from '@/Components/StatCard.vue';
+import UiDataTable from '@/Components/ui/UiDataTable.vue';
+import UiDateCell from '@/Components/ui/UiDateCell.vue';
+import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
+import UiPageTabs, { type PageTab } from '@/Components/ui/UiPageTabs.vue';
+import UiSortHeader from '@/Components/ui/UiSortHeader.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiDateInput from '@/Components/ui/UiDateInput.vue';
@@ -69,13 +75,25 @@ const drawer = ref(false);
 const code = ref('');
 const { wait, restart } = useCountdown(() => 30);
 const rowMenu = [{ label: 'Editar' }, { label: 'Duplicar' }, { divider: true, label: '' }, { label: 'Excluir', danger: true }];
+const view = ref('all');
+const views: PageTab[] = [
+    { key: 'all', label: 'Todos', icon: FileText, count: 3 },
+    { key: 'team', label: 'Equipe', icon: Users },
+    { key: 'link', label: 'Conexão', icon: Plug, tone: 'success' },
+];
+const sortDir = ref<'asc' | 'desc' | null>('asc');
+const people = [
+    { id: 1, name: 'Ana Souza', email: 'ana@example.com', status: 'Ativa', tone: 'success' as const, updated_at: '2026-11-20T20:56:00-03:00' },
+    { id: 2, name: 'João Lima', email: 'joao@example.com', status: 'Convite enviado', tone: 'warning' as const, updated_at: '2026-11-19T09:05:00-03:00' },
+];
+const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i * 60, v }));
 </script>
 
 <template>
     <Head title="Catálogo de UI" />
     <AppLayout>
         <div class="mx-auto max-w-6xl space-y-8 ods-page">
-            <h1 class="ods-page-title">Catálogo de componentes (somente local)</h1>
+            <UiPageHeader title="Catálogo de componentes (somente local)"><UiButton variant="primary">Ação principal</UiButton></UiPageHeader>
             <UiCard title="Cores (tokens)">
                 <div class="flex flex-wrap gap-3">
                     <div v-for="(v, k) in tokens.color.palette" :key="k" class="w-28 text-xs"><div class="h-12 rounded-sm border border-ink-100" :style="{ background: v }" />{{ k }} <span class="tabular-nums">{{ v }}</span></div>
@@ -149,6 +167,12 @@ const rowMenu = [{ label: 'Editar' }, { label: 'Duplicar' }, { divider: true, la
                         <UiDetail inherit label="Plano Selo anual"><span class="tabular-nums">R$ 1.188,00</span></UiDetail>
                         <UiDetail inherit class="text-success-600" label="Cupom BEMVINDO (10%)"><span class="tabular-nums">−R$ 118,80</span></UiDetail>
                     </dl>
+                    <!-- Grade de detalhes (stacked): rótulo de 12 px em cima, valor embaixo. -->
+                    <dl class="mt-4 grid grid-cols-1 gap-x-8 gap-y-4 border-t border-linha-tabela pt-4 text-sm sm:grid-cols-2">
+                        <UiDetail stacked label="Enviado" value="17/11/2026 às 21:22" />
+                        <UiDetail stacked label="Categoria" value="Contratos" />
+                        <UiDetail stacked class="sm:col-span-2" label="Identificador"><span class="text-xs leading-5 font-medium break-all tabular-nums">9F2C1E7A-4B6D-8E0F-3A5C-7B9D1E3F5A7C</span></UiDetail>
+                    </dl>
                 </UiCard>
                 <UiCard title="Valor para copiar">
                     <div class="space-y-3">
@@ -159,8 +183,45 @@ const rowMenu = [{ label: 'Editar' }, { label: 'Duplicar' }, { divider: true, la
                 <div class="grid grid-cols-2 content-start gap-3">
                     <StatCard label="Envelopes no mês" :value="128" detail="de 200 do plano" tone="accent" />
                     <StatCard label="Integração" value="Com erro" detail="falha no último teste" tone="danger" :icon="TriangleAlert" />
+                    <StatCard label="Na fila" :value="12" />
+                    <StatCard label="Conexão" value="Não conectado" detail="tom neutral" tone="neutral" :icon="Plug" />
+                    <ResourceCard class="col-span-2" label="vCPUs" :icon="Server" :value="37" detail="4 núcleos" :points="cpu" />
                 </div>
             </div>
+            <UiCard title="Listagem" description="Abas de página, tabela com ordenação (aria-sort) e o ⋯ da linha pelo UiRowMenu." :padded="false">
+                <div class="p-4 sm:p-5">
+                    <UiPageTabs v-model="view" :tabs="views" label="Visões de exemplo" />
+                    <UiDataTable :meta="{ current_page: 1, last_page: 1, total: people.length }">
+                        <table class="ods-table">
+                            <thead>
+                                <tr>
+                                    <UiSortHeader label="Nome" :direction="sortDir" @sort="sortDir = sortDir === 'asc' ? 'desc' : 'asc'" />
+                                    <th class="hidden md:table-cell">Situação</th>
+                                    <th class="hidden lg:table-cell">Última alteração</th>
+                                    <th class="w-0"><span class="sr-only">Ações</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="p in people" :key="p.id">
+                                    <td class="w-full max-w-0">
+                                        <div class="flex min-w-0 items-center gap-3">
+                                            <UiAvatar :name="p.name" :color-index="p.id" />
+                                            <div class="min-w-0">
+                                                <p class="truncate font-medium">{{ p.name }}</p>
+                                                <p class="truncate text-xs text-ink-700">{{ p.email }}</p>
+                                                <UiBadge class="mt-1 md:hidden" :tone="p.tone">{{ p.status }}</UiBadge>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="hidden whitespace-nowrap md:table-cell"><UiBadge :tone="p.tone">{{ p.status }}</UiBadge></td>
+                                    <td class="hidden whitespace-nowrap lg:table-cell"><UiDateCell :value="p.updated_at" /></td>
+                                    <td><UiRowMenu :items="rowMenu" :label="`Ações para ${p.name}`" /></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </UiDataTable>
+                </div>
+            </UiCard>
             <UiCard title="Navegação e feedback">
                 <UiBackLink :href="route('home')" label="Envelopes" />
                 <UiStepper :steps="[{ label: 'Configurar envelope' }, { label: 'Adicionar campos' }, { label: 'Enviar' }]" :current="1" />

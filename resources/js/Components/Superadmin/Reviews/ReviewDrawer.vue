@@ -252,7 +252,7 @@ const finished = computed(() => !!review.value && !['running', 'queued'].include
 
             <section v-if="review.log">
                 <h3 class="mb-2 font-semibold">Registro</h3>
-                <div ref="logEl" role="log" class="max-h-96 overflow-auto rounded-md bg-nanquim px-4 py-3 font-mono text-xs leading-5 text-white">
+                <div ref="logEl" role="log" aria-label="Registro da revisão" tabindex="0" class="relative max-h-96 overflow-auto rounded-md bg-nanquim px-4 py-3 font-mono text-xs leading-5 text-white">
                     <div v-for="(e, i) in logEntries" :key="i" class="flex gap-2" :class="{ 'mt-2': i > 0 && !isResult(e) }">
                         <span class="w-4 shrink-0"><component :is="MARK[e.kind].icon" v-if="!isResult(e)" :size="16" :class="MARK[e.kind].class" /></span>
                         <div class="min-w-0 flex-1 break-words whitespace-pre-wrap">
@@ -260,12 +260,12 @@ const finished = computed(() => !!review.value && !['running', 'queued'].include
                                 <span class="font-semibold">{{ e.name }}</span><span class="text-white/60">({{ e.text }})</span>
                             </template>
                             <template v-else-if="isResult(e)">
-                                <span class="select-none text-white/40">⎿&nbsp;&nbsp;</span><component :is="MARK[e.kind].icon" :size="16" class="inline-block align-text-bottom" :class="MARK[e.kind].class" :aria-label="e.kind === 'ok' ? 'Sucesso' : 'Falha'" />
+                                <span class="select-none text-white/40" aria-hidden="true">⎿&nbsp;&nbsp;</span><component :is="MARK[e.kind].icon" :size="16" class="inline-block align-text-bottom" :class="MARK[e.kind].class" :aria-label="e.kind === 'ok' ? 'Sucesso' : 'Falha'" />
                                 <span :class="e.kind === 'fail' ? 'text-danger-600' : 'text-white/70'">{{ e.text }}</span>
                             </template>
                             <span v-else :class="{ 'text-white/60': e.kind === 'info', 'text-warning-600': e.kind === 'warn' }">{{ e.text }}</span>
                         </div>
-                        <span v-if="e.time" class="shrink-0 select-none text-white/30">{{ e.time }}</span>
+                        <span v-if="e.time" class="shrink-0 select-none text-white/60">{{ e.time }}</span>
                     </div>
                     <div v-if="review.status === 'running'" class="mt-2 flex gap-2 text-luz">
                         <span class="w-3 shrink-0 animate-pulse select-none">✻</span>

@@ -11,6 +11,7 @@ import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
@@ -277,26 +278,25 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                     </div>
                     <!-- Rótulo discreto em cima, valor embaixo, em duas colunas no computador. -->
                     <dl v-else-if="tab === 'details'" class="mt-4 grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
-                        <div><dt class="text-ink-700">Nome do envelope</dt><dd class="mt-0.5 break-words">{{ e.subject }}</dd></div>
-                        <div><dt class="text-ink-700">Identificador</dt><dd class="mt-0.5 font-medium tabular-nums text-xs leading-5 break-all">{{ e.id.toUpperCase() }}</dd></div>
-                        <div><dt class="text-ink-700">De</dt><dd class="mt-0.5 break-words">{{ e.sender.name }}<br />{{ e.sender.email }}</dd></div>
-                        <div><dt class="text-ink-700">Enviado</dt><dd class="mt-0.5">{{ formatDateTime(e.sent_at) }}</dd></div>
-                        <div v-if="e.category"><dt class="text-ink-700">Categoria</dt><dd class="mt-0.5 break-words">{{ e.category }}</dd></div>
-                        <div><dt class="text-ink-700">Última alteração</dt><dd class="mt-0.5">{{ formatDateTime(e.updated_at) }}</dd></div>
-                        <div v-if="e.completed_at"><dt class="text-ink-700">Concluído</dt><dd class="mt-0.5">{{ formatDateTime(e.completed_at) }}</dd></div>
-                        <div class="sm:col-span-2"><dt class="text-ink-700">Mensagem</dt><dd class="mt-0.5 break-words whitespace-pre-line">{{ e.message || '—' }}</dd></div>
-                        <div v-if="e.final_sha256" class="sm:col-span-2">
-                            <dt class="flex items-center gap-1 text-ink-700"><ShieldCheck :size="18" class="shrink-0 text-success-600" />Hash SHA-256 do documento assinado</dt>
-                            <dd class="mt-0.5 font-medium tabular-nums text-xs leading-5 break-all">{{ e.final_sha256 }} · <a :href="route('verify.show', e.final_sha256)" class="text-accent-600 hover:underline">verificar</a></dd>
-                        </div>
-                        <div v-if="e.status === 'completed' && proofs && hasProofs" class="space-y-3 sm:col-span-2">
-                            <dt class="text-ink-700">Provas do envelope</dt>
-                            <dd class="space-y-3">
+                        <UiDetail stacked label="Nome do envelope" :value="e.subject" />
+                        <UiDetail stacked label="Identificador"><span class="text-xs leading-5 font-medium break-all tabular-nums">{{ e.id.toUpperCase() }}</span></UiDetail>
+                        <UiDetail stacked label="De">{{ e.sender.name }}<br />{{ e.sender.email }}</UiDetail>
+                        <UiDetail stacked label="Enviado" :value="formatDateTime(e.sent_at)" />
+                        <UiDetail v-if="e.category" stacked label="Categoria" :value="e.category" />
+                        <UiDetail stacked label="Última alteração" :value="formatDateTime(e.updated_at)" />
+                        <UiDetail v-if="e.completed_at" stacked label="Concluído" :value="formatDateTime(e.completed_at)" />
+                        <UiDetail stacked class="sm:col-span-2" label="Mensagem"><span class="whitespace-pre-line">{{ e.message || '—' }}</span></UiDetail>
+                        <UiDetail v-if="e.final_sha256" stacked class="sm:col-span-2">
+                            <template #label><span class="flex items-center gap-1"><ShieldCheck :size="16" class="shrink-0 text-success-600" aria-hidden="true" />Hash SHA-256 do documento assinado</span></template>
+                            <span class="text-xs leading-5 font-medium break-all tabular-nums">{{ e.final_sha256 }} · <a :href="route('verify.show', e.final_sha256)" class="text-accent-600 hover:underline">verificar</a></span>
+                        </UiDetail>
+                        <UiDetail v-if="e.status === 'completed' && proofs && hasProofs" stacked class="sm:col-span-2" label="Provas do envelope">
+                            <div class="mt-2 space-y-3">
                                 <ProofStatus v-for="k in (['timestamp', 'seal'] as const)" :key="k" :kind="k" :proof="proofs[k]" show-reason>
                                     <UiButton v-if="can.manage && proofs[k] && !proofs[k]!.issued" size="sm" variant="secondary" class="mt-3" :loading="retrying === k" @click="retryProof(k)">Reprocessar</UiButton>
                                 </ProofStatus>
-                            </dd>
-                        </div>
+                            </div>
+                        </UiDetail>
                     </dl>
                     <div v-else class="mt-2">
                         <!-- Data numa coluna própria (no celular, em cima do texto) e o histórico completo no fim da lista. -->
@@ -327,7 +327,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         </ul>
                     </UiCard>
                     <UiCard v-if="e.status === 'completed' && proofs && hasProofs" title="Provas">
-                        <template #actions><button type="button" class="text-sm font-medium text-accent-600 hover:underline" @click="tab = 'details'">Ver detalhes</button></template>
+                        <template #actions><UiButton variant="link" @click="tab = 'details'">Ver detalhes</UiButton></template>
                         <ul class="space-y-3 text-sm">
                             <li v-for="k in (['timestamp', 'seal'] as const)" :key="k" class="flex items-center justify-between gap-2">
                                 <span>{{ k === 'timestamp' ? 'Carimbo FreeTSA' : 'Selo ICP-Brasil' }}</span>
@@ -344,15 +344,15 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
         <UiModal v-model:open="historyOpen" title="Histórico do envelope" size="xl">
             <template #actions><UiRowMenu :items="historyActions" label="Ações do histórico" /></template>
             <dl class="ods-history-summary ods-detail-summary grid grid-cols-1 gap-x-12 gap-y-4 text-sm sm:px-4 md:grid-cols-2">
-                <div><dt class="text-ink-700">Assunto</dt><dd class="mt-0.5 break-words">{{ e.subject }}</dd></div>
-                <div><dt class="text-ink-700">Documentos</dt><dd class="mt-0.5 break-words">{{ e.documents.map((d) => d.name).join(', ') }}</dd></div>
-                <div><dt class="text-ink-700">ID do envelope</dt><dd class="mt-0.5 font-medium tabular-nums break-all">{{ e.id.toUpperCase() }}</dd></div>
-                <div><dt class="text-ink-700">Destinatários</dt><dd class="mt-0.5 break-words">{{ e.recipients.map((r) => r.name).join(', ') }}</dd></div>
-                <div><dt class="text-ink-700">Data de envio</dt><dd class="mt-0.5">{{ formatDateTime(e.sent_at) }}</dd></div>
-                <div><dt class="text-ink-700">Situação</dt><dd class="mt-0.5">{{ e.status_label }}</dd></div>
-                <div><dt class="text-ink-700">Criado em</dt><dd class="mt-0.5">{{ formatDateTime(e.created_at) }}</dd></div>
-                <div><dt class="text-ink-700">Titular</dt><dd class="mt-0.5">{{ e.sender.name }}</dd></div>
-                <div class="md:col-span-2"><dt class="text-ink-700">Hash SHA-256 (original / assinado)</dt><dd class="mt-0.5 font-medium tabular-nums text-xs leading-5 break-all">{{ e.original_sha256 ?? '—' }}<br />{{ e.final_sha256 ?? '—' }}</dd></div>
+                <UiDetail stacked label="Assunto" :value="e.subject" />
+                <UiDetail stacked label="Documentos" :value="e.documents.map((d) => d.name).join(', ')" />
+                <UiDetail stacked label="ID do envelope"><span class="font-medium break-all tabular-nums">{{ e.id.toUpperCase() }}</span></UiDetail>
+                <UiDetail stacked label="Destinatários" :value="e.recipients.map((r) => r.name).join(', ')" />
+                <UiDetail stacked label="Data de envio" :value="formatDateTime(e.sent_at)" />
+                <UiDetail stacked label="Situação" :value="e.status_label" />
+                <UiDetail stacked label="Criado em" :value="formatDateTime(e.created_at)" />
+                <UiDetail stacked label="Titular" :value="e.sender.name" />
+                <UiDetail stacked class="md:col-span-2" label="Hash SHA-256 (original / assinado)"><span class="text-xs leading-5 font-medium break-all tabular-nums">{{ e.original_sha256 ?? '—' }}<br />{{ e.final_sha256 ?? '—' }}</span></UiDetail>
             </dl>
             <h3 class="mt-8 mb-2 text-base font-semibold sm:px-4">Atividades</h3>
             <div class="relative overflow-x-auto sm:px-4">
@@ -398,8 +398,8 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                         <p class="font-medium tabular-nums text-xs break-all text-ink-700">SHA-256 {{ f.sha256 }}</p>
                     </div>
                     <div class="flex gap-2">
-                        <UiButton size="sm" variant="secondary" external :href="f.url" target="_blank" rel="noopener"><Eye :size="18" />Abrir</UiButton>
-                        <UiButton size="sm" variant="secondary" external :href="`${f.url}?baixar=1`"><Download :size="18" />Baixar</UiButton>
+                        <UiButton size="sm" variant="secondary" external :href="f.url" target="_blank" rel="noopener"><Eye :size="18" />Abrir<span class="sr-only"> {{ f.name }} (abre em outra aba)</span></UiButton>
+                        <UiButton size="sm" variant="secondary" external :href="`${f.url}?baixar=1`"><Download :size="18" />Baixar<span class="sr-only"> {{ f.name }}</span></UiButton>
                     </div>
                 </li>
             </ul>

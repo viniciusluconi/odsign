@@ -11,11 +11,12 @@ import OneOffDrawer from '@/Components/Superadmin/OneOffDrawer.vue';
 import RemotePicker from '@/Components/Superadmin/RemotePicker.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import SubscriptionDrawer, { type PlanOption, type SubscriptionDraft } from '@/Components/Superadmin/SubscriptionDrawer.vue';
-import { BILLING_TYPES, billingTone, paymentMenu, type PaymentRow } from '@/Components/Superadmin/paymentActions';
+import { BILLING_TYPES, paymentMenu, type PaymentRow } from '@/Components/Superadmin/paymentActions';
 import { picked, searchAccounts } from '@/Components/Superadmin/lookups';
 import { useConfirm } from '@/Components/Superadmin/useConfirm';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
+import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
@@ -31,6 +32,7 @@ import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import { useFeature } from '@/composables/useFeature';
 import { formatDate, money, relativeTime, todayISO } from '@/lib/format';
+import { billingTone } from '@/lib/tones';
 import type { Paginated } from '@/types';
 
 type Pay = PaymentRow;
@@ -156,12 +158,12 @@ function clearFilters() {
             </template>
         </template>
 
-        <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatGrid>
             <StatCard label="Receita recorrente" :value="money(stats.mrr)" :detail="`por mês · ${plural(stats.subscriptions, 'pagante', 'pagantes')}${stats.courtesy ? ` · ${plural(stats.courtesy, 'cortesia', 'cortesias')}` : ''}`" tone="accent" />
             <StatCard label="Recebido no mês" :value="money(stats.received_month)" :detail="plural(stats.received_month_count, 'pagamento', 'pagamentos')" tone="success" :href="route('superadmin.billing.index', { status: 'received' })" />
             <StatCard label="A receber" :value="money(stats.pending_value)" :detail="plural(counts.pending ?? 0, 'pendente', 'pendentes')" :href="route('superadmin.billing.index', { status: 'pending' })" />
-            <StatCard label="Vencidas" :value="money(stats.overdue_value)" :detail="`${stats.overdue_count.toLocaleString('pt-BR')} em atraso`" :tone="stats.overdue_count ? 'danger' : 'default'" :icon="stats.overdue_count ? CircleAlert : undefined" :href="route('superadmin.billing.index', { status: 'overdue' })" />
-        </div>
+            <StatCard label="Vencidas" :value="money(stats.overdue_value)" :detail="`${stats.overdue_count.toLocaleString('pt-BR')} em atraso`" :tone="stats.overdue_count ? 'danger' : undefined" :icon="stats.overdue_count ? CircleAlert : undefined" :href="route('superadmin.billing.index', { status: 'overdue' })" />
+        </StatGrid>
 
         <UiAlert v-if="!asaasActive" tone="warning" class="mb-5">
             Asaas desligado: as cobranças ficam só registradas aqui (sem Pix, boleto ou cartão e sem baixa automática).

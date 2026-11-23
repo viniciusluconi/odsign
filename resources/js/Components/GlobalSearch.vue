@@ -189,7 +189,8 @@ onBeforeUnmount(() => {
                     :aria-selected="indexOf(h) === active"
                     class="group ods-menu-item hover:bg-surface-tint"
                     :class="{ 'bg-surface-tint': indexOf(h) === active }"
-                    @mousedown.prevent="go(h.url, kindOf(g, h), h)"
+                    @mousedown.prevent
+                    @click="go(h.url, kindOf(g, h), h)"
                     @mousemove="active = indexOf(h)"
                 >
                     <component :is="icons[kindOf(g, h)]" :size="20" class="shrink-0 text-ink-700" aria-hidden="true" />
@@ -202,9 +203,10 @@ onBeforeUnmount(() => {
                         v-if="g.key === 'recent'"
                         type="button"
                         tabindex="-1"
-                        class="shrink-0 rounded-sm p-1 text-ink-700 hover:bg-ink-100 hover:text-ink-900"
+                        class="ods-hit shrink-0 rounded-sm p-1 text-ink-700 hover:bg-ink-100 hover:text-ink-900"
                         :aria-label="`Remover ${h.title} dos recentes`"
-                        @mousedown.prevent.stop="forget(h as Recent)"
+                        @mousedown.prevent.stop
+                        @click.stop="forget(h as Recent)"
                     >
                         <X :size="16" />
                     </button>

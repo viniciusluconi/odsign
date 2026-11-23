@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import { Check, ChevronDown, Clock, CreditCard, ExternalLink } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import PlanCompare from '@/Components/Plans/PlanCompare.vue';
@@ -18,6 +18,7 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UsageMeter from '@/Components/Superadmin/UsageMeter.vue';
 import { formatDate, money } from '@/lib/format';
+import { billingTone } from '@/lib/tones';
 
 interface Offer {
     key: string;
@@ -168,8 +169,9 @@ const PAYMENTS_SHOWN = 3;
 const allPayments = ref(false);
 const visiblePayments = computed(() => (allPayments.value ? props.payments : props.payments.filter((p, i) => i < PAYMENTS_SHOWN || p.status === 'pending' || p.status === 'overdue')));
 const morePayments = computed(() => props.payments.length > visiblePayments.value.length || allPayments.value);
-const paymentTone = (status: string): 'success' | 'danger' | 'warning' | 'neutral' => (status === 'received' ? 'success' : status === 'overdue' ? 'danger' : status === 'pending' ? 'warning' : 'neutral');
-const subscriptionTone = computed<'success' | 'danger' | 'info'>(() => (props.subscription?.status === 'active' ? 'success' : props.subscription?.status === 'overdue' ? 'danger' : 'info'));
+// A mesma cor da situação que o Superadmin mostra para a cobrança e a assinatura (lib/tones).
+const paymentTone = billingTone;
+const subscriptionTone = computed(() => billingTone(props.subscription?.status));
 </script>
 
 <template>
@@ -299,9 +301,9 @@ const subscriptionTone = computed<'success' | 'danger' | 'info'>(() => (props.su
                                 <td class="text-right whitespace-nowrap tabular-nums">{{ money(p.value) }}</td>
                                 <td class="hidden md:table-cell"><UiBadge :tone="paymentTone(p.status)">{{ p.status_label }}</UiBadge></td>
                                 <td class="text-right whitespace-nowrap">
-                                    <Link v-if="p.checkout" :href="route('settings.plan.payment')" class="text-sm font-medium text-accent-600 hover:underline">Pagar</Link>
-                                    <a v-else-if="p.invoice_url" :href="p.invoice_url" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline"
-                                        >Pagar<ExternalLink :size="16" aria-hidden="true" /><span class="sr-only"> (abre em outra aba)</span></a
+                                    <UiButton v-if="p.checkout" variant="link" :href="route('settings.plan.payment')">Pagar<span class="sr-only"> {{ p.description ?? '' }}</span></UiButton>
+                                    <UiButton v-else-if="p.invoice_url" variant="link" external :href="p.invoice_url" target="_blank" rel="noopener"
+                                        >Pagar<ExternalLink :size="16" aria-hidden="true" /><span class="sr-only"> {{ p.description ?? '' }} (abre em outra aba)</span></UiButton
                                     >
                                 </td>
                             </tr>
@@ -329,7 +331,7 @@ const subscriptionTone = computed<'success' | 'danger' | 'info'>(() => (props.su
 
                 <UiAlert v-if="!checkoutAvailable" tone="info" class="mb-4">
                     A contratação online está indisponível no momento.
-                    <template v-if="supportUrl"><a :href="supportUrl" target="_blank" rel="noopener" class="font-medium text-accent-600 hover:underline">Fale com o suporte</a> para mudar de plano.</template>
+                    <template v-if="supportUrl"><a :href="supportUrl" target="_blank" rel="noopener" class="font-medium text-accent-600 hover:underline">Fale com o suporte<span class="sr-only"> (abre em outra aba)</span></a> para mudar de plano.</template>
                     <template v-else>Fale com o suporte para mudar de plano.</template>
                 </UiAlert>
 
@@ -384,11 +386,11 @@ const subscriptionTone = computed<'success' | 'danger' | 'info'>(() => (props.su
                         <div class="mt-4">
                             <UiButton v-if="isCurrentExact(o)" block disabled>Plano atual</UiButton>
                             <UiButton v-else-if="o.free" block disabled>Só no cadastro</UiButton>
-                            <UiButton v-else-if="!o.purchasable && supportUrl" block :href="supportUrl" external target="_blank" rel="noopener">Fale com a gente</UiButton>
+                            <UiButton v-else-if="!o.purchasable && supportUrl" block :href="supportUrl" external target="_blank" rel="noopener">Fale com a gente<span class="sr-only"> (abre em outra aba)</span></UiButton>
                             <UiButton v-else-if="!o.purchasable" block disabled>Fale com a gente</UiButton>
                             <template v-else-if="trialFor(o)">
                                 <UiButton block variant="accent" @click="trialOffer = o">Testar grátis por {{ days(trialFor(o)) }}</UiButton>
-                                <button v-if="!blockedReason()" type="button" class="mt-2 w-full text-center text-sm font-medium text-accent-600 hover:underline" @click="choose(o)">ou contratar agora</button>
+                                <UiButton v-if="!blockedReason()" variant="link" block class="mt-2" @click="choose(o)">ou contratar agora</UiButton>
                             </template>
                             <!-- w-full: o envoltório da dica é inline-flex; sem a largura, o botão desabilitado não ocupa o cartão. -->
                             <UiTooltip v-else-if="blockedReason()" :text="blockedReason()" class="w-full">

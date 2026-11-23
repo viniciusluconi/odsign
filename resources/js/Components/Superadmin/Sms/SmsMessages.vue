@@ -10,7 +10,6 @@ import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
-import UiPagination from '@/Components/ui/UiPagination.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useFeature } from '@/composables/useFeature';
 import { formatDate, formatTime } from '@/lib/format';
@@ -26,11 +25,20 @@ const { has } = useFeature();
 const q = ref(props.filters.q);
 const apply = (p: Record<string, unknown>) => router.get(route('superadmin.sms.index'), { tab: 'messages', ...props.filters, ...p } as Record<string, any>, { preserveState: true, preserveScroll: true, replace: true, only: ['messages', 'filters'] });
 let timer: ReturnType<typeof setTimeout> | undefined;
+let skipSearch = false;
 watch(q, (v) => {
     clearTimeout(timer);
+    if (skipSearch) return void (skipSearch = false);
     timer = setTimeout(() => apply({ q: v, page: 1 }), 350);
 });
 const view = computed({ get: () => props.filters.status || 'all', set: (v: string) => apply({ status: v, page: 1 }) });
+const filtered = computed(() => !!props.filters.q || view.value !== 'all' || !!props.filters.action || !!props.filters.provider);
+/** Limpa busca, situação, ação e provedor num pedido só (sem o segundo pedido da busca), como nas outras listagens. */
+function clearFilters() {
+    if (q.value) skipSearch = true;
+    q.value = '';
+    apply({ q: '', status: 'all', action: null, provider: null, page: 1 });
+}
 const views = computed(() => [
     { key: 'all', label: 'Todos' },
     { key: 'delivered', label: 'Entregues' },
@@ -50,13 +58,14 @@ const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.chec
 
 <template>
     <div>
-        <UiFilterBar class="mb-4">
+        <UiFilterBar :clearable="filtered" @clear="clearFilters">
             <SearchInput caption="Pesquisa" v-model="q" placeholder="Celular, conta ou texto" width="w-full sm:w-72" />
             <ViewPills v-model="view" :views="views" />
             <UiFilterMenu label="Ação" placeholder="Todas" :model-value="filters.action" :options="[{ value: null, label: 'Todas as ações' }, ...actions.map((a) => ({ value: a.key, label: a.label }))]" @update:model-value="(v) => apply({ action: v, page: 1 })" />
             <UiFilterMenu label="Provedor" placeholder="Todos" :model-value="filters.provider" :options="[{ value: null, label: 'Todos os provedores' }, ...providers.map((p) => ({ value: p.key, label: p.label }))]" @update:model-value="(v) => apply({ provider: v, page: 1 })" />
         </UiFilterBar>
-        <UiDataTable>
+        <!-- A paginação pelo `meta` do UiDataTable, em cima da tabela, como nas outras listagens. -->
+        <UiDataTable :meta="messages.data.length ? messages.meta : null" @page="(n) => apply({ page: n })">
             <table v-if="messages.data.length" class="ods-table">
                 <thead><tr><th class="hidden md:table-cell">Data</th><th>Para</th><th class="hidden xl:table-cell">Conta</th><th class="hidden 2xl:table-cell">Mensagem</th><th>Situação</th></tr></thead>
                 <tbody>
@@ -100,10 +109,13 @@ const check = (m: SmsMessage) => router.post(route('superadmin.sms.messages.chec
                     </tr>
                 </tbody>
             </table>
+            <UiEmptyState v-else-if="filtered" title="Nenhum SMS encontrado" description="Nenhum SMS com essa busca ou esses filtros.">
+                <template #icon><MessageSquareText :size="28" /></template>
+                <UiButton @click="clearFilters">Limpar filtros</UiButton>
+            </UiEmptyState>
             <UiEmptyState v-else title="Nenhum SMS aqui" description="Os envios por SMS (códigos, convites, lembretes, cobranças...) aparecem aqui com o provedor e a situação de entrega.">
                 <template #icon><MessageSquareText :size="28" /></template>
             </UiEmptyState>
         </UiDataTable>
-        <UiPagination v-if="messages.data.length" :meta="messages.meta" @page="(n) => apply({ page: n })" />
     </div>
 </template>

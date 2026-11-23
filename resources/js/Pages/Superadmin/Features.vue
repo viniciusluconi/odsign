@@ -6,6 +6,7 @@ import { Head, router } from '@inertiajs/vue3';
 import { LayoutGrid, ShieldCheck, ToggleRight } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
+import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -95,15 +96,15 @@ const label = (f: { name: string }) => f.name.replace('Superadmin: ', '');
 <template>
     <Head title="Funcionalidades" />
     <SuperadminLayout title="Funcionalidades">
-        <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+        <StatGrid :columns="3">
             <StatCard label="Funcionalidades do app" :value="`${kpis.app} de ${kpis.appTotal}`" detail="ligadas no padrão global" tone="accent" />
             <StatCard label="Módulos do Superadmin" :value="`${kpis.sa} de ${kpis.saTotal}`" detail="ligados no padrão global" />
-            <StatCard label="Ajustes por plano e conta" :value="kpis.planAccount" :detail="`${kpis.plan} por plano · ${kpis.account} por conta`" class="col-span-2 sm:col-span-1" />
-        </div>
+            <StatCard label="Ajustes por plano e conta" :value="kpis.planAccount" :detail="`${kpis.plan} por plano · ${kpis.account} por conta`" />
+        </StatGrid>
 
         <PageTabs v-model="tab" :tabs="tabs" label="Funcionalidades" />
 
-        <UiFilterBar class="mb-4" :clearable="filtered" @clear="clearFilters">
+        <UiFilterBar :clearable="filtered" @clear="clearFilters">
             <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou chave" width="w-full sm:w-72" />
             <ViewPills v-model="state" :views="pillViews" />
         </UiFilterBar>
@@ -148,7 +149,7 @@ const label = (f: { name: string }) => f.name.replace('Superadmin: ', '');
                 </tbody>
             </table>
             <UiEmptyState v-else title="Nenhuma funcionalidade encontrada" :description="filtered ? 'Ajuste a busca ou a situação para ver outros resultados.' : undefined">
-                <UiButton v-if="filtered" variant="secondary" size="sm" @click="clearFilters">Limpar filtros</UiButton>
+                <UiButton v-if="filtered" @click="clearFilters">Limpar filtros</UiButton>
             </UiEmptyState>
         </UiDataTable>
         <p v-if="tab === 'superadmin'" class="mt-3 text-xs text-ink-700">Para dar ou tirar módulos de um membro específico, use Equipe Superadmin › Permissões.</p>

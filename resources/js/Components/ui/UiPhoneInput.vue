@@ -14,7 +14,10 @@ const model = defineModel<string | null>();
 const attrs = useAttrs();
 const uid = useId();
 const fieldId = computed(() => props.id ?? `campo-${uid}`);
-const describedBy = computed(() => fieldDescription(fieldId.value, props.error, props.help, attrs['aria-describedby']));
+// O "+55" ao lado é só visual (aria-hidden) e a dica dele só abre com o mouse: o mesmo texto vai, em sr-only, para a
+// descrição do campo, para quem usa o leitor de tela saber o código do país e como digitar outro.
+const countryHint = 'Brasil (+55). Para outro país, comece com +';
+const describedBy = computed(() => [fieldDescription(fieldId.value, props.error, props.help, attrs['aria-describedby']), international.value ? null : `${fieldId.value}-pais`].filter(Boolean).join(' ') || undefined);
 const value = computed({
     get: () => {
         const v = String(model.value ?? '');
@@ -33,12 +36,13 @@ const international = computed(() => value.value.trim().startsWith('+'));
         <div class="flex gap-2">
             <span
                 v-if="!international"
-                v-tooltip="'Brasil (+55). Para outro país, comece com +'"
+                v-tooltip="countryHint"
                 class="ods-field flex shrink-0 items-center border border-panel-edge bg-workspace px-2.5 text-sm text-ink-700 tabular-nums"
                 :class="{ 'ods-field--sm': size === 'sm' }"
                 aria-hidden="true"
                 >+55</span
             >
+            <span v-if="!international" :id="`${fieldId}-pais`" class="sr-only">{{ countryHint }}</span>
             <input
                 :id="fieldId"
                 v-model="value"

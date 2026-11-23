@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import LoginAlternatives from '@/Components/Auth/LoginAlternatives.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -33,13 +33,13 @@ function bySms() {
             <UiInput id="password" v-model="form.password" label="Senha" type="password" autocomplete="current-password" required :autofocus="!!email" :error="form.errors.password" />
             <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <UiCheckbox v-model="form.remember" label="Manter conectado" />
-                <Link :href="route('password.request')" class="text-sm text-accent-600 hover:underline">Esqueci minha senha</Link>
+                <UiButton variant="link" :href="route('password.request')">Esqueci minha senha</UiButton>
             </div>
             <UiButton type="submit" variant="primary" block :loading="form.processing">Entrar</UiButton>
         </form>
         <LoginAlternatives class="mt-5" :google="google" :sms="sms" :sms-loading="smsForm.processing" @sms="bySms" />
         <template v-if="signup" #below>
-            Não tem uma conta? <Link :href="route('signup')" class="font-medium text-accent-600 hover:underline">Experimente grátis</Link>
+            Não tem uma conta? <UiButton variant="link" :href="route('signup')">Experimente grátis</UiButton>
         </template>
     </AuthLayout>
 </template>

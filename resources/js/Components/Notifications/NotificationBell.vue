@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { Bell, Settings, X } from '@/icons';
 import UiTabs from '@/Components/ui/UiTabs.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import NotificationList from './NotificationList.vue';
 import { applySummary, markAllRead, markSeen, refreshSummary, summary, titleWithCount, useNotificationFeed, type NotificationFilter } from '@/lib/notifications';
 import { badgeLabel } from '@/lib/format';
@@ -207,7 +209,9 @@ onBeforeUnmount(() => {
                 >
                     <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-2">
                         <h2 class="text-lg font-semibold">Notificações</h2>
-                        <button v-if="!readonly" type="button" class="ods-hit text-xs font-medium text-accent-600 hover:underline disabled:text-ink-500" :disabled="!summary.unread" @click="markAllRead()">Marcar todas como lidas</button>
+                        <UiTooltip v-if="!readonly" :text="summary.unread ? null : 'Nenhuma notificação não lida.'">
+                            <button type="button" class="ods-hit text-xs font-medium text-accent-600 hover:underline disabled:text-ink-500" :disabled="!summary.unread" @click="markAllRead()">Marcar todas como lidas</button>
+                        </UiTooltip>
                     </div>
                     <div class="flex shrink-0 items-end gap-2 border-b border-panel-edge px-4 pt-2">
                         <UiTabs v-model="filter" :tabs="tabs" label="Filtrar notificações" class="min-w-0 flex-1 border-b-0!" />
@@ -222,7 +226,7 @@ onBeforeUnmount(() => {
                         <NotificationList :feed="feed" compact :readonly="readonly" @navigate="hide()" @retry="load()" @more="more()" />
                     </div>
                     <div class="shrink-0 border-t border-ink-100 px-4 py-3 text-center">
-                        <Link :href="route('notifications.index')" class="text-sm font-medium text-accent-600 hover:underline">Ver todas as notificações</Link>
+                        <UiButton variant="link" :href="route('notifications.index')">Ver todas as notificações</UiButton>
                     </div>
                 </aside>
             </Transition>

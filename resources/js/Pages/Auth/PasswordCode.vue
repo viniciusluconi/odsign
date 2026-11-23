@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import { WhatsApp as WhatsAppIcon, MessageSquareText } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiResendButton from '@/Components/ui/UiResendButton.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
+import { codeHint } from '@/lib/validation';
 
 /** Recuperação de senha pelo WhatsApp ou SMS: o código certo leva à tela de nova senha (mesma do link por e-mail). */
 const props = defineProps<{ email: string; channel?: 'whatsapp' | 'sms'; ttl: number; resendIn: number }>();
@@ -28,10 +30,12 @@ function resend() {
         </UiAlert>
         <form class="space-y-4" @submit.prevent="form.post(route('password.code.verify'))">
             <UiCodeInput id="code" v-model="form.code" required autofocus :error="form.errors.code" />
-            <UiButton type="submit" variant="primary" block :loading="form.processing" :disabled="form.code.length !== 6">Continuar</UiButton>
+            <UiTooltip class="w-full" :text="codeHint(form.code)">
+                <UiButton type="submit" variant="primary" block :loading="form.processing" :disabled="form.code.length !== 6">Continuar</UiButton>
+            </UiTooltip>
             <div class="flex flex-wrap items-center justify-between gap-x-4 text-sm">
                 <UiResendButton :wait="wait" :sending="resending" @resend="resend" />
-                <Link :href="route('password.request')" class="inline-flex min-h-11 items-center text-accent-600 hover:underline">Receber o link por e-mail</Link>
+                <UiButton variant="link" class="min-h-11" :href="route('password.request')">Receber o link por e-mail</UiButton>
             </div>
         </form>
     </AuthLayout>

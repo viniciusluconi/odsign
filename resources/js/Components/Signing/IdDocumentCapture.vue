@@ -332,7 +332,7 @@ const TIPS = [
                             <img v-if="sides[s]?.preview" :src="sides[s]!.preview" :alt="s === 'front' ? 'Frente do documento' : 'Verso do documento'" class="aspect-[1.586] w-full rounded-sm object-cover" />
                             <div v-else class="flex aspect-[1.586] w-full items-center justify-center rounded-sm bg-ink-050"><IdCard :size="28" class="text-ink-500" /></div>
                             <p class="mt-2 text-xs font-medium">{{ s === 'front' ? 'Frente' : 'Verso' }}<span v-if="sides[s]?.recognized" class="font-normal text-ink-700"> · {{ sides[s]!.recognized }}</span></p>
-                            <button type="button" class="mt-1 inline-flex items-center gap-1 text-xs text-accent-600 hover:underline" @click="redo(s)"><RotateCcw :size="16" />Fotografar de novo</button>
+                            <UiButton variant="link" class="mt-1 gap-1 text-xs" :loading="opening && side === s" :disabled="opening" :aria-label="`Fotografar ${s === 'front' ? 'a frente' : 'o verso'} de novo`" @click="redo(s)"><RotateCcw v-if="!(opening && side === s)" :size="16" />Fotografar de novo</UiButton>
                         </div>
                     </div>
                     <InitialsNote v-if="initials" class="mt-5" :text="initials.text" :pages="initials.pages" :date="initials.date" />

@@ -3,31 +3,33 @@ import { computed, type Component } from 'vue';
 import UiMetricCard from './ui/UiMetricCard.vue';
 
 /**
- * Card compacto de indicador (mesmo visual do ResourceCard, sem gráfico): rótulo, valor em
- * destaque e detalhe. Com `href` vira link com seta; com `icon`, mostra um ícone de status à direita.
+ * Card compacto de indicador (mesmo visual do ResourceCard, sem gráfico): rótulo, valor em destaque e detalhe. Com
+ * `href` vira link com seta; com `icon`, mostra um ícone de situação ao lado do rótulo. `tone` usa os nomes do kit: sem
+ * tom, o valor em nanquim; accent em ultramar (o número principal da faixa); success, warning e danger nas cores de
+ * situação; neutral em grafite (nada a mostrar, desligado, não conectado).
  */
 const props = withDefaults(
     defineProps<{
         label: string;
         value: string | number;
         detail?: string | null;
-        tone?: 'default' | 'accent' | 'success' | 'warning' | 'danger' | 'muted';
+        tone?: 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
         href?: string;
         icon?: Component;
     }>(),
-    { tone: 'default', detail: null, href: undefined, icon: undefined },
+    { tone: undefined, detail: null, href: undefined, icon: undefined },
 );
 
-const toneClass = computed(
-    () =>
-        ({
-            default: 'text-ink-900',
-            accent: 'text-accent-600',
-            success: 'text-success-ink',
-            warning: 'text-warning-ink',
-            danger: 'text-danger-ink',
-            muted: 'text-ink-700',
-        })[props.tone],
+const toneClass = computed(() =>
+    props.tone
+        ? {
+              neutral: 'text-ink-700',
+              accent: 'text-accent-600',
+              success: 'text-success-ink',
+              warning: 'text-warning-ink',
+              danger: 'text-danger-ink',
+          }[props.tone]
+        : 'text-ink-900',
 );
 </script>
 

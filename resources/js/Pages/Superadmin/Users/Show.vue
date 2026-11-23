@@ -80,7 +80,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
             <div class="space-y-6">
                 <div class="grid grid-cols-2 gap-3 sm:gap-4">
                     <StatCard label="Envelopes no mês" :value="stats.envelopes_month" :detail="`${stats.envelopes_sent} no total`" />
-                    <StatCard label="Sessões ativas" :value="stats.sessions" :tone="stats.sessions ? 'accent' : 'muted'" />
+                    <StatCard label="Sessões ativas" :value="stats.sessions" :tone="stats.sessions ? 'accent' : 'neutral'" />
                 </div>
                 <UiCard title="Detalhes">
                     <!-- Tablet: os dados em duas colunas (a coluna lateral só existe do computador para cima). -->

@@ -4,6 +4,7 @@ import { Head, router } from '@inertiajs/vue3';
 import { CircleAlert, CircleCheck, History, Settings, Sparkles } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
+import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiChip from '@/Components/ui/UiChip.vue';
@@ -263,18 +264,26 @@ onMounted(() => {
 <template>
     <Head title="Revisões de IA" />
     <SuperadminLayout title="Revisões de IA">
+        <!-- A ação da aba no cabeçalho da página, como em Cobranças e WhatsApp: só nas abas de categoria. -->
+        <template v-if="category" #actions>
+            <UiTooltip v-if="bulkBlocked" :text="bulkBlocked" class="max-sm:w-full">
+                <UiButton :variant="complete ? 'primary' : 'secondary'" disabled class="max-sm:w-full"><Sparkles :size="20" />{{ bulkLabel }}</UiButton>
+            </UiTooltip>
+            <UiButton v-else :variant="complete ? 'primary' : 'secondary'" class="max-sm:w-full" @click="askList"><Sparkles :size="20" />{{ bulkLabel }}</UiButton>
+        </template>
+
         <UiAlert v-if="blockers.length" tone="warning" title="Revisões indisponíveis" class="mb-6">
             <ul class="list-disc space-y-1 pl-4">
                 <li v-for="b in blockers" :key="b">{{ b }}</li>
             </ul>
         </UiAlert>
 
-        <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatGrid>
             <StatCard label="Itens revisados" :value="`${stats.reviewed} de ${items.length}`" :detail="stats.reviewed === items.length ? 'todos têm revisão concluída' : `${items.length - stats.reviewed} ainda sem revisão`" tone="accent" />
-            <StatCard label="Íntegros" :value="stats.ok" :detail="stats.minor ? `na última revisão; ${stats.minor} com pendência baixa` : 'na última revisão'" :tone="stats.ok ? 'success' : 'default'" :icon="stats.ok ? CircleCheck : undefined" />
+            <StatCard label="Íntegros" :value="stats.ok" :detail="stats.minor ? `na última revisão; ${stats.minor} com pendência baixa` : 'na última revisão'" :tone="stats.ok ? 'success' : undefined" :icon="stats.ok ? CircleCheck : undefined" />
             <StatCard label="Pedem atenção" :value="stats.attention" :detail="stats.attention ? 'não íntegros, com erro ou pendência alta ou média' : 'nenhum item com pendência alta ou média'" :tone="stats.attention ? 'danger' : 'success'" :icon="stats.attention ? CircleAlert : CircleCheck" />
             <StatCard label="Última revisão" :value="stats.last ? relativeTime(stats.last.at) : 'nunca'" :detail="stats.last ? `${stats.last.item.name}, em ${formatDateTime(stats.last.at)}` : 'peça a primeira abaixo'" />
-        </div>
+        </StatGrid>
 
         <ReviewQueue
             v-if="queue.length"
@@ -294,25 +303,20 @@ onMounted(() => {
         <AiSettings v-if="tab === 'configuracoes'" :settings="aiSettings" :catalog="modelCatalog" />
         <template v-else-if="tab !== 'history'">
             <p v-if="category" class="-mt-1 mb-4 max-w-4xl text-sm text-ink-700">{{ category.description }}</p>
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <UiFilterBar :clearable="filtered" @clear="clearFilters">
-                    <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou chave" width="w-full sm:w-72" />
-                    <ViewPills v-model="view" :views="views" />
-                </UiFilterBar>
-                <UiTooltip v-if="bulkBlocked" :text="bulkBlocked" class="max-sm:w-full">
-                    <UiButton :variant="complete ? 'primary' : 'secondary'" disabled class="max-sm:w-full"><Sparkles :size="20" />{{ bulkLabel }}</UiButton>
-                </UiTooltip>
-                <UiButton v-else :variant="complete ? 'primary' : 'secondary'" class="max-sm:w-full" @click="askList"><Sparkles :size="20" />{{ bulkLabel }}</UiButton>
-            </div>
+            <!-- Filtros e tabela num painel só, como nas outras listagens. -->
+            <UiFilterBar :clearable="filtered" @clear="clearFilters">
+                <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou chave" width="w-full sm:w-72" />
+                <ViewPills v-model="view" :views="views" />
+            </UiFilterBar>
             <ReviewItemsTable :items="rows" :reviews="reviews" :active="active" :blocked-reason="blockedReason" :now="now" @review="askOne" @open="(id, item) => openReview(id, item.key)">
                 <template v-if="filtered" #empty-action>
-                    <UiButton size="sm" @click="clearFilters">Limpar filtros</UiButton>
+                    <UiButton @click="clearFilters">Limpar filtros</UiButton>
                 </template>
             </ReviewItemsTable>
         </template>
 
         <template v-else>
-            <UiFilterBar class="mb-4" :clearable="!!(historyFilter.item || historyFilter.category)" @clear="historyVisit({ item: null, category: null })">
+            <UiFilterBar :clearable="!!(historyFilter.item || historyFilter.category)" @clear="historyVisit({ item: null, category: null })">
                 <ViewPills v-model="historyCategory" :views="historyViews" label="Categoria" />
                 <UiChip v-if="historyFilter.item" removable @remove="historyVisit({ item: null })">{{ byKey[historyFilter.item]?.name ?? historyFilter.item }}</UiChip>
             </UiFilterBar>
@@ -325,7 +329,7 @@ onMounted(() => {
                 @page="(n) => historyVisit({ page: n })"
             >
                 <template v-if="historyFilter.item || historyFilter.category" #empty-action>
-                    <UiButton size="sm" @click="historyVisit({ item: null, category: null })">Limpar filtros</UiButton>
+                    <UiButton @click="historyVisit({ item: null, category: null })">Limpar filtros</UiButton>
                 </template>
             </ReviewHistoryTable>
         </template>

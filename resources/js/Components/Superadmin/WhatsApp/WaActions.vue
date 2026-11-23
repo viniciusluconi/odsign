@@ -9,6 +9,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import TableGroupRow from '../TableGroupRow.vue';
 import { TEMPLATE_TONE, type WaAction, type WaTemplate } from './types';
 
 /** Ações da plataforma agrupadas (conta e acesso; assinatura), com o modelo escolhido, situação e liga/desliga. */
@@ -66,9 +67,7 @@ const suggestions = computed(() => props.actions.filter((a) => a.suggested && a.
                     </tr>
                 </thead>
                 <tbody v-for="(g, gi) in groups" :key="g.key">
-                    <tr>
-                        <th colspan="5" scope="rowgroup" class="bg-surface tracking-wide text-ink-700 uppercase"><span class="block" :class="{ 'pt-4': gi > 0 }">{{ g.label }}</span></th>
-                    </tr>
+                    <TableGroupRow :label="g.label" :colspan="5" :first="gi === 0" />
                     <tr v-for="a in g.items" :key="a.key">
                         <td class="w-full max-w-0">
                             <button type="button" class="flex w-full items-center gap-3 text-left" @click="emit('configure', a)">

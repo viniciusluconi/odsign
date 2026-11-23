@@ -215,7 +215,7 @@ const fieldError = computed(() => problem.value ?? (sent.value === 'send' ? prop
         <WaEmojiPicker v-if="emojiOpen" class="absolute bottom-full left-0 z-20 mb-2" @pick="insert" @close="emojiOpen = false" />
         <ul v-if="suggestions.length" class="absolute right-0 bottom-full left-0 z-20 mb-2 max-h-72 overflow-y-auto rounded-xl border border-ink-100 bg-surface py-1.5 shadow-menu" role="listbox" aria-label="Respostas rápidas">
             <li v-for="(r, i) in suggestions" :key="r.shortcut" role="option" :aria-selected="i === highlighted">
-                <button type="button" class="block w-full px-4 py-2 text-left" :class="i === highlighted ? 'bg-ink-050' : 'hover:bg-ink-050'" @mousedown.prevent="fill(r)" @mouseenter="highlighted = i">
+                <button type="button" class="block w-full px-4 py-2 text-left" :class="i === highlighted ? 'bg-ink-050' : 'hover:bg-ink-050'" @mousedown.prevent @click="fill(r)" @mouseenter="highlighted = i">
                     <span class="block text-sm font-medium text-ink-900">/{{ r.shortcut }}</span>
                     <span class="block truncate text-sm text-ink-700">{{ r.text }}</span>
                 </button>

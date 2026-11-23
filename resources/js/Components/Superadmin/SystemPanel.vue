@@ -13,9 +13,11 @@ import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
 import { formatDate } from '@/lib/format';
+import { TONE_DOT } from '@/lib/tones';
 import { useFeature } from '@/composables/useFeature';
 import { http, HttpError } from '@/lib/http';
 import ConfirmDialog from './ConfirmDialog.vue';
+import LogOutput from './LogOutput.vue';
 import { useConfirm, type ConfirmRequest } from './useConfirm';
 
 /**
@@ -79,12 +81,9 @@ const names: Record<string, string> = {
     queue: 'Filas',
 };
 type Dot = 'ok' | 'warn' | 'fail' | 'off';
-const dotClass: Record<Dot, string> = {
-    ok: 'bg-success-600',
-    warn: 'bg-warning-600',
-    fail: 'bg-danger-600',
-    off: 'bg-ink-300',
-};
+/** A bolinha de cada serviço e integração (lib/tones, desligado em ink-500) e o que ela diz, para o leitor de tela. */
+const dotClass: Record<Dot, string> = { ok: TONE_DOT.success, warn: TONE_DOT.warning, fail: TONE_DOT.danger, off: TONE_DOT.neutral };
+const dotLabel: Record<Dot, string> = { ok: 'funcionando', warn: 'pede atenção', fail: 'com falha', off: 'desligado' };
 const services = computed(() => {
     const list = Object.entries(d.value.health).map(([k, c]) => {
         const queue = k === 'queue' ? `${plural(c.pending ?? 0, 'pendente', 'pendentes')} · ${(c.failed ?? 0).toLocaleString('pt-BR')} com falha` : '';
@@ -400,15 +399,14 @@ const showGitFiles = ref(false);
                     <UiAlert v-else-if="!d.deployAgent" tone="warning" title="Agente de redeploy não instalado"
                         >No servidor, rode uma vez como root: scripts/install-deploy-agent.sh. Sem ele, os pedidos de versão ficam aguardando.</UiAlert
                     >
-                    <div v-if="active" class="rounded-sm border border-info-600/30 bg-info-100 px-4 py-3">
-                        <p class="text-sm">
-                            <b>{{ active.previous_version }} → {{ active.version }}</b>
-                            · {{ active.status_label }}
-                            <span v-if="offline" class="text-warning-600"> · app reiniciando, aguardando voltar…</span>
-                            <button v-if="active.status === 'pending'" type="button" class="ml-2 text-accent-600 hover:underline" @click="cancelRelease(active)">Cancelar pedido</button>
-                        </p>
-                        <pre v-if="liveLog" class="mt-2 max-h-64 overflow-auto rounded-sm bg-brand-950 p-3 text-[11px] leading-relaxed text-white/90">{{ liveLog }}</pre>
-                    </div>
+                    <!-- A troca em andamento no aviso do kit (nunca a caixa colorida escrita à mão), com o registro ao vivo. -->
+                    <UiAlert v-if="active" tone="info" :title="`${active.previous_version} → ${active.version}`">
+                        {{ active.status_label }}<span v-if="offline" class="text-warning-ink"> · app reiniciando, aguardando voltar…</span>
+                        <LogOutput v-if="liveLog" :text="liveLog" label="Registro da troca de versão" class="mt-2" />
+                        <template v-if="active.status === 'pending'" #action>
+                            <UiButton variant="link" @click="cancelRelease(active)">Cancelar pedido</UiButton>
+                        </template>
+                    </UiAlert>
                 </div>
 
                 <!-- rótulo à esquerda, valor à direita -->
@@ -421,7 +419,7 @@ const showGitFiles = ref(false);
                         <dt class="shrink-0 text-ink-700">{{ s.label }}</dt>
                         <dd class="flex min-w-0 items-center gap-2">
                             <span class="truncate" :class="s.error ? 'text-danger-600' : s.state === 'off' ? 'text-ink-500' : ''">{{ s.error || s.note || '—' }}</span>
-                            <span class="h-2 w-2 shrink-0 rounded-full" :class="dotClass[s.state]" aria-hidden="true" />
+                            <span class="h-2 w-2 shrink-0 rounded-full" :class="dotClass[s.state]" aria-hidden="true" /><span class="sr-only">({{ dotLabel[s.state] }})</span>
                         </dd>
                     </div>
                 </dl>
@@ -437,14 +435,14 @@ const showGitFiles = ref(false);
                 </UiCard>
                 <UiCard title="Integrações" :padded="false">
                     <template v-if="has('superadmin.integrations')" #actions>
-                        <Link :href="route('superadmin.integrations.index')" class="text-sm text-accent-600 hover:underline">Gerenciar</Link>
+                        <UiButton variant="link" :href="route('superadmin.integrations.index')">Gerenciar</UiButton>
                     </template>
                     <dl class="divide-y divide-ink-100 text-sm">
                         <div v-for="i in integrations" :key="i.key" class="flex items-center justify-between gap-4 px-5 py-2.5" v-tooltip="i.error ?? undefined">
                             <dt class="shrink-0 text-ink-700">{{ i.label }}</dt>
                             <dd class="flex min-w-0 items-center gap-2">
                                 <span class="truncate" :class="i.error ? 'text-danger-600' : i.state === 'off' ? 'text-ink-500' : ''">{{ i.note }}</span>
-                                <span class="h-2 w-2 shrink-0 rounded-full" :class="dotClass[i.state]" aria-hidden="true" />
+                                <span class="h-2 w-2 shrink-0 rounded-full" :class="dotClass[i.state]" aria-hidden="true" /><span class="sr-only">({{ dotLabel[i.state] }})</span>
                             </dd>
                         </div>
                     </dl>
@@ -456,10 +454,10 @@ const showGitFiles = ref(false);
             <UiCard title="Últimos erros" :padded="false">
                 <template v-if="d.errors.length" #actions>
                     <div class="flex items-center gap-4">
-                        <button v-if="d.errors.length > LIMIT" type="button" class="text-sm text-accent-600 hover:underline" @click="allErrors = !allErrors">
+                        <UiButton v-if="d.errors.length > LIMIT" variant="link" :aria-expanded="allErrors" @click="allErrors = !allErrors">
                             {{ allErrors ? 'Mostrar menos' : `Ver todos (${d.errors.length})` }}
-                        </button>
-                        <button type="button" class="text-sm text-danger-600 hover:underline" @click="clearErrors">Limpar</button>
+                        </UiButton>
+                        <button type="button" class="ods-hit text-sm font-semibold text-danger-ink hover:underline" @click="clearErrors">Limpar</button>
                     </div>
                 </template>
                 <ul v-if="d.errors.length" class="divide-y divide-ink-100 text-xs">
@@ -474,9 +472,9 @@ const showGitFiles = ref(false);
 
             <UiCard title="Histórico de versões" :padded="false">
                 <template v-if="d.releases.length > LIMIT" #actions>
-                    <button type="button" class="text-sm text-accent-600 hover:underline" @click="allReleases = !allReleases">
+                    <UiButton variant="link" :aria-expanded="allReleases" @click="allReleases = !allReleases">
                         {{ allReleases ? 'Mostrar menos' : `Ver todas (${d.releases.length})` }}
-                    </button>
+                    </UiButton>
                 </template>
                 <ul v-if="d.releases.length" class="divide-y divide-ink-100 text-sm">
                     <li v-for="r in releases" :key="r.id">
@@ -502,9 +500,7 @@ const showGitFiles = ref(false);
                                         {{ c }}
                                     </li>
                                 </ul>
-                                <pre v-if="r.log && !(active && active.id === r.id)" class="mt-2 max-h-80 overflow-auto rounded-sm bg-brand-950 p-3 text-[11px] leading-relaxed text-white/90">{{
-                                    r.log
-                                }}</pre>
+                                <LogOutput v-if="r.log && !(active && active.id === r.id)" :text="r.log" :label="`Registro da versão ${r.version}`" tall class="mt-2" />
                             </div>
                         </UiCollapse>
                     </li>
@@ -617,7 +613,7 @@ const showGitFiles = ref(false);
                 </p>
             </form>
             <template #footer>
-                <UiButton variant="secondary" @click="releaseOpen = false">Cancelar</UiButton>
+                <UiButton variant="ghost" @click="releaseOpen = false">Cancelar</UiButton>
                 <UiTooltip :text="gitReady ? null : 'Faça commit e push antes de alterar a versão'"><UiButton type="submit" form="release-form" variant="primary" :loading="releaseForm.processing" :disabled="!gitReady || !!gitBusy"><Rocket :size="20" /> Alterar versão e fazer redeploy</UiButton></UiTooltip>
             </template>
         </UiModal>

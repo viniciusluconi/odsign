@@ -4,8 +4,12 @@ import { Head, router, useForm } from '@inertiajs/vue3';
 import { Download, Megaphone } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
+import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
+import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
+import UiDataTable from '@/Components/ui/UiDataTable.vue';
+import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
 import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
@@ -87,27 +91,31 @@ const monthLabel = (m: string) => {
 <template>
     <Head title="Origem dos clientes" />
     <SuperadminLayout title="Origem dos clientes" :back="{ href: route('superadmin.billing.index'), label: 'Cobranças' }">
-        <template #actions>
-            <UiButton :href="exportUrl" external><Download :size="20" />Exportar CSV</UiButton>
-        </template>
-        <p class="mb-6 max-w-3xl text-sm text-ink-700">
-            De onde vêm as visitas, os cadastros e os clientes pagantes, de {{ formatDate(range.from, false) }} a {{ formatDate(range.to, false) }}. As contas são as criadas no período, com os marcos
-            até hoje; visitas e cadastros iniciados são somados por dia, sem identificar ninguém.
-        </p>
+        <!-- Com o link de voltar, o layout não mostra o título nem as ações: o cabeçalho de detalhe traz os dois. -->
+        <DetailHeader title="Origem dos clientes">
+            <template #avatar><UiIconAvatar :icon="Megaphone" tone="accent" size="lg" /></template>
+            <p class="mt-1 max-w-3xl text-sm text-ink-700">
+                De onde vêm as visitas, os cadastros e os clientes pagantes, de {{ formatDate(range.from, false) }} a {{ formatDate(range.to, false) }}. As contas são as criadas no período, com os
+                marcos até hoje; visitas e cadastros iniciados são somados por dia, sem identificar ninguém.
+            </p>
+            <template #actions>
+                <UiButton :href="exportUrl" external class="max-sm:w-full"><Download :size="20" />Exportar CSV</UiButton>
+            </template>
+        </DetailHeader>
 
-        <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatGrid>
             <StatCard label="Visitas" :value="t.visits.toLocaleString('pt-BR')" :detail="`${t.signups.toLocaleString('pt-BR')} cadastros iniciados`" />
             <StatCard label="Contas criadas" :value="t.accounts" :detail="`${pct(t.activated, t.accounts)} ativaram (1º envio a outra pessoa)`" tone="accent" />
             <StatCard label="Clientes pagantes" :value="t.paying" :detail="`${pct(t.paying, t.accounts)} das contas`" tone="success" />
             <StatCard label="Receita" :value="money(t.revenue)" :detail="`${money(t.mrr)} por mês hoje`" />
-        </div>
+        </StatGrid>
 
         <UiFilterBar>
             <UiFilterMenu label="Período" :model-value="filters.period" :options="periods" @update:model-value="(v) => apply({ period: String(v) })" />
             <UiFilterMenu label="Agrupar por" :model-value="filters.dimension" :options="dimensions" @update:model-value="(v) => apply({ dimension: String(v) })" />
         </UiFilterBar>
 
-        <div class="relative overflow-x-auto">
+        <UiDataTable>
             <table v-if="funnel.rows.length" class="ods-table">
                 <thead>
                     <tr>
@@ -146,7 +154,7 @@ const monthLabel = (m: string) => {
             <UiEmptyState v-else title="Nada no período" description="Ainda não há visitas medidas nem contas criadas neste período.">
                 <template #icon><Megaphone :size="28" /></template>
             </UiEmptyState>
-        </div>
+        </UiDataTable>
 
         <div class="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-2">
             <UiCard title="Gasto com anúncios" description="Por mês e fonte (o mesmo texto do utm_source). Com o agrupamento por fonte, dá o custo por conta e por cliente.">

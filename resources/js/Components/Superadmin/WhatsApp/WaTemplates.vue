@@ -6,6 +6,7 @@ import { router } from '@inertiajs/vue3';
 import { KeyRound, MessageSquareText, Plus, Sparkles } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
@@ -15,7 +16,7 @@ import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
 import { useConfirm } from '@/Components/Superadmin/useConfirm';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
-import { formatDate, relativeTime } from '@/lib/format';
+import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
 import WaPreview from './WaPreview.vue';
 import { QUALITY, TEMPLATE_TONE, type WaAction, type WaTemplate } from './types';
 
@@ -78,7 +79,7 @@ const menu = (t: WaTemplate) => [
 
 <template>
     <div>
-        <UiFilterBar class="mb-4">
+        <UiFilterBar>
             <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou texto" width="w-full sm:w-72" />
             <ViewPills v-model="view" :views="views" />
             <UiButton v-if="missingRecommended" class="sm:ml-auto" :disabled="!configured" @click="emit('recommended')"><Sparkles :size="20" />Criar recomendados ({{ missingRecommended }})</UiButton>
@@ -140,10 +141,10 @@ const menu = (t: WaTemplate) => [
                 <p v-if="viewing.status_detail" class="text-sm text-ink-700">{{ viewing.status_detail }}</p>
                 <WaPreview :preview="viewing.preview" :auth="viewing.category === 'AUTHENTICATION'" />
                 <dl class="space-y-2 text-sm">
-                    <div v-if="viewing.parameters.length"><dt class="text-xs text-ink-700">Parâmetros</dt><dd>{{ viewing.parameters.map((p) => p.label).join(', ') }}</dd></div>
-                    <div><dt class="text-xs text-ink-700">Usado em</dt><dd>{{ viewing.used_by.length ? viewing.used_by.map(actionLabel).join(', ') : 'nenhuma ação' }}</dd></div>
-                    <div v-if="viewing.meta_id"><dt class="text-xs text-ink-700">ID na Meta</dt><dd class="font-medium tabular-nums text-xs">{{ viewing.meta_id }}</dd></div>
-                    <div><dt class="text-xs text-ink-700">Atualizado</dt><dd>{{ formatDate(viewing.updated_at) }}</dd></div>
+                    <UiDetail v-if="viewing.parameters.length" stacked label="Parâmetros" :value="viewing.parameters.map((p) => p.label).join(', ')" />
+                    <UiDetail stacked label="Usado em" :value="viewing.used_by.length ? viewing.used_by.map(actionLabel).join(', ') : 'nenhuma ação'" />
+                    <UiDetail v-if="viewing.meta_id" stacked label="ID na Meta"><span class="text-xs font-medium tabular-nums">{{ viewing.meta_id }}</span></UiDetail>
+                    <UiDetail stacked label="Atualizado" :value="formatDateTime(viewing.updated_at)" />
                 </dl>
                 <p v-if="!viewing.form" class="text-xs text-ink-700">Este modelo usa recursos que o editor não monta (mídia, vários botões ou outro link): edite-o pelo WhatsApp Manager.</p>
             </div>

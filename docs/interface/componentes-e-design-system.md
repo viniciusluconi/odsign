@@ -26,17 +26,18 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 | Filtros | `ui/UiFilterBar.vue`, `ui/UiFilterMenu.vue`, `ui/UiChip.vue`, `ui/UiSearchInput.vue` | busca → filtros → "Limpar filtros"; a opção escolhida com a marca ✓ e aria-checked; visões da lista em pílulas no topo |
 | Tabela | `ui/UiDataTable.vue`, `ui/UiPagination.vue`, `ui/UiSortHeader.vue`, `.ods-table` (`app.css`) | célula principal encolhe, secundárias `hidden md:table-cell`, essencial repetido sob a primeira coluna; ordenação com a seta e aria-sort; linha que abre detalhe com `data-clickable` e um botão na linha |
 | Cartão | `ui/UiCard.vue` | raio 10, título 16/600, `description` numa linha, ações no `footer` |
-| Indicador | `StatCard.vue`, `ResourceCard.vue` | 2 colunas no celular; número em `font-display` 600 tabular |
-| Lista de detalhes | `ui/UiDetail.vue` (novo) | dentro de `<dl>`: rótulo em grafite à esquerda, valor à direita (quebra alinhado à direita); `inherit` nas linhas de recibo (revisão "App dos clientes") |
+| Indicador | `StatCard.vue`, `ResourceCard.vue` sobre `ui/UiMetricCard.vue` | 2 colunas no celular; número em `font-display` 600 tabular; `tone` com os nomes do kit (sem tom = nanquim, `accent`, `success`, `warning`, `danger`, `neutral` = grafite; os antigos `default` e `muted` saíram em 20/11/2026) |
+| Lista de detalhes | `ui/UiDetail.vue` | dentro de `<dl>`: rótulo em grafite à esquerda, valor à direita (quebra alinhado à direita); `inherit` nas linhas de recibo (revisão "App dos clientes"); `stacked` (20/11/2026) na grade de detalhes, com o rótulo de 12 px em cima e o valor embaixo |
+| Cabeçalho de detalhe | `Superadmin/DetailHeader.vue` (revisão "Painel Superadmin") | conta, usuário e integração; no app (envelope, envio em massa) segue em "Para decidir" |
 | Voltar | `ui/UiBackLink.vue` (revisão "App dos clientes") | topo das páginas de detalhe do app e do `SuperadminLayout` com `back` |
 | Controle segmentado | `ui/UiSegmented.vue` | `hint` na opção (vantagem em verde); Anual · Mensal de Plano e cobrança e do pagamento |
 | Valor para copiar | `ui/UiCopyField.vue` | o único: nenhuma tela usa mais o `Superadmin/WhatsApp/CopyField.vue`, que ficou só como apelido obsoleto que repassa ao UiCopyField (ver "Para decidir"); dado técnico em 500 tabular, sem `font-mono`; `null` mostra "—" e desabilita; `compact` só com o ícone |
-| Pílula de situação | `ui/UiBadge.vue`, `ui/UiStatus.vue` (envelope) | 12/700; selo, rascunho, accent e as cores de feedback |
+| Pílula de situação | `ui/UiBadge.vue`, `ui/UiStatus.vue` (envelope) | 12/700 (a classe estava em 600 até 20/11/2026); selo, rascunho, accent e as cores de feedback |
 | Círculo de ícone | `ui/UiIconAvatar.vue` (com `tone`, novo) | entidade com `:color-index` (md nas listas); destaque/situação com `tone`; md 40/20, lg 56/28 |
 | Pessoa | `ui/UiAvatar.vue` | foto ou iniciais, `:color-index` = id, md nas listas |
-| Situação → cor | `lib/tones.ts` (novo) | `TONE_TEXT` (ícone e texto de situação), `TONE_DOT` (bolinha, com texto ou `sr-only`), `TONE_SOFT` (círculo) |
+| Situação → cor | `lib/tones.ts` | `TONE_TEXT` (ícone e texto de situação, também o ícone do `UiAlert`), `TONE_DOT` (bolinha, com texto ou `sr-only`), `TONE_SOFT` (círculo) e `billingTone` (cobrança e assinatura, a mesma no app e no Superadmin) |
 | Aviso | `ui/UiAlert.vue` | canto reto; danger/warning com role alert, os demais role status; `icon` troca o ícone da situação pelo do canal (SMS, WhatsApp, Google) na caixa de destaque das telas de código (revisão "Assinatura e acesso") |
-| Código de 6 dígitos | `ui/UiCodeInput.vue`, `ui/UiResendButton.vue` e `composables/useCountdown.ts` (revisão "Assinatura e acesso") | o campo só aceita números, com teclado numérico e `one-time-code`; o "Reenviar em N s" / "Enviando…" / "Reenviar código" como link de 44 px; o cronômetro desce a cada segundo e recomeça com o valor do servidor |
+| Código de 6 dígitos | `ui/UiCodeInput.vue`, `ui/UiResendButton.vue` e `composables/useCountdown.ts` (revisão "Assinatura e acesso") | o campo só aceita números, com teclado numérico e `one-time-code`; o "Reenviar em N s" / "Enviando…" / "Reenviar código" como link do kit (`UiButton variant="link"`) de 44 px; o cronômetro desce a cada segundo e recomeça com o valor do servidor; o botão de confirmar desabilitado leva a dica `codeHint` (`lib/validation.ts`) pelo `UiTooltip` (revisão de 20/11/2026) |
 | Toast | `ui/UiToaster.vue` + `lib/toast.ts` | sucesso, informação (ícone Info) e erro; "Desfazer" do flash `undo`; o tempo para com o mouse ou o foco no aviso (revisão "Celular e acessibilidade") |
 | Vazio | `ui/UiEmptyState.vue` | ícone 28 no círculo 56, título, frase e a ação; `compact` nos painéis (sino) |
 | Carregando | `ui/UiSpinner.vue` | sm 16 · md 24 · lg 48, com `role="status"` |
@@ -50,6 +51,91 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 | Datas | `lib/format.ts` | `formatDate` com a barra " \| " só em tabela; dentro de frase, `formatDateTime` ("em 17/11/2026 às 21:22") |
 
 ## Integridade
+
+### Revisão de 20/11/2026 20:17
+
+**Status: íntegro.** Revisão feita pelo código (classes, componentes, estados e textos), sem medição em navegador a
+390 px e 1534 × 694; nenhuma mudança alterou a disposição das telas.
+
+**Achados**
+
+1. Padrões repetidos fora do kit:
+   - a grade de detalhes com o rótulo em cima e o valor embaixo (`<div><dt class="text-xs text-ink-700">…</dt><dd>…`)
+     copiada em cerca de 40 linhas de 6 arquivos: aba Detalhes e resumo do histórico do envelope
+     (`Pages/Envelopes/Show.vue`), dados de cobrança do pagamento (`Pages/Settings/Checkout.vue`), certificado do selo
+     (`Superadmin/Proofs/SealCertificatePanel.vue`), modelo do WhatsApp (`Superadmin/WhatsApp/WaTemplates.vue`) e GitHub
+     e FreeTSA (`Pages/Superadmin/Integrations.vue`), com o rótulo ora em 14 px, ora em 12 px;
+   - o mapa situação → cor da cobrança e da assinatura reescrito em `Pages/Settings/Plan.vue`, igual ao `billingTone` do
+     Superadmin para as cobranças e diferente dele para a assinatura (cancelada em azul no app, neutra no Superadmin);
+   - a cor do ícone do `UiAlert` num mapa próprio, cópia do `TONE_TEXT`;
+   - a bolinha de situação dos serviços e integrações do Dashboard (`Superadmin/SystemPanel.vue`) num mapa próprio, com o
+     desligado em ink-300 (1,7:1, o tom que a regra proíbe em ícone que informa algo) e sem dizer a situação ao leitor
+     de tela quando a linha não traz o texto (Banco de dados "pgsql" só com a bolinha verde).
+2. APIs incoerentes no kit: o `tone` do `StatCard` usava `default` e `muted`, nomes que nenhum outro componente usa
+   (`neutral` em todos); o `UiAutocomplete` não aceitava `help`, como os outros campos, e realçava a opção ativa em
+   ink-050, enquanto `UiSelect` e `UiDropdown` usam a névoa (`surface-tint`).
+3. Comentário de topo faltando em `UiDataTable`, `UiPagination`, `UiBulkBar`, `UiMetricCard`, `UiNavGroup` e
+   `UiSearchError`; o do `UiRowMenu` não dizia os tamanhos de cada forma.
+4. Tipografia e tokens: a pílula (`UiBadge`) em 600, com o design system, o handoff da identidade v2 e o próprio
+   comentário dizendo 12 px em 700; peso 650 (fora da escala 400/500/600/700) no título da página do app e do
+   Superadmin, no rótulo do botão Menu e no nome da conta do menu lateral (`workspace.css`); o número dos indicadores
+   (`.ods-metric-value`) sem `font-display`; `--shadow-sm` do tema com `rgba(14, 19, 47, …)` escrito à mão; a data
+   "Atualizado" do modelo do WhatsApp com a barra " | ", que é só de tabela.
+5. Vitrine sem a grade de detalhes, o tom neutro do indicador, o `ResourceCard`, as abas de página, a tabela com
+   ordenação e o cabeçalho de página com a ação principal.
+6. Fora da interface, mas travando a suíte: 4 testes de `SupportAssistantTest` falhavam por um motivo que nada desta
+   revisão toca (a falha depende só dos arquivos gerados e do limite, sem alteração aqui): a referência do produto regenerada (`resources/assistant/referencia`, 228.891 caracteres) passou do
+   `REFERENCE_INLINE_CHARS` de 200 mil; com isso o assistente do WhatsApp em produção caía sozinho para "só o mapa".
+
+**Correções**
+
+- `ui/UiDetail.vue` ganhou `stacked` (rótulo de 12 px em grafite em cima, valor embaixo, quebrando onde precisar); as
+  cópias dos 6 arquivos foram trocadas, com os dados técnicos em `font-medium tabular-nums` no próprio conteúdo. O rótulo
+  da aba Detalhes do envelope e do pagamento passou de 14 para 12 px, como nos demais; o ícone do hash, de 18 para 16
+  (texto de 12 px).
+- `billingTone` mudou de `Superadmin/paymentActions.ts` para `resources/js/lib/tones.ts` e serve a Cobranças, à conta do
+  Superadmin e a Plano e cobrança (a assinatura cancelada agora neutra também no app; o "Cancelada" do cancelamento em
+  vigor segue em aviso).
+- `UiAlert` com o `TONE_TEXT`; `SystemPanel` com o `TONE_DOT` (desligado em ink-500) e a situação em `sr-only`
+  ("funcionando", "pede atenção", "com falha", "desligado").
+- `StatCard`: `tone` com os nomes do kit (`neutral` no lugar de `muted`, sem tom no lugar de `default`), trocado nos 8
+  arquivos que usavam (Envio em massa, Atividades, Cobranças, Dashboard, Revisões de IA, SMS, usuário, WhatsApp).
+- `UiAutocomplete` com `help` (no aria-describedby por `fieldDescription`) e o realce névoa.
+- Comentários de topo escritos nos 6 componentes e o do `UiRowMenu` refeito.
+- `UiBadge` em `font-bold` (12/700); o peso 650 virou 600 (o título da página volta ao 600 de `.ods-page-title`);
+  `.ods-metric-value` com `font-display`; `--shadow-sm` com `color-mix` do nanquim; "Atualizado" com `formatDateTime`.
+- Vitrine (`Pages/Dev/Ui.vue`): `UiPageHeader` com a ação principal, grade de detalhes `stacked`, `StatCard` sem tom e
+  `neutral`, `ResourceCard` com o minigráfico e um cartão "Listagem" com `UiPageTabs`, `UiDataTable`, `UiSortHeader`,
+  avatar, pílula repetida sob o nome no celular e o `UiRowMenu` da linha.
+- `REFERENCE_INLINE_CHARS` (`app/Services/WhatsApp/SupportAssistant.php`) subiu para 300 mil caracteres, pela regra do
+  próprio comentário: na proporção medida em 13/11/2026 (~2,3 caracteres por token), a referência atual dá ~99,5 mil
+  tokens (~112 mil no prompt inteiro) e o novo limite, ~143 mil, abaixo dos 200 mil tokens indicados pela Anthropic.
+- Documentos atualizados: `docs/design-system.md` (lista de detalhes, indicador e `billingTone`),
+  `docs/interface/painel-superadmin.md` (onde fica o `billingTone`), `docs/integracoes/whatsapp.md` e
+  `docs/estrategia-suporte-ia.md` (o novo limite).
+
+**Verificações executadas**: `vue_tsc`, `eslint` e `build` passando depois da última mudança no frontend; `pint` com
+546 arquivos passando; `php_tests` com 825 testes passando, 1 ignorado e 13.852 asserções (antes da correção do limite,
+4 falhas em `SupportAssistantTest`, todas do item 6).
+
+**Para decidir**
+
+- **Medir a referência com `count_tokens`**: o limite de 300 mil é estimativa pela proporção de 13/11/2026; medir o
+  prompt com a referência atual confirma o número e o custo de gravar o cache (perto de US$ 0,36 com 70 mil tokens).
+- **Vazio de uma linha nos cartões do Superadmin**: "Nenhum job com falha", "Nenhuma prova pendente", "Nenhum erro
+  registrado no log", "Nenhuma troca de versão", "Nenhuma rota carregada", "Nenhuma etapa ainda", "Nenhuma alteração
+  feita pelo painel" e o cadastro parado da Origem usam só a frase, cada um com um recuo (`px-4 py-5`, `p-5`, `py-8
+  text-center`...). Virar `UiEmptyState compact` (com o ícone) ou uma variação só de texto no kit depende de decidir a
+  densidade do painel.
+- **Linhas rótulo/valor com divisória** (`dl` com `divide-y` e `px-5 py-2.5`, valor cortado com dica) no Sistema do
+  Dashboard e na VPS: um terceiro formato do `UiDetail`, com ações na linha (copiar, editar), a decidir junto com a
+  revisão "Painel Superadmin".
+- **Sombras do Chat** (`WaChatThread.vue`, `shadow-[0_1px_0.5px_rgba(14,19,47,0.13)]`) e o véu da câmera do documento
+  pessoal (`IdDocumentCapture.vue`, `rgba(14, 19, 47, 0.66)`): o nanquim em `rgba` escrito à mão. O do Chat fica para a
+  revisão "Atendimento"; o da câmera não muda sem nova decisão (regra do documento pessoal).
+- Seguem as da revisão anterior: a ação principal "Ações ▾" do cabeçalho da conta (o `DetailHeader` já existe no
+  Superadmin; no app, envelope e envio em massa montam o cabeçalho à mão), o contraste do ink-500 em texto de 12 px e
+  os raios `xl/2xl/3xl` do Tailwind (Chat e `UiTextarea pill`).
 
 ### Revisão de 19/11/2026 19:47
 

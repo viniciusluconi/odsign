@@ -7,6 +7,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { ChevronRight, History, Settings2 } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
+import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
@@ -97,12 +98,12 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
 <template>
     <Head title="Log de atividades" />
     <SuperadminLayout title="Log de atividades">
-        <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatGrid>
             <StatCard label="Eventos hoje" :value="kpis.today" :detail="`${kpis.week.toLocaleString('pt-BR')} nos últimos 7 dias`" tone="accent" :href="route('superadmin.activity', { period: 'today' })" />
             <StatCard label="Pessoas ativas" :value="kpis.actors_30d" detail="com eventos em 30 dias" />
-            <StatCard label="Exclusões" :value="kpis.deletes_week" detail="nos últimos 7 dias" :tone="kpis.deletes_week ? 'danger' : 'default'" :href="route('superadmin.activity', { type: 'deletes', period: '7d' })" />
-            <StatCard label="“Acessar como”" :value="kpis.impersonations_30d" detail="sessões nos últimos 30 dias" :tone="kpis.impersonations_30d ? 'warning' : 'default'" :href="route('superadmin.activity', { q: 'impersonate_start', period: '30d' })" />
-        </div>
+            <StatCard label="Exclusões" :value="kpis.deletes_week" detail="nos últimos 7 dias" :tone="kpis.deletes_week ? 'danger' : undefined" :href="route('superadmin.activity', { type: 'deletes', period: '7d' })" />
+            <StatCard label="“Acessar como”" :value="kpis.impersonations_30d" detail="sessões nos últimos 30 dias" :tone="kpis.impersonations_30d ? 'warning' : undefined" :href="route('superadmin.activity', { q: 'impersonate_start', period: '30d' })" />
+        </StatGrid>
 
         <UiFilterBar as="form" :clearable="filtered" @clear="clearFilters" @submit.prevent="submit()">
             <SearchInput caption="Pesquisa" v-model="draft.q" placeholder="Ação, alvo, descrição ou IP" width="w-full sm:w-72" />

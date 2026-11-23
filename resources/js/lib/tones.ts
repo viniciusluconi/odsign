@@ -34,3 +34,15 @@ export const TONE_SOFT: Record<Tone, string> = {
     info: 'bg-info-100 text-info-600',
     accent: 'bg-accent-100 text-accent-600',
 };
+
+/**
+ * Pílula da situação de uma cobrança ou assinatura, igual no app (Plano e cobrança) e no Superadmin (Cobranças e a aba
+ * Cobranças da conta): paga e ativa em verde, vencida em vermelho, pendente em amarelo, teste e cortesia em azul, as
+ * demais (cancelada, estornada...) neutras.
+ */
+export function billingTone(status: string | null | undefined): Exclude<Tone, 'accent'> {
+    if (status === 'received' || status === 'active') return 'success';
+    if (status === 'overdue') return 'danger';
+    if (status === 'pending') return 'warning';
+    return status === 'courtesy' || status === 'trial' ? 'info' : 'neutral';
+}

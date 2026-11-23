@@ -3,6 +3,35 @@ import { nextTick, onBeforeUnmount, watch, type Ref } from 'vue';
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
 /**
+ * Prende o Tab dentro de `el` (no keydown do painel): Tab no último volta ao primeiro, Shift+Tab no primeiro (ou no
+ * próprio painel) vai ao último. Ignora o que não recebe o foco pelo Tab: desabilitado, tabindex negativo, inerte,
+ * escondido ou invisível. Também usado pela janela da Ajuda no celular (ChatWindow), que ocupa a tela inteira.
+ */
+export function trapTabWithin(el: HTMLElement, e: KeyboardEvent) {
+    if (e.key !== 'Tab') return;
+    const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((item) =>
+        !item.matches(':disabled, [tabindex^="-"]') &&
+        !item.closest('[inert]') &&
+        item.getClientRects().length > 0 &&
+        getComputedStyle(item).visibility === 'visible',
+    );
+    if (!items.length) {
+        e.preventDefault();
+        return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const current = document.activeElement;
+    if (e.shiftKey && (current === first || current === el)) {
+        e.preventDefault();
+        last.focus();
+    } else if (!e.shiftKey && current === last) {
+        e.preventDefault();
+        first.focus();
+    }
+}
+
+/**
  * Foco das janelas do kit (UiModal e UiDrawer): ao abrir, o foco entra na janela (no próprio painel, que tem
  * tabindex="-1", a não ser que a tela já tenha focado um campo dela); o Tab e o Shift+Tab giram dentro dela; ao fechar,
  * o foco volta para quem abriu (o botão ou o gatilho do menu ⋮). Sem isso, o teclado e o leitor de tela continuavam na
@@ -34,29 +63,7 @@ export function useDialogFocus(panel: Ref<HTMLElement | null>, open: Ref<boolean
 
     /** No keydown do painel: Tab no último volta ao primeiro, Shift+Tab no primeiro vai ao último. */
     function trapTab(e: KeyboardEvent) {
-        if (e.key !== 'Tab') return;
-        const el = panel.value;
-        if (!el) return;
-        const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((item) =>
-            !item.matches(':disabled, [tabindex^="-"]') &&
-            !item.closest('[inert]') &&
-            item.getClientRects().length > 0 &&
-            getComputedStyle(item).visibility === 'visible',
-        );
-        if (!items.length) {
-            e.preventDefault();
-            return;
-        }
-        const first = items[0];
-        const last = items[items.length - 1];
-        const current = document.activeElement;
-        if (e.shiftKey && (current === first || current === el)) {
-            e.preventDefault();
-            last.focus();
-        } else if (!e.shiftKey && current === last) {
-            e.preventDefault();
-            first.focus();
-        }
+        if (panel.value) trapTabWithin(panel.value, e);
     }
 
     return { trapTab };

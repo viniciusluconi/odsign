@@ -134,9 +134,10 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                     :key="o ? o.id : 'all'"
                     role="option"
                     :aria-selected="i === active"
-                    class="rounded-sm px-2 py-2 text-sm hover:bg-ink-050"
+                    class="min-h-10 rounded-sm px-2 py-2 text-sm hover:bg-ink-050"
                     :class="{ 'bg-ink-050': i === active }"
-                    @mousedown.prevent="choose(o)"
+                    @mousedown.prevent
+                    @click="choose(o)"
                     @mousemove="active = i"
                 >
                     <template v-if="o">
@@ -190,9 +191,10 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                         :key="o.id"
                         role="option"
                         :aria-selected="i === active"
-                        class="px-3 py-2 text-sm hover:bg-ink-050"
+                        class="min-h-10 px-3 py-2 text-sm hover:bg-ink-050"
                         :class="{ 'bg-ink-050': i === active }"
-                        @mousedown.prevent="choose(o)"
+                        @mousedown.prevent
+                        @click="choose(o)"
                         @mousemove="active = i"
                     >
                         <span class="block truncate font-medium">{{ o.name }}</span>

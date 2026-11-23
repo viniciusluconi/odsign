@@ -6,6 +6,8 @@ import { Head, router, usePage } from '@inertiajs/vue3';
 import { BarChart3, CircleAlert, CircleCheck, CircleMinus, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, Megaphone, MessageCircle, MessageSquareText, MessagesSquare, Sparkles, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
+import StatGrid from '@/Components/Superadmin/StatGrid.vue';
+import TableGroupRow from '@/Components/Superadmin/TableGroupRow.vue';
 import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
 import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
 import OAuthClients, { type OAuthClientRow } from '@/Components/Superadmin/OAuthClients.vue';
@@ -15,6 +17,7 @@ import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
 import UiField from '@/Components/ui/UiField.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
@@ -223,12 +226,12 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
     <SuperadminLayout title="Integrações" :back="current ? { href: route('superadmin.integrations.index'), label: 'Integrações', action: () => (tab = 'overview') } : undefined">
         <!-- Visão geral: indicadores e todas as integrações, por grupo. Clicar numa abre a página dela. -->
         <template v-if="!current">
-            <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            <StatGrid>
                 <StatCard label="Integrações ativas" :value="`${kpis.active} de ${list.length}`" :detail="kpis.untested ? `${kpis.untested} ainda sem teste` : kpis.active ? 'todas testadas' : 'nenhuma ligada no painel'" tone="accent" />
                 <StatCard label="Com erro" :value="kpis.errors" :detail="kpis.errors === 1 ? 'falhou no último teste' : kpis.errors ? 'falharam no último teste' : 'nenhuma falha no último teste'" :tone="kpis.errors ? 'danger' : 'success'" :icon="kpis.errors ? CircleAlert : CircleCheck" />
                 <StatCard label="Usando .env" :value="kpis.env" detail="desligadas no painel, configuradas no servidor" />
                 <StatCard label="Último teste" :value="kpis.tested ? relativeTime(kpis.tested) : 'nunca'" :detail="kpis.tested ? formatDateTime(kpis.tested) : 'teste cada integração após configurar'" />
-            </div>
+            </StatGrid>
 
             <UiDataTable class="!mt-0">
                 <table class="ods-table">
@@ -242,9 +245,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                         </tr>
                     </thead>
                     <tbody v-for="(g, gi) in groups" :key="g.key">
-                        <tr>
-                            <th :colspan="columns" scope="rowgroup" class="bg-surface tracking-wide text-ink-700 uppercase"><span class="block" :class="{ 'pt-4': gi > 0 }">{{ g.label }}</span></th>
-                        </tr>
+                        <TableGroupRow :label="g.label" :colspan="columns" :first="gi === 0" />
                         <tr v-for="x in g.items" :key="x.type">
                             <!-- Célula principal encolhe (w-full max-w-0): com o menu lateral aberto, a área do conteúdo fica mais
                                  estreita no lg do que no md. A fonte sai da própria situação (Ativa/Via .env/Desligada). -->
@@ -322,8 +323,8 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                         <template v-else-if="current.type === 'github'">
                             <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read and write no repositório. Só é enviado para o github.com (origin por HTTPS)." />
                             <dl class="grid grid-cols-1 gap-3 rounded-sm border border-ink-100 bg-surface-muted p-3 text-sm sm:grid-cols-2">
-                                <div><dt class="text-xs text-ink-700">Repositório (origin)</dt><dd class="text-xs font-medium break-all tabular-nums">{{ gitRemote?.url ?? 'sem remote origin' }}</dd></div>
-                                <div><dt class="text-xs text-ink-700">Branch atual</dt><dd class="text-xs font-medium tabular-nums">{{ gitRemote?.branch ?? '—' }}</dd></div>
+                                <UiDetail stacked label="Repositório (origin)"><span class="text-xs font-medium break-all tabular-nums">{{ gitRemote?.url ?? 'sem remote origin' }}</span></UiDetail>
+                                <UiDetail stacked label="Branch atual"><span class="text-xs font-medium tabular-nums">{{ gitRemote?.branch ?? '—' }}</span></UiDetail>
                             </dl>
                         </template>
                         <template v-else-if="current.type === 'openai'">
@@ -369,10 +370,10 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                         <template v-else-if="current.type === 'freetsa'">
                             <p class="text-sm text-ink-700">Depois que o PDF final de um envelope é gravado, o ODSign envia à FreeTSA uma requisição RFC 3161 só com o SHA-256 dos bytes do arquivo (nunca o documento), confere a resposta (situação, algoritmo, resumo, nonce, assinatura e cadeia da FreeTSA) e guarda o .tsr. Não há credenciais: basta ativar.</p>
                             <dl class="grid grid-cols-1 gap-3 rounded-sm border border-ink-100 bg-surface-muted p-3 text-sm sm:grid-cols-2">
-                                <div><dt class="text-xs text-ink-700">Endereço</dt><dd class="text-xs font-medium break-all tabular-nums">{{ freetsa.url }}</dd></div>
-                                <div><dt class="text-xs text-ink-700">Limite</dt><dd>1 requisição a cada {{ freetsa.min_interval_ms / 1000 }} s por IP de saída (fila), até {{ freetsa.tries }} tentativas com espera crescente</dd></div>
-                                <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Raiz da FreeTSA (SHA-256)</dt><dd class="text-xs font-medium break-all tabular-nums">{{ freetsa.ca_fingerprint ?? 'ausente' }}</dd></div>
-                                <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Certificado da TSA (SHA-256)</dt><dd class="text-xs font-medium break-all tabular-nums">{{ freetsa.tsa_fingerprint ?? 'ausente' }}</dd></div>
+                                <UiDetail stacked label="Endereço"><span class="text-xs font-medium break-all tabular-nums">{{ freetsa.url }}</span></UiDetail>
+                                <UiDetail stacked label="Limite">1 requisição a cada {{ freetsa.min_interval_ms / 1000 }} s por IP de saída (fila), até {{ freetsa.tries }} tentativas com espera crescente</UiDetail>
+                                <UiDetail stacked class="sm:col-span-2" label="Raiz da FreeTSA (SHA-256)"><span class="text-xs font-medium break-all tabular-nums">{{ freetsa.ca_fingerprint ?? 'ausente' }}</span></UiDetail>
+                                <UiDetail stacked class="sm:col-span-2" label="Certificado da TSA (SHA-256)"><span class="text-xs font-medium break-all tabular-nums">{{ freetsa.tsa_fingerprint ?? 'ausente' }}</span></UiDetail>
                             </dl>
                             <p class="text-xs text-ink-700">Carimbo independente da ICP-Brasil. Se a FreeTSA estiver fora do ar, o envelope conclui normalmente e o carimbo fica pendente até a emissão (com a hora real informada pela FreeTSA).</p>
                         </template>
@@ -457,7 +458,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <UiInput v-if="current.type === 'mail'" v-model="testTo" label="Enviar teste para" type="email" placeholder="seu e-mail (padrão)" size="sm" :error="testToError" />
                             <template v-if="current.type === 'webhooks'">
                                 <UiInput v-model="testUrl" label="URL para teste" type="url" size="sm" :help="testUrl === webhookTestUrl ? 'Receptor de teste do ODSign: confere a assinatura e responde 200.' : 'Envia um evento test.ping para esta URL.'" />
-                                <button v-if="testUrl !== webhookTestUrl" type="button" class="text-xs text-accent-600 hover:underline" @click="testUrl = webhookTestUrl">Usar o receptor de teste do ODSign</button>
+                                <UiButton v-if="testUrl !== webhookTestUrl" variant="link" @click="testUrl = webhookTestUrl">Usar o receptor de teste do ODSign</UiButton>
                             </template>
                             <p v-if="current.type === 'freetsa' && freetsa.test_pending" class="flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" label="Teste em andamento" />Teste na fila (limite de 1 requisição por segundo)…</p>
                             <p v-else-if="current.type === 'freetsa' && current.i.last_test_ok && freetsa.test_result" class="text-xs text-ink-700">{{ freetsa.test_result }}</p>

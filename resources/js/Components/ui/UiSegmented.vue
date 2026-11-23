@@ -14,7 +14,7 @@ export interface SegmentedOption {
  * `md` 36 px na largura toda (ex.: receber o código por SMS ou WhatsApp; Anual · Mensal em Plano e cobrança e no
  * pagamento), `sm` compacto em 12 px (ex.: Padrão · Incluída · Não incluída de cada funcionalidade do plano). É um
  * radiogroup completo: só a opção escolhida entra no Tab e as setas (← → ↑ ↓, Home e End) trocam a escolha, como num grupo
- * de rádios. Dê o nome por `label` ou `labelledby`.
+ * de rádios. Dê o nome por `label` ou `labelledby`. Nos dois tamanhos, a área de toque de 40 px (ods-hit) sem mudar o desenho.
  */
 const props = withDefaults(defineProps<{ options: SegmentedOption[]; size?: 'sm' | 'md'; label?: string; labelledby?: string }>(), { size: 'md', label: undefined, labelledby: undefined });
 const model = defineModel<string>();
@@ -42,7 +42,7 @@ function move(e: KeyboardEvent, i: number) {
             :aria-checked="model === o.value"
             :tabindex="model === o.value || (!options.some((x) => x.value === model) && i === 0) ? 0 : -1"
             :class="[
-                size === 'sm' ? 'ods-hit rounded-sm px-2.5 py-1 text-xs' : 'flex h-9 flex-1 items-center justify-center gap-2 rounded-md px-3 text-sm',
+                size === 'sm' ? 'ods-hit rounded-sm px-2.5 py-1 text-xs' : 'ods-hit flex h-9 flex-1 items-center justify-center gap-2 rounded-md px-3 text-sm',
                 model === o.value ? ['bg-surface font-semibold text-accent-600', size === 'md' ? 'shadow-sm' : ''] : 'text-ink-700 hover:text-ink-900',
             ]"
             @click="model = o.value"

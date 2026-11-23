@@ -88,7 +88,7 @@ const usageLines = computed(() =>
                 </div>
                 <p v-if="canSwitch" class="mt-2 border-t border-ink-100 pt-2 text-ink-700">
                     Não é você?
-                    <button type="button" class="font-medium text-accent-600 hover:underline" :disabled="busy !== null" @click="switchAccount">Entrar com outra conta</button>
+                    <UiButton variant="link" :loading="busy === 'switch'" :disabled="busy !== null" @click="switchAccount">Entrar com outra conta</UiButton>
                 </p>
             </div>
 
@@ -129,9 +129,9 @@ const usageLines = computed(() =>
 
                 <p class="text-xs text-ink-700">
                     Tudo é feito em seu nome, com o seu perfil, e você pode desconectar quando quiser em Configurações › API › Aplicativos conectados. O {{ client.name }} segue os próprios
-                    <a v-if="client.terms_url" :href="client.terms_url" target="_blank" rel="noopener noreferrer" class="text-accent-600 hover:underline">termos de uso</a><template v-else>termos de uso</template>
+                    <a v-if="client.terms_url" :href="client.terms_url" target="_blank" rel="noopener noreferrer" class="text-accent-600 hover:underline">termos de uso<span class="sr-only"> (abre em outra aba)</span></a><template v-else>termos de uso</template>
                     e
-                    <a v-if="client.privacy_url" :href="client.privacy_url" target="_blank" rel="noopener noreferrer" class="text-accent-600 hover:underline">política de privacidade</a><template v-else>política de privacidade</template>.
+                    <a v-if="client.privacy_url" :href="client.privacy_url" target="_blank" rel="noopener noreferrer" class="text-accent-600 hover:underline">política de privacidade<span class="sr-only"> (abre em outra aba)</span></a><template v-else>política de privacidade</template>.
                 </p>
 
                 <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">

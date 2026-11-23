@@ -6,6 +6,7 @@ import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiField from '@/Components/ui/UiField.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import { formatCnpj } from '@/lib/cnpj';
@@ -103,22 +104,20 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
                     <UiBadge :tone="cert.is_development ? 'warning' : 'accent'">{{ cert.is_development ? 'Desenvolvimento (fictício)' : cert.profile }}</UiBadge>
                 </div>
                 <dl class="mt-4 grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
-                    <div><dt class="text-xs text-ink-700">Razão social</dt><dd>{{ cert.subject_name }}</dd></div>
-                    <div><dt class="text-xs text-ink-700">CNPJ</dt><dd>{{ formatCnpj(cert.cnpj) }}</dd></div>
-                    <div><dt class="text-xs text-ink-700">Emissor (AC)</dt><dd>{{ cert.issuer_name }}</dd></div>
-                    <div>
-                        <dt class="text-xs text-ink-700">Validade</dt>
-                        <dd>{{ formatDate(cert.not_before, false) }} a {{ formatDate(cert.not_after, false) }}<span v-if="daysLeft !== null && daysLeft >= 0 && daysLeft <= 30" class="text-warning-600"> · {{ daysLeft === 0 ? 'vence hoje' : daysLeft === 1 ? 'vence em 1 dia' : `vence em ${daysLeft} dias` }}</span></dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs text-ink-700">Situação de revogação</dt>
-                        <dd>{{ REVOCATION[cert.revocation_status ?? 'not_checked'] ?? cert.revocation_status }}<span v-if="cert.revocation_checked_at" class="text-ink-700"> · conferida em {{ formatDateTime(cert.revocation_checked_at) }}</span></dd>
-                    </div>
-                    <div><dt class="text-xs text-ink-700">Senha</dt><dd>{{ cert.password_configured ? 'Configurada' : 'Não configurada' }}</dd></div>
-                    <div><dt class="text-xs text-ink-700">Chave</dt><dd>{{ cert.key_type }}</dd></div>
-                    <div><dt class="text-xs text-ink-700">Enviado por</dt><dd>{{ cert.uploaded_by ?? '—' }} · {{ formatDateTime(cert.uploaded_at) }}</dd></div>
-                    <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Impressão SHA-256 do certificado</dt><dd class="font-medium tabular-nums text-xs break-all">{{ cert.fingerprint_sha256 }}</dd></div>
-                    <div class="sm:col-span-2"><dt class="text-xs text-ink-700">Políticas</dt><dd class="font-medium tabular-nums text-xs break-all">{{ cert.policy_oids.join(', ') || '—' }}</dd></div>
+                    <UiDetail stacked label="Razão social" :value="cert.subject_name" />
+                    <UiDetail stacked label="CNPJ"><span class="tabular-nums">{{ formatCnpj(cert.cnpj) }}</span></UiDetail>
+                    <UiDetail stacked label="Emissor (AC)" :value="cert.issuer_name" />
+                    <UiDetail stacked label="Validade">
+                        <span class="tabular-nums">{{ formatDate(cert.not_before, false) }} a {{ formatDate(cert.not_after, false) }}</span><span v-if="daysLeft !== null && daysLeft >= 0 && daysLeft <= 30" class="text-warning-600"> · {{ daysLeft === 0 ? 'vence hoje' : daysLeft === 1 ? 'vence em 1 dia' : `vence em ${daysLeft} dias` }}</span>
+                    </UiDetail>
+                    <UiDetail stacked label="Situação de revogação">
+                        {{ REVOCATION[cert.revocation_status ?? 'not_checked'] ?? cert.revocation_status }}<span v-if="cert.revocation_checked_at" class="text-ink-700"> · conferida em {{ formatDateTime(cert.revocation_checked_at) }}</span>
+                    </UiDetail>
+                    <UiDetail stacked label="Senha" :value="cert.password_configured ? 'Configurada' : 'Não configurada'" />
+                    <UiDetail stacked label="Chave" :value="cert.key_type" />
+                    <UiDetail stacked label="Enviado por">{{ cert.uploaded_by ?? '—' }} · {{ formatDateTime(cert.uploaded_at) }}</UiDetail>
+                    <UiDetail stacked class="sm:col-span-2" label="Impressão SHA-256 do certificado"><span class="text-xs font-medium break-all tabular-nums">{{ cert.fingerprint_sha256 }}</span></UiDetail>
+                    <UiDetail stacked class="sm:col-span-2" label="Políticas"><span class="text-xs font-medium break-all tabular-nums">{{ cert.policy_oids.join(', ') || '—' }}</span></UiDetail>
                 </dl>
                 <!-- Remover fica afastado das outras ações (à direita no computador). -->
                 <div class="mt-4 flex flex-wrap gap-2 border-t border-ink-100 pt-4">

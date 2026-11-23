@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
-import UiField from './UiField.vue';
+import UiField, { fieldDescription } from './UiField.vue';
 import { formatPhone } from '@/lib/phone';
 
 /** Sugestão de destinatário: contato da agenda da conta (com contact_id) ou pessoa de um envio recente. */
@@ -16,9 +16,11 @@ export interface Suggestion {
 /**
  * Campo com sugestões (o nome do destinatário em Preparar): a partir de 2 letras, `fetcher` traz as sugestões, que abrem
  * numa lista ligada ao campo (combobox com aria-controls e a opção ativa em aria-activedescendant). ↑ ↓ escolhem, Enter
- * usa, Esc fecha; `select` devolve a sugestão escolhida. Sem `id`, um é gerado.
+ * usa, Esc fecha; `select` devolve a sugestão escolhida. `label`, `help`, `error` e `required` como nos outros campos
+ * (UiField, ligados por aria-describedby); sem `id`, um é gerado. A opção ativa no mesmo realce névoa do UiSelect e do
+ * UiDropdown.
  */
-const props = defineProps<{ label?: string; error?: string | null; required?: boolean; placeholder?: string; fetcher: (q: string) => Promise<Suggestion[]>; id?: string; disabled?: boolean }>();
+const props = defineProps<{ label?: string; error?: string | null; help?: string; required?: boolean; placeholder?: string; fetcher: (q: string) => Promise<Suggestion[]>; id?: string; disabled?: boolean }>();
 const model = defineModel<string | null>();
 const emit = defineEmits<{ select: [s: Suggestion] }>();
 const items = ref<Suggestion[]>([]);
@@ -87,7 +89,7 @@ function onKey(e: KeyboardEvent) {
 </script>
 
 <template>
-    <UiField :label="label" :error="error" :required="required" :for="fieldId">
+    <UiField :label="label" :error="error" :help="help" :required="required" :for="fieldId">
         <div class="relative">
             <input
                 :id="fieldId"
@@ -99,7 +101,7 @@ function onKey(e: KeyboardEvent) {
                 :aria-controls="listId"
                 :aria-activedescendant="open && active >= 0 ? `${listId}-${active}` : undefined"
                 :aria-invalid="error ? true : undefined"
-                :aria-describedby="error ? `${fieldId}-error` : undefined"
+                :aria-describedby="fieldDescription(fieldId, error, help)"
                 autocomplete="off"
                 :placeholder="placeholder"
                 :disabled="disabled"
@@ -116,8 +118,8 @@ function onKey(e: KeyboardEvent) {
                     :key="i"
                     role="option"
                     :aria-selected="i === active"
-                    class="flex min-h-10 items-center gap-2 px-3 py-2 text-sm hover:bg-ink-050"
-                    :class="{ 'bg-ink-050': i === active }"
+                    class="flex min-h-10 items-center gap-2 px-3 py-2 text-sm hover:bg-surface-tint"
+                    :class="{ 'bg-surface-tint': i === active }"
                     @mousedown.prevent
                     @click="choose(s)"
                 >

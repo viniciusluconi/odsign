@@ -152,7 +152,7 @@ defineExpose({ focus: () => composer.value?.focus() });
                         <template #append>
                             <button
                                 type="submit"
-                                class="flex size-8 items-center justify-center rounded-md transition-colors duration-100"
+                                class="ods-hit flex size-8 items-center justify-center rounded-md transition-colors duration-100"
                                 :class="draft.trim() ? 'text-accent-600' : 'text-ink-900'"
                                 :disabled="!draft.trim() || thread.sending"
                                 aria-label="Enviar"

@@ -23,7 +23,8 @@ import VoidDialog from '@/Components/VoidDialog.vue';
 import CorrectDialog from '@/Components/CorrectDialog.vue';
 import MoveDialog from '@/Components/MoveDialog.vue';
 import { envelopeMenu } from '@/Components/EnvelopeActions';
-import { formatDate, relativeTime } from '@/lib/format';
+import UiDateCell from '@/Components/ui/UiDateCell.vue';
+import { relativeTime } from '@/lib/format';
 import { useFeature } from '@/composables/useFeature';
 import type { EnvelopeRow, Paginated } from '@/types';
 
@@ -251,7 +252,7 @@ const showSender = computed(() => user.value.role !== 'sender');
                                 <td class="hidden md:table-cell">
                                     <UiStatus :status="e.status" :label="e.status_label" :progress="e.progress" :waiting-for="e.waiting_for" :signed-count="e.signed_count" :total-count="e.total_count" :waiting-names="e.waiting_names" />
                                 </td>
-                                <td class="hidden whitespace-nowrap xl:table-cell">{{ formatDate(e.updated_at, false) }}<br /><span class="text-xs text-ink-700">{{ formatDate(e.updated_at).split('| ')[1] }}</span></td>
+                                <td class="hidden whitespace-nowrap xl:table-cell"><UiDateCell :value="e.updated_at" /></td>
                                 <td>
                                     <div class="flex items-center justify-end gap-2">
                                         <span class="hidden sm:inline-flex"><UiButton :variant="primary(e).primary ? 'primary' : 'secondary'" size="md" class="min-w-[110px]" @click="primary(e).run()">{{ primary(e).label }}</UiButton></span>

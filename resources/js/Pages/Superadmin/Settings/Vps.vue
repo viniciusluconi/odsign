@@ -13,6 +13,7 @@ import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
+import LogOutput from '@/Components/Superadmin/LogOutput.vue';
 import { settingsTabs } from '@/Components/Superadmin/settingsTabs';
 import { formatDate, relativeTime } from '@/lib/format';
 import { http } from '@/lib/http';
@@ -155,7 +156,7 @@ watch(
             >
             <UiAlert v-if="active" tone="info" :title="`${active.label} → ${active.value}`">
                 {{ active.status_label }}<span v-if="active.status === 'pending' && !agent.installed"> (o agente não está instalado)</span>
-                <pre v-if="active.log" class="mt-2 max-h-64 overflow-auto rounded-sm bg-brand-950 p-3 text-[11px] leading-relaxed text-white/90">{{ active.log }}</pre>
+                <LogOutput v-if="active.log" :text="active.log" label="Registro do pedido ao agente do host" class="mt-2" />
             </UiAlert>
 
             <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
@@ -214,7 +215,7 @@ watch(
                                 <UiBadge :tone="tone[r.status]">{{ r.status_label }}</UiBadge>
                                 <ChevronDown v-if="r.log" :size="16" class="mt-0.5 shrink-0 text-ink-500 transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" />
                             </button>
-                            <UiCollapse v-if="r.log" :open="expanded === r.id"><pre class="mx-4 mb-3 sm:mx-5 max-h-72 overflow-auto rounded-sm bg-brand-950 p-3 text-[11px] leading-relaxed text-white/90">{{ r.log }}</pre></UiCollapse>
+                            <UiCollapse v-if="r.log" :open="expanded === r.id"><LogOutput :text="r.log" :label="`Registro: ${r.label}`" tall class="mx-4 mb-3 sm:mx-5" /></UiCollapse>
                         </li>
                     </ul>
                     <p v-else class="p-4 text-sm text-ink-700 sm:p-5">Nenhuma alteração feita pelo painel.</p>
@@ -240,11 +241,11 @@ watch(
             <form id="dns-form" class="space-y-4" @submit.prevent="submitDns">
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="text-sm text-ink-700">Preencher com:</span>
-                    <button v-for="p in PRESETS" :key="p.label" type="button" class="rounded-full border border-ink-300 px-3 py-1 text-sm hover:border-ink-500" @click="dnsForm.servers = [...p.servers]">{{ p.label }}</button>
+                    <UiButton v-for="p in PRESETS" :key="p.label" size="sm" @click="dnsForm.servers = [...p.servers]">{{ p.label }}</UiButton>
                 </div>
                 <div v-for="(_, i) in dnsForm.servers" :key="i" class="flex items-start gap-2">
                     <UiInput v-model="dnsForm.servers[i]" class="flex-1" :label="i === 0 ? 'Servidor principal' : `Servidor ${i + 1}`" :error="dnsError(i)" placeholder="1.1.1.1 ou 2606:4700:4700::1111" :required="i === 0" />
-                    <button v-if="dnsForm.servers.length > 1" type="button" class="mt-7 rounded-sm p-2.5 text-ink-700 hover:bg-ink-050" :aria-label="`Remover servidor ${i + 1}`" @click="dnsForm.servers.splice(i, 1)"><X :size="20" /></button>
+                    <UiButton v-if="dnsForm.servers.length > 1" icon variant="ghost" class="mt-7" :aria-label="`Remover servidor ${i + 1}`" v-tooltip="'Remover'" @click="dnsForm.servers.splice(i, 1)"><X :size="24" /></UiButton>
                 </div>
                 <p v-if="dnsForm.errors.servers" class="text-xs text-danger-600" role="alert">{{ dnsForm.errors.servers }}</p>
                 <UiButton v-if="dnsForm.servers.length < agent.max_dns" size="sm" variant="ghost" @click="dnsForm.servers.push('')"><Plus :size="18" /> Adicionar servidor</UiButton>

@@ -149,7 +149,7 @@ const sealChecks = computed(() =>
                 <span class="font-medium">{{ form.processing ? 'Calculando…' : 'Enviar o PDF assinado ou o comprovante' }}</span>
                 <input id="verify-file" type="file" accept="application/pdf" class="sr-only" :disabled="form.processing" @change="upload" />
             </label>
-            <p v-if="form.errors.file" class="ods-error">{{ form.errors.file }}</p>
+            <p v-if="form.errors.file" class="ods-error" role="alert">{{ form.errors.file }}</p>
             <form class="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="router.get(route('verify.show', h.trim()))">
                 <div class="min-w-0 flex-1"><UiInput id="verify-hash" v-model="h" label="Ou cole o hash SHA-256" placeholder="64 caracteres hexadecimais" autocomplete="off" spellcheck="false" /></div>
                 <UiButton type="submit" variant="secondary" class="w-full sm:w-auto" :disabled="h.trim().length !== 64">Verificar hash</UiButton>
@@ -157,7 +157,7 @@ const sealChecks = computed(() =>
         </section>
         <!-- Quem verifica conhece a plataforma que emitiu as provas (link discreto, com a campanha da verificação). -->
         <p v-if="siteUrl" class="mt-8 border-t border-ink-100 pt-5 text-center text-sm text-ink-700">
-            Verificado pelo {{ $page.props.app.name }} · <a :href="siteUrl" target="_blank" rel="noopener" class="font-medium text-accent-600 hover:underline">conheça a plataforma</a>
+            Verificado pelo {{ $page.props.app.name }} · <a :href="siteUrl" target="_blank" rel="noopener" class="font-medium text-accent-600 hover:underline">conheça a plataforma<span class="sr-only"> (abre em outra aba)</span></a>
         </p>
     </AuthLayout>
 </template>

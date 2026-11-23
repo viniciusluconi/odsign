@@ -4,6 +4,7 @@ import { Head, router } from '@inertiajs/vue3';
 import { CircleAlert, CircleCheck, FileText, LayoutGrid, ListChecks, MessageCircle, Plug, Plus, RefreshCw, Route as RouteIcon, TriangleAlert } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
+import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import ChannelFailures, { type FailedSend, type FailureFilters } from '@/Components/Superadmin/ChannelFailures.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
@@ -67,7 +68,7 @@ const tabs = computed(() => [
 
 const connectionCard = computed(() => {
     const c = props.connection;
-    if (!c.configured) return { value: 'Não conectado', tone: 'muted' as const, detail: 'configure na aba Conexão', icon: CircleAlert };
+    if (!c.configured) return { value: 'Não conectado', tone: 'neutral' as const, detail: 'configure na aba Conexão', icon: CircleAlert };
     if (c.last_test_ok === false || c.snapshot.error) return { value: 'Com erro', tone: 'danger' as const, detail: c.snapshot.error || c.last_error || 'falha no último teste', icon: CircleAlert };
     return { value: 'Conectado', tone: 'success' as const, detail: c.snapshot.waba?.name ? `${c.snapshot.waba.name}${c.env ? ' · via .env' : ''}` : c.tested_at ? `testado ${relativeTime(c.tested_at)}` : 'ainda sem teste', icon: CircleCheck };
 });
@@ -117,18 +118,18 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             <template #actions><UiButton variant="primary" @click="tab = 'conexao'">Configurar a conexão</UiButton></template>
         </ChannelSetup>
 
-        <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatGrid>
             <StatCard label="Conexão com a Meta" :value="connectionCard.value" :detail="connectionCard.detail" :tone="connectionCard.tone" :icon="connectionCard.icon" />
             <StatCard label="Números conectados" :value="connection.snapshot.numbers.length" :detail="sender ? `envia por ${sender.display_phone_number}` : 'nenhum escolhido'" />
-            <StatCard label="Modelos aprovados" :value="`${kpis.approved} de ${kpis.templates}`" :detail="kpis.pending ? `${kpis.pending} em análise na Meta` : 'nenhum em análise'" :tone="kpis.approved ? 'accent' : 'default'" />
+            <StatCard label="Modelos aprovados" :value="`${kpis.approved} de ${kpis.templates}`" :detail="kpis.pending ? `${kpis.pending} em análise na Meta` : 'nenhum em análise'" :tone="kpis.approved ? 'accent' : undefined" />
             <StatCard
                 label="Mensagens no mês"
                 :value="kpis.month_total"
                 :detail="kpis.month_total ? `${deliveredPct}% entregues · ${plural(kpis.failed, 'falha', 'falhas')}` : 'nenhum envio neste mês'"
-                :tone="kpis.failed ? 'warning' : 'default'"
+                :tone="kpis.failed ? 'warning' : undefined"
                 :href="route('superadmin.whatsapp.index', { tab: 'falhas', period: 'month' })"
             />
-        </div>
+        </StatGrid>
 
         <PageTabs v-model="tab" :tabs="tabs" label="WhatsApp" />
 

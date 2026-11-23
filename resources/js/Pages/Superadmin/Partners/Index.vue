@@ -6,6 +6,8 @@ import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import { planTabs } from '@/Components/Superadmin/planTabs';
 import StatCard from '@/Components/StatCard.vue';
+import StatGrid from '@/Components/Superadmin/StatGrid.vue';
+import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
@@ -90,11 +92,11 @@ const menu = (p: Partner) => [
 
         <PageTabs model-value="partners" :tabs="planTabs()" label="Planos" />
 
-        <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
+        <StatGrid :columns="3">
             <StatCard label="Contas indicadas" :value="totals.accounts" detail="por todos os parceiros" />
             <StatCard label="Receita no mês" :value="money(totals.revenue)" :detail="`pagamentos confirmados em ${monthLabel(month)}`" />
             <StatCard label="Comissão do mês" :value="money(totals.commission)" detail="pagamento manual" tone="accent" />
-        </div>
+        </StatGrid>
 
         <UiFilterBar>
             <UiFilterMenu label="Mês" :model-value="month" :options="monthOptions" @update:model-value="(v) => pickMonth(String(v))" />
@@ -117,11 +119,16 @@ const menu = (p: Partner) => [
                 <tbody>
                     <tr v-for="p in partners" :key="p.id">
                         <td class="w-full max-w-0">
-                            <p class="flex items-center gap-2">
-                                <span class="truncate font-medium">{{ p.name }}</span>
-                                <UiBadge v-if="p.status !== 'active'" tone="neutral">Inativo</UiBadge>
-                            </p>
-                            <p class="truncate text-xs text-ink-700 tabular-nums">{{ p.code }}<span class="md:hidden"> · {{ p.report?.accounts ?? 0 }} contas</span></p>
+                            <div class="flex items-center gap-3">
+                                <UiAvatar :name="p.name" :color-index="p.id" size="md" />
+                                <div class="min-w-0">
+                                    <p class="flex min-w-0 items-center gap-2">
+                                        <button type="button" class="truncate text-left font-medium hover:underline" @click="edit(p)">{{ p.name }}</button>
+                                        <UiBadge v-if="p.status !== 'active'" tone="neutral">Inativo</UiBadge>
+                                    </p>
+                                    <p class="truncate text-xs text-ink-700 tabular-nums">{{ p.code }}<span class="md:hidden"> · {{ p.report?.accounts ?? 0 }} {{ (p.report?.accounts ?? 0) === 1 ? 'conta' : 'contas' }}</span></p>
+                                </div>
+                            </div>
                         </td>
                         <td class="hidden md:table-cell">{{ p.coupon ?? '—' }}</td>
                         <td class="hidden text-right tabular-nums xl:table-cell">{{ p.commission_pct.toLocaleString('pt-BR') }}%</td>
@@ -134,7 +141,7 @@ const menu = (p: Partner) => [
             </table>
             <UiEmptyState v-else title="Nenhum parceiro ainda" description="Cadastre o primeiro contador ou parceiro que vai indicar clientes.">
                 <template #icon><Users :size="28" /></template>
-                <UiButton variant="primary" @click="edit()">Novo parceiro</UiButton>
+                <UiButton variant="primary" @click="edit()"><Plus :size="20" />Novo parceiro</UiButton>
             </UiEmptyState>
         </UiDataTable>
 
@@ -165,7 +172,7 @@ const menu = (p: Partner) => [
                 <UiCopyField v-if="editing" :value="editing.link" what="Link do parceiro" label="Link do parceiro" />
             </form>
             <template #footer>
-                <UiButton @click="open = false">Cancelar</UiButton>
+                <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>
                 <UiButton type="submit" form="partner-form" variant="primary" :loading="form.processing">Salvar</UiButton>
             </template>
         </UiDrawer>

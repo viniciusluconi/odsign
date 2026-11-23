@@ -1,17 +1,26 @@
 <script setup lang="ts">
 /**
- * Um par rótulo/valor numa lista de detalhes (`<dl class="space-y-2.5 text-sm">` ou `space-y-3`), no lugar da linha
- * `flex justify-between` copiada em cada cartão e gaveta: o rótulo em grafite à esquerda e o valor à direita, que quebra
- * alinhado à direita quando é longo. O valor vem no slot (texto, UiBadge, link); dados técnicos e números com
- * `font-medium tabular-nums` no próprio conteúdo. `value`: atalho para um texto simples. Fica dentro de um `<dl>`.
- * `inherit`: o rótulo leva a cor da linha, como nas linhas de recibo (o preço em nanquim, o desconto em verde com
- * `class="text-success-600"`). Slot `label`: rótulo com marcação (ex.: o código do cupom em negrito).
+ * Um par rótulo/valor numa lista de detalhes, sempre dentro de um `<dl>`, no lugar do `dt`/`dd` copiado em cada cartão e
+ * gaveta. Duas formas:
+ *  - em linha (padrão, `<dl class="space-y-2.5 text-sm">` ou `space-y-3`): o rótulo em grafite à esquerda e o valor à
+ *    direita, que quebra alinhado à direita quando é longo;
+ *  - `stacked` (grade de detalhes, `<dl class="grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2">`): o rótulo de
+ *    12 px em grafite em cima e o valor embaixo, quebrando onde precisar (detalhes do envelope, certificado do selo,
+ *    modelo do WhatsApp, dados de cobrança). `class` (ex.: `sm:col-span-2`) vai para o item.
+ * O valor vem no slot (texto, UiBadge, link); dados técnicos e números com `font-medium tabular-nums` no próprio
+ * conteúdo. `value`: atalho para um texto simples ("—" quando vazio). `inherit` (em linha): o rótulo leva a cor da linha,
+ * como nas linhas de recibo (o preço em nanquim, o desconto em verde com `class="text-success-600"`). Slot `label`:
+ * rótulo com marcação (ex.: o código do cupom em negrito, um ícone antes do texto).
  */
-defineProps<{ label?: string; value?: string | number | null; inherit?: boolean }>();
+defineProps<{ label?: string; value?: string | number | null; inherit?: boolean; stacked?: boolean }>();
 </script>
 
 <template>
-    <div class="flex items-baseline justify-between gap-3">
+    <div v-if="stacked" class="min-w-0">
+        <dt class="text-xs text-ink-700"><slot name="label">{{ label }}</slot></dt>
+        <dd class="mt-0.5 break-words"><slot>{{ value ?? '—' }}</slot></dd>
+    </div>
+    <div v-else class="flex items-baseline justify-between gap-3">
         <dt :class="{ 'text-ink-700': !inherit }"><slot name="label">{{ label }}</slot></dt>
         <dd class="min-w-0 text-right break-words"><slot>{{ value ?? '—' }}</slot></dd>
     </div>

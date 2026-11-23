@@ -4,6 +4,7 @@ import { Head, router } from '@inertiajs/vue3';
 import { CircleAlert, CircleCheck, History, LayoutGrid, ListChecks, MessageSquareText, Plug, RefreshCw, TriangleAlert } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
+import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import ChannelFailures, { type FailedSend, type FailureFilters } from '@/Components/Superadmin/ChannelFailures.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
@@ -65,7 +66,7 @@ const tabs = computed(() => {
 
 const routeCard = computed(() => {
     const list = usable.value;
-    if (!anyKey.value) return { value: 'Não conectado', tone: 'muted' as const, detail: 'conecte a SMS Mais ou a Comtele', icon: CircleAlert };
+    if (!anyKey.value) return { value: 'Não conectado', tone: 'neutral' as const, detail: 'conecte a SMS Mais ou a Comtele', icon: CircleAlert };
     if (!list.length) return { value: 'Nenhum pronto', tone: 'warning' as const, detail: 'ligue um provedor ou complete a configuração', icon: CircleAlert };
     // Em pausa, o provedor vai para o fim da ordem: o card mostra quem está enviando de fato.
     const paused = list.find((p) => p.paused);
@@ -125,12 +126,12 @@ const primaryLimit = computed(() => {
             </template>
         </ChannelSetup>
 
-        <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatGrid>
             <StatCard label="Ordem de envio" :value="routeCard.value" :detail="routeCard.detail" :tone="routeCard.tone" :icon="routeCard.icon" />
             <StatCard label="Saldo SMS Mais" :value="balanceCard('smsmais').value" :detail="balanceCard('smsmais').detail" />
             <StatCard label="Saldo Comtele" :value="balanceCard('comtele').value" :detail="balanceCard('comtele').detail" />
-            <StatCard label="SMS no mês" :value="kpis.month_total" :detail="monthDetail" :tone="kpis.failed || kpis.uncertain ? 'warning' : 'default'" :href="route('superadmin.sms.index', { tab: 'falhas', period: 'month' })" />
-        </div>
+            <StatCard label="SMS no mês" :value="kpis.month_total" :detail="monthDetail" :tone="kpis.failed || kpis.uncertain ? 'warning' : undefined" :href="route('superadmin.sms.index', { tab: 'falhas', period: 'month' })" />
+        </StatGrid>
 
         <PageTabs v-model="tab" :tabs="tabs" label="SMS" />
 

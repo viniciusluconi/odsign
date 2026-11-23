@@ -72,7 +72,7 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                     <table class="ods-table">
                         <thead>
                             <tr>
-                                <th class="w-24">Ordem</th>
+                                <th class="w-28">Ordem</th>
                                 <th>Provedor</th>
                                 <th class="hidden sm:table-cell">Situação</th>
                                 <th>Usar</th>
@@ -82,10 +82,11 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                         <tbody>
                             <tr v-for="(p, i) in providers" :key="p.key">
                                 <td>
-                                    <div class="flex items-center gap-1">
+                                    <!-- Botões de 26 px da linha densa: a área de toque de 40 (ods-hit) e 8 px entre eles, para não se sobreporem. -->
+                                    <div class="flex items-center gap-2">
                                         <span class="w-5 text-center font-semibold tabular-nums">{{ p.position }}</span>
-                                        <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === 0 || saving" :aria-label="`Subir ${p.label} na ordem`" @click="move(i, -1)"><ArrowUp :size="18" /></button>
-                                        <button type="button" class="rounded-sm p-1 hover:bg-ink-050 disabled:opacity-30" :disabled="i === providers.length - 1 || saving" :aria-label="`Descer ${p.label} na ordem`" @click="move(i, 1)"><ArrowDown :size="18" /></button>
+                                        <button type="button" class="ods-hit rounded-sm p-1 text-ink-700 hover:bg-ink-050 disabled:opacity-50" :disabled="i === 0 || saving" :aria-label="`Subir ${p.label} na ordem`" @click="move(i, -1)"><ArrowUp :size="18" /></button>
+                                        <button type="button" class="ods-hit rounded-sm p-1 text-ink-700 hover:bg-ink-050 disabled:opacity-50" :disabled="i === providers.length - 1 || saving" :aria-label="`Descer ${p.label} na ordem`" @click="move(i, 1)"><ArrowDown :size="18" /></button>
                                     </div>
                                 </td>
                                 <td class="w-full max-w-0">

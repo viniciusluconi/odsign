@@ -133,7 +133,8 @@ defineExpose({ focus: () => field.value?.focus() });
                     :aria-selected="indexOf(h) === active"
                     class="ods-menu-item hover:bg-surface-tint"
                     :class="{ 'bg-surface-tint': indexOf(h) === active }"
-                    @mousedown.prevent="go(h.url)"
+                    @mousedown.prevent
+                    @click="go(h.url)"
                     @mousemove="active = indexOf(h)"
                 >
                     <component :is="g.icon" :size="20" class="shrink-0 text-ink-700" aria-hidden="true" />

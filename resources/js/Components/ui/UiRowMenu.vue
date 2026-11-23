@@ -3,8 +3,12 @@ import { MoreVertical } from '@/icons';
 import UiButton from './UiButton.vue';
 import UiDropdown, { type MenuItem } from './UiDropdown.vue';
 
-/** Menu de ações da linha. Use `bordered` junto aos botões da página ou `inverse` na barra escura da assinatura.
- * `label` identifica o botão e o menu para quem usa leitor de tela. */
+/**
+ * O botão de mais ações (⋯) com o menu (UiDropdown), sempre ele, nunca o botão escrito à mão: sem moldura na linha da
+ * tabela (40 px, ícone de 20 em ultramar), `bordered` ao lado dos botões do cabeçalho (secundário quadrado) e `inverse`
+ * na barra escura da assinatura (ícone branco de 24 em pé). `label` é o nome do botão e do menu para o leitor de tela
+ * ("Ações para Ana Souza"); `align` abre o menu para a esquerda ou a direita do botão.
+ */
 defineProps<{ items: MenuItem[]; label: string; bordered?: boolean; inverse?: boolean; align?: 'left' | 'right' }>();
 </script>
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import { WhatsApp as WhatsAppIcon, MessageSquareText } from '@/icons';
 import AuthLayout from '@/Layouts/AuthLayout.vue';
 import OrDivider from '@/Components/Auth/OrDivider.vue';
@@ -39,7 +39,7 @@ const subtitle = computed(() =>
             <UiButton v-if="sms" variant="secondary" block :loading="via === 'sms'" :disabled="form.processing" @click="byPhone('sms')"><MessageSquareText v-if="via !== 'sms'" :size="20" />Receber código por SMS</UiButton>
         </div>
         <template #below>
-            <Link :href="route('login')" class="text-accent-600 hover:underline">Voltar para o login</Link>
+            <UiButton variant="link" :href="route('login')">Voltar para o login</UiButton>
         </template>
     </AuthLayout>
 </template>

@@ -22,6 +22,8 @@ const icon = computed(() => notificationIcon(n.value.icon));
 const lead = computed(() => (n.value.actor && n.value.title.startsWith(n.value.actor) ? n.value.actor : null));
 const rest = computed(() => (lead.value ? n.value.title.slice(lead.value.length) : n.value.title));
 const linkIs = computed(() => (!n.value.url ? 'span' : n.value.external ? 'a' : Link));
+// O envio em massa abre a página do envio, não um envelope.
+const linkLabel = computed(() => (n.value.type === 'envelope.batch_done' ? 'Ver envio' : n.value.type.startsWith('envelope.') ? 'Ver envelope' : 'Ver detalhes'));
 
 function open() {
     if (!props.readonly) void markRead(n.value);
@@ -44,16 +46,17 @@ function open() {
             </component>
             <p v-if="n.body" class="mt-0.5 leading-5 break-words text-ink-700" :class="compact ? 'text-xs' : 'text-sm'">{{ n.body }}</p>
             <p class="mt-1 text-xs leading-4 text-ink-700" :class="{ 'ods-feed-meta': compact }">
-                <span v-if="compact && n.url" class="ods-feed-link" aria-hidden="true">{{ n.type.startsWith('envelope.') ? 'Ver envelope' : 'Ver detalhes' }}<ArrowRight :size="16" /></span>
+                <span v-if="compact && n.url" class="ods-feed-link" aria-hidden="true">{{ linkLabel }}<ArrowRight :size="16" /></span>
                 <time :datetime="n.created_at ?? undefined" class="relative z-10" v-tooltip="formatDate(n.created_at)">{{ relativeTime(n.created_at) }}</time>
                 <template v-if="showCategory && n.category_label"> · {{ n.category_label }}</template>
             </p>
         </div>
-        <!-- Na tela de toque (sem passar o mouse), os botões ficam sempre à vista e um pouco maiores, para o dedo acertar. -->
+        <!-- Na tela de toque (sem passar o mouse), os botões ficam sempre à vista e com 40 px, a área de toque mínima (com o
+             mouse, 26 px, lado a lado). -->
         <div v-if="!readonly" class="relative z-10 -mr-1.5 flex shrink-0 items-start gap-0.5" :class="{ 'flex-col': compact }">
             <button
                 type="button"
-                class="flex h-[26px] w-[26px] items-center justify-center rounded-sm hover:bg-ink-100 [@media(hover:none)]:h-8 [@media(hover:none)]:w-8"
+                class="flex h-[26px] w-[26px] items-center justify-center rounded-sm hover:bg-ink-100 [@media(hover:none)]:h-10 [@media(hover:none)]:w-10"
                 role="checkbox" :aria-checked="n.read" aria-label="Marcar como lida"
                 v-tooltip="n.read ? 'Marcar como não lida' : 'Marcar como lida'"
                 @click="toggleRead(n)"
@@ -64,7 +67,7 @@ function open() {
             </button>
             <button
                 type="button"
-                class="flex h-[26px] w-[26px] items-center justify-center rounded-sm text-ink-700 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-ink-100 hover:text-ink-900 [@media(hover:none)]:h-8 [@media(hover:none)]:w-8 [@media(hover:none)]:opacity-100"
+                class="flex h-[26px] w-[26px] items-center justify-center rounded-sm text-ink-700 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-ink-100 hover:text-ink-900 [@media(hover:none)]:h-10 [@media(hover:none)]:w-10 [@media(hover:none)]:opacity-100"
                 :aria-label="n.archived ? 'Devolver à caixa de entrada' : 'Arquivar'"
                 v-tooltip="n.archived ? 'Devolver à caixa de entrada' : 'Arquivar'"
                 @click="setArchived(n, !n.archived)"

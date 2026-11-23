@@ -10,7 +10,7 @@ withDefaults(defineProps<{ tone?: 'neutral' | 'success' | 'danger' | 'warning' |
 
 <template>
     <span
-        class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs leading-4 font-semibold"
+        class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs leading-4 font-bold"
         :class="{
             neutral: 'bg-ink-050 text-ink-900',
             success: 'bg-success-100 text-success-ink',

@@ -6,6 +6,7 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Package, Plus } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
+import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -198,12 +199,12 @@ const FEATURE_OPTS = [
 
         <PageTabs model-value="plans" :tabs="planTabs()" label="Planos" />
 
-        <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatGrid>
             <StatCard label="Planos à venda" :value="kpis.active" :detail="`${(counts.all - kpis.active).toLocaleString('pt-BR')} fora de venda`" />
             <StatCard label="Contas com plano" :value="kpis.accounts" :detail="`${count(kpis.without_plan, 'conta', 'contas')} sem plano`" :href="has('superadmin.accounts') ? route('superadmin.accounts.index') : undefined" />
             <StatCard label="Receita prevista" :value="money(kpis.forecast)" detail="por mês, preço de tabela (anuais ÷ 12)" tone="accent" />
             <StatCard label="Ticket médio" :value="money(kpis.ticket)" detail="por conta com plano, ao mês" />
-        </div>
+        </StatGrid>
 
         <!-- Plano em que começam as contas criadas pelo cadastro público (antes em Configurações gerais). -->
         <div class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 ods-panel px-4 py-3 sm:px-5">
@@ -227,8 +228,9 @@ const FEATURE_OPTS = [
                                 <UiIconAvatar :icon="Package" :color-index="p.id" size="md" />
                                 <span class="min-w-0">
                                     <span class="block truncate font-medium hover:underline">{{ p.name }}</span>
-                                    <!-- Celular: a situação junto do ciclo (a coluna fica escondida). -->
-                                    <span class="block text-xs text-ink-700">{{ p.cycle === 'yearly' ? 'Anual' : 'Mensal' }}<span class="sm:hidden"> · {{ situation(p).label }}</span></span>
+                                    <span class="block text-xs text-ink-700">{{ p.cycle === 'yearly' ? 'Anual' : 'Mensal' }}</span>
+                                    <!-- Celular: a situação em pílula sob o nome, como nas outras tabelas (a coluna fica escondida). -->
+                                    <UiBadge :tone="situation(p).tone" class="mt-1 sm:hidden">{{ situation(p).label }}</UiBadge>
                                 </span>
                             </button>
                         </td>

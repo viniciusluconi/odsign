@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, BadgePercent, Barcode, Check, CircleCheck, Copy, CreditCard, Download, ExternalLink, Lock, QrCode, ShieldCheck } from '@/icons';
+import { BadgePercent, Barcode, Check, CircleCheck, Copy, CreditCard, Download, ExternalLink, Lock, QrCode, ShieldCheck } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
@@ -344,10 +344,7 @@ const appName = computed(() => usePage().props.app.name);
 
 <template>
     <Head title="Pagamento" />
-    <SettingsLayout title="Contratar plano" width="max-w-5xl">
-        <template #actions>
-            <UiButton variant="ghost" :href="route('settings.plan')"><ArrowLeft :size="20" />Voltar aos planos</UiButton>
-        </template>
+    <SettingsLayout title="Contratar plano" width="max-w-5xl" :back="{ href: route('settings.plan'), label: 'Plano e cobrança' }">
 
         <div class="grid grid-cols-1 max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
             <!-- Resumo do pedido: primeiro no celular, fixo ao lado no computador -->
@@ -376,7 +373,7 @@ const appName = computed(() => usePage().props.app.name);
                         <div v-if="!order" class="rounded-md bg-accent-100 p-3">
                             <p v-if="applied" class="flex items-center justify-between gap-3">
                                 <span class="inline-flex min-w-0 items-center gap-1.5"><BadgePercent :size="18" class="shrink-0 text-success-600" /><span class="truncate">Cupom <b class="font-semibold">{{ applied.code }}</b> aplicado</span></span>
-                                <button type="button" class="shrink-0 text-sm font-medium text-accent-600 hover:underline" @click="removeCoupon">Remover</button>
+                                <UiButton variant="link" class="shrink-0" :aria-label="`Remover o cupom ${applied.code}`" @click="removeCoupon">Remover</UiButton>
                             </p>
                             <button v-else-if="!couponOpen" type="button" class="flex w-full items-center gap-1.5 text-left text-sm font-medium text-accent-600 hover:underline" @click="couponOpen = true">
                                 <BadgePercent :size="18" class="shrink-0" />Tenho um cupom de desconto
@@ -464,7 +461,8 @@ const appName = computed(() => usePage().props.app.name);
                             <div>
                                 <p class="ods-label">Pix copia e cola</p>
                                 <div class="flex gap-2">
-                                    <input :value="order.pix.payload" readonly aria-label="Código Pix copia e cola" class="h-10 min-w-0 flex-1 rounded-md border border-ink-500 bg-surface-muted px-3 text-xs font-medium text-ink-900 tabular-nums" @focus="($event.target as HTMLInputElement).select()" />
+                                    <!-- ods-field: a mesma altura e o raio dos campos, alinhado ao botão Copiar ao lado. -->
+                                    <input :value="order.pix.payload" readonly aria-label="Código Pix copia e cola" class="ods-field min-w-0 flex-1 border border-control-edge bg-surface-muted px-3 text-xs font-medium text-ink-900 tabular-nums" @focus="($event.target as HTMLInputElement).select()" />
                                     <UiButton variant="accent" @click="copy(order.pix.payload, 'Código Pix')"><Copy :size="20" />Copiar</UiButton>
                                 </div>
                                 <p v-if="pixExpiry(order.pix.expires_at)" class="ods-help mt-1">Válido até {{ pixExpiry(order.pix.expires_at) }}.</p>
@@ -473,7 +471,7 @@ const appName = computed(() => usePage().props.app.name);
                     </div>
                     <UiAlert v-else tone="warning">
                         Não conseguimos carregar o QR Code agora.
-                        <a v-if="order.invoice_url" :href="order.invoice_url" target="_blank" rel="noopener" class="font-medium text-accent-600 hover:underline">Abra a cobrança</a
+                        <a v-if="order.invoice_url" :href="order.invoice_url" target="_blank" rel="noopener" class="font-medium text-accent-600 hover:underline">Abra a cobrança<span class="sr-only"> (abre em outra aba)</span></a
                         ><template v-else>Aguarde alguns segundos</template> ou tente outra forma de pagamento.
                     </UiAlert>
                     <p class="mt-5 border-t border-ink-100 pt-4 text-sm text-ink-700">Assim que o Pix for pago, esta página atualiza sozinha e o plano é ativado na hora.</p>
@@ -495,12 +493,12 @@ const appName = computed(() => usePage().props.app.name);
                         </div>
                         <div class="flex flex-wrap gap-2">
                             <UiButton variant="accent" @click="copy(order.boleto.line, 'Código do boleto')"><Copy :size="20" />Copiar código</UiButton>
-                            <UiButton v-if="order.boleto.pdf_url" :href="order.boleto.pdf_url" external target="_blank" rel="noopener"><Download :size="20" />Baixar boleto (PDF)</UiButton>
+                            <UiButton v-if="order.boleto.pdf_url" :href="order.boleto.pdf_url" external target="_blank" rel="noopener"><Download :size="20" />Baixar boleto (PDF)<span class="sr-only"> (abre em outra aba)</span></UiButton>
                         </div>
                     </div>
                     <UiAlert v-else tone="warning">
                         Não conseguimos carregar o boleto agora.
-                        <a v-if="order.invoice_url" :href="order.invoice_url" target="_blank" rel="noopener" class="font-medium text-accent-600 hover:underline">Abra a cobrança</a
+                        <a v-if="order.invoice_url" :href="order.invoice_url" target="_blank" rel="noopener" class="font-medium text-accent-600 hover:underline">Abra a cobrança<span class="sr-only"> (abre em outra aba)</span></a
                         ><template v-else>Aguarde alguns segundos</template> ou tente outra forma de pagamento.
                     </UiAlert>
                     <p class="mt-5 border-t border-ink-100 pt-4 text-sm text-ink-700">
@@ -517,7 +515,7 @@ const appName = computed(() => usePage().props.app.name);
                     <p class="text-sm text-ink-700">Este pedido foi criado antes da nova página de pagamento. Pague pela cobrança já emitida ou escolha uma forma de pagamento aqui.</p>
                     <template #footer>
                         <UiButton @click="otherMethod">Escolher forma de pagamento</UiButton>
-                        <UiButton v-if="order.invoice_url" variant="accent" :href="order.invoice_url" external target="_blank" rel="noopener"><ExternalLink :size="20" />Abrir a cobrança</UiButton>
+                        <UiButton v-if="order.invoice_url" variant="accent" :href="order.invoice_url" external target="_blank" rel="noopener"><ExternalLink :size="20" />Abrir a cobrança<span class="sr-only"> (abre em outra aba)</span></UiButton>
                     </template>
                 </UiCard>
 
@@ -529,14 +527,8 @@ const appName = computed(() => usePage().props.app.name);
 
                     <UiCard title="Dados de cobrança">
                         <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-                            <div>
-                                <dt class="text-ink-700">Conta</dt>
-                                <dd class="font-medium">{{ account.name }}</dd>
-                            </div>
-                            <div v-if="account.has_document">
-                                <dt class="text-ink-700">CPF ou CNPJ</dt>
-                                <dd class="font-medium tabular-nums">{{ account.document }}</dd>
-                            </div>
+                            <UiDetail stacked label="Conta"><span class="font-medium">{{ account.name }}</span></UiDetail>
+                            <UiDetail v-if="account.has_document" stacked label="CPF ou CNPJ"><span class="font-medium tabular-nums">{{ account.document }}</span></UiDetail>
                         </dl>
                         <!-- A class do UiInput vai para o campo: o espaço acima fica num envoltório. -->
                         <div v-if="!account.has_document" class="mt-4 sm:max-w-xs">

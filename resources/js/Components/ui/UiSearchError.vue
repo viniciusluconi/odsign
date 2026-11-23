@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import UiButton from './UiButton.vue';
 
+/**
+ * Erro de carregamento das buscas que trazem resultados pela rede (busca global, do Superadmin, da Ajuda, seletores
+ * remotos): diz que não carregou e oferece "Tentar de novo" (`retry`). Não é estado vazio: "nenhum resultado" continua
+ * sendo o texto da própria lista.
+ */
 defineEmits<{ retry: [] }>();
 </script>
 
