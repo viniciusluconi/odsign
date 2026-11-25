@@ -121,7 +121,9 @@ function toggleNav() {
                 <slot name="footer" />
             </div>
         </div>
-        <slot name="overlays" />
+        <!-- Com o menu do celular aberto, o botão da Ajuda fica atrás dele: fora do Tab e do leitor de tela, como o
+             conteúdo (a Ajuda fecha quando o menu abre; janelas e o painel da Ajuda vão para o <body>). -->
+        <div :inert="mobileOpen"><slot name="overlays" /></div>
         <UiToaster />
     </div>
 </template>

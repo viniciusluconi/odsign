@@ -7,8 +7,9 @@ import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
-import UiField from '@/Components/ui/UiField.vue';
+import UiField, { fieldDescription } from '@/Components/ui/UiField.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatCnpj } from '@/lib/cnpj';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import { useConfirm } from '../useConfirm';
@@ -37,6 +38,8 @@ export interface SealCertificateInfo {
     retired_by: string | null;
     password_configured: boolean;
 }
+/** Ajuda do arquivo do certificado (embaixo do campo e na descrição dele, para o leitor de tela). */
+const CERTIFICATE_HELP = 'Selo eletrônico em software (SE-S) ou e-CNPJ A1 da ICP-Brasil, do CNPJ da operadora.';
 export interface SealCheck { key: string; label: string; ok: boolean | null; detail: string }
 export interface SealInfo {
     certificate: SealCertificateInfo | null;
@@ -130,13 +133,15 @@ const checkTone = (ok: boolean | null) => (ok === true ? 'text-success-600' : ok
 
             <form v-if="showUpload" class="mt-4 space-y-4 border-t border-ink-100 pt-4" @submit.prevent="submit">
                 <p v-if="cert" class="text-sm text-ink-700">O novo certificado é validado por completo (e sela um PDF de teste) antes de substituir o atual. Envelopes já selados não mudam.</p>
-                <UiField label="Arquivo do certificado (.pfx ou .p12)" :error="form.errors.certificate" help="Selo eletrônico em software (SE-S) ou e-CNPJ A1 da ICP-Brasil, do CNPJ da operadora." for="seal-file">
-                    <input id="seal-file" ref="fileInput" type="file" accept=".pfx,.p12,application/x-pkcs12" class="block w-full text-sm file:mr-3 file:rounded-sm file:border file:border-ink-500 file:bg-surface file:px-3 file:py-1.5 file:text-sm" @change="pick" />
+                <UiField label="Arquivo do certificado (.pfx ou .p12)" :error="form.errors.certificate" :help="CERTIFICATE_HELP" for="seal-file">
+                    <input id="seal-file" ref="fileInput" type="file" :aria-describedby="fieldDescription('seal-file', form.errors.certificate, CERTIFICATE_HELP)" :aria-invalid="form.errors.certificate ? true : undefined" accept=".pfx,.p12,application/x-pkcs12" class="block w-full text-sm file:mr-3 file:rounded-sm file:border file:border-ink-500 file:bg-surface file:px-3 file:py-1.5 file:text-sm" @change="pick" />
                 </UiField>
                 <UiInput id="seal-password" v-model="form.password" type="password" label="Senha do arquivo" autocomplete="new-password" :error="form.errors.password" help="Usada só para abrir o arquivo; fica cifrada no cofre do selo e nunca é exibida." />
                 <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                     <UiButton v-if="cert" variant="ghost" @click="((replacing = false), form.reset())">Cancelar</UiButton>
-                    <UiButton variant="primary" type="submit" :loading="form.processing" :disabled="!form.certificate || !form.password">Validar e ativar</UiButton>
+                    <UiTooltip :text="!form.certificate ? 'Escolha o arquivo do certificado.' : !form.password ? 'Digite a senha do arquivo.' : null">
+                        <UiButton variant="primary" type="submit" class="max-sm:w-full" :loading="form.processing" :disabled="!form.certificate || !form.password">Validar e ativar</UiButton>
+                    </UiTooltip>
                 </div>
             </form>
         </UiCard>

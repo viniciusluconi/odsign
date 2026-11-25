@@ -7,9 +7,10 @@ import UiButton from '@/Components/ui/UiButton.vue';
  * Envio de logotipo (PNG/SVG) ou favicon (PNG/SVG/ICO) com prévia. v-model:file = arquivo escolhido; v-model:remove =
  * pedir remoção do atual. `dark` mostra a prévia sobre o fundo escuro (onde o logotipo aparece, ex.: menu do
  * Superadmin). `favicon` aceita ICO e mostra a prévia quadrada, no tamanho de ícone. Clicar na prévia abre a escolha
- * do arquivo.
+ * do arquivo. `id`: o mesmo `for` do UiField em volta, para o rótulo e a ajuda ou o erro dele (`<id>-help`, `<id>-error`;
+ * o UiField mostra um ou outro) ficarem ligados ao botão.
  */
-const props = defineProps<{ current: string | null; dark?: boolean; favicon?: boolean; label: string }>();
+const props = defineProps<{ current: string | null; dark?: boolean; favicon?: boolean; label: string; id?: string }>();
 const accept = computed(() => (props.favicon ? '.png,.svg,.ico,image/png,image/svg+xml,image/x-icon,image/vnd.microsoft.icon' : '.png,.svg,image/png,image/svg+xml'));
 const file = defineModel<File | null>('file', { default: null });
 const remove = defineModel<boolean>('remove', { default: false });
@@ -41,7 +42,9 @@ function clear() {
     <div class="flex items-center gap-2">
         <!-- A própria prévia é o botão de enviar/trocar; ao passar o mouse (ou no foco por teclado) mostra a ação. -->
         <button
+            :id="id"
             type="button"
+            :aria-describedby="id ? `${id}-error ${id}-help` : undefined"
             class="group relative flex h-11 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-dashed transition-colors"
             :class="[dark ? 'border-white/30 bg-brand-950 hover:border-white/70' : 'border-ink-500 bg-surface-muted hover:border-ink-900', favicon ? 'w-11' : 'min-w-28 px-2.5']"
             :aria-label="`${preview ? 'Trocar' : 'Enviar'} ${label.toLowerCase()}`"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useId } from 'vue';
+import { nextTick, ref, useId, watch } from 'vue';
 import { ChevronLeft, ChevronRight } from '@/icons';
 import UiSelect from './UiSelect.vue';
 
@@ -7,10 +7,31 @@ import UiSelect from './UiSelect.vue';
  * Paginação das listas (no topo do UiDataTable): "itens por página" à esquerda (com `perPageOptions`; o rótulo ligado ao
  * seletor por um id único, para duas listas na mesma página), Anterior · página / total · Próxima no meio e o total à
  * direita; no celular, a navegação desce para uma linha própria. Some quando não há itens. Emite `page` e `perPage`.
+ * Teclado: ao chegar à primeira ou à última página, o botão usado fica desabilitado e o foco passa ao outro (sem isso,
+ * caía no início da página).
  */
-defineProps<{ meta: { current_page: number; last_page: number; total: number; per_page?: number }; perPageOptions?: number[] }>();
+const props = defineProps<{ meta: { current_page: number; last_page: number; total: number; per_page?: number }; perPageOptions?: number[] }>();
 const emit = defineEmits<{ page: [n: number]; perPage: [n: number] }>();
 const uid = useId();
+const prev = ref<HTMLButtonElement | null>(null);
+const next = ref<HTMLButtonElement | null>(null);
+/** O botão usado pelo teclado (o foco estava nele), até a página nova chegar. */
+let used: 'prev' | 'next' | null = null;
+function go(to: 'prev' | 'next') {
+    used = document.activeElement === (to === 'prev' ? prev.value : next.value) ? to : null;
+    emit('page', props.meta.current_page + (to === 'prev' ? -1 : 1));
+}
+watch(
+    () => props.meta.current_page,
+    async () => {
+        const was = used;
+        used = null;
+        if (!was) return;
+        await nextTick();
+        const [button, other] = was === 'prev' ? [prev.value, next.value] : [next.value, prev.value];
+        if (button?.disabled && (document.activeElement === document.body || document.activeElement === button)) other?.focus();
+    },
+);
 </script>
 
 <template>
@@ -20,11 +41,11 @@ const uid = useId();
             <span :id="uid">itens por página</span>
         </div>
         <div class="ods-page-navigation">
-            <button type="button" aria-label="Página anterior" :disabled="meta.current_page <= 1" @click="emit('page', meta.current_page - 1)">
+            <button ref="prev" type="button" aria-label="Página anterior" :disabled="meta.current_page <= 1" @click="go('prev')">
                 <ChevronLeft :size="16" /><span>Anterior</span>
             </button>
             <span aria-current="page" class="ods-page-number"><span class="sr-only">Página </span>{{ meta.current_page }}</span><span class="ods-page-denominator"><span aria-hidden="true">/ </span><span class="sr-only">de </span>{{ meta.last_page }}</span>
-            <button type="button" aria-label="Próxima página" :disabled="meta.current_page >= meta.last_page" @click="emit('page', meta.current_page + 1)">
+            <button ref="next" type="button" aria-label="Próxima página" :disabled="meta.current_page >= meta.last_page" @click="go('next')">
                 <span>Próxima</span><ChevronRight :size="16" />
             </button>
         </div>

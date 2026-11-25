@@ -38,7 +38,8 @@ interface TooltipState {
     text: string;
     position: TooltipPosition;
     truncated: boolean;
-    ownsDescribedBy: boolean;
+    /** O elemento que recebeu o aria-describedby da dica (o próprio ou o controle focado dentro dele). */
+    described: HTMLElement | null;
     cleanup: () => void;
 }
 
@@ -50,11 +51,12 @@ let owner: HTMLElement | null = null;
 function hide() {
     if (!owner) return;
     const s = states.get(owner);
-    if (s?.ownsDescribedBy) {
-        const ids = (owner.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id && id !== BUBBLE_ID);
-        if (ids.length) owner.setAttribute('aria-describedby', ids.join(' '));
-        else owner.removeAttribute('aria-describedby');
-        s.ownsDescribedBy = false;
+    const target = s?.described;
+    if (s && target) {
+        const ids = (target.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id && id !== BUBBLE_ID);
+        if (ids.length) target.setAttribute('aria-describedby', ids.join(' '));
+        else target.removeAttribute('aria-describedby');
+        s.described = null;
     }
     owner = null;
     bubble?.remove();
@@ -78,7 +80,11 @@ function isTruncated(el: HTMLElement) {
     return el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;
 }
 
-function show(el: HTMLElement) {
+/**
+ * `target`: quem o leitor de tela lê com a dica. Pelo mouse, o próprio elemento; pelo foco, o controle focado, que pode
+ * estar dentro dele (o invólucro de um campo sobre o PDF da assinatura: o aria-describedby num <div> não era lido).
+ */
+function show(el: HTMLElement, target: HTMLElement = el) {
     const s = states.get(el);
     if (!s?.text || (s.truncated && !isTruncated(el))) return;
     if (owner && owner !== el) hide();
@@ -93,10 +99,10 @@ function show(el: HTMLElement) {
     document.body.appendChild(bubble);
     Object.assign(bubble.style, placeTooltip(el.getBoundingClientRect(), bubble, s.position));
     owner = el;
-    const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
-    if (!repeatsName(el, s.text) && !ids.includes(BUBBLE_ID)) {
-        el.setAttribute('aria-describedby', [...ids, BUBBLE_ID].join(' '));
-        s.ownsDescribedBy = true;
+    const ids = (target.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+    if (!repeatsName(target, s.text) && !ids.includes(BUBBLE_ID)) {
+        target.setAttribute('aria-describedby', [...ids, BUBBLE_ID].join(' '));
+        s.described = target;
     }
     window.addEventListener('scroll', hide, true);
     window.addEventListener('resize', hide);
@@ -106,11 +112,16 @@ function show(el: HTMLElement) {
 export const vTooltip: Directive<HTMLElement, TooltipValue, 'bottom' | 'right' | 'truncated'> = {
     mounted(el, binding) {
         const enter = () => show(el);
+        const focus = (e: Event) => {
+            // Já aberta pelo mouse: troca para o controle focado, que é quem o leitor de tela lê.
+            if (owner === el) hide();
+            show(el, e.target instanceof HTMLElement ? e.target : el);
+        };
         const leave = () => owner === el && hide();
         const key = (e: KeyboardEvent) => e.key === 'Escape' && leave();
         const events: [string, EventListener][] = [
             ['mouseenter', enter],
-            ['focusin', enter],
+            ['focusin', focus],
             ['mouseleave', leave],
             ['focusout', leave],
             ['pointerdown', leave],
@@ -121,7 +132,7 @@ export const vTooltip: Directive<HTMLElement, TooltipValue, 'bottom' | 'right' |
             text: binding.value || '',
             position: binding.modifiers.right ? 'right' : binding.modifiers.bottom ? 'bottom' : 'top',
             truncated: !!binding.modifiers.truncated,
-            ownsDescribedBy: false,
+            described: null,
             cleanup: () => events.forEach(([type, fn]) => el.removeEventListener(type, fn)),
         });
     },

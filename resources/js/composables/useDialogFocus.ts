@@ -2,19 +2,37 @@ import { nextTick, onBeforeUnmount, watch, type Ref } from 'vue';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
-/**
- * Prende o Tab dentro de `el` (no keydown do painel): Tab no último volta ao primeiro, Shift+Tab no primeiro (ou no
- * próprio painel) vai ao último. Ignora o que não recebe o foco pelo Tab: desabilitado, tabindex negativo, inerte,
- * escondido ou invisível. Também usado pela janela da Ajuda no celular (ChatWindow), que ocupa a tela inteira.
- */
-export function trapTabWithin(el: HTMLElement, e: KeyboardEvent) {
-    if (e.key !== 'Tab') return;
-    const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((item) =>
+/** O que recebe o foco pelo Tab dentro de `root`: sem desabilitado, tabindex negativo, inerte, escondido ou invisível. */
+export function tabbables(root: ParentNode): HTMLElement[] {
+    return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((item) =>
         !item.matches(':disabled, [tabindex^="-"]') &&
         !item.closest('[inert]') &&
         item.getClientRects().length > 0 &&
         getComputedStyle(item).visibility === 'visible',
     );
+}
+
+/**
+ * O controle focado ficou desabilitado e não volta (ex.: "Marcar todas como lidas" depois de usado): o foco passa ao
+ * controle seguinte (ou ao anterior), dentro da janela em que ele está, em vez de cair no início da página. Sem nenhum,
+ * vai para a própria janela (tabindex="-1").
+ */
+export function focusNear(el: HTMLElement) {
+    const dialog = el.closest<HTMLElement>('[role="dialog"]');
+    const items = tabbables(dialog ?? document);
+    const next = items.find((item) => el.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const previous = [...items].reverse().find((item) => el.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_PRECEDING);
+    (next ?? previous ?? dialog)?.focus({ preventScroll: true });
+}
+
+/**
+ * Prende o Tab dentro de `el` (no keydown do painel): Tab no último volta ao primeiro, Shift+Tab no primeiro (ou no
+ * próprio painel) vai ao último. Ignora o que não recebe o foco pelo Tab (`tabbables`). Também usado pela janela da
+ * Ajuda no celular (ChatWindow), que ocupa a tela inteira.
+ */
+export function trapTabWithin(el: HTMLElement, e: KeyboardEvent) {
+    if (e.key !== 'Tab') return;
+    const items = tabbables(el);
     if (!items.length) {
         e.preventDefault();
         return;
