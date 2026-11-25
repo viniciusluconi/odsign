@@ -3,14 +3,18 @@
     tabelas e estilos inline (compatível com Outlook/Gmail), adaptado para celular pela media query. Só cores da paleta:
     branco #FFFFFF, nanquim #0E132F, ultramar #2F4BE3, luz #8EA5FD, névoa #E9EEFF, grafite #575D6F, selo #098356,
     linha #E4E3E4 (+ as de apoio do handoff: #C9D2FA na frase de apoio, #2A3046 no texto e #F0EEF4 na divisória dos
-    detalhes) e danger #EC004C só no status de recusa/anulação. Arial (25/11/2026) em todo o e-mail, inclusive no código e
-    nos dados técnicos (algarismos tabulares, sem fonte monoespaçada). Todo texto vindo de usuários passa por {{ }} ou htmlLine().
+    detalhes) e danger #EC004C só no status de recusa/anulação. Amazon Ember (25/11/2026) em todo o e-mail, inclusive no código
+    e nos dados técnicos (algarismos tabulares, sem fonte monoespaçada). Todo texto vindo de usuários passa por {{ }} ou htmlLine().
     Cantos: o mesmo raio nos quatro (destaque, cartão, botão, caixas e ícones), sem o canto reto do modelo (17/11/2026).
 --}}
 @php
-    // Arial, a do próprio sistema de quem lê (nenhum arquivo de fonte no e-mail): 400 e 700; os 500 e 600 do layout saem no
-    // regular e no negrito da Arial.
-    $font = 'Arial, Helvetica, sans-serif';
+    // Amazon Ember (a do app, decisão do dono) servida pelo app: os WOFF2 400, 500, 600 e 700 que o build do Vite publica como
+    // entradas próprias (vite.config.ts). No cliente que não baixa fontes (Gmail, Outlook no Windows), ou sem o manifesto do
+    // build, fica a Arial.
+    $font = "'Amazon Ember', Arial, Helvetica, sans-serif";
+    $webFonts = collect([400 => 'AmazonEmber_W_Rg', 500 => 'AmazonEmber_Md', 600 => 'AmazonEmber_W_SBd', 700 => 'AmazonEmber_W_Bd'])
+        ->map(fn ($file) => rescue(fn () => \Illuminate\Support\Facades\Vite::asset("resources/fonts/web/amazon-ember/{$file}.woff2"), null, false))
+        ->filter();
     // Tons das linhas de detalhes: status em 700 na cor da situação; "mono" = dados técnicos (ID, hash) em 500 tabular.
     $tones = ['success' => 'color:#098356;font-weight:700;', 'danger' => 'color:#EC004C;font-weight:700;', 'mono' => 'font-weight:500;font-variant-numeric:tabular-nums;word-break:break-all;'];
     $hasCard = $fromName || $lines || $messages || $details;
@@ -29,6 +33,9 @@
 <title>{{ $mailSubject }}</title>
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
 <style>
+@foreach ($webFonts as $weight => $url)
+    @font-face { font-family: 'Amazon Ember'; src: url('{{ $url }}') format('woff2'); font-weight: {{ $weight }}; font-style: normal; ascent-override: 97.3%; descent-override: 28%; line-gap-override: 0%; }
+@endforeach
     body { margin: 0 !important; padding: 0 !important; width: 100% !important; background: #FFFFFF; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
     table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
     img { border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; }
