@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { CircleCheck, Ban, CircleX, FilePen, Clock, CircleAlert } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiProgress from '@/Components/ui/UiProgress.vue';
 
 /**
  * Situação do envelope (lista de envelopes, Início e busca), em pílula (identidade visual v2). Em curso, com o progresso:
@@ -44,7 +45,7 @@ const count = computed(() => (props.totalCount && props.totalCount > 1 ? `${prop
 <template>
     <div v-if="inProgress && progress !== undefined" class="flex min-w-[180px] flex-col items-start gap-1.5">
         <div class="flex w-full items-center gap-2">
-            <div class="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-ink-100"><div class="h-full rounded-full bg-accent-600" :style="{ width: `${Math.max(progress, 4)}%` }" /></div>
+            <UiProgress class="min-w-0 flex-1" size="sm" :value="Math.max(progress, 4)" />
             <span v-if="count" class="shrink-0 text-xs font-medium text-ink-700 tabular-nums">{{ count }}</span>
         </div>
         <UiBadge tone="accent" class="max-w-full">

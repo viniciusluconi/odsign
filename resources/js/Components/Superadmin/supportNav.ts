@@ -2,13 +2,15 @@ import { computed, defineComponent, h, type Component, type PropType } from 'vue
 import { usePage } from '@inertiajs/vue3';
 import type { IconSize } from '@/icons/icon';
 import { useSidebar } from '@/composables/useSidebar';
+import UiCount from '@/Components/ui/UiCount.vue';
 
 /**
  * Ícone do item Atendimento do menu do Superadmin com as conversas aguardando a equipe (prop compartilhada
- * support_waiting, calculada só para quem tem o módulo superadmin.support). Com os nomes, o número vai para o fim da linha:
- * fica fora do ícone e o `order-last` o leva para depois do rótulo, no flex do link. No menu recolhido, um ponto sobre o
- * ícone. As classes que o menu passa ao ícone (shrink-0) ficam no ícone. O mesmo ícone devolve sempre o mesmo componente
- * (o menu é recalculado a cada navegação e um componente novo seria montado de novo).
+ * support_waiting, calculada só para quem tem o módulo superadmin.support). Com os nomes, o número (UiCount, o mesmo
+ * contador do "Aguardando você" do menu do app) vai para o fim da linha: fica fora do ícone e o `order-last` o leva para
+ * depois do rótulo, no flex do link. No menu recolhido, o ponto ultramar sobre o ícone, como no app. As classes que o
+ * menu passa ao ícone (shrink-0) ficam no ícone. O mesmo ícone devolve sempre o mesmo componente (o menu é recalculado a
+ * cada navegação e um componente novo seria montado de novo).
  */
 const cache = new WeakMap<Component, Component>();
 export function withSupportWaiting(icon: Component): Component {
@@ -30,10 +32,10 @@ export function withSupportWaiting(icon: Component): Component {
                 return [
                     h('span', { ...attrs, class: ['relative inline-flex', attrs.class] }, [
                         h(icon, { size: props.size }),
-                        n > 0 && mini.value ? h('span', { class: 'absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-accent-300 ring-2 ring-brand-950', 'aria-hidden': 'true' }) : null,
+                        n > 0 && mini.value ? h('span', { class: 'absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-accent-600', 'aria-hidden': 'true' }) : null,
                         n > 0 ? h('span', { class: 'sr-only' }, `${label}: `) : null,
                     ]),
-                    n > 0 && !mini.value ? h('span', { class: 'order-last ml-auto rounded-full bg-accent-300 px-2 text-xs leading-5 font-semibold text-brand-950 tabular-nums', 'aria-hidden': 'true' }, n > 99 ? '99+' : String(n)) : null,
+                    n > 0 && !mini.value ? h(UiCount, { value: n, max: 99, class: 'order-last ml-auto', 'aria-hidden': 'true' }) : null,
                 ];
             };
         },

@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import UiProgress from '@/Components/ui/UiProgress.vue';
+import { usageTone } from '@/lib/tones';
 
 /**
  * Barra de consumo valor/limite. Limite nulo = ilimitado e 0 = não incluído (as duas sem barra cheia nem "x / y").
  * Números no formato brasileiro (o armazenamento chega fracionado: "0,3 MB"). Rótulo numa linha só, com a dica do
- * texto inteiro quando cortado, para os cartões de uma mesma linha ficarem alinhados.
+ * texto inteiro quando cortado, para os cartões de uma mesma linha ficarem alinhados. A barra é o UiProgress, na cor do
+ * usageTone (70% aviso, 90% perigo).
  */
 const props = defineProps<{ label: string; value: number; max: number | null; unit?: string }>();
 const pct = computed(() => (props.max ? Math.min(100, Math.round((props.value / props.max) * 100)) : 0));
@@ -19,9 +22,7 @@ const note = computed(() => (props.max === null ? 'Ilimitado' : props.max === 0 
         <p class="mt-1 truncate font-display text-2xl font-semibold tabular-nums">
             {{ num(value) }}<span v-if="max" class="text-base font-medium text-ink-500"> / {{ num(max) }}</span><span v-if="unit" class="text-base font-medium text-ink-500"> {{ unit }}</span>
         </p>
-        <div class="mt-2 h-1.5 overflow-hidden rounded-full" :class="max ? 'bg-ink-100' : 'bg-ink-050'">
-            <div class="h-full rounded-full transition-all" :class="pct >= 90 ? 'bg-danger-600' : pct >= 70 ? 'bg-warning-600' : 'bg-accent-600'" :style="{ width: `${pct}%` }" />
-        </div>
+        <UiProgress class="mt-2" :value="max ? pct : null" :tone="usageTone(pct)" />
         <p class="mt-1.5 text-xs" :class="pct >= 90 ? 'text-danger-600' : 'text-ink-500'">{{ note }}</p>
     </div>
 </template>

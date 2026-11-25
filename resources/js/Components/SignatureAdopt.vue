@@ -140,6 +140,7 @@ defineExpose({ produce });
             v-if="allowed.length > 1"
             v-model="tab"
             class="mt-6"
+            label="Como fazer a assinatura"
             :tabs="[
                 { key: 'style', label: 'Selecionar estilo' },
                 { key: 'draw', label: 'Desenhar' },

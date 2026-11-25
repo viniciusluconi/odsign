@@ -40,15 +40,18 @@ import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiInfoTip from '@/Components/ui/UiInfoTip.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
+import UiCount from '@/Components/ui/UiCount.vue';
+import UiProgress from '@/Components/ui/UiProgress.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiPagination from '@/Components/ui/UiPagination.vue';
 import UiStepper from '@/Components/ui/UiStepper.vue';
 import UiSegmented from '@/Components/ui/UiSegmented.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
-import UiResendButton from '@/Components/ui/UiResendButton.vue';
+import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
 import { useCountdown } from '@/composables/useCountdown';
 import { toast } from '@/lib/toast';
+import { usageTone } from '@/lib/tones';
 import tokens from '@/tokens.json';
 
 /** Vitrine do kit (só no ambiente local): cada componente com as variações em uso nas telas. */
@@ -128,11 +131,14 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                         <UiTooltip text="Só o administrador muda esta opção."><UiSwitch :model-value="false" label="Desabilitado" disabled /></UiTooltip>
                     </div>
                     <UiRadio v-model="rad" name="r" aria-label="Exemplo de opções" :options="[{ value: '1', label: 'Um' }, { value: '2', label: 'Dois', description: 'Com descrição' }]" />
-                    <div class="space-y-2 md:col-span-2">
+                    <form class="space-y-4 md:col-span-2" @submit.prevent>
                         <UiAlert tone="accent" :icon="MessageSquareText">Enviamos um código por SMS para <b class="tabular-nums">(11) •••••-4321</b>.</UiAlert>
                         <UiCodeInput v-model="code" help="O código vale por 10 minutos." />
-                        <UiResendButton :wait="wait" @resend="restart(30)" />
-                    </div>
+                        <UiCodeSubmit :code="code" :wait="wait" @resend="restart(30)">
+                            Confirmar
+                            <template #aside><UiButton variant="link" class="min-h-11">Usar outro número</UiButton></template>
+                        </UiCodeSubmit>
+                    </form>
                 </div>
             </UiCard>
             <UiCard title="Filtros e menus" description="Teclado: Enter ou ↓ abre, ↑ ↓ andam, Esc fecha e devolve o foco.">
@@ -152,6 +158,14 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                     <UiAvatar name="Ana Souza" /><UiAvatar name="João" :color-index="1" />
                     <UiIconAvatar :icon="Building2" :color-index="2" /><UiIconAvatar :icon="Plug" tone="accent" /><UiIconAvatar :icon="CircleCheck" tone="success" /><UiIconAvatar :icon="MessageSquareText" tone="selo" /><UiIconAvatar :icon="TriangleAlert" tone="warning" /><UiIconAvatar :icon="Bot" tone="neutral" /><UiIconAvatar :icon="Plug" tone="accent" size="lg" />
                     <UiSpinner size="sm" /><UiSpinner /><UiSpinner size="lg" />
+                    <UiCount :value="3" label="aguardando você" /><UiCount :value="1204" tone="neutral" /><UiCount :value="2" tone="selo" label="mensagens não lidas" /><UiCount :value="140" :max="99" />
+                </div>
+                <!-- UiProgress: consumo com o usageTone (70% aviso, 90% perigo), sem medida (null) e o progresso de uma tarefa. -->
+                <div class="mt-5 grid grid-cols-1 gap-4 text-xs text-ink-700 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>45% usado<UiProgress class="mt-1.5" :value="45" :tone="usageTone(45)" /></div>
+                    <div>78% usado<UiProgress class="mt-1.5" :value="78" :tone="usageTone(78)" /></div>
+                    <div>Ilimitado<UiProgress class="mt-1.5" :value="null" /></div>
+                    <div>Enviando: 3 de 8<UiProgress class="mt-1.5" size="lg" :value="38" label="Enviando" /></div>
                 </div>
             </UiCard>
             <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">

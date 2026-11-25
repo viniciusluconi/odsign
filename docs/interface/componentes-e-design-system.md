@@ -34,23 +34,93 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 | Valor para copiar | `ui/UiCopyField.vue` | o único: nenhuma tela usa mais o `Superadmin/WhatsApp/CopyField.vue`, que ficou só como apelido obsoleto que repassa ao UiCopyField (ver "Para decidir"); dado técnico em 500 tabular, sem `font-mono`; `null` mostra "—" e desabilita; `compact` só com o ícone |
 | Pílula de situação | `ui/UiBadge.vue`, `ui/UiStatus.vue` (envelope) | 12/700 (a classe estava em 600 até 20/11/2026); selo, rascunho, accent e as cores de feedback |
 | Círculo de ícone | `ui/UiIconAvatar.vue` (com `tone`, novo) | entidade com `:color-index` (md nas listas); destaque/situação com `tone`; md 40/20, lg 56/28 |
+| Barra de progresso | `ui/UiProgress.vue` (25/11/2026) | trilho ink-100 e preenchimento no `tone`; `size` sm 4 · md 6 · lg 8 px; `value: null` = sem medida (ilimitado, não incluído); consumo valor/limite com o `usageTone` (`lib/tones.ts`, 70% aviso, 90% perigo); com `label`, progressbar com o valor, sem ele decorativa; nunca a barra escrita à mão |
+| Contador | `ui/UiCount.vue` (25/11/2026) | pílula de 20 px, 12/600 tabular, milhar com ponto; `tone` accent (menu do app e do Superadmin, iguais), neutral (abas de página), selo (não lidas do Chat); `max` → "99+"; `label` em `sr-only`; a bolha sobre ícone (sino, Ajuda) segue com o `badgeLabel` |
 | Pessoa | `ui/UiAvatar.vue` | foto ou iniciais, `:color-index` = id, md nas listas |
-| Situação → cor | `lib/tones.ts` | `TONE_TEXT` (ícone e texto de situação, também o ícone do `UiAlert`), `TONE_DOT` (bolinha, com texto ou `sr-only`), `TONE_SOFT` (círculo) e `billingTone` (cobrança e assinatura, a mesma no app e no Superadmin) |
+| Situação → cor | `lib/tones.ts` | `TONE_TEXT` (ícone e texto de situação, também o ícone do `UiAlert`), `TONE_DOT` (bolinha, com texto ou `sr-only`; também o preenchimento do `UiProgress`), `TONE_SOFT` (círculo), `billingTone` (cobrança e assinatura, a mesma no app e no Superadmin) e `usageTone` (consumo valor/limite, 25/11/2026) |
 | Aviso | `ui/UiAlert.vue` | canto reto; danger/warning com role alert, os demais role status; `icon` troca o ícone da situação pelo do canal (SMS, WhatsApp, Google) na caixa de destaque das telas de código (revisão "Assinatura e acesso") |
-| Código de 6 dígitos | `ui/UiCodeInput.vue`, `ui/UiResendButton.vue` e `composables/useCountdown.ts` (revisão "Assinatura e acesso") | o campo só aceita números, com teclado numérico e `one-time-code`; o "Reenviar em N s" / "Enviando…" / "Reenviar código" como link do kit (`UiButton variant="link"`) de 44 px; o cronômetro desce a cada segundo e recomeça com o valor do servidor; o botão de confirmar desabilitado leva a dica `codeHint` (`lib/validation.ts`) pelo `UiTooltip` (revisão de 20/11/2026) |
+| Código de 6 dígitos | `ui/UiCodeInput.vue`, `ui/UiResendButton.vue` e `composables/useCountdown.ts` (revisão "Assinatura e acesso") | o campo só aceita números, com teclado numérico e `one-time-code`; o "Reenviar em N s" / "Enviando…" / "Reenviar código" como link do kit (`UiButton variant="link"`) de 44 px; o cronômetro desce a cada segundo e recomeça com o valor do servidor; o botão de confirmar desabilitado leva a dica `codeHint` (`lib/validation.ts`) pelo `UiTooltip` (revisão de 20/11/2026); desde 25/11/2026 o botão, a dica e a linha do reenviar com o link ao lado (slot `aside`) são o `ui/UiCodeSubmit.vue`, nas seis telas com o código no formulário (o código na hora de assinar segue na janela, com o botão no rodapé) |
 | Toast | `ui/UiToaster.vue` + `lib/toast.ts` | sucesso, informação (ícone Info) e erro; "Desfazer" do flash `undo`; o tempo para com o mouse ou o foco no aviso (revisão "Celular e acessibilidade") |
 | Vazio | `ui/UiEmptyState.vue` | ícone 28 no círculo 56, título, frase e a ação; `compact` nos painéis (sino) |
 | Carregando | `ui/UiSpinner.vue` | sm 16 · md 24 · lg 48, com `role="status"` |
 | Janela e gaveta | `ui/UiModal.vue`, `ui/UiDrawer.vue`, `composables/useDialogFocus.ts` (novo) | rodapé [Cancelar] [Principal]; folha no celular; foco entra, gira no Tab e volta a quem abriu; Esc fecha |
 | Confirmação do Superadmin | `Superadmin/ConfirmDialog.vue` + `useConfirm.ts` | impacto em frases curtas, dados do alvo com `UiDetail` |
-| Abas | `ui/UiTabs.vue`, `ui/UiPageTabs.vue` | rolam de lado no celular; UiTabs com ← → Home End e só a ativa no Tab; bolinha do PageTabs com o texto em `sr-only` |
+| Abas | `ui/UiTabs.vue`, `ui/UiPageTabs.vue` | rolam de lado no celular; UiTabs com ← → Home End e só a ativa no Tab; bolinha do PageTabs com o texto em `sr-only`; `label` obrigatório nos dois (desde 25/11/2026, revisão "Celular e acessibilidade") |
 | Campos | `ui/UiField.vue`, `UiInput`, `UiSelect`, `UiTextarea`, `UiPhoneInput`, `UiAutocomplete`, `UiCheckbox`, `UiRadio`, `UiSwitch` | rótulo ligado por `for`/id (gerado quando a tela não passa), erro e ajuda em aria-describedby (`fieldDescription`), asterisco só visual com aria-required/required; interruptor desligado em ink-500; `UiCheckbox` com `value` marca as linhas das tabelas (lista dos marcados) e põe o `aria-label` na caixa |
-| Dica | `v-tooltip` (`lib/tooltip.ts`) e `ui/UiTooltip.vue` (botão desabilitado), `ui/UiInfoTip.vue` (ⓘ ao lado do rótulo, revisão "Celular e acessibilidade") | nunca o atributo `title`; o texto do `UiTooltip` também em `sr-only` ligado ao controle |
+| Dica | `v-tooltip` (`lib/tooltip.ts`) e `ui/UiTooltip.vue` (botão desabilitado), `ui/UiInfoTip.vue` (ⓘ ao lado do rótulo, revisão "Celular e acessibilidade") | nunca o atributo `title`; o texto do `UiTooltip` também em `sr-only` ligado ao controle; a `v-tooltip` aberta pelo foco descreve o controle focado, também dentro de um invólucro |
+| Foco do botão indisponível | `ui/UiButton.vue` + `focusNear` (`composables/useDialogFocus.ts`), revisão "Celular e acessibilidade" | o botão focado que passa a `loading` ou `disabled` devolve o foco a si quando se libera ou o passa ao controle seguinte, nunca ao início da página |
 | Área de toque e atalhos | `.ods-hit` e `ui/UiSkipLink.vue` (`app.css`, revisão "Celular e acessibilidade") | 40 × 40 nos controles de 32 px sem mudar o desenho; "Pular para o conteúdo" nos layouts com menu |
 | Foco e cursor | `app.css` | campo ativo com borda de 1 px e halo contínuo de 3 px no app e no Superadmin (`workspace.css`); cursor único, inclusive no rótulo que envolve caixa, opção, interruptor e arquivo; nada de `focus:`, `outline-none` ou `cursor-pointer` nos componentes |
 | Datas | `lib/format.ts` | `formatDate` com a barra " \| " só em tabela; dentro de frase, `formatDateTime` ("em 17/11/2026 às 21:22") |
 
 ## Integridade
+
+### Revisão de 25/11/2026 08:22
+
+**Status: íntegro.** Revisão feita pelo código (classes, componentes, estados e textos), sem medição em navegador a
+390 px e 1534 × 694. As mudanças trocam marcação por componentes com as mesmas medidas e não mudam a disposição das telas.
+
+**O que foi conferido.** Os 50 componentes do kit, `StatCard`, `ResourceCard`, `ViewPills`, `SearchInput`,
+`ConfirmDialog`, os tokens (`tokens.css`, `theme.css`, `tokens.json`), `app.css`, `workspace.css`, `lib/format.ts`,
+`lib/tooltip.ts`, `lib/tones.ts` e a vitrine. Buscas em `resources/js` não acharam hex solto (só o "G" do `GoogleIcon`,
+que é exceção), `bg-[#…]`, `cursor-pointer`, `focus:`/`focus-visible:`/`outline-none` em classe, `title` como dica, ícone
+fora da escala `IconSize`, círculo de ícone escrito à mão nem ⋮ fora do `UiRowMenu`. Todos os componentes do kit têm uso
+e comentário no topo.
+
+**Achados**
+
+1. **Barra de progresso e de consumo copiada em 5 lugares**, cada uma com a sua altura, o seu trilho e o seu limite de
+   cor: situação do envelope (`ui/UiStatus.vue`, 4 px), envio em massa em andamento (`Pages/Batches/Show.vue`, 8 px com
+   trilho ink-050, a única com `progressbar`), cartões de uso da conta (`Superadmin/UsageMeter.vue`), resumo da conta no
+   Atendimento (`Superadmin/WhatsApp/WaAccountSummary.vue`) e orçamento das jornadas (`Superadmin/WhatsApp/WaJourneys.vue`).
+   O limite 70% aviso / 90% perigo estava repetido em `UsageMeter` e `WaAccountSummary`.
+2. **Contador em pílula copiado e diferente entre o app e o Superadmin**: o "Aguardando você" do menu do app
+   (`Layouts/AppLayout.vue`, duas cópias, 16 px de altura, sem `tabular-nums`) em névoa e ultramar; as conversas
+   aguardando a equipe do menu do Superadmin (`Superadmin/supportNav.ts`) em Luz com texto Nanquim e, no menu
+   recolhido, um ponto Luz com anel Nanquim, sobra da época do menu escuro (o menu do Superadmin é o mesmo menu claro do
+   app, regra de 22/11/2026); a contagem das abas de página (`ui/UiPageTabs.vue`) e as não lidas do Chat
+   (`Superadmin/WhatsApp/WaChat.vue`), esta só com o número para o leitor de tela.
+3. **Código morto no menu do app**: o contador dos subitens (`NavChild.count`) não recebia valor em lugar nenhum.
+4. **Mapa repetido na mesma tela**: o tom da linha sem envelope do envio em massa escrito duas vezes (celular e
+   computador) em `Pages/Batches/Show.vue`.
+5. **Comentário desatualizado**: o `UiStepper` dizia "a atual em 500"; o código usa 600 em ultramar.
+
+**Correções**
+
+- Novo `resources/js/Components/ui/UiProgress.vue`, com `usageTone` em `resources/js/lib/tones.ts`; as 5 barras
+  trocadas. As alturas de cada tela ficaram (sm, md e lg); o envio em massa passou ao trilho ink-100 dos demais e
+  continua `progressbar` ("Enviando", com o valor); as outras são decorativas, porque o número está escrito ao lado;
+  "Ilimitado" e "Não incluído" do `UsageMeter` usam `value: null` (trilho claro, sem preenchimento, como antes).
+- Novo `resources/js/Components/ui/UiCount.vue`; trocados os contadores do menu do app, do menu do Superadmin (agora
+  iguais aos do app: névoa e ultramar, ponto ultramar no menu recolhido, "99+" acima de 99), das abas de página
+  (`neutral`, na cor da aba) e das não lidas do Chat (`selo`, com "mensagens não lidas" em `sr-only`). Os contadores
+  passam a 20 px de altura e com o milhar com ponto.
+- Removido o contador morto dos subitens do menu do app; `rowTone` único em `Pages/Batches/Show.vue`; comentário do
+  `UiStepper` corrigido.
+- Vitrine (`resources/js/Pages/Dev/Ui.vue`): o `UiCount` nos três tons e com `max`, e o `UiProgress` com o
+  `usageTone`, sem medida e como progressbar.
+- Documentos: `docs/design-system.md` (linhas Barra de progresso e Contador; a regra de ícone em fundo escuro não cita
+  mais o menu do Superadmin) e `docs/superadmin.md` (o contador do Atendimento no menu).
+
+**Verificações executadas**: `vue_tsc`, `eslint` e `build` passando depois da última mudança no frontend; `php_tests`
+com 853 testes passando, 1 ignorado e 14.218 asserções; `pint` com 549 arquivos passando. Nenhum arquivo PHP, rota, prop
+do Inertia ou regra de negócio mudou.
+
+**Para decidir**
+
+- **Bolha sobre ícone**: o sino (`Notifications/NotificationBell.vue`, 18 px em ultramar) e o botão da Ajuda
+  (`Support/HelpFab.vue`, 20 px em Nanquim, porque o botão é ultramar) repetem a bolha com o `badgeLabel` e o texto de
+  11 px (`text-[11px]`, fora da escala de 12 px). Uni-las numa forma `overlay` do `UiCount` pede escolher um tamanho e o
+  texto de 12 px num círculo de 18 a 20 px.
+- **Linhas rótulo/valor ainda à mão**: a grade `auto 1fr` do registro da revisão (`Superadmin/Reviews/ReviewDrawer.vue`),
+  as linhas com divisória da verificação de documento (`Pages/Verify.vue`) e os números da conta
+  (`Pages/Superadmin/Accounts/Show.vue`, valor em `font-display`) são variações que o `UiDetail` não tem; seguem junto da
+  terceira forma (linhas com divisória do Sistema e da VPS) já registrada em 20/11/2026.
+- **Valores de 26 px no Plano e cobrança** (`xl:text-[26px]` nos preços de `Pages/Settings/Plan.vue`): entre o 24 e o 30
+  da escala de números grandes; trocar muda o desenho dos cartões de plano e fica para a revisão "App dos clientes".
+- Seguem as da revisão anterior: a ação principal "Ações ▾" do cabeçalho da conta, o contraste do ink-500 em texto de
+  12 px, os raios `xl/2xl/3xl` do Tailwind (Chat e `UiTextarea pill`), as sombras do Chat em `rgba` e a medição da
+  referência do assistente com `count_tokens`.
 
 ### Revisão de 22/11/2026 22:24
 

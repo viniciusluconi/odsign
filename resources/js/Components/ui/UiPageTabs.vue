@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { TONE_DOT } from '@/lib/tones';
+import UiCount from './UiCount.vue';
 
 export interface PageTab {
     key: string;
@@ -73,7 +74,7 @@ watch(model, () =>
             @click="!t.href && (model = t.key)"
         >
             <span v-if="t.icon" class="ods-tab-icon" aria-hidden="true"><component :is="t.icon" :size="18" /></span>{{ t.label }}
-            <span v-if="t.count !== undefined" class="rounded-full bg-ink-050 px-2 py-0.5 text-xs tabular-nums">{{ t.count }}</span>
+            <UiCount v-if="t.count !== undefined" :value="t.count" tone="neutral" />
             <template v-if="t.tone"><span class="h-2 w-2 rounded-full" :class="TONE_DOT[t.tone]" aria-hidden="true" /><span class="sr-only">({{ t.toneLabel ?? TONE_LABEL[t.tone] }})</span></template>
         </component>
     </nav>

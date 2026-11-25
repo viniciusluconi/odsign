@@ -36,6 +36,15 @@ export const TONE_SOFT: Record<Tone, string> = {
 };
 
 /**
+ * Cor do consumo valor/limite (`UiProgress` e o texto ao lado): até 69% em ultramar, de 70% em aviso e de 90% em perigo.
+ * A mesma nos cartões de uso da conta (Superadmin › Clientes) e no resumo da conta do Atendimento.
+ */
+export function usageTone(pct: number): 'accent' | 'warning' | 'danger' {
+    if (pct >= 90) return 'danger';
+    return pct >= 70 ? 'warning' : 'accent';
+}
+
+/**
  * Pílula da situação de uma cobrança ou assinatura, igual no app (Plano e cobrança) e no Superadmin (Cobranças e a aba
  * Cobranças da conta): paga e ativa em verde, vencida em vermelho, pendente em amarelo, teste e cortesia em azul, as
  * demais (cancelada, estornada...) neutras.

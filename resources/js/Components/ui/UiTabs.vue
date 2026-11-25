@@ -4,10 +4,10 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 /**
  * Abas da página (role tab), com o v-model na chave da aba ativa e `count` entre parênteses. Sem espaço (celular), a
  * linha rola de lado: a aba ativa entra na tela ao abrir e a borda direita esmaece enquanto houver abas escondidas (como
- * as abas de página, UiPageTabs). Teclado: só a aba ativa entra no Tab; ← → Home End mudam de aba. `label`: o nome do
- * grupo de abas para o leitor de tela.
+ * as abas de página, UiPageTabs). Teclado: só a aba ativa entra no Tab; ← → Home End mudam de aba. `label`
+ * (obrigatório, como no UiPageTabs): o nome do grupo de abas para o leitor de tela ("Seções do envelope").
  */
-defineProps<{ tabs: { key: string; label: string; count?: number }[]; label?: string }>();
+defineProps<{ tabs: { key: string; label: string; count?: number }[]; label: string }>();
 const model = defineModel<string>();
 
 const list = ref<HTMLElement | null>(null);

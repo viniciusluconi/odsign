@@ -3,7 +3,7 @@ import { ChevronRight } from '@/icons';
 
 /**
  * Trilho de etapas ("Configurar envelope › Adicionar campos"), no FocusLayout: as etapas já feitas viram link (com
- * `href`), a atual em 500 com aria-current="step" e as próximas em grafite.
+ * `href`), a atual em 600 ultramar com aria-current="step" e as próximas em grafite.
  */
 defineProps<{ steps: { label: string; href?: string }[]; current: number }>();
 </script>
