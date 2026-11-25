@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## [1.1.6] — 25/11/2026
+
+### Notas da revisão
+
+...
+
+### Alterações realizadas
+
+- ...
+
 ## [1.1.5] — 23/11/2026
 
 ### Notas da revisão
