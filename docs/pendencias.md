@@ -60,6 +60,18 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - O Fale conosco do site (pela API pública) envia e-mail aos usuários Superadmin ativos (sem tela própria de mensagens).
 - Pontos encontrados ao escrever a ajuda (comportamento atual do app, documentado como está): erros de `errors.envelope` (limite mensal atingido, correção após assinatura) não aparecem na tela do editor; páginas 404/410 dos links de assinatura são as padrão do Laravel; sem `lang/pt_BR/validation.php` (mensagens padrão em inglês); cota de WhatsApp não é conferida antes do envio (SMS é); certificado não cita os códigos por WhatsApp/SMS; tokens de API não podem ser revogados pelo app; ações em lote aparecem mesmo sem a funcionalidade no plano (servidor responde 403); ~~o seletor de arquivos não oferece xls/xlsx/ppt/pptx, embora o servidor aceite~~ (resolvido em 15/11/2026: o servidor aceita só os formatos de texto da tela e da ajuda, `DocumentConverter::OFFICE`; ver `docs/modulos/docx-conversion.md`).
 
+### Google Ads, conversões e Perfil da Empresa (25/11/2026, `docs/relatorios/2026-11-google-ads.md`)
+
+- Feito: descrição nova do Perfil da Empresa do ODSign (sem "Orvya Digital", selo ICP-Brasil da plataforma, sem foto do
+  documento nem SMS); campanha de pesquisa de R$ 10/dia no ar (ID 24542708778, Maximizar cliques com CPC máximo de
+  R$ 2,50, 13 palavras-chave e negativas, um anúncio responsivo, quatro sitelinks, cinco frases de destaque, sem recurso
+  de local). Falta: confirmar a forma de pagamento da conta (aviso do Google); verificação do anunciante (nome e
+  logotipo nos anúncios); redes sociais e serviços no Perfil; no site, trocar o telefone e tirar o endereço do escritório
+  do JSON-LD Organization.
+- Depois da Política de privacidade 2.11: criar as seis ações de conversão (o Google pede o aceite das políticas de dados
+  do cliente), ligar os identificadores de clique, a integração Google Ads e a importação programada do `google.csv`, e
+  trocar a meta da campanha para Cadastro e Pagamento.
+
 ### Alinhamento para a divulgação (18/11/2026, `docs/relatorios/2026-11-alinhamento.md`)
 
 - Esperando o dono: o bloco `/orvya` no Caddy (item 3.1); a recompensa da indicação (o código por conta e a antifraude
