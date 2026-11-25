@@ -1,7 +1,7 @@
 # Fontes do ODSign
 
-Desde 25/11/2026 (decisão do dono) o app, o Superadmin, as páginas de assinatura, as páginas públicas, os e-mails e tudo o
-que o ODSign gera em PDF usam a **Amazon Ember** (Dalton Maag para a Amazon): **Amazon Ember** no texto e **Amazon Ember
+Desde 25/11/2026 (decisão do dono) o app, o Superadmin, as páginas de assinatura, as páginas públicas, os e-mails, tudo o
+que o ODSign gera em PDF e as imagens geradas usam a **Amazon Ember** (Dalton Maag para a Amazon): **Amazon Ember** no texto e **Amazon Ember
 Display** nos títulos. Vieram do kit "Amazon Typefaces Complete Font Set" (março de 2020) enviado pelo dono.
 
 **Licença.** O guia do kit (`Amazon-Ember-Licensing-Guidelines.pdf`) libera as fontes às equipes internas da Amazon, e os
@@ -10,8 +10,8 @@ daltonmaag.com/eula). O ODSign não é da Amazon: o dono foi avisado em 25/11/20
 risco. Para reduzir a modificação, os WOFF2 da web são os do kit, sem alteração; só a Medium foi reempacotada de TTF para
 WOFF2 (mesmas tabelas), e a TCPDF converte os TTF para o formato dela, como faz com qualquer fonte.
 
-As fontes do próprio arquivo enviado para assinatura nunca mudam. As imagens geradas seguem na **Roboto** (SIL OFL 1.1,
-`OFL-Roboto.txt`). Nenhum arquivo vem de serviço externo: tudo sai desta pasta. As cinco fontes manuscritas
+As fontes do próprio arquivo enviado para assinatura nunca mudam. A Roboto saiu de vez em 25/11/2026 (arquivos e pilhas).
+Nenhum arquivo vem de serviço externo: tudo sai desta pasta. As cinco fontes manuscritas
 (`@fontsource/dancing-script`, `great-vibes`, `allura`, `sacramento` e `caveat`, importadas em `resources/css/app.css`) só
 desenham a assinatura digitada. No iPhone ficam os estilos nativos do SwiftUI com o tamanho de texto escolhido pelo
 usuário. O site e a central de ajuda ficam fora deste repositório.
@@ -59,10 +59,9 @@ pilha, sem `@font-face`.
   nas rubricas, no selo dos campos de assinatura, no texto dos campos preenchidos e nos PDFs de exemplo da demonstração
   (`DemoSeeder`, `ReviewAccount`). Ficam fora do Pint (`pint.json`).
 
-## Imagens geradas (`web/Roboto-latin-normal.woff2`)
+## Imagens geradas
 
-`scripts/whatsapp-headers` (cabeçalhos dos modelos do WhatsApp) segue com a Roboto: o arquivo variável do Fontsource
-(`@fontsource-variable/roboto` 5.3.0); como regerar, no README de lá. `Roboto-latin-ext-normal`, `Roboto-latin-italic` e
-`Roboto-latin-ext-italic` ficaram da Roboto no app (22 a 23/11/2026) e não são carregados.
+`scripts/whatsapp-headers` (cabeçalhos dos modelos do WhatsApp, em `public/whatsapp`) usa a Amazon Ember Regular no texto
+e a Display Regular e Bold no título, os WOFF2 de `web/amazon-ember`; como regerar, no README de lá.
 
 Os tamanhos e pesos de cada papel estão no [design system](../../docs/design-system.md#tipografia).
