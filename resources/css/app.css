@@ -17,9 +17,9 @@
 @source '../views/**/*.blade.php';
 
 
-/* Famílias no tema compartilhado (theme.css e tokens.css): font-sans e font-mono usam a SF Pro Text e font-display a SF Pro Display (fonts.css). Títulos de página
-   e de seção grandes (h1 e h2) usam a de display, feita para 20 px ou mais; h3 e h4, quase sempre de 12 a 16 px, ficam na
-   Text. O peso vem de cada um (600 em display e títulos, 500 em subtítulos). */
+/* Famílias no tema compartilhado (theme.css e tokens.css): font-sans, font-mono e font-display usam a Inter Tight
+   (fonts.css, desde 25/11/2026). Títulos de página e de seção grandes (h1 e h2) usam font-display, para poder voltar a ter
+   uma família própria; h3 e h4 ficam na de texto. O peso vem de cada um (600 em display e títulos, 500 em subtítulos). */
 @layer base {
     h1,
     h2 {

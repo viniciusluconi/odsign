@@ -11,8 +11,7 @@ const publicOrigin = process.env.VITE_PUBLIC_ORIGIN ? new URL(process.env.VITE_P
 export default defineConfig({
     plugins: [
         laravel({
-            // A Roboto fica só no e-mail (Vite::asset no layout): entrada própria para seguir no manifesto.
-            input: ['resources/css/app.css', 'resources/js/app.ts', 'resources/fonts/web/Roboto-latin-normal.woff2'],
+            input: ['resources/css/app.css', 'resources/js/app.ts'],
             refresh: true,
         }),
         vue({

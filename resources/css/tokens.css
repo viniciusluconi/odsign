@@ -80,8 +80,8 @@
     --ui-shadow-menu: 0 8px 28px -9px color-mix(in srgb, var(--nanquim) 24%, transparent);
     --ui-shadow-modal: 0 22px 70px -16px color-mix(in srgb, var(--nanquim) 32%, transparent);
 
-    --ods-font-family: 'SF Pro Text', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    --ods-font-display: 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --ods-font-family: 'Inter Tight', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --ods-font-display: 'Inter Tight', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     --radius-sm: var(--ui-radius-small);
     --radius-md: var(--ui-radius-control);
     --radius-lg: var(--ui-radius-panel);

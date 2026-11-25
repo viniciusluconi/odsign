@@ -1,71 +1,69 @@
 # Fontes do ODSign
 
-Desde 23/11/2026 (pedido do dono) o app, o Superadmin, as páginas de assinatura e as páginas públicas usam a **SF Pro**
-(Apple): **SF Pro Text** no corpo e nos controles e **SF Pro Display** nos títulos e números grandes. Os e-mails, as
-imagens geradas e os PDFs gerados seguem na **Roboto** (Google, SIL Open Font License 1.1, `OFL-Roboto.txt`), da decisão
-de 22/11/2026. Nenhum arquivo vem de serviço externo: tudo sai desta pasta. As cinco fontes manuscritas
-(`@fontsource/dancing-script`, `great-vibes`, `allura`, `sacramento` e `caveat`, importadas em `resources/css/app.css`) só
-desenham a assinatura digitada. No iPhone, por ora, ficam os estilos nativos do SwiftUI (a própria SF Pro do sistema) com
-o tamanho de texto escolhido pelo usuário. O site e a central de ajuda ficam fora deste repositório.
+Desde 25/11/2026 (pedido do dono) o app, o Superadmin, as páginas de assinatura e as páginas públicas usam a **Inter
+Tight** (Google Fonts, SIL Open Font License 1.1, `OFL-InterTight.txt`), uma família só no corpo e nos títulos. Os
+e-mails usam a **Arial** do sistema de quem lê, e a trilha de assinaturas e o comprovante (DomPDF) usam a **Arimo** (SIL
+OFL 1.1, `OFL-Arimo.txt`), a versão aberta da Arial, com as mesmas larguras, que pode ser incorporada ao PDF. As páginas
+do documento (TCPDF: carimbo, rubricas, selo e texto dos campos), o PDF de teste do selo e as imagens geradas seguem na
+**Roboto** (SIL OFL 1.1, `OFL-Roboto.txt`). Nenhum arquivo vem de serviço externo:
+tudo sai desta pasta. As cinco fontes manuscritas (`@fontsource/dancing-script`, `great-vibes`, `allura`, `sacramento` e
+`caveat`, importadas em `resources/css/app.css`) só desenham a assinatura digitada. No iPhone ficam os estilos nativos do
+SwiftUI com o tamanho de texto escolhido pelo usuário. O site e a central de ajuda ficam fora deste repositório.
 
-Antes: Roboto em tudo (22 a 23/11/2026); pilha do sistema na web e DejaVu Sans nos PDFs (19 a 22/11/2026); antes ainda
-Commissioner, DM Sans, Museo Sans, Mona Sans, Inter e Outfit (`docs/design-system.md#tipografia`).
+Antes: SF Pro no app e Roboto nos e-mails e PDFs (23 a 25/11/2026); Roboto em tudo (22 a 23/11/2026); pilha do sistema
+na web e DejaVu Sans nos PDFs (19 a 22/11/2026); antes ainda Commissioner, DM Sans, Museo Sans, Mona Sans, Inter e Outfit
+(`docs/design-system.md#tipografia`).
 
-## Web (`web/sf-pro/`)
+## Web (`web/inter-tight/`)
 
-Arquivos estáticos do kit "SF Pro — kit web (WOFF2)" enviado pelo dono em 23/11/2026, recorte `woff2-latin` (latim
-completo: português, o latino estendido dos nomes, pontuação, R$ e €): `SF-Pro-Text-Regular`, `-RegularItalic`,
-`-Medium`, `-Semibold`, `-SemiboldItalic` e `-Bold`, e `SF-Pro-Display-Regular`, `-Semibold` e `-Bold` (`.woff2`, cerca de
-80 KB cada; o navegador baixa só os pesos usados na tela). Declarados em `resources/css/fonts.css`, importado por
-`resources/css/app.css` e publicado com hash pelo Vite. As pilhas ficam em `resources/css/tokens.css`
-(`--ods-font-family` e `--ods-font-display`) e `resources/js/tokens.json`. Para outro peso, copie o arquivo do mesmo kit e
-declare a face em `fonts.css`.
+`InterTight-latin-normal.woff2` e `InterTight-latin-italic.woff2`: os arquivos variáveis de `google/fonts`
+(`ofl/intertight/InterTight[wght].ttf` e `InterTight-Italic[wght].ttf`, eixo de peso de 100 a 900), recortados com
+`pyftsubset` para o latim com o latino estendido dos nomes, pontuação, R$ e € (`U+0000-024F`, `U+0259`, `U+02B0-036F`,
+`U+1E00-1EFF`, `U+2000-206F`, `U+20A0-20C0`, `U+2100-215F`, `U+2190-21FF`, `U+2212`, `U+2215`, `U+FEFF`, `U+FFFD`),
+todos os recursos tipográficos mantidos (`tnum` dos algarismos tabulares), em WOFF2 (cerca de 130 KB cada; o navegador
+baixa o itálico só quando aparece). Declarados em `resources/css/fonts.css`, importado por `resources/css/app.css` e
+publicado com hash pelo Vite. As pilhas ficam em `resources/css/tokens.css` (`--ods-font-family` e `--ods-font-display`,
+as duas com a Inter Tight) e `resources/js/tokens.json`.
 
-**Licença:** os arquivos dizem "Your use of the San Francisco font is subject to the terms of the applicable iOS Software
-License Agreement". A Apple licencia a SF Pro para interfaces das plataformas Apple; servi-la como fonte web a todos os
-clientes foi decisão do dono, ciente disso, em 23/11/2026. Não reutilize estes arquivos no site, na central de ajuda, nos
-e-mails ou nos PDFs sem nova decisão.
+As duas faces declaram métricas verticais fixas (`ascent-override: 96.875%`, `descent-override: 24.1211%`,
+`line-gap-override: 0%`): a ascendente é a do hhea (1984 em 2048) e a descendente é a ascendente menos a altura das
+maiúsculas (1984 − 1490 = 494 em 2048, igual à do hhea), para o texto ficar centrado na linha, com os ícones, em qualquer
+sistema. Se trocar os arquivos, confira o hhea e o `sCapHeight` e recalcule (`docs/design-system.md#tipografia`).
 
-Todas as faces declaram métricas verticais fixas (`ascent-override: 95.2148%`, `descent-override: 24.7559%`,
-`line-gap-override: 0%`): a ascendente é a do hhea (1950 em 2048) e a descendente é a ascendente menos a altura das
-maiúsculas (1950 − 1443 = 507 em 2048), para o texto ficar centrado na linha, com os ícones, em qualquer sistema. Se trocar
-os arquivos, confira o hhea e o `sCapHeight` e recalcule (`docs/design-system.md#tipografia`).
+## E-mails
 
-## E-mails (`web/`)
+Sem arquivo de fonte: a pilha `Arial, Helvetica, sans-serif` nos estilos inline (`resources/views/mail/envelope.blade.php`
+e o tema de `resources/views/vendor/mail/html/themes/default.css`). A Arial tem 400 e 700: os textos em 500 e 600 do
+layout saem no regular e no negrito.
 
-`Roboto-latin-normal.woff2`: o arquivo variável do Google Fonts pelo Fontsource (`@fontsource-variable/roboto` 5.3.0,
-`roboto-latin-wght-normal.woff2`, eixo de peso de 100 a 900). Entrada própria do Vite (`vite.config.ts`) para seguir no
-manifesto: o e-mail (`resources/views/mail/envelope.blade.php`) aponta para ele por `Vite::asset`, com as métricas fixas
-da Roboto (`ascent-override: 92.7734%`, `descent-override: 21.6797%`, 1900 e 444 em 2048); sem o manifesto, ou no cliente
-que não baixa fontes, fica a próxima da pilha. `Roboto-latin-ext-normal`, `Roboto-latin-italic` e
-`Roboto-latin-ext-italic` ficaram da Roboto no app (22 a 23/11/2026) e não são carregados.
+## Trilha e comprovante (raiz desta pasta)
 
-## PDFs (raiz desta pasta)
+`Arimo-Regular`, `Arimo-Bold` e `Arimo-Italic` (nomes PostScript iguais aos dos arquivos): instâncias de `google/fonts`
+`ofl/arimo/Arimo[wght].ttf` e `Arimo-Italic[wght].ttf` com `fontTools.varLib.instancer` (wght 400 e 700; o itálico em
+400), com a tabela `name`, o `usWeightClass`, o `fsSelection` e o `macStyle` ajustados e sem a `STAT`.
 
-`Roboto-Regular`, `Roboto-Bold` e `Roboto-Italic` (nomes PostScript iguais aos dos arquivos): instâncias de `google/fonts`
-`ofl/roboto/Roboto[wdth,wght].ttf` e `Roboto-Italic[wdth,wght].ttf` com `fontTools.varLib.instancer` (wdth 100; wght 400
-e 700; o itálico em wght 400), com a tabela `name` e o `usWeightClass` ajustados.
+- DomPDF (`resources/views/pdf/certificate.blade.php`, família `Arimo`): Regular no normal, Bold no negrito e Italic no
+  itálico. Altura da fonte: ascendente 1854 e descendente −434 em 2048 (hhea), 1,1172 em; o `PdfService` usa
+  `fontHeightRatio` 1/1,1172, e as entrelinhas do CSS valem o que está escrito. O DomPDF guarda as métricas em
+  `storage/fonts` na primeira vez.
 
-- DomPDF (`resources/views/pdf/certificate.blade.php`, família `Roboto`): Regular no normal, Bold no negrito e Italic no
-  itálico. Altura da fonte: ascendente 1900 e descendente −500 em 2048 (hhea), 1,1719 em; o `PdfService` usa
-  `fontHeightRatio` 1/1,1719, e as entrelinhas do CSS valem o que está escrito. O teste do selo (`SealService`) usa a
-  Regular. O DomPDF guarda as métricas em `storage/fonts` na primeira vez.
+## Roboto (páginas do documento, teste do selo e imagens)
 
-## Páginas do documento na TCPDF (`tcpdf/`)
-
-`roboto` e `robotob` (`.php` + `.z` + `.ctg.z`), geradas dos TTF acima com
-`TCPDF_FONTS::addTTFfont(<ttf>, 'TrueTypeUnicode', '', 32, <pasta>)`. `App\Services\Pdf\Roboto::register()` as registra
-como a família `roboto` (normal e `B`) no carimbo do envelope, nas rubricas, no selo dos campos de assinatura, no texto dos
-campos preenchidos e nos PDFs de exemplo da demonstração (`DemoSeeder`, `ReviewAccount`). Ficam fora do Pint (`pint.json`).
-
-## Imagens geradas
-
-`scripts/whatsapp-headers` (cabeçalhos dos modelos do WhatsApp) usa `web/Roboto-latin-normal.woff2`; como regerar, no
-README de lá.
+- `Roboto-Regular`, `Roboto-Bold` e `Roboto-Italic` (raiz): instâncias de `google/fonts` `ofl/roboto/Roboto[wdth,wght].ttf`
+  e `Roboto-Italic[wdth,wght].ttf` com `fontTools.varLib.instancer` (wdth 100; wght 400 e 700; o itálico em 400). O PDF
+  de exemplo do teste do selo (`SealService`) usa a Regular.
+- `tcpdf/`: `roboto` e `robotob` (`.php` + `.z` + `.ctg.z`), geradas desses TTF com
+  `TCPDF_FONTS::addTTFfont(<ttf>, 'TrueTypeUnicode', '', 32, <pasta>)`. `App\Services\Pdf\Roboto::register()` as
+  registra como a família `roboto` (normal e `B`) no carimbo do envelope, nas rubricas, no selo dos campos de assinatura,
+  no texto dos campos preenchidos e nos PDFs de exemplo da demonstração (`DemoSeeder`, `ReviewAccount`). Ficam fora do
+  Pint (`pint.json`).
+- `web/Roboto-latin-normal.woff2`: o arquivo variável do Fontsource (`@fontsource-variable/roboto` 5.3.0), usado por
+  `scripts/whatsapp-headers` (cabeçalhos dos modelos do WhatsApp; como regerar, no README de lá). `Roboto-latin-ext-normal`,
+  `Roboto-latin-italic` e `Roboto-latin-ext-italic` ficaram da Roboto no app (22 a 23/11/2026) e não são carregados.
 
 ## Como regerar
 
-Com `fonttools` (num contêiner `python:3.12-slim`, `pip install fonttools`): `varLib.instancer` como acima. Os WOFF2 vêm
-prontos do Fontsource. Depois, os arquivos da TCPDF como acima.
+Num contêiner `python:3.12-slim` com `pip install fonttools brotli`: `pyftsubset` (web) e `varLib.instancer` (TTF) como
+acima. Depois, os arquivos da TCPDF no contêiner do app.
 
 Os tamanhos e pesos de cada papel estão no [design system](../../docs/design-system.md#tipografia).

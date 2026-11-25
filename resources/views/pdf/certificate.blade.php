@@ -76,13 +76,14 @@
 <meta charset="utf-8">
 <title>{{ $isTrail ? 'Trilha de assinaturas' : 'Comprovante de conclusão' }} — {{ $id }}</title>
 <style>
-    {{-- Roboto (resources/fonts): Regular no normal, Bold no negrito e Italic no itálico. --}}
-    @font-face { font-family: 'Roboto'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/Roboto-Regular.ttf') }}') format('truetype'); }
-    @font-face { font-family: 'Roboto'; font-style: normal; font-weight: bold; src: url('{{ resource_path('fonts/Roboto-Bold.ttf') }}') format('truetype'); }
-    @font-face { font-family: 'Roboto'; font-style: italic; font-weight: normal; src: url('{{ resource_path('fonts/Roboto-Italic.ttf') }}') format('truetype'); }
+    {{-- Arimo (resources/fonts), a versão aberta da Arial (as mesmas larguras), desde 25/11/2026: Regular no normal, Bold no
+         negrito e Italic no itálico. --}}
+    @font-face { font-family: 'Arimo'; font-style: normal; font-weight: normal; src: url('{{ resource_path('fonts/Arimo-Regular.ttf') }}') format('truetype'); }
+    @font-face { font-family: 'Arimo'; font-style: normal; font-weight: bold; src: url('{{ resource_path('fonts/Arimo-Bold.ttf') }}') format('truetype'); }
+    @font-face { font-family: 'Arimo'; font-style: italic; font-weight: normal; src: url('{{ resource_path('fonts/Arimo-Italic.ttf') }}') format('truetype'); }
     /* A4 = 794 × 1123 px. Cabeçalho a 52 px do topo, conteúdo a partir de 123 px, rodapé a 34 px da base. */
     @page { margin: 123px 72px 84px 72px; }
-    body { font-family: "Roboto", sans-serif; margin: 0; color: #0E132F; font-size: 10.5px; line-height: 15px; }
+    body { font-family: "Arimo", sans-serif; margin: 0; color: #0E132F; font-size: 10.5px; line-height: 15px; }
     table { width: 100%; border-collapse: collapse; }
     td { vertical-align: top; padding: 0; }
     b { font-weight: bold; }
@@ -97,8 +98,8 @@
     #header .t { font-size: 11.5px; line-height: 16px; font-weight: bold; text-align: right; }
     #header .s { font-size: 10px; line-height: 14px; color: #575D6F; text-align: right; }
     #footer { position: fixed; bottom: -50px; left: 0; right: 0; height: 12px; padding-top: 10px; border-top: 1px solid #DADCE3; font-size: 9.5px; line-height: 12px; color: #575D6F; }
-    /* Imagens e inline-blocks com vertical-align em comprimento: o DomPDF os posiciona pela altura inteira da fonte (1,1719 em
-       na Roboto). */
+    /* Imagens e inline-blocks com vertical-align em comprimento: o DomPDF os posiciona pela altura inteira da fonte (1,1172 em
+       na Arimo). */
     #footer img { width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
     #footer .r { text-align: right; }
 
