@@ -23,17 +23,19 @@ regras de cada tela estão em `docs/superadmin.md`; os controllers em `app/Http/
 | Espaçamento de página | `resources/js/Layouts/WorkspaceLayout.vue`, `resources/js/Layouts/SuperadminLayout.vue` e `resources/css/workspace.css` | Cabeçalho e conteúdo usam o mesmo `.ods-frame`. A coluna da página ocupa o espaço disponível ao lado do menu, que passa a 72 px quando recolhido na escala padrão. Abaixo de 1024 px, o menu abre sob o cabeçalho e a página ocupa a largura do quadro. |
 | Título e ações da página | `ui/UiPageHeader.vue` pelo slot `actions` do layout | uma ação principal (primary) por página; ações que só valem numa aba aparecem só nela (Cobranças, WhatsApp) |
 | Voltar das páginas de detalhe | `back` do `SuperadminLayout` | `{ href, label }`; com `action`, volta sem nova visita (a página de uma integração, que é uma aba com `useTabUrl` em `push`) |
-| Cabeçalho de detalhe | `Superadmin/DetailHeader.vue` (novo) | avatar ou ícone (slot `avatar`, lg), nome 20/24 px, pílulas (`badges`), dados (slot padrão), ações (`actions`, no celular numa linha própria) e a faixa de baixo (`footer`): conta, usuário, integração e Origem dos clientes. Com `back`, o layout não mostra o título nem o slot `actions`: a página com voltar traz o próprio `DetailHeader` |
+| Cabeçalho de detalhe | `Superadmin/DetailHeader.vue` (novo) | avatar ou ícone (slot `avatar`, lg), nome 20/24 px, pílulas (`badges`), dados (slot padrão), ações (`actions`, no celular numa linha própria) e a faixa de baixo (`footer`): conta, usuário, integração e Origem dos clientes. Com `back`, o layout não mostra o título nem o slot `actions`: a página com voltar traz o próprio `DetailHeader`, cujo nome é o `h1` da página (desde 25/11/2026) |
 | Indicadores | `Components/StatCard.vue` dentro de `Superadmin/StatGrid.vue` (novo em 20/11/2026) | no topo, na faixa única `StatGrid` (2 colunas no celular; `columns` 4 a partir do `xl`, 3 a partir do `sm`; com número ímpar, o último cartão ocupa a linha enquanto há 2 colunas; `mb-6`), nunca a grade escrita à mão; clicáveis quando levam a um filtro. Indicadores de toda a página ficam acima das abas (Clientes); os de uma aba com rota própria, abaixo delas (Planos). Hoje usa a mesma faixa (sem o fundo tingido) |
 | Abas | `ui/UiPageTabs.vue` (importado como `PageTabs`), `Superadmin/useTabUrl.ts` | aba no endereço (`?tab=`), também nas páginas da conta e do usuário; abas de rota própria pelo `href` (`planTabs.ts`, `settingsTabs.ts`) |
 | Grupo dentro da tabela | `Superadmin/TableGroupRow.vue` (novo) | nome do grupo em caixa-alta numa linha `scope="rowgroup"`, um `<tbody>` por grupo: Integrações › Visão geral, Mensagens do WhatsApp e do SMS |
 | Saída de processo | `Superadmin/LogOutput.vue` (novo) | registro da troca de versão e dos pedidos ao agente do host: nanquim, 12 px, quebra a linha, rola até 256 px (`tall` 320), foco pelo Tab e nome para o leitor de tela |
-| Ação em texto no cabeçalho do cartão | `ui/UiButton.vue` `variant="link"` | "Ver todos", "Trocar plano", "Gerenciar", "Mostrar menos", "Trocar": com a área de toque (`.ods-hit`), nunca o `<button class="text-accent-600 hover:underline">` solto |
+| Ação em texto no cabeçalho do cartão | `ui/UiButton.vue` `variant="link"` | "Ver todos", "Trocar plano", "Gerenciar", "Mostrar menos", "Trocar"; também os links de ação soltos ("Abrir conta" no Log, "Ver a conversa", "Ver as cobranças vencidas", "Editar os textos em SMS › Mensagens", "Mudar em Planos", "Conectar minha assinatura Codex", "Restaurar o texto padrão", "Ver os eventos do webhook", "Ver arquivos pendentes") e a ação do `UiAlert` (slot `action`, "Configurar o Asaas"): com a área de toque (`.ods-hit`), nunca o `<button class="text-accent-600 hover:underline">` ou o `<Link>` solto. Link no meio de uma frase continua link de texto |
+| Botão desabilitado | `ui/UiTooltip.vue` | todo botão que pode ficar desabilitado diz o motivo pelo `UiTooltip` (o leitor de tela o ouve no botão); no rodapé de gaveta ou janela, o botão de dentro leva `max-sm:w-full`. Nunca o `v-tooltip` num botão desabilitado (não abre) |
+| Envio de teste | `Superadmin/TestSend.vue` (novo em 25/11/2026) | o grupo "Enviar teste" das gavetas de ação do WhatsApp e do SMS: legenda, a frase do que o teste usa, o celular e o botão (no celular, embaixo), com o motivo de não poder testar (`blocked`) escrito embaixo e na dica |
 | Busca e filtros | `ui/UiFilterBar.vue` (com `clearable`), `Superadmin/SearchInput.vue`, `Superadmin/ViewPills.vue`, `ui/UiFilterMenu.vue`, `Superadmin/RemotePicker.vue` | busca → filtros → "Limpar filtros" (do próprio `UiFilterBar`, num pedido só); o estado vazio com filtros repete o "Limpar filtros" |
 | Seleção em lote | `ui/UiBulkBar.vue` (novo) | faixa entre os filtros e a tabela: quantos, as ações (`UiButton size="sm"`, Excluir em secondary-danger) e "Limpar seleção"; a caixa do cabeçalho é o `UiCheckbox` com `indeterminate` |
 | Tabela | `ui/UiDataTable.vue` com `.ods-table` e a paginação pelo `meta` (também em Envios com falha e no Histórico de SMS desde 20/11/2026; o funil da Origem dos clientes também está nele) | célula principal `w-full max-w-0` (em todas as larguras quando há 6 colunas ou mais no `xl`: Planos, Cupons, Faturas, Assinaturas), secundárias `hidden …:table-cell` repetidas sob a primeira coluna (`…:hidden`), ⋮ pelo `UiRowMenu`, abrir a linha por `UiButton icon` (seta de 24 no botão de 40) |
-| Criar e editar | `ui/UiDrawer.vue` | rodapé [Cancelar] [Principal]; carregamento com o spinner e erro com **Tentar de novo** (usos do cupom, ajustes próprios) |
-| Confirmação | `Superadmin/ConfirmDialog.vue` + `useConfirm.ts` | todo o que não tem volta ou para algo na hora: desligar integração, provedor de SMS, WhatsApp e aplicativo OAuth; trocar o número que envia; excluir modelo da Meta; remover o certificado do selo; revogar membro da equipe; suspender, descartar job, cancelar cobrança |
+| Criar e editar | `ui/UiDrawer.vue` | rodapé [Cancelar] [Principal]; carregamento com o spinner e erro com **Tentar de novo** (usos do cupom, ajustes próprios, modelos do Enviar modelo do Chat) |
+| Confirmação | `Superadmin/ConfirmDialog.vue` + `useConfirm.ts` | todo o que não tem volta ou para algo na hora: desligar integração, provedor de SMS, WhatsApp e aplicativo OAuth; trocar o número que envia; excluir modelo da Meta; mandar modelos para a análise da Meta (recomendados e das jornadas, desde 25/11/2026, com a lista no slot); remover o certificado do selo; revogar membro da equipe; suspender, descartar job, cancelar cobrança |
 | Primeiros passos do canal | `Superadmin/SetupSteps.vue` (novo) | passos numerados com o ícone de situação de 20 (feito em verde, pendente no círculo tracejado em ink-500), título, frase e a ação ao lado do passo que falta; some quando todos estão feitos (WhatsApp e SMS) |
 | Canal sem conexão | `Superadmin/ChannelSetup.vue` (novo) | o cartão "Conecte o … da plataforma" (ícone lg em névoa, o que o canal faz, o passo a passo e a ação), fora da própria aba Conexão; sem conexão, as ações do cabeçalho que dependem dela não aparecem |
 | Perfil de acesso da equipe | `Superadmin/ModuleAccess.vue` (novo) | perfis prontos em pílulas (qualquer ajuste vira "Personalizado") e a chave de cada módulo; a do próprio acesso à Equipe travada |
@@ -46,6 +48,54 @@ regras de cada tela estão em `docs/superadmin.md`; os controllers em `app/Http/
 | Aviso | `ui/UiAlert.vue` | nunca a caixa colorida escrita à mão (pedido em andamento da VPS) |
 
 ## Integridade
+
+### Revisão de 25/11/2026 08:39
+
+**Status: íntegro.** A revisão foi feita pelo código, porque a IA não vê as telas. Larguras de 390 px, 1024, 1280 e 1534 × 694 foram conferidas pelas classes, sem medição no navegador. Nenhum arquivo PHP, rota, prop do Inertia, permissão, regra de negócio ou texto jurídico mudou.
+
+**Achados**
+
+1. Acessibilidade: as páginas de detalhe (conta, usuário, integração e Origem dos clientes) não tinham `h1`. Com `back`, o layout esconde o título da seção, e o nome no `DetailHeader` era um `h2`.
+2. Botões desabilitados sem o motivo, contra a regra "desabilitado com a dica":
+   - Mover (lote de Usuários), Adicionar à equipe, Validar e ativar (selo), Enviar modelo (Chat);
+   - Ação ligada e Enviar teste (ação do WhatsApp), Enviar teste (ação do SMS);
+   - Criar modelos (Jornadas), Configurar webhook e Criar modelos recomendados (Visão geral e Conexão do WhatsApp), Criar recomendados e Novo modelo (Modelos);
+   - Alterar versão (Dashboard, com uma troca em andamento);
+   - no Atendimento, Nova conversa usava o `v-tooltip`, que não abre em botão desabilitado e não dizia o motivo.
+3. Padrões copiados no lugar de um componente:
+   - "Criar modelos recomendados" (WhatsApp) e "Criar os modelos das jornadas" eram confirmações num `UiModal` escrito à mão, contra o item 7 do Padrão das páginas;
+   - o grupo "Enviar teste" tinha dois desenhos nas ações do WhatsApp e do SMS (`fieldset` e campo médio de um lado, `div` e campo compacto do outro);
+   - dez links e botões em texto escritos à mão (`<Link class="text-accent-600 hover:underline">`, `<button>` de 12 px), sem a área de toque de 40 px. Estavam no Log, Lembretes por SMS, resumo da conta no Chat, Configurações das Revisões de IA, Configurações gerais, gaveta da ação do SMS, Conexão do WhatsApp, troca de versão, Envios com falha e no aviso do Asaas, este fora do slot `action` do `UiAlert`.
+4. Hierarquia: em Revisões de IA › Configurações, o único Salvar da aba era secundário, solto à esquerda e sem o aviso de alterações não salvas. Em Configurações gerais, Descartar era secundário (no padrão, a ação ao lado da principal é `ghost`).
+5. Estados: a gaveta Enviar modelo do Chat mostrava a falha ao carregar os modelos sem **Tentar de novo**.
+6. Toque: as variáveis da gaveta da ação do SMS eram pílulas de 24 px a 6 px uma da outra, sem `.ods-hit`.
+7. Glossário e datas:
+   - "Duplicar como novo" no ⋮ dos modelos do WhatsApp (a gaveta já dizia Duplicar);
+   - o grupo "Clientes" da busca global trazia só as contas, ao lado do grupo Usuários;
+   - datas com a barra " | " em frase ou detalhe: "a partir de" do cupom agendado, "Falhou" na confirmação de descartar job, linha do Histórico de versões.
+
+**Correções**
+
+- Novo `Components/Superadmin/TestSend.vue`, usado em `WhatsApp/WaActionDrawer.vue` e `Sms/SmsActionDrawer.vue`. Os dois usos foram trocados, e o motivo do bloqueio aparece embaixo e na dica.
+- `Superadmin/DetailHeader.vue`: o nome passou a `h1`, com as mesmas classes. O visual não muda porque `h1` e `h2` usam a mesma família em `app.css`. Vale para os quatro usos.
+- `UiTooltip` com o motivo em todos os botões do item 2: `UsersTab.vue`, `Team/Index.vue`, `Proofs/SealCertificatePanel.vue`, `WaChatTemplateDrawer.vue` (o motivo sai de `sendHint`), `WaActionDrawer.vue`, `WaJourneys.vue`, `WaOverview.vue`, `WaConnection.vue`, `WaTemplates.vue`, `SystemPanel.vue` e `WaChat.vue`. Nos rodapés, o botão de dentro leva `max-sm:w-full`.
+- As duas confirmações foram para o `ConfirmDialog` + `useConfirm`. Em `WhatsApp/Index.vue`, a lista dos modelos e o aviso da confirmação do celular (agora um `UiAlert`) ficam no slot. A janela só abre quando falta algum modelo.
+- Links e botões em texto trocados por `UiButton variant="link"`. O "Configurar o Asaas" foi para o slot `action` do `UiAlert`.
+- `Reviews/AiSettings.vue`: **Salvar configurações** é o principal, fica à direita como nos rodapés, aparece desabilitado sem alteração e mostra "Há alterações não salvas.". Em `Settings/General.vue`, Descartar passou a `ghost`.
+- `WaChatTemplateDrawer.vue`: **Tentar de novo** no slot `action` do aviso de falha ao carregar.
+- `Sms/SmsActionDrawer.vue`: as variáveis ganharam `.ods-hit`, a 8 px uma da outra.
+- "Duplicar" no ⋮ dos modelos e o grupo "Contas" na busca global (`SuperadminSearch.vue`).
+- `formatDateTime` no cupom agendado, na confirmação de descartar job (`FailedJobs.vue`) e no Histórico de versões. Também `formatDate(…, false)` no vencimento mais antigo do resumo da conta no Chat, que é data pura.
+- Documentação: este registro (tabela de padrões: `DetailHeader` como `h1`, ação em texto, botão desabilitado, `TestSend`, confirmação e Tentar de novo) e `docs/superadmin.md` (Padrão das páginas, itens 6 e 7).
+
+**Verificações executadas**: `vue_tsc`, `eslint` e `build` passaram durante o trabalho e no fim. A conclusão roda todas outra vez (testes PHP, Pint, tipos, lint e build).
+
+**Para decidir**
+
+- **Tabelas dentro de cartões**: os números conectados do WhatsApp, as etapas e as últimas etapas das Jornadas e os cadastros não concluídos da Origem usam `<div class="relative overflow-x-auto">` com a `ods-table` dentro de um `UiCard`, e o vazio é um `<p>`. O `UiDataTable` traz a moldura `ods-panel`, que dentro do cartão faria uma borda dupla. Unir pede uma variante sem moldura no kit (área "Componentes e design system").
+- **Ação na barra de filtros**: "Criar recomendados" (Modelos do WhatsApp) e "Comissão em CSV" (Parceiros) ficam dentro do `UiFilterBar`. Levá-los ao cabeçalho da página põe três botões no WhatsApp; a CSV depende do mês filtrado ao lado.
+- **Excluir modelo desativado**: no WhatsApp, Excluir fica desabilitado sem dica quando a Meta desativou o modelo (`DISABLED`). A dica certa depende de confirmar a regra da Meta.
+- Continuam valendo os itens das revisões anteriores (abaixo): voltar de WhatsApp e SMS, ⋮ da Equipe, confirmação ao encerrar sessões, faixa de introdução com ação, nota cinza das gavetas, senha definida pelo Superadmin, ações em destaque na conta, triagem do Atendimento e rótulo de grupo em caixa-alta.
 
 ### Revisão de 22/11/2026 22:40
 

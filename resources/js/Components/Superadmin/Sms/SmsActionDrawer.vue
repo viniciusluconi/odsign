@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { RotateCcw, Send } from '@/icons';
+import { RotateCcw } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
-import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
+import TestSend from '../TestSend.vue';
 import { asciiSms, measureSms, renderSms, smsVariables } from '@/lib/sms';
 import type { SmsAction, SmsVariable } from './types';
 
@@ -86,12 +86,13 @@ function sendTest() {
 
             <div>
                 <UiTextarea id="sms-body" v-model="form.body" label="Texto" :rows="5" :counter="640" :error="form.errors.body" />
-                <div class="mt-2 flex flex-wrap gap-1.5">
+                <!-- Variáveis em pílulas de 24 px: a área de toque de 40 (.ods-hit), a 8 px uma da outra. -->
+                <div class="mt-2 flex flex-wrap gap-2">
                     <button
                         v-for="v in offered"
                         :key="v.key"
                         type="button"
-                        class="rounded-full border px-2.5 py-1 text-xs"
+                        class="ods-hit rounded-full border px-2.5 py-1 text-xs"
                         :class="used.includes(v.key) ? 'border-accent-300 bg-accent-100 text-accent-600' : 'border-ink-100 text-ink-700 hover:bg-ink-050'"
                         v-tooltip="v.label"
                         @click="insert(v.key)"
@@ -101,7 +102,7 @@ function sendTest() {
                 </div>
                 <p v-if="missing.length" class="ods-error">O texto precisa ter {{ missing.map(tag).join(', ') }}.</p>
                 <p v-if="unknown.length" class="ods-error">Variável que esta ação não oferece: {{ unknown.map(tag).join(', ') }}.</p>
-                <button v-if="!isDefault" type="button" class="mt-2 inline-flex items-center gap-1 text-xs text-accent-600 hover:underline" @click="form.body = action.default"><RotateCcw :size="16" />Restaurar o texto padrão</button>
+                <UiButton v-if="!isDefault" variant="link" class="mt-2" @click="form.body = action.default"><RotateCcw :size="18" />Restaurar o texto padrão</UiButton>
             </div>
 
             <div>
@@ -115,17 +116,14 @@ function sendTest() {
                 </p>
             </div>
 
-            <fieldset class="rounded-sm border border-ink-100 p-4">
-                <legend class="ods-label px-1">Enviar teste</legend>
-                <p class="mb-3 text-xs text-ink-700">Envia o texto salvo com os valores de exemplo (e um código aleatório, nas ações de código). Funciona com a ação desligada.</p>
-                <div class="flex flex-wrap items-start gap-3">
-                    <div class="min-w-[220px] flex-1">
-                        <UiPhoneInput v-model="test.phone" aria-label="Celular para o teste" :error="test.errors.phone" />
-                    </div>
-                    <UiButton :loading="test.processing" :disabled="!test.phone || form.isDirty" @click="sendTest"><Send :size="20" />Enviar teste</UiButton>
-                </div>
-                <p v-if="form.isDirty" class="mt-2 text-xs text-ink-700">Salve as alterações antes de testar.</p>
-            </fieldset>
+            <TestSend
+                v-model:phone="test.phone"
+                description="Envia o texto salvo com os valores de exemplo (e um código aleatório, nas ações de código). Funciona com a ação desligada."
+                :processing="test.processing"
+                :error="test.errors.phone"
+                :blocked="form.isDirty ? 'Salve as alterações antes de testar: o teste usa o texto salvo.' : null"
+                @send="sendTest"
+            />
         </div>
         <template #footer>
             <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>

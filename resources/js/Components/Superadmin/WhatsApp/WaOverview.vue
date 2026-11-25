@@ -9,6 +9,7 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDate, relativeTime } from '@/lib/format';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import SetupSteps from '../SetupSteps.vue';
@@ -121,8 +122,12 @@ const alertEvent = computed(() => {
         <SetupSteps :steps="steps">
             <template #action="{ index: i }">
                 <UiButton v-if="i === 0" size="sm" @click="emit('tab', 'conexao')">Abrir a conexão</UiButton>
-                <UiButton v-else-if="i === 1" size="sm" :loading="subscribing" :disabled="!connection.configured" @click="subscribe"><Webhook :size="18" />Configurar webhook</UiButton>
-                <UiButton v-else-if="i === 2" size="sm" :disabled="!connection.configured" @click="emit('recommended')">Criar modelos recomendados</UiButton>
+                <UiTooltip v-else-if="i === 1" :text="connection.configured ? null : 'Conecte a conta da Meta (passo 1) antes de configurar o webhook.'">
+                    <UiButton size="sm" :loading="subscribing" :disabled="!connection.configured" @click="subscribe"><Webhook :size="18" />Configurar webhook</UiButton>
+                </UiTooltip>
+                <UiTooltip v-else-if="i === 2" :text="connection.configured ? null : 'Conecte a conta da Meta (passo 1) antes de criar os modelos.'">
+                    <UiButton size="sm" :disabled="!connection.configured" @click="emit('recommended')">Criar modelos recomendados</UiButton>
+                </UiTooltip>
                 <UiButton v-else size="sm" @click="emit('tab', 'actions')">Ver mensagens</UiButton>
             </template>
         </SetupSteps>

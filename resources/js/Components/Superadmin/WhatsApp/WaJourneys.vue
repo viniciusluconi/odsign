@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import { CircleAlert, CircleCheck } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
@@ -8,8 +8,11 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
-import UiModal from '@/Components/ui/UiModal.vue';
+import UiProgress from '@/Components/ui/UiProgress.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import ConfirmDialog from '../ConfirmDialog.vue';
+import { useConfirm } from '../useConfirm';
 import { formatDate, money } from '@/lib/format';
 import { TEMPLATE_TONE, type WaJourneySend, type WaJourneyStep, type WaJourneys } from './types';
 
@@ -26,13 +29,17 @@ const save = () => form.put(route('superadmin.whatsapp.journeys.update'), { pres
 
 // Modelos das jornadas (textos aprovados): criados na Meta de uma vez; cada ação fica ligada ao seu.
 const missing = computed(() => props.journeys.templates.filter((t) => !t.status).length);
-const confirmCreate = ref(false);
-const creating = ref(false);
+// Mandar os textos para a análise da Meta não tem volta: confirma no ConfirmDialog, como as outras ações do canal.
+const { request: confirmRequest, ask } = useConfirm();
 function createTemplates() {
-    router.post(route('superadmin.whatsapp.journeys.templates'), {}, {
-        preserveScroll: true,
-        onStart: () => (creating.value = true),
-        onFinish: () => ((creating.value = false), (confirmCreate.value = false)),
+    ask({
+        title: 'Criar os modelos das jornadas?',
+        body: [
+            'Os modelos que faltam vão para a análise da Meta (de minutos a 24 h) e cada ação de relacionamento fica ligada ao seu. Nada é enviado antes de a Meta aprovar e de as jornadas estarem ligadas.',
+            'A imagem da boas-vindas é enviada como amostra (é preciso o ID do app em WhatsApp › Conexão).',
+        ],
+        confirm: `Criar ${plural(missing.value, 'modelo', 'modelos')}`,
+        run: (done) => router.post(route('superadmin.whatsapp.journeys.templates'), {}, { preserveScroll: true, onFinish: done }),
     });
 }
 
@@ -96,7 +103,7 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
                 <dl class="space-y-3 text-sm">
                     <div>
                         <UiDetail label="Orçamento de marketing"><span class="font-medium tabular-nums">{{ money(journeys.budget_used) }} de {{ money(journeys.settings.budget) }}</span></UiDetail>
-                        <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-100"><div class="h-full rounded-full" :class="budgetPct >= 90 ? 'bg-warning-600' : 'bg-accent-600'" :style="{ width: `${budgetPct}%` }" /></div>
+                        <UiProgress class="mt-1.5" :value="budgetPct" :tone="budgetPct >= 90 ? 'warning' : 'accent'" />
                     </div>
                     <UiDetail label="Pessoas que pediram para parar"><span class="font-medium tabular-nums">{{ journeys.stopped }} de {{ journeys.users }}</span></UiDetail>
                     <UiDetail label="Contatos do chat do site que não querem ofertas"><span class="font-medium tabular-nums">{{ journeys.lead_stopped }} de {{ journeys.leads }}</span></UiDetail>
@@ -108,7 +115,9 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
 
         <UiCard title="Modelos das jornadas">
             <template #actions>
-                <UiButton size="sm" variant="primary" :disabled="!configured || !missing" @click="confirmCreate = true">{{ missing ? `Criar ${plural(missing, 'modelo', 'modelos')}` : 'Todos criados' }}</UiButton>
+                <UiTooltip :text="!configured && missing ? 'Conecte o WhatsApp na aba Conexão para criar os modelos.' : null">
+                    <UiButton size="sm" variant="primary" :disabled="!configured || !missing" @click="createTemplates">{{ missing ? `Criar ${plural(missing, 'modelo', 'modelos')}` : 'Todos criados' }}</UiButton>
+                </UiTooltip>
             </template>
             <ul class="grid grid-cols-1 gap-x-6 gap-y-2 md:grid-cols-2">
                 <li v-for="t in journeys.templates" :key="t.name" class="flex items-center justify-between gap-3 text-sm">
@@ -126,16 +135,7 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
             <p class="mt-3 text-xs text-ink-700">Textos aprovados na estratégia (sem rodapé e com a marca em negrito). A boas-vindas leva a imagem da marca no cabeçalho. Se a Meta mudar a categoria, só o custo muda.</p>
         </UiCard>
 
-        <UiModal v-model:open="confirmCreate" title="Criar os modelos das jornadas" size="md">
-            <div class="space-y-3 text-sm">
-                <p>Os modelos que faltam vão para a análise da Meta (de minutos a 24 h) e cada ação de relacionamento fica ligada ao seu. Nada é enviado antes de a Meta aprovar e de as jornadas estarem ligadas.</p>
-                <p class="text-ink-700">A imagem da boas-vindas é enviada como amostra (é preciso o ID do app em WhatsApp › Conexão).</p>
-            </div>
-            <template #footer>
-                <UiButton variant="ghost" @click="confirmCreate = false">Cancelar</UiButton>
-                <UiButton variant="primary" :loading="creating" @click="createTemplates">Criar {{ plural(missing, 'modelo', 'modelos') }}</UiButton>
-            </template>
-        </UiModal>
+        <ConfirmDialog v-model:request="confirmRequest" />
 
         <UiCard title="Ajustes">
             <form id="wa-journeys-form" class="space-y-4" @submit.prevent="save">

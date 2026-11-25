@@ -107,7 +107,7 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                 </UiCard>
             </div>
             <div class="min-w-0 lg:col-span-2">
-                <UiTabs v-model="tab" :tabs="[{ key: 'activity', label: 'Atividade' }, { key: 'sessions', label: 'Sessões', count: stats.sessions }, { key: 'features', label: 'Funcionalidades' }]" class="mb-4" />
+                <UiTabs v-model="tab" label="Seções do usuário" :tabs="[{ key: 'activity', label: 'Atividade' }, { key: 'sessions', label: 'Sessões', count: stats.sessions }, { key: 'features', label: 'Funcionalidades' }]" class="mb-4" />
                 <UiCard v-if="tab === 'activity'"><ActivityTimeline :items="activity" empty="Este usuário ainda não tem atividade registrada." /></UiCard>
                 <template v-else-if="tab === 'sessions'">
                     <div v-if="sessions.length" class="flex flex-wrap items-center justify-between gap-3">

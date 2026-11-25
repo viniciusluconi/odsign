@@ -4,12 +4,14 @@ import { usePage } from '@inertiajs/vue3';
 import { Bot, CircleHelp, Globe, MessageSquarePlus, MessagesSquare, Settings2, Star } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
+import UiCount from '@/Components/ui/UiCount.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import { formatTime } from '@/lib/format';
 import { http, HttpError } from '@/lib/http';
@@ -224,6 +226,8 @@ async function older() {
             const keys = new Set(thread.value.items.map((i) => i.key));
             thread.value = { ...thread.value, items: [...data.items.filter((i) => !keys.has(i.key)), ...thread.value.items], has_more: data.has_more };
         }
+    } catch (e) {
+        toast(e instanceof HttpError ? e.message : 'Não foi possível carregar as mensagens anteriores.', 'error');
     } finally {
         loadingOlder.value = false;
     }
@@ -333,7 +337,11 @@ function when(iso: string | null) {
                         <UiBadge v-else tone="neutral" class="whitespace-nowrap">Desligado</UiBadge>
                     </p>
                     <div class="-mr-2 flex shrink-0">
-                        <UiButton icon variant="ghost" aria-label="Nova conversa" v-tooltip="'Nova conversa'" :disabled="!configured" @click="panel = 'new'"><MessageSquarePlus :size="24" /></UiButton>
+                        <!-- Desabilitado não recebe o mouse nem o foco: o motivo vai no UiTooltip (o v-tooltip só serve ao habilitado). -->
+                        <UiTooltip v-if="!configured" text="Conecte o WhatsApp em Superadmin › WhatsApp › Conexão para iniciar conversas.">
+                            <UiButton icon variant="ghost" aria-label="Nova conversa" disabled><MessageSquarePlus :size="24" /></UiButton>
+                        </UiTooltip>
+                        <UiButton v-else icon variant="ghost" aria-label="Nova conversa" v-tooltip="'Nova conversa'" @click="panel = 'new'"><MessageSquarePlus :size="24" /></UiButton>
                         <UiButton icon variant="ghost" aria-label="Configurar o assistente de IA" v-tooltip="'Configurar'" @click="drawer = true"><Settings2 :size="24" /></UiButton>
                     </div>
                 </div>
@@ -378,7 +386,7 @@ function when(iso: string | null) {
                                 </span>
                                 <span class="mt-0.5 flex items-center gap-2">
                                     <span class="truncate text-sm text-ink-700">{{ c.preview || c.phone }}</span>
-                                    <span v-if="c.unread" class="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-selo px-1.5 text-xs font-semibold text-white">{{ c.unread }}</span>
+                                    <UiCount v-if="c.unread" class="ml-auto" tone="selo" :value="c.unread" :label="c.unread === 1 ? 'mensagem não lida' : 'mensagens não lidas'" />
                                     <UiSpinner v-else-if="opening === c.id" size="sm" class="ml-auto" />
                                 </span>
                                 <span class="mt-1 flex items-center gap-1.5">

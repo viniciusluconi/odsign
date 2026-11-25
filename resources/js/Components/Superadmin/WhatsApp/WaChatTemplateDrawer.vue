@@ -9,6 +9,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { http, HttpError } from '@/lib/http';
 import WaPreview from './WaPreview.vue';
 import type { WaChatDetail, WaChatTemplate, WaChatThread, WaPreviewData } from './types';
@@ -32,19 +33,23 @@ const error = ref<string | null>(null);
 const template = computed(() => templates.value.find((t) => t.id === chosen.value) ?? null);
 const options = computed(() => templates.value.map((t) => ({ value: t.id, label: `${t.name} · ${t.language}` })));
 
-watch(open, async (v) => {
-    if (!v) return;
+/** Carrega os modelos ao abrir; a falha fica no aviso com **Tentar de novo** (`loadFailed`), sem confundir com o vazio. */
+const loadFailed = ref(false);
+async function load() {
     error.value = null;
+    loadFailed.value = false;
     loading.value = true;
     try {
         templates.value = (await http<{ templates: WaChatTemplate[] }>(route('superadmin.whatsapp.chat.templates', props.conversation.id))).templates;
         chosen.value = (templates.value.find((t) => !t.blocked) ?? templates.value[0])?.id ?? null;
     } catch (e) {
         error.value = e instanceof HttpError ? e.message : 'Não foi possível carregar os modelos.';
+        loadFailed.value = true;
     } finally {
         loading.value = false;
     }
-});
+}
+watch(open, (v) => v && load());
 watch(template, (t) => (values.value = Object.fromEntries((t?.fields ?? []).map((f) => [f.key, f.value]))));
 
 /** Prévia com o que a equipe digitou no lugar de cada {{…}} (o campo vazio mostra o nome dele). */
@@ -61,6 +66,14 @@ const preview = computed<WaPreviewData | null>(() => {
     return { ...t.preview, header: fill(t.preview.header, 'header'), body: fill(t.preview.body, 'body') ?? '' };
 });
 const missing = computed(() => (template.value?.fields ?? []).filter((f) => !values.value[f.key]?.trim()).length);
+/** Por que ainda não dá para enviar (a dica do botão desabilitado); o bloqueio do modelo também aparece no aviso. */
+const sendHint = computed(() => {
+    const t = template.value;
+    if (loading.value) return 'Carregando os modelos…';
+    if (!t) return 'Escolha um modelo aprovado.';
+    if (t.blocked) return t.blocked;
+    return missing.value ? `Preencha ${missing.value === 1 ? 'o campo que falta' : `os ${missing.value} campos que faltam`} do modelo.` : null;
+});
 
 async function send() {
     const t = template.value;
@@ -102,10 +115,15 @@ async function send() {
             </div>
             <WaPreview :preview="preview!" :sender="`Para ${conversation.title}`" compact />
         </div>
-        <UiAlert v-if="error" tone="danger" class="mt-4">{{ error }}</UiAlert>
+        <UiAlert v-if="error" tone="danger" class="mt-4">
+            {{ error }}
+            <template v-if="loadFailed" #action><UiButton size="sm" @click="load">Tentar de novo</UiButton></template>
+        </UiAlert>
         <template #footer>
             <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>
-            <UiButton variant="primary" :loading="sending" :disabled="!template || !!template.blocked || missing > 0" @click="send"><SendHorizontal :size="20" />Enviar modelo</UiButton>
+            <UiTooltip :text="sendHint">
+                <UiButton variant="primary" class="max-sm:w-full" :loading="sending" :disabled="!!sendHint" @click="send"><SendHorizontal :size="20" />Enviar modelo</UiButton>
+            </UiTooltip>
         </template>
     </UiDrawer>
 </template>

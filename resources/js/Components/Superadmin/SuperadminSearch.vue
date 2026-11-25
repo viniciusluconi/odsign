@@ -23,7 +23,8 @@ type Results = Record<Kind, Hit[]>;
  */
 const props = defineProps<{ autofocus?: boolean }>();
 const GROUPS: { key: Kind; label: string; icon: Component }[] = [
-    { key: 'accounts', label: 'Clientes', icon: Building2 },
+    // "Contas" (e não "Clientes"): Clientes é a página com as duas abas, e os usuários vêm no grupo seguinte.
+    { key: 'accounts', label: 'Contas', icon: Building2 },
     { key: 'users', label: 'Usuários', icon: UserRound },
     { key: 'payments', label: 'Cobranças', icon: Receipt },
     { key: 'envelopes', label: 'Envelopes', icon: Mail },

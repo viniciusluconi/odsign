@@ -204,7 +204,7 @@ const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' :
                         </tbody>
                     </table>
                 </div>
-                <Link v-if="targetHref(detail)" :href="targetHref(detail)!" class="mt-5 inline-block text-sm font-medium text-accent-600 hover:underline">Abrir {{ TARGET_LABELS[detail.target_type ?? ''] ?? 'alvo' }}</Link>
+                <UiButton v-if="targetHref(detail)" variant="link" :href="targetHref(detail)!" class="mt-5">Abrir {{ TARGET_LABELS[detail.target_type ?? ''] ?? 'alvo' }}</UiButton>
             </template>
         </UiModal>
     </SuperadminLayout>

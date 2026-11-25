@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useForm, Link } from '@inertiajs/vue3';
+import { useForm } from '@inertiajs/vue3';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -34,8 +34,12 @@ function select(key: Area, connection: string | number | boolean | null | undefi
                 <UiSelect v-if="section.key === 'reviews'" v-model="form.reviews.effort" label="Inteligência (esforço)" :options="efforts()" :error="form.errors['reviews.effort']" help="Mais esforço revisa com mais cuidado, mas demora e gasta mais." />
             </div>
             <p class="mt-3 text-sm text-ink-700">{{ section.key === 'reviews' ? 'A seleção vale para novas revisões e para o commit, o push e os textos da versão. Com Codex, cada pessoa usa a assinatura que conectou.' : 'O atendimento aos clientes usa a chave de API da plataforma.' }}</p>
-            <Link v-if="section.key === 'reviews' && form.reviews.connection === 'codex'" class="text-sm text-accent-600 underline" :href="route('superadmin.integrations.index', { tab: 'openai' })">Conectar minha assinatura Codex</Link>
+            <UiButton v-if="section.key === 'reviews' && form.reviews.connection === 'codex'" variant="link" class="mt-2" :href="route('superadmin.integrations.index', { tab: 'openai' })">Conectar minha assinatura Codex</UiButton>
         </UiCard>
-        <UiButton type="submit" :loading="form.processing">Salvar configurações</UiButton>
+        <!-- A ação da aba: um Salvar para as duas áreas, à direita, como o rodapé dos cartões (no celular, na largura toda). -->
+        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
+            <span v-if="form.isDirty" class="text-center text-sm text-ink-700">Há alterações não salvas.</span>
+            <UiButton type="submit" variant="primary" class="max-sm:w-full" :loading="form.processing" :disabled="!form.isDirty">Salvar configurações</UiButton>
+        </div>
     </form>
 </template>

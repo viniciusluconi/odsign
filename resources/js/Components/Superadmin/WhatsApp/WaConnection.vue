@@ -6,6 +6,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDateTime, relativeTime } from '@/lib/format';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import { useConfirm } from '../useConfirm';
@@ -145,11 +146,13 @@ const showFields = ref(false);
                     <UiCopyField label="URL de retorno (callback)" :value="connection.webhook.url" what="Endereço" compact />
                     <UiCopyField label="Token de verificação" :value="connection.webhook.verify_token" what="Token" compact />
                 </div>
-                <button v-if="connection.webhook.fields.length" type="button" class="mt-3 inline-flex items-center gap-1 text-xs text-accent-600 hover:underline" :aria-expanded="showFields" @click="showFields = !showFields">
+                <UiButton v-if="connection.webhook.fields.length" variant="link" class="mt-3" :aria-expanded="showFields" @click="showFields = !showFields">
                     {{ showFields ? 'Ocultar os eventos' : `Ver os ${connection.webhook.fields.length} eventos do webhook` }}<ChevronDown :size="16" class="transition-transform" :class="{ 'rotate-180': showFields }" />
-                </button>
+                </UiButton>
                 <p v-if="showFields" class="mt-1 text-xs break-words text-ink-700">{{ connection.webhook.fields.join(', ') }}.</p>
-                <UiButton class="mt-3 w-full" size="sm" :loading="subscribing" :disabled="!connection.configured" @click="subscribe"><Webhook :size="18" />{{ connection.app_ready ? 'Configurar automaticamente' : 'Inscrever o app na conta' }}</UiButton>
+                <UiTooltip :text="connection.configured ? null : 'Salve as credenciais e teste a conexão antes de configurar o webhook.'" class="mt-3 w-full">
+                    <UiButton class="w-full" size="sm" :loading="subscribing" :disabled="!connection.configured" @click="subscribe"><Webhook :size="18" />{{ connection.app_ready ? 'Configurar automaticamente' : 'Inscrever o app na conta' }}</UiButton>
+                </UiTooltip>
                 <p v-if="!connection.app_ready" class="mt-2 text-xs text-ink-700">Com o ID e o segredo do app nas credenciais, o endereço e os eventos também são configurados na Meta por aqui.</p>
             </UiCard>
         </div>

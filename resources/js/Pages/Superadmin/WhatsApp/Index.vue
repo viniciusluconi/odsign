@@ -8,9 +8,11 @@ import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import ChannelFailures, { type FailedSend, type FailureFilters } from '@/Components/Superadmin/ChannelFailures.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
+import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
-import UiModal from '@/Components/ui/UiModal.vue';
 import ChannelSetup from '@/Components/Superadmin/ChannelSetup.vue';
+import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
+import { useConfirm } from '@/Components/Superadmin/useConfirm';
 import WaActionDrawer from '@/Components/Superadmin/WhatsApp/WaActionDrawer.vue';
 import WaActions from '@/Components/Superadmin/WhatsApp/WaActions.vue';
 import WaConnectionTab from '@/Components/Superadmin/WhatsApp/WaConnection.vue';
@@ -86,13 +88,15 @@ function openTemplate(m: 'create' | 'edit' | 'duplicate', t: WaTemplate | null =
     drawer.value = true;
 }
 const missingRecommended = computed(() => props.recommended.filter((r) => !r.exists).length);
-const confirmRecommended = ref(false);
-const creating = ref(false);
-function createRecommended() {
-    router.post(route('superadmin.whatsapp.templates.recommended'), {}, {
-        preserveScroll: true,
-        onStart: () => (creating.value = true),
-        onFinish: () => ((creating.value = false), (confirmRecommended.value = false)),
+// Criar os recomendados manda os textos para a análise da Meta (sem volta): confirma no ConfirmDialog, com a lista no slot.
+const { request: confirmRequest, ask } = useConfirm();
+function confirmRecommended() {
+    if (!missingRecommended.value) return;
+    ask({
+        title: 'Criar modelos recomendados?',
+        body: 'Os modelos abaixo vão para a análise da Meta (de minutos a 24 h) e cada ação já fica configurada com o seu. Elas começam a enviar quando a Meta aprovar.',
+        confirm: `Criar ${plural(missingRecommended.value, 'modelo', 'modelos')}`,
+        run: (done) => router.post(route('superadmin.whatsapp.templates.recommended'), {}, { preserveScroll: true, onFinish: done }),
     });
 }
 const syncing = ref(false);
@@ -141,7 +145,7 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             :recommended="recommended"
             :relationship-number-id="relationshipNumberId"
             @tab="(t) => (tab = t)"
-            @recommended="confirmRecommended = true"
+            @recommended="confirmRecommended"
         />
         <WaTemplates
             v-else-if="tab === 'templates'"
@@ -152,7 +156,7 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
             @create="openTemplate('create')"
             @edit="(t) => openTemplate('edit', t)"
             @duplicate="(t) => openTemplate('duplicate', t)"
-            @recommended="confirmRecommended = true"
+            @recommended="confirmRecommended"
         />
         <WaActions v-else-if="tab === 'actions'" :actions="actions" :templates="templates" @configure="(a) => (configuring = a)" />
         <WaJourneys v-else-if="tab === 'journeys'" :journeys="journeys" :configured="connection.configured" @tab="(t) => (tab = t)" />
@@ -172,21 +176,15 @@ const actionOpen = computed({ get: () => !!configuring.value, set: (v) => !v && 
         />
         <WaActionDrawer v-model:open="actionOpen" :action="configuring" :templates="templates" :variables="variables" @create="((configuring = null), openTemplate('create'))" />
 
-        <UiModal v-model:open="confirmRecommended" title="Criar modelos recomendados" size="md">
-            <div class="space-y-3 text-sm">
-                <p>Os modelos abaixo vão para a análise da Meta (de minutos a 24 h) e cada ação já fica configurada com o seu. Elas começam a enviar quando a Meta aprovar.</p>
-                <ul class="divide-y divide-ink-100 rounded-sm border border-ink-100">
-                    <li v-for="r in recommended" :key="r.name" class="flex items-center justify-between gap-3 px-3 py-2">
-                        <span><span class="block font-medium">{{ r.label }}</span><span class="block font-mono text-xs text-ink-700">{{ r.name }}</span></span>
-                        <span class="text-xs" :class="r.exists ? 'text-success-600' : 'text-ink-700'">{{ r.exists ? 'já existe' : r.category === 'AUTHENTICATION' ? 'autenticação' : r.category === 'MARKETING' ? 'marketing' : 'utilidade' }}</span>
-                    </li>
-                </ul>
-                <p class="text-warning-600">Com o modelo de código aprovado, a confirmação do celular passa a ser obrigatória para os usuários usarem o app (você pode desligar em Mensagens › Confirmação do celular).</p>
-            </div>
-            <template #footer>
-                <UiButton variant="ghost" @click="confirmRecommended = false">Cancelar</UiButton>
-                <UiButton variant="primary" :loading="creating" :disabled="!missingRecommended" @click="createRecommended">{{ missingRecommended ? `Criar ${plural(missingRecommended, 'modelo', 'modelos')}` : 'Todos já existem' }}</UiButton>
-            </template>
-        </UiModal>
+        <!-- A única confirmação da página (criar os recomendados): a lista e o aviso da confirmação do celular no slot. -->
+        <ConfirmDialog v-model:request="confirmRequest">
+            <ul class="mt-3 divide-y divide-ink-100 rounded-sm border border-ink-100 text-sm">
+                <li v-for="r in recommended" :key="r.name" class="flex items-center justify-between gap-3 px-3 py-2">
+                    <span class="min-w-0"><span class="block font-medium">{{ r.label }}</span><span class="block font-mono text-xs break-all text-ink-700">{{ r.name }}</span></span>
+                    <span class="shrink-0 text-xs" :class="r.exists ? 'text-success-600' : 'text-ink-700'">{{ r.exists ? 'já existe' : r.category === 'AUTHENTICATION' ? 'autenticação' : r.category === 'MARKETING' ? 'marketing' : 'utilidade' }}</span>
+                </li>
+            </ul>
+            <UiAlert tone="warning" class="mt-3">Com o modelo de código aprovado, a confirmação do celular passa a ser obrigatória para os usuários usarem o app (você pode desligar em Mensagens › Confirmação do celular).</UiAlert>
+        </ConfirmDialog>
     </SuperadminLayout>
 </template>

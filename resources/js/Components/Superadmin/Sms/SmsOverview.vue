@@ -82,11 +82,12 @@ const sourceLabel = (p: SmsProvider) => (p.source === 'panel' ? 'credenciais do 
                         <tbody>
                             <tr v-for="(p, i) in providers" :key="p.key">
                                 <td>
-                                    <!-- Botões de 26 px da linha densa: a área de toque de 40 (ods-hit) e 8 px entre eles, para não se sobreporem. -->
+                                    <!-- Os botões só de ícone da linha densa (UiButton ghost icon sm, com a área de toque de 40) e 8 px entre
+                                         eles; no topo ou no fim, o foco passa ao vizinho (UiButton). -->
                                     <div class="flex items-center gap-2">
                                         <span class="w-5 text-center font-semibold tabular-nums">{{ p.position }}</span>
-                                        <button type="button" class="ods-hit rounded-sm p-1 text-ink-700 hover:bg-ink-050 disabled:opacity-50" :disabled="i === 0 || saving" :aria-label="`Subir ${p.label} na ordem`" @click="move(i, -1)"><ArrowUp :size="18" /></button>
-                                        <button type="button" class="ods-hit rounded-sm p-1 text-ink-700 hover:bg-ink-050 disabled:opacity-50" :disabled="i === providers.length - 1 || saving" :aria-label="`Descer ${p.label} na ordem`" @click="move(i, 1)"><ArrowDown :size="18" /></button>
+                                        <UiButton variant="ghost" icon size="sm" :disabled="i === 0 || saving" :aria-label="`Subir ${p.label} na ordem`" @click="move(i, -1)"><ArrowUp :size="20" /></UiButton>
+                                        <UiButton variant="ghost" icon size="sm" :disabled="i === providers.length - 1 || saving" :aria-label="`Descer ${p.label} na ordem`" @click="move(i, 1)"><ArrowDown :size="20" /></UiButton>
                                     </div>
                                 </td>
                                 <td class="w-full max-w-0">

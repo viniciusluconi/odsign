@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import LogoUpload from '@/Components/Superadmin/LogoUpload.vue';
@@ -101,11 +101,11 @@ function save() {
                         <UiInput v-model="form.app_name" label="Nome do sistema" required :error="form.errors.app_name" help="Aparece no menu, nos e-mails e na aba do navegador." />
                     </div>
                     <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                        <UiField label="Logotipo" :error="form.errors.logo" help="PNG ou SVG, até 1 MB. Menu, login, assinatura, e-mails (só PNG) e certificado.">
-                            <LogoUpload v-model:file="form.logo" v-model:remove="form.remove_logo" :current="settings.logo_url" label="Logotipo do app" />
+                        <UiField label="Logotipo" for="logo-app" :error="form.errors.logo" help="PNG ou SVG, até 1 MB. Menu, login, assinatura, e-mails (só PNG) e certificado.">
+                            <LogoUpload id="logo-app" v-model:file="form.logo" v-model:remove="form.remove_logo" :current="settings.logo_url" label="Logotipo do app" />
                         </UiField>
-                        <UiField label="Favicon" :error="form.errors.favicon" help="PNG, SVG ou ICO, até 1 MB, quadrado (512×512). Sem ele, usa o padrão.">
-                            <LogoUpload v-model:file="form.favicon" v-model:remove="form.remove_favicon" :current="settings.favicon_url" label="Favicon do app" favicon />
+                        <UiField label="Favicon" for="favicon-app" :error="form.errors.favicon" help="PNG, SVG ou ICO, até 1 MB, quadrado (512×512). Sem ele, usa o padrão.">
+                            <LogoUpload id="favicon-app" v-model:file="form.favicon" v-model:remove="form.remove_favicon" :current="settings.favicon_url" label="Favicon do app" favicon />
                         </UiField>
                     </div>
                 </div>
@@ -115,11 +115,11 @@ function save() {
                 <div class="space-y-5">
                     <UiSwitch v-model="ownBrand" label="Marca própria no Superadmin" description="Desligado, o Superadmin usa o logotipo e o favicon do app." />
                     <div v-if="ownBrand" class="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                        <UiField label="Logotipo" :error="form.errors.superadmin_logo" help="PNG ou SVG, até 1 MB, para fundo escuro. Sem ele, usa o do app.">
-                            <LogoUpload v-model:file="form.superadmin_logo" v-model:remove="form.remove_superadmin_logo" :current="settings.superadmin_logo_url" label="Logotipo do Superadmin" dark />
+                        <UiField label="Logotipo" for="logo-superadmin" :error="form.errors.superadmin_logo" help="PNG ou SVG, até 1 MB, para fundo escuro. Sem ele, usa o do app.">
+                            <LogoUpload id="logo-superadmin" v-model:file="form.superadmin_logo" v-model:remove="form.remove_superadmin_logo" :current="settings.superadmin_logo_url" label="Logotipo do Superadmin" dark />
                         </UiField>
-                        <UiField label="Favicon" :error="form.errors.superadmin_favicon" help="PNG, SVG ou ICO, até 1 MB. Sem ele, usa o do app.">
-                            <LogoUpload v-model:file="form.superadmin_favicon" v-model:remove="form.remove_superadmin_favicon" :current="settings.superadmin_favicon_url" label="Favicon do Superadmin" favicon />
+                        <UiField label="Favicon" for="favicon-superadmin" :error="form.errors.superadmin_favicon" help="PNG, SVG ou ICO, até 1 MB. Sem ele, usa o do app.">
+                            <LogoUpload id="favicon-superadmin" v-model:file="form.superadmin_favicon" v-model:remove="form.remove_superadmin_favicon" :current="settings.superadmin_favicon_url" label="Favicon do Superadmin" favicon />
                         </UiField>
                     </div>
                 </div>
@@ -139,7 +139,7 @@ function save() {
                     <UiCopyField label="Endereço do cadastro" :value="signup.url" what="Endereço" compact openable />
                     <p class="text-sm">
                         <span class="text-ink-700">Plano das novas contas:</span> <b class="font-medium">{{ signup.default_plan ?? 'nenhum plano gratuito à venda' }}</b>.
-                        <template v-if="has('superadmin.plans')"> <Link :href="route('superadmin.plans.index')" class="text-accent-600 hover:underline">Mudar em Planos</Link></template
+                        <template v-if="has('superadmin.plans')"> <UiButton variant="link" :href="route('superadmin.plans.index')">Mudar em Planos</UiButton></template
                         ><template v-else> Ele é escolhido em Planos.</template>
                     </p>
                     <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -169,7 +169,7 @@ function save() {
 
             <div class="flex flex-col-reverse gap-3 border-t border-ink-100 pt-5 sm:flex-row sm:items-center sm:justify-end">
                 <span v-if="form.isDirty" class="text-center text-sm text-ink-700">Há alterações não salvas.</span>
-                <UiButton variant="secondary" :disabled="!form.isDirty || form.processing" @click="(form.reset(), (ownBrand = hasOwnBrand()))">Descartar</UiButton>
+                <UiButton variant="ghost" :disabled="!form.isDirty || form.processing" @click="(form.reset(), (ownBrand = hasOwnBrand()))">Descartar</UiButton>
                 <UiButton type="submit" variant="primary" :loading="form.processing">Salvar alterações</UiButton>
             </div>
         </form>

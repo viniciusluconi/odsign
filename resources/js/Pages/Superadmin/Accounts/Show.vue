@@ -169,7 +169,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
             </template>
         </DetailHeader>
 
-        <UiTabs v-model="tab" :tabs="tabs" class="mb-6" />
+        <UiTabs v-model="tab" :tabs="tabs" label="Seções da conta" class="mb-6" />
 
         <template v-if="tab === 'overview'">
             <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-5">

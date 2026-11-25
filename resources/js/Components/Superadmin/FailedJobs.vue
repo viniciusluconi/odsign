@@ -4,7 +4,7 @@ import { router } from '@inertiajs/vue3';
 import { RotateCcw, Trash2 } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
-import { formatDate, relativeTime } from '@/lib/format';
+import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
 import ConfirmDialog from './ConfirmDialog.vue';
 import { useConfirm } from './useConfirm';
 
@@ -23,7 +23,7 @@ function discard(j: FailedJob) {
         details: [
             { label: 'Job', value: j.job },
             { label: 'Fila', value: j.queue },
-            { label: 'Falhou', value: formatDate(j.failed_at) },
+            { label: 'Falhou', value: formatDateTime(j.failed_at) },
         ],
         body: ['O job sai da lista e não roda mais: o que ele faria (e-mail, mensagem, webhook) não acontece. Não dá para desfazer.'],
         confirm: 'Descartar job',

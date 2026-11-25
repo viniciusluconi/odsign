@@ -17,6 +17,7 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
 import ModuleAccess, { type AccessPreset } from '@/Components/Superadmin/ModuleAccess.vue';
 import { useConfirm } from '@/Components/Superadmin/useConfirm';
@@ -179,7 +180,7 @@ onMounted(() => {
         <UiDrawer v-model:open="addOpen" title="Adicionar à equipe">
             <div class="space-y-6">
                 <section>
-                    <UiTabs v-model="addMode" :tabs="[{ key: 'promote', label: 'Usuário existente' }, { key: 'create', label: 'Novo acesso' }]" class="mb-5" />
+                    <UiTabs v-model="addMode" label="Quem adicionar" :tabs="[{ key: 'promote', label: 'Usuário existente' }, { key: 'create', label: 'Novo acesso' }]" class="mb-5" />
                     <div v-if="addMode === 'promote'">
                         <div v-if="picked" class="flex items-center gap-3 rounded-md border border-accent-600/40 bg-accent-100/30 px-3 py-2">
                             <UiAvatar :name="picked.name" :src="picked.avatar_url" :color-index="picked.id" size="sm" />
@@ -214,7 +215,9 @@ onMounted(() => {
             </div>
             <template #footer>
                 <UiButton variant="ghost" @click="addOpen = false">Cancelar</UiButton>
-                <UiButton variant="primary" :disabled="addMode === 'promote' && !picked" :loading="form.processing" @click="submitAdd">Adicionar à equipe</UiButton>
+                <UiTooltip :text="addMode === 'promote' && !picked ? 'Busque e escolha o usuário que entra na equipe.' : null">
+                    <UiButton variant="primary" class="max-sm:w-full" :disabled="addMode === 'promote' && !picked" :loading="form.processing" @click="submitAdd">Adicionar à equipe</UiButton>
+                </UiTooltip>
             </template>
         </UiDrawer>
     </SuperadminLayout>

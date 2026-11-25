@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Link, useForm } from '@inertiajs/vue3';
+import { useForm } from '@inertiajs/vue3';
 import { CircleAlert, CircleCheck } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -114,7 +114,7 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
                 <UiDetail label="Sem celular do administrador"><span class="tabular-nums">{{ reminders.skipped_month }}</span></UiDetail>
             </dl>
             <p class="ods-help mt-4">Saem todo dia às 09:00 de Brasília pelo agendador (<code>billing:sms-reminders</code>), para os administradores com celular (os confirmados primeiro). Não contam na cota de SMS do plano.</p>
-            <Link v-if="has('superadmin.integrations')" :href="route('superadmin.sms.index', { tab: 'actions' })" class="mt-3 inline-block text-sm text-accent-600 hover:underline">Editar os textos em SMS › Mensagens</Link>
+            <UiButton v-if="has('superadmin.integrations')" variant="link" class="mt-3" :href="route('superadmin.sms.index', { tab: 'actions' })">Editar os textos em SMS › Mensagens</UiButton>
         </UiCard>
     </div>
 </template>

@@ -19,7 +19,6 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
-import UiField from '@/Components/ui/UiField.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiRadio from '@/Components/ui/UiRadio.vue';
@@ -340,9 +339,11 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <UiSelect v-model="forms.openai.credentials.effort" label="Esforço" :options="[{ value: 'low', label: 'Baixo' }, { value: 'medium', label: 'Médio' }, { value: 'high', label: 'Alto' }]" />
                         </template>
                         <template v-else-if="current.type === 'anthropic'">
-                            <UiField label="Conexão usada">
-                                <UiRadio v-model="forms.anthropic.credentials.mode" name="anthropic-mode" :options="anthropicModes" />
-                            </UiField>
+                            <!-- O título do grupo é o nome do radiogroup (o <label> do UiField não tinha campo a que se ligar). -->
+                            <div class="ods-field-group">
+                                <p id="anthropic-mode-label" class="ods-label">Conexão usada</p>
+                                <UiRadio v-model="forms.anthropic.credentials.mode" name="anthropic-mode" :options="anthropicModes" aria-labelledby="anthropic-mode-label" />
+                            </div>
                             <div class="rounded-sm border border-ink-100 p-3" :class="{ 'bg-surface-muted': anthropicMode !== 'api' }">
                                 <UiInput
                                     v-model="forms.anthropic.credentials.api_key"

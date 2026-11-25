@@ -167,7 +167,7 @@ function clearFilters() {
 
         <UiAlert v-if="!asaasActive" tone="warning" class="mb-5">
             Asaas desligado: as cobranças ficam só registradas aqui (sem Pix, boleto ou cartão e sem baixa automática).
-            <Link v-if="has('superadmin.integrations')" :href="route('superadmin.integrations.index', { tab: 'asaas' })" class="font-medium underline">Configurar o Asaas</Link>
+            <template v-if="has('superadmin.integrations')" #action><UiButton variant="link" :href="route('superadmin.integrations.index', { tab: 'asaas' })">Configurar o Asaas</UiButton></template>
         </UiAlert>
 
         <PageTabs v-model="tab" :tabs="tabs" label="Cobranças" />

@@ -12,7 +12,7 @@ import UiDropdown from '@/Components/ui/UiDropdown.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatDateTime } from '@/lib/format';
 import { TONE_DOT } from '@/lib/tones';
 import { useFeature } from '@/composables/useFeature';
 import { http, HttpError } from '@/lib/http';
@@ -385,7 +385,9 @@ const showGitFiles = ref(false);
                         <UiDropdown :items="actionItems" label="Ações do sistema">
                             <UiButton size="sm" variant="secondary">Ações <ChevronDown :size="18" /></UiButton>
                         </UiDropdown>
-                        <UiButton size="sm" variant="primary" :disabled="!!active" @click="openRelease"><Rocket :size="18" /> Alterar versão</UiButton>
+                        <UiTooltip :text="active ? 'Aguarde a troca de versão em andamento terminar.' : null">
+                            <UiButton size="sm" variant="primary" :disabled="!!active" @click="openRelease"><Rocket :size="18" /> Alterar versão</UiButton>
+                        </UiTooltip>
                     </div>
                 </template>
                 <div v-if="d.details.maintenance || !d.deployAgent || active" class="space-y-3 border-b border-ink-100 p-5">
@@ -488,7 +490,7 @@ const showGitFiles = ref(false);
                             <span class="text-xs text-ink-500">antes {{ r.previous_version ?? '—' }}</span>
                             <UiBadge :tone="statusTone[r.status]">{{ r.status_label }}</UiBadge>
                             <span class="ml-auto text-xs text-ink-700"
-                                >{{ formatDate(r.created_at) }}<span v-if="r.requested_by"> · {{ r.requested_by }}</span></span
+                                >{{ formatDateTime(r.created_at) }}<span v-if="r.requested_by"> · {{ r.requested_by }}</span></span
                             >
                             <ChevronDown :size="16" class="shrink-0 text-ink-500 transition-transform duration-200" :class="{ 'rotate-180': expanded === r.id }" />
                         </button>
@@ -545,9 +547,9 @@ const showGitFiles = ref(false);
                                 </li>
                             </ul>
                             <div v-if="git.files?.length" class="mt-2 text-xs">
-                                <button type="button" class="inline-flex items-center gap-1 text-accent-600" :aria-expanded="showGitFiles" aria-controls="git-arquivos" @click="showGitFiles = !showGitFiles">
+                                <UiButton variant="link" :aria-expanded="showGitFiles" aria-controls="git-arquivos" @click="showGitFiles = !showGitFiles">
                                     Ver arquivos pendentes<ChevronDown :size="16" class="transition-transform duration-200" :class="{ 'rotate-180': showGitFiles }" />
-                                </button>
+                                </UiButton>
                                 <UiCollapse id="git-arquivos" :open="showGitFiles">
                                     <ul class="mt-1 max-h-32 overflow-y-auto rounded-sm bg-surface-muted p-2 font-mono">
                                         <li v-for="f in git.files" :key="f">{{ f }}</li>
@@ -614,7 +616,7 @@ const showGitFiles = ref(false);
             </form>
             <template #footer>
                 <UiButton variant="ghost" @click="releaseOpen = false">Cancelar</UiButton>
-                <UiTooltip :text="gitReady ? null : 'Faça commit e push antes de alterar a versão'"><UiButton type="submit" form="release-form" variant="primary" :loading="releaseForm.processing" :disabled="!gitReady || !!gitBusy"><Rocket :size="20" /> Alterar versão e fazer redeploy</UiButton></UiTooltip>
+                <UiTooltip :text="gitReady ? null : 'Faça commit e push antes de alterar a versão'"><UiButton type="submit" form="release-form" variant="primary" class="max-sm:w-full" :loading="releaseForm.processing" :disabled="!gitReady || !!gitBusy"><Rocket :size="20" /> Alterar versão e fazer redeploy</UiButton></UiTooltip>
             </template>
         </UiModal>
     </section>

@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
-import { Send } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
-import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import TestSend from '../TestSend.vue';
 import WaPreview from './WaPreview.vue';
 import { TEMPLATE_TONE, type WaAction, type WaParameter, type WaTemplate, type WaVariable } from './types';
 
@@ -149,7 +149,9 @@ function sendTest() {
             </template>
 
             <div class="space-y-3 border-t border-ink-100 pt-4">
-                <UiSwitch v-model="active" label="Ação ligada" :disabled="!templateId" description="Desligada, nada é enviado pelo WhatsApp para esta ação (o e-mail continua)." />
+                <UiTooltip :text="templateId ? null : 'Escolha um modelo de mensagem para ligar a ação.'" class="w-full">
+                    <UiSwitch v-model="active" label="Ação ligada" :disabled="!templateId" description="Desligada, nada é enviado pelo WhatsApp para esta ação (o e-mail continua)." />
+                </UiTooltip>
                 <UiSwitch
                     v-if="action.key === 'phone_verification'"
                     v-model="required"
@@ -160,16 +162,14 @@ function sendTest() {
                 <p v-else class="text-xs text-ink-700">Mensagem de segurança da conta: não conta na cota do plano.</p>
             </div>
 
-            <div class="space-y-3 rounded-sm border border-ink-100 p-4">
-                <p class="text-sm font-medium">Enviar teste</p>
-                <p class="text-xs text-ink-700">Usa o modelo salvo com dados de exemplo (vale com a ação desligada; precisa de modelo aprovado). Não conta em nenhuma cota.</p>
-                <form class="flex flex-wrap items-start gap-2" @submit.prevent="sendTest">
-                    <div class="min-w-[220px] flex-1">
-                        <UiPhoneInput v-model="test.phone" aria-label="Celular para o teste" size="sm" :error="test.errors.phone" />
-                    </div>
-                    <UiButton type="submit" size="sm" :loading="test.processing" :disabled="!action.template_id"><Send :size="18" />Enviar teste</UiButton>
-                </form>
-            </div>
+            <TestSend
+                v-model:phone="test.phone"
+                description="Usa o modelo salvo com dados de exemplo (vale com a ação desligada; precisa de modelo aprovado). Não conta em nenhuma cota."
+                :processing="test.processing"
+                :error="test.errors.phone"
+                :blocked="action.template_id ? null : 'Escolha um modelo e salve a ação antes de testar.'"
+                @send="sendTest"
+            />
         </div>
         <template #footer>
             <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>

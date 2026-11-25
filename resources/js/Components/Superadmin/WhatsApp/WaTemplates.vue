@@ -67,11 +67,13 @@ function remove(t: WaTemplate) {
         run: (done) => router.delete(route('superadmin.whatsapp.templates.destroy', t.id), { preserveScroll: true, onFinish: () => (done(), (viewing.value = null)) }),
     });
 }
+/** Dica dos botões que dependem da conexão com a Meta. */
+const NOT_CONNECTED = 'Conecte o WhatsApp na aba Conexão para criar modelos.';
 const editable = (t: WaTemplate) => !!t.form && ['APPROVED', 'REJECTED', 'PAUSED'].includes(t.status);
 const menu = (t: WaTemplate) => [
     { label: 'Ver modelo', action: () => (viewing.value = t) },
     { label: 'Editar', hidden: !editable(t), action: () => emit('edit', t) },
-    { label: 'Duplicar como novo', hidden: !t.form, action: () => emit('duplicate', t) },
+    { label: 'Duplicar', hidden: !t.form, action: () => emit('duplicate', t) },
     { divider: true, label: '' },
     { label: 'Excluir', danger: true, disabled: t.status === 'DISABLED', action: () => remove(t) },
 ];
@@ -82,7 +84,9 @@ const menu = (t: WaTemplate) => [
         <UiFilterBar>
             <SearchInput caption="Pesquisa" v-model="q" placeholder="Nome ou texto" width="w-full sm:w-72" />
             <ViewPills v-model="view" :views="views" />
-            <UiButton v-if="missingRecommended" class="sm:ml-auto" :disabled="!configured" @click="emit('recommended')"><Sparkles :size="20" />Criar recomendados ({{ missingRecommended }})</UiButton>
+            <UiTooltip v-if="missingRecommended" :text="configured ? null : NOT_CONNECTED" class="sm:ml-auto">
+                <UiButton :disabled="!configured" @click="emit('recommended')"><Sparkles :size="20" />Criar recomendados ({{ missingRecommended }})</UiButton>
+            </UiTooltip>
         </UiFilterBar>
 
         <UiDataTable>
@@ -122,8 +126,12 @@ const menu = (t: WaTemplate) => [
             </table>
             <UiEmptyState v-else :title="live.length ? 'Nenhum modelo neste filtro' : 'Nenhum modelo ainda'" :description="live.length ? 'Troque o filtro ou a busca.' : 'Crie os modelos recomendados com um clique (a Meta aprova em minutos a algumas horas) ou crie o seu.'">
                 <div v-if="!live.length" class="flex flex-wrap justify-center gap-2">
-                    <UiButton variant="primary" :disabled="!configured" @click="emit('recommended')"><Sparkles :size="20" />Criar modelos recomendados</UiButton>
-                    <UiButton :disabled="!configured" @click="emit('create')"><Plus :size="20" />Novo modelo</UiButton>
+                    <UiTooltip :text="configured ? null : NOT_CONNECTED">
+                        <UiButton variant="primary" :disabled="!configured" @click="emit('recommended')"><Sparkles :size="20" />Criar modelos recomendados</UiButton>
+                    </UiTooltip>
+                    <UiTooltip :text="configured ? null : NOT_CONNECTED">
+                        <UiButton :disabled="!configured" @click="emit('create')"><Plus :size="20" />Novo modelo</UiButton>
+                    </UiTooltip>
                 </div>
             </UiEmptyState>
         </UiDataTable>

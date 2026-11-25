@@ -4,8 +4,10 @@ import { Link, router } from '@inertiajs/vue3';
 import { Building2, CircleAlert, CircleCheck, Clock, Eye, ShieldCheck, UserRound } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
+import UiProgress from '@/Components/ui/UiProgress.vue';
 import { useFeature } from '@/composables/useFeature';
 import { formatDate, formatDateTime, money, relativeTime } from '@/lib/format';
+import { usageTone } from '@/lib/tones';
 import type { WaChatSummary } from './types';
 
 /**
@@ -81,9 +83,7 @@ const statusTone = computed(() => {
             </p>
             <div v-if="envelopes" class="mt-3">
                 <p class="flex justify-between gap-3 text-xs"><span class="text-ink-700">Envelopes no mês</span><span class="font-medium tabular-nums">{{ usageText }}</span></p>
-                <div v-if="envelopes.limit" class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-100" role="presentation">
-                    <div class="h-full rounded-full" :class="pct >= 90 ? 'bg-danger-600' : pct >= 70 ? 'bg-warning-600' : 'bg-accent-600'" :style="{ width: `${pct}%` }" />
-                </div>
+                <UiProgress v-if="envelopes.limit" class="mt-1.5" :value="pct" :tone="usageTone(pct)" />
             </div>
             <UiButton size="sm" variant="secondary" class="mt-3 w-full" :href="route('superadmin.accounts.show', account.id)"><Building2 :size="18" />Abrir conta</UiButton>
         </section>
@@ -95,10 +95,10 @@ const statusTone = computed(() => {
                     <CircleAlert :size="18" class="mt-px shrink-0" />
                     <span class="min-w-0"
                         ><span class="block font-medium">Cobrança vencida</span><span class="block text-xs">{{ overdueText }}</span
-                        ><span v-if="billing.oldest_due" class="block text-xs text-ink-700">Vencimento {{ billing.overdue_count > 1 ? 'mais antigo ' : '' }}em {{ formatDate(billing.oldest_due) }}</span></span
+                        ><span v-if="billing.oldest_due" class="block text-xs text-ink-700">Vencimento {{ billing.overdue_count > 1 ? 'mais antigo ' : '' }}em {{ formatDate(billing.oldest_due, false) }}</span></span
                     >
                 </p>
-                <Link :href="route('superadmin.billing.index', { account: billing.account_id, status: 'overdue' })" class="mt-2 inline-block text-xs text-accent-600 hover:underline">Ver as cobranças vencidas</Link>
+                <UiButton variant="link" class="mt-2" :href="route('superadmin.billing.index', { account: billing.account_id, status: 'overdue' })">Ver as cobranças vencidas</UiButton>
             </template>
             <p v-else class="flex items-center gap-2 text-ink-700"><CircleCheck :size="18" class="shrink-0 text-success-600" />Nenhuma cobrança vencida</p>
         </section>

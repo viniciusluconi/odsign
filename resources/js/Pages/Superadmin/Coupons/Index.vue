@@ -18,7 +18,7 @@ import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import CouponUsesDrawer from '@/Components/Superadmin/CouponUsesDrawer.vue';
 import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { planTabs } from '@/Components/Superadmin/planTabs';
-import { formatDate, money } from '@/lib/format';
+import { formatDate, formatDateTime, money } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 
 /**
@@ -221,7 +221,7 @@ const menu = (c: Coupon) =>
                         </td>
                         <td class="hidden whitespace-nowrap text-sm xl:table-cell">
                             <span class="block">{{ c.ends_at ? formatDate(c.ends_at) : 'Sem prazo' }}</span>
-                            <span v-if="c.starts_at && c.status === 'scheduled'" class="block text-xs text-ink-700">a partir de {{ formatDate(c.starts_at) }}</span>
+                            <span v-if="c.starts_at && c.status === 'scheduled'" class="block text-xs text-ink-700">a partir de {{ formatDateTime(c.starts_at) }}</span>
                         </td>
                         <td class="hidden text-right whitespace-nowrap tabular-nums md:table-cell">
                             <button type="button" class="text-right hover:underline" :aria-label="`Ver os usos do cupom ${c.code}`" @click="usesOf = c">

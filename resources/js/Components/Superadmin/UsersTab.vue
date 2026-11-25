@@ -13,6 +13,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiBulkBar from '@/Components/ui/UiBulkBar.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDate, relativeTime } from '@/lib/format';
 import type { Paginated } from '@/types';
 import UserFormDrawer from './UserFormDrawer.vue';
@@ -152,7 +153,9 @@ const sorts = [
         <RemotePicker id="move-account" v-model:selected="moveTo" variant="field" label="Conta de destino" search-placeholder="Nome, e-mail ou CNPJ da conta" :fetcher="searchAccounts" />
         <template #footer>
             <UiButton variant="ghost" @click="moveOpen = false">Cancelar</UiButton>
-            <UiButton variant="primary" :disabled="!moveTo" @click="bulk('move', { account_id: moveTo?.id })">Mover</UiButton>
+            <UiTooltip :text="moveTo ? null : 'Escolha a conta de destino.'">
+                <UiButton variant="primary" class="max-sm:w-full" :disabled="!moveTo" @click="bulk('move', { account_id: moveTo?.id })">Mover</UiButton>
+            </UiTooltip>
         </template>
     </UiModal>
 </template>
