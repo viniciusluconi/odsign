@@ -2,10 +2,11 @@
 
 Desde 25/11/2026 (pedido do dono) o app, o Superadmin, as páginas de assinatura e as páginas públicas usam a **Inter
 Tight** (Google Fonts, SIL Open Font License 1.1, `OFL-InterTight.txt`), uma família só no corpo e nos títulos. Os
-e-mails usam a **Arial** do sistema de quem lê, e a trilha de assinaturas e o comprovante (DomPDF) usam a **Arimo** (SIL
-OFL 1.1, `OFL-Arimo.txt`), a versão aberta da Arial, com as mesmas larguras, que pode ser incorporada ao PDF. As páginas
-do documento (TCPDF: carimbo, rubricas, selo e texto dos campos), o PDF de teste do selo e as imagens geradas seguem na
-**Roboto** (SIL OFL 1.1, `OFL-Roboto.txt`). Nenhum arquivo vem de serviço externo:
+e-mails usam a **Arial** do sistema de quem lê, e tudo o que o ODSign gera em PDF usa a **Arimo** (SIL OFL 1.1,
+`OFL-Arimo.txt`), a versão aberta da Arial, com as mesmas larguras, que pode ser incorporada ao PDF: a trilha de
+assinaturas, o comprovante e o PDF de teste do selo (DomPDF) e, nas páginas do documento, o carimbo, as rubricas, o selo
+e o texto dos campos (TCPDF). As fontes do próprio arquivo enviado para assinatura nunca mudam. As imagens geradas seguem
+na **Roboto** (SIL OFL 1.1, `OFL-Roboto.txt`). Nenhum arquivo vem de serviço externo:
 tudo sai desta pasta. As cinco fontes manuscritas (`@fontsource/dancing-script`, `great-vibes`, `allura`, `sacramento` e
 `caveat`, importadas em `resources/css/app.css`) só desenham a assinatura digitada. No iPhone ficam os estilos nativos do
 SwiftUI com o tamanho de texto escolhido pelo usuário. O site e a central de ajuda ficam fora deste repositório.
@@ -36,7 +37,7 @@ Sem arquivo de fonte: a pilha `Arial, Helvetica, sans-serif` nos estilos inline 
 e o tema de `resources/views/vendor/mail/html/themes/default.css`). A Arial tem 400 e 700: os textos em 500 e 600 do
 layout saem no regular e no negrito.
 
-## Trilha e comprovante (raiz desta pasta)
+## PDFs gerados (raiz desta pasta)
 
 `Arimo-Regular`, `Arimo-Bold` e `Arimo-Italic` (nomes PostScript iguais aos dos arquivos): instâncias de `google/fonts`
 `ofl/arimo/Arimo[wght].ttf` e `Arimo-Italic[wght].ttf` com `fontTools.varLib.instancer` (wght 400 e 700; o itálico em
@@ -44,22 +45,19 @@ layout saem no regular e no negrito.
 
 - DomPDF (`resources/views/pdf/certificate.blade.php`, família `Arimo`): Regular no normal, Bold no negrito e Italic no
   itálico. Altura da fonte: ascendente 1854 e descendente −434 em 2048 (hhea), 1,1172 em; o `PdfService` usa
-  `fontHeightRatio` 1/1,1172, e as entrelinhas do CSS valem o que está escrito. O DomPDF guarda as métricas em
-  `storage/fonts` na primeira vez.
+  `fontHeightRatio` 1/1,1172, e as entrelinhas do CSS valem o que está escrito. O teste do selo (`SealService`) usa a
+  Regular. O DomPDF guarda as métricas em `storage/fonts` na primeira vez.
+- TCPDF (`tcpdf/`): `arimo` e `arimob` (`.php` + `.z` + `.ctg.z`), geradas dos TTF acima (copiados como `arimo.ttf` e
+  `arimob.ttf`) com `TCPDF_FONTS::addTTFfont(<ttf>, 'TrueTypeUnicode', '', 32, <pasta>)`.
+  `App\Services\Pdf\PdfFont::register()` as registra como a família `arimo` (normal e `B`) no carimbo do envelope, nas
+  rubricas, no selo dos campos de assinatura, no texto dos campos preenchidos e nos PDFs de exemplo da demonstração
+  (`DemoSeeder`, `ReviewAccount`). Ficam fora do Pint (`pint.json`).
 
-## Roboto (páginas do documento, teste do selo e imagens)
+## Imagens geradas (`web/Roboto-latin-normal.woff2`)
 
-- `Roboto-Regular`, `Roboto-Bold` e `Roboto-Italic` (raiz): instâncias de `google/fonts` `ofl/roboto/Roboto[wdth,wght].ttf`
-  e `Roboto-Italic[wdth,wght].ttf` com `fontTools.varLib.instancer` (wdth 100; wght 400 e 700; o itálico em 400). O PDF
-  de exemplo do teste do selo (`SealService`) usa a Regular.
-- `tcpdf/`: `roboto` e `robotob` (`.php` + `.z` + `.ctg.z`), geradas desses TTF com
-  `TCPDF_FONTS::addTTFfont(<ttf>, 'TrueTypeUnicode', '', 32, <pasta>)`. `App\Services\Pdf\Roboto::register()` as
-  registra como a família `roboto` (normal e `B`) no carimbo do envelope, nas rubricas, no selo dos campos de assinatura,
-  no texto dos campos preenchidos e nos PDFs de exemplo da demonstração (`DemoSeeder`, `ReviewAccount`). Ficam fora do
-  Pint (`pint.json`).
-- `web/Roboto-latin-normal.woff2`: o arquivo variável do Fontsource (`@fontsource-variable/roboto` 5.3.0), usado por
-  `scripts/whatsapp-headers` (cabeçalhos dos modelos do WhatsApp; como regerar, no README de lá). `Roboto-latin-ext-normal`,
-  `Roboto-latin-italic` e `Roboto-latin-ext-italic` ficaram da Roboto no app (22 a 23/11/2026) e não são carregados.
+`scripts/whatsapp-headers` (cabeçalhos dos modelos do WhatsApp) segue com a Roboto: o arquivo variável do Fontsource
+(`@fontsource-variable/roboto` 5.3.0); como regerar, no README de lá. `Roboto-latin-ext-normal`, `Roboto-latin-italic` e
+`Roboto-latin-ext-italic` ficaram da Roboto no app (22 a 23/11/2026) e não são carregados.
 
 ## Como regerar
 
