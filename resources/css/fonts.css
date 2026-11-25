@@ -1,31 +1,93 @@
 /*
- * Inter Tight (Google Fonts, SIL Open Font License 1.1), a família do ODSign desde 25/11/2026 (pedido do dono) no app, no
- * Superadmin, nas páginas de assinatura e nas páginas públicas (.ods-auth). Servida pelo próprio app (nenhum serviço
- * externo): os arquivos variáveis de google/fonts (eixo de peso de 100 a 900, normal e itálico), recortados para o latim
- * com o latino estendido dos nomes, em resources/fonts/web/inter-tight. Uma família só no corpo e nos títulos
- * (--font-sans e --font-display). Licença e origem em resources/fonts/README.md.
+ * Amazon Ember (Dalton Maag para a Amazon), a família do ODSign desde 25/11/2026, por decisão do dono, que assumiu a
+ * licença (o guia da Amazon libera o uso às equipes internas dela; resources/fonts/README.md). No app, no Superadmin, nas
+ * páginas de assinatura e nas páginas públicas (.ods-auth): "Amazon Ember" na pilha de texto (--font-sans e --font-mono)
+ * e "Amazon Ember Display" nos títulos (--font-display: h1, h2 e números grandes). Servida pelo próprio app (nenhum
+ * serviço externo), com os WOFF2 do kit da Amazon sem alteração em resources/fonts/web/amazon-ember (a Medium, que só vem
+ * em TTF, foi só reempacotada em WOFF2). Texto: 400, 400 itálico, 500, 600 e 700; títulos: 400, 500 e 700 (o 600 dos
+ * títulos sai na Bold). Algarismos tabulares (tnum) presentes.
  *
- * Métricas verticais fixas: a ascendente é a do próprio arquivo (hhea 1984/2048) e a descendente é a ascendente menos a
- * altura das maiúsculas (1984 − 1490 = 494/2048, igual à do hhea), sem entrelinha extra. Assim o meio das maiúsculas cai
- * no meio da linha, e o texto fica centrado com os ícones em botões, campos, abas e selos em qualquer sistema.
+ * Métricas verticais fixas: a ascendente é a do próprio arquivo e a descendente é a ascendente menos a altura das
+ * maiúsculas, sem entrelinha extra (973 e 973 − 693 = 280 em 1000, nas duas famílias). Assim o meio das maiúsculas cai no
+ * meio da linha, e o texto fica centrado com os ícones em botões, campos, abas e selos.
  */
 @font-face {
-    font-family: 'Inter Tight';
-    src: url('../fonts/web/inter-tight/InterTight-latin-normal.woff2') format('woff2');
-    font-weight: 100 900;
+    font-family: 'Amazon Ember';
+    src: url('../fonts/web/amazon-ember/AmazonEmber_W_Rg.woff2') format('woff2');
+    font-weight: 400;
     font-style: normal;
     font-display: swap;
-    ascent-override: 96.875%;
-    descent-override: 24.1211%;
+    ascent-override: 97.3%;
+    descent-override: 28%;
     line-gap-override: 0%;
 }
 @font-face {
-    font-family: 'Inter Tight';
-    src: url('../fonts/web/inter-tight/InterTight-latin-italic.woff2') format('woff2');
-    font-weight: 100 900;
+    font-family: 'Amazon Ember';
+    src: url('../fonts/web/amazon-ember/AmazonEmber_W_RgIt.woff2') format('woff2');
+    font-weight: 400;
     font-style: italic;
     font-display: swap;
-    ascent-override: 96.875%;
-    descent-override: 24.1211%;
+    ascent-override: 97.3%;
+    descent-override: 28%;
+    line-gap-override: 0%;
+}
+@font-face {
+    font-family: 'Amazon Ember';
+    src: url('../fonts/web/amazon-ember/AmazonEmber_Md.woff2') format('woff2');
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+    ascent-override: 97.3%;
+    descent-override: 28%;
+    line-gap-override: 0%;
+}
+@font-face {
+    font-family: 'Amazon Ember';
+    src: url('../fonts/web/amazon-ember/AmazonEmber_W_SBd.woff2') format('woff2');
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+    ascent-override: 97.3%;
+    descent-override: 28%;
+    line-gap-override: 0%;
+}
+@font-face {
+    font-family: 'Amazon Ember';
+    src: url('../fonts/web/amazon-ember/AmazonEmber_W_Bd.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+    ascent-override: 97.3%;
+    descent-override: 28%;
+    line-gap-override: 0%;
+}
+@font-face {
+    font-family: 'Amazon Ember Display';
+    src: url('../fonts/web/amazon-ember/AmazonEmberDisplay_W_Rg.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+    ascent-override: 97.3%;
+    descent-override: 28%;
+    line-gap-override: 0%;
+}
+@font-face {
+    font-family: 'Amazon Ember Display';
+    src: url('../fonts/web/amazon-ember/AmazonEmberDisplay_W_Md.woff2') format('woff2');
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+    ascent-override: 97.3%;
+    descent-override: 28%;
+    line-gap-override: 0%;
+}
+@font-face {
+    font-family: 'Amazon Ember Display';
+    src: url('../fonts/web/amazon-ember/AmazonEmberDisplay_W_Bd.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+    ascent-override: 97.3%;
+    descent-override: 28%;
     line-gap-override: 0%;
 }

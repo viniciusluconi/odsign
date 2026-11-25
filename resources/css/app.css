@@ -17,9 +17,9 @@
 @source '../views/**/*.blade.php';
 
 
-/* Famílias no tema compartilhado (theme.css e tokens.css): font-sans, font-mono e font-display usam a Inter Tight
-   (fonts.css, desde 25/11/2026). Títulos de página e de seção grandes (h1 e h2) usam font-display, para poder voltar a ter
-   uma família própria; h3 e h4 ficam na de texto. O peso vem de cada um (600 em display e títulos, 500 em subtítulos). */
+/* Famílias no tema compartilhado (theme.css e tokens.css): font-sans e font-mono usam a Amazon Ember e font-display a
+   Amazon Ember Display (fonts.css, desde 25/11/2026). Títulos de página e de seção grandes (h1 e h2) usam font-display; h3 e h4
+   ficam na de texto. O peso vem de cada um (600 em display e títulos, 500 em subtítulos). */
 @layer base {
     h1,
     h2 {
