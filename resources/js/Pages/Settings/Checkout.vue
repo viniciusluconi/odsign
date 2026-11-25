@@ -375,9 +375,9 @@ const appName = computed(() => usePage().props.app.name);
                                 <span class="inline-flex min-w-0 items-center gap-1.5"><BadgePercent :size="18" class="shrink-0 text-success-600" /><span class="truncate">Cupom <b class="font-semibold">{{ applied.code }}</b> aplicado</span></span>
                                 <UiButton variant="link" class="shrink-0" :aria-label="`Remover o cupom ${applied.code}`" @click="removeCoupon">Remover</UiButton>
                             </p>
-                            <button v-else-if="!couponOpen" type="button" class="flex w-full items-center gap-1.5 text-left text-sm font-medium text-accent-600 hover:underline" @click="couponOpen = true">
+                            <UiButton v-else-if="!couponOpen" variant="link" class="gap-1.5" @click="couponOpen = true">
                                 <BadgePercent :size="18" class="shrink-0" />Tenho um cupom de desconto
-                            </button>
+                            </UiButton>
                             <div v-else class="flex items-start gap-2">
                                 <div class="min-w-0 flex-1">
                                     <UiInput

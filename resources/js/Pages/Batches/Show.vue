@@ -11,7 +11,9 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
+import UiProgress from '@/Components/ui/UiProgress.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import StatCard from '@/Components/StatCard.vue';
 import BatchStatus from '@/Components/Batches/BatchStatus.vue';
 import BatchPeople from '@/Components/Batches/BatchPeople.vue';
@@ -39,6 +41,8 @@ const rowTabs = computed(() => [
     { key: 'all', label: 'Todas', count: props.rows.length },
     { key: 'failed', label: 'Não enviadas', count: props.batch.failed + props.batch.canceled },
 ]);
+/** Linha sem envelope: não enviada em vermelho, cancelada no cinza de rascunho, na fila em névoa (a mesma no celular e no computador). */
+const rowTone = (r: Row) => (r.status === 'failed' ? 'danger' : r.status === 'canceled' ? 'rascunho' : 'accent');
 const done = computed(() => props.batch.sent + props.batch.failed + props.batch.canceled);
 const progress = computed(() => (props.batch.total ? Math.round((done.value / props.batch.total) * 100) : 0));
 const voidOpen = ref(false);
@@ -57,8 +61,9 @@ onMounted(poll);
 watch(() => props.batch.running, poll);
 onBeforeUnmount(() => clearInterval(timer));
 
+const canceling = ref(false);
 function cancel() {
-    router.post(route('batches.cancel', props.batch.id), {}, { preserveScroll: true });
+    router.post(route('batches.cancel', props.batch.id), {}, { preserveScroll: true, onStart: () => (canceling.value = true), onFinish: () => (canceling.value = false) });
 }
 function voidAll() {
     voiding.value = true;
@@ -97,11 +102,11 @@ function voidAll() {
             </div>
             <!-- Enquanto envia: o progresso e, ao lado dele, o botão que interrompe o que ainda está na fila. -->
             <div v-if="batch.running" class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-                <div class="min-w-[12rem] flex-1" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100" :aria-label="`Enviando: ${progress}%`">
-                    <div class="h-2 overflow-hidden rounded-full bg-ink-050"><div class="h-full rounded-full bg-accent-600 transition-all duration-500" :style="{ width: `${progress}%` }" /></div>
+                <div class="min-w-[12rem] flex-1">
+                    <UiProgress size="lg" :value="progress" label="Enviando" />
                     <p class="mt-1 text-xs text-ink-700">Enviando pela fila: {{ done }} de {{ batch.total }}. Você pode sair desta página; avisamos no sino quando terminar.</p>
                 </div>
-                <UiButton variant="secondary-danger" size="sm" @click="cancel">Cancelar o que falta</UiButton>
+                <UiButton variant="secondary-danger" size="sm" :loading="canceling" @click="cancel">Cancelar o que falta</UiButton>
             </div>
             <UiAlert v-if="batch.failed" tone="warning" class="mt-4">{{ batch.failed === 1 ? '1 linha não foi enviada' : `${batch.failed} linhas não foram enviadas` }}. O motivo está em cada linha e no relatório; corrija a planilha e envie só essas linhas de novo.</UiAlert>
 
@@ -119,7 +124,7 @@ function voidAll() {
                                 <div class="mt-1 md:hidden">
                                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                                         <UiStatus v-if="r.envelope" :status="r.envelope.status" :label="r.envelope.status_label" />
-                                        <UiBadge v-else :tone="r.status === 'failed' ? 'danger' : r.status === 'canceled' ? 'rascunho' : 'accent'">{{ r.status_label }}</UiBadge>
+                                        <UiBadge v-else :tone="rowTone(r)">{{ r.status_label }}</UiBadge>
                                         <UiButton v-if="r.envelope" variant="link" :href="route('envelopes.show', r.envelope.id)">Abrir<span class="sr-only"> o envelope da linha {{ r.line }}</span></UiButton>
                                     </div>
                                     <p v-if="r.error" class="mt-1 text-xs text-danger-600">{{ r.error }}</p>
@@ -127,7 +132,7 @@ function voidAll() {
                             </td>
                             <td class="hidden md:table-cell">
                                 <UiStatus v-if="r.envelope" :status="r.envelope.status" :label="r.envelope.status_label" />
-                                <UiBadge v-else :tone="r.status === 'failed' ? 'danger' : r.status === 'canceled' ? 'rascunho' : 'accent'">{{ r.status_label }}</UiBadge>
+                                <UiBadge v-else :tone="rowTone(r)">{{ r.status_label }}</UiBadge>
                                 <p v-if="r.error" class="mt-1 max-w-sm text-xs text-danger-600">{{ r.error }}</p>
                             </td>
                             <td class="hidden md:table-cell">
@@ -144,7 +149,9 @@ function voidAll() {
             <div class="mt-4"><UiTextarea id="batch-void-reason" v-model="reason" label="Motivo" required maxlength="200" :rows="3" /></div>
             <template #footer>
                 <UiButton variant="ghost" @click="voidOpen = false">Cancelar</UiButton>
-                <UiButton variant="danger" :loading="voiding" :disabled="!reason.trim()" @click="voidAll">Anular</UiButton>
+                <UiTooltip :text="reason.trim() ? null : 'Escreva o motivo da anulação.'">
+                    <UiButton variant="danger" class="max-sm:flex-1" :loading="voiding" :disabled="!reason.trim()" @click="voidAll">Anular</UiButton>
+                </UiTooltip>
             </template>
         </UiModal>
     </AppLayout>

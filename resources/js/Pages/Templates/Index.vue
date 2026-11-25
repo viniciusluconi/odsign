@@ -18,6 +18,7 @@ import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiDateCell from '@/Components/ui/UiDateCell.vue';
 import { useFeature } from '@/composables/useFeature';
+import { useBusyAction } from '@/composables/useBusyAction';
 import type { Paginated } from '@/types';
 
 /**
@@ -51,8 +52,10 @@ const canSend = has('envelopes.send') && user?.role !== 'viewer';
 const bulkOn = has('bulk_send') && canSend;
 /** Editar, excluir e restaurar: quem criou o modelo e os administradores (a mesma regra do servidor). */
 const canManage = (tpl: Tpl) => user?.role === 'admin' || tpl.owner_id === user?.id;
-const create = () => router.post(route('templates.store'));
-const use = (tpl: Tpl) => router.post(route('templates.use', tpl.id));
+/** Criar, Usar e Restaurar: o carregamento no botão e um clique só (o duplo criava dois envelopes do mesmo modelo). */
+const { busy, run } = useBusyAction();
+const create = () => run('create', route('templates.store'));
+const use = (tpl: Tpl) => run(tpl.id, route('templates.use', tpl.id));
 // Na lixeira: só Restaurar, como botão na linha (sem o menu).
 const menu = (tpl: Tpl): MenuItem[] => [
     ...(bulkOn && tpl.documents ? [{ label: 'Enviar em massa', action: () => router.visit(route('batches.create', tpl.id)) }] : []),
@@ -78,7 +81,7 @@ const empty = computed(() => {
                 <UiPageHeader title="Modelos">
                     <UiButton v-if="bulkOn" variant="secondary" :href="route('batches.index')">Envios em massa</UiButton>
                     <PlanLock v-else-if="canSend" feature="bulk_send" label="Envios em massa" />
-                    <UiButton variant="primary" @click="create">Criar modelo</UiButton>
+                    <UiButton variant="primary" :loading="busy === 'create'" @click="create">Criar modelo</UiButton>
                 </UiPageHeader>
                 <UiPageTabs class="mt-6" :tabs="views" :model-value="view" label="Visões dos modelos" />
                 <UiFilterBar class="mt-4"><UiSearchInput caption="Pesquisa" v-model="q" class="w-full sm:w-72" placeholder="Pesquisar modelos" /></UiFilterBar>
@@ -112,10 +115,10 @@ const empty = computed(() => {
                                 <td class="hidden whitespace-nowrap lg:table-cell"><UiDateCell :value="tpl.updated_at" /></td>
                                 <td>
                                     <div class="flex items-center justify-end gap-2">
-                                        <template v-if="tpl.deleted"><UiButton v-if="canManage(tpl)" variant="secondary" @click="router.post(route('templates.restore', tpl.id))">Restaurar</UiButton></template>
+                                        <template v-if="tpl.deleted"><UiButton v-if="canManage(tpl)" variant="secondary" :loading="busy === tpl.id" @click="run(tpl.id, route('templates.restore', tpl.id))">Restaurar<span class="sr-only"> {{ tpl.name }}</span></UiButton></template>
                                         <template v-else>
                                             <UiTooltip v-if="canSend" :text="tpl.documents ? null : 'Adicione um documento ao modelo para usá-lo'">
-                                                <UiButton variant="primary" :disabled="!tpl.documents" @click="use(tpl)">Usar</UiButton>
+                                                <UiButton variant="primary" :disabled="!tpl.documents" :loading="busy === tpl.id" @click="use(tpl)">Usar<span class="sr-only"> {{ tpl.name }}</span></UiButton>
                                             </UiTooltip>
                                             <UiRowMenu :items="menu(tpl)" :label="`Mais ações para ${tpl.name}`" />
                                         </template>
@@ -127,7 +130,7 @@ const empty = computed(() => {
                     <UiEmptyState v-else :title="empty.title" :description="empty.description">
                         <template #icon><LayoutTemplate :size="28" /></template>
                         <UiButton v-if="filters.q" variant="secondary" @click="q = ''">Limpar pesquisa</UiButton>
-                        <UiButton v-else-if="empty.create" variant="primary" @click="create">Criar modelo</UiButton>
+                        <UiButton v-else-if="empty.create" variant="primary" :loading="busy === 'create'" @click="create">Criar modelo</UiButton>
                     </UiEmptyState>
                 </UiDataTable>
             </section>

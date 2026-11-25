@@ -19,6 +19,7 @@ import { support, toggleSupport } from '@/lib/support';
 import FolderNameDialog from '@/Components/FolderNameDialog.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
+import UiCount from '@/Components/ui/UiCount.vue';
 import UiNavGroup from '@/Components/ui/UiNavGroup.vue';
 import { toast } from '@/lib/toast';
 import { useFeature } from '@/composables/useFeature';
@@ -30,7 +31,6 @@ interface NavChild {
     label: string;
     href: string;
     active: boolean;
-    count?: number;
 }
 interface NavItem {
     key: string;
@@ -144,7 +144,7 @@ const folderModal = ref(false);
         <template #notice>
             <div v-if="imp" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-warning-100 px-4 py-2 text-center text-sm">
                 <span>Você está acessando como <b>{{ user?.name }}</b> ({{ user?.email }})<template v-if="imp.since"> desde {{ formatTime(imp.since) }}; termina sozinho às {{ formatTime(imp.until ?? imp.since) }}</template>.</span>
-                <button type="button" class="font-semibold text-accent-600 underline" @click="router.post(route('impersonate.stop'))">Voltar ao Superadmin</button>
+                <UiButton variant="link" @click="router.post(route('impersonate.stop'))">Voltar ao Superadmin</UiButton>
             </div>
         </template>
         <template #navigation="{ mini }">
@@ -178,16 +178,13 @@ const folderModal = ref(false);
                         class="ods-nav-item"
                         :aria-current="i.active ? 'page' : undefined"
                         ><component :is="i.icon" :size="20" class="shrink-0" :class="{ 'text-accent-600': i.active }" /><span class="flex-1">{{ i.label }}</span
-                        ><span v-if="i.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600" v-tooltip.right="'Aguardando você'"
-                            >{{ i.count }}<span class="sr-only"> aguardando você</span></span
-                        ></Link
+                        ><UiCount v-if="i.count" v-tooltip.right="'Aguardando você'" :value="i.count" label="aguardando você" /></Link
                     >
                     <UiNavGroup v-else :label="i.label" :active="i.active" :open="expanded === i.key" @update:open="expanded = $event ? i.key : null">
                         <template #icon><component :is="i.icon" :size="20" class="shrink-0" /></template>
-                        <template v-if="i.count" #badge><span class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600" v-tooltip.right="'Aguardando você'">{{ i.count }}<span class="sr-only"> aguardando você</span></span></template>
+                        <template v-if="i.count" #badge><UiCount v-tooltip.right="'Aguardando você'" :value="i.count" label="aguardando você" /></template>
                         <Link v-for="c in i.children" :key="c.key" :href="c.href" class="ods-nav-item ods-subnav-item" :aria-current="c.active ? 'page' : undefined">
                             <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
-                            <span v-if="c.count" class="rounded-full bg-accent-100 px-2 text-xs font-semibold text-accent-600">{{ c.count }}</span>
                         </Link>
                         <UiNavGroup v-if="i.key === 'envelopes' && has('folders')" v-model:open="foldersOpen" label="Pastas" nested :active="folderActive">
                             <Link v-for="f in folders" :key="f.id" :href="route('envelopes.index', { folder: `f${f.id}` })" class="ods-nav-item ods-subnav-item"

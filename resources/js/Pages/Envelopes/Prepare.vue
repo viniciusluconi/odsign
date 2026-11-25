@@ -613,7 +613,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                     <template v-if="!admin"> Fale com o administrador da conta.</template>
                     <!-- O administrador vai direto aos planos (abre em outra aba: o rascunho continua aqui). -->
                     <template v-if="admin" #action>
-                        <a :href="route('settings.plan')" target="_blank" rel="noopener" class="shrink-0 font-medium text-accent-600 hover:underline">Ver planos<span class="sr-only"> (abre em outra aba)</span></a>
+                        <UiButton variant="link" external class="shrink-0" :href="route('settings.plan')" target="_blank" rel="noopener">Ver planos<span class="sr-only"> (abre em outra aba)</span></UiButton>
                     </template>
                 </UiAlert>
 
@@ -639,11 +639,12 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                     </div>
                                     <p v-if="documentsLocked" v-tooltip="'Já há assinaturas: para trocar um documento, anule o envelope e envie uma cópia corrigida.'" class="flex shrink-0 items-center gap-1.5 text-xs text-ink-700"><Lock :size="16" class="shrink-0 text-ink-500" aria-hidden="true" />Assinado, não muda</p>
                                     <div v-else class="flex shrink-0 items-center">
+                                        <!-- Botões só de ícone do kit (36 px, a área de toque de 40 e o foco): subir, descer e excluir. -->
                                         <template v-if="documents.length > 1">
-                                            <button type="button" class="rounded-sm p-2 hover:bg-ink-050 disabled:opacity-30" :disabled="i === 0" :aria-label="`Mover ${d.name} para cima`" v-tooltip="'Mover para cima'" @click="moveDoc(i, -1)"><ArrowUp :size="20" /></button>
-                                            <button type="button" class="rounded-sm p-2 hover:bg-ink-050 disabled:opacity-30" :disabled="i === documents.length - 1" :aria-label="`Mover ${d.name} para baixo`" v-tooltip="'Mover para baixo'" @click="moveDoc(i, 1)"><ArrowDown :size="20" /></button>
+                                            <UiButton variant="ghost" icon size="sm" :disabled="i === 0" :aria-label="`Mover ${d.name} para cima`" v-tooltip="'Mover para cima'" @click="moveDoc(i, -1)"><ArrowUp :size="20" /></UiButton>
+                                            <UiButton variant="ghost" icon size="sm" :disabled="i === documents.length - 1" :aria-label="`Mover ${d.name} para baixo`" v-tooltip="'Mover para baixo'" @click="moveDoc(i, 1)"><ArrowDown :size="20" /></UiButton>
                                         </template>
-                                        <button type="button" class="rounded-sm p-2 text-danger-600 hover:bg-danger-100" :aria-label="`Excluir ${d.name}`" v-tooltip="'Excluir'" @click="removeDoc(d)"><Trash2 :size="20" /></button>
+                                        <UiButton variant="ghost" icon size="sm" class="text-danger-600" :aria-label="`Excluir ${d.name}`" v-tooltip="'Excluir'" @click="removeDoc(d)"><Trash2 :size="20" /></UiButton>
                                     </div>
                                 </li>
                             </ul>
@@ -785,10 +786,10 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                                 :error="ri === 0 ? errors[`r${i}.sign_as`] : undefined"
                                                                 @update:model-value="(v) => setRole(r, ri, v)"
                                                             />
-                                                            <button v-if="ri > 0" type="button" class="ods-hit mt-1 shrink-0 rounded-sm p-1 text-ink-700 hover:bg-ink-050" :aria-label="`Tirar o papel ${ri + 1}`" @click="removeRole(r, ri)"><X :size="20" /></button>
+                                                            <UiButton v-if="ri > 0" variant="ghost" icon size="sm" class="mt-1.5" :aria-label="`Tirar o papel ${ri + 1}`" v-tooltip="'Tirar o papel'" @click="removeRole(r, ri)"><X :size="20" /></UiButton>
                                                         </div>
                                                         <UiInput v-if="signs(r) && r.sign_as.includes('other')" :id="`rrole-other-${r.key}`" v-model="r.sign_as_label" aria-label="Qual papel?" placeholder="Qual papel? Ex.: Síndico" maxlength="60" />
-                                                        <button v-if="signs(r) && canAddRole(r)" type="button" class="inline-flex items-center gap-1 text-sm text-accent-600 hover:underline" @click="addRole(r)"><Plus :size="16" aria-hidden="true" />Adicionar papel</button>
+                                                        <UiButton v-if="signs(r) && canAddRole(r)" variant="link" class="gap-1" @click="addRole(r)"><Plus :size="16" aria-hidden="true" />Adicionar papel</UiButton>
                                                     </div>
                                                 </div>
                                                 <!-- Forma de autenticação (mesmo formato da forma de envio): só para quem assina -->
@@ -823,9 +824,9 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                             <!-- Mais opções: o que é opcional fica recolhido, com o resumo do que está ligado -->
                                             <div>
                                                 <div class="flex flex-wrap items-center gap-2">
-                                                    <button type="button" class="inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline" :aria-expanded="optionsOpen(r, i)" :aria-controls="`ropts-${r.key}`" @click="r.showOptions = !optionsOpen(r, i)">
+                                                    <UiButton variant="link" class="gap-1" :aria-expanded="optionsOpen(r, i)" :aria-controls="`ropts-${r.key}`" @click="r.showOptions = !optionsOpen(r, i)">
                                                         <ChevronDown :size="18" class="shrink-0 transition-transform duration-200" :class="{ 'rotate-180': optionsOpen(r, i) }" aria-hidden="true" />{{ optionsOpen(r, i) ? 'Menos opções' : 'Mais opções' }}
-                                                    </button>
+                                                    </UiButton>
                                                     <template v-if="!optionsOpen(r, i)">
                                                         <span v-for="c in optionChips(r)" :key="c" class="inline-flex h-7 items-center rounded-sm bg-ink-050 px-2.5 text-xs text-ink-700">{{ c }}</span>
                                                     </template>
@@ -855,9 +856,9 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                                     {{ a.name }}<span v-if="!a.required" class="text-xs text-ink-700">(opcional)</span>
                                                                 </li>
                                                             </ul>
-                                                            <button type="button" class="mt-1.5 inline-flex items-center gap-1.5 text-sm text-accent-600 hover:underline" @click="openDocs(r)">
+                                                            <UiButton variant="link" class="mt-1.5 gap-1.5 text-left" @click="openDocs(r)">
                                                                 <FilePlus2 :size="18" aria-hidden="true" />{{ r.attachment_requests.length ? 'Alterar documentos pedidos' : 'Pedir documentos (RG, comprovante…)' }}
-                                                            </button>
+                                                            </UiButton>
                                                         </div>
                                                     </template>
                                                     <p v-if="!showCode(r) && locked('access_code')" class="flex items-center gap-1.5 text-sm text-ink-700">
@@ -878,7 +879,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                             :help="accessCodeEnabled ? undefined : r.clearCode ? 'O código será removido ao salvar.' : 'Seu plano não permite definir ou trocar o código; você pode removê-lo.'"
                                                             :placeholder="r.has_access_code && !r.clearCode ? '•••••• (manter atual)' : 'Opcional'"
                                                         />
-                                                        <button v-if="r.has_access_code && !r.clearCode && !r.access_code" type="button" class="mt-1 text-xs text-accent-600 hover:underline" @click="r.clearCode = true">Remover código</button>
+                                                        <UiButton v-if="r.has_access_code && !r.clearCode && !r.access_code" variant="link" class="mt-1" @click="r.clearCode = true">Remover código</UiButton>
                                                     </div>
                                                     <div class="max-w-[700px]">
                                                         <UiInput :id="`rmsg-${r.key}`" v-model="r.private_message" label="Mensagem privada (opcional)" maxlength="1000" placeholder="Só esta pessoa vê, no convite e na página de assinatura" :error="errors[`recipients.${i}.private_message`]" />
@@ -891,7 +892,7 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                                                 </div>
                                             </div>
                                         </div>
-                                        <button v-if="form.recipients.length > 1" type="button" class="absolute top-2 right-2 shrink-0 rounded-sm p-2 text-ink-700 hover:bg-ink-050 sm:static sm:mt-7" :aria-label="`Remover destinatário ${i + 1}`" @click="removeRecipient(i)"><X :size="20" /></button>
+                                        <UiButton v-if="form.recipients.length > 1" variant="ghost" icon size="sm" class="absolute top-2 right-2 sm:relative sm:inset-auto sm:mt-7" :aria-label="`Remover ${r.name || `destinatário ${i + 1}`}`" v-tooltip="'Remover destinatário'" @click="removeRecipient(i)"><X :size="20" /></UiButton>
                                     </div>
                                 </div>
                             </div>
@@ -984,10 +985,10 @@ const steps = computed(() => [{ label: isTemplate ? 'Modelo' : props.envelope.st
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
                         <div class="min-w-[15rem] flex-1"><UiInput :id="`doc-name-${ai}`" v-model="a.name" aria-label="Nome do documento" maxlength="80" placeholder="Ex.: Comprovante de residência" :disabled="!attachmentsEnabled" /></div>
                         <UiCheckbox v-model="a.required" label="Obrigatório" :disabled="!attachmentsEnabled" />
-                        <button type="button" class="ml-auto shrink-0 rounded-sm p-2 text-ink-700 hover:bg-ink-050 sm:ml-0" :aria-label="`Tirar ${a.name || 'este documento'}`" @click="docsDraft.splice(ai, 1)"><Trash2 :size="20" /></button>
+                        <UiButton variant="ghost" icon size="sm" class="ml-auto sm:ml-0" :aria-label="`Tirar ${a.name || 'este documento'}`" v-tooltip="'Tirar documento'" @click="docsDraft.splice(ai, 1)"><Trash2 :size="20" /></UiButton>
                     </div>
                     <div v-if="a.help || a.showHelp" class="mt-2 sm:mr-12"><UiInput :id="`doc-help-${ai}`" v-model="a.help" aria-label="Instrução para a pessoa" maxlength="200" placeholder="Instrução (opcional). Ex.: dos últimos 3 meses" :disabled="!attachmentsEnabled" /></div>
-                    <button v-else-if="attachmentsEnabled" type="button" class="mt-1 text-xs text-accent-600 hover:underline" @click="a.showHelp = true">Adicionar instrução</button>
+                    <UiButton v-else-if="attachmentsEnabled" variant="link" class="mt-1" :aria-label="`Adicionar instrução a ${a.name || 'este documento'}`" @click="a.showHelp = true">Adicionar instrução</UiButton>
                 </li>
             </ul>
             <UiButton v-if="attachmentsEnabled && docsDraft.length < MAX_REQUESTS" variant="secondary" size="sm" class="mt-4" @click="addDocRequest()"><Plus :size="18" />Outro documento</UiButton>

@@ -227,7 +227,7 @@ async function saveSignature() {
                             <UiAlert tone="info">
                                 <p>
                                     Aguardando a confirmação de <b class="break-all">{{ emailChange.pending }}</b>: o e-mail de login muda quando você abrir o link enviado a ele.
-                                    <button v-if="!communications.impersonating" type="button" class="font-medium text-accent-600 hover:underline" :disabled="cancelingEmail" @click="cancelEmailChange">Cancelar troca</button>
+                                    <UiButton v-if="!communications.impersonating" variant="link" :loading="cancelingEmail" @click="cancelEmailChange">Cancelar troca</UiButton>
                                 </p>
                             </UiAlert>
                         </div>
@@ -331,7 +331,7 @@ async function saveSignature() {
                     <UiInput id="pw-current" v-model="pw.current_password" label="Senha atual" type="password" required autocomplete="current-password" :error="pw.errors.current_password" />
                     <p v-if="!communications.impersonating" class="mt-1.5 text-xs text-ink-700">
                         Não sabe a senha atual?
-                        <button type="button" class="text-left font-medium text-accent-600 hover:underline disabled:opacity-40" :disabled="linkSending" @click="sendPasswordLink">Receba um link por e-mail para criar uma nova</button>
+                        <UiButton variant="link" class="justify-start text-left" :loading="linkSending" @click="sendPasswordLink">Receba um link por e-mail para criar uma nova</UiButton>
                     </p>
                 </div>
                 <UiInput id="pw-new" v-model="pw.password" label="Nova senha" type="password" required autocomplete="new-password" :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" :error="pw.errors.password || pwErr" />

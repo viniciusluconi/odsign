@@ -23,6 +23,7 @@ import UiCopyField from '@/Components/ui/UiCopyField.vue';
 import { http } from '@/lib/http';
 import { copyText } from '@/lib/clipboard';
 import { useFeature } from '@/composables/useFeature';
+import { useBusyAction } from '@/composables/useBusyAction';
 import ProofStatus from '@/Components/Proofs/ProofStatus.vue';
 import { envelopeMenu } from '@/Components/EnvelopeActions';
 import { formatDate, formatDateTime } from '@/lib/format';
@@ -119,6 +120,8 @@ async function shareLink(r: RecipientInfo) {
         sharing.value = null;
     }
 }
+/** Assinar, Restaurar, Reenviar e Enviar de novo: o carregamento no botão e um clique só. */
+const { busy, run } = useBusyAction();
 const cancelling = ref(false);
 function cancelCorrection() {
     router.post(route('envelopes.correct.cancel', e.value.id), {}, { preserveScroll: true, onStart: () => (cancelling.value = true), onFinish: () => (cancelling.value = false) });
@@ -193,12 +196,12 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                 </div>
                 <!-- Uma ação por situação; o resto no menu ⋮. -->
                 <div class="flex items-center gap-2">
-                    <UiButton v-if="e.deleted_at && can.manage" variant="secondary" @click="router.post(route('envelopes.restore', e.id), {}, { preserveScroll: true })">Restaurar</UiButton>
+                    <UiButton v-if="e.deleted_at && can.manage" variant="secondary" :loading="busy === 'restore'" @click="run('restore', route('envelopes.restore', e.id), {}, { preserveScroll: true })">Restaurar</UiButton>
                     <template v-else-if="!e.deleted_at">
-                        <UiButton v-if="can.sign_now" variant="primary" @click="router.post(route('envelopes.sign-now', e.id))">Assinar</UiButton>
+                        <UiButton v-if="can.sign_now" variant="primary" :loading="busy === 'sign'" @click="run('sign', route('envelopes.sign-now', e.id))">Assinar</UiButton>
                         <UiButton v-else-if="e.status === 'created' && can.manage" variant="primary" :href="route('envelopes.prepare', e.id)">Continuar editando</UiButton>
                         <UiButton v-else-if="e.status === 'correct' && can.manage" variant="primary" :href="route('envelopes.prepare', e.id)">Continuar correção</UiButton>
-                        <UiButton v-else-if="inProgress && e.status !== 'correct' && can.manage" variant="secondary" @click="router.post(route('envelopes.resend', e.id), {}, { preserveScroll: true })">Reenviar</UiButton>
+                        <UiButton v-else-if="inProgress && e.status !== 'correct' && can.manage" variant="secondary" :loading="busy === 'resend'" @click="run('resend', route('envelopes.resend', e.id), {}, { preserveScroll: true })">Reenviar</UiButton>
                         <UiButton v-else-if="e.status === 'completed' && e.has_final" variant="secondary" external :href="route('envelopes.download', [e.id, 'signed'])"><Download :size="20" />Baixar</UiButton>
                     </template>
                     <UiRowMenu :items="menu" :label="`Mais ações para ${e.subject}`" bordered />
@@ -209,11 +212,11 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
             <!-- Recusado ou expirado: o motivo e o caminho para mandar de novo (uma cópia, já com os destinatários). -->
             <UiAlert v-if="e.status === 'declined' && !e.deleted_at" tone="danger" class="mt-6" :title="declinedBy ? `${declinedBy.name} recusou` : 'Envelope recusado'">
                 <p v-if="declinedBy?.decline_reason">Motivo: {{ declinedBy.decline_reason }}</p>
-                <UiButton v-if="canSend" size="sm" variant="secondary" class="mt-3" @click="router.post(route('envelopes.duplicate', e.id))">Enviar de novo</UiButton>
+                <UiButton v-if="canSend" size="sm" variant="secondary" class="mt-3" :loading="busy === 'duplicate'" @click="run('duplicate', route('envelopes.duplicate', e.id))">Enviar de novo</UiButton>
             </UiAlert>
             <UiAlert v-if="e.status === 'expired' && !e.deleted_at" tone="warning" class="mt-6" title="O prazo para assinar terminou">
                 <p v-if="e.expires_at">O envelope expirou em {{ formatDate(e.expires_at, false) }}.</p>
-                <UiButton v-if="canSend" size="sm" variant="secondary" class="mt-3" @click="router.post(route('envelopes.duplicate', e.id))">Enviar de novo</UiButton>
+                <UiButton v-if="canSend" size="sm" variant="secondary" class="mt-3" :loading="busy === 'duplicate'" @click="run('duplicate', route('envelopes.duplicate', e.id))">Enviar de novo</UiButton>
             </UiAlert>
             <UiAlert v-if="e.status === 'correct'" tone="accent" class="mt-6" title="Em correção">
                 Ninguém consegue assinar até as correções serem enviadas.
@@ -225,6 +228,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                 <div class="min-w-0">
                     <UiTabs
                         v-model="tab"
+                        label="Seções do envelope"
                         :tabs="[
                             { key: 'recipients', label: 'Destinatários', count: e.recipients.length },
                             { key: 'details', label: 'Detalhes' },
@@ -247,7 +251,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                                     </p>
                                     <p v-if="r.auth_method" class="flex items-start gap-1.5">
                                         <component :is="AUTH_ICONS[r.auth_method]" :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />
-                                        <span class="min-w-0">{{ r.auth_label }} <button v-if="r.identity_documents?.length" type="button" class="text-accent-600 hover:underline" @click="docsOf = r">{{ r.identity_documents.every((d) => d.side === 'selfie') ? 'Ver selfie' : 'Ver documento pessoal' }}</button></span>
+                                        <span class="min-w-0">{{ r.auth_label }} <UiButton v-if="r.identity_documents?.length" variant="link" @click="docsOf = r">{{ r.identity_documents.every((d) => d.side === 'selfie') ? 'Ver selfie' : 'Ver documento pessoal' }}<span class="sr-only"> de {{ r.name }}</span></UiButton></span>
                                     </p>
                                     <p v-if="r.sign_as_text" class="flex items-start gap-1.5"><Users :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">{{ r.sign_as?.length && ['approve', 'ratify', 'receipt'].includes(r.sign_as[0]) ? r.sign_as_text : `Assina como ${r.sign_as_text.toLowerCase()}` }}</span></p>
                                     <p v-if="r.tax_id" class="flex items-start gap-1.5"><BadgeCheck :size="16" class="mt-0.5 shrink-0" aria-hidden="true" /><span class="min-w-0">{{ r.tax_id.length > 14 ? 'CNPJ' : 'CPF' }} <span class="tabular-nums">{{ r.tax_id }}</span></span></p>
@@ -259,7 +263,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                                         <FilePlus2 :size="16" class="mt-0.5 shrink-0" aria-hidden="true" />
                                         <span class="min-w-0">
                                             Documentos pedidos: {{ r.attachment_requests.map((a) => a.name).join(', ') }}
-                                            <button v-if="r.attachments?.length" type="button" class="text-accent-600 hover:underline" @click="filesOf = r">Ver {{ r.attachments.length === 1 ? 'o arquivo enviado' : `os ${r.attachments.length} arquivos enviados` }}</button>
+                                            <UiButton v-if="r.attachments?.length" variant="link" @click="filesOf = r">Ver {{ r.attachments.length === 1 ? 'o arquivo enviado' : `os ${r.attachments.length} arquivos enviados` }}<span class="sr-only"> por {{ r.name }}</span></UiButton>
                                         </span>
                                     </p>
                                     <p v-if="r.decline_reason" class="text-danger-600">Motivo: {{ r.decline_reason }}</p>

@@ -210,7 +210,7 @@ onBeforeUnmount(() => {
                     <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-2">
                         <h2 class="text-lg font-semibold">Notificações</h2>
                         <UiTooltip v-if="!readonly" :text="summary.unread ? null : 'Nenhuma notificação não lida.'">
-                            <button type="button" class="ods-hit text-xs font-medium text-accent-600 hover:underline disabled:text-ink-500" :disabled="!summary.unread" @click="markAllRead()">Marcar todas como lidas</button>
+                            <UiButton variant="link" :disabled="!summary.unread" @click="markAllRead()">Marcar todas como lidas</UiButton>
                         </UiTooltip>
                     </div>
                     <div class="flex shrink-0 items-end gap-2 border-b border-panel-edge px-4 pt-2">

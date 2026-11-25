@@ -13,10 +13,12 @@ import UiModal from '@/Components/ui/UiModal.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { formatDate, formatDateTime, relativeTime, TZ } from '@/lib/format';
 import { toast } from '@/lib/toast';
 import { envelopeFileAccept } from '@/lib/envelopeFiles';
 import { useFeature } from '@/composables/useFeature';
+import { useBusyAction } from '@/composables/useBusyAction';
 import type { EnvelopeRow } from '@/types';
 
 const monthLabel = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: TZ });
@@ -31,7 +33,9 @@ const props = defineProps<{
 }>();
 const page = usePage();
 const { has, locked } = useFeature();
-const start = () => router.post(route('envelopes.store'));
+// Criar o envelope e Assinar: o carregamento no botão e um clique só (o duplo criava dois rascunhos).
+const { busy, run } = useBusyAction();
+const start = () => run('start', route('envelopes.store'));
 const canSend = computed(() => has('envelopes.send') && page.props.auth.user?.role !== 'viewer');
 const admin = computed(() => page.props.auth.user?.role === 'admin');
 // Saudação curta com o primeiro nome (o nome inteiro quebrava em duas linhas no celular).
@@ -143,7 +147,9 @@ function lockedTemplates() {
                     <section v-if="canSend || has('templates')" class="ods-action-band" aria-labelledby="enviar-documentos">
                         <h2 id="enviar-documentos" class="ods-section-title">Documentos</h2>
                         <div class="ods-action-tiles">
-                            <button v-if="canSend" type="button" class="ods-action-tile" @click="start"><FilePlus2 :size="20" />Enviar para assinatura</button>
+                            <button v-if="canSend" type="button" class="ods-action-tile" :disabled="busy === 'start' || uploading" :aria-busy="busy === 'start' || undefined" @click="start">
+                                <UiSpinner v-if="busy === 'start'" size="sm" /><FilePlus2 v-else :size="20" />Enviar para assinatura
+                            </button>
                             <Link v-if="has('templates')" :href="route('templates.index')" class="ods-action-tile"><LayoutTemplate :size="20" />Usar modelo</Link>
                             <!-- Fora do plano: o mesmo ícone do recurso e o cadeado no fim, como no menu lateral. -->
                             <button v-else-if="templatesLock && canSend" type="button" class="ods-action-tile" :aria-label="`Usar modelo (no plano ${templatesLock})`" v-tooltip="`No plano ${templatesLock}`" @click="lockedTemplates">
@@ -167,7 +173,7 @@ function lockedTemplates() {
                                     <p class="line-clamp-2 font-medium break-words">{{ t.subject }}</p>
                                     <p class="truncate text-xs text-ink-700">De {{ t.sender }} · {{ relativeTime(t.updated_at) }}</p>
                                 </div>
-                                <UiButton variant="primary" class="shrink-0" @click="router.post(route('envelopes.sign-now', t.id))">Assinar</UiButton>
+                                <UiButton variant="primary" class="shrink-0" :loading="busy === t.id" @click="run(t.id, route('envelopes.sign-now', t.id))">Assinar<span class="sr-only"> {{ t.subject }}</span></UiButton>
                             </li>
                         </ul>
                     </UiCard>
@@ -230,7 +236,7 @@ function lockedTemplates() {
                                     <p v-if="!s.done" class="text-sm text-ink-700">{{ s.text }}</p>
                                 </div>
                                 <template v-if="!s.done">
-                                    <UiButton v-if="s.key === 'send'" size="sm" variant="secondary" @click="start">{{ s.action }}</UiButton>
+                                    <UiButton v-if="s.key === 'send'" size="sm" variant="secondary" :loading="busy === 'start'" @click="start">{{ s.action }}</UiButton>
                                     <!-- No "acessar como" (sem Dispensar), quem responde é a própria pessoa: o motivo fica na dica. -->
                                     <UiTooltip v-else-if="s.key === 'about'" :text="onboarding?.dismissible ? null : 'No “acessar como”, só a própria pessoa responde.'">
                                         <UiButton size="sm" variant="secondary" :disabled="!onboarding?.dismissible" @click="aboutOpen = true">{{ s.action }}</UiButton>
@@ -260,7 +266,9 @@ function lockedTemplates() {
             </form>
             <template #footer>
                 <UiButton variant="ghost" @click="aboutOpen = false">Cancelar</UiButton>
-                <UiButton type="submit" form="about-form" variant="primary" :loading="about.processing" :disabled="!about.segment || !about.heard">Salvar</UiButton>
+                <UiTooltip :text="about.segment && about.heard ? null : 'Escolha o seu ramo e como conheceu o ODSign.'">
+                    <UiButton type="submit" form="about-form" variant="primary" class="max-sm:flex-1" :loading="about.processing" :disabled="!about.segment || !about.heard">Salvar</UiButton>
+                </UiTooltip>
             </template>
         </UiModal>
     </AppLayout>

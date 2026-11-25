@@ -25,7 +25,9 @@ import MoveDialog from '@/Components/MoveDialog.vue';
 import { envelopeMenu } from '@/Components/EnvelopeActions';
 import UiDateCell from '@/Components/ui/UiDateCell.vue';
 import { relativeTime } from '@/lib/format';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useFeature } from '@/composables/useFeature';
+import { useBusyAction } from '@/composables/useBusyAction';
 import type { EnvelopeRow, Paginated } from '@/types';
 
 const props = defineProps<{
@@ -129,18 +131,21 @@ const dirOf = (col: string): 'asc' | 'desc' | null => (props.filters.sort === co
  * A ação principal da linha, pela situação e pelo que a pessoa pode fazer (quem só recebeu o envelope ou é Visualizador
  * não vê Reenviar nem Editar): Assinar quando é a sua vez, senão abrir o envelope.
  */
+/** Restaurar, Assinar, Reenviar, Duplicar e criar o envelope: o carregamento no botão e um clique só (useBusyAction). */
+const { busy, run: post } = useBusyAction();
 function primary(e: EnvelopeRow): { label: string; run: () => void; primary?: boolean } {
     const open = { label: 'Abrir', run: () => router.visit(route('envelopes.show', e.id)) };
-    if (e.deleted) return canManage(e) ? { label: 'Restaurar', run: () => router.post(route('envelopes.restore', e.id), {}, { preserveScroll: true }) } : open;
+    if (e.deleted) return canManage(e) ? { label: 'Restaurar', run: () => post(e.id, route('envelopes.restore', e.id), {}, { preserveScroll: true }) } : open;
     // Em correção ninguém assina (waiting_for continua "me"): a ação é continuar a correção.
-    if (e.waiting_for === 'me' && e.status !== 'correct') return { label: 'Assinar', run: () => router.post(route('envelopes.sign-now', e.id)), primary: true };
+    if (e.waiting_for === 'me' && e.status !== 'correct') return { label: 'Assinar', run: () => post(e.id, route('envelopes.sign-now', e.id)), primary: true };
     if (e.status === 'created') return canManage(e) ? { label: 'Editar', run: () => router.visit(route('envelopes.prepare', e.id)) } : open;
     // Em correção: volta à tela de correção.
     if (e.status === 'correct') return canManage(e) ? { label: 'Continuar correção', run: () => router.visit(route('envelopes.prepare', e.id)) } : open;
-    if (['sent', 'delivered'].includes(e.status)) return canManage(e) ? { label: 'Reenviar', run: () => router.post(route('envelopes.resend', e.id), {}, { preserveScroll: true }) } : open;
+    if (['sent', 'delivered'].includes(e.status)) return canManage(e) ? { label: 'Reenviar', run: () => post(e.id, route('envelopes.resend', e.id), {}, { preserveScroll: true }) } : open;
     if (e.status === 'completed') return { label: 'Baixar', run: () => (window.location.href = route('envelopes.download', [e.id, 'signed'])) };
-    return canSend.value ? { label: 'Duplicar', run: () => router.post(route('envelopes.duplicate', e.id)) } : open;
+    return canSend.value ? { label: 'Duplicar', run: () => post(e.id, route('envelopes.duplicate', e.id)) } : open;
 }
+const start = () => post('start', route('envelopes.store'));
 function rowMenu(e: EnvelopeRow) {
     return envelopeMenu(e, {
         canManage: canManage(e),
@@ -196,7 +201,7 @@ const showSender = computed(() => user.value.role !== 'sender');
         <div class="flex">
             <section class="min-w-0 flex-1 ods-page">
                 <UiPageHeader :title="title">
-                    <UiButton v-if="canSend" variant="primary" @click="router.post(route('envelopes.store'))">Enviar para assinatura</UiButton>
+                    <UiButton v-if="canSend" variant="primary" :loading="busy === 'start'" @click="start">Enviar para assinatura</UiButton>
                     <UiRowMenu :items="headerMenu" label="Mais ações da lista" bordered />
                 </UiPageHeader>
 
@@ -205,7 +210,7 @@ const showSender = computed(() => user.value.role !== 'sender');
                 <UiFilterBar as="form" class="mt-4 ods-envelope-filters" :clearable="clearable" @clear="clearFilters" @submit.prevent="submit()">
                     <EnvelopeFilterFields v-model="draft" :show-sender="showSender" :sender-default="senderDefault" :period-error="periodError(draft)" />
                     <div class="ods-filter-actions">
-                        <UiButton type="submit" variant="primary" :disabled="!!periodError(draft)">Filtrar</UiButton>
+                        <UiTooltip :text="periodError(draft) || null" class="max-sm:flex-1"><UiButton type="submit" variant="primary" :disabled="!!periodError(draft)">Filtrar</UiButton></UiTooltip>
                         <UiButton variant="secondary" @click="openAdvanced"><Settings2 :size="18" />Mais filtros<span v-if="advancedCount"> ({{ advancedCount }})</span></UiButton>
                     </div>
                     <UiChip v-if="filters.lote" removable @click="router.visit(route('batches.show', filters.lote))" @remove="apply({ lote: null })">Envio em massa: {{ batch ?? `#${filters.lote}` }}</UiChip>
@@ -246,7 +251,7 @@ const showSender = computed(() => user.value.role !== 'sender');
                                     <div class="mt-2 md:hidden">
                                         <UiStatus :status="e.status" :label="e.status_label" :progress="e.progress" :waiting-for="e.waiting_for" :signed-count="e.signed_count" :total-count="e.total_count" :waiting-names="e.waiting_names" />
                                     </div>
-                                    <UiButton v-if="primary(e).primary" variant="primary" class="mt-2 sm:hidden" @click="primary(e).run()">{{ primary(e).label }}</UiButton>
+                                    <UiButton v-if="primary(e).primary" variant="primary" class="mt-2 sm:hidden" :loading="busy === e.id" @click="primary(e).run()">{{ primary(e).label }}<span class="sr-only"> {{ e.subject }}</span></UiButton>
                                 </td>
                                 <td class="hidden md:table-cell">
                                     <UiStatus :status="e.status" :label="e.status_label" :progress="e.progress" :waiting-for="e.waiting_for" :signed-count="e.signed_count" :total-count="e.total_count" :waiting-names="e.waiting_names" />
@@ -254,7 +259,7 @@ const showSender = computed(() => user.value.role !== 'sender');
                                 <td class="hidden whitespace-nowrap xl:table-cell"><UiDateCell :value="e.updated_at" /></td>
                                 <td>
                                     <div class="flex items-center justify-end gap-2">
-                                        <span class="hidden sm:inline-flex"><UiButton :variant="primary(e).primary ? 'primary' : 'secondary'" size="md" class="min-w-[110px]" @click="primary(e).run()">{{ primary(e).label }}</UiButton></span>
+                                        <span class="hidden sm:inline-flex"><UiButton :variant="primary(e).primary ? 'primary' : 'secondary'" size="md" class="min-w-[110px]" :loading="busy === e.id" @click="primary(e).run()">{{ primary(e).label }}<span class="sr-only"> {{ e.subject }}</span></UiButton></span>
                                         <UiRowMenu :items="rowMenu(e)" :label="`Mais ações para ${e.subject}`" />
                                     </div>
                                 </td>
@@ -263,7 +268,7 @@ const showSender = computed(() => user.value.role !== 'sender');
                     </table>
                     <UiEmptyState v-else :title="empty.title" :description="empty.description">
                         <UiButton v-if="clearable" variant="secondary" @click="clearFilters">Limpar filtros</UiButton>
-                        <UiButton v-else-if="empty.send" variant="primary" @click="router.post(route('envelopes.store'))">Enviar para assinatura</UiButton>
+                        <UiButton v-else-if="empty.send" variant="primary" :loading="busy === 'start'" @click="start">Enviar para assinatura</UiButton>
                     </UiEmptyState>
                 </UiDataTable>
             </section>
@@ -275,7 +280,9 @@ const showSender = computed(() => user.value.role !== 'sender');
             </form>
             <template #footer>
                 <UiButton variant="ghost" @click="advancedOpen = false">Cancelar</UiButton>
-                <UiButton type="submit" form="envelope-advanced-filters" variant="primary" :disabled="!!periodError(advanced)">Aplicar filtros</UiButton>
+                <UiTooltip :text="periodError(advanced) || null">
+                    <UiButton type="submit" form="envelope-advanced-filters" variant="primary" class="max-sm:flex-1" :disabled="!!periodError(advanced)">Aplicar filtros</UiButton>
+                </UiTooltip>
             </template>
         </UiModal>
         <VoidDialog v-model:open="voidOpen" :envelope-id="voidId" />

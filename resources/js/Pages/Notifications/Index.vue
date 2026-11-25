@@ -57,7 +57,7 @@ onMounted(() => {
                 <UiButton size="sm" variant="ghost" :href="route('settings.notifications')"><Settings :size="18" />Preferências</UiButton>
             </UiPageHeader>
             <div class="mt-6">
-                <UiTabs v-model="filter" :tabs="tabs" />
+                <UiTabs v-model="filter" :tabs="tabs" label="Filtrar notificações" />
                 <div v-if="categories.length > 1 || !readonly" class="mt-4 flex flex-wrap items-center gap-2">
                     <UiFilterMenu v-if="categories.length > 1" v-model="category" label="Categoria" :options="categoryOptions" placeholder="Todas as categorias" />
                     <div v-if="!readonly" class="ml-auto flex flex-wrap items-center gap-1">

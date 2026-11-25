@@ -48,8 +48,52 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
 | Voltar nas Configurações | `Layouts/SettingsLayout.vue` com `back` (usa o `UiBackLink`) | Contratar plano: "← Plano e cobrança" |
 | Ações de Preparar no celular | `Layouts/FocusLayout.vue` (slot `actions`) | abaixo de 640 px, numa barra fixa embaixo, com a principal por último e na largura que sobra |
 | Avisos na página | `Components/ui/UiAlert.vue` | linha do plano no Início e o convite de dicas e ofertas do `AppLayout` (antes caixas à mão) |
+| Ação de um clique | `resources/js/composables/useBusyAction.ts` (novo em 25/11) | Enviar para assinatura (Início, Envelopes, Primeiros passos), Assinar, Reenviar, Restaurar e Duplicar (linha da lista e página do envelope), Enviar de novo, Usar, Criar e Restaurar modelo, Enviar documento (Contatos): carregamento no botão e um clique só |
+| Botão só de ícone | `Components/ui/UiButton.vue` com `variant="ghost" icon size="sm"` | Preparar: subir, descer e excluir documento, tirar papel, remover destinatário e tirar documento pedido |
+| Botão desabilitado com o motivo | `Components/ui/UiTooltip.vue` | Filtrar e Aplicar filtros (período inválido), Salvar de "Conte sobre você", Anular (envelope e envio em massa) sem motivo, Marcar todas como lidas |
 
 ## Integridade
+
+### Revisão de 25/11/2026 08:54
+
+**Status: íntegro.** A responsividade em 390 px e 1534 × 694 foi conferida pelo código (classes, quebras e contêineres), sem medição em navegador. O `UiProgress` e o `UiCount` da revisão "Componentes e design system" de hoje já estavam adotados em toda a área (menu, abas, envio em massa e consumo do plano), sem cópia à mão.
+
+**Achados**
+
+1. Estado que faltava (o mais grave). As ações que criam ou mandam algo com um clique chamavam `router.post` solto, sem carregamento e sem trava. Um clique duplo em **Enviar para assinatura** criava dois rascunhos, em **Usar** criava dois envelopes do mesmo modelo, e em **Reenviar** mandava o convite duas vezes. Os lugares eram o Início (o bloco de envio, Primeiros passos e Assinar), Envelopes (o cabeçalho, o vazio e a ação da linha: Assinar, Reenviar, Restaurar e Duplicar), a página do envelope (Assinar, Restaurar, Reenviar e os dois Enviar de novo), Modelos (Criar, Usar e Restaurar) e Contatos (Enviar documento). Sem carregamento também ficavam "Cancelar pedido" em Plano e cobrança e "Cancelar o que falta" no envio em massa.
+2. Links de texto à mão (`text-accent-600 hover:underline`, sem a área de toque de 40 px nem o foco do kit). Em Preparar eram seis: Ver planos, Adicionar papel, Mais opções, Pedir/Alterar documentos pedidos, Remover código e Adicionar instrução (estes dois em 12 px). Fora dele:
+   - na página do envelope, Ver selfie/documento pessoal e Ver os arquivos enviados;
+   - no Perfil, Cancelar troca e "Receba um link por e-mail";
+   - em Plano e cobrança, "Tudo o que vem em todos os planos";
+   - no pagamento, "Tenho um cupom de desconto";
+   - no sino, Marcar todas como lidas (12 px);
+   - no `AppLayout`, Voltar ao Superadmin.
+3. Botões só de ícone à mão em Preparar: subir, descer e excluir documento (36 px sem a `.ods-hit`), tirar papel (28 px), remover destinatário e tirar documento pedido. Faltava a dica em quatro deles, e o remover dizia "destinatário 2" no lugar do nome.
+4. Botão desabilitado sem dizer o motivo:
+   - Filtrar e Aplicar filtros com o período inválido;
+   - Salvar em "Conte sobre você";
+   - Anular sem motivo, no envelope (`VoidDialog`) e no envio em massa. O `VoidDialog` também aceitava um motivo só de espaços.
+5. Acessibilidade:
+   - os botões da linha (Assinar, Reenviar, Baixar, Restaurar, Usar) se repetiam sem dizer de qual envelope ou modelo;
+   - as abas da página do envelope e da página Notificações não tinham nome de grupo.
+
+**Correções**
+
+- **Novo composable `resources/js/composables/useBusyAction.ts`.** `run(chave, url)` faz o POST e mantém `busy` até a resposta, e o botão usa `:loading="busy === chave"`. Ele cobre todas as cópias do achado 1: `Pages/Home.vue` (o bloco mostra o anel e fica desabilitado), `Pages/Envelopes/Index.vue`, `Pages/Envelopes/Show.vue`, `Pages/Templates/Index.vue` e `Pages/Contacts/Index.vue`. "Cancelar pedido" (`Pages/Settings/Plan.vue`) e "Cancelar o que falta" (`Pages/Batches/Show.vue`) ganharam o carregamento próprio. A lista de envelopes e a de modelos põem o nome em `sr-only` no botão da linha, e o Início faz o mesmo no Assinar.
+- **Os 14 links passaram a `UiButton variant="link"`.** No Perfil, Cancelar troca e o link da senha mostram o carregamento. Nos que abrem uma janela, o nome da pessoa ou do documento vai em `sr-only` ou no `aria-label`. O "Ver planos" continua abrindo em outra aba (`external`, `target="_blank"`), para o rascunho ficar onde está. Os links dentro de uma frase continuam como `<a>`: "verificar", o e-mail do remetente, "Plano e cobrança" no limite do envio em massa, "Fale com o suporte" e "Abra a cobrança".
+- **Os seis botões de ícone de Preparar passaram a `UiButton variant="ghost" icon size="sm"`, com a dica.** O remover usa o nome da pessoa e fica `relative` no computador, para a `.ods-hit` não cobrir o cartão.
+- **`UiTooltip` com o motivo** nos botões do achado 4, crescendo com o rodapé no celular (`max-sm:flex-1`). No `VoidDialog`, o motivo é conferido sem os espaços.
+- **`label` no `UiTabs`:** "Seções do envelope" e "Filtrar notificações".
+- **`docs/design-system.md`:** a linha Link de texto ampliada e as linhas Ação de um clique e Botão só de ícone na tabela de componentes.
+
+**Verificações executadas:** `vue_tsc`, `eslint`, `build`, `pint` e `php_tests` (853 aprovados, 1 ignorado, 14.218 asserções), todos passando. Nenhuma rota, prop do Inertia, permissão, controller, texto jurídico ou regra de negócio mudou.
+
+**Para decidir**
+
+- **Linhas de cadeado em Preparar.** "Pedir documentos… faz parte do plano X", "O código de acesso faz parte do plano X" e a dos lembretes na janela repetem à mão o que o `Components/Plans/PlanLock.vue` faz. O `PlanLock` do administrador é um botão que vai a Plano e cobrança na mesma aba, o que faria perder o rascunho. Centralizar pede uma forma em linha, com o link em outra aba, e a escolha de qual desenho vale.
+- **Resumo de "Mais opções" e documentos pedidos.** Os rótulos "Pede CPF", "Rubrica" e as pílulas dos documentos pedidos são escritos à mão (`rounded-sm bg-ink-050`). O `UiChip` é interativo e o `UiBadge` é a pílula de situação, e nenhum dos dois serve para um rótulo estático. Isso pede um tom "etiqueta" no kit.
+- **Dica dos Usuários.** A dica da situação ("Convite vencido…") fica num `UiBadge` sem foco e não chega pelo teclado.
+- Seguem os itens das revisões anteriores: "Ver todos" da busca global pelo teclado, o cabeçalho de detalhe (`UiDetailHeader`), o contraste do `ink-500` em metadados, Restaurar na linha da Lixeira de Contatos e Usuários, e a escolha de pasta sem rodapé. A central de ajuda continua fora deste repositório.
 
 ### Revisão de 22/11/2026 22:57
 

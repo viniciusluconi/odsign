@@ -5,6 +5,7 @@ import UiModal from './ui/UiModal.vue';
 import UiButton from './ui/UiButton.vue';
 import UiRadio from './ui/UiRadio.vue';
 import UiTextarea from './ui/UiTextarea.vue';
+import UiTooltip from './ui/UiTooltip.vue';
 
 const props = defineProps<{ envelopeId: string | null }>();
 const open = defineModel<boolean>('open', { default: false });
@@ -37,7 +38,9 @@ function submit() {
         <p v-else-if="form.errors.reason" class="ods-error">{{ form.errors.reason }}</p>
         <template #footer>
             <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>
-            <UiButton variant="danger" :loading="form.processing" :disabled="preset === 'other' && !form.reason" @click="submit">Anular</UiButton>
+            <UiTooltip :text="preset === 'other' && !form.reason.trim() ? 'Descreva o motivo da anulação.' : null">
+                <UiButton variant="danger" class="max-sm:flex-1" :loading="form.processing" :disabled="preset === 'other' && !form.reason.trim()" @click="submit">Anular</UiButton>
+            </UiTooltip>
         </template>
     </UiModal>
 </template>

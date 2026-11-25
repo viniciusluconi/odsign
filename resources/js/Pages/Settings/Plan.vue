@@ -77,6 +77,8 @@ const CYCLES = [
     { value: 'monthly', label: 'Mensal' },
 ];
 const offers = computed(() => props.catalog.offers);
+// Com cinco planos, quatro colunas deixariam o último sozinho: 3 + 2 nas telas médias e os cinco lado a lado nas largas.
+const offerGrid = computed(() => (offers.value.length > 4 ? 'md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5' : 'md:grid-cols-2 xl:grid-cols-4'));
 const hasYearly = computed(() => offers.value.some((o) => o.yearly));
 
 /** Plano (id) que vale para o ciclo escolhido; ofertas sem a periodicidade escolhida caem na outra. */
@@ -118,8 +120,9 @@ function choose(o: Offer) {
     const p = planFor(o);
     if (p) router.visit(route('settings.plan.payment', props.coupon ? { plano: p.id, cupom: props.coupon } : { plano: p.id }));
 }
+const cancelingPending = ref(false);
 function cancelPending() {
-    router.post(route('settings.plan.cancel'), {}, { preserveScroll: true });
+    router.post(route('settings.plan.cancel'), {}, { preserveScroll: true, onStart: () => (cancelingPending.value = true), onFinish: () => (cancelingPending.value = false) });
 }
 
 // Cancelar o plano: confirmação com o que acontece (a cobrança recorrente para na hora e o plano segue até o vencimento pago).
@@ -186,7 +189,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                 </p>
                 <div class="mt-3 flex flex-wrap gap-2">
                     <UiButton variant="accent" size="sm" :href="route('settings.plan.payment')"><CreditCard :size="18" />Pagar agora</UiButton>
-                    <UiButton variant="ghost" size="sm" @click="cancelPending">Cancelar pedido</UiButton>
+                    <UiButton variant="ghost" size="sm" :loading="cancelingPending" @click="cancelPending">Cancelar pedido</UiButton>
                 </div>
             </UiAlert>
 
@@ -336,7 +339,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                     <template v-else>Fale com o suporte para mudar de plano.</template>
                 </UiAlert>
 
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+                <div class="grid grid-cols-1 gap-4" :class="offerGrid">
                     <article
                         v-for="o in offers"
                         :key="o.key"
@@ -405,7 +408,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                             <p class="mt-4 text-xs font-semibold text-ink-700">{{ o.previous ? `Tudo do ${o.previous}, e mais:` : 'Inclui:' }}</p>
                             <ul class="mt-2 space-y-2 text-sm">
                                 <li v-if="!o.previous && hasIncluded" class="flex gap-2">
-                                    <Check :size="18" class="shrink-0 text-accent-600" /><button type="button" class="text-left font-medium text-accent-600 hover:underline" aria-controls="incluido-conteudo" @click="showIncluded">Tudo o que vem em todos os planos</button>
+                                    <Check :size="18" class="shrink-0 text-accent-600" /><UiButton variant="link" class="justify-start text-left" aria-controls="incluido-conteudo" @click="showIncluded">Tudo o que vem em todos os planos</UiButton>
                                 </li>
                                 <li v-for="x in [...o.extras, ...o.benefits]" :key="x" class="flex gap-2"><Check :size="18" class="shrink-0 text-accent-600" />{{ x }}</li>
                             </ul>

@@ -22,6 +22,7 @@ import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import { formatPhone, phoneFieldValue } from '@/lib/phone';
 import { maskTaxId } from '@/lib/taxId';
 import { useFeature } from '@/composables/useFeature';
+import { useBusyAction } from '@/composables/useBusyAction';
 import type { Paginated } from '@/types';
 
 /**
@@ -93,7 +94,8 @@ const user = usePage().props.auth.user;
 /** Enviar documento: para quem envia envelopes (a mesma regra do botão Enviar para assinatura). */
 const canSend = has('envelopes.send') && user?.role !== 'viewer';
 /** Envelope novo já com o contato como primeiro destinatário (ligado à agenda), aberto em Preparar. */
-const sendTo = (c: Contact) => router.post(route('envelopes.store'), { contact_id: c.id });
+const { run } = useBusyAction();
+const sendTo = (c: Contact) => run('send', route('envelopes.store'), { contact_id: c.id });
 /** Envelopes do contato: a busca da lista pelo e-mail (sem e-mail, pelo nome), em qualquer data. */
 const envelopesOf = (c: Contact) => router.visit(route('envelopes.index', { q: c.email || c.name, date: 'all' }));
 const menu = (c: Contact): MenuItem[] =>
