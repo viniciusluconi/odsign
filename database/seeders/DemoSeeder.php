@@ -16,7 +16,7 @@ use App\Models\User;
 use App\Models\Webhook;
 use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
-use App\Services\Pdf\Roboto;
+use App\Services\Pdf\PdfFont;
 use App\Services\SigningService;
 use App\Support\Tenant;
 use Illuminate\Database\Seeder;
@@ -287,7 +287,7 @@ class DemoSeeder extends Seeder
         $pdf->SetMargins(72, 72, 72);
         $pdf->SetAutoPageBreak(true, 72);
         $pdf->SetTitle($title);
-        $font = Roboto::register($pdf);
+        $font = PdfFont::register($pdf);
         $clauses = ['Do objeto', 'Das obrigações das partes', 'Do preço e da forma de pagamento', 'Do prazo e da rescisão', 'Da confidencialidade', 'Do foro'];
         $pdf->AddPage();
         $pdf->SetFont($font, 'B', 16);
