@@ -1,191 +1,198 @@
 # Preparar e enviar um envelope
 
-Em **Preparar envelope**, você escolhe o que será enviado, quem participa, por onde cada pessoa recebe o convite e como confirma a assinatura. A assinatura fica na trilha anexada ao fim do documento: não é preciso posicionar campos nas páginas.
+## Onde fica e como começar
 
-## Onde fica e quem pode usar
+A etapa **Preparar envelope** reúne o que você precisa para enviar um envelope: documentos, destinatários e mensagem. Você pode abrir um rascunho na lista de envelopes ou começar por **Contatos** › **Enviar documento**. Nesse segundo caminho, o contato escolhido já entra como primeiro destinatário.
 
-- A preparação é a etapa de edição do rascunho de envelope. Outro caminho é **Contatos** › **Enviar documento**: o contato escolhido já entra como primeiro destinatário.
-- Ao editar um modelo, o título é **Modelo**. Para alterar um envelope já enviado e ainda em curso, use **Corrigir** na página dele; a etapa passa a se chamar **Correção do envelope**.
-- **Administrador:** pode adicionar, excluir e reordenar documentos dos envelopes da conta enquanto forem editáveis. Também pode consultar os planos pelo alerta de limite.
-- **Remetente:** pode fazer essas alterações nos documentos do próprio envelope. Só o remetente e os administradores da conta podem abrir os arquivos pedidos a quem assina.
-- **Visualizador da conta:** pode abrir o PDF de um envelope ao qual tenha acesso. A visualização, por si só, não dá permissão para adicionar, excluir ou reordenar documentos. Esse perfil não é a mesma coisa que o papel **Só visualiza**, escolhido para um destinatário.
+As seções **Adicionar documentos**, **Adicionar destinatários** e **Adicionar mensagem** começam abertas. Clique no título para recolher ou abrir cada uma. Ao terminar, escolha:
 
-## Enviar, guardar ou descartar
+- **Enviar para assinatura**: confere os campos, salva e envia os convites de quem está na vez. Não é preciso posicionar campos de assinatura no PDF.
+- Fechar a preparação: guarda o rascunho sem enviar. Use essa opção se ainda faltam documentos ou dados de alguém.
+- **Descartar rascunho**: move o rascunho para a lixeira e volta à lista, onde aparece **Desfazer**. Isso é diferente de excluir um arquivo individual, ação que não tem desfazer.
 
-1. Em **Adicionar documentos**, carregue pelo menos um arquivo.
-2. Em **Adicionar destinatários**, confira o nome, a forma de envio e o papel de cada pessoa. Para quem assina, confira também a forma de autenticação.
-3. Em **Adicionar mensagem**, revise o **Assunto** e, se quiser, a mensagem, a categoria, os lembretes e a validade. Você pode abrir ou recolher cada uma das três seções pelo título.
-4. Selecione **Enviar para assinatura**. A ação salva e envia de uma vez. Quem precisa agir na primeira ordem recebe o convite; pessoas da mesma ordem participam em paralelo. Quem vem depois recebe na sua vez. Quando não há mais ação pendente, o envelope é concluído.
+## Quem pode mexer nos documentos
 
-**Para continuar depois**, feche a preparação: o rascunho é guardado sem enviar os convites. **Descartar rascunho**, por outro lado, move o envelope para a lixeira e volta à lista, com a opção **Desfazer**. Esse botão não aparece durante uma correção.
+- **Administrador:** pode adicionar, reordenar e excluir documentos dos envelopes editáveis da conta. Também pode consultar os planos pelo aviso de limite mensal.
+- **Remetente:** pode fazer essas alterações no envelope que ele próprio envia.
+- **Visualizador:** pode abrir o PDF se tiver acesso ao envelope. A permissão de visualizar, por si só, não permite alterar os documentos.
+- Sem acesso ao envelope, a tentativa de abrir o PDF mostra **Você não tem acesso a este envelope.** Confirme com o remetente ou com o administrador se você tem acesso ao envelope correto.
+
+O perfil da conta não é o mesmo que o **Papel** atribuído a um destinatário. Por exemplo, **Só visualiza** define o que aquela pessoa faz *nesse envelope*.
 
 ## Adicionar documentos
 
-- Arraste um ou mais arquivos para a área **Arraste os arquivos aqui ou** ou selecione **Carregar**. Depois do primeiro arquivo, a faixa permite carregar outros; no celular, o botão passa a ser **Carregar mais documentos**.
-- Aceita PDF e imagens, com limite de **25 MB por arquivo**. Quando a conversão está disponível, a tela também indica DOCX. Caso dependa de outro plano, aparece **Word no plano [plano]**. Nos avisos desta página, os trechos entre colchetes representam o nome, a quantidade ou o motivo exibido para o seu caso.
-- Cada arquivo aceito entra na lista como PDF, com nome, número de páginas e tamanho. Clique no nome para abrir o PDF em outra aba. A confirmação é **Documento adicionado.** ou **Documentos adicionados.** Se um arquivo falhar, os outros ainda podem ser adicionados.
-- Se o **Assunto** estiver vazio, o primeiro documento sugere o assunto pelo nome do arquivo, sem a extensão. Você pode editá-lo. Essa sugestão não é feita em modelos.
-- Com mais de um PDF, use **Mover para cima** e **Mover para baixo** para definir a sequência dos documentos. **Excluir** retira o arquivo do envelope sem opção de desfazer; para colocá-lo de volta, carregue-o novamente.
+1. Arraste os arquivos para **Adicionar documentos** ou clique em **Carregar**. Você pode selecionar vários: o limite é de **25 MB por arquivo**, não para a soma da seleção.
+2. São aceitos PDF e imagens. Quando o plano permite, a tela também indica DOCX. Caso contrário, pode aparecer **Word no plano {plano}**. Os trechos entre chaves nesta referência representam nomes, quantidades ou motivos que variam na tela.
+3. Os arquivos adicionados aparecem em uma lista, em PDF, com nome, número de páginas e tamanho. Clique no nome para abrir o PDF em outra aba. Para acrescentar arquivos, use a faixa de carregamento; no celular, ela mostra **Carregar mais documentos**.
+4. Com mais de um arquivo, use **Mover para cima** e **Mover para baixo** para definir a ordem dos documentos no envelope. O primeiro não pode subir e o último não pode descer. Se a mudança falhar, a lista volta à ordem anterior.
+5. **Excluir** retira o documento definitivamente. Para colocá-lo de volta, carregue o arquivo novamente.
 
-**Se houver problema com um arquivo:**
+No envelope, se **Assunto** estiver vazio, o nome do primeiro documento, sem extensão, é sugerido como assunto. Você pode alterá-lo. No modelo, não há essa sugestão automática.
 
 | Mensagem | O que fazer |
 |---|---|
-| **[arquivo]: arquivo acima de 25 MB.** | Reduza o tamanho desse arquivo antes de carregá-lo novamente. |
-| **Não foi possível ler o arquivo [arquivo]. Confira se ele abre no computador, salve de novo como PDF e envie outra vez.** | Abra o original no computador, gere outro PDF e carregue a nova versão. Outras falhas no carregamento aparecem como **[arquivo]: [motivo]**. |
-| **Você não tem acesso a este envelope.** | Confira se está na conta correta e peça ao administrador para verificar seu acesso ao envelope. |
-| **Assinado, não muda** | O PDF continua disponível para consulta, mas não para alteração. A dica explica: **Já há assinaturas: para trocar um documento, anule o envelope e envie uma cópia corrigida.** |
+| **Documento adicionado.** ou **Documentos adicionados.** | Confira os arquivos que entraram na lista. |
+| **{arquivo}: arquivo acima de 25 MB.** | Reduza o tamanho e carregue novamente. Os demais arquivos da seleção que estiverem dentro do limite ainda podem ser adicionados. |
+| **Não foi possível ler o arquivo {arquivo}. Confira se ele abre no computador, salve de novo como PDF e envie outra vez.** | Abra o original, salve uma nova versão em PDF e carregue essa versão. |
+| **{arquivo}: {motivo}** | A falha de carregamento identifica o arquivo. Confira o motivo antes de tentar novamente; não é preciso reenviar os que já entraram na lista. |
 
 ## Adicionar destinatários e definir a ordem
 
-- **Adicionar destinatário** cria um cartão. Preencha **Nome** e **Forma de envio**. Em um envelope criado de modelo, a função esperada da pessoa aparece no alto do cartão. Com mais de uma pessoa, o X **Remover destinatário [número]** retira um destinatário editável.
-- **Incluir-me** acrescenta seu nome e e-mail sem retirar os outros. Reaproveita um cartão vazio, se houver, e não aparece se você já estiver na lista. Você não é adicionado à própria agenda.
-- **Sou o único signatário** substitui a lista pelos seus dados e desliga a ordem de assinatura. Use essa opção apenas se o envelope for para você; para assinar junto com outras pessoas, use **Incluir-me**.
-- **Definir a ordem de assinatura** mostra o campo **Ordem**, de 1 a 50. Ao alterar o número, os cartões são reorganizados. Use o mesmo número para quem pode agir ao mesmo tempo. Com a ordem ligada, cada novo destinatário entra depois da maior ordem existente. Ao desligá-la, todos ficam na ordem 1.
-- Em uma correção, quem está pendente não pode passar à frente de quem já concluiu. É possível usar a mesma ordem para participação em paralelo.
+- Preencha **Nome** e **Forma de envio** em cada cartão. **Adicionar destinatário** cria outro cartão. Quando há mais de um, o **×** remove o destinatário editável escolhido.
+- **Sou o único signatário** substitui a lista por um cartão com seu nome e e-mail e desliga a ordem de assinatura.
+- **Incluir-me** acrescenta você **sem retirar as outras pessoas**. Aproveita um cartão vazio, se houver, e não aparece se você já estiver na lista. Seu próprio cadastro não é adicionado à agenda nesse envio.
+- **Definir a ordem de assinatura** exibe o campo **Ordem**, de 1 a 50. Quem tem o mesmo número participa em paralelo; quem tem número maior recebe o convite na sua vez. Ao alterar o número, os cartões são reorganizados. Com a ordem ligada, um novo cartão entra depois da maior ordem existente.
+- Ao desligar **Definir a ordem de assinatura**, todos ficam na ordem 1. Na correção, um pendente não pode ser colocado antes de quem já concluiu sua participação.
 
 ## Forma de envio e agenda de contatos
 
-**Forma de envio** define por onde a pessoa recebe o convite, os lembretes e os avisos. Escolha um canal por destinatário:
+**Forma de envio** define **por onde a pessoa recebe o convite**, os lembretes e os avisos. Há um canal por destinatário:
 
-- **E-mail:** informe um endereço válido.
-- **WhatsApp** ou **SMS:** informe o **Celular (WhatsApp)** ou **Celular (SMS)** com DDD. O convite vai pelo celular, sem exigir e-mail. Esses canais só aparecem para novos convites quando estão disponíveis no plano e na plataforma. Um canal já salvo pode continuar visível mesmo que não esteja mais disponível para envio. Se houver só uma opção, não há canal para trocar no seletor.
-
-Com a agenda disponível, o campo **Nome** pode sugerir contatos ou pessoas de envios recentes. Escolher uma sugestão substitui nome, e-mail e celular pelos dados dela. Se houver e-mail, ele é usado para o convite; se houver apenas celular, a tela seleciona um canal móvel disponível.
-
-Ao digitar o nome e sair do campo, a tela também pode reconhecer um único contato de nome correspondente, desde que o e-mail ou celular informado não seja diferente. Nesse caso, completa os dados que faltarem. Em **Mais opções**:
-
-- **Já está nos contatos** indica vínculo com a agenda. O CPF ou CNPJ informado ao assinar vai para esse contato. Trocar o nome ou informar e-mail ou celular diferente do cadastrado pode desfazer o vínculo.
-- **Adicionar aos contatos** vem marcado para uma pessoa nova. O cadastro acontece **no envio**, não ao digitar. Desmarque se não quiser incluí-la. Essa opção não aparece para você mesmo nem na preparação de modelos.
-
-## Papel: o que cada pessoa faz
-
-- **Assinar** é a escolha sem qualificação específica. Selecione um **Papel** para indicar como a pessoa assina. Ele aparece para quem assina e na trilha de assinaturas.
-- Depois da primeira qualificação, **Adicionar papel** permite combinar até **três qualificações diferentes**. Escolha as adicionais em **Escolha o papel**; o X retira um papel adicional. Em **Outro**, preencha **Qual papel?** com até 60 caracteres. Voltar a **Assinar** retira as qualificações.
-- **Aprovar**, **Homologar** e **Acusar recebimento** substituem o botão de assinar pela ação escolhida. Cada uma fica sozinha, sem papéis adicionais.
-- **Só recebe uma cópia** e **Só visualiza** são participações sem assinatura. Para elas, não aparecem autenticação de assinatura, rubrica, pedido de CPF ou documentos pedidos a quem assina.
-- A testemunha sempre informa o CPF. A dica **Sobre o papel** informa que, pela Lei 14.620/2023, testemunhas são dispensáveis no título executivo eletrônico, mas continuam aceitas.
-
-## Forma de autenticação: como a pessoa assina
-
-**Forma de autenticação** não é a mesma coisa que **Forma de envio**. Por exemplo, você pode enviar o convite por **E-mail** e pedir a confirmação por **SMS**. Para quem entra em um cartão novo, a opção inicial é desenhar a assinatura.
-
-| Forma de confirmar | O que a pessoa faz |
+| Opção | O que preencher |
 |---|---|
-| Link pessoal | Assina pelo link pessoal, sem outra confirmação. |
-| Assinatura manuscrita | Desenha a assinatura na tela, com o dedo ou o mouse. |
-| Código por e-mail | Confirma com um código de 6 dígitos enviado por e-mail. Exige **E-mail** como **Forma de envio**. |
-| Código por SMS ou WhatsApp | Confirma com um código de 6 dígitos pelo canal escolhido. Se o convite for por e-mail, preencha **Celular que recebe o código por SMS** ou **Celular que recebe o código pelo WhatsApp**. Se o convite já for pelo celular, o código vai para o mesmo número. |
+| **E-mail** | Um e-mail válido. É a opção inicial de um novo cartão. |
+| **WhatsApp** | O campo **Celular (WhatsApp)**, com DDD. Não é necessário informar e-mail para o convite. |
+| **SMS** | O campo **Celular (SMS)**, com DDD. Não é necessário informar e-mail para o convite. |
+
+**WhatsApp** e **SMS** aparecem para novos convites quando o canal está disponível e incluído no plano. Um cartão já salvo com o canal pode continuar mostrando a opção; isso não garante que o envio esteja disponível. Se houver apenas uma opção, o seletor não permite troca.
+
+Quando a conta tem agenda:
+
+- Ao digitar o **Nome**, você pode escolher uma sugestão de contato ou envio recente. A seleção substitui nome, e-mail e celular. Se houver e-mail, o convite fica por **E-mail**; se houver apenas celular, a tela escolhe um canal móvel disponível.
+- No envelope, mesmo sem clicar na sugestão, sair do campo com o nome correspondente a um único contato pode completar o e-mail e o celular que faltam. A ligação não é feita se os dados informados para o envio divergirem dos cadastrados.
+- Em **Mais opções**, **Já está nos contatos** indica que o destinatário está ligado à agenda. O CPF ou CNPJ informado ao assinar vai para esse contato. Trocar o nome ou informar outro e-mail ou celular para o envio pode desfazer a ligação.
+- Para quem não está na agenda, **Adicionar aos contatos** vem marcado: a pessoa entra na agenda da conta **no envio**. Desmarque para não adicioná-la. Essa opção não aparece para você mesmo nem na preparação de um modelo.
+
+## Papel: assinar, praticar uma ação ou não assinar
+
+- **Assinar** é a participação sem qualificação específica. Se escolher uma qualificação, ela aparece para quem assina e na trilha de assinaturas. Use **Adicionar papel** e **Escolha o papel** para combinar até **três qualificações**, sem repetir. O **×** retira um papel adicional. Voltar a **Assinar** retira as qualificações.
+- Com **Outro**, preencha **Qual papel?** com até 60 caracteres. A sugestão é **Qual papel? Ex.: Síndico**.
+- **Aprovar**, **Homologar** e **Acusar recebimento** substituem o botão de assinar pela ação escolhida. Cada ação fica sozinha, sem qualificações adicionais.
+- **Só recebe uma cópia** e **Só visualiza** não pedem assinatura. Ao escolher uma dessas opções, saem as qualificações e não aparecem a autenticação nem as opções exclusivas de quem assina.
+- Testemunhas sempre informam o CPF. A dica **Sobre o papel** esclarece que, pela Lei 14.620/2023, elas são dispensáveis no título executivo eletrônico, mas continuam aceitas.
+
+## Forma de autenticação: como a pessoa confirma
+
+**Forma de autenticação** é diferente de **Forma de envio**: a primeira define o que a pessoa faz **na hora de assinar**. A assinatura fica na trilha de assinaturas anexada ao fim do documento.
+
+| Forma de confirmação | O que acontece |
+|---|---|
+| Link pessoal | A pessoa assina pelo próprio link, sem outra confirmação. |
+| Assinatura desenhada | Desenha a assinatura na tela com o dedo ou o mouse. É a escolha inicial para um novo signatário. |
+| Código por e-mail | Confirma com um código de 6 dígitos enviado ao e-mail do convite. Exige **E-mail** em **Forma de envio**. |
+| Código por SMS ou WhatsApp | Confirma com um código de 6 dígitos. Se o convite for por e-mail, preencha **Celular que recebe o código por SMS** ou **Celular que recebe o código pelo WhatsApp**. Se o convite for por celular, o código vai para o mesmo número. |
 | Documento pessoal | Fotografa a frente e o verso de um documento com foto. Depende do plano. |
 | Selfie com documento | Tira uma selfie segurando um documento com foto. Depende do plano e da disponibilidade do recurso. |
 
-Uma opção pode aparecer com **(indisponível)** ou **(só com envio por e-mail)**. A dica **Sobre a forma de autenticação** explica a restrição. Uma escolha salva anteriormente pode continuar na lista, mas precisa ser substituída se não estiver disponível no envio.
+As opções não disponíveis aparecem com **(indisponível)**. Para código por e-mail com convite pelo celular, aparece **(só com envio por e-mail)**. Consulte **Sobre a forma de autenticação** para ver o motivo. Se uma escolha salva deixou de estar disponível, selecione outra antes de enviar.
 
-## Mais opções por destinatário
+## Mais opções de cada pessoa
 
-Abra **Mais opções** no cartão e use **Menos opções** para recolher. O resumo pode mostrar **Pede CPF**, **Rubrica**, **1 documento pedido** ou **[quantidade] documentos pedidos**, **Código de acesso** e **Mensagem privada**.
+Clique em **Mais opções** para abrir e em **Menos opções** para recolher. Com o cartão recolhido, os indicadores resumem o que está configurado: **Pede CPF**, **Rubrica**, **1 documento pedido** ou **{quantidade} documentos pedidos**, **Código de acesso** e **Mensagem privada**.
 
-- **Pedir CPF ou CNPJ antes de assinar** vem marcado. O número vai para a trilha de assinaturas. Você pode desmarcar, por exemplo, para uma pessoa sem CPF, exceto se for testemunha. Nesse caso aparece **Sempre pedido para testemunhas.**
-- **Rubricar todas as páginas** pede a confirmação da rubrica junto à assinatura. As iniciais saem no canto de cada página do documento assinado.
-- **Código de acesso** é opcional, tem até 50 caracteres e serve para **abrir** o documento, não para confirmar a assinatura. Combine o código com o destinatário. Se aparecer **•••••• (manter atual)**, deixar o campo vazio mantém o código existente; digitar outro o substitui. **Remover código** retira o código ao salvar.
-- Sem o recurso, pode aparecer **O código de acesso faz parte do plano [plano].** Se já houver código, a orientação é **Seu plano não permite definir ou trocar o código; você pode removê-lo.** Depois de escolher a remoção, aparece **O código será removido ao salvar.**
-- **Mensagem privada (opcional)** aceita até 1.000 caracteres. Só aquele destinatário vê o texto, no convite e na página de assinatura. Para falar com todos, use **Mensagem** em **Adicionar mensagem**.
+- **Pedir CPF ou CNPJ antes de assinar:** começa marcado. O número vai para a trilha de assinaturas. Você pode desmarcar para quem não precisa informá-lo, exceto testemunhas: para elas aparece **Sempre pedido para testemunhas.**
+- **Rubricar todas as páginas:** a pessoa confirma a rubrica junto com a assinatura. As iniciais saem no canto de cada página do documento assinado.
+- **Código de acesso:** é opcional, tem até 50 caracteres e serve para **abrir** o documento, não para confirmar a assinatura. Combine o código com o destinatário. Se aparecer **•••••• (manter atual)**, deixar o campo vazio mantém o código; digitar outro o substitui. **Remover código** retira o atual ao salvar.
+- Se o plano não inclui o recurso, pode aparecer **O código de acesso faz parte do plano {plano}.** Se já houver um código, o aviso é **Seu plano não permite definir ou trocar o código; você pode removê-lo.** Após escolher a remoção, aparece **O código será removido ao salvar.**
+- **Mensagem privada (opcional):** até 1.000 caracteres. Só essa pessoa a vê, no convite e na página de assinatura. Para escrever a todos, use **Mensagem** em **Adicionar mensagem**.
 
 ## Pedir documentos a quem assina
 
-Em **Mais opções** › **Documentos pedidos**, selecione **Pedir documentos (RG, comprovante…)** ou **Alterar documentos pedidos**. Diferentemente dos PDFs do envelope, esses arquivos são fornecidos **pela pessoa, antes de assinar**, em PDF, JPG ou PNG. Só o remetente e os administradores da conta podem abri-los.
+Os arquivos em **Documentos pedidos** são enviados **pelo destinatário antes de assinar**. Não são os documentos que você carregou para assinatura. A pessoa pode enviar PDF, JPG ou PNG. **Só você e os administradores da conta abrem os arquivos.**
 
-1. Na janela **Documentos pedidos a [nome]** ou **Documentos pedidos a quem assina**, clique em um item de **Sugestões** ou use **Outro documento**. Você pode pedir até **10 documentos por pessoa**.
-2. Preencha **Nome do documento** com até 80 caracteres. **Obrigatório** vem marcado; desmarque para que o pedido apareça como **(opcional)**.
-3. Use **Adicionar instrução** se precisar explicar o que deve ser enviado. **Instrução para a pessoa** aceita até 200 caracteres. Para tirar um pedido, use a lixeira da linha.
-4. **Salvar documentos** aplica a lista ao cartão; linhas sem nome não entram. **Cancelar** fecha sem aplicar as alterações da janela.
+1. Em **Mais opções**, clique em **Pedir documentos (RG, comprovante…)** ou **Alterar documentos pedidos**. Abre-se **Documentos pedidos a {nome}** ou **Documentos pedidos a quem assina**.
+2. Escolha um item de **Sugestões** ou clique em **Outro documento**. É possível pedir até **10 documentos por pessoa**. Cada **Nome do documento** aceita até 80 caracteres.
+3. **Obrigatório** começa marcado. Desmarque para que o item apareça como **(opcional)**. Em **Adicionar instrução**, preencha **Instrução para a pessoa** com até 200 caracteres.
+4. Use a lixeira para tirar um pedido. **Salvar documentos** aplica a lista ao cartão e ignora linhas sem nome. **Cancelar** fecha a janela sem aplicar as mudanças.
 
-Se o recurso não estiver incluído, pode aparecer **Pedir documentos a quem assina faz parte do plano [plano].** Para pedidos herdados, a janela explica: **O plano da conta não inclui pedir documentos. Você pode manter ou tirar os que vieram do modelo ou da cópia.** Nesse caso, não é possível criar pedidos nem editar nome, instrução ou obrigatoriedade.
+Sem o recurso, pode aparecer **Pedir documentos a quem assina faz parte do plano {plano}.** Para pedidos herdados, vale o aviso: **O plano da conta não inclui pedir documentos. Você pode manter ou tirar os que vieram do modelo ou da cópia.** Nesse caso, não é possível adicionar pedidos nem editar nome, instrução ou obrigatoriedade.
 
 ## Adicionar mensagem, lembretes e validade
 
-- **Assunto:** obrigatório para enviar o envelope, até 100 caracteres.
-- **Mensagem:** texto comum aos destinatários, até 10.000 caracteres.
-- **Categoria:** escolha uma das opções disponíveis ou deixe **-- Selecione --**.
-- **Lembretes e expiração:** o resumo informa a frequência ou **Sem lembretes**, junto da validade ou **não expira**. Selecione **Alterar** para ajustar e **Concluir** para voltar à preparação.
+- **Assunto:** obrigatório para enviar o envelope, com até 100 caracteres.
+- **Mensagem:** texto comum aos destinatários, opcional, com até 10.000 caracteres. Os dois campos mostram contador.
+- **Categoria:** escolha uma das categorias da lista ou deixe **-- Selecione --**.
+- **Lembretes e expiração:** a linha resume as escolhas, por exemplo **Sem lembretes** ou **Lembretes a cada {n} dias**, e **não expira** ou **expira em {n} dias**. Clique em **Alterar** para ajustar.
 
-| Opção | Como funciona |
+| Opção | Como configurar |
 |---|---|
-| **Lembretes automáticos** | Quem ainda não assinou recebe lembretes pela forma de envio até assinar ou recusar. **Primeiro após (dias)** e **Repetir a cada (dias)** aceitam de 1 a 60 dias cada. Sem o recurso, pode aparecer **Lembretes automáticos fazem parte do plano [plano].** |
-| **Prazo de validade** | Quando ligado, **Expira após (dias)** aceita de 1 a 365 dias. Depois do prazo, os destinatários não conseguem ver nem assinar. **Avisar antes (dias)** aceita de 0 a 60; **0 desliga o aviso.** Desligar o aviso não desliga a validade. |
+| **Lembretes automáticos** | Quando disponíveis no plano, lembram quem ainda não assinou pela forma de envio escolhida, até assinar ou recusar. **Primeiro após (dias)** e **Repetir a cada (dias)** aceitam de 1 a 60. |
+| **Prazo de validade** | Ao ligar, configure **Expira após (dias)** de 1 a 365. Depois do prazo, os destinatários não conseguem ver nem assinar. Ao desligar, o envelope fica sem prazo de expiração. |
+| **Avisar antes (dias)** | Com prazo ligado, aceita de 0 a 60. **0 desliga o aviso.** Não desliga o prazo. |
+| **Concluir** | Fecha a janela e mantém as escolhas na preparação; não envia o envelope. |
 
-Um novo rascunho usa os padrões de **Configurações** › **Conta**. Na ausência de configuração específica, os valores iniciais são: primeiro lembrete após 1 dia, repetição a cada 2 dias, validade de 120 dias e aviso 3 dias antes. Confira o que está ligado no próprio envelope; lembretes dependem do plano.
+O rascunho começa com os padrões de **Configurações** › **Conta**. Sem personalização, os valores iniciais são: primeiro lembrete após 1 dia, repetição a cada 2 dias, validade de 120 dias e aviso 3 dias antes. Os lembretes dependem do recurso no plano. Quando não incluídos, pode aparecer **Lembretes automáticos fazem parte do plano {plano}.**
 
-## Limites do plano
+## Limites do plano e dos canais
 
-**Envelopes.** O limite mensal é da conta e considera envelopes enviados, não rascunhos ou modelos. Uma correção não consome outro envelope. O aviso da preparação aparece quando restam no máximo três envios:
+**Envelopes.** O limite mensal é da conta, não de cada remetente. A preparação avisa quando restam até três envios. Modelos não consomem envio, e reenviar uma correção não conta como outro envelope.
 
-- **Resta 1 envelope neste mês** ou **Restam [quantidade] envelopes neste mês**, com **O plano da conta está perto do limite do mês.**
-- **Os envelopes do mês acabaram**, com **O plano da conta não tem mais envelopes neste mês.**
-- O administrador pode selecionar **Ver planos**, que abre em outra aba e mantém o rascunho aberto. Para os demais, a orientação é **Fale com o administrador da conta.**
+- **Resta 1 envelope neste mês**, **Restam 2 envelopes neste mês** ou **Restam 3 envelopes neste mês**: **O plano da conta está perto do limite do mês.**
+- **Os envelopes do mês acabaram**: **O plano da conta não tem mais envelopes neste mês.**
+- O administrador pode usar **Ver planos**, que abre em outra aba e mantém o rascunho aberto. Para os demais perfis, aparece **Fale com o administrador da conta.**
+- **Limite de {limite} envelopes por mês do seu plano atingido.** Não há saldo para um novo envelope neste mês. Consulte o administrador sobre o plano ou aguarde um novo mês.
+- **Seu teste grátis terminou. Para voltar a enviar envelopes, um administrador da conta precisa contratar um plano em Configurações › Plano e cobrança.** A outra mensagem possível é **Os dias grátis da conta terminaram. Para voltar a enviar envelopes, um administrador da conta precisa contratar um plano em Configurações › Plano e cobrança.**
 
-Se o envio for bloqueado, **Limite de [limite] envelopes por mês do seu plano atingido.** indica que é preciso aguardar a renovação da cota mensal ou consultar o administrador sobre o plano. Para conta que precisa contratar após o período grátis, aparece uma destas mensagens:
+**Mensagens.** Abaixo dos destinatários, o consumo aparece se o canal estiver disponível, tiver limite definido e alguém o usar para receber o convite ou confirmar a assinatura:
 
-- **Seu teste grátis terminou. Para voltar a enviar envelopes, um administrador da conta precisa contratar um plano em Configurações › Plano e cobrança.**
-- **Os dias grátis da conta terminaram. Para voltar a enviar envelopes, um administrador da conta precisa contratar um plano em Configurações › Plano e cobrança.**
+- **WhatsApp do seu plano: {usadas} de {limite} mensagens usadas neste mês.** Sem saldo, a linha termina em **(esgotado: os avisos seguem só por e-mail).**
+- **SMS do seu plano: {usados} de {limite} usados neste mês.** Sem saldo, a linha termina em **(esgotado: novos envios por SMS ficam indisponíveis até o próximo mês).**
+- **O envio pelo WhatsApp não está disponível. Use o e-mail como forma de envio.** ou **O envio por SMS não está disponível. Use o e-mail como forma de envio.** Troque o canal da pessoa e preencha o e-mail dela.
+- **O limite mensal de SMS do seu plano não comporta os convites deste envelope. Use o e-mail como forma de envio ou fale com o administrador da conta.** Esse aviso pode aparecer mesmo com algum saldo, se ele não for suficiente para todos os convites por SMS do envelope.
 
-**WhatsApp e SMS.** As cotas de mensagens são separadas da cota de envelopes. Quando o canal está disponível, tem limite e alguém o usa para receber o convite ou confirmar a assinatura, aparece o consumo:
+## Se o envio não passar na conferência
 
-- **WhatsApp do seu plano: [usadas] de [limite] mensagens usadas neste mês.** Sem saldo, o final muda para **(esgotado: os avisos seguem só por e-mail).**
-- **SMS do seu plano: [usados] de [limite] usados neste mês.** Sem saldo, o final muda para **(esgotado: novos envios por SMS ficam indisponíveis até o próximo mês).**
-
-## Preparar um modelo
-
-- Em **Modelo**, preencha **Nome do modelo** (obrigatório, até 150 caracteres) e, se quiser, **Descrição (opcional)** (até 1.000). Um novo modelo começa como **Modelo sem título**.
-- Adicione pelo menos um documento e um destinatário. Em cada cartão, **Função** é obrigatória, por exemplo, cliente ou testemunha. **Nome (opcional)** e os dados de contato podem ficar para o envio. **Função** identifica quem preencherá aquela posição; **Papel** define o que a pessoa fará no envelope. O **Assunto** não é obrigatório para salvar o modelo.
-- **Salvar modelo** guarda a configuração sem enviar convites. **Descartar modelo** volta à lista de modelos, com **Desfazer**. **Sou o único signatário** e **Incluir-me** são opções do envelope, não do modelo.
-- Ao usar um modelo ou uma cópia, revise documentos, destinatários, papéis, códigos de acesso, pedidos de documentos, mensagem e prazos que vieram preenchidos. Os pedidos podem ser copiados; **os arquivos que alguém enviou em resposta e o CPF ou CNPJ que digitou no original não são copiados**.
-
-## Corrigir um envelope enviado
-
-O aviso **Corrigindo um envelope enviado** informa: **Ninguém consegue assinar enquanto a correção está aberta.** Conforme o caso, acrescenta **Quem já assinou e os documentos ficam como estão.** ou **Quem já assinou fica como está.** Ao final, orienta: **Ao enviar as correções, quem ainda não assinou recebe um novo convite.**
-
-- Quem aparece como **Já assinou**, **Já concluiu** ou **Recusou** fica em um cartão resumido, sem campos para editar nem botão para remover. Você pode incluir, alterar ou retirar pessoas pendentes e ajustar a mensagem, os lembretes e a validade.
-- Os documentos só podem mudar enquanto não houver assinatura ou participação concluída que os bloqueie. Se estiverem bloqueados, aparece **Já há assinaturas neste envelope: os documentos não podem mudar. Para trocar um documento, anule o envelope e envie uma cópia corrigida.**
-- Alterar o endereço de convite, o canal, o tipo de participação ou a ordem de alguém já convidado pode fazê-lo voltar a **Aguardando**. Nesse caso, os comprovantes anteriores dessa pessoa não são reaproveitados. Trocar a forma de autenticação descarta as fotos de identificação anteriores; tirar ou renomear um documento pedido impede que o arquivo antigo valha para aquele pedido.
-- **Enviar correções** abre **Enviar as correções?**. Confira os nomes e endereços ou celulares listados em **Ao enviar, esta pessoa recebe um novo convite agora (o link anterior deixa de valer):** ou **Ao enviar, estas pessoas recebem um novo convite agora (o link anterior deixa de valer):**. Se houver outra etapa, aparece **Quem vem depois na ordem recebe o convite na sua vez.**
-- Se não houver mais participante pendente para agir, o aviso é **Todas as pessoas que ficaram no envelope já assinaram: ao enviar, o envelope será concluído com essas assinaturas.** Quando há assinaturas mantidas, a confirmação indica a quantidade e informa: **Cada mudança fica registrada no histórico do envelope.**
-- **Voltar** fecha a confirmação sem reenviar. Confirme em **Enviar correções** para retomar o fluxo ou concluir o envelope, conforme o aviso. Se houver validade, o prazo passa a contar do reenvio. Apenas fechar a preparação **não** libera as assinaturas.
-- Na página do envelope, é possível desistir de uma correção ainda sem mudanças e retomar os mesmos convites. Se aparecer **A correção já mudou o envelope: envie as correções para os destinatários voltarem a assinar.**, volte à preparação e envie as correções.
-
-## Se não for possível enviar
-
-**Revise os campos destacados.** indica que é preciso corrigir o formulário. A tela abre a seção correspondente e leva você ao primeiro erro. Para erro de código de acesso ou mensagem privada, também abre **Mais opções**. O aviso **Não foi possível enviar** apresenta o motivo da recusa do envio.
+**Revise os campos destacados.** A tela abre a seção com erro e leva você ao primeiro campo destacado. Se o problema estiver no código de acesso ou na mensagem privada, **Mais opções** também se abre. O aviso **Não foi possível enviar** vem acompanhado do motivo. Corrija a pendência e tente **Enviar para assinatura** novamente.
 
 | Mensagem | Como resolver |
 |---|---|
-| **Adicione pelo menos um documento.** | Use **Carregar** em **Adicionar documentos**. |
+| **Adicione pelo menos um documento.** | Use **Carregar** e confira se o arquivo entrou na lista. |
 | **Adicione pelo menos um destinatário.** | Use **Adicionar destinatário** e preencha o cartão. |
 | **Informe o assunto.** | Preencha **Assunto** em **Adicionar mensagem**. |
-| **Dê um nome ao modelo.** / **Informe a função (ex.: Cliente).** | Preencha **Nome do modelo** ou a **Função** do cartão indicado. |
-| **Informe o nome.** / **Informe um e-mail válido.** | Complete **Nome** ou corrija o endereço de **E-mail**. |
-| **Preencha nome e e-mail (ou celular) válidos de todos os destinatários.** | Confira cada cartão, inclusive os que vieram de modelo ou cópia. |
-| **Informe o celular com DDD.** | Complete o celular para o convite por **WhatsApp** ou **SMS**. Se houver erro de formato, ajuste o número conforme o aviso do campo. |
-| **Informe o celular que recebe o código.** / **Informe o celular de [nome] para o token de assinatura.** | Informe o celular de confirmação, mesmo que o convite vá por e-mail, ou escolha outra autenticação. |
-| **Escreva o papel desta pessoa.** | Preencha **Qual papel?** ou troque **Outro** por um papel da lista. |
-| **Escolha a forma de autenticação de [nome].** | Selecione uma **Forma de autenticação** disponível no cartão da pessoa. |
-| **O código por e-mail exige o e-mail como forma de envio.** / **O token por e-mail de [nome] exige o e-mail como forma de envio.** | Mude **Forma de envio** para **E-mail** e informe o endereço, ou mantenha o convite pelo celular e escolha outra autenticação. |
-| **O envio pelo WhatsApp não está disponível. Use o e-mail como forma de envio.** / **O envio por SMS não está disponível. Use o e-mail como forma de envio.** | Troque o canal de convite dos destinatários afetados para **E-mail** e preencha o endereço. |
-| **O limite mensal de SMS do seu plano não comporta os convites deste envelope. Use o e-mail como forma de envio ou fale com o administrador da conta.** | O saldo precisa comportar os convites por SMS dos destinatários pendentes. Use **E-mail** ou consulte o administrador. |
-| **Este envelope já foi enviado.** / **Envelope enviado não pode ser alterado. Use "Corrigir".** | Não tente enviá-lo novamente como rascunho. Abra o envelope e, se ainda estiver em curso e precisar de ajustes, use **Corrigir**. |
-| **Só é possível corrigir envelopes em curso.** / **Este envelope não está em correção.** | Confira a situação atual na página do envelope antes de iniciar ou encerrar uma correção. |
-| **Envie as correções para reenviar o envelope.** / **Envie as correções para lembrar os destinatários.** | Conclua primeiro em **Enviar correções**. |
-| **Anule o envelope antes de excluí-lo.** | Um envelope em curso não é rascunho. Se a intenção for excluí-lo, é preciso anulá-lo antes. |
+| **Informe o nome.** | Preencha **Nome** no cartão indicado. |
+| **Informe um e-mail válido.** | Confira o endereço usado em **E-mail**. |
+| **Informe o celular com DDD.** | Preencha o número do convite com DDD. Se o campo indicar outro erro de formato, revise o número destacado. |
+| **Preencha nome e e-mail (ou celular) válidos de todos os destinatários.** | Revise o nome e o contato correspondente à **Forma de envio** de cada pessoa. |
+| **Escreva o papel desta pessoa.** | Preencha **Qual papel?** ou escolha outro **Papel**. |
+| **Escolha a forma de autenticação de {nome}.** | Selecione uma opção disponível em **Forma de autenticação**. |
+| **Informe o celular que recebe o código.** ou **Informe o celular de {nome} para o token de assinatura.** | Informe o celular da pessoa para a confirmação ou escolha uma forma que não use celular. |
+| **O código por e-mail exige o e-mail como forma de envio.** ou **O token por e-mail de {nome} exige o e-mail como forma de envio.** | Selecione **E-mail** para o convite e informe o endereço, ou escolha outra autenticação. |
+| **Este envelope já foi enviado.** | Consulte o envelope já enviado em vez de repetir o envio. Para alterar um envelope em curso, use **Corrigir**. |
 
-## Quando a autenticação escolhida está indisponível
+**Autenticação indisponível.** O campo mostra **{forma} está indisponível: {motivo}**. Na conferência do envio, a mensagem pode começar com **O token por SMS**, **O token pelo WhatsApp**, **A autenticação por documento pessoal** ou **A autenticação por selfie com documento**, seguida de **está indisponível: {motivo} Escolha outra forma de autenticação.**
 
-No cartão, a mensagem é **[forma] está indisponível: [motivo]**; na ausência de motivo específico, **[forma] está indisponível: escolha outra forma.** No envio, ela pode aparecer como **O token por SMS está indisponível: [motivo] Escolha outra forma de autenticação.**, **O token pelo WhatsApp está indisponível: [motivo] Escolha outra forma de autenticação.**, **A autenticação por documento pessoal está indisponível: [motivo] Escolha outra forma de autenticação.** ou **A autenticação por selfie com documento está indisponível: [motivo] Escolha outra forma de autenticação.**
+- Para os códigos, os motivos são **o envio de códigos por SMS não está incluído no seu plano.**, **o envio de códigos por SMS ainda não foi ativado na plataforma.** ou **o limite mensal por SMS do seu plano foi atingido.** Para WhatsApp, o texto usa **pelo WhatsApp** no lugar de **por SMS**. Escolha uma autenticação disponível; se o motivo for o plano, o administrador pode consultá-lo.
+- Para documento ou selfie, pode aparecer **não está incluída no seu plano.** Para selfie também pode aparecer **a detecção de rosto não está instalada no servidor.** Nesse caso, escolha outra forma disponível.
+- Em envelopes com uma configuração anterior de código pelo celular, os avisos podem ser **O código pelo WhatsApp está indisponível no momento: desmarque a opção nos destinatários.**, **O limite mensal de mensagens por WhatsApp do seu plano foi atingido: desmarque o código pelo WhatsApp.**, **O código por SMS está indisponível no momento: desmarque a opção nos destinatários.** ou **O limite mensal de SMS do seu plano foi atingido: desmarque o código por SMS.** Revise o cartão e selecione uma forma de autenticação disponível.
 
-| Motivo exibido | O que fazer |
+## Quando a preparação é de um modelo
+
+Na etapa **Modelo**, você prepara documentos e funções para reutilização. **Salvar modelo** salva sem enviar convites.
+
+- **Nome do modelo:** obrigatório, até 150 caracteres. Um modelo novo começa como **Modelo sem título**. Se apagar o nome, aparece **Dê um nome ao modelo.**
+- **Descrição (opcional):** até 1.000 caracteres.
+- **Função:** obrigatória em cada cartão, por exemplo, Cliente ou Testemunha. Se faltar, aparece **Informe a função (ex.: Cliente).** Preencha a função mesmo que ainda não saiba quem será a pessoa.
+- **Nome (opcional):** permite deixar uma pessoa já indicada. Nome, contato para o convite e **Assunto** não precisam estar preenchidos como no envio de um envelope. Ainda é preciso ter pelo menos um documento e um destinatário com função.
+- Ao preparar um envelope a partir do modelo, a função aparece no topo do cartão. Confira documentos, nomes, canais, papéis, pedidos, mensagem e prazos antes de enviar. A cópia leva as configurações e os pedidos, **não** os arquivos que outra pessoa enviou nem o CPF ou CNPJ que ela informou ao assinar.
+- **Descartar modelo** volta à lista de modelos com a opção **Desfazer**.
+
+## Corrigir um envelope já enviado
+
+Para um envelope em curso, use **Corrigir**. A etapa passa a ser **Correção do envelope**. O aviso **Corrigindo um envelope enviado** informa: **Ninguém consegue assinar enquanto a correção está aberta.** Fechar a preparação não equivale a reenviar: para retomar as assinaturas com as mudanças, use **Enviar correções**.
+
+- Quem aparece como **Já assinou**, **Já concluiu** ou **Recusou** fica em um cartão de consulta, sem edição ou remoção. Você pode incluir, trocar ou retirar pessoas pendentes e ajustar a mensagem, os lembretes e a validade.
+- Sem assinaturas, os documentos ainda podem ser alterados. Quando estão bloqueados, aparece **Assinado, não muda**. Você pode abrir o PDF, mas não adicionar, excluir ou reordenar arquivos. A orientação é **Já há assinaturas: para trocar um documento, anule o envelope e envie uma cópia corrigida.**
+- Se mudar o contato de envio, o canal, o tipo de participação ou a ordem de alguém já convidado, essa pessoa volta a aguardar um convite para a vez dela. Os comprovantes da participação anterior não são reaproveitados para outra pessoa. Trocar a autenticação pode exigir novas fotos; retirar ou renomear um documento pedido faz com que o arquivo anterior não valha para esse pedido.
+- **Enviar correções** abre **Enviar as correções?**. Confira os nomes e contatos de quem receberá o convite agora. A janela informa **Ao enviar, esta pessoa recebe um novo convite agora (o link anterior deixa de valer):** ou **Ao enviar, estas pessoas recebem um novo convite agora (o link anterior deixa de valer):**. Se houver etapas seguintes, **Quem vem depois na ordem recebe o convite na sua vez.**
+- **Voltar** permite continuar revisando sem enviar. Confirmar em **Enviar correções** reenvia os convites da vez, mantém as assinaturas existentes e registra as mudanças no histórico. Se houver validade, o prazo conta a partir do reenvio. A correção não consome outro envelope da cota mensal.
+- Se não houver mais participação pendente, a janela avisa **Todas as pessoas que ficaram no envelope já assinaram: ao enviar, o envelope será concluído com essas assinaturas.** Confira antes de confirmar.
+
+**Dúvidas ao corrigir:**
+
+| Mensagem ou situação | Como proceder |
 |---|---|
-| **o envio de códigos por SMS não está incluído no seu plano.** / **o envio de códigos pelo WhatsApp não está incluído no seu plano.** / **não está incluída no seu plano.** | Escolha outra forma disponível ou consulte o administrador sobre o recurso. |
-| **o envio de códigos por SMS ainda não foi ativado na plataforma.** / **o envio de códigos pelo WhatsApp ainda não foi ativado na plataforma.** | Escolha outra forma de autenticação para este envio. |
-| **o limite mensal por SMS do seu plano foi atingido.** / **o limite mensal pelo WhatsApp do seu plano foi atingido.** | Escolha uma forma que não dependa da cota esgotada ou aguarde a próxima cota mensal. |
-| **a detecção de rosto não está instalada no servidor.** | A selfie não está disponível. Selecione outra forma de autenticação. |
-
-Em envelopes com uma escolha anterior de código pelo celular, também podem aparecer **O código pelo WhatsApp está indisponível no momento: desmarque a opção nos destinatários.**, **O código por SMS está indisponível no momento: desmarque a opção nos destinatários.**, **O limite mensal de mensagens por WhatsApp do seu plano foi atingido: desmarque o código pelo WhatsApp.** ou **O limite mensal de SMS do seu plano foi atingido: desmarque o código por SMS.** Revise **Forma de autenticação** nos cartões afetados e substitua o código indisponível. Isso é diferente de remover o **Código de acesso** combinado para abrir o documento.
+| **Envelope enviado não pode ser alterado. Use "Corrigir".** | Abra a correção antes de editar. **Só é possível corrigir envelopes em curso.** |
+| **Já há assinaturas neste envelope: os documentos não podem mudar. Para trocar um documento, anule o envelope e envie uma cópia corrigida.** | Se a mudança é só de destinatários pendentes, mensagem ou prazo, mantenha os arquivos e continue a correção. Se precisa trocar o PDF, siga a orientação do aviso. |
+| **Envie as correções para reenviar o envelope.** ou **Envie as correções para lembrar os destinatários.** | Finalize com **Enviar correções**. Enquanto a correção estiver aberta, o reenvio e o lembrete não a substituem. |
+| Quero sair sem fazer alterações. | Na página do envelope, é possível desistir da correção enquanto nada foi alterado, mantendo os links anteriores. Se já houve mudança, aparece **A correção já mudou o envelope: envie as correções para os destinatários voltarem a assinar.** |
+| Não encontro **Descartar rascunho**. | O envelope em correção já foi enviado e não é um rascunho. Para exclusão de um envelope em curso, vale o aviso **Anule o envelope antes de excluí-lo.** |

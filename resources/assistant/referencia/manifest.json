@@ -88,9 +88,9 @@
         ]
     },
     "envelope-detalhes": {
-        "hash": "350ebf87cbdc9ddab81aa3920cbcd1a0",
-        "summary": "Acompanhe quem falta assinar, reenvie convites, corrija ou anule o envelope e consulte documentos, provas e histórico.",
-        "generated_at": "2026-11-23T05:05:52+00:00",
+        "hash": "c6c12cc03fb84b77e5318e8f7b1531c6",
+        "summary": "Veja quem ainda precisa assinar, lembre um destinatário, reenvie ou corrija o envelope e consulte o histórico, os documentos e as provas.",
+        "generated_at": "2026-11-24T05:06:23+00:00",
         "sources": [
             "resources/js/Pages/Envelopes/Show.vue",
             "resources/js/Components/Proofs/ProofStatus.vue",
@@ -99,9 +99,9 @@
         ]
     },
     "envelope-preparar": {
-        "hash": "1d72c92e9654ddfb4869a006fd30a8c9",
-        "summary": "Prepare e envie um envelope com documentos, destinatários e prazos; veja como guardar o rascunho, usar modelos e corrigir um envio.",
-        "generated_at": "2026-11-23T05:04:36+00:00",
+        "hash": "8fdda8ac5ff28bef66098e82bda41f74",
+        "summary": "Veja como preparar documentos, escolher quem participa e por onde recebe o convite, definir prazos e enviar ou corrigir um envelope.",
+        "generated_at": "2026-11-24T05:04:17+00:00",
         "sources": [
             "resources/js/Pages/Envelopes/Prepare.vue",
             "app/Services/EnvelopeService.php",
@@ -109,9 +109,9 @@
         ]
     },
     "envelopes-lista": {
-        "hash": "2557c660030fbb7700ad1dcacbc4bfdc",
-        "summary": "Consulte e filtre envelopes, veja o que pode fazer em cada situação, organize pastas e mova, exclua ou restaure itens em lote.",
-        "generated_at": "2026-11-23T05:02:46+00:00",
+        "hash": "3df68ff3bdd7c75e81a86693d3e986d2",
+        "summary": "Consulte e filtre envelopes, veja o que aguarda sua assinatura, organize pastas e saiba quando é possível mover, excluir ou restaurar itens em lote.",
+        "generated_at": "2026-11-24T05:01:50+00:00",
         "sources": [
             "resources/js/Pages/Envelopes/Index.vue",
             "resources/js/Components/ui/UiPageTabs.vue",
@@ -172,9 +172,9 @@
         ]
     },
     "plano-e-cobranca": {
-        "hash": "60b57647bbc96fc8197dc5c391be1789",
-        "summary": "Consulte o plano e o uso da conta, compare ofertas, faça um teste grátis, pague cobranças e gerencie a renovação da assinatura.",
-        "generated_at": "2026-11-23T05:09:50+00:00",
+        "hash": "ce7e43462e06e99545bae399e33bd183",
+        "summary": "Veja como comparar planos, testar recursos, contratar com desconto, pagar cobranças e cancelar ou retomar a renovação no ODSign.",
+        "generated_at": "2026-11-24T05:08:28+00:00",
         "sources": [
             "resources/js/Pages/Settings/Plan.vue",
             "resources/js/Components/Plans/PlanCompare.vue",
