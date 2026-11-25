@@ -33,13 +33,16 @@ principalmente no celular de 390 px.
 | Cartão de um passo | `Layouts/AuthLayout.vue` | entrar, código, senha, celular, Google, Verificar, OAuth |
 | Código de 6 dígitos | `Components/ui/UiCodeInput.vue` (novo) | código por SMS do login, recuperação pelo celular, confirmar o celular, cadastro, Google, código pelo celular antes do documento e o código da assinatura |
 | Reenviar o código | `Components/ui/UiResendButton.vue` (novo) + `composables/useCountdown.ts` (novo) | os mesmos sete lugares: "Reenviar em N s", "Enviando…", "Reenviar código", com 44 px de toque; desde 20/11/2026 sobre o `UiButton variant="link"` |
+| Confirmar o código e reenviar | `Components/ui/UiCodeSubmit.vue` (novo, 25/11/2026) | o botão de envio na largura toda com a dica `codeHint`, e a linha do reenviar com o link ao lado (slot `aside`): código por SMS do login, recuperação pelo celular, confirmar o celular, cadastro, Google e o código pelo celular antes do documento; o código na hora de assinar segue na janela, com o botão no rodapé |
 | Confirmar o código desabilitado | `Components/ui/UiTooltip.vue` + `codeHint` em `resources/js/lib/validation.ts` | "Digite os 6 dígitos do código." nos sete botões que esperam o código completo |
 | Passo antes do documento | `Components/Signing/SigningGate.vue` (novo, 20/11/2026) | código de acesso e código pelo WhatsApp ou SMS: cartão sob o cabeçalho escuro, ícone de 32, título de 20 e o contato do remetente no pé |
 | Link de texto | `Components/ui/UiButton.vue` `variant="link"` (área de 40 px pela `.ods-hit`; `min-h-11` ao lado do reenviar) | Esqueci minha senha, Experimente grátis, Voltar para o login, Entrar com a senha, Receber o link por e-mail, Usar outro número, Sair, Alterar celular, Usar um endereço de e-mail diferente, Entrar (cadastro, `external`), Entrar com outra conta (OAuth), Enviar agora e Alterar o CPF (assinatura), teclado com letras do CNPJ, Fotografar de novo e Tirar de novo; os links dentro de frases (termos, privacidade, site) seguem como `<a>` com "(abre em outra aba)" em `sr-only` |
 | Para onde o código foi | `Components/ui/UiAlert.vue` com `tone="accent"` e `icon` (novo) | SMS, WhatsApp e Google nas telas de código e na confirmação do Google |
 | Outras formas de entrar | `Components/Auth/LoginAlternatives.vue` + `OrDivider.vue` (novo) | Google (`UiButton external`, ida a outro domínio) e código por SMS conforme `login.google`/`login.sms`; o divisor "ou" também na recuperação de senha e na confirmação do Google |
 | Janela (folha no celular) | `Components/ui/UiModal.vue` | termo, assinatura, confirmação do link, código, documentos pedidos, CPF e recusa; rodapé [Cancelar] [Principal] |
-| Botão desabilitado com a dica | `Components/ui/UiTooltip.vue` | Recusar sem o motivo; Continuar dos documentos pedidos (o que falta ou "Espere o envio do arquivo terminar.") e do CPF ("Digite o CPF completo para continuar."); os botões do código |
+| Botão desabilitado com a dica | `Components/ui/UiTooltip.vue` | Recusar sem o motivo; Continuar dos documentos pedidos (o que falta ou "Espere o envio do arquivo terminar.") e do CPF ("Digite o CPF completo para continuar."); os botões do código; desde 25/11/2026 também Criar/Salvar senha (o erro da senha ou da confirmação), Enviar código da confirmação do celular (o motivo: "acessar como", envio indisponível, celular vazio ou inválido) e Verificar hash ("Cole os 64 caracteres do hash SHA-256." ou "Espere a verificação do PDF terminar.") |
+| E-mail dentro de uma frase | `[overflow-wrap:anywhere]` (nunca `break-all`) | quebra só quando o endereço não cabe na linha: aviso da assinatura, telas de código, confirmação do Google, cadastro e o "Bem-vindo(a) de volta" |
+| Link pequeno fora do kit | `.ods-hit` de `resources/css/app.css` | o "termo de uso" do aviso e da barra da assinatura, os links do rodapé da assinatura, o "Experimente o ODSign grátis" da página final e o "conheça a plataforma" de Verificar: 40 px de toque sem mudar o desenho |
 | Câmera fora do vídeo | `Components/Signing/CaptureCard.vue`, `DocTypeChoice.vue`, `CaptureTips.vue` (novos) | introdução, conclusão, erro e continuar no celular do documento pessoal e da selfie, com o mesmo visual de antes |
 | Rubrica | `Components/Signing/InitialsNote.vue` | na janela final de cada forma de autenticação, nunca num passo à parte |
 | Situação | `Components/ui/UiBadge.vue` | "Assinado" da ilustração do cadastro; o plano na autorização de aplicativo |
@@ -54,6 +57,61 @@ botão principal fica só nela; o documento pessoal só pela câmera da página;
 "Comprovante" no glossário.
 
 ## Integridade
+
+### Revisão de 25/11/2026 09:09
+
+**Status: íntegro.**
+
+**Achados**
+
+1. Padrão repetido no lugar de um componente: o botão que confirma o código (desabilitado até os 6 dígitos, com o
+   `UiTooltip` e o `codeHint`) e a linha do `UiResendButton` com o link ao lado estavam montados à mão em seis telas
+   (`LoginCode.vue`, `PasswordCode.vue`, `VerifyPhone.vue`, `Signup.vue`, `GoogleConfirm.vue` e o código pelo celular de
+   `Signing/Show.vue`), cada uma com as próprias classes da linha.
+2. Celular de 390 px: os e-mails dentro das frases com `break-all` (`LoginCode`, `PasswordCode`, os dois de
+   `GoogleConfirm` e o "E-mail da conta" do cadastro) quebravam no meio mesmo quando cabiam na linha seguinte; o e-mail
+   do "Bem-vindo(a) de volta" do cadastro não quebrava, e um endereço longo alargava o cartão além da tela.
+3. Botões desabilitados sem a dica: Criar senha/Salvar senha (`ResetPassword.vue`), Enviar código da confirmação do
+   celular (`VerifyPhone.vue`, quatro motivos possíveis) e Verificar hash (`Verify.vue`).
+4. Área de toque: o "termo de uso" do aviso e da barra fixa da assinatura (texto de 12 px, cerca de 16 px de altura, ao
+   lado do botão principal), os links do rodapé da assinatura (Tecnologia, Verificar documento, Privacidade), o
+   "Experimente o ODSign grátis" da página final e o "conheça a plataforma" de Verificar, sem a `.ods-hit`.
+5. Alinhamento de ícones: ícones de 18 px com `mt-0.5` ao lado de texto de 14 px (a escala pede `mt-px`) no aviso dos
+   documentos pedidos da assinatura, nas dicas das câmeras (`CaptureTips.vue`) e em cinco linhas de Verificar.
+
+**Correções**
+
+- `resources/js/Components/ui/UiCodeSubmit.vue` (novo): o botão de envio com a dica e a linha do reenviar, com o link no
+  slot `aside`; as seis cópias trocadas, com os mesmos textos, variantes (o secundário do Google, o `lg` do cadastro) e
+  carregamentos. O código na hora de assinar segue na janela, com o botão no rodapé (outro arranjo). A vitrine
+  (`Pages/Dev/Ui.vue`) mostra o componente.
+- `[overflow-wrap:anywhere]` nos seis e-mails; `UiTooltip` com o motivo nos três botões; `.ods-hit` nos seis links;
+  `mt-px` nos ícones de 18. Nada mudou na câmera (vídeo, moldura e mensagens do documento pessoal e da selfie): só o
+  alinhamento dos ícones das dicas, no cartão de antes da câmera.
+- Documentação: `docs/design-system.md` (linha "Código de 6 dígitos") e `docs/interface/componentes-e-design-system.md`
+  com o `UiCodeSubmit`.
+
+Conferido sem mudança: o termo aceito ao selecionar Assinar (sem a janela "Antes de começar"), a frase da barra com o que
+vem depois, os passos que só abrem quando faltam e seguem sozinhos até a confirmação final com a rubrica, a barra fixa
+compacta com o botão principal só nela no celular, o nome de quem enviou e o assunto no cabeçalho em todas as situações,
+o `LoginAlternatives` com o Google (`UiButton external`) e o código por SMS conforme as funcionalidades, os links para
+outro endereço por `<a>` ou `UiButton external` e o glossário.
+
+**Verificações executadas** — `vue_tsc`, `eslint` e `build` passaram; `php_tests` e `pint` rodam na conclusão. Nenhum
+arquivo PHP, rota, prop do Inertia, permissão, texto jurídico nem regra de negócio mudou. A responsividade em 390 px e em
+1534 × 694 foi conferida pelo código; teclado virtual, câmera física e o iPhone com a barra de gestos seguem pedindo
+conferência no aparelho.
+
+**Para decidir**
+
+- **Foco da página de assinatura**: desde 23/11/2026 o app, o Superadmin e as páginas `.ods-auth` (entrar, cadastro,
+  Verificar) usam a borda de foco com o halo contínuo (`resources/css/workspace.css`); a página de assinatura
+  (`Signing/Show.vue`, com as janelas, o CPF e o código) não é `.ods-auth` e segue com o anel separado da borda do
+  `app.css`. Levar o mesmo foco a ela pede incluir a página no seletor (sem o fundo do `.ods-auth`) e muda o visual de
+  toda a assinatura.
+- Seguem os itens anteriores: a moldura dos passos (`SigningGate`, `CaptureCard` e o cartão do `AuthLayout`), o
+  `viewport-fit=cover`, a `.ods-hit` de 40 px contra os 44 px pedidos na assinatura, Iniciar/Próximo dos envelopes
+  antigos, o tamanho do escudo do veredito de Verificar, "Guardar e fechar" e os campos do documento em 9–10 px.
 
 ### Revisão de 22/11/2026 23:17
 

@@ -7,13 +7,12 @@ import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
+import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
-import UiResendButton from '@/Components/ui/UiResendButton.vue';
 import UiSegmented from '@/Components/ui/UiSegmented.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
 import { phoneError } from '@/lib/phone';
-import { codeHint } from '@/lib/validation';
 
 /**
  * Confirmação do celular pelo WhatsApp ou por SMS: obrigatória antes de liberar o app (quando o Superadmin exige)
@@ -50,6 +49,13 @@ watch(
 const { wait } = useCountdown(() => props.resendIn);
 
 const localError = computed(() => phoneError(phoneForm.phone));
+/** Por que o "Enviar código" está desabilitado (a dica do UiTooltip); null quando dá para enviar. */
+const sendHint = computed(() => {
+    if (props.impersonating) return 'No “acessar como”, o celular não pode ser alterado.';
+    if (!props.available) return 'O envio de códigos está indisponível no momento.';
+    if (!phoneForm.phone) return 'Digite o celular com DDD.';
+    return localError.value;
+});
 function send() {
     phoneForm.post(route('phone.send'), { preserveScroll: true, onSuccess: () => codeForm.reset() });
 }
@@ -95,7 +101,9 @@ const subtitle = computed(() =>
                 help="O celular também serve para entrar e recuperar a senha: confirme a troca com a sua senha."
                 :error="phoneForm.errors.current_password"
             />
-            <UiButton type="submit" variant="primary" block :loading="phoneForm.processing" :disabled="impersonating || !available || !phoneForm.phone || !!localError">Enviar código {{ by }}</UiButton>
+            <UiTooltip class="w-full" :text="sendHint">
+                <UiButton type="submit" variant="primary" block :loading="phoneForm.processing" :disabled="!!sendHint">Enviar código {{ by }}</UiButton>
+            </UiTooltip>
         </form>
 
         <!-- 2) O código recebido -->
@@ -104,13 +112,10 @@ const subtitle = computed(() =>
                 <p>Enviamos um código {{ by }} para <b class="tabular-nums">{{ masked }}</b>.</p>
             </UiAlert>
             <UiCodeInput id="code" v-model="codeForm.code" required autofocus :error="codeForm.errors.code" :help="`O código vale por ${ttl} minutos.`" />
-            <UiTooltip class="w-full" :text="codeHint(codeForm.code)">
-                <UiButton type="submit" variant="primary" block :loading="codeForm.processing" :disabled="codeForm.code.length !== 6">Confirmar</UiButton>
-            </UiTooltip>
-            <div class="flex flex-wrap items-center justify-between gap-x-4 text-sm">
-                <UiResendButton :wait="wait" :sending="phoneForm.processing" @resend="resend" />
-                <UiButton variant="link" class="min-h-11" @click="step = 'phone'">Usar outro número</UiButton>
-            </div>
+            <UiCodeSubmit :code="codeForm.code" :loading="codeForm.processing" :wait="wait" :sending="phoneForm.processing" @resend="resend">
+                Confirmar
+                <template #aside><UiButton variant="link" class="min-h-11" @click="step = 'phone'">Usar outro número</UiButton></template>
+            </UiCodeSubmit>
             <p v-if="phoneForm.errors.phone || phoneForm.errors.current_password" class="ods-error" role="alert">{{ phoneForm.errors.phone || phoneForm.errors.current_password }}</p>
         </form>
 

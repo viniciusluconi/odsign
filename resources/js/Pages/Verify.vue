@@ -7,6 +7,7 @@ import ProofStatus from '@/Components/Proofs/ProofStatus.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatCnpj } from '@/lib/cnpj';
 import { formatDateTime } from '@/lib/format';
 import type { EnvelopeProofInfo } from '@/types';
@@ -33,6 +34,8 @@ function upload(e: Event) {
 }
 const checkingHash = ref(false);
 const validHash = computed(() => /^[a-f0-9]{64}$/i.test(h.value.trim()));
+/** Por que o "Verificar hash" está desabilitado (a dica do UiTooltip); null quando dá para verificar. */
+const hashHint = computed(() => (form.processing ? 'Espere a verificação do PDF terminar.' : validHash.value ? null : 'Cole os 64 caracteres do hash SHA-256.'));
 function verifyHash() {
     if (!validHash.value || checkingHash.value || form.processing) return;
     checkingHash.value = true;
@@ -91,7 +94,7 @@ const sealChecks = computed(() =>
                     <dd>
                         <ul class="space-y-2">
                             <li v-for="s in r.signers" :key="s.name + s.signed_at" class="flex items-start gap-2">
-                                <CircleCheck :size="18" class="mt-0.5 shrink-0 text-success-600" aria-hidden="true" />
+                                <CircleCheck :size="18" class="mt-px shrink-0 text-success-600" aria-hidden="true" />
                                 <span class="min-w-0">
                                     <span class="font-medium">{{ s.name }}</span>
                                     <span class="text-ink-700 tabular-nums"> · {{ formatDateTime(s.signed_at) }}</span>
@@ -105,7 +108,7 @@ const sealChecks = computed(() =>
 
             <!-- 1) Correspondência de hash -->
             <div class="flex items-start gap-2 rounded-md border border-ink-100 bg-white p-3 text-sm">
-                <component :is="icon(r.valid)" :size="18" class="mt-0.5 shrink-0" :class="tone(r.valid)" />
+                <component :is="icon(r.valid)" :size="18" class="mt-px shrink-0" :class="tone(r.valid)" />
                 <div class="min-w-0 flex-1">
                     <p class="font-medium">Correspondência de hash (SHA-256)</p>
                     <p class="mt-1 text-ink-700">
@@ -120,7 +123,7 @@ const sealChecks = computed(() =>
             <!-- 2) Carimbo do tempo -->
             <ProofStatus v-if="r.valid" kind="timestamp" :proof="r.timestamp ?? null" compact>
                 <p v-if="liveTs" class="mt-2 flex items-start gap-2 text-sm">
-                    <component :is="icon(liveTs.ok)" :size="18" class="mt-0.5 shrink-0" :class="tone(liveTs.ok)" />
+                    <component :is="icon(liveTs.ok)" :size="18" class="mt-px shrink-0" :class="tone(liveTs.ok)" />
                     {{ liveTs.ok ? 'Conferido agora: o carimbo da FreeTSA corresponde a este arquivo (assinatura e cadeia válidas).' : `Conferido agora: ${liveTs.reason}` }}
                 </p>
             </ProofStatus>
@@ -128,13 +131,13 @@ const sealChecks = computed(() =>
             <!-- 3) Selo eletrônico -->
             <ProofStatus v-if="r.valid && !liveSeal" kind="seal" :proof="r.seal ?? null" compact />
             <div v-if="liveSeal" class="flex items-start gap-2 rounded-md border border-ink-100 bg-white p-3 text-sm">
-                <component :is="icon(liveSeal.ok)" :size="18" class="mt-0.5 shrink-0" :class="tone(liveSeal.ok)" />
+                <component :is="icon(liveSeal.ok)" :size="18" class="mt-px shrink-0" :class="tone(liveSeal.ok)" />
                 <div class="min-w-0 flex-1">
                     <p class="font-medium">Selo eletrônico ICP-Brasil — conferido agora neste arquivo</p>
                     <p v-if="liveSeal.ok" class="mt-1 text-ink-700">Este selo identifica a empresa que emitiu o comprovante e permite verificar sua integridade. O SHA-256 vincula o comprovante à versão final do contrato.</p>
                     <ul class="mt-2 space-y-1">
                         <li v-for="c in sealChecks" :key="c.label" class="flex items-start gap-2">
-                            <component :is="icon(c.ok)" :size="18" class="mt-0.5 shrink-0" :class="tone(c.ok)" />{{ c.label }}
+                            <component :is="icon(c.ok)" :size="18" class="mt-px shrink-0" :class="tone(c.ok)" />{{ c.label }}
                         </li>
                     </ul>
                     <p v-if="liveSeal.signer" class="mt-2 text-ink-700">
@@ -159,12 +162,14 @@ const sealChecks = computed(() =>
             <p v-if="form.errors.file" class="ods-error" role="alert">{{ form.errors.file }}</p>
             <form class="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="verifyHash">
                 <div class="min-w-0 flex-1"><UiInput id="verify-hash" v-model="h" label="Ou cole o hash SHA-256" help="Use os 64 caracteres do hash, com números de 0 a 9 e letras de A a F." autocomplete="off" autocapitalize="none" spellcheck="false" /></div>
-                <UiButton type="submit" variant="secondary" class="w-full sm:w-auto" :loading="checkingHash" :disabled="!validHash || form.processing">Verificar hash</UiButton>
+                <UiTooltip class="w-full sm:w-auto" :text="hashHint">
+                    <UiButton type="submit" variant="secondary" class="w-full" :loading="checkingHash" :disabled="!!hashHint">Verificar hash</UiButton>
+                </UiTooltip>
             </form>
         </section>
         <!-- Quem verifica conhece a plataforma que emitiu as provas (link discreto, com a campanha da verificação). -->
         <p v-if="siteUrl" class="mt-8 border-t border-ink-100 pt-5 text-center text-sm text-ink-700">
-            Verificado pelo {{ $page.props.app.name }} · <a :href="siteUrl" target="_blank" rel="noopener" class="font-medium text-accent-600 hover:underline">conheça a plataforma<span class="sr-only"> (abre em outra aba)</span></a>
+            Verificado pelo {{ $page.props.app.name }} · <a :href="siteUrl" target="_blank" rel="noopener" class="ods-hit font-medium text-accent-600 hover:underline">conheça a plataforma<span class="sr-only"> (abre em outra aba)</span></a>
         </p>
     </AuthLayout>
 </template>

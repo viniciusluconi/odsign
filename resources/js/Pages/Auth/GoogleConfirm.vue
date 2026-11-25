@@ -8,11 +8,9 @@ import GoogleIcon from '@/Components/icons/GoogleIcon.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
+import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
-import UiResendButton from '@/Components/ui/UiResendButton.vue';
-import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
-import { codeHint } from '@/lib/validation';
 
 /**
  * Primeira entrada com o Google numa conta já usada: a pessoa confirma uma vez, com a senha atual ou com o código por
@@ -59,7 +57,7 @@ const cancel = () => router.post(route('google.confirm.cancel'), {}, { onStart: 
     <AuthLayout title="Confirme que é você" subtitle="Primeira entrada com o Google nesta conta.">
         <UiAlert tone="accent" :icon="GoogleIcon" class="mb-5">
             <p>
-                Para ligar a conta Google <b class="break-all">{{ googleEmail }}</b> à sua conta <b class="break-all">{{ email }}</b>, confirme uma vez com a senha atual{{ sms ? ' ou com um código por SMS' : '' }}. Depois, é só continuar com o Google.
+                Para ligar a conta Google <b class="[overflow-wrap:anywhere]">{{ googleEmail }}</b> à sua conta <b class="[overflow-wrap:anywhere]">{{ email }}</b>, confirme uma vez com a senha atual{{ sms ? ' ou com um código por SMS' : '' }}. Depois, é só continuar com o Google.
             </p>
         </UiAlert>
         <form class="space-y-4" @submit.prevent="confirmPassword">
@@ -74,10 +72,7 @@ const cancel = () => router.post(route('google.confirm.cancel'), {}, { onStart: 
             </template>
             <form v-else class="space-y-4" @submit.prevent="confirmCode">
                 <UiCodeInput id="code" v-model="codeForm.code" required :error="codeForm.errors.code" :help="`Enviado por SMS para ${sms}. Vale por ${ttl} minutos.`" />
-                <UiTooltip class="w-full" :text="codeHint(codeForm.code)">
-                    <UiButton type="submit" variant="secondary" block :loading="codeForm.processing" :disabled="codeForm.code.length !== 6">Confirmar com o código</UiButton>
-                </UiTooltip>
-                <UiResendButton :wait="wait" :sending="sending" @resend="sendCode" />
+                <UiCodeSubmit :code="codeForm.code" variant="secondary" :loading="codeForm.processing" :wait="wait" :sending="sending" @resend="sendCode">Confirmar com o código</UiCodeSubmit>
             </form>
         </template>
         <template #below>

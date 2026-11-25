@@ -21,6 +21,7 @@ import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
+import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
 import UiResendButton from '@/Components/ui/UiResendButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
@@ -606,10 +607,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             </UiButton>
             <form v-else class="mt-5 space-y-4" @submit.prevent="verifyPhoneCode">
                 <UiCodeInput :id="phoneGate.inputId" v-model="phoneGate.form.code" required autofocus :error="phoneGate.form.errors.code" :help="`O código vale por ${phoneGate.info.ttl} minutos.`" />
-                <UiTooltip class="w-full" :text="codeHint(phoneGate.form.code)">
-                    <UiButton type="submit" variant="primary" block :loading="phoneGate.form.processing" :disabled="phoneGate.form.code.length !== 6">Validar</UiButton>
-                </UiTooltip>
-                <UiResendButton :wait="phoneGate.wait" :sending="phoneGate.sending" @resend="sendPhoneCode" />
+                <UiCodeSubmit :code="phoneGate.form.code" :loading="phoneGate.form.processing" :wait="phoneGate.wait" :sending="phoneGate.sending" @resend="sendPhoneCode">Validar</UiCodeSubmit>
             </form>
             <p v-if="phoneGate.error" class="ods-error" role="alert">{{ phoneGate.error }}</p>
         </SigningGate>
@@ -643,7 +641,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 </div>
                 <!-- Convite discreto (cadastro público ligado, quem assina sem conta aberta). -->
                 <p v-if="signupUrl" class="mt-4 text-sm text-ink-700">
-                    Também precisa colher assinaturas? <a :href="signupUrl" class="font-medium text-accent-600 hover:underline">Experimente o {{ appName }} grátis</a>
+                    Também precisa colher assinaturas? <a :href="signupUrl" class="ods-hit font-medium text-accent-600 hover:underline">Experimente o {{ appName }} grátis</a>
                 </p>
             </div>
             <div v-if="state === 'completed' && envelope.final_url" class="mt-6 w-full">
@@ -667,12 +665,12 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                     <p v-if="recipient.private_message" class="mt-3 border-l-2 border-accent-300 pl-3 text-sm text-ink-700"><b class="font-semibold text-ink-900">Mensagem para você:</b> {{ recipient.private_message }}</p>
                     <!-- Com a barra de baixo à vista, a frase do termo fica só lá, ao lado do botão -->
                     <p v-if="!consented && !barVisible" class="mt-3 text-xs text-ink-700">
-                        Ao continuar, você aceita o <button type="button" class="text-accent-600 underline" @click="termOpen = true">termo de uso de assinatura eletrônica</button>.
+                        Ao continuar, você aceita o <button type="button" class="ods-hit text-accent-600 underline" @click="termOpen = true">termo de uso de assinatura eletrônica</button>.
                     </p>
                     <!-- Documentos pedidos: enviados na janela que abre ao assinar (ou já aqui, por quem preferir) -->
                     <div v-if="requests.length" class="mt-3 flex items-start gap-2 border-t border-ink-100 pt-3 text-sm">
-                        <FilePlus2 v-if="missingRequests.length" :size="18" class="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />
-                        <CircleCheck v-else :size="18" class="mt-0.5 shrink-0 text-success-600" aria-hidden="true" />
+                        <FilePlus2 v-if="missingRequests.length" :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />
+                        <CircleCheck v-else :size="18" class="mt-px shrink-0 text-success-600" aria-hidden="true" />
                         <p class="min-w-0">
                             {{ missingRequests.length ? `Antes de ${actionLabel.toLowerCase()}, envie: ${missingRequests.map((q) => q.name).join(', ')}.` : requests.every((q) => q.files.length) ? 'Documentos pedidos enviados.' : 'Você pode enviar documentos opcionais.' }}
                             <UiButton variant="link" :loading="consenting && requestsFromNotice" @click="(requestsFromNotice = !consented), openRequests()">{{ missingRequests.length ? 'Enviar agora' : 'Ver ou trocar' }}</UiButton>
@@ -776,7 +774,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                             <h2 class="text-xl font-semibold max-sm:hidden">{{ readyTitle }}</h2>
                             <p class="text-sm text-ink-700 sm:mt-0.5 sm:text-base">{{ stepsText }}</p>
                             <p v-if="!consented" class="mt-1 text-xs text-ink-700">
-                                Ao selecionar {{ actionLabel }}, você aceita o <button type="button" class="text-accent-600 underline" @click="termOpen = true">termo de uso</button>.
+                                Ao selecionar {{ actionLabel }}, você aceita o <button type="button" class="ods-hit text-accent-600 underline" @click="termOpen = true">termo de uso</button>.
                             </p>
                             <p v-if="taxId && taxIdValue" class="mt-1 text-sm text-ink-700">
                                 {{ taxId.kind === 'cnpj' || taxIdValue.length > 14 ? 'CNPJ' : 'CPF' }} <b class="font-medium text-ink-900 tabular-nums">{{ taxIdValue }}</b> ·
@@ -790,7 +788,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         </main>
 
         <footer class="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-t border-ink-100 bg-white px-4 py-3 text-xs text-ink-700 sm:px-6">
-            <a v-if="siteUrl" :href="siteUrl" target="_blank" rel="noopener" class="hover:underline">Tecnologia {{ appName }}<span class="sr-only"> (abre em outra aba)</span></a><span v-else>Tecnologia {{ appName }}</span><a href="/verificar" class="hover:underline">Verificar documento</a><a v-if="legal?.privacy_url" :href="legal.privacy_url" target="_blank" rel="noopener" class="hover:underline">Privacidade<span class="sr-only"> (abre em outra aba)</span></a><span class="w-full sm:ml-auto sm:w-auto">Assinatura eletrônica · Lei 14.063/2020</span>
+            <a v-if="siteUrl" :href="siteUrl" target="_blank" rel="noopener" class="ods-hit hover:underline">Tecnologia {{ appName }}<span class="sr-only"> (abre em outra aba)</span></a><span v-else>Tecnologia {{ appName }}</span><a href="/verificar" class="ods-hit hover:underline">Verificar documento</a><a v-if="legal?.privacy_url" :href="legal.privacy_url" target="_blank" rel="noopener" class="ods-hit hover:underline">Privacidade<span class="sr-only"> (abre em outra aba)</span></a><span class="w-full sm:ml-auto sm:w-auto">Assinatura eletrônica · Lei 14.063/2020</span>
         </footer>
 
         <!-- Consentimento -->

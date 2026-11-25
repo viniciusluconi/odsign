@@ -9,7 +9,7 @@ defineProps<{ title: string; tips: { icon: Component; text: string }[] }>();
     <div class="rounded-md bg-ink-050 p-4">
         <p class="ods-label">{{ title }}</p>
         <ul class="space-y-2 text-sm text-ink-700">
-            <li v-for="t in tips" :key="t.text" class="flex gap-2"><component :is="t.icon" :size="18" class="mt-0.5 shrink-0 text-accent-600" aria-hidden="true" />{{ t.text }}</li>
+            <li v-for="t in tips" :key="t.text" class="flex gap-2"><component :is="t.icon" :size="18" class="mt-px shrink-0 text-accent-600" aria-hidden="true" />{{ t.text }}</li>
         </ul>
     </div>
 </template>

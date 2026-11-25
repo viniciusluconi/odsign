@@ -11,13 +11,12 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiCheckbox from '@/Components/ui/UiCheckbox.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
+import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
-import UiResendButton from '@/Components/ui/UiResendButton.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
-import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { useCountdown } from '@/composables/useCountdown';
 import { phoneError } from '@/lib/phone';
-import { codeHint, emailError, passwordError, PASSWORD_MIN } from '@/lib/validation';
+import { emailError, passwordError, PASSWORD_MIN } from '@/lib/validation';
 import { toast } from '@/lib/toast';
 import { money } from '@/lib/format';
 
@@ -151,7 +150,7 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
             <main class="ods-panel mx-auto mt-6 mb-12 w-[calc(100%-2rem)] max-w-md p-5 sm:mt-12 sm:p-8">
                 <template v-if="existing">
                     <h1 class="text-center ods-page-title">Bem-vindo(a) de volta!</h1>
-                    <p class="mt-3 text-center text-ink-700">Você já tem uma conta com <b class="text-ink-900">{{ existing }}</b>. Entre para continuar.</p>
+                    <p class="mt-3 text-center text-ink-700">Você já tem uma conta com <b class="text-ink-900 [overflow-wrap:anywhere]">{{ existing }}</b>. Entre para continuar.</p>
                     <div class="mt-8 space-y-3">
                         <UiButton variant="primary" size="lg" block :href="route('login', { email: existing })"><LogIn :size="20" />Continuar para o login</UiButton>
                         <UiButton variant="secondary" size="lg" block :href="route('password.request')">Esqueci minha senha</UiButton>
@@ -220,20 +219,17 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                             <p class="mt-2 text-ink-700">Enviamos um código de 6 dígitos por SMS para <b class="text-ink-900 tabular-nums">{{ masked }}</b>. Digite-o para liberar o acesso.</p>
                             <form class="mt-6 space-y-4" @submit.prevent="verify">
                                 <UiCodeInput id="code" v-model="codeForm.code" required autofocus :error="codeError" :help="`O código vale por ${ttl} minutos.`" />
-                                <UiTooltip class="w-full" :text="codeHint(codeForm.code)">
-                                    <UiButton type="submit" variant="primary" size="lg" block :loading="codeForm.processing" :disabled="codeForm.code.length !== 6">Confirmar e entrar</UiButton>
-                                </UiTooltip>
-                                <div class="flex flex-wrap items-center justify-between gap-x-4 text-sm">
-                                    <UiResendButton :wait="wait" :sending="resending" @resend="resend" />
-                                    <UiButton variant="link" class="min-h-11" :loading="editingPhone" @click="editPhone">Alterar celular</UiButton>
-                                </div>
+                                <UiCodeSubmit :code="codeForm.code" size="lg" :loading="codeForm.processing" :wait="wait" :sending="resending" @resend="resend">
+                                    Confirmar e entrar
+                                    <template #aside><UiButton variant="link" class="min-h-11" :loading="editingPhone" @click="editPhone">Alterar celular</UiButton></template>
+                                </UiCodeSubmit>
                             </form>
                         </template>
 
                         <!-- O e-mail da conta e como trocá-lo, juntos no pé da coluna -->
                         <div class="mt-auto pt-8">
                             <div class="space-y-1 border-t border-ink-100 pt-4 text-sm">
-                                <p class="text-ink-700">E-mail da conta: <b class="font-medium break-all text-ink-900">{{ email }}</b><template v-if="google"> (entra com o Google)</template></p>
+                                <p class="text-ink-700">E-mail da conta: <b class="font-medium text-ink-900 [overflow-wrap:anywhere]">{{ email }}</b><template v-if="google"> (entra com o Google)</template></p>
                                 <UiButton variant="link" :loading="restarting" @click="restart">Usar um endereço de e-mail diferente</UiButton>
                             </div>
                         </div>
