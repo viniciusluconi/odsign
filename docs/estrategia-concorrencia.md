@@ -13,10 +13,11 @@ confirmado.
 ## 1. Resumo
 
 **Onde o ODSign já está à frente ou empatado**
-1. **Preço por envelope com usuários ilimitados.** Team a R$ 29 por 40 envelopes, contra o Start da Clicksign a R$ 69
-   por 20 documentos e 5 usuários, e D4Sign Básico e ZapSign Profissional a R$ 39,90 por 20.
+1. **Preço por envelope com usuários ilimitados.** Team a R$ 29 por 50 envelopes (40 até 23/11/2026), contra o Start
+   da Clicksign a R$ 39 por 20 documentos e 5 usuários (R$ 69 com 50; ver a nota da seção 6), e D4Sign Básico e ZapSign
+   Profissional a R$ 39,90 por 20.
 2. **WhatsApp incluído em todos os planos** (convite, lembrete, concluído e códigos). A Clicksign só tem a partir do
-   Plus (R$ 99), a D4Sign a partir do Avançado (R$ 59,90) e a ZapSign cobra R$ 0,50 por envio fora do plano Equipe. Só
+   Plus (R$ 59 com 20 documentos), a D4Sign a partir do Avançado (R$ 59,90) e a ZapSign cobra R$ 0,50 por envio fora do plano Equipe. Só
    a Autentique também inclui.
 3. **Provas em todo documento:** carimbo do tempo, selo ICP-Brasil da operadora e verificação pública por hash e link
    curto. D4Sign e Autentique não mostram carimbo do tempo nem verificação pública nas fontes oficiais; a ZapSign só tem
@@ -115,7 +116,7 @@ Autentique dá documentos ilimitados por R$ 99.
 | Desenvolvedores | API REST v1 com 7 rotas (listar, criar, ver, enviar, reenviar e anular envelope; eventos; downloads). Webhooks com 9 eventos e assinatura. OpenAPI 3.1 com console no navegador. | Modelos e destinatários pela API, assinatura embutida, contatos, sandbox, SDKs, idempotência, servidor MCP, Zapier/Make/n8n |
 | Celular | App do iPhone: lista, detalhes, **Assinar agora**, reenviar, anular, enviar pela câmera ou pelo "Abrir com", push. | Android |
 | Atendimento | Assistente de IA (Claude) no WhatsApp, no app e no site, com a equipe assumindo no Atendimento. Central de ajuda com ~75 artigos. | — |
-| Comercial | Starter grátis por 30 dias (5 envelopes), Team R$ 29 (40), Business R$ 69 (140) e Corporate R$ 149 (300), com 16% de desconto sobre a tabela. Usuários, WhatsApp e armazenamento ilimitados. Cupons, teste grátis por plano, cancelamento pelo próprio cliente. Pix, boleto e cartão pelo Asaas. | Envelope avulso/pacote extra, créditos (SMS, biometria, ICP, IA) |
+| Comercial | Starter grátis por 30 dias (10 envelopes), Team R$ 29 (50), Business R$ 69 (150), Corporate R$ 149 (400) e Enterprise R$ 349 (1.000), com 16% de desconto sobre a tabela (catálogo de 23/11/2026; antes, 5, 40, 140 e 300 envelopes, sem o Enterprise). Usuários, WhatsApp e armazenamento ilimitados. Cupons, teste grátis por plano, cancelamento pelo próprio cliente. Pix, boleto e cartão pelo Asaas. | Envelope avulso/pacote extra, créditos (SMS, biometria, ICP, IA) |
 
 **Recursos por plano hoje** (Superadmin › Planos, conferido no site): pastas, relatórios, ações em lote e conversão de
 Word só a partir do Business; modelos, webhooks, código de acesso e lembretes automáticos com validade só no Corporate.
@@ -190,8 +191,8 @@ A seção 6 volta a isso.
 | App próprio para enviar | ✓ (iPhone) | ✗ | ◐ | ✗ | ✗ |
 | Cobrança no ato da assinatura | ✗ | ✗ | ✗ | ✗ | ✗ |
 | **Entrada** | | | | | |
-| Grátis | 30 dias, 5 envelopes | teste de 14 dias | teste de 30 dias | 3 docs por mês | 10 docs por mês |
-| Primeiro plano pago | R$ 29: 40 envelopes, usuários ilimitados | R$ 69: 20 docs, 5 usuários | R$ 39,90: 20 envios, usuários ilimitados | R$ 39,90: 20 docs, 10 usuários | R$ 99: ilimitado |
+| Grátis | 30 dias, 10 envelopes (5 até 23/11/2026) | teste de 14 dias | teste de 30 dias | 3 docs por mês | 10 docs por mês |
+| Primeiro plano pago | R$ 29: 50 envelopes (40 até 23/11/2026), usuários ilimitados | R$ 39: 20 docs, 5 usuários (página de 23/11/2026; o R$ 69 de antes é o preço com 50) | R$ 39,90: 20 envios, usuários ilimitados | R$ 39,90: 20 docs, 10 usuários | R$ 99: ilimitado |
 
 ### Docusign e Adobe: para onde o mercado vai
 
@@ -578,7 +579,7 @@ prioridade.
 
 | | Preço | Documentos | Usuários | WhatsApp | Modelos | Lembretes automáticos |
 |---|---|---|---|---|---|---|
-| ODSign Team | R$ 29 | 40 | ilimitados | ✓ | ✗ (Corporate) | ✗ (Corporate) |
+| ODSign Team | R$ 29 | 50 (40 até 23/11/2026) | ilimitados | ✓ | ✓ (desde 23/11/2026; antes, só no Corporate) | ✓ (desde 23/11/2026; antes, só no Corporate) |
 | Clicksign Start | R$ 69 | 20 | 5 | ✗ (Plus, R$ 99) | ✗ (Automação, R$ 135) | ✓ |
 | D4Sign Básico | R$ 39,90 | 20 | ilimitados | ✗ (Avançado, R$ 59,90) | ? | ✓ |
 | ZapSign Profissional | R$ 39,90 | 20 | 10 | R$ 0,50 por envio | ✓ | ✓ |
@@ -597,15 +598,22 @@ Sugestões (decisões de produto; o preço continua em Superadmin › Planos):
    experimentar (Autentique e Yousign fazem assim).
 4. **Atenção ao topo:** a Autentique dá documentos e usuários ilimitados por R$ 99, a ZapSign dá documentos ilimitados
    por R$ 149,90 (10 usuários) e, lá fora, o ilimitado virou o degrau de cima (o IAM da Docusign envia sem limite pelo
-   app; a Adobe não tem cota nos planos de equipe), enquanto o Corporate tem 300 envelopes por R$ 149. Ou o Corporate
+   app; a Adobe não tem cota nos planos de equipe), enquanto o Corporate tinha 300 envelopes por R$ 149. Ou o Corporate
    passa a valer pelo que só ele tem (envio em massa, modelos com variáveis, link público, cobrança no ato, API
    completa), ou o limite dele sobe.
 5. **Plano para quem integra:** API e assinatura embutida com marca própria, cobradas por envelope (a Autentique cobra
    R$ 0,06 por documento criado; DocuSeal US$ 0,20; SignWell de US$ 0,85 a US$ 0,20), para ERPs e sistemas de gestão
    que revendem.
 6. **Mensagem de venda:** "usuários e WhatsApp ilimitados desde R$ 29, com carimbo do tempo, selo ICP-Brasil e
-   verificação pública em todo documento", contra 5 usuários e sem WhatsApp no Start de R$ 69 da Clicksign e contra
+   verificação pública em todo documento", contra 5 usuários e sem WhatsApp no Start de R$ 39 (20 documentos) da Clicksign e contra
    R$ 105 a R$ 170 por usuário, com 100 envelopes por usuário por ano, na Docusign.
+
+**Atualização de 23/11/2026.** As sugestões 1, 2 e 4 entraram no catálogo: lembretes automáticos, Word → PDF e pastas
+em todos os planos, modelos e código de acesso desde o Team, envio em massa, relatórios e ações em lote desde o
+Business, o Corporate com 400 envelopes e o **Enterprise**, novo, com 1.000 envelopes por R$ 349 (tabela, pesquisa e
+motivos em [`estrategia-comercial.md`](estrategia-comercial.md)). Na pesquisa de 23/11/2026, a página da Clicksign
+mostra o Start por R$ 39, o Plus por R$ 59 e a Automação por R$ 85 com 20 documentos; os R$ 69, R$ 99 e R$ 135 citados
+neste documento são os preços com 50 documentos (comparativo da Signatura, 30/10/2026) e o "De" da Black Friday.
 
 ## 7. Cuidados jurídicos e de conformidade
 

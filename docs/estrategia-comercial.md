@@ -1,31 +1,96 @@
-# Estratégia comercial de lançamento (10/11/2026)
+# Estratégia comercial (lançamento em 10/11/2026; catálogo revisto em 23/11/2026)
 
 O catálogo vale a partir do **Superadmin › Planos** (fonte da verdade: o site, o app e a contratação leem os planos de lá,
-`App\Services\Site\PlanCatalog`). O `database/seeders/PlanCatalogSeeder.php` repete o catálogo à venda só para as
+`App\Services\Billing\PlanCatalog`). O `database/seeders/PlanCatalogSeeder.php` repete o catálogo à venda só para as
 instalações novas: cria o que falta e nunca muda um valor. O plano **Interno** nunca é alterado.
 
-## Catálogo à venda (conferido na produção em 18/11/2026)
+## Catálogo à venda (23/11/2026, aplicado na produção no mesmo dia)
 
-Os nomes de lançamento (seções 3 a 5, abaixo, guardadas como histórico) foram trocados no Superadmin em 13 e 14/11/2026,
-e os anuais saíram de venda. Usuários, WhatsApp e armazenamento são ilimitados em todos os planos; muda o volume de
-envelopes e os recursos.
+Revisto com a pesquisa de mercado da seção 1: os mesmos preços com mais envelopes, recursos básicos descendo para os
+planos de baixo e o **Enterprise**, novo, no topo. Usuários, WhatsApp e armazenamento seguem ilimitados em todos os
+planos; muda o volume de envelopes e os recursos. Só mensal (os anuais saíram de venda em 13/11/2026). Os nomes de
+lançamento (seções 3 a 5, guardadas como histórico) foram trocados no Superadmin em 13 e 14/11/2026.
 
-| | Starter | Team | Business | Corporate |
-|---|---|---|---|---|
-| Preço de tabela | grátis | R$ 34,52/mês | R$ 82,14/mês | R$ 177,38/mês |
-| Com o desconto do plano (16%) | — | **R$ 29,00/mês** | **R$ 69,00/mês** | **R$ 149,00/mês** |
-| Ciclo | dias grátis do cadastro (`trial_days`, hoje 30) | mensal | mensal | mensal |
-| Envelopes/mês | 5 | 40 | 140 | 300 |
-| SMS/mês | 0 | 0 | 0 | 0 |
-| Selo e destaques | — | "Suporte com Agente IA" | **Recomendado** | — |
-| Recursos fora do plano | ações em lote, código de acesso, Word → PDF, lembretes, modelos, pastas, relatórios, webhooks | os mesmos do Starter | código de acesso, lembretes, modelos, webhooks | — (todos) |
+| | Starter | Team | Business | Corporate | Enterprise (novo) |
+|---|---|---|---|---|---|
+| Para quem (texto do cartão) | experimentar o ODSign antes de contratar | autônomos, profissionais liberais e MEI | escritórios e pequenas empresas com equipe | empresas com volume alto e integrações | operações com grande volume de documentos |
+| Preço de tabela | grátis | R$ 34,52/mês | R$ 82,14/mês | R$ 177,38/mês | R$ 415,48/mês |
+| Com o desconto do plano (16%) | — | **R$ 29,00/mês** | **R$ 69,00/mês** | **R$ 149,00/mês** | **R$ 349,00/mês** |
+| Ciclo | 30 dias grátis, só no cadastro (`trial_days`) | mensal | mensal | mensal | mensal |
+| Envelopes/mês | 10 (eram 5) | 50 (eram 40) | 150 (eram 140) | 400 (eram 300) | 1.000 |
+| Preço por envelope | — | R$ 0,58 | R$ 0,46 | R$ 0,37 | R$ 0,35 |
+| SMS/mês | 0 | 0 | 0 | 0 | 0 |
+| Selo e destaques | — | "Suporte com Agente IA" | **Recomendado** | — | "Volume sob medida acima de 1.000 envelopes" |
+| O que acrescenta ao plano anterior | formas de autenticação, contatos, lembretes automáticos, Word → PDF, pastas e documentos pedidos (valem em todos) | modelos e código de acesso | envio em massa por planilha, relatórios e ações em lote | webhooks de saída | volume |
+| Recursos fora do plano | modelos, envio em massa, código de acesso, relatórios, ações em lote, webhooks | envio em massa, relatórios, ações em lote, webhooks | webhooks | — (todos) | — (todos) |
 
 As funcionalidades de base (`FeatureManager::BASE`: envio, contatos, documento pessoal, selfie e as formas de entrar)
-valem em todos os planos. Na instalação nova, a migration `2026_11_10_211000_apply_launch_plan_catalog` semeia o
-catálogo de lançamento e a `2026_11_18_110000_align_plan_catalog` o leva a este (na produção, que já tinha o catálogo
-novo, ela não faz nada). Mudou um preço, limite ou recurso no Superadmin? Atualize esta tabela e o seeder.
+valem em todos os planos; lembretes, Word → PDF, pastas e documentos pedidos também, sem ajuste por plano (o site e
+Plano e cobrança os mostram em "Incluído em todos os planos"). O envio em massa depende dos modelos
+(`FeatureManager::REQUIRES`) e fica desligado à parte no Starter e no Team para valer só a partir do Business. Na
+instalação nova, a migration `2026_11_10_211000_apply_launch_plan_catalog` semeia o catálogo de lançamento, a
+`2026_11_18_110000_align_plan_catalog` o leva ao de 18/11 e a `2026_11_23_120000_expand_plan_catalog` a este; a última
+só age com o catálogo de 18/11 intacto (valores, textos e recursos dos quatro planos) e sem um plano chamado Enterprise,
+e foi ela que aplicou o catálogo na produção em 23/11/2026 (os ids, as contas e o Interno ficam como estavam). Mudou um
+preço, limite ou recurso no Superadmin? Atualize esta tabela e o seeder.
 
-## 1. O que o mercado cobra (pesquisa de 10/11/2026)
+Catálogo de 18/11/2026 (histórico): os mesmos preços com 5, 40, 140 e 300 envelopes; Starter e Team sem lembretes,
+Word → PDF, pastas, modelos, código de acesso, relatórios, ações em lote e webhooks; Business sem código de acesso,
+lembretes, modelos e webhooks; só o Corporate com tudo.
+
+### Por que assim (23/11/2026)
+
+- **Preços mantidos.** A entrada das líderes não mudou desde 10/11: R$ 39 a R$ 39,90 por 20 documentos (ZapSign,
+  Clicksign e D4Sign). O Team segue 25% mais barato, agora com 2,5 vezes os envelopes; Business e Corporate ficam bem
+  abaixo da ZapSign Equipe (R$ 119,90 por 80 e R$ 259,90 por 200 documentos) e da Automação da Clicksign (R$ 85 por 20).
+- **Mais envelopes, com o preço por envelope caindo a cada degrau.** As desafiantes aumentaram o volume (Assinafy: 250
+  por R$ 39,90 e 500 por R$ 79,90, cobrando à parte WhatsApp, biometria e certificado). No catálogo de 18/11, o
+  Corporate custava por envelope o mesmo que o Business (R$ 0,50 e R$ 0,49), e o topo perdia para os ilimitados
+  (Autentique por R$ 99, ZapSign por R$ 149,90, D4Sign Básico Ilimitado por R$ 199,90).
+- **O básico em todos os planos e modelos desde o Team** (sugestões 1 e 2 de `docs/estrategia-concorrencia.md`, seção
+  6): os brasileiros têm lembretes na entrada, e o plano grátis da ZapSign já os inclui; modelos estão no primeiro plano
+  pago da Autentique, da Assinafy e da Docusign (Personal), enquanto a ZapSign os deixa para o Equipe (R$ 69,90) e a
+  Clicksign para a Automação (R$ 85). Pastas e Word → PDF não custam quase nada e destravam o primeiro envio (contratos
+  chegam em Word). No Starter ficam com cadeado só os recursos que levam a contratar: modelos e
+  código de acesso (Team), envio em massa, relatórios e ações em lote (Business) e webhooks (Corporate).
+- **Enterprise no topo.** Toda grade concorrente tem um degrau para grandes volumes: ZapSign Enterprise (a partir de
+  R$ 500), Clicksign Avançado e D4Sign Personalizado (sob medida), Assinafy Enterprise (sob consulta) e Autentique
+  Corporativo (a partir de R$ 2.000). O do ODSign é contratável online, com preço publicado e 1.000 envelopes; acima
+  disso, a equipe combina o volume (limite personalizado em Superadmin › Contas e assinatura definida em Cobranças).
+- **Starter mantido como porta de entrada de 30 dias** (decisão de 13/11/2026), mais útil para decidir: 10 envelopes,
+  como os planos grátis da Autentique e da Assinafy, e os recursos básicos ligados para enviar documentos de verdade.
+  Um plano grátis permanente, como o da ZapSign (3 por mês), o da Autentique e o da Assinafy (10 por mês), mudaria o
+  cadastro, os avisos, o site e a central de ajuda (fora deste repositório): fica como decisão do dono.
+- **Custo do WhatsApp coberto.** Utilidade e autenticação custam cerca de R$ 0,035 por mensagem
+  (`docs/integracoes/whatsapp.md`); um envelope com dois signatários avisados pelo WhatsApp (convite, lembrete, código e
+  concluído) costuma usar de 4 a 8 mensagens (R$ 0,14 a R$ 0,28), abaixo do preço por envelope de todos os planos,
+  inclusive no Enterprise. Revise com o extrato da Meta quando houver contas pagas.
+
+## 1. O que o mercado cobra (pesquisa de 23/11/2026)
+
+Páginas oficiais de preços lidas em 23/11/2026; **[T]** marca o que veio de comparativos de terceiros, não confirmado na
+página oficial. Preços e franquias mudam rápido (a Clicksign estava em Black Friday): confira antes de usar em material
+público.
+
+| Concorrente | Grátis ou teste | Planos pagos (mensal) | Usuários | WhatsApp | Extras |
+|---|---|---|---|---|---|
+| ZapSign | Individual: 3 docs/mês, 1 usuário, com lembretes | Profissional: R$ 39,90 (20 docs), R$ 89,90 (80), R$ 149,90 (ilimitado, sem API) · Equipe (modelos, API): R$ 69,90 (20), R$ 119,90 (80), R$ 259,90 (200) · Enterprise a partir de R$ 500 | 1 · 10 · 30 · sob medida | R$ 0,50 por envio no Profissional; incluído no Equipe | doc extra R$ 2,50; certificado ICP R$ 0,50 por assinatura; reconhecimento facial R$ 1,50; anual à vista cerca de 25% menor |
+| Clicksign | teste de 14 dias (5 docs) | Start R$ 39 · Plus R$ 59 · Automação R$ 85 (modelos, envio em massa, pedidos de documentos); com 50 docs, R$ 69, R$ 99 e R$ 135 [T] · Avançado sob medida (300 ou mais docs) | 5 · 10 · 10, mais R$ 15 por usuário · ilimitados | a partir do Plus | doc extra de R$ 2,40 a R$ 6,90; documentoscopia R$ 4,50 |
+| D4Sign | teste de 30 dias | Básico R$ 39,90 · Avançado R$ 59,90 · Profissional R$ 79,90 (API), com 20 docs; os volumes de 50 a ilimitado ficam num seletor da página, sem o preço no texto · Básico Ilimitado R$ 199,90 [T] · Personalizado | ilimitados (10 no Básico Ilimitado) | incluído a partir do Avançado | pacotes extras pelo comercial |
+| Autentique | 10 docs/mês, usuários ilimitados | Profissional R$ 99/mês ou R$ 999/ano (documentos ilimitados; o preço é um compromisso de uso e o que passa dele é cobrado) · Corporativo a partir de R$ 2.000 | ilimitados | R$ 0,12 por solicitação | documento R$ 0,06; SMS R$ 0,16 |
+| Assinafy | Basic: 10 docs/mês, com API | Standard R$ 39,90 (250 docs) · Pro R$ 79,90 (500) · Enterprise sob consulta; anual R$ 399 e R$ 799 | ilimitados | token por crédito (R$ 0,40 a R$ 0,45 por signatário) | doc extra R$ 1,00 ou R$ 0,50; biometria R$ 1,00 ou R$ 0,50; certificado A1 R$ 0,45 |
+| Docusign | — | Personal R$ 45 (5 envelopes/mês) · Standard R$ 105 e Business Pro R$ 170 por usuário (100 envelopes por usuário por ano), no anual | por usuário | — | SMS a partir de R$ 2 por entrega |
+| Menores [T] | SignDocs 5 docs/mês · SuperSign 3 envelopes/mês | SignDocs R$ 19,90 (20) e R$ 44,90 (80) · SuperSign R$ 38,90 (20) · TOTVS Lite R$ 33,90/mês no anual (até 200 envelopes) | | | |
+
+Conclusões:
+- A entrada das líderes segue em **R$ 39 a R$ 40 por 20 documentos**; o degrau seguinte, com modelos, API e WhatsApp,
+  fica entre R$ 59,90 e R$ 85, e o topo virou "ilimitado" ou sob medida.
+- O volume por real cresceu nas desafiantes, que cobram à parte o que tem custo variável (WhatsApp, biometria,
+  certificado). O ODSign inclui o WhatsApp e cobra só pelo volume de envelopes.
+- Desafiantes têm plano grátis permanente (3 a 10 docs/mês); as líderes usam teste de 14 a 30 dias.
+- Toda grade tem um plano de grande volume ou sob medida, e quase todas oferecem anual com 15% a 25% de desconto.
+
+## 1.1 O que o mercado cobrava (pesquisa de 10/11/2026, histórico)
 
 Os valores vêm de páginas oficiais e de comparativos de 2026 e divergem entre fontes; confira antes de usar em material público.
 
@@ -45,7 +110,7 @@ Conclusões:
 
 ## 2. Posicionamento
 
-"Assinatura eletrônica com mais envelopes pelo mesmo preço, armazenamento ilimitado e avisos pelo WhatsApp inclusos." A ideia é ficar **25% abaixo da entrada do mercado com o dobro de envelopes** e incluir no plano o WhatsApp, que os concorrentes cobram à parte ou não oferecem.
+"Assinatura eletrônica com mais envelopes pelo mesmo preço, armazenamento ilimitado e avisos pelo WhatsApp inclusos." A ideia é ficar **25% abaixo da entrada do mercado com mais que o dobro de envelopes** e incluir no plano o WhatsApp, que os concorrentes cobram à parte ou não oferecem. Desde 23/11/2026, também com o básico (lembretes, Word → PDF e pastas) em todos os planos e modelos desde o primeiro pago, e com um degrau de grande volume (Enterprise) a preço publicado.
 
 ## 3. Linha de planos de lançamento (histórico: nomes próprios, trocados em 13/11/2026)
 
@@ -116,13 +181,24 @@ Os degraus de upgrade são: **Rubrica → Firma** quando passa de 5 envelopes ou
 
 - **Cadastro público:** existe desde 10/11/2026 (`/cadastro`, no padrão do trial do DocuSign, com código por SMS antes de criar a conta). Fica desligado até o SMS da plataforma (SMS Mais ou Comtele) estar configurado; as novas contas entram direto no plano escolhido em Configurações gerais (desde 13/11/2026, o Starter, com 30 dias grátis); quem escolheu um plano no site cai depois em Plano e cobrança com ele selecionado. Sem plano do cadastro e sem plano gratuito à venda, o cadastro fica indisponível.
 - **Custo do SMS:** a SMS Mais (principal) cobra por SMS de até 160 caracteres (acima disso só com SMS longo contratado; sem ele, o texto sai pela Comtele) e a Comtele (reserva) cobra por parte de 160 caracteres (153 quando dividido; 70 com acentos, por isso o app remove os acentos por padrão). As cotas de SMS são metade das do WhatsApp porque o SMS custa mais por envio. Código do cadastro, confirmação do celular, recuperação de senha e lembretes de cobrança não contam na cota (custo da plataforma): acompanhe em Superadmin › SMS › Histórico.
-- **Sem envelope avulso/pacote extra:** quem estoura o limite precisa mudar de plano. Um pacote extra (ex.: R$ 1,50/envelope) é uma evolução natural.
+- **Sem envelope avulso/pacote extra:** quem estoura o limite precisa mudar de plano. Um pacote extra é uma evolução natural, abaixo do mercado (R$ 2,50 na ZapSign, R$ 2,40 a R$ 6,90 na Clicksign, R$ 0,50 a R$ 1,00 na Assinafy em 23/11/2026).
+- **Anual:** saiu de venda em 13/11/2026, mas todas as concorrentes oferecem (15% a 25% de desconto). Para voltar, basta um plano anual ligado ao mensal em Superadmin › Planos (`monthly_plan_id`); o site e o app calculam a economia.
 - **Custo do WhatsApp:** a Meta cobra por mensagem de modelo (utilidade e autenticação têm preços diferentes). As cotas acima foram dimensionadas para o custo ficar bem abaixo do preço de cada plano. Revise com o extrato real da Meta após o primeiro mês.
-- **Chancela ilimitado:** monitore contas com volume anormal (Superadmin › Contas › uso) e aplique limite personalizado se preciso.
+- **Volume alto (Corporate e Enterprise, desde 23/11/2026):** não há plano ilimitado; acima de 1.000 envelopes, a equipe combina o volume (limite personalizado em Superadmin › Contas e assinatura definida em Cobranças). Monitore contas com volume anormal (Superadmin › Contas › uso).
 - **Assinatura ICP-Brasil:** concorrentes cobram à parte (ex.: ZapSign R$ 0,50 por assinatura). O ODSign ainda não oferece. Quando oferecer, cobre como adicional, não como plano.
 
 ## Fontes
 
+Pesquisa de 23/11/2026 (páginas oficiais):
+- [ZapSign — Preços](https://www.zapsign.com.br/precos) · [llms.txt da ZapSign, preços conferidos por ela em 07/09/2026](https://www.zapsign.com.br/hubfs/llms.txt)
+- [Clicksign — Assinatura](https://www.clicksign.com/assinatura) · [Preço](https://www.clicksign.com/preco)
+- [D4Sign — Planos e preços](https://d4sign.com.br/planos-e-precos) · [Compra de envios avulsos](https://ajuda.d4sign.com.br/compra-de-envios-avulsos)
+- [Autentique — Planos](https://www.autentique.com.br/planos/) · [Central de ajuda: planos (03/09/2026)](https://intercom.help/autentiqueqg/pt-BR/articles/2973249-planos)
+- [Assinafy — Planos](https://www.assinafy.com.br/planos)
+- [Docusign — Planos e preços do eSignature](https://ecom.docusign.com/pt-BR/plans-and-pricing/esignature)
+- Terceiros [T]: [Signatura (30/10/2026)](https://getsignatura.com/resources/e-signature-platforms-in-brazil/) · [Quasa (17/10/2026)](https://quasa.io/pt/media/clicksign-ou-d4sign-usuarios-extras-podem-inverter-o-plano-mais-barato) · [SignDocs (08/2026)](https://www.signdocs.com.br/assinatura-digital-mais-barata-brasil.html) · [SuperSign](https://supersign.com.br/blog/comparativo-supersign-vs-d4sign-zapsign-clicksign/) · [TOTVS Assinatura Eletrônica](https://www.totvs.com/assinatura-eletronica/precos/) (página fechada para leitura automática; valor do resumo da busca)
+
+Pesquisa de 10/11/2026:
 - [ZapSign — Planos e diferenças](https://blog.zapsign.com.br/zapsign-planos/) · [Quanto custa uma assinatura digital](https://blog.zapsign.com.br/assinatura-digital-quanto-custa/)
 - [D4Sign — Planos e preços](https://d4sign.com.br/en/planos-e-precos)
 - [Clicksign — Capterra](https://www.capterra.com/p/209270/Clicksign/pricing/) · [GetApp](https://www.getapp.com/collaboration-software/a/clicksign/)
