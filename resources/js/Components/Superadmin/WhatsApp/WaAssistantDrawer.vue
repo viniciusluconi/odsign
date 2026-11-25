@@ -8,6 +8,7 @@ import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
+import { useFeature } from '@/composables/useFeature';
 import { ChevronDown, Star } from '@/icons';
 import type { WaAssistant, WaChatStats } from './types';
 
@@ -17,6 +18,7 @@ import type { WaAssistant, WaChatStats } from './types';
  * modelo e a API key ficam em Integrações › Anthropic), com os números e o custo estimado dos últimos 30 dias.
  */
 const props = defineProps<{ assistant: WaAssistant; stats: WaChatStats; supportHours: string }>();
+const { has } = useFeature();
 const pct = (n: number, d: number) => `${d ? Math.round((n / d) * 100) : 0}%`;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** "O que ele faz": texto longo, recolhido até pedir. */
@@ -88,7 +90,9 @@ const referenceHelp = computed(
             </div>
             <UiAlert v-if="!assistant.ready" tone="warning" title="Ainda não responde">
                 {{ assistant.issues[0] }}
-                <Link :href="route('superadmin.integrations.index', { tab: 'anthropic' })" class="text-accent-600 hover:underline">Abrir Integrações</Link>
+                <!-- O Atendimento não dá as Integrações (credenciais): sem o módulo, o link levaria a uma página proibida. -->
+                <Link v-if="has('superadmin.integrations')" :href="route('superadmin.integrations.index', { tab: 'anthropic' })" class="text-accent-600 hover:underline">Abrir Integrações</Link>
+                <template v-else>Peça a quem cuida das Integrações para ajustar.</template>
             </UiAlert>
             <UiSwitch v-model="form.reference_inline" label="Referência completa no prompt" :description="referenceHelp" />
 

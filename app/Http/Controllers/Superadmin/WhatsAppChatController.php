@@ -98,10 +98,15 @@ class WhatsAppChatController extends Controller
         return response()->json($this->chat->listing($request->user(), (string) ($data['q'] ?? ''), (int) ($data['limit'] ?? 40), $data['canal'] ?? null, $data['fila'] ?? null));
     }
 
-    /** Conversa aberta: cabeçalho e mensagens (com before, as anteriores a essa data). Abrir marca como lida. */
+    /**
+     * Conversa aberta: cabeçalho e mensagens (com before, as de até essa data, a do item mais antigo na tela; a tela
+     * descarta as que já tem). Abrir marca como lida.
+     */
     public function show(Request $request, SupportConversation $conversation): JsonResponse
     {
-        $before = $request->filled('before') ? Carbon::parse((string) $request->input('before')) : null;
+        $data = $request->validate(['before' => ['nullable', 'date']], [], ['before' => 'data']);
+        // No fuso do banco (o item vem em ISO 8601 com o deslocamento): a comparação é feita com o texto da data.
+        $before = filled($data['before'] ?? null) ? Carbon::parse((string) $data['before'])->setTimezone(config('app.timezone')) : null;
         if (! $before && $conversation->unread) {
             $conversation->update(['unread' => 0]);
             // ✓✓ azuis para a pessoa, depois da resposta (a tela não espera a Meta).

@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\TestPlans;
 use Tests\TestCase;
 
 /**
@@ -40,6 +41,8 @@ use Tests\TestCase;
  */
 class SiteChatLeadsTest extends TestCase
 {
+    use TestPlans;
+
     protected const TOKEN = 'EAAG-TOKEN-SECRETO-123';
 
     /** Terça-feira, 10h de Brasília: dentro do horário do marketing. */
@@ -133,11 +136,10 @@ class SiteChatLeadsTest extends TestCase
         return $contact;
     }
 
+    /** Catálogo fixo dos testes (Starter grátis com 5 envelopes e Team a R$ 29,90), no lugar do semeado pelas migrations. */
     protected function plans(): void
     {
-        Plan::factory()->create(['name' => 'Starter', 'price' => 0, 'cycle' => 'monthly', 'max_envelopes_month' => 5, 'active' => true, 'is_public' => true, 'purchasable' => true, 'sort_order' => 1]);
-        Plan::factory()->create(['name' => 'Team', 'price' => 29.9, 'cycle' => 'monthly', 'max_envelopes_month' => 40, 'active' => true, 'is_public' => true, 'purchasable' => true, 'sort_order' => 2]);
-        Plan::factory()->create(['name' => 'Team Anual', 'price' => 299, 'cycle' => 'yearly', 'max_envelopes_month' => 40, 'active' => true, 'is_public' => true, 'purchasable' => true, 'sort_order' => 3]);
+        $this->testPlans();
     }
 
     // ---------------------------------------------------------------- aceite no chat

@@ -8,9 +8,9 @@ use App\Models\Integration;
 use App\Models\Payment;
 use App\Models\SmsMessage;
 use App\Models\Subscription;
-use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\WhatsappMessage;
+use App\Services\WhatsApp\WhatsAppChat;
 use App\Support\Dates;
 use App\Support\SuperadminModules;
 use Illuminate\Support\Facades\DB;
@@ -70,7 +70,7 @@ class TodayBoard
         $system = feature('superadmin.system', $me);
 
         $add(SuperadminModules::canSupport($me), 'support_waiting', 'Conversas aguardando a equipe',
-            fn () => SupportConversation::where('mode', 'human')->whereNull('assigned_to')->count(),
+            fn () => WhatsAppChat::waitingCount(),
             fn () => route('superadmin.support.index', ['fila' => 'aguardando']), 'warning', 'Headset');
         $add($billing, 'payments_overdue', 'Cobranças vencidas',
             fn () => Payment::where('status', 'overdue')->count(),

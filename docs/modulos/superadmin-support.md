@@ -4,6 +4,66 @@ Superadmin › Atendimento reúne as conversas dos três canais (WhatsApp, paine
 ajuda), com o assistente de IA. Estratégia: [../estrategia-suporte-ia.md](../estrategia-suporte-ia.md); WhatsApp:
 [../integracoes/whatsapp.md](../integracoes/whatsapp.md).
 
+## Pontos de entrada
+
+- Rotas (`routes/web.php`, grupo `superadmin:support`): `superadmin.support.index` (`GET /superadmin/atendimento`, com
+  `?conversa=` e `?fila=aguardando|comigo|nao-lidas`) e as chamadas da tela em `superadmin.whatsapp.chat.*` (lista,
+  agenda, iniciar, conversa com `?before=`, mensagem, arquivo, modelos, contato, digitando, assumir, devolver e respostas
+  rápidas) e `superadmin.whatsapp.assistant.update` (ajustes do assistente).
+- Controller `Superadmin\WhatsAppChatController`; serviços `App\Services\WhatsApp\WhatsAppChat` (lista, filas, conversa,
+  envio da equipe, resumo da conta), `SupportAssistant`, `AppSupport` e `SiteSupport`; modelo `SupportConversation`.
+- Telas: `Pages/Superadmin/Support/Index.vue` → `Components/Superadmin/WhatsApp/WaChat.vue` (`WaChatThread`,
+  `WaChatComposer`, `WaChatContacts`, `WaChatTemplateDrawer`, `WaQuickRepliesDrawer`, `WaAssistantDrawer`,
+  `WaAccountSummary`); número do menu por `support_waiting` (`HandleInertiaRequests`) e o item do painel Hoje
+  (`TodayBoard`), os dois por `WhatsAppChat::waitingCount()`.
+- Testes: `SupportModuleTest`, `WhatsAppChatTest`, `SupportAppChatTest`, `SupportSiteChatTest`, `SiteChatLeadsTest`,
+  `WhatsAppBsuidTest`, `SupportAssistantTest`.
+
+## Regras importantes
+
+- O módulo `superadmin.support` não dá as Integrações (credenciais): a tela não leva a páginas de outros módulos sem o
+  módulo de quem vê (link de Integrações, Usuários, Contas e Cobranças só com o módulo; o resumo da conta vem do servidor
+  já cortado pelos módulos).
+- Conversa sem mensagens (`last_message_at` vazio) é só um contato da agenda: não entra na lista nem nos contadores das
+  filas, no número do menu ou no painel Hoje.
+- Quem atende: `mode` ai|human, `assigned_to` vazio = aguardando a equipe. O cabeçalho oferece **Assumir conversa** com a
+  IA atendendo ou aguardando a equipe e **Devolver** sempre que a equipe atende; responder também assume.
+- Mensagens anteriores (`?before=`, a data ISO 8601 do item mais antigo na tela): validada como data (inválida = 422),
+  convertida ao fuso do banco e inclusiva (`<=`), porque a data vai ao segundo; a tela descarta os repetidos pela `key`.
+
+## Integridade
+
+### Revisão de 23/11/2026 14:19
+
+Achados e correções:
+
+1. **Média — mensagens anteriores perdidas no mesmo segundo** (`WhatsAppChat::items`): a página anterior pedia só o que
+   era estritamente mais antigo que o primeiro item da tela (`<`), com a data ao segundo; um item do mesmo segundo que
+   ficou fora da página (por exemplo, a mensagem da pessoa e o registro de quem assumiu) nunca aparecia. Corrigido:
+   comparação inclusiva (`<=`), com a tela descartando os repetidos pela `key` (já fazia).
+2. **Média — `?before=` sem validação** (`WhatsAppChatController::show`): data inválida ia direto ao `Carbon::parse` e
+   virava erro 500; data com outro deslocamento era comparada no fuso errado. Corrigido: regra `date` (422) e conversão
+   ao fuso do app.
+3. **Média — "Abrir Integrações" para quem só tem o Atendimento** (`WaAssistantDrawer.vue`): o aviso "Ainda não
+   responde" levava a uma página proibida (403). Corrigido: o link só com `superadmin.integrations`; sem ele, o texto
+   pede a quem cuida das Integrações.
+4. **Média — conversa aguardando a equipe sem "Assumir"** (`WaChatThread.vue`): com `mode` human e ninguém atribuído, o
+   cabeçalho só mostrava "Devolver"; para assumir era preciso responder. Corrigido: "Assumir conversa" também nesse caso,
+   ao lado do "Devolver".
+5. **Baixa — contadores com conversas que a lista esconde** (`WhatsAppChat::counts`/`waitingCount`, `TodayBoard`): o
+   contato aberto pela Nova conversa e assumido antes do modelo contava em "Comigo" sem aparecer na lista; o painel Hoje
+   tinha uma cópia própria da contagem. Corrigido: só conversas com mensagens, e o painel Hoje usa `waitingCount()`.
+6. **Baixa — erro ao carregar mensagens anteriores sem aviso** (`WaChat.vue`): a promessa rejeitava sem tratamento.
+   Corrigido: aviso de erro (toast).
+
+Testes novos em `SupportModuleTest`: `test_older_messages_keep_the_items_of_the_same_second_and_reject_an_invalid_date` e
+`test_queue_counters_only_count_the_conversations_of_the_list`.
+
+Verificações: `php artisan test` (suíte inteira), `vendor/bin/pint --test`, `npx vue-tsc --noEmit`,
+`npx eslint resources/js` e `vite build`, todas passando.
+
+Status: **íntegro**.
+
 ## Chat do WhatsApp (Superadmin › Atendimento)
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.

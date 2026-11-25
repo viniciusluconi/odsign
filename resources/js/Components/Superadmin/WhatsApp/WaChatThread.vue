@@ -163,8 +163,9 @@ const windowText = computed(() => {
             <UiBadge v-if="c.closed && c.has_inbound" tone="neutral">Atendimento encerrado</UiBadge>
             <UiBadge v-else :tone="badge.tone">{{ badge.label }}</UiBadge>
             <UiButton v-if="thread.summary" icon size="sm" variant="ghost" class="2xl:hidden" aria-label="Resumo da conta" v-tooltip="'Resumo da conta'" @click="emit('summary')"><IdCard :size="20" /></UiButton>
-            <UiButton v-if="c.mode === 'ai'" size="sm" variant="primary" :loading="busy === 'take'" @click="emit('take')"><Headset :size="18" />Assumir conversa</UiButton>
-            <UiButton v-else size="sm" :loading="busy === 'release'" @click="emit('release')"><Bot :size="18" />{{ assistantActive ? 'Devolver para a IA' : 'Devolver para o automático' }}</UiButton>
+            <!-- Aguardando a equipe (com a equipe, sem ninguém): assumir ou devolver; com alguém, só devolver. -->
+            <UiButton v-if="c.mode === 'ai' || !c.assignee" size="sm" variant="primary" :loading="busy === 'take'" @click="emit('take')"><Headset :size="18" />Assumir conversa</UiButton>
+            <UiButton v-if="c.mode !== 'ai'" size="sm" :loading="busy === 'release'" @click="emit('release')"><Bot :size="18" />{{ assistantActive ? 'Devolver para a IA' : 'Devolver para o automático' }}</UiButton>
             <!-- Celular: com a conversa aberta a lista some, então a tela cheia também fica aqui. -->
             <UiButton icon size="sm" variant="ghost" class="lg:hidden" :aria-label="full ? 'Sair da tela cheia' : 'Tela cheia'" @click="emit('fullscreen')"><component :is="full ? Minimize2 : Maximize2" :size="20" /></UiButton>
         </header>

@@ -4,12 +4,14 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Superadmin\TeamController;
 use App\Models\Account;
+use App\Models\ActivityLog;
 use App\Models\FeatureOverride;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Models\WhatsappReply;
 use App\Services\FeatureManager;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Support\AppSupport;
@@ -121,6 +123,43 @@ class SupportModuleTest extends TestCase
         // O link do Painel (?fila=aguardando) já abre a lista filtrada.
         $this->get(route('superadmin.support.index', ['fila' => 'aguardando']))->assertInertia(fn ($p) => $p->where('chat.queue', 'aguardando')->has('chat.conversations', 1)->where('chat.conversations.0.id', $waiting->id));
         $this->get(route('superadmin.support.index', ['fila' => 'outra']))->assertInertia(fn ($p) => $p->where('chat.queue', null)->has('chat.conversations', 4));
+    }
+
+    public function test_older_messages_keep_the_items_of_the_same_second_and_reject_an_invalid_date(): void
+    {
+        $c = SupportConversation::create(['wa_id' => '5511911110010', 'mode' => 'ai', 'last_message_at' => now(), 'last_inbound_at' => now()]);
+        $this->actingAs($this->member(['superadmin.support']));
+        // No mesmo segundo, a mensagem da pessoa e o registro de quem assumiu; depois, 59 mensagens (61 itens, a página tem 60).
+        Carbon::setTestNow('2026-11-23 10:00:00');
+        $first = WhatsappReply::create(['wamid' => 'wamid.P0', 'from' => '5511911110010', 'conversation_id' => $c->id, 'type' => 'text', 'text' => 'Primeira mensagem', 'intent' => 'text']);
+        ActivityLog::record('whatsapp_takeover', $c);
+        for ($i = 1; $i <= 59; $i++) {
+            Carbon::setTestNow(Carbon::parse('2026-11-23 10:00:00')->addMinutes($i));
+            WhatsappReply::create(['wamid' => "wamid.P{$i}", 'from' => '5511911110010', 'conversation_id' => $c->id, 'type' => 'text', 'text' => "Mensagem {$i}", 'intent' => 'text']);
+        }
+
+        $page = $this->getJson(route('superadmin.whatsapp.chat.show', $c))->assertOk()->assertJsonPath('has_more', true)->json('items');
+        $this->assertCount(60, $page);
+        $this->assertSame('event', $page[0]['kind'], 'o registro do primeiro segundo abre a página; a mensagem do mesmo segundo ficou de fora');
+        $older = collect($this->getJson(route('superadmin.whatsapp.chat.show', ['conversation' => $c->id, 'before' => $page[0]['at']]))->assertOk()->json('items'))->pluck('key');
+        $this->assertContains('in-'.$first->id, $older, 'a mensagem do mesmo segundo não se perde ao carregar as anteriores');
+
+        // Data inválida: erro de validação, não erro do servidor.
+        $this->getJson(route('superadmin.whatsapp.chat.show', ['conversation' => $c->id, 'before' => 'ontem à noite']))->assertUnprocessable()->assertJsonValidationErrors('before');
+    }
+
+    public function test_queue_counters_only_count_the_conversations_of_the_list(): void
+    {
+        $me = $this->member(['superadmin.support']);
+        // Contato aberto pela Nova conversa (sem mensagens) e assumido antes do modelo: não aparece na lista nem nos números.
+        $contact = SupportConversation::create(['wa_id' => '5511911110020', 'phone' => '5511911110020']);
+        SupportConversation::create(['wa_id' => '5511911110021', 'mode' => 'human', 'unread' => 1]);
+        $this->actingAs($me)->postJson(route('superadmin.whatsapp.chat.take', $contact))->assertOk()->assertJsonPath('counts', ['waiting' => 0, 'mine' => 0, 'unread' => 0]);
+        $this->getJson(route('superadmin.whatsapp.chat.index', ['fila' => 'comigo']))->assertOk()->assertJsonCount(0, 'conversations');
+        $this->get(route('superadmin.support.index'))->assertInertia(fn ($p) => $p->where('support_waiting', 0));
+
+        $this->waiting(['wa_id' => '5511911110022']);
+        $this->getJson(route('superadmin.whatsapp.chat.index'))->assertJsonPath('counts.waiting', 1);
     }
 
     public function test_account_summary_beside_the_conversation_follows_the_member_modules(): void

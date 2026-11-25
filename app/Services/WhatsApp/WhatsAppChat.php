@@ -987,20 +987,25 @@ class WhatsAppChat
     /** Filas do Atendimento (?fila=): aguardando alguém da equipe assumir, com quem está vendo e com mensagens não lidas. */
     public const QUEUES = ['aguardando', 'comigo', 'nao-lidas'];
 
-    /** @return array<string, int> contadores das filas (os mesmos filtros de queue()) */
+    /**
+     * Contadores das filas (os mesmos filtros de queue()), só das conversas que a lista mostra: a conversa sem mensagens
+     * é só um contato da agenda (a equipe pode assumir uma que abriu pela Nova conversa antes de enviar o modelo).
+     *
+     * @return array<string, int>
+     */
     public function counts(User $me): array
     {
         return [
             'waiting' => self::waitingCount(),
-            'mine' => $this->queue(SupportConversation::query(), 'comigo', $me)->count(),
-            'unread' => $this->queue(SupportConversation::query(), 'nao-lidas', $me)->count(),
+            'mine' => $this->queue(SupportConversation::whereNotNull('last_message_at'), 'comigo', $me)->count(),
+            'unread' => $this->queue(SupportConversation::whereNotNull('last_message_at'), 'nao-lidas', $me)->count(),
         ];
     }
 
     /** Conversas aguardando a equipe (pedido para falar com ela, sem ninguém que assumiu): o número do item do menu. */
     public static function waitingCount(): int
     {
-        return SupportConversation::where('mode', 'human')->whereNull('assigned_to')->count();
+        return SupportConversation::whereNotNull('last_message_at')->where('mode', 'human')->whereNull('assigned_to')->count();
     }
 
     /**
@@ -1187,14 +1192,15 @@ class WhatsAppChat
     // ---------------------------------------------------------------- linha do tempo
 
     /**
-     * Itens da conversa em ordem (mensagens enviadas, recebidas e registros de atendimento), os últimos $limit antes de
-     * $before. Cada item: kind (in|out|event), at, text e os detalhes de cada tipo.
+     * Itens da conversa em ordem (mensagens enviadas, recebidas e registros de atendimento), os últimos $limit até
+     * $before, inclusive: a data vem ao segundo e itens do mesmo segundo podem ter ficado de fora da página anterior (a
+     * tela descarta os repetidos pela key). Cada item: kind (in|out|event), at, text e os detalhes de cada tipo.
      *
      * @return array{items: list<array<string, mixed>>, has_more: bool}
      */
     public function items(SupportConversation $c, ?Carbon $before = null, int $limit = 60): array
     {
-        $scope = fn (Builder $q, string $column = 'created_at') => $before ? $q->where($column, '<', $before) : $q;
+        $scope = fn (Builder $q, string $column = 'created_at') => $before ? $q->where($column, '<=', $before) : $q;
         if ($c->usesPanel()) {
             return $this->appItems($c, $scope, $limit);
         }
