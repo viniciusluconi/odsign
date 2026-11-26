@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, type Component } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, Headset, SearchCheck } from '@/icons';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
@@ -8,13 +8,12 @@ import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import { useFeature } from '@/composables/useFeature';
 import WorkspaceLayout from './WorkspaceLayout.vue';
 import { withSupportWaiting } from '@/Components/Superadmin/supportNav';
-import type { Crumb } from '@/lib/pageTitle';
 
 /** `title`: o título da página. `back`: link de voltar acima do título nas páginas de detalhe (ex.: uma conta), que
  * então mostram o próprio cabeçalho; com ele, o título da seção (ex.: Clientes) não aparece em cima. Com `action`, o
  * link volta sem nova visita (detalhe na mesma página, como uma integração: a aba muda e o Voltar do navegador também
  * funciona, pelo useTabUrl com push). */
-const props = defineProps<{ title: string; back?: { href: string; label: string; action?: () => void } }>();
+defineProps<{ title: string; back?: { href: string; label: string; action?: () => void } }>();
 const page = usePage();
 const { has } = useFeature();
 // Início do Superadmin (logotipos): o Dashboard com o módulo Sistema; sem ele, o painel Hoje (fora do menu).
@@ -52,22 +51,10 @@ const customers = computed(() => [
 const inCustomers = computed(() => customers.value.some((item) => path.value.startsWith(item.path)));
 const customersOpen = ref(inCustomers.value);
 watch(path, () => { if (inCustomers.value) customersOpen.value = true; });
-
-// Caminho da barra de endereço (Windows 11): Superadmin › a seção › Contas ou Usuários › a página.
-const trail = computed<Crumb[]>(() => {
-    const list: Crumb[] = [{ label: 'Superadmin', href: home.value, icon: ShieldCheck }];
-    const section = items.value.find(isActive);
-    if (section) list.push({ label: section.label, href: route(section.route), icon: section.icon as Component });
-    const child = customers.value.find((c) => path.value.startsWith(c.path));
-    if (child && customers.value.length > 1) list.push({ label: child.label, href: route(child.route) });
-    if (props.back && !list.some((c) => c.href === props.back!.href || c.label === props.back!.label)) list.push({ label: props.back.label, href: props.back.href });
-    if (!list.some((c) => c.label === props.title)) list.push({ label: props.title });
-    return list;
-});
 </script>
 
 <template>
-    <WorkspaceLayout superadmin :home="home" :trail="trail" class="ods-workspace--superadmin">
+    <WorkspaceLayout superadmin :home="home" class="ods-workspace--superadmin">
         <template #navigation="{ mini }">
             <nav class="ods-rail-nav" aria-label="Superadmin">
                 <template v-for="i in items" :key="i.route">

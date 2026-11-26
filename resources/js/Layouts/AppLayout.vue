@@ -25,7 +25,6 @@ import { toast } from '@/lib/toast';
 import { useFeature } from '@/composables/useFeature';
 import WorkspaceLayout from './WorkspaceLayout.vue';
 import { formatTime } from '@/lib/format';
-import type { Crumb } from '@/lib/pageTitle';
 
 interface NavChild {
     key: string;
@@ -138,25 +137,10 @@ function answerPrompt(accept: boolean) {
 }
 
 const folderModal = ref(false);
-
-// Caminho da barra de endereço (Windows 11): Início › a seção do menu › a página ou a pasta aberta.
-const trail = computed<Crumb[]>(() => {
-    const list: Crumb[] = [{ label: 'Início', href: route('home'), icon: House }];
-    const section = items.value.find((i) => i.active && i.key !== 'home');
-    if (!section) return list;
-    list.push({ label: section.label, href: section.href, icon: section.icon });
-    const child = section.children?.find((c) => c.active && c.label !== section.label);
-    if (child) list.push({ label: child.label, href: child.href });
-    else if (folderActive.value) {
-        const f = folders.value.find((x) => `f${x.id}` === query.value.get('folder'));
-        if (f) list.push({ label: f.name });
-    }
-    return list;
-});
 </script>
 
 <template>
-    <WorkspaceLayout :home="route('home')" :trail="trail">
+    <WorkspaceLayout :home="route('home')">
         <template #notice>
             <div v-if="imp" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-warning-100 px-4 py-2 text-center text-sm">
                 <span>Você está acessando como <b>{{ user?.name }}</b> ({{ user?.email }})<template v-if="imp.since"> desde {{ formatTime(imp.since) }}; termina sozinho às {{ formatTime(imp.until ?? imp.since) }}</template>.</span>
@@ -234,11 +218,12 @@ const trail = computed<Crumb[]>(() => {
         </template>
         <slot />
         <template #footer>
-            <!-- A barra de status do Explorador, no pé da área de conteúdo. -->
-            <footer class="ods-statusbar" :class="help ? 'pr-20! sm:pr-24!' : ''">
+            <footer
+                class="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-xs text-ink-700"
+                :class="help ? 'pr-20 sm:pr-24' : 'pr-4 sm:pr-6'"
+            >
                 <span>{{ page.props.app.name }} v{{ page.props.app.version }}</span>
-                <span v-if="counts?.action">{{ counts.action }} aguardando você</span>
-                <a href="/verificar">Verificar autenticidade</a>
+                <a href="/verificar" class="hover:underline">Verificar autenticidade</a>
             </footer>
         </template>
         <template #overlays>
