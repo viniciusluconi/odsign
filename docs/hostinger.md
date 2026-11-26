@@ -22,7 +22,7 @@ O mesmo app da VPS, com todos os módulos, numa hospedagem compartilhada da Host
 | DOCX, ODT, RTF e TXT → PDF | Gotenberg (container) | LibreOffice na pasta do usuário (`LIBREOFFICE_BINARY`, com `--libreoffice`) ou um Gotenberg externo (`GOTENBERG_URL`) |
 | OCR do documento pessoal | Tesseract (pacote) | opcional (`TESSERACT_BINARY`): sem ele, a selfie com documento segue igual (o OCR só registra o tipo do documento quando lê) |
 | Claude Code (Anthropic pela assinatura e revisões) | na imagem | instalador oficial em `~/.local/bin` (`CLAUDE_CODE_BIN`, com `--claude`) |
-| Domínios (`app.`, `secure.`, `ods.li`) | Caddy atende apenas `app.odsign.com.br` | um site ou subdomínio no hPanel por domínio, com o `public_html` apontando para a mesma pasta `public` (ver abaixo) |
+| Domínios (`app.`, `ods.li`) | Caddy atende apenas `app.odsign.com.br` | um site ou subdomínio no hPanel por domínio, com o `public_html` apontando para a mesma pasta `public` (ver abaixo) |
 
 Funções que dependem de `proc_open`/`exec` (qpdf, openssl das provas, filas, revisões) precisam delas ligadas no PHP
 do painel; o `install.sh` avisa se faltar alguma.
@@ -93,11 +93,10 @@ Cada domínio a mais é um site (ou subdomínio) do hPanel com o `public_html` a
 (`ln -sfn ~/odsign/public ~/domains/<domínio>/public_html`) e SSL ligado. Depois, preencha no `.env` e rode
 `php artisan config:clear && php artisan optimize`:
 
-- `AUTH_DOMAIN` (ex.: `secure.odsign.io`): entrar, cadastro e senha no endereço próprio (`docs/estrategia-login.md`);
 - `SHORT_DOMAIN` (ex.: `ods.li`): links curtos da assinatura e da verificação. O domínio curto responde só aos formatos
   de `routes/short.php` e devolve 404 no resto (na VPS, o Caddy leva o resto para o app).
 
-Criar um subdomínio no hPanel cria o registro DNS dele na zona da Hostinger: não crie `app.` ou `secure.` de um domínio
+Criar um subdomínio no hPanel cria o registro DNS dele na zona da Hostinger: não crie `app.` de um domínio
 que aponta para a VPS sem antes migrar os dados.
 
 ## Limites conhecidos

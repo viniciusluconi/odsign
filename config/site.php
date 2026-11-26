@@ -13,11 +13,6 @@ return [
     // usam o APP_URL (/s/{token} e /verificar/{sha256}). Ver App\Support\ShortLink.
     'short_domain' => env('SHORT_DOMAIN', 'ods.li'),
 
-    // Endereço do login (secure.odsign.com.br): entrar, cadastro e recuperação de senha ficam lá e devolvem a pessoa ao
-    // app com um código de uso único (routes/secure.php, App\Support\AuthDomain, App\Services\Auth\LoginHandoffs).
-    // Vazio: as mesmas telas ficam no APP_URL, como antes (testes, desenvolvimento e para desfazer a mudança).
-    'auth_domain' => env('AUTH_DOMAIN', ''),
-
     // Chave compartilhada com o site: os pedidos dele à API pública que mudam alguma coisa (contato, chat do atendimento
     // e medição) vêm com ela no cabeçalho X-Site-Key (App\Http\Middleware\SiteApiKey).
     'key' => env('SITE_API_KEY', ''),

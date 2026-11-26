@@ -112,7 +112,7 @@ Autentique dá documentos ilimitados por R$ 99.
 | Autenticação | Link pessoal, assinatura manuscrita desenhada, token por e-mail, SMS ou WhatsApp, documento pessoal (frente e verso pela câmera, OCR no próprio servidor), selfie com documento (detecção de rosto local), código de acesso, CPF ou CNPJ antes de assinar (com o CNPJ alfanumérico). | Combinar formas (ex.: token + selfie), comparação facial com prova de vida, base oficial, CPF na Receita, geolocalização, certificado ICP-Brasil de quem assina (hoje a regra é "participantes nunca assinam com ICP-Brasil") |
 | Provas | Trilha A4 anexada ao PDF no padrão da Clicksign. Carimbo do envelope em cada página. SHA-256. Carimbo do tempo RFC 3161 (FreeTSA). Selo eletrônico ICP-Brasil da operadora (PAdES AD-RB) no documento assinado e no comprovante. Verificação pública por hash e por `ods.li/v`. ZIP com a trilha completa. | Carimbo do tempo de ACT ICP-Brasil, validação de longo prazo, PDF/A, `.p7s` |
 | Gestão | Pastas, busca global, filtros, ações em lote, CSV, lixeira com Desfazer, relatórios (enviados, concluídos, taxa e tempo médio), central de notificações. | Etiquetas, vigência e vencimentos, busca no conteúdo do PDF, download em massa, exclusão definitiva pelo cliente, log de atividades para o administrador |
-| Equipe e acesso | **Administrador**, **Remetente** e **Visualizador**. Usuários ilimitados nos planos à venda. Login em `secure.odsign.com.br` com senha, Google ou código por SMS. | 2FA, SSO, grupos/departamentos, perfis personalizados |
+| Equipe e acesso | **Administrador**, **Remetente** e **Visualizador**. Usuários ilimitados nos planos à venda. Login no app com senha, Google ou código por SMS. | 2FA, SSO, grupos/departamentos, perfis personalizados |
 | Desenvolvedores | API REST v1 com 7 rotas (listar, criar, ver, enviar, reenviar e anular envelope; eventos; downloads). Webhooks com 9 eventos e assinatura. OpenAPI 3.1 com console no navegador. | Modelos e destinatários pela API, assinatura embutida, contatos, sandbox, SDKs, idempotência, servidor MCP, Zapier/Make/n8n |
 | Celular | App do iPhone: lista, detalhes, **Assinar agora**, reenviar, anular, enviar pela câmera ou pelo "Abrir com", push. | Android |
 | Atendimento | Assistente de IA (Claude) no WhatsApp, no app e no site, com a equipe assumindo no Atendimento. Central de ajuda com ~75 artigos. | — |
@@ -308,7 +308,7 @@ prioridade.
 - **Por quê:** é pergunta de todo questionário de segurança e protege contas que mandam documentos pelo número de
   WhatsApp que é de todos. Empata com a Clicksign e passa os outros três.
 - **Como:** TOTP (aplicativo autenticador, RFC 6238) e, como alternativa, código pelo WhatsApp ou SMS
-  (`VerificationCodes`), pedido no `secure.` depois da senha e antes do `LoginHandoffs::complete`. Códigos de
+  (`VerificationCodes`), pedido no login depois da senha e antes do `LoginHandoffs::complete`. Códigos de
   recuperação; **Exigir 2FA de todos os usuários** em Configurações › Dados da empresa; obrigatório para o Superadmin, que hoje
   entra só com e-mail e senha. Entrar pelo Google pode dispensar o segundo fator (decisão).
 
@@ -515,7 +515,7 @@ prioridade.
 #### 3.5 SSO, grupos e perfis · G · Corporate
 - **Quem tem:** D4Sign (SAML 2.0 com Azure e Google; cofres por departamento com permissões), Clicksign (SAML, limite
   por IP, tempo de sessão), ZapSign (Enterprise), Autentique (Corporativo), Docusign e Adobe.
-- **Como:** SAML 2.0 e OIDC (Microsoft Entra, Google Workspace, Okta) no `secure.`, sempre pelo
+- **Como:** SAML 2.0 e OIDC (Microsoft Entra, Google Workspace, Okta) no login, sempre pelo
   `LoginHandoffs::complete`, com domínio confirmado por DNS e a opção de exigir SSO. Grupos ou departamentos com
   visibilidade dos envelopes, modelos e pastas por grupo e limite de envelopes por grupo. Perfis com permissões por ação.
   Limite por IP e tempo de sessão por conta. SCIM depois.

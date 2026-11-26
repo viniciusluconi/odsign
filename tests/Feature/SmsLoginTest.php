@@ -6,23 +6,22 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Models\Account;
 use App\Models\ActivityLog;
 use App\Models\FeatureOverride;
-use App\Models\LoginHandoff;
 use App\Models\SmsMessage;
 use App\Models\User;
 use App\Services\FeatureManager;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Services\Verification\VerificationCodes;
-use Tests\Concerns\UsesAuthDomain;
+use Tests\Concerns\LoginHelpers;
 use Tests\TestCase;
 
 /**
- * Entrar com código por SMS no endereço do login (docs/estrategia-login.md, fase 3): o e-mail digitado, o código no
+ * Entrar com código por SMS (docs/estrategia-login.md, fase 3): o e-mail digitado, o código no
  * celular confirmado da conta e a resposta sempre igual; o Superadmin fica só com a senha. SMS simulado (Comtele).
  */
 class SmsLoginTest extends TestCase
 {
-    use UsesAuthDomain;
+    use LoginHelpers;
 
     protected function person(array $extra = []): User
     {
@@ -31,10 +30,9 @@ class SmsLoginTest extends TestCase
 
     public function test_the_code_goes_to_the_confirmed_phone_and_the_session_opens_on_the_app(): void
     {
-        $state = $this->startLogin();
-        $this->get(route('login', ['state' => $state]))->assertInertia(fn ($p) => $p->where('sms', false));
+        $this->get(route('login'))->assertInertia(fn ($p) => $p->where('sms', false));
         $this->smsReady(['login_code']);
-        $this->get(route('login', ['state' => $state]))->assertInertia(fn ($p) => $p->where('sms', true));
+        $this->get(route('login'))->assertInertia(fn ($p) => $p->where('sms', true));
         $user = $this->person();
 
         $this->inertiaPost(route('login.sms'), ['email' => strtoupper($user->email), 'remember' => false])->assertRedirect(route('login.code'));
@@ -42,17 +40,15 @@ class SmsLoginTest extends TestCase
         $code = $this->lastSmsCode();
         $text = (string) collect($this->smsTexts())->last();
         $this->assertStringContainsString('para entrar', $text);
-        // Código ligado ao endereço do login (o celular só oferece preencher lá); no histórico, mascarado.
-        $this->assertStringEndsWith("\n@".self::AUTH_HOST." #{$code}", $text);
+        // Código ligado ao endereço do app (o celular só oferece preencher lá); no histórico, mascarado.
+        $this->assertStringEndsWith("\n@".$this->appHost()." #{$code}", $text);
         $sms = SmsMessage::where('action', 'login_code')->sole();
         $this->assertStringNotContainsString($code, (string) $sms->body);
         $this->assertSame([false, $user->id], [$sms->counts_quota, $sms->user_id]);
 
         $this->inertiaPost(route('login.code.verify'), ['code' => $code === '000000' ? '111111' : '000000'])->assertSessionHasErrors('code');
         $this->assertGuest();
-        $response = $this->inertiaPost(route('login.code.verify'), ['code' => $code])->assertStatus(409);
-        $this->assertGuest();
-        $this->get($this->handoffUrl($response))->assertRedirect($this->appUrl('/'));
+        $this->inertiaPost(route('login.code.verify'), ['code' => $code])->assertRedirect(route('home'));
         $this->assertAuthenticatedAs($user);
         $this->assertStringContainsString('(código por SMS)', (string) ActivityLog::where('action', 'login')->latest('id')->value('description'));
     }
@@ -60,7 +56,6 @@ class SmsLoginTest extends TestCase
     public function test_the_answer_is_the_same_and_nothing_is_sent_for_unknown_emails_phones_or_the_superadmin(): void
     {
         $this->smsReady(['login_code']);
-        $this->startLogin();
         $noPhone = User::factory()->create(['phone' => null]);
         $unconfirmed = User::factory()->create(['phone' => '5511911112222', 'phone_verified_at' => null]);
         $sa = User::factory()->superadmin()->create(['phone' => '5511933334444', 'phone_verified_at' => now()]);
@@ -75,7 +70,6 @@ class SmsLoginTest extends TestCase
     public function test_nothing_is_sent_with_the_feature_off_or_to_who_cannot_sign_in(): void
     {
         $this->smsReady(['login_code']);
-        $this->startLogin();
         $off = $this->person();
         app(FeatureManager::class)->sync();
         FeatureOverride::create(['scope' => 'user', 'scope_id' => $off->id, 'feature_key' => 'login.sms', 'enabled' => false]);
@@ -90,14 +84,12 @@ class SmsLoginTest extends TestCase
             $this->inertiaPost(route('login.code.verify'), ['code' => '123456'])->assertSessionHasErrors(['code' => 'Código incorreto ou expirado. Confira o código ou peça um novo.']);
         }
         $this->assertSame([], $this->smsTexts());
-        $this->assertSame(0, LoginHandoff::count());
         $this->assertGuest();
     }
 
     public function test_the_resend_keeps_the_keep_signed_in_choice_and_only_the_last_code_works(): void
     {
         $this->smsReady(['login_code']);
-        $this->startLogin();
         $user = $this->person();
 
         $this->inertiaPost(route('login.sms'), ['email' => $user->email, 'remember' => false])->assertRedirect(route('login.code'));
@@ -111,9 +103,8 @@ class SmsLoginTest extends TestCase
         if ($first !== $second) {
             $this->inertiaPost(route('login.code.verify'), ['code' => $first])->assertSessionHasErrors('code');
         }
-        $response = $this->inertiaPost(route('login.code.verify'), ['code' => $second])->assertStatus(409);
-        $this->assertFalse(LoginHandoff::sole()->remember, 'o reenvio não liga o "Manter conectado" desmarcado');
-        $this->get($this->handoffUrl($response))->assertRedirect($this->appUrl('/'));
+        $response = $this->inertiaPost(route('login.code.verify'), ['code' => $second])->assertRedirect(route('home'));
+        $this->assertFalse($this->remembered($response), 'o reenvio não liga o "Manter conectado" desmarcado');
         $this->assertAuthenticatedAs($user);
         // O código vale uma vez e a tela do código some com ele.
         $this->assertNull(session(LoginController::SMS_SESSION));
@@ -122,7 +113,6 @@ class SmsLoginTest extends TestCase
     public function test_the_code_screen_needs_a_recent_request(): void
     {
         $this->smsReady(['login_code']);
-        $this->startLogin();
         $this->get(route('login.code'))->assertRedirect(route('login'));
 
         $user = $this->person();
@@ -133,13 +123,12 @@ class SmsLoginTest extends TestCase
         $this->travel(VerificationCodes::TTL_MINUTES + 6)->minutes();
         $this->get(route('login.code'))->assertRedirect(route('login'));
         $this->inertiaPost(route('login.code.verify'), ['code' => $code])->assertSessionHasErrors('code');
-        $this->assertSame(0, LoginHandoff::count());
+        $this->assertGuest();
     }
 
     public function test_requests_per_connection_are_limited_for_everyone(): void
     {
         $this->smsReady(['login_code']);
-        $this->startLogin();
         for ($i = 0; $i < 10; $i++) {
             $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])->post(route('login.sms'), ['email' => "pessoa{$i}@empresa.test"]);
         }
@@ -153,23 +142,22 @@ class SmsLoginTest extends TestCase
         $this->post(route('password.sms'), ['email' => $sa->email])->assertRedirect(route('password.code'));
         $this->assertSame([], $this->smsTexts());
 
-        // Quem não é Superadmin continua recebendo, e o código da senha também leva a linha do endereço do login.
+        // Quem não é Superadmin continua recebendo, e o código da senha também leva a linha do endereço do app.
         $user = $this->person();
         $this->post(route('password.sms'), ['email' => $user->email]);
-        $this->assertStringEndsWith("\n@".self::AUTH_HOST.' #'.$this->lastSmsCode(), (string) collect($this->smsTexts())->last());
+        $this->assertStringEndsWith("\n@".$this->appHost().' #'.$this->lastSmsCode(), (string) collect($this->smsTexts())->last());
     }
 
     public function test_the_domain_line_only_goes_when_the_sms_still_fits(): void
     {
         $sms = app(SmsService::class);
-        [$text, $stored] = $sms->compose('login_code', ['codigo' => '123456'], null, 'secure.odsign.com.br');
-        $this->assertStringEndsWith("\n@secure.odsign.com.br #123456", $text);
-        $this->assertStringEndsWith("\n@secure.odsign.com.br #••••••", $stored);
+        [$text, $stored] = $sms->compose('login_code', ['codigo' => '123456'], null, 'app.odsign.com.br');
+        $this->assertStringEndsWith("\n@app.odsign.com.br #123456", $text);
+        $this->assertStringEndsWith("\n@app.odsign.com.br #••••••", $stored);
 
-        [$long] = $sms->compose('login_code', ['codigo' => '123456'], str_repeat('a', 140).' {{codigo}}', 'secure.odsign.com.br');
-        $this->assertStringNotContainsString('@secure', $long, 'passaria de 160 caracteres');
-        // Assinatura e celular são digitados no app.
-        $this->assertSame(parse_url((string) config('app.url'), PHP_URL_HOST), SmsCodes::origin('signing_code'));
-        $this->assertSame(self::AUTH_HOST, SmsCodes::origin('login_code'));
+        [$long] = $sms->compose('login_code', ['codigo' => '123456'], str_repeat('a', 140).' {{codigo}}', 'app.odsign.com.br');
+        $this->assertStringNotContainsString('@app', $long, 'passaria de 160 caracteres');
+        // Login, senha, assinatura e celular: todos digitados no app.
+        $this->assertSame($this->appHost(), SmsCodes::origin());
     }
 }

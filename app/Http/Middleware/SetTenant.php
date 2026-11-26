@@ -3,7 +3,6 @@
 namespace App\Http\Middleware;
 
 use App\Http\Controllers\Auth\LoginController;
-use App\Support\AuthDomain;
 use App\Support\Tenant;
 use Closure;
 use Illuminate\Http\Request;
@@ -29,10 +28,6 @@ class SetTenant
                 $refusal = $user->signInRefusal() ?? 'suspensa';
                 Auth::guard('web')->logout();
                 $request->session()->invalidate();
-                // Com o endereço do login (outra sessão), o aviso vai pela URL.
-                if (AuthDomain::enabled()) {
-                    return AuthDomain::away(AuthDomain::entryUrl('login', ['aviso' => $refusal]));
-                }
 
                 return redirect()->route('login')->with('error', LoginController::NOTICES[$refusal] ?? LoginController::NOTICES['suspensa']);
             }

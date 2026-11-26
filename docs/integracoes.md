@@ -75,7 +75,7 @@ Commit (mensagens pela IA) e push pelo painel no modal "Alterar versão"; com `R
 - Detalhes, passo a passo na SMS Mais e na Comtele e regras: [integracoes/sms.md](integracoes/sms.md).
 
 ## Google (Continuar com o Google)
-- Login e cadastro com a conta Google no endereço do login, pelo OAuth com PKCE e só os escopos `openid`, `email` e `profile`; nenhum script do Google na página e nenhum token guardado. Regras de vínculo (pelo `sub`, confirmação única em conta já usada, Superadmin recusado) em `App\Services\Auth\GoogleLogin`.
+- Login e cadastro com a conta Google no app, pelo OAuth com PKCE e só os escopos `openid`, `email` e `profile`; nenhum script do Google na página e nenhum token guardado. Regras de vínculo (pelo `sub`, confirmação única em conta já usada, Superadmin recusado) em `App\Services\Auth\GoogleLogin`.
 - Detalhes, configuração no Google Cloud e testes: [integracoes/google.md](integracoes/google.md).
 
 ## API REST v1 e webhooks (resumo)

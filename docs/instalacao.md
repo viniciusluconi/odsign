@@ -1,6 +1,6 @@
 # Instalação na VPS
 
-Nesta VPS, configure `APP_URL=https://app.odsign.com.br`, `SHORT_DOMAIN=` e `AUTH_DOMAIN=`. O Caddy serve o app diretamente nesse domínio.
+Nesta VPS, configure `APP_URL=https://app.odsign.com.br` e `SHORT_DOMAIN=`. O Caddy serve o app diretamente nesse domínio.
 
 ## Requisitos
 - Linux (Ubuntu 22.04/24.04 recomendado) com Docker + Docker Compose **ou** PHP 8.5 (extensões: pdo_pgsql/pdo_sqlite, gd, zip, intl, bcmath, exif, pcntl, mbstring, opcache, redis), Composer 2, Node 26 LTS.
@@ -152,22 +152,15 @@ o domínio curto (`routes/short.php`, só redirecionamentos para o app; formatos
 3. Caddy: blocos `ods.li` e `www.ods.li` (já no `Caddyfile`), `caddy reload`.
 4. `php artisan optimize` e confira: `php artisan route:list | grep -c ods.li` (maior que zero).
 
-### Endereço do login (secure.odsign.com.br)
+### Login
 
-Entrar, cadastro e recuperação de senha ficam no endereço próprio do login (`routes/secure.php`, registradas em
-`bootstrap/app.php` antes das do app, com sessão e cabeçalhos próprios) e devolvem a pessoa ao app com um código de uso
-único (`App\Services\Auth\LoginHandoffs`, tabela `login_handoffs`). Decisões e regras em `docs/estrategia-login.md`.
+Entrar, cadastro e recuperação de senha ficam no próprio app (`routes/auth.php`). O endereço próprio do login
+(`secure.odsign.com.br`, `AUTH_DOMAIN`) foi removido em 26/11/2026; o `/entrar` antigo leva ao `/login`. Decisões e
+regras em `docs/estrategia-login.md`.
 
-1. DNS: `secure.odsign.com.br` apontando (registro A) para a VPS.
-2. Caddy: bloco `secure.odsign.com.br` (já no `Caddyfile`), `caddy reload`, e confira o certificado
-   (`curl -sI https://secure.odsign.com.br/up`).
-3. `.env`: `AUTH_DOMAIN=secure.odsign.com.br`. Vazio, tudo volta para o `APP_URL`, como antes: é também o jeito de
-   desfazer (esvaziar e rodar o `optimize`).
-4. `php artisan config:clear && php artisan optimize` e confira: `php artisan route:list | grep -c secure.odsign.com.br`
-   (maior que zero). Sem o `config:clear`, o primeiro `optimize` depois de mudar o `AUTH_DOMAIN` registra as rotas com a
-   configuração antiga do cache (aconteceu em 13/11/2026: 0 rotas; o segundo `optimize` corrigiu).
-5. Continuar com o Google: cliente OAuth em Superadmin › Integrações › Google (`docs/integracoes/google.md`). Código
-   por SMS para entrar: ligue a ação **Código para entrar** em Superadmin › SMS.
+- Continuar com o Google: cliente OAuth em Superadmin › Integrações › Google (`docs/integracoes/google.md`), com o
+  retorno em `https://app.odsign.com.br/google/retorno`. Código por SMS para entrar: ligue a ação **Código para
+  entrar** em Superadmin › SMS.
 
 ## Firewall e fail2ban (produção)
 

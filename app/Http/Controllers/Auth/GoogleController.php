@@ -24,7 +24,7 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
  * Continuar com o Google, no login e no cadastro (regras em GoogleLogin). A ida ao Google e a volta são páginas
- * inteiras; quem entra segue pelo repasse ao app (LoginHandoffs), como no login com senha.
+ * inteiras; quem entra segue pelo LoginHandoffs, como no login com senha.
  */
 class GoogleController extends Controller
 {

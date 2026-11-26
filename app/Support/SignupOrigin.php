@@ -35,7 +35,7 @@ final class SignupOrigin
     /** Códigos de quem trouxe a pessoa (parâmetro da URL => chave guardada), com a regra dos códigos de cupom. */
     public const CODES = ['parceiro' => 'partner', 'indicacao' => 'referral', 'cupom' => 'coupon'];
 
-    /** Sessão de quem mostra a tela do cadastro (o secure. ou, sem AUTH_DOMAIN, o app): a origem até o cadastro começar. */
+    /** Sessão do app: a origem até o cadastro começar. */
     public const SESSION = 'signup.origin';
 
     /**
@@ -267,13 +267,13 @@ final class SignupOrigin
         return self::own($host) ? null : $host;
     }
 
-    /** Domínio do próprio ODSign (o site, a central, o app, o login ou os links curtos). */
+    /** Domínio do próprio ODSign (o site, a central, o app ou os links curtos). */
     public static function own(string $host): bool
     {
         $host = mb_strtolower($host);
         $base = mb_strtolower((string) config('site.domain'));
         $own = array_filter([$base, mb_strtolower((string) config('site.docs_domain')), mb_strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST)),
-            mb_strtolower((string) AuthDomain::host()), mb_strtolower((string) config('site.short_domain'))]);
+            mb_strtolower((string) config('site.short_domain'))]);
 
         return in_array($host, $own, true) || ($base !== '' && str_ends_with($host, '.'.$base));
     }
@@ -301,7 +301,7 @@ final class SignupOrigin
 
     /**
      * De onde a pessoa chegou: o ref da URL (já limpo numa etapa anterior) ou o Referer do navegador, só domínio e
-     * caminho (SiteSupport::referrer). O app e o endereço do login não contam: são a navegação dentro do próprio cadastro.
+     * caminho (SiteSupport::referrer). O próprio app não conta: são a navegação dentro do próprio cadastro.
      */
     public static function ref(Request $request): ?string
     {
@@ -310,7 +310,7 @@ final class SignupOrigin
         if (! $value) {
             return null;
         }
-        $own = array_filter([mb_strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST)), mb_strtolower((string) AuthDomain::host())]);
+        $own = array_filter([mb_strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST))]);
 
         return in_array(explode('/', $value)[0], $own, true) ? null : $value;
     }

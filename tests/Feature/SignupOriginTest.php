@@ -5,16 +5,16 @@ namespace Tests\Feature;
 use App\Support\SignupOrigin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Tests\Concerns\UsesAuthDomain;
+use Tests\Concerns\LoginHelpers;
 use Tests\TestCase;
 
 /**
  * Origem do cadastro público (App\Support\SignupOrigin): a campanha (UTM) e o endereço de chegada viajam pela URL do site
- * até o secure., sem cookie, e ficam no cadastro, na conta e no Superadmin, para medir anúncios e links.
+ * até o cadastro do app, sem cookie, e ficam no cadastro, na conta e no Superadmin, para medir anúncios e links.
  */
 class SignupOriginTest extends TestCase
 {
-    use UsesAuthDomain;
+    use LoginHelpers;
 
     protected const UTM = ['utm_source' => 'youtube', 'utm_medium' => 'video', 'utm_campaign' => 'teste-30s'];
 

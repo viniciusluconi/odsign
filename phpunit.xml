@@ -31,9 +31,6 @@
         <!-- Domínio curto dos links (ods.li) fixo: as rotas dele são registradas na inicialização, então o valor do
              .env da produção (vazio desliga o domínio) não pode mudar o resultado da suíte. -->
         <env name="SHORT_DOMAIN" value="ods.li" force="true"/>
-        <!-- Endereço do login vazio: a suíte roda com entrar, cadastro e senha no app, como sem o secure.odsign.com.br.
-             O modo com o endereço próprio é testado em tests/Feature/SecureLoginTest.php (que liga o AUTH_DOMAIN). -->
-        <env name="AUTH_DOMAIN" value="" force="true"/>
         <env name="RELEASE_REQUIRE_GIT" value="false"/>
         <env name="GITHUB_TOKEN" value=""/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>

@@ -3,7 +3,6 @@
 namespace App\Services\Auth;
 
 use App\Models\Integration;
-use App\Support\AuthDomain;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -41,10 +40,10 @@ class GoogleOAuth
         return $this->credentials() !== null;
     }
 
-    /** Endereço de retorno cadastrado no Google (no endereço do login quando houver, senão no app). */
+    /** Endereço de retorno cadastrado no Google, no APP_URL. */
     public static function redirectUri(): string
     {
-        return AuthDomain::root().route('google.callback', [], false);
+        return rtrim((string) config('app.url'), '/').route('google.callback', [], false);
     }
 
     public function authorizationUrl(string $state, string $verifier): string

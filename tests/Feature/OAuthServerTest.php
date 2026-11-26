@@ -18,10 +18,10 @@ use Tests\Concerns\UsesOAuth;
 use Tests\TestCase;
 
 /**
- * Servidor de autorização OAuth 2.0 (docs/integracoes/oauth.md) sem o endereço do login: o pedido, a tela de
+ * Servidor de autorização OAuth 2.0 (docs/integracoes/oauth.md): o pedido, a tela de
  * consentimento, a troca do código, a rotação do refresh token, a revogação e a API v1 com o access token. Cada regra
  * da seção de segurança tem o seu caso (PKCE S256, redirect_uri exato, state e iss, código de uso único, rotação com
- * detecção de reuso, recusas e escopos). O fluxo com o secure. está em OAuthLoginFlowTest.
+ * detecção de reuso, recusas e escopos). O fluxo com o login está em OAuthLoginFlowTest.
  */
 class OAuthServerTest extends TestCase
 {

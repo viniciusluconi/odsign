@@ -1,8 +1,8 @@
 # Entrar com o Google — `login.google`
 
 Funcionalidade da área app (clientes), de base (`FeatureManager::BASE`: faz parte de todo plano; o plano não liga nem
-desliga, mas o padrão global e os ajustes de conta e de usuário valem). No login e no cadastro do endereço próprio
-(`secure.odsign.com.br`, `AUTH_DOMAIN`; sem ele, no app), **Continuar com o Google** leva ao Google pelo OAuth 2.0 /
+desliga, mas o padrão global e os ajustes de conta e de usuário valem). No login e no cadastro do app (o endereço próprio
+`secure.odsign.com.br` saiu em 26/11/2026), **Continuar com o Google** leva ao Google pelo OAuth 2.0 /
 OpenID Connect com PKCE S256 e `state`, troca o código pelo `id_token` no servidor e decide quem entra pelo `sub` do
 Google, vinculado em `user_identities`. Ninguém entra sem passar por `LoginHandoffs::complete` (método `google`, "Google"
 no log de atividades). Nenhum script do Google na página e nenhum token guardado. Detalhes da integração, configuração
@@ -30,7 +30,7 @@ no Google Cloud e a revisão de 14/11/2026: `docs/integracoes/google.md`; plano 
   (`GoogleLogin::OTHER_GOOGLE`), e o mesmo `sub` em dois usuários é barrado pelo índice único (`TAKEN`).
 - **Convite** (`GoogleLogin::invited`): usuário que nunca entrou **e** sem celular confirmado. Vincula sem confirmação,
   troca a senha por uma aleatória e encerra as sessões. Celular confirmado sem nunca ter entrado é o cadastro público
-  em que o repasse ao app não foi seguido: vai para a confirmação, como a conta já usada (pré-sequestro).
+  em que a pessoa ainda não entrou no app: vai para a confirmação, como a conta já usada (pré-sequestro).
 - **Confirmação** (conta já usada ou com celular confirmado): senha atual ou código por SMS, este só quando ele mesmo
   vale para entrar (`LoginController::smsAllowed`: `login.sms`, celular confirmado, conta que pode entrar, ação pronta),
   no envio e na conferência do código. Depois dela, `GoogleLogin::confirm` confere tudo de novo antes de vincular.
@@ -45,19 +45,19 @@ no Google Cloud e a revisão de 14/11/2026: `docs/integracoes/google.md`; plano 
 ## Testes
 
 - `tests/Feature/GoogleLoginTest.php` (Google sempre por `Http::fake`, `id_token` montado no teste): PKCE e retorno no
-  endereço do login, vínculo pelo `sub`, convite, confirmação por senha e por SMS, cadastro, recusas, `id_token`
+  app, vínculo pelo `sub`, convite, confirmação por senha e por SMS, cadastro, recusas, `id_token`
   inválido, falhas do Google, `state` de uso único e vencido, conta suspensa, aguardando plano, excluído, outro Google,
   corridas nos índices únicos, cadastro vencido, desvincular (também no "acessar como") e o teste do Superadmin; desde
   16/11/2026, o cadastro nunca usado com celular confirmado, o padrão global desligado (botões, cadastro e ajuste de
   conta) e a confirmação por SMS presa a `login.sms`.
-- `tests/Feature/LoginMethodsTest.php` (sem `AUTH_DOMAIN`) e `tests/Feature/MobileAppLoginTest.php` (app do iPhone, sem
+- `tests/Feature/LoginMethodsTest.php` e `tests/Feature/MobileAppLoginTest.php` (app do iPhone, sem
   Google, também pelo endereço direto).
 
 ## Integridade
 
 ### Revisão de 16/11/2026 20:31 — status: íntegro
 
-Conferidos: rotas de `routes/secure.php` e `routes/web.php` (perfil), `GoogleController`, `GoogleOAuth`,
+Conferidos: rotas de `routes/secure.php` (hoje `routes/auth.php`) e `routes/web.php` (perfil), `GoogleController`, `GoogleOAuth`,
 `GoogleProfile`, `GoogleLogin`, `LoginController`, `SignupController` (fluxo do Google), `SettingsController` (Formas de
 entrar e Desvincular), `LoginHandoffs`, `FeatureManager` (funcionalidade de base), `User::canSignIn`, `SignupService::complete`
 (quando o celular é confirmado e quando `last_login_at` é gravado), as telas `LoginAlternatives`, `GoogleConfirm`,
@@ -101,9 +101,6 @@ chamada ao Google real.
 
 **Observações**
 
-- O limite de 5 estados de login por navegador (`LoginHandoffs::MAX_STATES`, ordenados pelo segundo) segue como
-  registrado em `docs/integracoes/google.md`: o teste novo avança um segundo antes da última entrada. É do módulo do
-  login no endereço próprio e não foi mudado.
 - `App\Services\Review\IntegrationReviewCatalog` (somente leitura nesta revisão) descreve o convite como "usuário que
   nunca entrou"; vale atualizar a descrição para "nunca entrou e sem celular confirmado".
 - Continuam as pendências de `docs/integracoes/google.md` (verificação da marca e público Em produção no Google Cloud;

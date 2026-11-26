@@ -12,12 +12,11 @@ use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
- * Formas de entrar sem o endereço do login (AUTH_DOMAIN vazio, o jeito de desfazer a mudança): Google e código por SMS
- * entram direto no app, sem o repasse.
+ * Formas de entrar: Google e código por SMS entram direto no app.
  */
 class LoginMethodsTest extends TestCase
 {
-    public function test_without_the_auth_domain_google_and_sms_codes_log_in_on_the_app(): void
+    public function test_google_and_sms_codes_log_in_on_the_app(): void
     {
         $this->assertSame(parse_url((string) config('app.url'), PHP_URL_HOST), parse_url(route('login'), PHP_URL_HOST));
         $this->get('/entrar?email=a%40b.test')->assertRedirect(route('login', ['email' => 'a@b.test']));

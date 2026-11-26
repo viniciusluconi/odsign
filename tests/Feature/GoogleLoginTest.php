@@ -8,7 +8,6 @@ use App\Models\ActivityLog;
 use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Models\Integration;
-use App\Models\LoginHandoff;
 use App\Models\User;
 use App\Models\UserIdentity;
 use App\Services\Auth\GoogleLogin;
@@ -21,16 +20,16 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
-use Tests\Concerns\UsesAuthDomain;
+use Tests\Concerns\LoginHelpers;
 use Tests\TestCase;
 
 /**
- * Continuar com o Google no endereço do login (docs/estrategia-login.md, fase 2): ida pelo OAuth com PKCE, volta com o
+ * Continuar com o Google (docs/estrategia-login.md, fase 2): ida pelo OAuth com PKCE, volta com o
  * id_token e as regras de vínculo de App\Services\Auth\GoogleLogin. O Google é sempre simulado (Http::fake).
  */
 class GoogleLoginTest extends TestCase
 {
-    use UsesAuthDomain;
+    use LoginHelpers;
 
     protected const CLIENT = '123456789-abc.apps.googleusercontent.com';
 
@@ -75,7 +74,7 @@ class GoogleLoginTest extends TestCase
     protected function viaGoogle(array $claims, string $from = 'login'): TestResponse
     {
         if ($from === 'signup') {
-            $this->get($this->get($this->appUrl('/cadastro'))->headers->get('Location'))->assertOk();
+            $this->get(route('signup'))->assertOk();
         } else {
             $this->startLogin();
         }
@@ -87,19 +86,18 @@ class GoogleLoginTest extends TestCase
         return $this->get(route('google.callback', ['state' => $q['state'], 'code' => '4/codigo-do-google']));
     }
 
-    public function test_the_button_needs_the_integration_and_the_trip_uses_pkce_and_the_secure_callback(): void
+    public function test_the_button_needs_the_integration_and_the_trip_uses_pkce_and_the_app_callback(): void
     {
-        $state = $this->startLogin();
-        $this->get(route('login', ['state' => $state]))->assertInertia(fn ($p) => $p->where('google', false));
+        $this->get(route('login'))->assertInertia(fn ($p) => $p->where('google', false));
         $this->get(route('google.redirect'))->assertRedirect(route('login'))->assertSessionHas('error');
 
         $this->googleReady();
-        $this->get(route('login', ['state' => $state]))->assertInertia(fn ($p) => $p->where('google', true));
+        $this->get(route('login'))->assertInertia(fn ($p) => $p->where('google', true));
         $go = $this->get(route('google.redirect', ['email' => 'pessoa@empresa.test']))->headers->get('Location');
         parse_str((string) parse_url($go, PHP_URL_QUERY), $q);
         $this->assertSame([self::CLIENT, 'code', 'openid email profile', 'S256', 'select_account'], [$q['client_id'], $q['response_type'], $q['scope'], $q['code_challenge_method'], $q['prompt']]);
         $this->assertArrayNotHasKey('login_hint', $q, 'nenhum dado da pessoa vai ao Google na ida');
-        $this->assertSame('https://'.self::AUTH_HOST.'/google/retorno', $q['redirect_uri']);
+        $this->assertSame('https://'.$this->appHost().'/google/retorno', $q['redirect_uri']);
         $this->assertSame(GoogleOAuth::redirectUri(), $q['redirect_uri']);
 
         $user = User::factory()->create();
@@ -121,8 +119,7 @@ class GoogleLoginTest extends TestCase
 
         // O e-mail mudou no Google: o vínculo pelo "sub" continua valendo.
         $response = $this->viaGoogle(['sub' => 'sub-1', 'email' => 'novo@gmail.com']);
-        $this->assertGuest();
-        $this->get($this->handoffUrl($response))->assertRedirect($this->appUrl('/'));
+        $this->entered($response)->assertRedirect(route('home'));
         $this->assertAuthenticatedAs($user);
         $this->assertStringContainsString('(Google)', (string) ActivityLog::where('action', 'login')->latest('id')->value('description'));
         $this->assertNotNull(UserIdentity::sole()->last_used_at);
@@ -135,7 +132,7 @@ class GoogleLoginTest extends TestCase
         $user = User::factory()->create(['email' => 'convidada@empresa.test', 'password' => '123456', 'last_login_at' => null]);
 
         $response = $this->viaGoogle(['sub' => 'sub-2', 'email' => 'Convidada@Empresa.test', 'hd' => 'empresa.test']);
-        $this->get($this->handoffUrl($response));
+        $this->entered($response);
         $this->assertAuthenticatedAs($user);
         $identity = UserIdentity::sole();
         $this->assertSame([$user->id, 'sub-2', 'convidada@empresa.test', 'empresa.test'], [$identity->user_id, $identity->subject, $identity->email, $identity->hosted_domain]);
@@ -152,15 +149,15 @@ class GoogleLoginTest extends TestCase
         $this->assertSame(0, UserIdentity::count(), 'nada é vinculado antes da confirmação');
         $this->get(route('google.confirm'))->assertInertia(fn ($p) => $p->component('Auth/GoogleConfirm')->where('email', 'ana@empresa.test')->where('sms', null));
         $this->inertiaPost(route('google.confirm.password'), ['password' => 'errada'])->assertSessionHasErrors('password');
-        $response = $this->inertiaPost(route('google.confirm.password'), ['password' => '123456'])->assertStatus(409);
-        $this->get($this->handoffUrl($response));
+        $response = $this->inertiaPost(route('google.confirm.password'), ['password' => '123456']);
+        $this->entered($response);
         $this->assertAuthenticatedAs($user);
         $this->assertSame('sub-3', UserIdentity::sole()->subject);
         $this->assertTrue(Hash::check('123456', $user->fresh()->password), 'a senha continua valendo');
 
         // Da segunda vez em diante, entra direto.
         $this->post($this->appUrl('/logout'));
-        $this->get($this->handoffUrl($this->viaGoogle(['sub' => 'sub-3', 'email' => 'ana@empresa.test'])));
+        $this->entered($this->viaGoogle(['sub' => 'sub-3', 'email' => 'ana@empresa.test']));
         $this->assertAuthenticatedAs($user);
 
         // Com o SMS pronto, a confirmação também vale pelo código no celular confirmado.
@@ -171,7 +168,7 @@ class GoogleLoginTest extends TestCase
         $this->get(route('google.confirm'))->assertInertia(fn ($p) => $p->where('sms', '+55 11 •••••-4321'));
         $this->post(route('google.confirm.sms'))->assertSessionHas('success');
         $this->inertiaPost(route('google.confirm.code'), ['code' => $this->lastSmsCode() === '000000' ? '111111' : '000000'])->assertSessionHasErrors('code');
-        $this->get($this->handoffUrl($this->inertiaPost(route('google.confirm.code'), ['code' => $this->lastSmsCode()])));
+        $this->entered($this->inertiaPost(route('google.confirm.code'), ['code' => $this->lastSmsCode()]));
         $this->assertAuthenticatedAs($user);
         $this->assertSame('sub-4', UserIdentity::sole()->subject);
     }
@@ -187,8 +184,8 @@ class GoogleLoginTest extends TestCase
         $this->inertiaPost(route('signup.start'), ['email' => 'outro@empresa.test']);
         $this->get(route('signup'))->assertInertia(fn ($p) => $p->where('step', 'details')->where('email', 'nova@gmail.com')->where('details.first_name', 'Nova'));
         $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa', 'phone' => '(11) 98765-4321'])->assertSessionHasNoErrors();
-        $response = $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()])->assertStatus(409);
-        $this->get($this->handoffUrl($response));
+        $response = $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()]);
+        $this->entered($response);
 
         $user = User::where('email', 'nova@gmail.com')->sole();
         $this->assertAuthenticatedAs($user);
@@ -284,7 +281,7 @@ class GoogleLoginTest extends TestCase
         ] as $case => $claims) {
             $this->viaGoogle($claims + ['sub' => 'sub-1', 'email' => $user->email])->assertRedirect(route('login'))->assertSessionHas('error', $refused);
             $this->assertGuest();
-            $this->assertSame(0, LoginHandoff::count(), $case);
+            $this->assertGuest();
         }
 
         // Erro do Google na troca do código e falha de rede: mensagens claras, sem o Client secret.
@@ -294,7 +291,7 @@ class GoogleLoginTest extends TestCase
         $this->offline = true;
         $this->viaGoogle(['sub' => 'sub-1', 'email' => $user->email])->assertSessionHas('error', 'Não conseguimos falar com o Google agora. Tente de novo em instantes.');
         $this->assertStringNotContainsString('GOCSPX', (string) session('error'));
-        $this->assertSame(0, LoginHandoff::count());
+        $this->assertGuest();
 
         // O state vale uma vez: repetir o mesmo retorno não entra.
         $this->offline = false;
@@ -302,9 +299,11 @@ class GoogleLoginTest extends TestCase
         $go = $this->get(route('google.redirect'))->headers->get('Location');
         parse_str((string) parse_url($go, PHP_URL_QUERY), $q);
         $this->claims = ['iss' => 'accounts.google.com', 'aud' => self::CLIENT, 'exp' => now()->addHour()->getTimestamp(), 'sub' => 'sub-1', 'email' => $user->email, 'email_verified' => true];
-        $this->handoffUrl($this->get(route('google.callback', ['state' => $q['state'], 'code' => 'c'])));
+        $this->entered($this->get(route('google.callback', ['state' => $q['state'], 'code' => 'c'])));
+        $this->assertAuthenticated();
+        auth()->guard('web')->logout();
         $this->get(route('google.callback', ['state' => $q['state'], 'code' => 'c']))->assertSessionHas('error', 'A conexão com o Google expirou. Tente de novo.');
-        $this->assertSame(1, LoginHandoff::count());
+        $this->assertGuest();
 
         // Passados os 10 minutos, o state da ida não vale mais.
         $this->startLogin();
@@ -312,7 +311,7 @@ class GoogleLoginTest extends TestCase
         parse_str((string) parse_url($go, PHP_URL_QUERY), $q);
         $this->travel(GoogleController::PENDING_MINUTES + 1)->minutes();
         $this->get(route('google.callback', ['state' => $q['state'], 'code' => 'c']))->assertSessionHas('error', 'A conexão com o Google expirou. Tente de novo.');
-        $this->assertSame(1, LoginHandoff::count());
+        $this->assertGuest();
 
         // Nada do Google fica guardado na sessão.
         $this->assertStringNotContainsString('nao-guardado', (string) json_encode(session()->all()));
@@ -328,7 +327,7 @@ class GoogleLoginTest extends TestCase
         $link($suspended, 'sub-s');
         $this->viaGoogle(['sub' => 'sub-s', 'email' => $suspended->email])->assertRedirect(route('login'))->assertSessionHas('error', LoginController::NOTICES['suspensa']);
         // Na tela de entrada, o motivo fica fixo no cartão (prop notice), sem o toast que some.
-        $this->get(route('login', ['state' => str_repeat('a', 40)]))->assertInertia(fn ($p) => $p->where('notice.text', LoginController::NOTICES['suspensa'])->where('notice.tone', 'warning')->where('flash.error', null));
+        $this->get(route('login'))->assertInertia(fn ($p) => $p->where('notice.text', LoginController::NOTICES['suspensa'])->where('notice.tone', 'warning')->where('flash.error', null));
 
         $deleted = User::factory()->create(['last_login_at' => now()->subDay()]);
         $link($deleted, 'sub-d');
@@ -345,7 +344,7 @@ class GoogleLoginTest extends TestCase
         $this->viaGoogle(['sub' => 'sub-novo', 'email' => $ana->email])->assertSessionHas('error', GoogleLogin::OTHER_GOOGLE);
         $this->assertSame('sub-antigo', $ana->identities()->sole()->subject);
         $this->assertGuest();
-        $this->assertSame(0, LoginHandoff::count());
+        $this->assertGuest();
     }
 
     public function test_on_an_account_awaiting_a_plan_only_the_administrator_enters_with_google(): void
@@ -360,8 +359,8 @@ class GoogleLoginTest extends TestCase
         $link($admin, 'sub-a');
         $this->viaGoogle(['sub' => 'sub-m', 'email' => $member->email])->assertSessionHas('error', LoginController::NOTICES['plano']);
         $this->assertGuest();
-        $this->assertSame(0, LoginHandoff::count());
-        $this->get($this->handoffUrl($this->viaGoogle(['sub' => 'sub-a', 'email' => $admin->email])));
+        $this->assertGuest();
+        $this->entered($this->viaGoogle(['sub' => 'sub-a', 'email' => $admin->email]));
         $this->assertAuthenticatedAs($admin);
     }
 
@@ -395,7 +394,7 @@ class GoogleLoginTest extends TestCase
         UserIdentity::create(['user_id' => User::factory()->create()->id, 'provider' => 'google', 'subject' => 'sub-b', 'email' => 'bia@empresa.test', 'linked_at' => now()]);
         $this->post(route('google.confirm.password'), ['password' => '123456'])->assertRedirect(route('login'))->assertSessionHas('error', GoogleLogin::TAKEN);
         $this->assertSame(0, $bia->identities()->count());
-        $this->assertSame(0, LoginHandoff::count());
+        $this->assertGuest();
 
         // Cadastro pelo Google: este Google foi ligado a outro usuário antes do código. A conta nasce, sem o vínculo.
         $this->viaGoogle(['sub' => 'sub-c', 'email' => 'nova@gmail.com', 'given_name' => 'Nova', 'family_name' => 'Pessoa'], 'signup');
@@ -403,7 +402,7 @@ class GoogleLoginTest extends TestCase
         $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa', 'phone' => '(11) 98765-4321'])->assertSessionHasNoErrors();
         $other = User::factory()->create();
         UserIdentity::create(['user_id' => $other->id, 'provider' => 'google', 'subject' => 'sub-c', 'email' => 'nova@gmail.com', 'linked_at' => now()]);
-        $this->get($this->handoffUrl($this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()])->assertStatus(409)));
+        $this->entered($this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()]));
         $nova = User::where('email', 'nova@gmail.com')->sole();
         $this->assertAuthenticatedAs($nova);
         $this->assertSame(0, $nova->identities()->count());
@@ -428,7 +427,7 @@ class GoogleLoginTest extends TestCase
         };
         $racing->before = fn () => UserIdentity::create(['user_id' => $lia->id, 'provider' => 'google', 'subject' => 'sub-l', 'email' => $lia->email, 'linked_at' => now()]);
         $this->app->instance(GoogleLogin::class, $racing);
-        $this->get($this->handoffUrl($this->viaGoogle(['sub' => 'sub-l', 'email' => 'lia@empresa.test'])));
+        $this->entered($this->viaGoogle(['sub' => 'sub-l', 'email' => 'lia@empresa.test']));
         $this->assertAuthenticatedAs($lia);
         $this->assertSame(1, $lia->identities()->count());
     }
@@ -449,7 +448,7 @@ class GoogleLoginTest extends TestCase
         $this->get(route('signup'))->assertInertia(fn ($p) => $p->where('step', 'details')->where('google', null)->where('email', 'lenta@gmail.com'));
         $this->inertiaPost(route('signup.details'), ['first_name' => 'Lenta', 'last_name' => 'Silva', 'phone' => '(11) 98765-4322'])->assertSessionHasErrors('password');
         $this->inertiaPost(route('signup.details'), ['first_name' => 'Lenta', 'last_name' => 'Silva', 'phone' => '(11) 98765-4322', 'password' => 'senha-nova'])->assertSessionHasNoErrors();
-        $this->get($this->handoffUrl($this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()])->assertStatus(409)));
+        $this->entered($this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()]));
 
         $user = User::where('email', 'lenta@gmail.com')->sole();
         $this->assertAuthenticatedAs($user);
@@ -459,7 +458,7 @@ class GoogleLoginTest extends TestCase
 
     public function test_a_signup_that_never_entered_with_a_confirmed_phone_is_not_taken_as_an_invite(): void
     {
-        // Cadastro público com o e-mail de outra pessoa e o celular de quem cadastrou, sem seguir o repasse ao app
+        // Cadastro público com o e-mail de outra pessoa e o celular de quem cadastrou, sem entrar no app
         // (last_login_at nulo): o Google do dono do e-mail não entra direto, senão quem cadastrou seguiria entrando pelo
         // código no próprio celular.
         $this->googleReady();
@@ -469,7 +468,7 @@ class GoogleLoginTest extends TestCase
         $this->viaGoogle(['sub' => 'sub-v', 'email' => 'vitima@gmail.com'])->assertRedirect(route('google.confirm'));
         $this->assertSame(0, UserIdentity::count(), 'nada é vinculado sem a confirmação');
         $this->assertTrue(Hash::check('123456', $user->fresh()->password), 'a senha não é trocada');
-        $this->assertSame(0, LoginHandoff::count());
+        $this->assertGuest();
         $this->assertGuest();
 
         // O convite de verdade (nunca entrou, sem celular confirmado) continua entrando direto.
@@ -483,10 +482,8 @@ class GoogleLoginTest extends TestCase
         app(FeatureManager::class)->sync();
         Feature::where('key', 'login.google')->update(['default_enabled' => false]);
         app(FeatureManager::class)->flush();
-
-        $state = $this->startLogin();
-        $this->get(route('login', ['state' => $state]))->assertInertia(fn ($p) => $p->where('google', false));
-        $this->get($this->get($this->appUrl('/cadastro'))->headers->get('Location'))->assertInertia(fn ($p) => $p->where('googleLogin', false));
+        $this->get(route('login'))->assertInertia(fn ($p) => $p->where('google', false));
+        $this->get(route('signup'))->assertInertia(fn ($p) => $p->where('googleLogin', false));
 
         // Mesmo pelo endereço direto, o e-mail sem conta não vira cadastro pelo Google.
         $this->viaGoogle(['sub' => 'sub-n', 'email' => 'nova@gmail.com'], 'signup')->assertRedirect(route('signup'))->assertSessionHas('error', GoogleLogin::SIGNUP_OFF);
@@ -500,12 +497,11 @@ class GoogleLoginTest extends TestCase
         UserIdentity::create(['user_id' => $off->id, 'provider' => 'google', 'subject' => 'sub-off', 'email' => $off->email, 'linked_at' => now()]);
         FeatureOverride::create(['scope' => 'account', 'scope_id' => $on->account_id, 'feature_key' => 'login.google', 'enabled' => true]);
         app(FeatureManager::class)->flush();
-        $state = $this->startLogin();
-        $this->get(route('login', ['state' => $state]))->assertInertia(fn ($p) => $p->where('google', true));
+        $this->get(route('login'))->assertInertia(fn ($p) => $p->where('google', true));
         $this->viaGoogle(['sub' => 'sub-off', 'email' => $off->email])->assertSessionHas('error', 'Entrar com o Google não está liberado para a sua conta. Entre com o e-mail e a senha.');
         // Mais de 5 logins no mesmo segundo descartariam o estado mais novo (LoginHandoffs::MAX_STATES).
         $this->travel(1)->seconds();
-        $this->get($this->handoffUrl($this->viaGoogle(['sub' => 'sub-on', 'email' => $on->email])));
+        $this->entered($this->viaGoogle(['sub' => 'sub-on', 'email' => $on->email]));
         $this->assertAuthenticatedAs($on);
     }
 

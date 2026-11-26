@@ -8,7 +8,7 @@ use App\Models\Plan;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
-use Tests\Concerns\UsesAuthDomain;
+use Tests\Concerns\LoginHelpers;
 use Tests\TestCase;
 
 /**
@@ -17,7 +17,7 @@ use Tests\TestCase;
  */
 class CouponSignupTest extends TestCase
 {
-    use UsesAuthDomain;
+    use LoginHelpers;
 
     public function test_coupon_from_the_checkout_link_survives_a_new_signup(): void
     {
@@ -29,12 +29,11 @@ class CouponSignupTest extends TestCase
 
         $entry = $this->get($this->appUrl('/contratar/'.$paid->id, ['cupom' => 'contab-abc']))->assertRedirect()->headers->get('Location');
         $this->assertStringContainsString('cupom=CONTAB-ABC', $entry);
-        $secure = $this->get($entry)->assertRedirect()->headers->get('Location');
-        $this->get($secure)->assertOk();
+        $this->get($entry)->assertOk();
         $this->inertiaPost(route('signup.start'), ['email' => 'nova@contab.test']);
         $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Cliente', 'company' => 'Contabilidade ABC', 'phone' => '(11) 98765-4339', 'password' => '123456']);
-        $done = $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()])->assertStatus(409);
-        $back = $this->get($this->handoffUrl($done))->assertRedirect()->headers->get('Location');
+        $done = $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()]);
+        $back = $this->entered($done)->assertRedirect()->headers->get('Location');
         $this->assertStringContainsString('/configuracoes/plano', $back);
         $this->assertStringContainsString('cupom=CONTAB-ABC', $back, 'a página do plano abre com o cupom');
 

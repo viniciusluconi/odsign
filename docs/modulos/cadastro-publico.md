@@ -4,7 +4,7 @@ O cadastro permite criar uma conta sem convite. A pessoa informa o e-mail, preen
 
 ## Pontos de entrada e regras
 
-- `routes/secure.php` reúne o GET `/cadastro` e os POSTs de início, dados, confirmação, reenvio, alteração e reinício. `SignupController` atende essas rotas e apresenta `resources/js/Pages/Auth/Signup.vue`. Todos os POSTs usam `throttle:10,1`.
+- `routes/auth.php` reúne o GET `/cadastro` e os POSTs de início, dados, confirmação, reenvio, alteração e reinício. `SignupController` atende essas rotas e apresenta `resources/js/Pages/Auth/Signup.vue`. Todos os POSTs usam `throttle:10,1`.
 - Superadmin › Configurações gerais › Cadastro público controla a abertura e os links dos Termos de Uso e da Política de Privacidade. Links em branco usam os endereços do site. `SettingsController::signupPreview` apresenta as etapas com dados de exemplo.
 - `SignupService::available` exige cadastro ligado, plano disponível e ação de SMS pronta. O início valida o campo oculto contra robôs. Para um e-mail existente, a tela oferece login e recuperação usando o endereço informado.
 - A sessão identifica o registro em `signups`. O fluxo expira após 24 horas. A senha segue `Password::defaults()` (mínimo de seis caracteres) e fica em hash. No cadastro pelo Google, a sessão do provedor vale por 30 minutos e o celular também exige confirmação.

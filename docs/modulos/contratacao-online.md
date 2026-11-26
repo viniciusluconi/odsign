@@ -38,7 +38,7 @@ pagamento entra. Detalhes do Asaas (formas, cartão sem tokenização, Pix, bole
 
 | Onde | O quê |
 |---|---|
-| `GET /contratar/{plano}` (`CheckoutController::start`, rota `checkout.start`, pública) | entrada vinda do site: sem sessão, guarda a escolha e vai ao cadastro (`AuthDomain::entryUrl('signup')`); administrador, vai a Plano e cobrança com `?plano=` (e `?cupom=`); quem não administra a conta volta ao Início com o aviso; plano fora de venda ou na lixeira não segue (Plano e cobrança sem escolha, o site ou 404) |
+| `GET /contratar/{plano}` (`CheckoutController::start`, rota `checkout.start`, pública) | entrada vinda do site: sem sessão, guarda a escolha e vai ao cadastro (`route('signup')`); administrador, vai a Plano e cobrança com `?plano=` (e `?cupom=`); quem não administra a conta volta ao Início com o aviso; plano fora de venda ou na lixeira não segue (Plano e cobrança sem escolha, o site ou 404) |
 | Configurações › Plano e cobrança (`show`, `settings.plan`, `Pages/Settings/Plan.vue`) | plano atual (preço da assinatura em vigor ou do plano), uso do mês (`AccountUsage::usage`, os mesmos limites de `Account::limit` que barram os envios e os convites), as 12 últimas cobranças, o pedido aguardando pagamento, teste grátis, cancelamento e o catálogo (`PlanCatalog::toArray`, ciclo anual/mensal) |
 | Página de pagamento (`payment`, `pay`, `status`, `coupon`; `Pages/Settings/Checkout.vue`) | cartão, Pix ou boleto pelo Asaas; `pay` com `throttle:10,1`, `coupon` com `throttle:20,1`, `status` com `throttle:60,1` |
 | `POST /configuracoes/plano/cancelar` (`cancel`) | desiste do pedido ainda não pago |

@@ -29,8 +29,8 @@ class Notifier
 
     /**
      * URL absoluta para e-mails, sempre a partir do APP_URL: nunca do Host/X-Forwarded-Host da requisição
-     * (um cabeçalho forjado não pode desviar links com token para outro domínio). Rota com domínio próprio (o
-     * endereço do login, como a nova senha) sai nesse domínio, com o esquema do APP_URL.
+     * (um cabeçalho forjado não pode desviar links com token para outro domínio). Rota com domínio próprio sai nesse
+     * domínio, com o esquema do APP_URL.
      */
     public static function url(string $name, mixed $parameters = []): string
     {
@@ -46,7 +46,7 @@ class Notifier
         return self::base($name).URL::temporarySignedRoute($name, $expiration, $parameters, false);
     }
 
-    /** Esquema e domínio do link: o domínio próprio da rota (o endereço do login) ou o APP_URL. */
+    /** Esquema e domínio do link: o domínio próprio da rota ou o APP_URL. */
     protected static function base(string $name): string
     {
         $domain = Route::getRoutes()->getByName($name)?->getDomain();

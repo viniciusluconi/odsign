@@ -1,12 +1,12 @@
 # Google: Continuar com o Google (13/11/2026)
 
-Login e cadastro com a conta Google no endereço do login (`secure.odsign.com.br`, `AUTH_DOMAIN`). Plano, regras e
+Login e cadastro com a conta Google no app (`app.odsign.com.br`; o endereço próprio `secure.` saiu em 26/11/2026). Plano, regras e
 decisões: `docs/estrategia-login.md` (fase 2).
 
 ## Como funciona
 
 1. **Ida ao Google.** O botão **Continuar com o Google** (login e cadastro) leva a `GET /google` (`GoogleController::redirect`),
-   que guarda na sessão do secure. o `state` do OAuth, o verificador do PKCE e de onde a pessoa veio, e redireciona
+   que guarda na sessão o `state` do OAuth, o verificador do PKCE e de onde a pessoa veio, e redireciona
    para `accounts.google.com` com `response_type=code`, `scope=openid email profile`, `code_challenge_method=S256` e
    `prompt=select_account`. O e-mail digitado no login não vai junto (`login_hint` fora, minimização).
 2. **Volta.** O Google devolve para `GET /google/retorno` (`GoogleController::callback`). O `state` precisa ser o da
@@ -15,14 +15,14 @@ decisões: `docs/estrategia-login.md` (fase 2).
    (`oauth2.googleapis.com/token`, com o `client_secret` e o verificador do PKCE). Como o `id_token` chega direto do
    Google pela conexão TLS, bastam emissor, destinatário (`aud` = client ID) e validade (OpenID Connect Core 3.1.3.7).
    O `access_token` é descartado: o ODSign não chama nenhuma API do Google.
-4. **Quem entra.** `GoogleLogin::resolve` decide (tabela abaixo) e a entrada segue pelo repasse de uso único para o app
-   (`LoginHandoffs`), como no login com senha.
+4. **Quem entra.** `GoogleLogin::resolve` decide (tabela abaixo) e a entrada segue pelo `LoginHandoffs::complete`, como no
+   login com senha.
 
 | Situação | Resultado |
 |---|---|
 | `sub` já vinculado (`user_identities`) | entra; e-mail trocado no Google não muda o do ODSign |
 | sem vínculo, e-mail de um usuário que **nunca entrou e sem celular confirmado** (convite, `GoogleLogin::invited`) | vincula e troca a senha por uma aleatória |
-| sem vínculo, e-mail de um usuário que **já entrou** ou **com celular confirmado** (cadastro público sem o repasse ao app seguido) | `GET /google/vincular`: confirma uma vez com a senha atual ou o código por SMS (`login_code`, só quando ele vale para entrar: `LoginController::smsAllowed`, com `login.sms`) |
+| sem vínculo, e-mail de um usuário que **já entrou** ou **com celular confirmado** (cadastro público que ainda não entrou no app) | `GET /google/vincular`: confirma uma vez com a senha atual ou o código por SMS (`login_code`, só quando ele vale para entrar: `LoginController::smsAllowed`, com `login.sms`) |
 | sem usuário com o e-mail | cadastro público com nome e e-mail do Google (e-mail travado, sem senha; celular e código por SMS mantidos); sem cadastro público ou com `login.google` desligada no padrão global (`GoogleLogin::forNewAccounts`), recusa |
 | e-mail não confirmado pelo Google, Superadmin, bloqueado, excluído, conta suspensa (na conta aguardando plano, só o administrador entra), `login.google` desligada, outro Google já vinculado | recusa, com a mensagem na tela de entrada (as mesmas do login com senha) e nenhuma sessão |
 | login aberto pelo app do iPhone (`AppLogins`) | o botão não aparece e o endereço direto `/google` volta ao login, sem ir ao Google |
@@ -45,7 +45,7 @@ com "A confirmação do Google expirou. Crie uma senha para concluir o cadastro.
 
 1. **Projeto e cliente OAuth:** no Google Cloud da operadora, em Google Auth Platform › Clients, crie um cliente do tipo
    **Aplicativo da Web** com o URI de redirecionamento autorizado que Superadmin › Integrações › Google mostra
-   (`https://secure.odsign.com.br/google/retorno`). Não é preciso origem JavaScript (não há script do Google na página).
+   (`https://app.odsign.com.br/google/retorno`; com o `secure.` removido em 26/11/2026, troque o antigo `https://secure.odsign.com.br/google/retorno` por este). Não é preciso origem JavaScript (não há script do Google na página).
 2. **Branding:** nome **ODSign**, logotipo, e-mail de suporte, página inicial `https://odsign.com.br`, política de
    privacidade `https://odsign.com.br/privacidade`, termos `https://odsign.com.br/termos-de-uso` e domínio autorizado
    `odsign.com.br`, confirmado no Search Console.
@@ -61,7 +61,7 @@ Se a revisão informar que a página inicial não está registrada para você, u
 
 | Onde | O quê |
 |---|---|
-| `App\Services\Auth\GoogleOAuth` | credenciais da integração `google` (lidas na hora), `redirectUri` (`AuthDomain::root()` + `/google/retorno`), `authorizationUrl` (PKCE S256), `profile` (troca do código e conferência do `id_token`), `test` |
+| `App\Services\Auth\GoogleOAuth` | credenciais da integração `google` (lidas na hora), `redirectUri` (`APP_URL` + `/google/retorno`), `authorizationUrl` (PKCE S256), `profile` (troca do código e conferência do `id_token`), `test` |
 | `App\Services\Auth\GoogleProfile` | claims usados (`sub`, e-mail, `email_verified`, nome, `hd`); vai para a sessão do fluxo sem tokens |
 | `App\Services\Auth\GoogleLogin` | regras da tabela acima, `refusal`, `confirm` (confere de novo e vincula depois da senha ou do código), `link` (cria o vínculo, marca o e-mail como confirmado; no convite, senha aleatória e sessões encerradas; `null` quando o índice único recusa) |
 | `App\Http\Controllers\Auth\GoogleController` | ida (recusada no login do app do iPhone), volta, confirmação (`/google/vincular`, senha ou SMS) e cancelamento |
@@ -74,13 +74,13 @@ Se a revisão informar que a página inicial não está registrada para você, u
 ## Testes
 
 `tests/Feature/GoogleLoginTest.php` (Google simulado com `Http::fake`, `id_token` montado no teste): PKCE e retorno no
-endereço do login, vínculo pelo `sub`, convite que nunca entrou, confirmação por senha e por SMS, cadastro com os dados
+app, vínculo pelo `sub`, convite que nunca entrou, confirmação por senha e por SMS, cadastro com os dados
 do Google, recusas (e-mail não confirmado, Superadmin, bloqueado, funcionalidade desligada, sem cadastro público,
 `state` trocado, cancelado), desvincular no perfil e o teste do Superadmin. Desde 14/11/2026, também: `id_token` com
 outro emissor, outro Client ID, vencido, sem `sub` ou sem e-mail; erro do Google e falha de rede; `state` de uso único e
 vencido em 10 minutos; conta suspensa, aguardando plano (só o administrador entra), usuário excluído e outro Google;
 corridas nos índices únicos (convite, confirmação e cadastro); cadastro com a sessão do Google vencida; desvincular no
-"acessar como"; Client secret mascarado e fora das mensagens. Sem o endereço do login:
+"acessar como"; Client secret mascarado e fora das mensagens. Entrada direta no app:
 `tests/Feature/LoginMethodsTest.php`. App do iPhone (sem Google, também pelo endereço direto):
 `tests/Feature/MobileAppLoginTest.php`.
 
@@ -106,10 +106,9 @@ com emissor do Google, `aud` = Client ID, `exp`, `sub` e e-mail obrigatórios; `
 (só os claims, na sessão do fluxo), `GoogleLogin` (vínculo só pelo `sub`, convite, confirmação, cadastro e recusas),
 `GoogleController`, `SignupController`, `SettingsController` (Formas de entrar e Desvincular, com o log
 `google_unlinked` e 403 no "acessar como"), `LoginController` e `AppLogins` (sem o botão no login do app),
-`LoginHandoffs::complete` (toda entrada pelo Google passa por ele; o app confere `canSignIn` de novo no retorno),
+`LoginHandoffs::complete` (toda entrada pelo Google passa por ele),
 `IntegrationController` (aba Google: validação do Client ID, `client_secret` em `SECRETS` com a máscara, teste com
-`invalid_grant`/`invalid_client`, rotas com `superadmin:integrations`), `SecureHeaders` (CSP sem script do Google;
-`form-action 'self'`, a ida ao Google é um redirecionamento do servidor), migração de `user_identities` (os dois
+`invalid_grant`/`invalid_client`, rotas com `superadmin:integrations`), migração de `user_identities` (os dois
 índices únicos) e as telas `LoginAlternatives` (botão `UiButton external`, página inteira), `GoogleIcon`, `GoogleConfirm`,
 `Profile` e a aba Google de `Superadmin/Integrations`.
 
@@ -130,10 +129,6 @@ com emissor do Google, `aud` = Client ID, `exp`, `sub` e e-mail obrigatórios; `
 `Http::fake` (inclusive a falha de conexão).
 
 **Observações**
-- `LoginHandoffs::newState` guarda os 5 estados mais recentes ordenados pelo segundo em que foram criados: com mais de 5
-  inícios de login no mesmo segundo e no mesmo navegador, o mais novo pode ser o descartado (o retorno cai em "Sua
-  tentativa de entrar expirou"). Não acontece no uso normal (só em testes que abrem muitos logins seguidos) e é do
-  módulo do login no endereço próprio, não desta integração; ficou registrado aqui e não foi mudado.
 - A senha da confirmação (`throttle:login`, 5 por minuto pela conexão, sem e-mail no pedido) e o código por SMS (5
   tentativas por código e `throttle:10,1`) seguem os mesmos limites do login.
 - Continuam as pendências acima (verificação da marca e público Em produção no Google Cloud; RISC).

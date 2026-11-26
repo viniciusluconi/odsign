@@ -32,7 +32,6 @@ use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\StorageError;
 use App\Services\WhatsApp\MetaClient;
 use App\Services\WhatsApp\WhatsAppService;
-use App\Support\AuthDomain;
 use App\Support\Cnpj;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -67,7 +66,7 @@ class IntegrationController extends Controller
         // eletrônico ICP-Brasil da operadora (o certificado .pfx/.p12 e a senha ficam no cofre do selo, não aqui).
         'freetsa' => [],
         'icp_seal' => ['operator_cnpj', 'icp_brand'],
-        // Continuar com o Google no endereço do login (cliente OAuth do tipo Aplicativo da Web; só openid, email e profile).
+        // Continuar com o Google no login (cliente OAuth do tipo Aplicativo da Web; só openid, email e profile).
         'google' => ['client_id', 'client_secret'],
         // Conversões para as plataformas de anúncio (ConversionDestinations), desligadas por padrão: Google Ads e
         // Microsoft Ads leem o arquivo de importação (usuário odsign e a senha gerada aqui), com o nome de cada conversão
@@ -127,7 +126,7 @@ class IntegrationController extends Controller
             'conversionFeeds' => ['user' => ConversionDestinations::FEED_USER, 'google' => route('conversions.feed', 'google'), 'microsoft' => route('conversions.feed', 'microsoft'), 'counts' => ConversionDestinations::counts()],
             'webhookTestUrl' => route('webhooks.test-receiver'),
             // Continuar com o Google: endereço de retorno e domínio para cadastrar no Google Cloud.
-            'google' => ['redirect_uri' => GoogleOAuth::redirectUri(), 'origin' => AuthDomain::root(), 'domain' => config('site.domain')],
+            'google' => ['redirect_uri' => GoogleOAuth::redirectUri(), 'origin' => rtrim((string) config('app.url'), '/'), 'domain' => config('site.domain')],
             'gitRemote' => (function () {
                 $git = app(GitRepository::class);
 

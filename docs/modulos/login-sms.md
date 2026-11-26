@@ -3,7 +3,7 @@
 Funcionalidade da área app (clientes), de base (`FeatureManager::BASE`: faz parte de todo plano; o plano não liga nem
 desliga, mas o padrão global e os ajustes de conta e de usuário valem). No login, **Receber código por SMS** usa o
 e-mail digitado e manda um código de 6 dígitos ao celular **confirmado** da conta desse e-mail. Com o código certo, a
-pessoa entra pelo repasse de uso único ao app (`LoginHandoffs::complete`, método `sms`, "código por SMS" no log de
+pessoa entra no app (`LoginHandoffs::complete`, método `sms`, "código por SMS" no log de
 atividades), como no login com senha. Plano e decisões em `docs/estrategia-login.md` (fase 3); envio e textos em
 `docs/integracoes/sms.md` (ação `login_code`).
 
@@ -16,9 +16,8 @@ atividades), como no login com senha. Plano e decisões em `docs/estrategia-logi
 | `GET /login/codigo` → `LoginController::codeForm` (`login.code`) | Tela `Pages/Auth/LoginCode.vue` só com pedido recente (até `TTL_MINUTES + 5` min); sem ele, volta ao login. O texto não revela se o e-mail existe. |
 | `POST /login/codigo` → `LoginController::verifyCode` (`login.code.verify`, `throttle:10,1`) | Confere de novo `smsAllowed` e o código (`VerificationCodes::verify`); erro sempre "Código incorreto ou expirado. Confira o código ou peça um novo."; certo, limpa a sessão do pedido e segue para `LoginHandoffs::complete`. |
 | `LoginController::smsAllowed` | Regra única: não é Superadmin, `canSignIn()`, celular preenchido e confirmado, `feature('login.sms', $user)` e ação pronta. Usada também por `SettingsController` (cartão Formas de entrar). |
-| `App\Services\Sms\SmsCodes` (finalidade `login`, ação `login_code`) | Código só como HMAC, 10 min, 5 tentativas, reenvio a cada 60 s, 5 por hora por pessoa; SMS termina com `@host #código` do endereço do login (`SmsCodes::origin`), mascarado no histórico; fora da cota do plano. |
-| `LoginEntryController::back` (`/entrar/retorno`, no app) | Troca o repasse pela sessão do app, conferindo de novo `canSignIn()`. |
-| `routes/secure.php` | As rotas ficam no endereço do login (`AUTH_DOMAIN`) ou, sem ele, no app (entrada direta, `LoginMethodsTest`). |
+| `App\Services\Sms\SmsCodes` (finalidade `login`, ação `login_code`) | Código só como HMAC, 10 min, 5 tentativas, reenvio a cada 60 s, 5 por hora por pessoa; SMS termina com `@host #código` do app (`SmsCodes::origin`), mascarado no histórico; fora da cota do plano. |
+| `routes/auth.php` | As rotas do login, no app. |
 
 ## Regras importantes
 
@@ -35,12 +34,12 @@ atividades), como no login com senha. Plano e decisões em `docs/estrategia-logi
 
 ## Testes
 
-- `tests/Feature/SmsLoginTest.php`: envio ao celular confirmado e entrada pelo repasse (com a linha do domínio e o
+- `tests/Feature/SmsLoginTest.php`: envio ao celular confirmado e entrada no app (com a linha do domínio e o
   código mascarado no histórico); resposta igual para e-mail desconhecido, sem celular, não confirmado e Superadmin;
   funcionalidade desligada (usuário e conta), bloqueado e conta suspensa; reenvio que mantém o "Manter conectado" e
   invalida o código anterior; tela do código sem pedido e com o pedido vencido; limite por conexão; Superadmin sem
   recuperação pelo SMS; linha do domínio só quando cabe.
-- `tests/Feature/LoginMethodsTest.php`: sem `AUTH_DOMAIN`, o código entra direto no app.
+- `tests/Feature/LoginMethodsTest.php`: o código entra direto no app.
 
 ## Integridade
 

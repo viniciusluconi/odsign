@@ -13,18 +13,19 @@ use App\Services\OAuth\OAuthServer;
 use App\Services\Sms\SmsService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use Tests\Concerns\UsesAuthDomain;
+use Illuminate\Testing\TestResponse;
+use Tests\Concerns\LoginHelpers;
 use Tests\Concerns\UsesOAuth;
 use Tests\TestCase;
 
 /**
- * "Conectar com ODSign" com o endereço do login (AUTH_DOMAIN): quem chega ao /oauth/authorize sem sessão entra no
- * secure. (senha, Google ou código por SMS) ou cria a conta e volta ao consentimento, à frente do destino de sempre
- * do cadastro; quem precisa confirmar o celular faz isso antes. Depois, Permitir e a troca do código.
+ * "Conectar com ODSign": quem chega ao /oauth/authorize sem sessão entra (senha, Google ou código por SMS) ou cria a
+ * conta e volta ao consentimento, à frente do destino de sempre do cadastro; quem precisa confirmar o celular faz isso
+ * antes. Depois, Permitir e a troca do código.
  */
 class OAuthLoginFlowTest extends TestCase
 {
-    use UsesAuthDomain, UsesOAuth;
+    use LoginHelpers, UsesOAuth;
 
     protected function setUp(): void
     {
@@ -32,21 +33,19 @@ class OAuthLoginFlowTest extends TestCase
         $this->makeClient();
     }
 
-    /** O /oauth/authorize do app, sem sessão: devolve o endereço da tela do secure. (com o estado do login). */
-    protected function startOAuth(string $verifier, array $query = [], string $entry = '/entrar'): string
+    /** O /oauth/authorize sem sessão: devolve o endereço da tela de entrar (ou do cadastro). */
+    protected function startOAuth(string $verifier, array $query = [], string $entry = '/login'): string
     {
         $entryUrl = $this->get($this->appUrl('/oauth/authorize', $this->authorizeQuery($verifier, $query)))->assertRedirect()->headers->get('Location');
         $this->assertSame($entry, parse_url($entryUrl, PHP_URL_PATH));
-        $secure = $this->get($entryUrl)->assertRedirect()->headers->get('Location');
-        $this->assertSame(self::AUTH_HOST, parse_url($secure, PHP_URL_HOST));
 
-        return $secure;
+        return $entryUrl;
     }
 
-    /** Volta do secure. ao app: o repasse abre a sessão e leva ao pedido de autorização guardado. */
-    protected function backToConsent(string $handoff): void
+    /** Depois de entrar: a sessão abre e a resposta leva ao pedido de autorização guardado. */
+    protected function backToConsent(TestResponse $entered): void
     {
-        $consent = $this->get($handoff)->assertRedirect()->headers->get('Location');
+        $consent = $entered->assertRedirect()->headers->get('Location');
         $this->assertSame('/oauth/authorize', parse_url($consent, PHP_URL_PATH));
         $this->get($consent)->assertOk()->assertInertia(fn ($p) => $p->component('OAuth/Authorize')->where('refusal', null));
     }
@@ -54,24 +53,24 @@ class OAuthLoginFlowTest extends TestCase
     protected function allowAndExchange(string $verifier): array
     {
         $authorization = OauthAuthorization::latest('id')->firstOrFail();
-        $q = $this->returnQuery($this->post($this->appUrl('/oauth/authorize'), ['authorization' => $authorization->id, 'decision' => 'allow'], ['X-Inertia' => 'true'])->assertStatus(409));
+        $q = $this->returnQuery($this->post($this->appUrl('/oauth/authorize'), ['authorization' => $authorization->id, 'decision' => 'allow'], ['X-Inertia' => 'true']));
         $this->assertSame(OAuthServer::issuer(), $q['iss']);
 
         return $this->exchange($q['code'], $verifier)->assertOk()->json();
     }
 
-    public function test_login_on_secure_comes_back_to_the_consent_and_connects(): void
+    public function test_login_comes_back_to_the_consent_and_connects(): void
     {
         $plan = Plan::factory()->create(['name' => 'Corporate', 'max_envelopes_month' => 300]);
         $account = Account::factory()->create(['name' => 'Frutuoso e Luconi', 'plan_id' => $plan->id]);
         $user = User::factory()->create(['account_id' => $account->id, 'password' => '123456', 'email' => 'ana@frutuoso.test', 'phone_verified_at' => now()]);
         $verifier = Str::random(64);
 
-        $secure = $this->startOAuth($verifier, ['login_hint' => 'ana@frutuoso.test']);
+        $entry = $this->startOAuth($verifier, ['login_hint' => 'ana@frutuoso.test']);
         // O e-mail sugerido pelo aplicativo já vem no login.
-        $this->get($secure)->assertOk()->assertInertia(fn ($p) => $p->component('Auth/Login')->where('email', 'ana@frutuoso.test'));
-        $response = $this->inertiaPost(route('login'), ['email' => 'ana@frutuoso.test', 'password' => '123456'])->assertStatus(409);
-        $this->backToConsent($this->handoffUrl($response));
+        $this->get($entry)->assertOk()->assertInertia(fn ($p) => $p->component('Auth/Login')->where('email', 'ana@frutuoso.test'));
+        $response = $this->inertiaPost(route('login'), ['email' => 'ana@frutuoso.test', 'password' => '123456']);
+        $this->backToConsent($this->entered($response));
         $this->assertAuthenticatedAs($user);
 
         $tokens = $this->allowAndExchange($verifier);
@@ -83,15 +82,15 @@ class OAuthLoginFlowTest extends TestCase
     {
         $this->signupReady();
         $verifier = Str::random(64);
-        $secure = $this->startOAuth($verifier, ['screen_hint' => 'signup'], '/cadastro');
-        $this->get($secure)->assertOk()->assertInertia(fn ($p) => $p->component('Auth/Signup'));
+        $entry = $this->startOAuth($verifier, ['screen_hint' => 'signup'], '/cadastro');
+        $this->get($entry)->assertOk()->assertInertia(fn ($p) => $p->component('Auth/Signup'));
 
         $this->inertiaPost(route('signup.start'), ['email' => 'nova@empresa.test']);
         $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa', 'company' => 'Escritório Novo', 'phone' => '(11) 98765-4321', 'password' => '123456']);
-        $response = $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()])->assertStatus(409);
+        $response = $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()]);
 
         // O destino do cadastro (o início) perde para o consentimento; as boas-vindas seguem.
-        $consent = $this->get($this->handoffUrl($response))->assertRedirect()->assertSessionHas('success')->headers->get('Location');
+        $consent = $this->entered($response)->assertRedirect()->assertSessionHas('success')->headers->get('Location');
         $this->assertSame('/oauth/authorize', parse_url($consent, PHP_URL_PATH));
         $this->get($consent)->assertOk()->assertInertia(fn ($p) => $p->component('OAuth/Authorize')->where('account.name', 'Escritório Novo')->where('plan.name', 'Starter'));
         $tokens = $this->allowAndExchange($verifier);
@@ -118,8 +117,8 @@ class OAuthLoginFlowTest extends TestCase
         // O e-mail é o do Google (o digitado aqui é ignorado); a senha não é pedida.
         $this->inertiaPost(route('signup.start'), ['email' => 'nova@gmail.com']);
         $this->inertiaPost(route('signup.details'), ['first_name' => 'Nova', 'last_name' => 'Pessoa', 'company' => 'Escritório Google', 'phone' => '(11) 98765-4321'])->assertSessionHasNoErrors();
-        $response = $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()])->assertStatus(409);
-        $this->backToConsent($this->handoffUrl($response));
+        $response = $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()]);
+        $this->backToConsent($this->entered($response));
         $this->assertSame('nova@gmail.com', auth()->user()->email);
     }
 
@@ -132,8 +131,8 @@ class OAuthLoginFlowTest extends TestCase
         $verifier = Str::random(64);
 
         $this->get($this->startOAuth($verifier))->assertOk();
-        $response = $this->inertiaPost(route('login'), ['email' => 'carla@empresa.test', 'password' => '123456'])->assertStatus(409);
-        $consent = $this->get($this->handoffUrl($response))->assertRedirect()->headers->get('Location');
+        $response = $this->inertiaPost(route('login'), ['email' => 'carla@empresa.test', 'password' => '123456']);
+        $consent = $this->entered($response)->assertRedirect()->headers->get('Location');
         // Sem o celular confirmado, a confirmação vem antes; depois dela, o consentimento.
         $this->get($consent)->assertRedirect($this->appUrl('/confirmar-celular'));
         $this->post($this->appUrl('/confirmar-celular/enviar'), ['phone' => '(11) 98765-4300', 'channel' => 'sms'])->assertSessionHasNoErrors();
@@ -143,7 +142,7 @@ class OAuthLoginFlowTest extends TestCase
         $this->assertNotNull($user->fresh()->phone_verified_at);
     }
 
-    public function test_switch_account_goes_through_the_secure_login_again(): void
+    public function test_switch_account_goes_through_the_login_again(): void
     {
         $first = User::factory()->create(['password' => '123456', 'email' => 'primeira@empresa.test', 'phone_verified_at' => now()]);
         $second = User::factory()->create(['password' => '123456', 'email' => 'segunda@empresa.test', 'phone_verified_at' => now()]);
@@ -151,12 +150,12 @@ class OAuthLoginFlowTest extends TestCase
         $this->actingAs($first)->get($this->appUrl('/oauth/authorize', $this->authorizeQuery($verifier)))->assertOk();
         $authorization = OauthAuthorization::sole();
 
-        $entry = $this->post($this->appUrl('/oauth/authorize/outra-conta'), ['authorization' => $authorization->id], ['X-Inertia' => 'true'])->assertStatus(409)->headers->get('X-Inertia-Location');
+        $entry = $this->post($this->appUrl('/oauth/authorize/outra-conta'), ['authorization' => $authorization->id], ['X-Inertia' => 'true'])->headers->get('X-Inertia-Location');
         $this->assertGuest();
-        $secure = $this->get($entry)->assertRedirect()->headers->get('Location');
-        $this->get($secure)->assertOk();
-        $response = $this->inertiaPost(route('login'), ['email' => 'segunda@empresa.test', 'password' => '123456'])->assertStatus(409);
-        $this->backToConsent($this->handoffUrl($response));
+        $this->assertSame(route('login'), $entry);
+        $this->get($entry)->assertOk();
+        $response = $this->inertiaPost(route('login'), ['email' => 'segunda@empresa.test', 'password' => '123456']);
+        $this->backToConsent($this->entered($response));
         $this->assertAuthenticatedAs($second);
         $this->assertSame($second->account_id, $this->allowAndExchange($verifier)['connection']['account']['id']);
     }

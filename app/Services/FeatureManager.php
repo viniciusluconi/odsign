@@ -44,7 +44,7 @@ class FeatureManager
         ['key' => 'folders', 'name' => 'Pastas', 'area' => 'app'],
         ['key' => 'signer_attachments', 'name' => 'Documentos pedidos a quem assina', 'area' => 'app'],
         ['key' => 'bulk_send', 'name' => 'Envio em massa por planilha', 'area' => 'app'],
-        // Formas de entrar no endereço do login (conferidas depois que a pessoa é identificada; o Superadmin nunca usa).
+        // Formas de entrar no login (conferidas depois que a pessoa é identificada; o Superadmin nunca usa).
         ['key' => 'login.google', 'name' => 'Entrar com o Google', 'area' => 'app'],
         ['key' => 'login.sms', 'name' => 'Entrar com código por SMS', 'area' => 'app'],
         // área superadmin

@@ -5,9 +5,9 @@ namespace App\Services\Auth;
 use App\Models\AppLogin;
 use App\Models\User;
 use App\Services\PhoneVerification;
-use App\Support\AuthDomain;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -15,8 +15,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * 1. O app cria um verificador PKCE, abre o navegador do sistema (ASWebAuthenticationSession, sessão efêmera) em
  *    /app/entrar com o desafio S256 e espera a volta pelo esquema odsign://.
- * 2. /app/entrar grava o pedido (estado e desafio) e manda à tela de login de sempre, com o estado: no secure. ele fica
- *    na sessão do secure., como no site; sem AUTH_DOMAIN, na sessão do app.
+ * 2. /app/entrar grava o pedido (estado e desafio), guarda o estado na sessão e manda à tela de login de sempre.
  * 3. Conferida a pessoa (senha ou código por SMS; o Google e o cadastro não aparecem no login do app), o
  *    LoginHandoffs::complete passa a vez para cá: em vez da sessão do site, um código de uso único de CODE_SECONDS
  *    volta ao app em odsign://entrar?code=...
@@ -36,13 +35,16 @@ class AppLogins
     /** Validade do código que o app troca pelo token (a troca é feita na hora). */
     public const CODE_SECONDS = 120;
 
-    /** Sem AUTH_DOMAIN: o estado do login do app nesta sessão (o login fica no próprio app). */
+    /** Estado do login do app nesta sessão. */
     public const SESSION = 'login.app';
 
     /** Recusas que voltam ao app em ?erro= (o app mostra o texto dele, sem chamar para contratação). */
     public const REFUSALS = ['conta', 'bloqueado', 'suspensa', 'plano', 'celular'];
 
-    public function __construct(protected LoginHandoffs $handoffs) {}
+    public static function validState(mixed $state): bool
+    {
+        return is_string($state) && (bool) preg_match('/^[A-Za-z0-9]{40}$/', $state);
+    }
 
     public static function validChallenge(mixed $challenge): bool
     {
@@ -79,22 +81,19 @@ class AppLogins
             'user_agent' => mb_substr((string) $request->userAgent(), 0, 255),
             'expires_at' => now()->addMinutes(self::REQUEST_MINUTES),
         ]);
-        if (AuthDomain::enabled()) {
-            return route('login', ['state' => $state]);
-        }
         $request->session()->put(self::SESSION, $state);
 
         return route('login');
     }
 
-    /** O login em andamento nesta sessão é do app? No secure., pelo estado guardado nele; sem ele, pela marca na sessão. */
+    /** O login em andamento nesta sessão é do app? */
     public function pending(Request $request): ?AppLogin
     {
         if (! $request->hasSession()) {
             return null;
         }
-        $state = AuthDomain::current($request) ? $this->handoffs->state($request) : $request->session()->get(self::SESSION);
-        if (! is_string($state) || ! LoginHandoffs::validState($state)) {
+        $state = $request->session()->get(self::SESSION);
+        if (! self::validState($state)) {
             return null;
         }
 
@@ -121,11 +120,11 @@ class AppLogins
     public function complete(Request $request, AppLogin $login, User $user, string $method): Response
     {
         // O estado vale uma vez, como no site.
-        $request->session()->forget([LoginHandoffs::STATE, self::SESSION]);
+        $request->session()->forget(self::SESSION);
         if ($refusal = self::refusal($user)) {
             $login->forceFill(['expires_at' => now()])->save();
 
-            return AuthDomain::away(self::callback(['erro' => $refusal]));
+            return Inertia::location(self::callback(['erro' => $refusal]));
         }
         $code = Str::random(48);
         $login->forceFill([
@@ -135,7 +134,7 @@ class AppLogins
             'code_expires_at' => now()->addSeconds(self::CODE_SECONDS),
         ])->save();
 
-        return AuthDomain::away(self::callback(['code' => $code]));
+        return Inertia::location(self::callback(['code' => $code]));
     }
 
     /**

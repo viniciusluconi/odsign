@@ -7,7 +7,6 @@ use App\Models\OauthClient;
 use App\Models\User;
 use App\Services\Auth\AppLogins;
 use App\Services\OAuth\OAuthServer;
-use App\Support\AuthDomain;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
@@ -59,8 +58,7 @@ trait UsesOAuth
 
     protected function authorizeUrl(string $verifier, array $overrides = []): string
     {
-        // Sempre no endereço do app (com o secure. ligado, um route() depois de um pedido a ele sairia com o host dele).
-        return AuthDomain::appUrl('/oauth/authorize', $this->authorizeQuery($verifier, $overrides));
+        return url('/oauth/authorize').'?'.http_build_query($this->authorizeQuery($verifier, $overrides));
     }
 
     /** Consulta do endereço de volta ao aplicativo. */
@@ -79,7 +77,7 @@ trait UsesOAuth
     {
         $this->actingAs($user)->get($this->authorizeUrl($verifier, $overrides))->assertOk();
         $authorization = OauthAuthorization::where('user_id', $user->id)->latest('id')->firstOrFail();
-        $q = $this->returnQuery($this->post(AuthDomain::appUrl('/oauth/authorize'), ['authorization' => $authorization->id, 'decision' => 'allow']));
+        $q = $this->returnQuery($this->post(url('/oauth/authorize'), ['authorization' => $authorization->id, 'decision' => 'allow']));
         $this->assertSame('estado-do-cliente-123', $q['state'] ?? null);
 
         return (string) $q['code'];
@@ -90,10 +88,10 @@ trait UsesOAuth
     {
         $secret ??= $this->clientSecret;
         if (! $basic) {
-            return $this->post(AuthDomain::appUrl('/oauth/token'), $data + ['client_id' => $this->client->client_id, 'client_secret' => $secret], ['Accept' => 'application/json']);
+            return $this->post(url('/oauth/token'), $data + ['client_id' => $this->client->client_id, 'client_secret' => $secret], ['Accept' => 'application/json']);
         }
 
-        return $this->post(AuthDomain::appUrl('/oauth/token'), $data, [
+        return $this->post(url('/oauth/token'), $data, [
             'Authorization' => 'Basic '.base64_encode(urlencode($this->client->client_id).':'.urlencode($secret)),
             'Accept' => 'application/json',
         ]);

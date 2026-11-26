@@ -20,7 +20,6 @@ use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\PlanCatalog;
 use App\Services\Billing\TrialService;
 use App\Services\Journeys\JourneyService;
-use App\Support\AuthDomain;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
@@ -78,7 +77,7 @@ class CheckoutController extends Controller
             $request->session()->put('url.intended', route('settings.plan', $target));
 
             // A origem (campanha UTM do site e endereço de chegada, SignupOrigin) segue até o cadastro.
-            return redirect()->to(AuthDomain::entryUrl('signup', ((float) $plan->price > 0 ? ['plano' => $plan->id] : []) + SignupOrigin::query($request)));
+            return redirect()->route('signup', ((float) $plan->price > 0 ? ['plano' => $plan->id] : []) + SignupOrigin::query($request));
         }
         if (! $user->isAdmin()) {
             return redirect()->route('home')->with('error', 'Só administradores da conta podem contratar ou mudar o plano. Fale com o administrador da sua conta.');

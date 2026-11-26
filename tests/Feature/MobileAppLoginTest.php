@@ -11,26 +11,25 @@ use App\Models\UserDevice;
 use App\Services\Auth\AppLogins;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\PhoneVerification;
-use App\Support\AuthDomain;
 use Illuminate\Support\Str;
-use Tests\Concerns\UsesAuthDomain;
+use Tests\Concerns\LoginHelpers;
 use Tests\TestCase;
 
 /**
- * Login do app do celular com o endereço do login (AUTH_DOMAIN): o app abre /app/entrar com o desafio PKCE, a pessoa
- * entra no secure. (sem Google e sem cadastro) e volta ao app por odsign://entrar com um código que, com o
- * verificador, vira o token do aparelho (docs/modulos/app-ios.md).
+ * Login do app do celular: o app abre /app/entrar com o desafio PKCE, a pessoa entra na tela de sempre (sem Google e
+ * sem cadastro) e volta ao app por odsign://entrar com um código que, com o verificador, vira o token do aparelho
+ * (docs/modulos/app-ios.md).
  */
 class MobileAppLoginTest extends TestCase
 {
-    use UsesAuthDomain;
+    use LoginHelpers;
 
-    /** Abre o login do app como o ASWebAuthenticationSession: devolve o endereço da tela do secure. */
+    /** Abre o login do app como o ASWebAuthenticationSession: devolve o endereço da tela de entrar. */
     protected function openAppLogin(string $verifier, array $query = []): string
     {
-        $location = $this->get(AuthDomain::appUrl('/app/entrar', $query + ['challenge' => AppLogins::challengeFor($verifier), 'method' => 'S256']))
+        $location = $this->get(route('mobile.login', $query + ['challenge' => AppLogins::challengeFor($verifier), 'method' => 'S256']))
             ->assertRedirect()->headers->get('Location');
-        $this->assertSame(self::AUTH_HOST, parse_url($location, PHP_URL_HOST));
+        $this->assertSame(route('login'), $location);
 
         return $location;
     }
@@ -43,7 +42,7 @@ class MobileAppLoginTest extends TestCase
         return (string) ($q['code'] ?? '');
     }
 
-    public function test_the_app_logs_in_on_secure_and_trades_the_code_and_verifier_for_a_device_token(): void
+    public function test_the_app_logs_in_on_the_site_and_trades_the_code_and_verifier_for_a_device_token(): void
     {
         $user = User::factory()->create(['password' => '123456', 'name' => 'Carla Dias']);
         $verifier = Str::random(64);
@@ -51,8 +50,8 @@ class MobileAppLoginTest extends TestCase
 
         // Tela de sempre, sem o Google e sem o cadastro (regra 4.8 da App Store e app sem criação de conta).
         $this->get($location)->assertOk()->assertInertia(fn ($p) => $p->component('Auth/Login')->where('google', false)->where('signup', false));
-        $response = $this->inertiaPost(route('login'), ['email' => $user->email, 'password' => '123456'])->assertStatus(409);
-        $this->assertGuest(); // nem o secure. nem o app abrem sessão no site
+        $response = $this->inertiaPost(route('login'), ['email' => $user->email, 'password' => '123456']);
+        $this->assertGuest(); // o login do app não abre sessão no site
         $code = $this->codeFrom((string) $response->headers->get('X-Inertia-Location'));
         $this->assertSame(48, strlen($code));
         $this->assertSame('password', AppLogin::sole()->method);
@@ -93,9 +92,7 @@ class MobileAppLoginTest extends TestCase
         $this->assertSame(0, ApiToken::count());
 
         // O estado do app valeu uma vez: o próximo login neste navegador é o do site (o Google volta a aparecer, se pronto).
-        $state = $this->startLogin();
-        $this->assertNotSame('', $state);
-        $this->handoffUrl($this->inertiaPost(route('login'), ['email' => $user->email, 'password' => '123456'])->assertStatus(409));
+        $this->entered($this->inertiaPost(route('login'), ['email' => $user->email, 'password' => '123456']));
     }
 
     public function test_people_outside_an_active_account_go_back_to_the_app_with_the_reason(): void
@@ -131,15 +128,16 @@ class MobileAppLoginTest extends TestCase
         $this->assertNull(session(GoogleController::OAUTH), 'nenhuma ida ao Google começa');
         $this->assertNull(AppLogin::sole()->code_hash);
 
-        // Fora do app, o mesmo navegador vai ao Google normalmente.
+        // Fora do app (outra sessão do navegador), o login vai ao Google normalmente.
+        $this->flushSession();
         $this->startLogin();
         $this->assertStringStartsWith(GoogleOAuth::AUTH_URL, (string) $this->get(route('google.redirect'))->headers->get('Location'));
     }
 
     public function test_an_invalid_request_from_the_app_is_refused(): void
     {
-        $this->get(AuthDomain::appUrl('/app/entrar', ['challenge' => 'curto']))->assertStatus(400);
-        $this->get(AuthDomain::appUrl('/app/entrar', ['challenge' => AppLogins::challengeFor(Str::random(60)), 'method' => 'plain']))->assertStatus(400);
+        $this->get(route('mobile.login', ['challenge' => 'curto']))->assertStatus(400);
+        $this->get(route('mobile.login', ['challenge' => AppLogins::challengeFor(Str::random(60)), 'method' => 'plain']))->assertStatus(400);
         $this->assertSame(0, AppLogin::count());
     }
 }

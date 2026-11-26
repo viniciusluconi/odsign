@@ -3,7 +3,6 @@
 use App\Http\Controllers\AsaasWebhookController;
 use App\Http\Controllers\Auth\EmailChangeController;
 use App\Http\Controllers\Auth\LoginController;
-use App\Http\Controllers\Auth\LoginEntryController;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\AvatarController;
 use App\Http\Controllers\BatchController;
@@ -34,7 +33,6 @@ use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\VerifyController;
 use App\Http\Controllers\WebhookTestController;
 use App\Http\Controllers\WhatsAppWebhookController;
-use App\Support\AuthDomain;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -43,22 +41,9 @@ Route::get('/instalar', [InstallController::class, 'show'])->name('install.show'
 Route::post('/instalar', [InstallController::class, 'store'])->name('install.store');
 
 // ---------------------------------------------------------------- autenticação
-// Entrar, cadastro e recuperação de senha (routes/secure.php): com AUTH_DOMAIN, no endereço do login
-// (secure.odsign.com.br, registradas em bootstrap/app.php); sem ele, aqui no app, como antes.
-if (AuthDomain::enabled()) {
-    // O app cria o estado do login na própria sessão e manda ao secure.; o retorno troca o código de uso único pela
-    // sessão do app (App\Services\Auth\LoginHandoffs).
-    Route::get('/entrar', [LoginEntryController::class, 'login'])->name('login.start');
-    Route::get('/entrar/retorno', [LoginEntryController::class, 'back'])->middleware('throttle:30,1')->name('login.return');
-    // Endereços antigos (links salvos, site, central e e-mails já enviados): o mesmo caminho no secure.
-    Route::get('/login', [LoginEntryController::class, 'login'])->name('login.legacy');
-    Route::get('/cadastro', [LoginEntryController::class, 'signup'])->name('signup.legacy');
-    Route::get('/esqueci-senha', [LoginEntryController::class, 'legacy'])->name('password.legacy');
-    Route::get('/redefinir-senha/{token}', [LoginEntryController::class, 'legacy'])->name('password.reset.legacy');
-} else {
-    Route::get('/entrar', fn (Request $request) => redirect()->route('login', $request->query()))->name('login.start');
-    Route::group([], base_path('routes/secure.php'));
-}
+// Entrar, cadastro e recuperação de senha (routes/auth.php). /entrar é o endereço antigo do login (site e links salvos).
+Route::get('/entrar', fn (Request $request) => redirect()->route('login', $request->query()))->name('login.start');
+Route::group([], base_path('routes/auth.php'));
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
 
 // Aplicativos conectados (OAuth 2.0, App\Services\OAuth\OAuthServer): o pedido do aplicativo e a tela de consentimento.

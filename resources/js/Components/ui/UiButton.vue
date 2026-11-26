@@ -28,7 +28,7 @@ const props = withDefaults(
     { variant: 'secondary', size: 'md', type: 'button' },
 );
 
-// Link para outro endereço (o secure. a partir do app, ou o contrário) não pode ser visita do Inertia: o pedido XHR para
+// Link para outro endereço (o Google, o site) não pode ser visita do Inertia: o pedido XHR para
 // outro host falha no navegador.
 const plain = computed(() => {
     if (props.external) return true;

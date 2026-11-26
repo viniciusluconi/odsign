@@ -13,7 +13,6 @@ use App\Services\Auth\AppLogins;
 use App\Services\Auth\LoginHandoffs;
 use App\Services\Help\HelpCenter;
 use App\Services\PhoneVerification;
-use App\Support\AuthDomain;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -171,7 +170,7 @@ class OAuthServer
     /** Endereço do /oauth/authorize com o pedido já conferido (sem prompt, screen_hint e login_hint). */
     public static function authorizeUrl(array $params): string
     {
-        return AuthDomain::appUrl('/oauth/authorize', [
+        return self::appUrl('/oauth/authorize?'.http_build_query(array_filter([
             'response_type' => 'code',
             'client_id' => $params['client']->client_id,
             'redirect_uri' => $params['redirect_uri'],
@@ -179,7 +178,13 @@ class OAuthServer
             'state' => $params['state'],
             'code_challenge' => $params['code_challenge'],
             'code_challenge_method' => 'S256',
-        ]);
+        ], fn ($v) => $v !== null && $v !== '')));
+    }
+
+    /** Endereço absoluto no app, sempre a partir do APP_URL (nunca do Host da requisição). */
+    protected static function appUrl(string $path): string
+    {
+        return rtrim((string) config('app.url'), '/').$path;
     }
 
     /**
@@ -201,7 +206,7 @@ class OAuthServer
             return null;
         }
 
-        return AuthDomain::appUrl($path);
+        return self::appUrl($path);
     }
 
     /**

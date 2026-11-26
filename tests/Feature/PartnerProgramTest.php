@@ -12,7 +12,7 @@ use App\Services\Journeys\JourneyService;
 use App\Services\Marketing\OriginReport;
 use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
-use Tests\Concerns\UsesAuthDomain;
+use Tests\Concerns\LoginHelpers;
 use Tests\TestCase;
 
 /**
@@ -21,7 +21,7 @@ use Tests\TestCase;
  */
 class PartnerProgramTest extends TestCase
 {
-    use UsesAuthDomain;
+    use LoginHelpers;
 
     protected function setUp(): void
     {
@@ -67,11 +67,10 @@ class PartnerProgramTest extends TestCase
 
         // O link do parceiro no site (fora do app) chega ao cadastro do app com o código e a página de entrada.
         $app = $this->appUrl('/cadastro', ['parceiro' => 'contab-abc', 'lp' => 'odsign.com.br', 'ts' => '2026-11-18T14:00:00Z']);
-        $secure = $this->get($app)->assertRedirect()->headers->get('Location');
-        $this->get($secure)->assertOk();
+        $this->get($app)->assertOk();
         $this->inertiaPost(route('signup.start'), ['email' => 'cliente@contab.test']);
         $this->inertiaPost(route('signup.details'), ['first_name' => 'Cliente', 'last_name' => 'Indicado', 'company' => 'Empresa Indicada', 'phone' => '(11) 98765-4338', 'password' => '123456']);
-        $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()])->assertStatus(409);
+        $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()])->assertRedirect();
 
         $account = User::where('email', 'cliente@contab.test')->sole()->account;
         $this->assertSame($partner->id, $account->partner_id);

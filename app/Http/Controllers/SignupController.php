@@ -193,8 +193,7 @@ class SignupController extends Controller
     }
 
     /**
-     * 3/3: confere o código; certo, cria a conta, entra e libera o app (no endereço do login, pelo repasse ao app, na
-     * página certa e com as boas-vindas).
+     * 3/3: confere o código; certo, cria a conta, entra e libera o app (na página certa e com as boas-vindas).
      */
     public function verify(Request $request): HttpResponse
     {

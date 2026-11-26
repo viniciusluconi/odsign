@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Auth\EmailChanges;
-use App\Support\AuthDomain;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -32,6 +31,6 @@ class EmailChangeController extends Controller
             return redirect()->route('settings.profile')->with($result === 'ok' ? 'success' : 'error', self::MESSAGES[$result]);
         }
 
-        return redirect()->to(AuthDomain::entryUrl('login', ['aviso' => self::NOTICES[$result]]));
+        return redirect()->route('login', ['aviso' => self::NOTICES[$result]]);
     }
 }

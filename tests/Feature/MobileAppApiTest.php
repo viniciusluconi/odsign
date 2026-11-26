@@ -23,7 +23,7 @@ use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
- * API do app do celular (docs/modulos/app-ios.md): login sem o endereço do login, envelopes (enviar sem campos, listas,
+ * API do app do celular (docs/modulos/app-ios.md): login, envelopes (enviar sem campos, listas,
  * detalhes, assinar agora, reenviar, anular), central de notificações só com os avisos de envelopes, push pela Apple e
  * o arquivo dos Universal Links.
  */

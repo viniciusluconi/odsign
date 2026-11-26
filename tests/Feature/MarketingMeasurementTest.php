@@ -22,7 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
-use Tests\Concerns\UsesAuthDomain;
+use Tests\Concerns\LoginHelpers;
 use Tests\TestCase;
 
 /**
@@ -32,7 +32,7 @@ use Tests\TestCase;
  */
 class MarketingMeasurementTest extends TestCase
 {
-    use UsesAuthDomain;
+    use LoginHelpers;
 
     protected const TS = '2026-11-18T14:03:00Z';
 
@@ -69,12 +69,11 @@ class MarketingMeasurementTest extends TestCase
         // "Comece grátis": o campaign.ts já acrescentou a página de entrada, o domínio de referência e o momento.
         $query = ['gclid' => 'TESTE', 'utm_source' => 'google', 'lp' => 'odsign.com.br', 'src' => 'www.google.com', 'ts' => self::TS];
         $app = $this->appUrl('/cadastro', $query);
-        $secure = $this->get($app)->assertRedirect()->headers->get('Location');
-        $this->get($secure)->assertOk();
+        $this->get($app)->assertOk();
         $this->inertiaPost(route('signup.start'), ['email' => 'anuncio@empresa.test']);
         $this->assertSame(1, (int) DB::table('site_metrics')->where('kind', 'signup')->where('click', 'google')->sum('count'), 'cadastro iniciado no funil');
         $this->inertiaPost(route('signup.details'), ['first_name' => 'Ana', 'last_name' => 'Anúncio', 'company' => 'Escritório Contábil', 'phone' => '(11) 98765-4331', 'password' => '123456']);
-        $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()])->assertStatus(409);
+        $this->inertiaPost(route('signup.verify'), ['code' => $this->lastSmsCode()])->assertRedirect();
 
         $account = User::where('email', 'anuncio@empresa.test')->sole()->account;
         $origin = $account->settings['signup']['origin'];

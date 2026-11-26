@@ -8,7 +8,6 @@ use App\Models\User;
 use App\Services\Billing\AccountUsage;
 use App\Services\OAuth\OAuthError;
 use App\Services\OAuth\OAuthServer;
-use App\Support\AuthDomain;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
@@ -45,7 +44,7 @@ class AuthorizeController extends Controller
             }
             $this->server->rememberPending($request, $params);
 
-            return redirect()->to(AuthDomain::entryUrl($params['screen_hint'] === 'signup' && ! $user ? 'signup' : 'login', ['email' => $params['login_hint']]));
+            return redirect()->route($params['screen_hint'] === 'signup' && ! $user ? 'signup' : 'login', array_filter(['email' => $params['login_hint']]));
         }
         $request->session()->forget(OAuthServer::PENDING);
         $authorization = $this->server->start($request, $params, $user);
@@ -66,10 +65,10 @@ class AuthorizeController extends Controller
         if ($data['decision'] === 'deny' || $refusal) {
             $description = $refusal ? $this->server->refusalInfo($refusal, $user, $authorization->client)['title'].'.' : 'A pessoa cancelou a conexão.';
 
-            return AuthDomain::away($this->server->deny($authorization, $description));
+            return Inertia::location($this->server->deny($authorization, $description));
         }
 
-        return AuthDomain::away($this->server->approve($authorization));
+        return Inertia::location($this->server->approve($authorization));
     }
 
     /** POST /oauth/authorize/outra-conta: sai e volta ao login, com o mesmo pedido guardado. */
@@ -91,7 +90,7 @@ class AuthorizeController extends Controller
         OAuthServer::logout($request);
         $this->server->rememberPending($request, $params);
 
-        return AuthDomain::away(AuthDomain::entryUrl('login'));
+        return Inertia::location(route('login'));
     }
 
     /** O pedido aberto por esta pessoa, ainda na tela de consentimento e com o aplicativo ativo. */

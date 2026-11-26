@@ -9,58 +9,42 @@ use App\Models\SmsAction;
 use App\Services\IntegrationConfigurator;
 use App\Services\Sms\SmsActions;
 use App\Services\Sms\SmsService;
-use App\Support\AuthDomain;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 
 /**
- * Testes com o endereço do login ligado (AUTH_DOMAIN): as rotas dele são registradas na inicialização, então o valor
- * entra no ambiente antes de criar o app e volta a vazio no fim (o phpunit.xml fixa vazio para o resto da suíte).
- * Traz também o SMS falso da Comtele (como em SmsIntegrationTest) para o cadastro e os códigos.
+ * Ajudantes dos testes de login e cadastro: o SMS falso da Comtele (como em SmsIntegrationTest) para o cadastro e os
+ * códigos, o cadastro público pronto e os pedidos do Inertia.
  */
-trait UsesAuthDomain
+trait LoginHelpers
 {
-    public const AUTH_HOST = 'secure.odsign.test';
-
-    public function createApplication()
+    /** Host do app (APP_URL), o da linha "@host #código" dos SMS. */
+    protected function appHost(): string
     {
-        self::setAuthDomain(self::AUTH_HOST);
-
-        return parent::createApplication();
+        return (string) parse_url((string) config('app.url'), PHP_URL_HOST);
     }
 
-    protected function tearDown(): void
-    {
-        parent::tearDown();
-        self::setAuthDomain('');
-    }
-
-    protected static function setAuthDomain(string $value): void
-    {
-        putenv("AUTH_DOMAIN={$value}");
-        $_ENV['AUTH_DOMAIN'] = $value;
-        $_SERVER['AUTH_DOMAIN'] = $value;
-    }
-
-    /** Começa pelo /entrar do app e abre a tela do secure., como o navegador; devolve o estado. */
-    protected function startLogin(array $query = []): string
-    {
-        $location = $this->get(AuthDomain::appUrl('/entrar', $query))->assertRedirect()->headers->get('Location');
-        $this->assertSame(self::AUTH_HOST, parse_url($location, PHP_URL_HOST));
-        $this->get($location)->assertOk();
-        parse_str((string) parse_url($location, PHP_URL_QUERY), $q);
-
-        return $q['state'];
-    }
-
-    /**
-     * Endereço absoluto no app: depois de um pedido ao secure., um caminho relativo (ou o route() de uma rota sem
-     * domínio) sairia com o host do secure.
-     */
+    /** Endereço absoluto no app (APP_URL), com a consulta. */
     protected function appUrl(string $path, array $query = []): string
     {
-        return AuthDomain::appUrl($path, $query);
+        $path = ltrim($path, '/');
+        $url = rtrim((string) config('app.url'), '/').($path !== '' ? '/'.$path : '');
+        $query = array_filter($query, fn ($v) => $v !== null && $v !== '');
+
+        return $query ? $url.'?'.http_build_query($query) : $url;
+    }
+
+    /** Abre a tela de entrar, como o navegador. */
+    protected function startLogin(): void
+    {
+        $this->get(route('login'))->assertOk();
+    }
+
+    /** Quem foi conferido entra: a resposta leva à página do app (a que a pessoa queria ou o início). */
+    protected function entered(TestResponse $response): TestResponse
+    {
+        return $response->assertRedirect();
     }
 
     /** Pedido do Inertia (XHR), como o formulário do login. */
@@ -69,14 +53,16 @@ trait UsesAuthDomain
         return $this->post($url, $data, ['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest']);
     }
 
-    /** Endereço de retorno ao app que o secure. mandou abrir (409 do Inertia ou redirecionamento comum). */
-    protected function handoffUrl(TestResponse $response): string
+    /** O "Manter conectado" ficou ligado (a resposta grava o cookie remember_web_*)? */
+    protected function remembered(TestResponse $response): bool
     {
-        $url = $response->status() === 409 ? $response->headers->get('X-Inertia-Location') : $response->headers->get('Location');
-        $this->assertNotNull($url, 'o secure. devolve o endereço de retorno');
-        $this->assertStringStartsWith(rtrim((string) config('app.url'), '/').'/entrar/retorno?', $url);
+        foreach ($response->headers->getCookies() as $cookie) {
+            if (str_starts_with($cookie->getName(), 'remember_web_')) {
+                return true;
+            }
+        }
 
-        return $url;
+        return false;
     }
 
     protected function smsReady(array $only = []): void

@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Login do app do celular (App\Services\Auth\AppLogins): o estado e o desafio PKCE que o app mandou, e, depois que a
- * pessoa é conferida no endereço do login, o código de uso único que o app troca pelo token do aparelho. Só os hashes.
+ * pessoa é conferida no login, o código de uso único que o app troca pelo token do aparelho. Só os hashes.
  */
 class AppLogin extends Model
 {

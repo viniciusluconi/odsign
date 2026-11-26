@@ -13,9 +13,8 @@ consentimento genéricos, para servir também ao MCP remoto e a Zapier, Make, n8
    `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge` e `code_challenge_method=S256`. Opcionais:
    `screen_hint=signup` (direto ao cadastro), `login_hint` (e-mail sugerido no login) e `prompt=login` (entrar de
    novo; "Trocar de conta" no aplicativo). `prompt=none` sempre volta com `consent_required` ou `login_required`.
-2. Sem sessão, o pedido fica na sessão do app (`OAuthServer::PENDING`, 15 min) e a pessoa vai ao login ou ao cadastro
-   (`AuthDomain::entryUrl`), no `secure.` ou no app. Ao concluir (senha, Google, código por SMS ou cadastro), o
-   `LoginEntryController::back` (ou o `LoginHandoffs::complete` sem `AUTH_DOMAIN`) leva de volta ao pedido, à frente do
+2. Sem sessão, o pedido fica na sessão do app (`OAuthServer::PENDING`, 15 min) e a pessoa vai ao login ou ao cadastro do
+   app. Ao concluir (senha, Google, código por SMS ou cadastro), o `LoginHandoffs::complete` leva de volta ao pedido, à frente do
    destino do cadastro (início ou Plano e cobrança); a mensagem de boas-vindas segue. A confirmação do celular
    (`EnsurePhoneVerified`) vem antes e volta ao pedido pelo `url.intended`.
 3. Tela de consentimento (`Pages/OAuth/Authorize.vue`, sempre exibida): o aplicativo e o endereço de retorno, a conta e
@@ -124,7 +123,7 @@ eventos e um segredo próprios (`oauth_clients.events_url` e `events_secret`, ci
 | Recusa no "acessar como" e para quem não é administrador | D4 | `test_refusals_for_superadmin_impersonation_...` |
 | Superadmin administrador de uma conta conecta por ela, com a API no escopo da conta | token pessoal | `test_superadmin_who_is_admin_of_an_account_...` |
 | Nenhuma volta aberta: o pedido guardado só leva ao `/oauth/authorize` do próprio app (`LoginHandoffs::appPath`) | RFC 9700 §4.11 | `test_guest_is_sent_to_login_or_signup_...` |
-| Login pela janela com `AUTH_DOMAIN` ligado e desligado, cadastro (também pelo Google) e celular voltando ao consentimento | — | `OAuthLoginFlowTest`, `OAuthServerTest` |
+| Login pela janela, cadastro (também pelo Google) e celular voltando ao consentimento | — | `OAuthLoginFlowTest`, `OAuthServerTest` |
 | Limitadores nas rotas novas e balde por conexão na API | — | `test_each_connection_has_its_own_rate_limit_bucket` |
 
 O cliente faz a parte dele: o aplicativo conectado prende o `state` à sessão, confere o `iss`, usa `postMessage` com a origem exata
@@ -132,7 +131,7 @@ O cliente faz a parte dele: o aplicativo conectado prende o `state` à sessão, 
 
 ## Cabeçalhos
 
-O `secure.` (`SecureHeaders`) e o app (`AppHeaders`) não definem `Cross-Origin-Opener-Policy`, e as telas do fluxo
+O app (`AppHeaders`) não define `Cross-Origin-Opener-Policy`, e as telas do fluxo
 continuam assim: com COOP, a janela aberta pelo aplicativo perderia o vínculo com quem a abriu (MDN). A tela de
 consentimento define `Cache-Control: no-store`, `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors
 'none'` e `Referrer-Policy: no-referrer`.
@@ -148,7 +147,7 @@ O `client_id`, o `client_secret` e o segredo dos eventos vão para o Orvya (`ODS
 
 ## Testes
 
-`tests/Feature/OAuthServerTest.php` (sem `AUTH_DOMAIN`), `OAuthLoginFlowTest.php` (com `UsesAuthDomain`),
+`tests/Feature/OAuthServerTest.php`, `OAuthLoginFlowTest.php`,
 `OAuthEventsTest.php` (eventos, aba e Superadmin) e o caso `test_connected_app_notices_...` do
 `NotificationCenterTest`; os passos comuns ficam em `tests/Concerns/UsesOAuth.php`. O contrato com o Orvya é gravado
 em fixtures pelo `OAuthFixturesTest` (`OAUTH_FIXTURES_OUT=<pasta>`).

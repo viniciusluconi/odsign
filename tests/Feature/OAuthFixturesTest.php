@@ -11,7 +11,6 @@ use App\Models\User;
 use App\Services\FeatureManager;
 use App\Services\OAuth\OAuthServer;
 use App\Services\WebhookDispatcher;
-use App\Support\AuthDomain;
 use App\Support\OutboundUrl;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Http;
@@ -94,7 +93,7 @@ class OAuthFixturesTest extends TestCase
         $corporate = $this->account('Corporate', ['price' => 177.38, 'max_envelopes_month' => 300, 'max_whatsapp_month' => null, 'max_sms_month' => 0, 'max_users' => null]);
         $verifier = Str::random(64);
         $this->actingAs($corporate)->get($this->authorizeUrl($verifier))->assertOk();
-        $deny = $this->post(AuthDomain::appUrl('/oauth/authorize'), ['authorization' => OauthAuthorization::latest('id')->first()->id, 'decision' => 'deny']);
+        $deny = $this->post(url('/oauth/authorize'), ['authorization' => OauthAuthorization::latest('id')->first()->id, 'decision' => 'deny']);
         $this->save('authorize-denied', ['redirect' => $deny->headers->get('Location'), 'query' => $this->returnQuery($deny)]);
         $code = $this->approve($corporate, $verifier);
         $this->save('authorize-allowed', ['query' => ['code' => '<código de 48 caracteres>', 'state' => 'estado-do-cliente-123', 'iss' => OAuthServer::issuer()], 'code_pattern' => '^[A-Za-z0-9]{48}$']);
@@ -152,7 +151,7 @@ class OAuthFixturesTest extends TestCase
 
         // Revogação pelo próprio aplicativo (sempre 200).
         auth()->guard('web')->logout();
-        $this->response('revoke', $this->post(AuthDomain::appUrl('/oauth/revoke'), ['token' => $internalTokens['refresh_token'], 'token_type_hint' => 'refresh_token'], [
+        $this->response('revoke', $this->post(url('/oauth/revoke'), ['token' => $internalTokens['refresh_token'], 'token_type_hint' => 'refresh_token'], [
             'Authorization' => 'Basic '.base64_encode($this->client->client_id.':'.$this->clientSecret), 'Accept' => 'application/json',
         ])->assertOk());
 

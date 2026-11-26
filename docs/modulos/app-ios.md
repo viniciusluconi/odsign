@@ -9,11 +9,11 @@ o código em `ios/` e o caminho até a App Store sem Mac. Estratégia e regras d
 O app nunca vê a senha: abre o login de sempre no navegador do sistema e recebe um token próprio do aparelho.
 
 ```
-App                          app.odsign.com.br             secure.odsign.com.br             API do app
+App                          app.odsign.com.br                                              API do app
  | PKCE (verificador, desafio S256)
  |-- ASWebAuthenticationSession (efêmera) --> GET /app/entrar?challenge=…&method=S256&aparelho=…
  |                             grava app_logins (estado, desafio)
- |                             302 --> /login?state=…  ---->  tela de login (sem Google e sem cadastro)
+ |                             302 --> /login  ------------>  tela de login (sem Google e sem cadastro)
  |                                                            senha ou código por SMS
  |                                                            LoginHandoffs::complete -> AppLogins::complete
  | <---------------- odsign://entrar?code=… (ou ?erro=conta|bloqueado|suspensa|plano|celular) ---------------
@@ -21,15 +21,15 @@ App                          app.odsign.com.br             secure.odsign.com.br 
  | <-- 201 {token, data: me} ------------------------------------------------------------------- token do aparelho
 ```
 
-- `App\Services\Auth\AppLogins`: `start` (pedido, 15 min), `pending` (o login em andamento é do app? pelo estado na
-  sessão do secure. ou, sem `AUTH_DOMAIN`, pela marca `login.app` na sessão do app), `complete` (código de 48
+- `App\Services\Auth\AppLogins`: `start` (pedido, 15 min), `pending` (o login em andamento é do app? pela marca
+  `login.app` na sessão do app), `complete` (código de 48
   caracteres, **120 s**, só o hash), `exchange` (confere `BASE64URL(SHA-256(verificador))`, consome uma vez; verificador
   errado não gasta o código), `refusal` (sem conta ou Superadmin → `conta`; usuário bloqueado; conta aguardando plano ou
   suspensa: o app segue a regra da API, `isActive`; com a confirmação do celular obrigatória e o celular não confirmado →
   `celular`, como o `EnsurePhoneVerified` do site).
 - `LoginHandoffs::complete` passa a vez para o `AppLogins` quando há login do app pendente: continua valendo "toda
   entrada passa por `LoginHandoffs::complete`".
-- Tabela `app_logins` (limpa todo dia com `model:prune`, junto do `login_handoffs`).
+- Tabela `app_logins` (limpa todo dia com `model:prune`).
 - `LoginController::show` manda `google` e `signup` falsos no login do app (regra 4.8 e app sem cadastro). Desde
   14/11/2026, o endereço direto `/google` também não leva ao Google com um login do app pendente
   (`GoogleController::redirect` volta ao login com "Entrar com o Google não está disponível no app.").
@@ -133,7 +133,7 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
 
 ## 7. Testes
 
-- Servidor: `tests/Feature/MobileAppLoginTest.php` (login com e sem `AUTH_DOMAIN`, PKCE, uso único, prazo, recusas),
+- Servidor: `tests/Feature/MobileAppLoginTest.php` (login, PKCE, uso único, prazo, recusas),
   `MobileAppApiTest.php` (envio sem campos, listas, assinar agora, reenviar, anular, arquivos, notificações só de
   envelopes, push com JWT conferido e token morto, Universal Links, tokens que não se cruzam, conta suspensa, exclusão,
   recentes, nada de plano) e `MobileAppFixturesTest.php`; o novo aviso da equipe em `NotificationCenterTest.php`.
@@ -166,4 +166,4 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-App do iPhone (`ios/`, desde 14/11/2026; estratégia e regras da App Store em `docs/estrategia-app-ios.md`, técnica em `docs/modulos/app-ios.md`, comandos em `ios/README.md`): SwiftUI, iOS 17+, só iPhone e modo claro; núcleo `ios/ODSignCore` só com Foundation (modelos, cliente, PKCE, telefone igual ao `App\Support\Phone`, dados de exemplo; testes no Linux com `docker run swift:6.2-noble`), projeto pelo XcodeGen (`ios/project.yml`, `.xcodeproj` fora do git) e marca por `php ios/scripts/brand.php` (DM Sans dos TTF de `resources/fonts`, ícone do app de `06-icone-app`); ícones Bootstrap Icons pelo gerador do app web, `node scripts/icons/build.mjs` ("ios" no `scripts/icons/map.json`: os mesmos nomes, `Icon("Nome", size:)`, sempre em contorno, um imageset vetorial por tamanho natural; `docs/design-system.md` › Ícones); nunca SF Symbols. É complemento gratuito de serviço B2B (regra 3.1.3(c); a 3.1.3(f) não cobre mais assinatura eletrônica): nada de plano, preço, teste grátis, cadastro ou compra no app nem nas respostas da API do app (`MobileApp::neutral`/`neutralReason`). Login do app pelo navegador do sistema com PKCE (`/app/entrar` → login do secure. sem Google e sem cadastro → `odsign://entrar?code=`): `AppLogins`, chamado pelo `LoginHandoffs::complete`, troca o código de 120 s em `POST /api/app/sessions` por token do aparelho (`api_tokens.kind = device`, `auth.token:device`; o token pessoal não abre o app e vice-versa; conta parada = 403 `inactive`, sem desconectar). API do app em `/api/app/*` (nomes `mobile.*`, fora do contrato da API v1), conferida e gravada como fixtures do núcleo pelo `MobileAppFixturesTest` (`MOBILE_FIXTURES_OUT`). Push = o aviso de envelope do sino (`MobileApp::NOTIFICATION_TYPES`, não informativo, preferência "no app") por `PushNotifications`/`ApnsClient` (credenciais lidas na hora: integração `apns` ou `IOS_TEAM_ID`/`APNS_*`), só com o tipo do aviso até a Apple valer como suboperadora (`LegalInfo::appleSubprocessor`, 14/12/2026, documentos legais 2.7); Universal Links pelo `/.well-known/apple-app-site-association` (com `IOS_TEAM_ID`); Excluir minha conta é pedido à equipe (`platform.account_deletion`). Conta da revisão da Apple: `php artisan ios:review-account` (`ReviewAccount`; marca `accounts.settings.app_review`, cortesia, exemplos com destinatários em example.com e os e-mails retidos; rodar de novo antes de cada envio; saída com a senha só em `ios/signing/`). CI em `.github/workflows/ios.yml` (núcleo no Linux a cada push; simulador, capturas e TestFlight no `macos-26` só por disparo manual ou tag `ios-v*`); certificado e perfil sem Mac por `php ios/scripts/asc.php` (arquivos em `ios/signing/`, fora do git). Mudou a API do app = fixtures + testes do núcleo; tela nova = só APIs do iOS 17 (o app só compila no CI).
+App do iPhone (`ios/`, desde 14/11/2026; estratégia e regras da App Store em `docs/estrategia-app-ios.md`, técnica em `docs/modulos/app-ios.md`, comandos em `ios/README.md`): SwiftUI, iOS 17+, só iPhone e modo claro; núcleo `ios/ODSignCore` só com Foundation (modelos, cliente, PKCE, telefone igual ao `App\Support\Phone`, dados de exemplo; testes no Linux com `docker run swift:6.2-noble`), projeto pelo XcodeGen (`ios/project.yml`, `.xcodeproj` fora do git) e marca por `php ios/scripts/brand.php` (DM Sans dos TTF de `resources/fonts`, ícone do app de `06-icone-app`); ícones Bootstrap Icons pelo gerador do app web, `node scripts/icons/build.mjs` ("ios" no `scripts/icons/map.json`: os mesmos nomes, `Icon("Nome", size:)`, sempre em contorno, um imageset vetorial por tamanho natural; `docs/design-system.md` › Ícones); nunca SF Symbols. É complemento gratuito de serviço B2B (regra 3.1.3(c); a 3.1.3(f) não cobre mais assinatura eletrônica): nada de plano, preço, teste grátis, cadastro ou compra no app nem nas respostas da API do app (`MobileApp::neutral`/`neutralReason`). Login do app pelo navegador do sistema com PKCE (`/app/entrar` → login de sempre, sem Google e sem cadastro → `odsign://entrar?code=`): `AppLogins`, chamado pelo `LoginHandoffs::complete`, troca o código de 120 s em `POST /api/app/sessions` por token do aparelho (`api_tokens.kind = device`, `auth.token:device`; o token pessoal não abre o app e vice-versa; conta parada = 403 `inactive`, sem desconectar). API do app em `/api/app/*` (nomes `mobile.*`, fora do contrato da API v1), conferida e gravada como fixtures do núcleo pelo `MobileAppFixturesTest` (`MOBILE_FIXTURES_OUT`). Push = o aviso de envelope do sino (`MobileApp::NOTIFICATION_TYPES`, não informativo, preferência "no app") por `PushNotifications`/`ApnsClient` (credenciais lidas na hora: integração `apns` ou `IOS_TEAM_ID`/`APNS_*`), só com o tipo do aviso até a Apple valer como suboperadora (`LegalInfo::appleSubprocessor`, 14/12/2026, documentos legais 2.7); Universal Links pelo `/.well-known/apple-app-site-association` (com `IOS_TEAM_ID`); Excluir minha conta é pedido à equipe (`platform.account_deletion`). Conta da revisão da Apple: `php artisan ios:review-account` (`ReviewAccount`; marca `accounts.settings.app_review`, cortesia, exemplos com destinatários em example.com e os e-mails retidos; rodar de novo antes de cada envio; saída com a senha só em `ios/signing/`). CI em `.github/workflows/ios.yml` (núcleo no Linux a cada push; simulador, capturas e TestFlight no `macos-26` só por disparo manual ou tag `ios-v*`); certificado e perfil sem Mac por `php ios/scripts/asc.php` (arquivos em `ios/signing/`, fora do git). Mudou a API do app = fixtures + testes do núcleo; tela nova = só APIs do iOS 17 (o app só compila no CI).

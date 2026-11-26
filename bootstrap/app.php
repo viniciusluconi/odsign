@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\Mobile\SiteAssociationController;
-use App\Http\Controllers\RobotsController;
 use App\Http\Middleware\AppHeaders;
 use App\Http\Middleware\AuthenticateToken;
 use App\Http\Middleware\EnsureFeature;
@@ -12,18 +11,13 @@ use App\Http\Middleware\EnsureTokenScope;
 use App\Http\Middleware\ExpireImpersonation;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\PublicHeaders;
-use App\Http\Middleware\RequireLoginState;
 use App\Http\Middleware\ScanUploads;
-use App\Http\Middleware\SecureHeaders;
-use App\Http\Middleware\SecureSession;
 use App\Http\Middleware\SetTenant;
 use App\Models\ApiToken;
 use App\Models\AppLogin;
-use App\Models\LoginHandoff;
 use App\Models\OauthAuthorization;
 use App\Models\OauthRefreshToken;
 use App\Services\Storage\DocumentStorageException;
-use App\Support\AuthDomain;
 use App\Support\Hosting;
 use App\Support\Queues;
 use Illuminate\Console\Scheduling\Schedule;
@@ -49,18 +43,6 @@ return Application::configure(basePath: dirname(__DIR__))
             // Domínio curto dos links da assinatura (ods.li): só redirecionamentos para o app (routes/short.php).
             if (trim((string) config('site.short_domain')) !== '') {
                 Route::middleware('short')->domain(config('site.short_domain'))->name('short.')->group(base_path('routes/short.php'));
-            }
-            // Endereço do login (secure.odsign.com.br): entrar, cadastro e senha (routes/secure.php), com sessão e cabeçalhos
-            // próprios e um "pega-tudo" no fim que leva qualquer outro caminho para o app. Sem AUTH_DOMAIN, as mesmas rotas
-            // ficam no app (routes/web.php).
-            if ($auth = AuthDomain::host()) {
-                Route::middleware([SecureSession::class, 'web', SecureHeaders::class])->domain($auth)->group(function () {
-                    Route::group([], base_path('routes/secure.php'));
-                    // robots.txt próprio: o login e o cadastro podem ser indexados; o resto, não (antes caía no do app).
-                    Route::get('/robots.txt', [RobotsController::class, 'secure'])->name('secure.robots');
-                    Route::get('/', fn () => redirect()->route('login'))->name('secure.home');
-                    Route::any('/{any}', fn (Request $request) => redirect()->away(AuthDomain::appUrl($request->getRequestUri())))->where('any', '.*')->name('secure.fallback');
-                });
             }
             Route::middleware('api')->prefix('api')->group(base_path('routes/api.php'));
             // Troca de código, renovação e revogação do OAuth (aplicativos conectados): servidor a servidor, sem sessão.
@@ -98,11 +80,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'auth.token' => AuthenticateToken::class,
             'scope' => EnsureTokenScope::class,
             'phone.verified' => EnsurePhoneVerified::class,
-            'login.state' => RequireLoginState::class,
         ]);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: AuthenticateToken::class);
-        // Com o endereço do login, quem não entrou passa pelo /entrar do app, que cria o estado e manda ao secure.
-        $middleware->redirectGuestsTo(fn () => AuthDomain::entryUrl());
+        $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn () => route('home'));
     })
     ->withSchedule(function (Schedule $schedule): void {
@@ -128,10 +108,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('billing:canceled-plans')->dailyAt('12:00')->withoutOverlapping();
         $schedule->command('sms:sync')->hourly();
         $schedule->command('signup:prune')->dailyAt('04:00');
-        // Repasses do login (código de uso único do secure. para o app), logins do app do celular e pedidos de autorização
+        // Logins do app do celular e pedidos de autorização
         // OAuth com mais de um dia; tokens do app do celular parados há 180 dias, access tokens OAuth vencidos e refresh
         // tokens vencidos, gastos ou revogados.
-        $schedule->command('model:prune', ['--model' => [LoginHandoff::class, AppLogin::class, ApiToken::class, OauthAuthorization::class, OauthRefreshToken::class]])->dailyAt('04:10');
+        $schedule->command('model:prune', ['--model' => [AppLogin::class, ApiToken::class, OauthAuthorization::class, OauthRefreshToken::class]])->dailyAt('04:10');
         // Sino: convites pelo celular que não chegaram e certificado do selo vencendo; de madrugada, a limpeza (90 dias).
         $schedule->command('notifications:sweep')->everyFiveMinutes()->withoutOverlapping();
         $schedule->command('notifications:prune')->dailyAt('04:30');

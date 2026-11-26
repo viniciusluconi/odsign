@@ -7,21 +7,19 @@ use App\Http\Controllers\SignupController;
 use Illuminate\Support\Facades\Route;
 
 /*
- * Entrar, cadastro público e recuperação de senha. Com AUTH_DOMAIN (secure.odsign.com.br), estas rotas ficam no
- * endereço do login (registradas em bootstrap/app.php) e terminam no app pelo repasse de uso único
- * (App\Services\Auth\LoginHandoffs); sem ele, ficam no app (incluídas por routes/web.php), como antes.
- * As telas que terminam no app pedem o estado criado por ele (login.state); os nomes das rotas não mudam.
+ * Entrar, cadastro público e recuperação de senha, no próprio app (incluídas por routes/web.php). Toda entrada termina
+ * no App\Services\Auth\LoginHandoffs::complete.
  */
 Route::middleware('guest')->group(function () {
     // Cadastro público (Experimente grátis): e-mail → dados → código por SMS; a conta só nasce depois do código.
-    Route::get('/cadastro', [SignupController::class, 'show'])->middleware('login.state:signup')->name('signup');
+    Route::get('/cadastro', [SignupController::class, 'show'])->name('signup');
     Route::post('/cadastro', [SignupController::class, 'start'])->middleware('throttle:10,1')->name('signup.start');
     Route::post('/cadastro/dados', [SignupController::class, 'details'])->middleware('throttle:10,1')->name('signup.details');
     Route::post('/cadastro/codigo', [SignupController::class, 'verify'])->middleware('throttle:10,1')->name('signup.verify');
     Route::post('/cadastro/reenviar', [SignupController::class, 'resend'])->middleware('throttle:10,1')->name('signup.resend');
     Route::post('/cadastro/alterar', [SignupController::class, 'edit'])->middleware('throttle:10,1')->name('signup.edit');
     Route::post('/cadastro/recomecar', [SignupController::class, 'restart'])->middleware('throttle:10,1')->name('signup.restart');
-    Route::get('/login', [LoginController::class, 'show'])->middleware('login.state:login')->name('login');
+    Route::get('/login', [LoginController::class, 'show'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login');
     // Entrar com código por SMS: o e-mail digitado no login; o código vai ao celular confirmado da conta.
     Route::post('/login/sms', [LoginController::class, 'sendSms'])->middleware('throttle:login')->name('login.sms');
@@ -38,7 +36,7 @@ Route::middleware('guest')->group(function () {
     Route::post('/redefinir-senha', [PasswordController::class, 'reset'])->name('password.update');
     // Continuar com o Google (App\Services\Auth\GoogleLogin): ida e volta pelo Google e, numa conta já usada, a
     // confirmação única do vínculo com a senha atual ou o código por SMS.
-    Route::get('/google', [GoogleController::class, 'redirect'])->middleware(['login.state:login', 'throttle:20,1'])->name('google.redirect');
+    Route::get('/google', [GoogleController::class, 'redirect'])->middleware('throttle:20,1')->name('google.redirect');
     Route::get('/google/retorno', [GoogleController::class, 'callback'])->middleware('throttle:20,1')->name('google.callback');
     Route::get('/google/vincular', [GoogleController::class, 'confirmForm'])->name('google.confirm');
     Route::post('/google/vincular/senha', [GoogleController::class, 'confirmPassword'])->middleware('throttle:login')->name('google.confirm.password');
@@ -48,7 +46,7 @@ Route::middleware('guest')->group(function () {
 });
 
 // Link para criar a senha (convite de usuário, "Enviar link para criar nova senha" e Meu perfil; App\Services\Auth\
-// PasswordLinks): assinado, vale por 7 dias e uma vez só. Fora do guest: sem o endereço do login, abre também com a sessão
+// PasswordLinks): assinado, vale por 7 dias e uma vez só. Fora do guest: abre também com a sessão
 // do app aberta (o link de Meu perfil chega com a pessoa conectada); depois de criar, a entrada é pelo login.
 Route::middleware('throttle:20,1')->group(function () {
     Route::get('/criar-senha/{user}/{stamp}', [PasswordController::class, 'createForm'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->name('password.create');

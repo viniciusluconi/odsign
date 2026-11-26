@@ -12,8 +12,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="manifest" href="/site.webmanifest">
     <meta name="theme-color" content="#2F4BE3">
-    {{-- Nonce do Ziggy e do Vite só no endereço do login (CSP em App\Http\Middleware\SecureHeaders); no app, vazio. --}}
-    @routes(null, \Illuminate\Support\Facades\Vite::cspNonce())
+    @routes
     @vite(['resources/css/app.css', 'resources/js/app.ts'])
     @inertiaHead
 </head>

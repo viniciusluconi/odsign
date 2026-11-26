@@ -13,7 +13,6 @@ use App\Services\SignupService;
 use App\Services\Sms\SmsCodes;
 use App\Services\Sms\SmsService;
 use App\Services\Verification\VerificationCodes;
-use App\Support\AuthDomain;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -25,9 +24,8 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
- * Entrar com e-mail e senha ou com código por SMS (no celular confirmado da conta do e-mail digitado). Com o endereço do
- * login (AUTH_DOMAIN), a tela fica no secure. e a pessoa é só conferida lá: quem entra é o app, pelo repasse de uso
- * único (LoginHandoffs). O Superadmin entra só com e-mail e senha.
+ * Entrar com e-mail e senha ou com código por SMS (no celular confirmado da conta do e-mail digitado). A sessão é aberta
+ * pelo LoginHandoffs. O Superadmin entra só com e-mail e senha.
  */
 class LoginController extends Controller
 {
@@ -37,7 +35,7 @@ class LoginController extends Controller
     /** Pedidos de código para entrar por conexão (IP) e hora, existindo ou não a conta. */
     public const SMS_PER_IP_HOUR = 10;
 
-    /** Avisos que chegam pela URL (?aviso=), quando a mensagem vem de outro endereço (o app ou o retorno do login). */
+    /** Avisos que chegam pela URL (?aviso=), como o link de troca de e-mail. */
     public const NOTICES = [
         'expirou' => 'Sua tentativa de entrar expirou. Entre de novo.',
         'suspensa' => 'Conta suspensa. Fale com o suporte.',
@@ -80,7 +78,7 @@ class LoginController extends Controller
     {
         $credentials = $request->validate(['email' => ['required', 'email'], 'password' => ['required', 'string']]);
         $guard = Auth::guard('web');
-        // Só confere a senha: a sessão é aberta pelo LoginHandoffs (aqui mesmo ou, no secure., no app).
+        // Só confere a senha: a sessão é aberta pelo LoginHandoffs.
         if (! $guard->validate($credentials + ['status' => 'active'])) {
             $alertKey = 'security-login:'.hash('sha256', mb_strtolower(trim($credentials['email'])));
             if (RateLimiter::hit($alertKey, 600) === 5) {
@@ -181,6 +179,6 @@ class LoginController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return AuthDomain::enabled() ? AuthDomain::away(AuthDomain::entryUrl()) : redirect()->route('login');
+        return redirect()->route('login');
     }
 }
