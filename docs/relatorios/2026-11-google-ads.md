@@ -17,11 +17,25 @@ e FAQPage. `app.` e `secure.` seguem `noindex` (`AppHeaders`).
 
 A corrigir no site (Hostinger):
 
-1. **Organization com os dados do escritório**: o JSON-LD da página inicial traz o telefone `+554532262108` e o endereço
+1. ~~**Organization com os dados do escritório**~~ (corrigido em 25/11/2026, ver o item 4): o JSON-LD da página inicial traz o telefone `+554532262108` e o endereço
    Rua Cuiabá, 4624 (os do Frutuoso e Luconi Advogados no Perfil da Empresa). Trocar o telefone por `+554531890029` e
    tirar o endereço (o ODSign é atendimento online, "sem local físico" no Perfil da Empresa). Nome, telefone e site
    iguais no site e no Perfil ajudam o painel do Google.
-2. Verificar `odsign.com.br` por DNS no Search Console e enviar o sitemap (pendência de 18/11/2026).
+2. ~~Verificar `odsign.com.br` por DNS no Search Console e enviar o sitemap~~ (feito em 25/11/2026): propriedade de
+   domínio `sc-domain:odsign.com.br` na conta do dono, verificada pelo TXT `google-site-verification` que já estava na zona
+   da Hostinger (não remover); sitemap `https://odsign.com.br/sitemap.xml` enviado e aprovado no teste ao vivo; a página
+   inicial já está indexada. A CDN da Hostinger (`hcdn`) devolve 403 a quem se diz Googlebot/bingbot fora dos IPs deles:
+   para testar, use a Inspeção de URL, não o `curl`.
+3. Indexação conferida página a página (25/11/2026, Inspeção de URL): 36 das 42 páginas do sitemap (fora as três legais)
+   já estavam no Google, incluindo todas as dos anúncios e sitelinks (`/`, `/recursos/assinatura-eletronica`, `/planos`,
+   `/modelos`, `/seguranca`, `/solucoes/contabilidade`). Indexação **solicitada** para as 6 que faltavam: os cinco
+   `/comparar/*` ("Detectada, mas não indexada") e `/blog` ("Rastreada, mas não indexada": a listagem tem só 5 posts; mais
+   conteúdo ajuda). A URL final do anúncio é `https://odsign.com.br/`; `assinatura/eletronica` é só o caminho de exibição.
+4. O site é um app Laravel fora de git em `~/odsign-site` na conta `u949417175` (o `public_html` de `odsign.com.br` é um
+   link para `~/odsign-site/public`). O JSON-LD Organization (item 1) vem de `app/Support/SiteSchema.php`, linhas 19 a 28.
+   Corrigido com a autorização do dono (25/11/2026): telefone `+554531890029` e sem `address` (cópia do original em
+   `~/SiteSchema.php.bak-20261125`); conferido no ar (JSON-LD válido) e reindexação da página inicial solicitada. Como
+   o site não tem git, a correção só existe no servidor.
 
 ## Perfil da Empresa (ODSign, confirmado, "Empresa de Software", área de cobertura Brasil)
 
@@ -110,3 +124,41 @@ de 34 cliques por semana a R$ 2,06 (ele recomenda R$ 15,60/dia).
 
 Todos os textos vêm do site e da API pública em 25/11/2026 (Starter grátis por 30 dias sem cartão, Team a R$ 29, usuários,
 WhatsApp e armazenamento ilimitados). Mudou o catálogo, revise os anúncios.
+
+### Ajuste para a primeira página (25/11/2026, noite)
+
+Pedido do dono: aparecer na primeira página para as palavras-chave da campanha. Primeiro dia (até ~19h): 385 impressões,
+6 cliques, R$ 12,17, CPC médio R$ 2,03, CTR 1,56%; parcela de impressões **< 10%**, perdida por **classificação > 90%**
+(lance e qualidade, não orçamento); parte superior < 10%. Índice de qualidade e estimativas de lance ainda sem dados.
+
+Encontrado no ar, diferente do registrado acima: redes com **Parceiros de pesquisa e Display** ligados; 25 palavras-chave
+(cada frase também em ampla, mais "plataforma de assinatura digital" e "assinatura digital de documentos"); força do
+anúncio "Médio", URL final `odsign.com.br/assinatura/eletronica`. Os termos de pesquisa eram quase todos informativos
+("como assinar…", "como fazer assinatura…") ou de concorrentes e órgãos (ZapSign, Clicksign, Autentique, DocuSign, SEI,
+e-Notariado, Adobe, ICP, transferência de veículo).
+
+Feito:
+
+- Redes: só a Rede de Pesquisa do Google (Parceiros e Display desligados).
+- 29 negativas novas na campanha: como, fazer, faço, tutorial, zapsign, clicksign, autentique, docusign, d4sign, adobe,
+  acrobat, sei, notariado, enotariado, "e notariado", icp, transferência, transferencia, veículo, veiculo, detran,
+  "não aparece", golpe, papel, criar, [assina], [assine], [assinatura i], [assinatura].
+- As 12 palavras-chave em correspondência ampla **pausadas** (0 impressões; seguem as 13 em frase e exata).
+- Lance: **Parcela de impressões desejada**, parte superior da página, 70%, CPC máximo R$ 6,00 (antes Maximizar cliques
+  com teto de R$ 2,50, abaixo do lance de topo das principais).
+
+Lance de topo de página no Planejador (Brasil, nov/2025 a out/2026; menor a maior): assinatura eletrônica (33.100/mês)
+R$ 2,01 a 6,93; assinar documento online (6.600) R$ 1,65 a 8,31; assinar pdf online (3.600) R$ 0,97 a 4,29; plataforma de
+assinatura digital (1.600) R$ 4,83 a 31,15; assinatura digital online (1.000) R$ 1,40 a 6,54; assinatura digital de
+documentos (880) R$ 2,47 a 11,80; assinar contrato online (880) R$ 2,68 a 11,39; assinatura eletrônica de documentos (320)
+R$ 2,97 a 13,18; plataforma de assinatura eletrônica (90) R$ 6,04 a 29,33. Plano salvo no Planejador (ID 1446227106).
+
+Decisão do dono (mesma noite): **manter R$ 10/dia** por 7 dias como teste e concentrar a verba. Feito: pausadas as 4 de
+menor intenção ("assinar documento online", "assinar pdf online", "assinatura digital online", "assinar documento pelo
+celular"; seguem 9 em frase e exata) e programação de **segunda a sexta, 08:00 às 19:00** (horário de Brasília).
+Esperado em 7 dias: 15 a 20 cliques no topo, CTR e CPC reais no topo, parcela perdida por orçamento × classificação e,
+provavelmente, o Índice de qualidade de [assinatura eletrônica]; as informações do leilão só aparecem com parcela ≥ 10%.
+
+Pendente: subir o orçamento conforme a parcela perdida por orçamento depois dos 7 dias; trocar dois títulos do anúncio por "Plataforma de
+Assinatura" e "Assinar Documento Online" para subir a relevância (o anúncio editado volta à análise); com 7 dias de dados,
+rever parcela perdida por orçamento × classificação, o Índice de qualidade e as informações do leilão.

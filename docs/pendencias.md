@@ -77,8 +77,8 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
 - Esperando o dono: o bloco `/orvya` no Caddy (item 3.1); a recompensa da indicação (o código por conta e a antifraude
   só depois dela); o percentual padrão da comissão de parceiros; revisar e publicar a Política de privacidade 2.11
   (`docs/legal/privacidade-2.11.md`) e só então ligar os identificadores de clique (`marketing.click_ids`) e o envio de
-  conversões (Superadmin › Integrações: Meta, Google Ads e Microsoft Ads); verificar os domínios por DNS no Search
-  Console e no Bing (IndexNow fica como opção). As páginas novas (soluções reescritas e de contabilidade, modelos, guias,
+  conversões (Superadmin › Integrações: Meta, Google Ads e Microsoft Ads); verificar o domínio no Bing (IndexNow fica como opção;
+  o Search Console foi verificado e recebeu o sitemap em 25/11/2026, `docs/relatorios/2026-11-google-ads.md`). As páginas novas (soluções reescritas e de contabilidade, modelos, guias,
   comparativos e parceiros) foram publicadas em 18/11/2026 a pedido do dono; os comparativos usam dados de 15/11/2026 e
   precisam de nova conferência quando os concorrentes mudarem (a data aparece na página).
 - Textos do site atual a decidir: `resources/site/content.php` e o artigo **Forma de autenticação** dizem que o ODSign
