@@ -105,3 +105,91 @@
     --sidebar-w: 16rem;
     --drawer-w: 480px;
 }
+
+/*
+ * Windows 11 (Fluent 2 / WinUI 3, File Explorer), o design do aplicativo e do Superadmin desde 26/11/2026. Os valores são
+ * os recursos de tema do WinUI (Common Styles, tema claro e escuro) já compostos sobre o fundo, com a cor de destaque
+ * padrão do Windows. workspace.css mapeia estes tokens nos papéis do app dentro de :root[data-ods-workspace]; a
+ * assinatura e as páginas públicas seguem com a paleta oficial acima.
+ */
+:root {
+    --win-font-text: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', 'Selawik', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --win-font-display: 'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', 'Selawik', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+
+    /* Tema claro: Mica, camadas, cartões e controles. */
+    --win-light-mica: #f3f3f3;
+    --win-light-mica-alt: #eaeaea;
+    --win-light-layer: #f9f9f9;
+    --win-light-card: #ffffff;
+    --win-light-control: #fbfbfb;
+    --win-light-control-hover: #f6f6f6;
+    --win-light-control-pressed: #f5f5f5;
+    --win-light-flyout: #fcfcfc;
+    --win-light-text-1: #1b1b1b;
+    --win-light-text-2: #5f5f5f;
+    --win-light-text-3: #8a8a8a;
+    --win-light-text-disabled: #a0a0a0;
+    --win-light-stroke-card: #e5e5e5;
+    --win-light-stroke-divider: #ebebeb;
+    --win-light-stroke-control: #e5e5e5;
+    --win-light-stroke-control-2: #cccccc;
+    --win-light-stroke-strong: #868686;
+    --win-light-accent: #005fb8;
+    --win-light-accent-hover: #1a6fbf;
+    --win-light-accent-pressed: #3381c6;
+    --win-light-accent-text: #003e92;
+    --win-light-accent-subtle: #e5f3ff;
+    --win-light-accent-selected: #cce8ff;
+    --win-light-on-accent: #ffffff;
+    --win-light-success: #0f7b0f;
+    --win-light-success-bg: #dff6dd;
+    --win-light-caution: #9d5d00;
+    --win-light-caution-bg: #fff4ce;
+    --win-light-critical: #c42b1c;
+    --win-light-critical-bg: #fde7e9;
+    --win-light-attention-bg: #f6f6f6;
+
+    /* Tema escuro. */
+    --win-dark-mica: #202020;
+    --win-dark-mica-alt: #1a1a1a;
+    --win-dark-layer: #272727;
+    --win-dark-card: #2b2b2b;
+    --win-dark-control: #2d2d2d;
+    --win-dark-control-hover: #323232;
+    --win-dark-control-pressed: #272727;
+    --win-dark-flyout: #2c2c2c;
+    --win-dark-text-1: #ffffff;
+    --win-dark-text-2: #c5c5c5;
+    --win-dark-text-3: #9e9e9e;
+    --win-dark-text-disabled: #727272;
+    --win-dark-stroke-card: #1d1d1d;
+    --win-dark-stroke-divider: #383838;
+    --win-dark-stroke-control: #353535;
+    --win-dark-stroke-control-2: #3f3f3f;
+    --win-dark-stroke-strong: #9a9a9a;
+    --win-dark-accent: #60cdff;
+    --win-dark-accent-hover: #5abce9;
+    --win-dark-accent-pressed: #52a9d2;
+    --win-dark-accent-text: #99ebff;
+    --win-dark-accent-subtle: #2a3a46;
+    --win-dark-accent-selected: #31495a;
+    --win-dark-on-accent: #000000;
+    --win-dark-success: #6ccb5f;
+    --win-dark-success-bg: #393d1b;
+    --win-dark-caution: #fce100;
+    --win-dark-caution-bg: #433519;
+    --win-dark-critical: #ff99a4;
+    --win-dark-critical-bg: #442726;
+    --win-dark-attention-bg: #2e2e2e;
+
+    /* Sombras, cantos e movimento do Fluent (iguais nos dois temas, com a opacidade do preto). */
+    --win-black: #000000;
+    --win-white: #ffffff;
+    --win-shadow-card: 0 2px 4px color-mix(in srgb, var(--win-black) 4%, transparent);
+    --win-shadow-tooltip: 0 4px 8px color-mix(in srgb, var(--win-black) 14%, transparent);
+    --win-shadow-flyout: 0 8px 16px color-mix(in srgb, var(--win-black) 14%, transparent);
+    --win-shadow-dialog: 0 32px 64px color-mix(in srgb, var(--win-black) 19%, transparent), 0 2px 21px color-mix(in srgb, var(--win-black) 15%, transparent);
+    --win-radius-control: 4px;
+    --win-radius-overlay: 8px;
+    --win-ease: cubic-bezier(0, 0, 0, 1);
+}

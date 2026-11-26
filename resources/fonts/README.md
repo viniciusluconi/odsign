@@ -1,5 +1,17 @@
 # Fontes do ODSign
 
+**Windows 11 no aplicativo e no Superadmin (26/11/2026, pedido do dono).** Lá a interface usa a **Segoe UI Variable**
+do próprio Windows (Text no texto, Display nos títulos), chamada pelo nome da família instalada e nunca servida: a
+licença da Microsoft não permite distribuir a Segoe. Fora do Windows entra a **Selawik** (`web/selawik/`), a fonte aberta
+da Microsoft feita para substituir a Segoe UI, com as mesmas larguras e métricas (SIL Open Font License 1.1, texto em
+`web/selawik/OFL.txt`). Os WOFF2 são os da versão 1.01 (github.com/microsoft/Selawik, "Selawik_Release.zip"), sem
+alteração: Light (300), Semilight (350), Regular (400), Semibold (600) e Bold (700), cerca de 15 KB cada, com o latim
+completo do português (sem o sinal de menos U+2212, que cai na fonte seguinte). Métricas verticais nativas, como no
+Windows. As pilhas ficam em `resources/css/tokens.css` (`--win-font-text` e `--win-font-display`), e
+`resources/css/workspace.css` as põe no lugar da Amazon Ember dentro de `:root[data-ods-workspace]`.
+
+O resto (assinatura, páginas públicas, e-mails, PDFs e imagens geradas) segue como abaixo.
+
 Desde 25/11/2026 (decisão do dono) o app, o Superadmin, as páginas de assinatura, as páginas públicas, os e-mails, tudo o
 que o ODSign gera em PDF e as imagens geradas usam a **Amazon Ember** (Dalton Maag para a Amazon): **Amazon Ember** no texto e **Amazon Ember
 Display** nos títulos. Vieram do kit "Amazon Typefaces Complete Font Set" (março de 2020) enviado pelo dono.

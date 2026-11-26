@@ -24,11 +24,11 @@ const uid = useId();
             :aria-checked="!!model"
             :aria-describedby="description ? `${uid}-desc` : undefined"
             :disabled="disabled"
-            class="ods-hit relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200"
+            class="ods-switch ods-hit relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200"
             :class="model ? 'bg-accent-600' : 'bg-ink-500'"
             @click="model = !model"
         >
-            <span class="absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200" :class="model ? 'translate-x-4' : ''" />
+            <span class="ods-switch-knob absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200" :class="model ? 'translate-x-4' : ''" />
         </button>
         <span v-if="label || $slots.default">
             <span :id="`${uid}-label`"><slot>{{ label }}</slot></span>

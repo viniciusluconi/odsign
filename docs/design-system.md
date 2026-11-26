@@ -8,22 +8,37 @@ medições da análise de referência feita no início do projeto (11/2026), que
 
 Até 18/11/2026 este arquivo ficava em `docs/engenharia-reversa/DESIGN-SYSTEM.md`.
 
-## Interface compartilhada do aplicativo e do Superadmin
+## Windows 11
 
-As capturas do Efí Empresas fornecidas em 19/11/2026 orientam a disposição da interface web autenticada. O ODSign usa sua própria marca, os tons Ultramar, Névoa e Nanquim, as cores de situação da plataforma e a fonte Amazon Ember.
+Desde 26/11/2026 (pedido do dono) o aplicativo e o Superadmin usam o design system do **Windows 11**: o Fluent 2 do
+WinUI 3, com a organização do Explorador de Arquivos. A assinatura, as páginas públicas (`.ods-auth`), os e-mails, os PDFs
+e o iPhone seguem com a identidade do ODSign. Tudo fica em `:root[data-ods-workspace]` (`resources/css/workspace.css`),
+que mapeia os papéis do app (`ink-*`, `accent-*`, `surface`...) e as cores da paleta nos recursos de tema do WinUI
+(tokens `--win-*` de `resources/css/tokens.css`, claro e escuro); por isso as telas mudam sem mexer nelas.
 
 | Elemento | Aplicação no ODSign |
 |---|---|
-| Cabeçalho | Barra de 70 px com marca, Menu, busca, aparência, tamanho de texto, configurações, notificações e perfil. O perfil abre com foto ou iniciais, identificação e ações da pessoa conectada. O sino abre um painel de até 448 px na lateral direita, entre o cabeçalho e o rodapé da janela, com rolagem da lista e marcação de leitura. Nas abas internas, como Todas e Não lidas, um sublinhado indica a seleção. O foco por teclado fica dentro da aba. |
-| Navegação | Painel lateral de 240 a 312 px, separado do conteúdo por 16 a 32 px. O bloco escuro identifica a empresa ou o Superadmin. Os ícones e rótulos do primeiro nível ocupam as mesmas colunas nos links, grupos e itens com cadeado. A página atual tem uma barra vertical Ultramar. Envelopes › Pastas e Superadmin › Clientes expandem os subitens com recuo e destacam a página aberta. O mesmo botão Menu recolhe e expande a lateral. |
-| Superfícies e controles | Fundo de trabalho levemente tingido de Névoa, painéis com borda fina e raio de 8 px. A ação primária usa Ultramar e a secundária usa o contorno da marca. Os rótulos de campos simples e compostos usam 12 px, peso 500 e recuo de 12 px. As dicas ficam na linha do rótulo. Controles médios de 48 px, compactos de 36 px e alvo de toque de 44 px nos campos e botões de formulário. |
-| Tipografia | Título de página de 24 a 32 px, saudação de 22 a 26 px, título de seção de 16 px, controles e linhas de 14 px, legendas de 12 px. As contagens, datas e valores usam algarismos tabulares. |
-| Largura das páginas | Desde 22/11/2026, toda página do app e do Superadmin ocupa a coluna de conteúdo inteira, como o Início, no quadro centralizado de até 1.920 px (`.ods-frame`). Nada de `max-w-*` no contêiner da página, nas linhas de título (`SettingsLayout`), nas tabelas ou nos formulários; só os parágrafos de explicação mantêm a medida de leitura (`max-w-3xl`). |
-| Início | O app reúne envio, modelos e escolha de arquivo numa faixa de ações, seguida dos documentos que aguardam assinatura e da atividade recente. A coluna auxiliar traz o resumo da conta e os atalhos. O Dashboard administrativo usa a faixa para os recursos da plataforma, acompanhados de saúde e integrações. |
-| Listagens | `UiPageTabs` usa abas com ícone opcional, rolagem horizontal e indicação da visão atual. `UiFilterBar` reúne pesquisa e seletores com rótulos. Em Envelopes e no Log de atividades, **Filtrar** aplica a edição e **Mais filtros** abre os critérios adicionais. A paginação fica acima da tabela. O seletor de quantidade aparece nas telas que aceitam esse parâmetro. O menu de reticências reúne as ações da linha. A seleção de linhas exibe a contagem e as ações em uma barra fixa no rodapé. |
-| Preferências | Tema claro ou escuro e quatro escalas de texto (93,75%, 100%, 112,5% e 125%) por navegador. As preferências alcançam os menus, diálogos e o preparador do envelope. No celular, os controles de aparência ficam dentro do menu. |
+| Moldura | Como o Explorador: **barra de título** de 40 px na Mica (menu ☰, marca, a aba da página aberta com o ícone da seção e, à direita, aparência, tamanho do texto, configurações, notificações e perfil) e **barra de endereço** de 48 px na camada (Voltar, Avançar, Acima, Atualizar, o caminho e a pesquisa). Sem os botões de minimizar, maximizar e fechar. |
+| Caminho | `WorkspaceLayout` recebe `trail` do `AppLayout` (Início › seção do menu › subpágina ou pasta) e do `SuperadminLayout` (Superadmin › seção › Contas ou Usuários › página); o título do `UiPageHeader` entra no fim quando é outro (`resources/js/lib/pageTitle.ts`). Cada trecho leva à página dele; Acima vai ao anterior; Voltar e Avançar são os do navegador (a Navigation API diz se há para onde ir). No celular, ficam Voltar, Acima e os dois últimos trechos, e a lupa troca o caminho pela pesquisa. |
+| Navegação | Painel de navegação de 240 px, encostado à esquerda, com a divisória fina; recolhido, 48 px (o ☰ alterna). No topo, a conta (ou o Superadmin) com o ícone em círculo de destaque e o menu da conta. Linhas de 32 px com cantos de 4 px, o ícone de 20 px e o nome; os grupos (Envelopes › Pastas, Configurações, Clientes) abrem como a árvore do Explorador, com a seta de expandir à esquerda. O item aberto tem o fundo sutil e o traço de destaque de 3 × 16 px à esquerda. |
+| Conteúdo e barra de status | A área de conteúdo fica na camada (`--win-layer`), com os cartões brancos de borda fina e cantos de 8 px, sem sombra. No pé do app, a barra de status do Explorador (versão, quantos aguardam você, Verificar autenticidade). |
+| Cabeçalho da página | Título em Title (28/36, Segoe UI Variable Display, 600) e os comandos da página à direita (`.ods-command-bar`), como no Configurações. |
+| Controles | Altura de 32 px (compacto 28, grande 40; 44 no toque), cantos de 4 px. Botão padrão elevado (preenchimento claro, borda com o traço inferior mais escuro), de destaque (cor de destaque do Windows), sutil (sem fundo, realce ao passar) e hiperlink. Campos com o traço inferior forte e, no foco, o traço de destaque de 2 px embaixo (sem halo); rótulo acima em 14 px. Caixa de seleção e opção de 20 px; interruptor de 40 × 20. |
+| Menus, janelas e avisos | Menus e listas como o MenuFlyout: acrílico, borda fina, 8 px, sombra de 16 px, itens de 32 px com 4 px; a opção escolhida com o fundo sutil e o traço de destaque. Janelas como o ContentDialog: 8 px, título em Subtitle (20/28), os botões na faixa de baixo na Mica, em larguras iguais, e o fundo escurecido sem desfoque. Dicas como o ToolTip (camada clara, 12 px). Avisos rápidos como as notificações do Windows, no canto inferior direito. |
+| Abas | `UiPageTabs` e `UiTabs` como o SelectorBar: texto (e ícone), realce sutil ao passar e o traço de destaque de 16 px embaixo do item escolhido. |
+| Listas | Como o modo Detalhes do Explorador: cabeçalho de 32 px em 12 px secundário, com divisórias verticais entre as colunas; linhas de 40 px sem divisória, o azul-claro ao passar e o azul de seleção na linha marcada. Filtros, paginação e lista formam um painel só; a seleção em lote vira a barra de comandos no rodapé. |
+| Cores | Claro: Mica `#F3F3F3`, camada `#F9F9F9`, cartões `#FFFFFF`, texto `#1B1B1B`/`#5F5F5F`, destaque `#005FB8`. Escuro: Mica `#202020`, camada `#272727`, cartões `#2B2B2B`, texto branco/`#C5C5C5`, destaque `#60CDFF` com texto preto. Situações do InfoBar: sucesso `#0F7B0F`, atenção `#9D5D00`, crítico `#C42B1C` (no escuro, `#6CCB5F`, `#FCE100`, `#FF99A4`). |
+| Tipografia | Rampa do Windows: Caption 12/16, Body 14/20, Body Strong 14/20 600, Subtitle 20/28, Title 28/36. Texto na Segoe UI Variable Text e títulos na Segoe UI Variable Display (do próprio Windows, sem arquivo servido: a licença não permite distribuir a Segoe); fora do Windows, a **Selawik** (SIL OFL, da Microsoft, com as métricas da Segoe UI), servida pelo app. |
+| Ícones | **Fluent UI System Icons** (Microsoft, MIT, `@fluentui/svg-icons`), na grade de 20 × 20 e no traço regular, pelo mesmo `@/icons` (o mapa `web` de `scripts/icons/map.json`); as marcas que o Fluent não tem (WhatsApp) seguem no desenho do Bootstrap Icons. |
+| Foco | O de dois traços do Windows: 2 px por fora na cor do texto e 1 px por dentro na cor oposta. Nos campos, o traço de destaque de 2 px embaixo. |
+| Preferências | Tema claro ou escuro e quatro escalas de texto por navegador, com os botões de alternância do Windows; no celular, dentro do menu. |
+| Largura | A moldura ocupa a janela inteira (`.ods-frame` em 100%), com recuo de 16 a 36 px na área de conteúdo; as páginas seguem sem `max-w-*`. |
 
-O quadro, os painéis e os estados usam os tokens de `resources/css/tokens.css`, os componentes de `resources/js/Components/ui` e os estilos da área autenticada em `resources/css/workspace.css`. O catálogo de componentes fica em `/dev/ui` no ambiente local.
+O catálogo de componentes fica em `/dev/ui` no ambiente local.
+
+Antes de 26/11/2026 (a interface inspirada nas capturas do Efí Empresas, com a paleta e a marca do ODSign): cabeçalho de
+70 px com marca, Menu, busca e ferramentas; painel lateral flutuante com o bloco escuro da empresa e a barra Ultramar;
+controles de 48 px com raio de 8 px; foco com borda e halo de 3 px; fonte Amazon Ember; Bootstrap Icons.
 
 ## Medições históricas de referência
 
@@ -139,7 +154,7 @@ Fontes de assinatura: referência usa 8 fontes cursivas próprias ("1_DocuSign"�
 
 ## Ícones
 
-Bootstrap Icons 1.13.2 (MIT) fornece os SVGs locais. O catálogo em `scripts/icons/map.json` associa cada função ao desenho do pacote. O componente Vue de `@/icons` usa a grade original de 16 × 16, conserva os espaços internos e herda a cor do texto. Um ícone com rótulo acessível é anunciado como imagem. Os que acompanham um texto são decorativos.
+Na web (app, Superadmin e as páginas do navegador), desde 26/11/2026, os **Fluent UI System Icons** (Microsoft, MIT, `@fluentui/svg-icons` fixado no lockfile), na grade de 20 × 20 e no traço regular: o mapa `web` de `scripts/icons/map.json` dá o nome Fluent de cada função, e `scripts/icons/catalog.mjs` gera `resources/js/icons/index.ts` (o que não está no mapa `web`, como o WhatsApp, sai do Bootstrap na grade de 16 × 16). Bootstrap Icons 1.13.2 (MIT) segue nos e-mails, no iPhone e nos PDFs. O catálogo em `scripts/icons/map.json` associa cada função ao desenho do pacote. O componente Vue de `@/icons` usa a grade original de cada pacote, conserva os espaços internos e herda a cor do texto. Um ícone com rótulo acessível é anunciado como imagem. Os que acompanham um texto são decorativos.
 
 Escala (`IconSize` em `resources/js/icons/icon.ts`; o vue-tsc recusa outro valor):
 
@@ -200,6 +215,8 @@ Simplicidade (decisão de 15/11/2026; organização revista em 17/11/2026): envi
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
+No aplicativo e no Superadmin, desde 26/11/2026, as cores são as do Windows 11 (tokens `--win-*`, claro e escuro, em `resources/css/tokens.css`, mapeados nos papéis por `resources/css/workspace.css`; veja "Windows 11" acima). Na assinatura, nas páginas públicas, nos e-mails e nos PDFs:
+
 Cores: só a paleta oficial (branco, nanquim, ultramar, luz, névoa, grafite, selo + linha `#E4E3E4` + as de apoio do handoff `linha-tabela` #F0EEF4 e `rascunho` #F0EFF0; na trilha em PDF e nos e-mails, hex da paleta e das cores de apoio; exceção: as cores de feedback `success/danger/warning/info-*` mantêm os tons antigos para alertas, banners, toasts, badges e status; e o "G" do `GoogleIcon`, nas cores do Google, que a regra de marca do botão Continuar com o Google exige) em `resources/css/tokens.css`/`tokens.json`; a paleta padrão do Tailwind foi removida (`--color-*: initial`). Não use hex soltos nem `bg-[#...]`: use os tokens (`ink-*`, `accent-*`, `success-*`...) ou tintas da paleta. Links usam `accent-600` (ultramar), não `info-600`.
 
 ## E-mails
@@ -224,29 +241,29 @@ Avatares: pessoas usam `UiAvatar` (foto de perfil `avatar_url` ou iniciais); con
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-A escala de tipografia da seção **Tipografia** vale também para a assinatura, o site e o Superadmin. `font-sans` e `font-mono` usam a pilha iniciada pela Amazon Ember, e `font-display` a iniciada pela Amazon Ember Display. Códigos, IDs e valores numéricos usam `tabular-nums`.
+No aplicativo e no Superadmin (desde 26/11/2026), `font-sans` e `font-mono` usam a pilha da Segoe UI Variable Text e `font-display` a da Segoe UI Variable Display, com a Selawik servida pelo app fora do Windows (`--win-font-text` e `--win-font-display`), na rampa do Windows (seção "Windows 11"). Na assinatura e nas páginas públicas, a escala da seção **Tipografia**, com a pilha iniciada pela Amazon Ember e a Amazon Ember Display. Códigos, IDs e valores numéricos usam `tabular-nums`.
 
 ## Ícones (resumo)
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-Consulte a seção Ícones para o mapa do Bootstrap Icons, os tamanhos dos controles e os comandos de geração.
+Na web (`@/icons`), os Fluent UI System Icons de 20 × 20 desde 26/11/2026 (mapa `web` de `scripts/icons/map.json`); nos e-mails, no iPhone e nos PDFs, o Bootstrap Icons (mapa `app`). Consulte a seção Ícones para os tamanhos dos controles e os comandos de geração.
 
 ## Foco, cursor e tooltips
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-No app, no Superadmin e nas páginas públicas (entrar, recuperar a senha, cadastro, verificar documento e as demais em `.ods-auth`, desde 23/11/2026), o campo focado ou aberto tem borda de 1 px no tom de foco, halo de 3 px encostado à borda e rótulo realçado; botões e links ganham o mesmo halo no foco por teclado. O tema escuro (só no app e no Superadmin) usa Luz. O modo de cores forçadas usa o destaque do sistema. Os seletores alinham a lista às bordas do campo. A seleção múltipla mantém as opções abertas e indica a seleção parcial em **Marcar todos**. O período dos envelopes aceita datas digitadas e calendário por teclado. As regras ficam em `resources/css/workspace.css` e o foco das demais superfícies vem de `resources/css/app.css`.
+No app e no Superadmin (Windows 11, desde 26/11/2026), o foco por teclado é o de dois traços do Windows (2 px por fora na cor do texto, 1 px por dentro na cor oposta) e o campo focado ou aberto ganha o traço de destaque de 2 px embaixo, sem halo. Nas páginas públicas (entrar, recuperar a senha, cadastro, verificar documento e as demais em `.ods-auth`, desde 23/11/2026), o campo focado ou aberto tem borda de 1 px no tom de foco, halo de 3 px encostado à borda e rótulo realçado; botões e links ganham o mesmo halo no foco por teclado. O modo de cores forçadas usa o destaque do sistema. Os seletores alinham a lista às bordas do campo. A seleção múltipla mantém as opções abertas e indica a seleção parcial em **Marcar todos**. O período dos envelopes aceita datas digitadas e calendário por teclado. As regras ficam em `resources/css/workspace.css` e o foco das demais superfícies vem de `resources/css/app.css`.
 
 Cursor: mãozinha em tudo que é clicável e "não permitido" quando desabilitado, definido uma vez em `resources/css/app.css`; não adicione `cursor-pointer` nos componentes.
 
-Tooltips: visual único (fundo nanquim, texto branco) em `resources/js/lib/tooltip.ts`. Use a diretiva `v-tooltip` (`.truncated` para texto cortado, `.bottom` para abrir abaixo, `.right` à direita, como no menu lateral recolhido) ou `<UiTooltip>` em botões desabilitados; não use o atributo `title` como dica.
+Tooltips: visual único em `resources/js/lib/tooltip.ts` (fundo nanquim e texto branco; no app e no Superadmin, o ToolTip do Windows 11: camada clara, borda fina, 4 px e texto de 12 px, pela classe `ods-tooltip`). Use a diretiva `v-tooltip` (`.truncated` para texto cortado, `.bottom` para abrir abaixo, `.right` à direita, como no menu lateral recolhido) ou `<UiTooltip>` em botões desabilitados; não use o atributo `title` como dica.
 
 ## Celular e layout responsivo
 
 > Texto trazido do `CLAUDE.md` em 18/11/2026, quando ele passou a ter só as regras de uma linha e o índice. Ao mudar uma regra daqui, atualize também a linha do `CLAUDE.md`.
 
-Abaixo de 1024 px o menu ocupa a largura da janela sob o cabeçalho. A navegação fecha com Escape, ao mudar de página ou ao abrir outro painel. O foco retorna ao botão Menu. A busca abre pelo ícone no cabeçalho. No desktop, a preferência de menu recolhido é compartilhada pelas duas áreas e a lateral passa a 72 px. Os rótulos completos continuam disponíveis pelo teclado e pelo leitor de tela.
+Abaixo de 1024 px o menu ocupa a largura da janela sob o cabeçalho. A navegação fecha com Escape, ao mudar de página ou ao abrir outro painel. O foco retorna ao botão Menu. A busca abre pelo ícone no cabeçalho. No desktop, a preferência de menu recolhido é compartilhada pelas duas áreas e a lateral passa a 48 px (Windows 11). Os rótulos completos continuam disponíveis pelo teclado e pelo leitor de tela.
 
 Em 390 px as colunas do início se empilham. Abas rolam dentro da própria faixa, com a aba ativa à vista. Tabelas ocultam as colunas secundárias e repetem as informações essenciais sob o nome. A rolagem de tabelas largas fica no contêiner. O rodapé de `UiModal`, `UiDrawer` e `UiCard` empilha os botões no celular, com a ação principal acima de Cancelar. A página de detalhe do envelope mantém as ações de envio e assinatura junto do documento. Em Preparar (`FocusLayout`), abaixo de 640 px, as ações do fluxo (Descartar e **Enviar para assinatura**, **Enviar correções** ou **Salvar modelo**) saem do cabeçalho para uma barra fixa compacta embaixo, na zona do polegar, com a principal por último e na largura que sobra (desde 20/11/2026, revisão "App dos clientes").
 

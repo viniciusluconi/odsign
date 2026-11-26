@@ -24,7 +24,7 @@ function onKey(e: KeyboardEvent) {
 <template>
     <Teleport to="body">
         <Transition enter-from-class="opacity-0" leave-to-class="opacity-0" enter-active-class="transition duration-150" leave-active-class="transition duration-150">
-            <div v-if="open" class="fixed inset-0 z-40 bg-brand-950/30 backdrop-blur-[2px]" @mousedown.self="open = false">
+            <div v-if="open" class="ods-drawer-backdrop fixed inset-0 z-40 bg-brand-950/30 backdrop-blur-[2px]" @mousedown.self="open = false">
                 <aside
                     ref="panel"
                     role="dialog"

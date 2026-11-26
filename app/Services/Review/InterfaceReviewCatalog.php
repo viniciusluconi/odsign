@@ -30,7 +30,8 @@ final class InterfaceReviewCatalog
             - Ao centralizar, o visual das telas que já seguem o padrão continua o mesmo; mude só o que viola as regras.
             - APIs coerentes no kit: os mesmos nomes de props (size, tone, variant) e valores em todos, sem props nem slots mortos, comentário no topo de cada componente dizendo para que serve e como usar; componentes sem uso nenhum saem.
             - Nada fora dos tokens: hex soltos, bg-[#...], cores fora da paleta, tamanhos de ícone fora da escala IconSize, font-mono fora de código, cursor-pointer, focus:/focus-visible:/outline-none nos componentes, atributo title como dica (use v-tooltip), raios e sombras fora do design system.
-            - Tipografia: Amazon Ember (pilha de resources/css/tokens.css, inclusive em font-mono) nos pesos de docs/design-system.md, títulos e números grandes com font-display (Amazon Ember Display), números e dados técnicos com tabular-nums.
+            - Design: o app e o Superadmin seguem o Windows 11 (Fluent 2 e o Explorador de Arquivos, docs/design-system.md#windows-11), com os tokens --win-* mapeados em resources/css/workspace.css; a assinatura e as páginas de acesso seguem com a identidade do ODSign.
+            - Tipografia: no app e no Superadmin, a Segoe UI Variable com a Selawik (--win-font-text e --win-font-display, rampa do Windows); na assinatura e no acesso, a Amazon Ember (pilha de resources/css/tokens.css, inclusive em font-mono) e a Amazon Ember Display nos títulos; números e dados técnicos com tabular-nums.
             - Estados de cada componente: desabilitado (com a dica pelo UiTooltip quando a razão não é óbvia), carregando, vazio e erro.
             - A vitrine Pages/Dev/Ui.vue mostra os componentes novos ou mudados.
             TXT,

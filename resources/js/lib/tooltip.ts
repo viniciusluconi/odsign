@@ -10,7 +10,7 @@ import type { Directive } from 'vue';
  * Não use `title` para dicas.
  */
 export const TOOLTIP_CLASS =
-    'pointer-events-none fixed z-[70] w-max max-w-[min(20rem,calc(100vw-1rem))] rounded-md bg-brand-950 px-2.5 py-1.5 text-[13px] leading-5 font-normal break-words text-white shadow-menu';
+    'ods-tooltip pointer-events-none fixed z-[70] w-max max-w-[min(20rem,calc(100vw-1rem))] rounded-md bg-brand-950 px-2.5 py-1.5 text-[13px] leading-5 font-normal break-words text-white shadow-menu';
 
 export type TooltipPosition = 'top' | 'bottom' | 'right';
 
