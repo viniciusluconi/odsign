@@ -79,7 +79,7 @@ Conferidos: `Notifier` (invitation, completed, carbonCopy, declined, voided, vie
 - Jobs de e-mail já na fila no momento da atualização seguem sem cifra até serem processados; os que estão em `failed_jobs` de antes desta revisão continuam legíveis (apagar com `php artisan queue:flush` depois de conferir, ou reprocessar).
 - O worker roda com `--tries=3` sem intervalo entre tentativas (`docker-compose.yml`, somente leitura nesta revisão): um SMTP que aceitou a mensagem e caiu antes de confirmar pode gerar o mesmo e-mail repetido (mesmo link). Avaliar `--backoff` no worker.
 - Recusa simultânea (dois cliques ao mesmo tempo) ainda pode repetir os avisos de recusa; a troca atômica do envelope passaria por fora do log de atividades do `Envelope`, por isso ficou para a revisão do módulo de assinatura.
-- O layout usa a Amazon Ember (`'Amazon Ember', Arial, Helvetica, sans-serif`, desde 25/11/2026) nos estilos inline, inclusive no código e no ID, com algarismos tabulares: os WOFF2 400, 500, 600 e 700 vêm do build do Vite (`@font-face` no `<head>`), e os clientes que não baixam fontes (Gmail, Outlook no Windows) mostram a Arial.
+- O layout usa a Inter (`'Inter', Arial, Helvetica, sans-serif`, desde 27/11/2026) nos estilos inline, inclusive no código e no ID, com algarismos tabulares: os WOFF2 400, 500, 600 e 700 vêm do build do Vite (`@font-face` no `<head>`), e os clientes que não baixam fontes (Gmail, Outlook no Windows) mostram a Arial.
 - Continuam valendo as observações das revisões anteriores (teste real com Mailpit/SES; lembrete de um envelope anulado durante a execução do comando).
 
 ### Revisão de 10/11/2026 13:12 — status: ÍNTEGRO

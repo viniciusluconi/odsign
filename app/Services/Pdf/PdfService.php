@@ -350,10 +350,10 @@ class PdfService
         $fonts = storage_path('fonts');
         File::ensureDirectoryExists($fonts);
         $pdf = DomPdf::loadView($view, $data)->setPaper('a4')->setOption([
-            'defaultFont' => 'Amazon Ember', 'isFontSubsettingEnabled' => true, 'isRemoteEnabled' => false, 'fontDir' => $fonts, 'fontCache' => $fonts, 'chroot' => base_path(),
-            // O DomPDF multiplica o line-height pela altura da fonte (ascendente − descendente do hhea, 1,197 em na Amazon Ember)
-            // vezes esta razão: com 1/1,197 as entrelinhas do CSS da trilha valem exatamente o que está escrito.
-            'fontHeightRatio' => 1 / 1.197,
+            'defaultFont' => 'Inter', 'isFontSubsettingEnabled' => true, 'isRemoteEnabled' => false, 'fontDir' => $fonts, 'fontCache' => $fonts, 'chroot' => base_path(),
+            // O DomPDF multiplica o line-height pela altura da fonte (ascendente − descendente do hhea, (1984 + 494) / 2048 =
+            // 1,21 em na Inter) vezes esta razão: com 1/1,21 as entrelinhas do CSS da trilha valem exatamente o que está escrito.
+            'fontHeightRatio' => 2048 / 2478,
         ]);
         $dompdf = $pdf->getDomPDF();
         // Os quadros de cada página somem depois de desenhados: a posição dos marcadores é guardada durante o render

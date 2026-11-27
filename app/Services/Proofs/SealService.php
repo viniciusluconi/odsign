@@ -270,7 +270,7 @@ class SealService
     /** @return array{pdf: string, verification: array} */
     protected function trial(SealCredential $credential): array
     {
-        $sample = DomPdf::loadHTML('<html><head><style>@font-face { font-family: \'Amazon Ember\'; src: url(\''.resource_path('fonts/AmazonEmber_Rg.ttf').'\') format(\'truetype\'); } body { font-family: \'Amazon Ember\'; }</style></head><body><h1>ODSign — PDF de exemplo do selo</h1><p>Arquivo gerado em '.now()->format('d/m/Y H:i:s').' UTC para testar o selo eletrônico. Não é um documento válido.</p></body></html>')->setPaper('a4')->output();
+        $sample = DomPdf::loadHTML('<html><head><style>@font-face { font-family: \'Inter\'; src: url(\''.resource_path('fonts/Inter-Regular.ttf').'\') format(\'truetype\'); } body { font-family: \'Inter\'; }</style></head><body><h1>ODSign — PDF de exemplo do selo</h1><p>Arquivo gerado em '.now()->format('d/m/Y H:i:s').' UTC para testar o selo eletrônico. Não é um documento válido.</p></body></html>')->setPaper('a4')->output();
         $signed = $this->signer->sign($sample, $credential, ['name' => 'ODSign', 'reason' => 'Teste do selo eletrônico'], now(), array_filter([SealPolicies::signaturePolicyAttribute()]));
         $verification = $this->verifier->verify($signed);
         if (! $verification['valid']) {

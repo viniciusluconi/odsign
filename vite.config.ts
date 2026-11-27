@@ -11,15 +11,15 @@ const publicOrigin = process.env.VITE_PUBLIC_ORIGIN ? new URL(process.env.VITE_P
 export default defineConfig({
     plugins: [
         laravel({
-            // As quatro Amazon Ember do e-mail (resources/views/mail/envelope.blade.php) entram como arquivos próprios para o
+            // As quatro Inter do e-mail (resources/views/mail/envelope.blade.php) entram como arquivos próprios para o
             // Vite::asset achar no manifesto.
             input: [
                 'resources/css/app.css',
                 'resources/js/app.ts',
-                'resources/fonts/web/amazon-ember/AmazonEmber_W_Rg.woff2',
-                'resources/fonts/web/amazon-ember/AmazonEmber_Md.woff2',
-                'resources/fonts/web/amazon-ember/AmazonEmber_W_SBd.woff2',
-                'resources/fonts/web/amazon-ember/AmazonEmber_W_Bd.woff2',
+                'resources/fonts/web/inter/Inter-Regular.woff2',
+                'resources/fonts/web/inter/Inter-Medium.woff2',
+                'resources/fonts/web/inter/Inter-SemiBold.woff2',
+                'resources/fonts/web/inter/Inter-Bold.woff2',
             ],
             refresh: true,
         }),
