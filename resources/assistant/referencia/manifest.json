@@ -14,9 +14,9 @@
         ]
     },
     "assinar-documento": {
-        "hash": "6f9d47595171f958fd8bc941b13a3c28",
-        "summary": "Como abrir o link recebido, preencher o documento, confirmar ou recusar a assinatura e baixar os arquivos depois da conclusão.",
-        "generated_at": "2026-11-23T05:12:44+00:00",
+        "hash": "8c6c38661eb003a2aba1f80f0bad5958",
+        "summary": "Saiba como abrir o link recebido, preencher o documento, confirmar ou recusar a assinatura e baixar os arquivos quando estiverem disponíveis.",
+        "generated_at": "2026-11-26T05:13:24+00:00",
         "sources": [
             "resources/js/Pages/Signing/Show.vue",
             "resources/js/Components/Signing/CameraErrorPanel.vue",
@@ -35,9 +35,9 @@
         ]
     },
     "avisos-e-mensagens": {
-        "hash": "d144f8b7cb184ad435de3bec2d9a7993",
-        "summary": "Saiba quais avisos chegam por e-mail, WhatsApp ou SMS, qual link usar e como funcionam os códigos, as preferências do remetente e as cotas.",
-        "generated_at": "2026-11-20T05:17:54+00:00",
+        "hash": "65a735560d8e44bd5ad0777763d523ee",
+        "summary": "Saiba quem recebe cada aviso do ODSign, qual link ou código usar e como funcionam as preferências, as cotas e as mensagens de cobrança.",
+        "generated_at": "2026-11-27T05:05:16+00:00",
         "sources": [
             "app/Services/Notifier.php",
             "app/Services/WhatsApp/WhatsAppActions.php",
@@ -55,9 +55,9 @@
         ]
     },
     "contatos": {
-        "hash": "256c3e7d27f2699f11fdefcf58f093f8",
-        "summary": "Consulte a agenda compartilhada da conta, cadastre e edite contatos, restaure itens da lixeira e use os dados para preparar envelopes.",
-        "generated_at": "2026-11-21T05:06:15+00:00",
+        "hash": "7e9f61b4eebfc9834afdf7d6db9de723",
+        "summary": "Como cadastrar, pesquisar e restaurar contatos na agenda compartilhada da conta e usá-los como destinatários de envelopes.",
+        "generated_at": "2026-11-26T05:08:39+00:00",
         "sources": [
             "resources/js/Pages/Contacts/Index.vue",
             "app/Http/Controllers/ContactController.php",
@@ -65,9 +65,9 @@
         ]
     },
     "entrar-cadastro-senha": {
-        "hash": "082b6bb4d6566151d08b4c8752a24b16",
-        "summary": "Saiba como entrar no ODSign, criar uma conta, recuperar ou criar a senha e confirmar ou trocar o celular.",
-        "generated_at": "2026-11-21T05:12:41+00:00",
+        "hash": "9dbe3ccac0828fc0ee21ae779ea5637e",
+        "summary": "Saiba como entrar no ODSign, criar uma conta, recuperar a senha e confirmar ou trocar o celular, e o que fazer quando um código ou link não funciona.",
+        "generated_at": "2026-11-27T05:03:47+00:00",
         "sources": [
             "resources/js/Pages/Auth/ForgotPassword.vue",
             "resources/js/Pages/Auth/GoogleConfirm.vue",
@@ -80,7 +80,6 @@
             "app/Http/Controllers/Auth/EmailChangeController.php",
             "app/Http/Controllers/Auth/GoogleController.php",
             "app/Http/Controllers/Auth/LoginController.php",
-            "app/Http/Controllers/Auth/LoginEntryController.php",
             "app/Http/Controllers/Auth/PasswordController.php",
             "app/Http/Controllers/Auth/PhoneVerificationController.php",
             "app/Http/Controllers/SignupController.php",
@@ -88,9 +87,9 @@
         ]
     },
     "envelope-detalhes": {
-        "hash": "c6c12cc03fb84b77e5318e8f7b1531c6",
-        "summary": "Veja quem ainda precisa assinar, lembre um destinatário, reenvie ou corrija o envelope e consulte o histórico, os documentos e as provas.",
-        "generated_at": "2026-11-24T05:06:23+00:00",
+        "hash": "62471695b54d64f5f0bb567dd6261b77",
+        "summary": "Veja quem falta assinar, como reenviar um convite, corrigir ou anular o envelope e onde baixar o original, o assinado e as provas.",
+        "generated_at": "2026-11-26T05:07:27+00:00",
         "sources": [
             "resources/js/Pages/Envelopes/Show.vue",
             "resources/js/Components/Proofs/ProofStatus.vue",
@@ -99,9 +98,9 @@
         ]
     },
     "envelope-preparar": {
-        "hash": "8fdda8ac5ff28bef66098e82bda41f74",
-        "summary": "Veja como preparar documentos, escolher quem participa e por onde recebe o convite, definir prazos e enviar ou corrigir um envelope.",
-        "generated_at": "2026-11-24T05:04:17+00:00",
+        "hash": "4b1a074529daf0e61378445b4a066a53",
+        "summary": "Prepare documentos e destinatários, configure o convite, envie o envelope e saiba o que pode mudar em uma correção.",
+        "generated_at": "2026-11-26T05:05:40+00:00",
         "sources": [
             "resources/js/Pages/Envelopes/Prepare.vue",
             "app/Services/EnvelopeService.php",
@@ -109,9 +108,9 @@
         ]
     },
     "envelopes-lista": {
-        "hash": "3df68ff3bdd7c75e81a86693d3e986d2",
-        "summary": "Consulte e filtre envelopes, veja o que aguarda sua assinatura, organize pastas e saiba quando é possível mover, excluir ou restaurar itens em lote.",
-        "generated_at": "2026-11-24T05:01:50+00:00",
+        "hash": "f594a7dab046b950ab0eef5914f26599",
+        "summary": "Consulte e filtre envelopes, identifique o que precisa assinar e saiba quando é possível corrigir, mover, excluir ou restaurar itens.",
+        "generated_at": "2026-11-26T05:03:23+00:00",
         "sources": [
             "resources/js/Pages/Envelopes/Index.vue",
             "resources/js/Components/ui/UiPageTabs.vue",
@@ -125,9 +124,9 @@
         ]
     },
     "inicio-e-navegacao": {
-        "hash": "7cb845bb3ac891b9b01817e57320284c",
-        "summary": "Veja como iniciar um envio, acompanhar assinaturas, navegar pelo menu e buscar envelopes, modelos e contatos no ODSign.",
-        "generated_at": "2026-11-23T05:01:26+00:00",
+        "hash": "36a2e541562917c0f7f89fca32cf96b6",
+        "summary": "Saiba como iniciar envios, encontrar o que precisa assinar, navegar pelo menu e pesquisar envelopes, modelos e contatos no ODSign.",
+        "generated_at": "2026-11-26T05:01:48+00:00",
         "sources": [
             "resources/js/Pages/Home.vue",
             "resources/js/Layouts/AppLayout.vue",
@@ -139,18 +138,18 @@
         ]
     },
     "modelos": {
-        "hash": "18a25de3653a31558ccec3b6a20ea3e0",
-        "summary": "Saiba como encontrar, criar, usar e gerenciar modelos de envelope, quais ações dependem do perfil e do plano e como restaurar um modelo excluído.",
-        "generated_at": "2026-11-21T05:05:42+00:00",
+        "hash": "f90eae6d661801280be6fbb6ea7e880b",
+        "summary": "Saiba como localizar, criar e usar modelos de envelope no ODSign, quem pode alterá-los e como recuperar um modelo excluído.",
+        "generated_at": "2026-11-26T05:07:50+00:00",
         "sources": [
             "resources/js/Pages/Templates/Index.vue",
             "app/Http/Controllers/TemplateController.php"
         ]
     },
     "notificacoes": {
-        "hash": "cc95ebf736d7565235ce01b7f678cada",
-        "summary": "Veja como consultar os avisos do sino, organizar notificações e escolher o que você recebe no app e por e-mail conforme seu perfil.",
-        "generated_at": "2026-11-23T05:14:15+00:00",
+        "hash": "3ced88e580626acc98286fe5c9e70de3",
+        "summary": "Saiba como consultar o sino, distinguir avisos novos de não lidos, arquivar notificações e escolher o que receber no app e por e-mail.",
+        "generated_at": "2026-11-26T05:17:21+00:00",
         "sources": [
             "resources/js/Components/Notifications/NotificationBell.vue",
             "resources/js/Components/Notifications/NotificationItem.vue",
@@ -162,9 +161,9 @@
         ]
     },
     "perfil-e-assinatura": {
-        "hash": "00151b5a87698a8481ef5ffc7d4c4221",
-        "summary": "Veja como atualizar seu perfil, confirmar o celular, salvar uma assinatura, gerenciar o acesso e escolher quais comunicações receber.",
-        "generated_at": "2026-11-23T05:07:14+00:00",
+        "hash": "7120076b1c74086eb66f52a09a8c3cb3",
+        "summary": "Veja como atualizar seu perfil, confirmar e-mail e celular, salvar uma assinatura, gerenciar o acesso e escolher quais comunicações receber.",
+        "generated_at": "2026-11-26T05:09:37+00:00",
         "sources": [
             "resources/js/Pages/Settings/Profile.vue",
             "resources/js/Components/SignatureAdopt.vue",
@@ -172,9 +171,9 @@
         ]
     },
     "plano-e-cobranca": {
-        "hash": "ce7e43462e06e99545bae399e33bd183",
-        "summary": "Veja como comparar planos, testar recursos, contratar com desconto, pagar cobranças e cancelar ou retomar a renovação no ODSign.",
-        "generated_at": "2026-11-24T05:08:28+00:00",
+        "hash": "f91473427d88d8052f1c3b7bd0734723",
+        "summary": "Consulte o plano e as cobranças da conta, compare opções e saiba como testar, contratar, pagar, cancelar ou retomar a renovação.",
+        "generated_at": "2026-11-27T05:02:02+00:00",
         "sources": [
             "resources/js/Pages/Settings/Plan.vue",
             "resources/js/Components/Plans/PlanCompare.vue",
@@ -187,9 +186,9 @@
         ]
     },
     "planos-limites-funcionalidades": {
-        "hash": "f0a5f5a473b6929a827a999560a760ae",
-        "summary": "Saiba comparar planos, entender as cotas de envio e os recursos incluídos e identificar o que acontece ao contratar ou encerrar um plano.",
-        "generated_at": "2026-11-23T05:15:07+00:00",
+        "hash": "dd0d3f779d2cee3fdd9ced165e7f7dcc",
+        "summary": "Veja como comparar planos do ODSign, entender cotas e recursos e saber o que acontece ao contratar ou encerrar um período grátis.",
+        "generated_at": "2026-11-27T05:06:19+00:00",
         "sources": [
             "app/Services/FeatureManager.php",
             "app/Models/Plan.php",
@@ -208,9 +207,9 @@
         ]
     },
     "verificar-documento": {
-        "hash": "f34a0de42b9eb0c4437f1158a2117170",
-        "summary": "Veja como verificar um contrato final ou comprovante selado pelo PDF ou pelo hash SHA-256 e interpretar o resultado, o carimbo do tempo e o selo.",
-        "generated_at": "2026-11-23T05:13:10+00:00",
+        "hash": "74558bfb85d190172d0c210849ceddad",
+        "summary": "Confira um contrato final ou comprovante selado pelo PDF ou pelo hash SHA-256 e entenda o que o resultado diz sobre o registro, o carimbo e o selo.",
+        "generated_at": "2026-11-26T05:16:09+00:00",
         "sources": [
             "resources/js/Pages/Verify.vue",
             "app/Http/Controllers/VerifyController.php"
