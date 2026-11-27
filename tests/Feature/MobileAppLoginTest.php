@@ -105,6 +105,23 @@ class MobileAppLoginTest extends TestCase
         $this->assertSame(0, ApiToken::count());
     }
 
+    public function test_a_superadmin_with_an_account_uses_the_app_as_an_admin_of_that_account(): void
+    {
+        $this->mock(PhoneVerification::class, fn ($mock) => $mock->shouldReceive('required')->andReturn(true));
+        $owner = User::factory()->superadmin()->create(['password' => '123456', 'phone_verified_at' => null]);
+        $other = User::factory()->create();
+        $verifier = Str::random(60);
+        $this->get($this->openAppLogin($verifier))->assertOk();
+        $code = $this->codeFrom((string) $this->inertiaPost(route('login'), ['email' => $owner->email, 'password' => '123456'])->headers->get('X-Inertia-Location'));
+        $token = $this->postJson($this->appUrl('/api/app/sessions'), ['code' => $code, 'code_verifier' => $verifier])->assertCreated()->json('token');
+        $this->assertSame(1, ApiToken::where('user_id', $owner->id)->where('kind', 'device')->count());
+
+        // O token fica preso à conta do Superadmin: o app não enxerga as outras contas.
+        $me = $this->withToken($token)->getJson($this->appUrl('/api/app/me'))->assertOk();
+        $this->assertNotSame($other->account_id, $owner->account_id);
+        $this->assertStringNotContainsString($other->email, $me->getContent());
+    }
+
     public function test_with_phone_confirmation_required_the_app_asks_to_confirm_it_first(): void
     {
         $this->mock(PhoneVerification::class, fn ($mock) => $mock->shouldReceive('required')->andReturn(true));

@@ -24,7 +24,8 @@ App                          app.odsign.com.br                                  
 - `App\Services\Auth\AppLogins`: `start` (pedido, 15 min), `pending` (o login em andamento é do app? pela marca
   `login.app` na sessão do app), `complete` (código de 48
   caracteres, **120 s**, só o hash), `exchange` (confere `BASE64URL(SHA-256(verificador))`, consome uma vez; verificador
-  errado não gasta o código), `refusal` (sem conta ou Superadmin → `conta`; usuário bloqueado; conta aguardando plano ou
+  errado não gasta o código), `refusal` (sem conta → `conta`; o Superadmin com conta entra como administrador dela, como no site, e o token fica
+  preso a essa conta; usuário bloqueado; conta aguardando plano ou
   suspensa: o app segue a regra da API, `isActive`; com a confirmação do celular obrigatória e o celular não confirmado →
   `celular`, como o `EnsurePhoneVerified` do site).
 - `LoginHandoffs::complete` passa a vez para o `AppLogins` quando há login do app pendente: continua valendo "toda
@@ -152,7 +153,9 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
 4. **App no App Store Connect** (Apps › + › Novo app, Bundle ID `br.com.odsign.app`, SKU `odsign-ios`): a API não cria.
 5. **Chave do push** (Certificates, Identifiers & Profiles › Keys › APNs): no `.env` de produção, `IOS_TEAM_ID`,
    `APNS_KEY_ID` e `APNS_KEY`; depois `php artisan config:clear` e `optimize`. O mesmo `IOS_TEAM_ID` liga o
-   apple-app-site-association.
+   apple-app-site-association. A chave do ODSign ("ODSign Push", desde 27/11/2026) é só de **produção** (o ambiente do
+   TestFlight e da App Store) e restrita ao tópico `br.com.odsign.app` (a Apple só deixa restringir o tópico com um
+   ambiente; assim ela não envia para outros apps da equipe); o teste de Superadmin › Integrações usa produção.
 6. **GitHub Actions** › iOS › Run workflow › `testes`: confere a compilação, os testes e baixa as capturas (artefato
    `capturas-app-store`). Depois `testflight`: o build aparece no TestFlight em 5–30 min; instalar no iPhone e testar.
 7. **Página do app** com os textos de `ios/metadata/pt-BR`, as capturas, as respostas de privacidade

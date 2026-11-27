@@ -102,16 +102,18 @@ class AppLogins
 
     /**
      * Por que a pessoa não usa o app (chave de REFUSALS) ou null. O app segue a regra da API: conta ativa e usuário ativo
-     * (a conta suspensa aguardando plano não usa token; o Superadmin da plataforma não tem conta). Com a confirmação do
-     * celular obrigatória (EnsurePhoneVerified), quem ainda não confirmou faz isso antes no navegador.
+     * (a conta suspensa aguardando plano não usa token). Sem conta não há tenant ('conta'); o Superadmin com conta entra
+     * como administrador dela, como no site, e o token fica preso a essa conta (AuthenticateToken). Com a confirmação do
+     * celular obrigatória (EnsurePhoneVerified, que não vale para o Superadmin), quem ainda não confirmou faz isso antes
+     * no navegador.
      */
     public static function refusal(User $user): ?string
     {
         return match (true) {
-            ! $user->account_id || (bool) $user->is_superadmin => 'conta',
+            ! $user->account_id => 'conta',
             $user->status === 'blocked' => 'bloqueado',
             ! $user->isActive() => $user->account?->awaitingPlan() ? 'plano' : 'suspensa',
-            ! $user->phone_verified_at && app(PhoneVerification::class)->required() => 'celular',
+            ! $user->phone_verified_at && ! $user->is_superadmin && app(PhoneVerification::class)->required() => 'celular',
             default => null,
         };
     }

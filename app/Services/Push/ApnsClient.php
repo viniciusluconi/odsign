@@ -92,11 +92,14 @@ class ApnsClient
         return ['status' => $response->status(), 'reason' => $response->successful() ? null : (string) ($response->json('reason') ?? 'HTTP '.$response->status()), 'id' => $response->header('apns-id') ?: null];
     }
 
-    /** Teste de Superadmin › Integrações: a chave assina e a Apple aceita o JWT (aparelho inexistente responde BadDeviceToken). */
+    /**
+     * Teste de Superadmin › Integrações: a chave assina e a Apple aceita o JWT (aparelho inexistente responde BadDeviceToken).
+     * Em produção, o ambiente do TestFlight e da App Store: a chave do ODSign é só de produção e restrita ao Bundle ID.
+     */
     public function test(): string
     {
         $c = $this->credentials() ?? throw new RuntimeException('Preencha o Team ID, o Key ID, a chave .p8 e o Bundle ID.');
-        $result = $this->send(str_repeat('0', 64), 'sandbox', ['aps' => ['alert' => ['title' => 'Teste', 'body' => 'Teste da integração']]]);
+        $result = $this->send(str_repeat('0', 64), 'production', ['aps' => ['alert' => ['title' => 'Teste', 'body' => 'Teste da integração']]]);
         if (in_array($result['reason'], ['InvalidProviderToken', 'ExpiredProviderToken', 'MissingProviderToken'], true)) {
             throw new RuntimeException('A Apple recusou a chave: confira o Team ID, o Key ID e o arquivo .p8 ('.$result['reason'].').');
         }

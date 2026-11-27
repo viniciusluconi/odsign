@@ -240,6 +240,8 @@ class MobileAppApiTest extends TestCase
 
     public function test_universal_links_file_and_device_tokens_out_of_the_api_settings(): void
     {
+        // Sem o Team ID (o .env da instalação pode ter o de verdade), o arquivo não existe.
+        config(['mobile.ios.team_id' => '']);
         $this->get('/.well-known/apple-app-site-association')->assertNotFound();
         config(['mobile.ios.team_id' => 'ABCDE12345']);
         $this->get('/.well-known/apple-app-site-association')->assertOk()
