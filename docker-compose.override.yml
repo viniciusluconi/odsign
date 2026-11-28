@@ -29,6 +29,7 @@ services:
       ALLOWED_METHODS: "GET HEAD POST PUT PATCH DELETE OPTIONS"
     volumes:
       - ./docker/waf/site.conf.template:/etc/nginx/templates/conf.d/default.conf.template:ro
+      - ./docker/waf/odsign-exclusions-before.conf:/etc/modsecurity.d/owasp-crs/plugins/odsign-exclusions-before.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider --header='Host: app.odsign.com.br' http://127.0.0.1:8080/up"]
       interval: 30s
