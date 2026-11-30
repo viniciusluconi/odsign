@@ -1,0 +1,51 @@
+# App do iPhone no Codemagic (ios/, docs/modulos/app-ios.md): build Release assinado e enviado ao App Store Connect
+# (TestFlight), sem Mac. Só quando disparado à mão no Codemagic (Start new build › ios-app-store).
+#
+# No Codemagic (Teams › Integrations e Code signing identities), uma vez:
+# - Developer Portal: a chave da API do App Store Connect com o nome "ODSign App Store Connect";
+# - iOS certificates: o Apple Distribution (.p12, de ios/signing/distribution.cer + distribution-key.pem);
+# - iOS provisioning profiles: o "ODSign App Store" (ios/signing/ODSign_App_Store.mobileprovision, ou "Fetch profiles").
+# O mesmo certificado e o mesmo perfil do GitHub Actions (.github/workflows/ios.yml), criados por ios/scripts/asc.php.
+workflows:
+  ios-app-store:
+    name: iOS › App Store Connect
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: ODSign App Store Connect
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: br.com.odsign.app
+      vars:
+        APP_STORE_APPLE_ID: 6840188723
+        IOS_TEAM_ID: X23B5MZ5FB
+        IOS_PROFILE_NAME: ODSign App Store
+    scripts:
+      - name: XcodeGen
+        script: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+      - name: Perfil de assinatura no projeto
+        script: xcode-project use-profiles --project ios/ODSign.xcodeproj
+      - name: Número do build
+        script: |
+          LATEST=$(app-store-connect get-latest-build-number "$APP_STORE_APPLE_ID" --platform IOS 2>/dev/null || echo 0)
+          BUILD_NUMBER=$(( ${LATEST:-0} > PROJECT_BUILD_NUMBER + 100 ? ${LATEST:-0} + 1 : PROJECT_BUILD_NUMBER + 100 ))
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$CM_ENV"
+          echo "Build $BUILD_NUMBER (o último no App Store Connect era ${LATEST:-0})."
+      - name: Archive e .ipa
+        script: |
+          xcode-project build-ipa \
+            --project ios/ODSign.xcodeproj \
+            --scheme ODSign \
+            --config Release \
+            --archive-xcargs "CURRENT_PROJECT_VERSION=$BUILD_NUMBER"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
