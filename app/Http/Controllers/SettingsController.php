@@ -36,10 +36,10 @@ use Inertia\Response;
 class SettingsController extends Controller
 {
     // ---------------------------------------------------------------- perfil
+    /** Perfil: dados pessoais (com a foto), celular e comunicações. Assinatura e Segurança têm páginas próprias. */
     public function profile(Request $request): Response
     {
         $u = $request->user();
-        $sig = $u->defaultSignature();
 
         return Inertia::render('Settings/Profile', [
             'profile' => ['name' => $u->name, 'email' => $u->email, 'timezone' => $u->timezone],
@@ -48,11 +48,33 @@ class SettingsController extends Controller
             'emailChange' => ['pending' => EmailChanges::pending($u), 'passwordFresh' => RecentPassword::fresh($request)],
             // Celular: trocar pede código no novo número (WhatsApp ou SMS); sem canal configurado, edita direto (sem confirmação).
             'phone' => ['number' => $u->phone, 'formatted' => Phone::format($u->phone), 'verified' => (bool) $u->phone_verified_at, 'whatsapp' => app(PhoneVerification::class)->available()],
-            'signature' => $sig ? ['full_name' => $sig->full_name, 'initials' => $sig->initials, 'type' => $sig->type, 'image' => $this->dataUri($sig->signature_path)] : null,
             'timezones' => ['America/Sao_Paulo', 'America/Manaus', 'America/Belem', 'America/Fortaleza', 'America/Recife', 'America/Cuiaba', 'America/Rio_Branco', 'America/Noronha', 'UTC', 'Europe/Lisbon'],
             'communications' => app(MarketingConsent::class)->status($u) + ['impersonating' => $request->session()->has('impersonator_id'),
                 // Medição de anúncios: a oposição ao envio das conversões, só quando alguma plataforma está ligada (ou já se opôs).
                 'ads' => ConversionDestinations::anyEnabled() || $u->ad_tracking_opt_out_at ? ! $u->ad_tracking_opt_out_at : null],
+        ]);
+    }
+
+    /** Assinatura: a assinatura guardada, usada nos documentos que a pessoa assina. */
+    public function signature(Request $request): Response
+    {
+        $u = $request->user();
+        $sig = $u->defaultSignature();
+
+        return Inertia::render('Settings/Signature', [
+            'name' => $u->name,
+            'signature' => $sig ? ['full_name' => $sig->full_name, 'initials' => $sig->initials, 'type' => $sig->type, 'image' => $this->dataUri($sig->signature_path)] : null,
+        ]);
+    }
+
+    /** Segurança: as formas de entrar (e-mail e senha, Google, código por SMS) e a troca da senha. */
+    public function security(Request $request): Response
+    {
+        $u = $request->user();
+
+        return Inertia::render('Settings/Security', [
+            'email' => $u->email,
+            'impersonating' => $request->session()->has('impersonator_id'),
             'logins' => $this->logins($u),
         ]);
     }

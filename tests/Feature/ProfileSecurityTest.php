@@ -43,6 +43,20 @@ class ProfileSecurityTest extends TestCase
         return (string) $mail->actionUrl;
     }
 
+    public function test_profile_signature_and_security_are_separate_pages(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        // Perfil: dados pessoais, celular e comunicações; a assinatura e as formas de entrar ficam nas páginas próprias.
+        $this->get(route('settings.profile'))->assertOk()->assertInertia(fn ($p) => $p->component('Settings/Profile')
+            ->has('profile')->has('phone')->has('communications')->missing('signature')->missing('logins'));
+        $this->get(route('settings.signature'))->assertOk()->assertInertia(fn ($p) => $p->component('Settings/Signature')
+            ->where('name', $user->name)->where('signature', null));
+        $this->get(route('settings.security'))->assertOk()->assertInertia(fn ($p) => $p->component('Settings/Security')
+            ->where('email', $user->email)->where('impersonating', false)->has('logins'));
+    }
+
     public function test_changing_the_email_asks_the_password_and_only_applies_after_the_link(): void
     {
         Mail::fake();

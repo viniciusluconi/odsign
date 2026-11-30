@@ -1,0 +1,45 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+import { Head, router } from '@inertiajs/vue3';
+import SettingsLayout from '@/Layouts/SettingsLayout.vue';
+import UiCard from '@/Components/ui/UiCard.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
+import UiModal from '@/Components/ui/UiModal.vue';
+import SignatureAdopt from '@/Components/SignatureAdopt.vue';
+
+/** Assinatura: a assinatura guardada (desenhada ou digitada), usada nos documentos que a pessoa assina. */
+const props = defineProps<{
+    name: string;
+    signature: { full_name: string; initials: string; type: string; image: string | null } | null;
+}>();
+
+const sigOpen = ref(false);
+const adopter = ref<InstanceType<typeof SignatureAdopt> | null>(null);
+const saving = ref(false);
+async function saveSignature() {
+    const s = await adopter.value?.produce();
+    if (!s) return;
+    saving.value = true;
+    router.post(route('settings.signature.save'), { ...s } as Record<string, any>, { preserveScroll: true, onSuccess: () => (sigOpen.value = false), onFinish: () => (saving.value = false) });
+}
+</script>
+
+<template>
+    <Head title="Assinatura" />
+    <SettingsLayout title="Assinatura">
+        <UiCard title="Assinatura" description="Usada nos documentos que você assina.">
+            <div class="flex flex-wrap items-center gap-x-6 gap-y-4">
+                <div class="flex h-24 min-w-[12rem] flex-1 items-center border-l-2 border-accent-600 pl-4">
+                    <img v-if="signature?.image" :src="signature.image" alt="Sua assinatura" class="max-h-20 max-w-full object-contain object-left" />
+                    <span v-else class="text-sm text-ink-700">Nenhuma assinatura salva. Ela é criada na primeira vez que você assina.</span>
+                </div>
+                <UiButton @click="sigOpen = true">{{ signature ? 'Alterar assinatura' : 'Criar assinatura' }}</UiButton>
+            </div>
+        </UiCard>
+
+        <UiModal v-model:open="sigOpen" title="Sua assinatura" size="lg">
+            <SignatureAdopt ref="adopter" :name="props.signature?.full_name || name" :initials="signature?.initials" />
+            <template #footer><UiButton variant="ghost" @click="sigOpen = false">Cancelar</UiButton><UiButton variant="primary" :loading="saving" @click="saveSignature">Salvar assinatura</UiButton></template>
+        </UiModal>
+    </SettingsLayout>
+</template>

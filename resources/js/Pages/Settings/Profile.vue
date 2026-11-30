@@ -6,47 +6,32 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
-import UiModal from '@/Components/ui/UiModal.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
-import { Camera, KeyRound, MessageSquareText } from '@/icons';
-import GoogleIcon from '@/Components/icons/GoogleIcon.vue';
+import { Camera } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiPhoneInput from '@/Components/ui/UiPhoneInput.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
-import SignatureAdopt from '@/Components/SignatureAdopt.vue';
-import { passwordError, PASSWORD_MIN } from '@/lib/validation';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 
 /**
- * Meu perfil, em cinco cartões: Dados pessoais (com a foto), Celular, Assinatura, Segurança (formas de entrar e a senha,
- * trocada numa janela) e Comunicações (salvas na hora, a cada mudança). Formulário salva no rodapé do cartão; configuração
- * em linha de resumo tem a ação à direita.
+ * Meu perfil, em três cartões: Dados pessoais (com a foto), Celular e Comunicações (salvas na hora, a cada mudança). A
+ * assinatura e a segurança (formas de entrar e a senha) têm páginas próprias em Configurações (Signature, Security).
+ * Formulário salva no rodapé do cartão; configuração em linha de resumo tem a ação à direita.
  */
 const props = defineProps<{
     profile: { name: string; email: string; timezone: string };
     /** Troca do e-mail de login: o endereço novo pendente (só vale depois do link enviado a ele) e a senha confirmada há pouco. */
     emailChange: { pending: string | null; passwordFresh: boolean };
     phone: { number: string | null; formatted: string; verified: boolean; whatsapp: boolean };
-    signature: { full_name: string; initials: string; type: string; image: string | null } | null;
     timezones: string[];
     /** ads: a medição de anúncios (envio das conversões às plataformas), null quando nenhuma está ligada para a pessoa ver. */
     communications: { whatsapp: boolean; email: boolean; since: Record<'whatsapp' | 'email', { at: string; source: string } | null>; impersonating: boolean; ads: boolean | null };
-    /** Formas de entrar: Google (null sem a integração e sem vínculo) e código por SMS (celular mascarado, quando vale). */
-    logins: { google: { email: string | null; linked_at: string | null } | null; sms: string | null; superadmin: boolean };
 }>();
 
 const page = usePage();
 const appName = computed(() => page.props.app.name);
-
-// Desvincular o Google vale na hora (como revogar um token): a próxima entrada é com a senha ou um novo vínculo.
-const unlinkOpen = ref(false);
-const unlinking = ref(false);
-function unlinkGoogle() {
-    unlinking.value = true;
-    router.delete(route('settings.profile.google.destroy'), { preserveScroll: true, onSuccess: () => (unlinkOpen.value = false), onFinish: () => (unlinking.value = false) });
-}
 
 // Comunicações: dicas, novidades e ofertas por canal, salvas a cada mudança (cada mudança fica registrada: data, origem e
 // IP). Uma gravação por vez: a mudança feita durante uma gravação sai logo depois dela, com o estado final. O WhatsApp
@@ -119,27 +104,8 @@ function tzLabel(tz: string): string {
 }
 const timezoneOptions = computed(() => props.timezones.map((t) => ({ value: t, label: tzLabel(t) })));
 
-// Senha: trocada numa janela (os campos vazios não ficam na página, nem o gerenciador de senhas os preenche à toa).
-const pw = useForm({ current_password: '', password: '', password_confirmation: '' });
-const pwErr = computed(() => (pw.password ? passwordError(pw.password) : null));
-const pwOpen = ref(false);
-function openPassword() {
-    pw.reset();
-    pw.clearErrors();
-    pwOpen.value = true;
-}
-function savePassword() {
-    pw.put(route('settings.password.update'), { preserveScroll: true, onSuccess: () => ((pwOpen.value = false), pw.reset()) });
-}
-// Sem a senha atual (quem entrou pelo Google tem uma aleatória): o link para criar uma nova vai para o e-mail da pessoa.
-const linkSending = ref(false);
-function sendPasswordLink() {
-    router.post(route('settings.password.link'), {}, { preserveScroll: true, onStart: () => (linkSending.value = true), onSuccess: () => (pwOpen.value = false), onFinish: () => (linkSending.value = false) });
-}
-
 // Sem WhatsApp da plataforma para enviar o código, o celular é editado direto (fica "não confirmado").
 const phoneForm = useForm({ phone: props.phone.number ?? '' });
-const sigOpen = ref(false);
 
 // Foto de perfil: enviada assim que escolhida; o servidor recorta em quadrado e devolve a URL nova em auth.user.
 const me = computed(() => page.props.auth.user);
@@ -157,19 +123,11 @@ function removePhoto() {
     removingPhoto.value = true;
     router.delete(route('settings.avatar.destroy'), { preserveScroll: true, onFinish: () => (removingPhoto.value = false) });
 }
-const adopter = ref<InstanceType<typeof SignatureAdopt> | null>(null);
-const saving = ref(false);
-async function saveSignature() {
-    const s = await adopter.value?.produce();
-    if (!s) return;
-    saving.value = true;
-    router.post(route('settings.signature.save'), { ...s } as Record<string, any>, { preserveScroll: true, onSuccess: () => (sigOpen.value = false), onFinish: () => (saving.value = false) });
-}
 </script>
 
 <template>
-    <Head title="Perfil" />
-    <SettingsLayout title="Perfil e assinatura">
+    <Head title="Meu perfil" />
+    <SettingsLayout title="Meu perfil">
         <div class="grid grid-cols-1 gap-6">
             <UiCard title="Dados pessoais">
                 <div class="grid grid-cols-1 gap-6 xl:grid-cols-[auto_minmax(0,1fr)] xl:gap-8">
@@ -265,47 +223,6 @@ async function saveSignature() {
                 <template v-if="!phone.whatsapp && !communications.impersonating" #footer><UiButton type="submit" form="phone-form" variant="primary" :loading="phoneForm.processing">Salvar</UiButton></template>
             </UiCard>
 
-            <UiCard title="Assinatura" description="Usada nos documentos que você assina.">
-                <div class="flex flex-wrap items-center gap-x-6 gap-y-4">
-                    <div class="flex h-24 min-w-[12rem] flex-1 items-center border-l-2 border-accent-600 pl-4">
-                        <img v-if="signature?.image" :src="signature.image" alt="Sua assinatura" class="max-h-20 max-w-full object-contain object-left" />
-                        <span v-else class="text-sm text-ink-700">Nenhuma assinatura salva. Ela é criada na primeira vez que você assina.</span>
-                    </div>
-                    <UiButton @click="sigOpen = true">{{ signature ? 'Alterar assinatura' : 'Criar assinatura' }}</UiButton>
-                </div>
-            </UiCard>
-
-            <UiCard title="Segurança" description="Como você entra e a sua senha.">
-                <ul class="-my-3 divide-y divide-linha-tabela text-sm">
-                    <li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                        <KeyRound :size="20" class="shrink-0 text-ink-500" />
-                        <div class="min-w-[12rem] flex-1">
-                            <p class="font-medium">E-mail e senha</p>
-                            <p class="break-all text-ink-700">{{ profile.email }}</p>
-                        </div>
-                        <UiButton size="sm" @click="openPassword">Alterar senha</UiButton>
-                    </li>
-                    <li v-if="logins.google" class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                        <GoogleIcon :size="20" class="shrink-0" />
-                        <div class="min-w-[12rem] flex-1">
-                            <p class="font-medium">Google</p>
-                            <p class="text-ink-700">
-                                {{ logins.google.email ? `Vinculado a ${logins.google.email}${logins.google.linked_at ? ` desde ${formatDate(logins.google.linked_at, false)}` : ''}.` : 'Não vinculado. Para vincular, use Continuar com o Google no login.' }}
-                            </p>
-                        </div>
-                        <UiButton v-if="logins.google.email && !communications.impersonating" size="sm" @click="unlinkOpen = true">Desvincular</UiButton>
-                    </li>
-                    <li v-if="logins.sms" class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                        <MessageSquareText :size="20" class="shrink-0 text-ink-500" />
-                        <div class="min-w-[12rem] flex-1">
-                            <p class="font-medium">Código por SMS</p>
-                            <p class="text-ink-700">No celular confirmado <span class="tabular-nums">{{ logins.sms }}</span>: no login, use Receber código por SMS.</p>
-                        </div>
-                    </li>
-                </ul>
-                <p v-if="logins.superadmin" class="mt-4 text-xs text-ink-700">O Superadmin entra só com e-mail e senha.</p>
-            </UiCard>
-
             <UiCard title="Comunicações" :description="`Dicas, novidades e ofertas do ${appName}.`">
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <UiSwitch v-model="comms.whatsapp" :disabled="communications.impersonating" label="Pelo WhatsApp" :description="sinceLabel('whatsapp')" />
@@ -324,37 +241,5 @@ async function saveSignature() {
                 <p v-else class="mt-4 text-xs text-ink-700">Cada mudança é salva na hora. As mensagens da sua conta, como pagamentos e o plano, continuam chegando mesmo desligadas.</p>
             </UiCard>
         </div>
-
-        <UiModal v-model:open="pwOpen" title="Alterar senha" size="sm">
-            <form id="password-form" class="space-y-4" @submit.prevent="savePassword">
-                <div>
-                    <UiInput id="pw-current" v-model="pw.current_password" label="Senha atual" type="password" required autocomplete="current-password" :error="pw.errors.current_password" />
-                    <p v-if="!communications.impersonating" class="mt-1.5 text-xs text-ink-700">
-                        Não sabe a senha atual?
-                        <UiButton variant="link" class="justify-start text-left" :loading="linkSending" @click="sendPasswordLink">Receba um link por e-mail para criar uma nova</UiButton>
-                    </p>
-                </div>
-                <UiInput id="pw-new" v-model="pw.password" label="Nova senha" type="password" required autocomplete="new-password" :help="`Mínimo de ${PASSWORD_MIN} caracteres.`" :error="pw.errors.password || pwErr" />
-                <UiInput id="pw-confirm" v-model="pw.password_confirmation" label="Confirme a nova senha" type="password" required autocomplete="new-password" :error="pw.errors.password_confirmation" />
-            </form>
-            <template #footer>
-                <UiButton variant="ghost" @click="pwOpen = false">Cancelar</UiButton>
-                <UiButton variant="primary" type="submit" form="password-form" :loading="pw.processing" :disabled="!!pwErr">Alterar senha</UiButton>
-            </template>
-        </UiModal>
-        <UiModal v-model:open="unlinkOpen" title="Desvincular o Google" size="sm">
-            <p class="text-sm">
-                A conta Google <b>{{ logins.google?.email }}</b> deixa de entrar no {{ appName }} na hora. Para entrar, use o e-mail e a senha{{ logins.sms ? ', o código por SMS' : '' }} ou vincule de novo com Continuar com o
-                Google. Se você nunca criou uma senha, crie uma antes: em Alterar senha, peça o link por e-mail.
-            </p>
-            <template #footer>
-                <UiButton variant="ghost" @click="unlinkOpen = false">Cancelar</UiButton>
-                <UiButton variant="danger" :loading="unlinking" @click="unlinkGoogle">Desvincular</UiButton>
-            </template>
-        </UiModal>
-        <UiModal v-model:open="sigOpen" title="Sua assinatura" size="lg">
-            <SignatureAdopt ref="adopter" :name="signature?.full_name || profile.name" :initials="signature?.initials" />
-            <template #footer><UiButton variant="ghost" @click="sigOpen = false">Cancelar</UiButton><UiButton variant="primary" :loading="saving" @click="saveSignature">Salvar assinatura</UiButton></template>
-        </UiModal>
     </SettingsLayout>
 </template>

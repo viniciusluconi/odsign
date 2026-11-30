@@ -165,14 +165,15 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::post('/envelopes/{envelope}/enviar', [EnvelopeController::class, 'send'])->middleware('can:send')->name('envelopes.send');
     Route::post('/envelopes/{envelope}/reenviar', [EnvelopeController::class, 'resend'])->name('envelopes.resend');
     Route::post('/envelopes/{envelope}/anular', [EnvelopeController::class, 'void'])->name('envelopes.void');
-    Route::post('/envelopes/{envelope}/corrigir', [EnvelopeController::class, 'correct'])->name('envelopes.correct');
+    // Corrigir pausa as assinaturas até as correções saírem, e enviá-las pede o portão send: sem ele, o envelope ficaria parado.
+    Route::post('/envelopes/{envelope}/corrigir', [EnvelopeController::class, 'correct'])->middleware('can:send')->name('envelopes.correct');
     Route::post('/envelopes/{envelope}/desistir-da-correcao', [EnvelopeController::class, 'cancelCorrection'])->name('envelopes.correct.cancel');
     // Quem falta assinar: lembrar agora e o link para mandar pelo próprio WhatsApp ou e-mail (página do envelope).
     Route::post('/envelopes/{envelope}/destinatarios/{recipient}/lembrar', [EnvelopeController::class, 'remind'])->middleware('throttle:20,1')->name('envelopes.recipients.remind');
     Route::post('/envelopes/{envelope}/destinatarios/{recipient}/link', [EnvelopeController::class, 'shareLink'])->middleware('throttle:30,1')->name('envelopes.recipients.link');
     Route::put('/envelopes/{envelope}/pasta', [EnvelopeController::class, 'move'])->name('envelopes.move');
     Route::post('/envelopes/{envelope}/copiar', [EnvelopeController::class, 'duplicate'])->middleware('can:send')->name('envelopes.duplicate');
-    Route::post('/envelopes/{envelope}/salvar-modelo', [EnvelopeController::class, 'saveAsTemplate'])->middleware('feature:templates')->name('envelopes.save-template');
+    Route::post('/envelopes/{envelope}/salvar-modelo', [EnvelopeController::class, 'saveAsTemplate'])->middleware(['feature:templates', 'can:send'])->name('envelopes.save-template');
     Route::delete('/envelopes/{envelope}', [EnvelopeController::class, 'destroy'])->name('envelopes.destroy');
     Route::post('/envelopes/{envelope}/restaurar', [EnvelopeController::class, 'restore'])->withTrashed()->name('envelopes.restore');
     // Na lixeira (soft delete) os arquivos continuam guardados: a tela do envelope eliminado segue baixando e mostrando.
@@ -187,12 +188,13 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
     Route::get('/envelopes/{envelope}/documentos/{document}', [DocumentController::class, 'show'])->withTrashed()->name('documents.show');
     Route::delete('/envelopes/{envelope}/documentos/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
 
-    // Modelos
+    // Modelos. Criar, duplicar e usar pedem o portão send (o Visualizador só consulta, como em "Salvar como modelo");
+    // editar, excluir e restaurar seguem com quem criou e os administradores.
     Route::middleware('feature:templates')->group(function () {
         Route::get('/modelos', [TemplateController::class, 'index'])->name('templates.index');
-        Route::post('/modelos', [TemplateController::class, 'store'])->name('templates.store');
+        Route::post('/modelos', [TemplateController::class, 'store'])->middleware('can:send')->name('templates.store');
         Route::post('/modelos/{template}/usar', [TemplateController::class, 'use'])->middleware('can:send')->name('templates.use');
-        Route::post('/modelos/{template}/copiar', [TemplateController::class, 'duplicate'])->name('templates.duplicate');
+        Route::post('/modelos/{template}/copiar', [TemplateController::class, 'duplicate'])->middleware('can:send')->name('templates.duplicate');
         Route::delete('/modelos/{template}', [TemplateController::class, 'destroy'])->name('templates.destroy');
         Route::post('/modelos/{template}/restaurar', [TemplateController::class, 'restore'])->withTrashed()->name('templates.restore');
     });
@@ -235,6 +237,8 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::delete('/perfil/google', [SettingsController::class, 'unlinkGoogle'])->name('profile.google.destroy');
         // Troca do e-mail de login pendente (o link enviado ao endereço novo deixa de valer).
         Route::delete('/perfil/email', [SettingsController::class, 'cancelEmailChange'])->name('profile.email.cancel');
+        Route::get('/assinatura', [SettingsController::class, 'signature'])->name('signature');
+        Route::get('/seguranca', [SettingsController::class, 'security'])->name('security');
         Route::put('/senha', [SettingsController::class, 'updatePassword'])->name('password.update');
         // "Não sabe a senha atual?": o link para criar uma nova, no e-mail da pessoa (App\Services\Auth\PasswordLinks).
         Route::post('/senha/link', [SettingsController::class, 'sendOwnPasswordLink'])->middleware('throttle:5,1')->name('password.link');
