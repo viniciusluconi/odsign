@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { Download, FileText } from '@/icons';
+import { Download, FileText, ListChecks, TriangleAlert } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -10,7 +10,7 @@ import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
-import UiTabs from '@/Components/ui/UiTabs.vue';
+import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import UiProgress from '@/Components/ui/UiProgress.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
@@ -38,8 +38,8 @@ const props = defineProps<{
 const filter = ref('all');
 const shown = computed(() => (filter.value === 'failed' ? props.rows.filter((r) => r.status === 'failed' || r.status === 'canceled') : props.rows));
 const rowTabs = computed(() => [
-    { key: 'all', label: 'Todas', count: props.rows.length },
-    { key: 'failed', label: 'Não enviadas', count: props.batch.failed + props.batch.canceled },
+    { key: 'all', label: 'Todas', icon: ListChecks, count: props.rows.length },
+    { key: 'failed', label: 'Não enviadas', icon: TriangleAlert, count: props.batch.failed + props.batch.canceled },
 ]);
 /** Linha sem envelope: não enviada em vermelho, cancelada no cinza de rascunho, na fila em névoa (a mesma no celular e no computador). */
 const rowTone = (r: Row) => (r.status === 'failed' ? 'danger' : r.status === 'canceled' ? 'rascunho' : 'accent');
@@ -111,7 +111,7 @@ function voidAll() {
             <UiAlert v-if="batch.failed" tone="warning" class="mt-4">{{ batch.failed === 1 ? '1 linha não foi enviada' : `${batch.failed} linhas não foram enviadas` }}. O motivo está em cada linha e no relatório; corrija a planilha e envie só essas linhas de novo.</UiAlert>
 
             <h2 class="mt-8 text-base font-semibold">Linhas da planilha</h2>
-            <UiTabs v-if="batch.failed || batch.canceled" v-model="filter" class="mt-3" :tabs="rowTabs" label="Filtrar linhas da planilha" />
+            <UiPageTabs v-if="batch.failed || batch.canceled" v-model="filter" class="mt-3" :tabs="rowTabs" label="Filtrar linhas da planilha" />
             <UiDataTable class="mt-3">
                 <table class="ods-table">
                     <thead><tr><th class="w-16">Linha</th><th>Pessoas</th><th class="hidden md:table-cell">Situação</th><th class="hidden md:table-cell"><span class="sr-only">Envelope</span></th></tr></thead>

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ApiToken;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\Feature;
@@ -306,6 +307,55 @@ class SignatureRolesAndAttachmentsTest extends TestCase
             $this->signer(['name' => 'Novo', 'email' => 'novo@teste.test', 'attachment_requests' => [['name' => 'RG']]]),
         ]])->assertSessionHasNoErrors();
         $this->assertSame([null, null], $env->recipients()->orderBy('id')->pluck('attachment_requests')->all());
+    }
+
+    public function test_api_requests_documents_with_the_documented_default_and_only_with_the_feature(): void
+    {
+        $user = User::factory()->create();
+        [, $token] = ApiToken::issue($user, 'teste');
+        $headers = ['Authorization' => "Bearer {$token}", 'Accept' => 'application/json'];
+        $payload = fn () => ['subject' => 'Com documentos', 'files' => [$this->fixturePdf()], 'recipients' => [
+            ['name' => 'Ana', 'email' => 'ana@teste.test', 'auth_method' => 'link', 'attachment_requests' => [
+                ['name' => 'RG', 'help' => 'Frente e verso'],
+                ['name' => 'Comprovante de renda', 'required' => 0],
+                // `required=` vazio no multipart chega nulo: vale o padrão documentado (1).
+                ['name' => 'CPF', 'required' => ''],
+            ]],
+            ['name' => 'Bia', 'email' => 'bia@teste.test', 'type' => 'cc', 'attachment_requests' => [['name' => 'RG']]],
+        ]];
+
+        $this->post('/api/v1/envelopes', $payload(), $headers)->assertCreated()
+            ->assertJsonPath('data.recipients.0.attachment_requests.*.name', ['RG', 'Comprovante de renda', 'CPF'])
+            ->assertJsonPath('data.recipients.0.attachment_requests.*.required', [true, false, true])
+            ->assertJsonPath('data.recipients.0.attachment_requests.0.help', 'Frente e verso')
+            ->assertJsonPath('data.recipients.1.attachment_requests', []);
+
+        // Fora do plano, a API ignora os pedidos (a exigência só existe com a funcionalidade).
+        Feature::where('key', 'signer_attachments')->update(['default_enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $this->post('/api/v1/envelopes', $payload(), $headers)->assertCreated()->assertJsonPath('data.recipients.0.attachment_requests', []);
+    }
+
+    public function test_a_copy_keeps_the_requests_but_never_the_files_and_file_names_lose_invisible_characters(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        [$t] = $this->send($env, [$this->signer(['attachment_requests' => [['name' => 'RG', 'help' => 'Frente e verso']]])]);
+        $r = $env->recipients()->first();
+        $id = SignerAttachments::requests($r)[0]['id'];
+        $this->post(route('signing.consent', $t));
+        // A inversão da direção do texto (U+202E) faria o nome parecer terminar em outra extensão.
+        $this->postJson(route('signing.attachments.store', $t), ['request_id' => $id, 'file' => UploadedFile::fake()->createWithContent("foto\u{202E}fdp.exe.pdf", "%PDF-1.4\n%x")])
+            ->assertOk()->assertJsonPath('attachments.0.files.0.name', 'foto fdp.exe.pdf');
+        $this->assertSame('contrato assinado.pdf', SignerAttachments::fileName("contrato\u{200B}\u{202E}assinado.pdf", 'pdf'));
+
+        // A cópia leva os pedidos (os mesmos ids); os arquivos de quem assinou o original, nunca.
+        $this->actingAs($sender)->post(route('envelopes.duplicate', $env))->assertRedirect();
+        $copy = Envelope::whereKeyNot($env->id)->firstOrFail();
+        $cr = $copy->recipients()->firstOrFail();
+        $this->assertSame(SignerAttachments::requests($r->fresh()), SignerAttachments::requests($cr));
+        $this->assertSame(0, $cr->attachments()->count());
+        $this->assertSame(1, RecipientAttachment::count());
     }
 
     public function test_image_metadata_strip_keeps_only_the_orientation_and_drops_png_text(): void

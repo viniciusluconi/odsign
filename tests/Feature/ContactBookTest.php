@@ -86,7 +86,10 @@ class ContactBookTest extends TestCase
 
         $names = fn (string $q) => collect($this->get(route('contacts.index', ['q' => $q]))->viewData('page')['props']['contacts']['data'])->pluck('name')->all();
         $this->assertSame(['Carla Dias'], $names('98765'));
+        $this->assertSame(['Carla Dias'], $names('(11) 98765-4321'));
         $this->assertSame(['Carla Dias'], $names('111.444'));
+        // Os números de um e-mail (ou de um nome) não procuram no celular: "carlos876" não traz a Carla (…876…).
+        $this->assertSame([], $names('carlos876'));
 
         // Destinatário recente com o mesmo e-mail de um contato aparece uma vez (o contato, que liga o destinatário).
         $env = $this->draft($user);
@@ -139,6 +142,17 @@ class ContactBookTest extends TestCase
         $this->assertSame('bruno@antigo.test', $other->fresh()->email);
     }
 
+    public function test_the_same_name_without_accents_or_in_capitals_is_the_same_contact(): void
+    {
+        $sender = User::factory()->create();
+        $jose = $this->contact($sender, ['name' => 'José Conceição']);
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['name' => 'JOSE  conceicao', 'email' => 'jose@teste.test'])])->assertSessionHasNoErrors();
+
+        $this->assertSame(1, Contact::count(), 'sem duplicar por causa dos acentos (o banco não os ignora)');
+        $this->assertSame([$jose->id, 'jose@teste.test'], [$env->recipients()->sole()->contact_id, $jose->fresh()->email]);
+    }
+
     public function test_chosen_contact_is_linked_and_a_contact_of_another_account_is_ignored(): void
     {
         $sender = User::factory()->create();
@@ -164,13 +178,43 @@ class ContactBookTest extends TestCase
             ->where('envelope.recipients.2.contact_id', $carlos->id)->where('envelope.recipients.2.contact_name', 'carlos  prado')
             ->where('envelope.recipients.2.contact_email', null)->where('envelope.recipients.2.contact_phone', '5511992345678')->where('envelope.recipients.2.save_contact', true));
 
+        $first = $env->recipients()->orderBy('id')->first()->id;
         $this->sendFromPrepare($env, [
-            $this->signer(['id' => $env->recipients()->orderBy('id')->first()->id, 'contact_id' => $chosen->id, 'save_contact' => false]),
+            // O contato escolhido, com o e-mail dele: fica ligado.
+            $this->signer(['id' => $first, 'email' => 'maria@empresa.test', 'contact_id' => $chosen->id, 'save_contact' => false]),
+            // A mesma ligação com outro e-mail (o que Preparar nunca manda): é outra pessoa, a ligação cai.
+            $this->signer(['email' => 'outra.maria@teste.test', 'contact_id' => $chosen->id, 'save_contact' => false]),
         ])->assertSessionHasNoErrors();
         $this->assertSame('maria@empresa.test', $chosen->fresh()->email, 'o e-mail do contato não é trocado pelo do envelope');
-        $this->assertSame($chosen->id, $env->recipients()->first()->contact_id);
+        $this->assertSame([$chosen->id, null], $env->recipients()->orderBy('id')->pluck('contact_id')->all());
         $this->assertSame(2, Contact::where('account_id', $sender->account_id)->count(), 'nada novo: Maria já estava');
         $this->assertSame('joana@teste.test', $foreign->fresh()->email);
+    }
+
+    public function test_a_link_copied_from_a_template_never_moves_another_persons_data_into_the_contact(): void
+    {
+        $sender = User::factory()->create();
+        $maria = $this->contact($sender, ['name' => 'Maria Teste', 'email' => 'maria@teste.test']);
+        $env = $this->draft($sender);
+        // Ligação que ficou no destinatário (vinda de um modelo ou de uma cópia), agora com outra pessoa.
+        $this->put(route('envelopes.update', $env), ['subject' => 'Contrato', 'recipients' => [
+            $this->signer(['name' => 'João Prado', 'email' => 'joao@teste.test', 'contact_id' => $maria->id, 'save_contact' => false]),
+        ], 'close' => true])->assertSessionHasNoErrors();
+        $this->assertSame($maria->id, $env->recipients()->sole()->contact_id);
+        $this->put(route('envelopes.update', $env), ['subject' => 'Contrato', 'send' => true])->assertSessionHasNoErrors();
+
+        $r = $env->recipients()->sole();
+        $this->assertNull($r->contact_id, 'a ligação com a Maria cai no envio');
+        $this->assertSame(['Maria Teste', 'maria@teste.test', null], [$maria->fresh()->name, $maria->fresh()->email, $maria->fresh()->phone]);
+
+        // Mesmo que a ligação ficasse (envio sem a agenda), o CPF de quem assina não vai para o contato de outra pessoa.
+        $r->forceFill(['contact_id' => $maria->id])->saveQuietly();
+        $t = $r->issueToken();
+        auth()->logout();
+        $this->post(route('signing.consent', $t));
+        $this->postJson(route('signing.tax-id', $t), ['tax_id' => '123.456.789-09'])->assertOk();
+        $this->post(route('signing.finish', $t))->assertSessionHasNoErrors();
+        $this->assertNull($maria->fresh()->tax_id);
     }
 
     public function test_without_the_contacts_feature_nothing_is_saved(): void

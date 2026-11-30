@@ -36,14 +36,16 @@ class SearchController extends Controller
                 'url' => route('envelopes.show', $e),
             ]);
 
-        $templates = ! feature('templates') ? collect() : Envelope::templates()
+        // Modelos: os da conta (compartilhados nela). Sem conta, nenhum: sem o tenant, viriam os de todas as contas. Quem
+        // pode editar abre a edição; os demais, a lista de modelos já filtrada (Preparar daria 403).
+        $templates = ! feature('templates') || ! $u->account_id ? collect() : Envelope::templates()
             ->where(fn ($w) => $w->whereLike('template_name', $like)->orWhereLike('template_description', $like))
             ->latest('updated_at')->limit(self::LIMIT)->get()
             ->map(fn (Envelope $t) => [
                 'id' => $t->id,
-                'title' => $t->template_name ?: 'Modelo sem título',
+                'title' => $title = $t->template_name ?: 'Modelo sem título',
                 'subtitle' => $t->template_description,
-                'url' => route('envelopes.prepare', $t),
+                'url' => $u->isAdmin() || $t->sender_id === $u->id ? route('envelopes.prepare', $t) : route('templates.index', ['q' => $title]),
             ]);
 
         // Contatos: todos os da conta (a agenda não tem contato pessoal). Sem conta não há agenda: sem o tenant, o escopo

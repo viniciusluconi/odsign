@@ -20,10 +20,12 @@ class HomeController extends Controller
         $mine = Envelope::envelopes()->where(fn ($w) => $w->where('sender_id', $u->id)
             ->orWhereHas('recipients', fn ($r) => $r->where('email', $u->email)->where('status', '!=', 'created')));
 
+        // A vez da pessoa na própria consulta (como a pasta "Aguardando você" e o contador do menu): filtrada depois do
+        // limite, uma assinatura pendente sumia do Início atrás de 5 envelopes mais novos em que ela ainda não tinha a vez.
         $tasks = Envelope::envelopes()->whereIn('status', ['sent', 'delivered'])->with(['recipients', 'sender'])
-            ->whereHas('recipients', fn ($r) => $r->where('email', $u->email)->whereIn('status', ['sent', 'delivered']))
-            ->latest('updated_at')->limit(5)->get()
-            ->filter(fn ($e) => $e->recipients->contains(fn ($r) => $r->email === $u->email && $r->routing_order === $e->current_routing_order && in_array($r->status, ['sent', 'delivered'], true)));
+            ->whereHas('recipients', fn ($r) => $r->where('email', $u->email)->whereIn('status', ['sent', 'delivered'])
+                ->whereColumn('recipients.routing_order', 'envelopes.current_routing_order'))
+            ->latest('updated_at')->limit(5)->get();
 
         return Inertia::render('Home', [
             'tasks' => $tasks->map(fn ($e) => Presenter::envelopeRow($e) + Presenter::waiting($e))->values(),

@@ -46,7 +46,7 @@ const views = computed(() =>
 const view = computed(() => (['mine', 'deleted'].includes(props.filters.view) ? props.filters.view : 'all'));
 const { has } = useFeature();
 const user = usePage().props.auth.user;
-/** Usar um modelo cria um envelope: só quem envia (a mesma regra do servidor). */
+/** Usar, criar e duplicar: só quem envia (a mesma regra do servidor, portão send); o Visualizador só consulta. */
 const canSend = has('envelopes.send') && user?.role !== 'viewer';
 /** Envio em massa por planilha (um envelope por linha): funcionalidade do plano, para quem envia. */
 const bulkOn = has('bulk_send') && canSend;
@@ -60,7 +60,7 @@ const use = (tpl: Tpl) => run(tpl.id, route('templates.use', tpl.id));
 const menu = (tpl: Tpl): MenuItem[] => [
     ...(bulkOn && tpl.documents ? [{ label: 'Enviar em massa', action: () => router.visit(route('batches.create', tpl.id)) }] : []),
     { label: 'Editar', action: () => router.visit(route('envelopes.prepare', tpl.id)), hidden: !canManage(tpl) },
-    { label: 'Duplicar', action: () => router.post(route('templates.duplicate', tpl.id)) },
+    { label: 'Duplicar', action: () => router.post(route('templates.duplicate', tpl.id)), hidden: !canSend },
     { divider: true, label: '', hidden: !canManage(tpl) },
     { label: 'Excluir', action: () => router.delete(route('templates.destroy', tpl.id)), danger: true, hidden: !canManage(tpl) },
 ];
@@ -81,7 +81,7 @@ const empty = computed(() => {
                 <UiPageHeader title="Modelos">
                     <UiButton v-if="bulkOn" variant="secondary" :href="route('batches.index')">Envios em massa</UiButton>
                     <PlanLock v-else-if="canSend" feature="bulk_send" label="Envios em massa" />
-                    <UiButton variant="primary" :loading="busy === 'create'" @click="create">Criar modelo</UiButton>
+                    <UiButton v-if="canSend" variant="primary" :loading="busy === 'create'" @click="create">Criar modelo</UiButton>
                 </UiPageHeader>
                 <UiPageTabs class="mt-6" :tabs="views" :model-value="view" label="Visões dos modelos" />
                 <UiFilterBar class="mt-4"><UiSearchInput caption="Pesquisa" v-model="q" class="w-full sm:w-72" placeholder="Pesquisar modelos" /></UiFilterBar>
@@ -120,7 +120,7 @@ const empty = computed(() => {
                                             <UiTooltip v-if="canSend" :text="tpl.documents ? null : 'Adicione um documento ao modelo para usá-lo'">
                                                 <UiButton variant="primary" :disabled="!tpl.documents" :loading="busy === tpl.id" @click="use(tpl)">Usar<span class="sr-only"> {{ tpl.name }}</span></UiButton>
                                             </UiTooltip>
-                                            <UiRowMenu :items="menu(tpl)" :label="`Mais ações para ${tpl.name}`" />
+                                            <UiRowMenu v-if="menu(tpl).some((i) => !i.hidden && !i.divider)" :items="menu(tpl)" :label="`Mais ações para ${tpl.name}`" />
                                         </template>
                                     </div>
                                 </td>
@@ -130,7 +130,7 @@ const empty = computed(() => {
                     <UiEmptyState v-else :title="empty.title" :description="empty.description">
                         <template #icon><LayoutTemplate :size="28" /></template>
                         <UiButton v-if="filters.q" variant="secondary" @click="q = ''">Limpar pesquisa</UiButton>
-                        <UiButton v-else-if="empty.create" variant="primary" :loading="busy === 'create'" @click="create">Criar modelo</UiButton>
+                        <UiButton v-else-if="empty.create && canSend" variant="primary" :loading="busy === 'create'" @click="create">Criar modelo</UiButton>
                     </UiEmptyState>
                 </UiDataTable>
             </section>

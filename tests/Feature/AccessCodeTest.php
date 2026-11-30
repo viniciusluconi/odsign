@@ -173,6 +173,44 @@ class AccessCodeTest extends TestCase
         $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('needsCode', false));
     }
 
+    public function test_consent_is_not_recorded_before_the_code(): void
+    {
+        [$env, $r, $t] = $this->sentWithCode();
+
+        // Só com o link: nem o aceite direto nem o que vem junto com a adoção da assinatura entram na trilha.
+        $this->post(route('signing.consent', $t))->assertSessionHasErrors('access_code');
+        $this->postJson(route('signing.adopt', $t), ['type' => 'draw', 'full_name' => 'Ana', 'initials' => 'A', 'signature' => self::PNG])
+            ->assertUnprocessable()->assertJsonValidationErrors('access_code');
+        $this->assertNull($r->fresh()->consent_at);
+        $this->assertFalse(AuditEvent::where('envelope_id', $env->id)->where('action', 'consented')->exists());
+
+        $this->post(route('signing.code', $t), ['code' => '4821'])->assertRedirect(route('signing.show', $t));
+        $this->post(route('signing.consent', $t))->assertSessionHasNoErrors();
+        $this->assertNotNull($r->fresh()->consent_at);
+    }
+
+    public function test_retyping_the_same_code_in_a_correction_keeps_it(): void
+    {
+        [$env, $r, $t, $sender] = $this->sentWithCode('4821');
+        $this->post(route('signing.code', $t), ['code' => '4821'])->assertRedirect(route('signing.show', $t));
+        $hash = $r->fresh()->access_code;
+
+        $this->actingAs($sender)->post(route('envelopes.correct', $env))->assertSessionHasNoErrors();
+        $payload = ['id' => $r->id, 'type' => 'signer', 'name' => 'Ana Signatária', 'email' => 'ana@teste.test', 'routing_order' => 1];
+        $this->put(route('envelopes.update', $env), ['recipients' => [$payload + ['access_code' => ' 4821 ']]])->assertSessionHasNoErrors();
+        $this->assertSame($hash, $r->fresh()->access_code, 'o mesmo código não gera hash novo');
+        $this->assertFalse(app(SigningService::class)->needsAccessCode($r->fresh()), 'a liberação do mesmo navegador continua valendo');
+        $this->assertFalse(AuditEvent::where('envelope_id', $env->id)->where('action', 'recipient_corrected')->exists(), 'sem troca registrada na trilha');
+
+        // Trocar registra "trocado"; remover registra uma vez só (remover de novo não é mudança).
+        $this->put(route('envelopes.update', $env), ['recipients' => [$payload + ['access_code' => '7777']]])->assertSessionHasNoErrors();
+        $this->assertStringContainsString('código de acesso trocado', AuditEvent::where('envelope_id', $env->id)->where('action', 'recipient_corrected')->latest('id')->value('description'));
+        $this->put(route('envelopes.update', $env), ['recipients' => [$payload + ['access_code' => null]]])->assertSessionHasNoErrors();
+        $this->put(route('envelopes.update', $env), ['recipients' => [$payload + ['access_code' => null]]])->assertSessionHasNoErrors();
+        $this->assertNull($r->fresh()->access_code);
+        $this->assertSame(1, AuditEvent::where('envelope_id', $env->id)->where('action', 'recipient_corrected')->where('description', 'like', '%código de acesso removido%')->count());
+    }
+
     public function test_code_confirmation_appears_in_method_label_and_survives_template_copy(): void
     {
         $sender = User::factory()->create();

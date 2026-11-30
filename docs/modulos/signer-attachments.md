@@ -11,16 +11,16 @@ participantes", sem o conteúdo.
 
 | Onde | O quê |
 |---|---|
-| `Envelopes/Prepare.vue` (Preparar, envelopes e modelos) | Em **Mais opções** de quem assina: **Pedir documentos** / **Alterar documentos pedidos** abre a janela com as **Sugestões** (`SignerAttachments::SUGGESTIONS`), **Outro documento**, **Obrigatório** e **Adicionar instrução** (até 10). Sem a funcionalidade, só aparece para quem já tem pedidos (vindos de modelo ou cópia), com nome, instrução e obrigatório bloqueados e a lixeira. `payload` sempre manda `attachment_requests` (também vazio) de cada destinatário. |
+| `Envelopes/Prepare.vue` (Preparar, envelopes e modelos) | Na linha de opções de quem assina (sempre visível, desde 28/11/2026): **Solicitar documentos em arquivo** abre a janela com as **Sugestões** (`SignerAttachments::SUGGESTIONS`), **Outro documento**, **Obrigatório** e **Adicionar instrução** (até 10). Sem a funcionalidade, só aparece para quem já tem pedidos (vindos de modelo ou cópia), com nome, instrução e obrigatório bloqueados e a lixeira. `payload` sempre manda `attachment_requests` (também vazio) de cada destinatário. |
 | `PUT /envelopes/{envelope}` → `EnvelopeController::update` | Valida `recipients.*.attachment_requests` (até 10; `name` 80, `help` 200, `required`, `id` 20). Sem `feature('signer_attachments')`, aceita só manter (como estavam gravados) ou tirar os pedidos existentes de cada destinatário: pedido novo, sem id ou mudado não entra. |
-| `POST /api/v1/envelopes` → `Api\EnvelopeApiController::store` | `recipients[i][attachment_requests][j][name|help|required]`, só com a funcionalidade; contrato em `OpenApiSpec` (`AttachmentRequest`, `AttachmentRequestInput`). |
-| `EnvelopeService::syncRecipients` | `SignerAttachments::normalize` (nome obrigatório, ids estáveis de 8 caracteres); quem não assina fica sem pedidos. Destinatário reiniciado na correção perde todos os arquivos; pedidos tirados ou **renomeados** perdem os arquivos deles (mesmo id e mesmo nome, sem diferenciar maiúsculas, mantêm); quem sai do envelope leva os arquivos. Arquivo no disco só sai depois do commit (`forget`). |
+| `POST /api/v1/envelopes` → `Api\EnvelopeApiController::store` | `recipients[i][attachment_requests][j][name|help|required]`, só com a funcionalidade; `required` ausente ou vazio vale 1 (o padrão do contrato); contrato em `OpenApiSpec` (`AttachmentRequest`, `AttachmentRequestInput`). |
+| `EnvelopeService::syncRecipients` | `SignerAttachments::normalize` (nome obrigatório, ids estáveis de 8 caracteres, obrigatório quando `required` falta ou vem nulo/vazio); quem não assina fica sem pedidos. Destinatário reiniciado na correção perde todos os arquivos; pedidos tirados ou **renomeados** perdem os arquivos deles (mesmo id e mesmo nome, sem diferenciar maiúsculas, mantêm); quem sai do envelope leva os arquivos. Arquivo no disco só sai depois do commit (`forget`). |
 | `EnvelopeService::logCorrection` | Na correção, "documentos pedidos: A, B (opcional)" no histórico quando a lista, um nome ou o obrigatório muda. |
 | `EnvelopeService::duplicateInTransaction` | Cópia, salvar como modelo, usar modelo e envio em massa copiam os pedidos; os arquivos enviados, nunca. |
 | `GET /assinar/{token}` → `SigningController::show` | `attachments`: pedidos com os arquivos já enviados (nome, tamanho, tipo, SHA-256, nunca o conteúdo), só com `state = sign` e o documento liberado. |
 | `POST /assinar/{token}/documentos-pedidos` → `SigningController::attachmentStore` | `throttle:30,1`; arquivo até 10 MB (`RecipientAttachment::MAX_KB`), tipo pelo conteúdo (`MIMES`); `assertCanAct` e o aceite do termo antes de guardar; `SignerAttachments::store`. |
 | `DELETE /assinar/{token}/documentos-pedidos/{attachment}` → `attachmentDestroy` | Só os arquivos do próprio destinatário (404 para os de outro), só antes de assinar (`assertCanAct`). |
-| `SignerAttachments` (`app/Services`) | `normalize`, `requests`, `state`, `missing`, `store` (limite de 5 por pedido sob trava da linha do destinatário; EXIF retirado de JPEG/PNG por `ImageMetadata::strip`; PDF precisa começar com `%PDF-`; cifrado com `Crypt`; `attachment_uploaded` no histórico), `delete` (`attachment_removed`), `read`, `forget`, `fileName`. |
+| `SignerAttachments` (`app/Services`) | `normalize`, `requests`, `state`, `missing`, `store` (limite de 5 por pedido sob trava da linha do destinatário; EXIF retirado de JPEG/PNG por `ImageMetadata::strip`; PDF precisa começar com `%PDF-`; cifrado com `Crypt`; `attachment_uploaded` no histórico), `delete` (`attachment_removed`), `read`, `forget`, `fileName` (sem caminho, sem caracteres de controle nem os invisíveis de formatação `\p{Cf}`, como a inversão da direção do texto, e com a extensão real). |
 | `SigningService::finish` | Recusa assinar com obrigatório sem arquivo (`attachments`: "Envie o documento pedido: …"), antes da rubrica e da forma de autenticação. |
 | `Signing/Show.vue` + `Components/Signing/SignerRequests.vue` | Aviso no topo (**Enviar agora** / **Ver ou trocar**), frase da barra, termo de uso com os documentos; ao assinar, a janela abre com os obrigatórios faltando e **Continuar** segue para a assinatura; erro `attachments` do servidor recarrega a lista e reabre a janela. |
 | `GET /envelopes/{envelope}/documentos-enviados/{attachment}` → `EnvelopeController::attachment` | `authorizeManage` (remetente ou administrador), 403 no "acessar como", 404 para arquivo de outro envelope (e o envelope de outra conta nem resolve, pelo tenant); lê antes de registrar `attachment_viewed`; `?baixar=1` baixa; nome em UTF-8 no `filename*` com reserva em ASCII (`HeaderUtils::makeDisposition`), `no-store`, `nosniff`. |
@@ -54,9 +54,47 @@ participantes", sem o conteúdo.
     "acessar como" na tela e no download, outra conta);
   - `test_correction_drops_files_of_renamed_or_removed_requests_and_logs_the_change`;
   - `test_without_the_feature_prepare_keeps_or_removes_requests_but_never_adds_one`;
+  - `test_api_requests_documents_with_the_documented_default_and_only_with_the_feature` (API v1: `required` 0, vazio
+    e ausente, quem só recebe cópia fica sem pedidos, funcionalidade desligada);
+  - `test_a_copy_keeps_the_requests_but_never_the_files_and_file_names_lose_invisible_characters`;
   - `test_image_metadata_strip_keeps_only_the_orientation_and_drops_png_text`.
 
 ## Integridade
+
+### Revisão de 28/11/2026 02:33 — status: íntegro
+
+Conferidos: rotas públicas (`attachmentStore`, `attachmentDestroy`) com `assertCanAct`, aceite do termo e destinatário
+do próprio link; download do remetente (`authorizeManage`, "acessar como", envelope e conta); `EnvelopeController::update`
+sem a funcionalidade; `syncRecipients` (reinício, pedido tirado ou renomeado, quem sai); `logCorrection`; cópia e modelos;
+`SigningService::finish`; trilha (`Trail::attachmentsLine`, `certificate.blade.php`); API v1 e `OpenApiSpec`;
+`Signing/Show.vue`, `SignerRequests.vue`, `Envelopes/Show.vue` e `Prepare.vue` (mesmos limites, ordem dos passos e erro
+`attachments` do servidor).
+
+**Achados**
+
+1. (baixa) API v1: o contrato diz `required` com padrão 1, mas `recipients[i][attachment_requests][j][required]=` vazio
+   no multipart chega nulo (`ConvertEmptyStringsToNull`) e `normalize` o tratava como falso: o documento ficava
+   opcional e a pessoa podia assinar sem ele.
+2. (baixa) `SignerAttachments::fileName` tirava só os caracteres de controle ASCII: os invisíveis de formatação
+   (U+202E, que inverte a direção do texto, U+200B...) passavam e podiam disfarçar a extensão do nome na janela
+   **Documentos enviados**, no histórico e na trilha (o tipo servido e a extensão final já eram os reais).
+3. (baixa) Testes sem cobertura de: pedidos pela API v1 (padrão do `required`, quem não assina, funcionalidade
+   desligada) e cópia do envelope (pedidos com os mesmos ids, nenhum arquivo).
+
+**Correções**
+
+- `SignerAttachments::normalize`: `required` ausente, nulo ou vazio vale obrigatório; Preparar sempre manda o booleano,
+  então a tela não muda.
+- `SignerAttachments::fileName`: retira `\p{Cc}` e `\p{Cf}` (além dos caracteres proibidos em nome de arquivo).
+- Testes novos em `tests/Feature/SignatureRolesAndAttachmentsTest.php` (2).
+
+**Fora do módulo (só registrado)**: continua o registro da revisão anterior sobre `ImageMetadata::strip` com JPEG/PNG
+malformado.
+
+**Verificações executadas**: `php artisan test` (858 passando, 1 ignorado), `vendor/bin/pint --test`,
+`npx vue-tsc --noEmit`, `npx eslint resources/js`, `vite build`.
+
+**Status**: íntegro.
 
 ### Revisão de 16/11/2026 13:42 — status: íntegro
 

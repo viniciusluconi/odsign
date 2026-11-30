@@ -1,0 +1,99 @@
+# Modelos (`templates`)
+
+Modelos guardam documentos, funções (papéis) dos destinatários e as formas de envio e de autenticação, para reenviar em
+segundos. Um modelo é um `envelopes` com `is_template = true`: usa a mesma tela Preparar e o mesmo `EnvelopeService`
+dos envelopes. Destinatário de modelo usa `role_name` (a função), e o nome e o e-mail podem ficar em branco para quem
+usa preencher. Funcionalidade do plano `templates` (desde o Team no catálogo à venda; cadeado com o plano mais barato
+quando falta, `PlanLocks`); o envio em massa (`bulk_send`) depende dela (`FeatureManager::REQUIRES`) e está em
+[bulk-send.md](bulk-send.md).
+
+## Pontos de entrada
+
+- **Rotas web** (`routes/web.php`, grupo `feature:templates`):
+  - `templates.index` (`GET /modelos`): lista com as visões Todos, Meus e Lixeira (`?view=`), a pesquisa (`?q=`) e a
+    ordenação (`sort`/`dir`).
+  - `templates.store` (`POST /modelos`, portão `send`): cria o modelo em branco ("Modelo sem título") e abre Preparar.
+  - `templates.use` (`POST /modelos/{template}/usar`, portão `send`): cria o envelope a partir do modelo
+    (`EnvelopeService::duplicate` com `fromTemplate`) e soma o uso.
+  - `templates.duplicate` (`POST /modelos/{template}/copiar`, portão `send`): cópia do modelo com "(cópia)" no nome.
+  - `templates.destroy` / `templates.restore`: lixeira (soft delete) com o flash `undo` "Desfazer".
+  - `envelopes.save-template` (`POST /envelopes/{envelope}/salvar-modelo`, `feature:templates` e portão `send`):
+    modelo a partir de um envelope que a pessoa enxerga (`Envelope::visibleTo`).
+  - Edição do modelo: `envelopes.prepare`/`envelopes.update` e `documents.*` (mesma tela e regras do envelope; o
+    "Enviar" de um modelo só salva e volta à lista com "Modelo salvo.").
+- **Binding**: `{template}` resolve só modelos da conta (`Route::bind('template', …)` em `AppServiceProvider`, com a
+  lixeira, por causa do restaurar).
+- **Controller**: `App\Http\Controllers\TemplateController`; a busca do cabeçalho em `SearchController`.
+- **Serviço**: `EnvelopeService::createDraft(template: true)`, `duplicate(asTemplate|fromTemplate)`.
+- **Telas**: `resources/js/Pages/Templates/Index.vue`; Preparar (`Pages/Envelopes/Prepare.vue`) para editar; o atalho
+  "Usar modelo" no Início (`Home.vue`), o menu lateral (`AppLayout.vue`), a busca do cabeçalho (`GlobalSearch.vue`) e
+  "Salvar como modelo" no menu do envelope (`EnvelopeActions.ts`).
+- **API v1 e app do iPhone**: modelos não são expostos (`is_template` sempre `false` na API; 404 nos dois).
+
+## Regras importantes
+
+- **Conta**: modelos são compartilhados na conta (todos da conta veem e usam). Sem conta (Superadmin da plataforma) não
+  há tenant: o `TemplateController` recusa com 403 ("Os modelos pertencem a uma conta.") e a busca do cabeçalho não traz
+  modelos, como em Contatos e Envios em massa.
+- **Quem faz o quê**: usar, criar, duplicar e salvar um envelope como modelo pedem o portão `send` (perfil que envia e
+  `envelopes.send`). O Visualizador só consulta a lista. Editar, excluir e restaurar ficam com quem criou o modelo e
+  com os administradores (`isAdmin`), mesmo que quem criou tenha virado Visualizador. A tela segue a mesma regra
+  (`canSend` e `canManage` em `Index.vue`), e o menu ⋮ some quando não sobra nenhuma ação.
+- **Usar** só com documento: a lista desabilita o botão e o servidor volta com "Adicione um documento ao modelo para
+  usá-lo.". O envelope criado leva documentos, destinatários, papéis, rubrica, pedidos de documentos, formas de envio e
+  de autenticação, lembretes e prazo; o número digitado do CPF ou CNPJ e os arquivos enviados por quem assinou, nunca.
+- **Usos** (`template_use_count`, `template_last_used_at`) somam sem mexer na "Última alteração" (`updated_at`), que
+  é a data mostrada e a ordenação padrão da lista.
+- **Lixeira**: modelo excluído só é restaurado; usar, duplicar ou excluir de novo dá 404.
+- **Pesquisa** em nome e descrição, com `%` e `_` tratados como texto (como na busca do cabeçalho).
+- **Busca do cabeçalho**: quem pode editar o modelo abre Preparar; os demais vão para a lista já filtrada pelo nome
+  (Preparar daria 403).
+
+## Integridade
+
+### Revisão de 28/11/2026 03:52: íntegro
+
+Revisados: rotas do módulo e o binding `{template}`, `TemplateController`, a parte de modelos do `EnvelopeController`
+(Preparar, salvar, "Enviar" de modelo, descartar o modelo em branco, excluir e "Salvar como modelo"),
+`EnvelopeService::createDraft` e `duplicate`, `Envelope` (escopos, visibilidade, edição), `SearchController`,
+`BatchController` (escolha do modelo), `FeatureManager`/`PlanLocks`, as telas `Templates/Index.vue`, `Home.vue`,
+`AppLayout.vue`, `GlobalSearch.vue` e `EnvelopeActions.ts`, e os testes `TemplateListTest`, `EnvelopeFlowTest`,
+`GlobalSearchTest`, `BulkSendTest` e `TenantIsolationTest`. O isolamento entre contas com tenant (binding só de
+modelos da conta), a validação da edição (a mesma de Preparar) e a cópia sem dados de quem assinou estavam corretos,
+com exceção dos achados abaixo.
+
+Achados e correções:
+
+1. **Modelos de todas as contas para quem não tem conta (alta, corrigido).** O `TemplateController` não tinha a
+   barreira que Contatos e Envios em massa têm. Para um usuário sem conta (Superadmin da plataforma), o tenant fica
+   vazio e o escopo `BelongsToAccount` não vale. A lista mostrava os modelos de todas as contas, e usar, duplicar,
+   excluir e restaurar valiam para eles. A busca do cabeçalho também listava esses modelos. Agora o controller recusa
+   com 403 e a busca não traz modelos sem conta.
+2. **Visualizador criando modelos (média, corrigido).** `templates.store`, `templates.duplicate` e
+   `envelopes.save-template` não pediam o portão `send`. A tela escondia "Salvar como modelo" de quem não envia, mas
+   mostrava "Criar modelo" e "Duplicar" ao Visualizador, que só acompanha a conta. Agora as três rotas pedem `send` e a
+   lista esconde as duas ações. Editar e excluir o que é seu continua com quem criou o modelo.
+3. **Link da busca do cabeçalho que dava 403 (média, corrigido).** O resultado de modelo sempre abria Preparar. Para
+   um remetente com o modelo de um colega, ou para o Visualizador, isso dava 403. Agora quem não edita o modelo vai
+   para a lista filtrada pelo nome.
+4. **Ações em modelo da lixeira (baixa, corrigido).** O binding aceita a lixeira por causa do restaurar, e duplicar e
+   excluir não conferiam isso. Dava para duplicar um modelo excluído, e excluir de novo trocava a data e oferecia outro
+   "Desfazer". Agora as duas ações dão 404, como usar.
+5. **"Usar" sem documento (baixa, corrigido).** A lista desabilita o botão, mas o servidor criava um envelope vazio e
+   contava o uso. Agora o servidor volta com a mesma orientação da tela.
+6. **Usar mudava a "Última alteração" (baixa, corrigido).** A soma do uso gravava o `updated_at` do modelo. Isso mudava
+   a data mostrada e a ordem padrão da lista sem nenhuma alteração. Agora o uso é somado numa gravação só, sem tocar
+   no `updated_at`.
+7. **Curingas na pesquisa da lista (baixa, corrigido).** `%` e `_` digitados viravam curingas do LIKE, e "%" listava
+   todos os modelos. Agora valem como texto, como na busca do cabeçalho.
+
+Testes: `tests/Feature/TemplateIntegrityTest.php` (novo, 5 casos): a barreira sem conta em todas as rotas e na busca,
+o portão `send` para criar, duplicar e salvar como modelo (com quem criou e virou Visualizador ainda editando e
+excluindo), a lixeira (usar, duplicar e excluir de novo dão 404; restaurar funciona), "Usar" sem documento e os usos
+sem mudar a "Última alteração", e a pesquisa com curingas e o link da busca do cabeçalho. O
+`GlobalSearchTest` existente segue conferindo o link para Preparar de quem edita.
+
+Verificações executadas: `php artisan test` (suíte completa), `vendor/bin/pint --test`, `npx vue-tsc --noEmit`,
+`npx eslint resources/js` e `vite build`, todas passando.
+
+Status: **íntegro**.

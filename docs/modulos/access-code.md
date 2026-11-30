@@ -11,11 +11,12 @@ comprovante ("... com código de acesso").
 |---|---|
 | `Envelopes/Prepare.vue` (tela Preparar, envelopes e modelos) | Coluna **Código de acesso** por destinatário: digitar define/troca, vazio mantém ("•••••• (manter atual)"), **Remover código** envia `null`. Com a funcionalidade desligada só aparece para quem já tem código, bloqueada e com **Remover código**. |
 | `PUT /envelopes/{envelope}` → `EnvelopeController::update` | Valida `recipients.*.access_code` (`nullable|string|max:50`). Sem `feature('access_code')` descarta definir/trocar e aceita só remover (`null`). |
-| `EnvelopeService::syncRecipients` | Grava `Hash::make(trim(código))`; chave ausente = mantém; vazio/nulo = remove. Destinatário que já concluiu não é alterado. |
+| `EnvelopeService::syncRecipients` | Grava `Hash::make(trim(código))`; chave ausente = mantém; vazio/nulo = remove; o mesmo código digitado de novo (ou remover de quem não tem) não muda nada (`sameAccessCode`). Destinatário que já concluiu não é alterado. |
+| `EnvelopeService::logCorrection` | Na correção, "código de acesso definido", "trocado" ou "removido" na trilha (só quando muda de fato). |
 | `EnvelopeService::duplicateInTransaction` | Cópia, salvar como modelo e usar modelo copiam o **hash** (sem refazer). |
 | `GET /assinar/{token}` → `SigningController::show` | `needsCode`: com código pendente não manda documentos, campos nem as imagens da assinatura/rubrica; não marca como visualizado. |
 | `POST /assinar/{token}/codigo` → `SigningController::accessCode` | Valida (`required|string|max:50`), bloqueio por destinatário, `SigningService::checkAccessCode` e `unlockAccessCode`. |
-| `SigningService::needsAccessCode` / `locked` / `assertCanAct` | Barreira única usada por tela, `signing.document`, `signing.download`, campos, adoção, conclusão, recusa e envio de código por WhatsApp/SMS. |
+| `SigningService::needsAccessCode` / `locked` / `assertCanAct` / `assertUnlocked` | Barreira única usada por tela, `signing.document`, `signing.download`, aceite do termo (`signing.consent` e o aceite da adoção), campos, adoção, conclusão, recusa e envio de código por WhatsApp/SMS. |
 | `Signing/Show.vue` | Tela **Código de acesso** (campo **Código**, botão **Validar**). |
 | `Recipient::methodLabel`, `resources/views/pdf/certificate.blade.php` | "com código de acesso" no método e data/hora de "Código de acesso confirmado" na trilha de aceite. |
 | `AuditEvent::ACTION_LABELS` | `access_code_failed` (Falha no código de acesso), `access_code_verified` (Código de acesso confirmado). |
@@ -33,6 +34,10 @@ comprovante ("... com código de acesso").
   mensagem "Muitas tentativas incorretas. Tente de novo em N min.". Cada erro vai para a trilha; o acerto limpa o
   contador e registra `access_code_verified`. Soma-se ao limite geral `throttle:signing` (60/min por IP).
 - Ordem com os códigos pelo celular: primeiro o código de acesso, depois WhatsApp ou SMS (`SigningController::show`).
+- O aceite do termo de uso (que vai para a trilha e o comprovante) só é registrado com o documento liberado: quem tem
+  apenas o link não deixa "aceitou o termo" na trilha.
+- Redigitar o mesmo código na correção mantém o hash: a liberação de quem já informou o código continua valendo e a
+  trilha não registra troca.
 - Downloads do signatário depois da conclusão exigem o código de novo em outra sessão.
 - Funcionalidade desligada: novos códigos não são aceitos; os já existentes continuam exigidos do signatário (a
   proteção não cai sozinha) e o remetente pode removê-los na tela Preparar.
@@ -41,11 +46,36 @@ comprovante ("... com código de acesso").
 
 - `tests/Feature/AccessCodeTest.php` (gravação em hash, manter/remover, limite de tamanho, código com cara de hash,
   funcionalidade desligada, barreira completa antes do código, imagens da assinatura, bloqueio por tentativas, troca de
-  código na correção, cópia para modelo).
+  código na correção, aceite do termo só depois do código, mesmo código redigitado na correção, cópia para modelo).
 - `tests/Feature/EnvelopeFlowTest.php::test_access_code_is_required_when_configured`.
 - `tests/Feature/S3StorageTest.php::test_signer_download_respects_access_code_and_missing_certificate`.
 
 ## Integridade
+
+### Revisão de 28/11/2026 01:58 — status: íntegro
+
+**Achados**
+
+1. (média) `SigningService::consent` não passava pela barreira: `POST /assinar/{token}/consentimento`, e também a
+   adoção da assinatura (que registra o aceite antes de conferir o código), gravavam `consent_at` e "aceitou o termo
+   de uso" na trilha e no comprovante para quem só tinha o link, sem o código de acesso.
+2. (média) Redigitar o mesmo código numa correção gerava um hash novo (sal novo do bcrypt): a liberação de quem já
+   tinha informado o código no navegador caía, e a trilha registrava "código de acesso definido" sem mudança.
+3. (baixa) "Remover código" de quem não tinha código (ou remover duas vezes) registrava "código de acesso removido"
+   na trilha da correção; a troca de um código existente aparecia como "definido".
+
+**Correções**
+
+- `SigningService::assertUnlocked` (parte de `assertCanAct`), chamada também por `consent`.
+- `EnvelopeService::syncRecipients` + `sameAccessCode`: mesmo código (ou remoção sem código) não altera o
+  destinatário; `logCorrection` distingue "definido", "trocado" e "removido".
+- Testes novos em `tests/Feature/AccessCodeTest.php`: `test_consent_is_not_recorded_before_the_code` e
+  `test_retyping_the_same_code_in_a_correction_keeps_it`.
+
+**Verificações executadas**: `php artisan test` (850 passando, 1 ignorado), `vendor/bin/pint --test`,
+`npx vue-tsc --noEmit`, `npx eslint resources/js`, `vite build`.
+
+**Status**: íntegro.
 
 ### Revisão de 11/11/2026 00:13 — status: íntegro
 

@@ -1,0 +1,123 @@
+# Envio em massa por planilha — `bulk_send`
+
+Funcionalidade da área app (clientes), que depende de **Modelos** (`FeatureManager::REQUIRES`, `bulk_send` →
+`templates`). Um modelo vai para muitas pessoas de uma vez: cada linha de uma planilha CSV vira um envelope, com os
+documentos, as funções, os campos e as formas de envio e de autenticação do modelo. A pessoa baixa a planilha de
+exemplo do modelo, envia a planilha preenchida, confere linha por linha (nada sai antes de confirmar) e acompanha o
+lote, que a fila envia em blocos. Fora do plano: cadeado em Modelos (`PlanLock feature="bulk_send"`), nunca escondido.
+As regras gerais do envio ficam em `docs/modulos/envelopes-send.md`.
+
+## Pontos de entrada
+
+| Onde | O quê |
+|---|---|
+| `routes/web.php` (grupo `feature:templates`, `feature:bulk_send`, `can:send`, dentro de `auth` + `phone.verified`) | `batches.index` `GET /envios-em-massa`, `batches.show` `GET /envios-em-massa/{batch}`, `batches.cancel` `POST …/{batch}/cancelar`, `batches.void` `POST …/{batch}/anular`, `batches.report` `GET …/{batch}/relatorio`, `batches.create` `GET /modelos/{template}/envio-em-massa`, `batches.sample` `GET …/planilha`, `batches.preview` `POST …/conferir` (20 por minuto) e `batches.store` `POST /modelos/{template}/envio-em-massa` (10 por minuto). |
+| `App\Http\Controllers\BatchController` | Barreira de conta (403 para usuário sem conta), lista (os lotes da pessoa; o administrador vê os da conta) com os modelos que têm documento para o **Novo envio em massa**, tela do novo envio, planilha de exemplo, conferência (JSON), confirmação, detalhe com as linhas, cancelar o que falta, anular os em curso (pela fila) e o relatório em CSV. |
+| `App\Services\BulkSend` | Funções do modelo (`roles`, rótulos repetidos ganham número), cabeçalho e planilha de exemplo (`;`, UTF-8 com BOM), leitura da planilha (`parse`: UTF-8 ou Windows-1252, separador `;`, `,` ou tabulação, colunas reconhecidas sem acento e com "Nome/E-mail/Celular"; com uma só função a preencher, só "Nome", "E-mail" e "Celular"), conferência de cada linha (`row`), prévia guardada no cache por 30 minutos (`remember`), confirmação (`create`), envio de cada bloco (`process`/`sendRow`), `cancel` e fim do lote com o aviso no sino. |
+| `App\Jobs\SendEnvelopeBatch` (fila `slow`) | Um bloco de `BulkSend::CHUNK` (15) linhas por vez, com a trava `envelope-batch:{id}`; se ainda faltar, agenda o próximo. |
+| `App\Jobs\VoidEnvelopeBatch` (fila `slow`) | Anula, em blocos de 100, os envelopes em curso do lote, em nome de quem pediu, com o motivo. Usa a mesma trava do envio. |
+| `App\Models\EnvelopeBatch` (`BelongsToAccount`) e `EnvelopeBatchRow` | Lote (situação `pending`, `processing`, `done`, `canceled`, contagens e a opção `save_contacts`) e linhas (pessoas, assunto e mensagem da linha, situação `pending`, `sent`, `failed`, `canceled`, motivo e o envelope criado). `envelopes.batch_id` liga cada envelope ao lote. |
+| `App\Services\Notifications\EnvelopeAlerts::batchDone` | Aviso `envelope.batch_done` no sino de quem iniciou, uma vez por lote ("Ver envio"). |
+| `resources/js/Pages/Batches/Index.vue`, `Create.vue`, `Show.vue` e `Components/Batches/*` | Lista e escolha do modelo, os três passos do novo envio (planilha do modelo, planilha preenchida, conferência), acompanhamento (atualiza a cada 3 s enquanto envia), **Cancelar o que falta**, **Anular os em curso** no menu ⋮ (com o motivo) e **Relatório (.csv)**. |
+| `resources/js/Pages/Templates/Index.vue` | **Envios em massa** no cabeçalho e **Enviar em massa** no menu do modelo com documento; cadeado sem o plano. |
+| `resources/js/Pages/Envelopes/Index.vue` | Filtro `lote` (chip "Envio em massa: …"). |
+| Catálogo | `FeatureManager::CATALOG`, `PlanLocks::KEYS`, `config/plans.php`, `PlanCatalogSeeder`. |
+
+## Regras importantes
+
+- **Quem usa**: quem envia (portão `send`) com `templates` e `bulk_send`. O lote é de quem o criou; os administradores
+  da conta veem, cancelam e anulam os de todos. Usuário sem conta (Superadmin da plataforma, sem tenant) recebe 403 em
+  todas as rotas, senão alcançaria os lotes de todas as contas.
+- **Isolamento**: lote e modelo pelo escopo da conta (route model binding com o tenant); a fila põe o tenant e o usuário
+  do lote e devolve os anteriores no fim (com a fila síncrona, o job roda dentro da requisição).
+- **Conferência**: planilha até 2 MB e 500 linhas preenchidas (linhas em branco, também as só com separadores, não
+  contam); modelo sem documento é recusado; faltar as colunas de uma função a preencher é erro da planilha. Por linha:
+  nome, e-mail ou celular válidos, a forma de envio do modelo quando a linha tem o contato dela (senão a outra
+  disponível no plano), token por e-mail exige o e-mail e token por SMS ou WhatsApp exige o celular. Linha igual a outra
+  é avisada. Só as linhas sem erro entram no lote.
+- **Função fixa** (já tem nome e e-mail ou celular no modelo): célula vazia mantém a pessoa do modelo; com outro contato
+  na linha, valem só os dados da linha (o celular do modelo não vai para a outra pessoa).
+- **Confirmação**: uma por conferência (token de 32 caracteres, de quem conferiu e do mesmo modelo); um segundo pedido
+  ao mesmo tempo é recusado ("Este envio em massa já está sendo iniciado.") e, depois, o token já não vale. O limite de
+  envelopes do mês é conferido antes (a planilha inteira precisa caber) e de novo antes de cada linha.
+- **Envio**: cada linha copia o modelo (`EnvelopeService::duplicate`, `fromTemplate`), troca as pessoas, o assunto e a
+  mensagem da linha e envia em nome de quem iniciou. Linha que falha fica com o motivo e o rascunho é apagado de vez
+  (`discardDraft`); falha depois do envio conta como enviada. Se quem iniciou deixar de estar ativo, de poder enviar ou
+  for movido para outra conta, o que falta fica como não enviado com o motivo (nenhum envelope nasce em outra conta).
+- **Adicionar as pessoas aos contatos** decide por todo o lote (`docs/modulos/contacts.md`).
+- **Cancelar** para o que ainda não saiu; os enviados seguem. **Anular os em curso** cancela o que falta e anula, pela
+  fila, os envelopes em curso; espera o bloco que estiver saindo terminar (mesma trava), para que nenhum fique em curso.
+  Os concluídos não mudam. Não há Desfazer.
+
+## Testes
+
+- `tests/Feature/BulkSendTest.php`: modelos oferecidos no novo envio; planilha de exemplo; conferência com Windows-1252,
+  erros por linha e função fixa; envio pela fila, aviso no sino, detalhe, filtro por lote, relatório e anulação; opção
+  dos contatos; limite do mês; colunas que faltam e funcionalidade desligada; usuário sem conta; uma confirmação por
+  conferência; quem iniciou movido de conta; função fixa com outro e-mail; linhas em branco e limite de linhas; modelo
+  sem documento; anulação que espera o bloco em envio.
+- `tests/Feature/SessionsAndBatchCancelTest.php` (cancelar e quem pode), `tests/Feature/TenantIsolationTest.php`
+  (rotas com o lote de outra conta), `tests/Feature/NotificationCenterTest.php` (aviso do fim do lote),
+  `tests/Feature/FeatureExplainTest.php` e `tests/Feature/PlanCatalogTest.php` (dependência e planos).
+
+## Integridade
+
+### Revisão de 28/11/2026 03:24 — status: íntegro
+
+Revisados: rotas, `BatchController`, `BulkSend`, os jobs `SendEnvelopeBatch` e `VoidEnvelopeBatch`, os modelos
+`EnvelopeBatch` e `EnvelopeBatchRow`, o aviso do sino, as telas `Batches/Index.vue`, `Create.vue` e `Show.vue`, os
+componentes de `Components/Batches`, a entrada em Modelos e o filtro em Envelopes, com os trechos usados de
+`EnvelopeService` (cópia, destinatários, envio, anulação e limite do mês).
+
+**Achados**
+
+1. (alta) Usuário sem conta (Superadmin da plataforma) passava por `feature:*` e `can:send` e, sem tenant, a lista, o
+   detalhe e o relatório (com nomes, e-mails e celulares) mostravam os lotes de todas as contas. Cancelar e anular
+   também valiam para eles.
+2. (alta) Se quem iniciou o lote fosse movido para outra conta (Superadmin › Usuários) antes de a fila terminar, os
+   envelopes nasciam na conta nova (`createDraft` usa a conta da pessoa), com os documentos e as pessoas da conta do
+   lote. A fila também seguia enviando em nome de quem tinha perdido a permissão de enviar.
+3. (média) A confirmação lia e apagava a prévia sem trava. Dois pedidos ao mesmo tempo com o mesmo token (clique duplo,
+   outra aba) criavam dois lotes, e cada envelope saía duas vezes. A tela também não ignorava o segundo clique antes de
+   o botão travar.
+4. (média) **Anular os em curso** com o lote ainda enviando podia rodar junto com um bloco já em andamento. O envelope
+   que saía nesse meio-tempo ficava em curso, sem ser anulado.
+5. (baixa) Numa função fixa com outro e-mail na linha, a pessoa nova levava o celular da pessoa do modelo, que a
+   conferência não mostrava.
+6. (baixa) O corte de leitura da planilha contava as linhas só com separadores (como o Excel salva as linhas apagadas).
+   Com muitas delas, as linhas preenchidas que vinham depois eram ignoradas sem aviso.
+7. (baixa) Um modelo sem documento, aberto pelo endereço, passava pela conferência, e todas as linhas falhavam no envio.
+
+**Correções**
+
+- `BatchController`: middleware do controller com 403 "Os envios em massa pertencem a uma conta." para usuário sem
+  conta (como em Contatos e nas ações em lote).
+- `BulkSend::process`: quem iniciou precisa estar ativo, na conta do lote e podendo enviar. Senão, o que falta fica
+  como não enviado, com o motivo "Quem iniciou o envio não está mais ativo na conta ou não pode mais enviar envelopes.".
+- `BulkSend::create`: trava `bulk-send-claim:{token}` em volta da confirmação. Um segundo pedido recebe "Este envio em
+  massa já está sendo iniciado. Confira em Envios em massa.". `Create.vue` ignora o segundo clique.
+- `VoidEnvelopeBatch`: usa a trava `envelope-batch:{id}` do envio. Ocupada, volta para a fila em 15 s.
+- `BulkSend::sendRow`: o celular é sempre o da linha. O do modelo só vale quando a função não está na linha.
+- `BulkSend::csv`/`parse`: o corte conta só as linhas preenchidas. Acima de 500, a mensagem passa a ser "A planilha
+  tem mais de 500 linhas preenchidas; …".
+- `BulkSend::parse`: recusa o modelo sem documento ("Este modelo não tem documento. Edite o modelo e adicione o
+  documento antes de enviar em massa.").
+- Testes novos em `tests/Feature/BulkSendTest.php`: `test_a_user_without_an_account_reaches_no_batch`,
+  `test_one_check_starts_one_batch_only`, `test_sender_moved_to_another_account_does_not_take_the_batch_along`,
+  `test_fixed_role_with_another_email_does_not_keep_the_template_phone`,
+  `test_blank_lines_do_not_cut_the_sheet_and_the_row_limit_is_kept`,
+  `test_template_without_document_is_refused_in_the_check` e `test_void_waits_for_the_block_being_sent`.
+
+**Verificações executadas**: `php artisan test` (873 passando, 1 ignorado), `vendor/bin/pint --test`,
+`npx vue-tsc --noEmit`, `npx eslint resources/js` e `vite build`.
+
+**Pendências fora do módulo** (registradas, sem mudança agora):
+
+- Os relatórios em CSV do app (este, a exportação de Envelopes e os do Superadmin) gravam os textos como vieram.
+  Uma célula que começa com `=`, `+`, `-` ou `@` pode virar fórmula no Excel. Tratar isso é uma decisão para todas as
+  exportações juntas.
+- As opções antigas "Exigir código pelo WhatsApp/SMS para abrir" (`whatsapp_auth`/`sms_auth`) de um modelo não passam
+  para os envelopes do envio em massa. É o mesmo destino que já têm ao abrir em Preparar (`docs/pendencias.md`); a
+  forma de autenticação atual (`auth_method`) segue.
+
+**Status**: íntegro.

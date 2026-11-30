@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { Download, Upload, CircleCheck, CircleX, Send, FileText } from '@/icons';
+import { Download, Upload, Send, FileText } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -91,7 +91,7 @@ async function check(list: FileList | null) {
     }
 }
 function send() {
-    if (!preview.value) return;
+    if (!preview.value || sending.value) return;
     sending.value = true;
     router.post(route('batches.store', props.template.id), { token: preview.value.token, save_contacts: saveContacts.value }, {
         onError: (e) => toast((e.token as string) ?? 'Não foi possível iniciar o envio.', 'error'),
@@ -155,8 +155,8 @@ function send() {
             <!-- 3. Conferência -->
             <UiCard v-if="preview" class="mt-6" title="3. Confira e envie">
                 <div class="flex flex-wrap items-center gap-2">
-                    <UiBadge tone="success"><CircleCheck :size="16" aria-hidden="true" />{{ preview.valid }} {{ preview.valid === 1 ? 'linha pronta' : 'linhas prontas' }}</UiBadge>
-                    <UiBadge v-if="preview.invalid" tone="danger"><CircleX :size="16" aria-hidden="true" />{{ preview.invalid }} com erro</UiBadge>
+                    <UiBadge tone="success">{{ preview.valid }} {{ preview.valid === 1 ? 'linha pronta' : 'linhas prontas' }}</UiBadge>
+                    <UiBadge v-if="preview.invalid" tone="danger">{{ preview.invalid }} com erro</UiBadge>
                     <UiSwitch v-if="preview.invalid && preview.valid" v-model="onlyErrors" class="ml-auto" label="Só as linhas com erro" />
                 </div>
                 <UiAlert v-for="w in preview.warnings" :key="w" tone="info" class="mt-4">{{ w }}</UiAlert>
@@ -178,7 +178,7 @@ function send() {
                                     <p v-for="w in r.warnings" :key="w" class="mt-1 text-xs text-ink-700 md:hidden">{{ w }}</p>
                                 </td>
                                 <td class="hidden md:table-cell">
-                                    <UiBadge v-if="!r.errors.length" tone="success"><CircleCheck :size="16" aria-hidden="true" />Pronta</UiBadge>
+                                    <UiBadge v-if="!r.errors.length" tone="success">Pronta</UiBadge>
                                     <ul v-else class="space-y-0.5 text-xs text-danger-600"><li v-for="e in r.errors" :key="e">{{ e }}</li></ul>
                                     <p v-for="w in r.warnings" :key="w" class="mt-1 text-xs text-ink-700">{{ w }}</p>
                                 </td>

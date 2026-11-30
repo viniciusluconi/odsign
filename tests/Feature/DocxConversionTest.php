@@ -17,6 +17,7 @@ use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\TestPlans;
 use Tests\TestCase;
 
 /**
@@ -26,6 +27,8 @@ use Tests\TestCase;
  */
 class DocxConversionTest extends TestCase
 {
+    use TestPlans;
+
     protected const GOTENBERG = 'http://gotenberg.test';
 
     protected function setUp(): void
@@ -104,6 +107,55 @@ class DocxConversionTest extends TestCase
 
         Http::assertNothingSent();
         $this->assertSame(0, $env->documents()->count());
+    }
+
+    public function test_word_dropped_on_home_is_converted_and_a_failure_opens_the_draft_with_the_error(): void
+    {
+        $reply = fn () => Http::response($this->pdfBytes(), 200, ['Content-Type' => 'application/pdf']);
+        Http::fake(function () use (&$reply) {
+            return $reply();
+        });
+        $sender = User::factory()->create();
+
+        $this->actingAs($sender)->post(route('envelopes.store'), ['files' => [$this->docx()]])->assertRedirect();
+        $env = Envelope::latest('id')->first();
+        $this->assertSame(['Contrato Final.pdf'], $env->documents()->pluck('name')->all());
+
+        // Conversão que falha no segundo arquivo: antes, a ValidationException passava pelo catch (RuntimeException),
+        // voltava ao Início e deixava o rascunho pela metade escondido nos Rascunhos. Agora a pessoa segue para ele.
+        $calls = 0;
+        $reply = function () use (&$calls) {
+            return ++$calls === 1 ? Http::response($this->pdfBytes(), 200) : Http::response('erro interno', 500);
+        };
+        $res = $this->post(route('envelopes.store'), ['files' => [$this->docx('Primeiro.docx'), $this->docx('Segundo.docx')]]);
+        $draft = Envelope::latest('id')->first();
+        $this->assertNotSame($env->id, $draft->id);
+        $res->assertRedirect(route('envelopes.prepare', $draft))->assertSessionHas('error', DocumentConverter::FAILED)->assertSessionHasNoErrors();
+        $this->assertSame(['Primeiro.pdf'], $draft->documents()->pluck('name')->all());
+    }
+
+    public function test_word_outside_the_plan_says_which_plan_has_it_and_is_not_converted(): void
+    {
+        $plans = $this->testPlans();
+        Http::fake();
+        $sender = User::factory()->create();
+        $sender->account->update(['plan_id' => $plans['Starter']->id]);
+        app(FeatureManager::class)->flush();
+        $sender = $sender->fresh();
+        $env = $this->draft($sender);
+
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('docxEnabled', false));
+        $this->postJson(route('documents.store', $env), ['files' => [$this->docx()]])->assertStatus(422)
+            ->assertJsonPath('errors', fn ($e) => str_contains($msg = json_encode($e, JSON_UNESCAPED_UNICODE), 'Arquivos do Word fazem parte do plano Team.')
+                && str_contains($msg, 'Por enquanto, envie o documento em PDF.'));
+        // O mesmo no arquivo solto no Início: nada é criado.
+        $before = Envelope::withoutGlobalScopes()->count();
+        $this->post(route('envelopes.store'), ['files' => [$this->docx()]])->assertSessionHasErrors('files.0');
+        $this->assertSame($before, Envelope::withoutGlobalScopes()->count());
+        // Um PDF segue aceito no mesmo plano (a frase do Word não atrapalha os outros formatos).
+        $this->postJson(route('documents.store', $env), ['files' => [$this->fixturePdf()]])->assertOk();
+
+        Http::assertNothingSent();
     }
 
     public function test_only_the_documented_text_formats_are_converted(): void
@@ -188,6 +240,25 @@ class DocxConversionTest extends TestCase
         $this->postJson(route('documents.store', $env), ['files' => [$this->docx()]])
             ->assertStatus(422)->assertJsonPath('errors.files.0', DocumentConverter::FAILED);
         $this->assertDirectoryDoesNotExist($folders[1]);
+    }
+
+    public function test_local_libreoffice_runs_again_once_when_it_only_created_the_profile(): void
+    {
+        $this->localOnly('/usr/bin/soffice');
+        $runs = 0;
+        Process::fake(function (PendingProcess $process) use (&$runs) {
+            // Perfil novo: o LibreOffice só cria o perfil e pede reinício (81), sem converter.
+            if (++$runs === 1) {
+                return Process::result(exitCode: 81);
+            }
+            copy(base_path('tests/Fixtures/contrato-teste.pdf'), $process->path.'/documento.pdf');
+
+            return Process::result();
+        });
+        $env = $this->draft(User::factory()->create());
+
+        $this->postJson(route('documents.store', $env), ['files' => [$this->docx()]])->assertOk()->assertJsonPath('documents.0.pages', 2);
+        $this->assertSame(2, $runs);
     }
 
     public function test_api_converts_word_only_with_the_feature_and_leaves_no_draft_when_conversion_fails(): void

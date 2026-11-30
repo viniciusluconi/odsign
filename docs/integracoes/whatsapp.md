@@ -23,7 +23,7 @@ Cada mensagem de utilidade é cobrada pela Meta e enche o celular da pessoa. Com
 | Confirmação do celular, Recuperação de senha | a pedido do usuário | não contam na cota |
 | Código do signatário | ao clicar em **Assinar**, com a forma de autenticação "Token pelo WhatsApp" (em envelopes antigos com "Exigir código pelo WhatsApp", ao abrir o documento) | conta na cota, sai mesmo com ela esgotada |
 | Convite com link pessoal | vez do destinatário, **reenvio** e **correção** | o reenvio usa o mesmo modelo (o link novo substitui o anterior) |
-| Lembrete de assinatura | lembretes automáticos (até 3 por envelope, `reminder_max`) e o aviso "expira em breve" | o aviso de expiração troca o link, por isso sai como lembrete para quem não tem e-mail |
+| Lembrete de assinatura | lembretes automáticos (até 3 por vez na ordem, `reminder_max`; recomeça na vez seguinte e nas correções enviadas, `docs/modulos/reminders.md`) e o aviso "expira em breve" | o aviso de expiração troca o link, por isso sai como lembrete para quem não tem e-mail |
 | Documento concluído | conclusão, só para quem **não tem e-mail** (assinante ou apenas cópia) | com e-mail, o aviso por e-mail já leva o link |
 
 Retirados (vão só por e-mail ou não existem mais): reenvio com modelo próprio, expira em breve com modelo próprio, cópia, recusado, anulado e expirado para destinatários; participante assinou, concluído, recusado e expirado para o remetente. A migração `retire_non_essential_mobile_actions` apaga a configuração deles (`whatsapp_actions`); o histórico antigo continua com o nome em `WhatsAppActions::RETIRED`. Quem escolheu e-mail como forma de envio e informou o celular só para o token não recebe convite nem lembrete pelo WhatsApp.

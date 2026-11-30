@@ -71,6 +71,7 @@ class BulkSend
                 'phone' => $r->phone,
                 'channel' => $r->channel(),
                 'auth_method' => $r->authMethod(),
+                'auth_methods' => $r->authMethods(),
             ];
         })->all();
     }
@@ -108,6 +109,10 @@ class BulkSend
         if (strlen($content) > self::MAX_BYTES) {
             throw ValidationException::withMessages(['file' => 'A planilha passa de 2 MB.']);
         }
+        // Sem documento, todas as linhas falhariam no envio (a tela já avisa e trava a escolha da planilha).
+        if (! $template->documents()->exists()) {
+            throw ValidationException::withMessages(['file' => 'Este modelo não tem documento. Edite o modelo e adicione o documento antes de enviar em massa.']);
+        }
         $content = (string) preg_replace('/^\xEF\xBB\xBF/', '', $content);
         if (! mb_check_encoding($content, 'UTF-8')) {
             // CSV salvo pelo Excel em português (Windows-1252).
@@ -136,7 +141,7 @@ class BulkSend
             throw ValidationException::withMessages(['file' => 'A planilha não tem nenhuma linha preenchida abaixo do cabeçalho.']);
         }
         if (count($data) > EnvelopeBatch::MAX_ROWS) {
-            throw ValidationException::withMessages(['file' => 'A planilha tem '.count($data).' linhas; o limite é de '.EnvelopeBatch::MAX_ROWS.' por envio. Divida em mais de um envio.']);
+            throw ValidationException::withMessages(['file' => 'A planilha tem mais de '.EnvelopeBatch::MAX_ROWS.' linhas preenchidas; o limite é de '.EnvelopeBatch::MAX_ROWS.' por envio. Divida em mais de um envio.']);
         }
         $channels = $this->channels($account);
         $rows = [];
@@ -174,6 +179,22 @@ class BulkSend
      * @throws ValidationException prévia vencida ou sem saldo de envelopes
      */
     public function create(Envelope $template, User $user, string $token, array $options = []): EnvelopeBatch
+    {
+        // Uma confirmação por conferência: dois pedidos ao mesmo tempo com o mesmo token (clique duplo, outra aba) criariam
+        // dois lotes, e cada envelope sairia duas vezes.
+        $claim = Cache::lock("bulk-send-claim:{$token}", 120);
+        if (! $claim->get()) {
+            throw ValidationException::withMessages(['token' => 'Este envio em massa já está sendo iniciado. Confira em Envios em massa.']);
+        }
+        try {
+            return $this->createClaimed($template, $user, $token, $options);
+        } finally {
+            $claim->release();
+        }
+    }
+
+    /** @param  array{save_contacts?: bool}  $options */
+    protected function createClaimed(Envelope $template, User $user, string $token, array $options): EnvelopeBatch
     {
         $preview = Cache::get("bulk-send:{$token}");
         if (! is_array($preview) || $preview['template_id'] !== $template->id || $preview['user_id'] !== $user->id) {
@@ -222,8 +243,10 @@ class BulkSend
         }
         $user = $batch->user;
         $template = Envelope::withoutGlobalScopes()->withTrashed()->find($batch->template_id);
-        if (! $user || ! $template || ! $user->isActive()) {
-            $this->failRemaining($batch, ! $template ? 'O modelo foi excluído.' : 'Quem iniciou o envio não está mais ativo na conta.');
+        // Quem iniciou precisa seguir na conta do lote e podendo enviar: movido para outra conta, os envelopes nasceriam
+        // nela (EnvelopeService::createDraft usa a conta da pessoa) com os documentos e as pessoas desta.
+        if (! $user || ! $template || ! $user->isActive() || $user->account_id !== $batch->account_id || ! $user->canSend()) {
+            $this->failRemaining($batch, ! $template ? 'O modelo foi excluído.' : 'Quem iniciou o envio não está mais ativo na conta ou não pode mais enviar envelopes.');
 
             return false;
         }
@@ -269,7 +292,10 @@ class BulkSend
             $subject = Str::limit(trim((string) ($row->data['subject'] ?? '')) ?: ($template->subject ?: (string) $template->template_name), 100, '');
             $envelope->forceFill(['batch_id' => $batch->id, 'subject' => $subject] + (filled($row->data['message'] ?? null) ? ['message' => Str::limit((string) $row->data['message'], 10000, '')] : []))->save();
             $people = collect($row->data['people'] ?? [])->keyBy('index');
-            $items = $envelope->recipients()->get()->values()->map(function (Recipient $r, int $i) use ($people) {
+            // "Adicionar as pessoas aos contatos" do lote vale para cada destinatário (a opção gravada no modelo, nula ou
+            // vinda de uma cópia, não decide: sem isso, ContactBook::remember não cadastrava ninguém).
+            $save = (bool) ($batch->options['save_contacts'] ?? true);
+            $items = $envelope->recipients()->get()->values()->map(function (Recipient $r, int $i) use ($people, $save) {
                 $p = $people->get($i);
 
                 return [
@@ -277,16 +303,18 @@ class BulkSend
                     'type' => $r->type,
                     'name' => $p['name'] ?? $r->name,
                     'email' => ($p['channel'] ?? $r->channel()) === 'email' ? ($p['email'] ?? $r->email) : null,
-                    'phone' => $p['phone'] ?? $r->phone,
+                    // O celular é o da linha, também quando ela não tem (a função fixa com outro e-mail na planilha não
+                    // leva o celular da pessoa do modelo); só sem a função na linha vale o do modelo.
+                    'phone' => is_array($p) && array_key_exists('phone', $p) ? $p['phone'] : $r->phone,
                     'channel' => $p['channel'] ?? $r->channel(),
                     'role_name' => $r->role_name,
                     'routing_order' => $r->routing_order,
-                    'private_message' => $r->private_message,
+                    'save_contact' => $save,
                 ];
             })->all();
             $this->envelopes->syncRecipients($envelope, $items, (bool) $envelope->signing_order_enabled);
             $this->envelopes->send($envelope->fresh());
-            if ($batch->options['save_contacts'] ?? true) {
+            if ($save) {
                 app(ContactBook::class)->remember($envelope->fresh(), $user);
             }
             $row->update(['status' => 'sent', 'envelope_id' => $envelope->id, 'error' => null]);
@@ -480,6 +508,7 @@ class BulkSend
         fwrite($stream, $content);
         rewind($stream);
         $rows = [];
+        $filled = 0;
         while (($cells = fgetcsv($stream, 0, $delimiter, '"', '')) !== false) {
             if ($cells === [null]) {
                 $rows[] = [];
@@ -487,7 +516,9 @@ class BulkSend
                 continue;
             }
             $rows[] = $cells;
-            if (count($rows) > EnvelopeBatch::MAX_ROWS + 50) {
+            // Só as linhas preenchidas contam para o corte (o cabeçalho e uma a mais que o limite, que parse() recusa):
+            // contar as em branco cortava, sem aviso, as linhas preenchidas depois delas.
+            if (count(array_filter($cells, fn ($c) => trim((string) $c) !== '')) > 0 && ++$filled > EnvelopeBatch::MAX_ROWS + 1) {
                 break;
             }
         }

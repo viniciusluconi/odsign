@@ -11,6 +11,7 @@ use App\Support\Tenant;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -39,6 +40,26 @@ class VoidEnvelopeBatch implements ShouldQueue
         if (! $batch || ! $user) {
             return;
         }
+        // A mesma trava do envio (SendEnvelopeBatch): um bloco que já estava saindo termina antes (o cancelamento o para na
+        // próxima linha), e o envelope que saiu nesse meio-tempo também é anulado, em vez de ficar em curso.
+        $lock = Cache::lock("envelope-batch:{$this->batchId}", 180);
+        if (! $lock->get()) {
+            self::dispatch($this->batchId, $this->userId, $this->reason)->delay(now()->addSeconds(15));
+
+            return;
+        }
+        try {
+            $more = $this->voidChunk($envelopes, $batch, $user);
+        } finally {
+            $lock->release();
+        }
+        if ($more) {
+            self::dispatch($this->batchId, $this->userId, $this->reason);
+        }
+    }
+
+    protected function voidChunk(EnvelopeService $envelopes, EnvelopeBatch $batch, User $user): bool
+    {
         $previousUser = Auth::user();
         $previousTenant = Tenant::id();
         Tenant::set($batch->account_id);
@@ -52,13 +73,11 @@ class VoidEnvelopeBatch implements ShouldQueue
                     // Concluído ou anulado entre a consulta e a anulação: segue para o próximo.
                 }
             }
-            $more = $pending()->exists();
+
+            return $pending()->exists();
         } finally {
             $previousUser ? Auth::setUser($previousUser) : Auth::forgetUser();
             Tenant::set($previousTenant);
-        }
-        if ($more) {
-            self::dispatch($this->batchId, $this->userId, $this->reason);
         }
     }
 }

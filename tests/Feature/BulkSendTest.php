@@ -2,14 +2,22 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\VoidEnvelopeBatch;
+use App\Models\Contact;
 use App\Models\Envelope;
 use App\Models\EnvelopeBatch;
 use App\Models\FeatureOverride;
 use App\Models\Plan;
+use App\Models\Recipient;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Services\BulkSend;
+use App\Services\EnvelopeService;
 use App\Services\FeatureManager;
+use App\Support\Tenant;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 /**
@@ -110,6 +118,28 @@ class BulkSendTest extends TestCase
         $this->assertSame(['voided', 'voided'], Envelope::where('batch_id', $batch->id)->pluck('status')->all());
     }
 
+    public function test_add_to_contacts_of_the_batch_decides_whatever_the_template_had(): void
+    {
+        $sender = User::factory()->create();
+        $tpl = $this->template($sender);
+        // A ligação e a opção do modelo (vindas de uma cópia) não decidem: quem decide é a opção do lote.
+        $maria = Contact::create(['account_id' => $sender->account_id, 'user_id' => $sender->id, 'name' => 'Maria Antiga', 'email' => 'maria@antiga.test']);
+        $tpl->recipients()->where('role_name', 'Cliente')->update(['save_contact' => false, 'contact_id' => $maria->id]);
+        $send = function (bool $save) use ($tpl) {
+            $res = $this->post(route('batches.preview', $tpl), ['file' => $this->csv("Cliente - Nome;Cliente - E-mail\nJoão Ávila;joao@teste.test\nPedro;pedro@teste.test\n")], ['Accept' => 'application/json'])->assertOk();
+            $this->post(route('batches.store', $tpl), ['token' => $res->json('token'), 'save_contacts' => $save])->assertRedirect();
+        };
+
+        $send(false);
+        $this->assertSame(['Maria Antiga'], Contact::pluck('name')->all(), 'sem a opção, ninguém entra');
+
+        $send(true);
+        $this->assertEqualsCanonicalizing(['Maria Antiga', 'João Ávila', 'Pedro', 'ACME Ltda'], Contact::pluck('name')->all(), 'cada pessoa uma vez, sem duplicar a função fixa');
+        $this->assertSame('maria@antiga.test', $maria->fresh()->email);
+        $joao = Contact::firstWhere('email', 'joao@teste.test');
+        $this->assertSame($joao->id, Recipient::where('email', 'joao@teste.test')->latest('id')->value('contact_id'), 'ligado ao próprio contato, não ao do modelo');
+    }
+
     public function test_the_monthly_limit_is_checked_before_sending(): void
     {
         $plan = Plan::factory()->create(['max_envelopes_month' => 1]);
@@ -133,5 +163,129 @@ class BulkSendTest extends TestCase
         FeatureOverride::create(['scope' => 'account', 'scope_id' => $sender->account_id, 'feature_key' => 'bulk_send', 'enabled' => false]);
         app(FeatureManager::class)->flush();
         $this->get(route('batches.create', $tpl))->assertForbidden();
+    }
+
+    public function test_a_user_without_an_account_reaches_no_batch(): void
+    {
+        $owner = User::factory()->create();
+        Tenant::set($owner->account_id);
+        $batch = EnvelopeBatch::create(['user_id' => $owner->id, 'name' => 'Lote da conta', 'status' => 'processing', 'total' => 1]);
+        $batch->rows()->create(['line' => 2, 'status' => 'pending', 'data' => ['people' => [['index' => 0, 'role' => 'Cliente', 'name' => 'Ana', 'email' => 'ana@teste.test', 'phone' => null, 'channel' => 'email']]]]);
+        Tenant::clear();
+        // Sem conta (Superadmin da plataforma) não há tenant: sem a barreira, a lista e o detalhe mostrariam os lotes de
+        // todas as contas, e cancelar e anular valeriam para eles.
+        $this->actingAs(User::factory()->superadmin()->create(['account_id' => null]));
+
+        $this->get(route('batches.index'))->assertForbidden();
+        $this->get(route('batches.show', $batch))->assertForbidden();
+        $this->get(route('batches.report', $batch))->assertForbidden();
+        $this->post(route('batches.cancel', $batch))->assertForbidden();
+        $this->post(route('batches.void', $batch), ['reason' => 'Teste'])->assertForbidden();
+        $this->assertSame('processing', $batch->fresh()->status);
+        $this->assertSame(['pending'], $batch->rows()->pluck('status')->all());
+    }
+
+    public function test_one_check_starts_one_batch_only(): void
+    {
+        $sender = User::factory()->create();
+        $tpl = $this->template($sender);
+        $res = $this->post(route('batches.preview', $tpl), ['file' => $this->csv("Nome;E-mail\nAna;ana@teste.test\n")], ['Accept' => 'application/json'])->assertOk();
+        $token = $res->json('token');
+
+        // Outro pedido com o mesmo token ainda iniciando o envio (clique duplo, outra aba): este não cria outro lote.
+        $claim = Cache::lock("bulk-send-claim:{$token}", 120);
+        $this->assertTrue($claim->get());
+        $this->post(route('batches.store', $tpl), ['token' => $token])->assertSessionHasErrors(['token' => 'Este envio em massa já está sendo iniciado. Confira em Envios em massa.']);
+        $this->assertSame(0, EnvelopeBatch::count());
+        $claim->release();
+
+        $this->post(route('batches.store', $tpl), ['token' => $token])->assertRedirect();
+        $this->post(route('batches.store', $tpl), ['token' => $token])->assertSessionHasErrors(['token' => 'A conferência da planilha expirou. Envie a planilha de novo.']);
+        $this->assertSame(1, EnvelopeBatch::count());
+        $this->assertSame(1, Envelope::envelopes()->count());
+    }
+
+    public function test_sender_moved_to_another_account_does_not_take_the_batch_along(): void
+    {
+        $sender = User::factory()->create();
+        $tpl = $this->template($sender);
+        $res = $this->post(route('batches.preview', $tpl), ['file' => $this->csv("Nome;E-mail\nAna;ana@teste.test\nBia;bia@teste.test\n")], ['Accept' => 'application/json'])->assertOk();
+        Queue::fake();
+        $this->post(route('batches.store', $tpl), ['token' => $res->json('token')])->assertRedirect();
+        $batch = EnvelopeBatch::firstOrFail();
+
+        // O Superadmin move a pessoa para outra conta antes de a fila enviar.
+        $other = User::factory()->create();
+        $sender->forceFill(['account_id' => $other->account_id])->save();
+        $this->assertFalse(app(BulkSend::class)->process($batch->id));
+
+        Tenant::clear();
+        $this->assertSame(0, Envelope::withoutGlobalScopes()->where('is_template', false)->count(), 'nenhum envelope em conta nenhuma');
+        $batch->refresh();
+        $this->assertSame(['done', 0, 2], [$batch->status, $batch->sent, $batch->failed]);
+        $this->assertSame(['Quem iniciou o envio não está mais ativo na conta ou não pode mais enviar envelopes.'], $batch->rows()->pluck('error')->unique()->values()->all());
+    }
+
+    public function test_fixed_role_with_another_email_does_not_keep_the_template_phone(): void
+    {
+        $sender = User::factory()->create();
+        $tpl = $this->template($sender);
+        $tpl->recipients()->where('role_name', 'Empresa')->update(['phone' => '5511912345678']);
+        $res = $this->post(route('batches.preview', $tpl), ['file' => $this->csv(
+            "Cliente - Nome;Cliente - E-mail;Empresa - Nome;Empresa - E-mail\n".
+            "João;joao@teste.test;;\n".
+            "Pedro;pedro@teste.test;Outra Empresa;contato@outra.test\n"
+        )], ['Accept' => 'application/json'])->assertOk();
+        $this->assertSame(2, $res->json('valid'));
+        $this->post(route('batches.store', $tpl), ['token' => $res->json('token')])->assertRedirect();
+
+        $company = fn (string $client) => Recipient::where('role_name', 'Empresa')
+            ->whereIn('envelope_id', Recipient::where('email', $client)->pluck('envelope_id'))->firstOrFail();
+        $this->assertSame(['contratos@acme.test', '5511912345678'], [$company('joao@teste.test')->email, $company('joao@teste.test')->phone], 'célula vazia mantém o do modelo');
+        $this->assertSame(['Outra Empresa', 'contato@outra.test', null], [$company('pedro@teste.test')->name, $company('pedro@teste.test')->email, $company('pedro@teste.test')->phone], 'a outra pessoa não leva o celular da do modelo');
+    }
+
+    public function test_blank_lines_do_not_cut_the_sheet_and_the_row_limit_is_kept(): void
+    {
+        $sender = User::factory()->create();
+        $tpl = $this->template($sender);
+        // Linhas só com separadores (o Excel salva assim as linhas apagadas) não contam para o limite nem cortam o resto.
+        $res = $this->post(route('batches.preview', $tpl), ['file' => $this->csv("Nome;E-mail\n".str_repeat(";\n", EnvelopeBatch::MAX_ROWS + 60)."Ana;ana@teste.test\nBia;bia@teste.test\n")], ['Accept' => 'application/json'])->assertOk();
+        $this->assertSame(2, $res->json('valid'));
+
+        $many = "Nome;E-mail\n".implode('', array_map(fn ($i) => "Pessoa {$i};p{$i}@teste.test\n", range(1, EnvelopeBatch::MAX_ROWS + 1)));
+        $this->post(route('batches.preview', $tpl), ['file' => $this->csv($many)], ['Accept' => 'application/json'])
+            ->assertStatus(422)->assertJsonPath('errors.file.0', 'A planilha tem mais de 500 linhas preenchidas; o limite é de 500 por envio. Divida em mais de um envio.');
+    }
+
+    public function test_template_without_document_is_refused_in_the_check(): void
+    {
+        $sender = User::factory()->create();
+        $this->actingAs($sender)->post(route('templates.store'))->assertRedirect();
+        $tpl = Envelope::templates()->latest()->first();
+        $this->post(route('batches.preview', $tpl), ['file' => $this->csv("Nome;E-mail\nAna;ana@teste.test\n")], ['Accept' => 'application/json'])
+            ->assertStatus(422)->assertJsonPath('errors.file.0', 'Este modelo não tem documento. Edite o modelo e adicione o documento antes de enviar em massa.');
+    }
+
+    public function test_void_waits_for_the_block_being_sent(): void
+    {
+        $sender = User::factory()->create();
+        $tpl = $this->template($sender);
+        $res = $this->post(route('batches.preview', $tpl), ['file' => $this->csv("Nome;E-mail\nAna;ana@teste.test\n")], ['Accept' => 'application/json'])->assertOk();
+        $this->post(route('batches.store', $tpl), ['token' => $res->json('token')])->assertRedirect();
+        $batch = EnvelopeBatch::firstOrFail();
+
+        // Um bloco ainda saindo (a trava do envio): a anulação volta para a fila e anula depois, também o que saiu agora.
+        Queue::fake();
+        $lock = Cache::lock("envelope-batch:{$batch->id}", 180);
+        $this->assertTrue($lock->get());
+        (new VoidEnvelopeBatch($batch->id, $sender->id, 'Planilha errada'))->handle(app(EnvelopeService::class));
+        Queue::assertPushed(VoidEnvelopeBatch::class, 1);
+        $this->assertSame(['sent'], Envelope::where('batch_id', $batch->id)->pluck('status')->all());
+
+        $lock->release();
+        (new VoidEnvelopeBatch($batch->id, $sender->id, 'Planilha errada'))->handle(app(EnvelopeService::class));
+        $this->assertSame(['voided'], Envelope::where('batch_id', $batch->id)->pluck('status')->all());
+        $this->assertSame($sender->id, auth()->id(), 'quem estava logado volta depois do job');
     }
 }

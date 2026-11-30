@@ -66,7 +66,8 @@ class SignerAttachments
                 'id' => $id,
                 'name' => $name,
                 'help' => $help !== '' ? Str::limit($help, 200, '') : null,
-                'required' => ! array_key_exists('required', $item) || filter_var($item['required'], FILTER_VALIDATE_BOOLEAN),
+                // Ausente ou vazio (`required=` no multipart da API chega nulo): obrigatório, o padrão documentado.
+                'required' => ! isset($item['required']) || $item['required'] === '' || filter_var($item['required'], FILTER_VALIDATE_BOOLEAN),
             ];
             if (count($out) >= self::MAX_REQUESTS) {
                 break;
@@ -207,11 +208,15 @@ class SignerAttachments
         }
     }
 
-    /** Nome do arquivo para a trilha e o download: sem caminho, sem caracteres de controle e com a extensão real. */
+    /**
+     * Nome do arquivo para a trilha e o download: sem caminho, sem caracteres de controle nem os invisíveis de formatação
+     * (\p{Cf}: a inversão da direção do texto, U+202E, faria um nome terminado em "fdp.exe" aparecer com outra extensão
+     * na tela do remetente e na trilha) e com a extensão real.
+     */
     public static function fileName(?string $original, string $ext): string
     {
         $base = pathinfo((string) $original, PATHINFO_FILENAME);
-        $base = trim((string) preg_replace('/[\x00-\x1F\x7F"\\\\\/:*?<>|]+/u', ' ', $base));
+        $base = trim((string) preg_replace('/[\p{Cc}\p{Cf}"\\\\\/:*?<>|]+/u', ' ', $base));
         $base = Str::limit($base !== '' ? $base : 'documento', 120, '');
 
         return "{$base}.{$ext}";

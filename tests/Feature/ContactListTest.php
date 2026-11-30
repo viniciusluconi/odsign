@@ -10,7 +10,7 @@ use Tests\TestCase;
 
 /**
  * Lista de contatos: ordenação por coluna (A–Z / Z–A), contatos da conta toda (sem pessoal nem compartilhado) e ações em
- * lote (eliminar com Desfazer e restaurar).
+ * lote (excluir com Desfazer e restaurar).
  */
 class ContactListTest extends TestCase
 {
@@ -39,7 +39,7 @@ class ContactListTest extends TestCase
         $colleague = Contact::create(['account_id' => $user->account_id, 'user_id' => $viewer->id, 'name' => 'Do colega', 'email' => 'colega@x.test']);
         $foreign = Contact::create(['account_id' => $outsider->account_id, 'user_id' => $outsider->id, 'name' => 'De fora', 'email' => 'fora@x.test']);
 
-        // Quem não cadastrou (e nem é administrador) vê, edita e elimina: a agenda é da conta.
+        // Quem não cadastrou (e nem é administrador) vê, edita e exclui: a agenda é da conta.
         $this->actingAs($viewer)->get(route('contacts.index'))->assertInertia(fn ($p) => $p->has('contacts.data', 2)->missing('contacts.data.0.shared')->missing('contacts.data.0.can_edit'));
         $this->put(route('contacts.update', $mine), ['name' => 'Meu (editado)', 'email' => 'meu@x.test'])->assertSessionHasNoErrors();
         $this->assertSame('Meu (editado)', $mine->fresh()->name);
@@ -58,7 +58,7 @@ class ContactListTest extends TestCase
         $this->post(route('contacts.bulk'), ['action' => 'share', 'ids' => $ids])->assertSessionHasErrors('action');
         $this->post(route('contacts.bulk'), ['action' => 'apagar-tudo', 'ids' => $ids])->assertSessionHasErrors('action');
 
-        // Restaurar (também o eliminado) de outra conta: não existe para quem não é dela.
+        // Restaurar (também o excluído) de outra conta: não existe para quem não é dela.
         $foreign->delete();
         $this->post(route('contacts.restore', $foreign->id))->assertNotFound();
         $this->assertSoftDeleted($foreign);

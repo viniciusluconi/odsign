@@ -10,12 +10,14 @@ use App\Services\FeatureManager;
 use Tests\TestCase;
 
 /**
- * Ações em lote nos envelopes (funcionalidade `bulk_actions`, `envelopes.bulk`): eliminar com Desfazer só do que este
- * pedido eliminou, restaurar, mover para uma pasta própria (sem tirar da pasta quando a escolhida não vale), a regra de
+ * Ações em lote nos envelopes (funcionalidade `bulk_actions`, `envelopes.bulk`): excluir com Desfazer só do que este
+ * pedido excluiu, restaurar, mover para uma pasta própria (sem tirar da pasta quando a escolhida não vale), a regra de
  * quem altera (remetente ou administrador) e o isolamento entre contas.
  */
 class EnvelopeBulkActionsTest extends TestCase
 {
+    private const NOTHING_CHANGED = 'Nenhum envelope foi alterado: só quem enviou o envelope ou um administrador da conta pode alterá-lo. Atualize a página e confira.';
+
     protected function envelope(User $sender, string $subject, string $status = 'created', bool $template = false): Envelope
     {
         return Envelope::forceCreate(['account_id' => $sender->account_id, 'sender_id' => $sender->id, 'subject' => $subject, 'status' => $status, 'is_template' => $template]);
@@ -36,7 +38,7 @@ class EnvelopeBulkActionsTest extends TestCase
 
         $ids = [$draft->id, $completed->id, $sent->id, $theirs->id, $template->id, $old->id];
         $this->actingAs($sender)->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => $ids])
-            ->assertSessionHas('success', '2 envelope(s) excluído(s). 1 em curso não foram alterados (anule antes).')
+            ->assertSessionHas('success', '2 envelope(s) excluído(s). 1 em curso não foi alterado (anule antes).')
             ->assertSessionHas('undo', fn (array $undo) => $undo['url'] === route('envelopes.bulk') && $undo['data']['action'] === 'restore'
                 && collect($undo['data']['ids'])->sort()->values()->all() === collect([$draft->id, $completed->id])->sort()->values()->all());
         $this->assertSoftDeleted($draft);
@@ -73,8 +75,39 @@ class EnvelopeBulkActionsTest extends TestCase
         $this->assertNotSoftDeleted($foreign);
 
         $foreign->delete();
-        $this->post(route('envelopes.bulk'), ['action' => 'restore', 'ids' => [$foreign->id]])->assertSessionHas('success', '0 envelope(s) restaurado(s).');
+        $this->post(route('envelopes.bulk'), ['action' => 'restore', 'ids' => [$foreign->id]])
+            ->assertSessionHas('error', self::NOTHING_CHANGED)->assertSessionMissing('success');
         $this->assertSoftDeleted($foreign);
+    }
+
+    public function test_nothing_changed_is_an_error_and_not_a_zero_success(): void
+    {
+        $sender = User::factory()->role('sender')->create();
+        $colleague = User::factory()->role('sender')->create(['account_id' => $sender->account_id]);
+        $folder = Folder::create(['account_id' => $sender->account_id, 'user_id' => $sender->id, 'name' => 'Clientes']);
+        $theirs = $this->envelope($colleague, 'Do colega');
+        $mine = $this->envelope($sender, 'Meu');
+
+        // Só envelopes do colega (por exemplo, em Aguardando você): nada muda e o aviso é de erro, sem Desfazer.
+        $this->actingAs($sender)->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$theirs->id]])
+            ->assertSessionHas('error', self::NOTHING_CHANGED)->assertSessionMissing('success')->assertSessionMissing('undo');
+        $this->post(route('envelopes.bulk'), ['action' => 'move', 'ids' => [$theirs->id], 'folder_id' => $folder->id])
+            ->assertSessionHas('error', self::NOTHING_CHANGED);
+        $this->assertNotSoftDeleted($theirs);
+        $this->assertNull($theirs->fresh()->folder_id);
+
+        // O segundo pedido de um clique duplo (já excluídos): o primeiro aviso, com o Desfazer, não é trocado por "0".
+        $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$mine->id]])->assertSessionHas('undo');
+        $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$mine->id]])->assertSessionHas('error', self::NOTHING_CHANGED);
+        $this->assertSoftDeleted($mine);
+
+        // Só envelopes em curso: o aviso conta os que ficaram de fora, no plural.
+        $a = $this->envelope($sender, 'A', 'sent');
+        $b = $this->envelope($sender, 'B', 'correct');
+        $this->post(route('envelopes.bulk'), ['action' => 'delete', 'ids' => [$a->id, $b->id]])
+            ->assertSessionHas('success', '0 envelope(s) excluído(s). 2 em curso não foram alterados (anule antes).')->assertSessionMissing('undo');
+        $this->assertNotSoftDeleted($a);
+        $this->assertNotSoftDeleted($b);
     }
 
     public function test_move_only_to_an_own_folder_and_remove_from_folder(): void

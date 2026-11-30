@@ -38,20 +38,22 @@ class Contact extends Model
 
     /**
      * Pesquisa da lista e das sugestões: nome, e-mail e empresa e, quando o texto tem números, o celular e o CPF ou
-     * CNPJ (sem a pontuação digitada).
+     * CNPJ (sem a pontuação digitada). O celular só com um texto sem letras (dígitos e pontuação): os números de
+     * "joao123@…" não trazem quem tem 123 no celular.
      */
     public function scopeSearch(Builder $q, string $text, bool $company = true): Builder
     {
         $like = '%'.addcslashes($text, '%_\\').'%';
         $digits = (string) preg_replace('/\D+/', '', $text);
+        $phone = ! preg_match('/[\p{L}@_]/u', $text);
 
-        return $q->where(function ($w) use ($like, $digits, $company, $text) {
+        return $q->where(function ($w) use ($like, $digits, $company, $text, $phone) {
             $w->whereLike('name', $like)->orWhereLike('email', $like);
             if ($company) {
                 $w->orWhereLike('company', $like);
             }
             if (strlen($digits) >= 3) {
-                $w->orWhereLike('phone', "%{$digits}%")->orWhereLike('tax_id', '%'.TaxId::normalize($text).'%');
+                $w->when($phone, fn ($p) => $p->orWhereLike('phone', "%{$digits}%"))->orWhereLike('tax_id', '%'.TaxId::normalize($text).'%');
             }
         });
     }

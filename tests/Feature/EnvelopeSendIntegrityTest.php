@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ApiToken;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\User;
@@ -9,7 +10,11 @@ use App\Services\EnvelopeService;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
-/** Revisão do módulo Enviar envelopes (23/11/2026): assinar só com o envelope em curso, envio uma vez só e a ordem dos documentos. */
+/**
+ * Revisões do módulo Enviar envelopes. 23/11/2026: assinar só com o envelope em curso, envio uma vez só e a ordem dos
+ * documentos. 28/11/2026: a vez da pessoa no Início, os limites da API v1, a correção com a autenticação de quem já
+ * assinou indisponível e o "Corrigir" só para quem envia.
+ */
 class EnvelopeSendIntegrityTest extends TestCase
 {
     /** Envelope enviado pela tela Preparar (Enviar para assinatura), com link pessoal e sem ordem de assinatura. */
@@ -111,5 +116,86 @@ class EnvelopeSendIntegrityTest extends TestCase
         // Quem não gerencia o envelope não muda a ordem.
         $other = User::factory()->create(['account_id' => $sender->account_id, 'role' => 'sender']);
         $this->actingAs($other)->putJson(route('documents.reorder', $env), ['ids' => [$first, $second]])->assertForbidden();
+    }
+
+    public function test_home_lists_my_signature_behind_newer_envelopes_that_are_not_my_turn(): void
+    {
+        $user = User::factory()->create();
+        $envelope = function (int $myOrder, $updatedAt) use ($user): Envelope {
+            $env = Envelope::forceCreate(['account_id' => $user->account_id, 'sender_id' => $user->id, 'subject' => 'Contrato', 'status' => 'sent',
+                'signing_order_enabled' => true, 'current_routing_order' => 1, 'sent_at' => now(), 'updated_at' => $updatedAt]);
+            $env->recipients()->forceCreate(['type' => 'signer', 'name' => 'Outra Pessoa', 'email' => 'outra@teste.test', 'routing_order' => 1, 'status' => 'sent']);
+            $env->recipients()->forceCreate(['type' => 'signer', 'name' => $user->name, 'email' => $user->email, 'routing_order' => $myOrder, 'status' => 'sent']);
+
+            return $env;
+        };
+        // A minha vez num envelope mais antigo; nos cinco mais novos, a vez é de outra pessoa.
+        $mine = $envelope(1, now()->subDay());
+        foreach (range(1, 5) as $i) {
+            $envelope(2, now()->subMinutes($i));
+        }
+
+        $this->actingAs($user)->get(route('home'))
+            ->assertInertia(fn ($p) => $p->has('tasks', 1)->where('tasks.0.id', $mine->id));
+    }
+
+    public function test_api_refuses_routing_order_and_email_beyond_the_limits_with_a_validation_error(): void
+    {
+        $sender = User::factory()->create(['role' => 'sender']);
+        [, $token] = ApiToken::issue($sender, 'ERP');
+        $this->withToken($token)->withHeader('Accept', 'application/json');
+        $create = fn (array $recipient) => $this->post('/api/v1/envelopes', [
+            'subject' => 'Contrato',
+            'files' => [$this->fixturePdf()],
+            'recipients' => [$recipient + ['name' => 'Maria', 'email' => 'maria@teste.test', 'auth_method' => 'link']],
+        ]);
+
+        // Antes, a ordem fora do inteiro do banco e o e-mail maior que a coluna viravam erro 500.
+        $create(['routing_order' => 3000000000])->assertUnprocessable()->assertJsonValidationErrors('recipients.0.routing_order');
+        $create(['routing_order' => 51])->assertUnprocessable()->assertJsonValidationErrors('recipients.0.routing_order');
+        $create(['email' => str_repeat('a', 60).'@'.str_repeat('b', 140).'.com.br'])->assertUnprocessable()->assertJsonValidationErrors('recipients.0.email');
+        $this->assertSame(0, Envelope::count(), 'nenhum rascunho fica pela metade');
+
+        $create(['routing_order' => 50])->assertCreated();
+    }
+
+    public function test_correction_is_sent_when_the_auth_method_of_who_already_signed_became_unavailable(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test'], ['name' => 'Bruno Reis', 'email' => 'bruno@teste.test']]);
+        [$ana, $bruno] = [$env->recipients->firstWhere('email', 'ana@teste.test'), $env->recipients->firstWhere('email', 'bruno@teste.test')];
+        // Ana assinou com o token por SMS, que depois ficou indisponível (aqui, o SMS nem está ativado).
+        $ana->forceFill(['status' => 'signed', 'signed_at' => now(), 'auth_method' => 'sms', 'phone' => '11987654321'])->save();
+        $this->assertFalse(app(EnvelopeService::class)->authOptions($sender->account)['sms']['available']);
+
+        $this->post(route('envelopes.correct', $env))->assertRedirect(route('envelopes.prepare', $env));
+        // Preparar manda também quem já assinou, como está; o servidor não o confere nem o altera.
+        $this->put(route('envelopes.update', $env), [
+            'subject' => 'Contrato de teste corrigido',
+            'recipients' => [
+                ['id' => $ana->id, 'type' => 'signer', 'name' => 'Ana Lima', 'email' => null, 'phone' => '11987654321', 'routing_order' => 1, 'channel' => 'email', 'auth_method' => 'sms'],
+                ['id' => $bruno->id, 'type' => 'signer', 'name' => 'Bruno Reis', 'email' => 'bruno@teste.test', 'routing_order' => 1, 'channel' => 'email', 'auth_method' => 'link'],
+            ],
+            'send' => true,
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertSame('sent', $env->fresh()->status);
+        $this->assertSame('signed', $ana->fresh()->status);
+        $this->assertSame('ana@teste.test', $ana->fresh()->email);
+    }
+
+    public function test_only_who_can_send_opens_a_correction(): void
+    {
+        $sender = User::factory()->create(['role' => 'sender']);
+        $env = $this->sent($sender, [['name' => 'Ana Lima', 'email' => 'ana@teste.test']]);
+
+        // Virou Visualizador: abriria a correção (que pausa as assinaturas) sem poder enviá-la.
+        $sender->update(['role' => 'viewer']);
+        $this->actingAs($sender->fresh())->post(route('envelopes.correct', $env))->assertForbidden();
+        $this->assertSame('sent', $env->fresh()->status);
+
+        $admin = User::factory()->create(['account_id' => $sender->account_id, 'role' => 'admin']);
+        $this->actingAs($admin)->post(route('envelopes.correct', $env))->assertRedirect(route('envelopes.prepare', $env));
+        $this->assertSame('correct', $env->fresh()->status);
     }
 }

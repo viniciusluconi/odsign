@@ -11,7 +11,9 @@ use App\Services\EnvelopeService;
 use App\Support\Dates;
 use App\Support\Phone;
 use App\Support\Presenter;
+use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -22,9 +24,22 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Envio em massa por planilha (Modelos › Enviar em massa): planilha de exemplo do modelo, conferência linha a linha,
  * envio pela fila e acompanhamento do lote. Só quem envia; o lote é de quem o criou (e dos administradores da conta).
  */
-class BatchController extends Controller
+class BatchController extends Controller implements HasMiddleware
 {
     public function __construct(protected BulkSend $bulk, protected EnvelopeService $envelopes) {}
+
+    /**
+     * O envio em massa é sempre de uma conta. Sem conta (ex.: Superadmin da plataforma) não há tenant e o escopo por conta
+     * não vale: a lista, o detalhe, o relatório, cancelar e anular alcançariam os lotes de todas as contas.
+     */
+    public static function middleware(): array
+    {
+        return [function (Request $request, Closure $next) {
+            abort_unless($request->user()?->account_id, 403, 'Os envios em massa pertencem a uma conta.');
+
+            return $next($request);
+        }];
+    }
 
     protected function template(Envelope $template): Envelope
     {

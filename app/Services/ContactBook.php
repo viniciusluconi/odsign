@@ -45,9 +45,18 @@ class ContactBook
         }
         $email = Contact::normalizedEmail($r->email);
         $phone = $r->phone ?: null;
+        // O contato escolhido só vale se ainda é a mesma pessoa (a regra do match): a ligação que veio de um modelo ou de
+        // uma cópia, com outro nome no destinatário (envio em massa), não pode levar o e-mail, o celular nem o CPF de
+        // outra pessoa para o contato.
         $contact = $r->contact_id ? Contact::query()->where('account_id', $envelope->account_id)->find($r->contact_id) : null;
+        if ($contact && ! $this->samePerson($contact, $name, $email, $phone)) {
+            $contact = null;
+        }
         $contact ??= $this->match($envelope->account_id, $name, $email, $phone);
         if (! $contact) {
+            if ($r->contact_id) {
+                $r->forceFill(['contact_id' => null])->saveQuietly();
+            }
             // Sem "Adicionar aos contatos", ou a própria pessoa que envia ("Sou o único signatário"): nada é cadastrado.
             if (! $r->save_contact || Notifier::sameEmail($email, $user->email)) {
                 return;
@@ -73,20 +82,35 @@ class ContactBook
             return null;
         }
         $email = Contact::normalizedEmail($email);
-        $differs = fn (?string $mine, ?string $theirs) => $mine !== null && $theirs !== null && $mine !== $theirs;
         $same = fn (Contact $c) => ($email !== null && Contact::normalizedEmail($c->email) === $email) || ($phone !== null && $c->phone === $phone);
 
-        // O banco já filtra pelas palavras do nome, em ordem e com qualquer espaço entre elas (no MySQL, sem diferença de
-        // maiúsculas e acentos); o PHP confere o nome inteiro com nameKey.
-        $pattern = collect(explode(' ', Str::squish($name)))->map(fn (string $w) => addcslashes($w, '%_\\'))->implode('%');
+        // O banco já filtra pelas palavras do nome, em ordem e com qualquer espaço entre elas, sem diferença de maiúsculas;
+        // as letras que podem ter acento (e o ç e o ñ) viram "_" (um caractere qualquer), porque o PostgreSQL e o SQLite
+        // não ignoram acentos no like. O PHP confere o nome inteiro com nameKey.
+        $pattern = collect(explode(' ', Str::squish(Str::ascii($name))))
+            ->map(fn (string $w) => (string) preg_replace('/[aeiouycn]/i', '_', addcslashes($w, '%_\\')))->implode('%');
 
         return Contact::query()->where('account_id', $accountId)
             ->whereLike('name', $pattern)
             ->orderBy('id')->limit(50)->get()
-            ->filter(fn (Contact $c) => Contact::nameKey($c->name) === $key
-                && ! $differs($email, Contact::normalizedEmail($c->email)) && ! $differs($phone, $c->phone))
+            ->filter(fn (Contact $c) => $this->samePerson($c, $name, $email, $phone))
             ->sortByDesc(fn (Contact $c) => $same($c) ? 1 : 0)
             ->first();
+    }
+
+    /**
+     * O contato é a pessoa do destinatário: o mesmo nome (nameKey) e nenhum e-mail ou celular diferente do dele (o que
+     * falta de um lado não conta). A mesma regra do "linked" de Preparar. O celular chega como os dois guardam (dígitos
+     * com o DDI): normalizar de novo perderia os números de outros países.
+     */
+    public function samePerson(Contact $c, ?string $name, ?string $email, ?string $phone): bool
+    {
+        $differs = fn (?string $mine, ?string $theirs) => $mine !== null && $theirs !== null && $mine !== $theirs;
+        $key = Contact::nameKey($name);
+
+        return $key !== '' && Contact::nameKey($c->name) === $key
+            && ! $differs(Contact::normalizedEmail($email), Contact::normalizedEmail($c->email))
+            && ! $differs($phone ?: null, $c->phone ?: null);
     }
 
     /** Depois da assinatura: o CPF ou CNPJ digitado vai para o contato ligado que ainda não tem um número válido. */
@@ -97,7 +121,8 @@ class ContactBook
                 return;
             }
             $contact = Contact::query()->whereKey($r->contact_id)->where('account_id', $r->envelope?->account_id)->first();
-            if (! $contact || TaxId::valid($contact->tax_id)) {
+            // Só no contato que ainda é a pessoa que assinou (nunca o CPF de alguém num contato de mesmo vínculo e outro nome).
+            if (! $contact || TaxId::valid($contact->tax_id) || ! $this->samePerson($contact, $r->name, $r->email, $r->phone)) {
                 return;
             }
             $contact->forceFill(['tax_id' => TaxId::normalize($r->tax_id)])->saveQuietly();

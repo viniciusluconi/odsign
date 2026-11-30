@@ -11,7 +11,8 @@ guardado ao lado (`documents.original_path`, download `original`). Sem a funcion
 | Onde | O quê |
 |---|---|
 | `Envelopes/Prepare.vue` (Preparar, envelopes e modelos) | `docxEnabled` (de `EnvelopeController::prepare`) monta o `accept` do seletor (`.doc,.docx,.odt,.rtf,.txt` só com a funcionalidade) e o texto da área de envio ("PDF, imagens, DOCX · até 25 MB"). Um arquivo por requisição; o erro do servidor vai num toast com o nome do arquivo. |
-| `POST /envelopes/{envelope}/documentos` → `DocumentController::store` (`documents.store`) | Só o remetente ou um administrador. Formatos `pdf` + `DocumentConverter::IMAGES` + (`feature('docx_conversion')` ? `DocumentConverter::OFFICE`), conferidos pelo conteúdo (`mimes`) **e** pela extensão do nome (`extensions`); até 10 arquivos de 25 MB. |
+| `POST /envelopes/{envelope}/documentos` → `DocumentController::store` (`documents.store`) | Só o remetente ou um administrador. Validação em `App\Support\DocumentUploads::validate`: formatos `pdf` + `DocumentConverter::IMAGES` + (`feature('docx_conversion')` ? `DocumentConverter::OFFICE`), conferidos pelo conteúdo (`mimes`) **e** pela extensão do nome (`extensions`); até 10 arquivos de 25 MB. Word fora do plano: a mensagem diz o plano mais barato que o tem (`PlanLocks::sentence`, "Arquivos do Word fazem parte do plano X. ... Por enquanto, envie o documento em PDF."). |
+| `Home.vue` (arquivo solto ou escolhido no Início) → `POST /envelopes` → `EnvelopeController::store` | O seletor usa `envelopeFileAccept(has('docx_conversion'))` (`resources/js/lib/envelopeFiles.ts`, o mesmo de Preparar); acima de 10 arquivos ou de 25 MB por arquivo, o aviso vem antes de subir. A mesma `DocumentUploads::validate` roda antes de criar o rascunho (formato recusado: nada é criado, o erro vai num toast). Falha depois de criado (conversão, PDF que não se lê, armazenamento): a pessoa segue para Preparar do rascunho com o erro (flash `error`) e os arquivos que entraram. |
 | `POST /api/v1/envelopes` → `Api\EnvelopeApiController::store` | `EnvelopeApiController::FILE_TYPES` + `doc`/`docx` só com `feature('docx_conversion', dono do token)`, pelo conteúdo e pelo nome. Arquivo recusado (422) ou armazenamento fora do ar (503): o rascunho pela metade é apagado. Contrato em `OpenApiSpec` (`files[]`) e `docs/openapi.yaml`. |
 | `POST /api/app/envelopes` → `Mobile\EnvelopeController::store`; `GET /api/app/me` → `Mobile\AccountController::payload` | Mesma regra (`AccountController::FILE_TYPES` + `doc`/`docx`); `capabilities.file_types` diz ao app o que oferecer (`NewEnvelopeView.swift`). Nada fica salvo se algo falha. |
 | `EnvelopeService::addDocument` | Converte (`DocumentConverter::toPdf`), lê as páginas (`PdfService::inspect`) e grava original e PDF. Falha de conversão ou PDF que não se lê viram erro de validação em `files` (nunca 500), nos três canais. |
@@ -48,14 +49,55 @@ guardado ao lado (`documents.original_path`, download `original`). Sem a funcion
 ## Testes
 
 - `tests/Feature/DocxConversionTest.php`: conversão pelo Gotenberg (nome `documento.docx`, original guardado, SHA-256 do
-  PDF), funcionalidade desligada (DOCX e PDF chamado `.docx` recusados, sem chamada ao conversor), só os formatos
-  documentados, falhas sem nomes internos (erro HTTP, resposta que não é PDF, conexão recusada), PDF ilegível como 422,
-  sem nenhum conversor, LibreOffice local (tempo limite, perfil próprio, pasta apagada no sucesso e na falha), API (a
-  funcionalidade conferida, sem rascunho pela metade) e app do iPhone (`file_types`, a funcionalidade pelo conteúdo e
-  pelo nome).
+  PDF), funcionalidade desligada (DOCX e PDF chamado `.docx` recusados, sem chamada ao conversor), Word fora do plano
+  (frase com o plano, em Preparar e no Início, sem criar nada, PDF segue aceito), arquivo do Word solto no Início
+  (convertido; falha leva a Preparar com o erro), só os formatos documentados, falhas sem nomes internos (erro HTTP,
+  resposta que não é PDF, conexão recusada), PDF ilegível como 422, sem nenhum conversor, LibreOffice local (tempo
+  limite, perfil próprio, pasta apagada no sucesso e na falha, nova tentativa única no código 81), API (a funcionalidade
+  conferida, sem rascunho pela metade) e app do iPhone (`file_types`, a funcionalidade pelo conteúdo e pelo nome).
+- Arquivo solto no Início com PDF: `EnvelopeUxTest::test_dropping_a_file_on_home_starts_the_envelope_and_a_blank_draft_is_discarded`.
 - Upload de PDF nos fluxos gerais: `EnvelopeFlowTest`, `S3StorageTest::test_upload_failure_shows_clear_error_and_creates_no_document`.
 
 ## Integridade
+
+### Revisão de 28/11/2026 02:23 — status: íntegro
+
+**Escopo**: `DocumentConverter`, `DocumentUploads`, `EnvelopeService::addDocument`, `DocumentController::store`,
+`EnvelopeController::store` (arquivo solto no Início) e `prepare`, `Api\EnvelopeApiController::store`,
+`Mobile\EnvelopeController::store`, `SendingCapabilities`, `PlanLocks`, `FeatureManager`, `Prepare.vue`, `Home.vue`,
+`envelopeFiles.ts` e os testes. Isolamento: o caminho no armazenamento usa a conta do envelope, e `documents.store`
+confere o remetente ou o administrador (o envelope de outra conta não resolve: `TenantIsolationTest`).
+
+**Achados**
+
+1. (média) Arquivo do Word solto no Início (`EnvelopeController::store`) com a conversão que falha (ou PDF que não se
+   lê): `addDocument` lança `ValidationException`, que não é `RuntimeException`, então o `catch` não a pegava. A pessoa
+   voltava ao Início com o erro e o rascunho já criado (com os arquivos anteriores) ficava escondido nos Rascunhos.
+2. (baixa) O Início não conferia os 25 MB por arquivo antes de subir (Preparar confere): acima do limite do corpo, o
+   proxy responde 413 e o aviso seria uma página de erro, não a mensagem do arquivo.
+3. (baixa) O seletor de arquivo do Início não era limpo depois do envio: escolher o mesmo arquivo de novo, depois de um
+   erro, não disparava nada.
+4. (baixa) Sem teste: a frase do Word fora do plano ("Arquivos do Word fazem parte do plano X..."), o arquivo do Word no
+   Início e a nova tentativa do LibreOffice local no código 81 (perfil recém-criado). A documentação não citava o Início
+   nem `DocumentUploads`.
+
+**Correções**
+
+- `EnvelopeController::store`: `ValidationException` de `addDocument` leva a Preparar do rascunho com o erro (flash
+  `error`, o mesmo caminho que já valia para o armazenamento fora do ar), com os arquivos que entraram.
+- `Home.vue`: aviso de "arquivo acima de 25 MB" antes de subir e o seletor limpo no fim de cada envio.
+- Testes novos em `DocxConversionTest`: `test_word_dropped_on_home_is_converted_and_a_failure_opens_the_draft_with_the_error`,
+  `test_word_outside_the_plan_says_which_plan_has_it_and_is_not_converted` (com `TestPlans`) e
+  `test_local_libreoffice_runs_again_once_when_it_only_created_the_profile` (12 testes no arquivo).
+- Esta página: pontos de entrada com o Início e `DocumentUploads`, e a lista de testes.
+
+**Fora do código (para a equipe)**: segue pendente o teste com um .docx real contra o Gotenberg do Docker
+(`docs/pendencias.md`).
+
+**Verificações executadas**: `php artisan test` (856 passando, 1 ignorado), `vendor/bin/pint --test`,
+`npx vue-tsc --noEmit`, `npx eslint resources/js`, `vite build`.
+
+**Status**: íntegro.
 
 ### Revisão de 15/11/2026 14:49 — status: íntegro
 
