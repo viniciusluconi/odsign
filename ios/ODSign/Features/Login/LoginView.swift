@@ -2,94 +2,266 @@ import AuthenticationServices
 import ODSignCore
 import SwiftUI
 
-/// Login: abre a página segura do ODSign no navegador do sistema (mesmo e-mail e senha da conta, ou código por SMS) e
-/// volta ao app. Sem cadastro nem compra no app (regras da App Store; ver docs/estrategia-app-ios.md).
+/// Telas de entrar, criar conta e esqueci a senha, nas próprias telas do app (docs/modulos/app-login.md).
+enum AuthRoute: Hashable {
+    case forgot(email: String)
+    case signup(email: String, identity: SignupIdentity?)
+}
+
+/// Login nas telas do app: e-mail e senha, Iniciar sessão com a Apple e Continuar com o Google (quando o servidor
+/// oferece), Esqueci minha senha e Criar conta. Sem plano, preço ou compra (regras da App Store).
 struct LoginView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+    @State private var path: [AuthRoute] = []
+    @State private var email = ""
+    @State private var password = ""
+    @State private var errors = FieldErrors()
+    @State private var loading = false
+    @State private var confirm: LinkConfirmation?
     @State private var page: WebPage?
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 24)
-            Image("LogoHorizontal")
-                .resizable()
-                .scaledToFit()
-                .frame(height: 40)
-                .accessibilityLabel("ODSign")
-                .padding(.bottom, 40)
-            VStack(spacing: 12) {
-                Text("Seus documentos assinados, onde você estiver")
-                    .font(.largeTitle.weight(.semibold))
-                    .foregroundStyle(Theme.ink900)
-                    .multilineTextAlignment(.center)
-                Text("Envie para assinatura, acompanhe cada destinatário e compartilhe o documento assinado com a trilha completa.")
-                    .font(.body)
-                    .foregroundStyle(Theme.ink700)
-                    .multilineTextAlignment(.center)
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(spacing: 20) {
+                    Image("LogoHorizontal")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 36)
+                        .accessibilityLabel("ODSign")
+                        .padding(.top, 24)
+                        .padding(.bottom, 8)
+                    AuthHeading(title: "Entre no ODSign", subtitle: "Envie documentos para assinatura e acompanhe cada destinatário.")
+                    if let message = errors.general ?? app.loginError {
+                        NoticeBanner(message: message)
+                    }
+                    AuthField(label: "E-mail", text: $email, placeholder: "voce@empresa.com.br", error: errors["email"], keyboard: .emailAddress, content: .username, capitalization: .never, identifier: "login-email")
+                    AuthField(label: "Senha", text: $password, secure: true, error: errors["password"], content: .password, identifier: "login-password")
+                    HStack {
+                        Spacer()
+                        Button("Esqueci minha senha") {
+                            path.append(.forgot(email: email))
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                        .accessibilityIdentifier("forgot-password")
+                    }
+                    AuthPrimaryButton(title: "Entrar", loading: loading, identifier: "login-button") {
+                        Task { await signIn() }
+                    }
+                    externalButtons
+                    if app.authOptions.signup {
+                        HStack(spacing: 4) {
+                            Text("Ainda não tem conta?")
+                                .foregroundStyle(Theme.ink700)
+                            Button("Criar conta") {
+                                path.append(.signup(email: email, identity: nil))
+                            }
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Theme.accent)
+                            .accessibilityIdentifier("signup-button")
+                        }
+                        .font(.subheadline)
+                    }
+                    Button("Precisa de ajuda para entrar?") {
+                        page = WebPage(url: URL(string: "https://docs.odsign.com.br")!)
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.accent)
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 8)
-            featureList
-                .padding(.top, 32)
-            Spacer(minLength: 24)
-            if let error = app.loginError {
-                NoticeBanner(message: error)
-                    .padding(.bottom, 16)
-            }
-            Button {
-                Task { await app.signIn(with: webAuthenticationSession) }
-            } label: {
-                if app.signingIn {
-                    ProgressView().tint(.white)
-                } else {
-                    Text("Entrar")
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color.white.ignoresSafeArea())
+            .navigationDestination(for: AuthRoute.self) { route in
+                switch route {
+                case .forgot(let prefill):
+                    ForgotPasswordView(initialEmail: prefill)
+                case .signup(let prefill, let identity):
+                    SignupView(initialEmail: prefill, identity: identity) { existing in
+                        email = existing
+                        path.removeAll()
+                    }
                 }
             }
-            .buttonStyle(PrimaryButtonStyle())
-            .disabled(app.signingIn)
-            .accessibilityIdentifier("login-button")
-            Text("Você entra pela página segura do ODSign, com o mesmo e-mail e senha da sua conta.")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Theme.ink500)
-                .multilineTextAlignment(.center)
-                .padding(.top, 12)
-            Button("Precisa de ajuda para entrar?") {
-                page = WebPage(url: URL(string: "https://docs.odsign.com.br")!)
-            }
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(Theme.accent)
-            .padding(.top, 8)
         }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 16)
-        .frame(maxWidth: 520)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.white.ignoresSafeArea())
+        .tint(Theme.accent)
+        .task { await app.loadAuthOptions() }
         .sheet(item: $page) { page in
             SafariView(url: page.url).ignoresSafeArea()
         }
-    }
-
-    private var featureList: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            feature("Send", "Envie PDFs e fotos de documentos por e-mail, WhatsApp ou SMS")
-            feature("Bell", "Saiba na hora quando alguém assinar")
-            feature("BadgeCheck", "Baixe o documento assinado com a trilha de assinaturas")
+        .sheet(item: $confirm) { pending in
+            LinkPasswordView(confirmation: pending) { result in
+                confirm = nil
+                Task { await handle(result) }
+            }
+            .presentationDetents([.medium, .large])
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func feature(_ icon: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Icon(icon, size: 20)
-                .foregroundStyle(Theme.accent)
-                .frame(width: 36, height: 36)
-                .background(Circle().fill(Theme.nevoa))
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(Theme.ink900)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 7)
+    @ViewBuilder
+    private var externalButtons: some View {
+        if app.authOptions.apple || app.authOptions.google != nil {
+            HStack(spacing: 12) {
+                Rectangle().fill(Theme.linha).frame(height: 1)
+                Text("ou").font(.subheadline).foregroundStyle(Theme.ink500)
+                Rectangle().fill(Theme.linha).frame(height: 1)
+            }
+            .padding(.vertical, 4)
+        }
+        if app.authOptions.apple {
+            SignInWithAppleButton(.signIn) { request in
+                request.requestedScopes = [.fullName, .email]
+            } onCompletion: { result in
+                Task { await apple(result) }
+            }
+            .signInWithAppleButtonStyle(.black)
+            .frame(height: 50)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusControl))
+            .accessibilityIdentifier("apple-button")
+        }
+        if let google = app.authOptions.google {
+            Button {
+                Task { await googleSignIn(clientId: google.clientId) }
+            } label: {
+                Text("Continuar com o Google")
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            .disabled(loading)
+            .accessibilityIdentifier("google-button")
+        }
+    }
+
+    private func signIn() async {
+        errors = FieldErrors()
+        app.loginError = nil
+        guard !email.trimmingCharacters(in: .whitespaces).isEmpty, !password.isEmpty else {
+            errors.general = "Informe o e-mail e a senha."
+            return
+        }
+        loading = true
+        defer { loading = false }
+        do {
+            await handle(try await app.login(email: email, password: password))
+        } catch {
+            errors = FieldErrors(error)
+        }
+    }
+
+    private func googleSignIn(clientId: String) async {
+        errors = FieldErrors()
+        loading = true
+        defer { loading = false }
+        do {
+            guard let token = try await app.googleIdToken(clientId: clientId, session: webAuthenticationSession) else { return }
+            let device = AppConfig.deviceUpdate
+            let api = app.api
+            await handle(try await api.google(idToken: token, device: device), retry: { password in
+                try await api.google(idToken: token, password: password, device: device)
+            })
+        } catch {
+            errors = FieldErrors(error)
+        }
+    }
+
+    private func apple(_ result: Result<ASAuthorization, Error>) async {
+        errors = FieldErrors()
+        switch result {
+        case .failure(let error):
+            if (error as? ASAuthorizationError)?.code != .canceled {
+                errors.general = "A Apple não confirmou a entrada. Tente de novo."
+            }
+        case .success(let authorization):
+            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                  let tokenData = credential.identityToken, let token = String(data: tokenData, encoding: .utf8) else {
+                errors.general = "A Apple não confirmou a entrada. Tente de novo."
+                return
+            }
+            let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
+            let first = credential.fullName?.givenName
+            let last = credential.fullName?.familyName
+            let device = AppConfig.deviceUpdate
+            let api = app.api
+            loading = true
+            defer { loading = false }
+            do {
+                await handle(try await api.apple(identityToken: token, authorizationCode: code, firstName: first, lastName: last, device: device), retry: { password in
+                    try await api.apple(identityToken: token, authorizationCode: code, firstName: first, lastName: last, password: password, device: device)
+                })
+            } catch {
+                errors = FieldErrors(error)
+            }
+        }
+    }
+
+    /// O que o servidor respondeu: entra, pede a senha da conta para ligar o Google ou a Apple, ou leva ao cadastro.
+    private func handle(_ result: AuthResult, retry: (@Sendable (String) async throws -> AuthResult)? = nil) async {
+        switch result {
+        case .signedIn(let session):
+            await app.finishSignIn(session)
+        case .confirm(let email, let message):
+            if let retry {
+                confirm = LinkConfirmation(email: email, message: message, retry: retry)
+            }
+        case .signup(let identity):
+            path.append(.signup(email: identity.email, identity: identity))
+        }
+    }
+}
+
+/// Conta que já existe com o e-mail do Google ou da Apple: a senha dela confirma a ligação (uma vez só).
+struct LinkConfirmation: Identifiable {
+    let id = UUID()
+    let email: String
+    let message: String
+    let retry: @Sendable (String) async throws -> AuthResult
+}
+
+struct LinkPasswordView: View {
+    let confirmation: LinkConfirmation
+    let done: (AuthResult) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var password = ""
+    @State private var errors = FieldErrors()
+    @State private var loading = false
+
+    init(confirmation: LinkConfirmation, done: @escaping (AuthResult) -> Void) {
+        self.confirmation = confirmation
+        self.done = done
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                AuthHeading(title: "Confirme que é você", subtitle: confirmation.message)
+                if let message = errors.general {
+                    NoticeBanner(message: message)
+                }
+                AuthField(label: "Senha da conta \(confirmation.email)", text: $password, secure: true, error: errors["password"], content: .password, identifier: "link-password")
+                AuthPrimaryButton(title: "Confirmar e entrar", loading: loading) {
+                    Task {
+                        errors = FieldErrors()
+                        loading = true
+                        defer { loading = false }
+                        do {
+                            done(try await confirmation.retry(password))
+                        } catch {
+                            errors = FieldErrors(error)
+                        }
+                    }
+                }
+                Spacer()
+            }
+            .padding(24)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancelar") { dismiss() }
+                }
+            }
         }
     }
 }

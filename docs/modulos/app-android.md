@@ -2,13 +2,15 @@
 
 O app Android do ODSign (`android/`, desde 30/11/2026) é o app do iPhone em Kotlin e Jetpack Compose: as mesmas telas,
 funções, textos e regras, com o mesmo design system, mudando só o que é próprio da plataforma. Usa a mesma API do app
-(`/api/app/*`), o mesmo login com PKCE e as mesmas regras das lojas (nada de plano, preço, cadastro ou compra; exclusão
-da conta pelo app). Base: [`docs/modulos/app-ios.md`](app-ios.md) e [`docs/estrategia-app-ios.md`](../estrategia-app-ios.md).
+(`/api/app/*`), entra, cria a conta e recupera a senha nas próprias telas, sem navegador ([`app-login.md`](app-login.md),
+§ 5), e segue as mesmas regras das lojas (nada de plano, preço, teste grátis ou compra; exclusão da conta pelo app).
+Base: [`docs/modulos/app-ios.md`](app-ios.md) e [`docs/estrategia-app-ios.md`](../estrategia-app-ios.md).
 Comandos: [`android/README.md`](../../android/README.md).
 
 ## 1. O que é igual ao iPhone
 
-- Telas: Login, Início (os quatro números, o que aguarda a assinatura e a atividade recente), Envelopes (filtros, busca,
+- Telas: Login (e-mail e senha, Continuar com o Google, Esqueci minha senha), Criar conta (as três etapas do site),
+  Início (os quatro números, o que aguarda a assinatura e a atividade recente), Envelopes (filtros, busca,
   páginas sob demanda), Envelope (situação, Assinar agora, documentos com prévia, destinatários com forma de envio,
   autenticação e cada etapa, mensagem, arquivos da conclusão, reenviar, histórico, anular com motivo, SHA-256 e
   carimbo do tempo), Enviar documento (arquivos, digitalização, fotos, assunto e mensagem, destinatários, ordem e as
@@ -29,8 +31,7 @@ Comandos: [`android/README.md`](../../android/README.md).
 | iPhone | Android | Por quê |
 |---|---|---|
 | Fonte do sistema (SF) com Dynamic Type | Inter (Display nos títulos grandes), em `sp`, com a mesma escala de estilos | A fonte do sistema do Android é a Roboto, que a marca não usa; `sp` segue o tamanho de fonte escolhido no Android |
-| ASWebAuthenticationSession efêmera | Guia do navegador (Custom Tab) e o esquema `odsign://entrar` no manifesto | O PKCE protege: quem interceptar o código sem o verificador não o troca. O verificador fica guardado até a volta, porque o Android pode fechar o app enquanto o navegador está aberto |
-| Login com e-mail e senha ou código por SMS, sem o Google (regra 4.8 da App Store) | Login com e-mail e senha ou **Continuar com o Google**, sem o código por SMS (decisão de 30/11/2026) | A Play Store não pede um login equivalente ao do Google; o Google funciona na guia do navegador (não funciona em WebView) |
+| Login, cadastro e senha nas telas do app; Google pelo OAuth com PKCE no ASWebAuthenticationSession e a Apple (regra 4.8 da App Store) | As mesmas telas, com e-mail e senha ou **Continuar com o Google** pelo Credential Manager, sem a Apple nem o código por SMS (decisões de 30/11/2026) | O Credential Manager mostra a conta Google do aparelho, sem navegador; a Play Store não pede um login equivalente ao do Google |
 | Keychain | Token cifrado com AES-GCM por uma chave do Android Keystore, sem backup (`allowBackup=false`) | O token é deste aparelho |
 | Face ID / Touch ID / código | BiometricPrompt: biometria ou o bloqueio de tela | "Bloquear com a biometria" |
 | APNs | Firebase Cloud Messaging (§ 3) | |
@@ -79,15 +80,30 @@ Integração externa nova: nasce desligada dos dois lados.
 declara `https://app.odsign.com.br/envelopes/…` e `/notificacoes` com `autoVerify`; os endereços de download e de
 documento que chegarem ao app seguem para o navegador. Os links de assinatura (`/assinar`, `ods.li`) não abrem no app.
 
-## 5. Login e aparelho no servidor
+## 5. Login, cadastro e aparelho
 
-- O app abre `/app/entrar?…&plataforma=android`; `AppLogins::start` guarda a plataforma na sessão
-  (`login.app_platform`) e `AppLogins::pendingPlatform` a devolve. Com o Android, a tela de login mostra o Continuar com
-  o Google e não mostra o código por SMS (`LoginController::show`); `POST /login/sms` recusa; `/google` vai ao Google (no
-  iPhone continua voltando ao login); o vínculo do Google a uma conta existente se confirma só com a senha; e-mail do
-  Google sem usuário do ODSign volta ao login com a mensagem neutra, sem levar ao cadastro. A volta ao app é a mesma
-  (`LoginHandoffs::complete` → `AppLogins::complete` → `odsign://entrar?code=`), com o método `google`.
-
+- Telas nativas (`features/auth`, desde 30/11/2026), com a API de [`app-login.md`](app-login.md): ao abrir o login, o
+  app lê `GET /api/app/auth/options?platform=android` (se falhar, mostra só o e-mail e a senha, sem o Google nem o
+  Criar conta); Entrar (`auth/login`); Esqueci minha senha (código de 6 dígitos por e-mail e a senha nova, com a
+  contagem do Reenviar código pelo `resend_in`); Criar conta em três etapas (e-mail e o aceite das novidades, igual ao
+  `MarketingConsent::emailText`; nome, sobrenome, celular, empresa opcional e senha; código por SMS, com Reenviar código
+  e Alterar celular), com a linha dos Termos de uso e da Política de privacidade (`terms_url` e `privacy_url`, na guia
+  do navegador). Toda entrada bem-sucedida guarda o token no Keystore e segue como antes (Início, pedido das
+  notificações e o link pendente). Cadastro vencido volta ao início (`code: expired`); o Google vencido volta à etapa 2
+  pedindo uma senha (`identity_expired`). Nenhum plano, preço ou teste grátis aparece no app.
+- Continuar com o Google: o Credential Manager (`androidx.credentials` com o `GetSignInWithGoogleOption`, em
+  `CredentialManagerGoogleSignIn`) usa como `serverClientId` o `google.client_id` das opções e devolve o ID token, que
+  vai para `POST /api/app/auth/google`. `confirm` abre por cima (com o X) a tela da senha da conta e repete a chamada com `password`;
+  `signup` abre o cadastro com o e-mail travado e o `identity`, sem pedir senha. Fechar a janela do Google não é erro.
+- Configuração do Google: no Superadmin › Integrações › Google, o ID do cliente **Aplicativo da Web** (o que as opções
+  devolvem ao Android); no Google Cloud (mesmo projeto), um cliente OAuth do tipo **Android** com o pacote
+  `br.com.odsign.app` e o SHA-1 de cada certificado que assina o app (a assinatura de apps da Play, em Play Console ›
+  Integridade do app, e a chave de upload) e outro com `br.com.odsign.app.debug` e o SHA-1 da chave de depuração
+  (`android/README.md`). Sem o cliente Android certo, o Google recusa e o app mostra a mensagem para entrar com o
+  e-mail e a senha.
+- O login antigo pelo navegador (`/app/entrar?…&plataforma=android`, `POST /api/app/sessions` e a volta por
+  `odsign://entrar`) saiu do app; o servidor o mantém para a versão 1.0.0 já publicada (`AppLogins`,
+  `LoginController::show` com o Google e sem o código por SMS para o Android).
 - `POST /api/app/sessions` aceita `device.platform` (`ios` ou `android`; sem ele, `ios`) e grava o aparelho com a
   plataforma (nome padrão "Android").
 - `PUT /api/app/device` aceita `platform`; o token do push é hexadecimal no iPhone e, no Android, letras, números, `:`,
@@ -98,19 +114,19 @@ documento que chegarem ao app seguem para o navegador. Os links de assinatura (`
 
 | Pasta | Conteúdo |
 |---|---|
-| `core/` | Núcleo Kotlin (kotlinx.serialization e coroutines): `models`, `api` (cliente, erros em português, multipart, HttpURLConnection), `auth` (PKCE, login, links), `domain`, `mock`. |
-| `app/src/main/kotlin/.../app` | `AppModel` (sessão, abas e pilhas de telas, links, push, bloqueio), `MainActivity` (intents: login, App Links, Compartilhar/Abrir com, toque no push, biometria), `ODSignApplication`, `AndroidServices` (Keystore, preferências, plataforma), `push/PushService`. |
+| `core/` | Núcleo Kotlin (kotlinx.serialization e coroutines): `models` (com `Auth.kt`: opções, `AuthResult` de `signed_in`, `confirm` e `signup`, código enviado, cadastro), `api` (cliente com o login, o cadastro e a senha nova, erros em português com o `code`, multipart, HttpURLConnection), `auth` (textos das recusas, links), `domain`, `mock` (o servidor falso responde também à entrada). |
+| `app/src/main/kotlin/.../app` | `AppModel` (sessão, abas e pilhas de telas, links, push, bloqueio; o `GoogleSignIn` em interface), `MainActivity` (intents: App Links, Compartilhar/Abrir com, toque no push, biometria), `ODSignApplication`, `AndroidServices` (Keystore, preferências, plataforma, Credential Manager do Google), `push/PushService`. |
 | `.../app/design` | `Theme` (paleta, Inter e estilos), `Icon` e `IconCatalog` (gerado), `Components` (botões, pílulas, cartões, alertas, formulários), `Chrome` (abas, barras, puxar para atualizar, deslizar, campos, chaves, diálogos, menus), `System` (guia do navegador, arquivos, compartilhar, PDF, avaliação). |
-| `.../app/features` | `root` (abertura, login, acesso suspenso, bloqueio, abas, prévia do PDF), `home`, `envelopes`, `send`, `notifications`, `account`. |
+| `.../app/features` | `auth` (`AuthModel`, estado da entrada sem nada do Android, e `AuthScreens`: login, senha nova, cadastro e a senha para ligar o Google), `root` (abertura, acesso suspenso, bloqueio, abas, prévia do PDF), `home`, `envelopes`, `send`, `notifications`, `account`. |
 | `app/src/main/res` | Vetores dos ícones e da marca (gerados), ícone adaptativo com o monocromático, Inter (OFL) e o tema. |
-| `app/src/test` | `AppModelTest` (sessão, login com PKCE, links, arquivo recebido, bloqueio) e `ScreensTest` (Robolectric + Roborazzi: percorre o app com os dados de exemplo e grava a imagem de cada tela). |
+| `app/src/test` | `AppModelTest` (sessão, login com senha e com o Google falso, confirmação da senha, cadastro, senha nova, links, arquivo recebido, bloqueio) e `ScreensTest` (Robolectric + Roborazzi: percorre o app com os dados de exemplo e grava a imagem de cada tela). |
 | `metadata/` | Página da Play Store, segurança dos dados, classificação e notas para a revisão. |
 
 ## 7. Testes
 
 - Núcleo: `android/scripts/docker-gradle.sh :core:test` (os testes do `ODSignCoreTests` portados, com as fixtures).
 - App: `android/scripts/docker-gradle.sh :app:recordRoborazziDebug` (estado do app e telas na JVM, sem emulador; as
-  imagens servem de conferência visual e de capturas da loja).
+  imagens servem de conferência visual e de capturas da loja; as telas da entrada saem como `00-…`).
 - Servidor: `tests/Feature/MobileAppApiTest.php` (push pelo Firebase só com o tipo do aviso, token morto, nada sai sem
   credenciais, login que registra o aparelho Android, assetlinks).
 
@@ -136,13 +152,16 @@ Situação (30/11/2026): app **ODSign** (`br.com.odsign.app`) criado no Play Con
 Empresa, contato `contato@odsign.com.br`, classificação Livre (IARC), público de 18 anos ou mais, sem anúncios nem ID de
 publicidade, termos `https://odsign.com.br/termos-de-uso`, privacidade e exclusão `https://odsign.com.br/privacidade`.
 A versão 1 (1.0.0) foi enviada direto para Produção (Brasil), sem os testes internos, e está em análise no Google. A
-conta de revisão é a da Apple (`ios:review-account`), com a senha digitada pelo dono no Play Console.
+conta de revisão é a da Apple (`ios:review-account`), com a senha digitada pelo dono no Play Console. O `ANDROID_CERT_SHA256` já tem o SHA-256 da
+assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um cliente Android para cada SHA-1
+(`docs/modulos/app-login.md`).
 
 ## Resumo das regras
 
 App do Android (`android/`, desde 30/11/2026; técnica aqui, comandos em `android/README.md`): Kotlin + Compose, Android
 9+, só celular, retrato e modo claro, mesmas telas e regras do iPhone com o design system dele (Inter no lugar da fonte do
-sistema, ícones Bootstrap do gerador do app web); núcleo `android/core` espelho do `ODSignCore`, com as mesmas fixtures;
+sistema, ícones Bootstrap do gerador do app web); login, cadastro e senha nova nas telas do app, com o Google pelo
+Credential Manager (cliente Web no Superadmin e cliente Android com o SHA-1 no Google Cloud), sem plano nem preço; núcleo `android/core` espelho do `ODSignCore`, com as mesmas fixtures;
 tudo compila, testa e assina no Linux (`android/scripts/docker-gradle.sh`), sem GitHub Actions; chave de upload só em
 `android/signing/` (fora do git). Push pelo Firebase desligado até a configuração (app e servidor), sempre só com o tipo
 do aviso; App Links pelo `/.well-known/assetlinks.json` com `ANDROID_CERT_SHA256`.

@@ -12,15 +12,18 @@ import br.com.odsign.core.domain.EnvelopeFile
 import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.domain.EnvelopeStatus
 import br.com.odsign.core.domain.RecipientKind
+import br.com.odsign.core.mock.MockStore
 import br.com.odsign.core.mock.MockTransport
 import br.com.odsign.core.mock.SampleData
+import br.com.odsign.core.models.AuthResult
 import br.com.odsign.core.models.DeviceUpdate
 import br.com.odsign.core.models.DraftRecipient
 import br.com.odsign.core.models.EnvelopeDraft
 import br.com.odsign.core.models.JsonCoding
+import br.com.odsign.core.models.Me
 import br.com.odsign.core.models.NotificationAction
 import br.com.odsign.core.models.NotificationFilter
-import br.com.odsign.core.models.SessionResponse
+import br.com.odsign.core.models.SignupStarted
 import br.com.odsign.core.models.UploadFile
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
@@ -74,16 +77,173 @@ class ApiClientTest {
         assertEquals("2", query["page"])
         assertNull(transport.requests.first().header("Authorization"))
 
-        val response = JsonCoding.json.encodeToString(SessionResponse.serializer(), SessionResponse("ods_x", SampleData.me))
-        val exchange = RecordingTransport(201, response)
-        val session = ApiClient(base, exchange) { null }.exchange("c", "v", DeviceUpdate(platform = "android", name = "Pixel", appVersion = "1.0 (1)"))
-        assertEquals("ods_x", session.token)
-        val json = JsonCoding.json.parseToJsonElement(exchange.requests.first().body!!.toString(Charsets.UTF_8)).jsonObject
-        assertEquals("v", json["code_verifier"]!!.jsonPrimitive.content)
+        val login = RecordingTransport(200, signedIn("ods_x"))
+        val result = ApiClient(base, login) { null }.login("carla@odsign.com.br", "segredo", DeviceUpdate(platform = "android", name = "Pixel", appVersion = "1.0 (1)"))
+        assertEquals("ods_x", (result as AuthResult.SignedIn).session.token)
+        assertEquals("https://app.odsign.com.br/api/app/auth/login", login.requests.first().url)
+        assertNull("o login não leva token", login.requests.first().header("Authorization"))
+        val json = JsonCoding.json.parseToJsonElement(login.requests.first().body!!.toString(Charsets.UTF_8)).jsonObject
+        assertEquals("carla@odsign.com.br", json["email"]!!.jsonPrimitive.content)
+        assertEquals("segredo", json["password"]!!.jsonPrimitive.content)
         val device = json["device"] as JsonObject
         assertEquals("1.0 (1)", device["app_version"]!!.jsonPrimitive.content)
         assertEquals("android", device["platform"]!!.jsonPrimitive.content)
         assertFalse("o que é nulo não vai", device.containsKey("push_token"))
+    }
+
+    private fun signedIn(token: String) =
+        """{"status":"signed_in","token":"$token","data":${JsonCoding.json.encodeToString(Me.serializer(), SampleData.me)}}"""
+
+    @Test
+    fun authOptions() = runTest {
+        val transport = RecordingTransport(
+            body = """{"data":{"signup":true,"password_reset":true,"google":{"client_id":"000-abc.apps.googleusercontent.com"},"apple":false,"terms_url":"https://odsign.com.br/termos","privacy_url":"https://odsign.com.br/privacidade","password_min":8}}""",
+        )
+        val options = ApiClient(base, transport) { null }.authOptions("android")
+        assertEquals("https://app.odsign.com.br/api/app/auth/options?platform=android", transport.requests.first().url)
+        assertTrue(options.signup)
+        assertEquals("000-abc.apps.googleusercontent.com", options.google?.clientId)
+        assertEquals("https://odsign.com.br/termos", options.termsUrl)
+        assertEquals(8, options.passwordMin)
+
+        val off = ApiClient(base, RecordingTransport(body = """{"data":{"signup":false,"google":null,"apple":false,"password_min":6}}""")) { null }.authOptions("android")
+        assertNull(off.google)
+        assertFalse(off.signup)
+        assertTrue("sem o campo, a senha nova continua", off.passwordReset)
+    }
+
+    @Test
+    fun googleStatuses() = runTest {
+        val device = DeviceUpdate(platform = "android")
+        val confirm = RecordingTransport(body = """{"status":"confirm","email":"ana@empresa.com","message":"Digite a senha da conta."}""")
+        assertEquals(
+            AuthResult.Confirm("ana@empresa.com", "Digite a senha da conta."),
+            ApiClient(base, confirm) { null }.google("id-token", null, device),
+        )
+        val body = JsonCoding.json.parseToJsonElement(confirm.requests.first().body!!.toString(Charsets.UTF_8)).jsonObject
+        assertEquals("id-token", body["id_token"]!!.jsonPrimitive.content)
+        assertFalse("sem senha, o campo não vai", body.containsKey("password"))
+
+        val signup = RecordingTransport(body = """{"status":"signup","identity":"opaco","email":"ana@gmail.com","first_name":"Ana","last_name":"Souza"}""")
+        assertEquals(AuthResult.Signup("opaco", "ana@gmail.com", "Ana", "Souza"), ApiClient(base, signup) { null }.google("t", "s", device))
+        assertEquals("s", JsonCoding.json.parseToJsonElement(signup.requests.first().body!!.toString(Charsets.UTF_8)).jsonObject["password"]!!.jsonPrimitive.content)
+
+        val signedIn = ApiClient(base, RecordingTransport(body = signedIn("ods_g"))) { null }.google("t", null, device)
+        assertEquals("Carla Dias", (signedIn as AuthResult.SignedIn).session.data.user.name)
+
+        try {
+            ApiClient(base, RecordingTransport(body = """{"status":"outro"}""")) { null }.google("t", null, device)
+            fail("esperava erro")
+        } catch (error: ApiError) {
+            assertTrue(error is ApiError.Decoding)
+        }
+    }
+
+    @Test
+    fun passwordAndSignupBodies() = runTest {
+        val device = DeviceUpdate(platform = "android")
+        val code = RecordingTransport(body = """{"message":"Se houver uma conta, enviamos o código.","ttl":10,"resend_in":60}""")
+        val sent = ApiClient(base, code) { null }.passwordCode("ana@empresa.com")
+        assertEquals(60, sent.resendIn)
+        assertEquals(10, sent.ttl)
+        assertEquals("https://app.odsign.com.br/api/app/auth/password/code", code.requests.first().url)
+
+        val reset = RecordingTransport(body = signedIn("ods_r"))
+        ApiClient(base, reset) { null }.passwordReset("ana@empresa.com", "123456", "nova-senha", device)
+        val resetBody = JsonCoding.json.parseToJsonElement(reset.requests.first().body!!.toString(Charsets.UTF_8)).jsonObject
+        assertEquals("123456", resetBody["code"]!!.jsonPrimitive.content)
+        assertEquals("android", (resetBody["device"] as JsonObject)["platform"]!!.jsonPrimitive.content)
+
+        val start = RecordingTransport(body = """{"signup":"cad-1","email":"ana@empresa.com","identity":true}""")
+        val started = ApiClient(base, start) { null }.signup("ana@empresa.com", true, "opaco")
+        assertEquals(SignupStarted("cad-1", "ana@empresa.com", true), started)
+        val startBody = JsonCoding.json.parseToJsonElement(start.requests.first().body!!.toString(Charsets.UTF_8)).jsonObject
+        assertEquals("true", startBody["marketing"]!!.jsonPrimitive.content)
+        assertEquals("opaco", startBody["identity"]!!.jsonPrimitive.content)
+
+        val details = RecordingTransport(body = """{"message":"Código enviado por SMS para (11) 9••••-1234.","masked":"(11) 9••••-1234","ttl":10,"resend_in":60}""")
+        val sms = ApiClient(base, details) { null }.signupDetails("cad-1", "Ana", "Souza", null, "+5511987651234", null)
+        assertEquals("(11) 9••••-1234", sms.masked)
+        val detailsBody = JsonCoding.json.parseToJsonElement(details.requests.first().body!!.toString(Charsets.UTF_8)).jsonObject
+        assertEquals("Ana", detailsBody["first_name"]!!.jsonPrimitive.content)
+        assertEquals("Souza", detailsBody["last_name"]!!.jsonPrimitive.content)
+        assertFalse(detailsBody.containsKey("company"))
+        assertFalse(detailsBody.containsKey("password"))
+
+        val verify = RecordingTransport(body = signedIn("ods_v"))
+        assertTrue(ApiClient(base, verify) { null }.signupVerify("cad-1", "123456", device) is AuthResult.SignedIn)
+        assertEquals("https://app.odsign.com.br/api/app/signup/verify", verify.requests.first().url)
+    }
+
+    @Test
+    fun authErrorsKeepTheCode() = runTest {
+        val device = DeviceUpdate(platform = "android")
+        val exists = ApiClient(base, RecordingTransport(422, """{"message":"Já existe uma conta.","code":"exists","errors":{"email":["Já existe uma conta com este e-mail."]}}""")) { null }
+        try {
+            exists.signup("ana@empresa.com", false)
+            fail("esperava erro")
+        } catch (error: ApiError.Validation) {
+            assertEquals("exists", error.code)
+            assertEquals("Já existe uma conta com este e-mail.", error.message)
+            assertEquals(listOf("Já existe uma conta com este e-mail."), error.errors("email"))
+        }
+        val expired = ApiClient(base, RecordingTransport(422, """{"message":"O Google expirou.","code":"identity_expired","errors":{"password":["Crie uma senha."]}}""")) { null }
+        try {
+            expired.signupVerify("cad-1", "123456", device)
+            fail("esperava erro")
+        } catch (error: ApiError.Validation) {
+            assertEquals("identity_expired", error.code)
+            assertEquals(listOf("Crie uma senha."), error.errors("password"))
+        }
+        val wrong = ApiClient(base, RecordingTransport(422, """{"message":"E-mail ou senha incorretos.","errors":{"email":["E-mail ou senha incorretos."]}}""")) { null }
+        try {
+            wrong.login("a@b.com", "x", device)
+            fail("esperava erro")
+        } catch (error: ApiError.Validation) {
+            assertNull(error.code)
+            assertEquals("E-mail ou senha incorretos.", error.message)
+        }
+        val refused = ApiClient(base, RecordingTransport(403, """{"message":"Este usuário está bloqueado.","code":"bloqueado"}""")) { null }
+        try {
+            refused.login("a@b.com", "x", device)
+            fail("esperava erro")
+        } catch (error: ApiError.Forbidden) {
+            assertEquals("bloqueado", error.code)
+            assertEquals("o texto do servidor vale", "Este usuário está bloqueado.", error.message)
+        }
+        val bare = ApiClient(base, RecordingTransport(403, """{"code":"conta"}""")) { null }
+        try {
+            bare.login("a@b.com", "x", device)
+            fail("esperava erro")
+        } catch (error: ApiError.Forbidden) {
+            assertTrue("sem o texto do servidor, o do app", error.message.contains("usuários das contas do ODSign"))
+        }
+        val limited = ApiClient(base, RecordingTransport(429, """{"message":"Muitas tentativas. Tente de novo em instantes."}""")) { null }
+        try {
+            limited.passwordCode("a@b.com")
+            fail("esperava erro")
+        } catch (error: ApiError.RateLimited) {
+            assertEquals("Muitas tentativas. Tente de novo em instantes.", error.message)
+        }
+    }
+
+    @Test
+    fun mockServerAuth() = runTest {
+        val client = ApiClient(base, MockTransport()) { null }
+        val device = DeviceUpdate(platform = "android")
+        assertEquals("000000000000-exemplo.apps.googleusercontent.com", client.authOptions("android").google?.clientId)
+        assertTrue(client.login("carla@odsign.com.br", "segredo", device) is AuthResult.SignedIn)
+        assertTrue(client.google("token-novo", null, device) is AuthResult.Signup)
+        assertTrue(client.google("token-existente", null, device) is AuthResult.Confirm)
+        val started = client.signup("ana@empresa.com.br", false)
+        client.signupDetails(started.signup, "Ana", "Souza", null, "+5511987654321", "segredo")
+        assertTrue(client.signupVerify(started.signup, MockStore.CODE, device) is AuthResult.SignedIn)
+        try {
+            client.signupResend("outro")
+            fail("esperava erro")
+        } catch (error: ApiError.Validation) {
+            assertEquals("expired", error.code)
+        }
     }
 
     @Test

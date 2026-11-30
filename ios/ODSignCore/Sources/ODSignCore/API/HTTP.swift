@@ -49,11 +49,22 @@ public enum APIError: Error, Equatable, Sendable {
         switch self {
         case .unauthorized: return "Sua sessão terminou. Entre de novo."
         case .inactive(let text), .forbidden(let text), .notFound(let text), .rateLimited(let text): return text
-        case .validation(let text, let errors): return errors.values.first?.first ?? text
+        case .validation(let text, let errors): return errors.filter { $0.key != Self.codeKey }.values.first?.first ?? text
         case .server(_, let text): return text
         case .offline: return "Sem conexão com a internet. Confira a rede e tente de novo."
         case .decoding: return "Não foi possível ler a resposta do servidor. Atualize o app ou tente mais tarde."
         }
+    }
+
+    /// Chave em que o `code` de um 422 (ex.: "exists", "expired") viaja junto dos erros de campo.
+    public static let codeKey = "_code"
+
+    /// O `code` do servidor num erro de validação (cadastro: exists, expired, unavailable, identity_expired).
+    public var code: String? {
+        if case .validation(_, let errors) = self {
+            return errors[Self.codeKey]?.first
+        }
+        return nil
     }
 
     /// Erros de um campo do formulário (ex.: "recipients.0.phone").

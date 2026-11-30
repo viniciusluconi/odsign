@@ -111,6 +111,10 @@ dependencies {
     implementation(libs.document.scanner)
     implementation(libs.play.review)
     implementation(libs.firebase.messaging)
+    // Continuar com o Google (Credential Manager): o ID token do cliente Web do ODSign, conferido pelo servidor.
+    implementation(libs.credentials)
+    implementation(libs.credentials.play.services.auth)
+    implementation(libs.googleid)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
 

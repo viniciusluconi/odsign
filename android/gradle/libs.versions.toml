@@ -13,6 +13,8 @@ splashscreen = "1.2.0"
 documentScanner = "16.0.0"
 review = "2.0.2"
 firebaseMessaging = "26.0.2"
+credentials = "1.6.0"
+googleid = "1.2.1"
 junit = "4.13.2"
 robolectric = "4.18.1"
 roborazzi = "1.80.0"
@@ -41,6 +43,9 @@ splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "spla
 document-scanner = { module = "com.google.android.gms:play-services-mlkit-document-scanner", version.ref = "documentScanner" }
 play-review = { module = "com.google.android.play:review-ktx", version.ref = "review" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }
+credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }

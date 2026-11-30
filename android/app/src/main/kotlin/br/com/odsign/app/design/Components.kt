@@ -116,6 +116,8 @@ fun SecondaryButton(
     icon: String? = null,
     tone: Color = Theme.ink900,
     testTag: String? = null,
+    /** Marca no lugar do ícone (ex.: o "G" colorido do Continuar com o Google). */
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(Theme.radiusControl)
@@ -135,15 +137,18 @@ fun SecondaryButton(
         if (loading) {
             Spinner(color = tone)
         } else {
-            ButtonLabel(text, icon, tone.copy(alpha = if (enabled) 1f else 0.45f))
+            ButtonLabel(text, icon, tone.copy(alpha = if (enabled) 1f else 0.45f), leading)
         }
     }
 }
 
 @Composable
-private fun ButtonLabel(text: String, icon: String?, color: Color) {
+private fun ButtonLabel(text: String, icon: String?, color: Color, leading: (@Composable () -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        if (icon != null) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(10.dp))
+        } else if (icon != null) {
             Icon(icon, size = 20.dp, tint = color)
             Spacer(Modifier.width(8.dp))
         }

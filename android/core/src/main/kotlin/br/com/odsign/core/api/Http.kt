@@ -85,9 +85,12 @@ sealed class ApiError(override val message: String) : Exception(message) {
 
     /** Conta ou usuário parado: o aparelho continua conectado e o app mostra o aviso. */
     data class Inactive(val text: String) : ApiError(text)
-    data class Forbidden(val text: String) : ApiError(text)
+    /** Sem permissão; no login, a recusa da conta com o `code` (conta, bloqueado, suspensa, plano, celular, refused). */
+    data class Forbidden(val text: String, val code: String? = null) : ApiError(text)
     data class NotFound(val text: String) : ApiError(text)
-    data class Validation(val text: String, val errors: Map<String, List<String>>) :
+
+    /** 422: erros por campo e, às vezes, um `code` (no cadastro: exists, unavailable, expired, identity_expired). */
+    data class Validation(val text: String, val errors: Map<String, List<String>>, val code: String? = null) :
         ApiError(errors.values.firstOrNull()?.firstOrNull() ?: text)
     data class RateLimited(val text: String) : ApiError(text)
     data class Server(val status: Int, val text: String) : ApiError(text)

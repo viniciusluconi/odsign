@@ -6,6 +6,8 @@ import br.com.odsign.core.api.HttpTransport
 import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.domain.EnvelopeStatus
 import br.com.odsign.core.models.AppNotification
+import br.com.odsign.core.models.AuthOptions
+import br.com.odsign.core.models.CodeSent
 import br.com.odsign.core.models.DataEnvelope
 import br.com.odsign.core.models.DeviceState
 import br.com.odsign.core.models.DocumentInfo
@@ -25,13 +27,21 @@ import br.com.odsign.core.models.Permissions
 import br.com.odsign.core.models.Person
 import br.com.odsign.core.models.Proofs
 import br.com.odsign.core.models.Recipient
-import br.com.odsign.core.models.SessionResponse
+import br.com.odsign.core.models.GoogleOptions
+import br.com.odsign.core.models.SignupStarted
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import java.time.Duration
 import java.time.Instant
 
@@ -71,7 +81,7 @@ class MockStore(now: Instant = Instant.now()) {
         val parts = path.split("/").filter { it.isNotEmpty() }
         val first = parts.firstOrNull().orEmpty()
         when {
-            method == "POST" && first == "sessions" && parts.size == 1 -> ok(SessionResponse.serializer(), SessionResponse("ods_exemplo_do_app", me()), 201)
+            first == "auth" || first == "signup" -> auth(method, parts, query, body)
             method == "DELETE" && first == "sessions" && parts.size == 2 -> HttpResponse(204, ByteArray(0))
             method == "GET" && first == "me" -> data(Me.serializer(), me())
             method == "PUT" && first == "device" -> data(DeviceState.serializer(), DeviceState(pushEnabled = true, pushRegistered = true))
@@ -139,6 +149,103 @@ class MockStore(now: Instant = Instant.now()) {
         }
     }
 
+    /**
+     * Login, cadastro e senha (docs/modulos/app-login.md). Senha "errada" recusa; o código certo é 123456; o e-mail da
+     * Carla já tem conta; no Google, um token com "novo" leva ao cadastro e um com "existente" pede a senha.
+     */
+    private fun auth(method: String, parts: List<String>, query: Map<String, String>, body: ByteArray?): HttpResponse {
+        val input = runCatching { json.parseToJsonElement(body?.toString(Charsets.UTF_8) ?: "{}") as JsonObject }.getOrDefault(JsonObject(emptyMap()))
+        fun text(name: String): String? = (input[name] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        val route = parts.joinToString("/")
+        return when {
+            method == "GET" && route == "auth/options" -> data(
+                AuthOptions.serializer(),
+                AuthOptions(
+                    signup = true, passwordReset = true, google = GoogleOptions("000000000000-exemplo.apps.googleusercontent.com"),
+                    apple = query["platform"] == "ios", termsUrl = "https://odsign.com.br/termos-de-uso",
+                    privacyUrl = "https://odsign.com.br/privacidade", passwordMin = 6,
+                ),
+            )
+            method == "POST" && route == "auth/login" ->
+                if (text("password") == null || text("password") == "errada") invalid(mapOf("email" to "E-mail ou senha incorretos.")) else signedIn()
+            method == "POST" && route == "auth/google" -> {
+                val token = text("id_token").orEmpty()
+                when {
+                    text("password") == "errada" -> invalid(mapOf("password" to "Senha incorreta."))
+                    text("password") != null -> signedIn()
+                    "novo" in token -> status(
+                        "signup", "identity" to "identidade-de-exemplo", "email" to "ana.souza@gmail.com", "first_name" to "Ana", "last_name" to "Souza",
+                    )
+                    "existente" in token -> status(
+                        "confirm", "email" to SampleData.me.user.email,
+                        "message" to "Você já tem uma conta no ODSign com ${SampleData.me.user.email}. Digite a senha dela para ligar a sua conta Google.",
+                    )
+                    else -> signedIn()
+                }
+            }
+            method == "POST" && route == "auth/password/code" ->
+                ok(CodeSent.serializer(), CodeSent("Se houver uma conta com este e-mail, enviamos um código de 6 dígitos.", null, 10, 60))
+            method == "POST" && route == "auth/password/reset" -> when {
+                text("code") != CODE -> invalid(mapOf("code" to "Código inválido ou expirado."))
+                text("password").orEmpty().length < 6 -> invalid(mapOf("password" to "A senha precisa ter pelo menos 6 caracteres."))
+                else -> signedIn()
+            }
+            method == "POST" && route == "signup" -> {
+                val email = text("email").orEmpty()
+                if (email.equals(SampleData.me.user.email, ignoreCase = true)) {
+                    invalid(mapOf("email" to "Já existe uma conta com este e-mail. Entre para continuar."), "exists")
+                } else {
+                    ok(SignupStarted.serializer(), SignupStarted(SIGNUP, email, identity = text("identity") != null))
+                }
+            }
+            method == "POST" && parts.firstOrNull() == "signup" && text("signup") != SIGNUP ->
+                invalid(mapOf("signup" to "O cadastro expirou. Comece de novo."), "expired")
+            method == "POST" && route == "signup/details" -> {
+                val errors = buildMap {
+                    if (text("first_name") == null) put("first_name", "Informe o nome.")
+                    if (text("last_name") == null) put("last_name", "Informe o sobrenome.")
+                    if (text("phone") == null) put("phone", "Informe o celular com DDD.")
+                }
+                if (errors.isNotEmpty()) invalid(errors) else codeSent()
+            }
+            method == "POST" && route == "signup/resend" -> codeSent()
+            method == "POST" && route == "signup/verify" ->
+                if (text("code") != CODE) invalid(mapOf("code" to "Código inválido. Confira o SMS e tente de novo.")) else signedIn()
+            else -> fail(404, "Endpoint não encontrado.")
+        }
+    }
+
+    private fun codeSent() = ok(CodeSent.serializer(), CodeSent("Código enviado por SMS para (11) 9••••-4321.", "(11) 9••••-4321", 10, 60))
+
+    private fun signedIn() = HttpResponse(
+        200,
+        buildJsonObject {
+            put("status", "signed_in")
+            put("token", "ods_exemplo_do_app")
+            put("data", json.encodeToJsonElement(Me.serializer(), me()))
+        }.toString().toByteArray(),
+        mapOf("Content-Type" to "application/json"),
+    )
+
+    private fun status(status: String, vararg fields: Pair<String, String>) = HttpResponse(
+        200,
+        buildJsonObject {
+            put("status", status)
+            fields.forEach { (key, value) -> put(key, value) }
+        }.toString().toByteArray(),
+        mapOf("Content-Type" to "application/json"),
+    )
+
+    private fun invalid(errors: Map<String, String>, code: String? = null) = HttpResponse(
+        422,
+        buildJsonObject {
+            put("message", errors.values.first())
+            if (code != null) put("code", code)
+            putJsonObject("errors") { errors.forEach { (field, text) -> putJsonArray(field) { add(JsonPrimitive(text)) } } }
+        }.toString().toByteArray(),
+        mapOf("Content-Type" to "application/json"),
+    )
+
     private fun createEnvelope(body: ByteArray?): HttpResponse {
         created += 1
         val subject = field("subject", body) ?: "Novo envelope"
@@ -204,6 +311,10 @@ class MockStore(now: Instant = Instant.now()) {
     private data class SigningUrl(val url: String)
 
     companion object {
+        /** Código certo do servidor falso (senha nova e cadastro). */
+        const val CODE = "123456"
+        private const val SIGNUP = "cadastro-de-exemplo"
+
         fun field(name: String, body: ByteArray?): String? {
             val text = body?.toString(Charsets.UTF_8) ?: return null
             val marker = "name=\"$name\"\r\n\r\n"

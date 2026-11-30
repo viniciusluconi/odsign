@@ -10,6 +10,10 @@ import br.com.odsign.core.domain.RecipientKind
 import br.com.odsign.core.domain.Tone
 import br.com.odsign.core.models.AppNotification
 import br.com.odsign.core.models.AuditEvent
+import br.com.odsign.core.models.AuthOptions
+import br.com.odsign.core.models.AuthResponse
+import br.com.odsign.core.models.AuthResult
+import br.com.odsign.core.models.CodeSent
 import br.com.odsign.core.models.DataEnvelope
 import br.com.odsign.core.models.DeviceState
 import br.com.odsign.core.models.EnvelopeDetail
@@ -22,6 +26,7 @@ import br.com.odsign.core.models.NotificationPage
 import br.com.odsign.core.models.NotificationSummary
 import br.com.odsign.core.models.Page
 import br.com.odsign.core.models.RecentRecipient
+import br.com.odsign.core.models.SignupStarted
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -36,6 +41,36 @@ import java.io.File
  */
 class DecodingTest {
     private fun fixture(name: String): String = File(System.getProperty("odsign.fixtures"), "$name.json").readText()
+
+    /** Login, cadastro e senha nas telas do app (docs/modulos/app-login.md). */
+    @Test
+    fun nativeAuth() {
+        val options = decodeApi<DataEnvelope<AuthOptions>>(fixture("auth-options")).data
+        assertTrue(options.signup)
+        assertTrue(options.passwordReset)
+        assertEquals(6, options.passwordMin)
+        assertTrue(options.termsUrl!!.startsWith("https://"))
+
+        val signedIn = decodeApi<AuthResponse>(fixture("auth-signed-in")).result() as AuthResult.SignedIn
+        assertTrue(signedIn.session.token.startsWith("ods_"))
+        assertEquals("Carla Dias", signedIn.session.data.user.name)
+
+        val code = decodeApi<CodeSent>(fixture("password-code"))
+        assertEquals(10, code.ttl)
+        assertEquals(60, code.resendIn)
+        assertNull(code.masked)
+        val sms = decodeApi<CodeSent>(fixture("signup-code"))
+        assertTrue(sms.masked!!.endsWith("4321"))
+
+        val started = decodeApi<SignupStarted>(fixture("signup-start"))
+        assertTrue(started.signup.isNotEmpty())
+        assertFalse(started.identity)
+
+        val invalid = ApiClient.error(422, fixture("auth-invalid").toByteArray()) as ApiError.Validation
+        assertEquals("E-mail ou senha incorretos.", invalid.errors["email"]?.first())
+        assertEquals("exists", (ApiClient.error(422, fixture("signup-exists").toByteArray()) as ApiError.Validation).code)
+        assertEquals("expired", (ApiClient.error(422, fixture("signup-expired").toByteArray()) as ApiError.Validation).code)
+    }
 
     @Test
     fun me() {

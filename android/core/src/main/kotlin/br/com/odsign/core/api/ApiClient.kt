@@ -1,8 +1,13 @@
 package br.com.odsign.core.api
 
+import br.com.odsign.core.auth.AppLogin
 import br.com.odsign.core.domain.EnvelopeFile
 import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.models.AuditEvent
+import br.com.odsign.core.models.AuthOptions
+import br.com.odsign.core.models.AuthResponse
+import br.com.odsign.core.models.AuthResult
+import br.com.odsign.core.models.CodeSent
 import br.com.odsign.core.models.DataEnvelope
 import br.com.odsign.core.models.DeviceState
 import br.com.odsign.core.models.DeviceUpdate
@@ -20,7 +25,7 @@ import br.com.odsign.core.models.NotificationSummary
 import br.com.odsign.core.models.NotificationUpdate
 import br.com.odsign.core.models.Page
 import br.com.odsign.core.models.RecentRecipient
-import br.com.odsign.core.models.SessionResponse
+import br.com.odsign.core.models.SignupStarted
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -46,11 +51,44 @@ class ApiClient(
 ) {
     private val json: Json = JsonCoding.json
 
-    // Sessão e conta
+    // Login, cadastro e senha (sem token; docs/modulos/app-login.md)
 
-    /** Troca o código do login (com o verificador PKCE) pelo token do aparelho. */
-    suspend fun exchange(code: String, verifier: String, device: DeviceUpdate): SessionResponse =
-        sendJson("POST", "sessions", ExchangeBody(code, verifier, device), ExchangeBody.serializer(), SessionResponse.serializer())
+    /** O que a tela de login mostra: cadastro, Google (com o client_id do cliente Web), termos e o mínimo da senha. */
+    suspend fun authOptions(platform: String): AuthOptions =
+        send("GET", "auth/options", query = listOf("platform" to platform), serializer = dataOf(AuthOptions.serializer())).data
+
+    /** E-mail e senha. Senha errada: 422 com `errors.email`. */
+    suspend fun login(email: String, password: String, device: DeviceUpdate): AuthResult =
+        auth("auth/login", LoginBody(email, password, device), LoginBody.serializer())
+
+    /** ID token do Google (Credential Manager); com `password`, confirma o vínculo a uma conta que já existe. */
+    suspend fun google(idToken: String, password: String?, device: DeviceUpdate): AuthResult =
+        auth("auth/google", GoogleBody(idToken, password, device), GoogleBody.serializer())
+
+    /** Código de 6 dígitos por e-mail para criar uma senha nova (responde igual exista ou não a conta). */
+    suspend fun passwordCode(email: String): CodeSent =
+        sendJson("POST", "auth/password/code", EmailBody(email), EmailBody.serializer(), CodeSent.serializer())
+
+    /** Senha nova com o código: a pessoa já entra. */
+    suspend fun passwordReset(email: String, code: String, password: String, device: DeviceUpdate): AuthResult =
+        auth("auth/password/reset", ResetBody(email, code, password, device), ResetBody.serializer())
+
+    /** Cadastro, etapa 1: e-mail (e o `identity` do Google, quando veio dele). E-mail já cadastrado: 422 com `code: exists`. */
+    suspend fun signup(email: String, marketing: Boolean, identity: String? = null): SignupStarted =
+        sendJson("POST", "signup", SignupBody(email, marketing, identity), SignupBody.serializer(), SignupStarted.serializer())
+
+    /** Cadastro, etapa 2: dados e celular; o código vai por SMS. */
+    suspend fun signupDetails(signup: String, firstName: String, lastName: String, company: String?, phone: String, password: String?): CodeSent =
+        sendJson("POST", "signup/details", DetailsBody(signup, firstName, lastName, company, phone, password), DetailsBody.serializer(), CodeSent.serializer())
+
+    suspend fun signupResend(signup: String): CodeSent =
+        sendJson("POST", "signup/resend", SignupTokenBody(signup), SignupTokenBody.serializer(), CodeSent.serializer())
+
+    /** Cadastro, etapa 3: o código do SMS cria a conta e a pessoa entra. */
+    suspend fun signupVerify(signup: String, code: String, device: DeviceUpdate): AuthResult =
+        auth("signup/verify", VerifyBody(signup, code, device), VerifyBody.serializer())
+
+    // Sessão e conta
 
     suspend fun logout() {
         raw("DELETE", "sessions/current")
@@ -195,8 +233,46 @@ class ApiClient(
 
     private fun <T> dataOf(serializer: KSerializer<T>): KSerializer<DataEnvelope<T>> = DataEnvelope.serializer(serializer)
 
+    /** Resposta com `status` (signed_in, confirm, signup); um status que o app não conhece é erro de leitura. */
+    private suspend fun <B> auth(path: String, payload: B, bodySerializer: KSerializer<B>): AuthResult {
+        val response = sendJson("POST", path, payload, bodySerializer, AuthResponse.serializer())
+        return try {
+            response.result()
+        } catch (error: IllegalArgumentException) {
+            throw ApiError.Decoding(error.toString())
+        }
+    }
+
     @Serializable
-    private data class ExchangeBody(val code: String, val codeVerifier: String, val device: DeviceUpdate)
+    private data class LoginBody(val email: String, val password: String, val device: DeviceUpdate)
+
+    @Serializable
+    private data class GoogleBody(val idToken: String, val password: String?, val device: DeviceUpdate)
+
+    @Serializable
+    private data class EmailBody(val email: String)
+
+    @Serializable
+    private data class ResetBody(val email: String, val code: String, val password: String, val device: DeviceUpdate)
+
+    @Serializable
+    private data class SignupBody(val email: String, val marketing: Boolean, val identity: String?)
+
+    @Serializable
+    private data class DetailsBody(
+        val signup: String,
+        val firstName: String,
+        val lastName: String,
+        val company: String?,
+        val phone: String,
+        val password: String?,
+    )
+
+    @Serializable
+    private data class SignupTokenBody(val signup: String)
+
+    @Serializable
+    private data class VerifyBody(val signup: String, val code: String, val device: DeviceUpdate)
 
     @Serializable
     private data class ReasonBody(val reason: String?)
@@ -222,16 +298,18 @@ class ApiClient(
             } catch (_: Exception) {
                 null
             }
-            val message = body?.get("message")?.jsonPrimitive?.contentOrNull ?: "Algo deu errado. Tente de novo."
+            val serverMessage = body?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val message = serverMessage ?: "Algo deu errado. Tente de novo."
             val code = body?.get("code")?.jsonPrimitive?.contentOrNull
             val errors = (body?.get("errors") as? JsonObject)?.mapValues { (_, value) ->
                 runCatching { value.jsonArray.mapNotNull { it.jsonPrimitive.contentOrNull } }.getOrDefault(emptyList())
             } ?: emptyMap()
             return when (status) {
                 401 -> ApiError.Unauthorized
-                403 -> if (code == "inactive") ApiError.Inactive(message) else ApiError.Forbidden(message)
+                // Recusas do login (conta, bloqueado, suspensa, plano, celular, refused): o texto do servidor vale; sem ele, o do app.
+                403 -> if (code == "inactive") ApiError.Inactive(message) else ApiError.Forbidden(serverMessage ?: code?.let(AppLogin::refusalMessage) ?: message, code)
                 404 -> ApiError.NotFound(message)
-                422 -> ApiError.Validation(message, errors)
+                422 -> ApiError.Validation(message, errors, code)
                 429 -> ApiError.RateLimited(message)
                 else -> ApiError.Server(status, if (status >= 500) "O servidor não respondeu como esperado. Tente de novo em instantes." else message)
             }

@@ -187,13 +187,16 @@ function bundle(array $args): void
     }
     $existing = array_map(fn ($c) => $c['attributes']['capabilityType'] ?? '', api($args, 'GET', "/v1/bundleIds/{$bundle['id']}/bundleIdCapabilities")['data'] ?? []);
     // Antes do perfil: mudar as capacidades depois invalida os perfis do app.
-    foreach (['PUSH_NOTIFICATIONS', 'ASSOCIATED_DOMAINS'] as $capability) {
+    // APPLE_ID_AUTH é o Iniciar sessão com a Apple (docs/modulos/app-login.md), como app principal.
+    $settings = ['APPLE_ID_AUTH' => [['key' => 'APPLE_ID_AUTH_APP_CONSENT', 'options' => [['key' => 'PRIMARY_APP_CONSENT']]]]];
+    foreach (['PUSH_NOTIFICATIONS', 'ASSOCIATED_DOMAINS', 'APPLE_ID_AUTH'] as $capability) {
         if (in_array($capability, $existing, true)) {
             out("Capacidade {$capability} já ligada.");
 
             continue;
         }
-        api($args, 'POST', '/v1/bundleIdCapabilities', ['data' => ['type' => 'bundleIdCapabilities', 'attributes' => ['capabilityType' => $capability], 'relationships' => ['bundleId' => ['data' => ['type' => 'bundleIds', 'id' => $bundle['id']]]]]]);
+        $attributes = ['capabilityType' => $capability] + (isset($settings[$capability]) ? ['settings' => $settings[$capability]] : []);
+        api($args, 'POST', '/v1/bundleIdCapabilities', ['data' => ['type' => 'bundleIdCapabilities', 'attributes' => $attributes, 'relationships' => ['bundleId' => ['data' => ['type' => 'bundleIds', 'id' => $bundle['id']]]]]]);
         out("Capacidade {$capability} ligada.");
     }
 }

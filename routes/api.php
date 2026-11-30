@@ -41,10 +41,21 @@ Route::prefix('public/site')->middleware(SiteApiKey::class)->name('api.public.si
     Route::post('/metrics', [PublicSiteController::class, 'metrics'])->name('metrics');
 });
 
-// App do celular (docs/modulos/app-ios.md): rotas do próprio app, fora do contrato público da API v1. O login é pelo
-// navegador do sistema com PKCE (App\Services\Auth\AppLogins); depois, o token do aparelho (auth.token:device).
+// App do celular (docs/modulos/app-ios.md): rotas do próprio app, fora do contrato público da API v1. O login, o
+// cadastro e a nova senha são nas telas do app (docs/modulos/app-login.md); o login pelo navegador com PKCE
+// (App\Services\Auth\AppLogins) segue para as versões já publicadas. Depois, o token do aparelho (auth.token:device).
 Route::prefix('app')->name('mobile.')->group(function () {
     Route::post('/sessions', [Mobile\SessionController::class, 'store'])->middleware('throttle:20,1')->name('sessions.store');
+    Route::get('/auth/options', [Mobile\AuthController::class, 'options'])->middleware('throttle:60,1')->name('auth.options');
+    Route::post('/auth/login', [Mobile\AuthController::class, 'login'])->middleware('throttle:login')->name('auth.login');
+    Route::post('/auth/google', [Mobile\AuthController::class, 'google'])->middleware('throttle:20,1')->name('auth.google');
+    Route::post('/auth/apple', [Mobile\AuthController::class, 'apple'])->middleware('throttle:20,1')->name('auth.apple');
+    Route::post('/auth/password/code', [Mobile\AuthController::class, 'passwordCode'])->middleware('throttle:login')->name('auth.password.code');
+    Route::post('/auth/password/reset', [Mobile\AuthController::class, 'passwordReset'])->middleware('throttle:10,1')->name('auth.password.reset');
+    Route::post('/signup', [Mobile\SignupController::class, 'start'])->middleware('throttle:10,1')->name('signup.start');
+    Route::post('/signup/details', [Mobile\SignupController::class, 'details'])->middleware('throttle:10,1')->name('signup.details');
+    Route::post('/signup/resend', [Mobile\SignupController::class, 'resend'])->middleware('throttle:10,1')->name('signup.resend');
+    Route::post('/signup/verify', [Mobile\SignupController::class, 'verify'])->middleware('throttle:10,1')->name('signup.verify');
     Route::middleware(['auth.token:device', 'throttle:api'])->group(function () {
         Route::delete('/sessions/current', [Mobile\SessionController::class, 'destroy'])->name('sessions.destroy');
         Route::get('/me', [Mobile\AccountController::class, 'me'])->name('me');

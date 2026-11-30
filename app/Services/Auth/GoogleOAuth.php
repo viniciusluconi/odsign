@@ -40,6 +40,21 @@ class GoogleOAuth
         return $this->credentials() !== null;
     }
 
+    /**
+     * Client IDs aceitos no id_token que chega dos apps do celular (docs/modulos/app-login.md): o de Aplicativo da Web
+     * (o Android o usa como serverClientId no Credential Manager) e o do tipo iOS (OAuth com PKCE no iPhone, sem secret).
+     *
+     * @return array{web: string|null, ios: string|null}
+     */
+    public function nativeClientIds(): array
+    {
+        $i = Integration::active('google');
+        $web = trim((string) $i?->credential('client_id'));
+        $ios = trim((string) $i?->credential('ios_client_id'));
+
+        return ['web' => $web !== '' ? $web : null, 'ios' => $ios !== '' ? $ios : null];
+    }
+
     /** Endereço de retorno cadastrado no Google, no APP_URL. */
     public static function redirectUri(): string
     {

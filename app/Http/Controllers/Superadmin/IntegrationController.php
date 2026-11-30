@@ -12,6 +12,7 @@ use App\Models\WhatsappTemplate;
 use App\Services\Ai\AnthropicService;
 use App\Services\Ai\ChatGptGrant;
 use App\Services\Ai\OpenAiService;
+use App\Services\Auth\AppleSignIn;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Billing\AsaasClient;
 use App\Services\Git\GitRepository;
@@ -66,8 +67,12 @@ class IntegrationController extends Controller
         // eletrônico ICP-Brasil da operadora (o certificado .pfx/.p12 e a senha ficam no cofre do selo, não aqui).
         'freetsa' => [],
         'icp_seal' => ['operator_cnpj', 'icp_brand'],
-        // Continuar com o Google no login (cliente OAuth do tipo Aplicativo da Web; só openid, email e profile).
-        'google' => ['client_id', 'client_secret'],
+        // Continuar com o Google no login (cliente OAuth do tipo Aplicativo da Web; só openid, email e profile) e, no app
+        // do iPhone, o Client ID do cliente do tipo iOS (docs/modulos/app-login.md).
+        'google' => ['client_id', 'client_secret', 'ios_client_id'],
+        // Iniciar sessão com a Apple no app do iPhone: Team ID (sem ele, o IOS_TEAM_ID), Key ID e a chave .p8 com o
+        // serviço Sign in with Apple, para trocar e revogar os tokens da Apple (AppleSignIn).
+        'apple' => ['team_id', 'key_id', 'private_key'],
         // Conversões para as plataformas de anúncio (ConversionDestinations), desligadas por padrão: Google Ads e
         // Microsoft Ads leem o arquivo de importação (usuário odsign e a senha gerada aqui), com o nome de cada conversão
         // como foi criada lá; a Meta recebe pela Conversions API.
@@ -76,13 +81,13 @@ class IntegrationController extends Controller
         'microsoft_ads' => ['feed_password', 'name_cadastro', 'name_ativacao', 'name_teste_iniciado', 'name_checkout_iniciado', 'name_pagamento_1', 'name_renovacao'],
     ];
 
-    public const SECRETS = ['api_key', 'webhook_token', 'secret', 'password', 'key', 'token', 'oauth_token', 'app_secret', 'client_secret', 'access_token', 'feed_password'];
+    public const SECRETS = ['api_key', 'webhook_token', 'secret', 'password', 'key', 'token', 'oauth_token', 'app_secret', 'client_secret', 'access_token', 'feed_password', 'private_key'];
 
     /**
      * Chaves e tokens nunca têm espaços: ao colar um token que quebrou de linha no terminal, os espaços e
      * quebras no meio são removidos (senão a credencial é recusada como inválida). Senhas ficam como vieram.
      */
-    public const COMPACT = ['api_key', 'webhook_token', 'secret', 'key', 'token', 'oauth_token', 'app_secret', 'app_id', 'waba_id', 'phone_number_id', 'verify_token', 'client_id', 'client_secret', 'access_token', 'dataset_id', 'test_event_code'];
+    public const COMPACT = ['api_key', 'webhook_token', 'secret', 'key', 'token', 'oauth_token', 'app_secret', 'app_id', 'waba_id', 'phone_number_id', 'verify_token', 'client_id', 'client_secret', 'access_token', 'dataset_id', 'test_event_code', 'ios_client_id', 'team_id', 'key_id'];
 
     /**
      * Integração como vai para as telas: credenciais com os segredos mascarados (•••• + 4 finais) e o último teste.
@@ -127,6 +132,8 @@ class IntegrationController extends Controller
             'webhookTestUrl' => route('webhooks.test-receiver'),
             // Continuar com o Google: endereço de retorno e domínio para cadastrar no Google Cloud.
             'google' => ['redirect_uri' => GoogleOAuth::redirectUri(), 'origin' => rtrim((string) config('app.url'), '/'), 'domain' => config('site.domain')],
+            // Iniciar sessão com a Apple: o app (Bundle ID) e o Team ID do .env, que a integração pode trocar.
+            'apple' => ['bundle_id' => config('mobile.ios.bundle_id'), 'team_id' => config('mobile.ios.team_id') ?: null],
             'gitRemote' => (function () {
                 $git = app(GitRepository::class);
 
@@ -159,7 +166,7 @@ class IntegrationController extends Controller
     public static function envFallback(): array
     {
         // S3 pelo .env só vale para documentos com DOCUMENTS_DISK=s3 (só AWS_BUCKET não muda o disco).
-        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'anthropic' => (bool) (config('services.anthropic.mode') === 'subscription' ? config('services.anthropic.oauth_token') : config('services.anthropic.key')), 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'sms' => (bool) config('services.sms.api_key'), 'smsmais' => (bool) config('services.smsmais.token'), 'freetsa' => false, 'icp_seal' => false, 'google' => false, 'google_ads' => false, 'meta_ads' => false, 'microsoft_ads' => false];
+        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'anthropic' => (bool) (config('services.anthropic.mode') === 'subscription' ? config('services.anthropic.oauth_token') : config('services.anthropic.key')), 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'sms' => (bool) config('services.sms.api_key'), 'smsmais' => (bool) config('services.smsmais.token'), 'freetsa' => false, 'icp_seal' => false, 'google' => false, 'apple' => false, 'google_ads' => false, 'meta_ads' => false, 'microsoft_ads' => false];
     }
 
     /** Servidor embutido do PHP atendendo uma requisição por vez (o processo `php -S` só recebe a variável com mais de um worker). */
@@ -258,6 +265,12 @@ class IntegrationController extends Controller
             'google' => [
                 'credentials.client_id' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9._-]*$/'],
                 'credentials.client_secret' => ['nullable', 'string', 'max:255'],
+                'credentials.ios_client_id' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9._-]*$/'],
+            ],
+            'apple' => [
+                'credentials.team_id' => ['nullable', 'string', 'regex:/^[A-Z0-9]{0,10}$/'],
+                'credentials.key_id' => ['nullable', 'string', 'regex:/^[A-Z0-9]{0,10}$/'],
+                'credentials.private_key' => ['nullable', 'string', 'max:5000'],
             ],
             'google_ads', 'microsoft_ads' => collect(ConversionDestinations::EVENTS)->mapWithKeys(fn ($e) => ["credentials.name_{$e}" => ['nullable', 'string', 'max:100']])->all(),
             'meta_ads' => [
@@ -273,7 +286,7 @@ class IntegrationController extends Controller
                 }
             }], 'credentials.icp_brand' => ['nullable', 'boolean']],
             default => [],
-        }, ['credentials.client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.app_id.regex' => 'Use só os números do ID.', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.api' => 'painel da Comtele', 'credentials.route' => 'rota de envio', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.mode' => 'conexão', 'credentials.model' => 'modelo', 'credentials.effort' => 'esforço', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)', 'credentials.client_id' => 'Client ID', 'credentials.client_secret' => 'Client secret']);
+        }, ['credentials.client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.ios_client_id.regex' => 'Cole o Client ID como o Google mostra (termina em .apps.googleusercontent.com).', 'credentials.team_id.regex' => 'O Team ID tem 10 letras maiúsculas e números.', 'credentials.key_id.regex' => 'O Key ID tem 10 letras maiúsculas e números.', 'credentials.app_id.regex' => 'Use só os números do ID.', 'credentials.waba_id.regex' => 'Use só os números do ID.', 'credentials.phone_number_id.regex' => 'Use só os números do ID.', 'credentials.api_version.regex' => 'Use o formato v27.0.', 'credentials.region.regex' => 'Use o código da região, como sa-east-1 (no Cloudflare R2, auto).', 'credentials.bucket.regex' => 'Use só o nome do bucket (letras, números, pontos e hífens), sem s3:// nem pastas.', 'credentials.endpoint.url' => 'Informe o endereço completo, com https:// (ex.: https://s3.wasabisys.com).'], ['credentials.region' => 'região', 'credentials.bucket' => 'bucket', 'credentials.endpoint' => 'endpoint', 'credentials.app_id' => 'ID do app', 'credentials.waba_id' => 'ID da conta WhatsApp Business', 'credentials.phone_number_id' => 'ID do número', 'credentials.verify_token' => 'token de verificação', 'credentials.api_version' => 'versão da Graph API', 'credentials.api' => 'painel da Comtele', 'credentials.route' => 'rota de envio', 'credentials.long_sms' => 'SMS longo', 'credentials.webhook_token' => 'token do webhook', 'credentials.operator_cnpj' => 'CNPJ da operadora', 'credentials.timeout' => 'tempo limite', 'credentials.mode' => 'conexão', 'credentials.model' => 'modelo', 'credentials.effort' => 'esforço', 'credentials.environment' => 'ambiente', 'credentials.overdue_days' => 'dias para suspensão', 'credentials.driver' => 'envio por', 'credentials.port' => 'porta', 'credentials.encryption' => 'segurança', 'credentials.from_address' => 'remetente (e-mail)', 'credentials.from_name' => 'remetente (nome)', 'credentials.client_id' => 'Client ID', 'credentials.client_secret' => 'Client secret', 'credentials.ios_client_id' => 'Client ID do iOS', 'credentials.team_id' => 'Team ID', 'credentials.key_id' => 'Key ID', 'credentials.private_key' => 'chave .p8']);
         $i = Integration::firstOrNew(['type' => $type]);
         $current = $i->credentials ?? [];
         foreach (self::FIELDS[$type] as $f) {
@@ -583,6 +596,10 @@ class IntegrationController extends Controller
                     break;
                 case 'google':
                     $msg = app(GoogleOAuth::class)->test($c);
+                    $ok = true;
+                    break;
+                case 'apple':
+                    $msg = app(AppleSignIn::class)->test($c);
                     $ok = true;
                     break;
                 case 'google_ads':

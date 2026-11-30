@@ -30,6 +30,94 @@ public final class APIClient: Sendable {
         return try await send("POST", "sessions", json: Body(code: code, codeVerifier: verifier, device: device))
     }
 
+    // MARK: - Login, cadastro e nova senha nas telas do app (docs/modulos/app-login.md)
+
+    public func authOptions(platform: String = "ios") async throws -> AuthOptions {
+        try await send("GET", "auth/options", query: [URLQueryItem(name: "platform", value: platform)], as: DataEnvelope<AuthOptions>.self).data
+    }
+
+    public func login(email: String, password: String, device: DeviceUpdate) async throws -> AuthResult {
+        struct Body: Encodable {
+            let email: String
+            let password: String
+            let device: DeviceUpdate
+        }
+        return try await send("POST", "auth/login", json: Body(email: email, password: password, device: device))
+    }
+
+    /// id_token do Google; com `password`, confirma a ligação a uma conta que já existe.
+    public func google(idToken: String, password: String? = nil, device: DeviceUpdate) async throws -> AuthResult {
+        struct Body: Encodable {
+            let idToken: String
+            let password: String?
+            let device: DeviceUpdate
+        }
+        return try await send("POST", "auth/google", json: Body(idToken: idToken, password: password, device: device))
+    }
+
+    /// identityToken e authorizationCode da Apple (o nome vem só na primeira vez).
+    public func apple(identityToken: String, authorizationCode: String?, firstName: String?, lastName: String?, password: String? = nil, device: DeviceUpdate) async throws -> AuthResult {
+        struct Body: Encodable {
+            let identityToken: String
+            let authorizationCode: String?
+            let firstName: String?
+            let lastName: String?
+            let password: String?
+            let device: DeviceUpdate
+        }
+        return try await send("POST", "auth/apple", json: Body(identityToken: identityToken, authorizationCode: authorizationCode, firstName: firstName, lastName: lastName, password: password, device: device))
+    }
+
+    public func requestPasswordCode(email: String) async throws -> CodeSent {
+        struct Body: Encodable { let email: String }
+        return try await send("POST", "auth/password/code", json: Body(email: email))
+    }
+
+    public func resetPassword(email: String, code: String, password: String, device: DeviceUpdate) async throws -> AuthResult {
+        struct Body: Encodable {
+            let email: String
+            let code: String
+            let password: String
+            let device: DeviceUpdate
+        }
+        return try await send("POST", "auth/password/reset", json: Body(email: email, code: code, password: password, device: device))
+    }
+
+    public func startSignup(email: String, marketing: Bool, identity: String? = nil) async throws -> SignupStarted {
+        struct Body: Encodable {
+            let email: String
+            let marketing: Bool
+            let identity: String?
+        }
+        return try await send("POST", "signup", json: Body(email: email, marketing: marketing, identity: identity))
+    }
+
+    public func signupDetails(signup: String, details: SignupDetails) async throws -> CodeSent {
+        struct Body: Encodable {
+            let signup: String
+            let firstName: String
+            let lastName: String
+            let company: String?
+            let phone: String
+            let password: String?
+        }
+        return try await send("POST", "signup/details", json: Body(signup: signup, firstName: details.firstName, lastName: details.lastName, company: details.company, phone: details.phone, password: details.password))
+    }
+
+    public func resendSignupCode(signup: String) async throws -> CodeSent {
+        struct Body: Encodable { let signup: String }
+        return try await send("POST", "signup/resend", json: Body(signup: signup))
+    }
+
+    public func verifySignup(signup: String, code: String, device: DeviceUpdate) async throws -> AuthResult {
+        struct Body: Encodable {
+            let signup: String
+            let code: String
+            let device: DeviceUpdate
+        }
+        return try await send("POST", "signup/verify", json: Body(signup: signup, code: code, device: device))
+    }
+
     public func logout() async throws {
         _ = try await raw("DELETE", "sessions/current")
     }
@@ -212,7 +300,13 @@ public final class APIClient: Sendable {
         case 401: return .unauthorized
         case 403: return body?.code == "inactive" ? .inactive(message) : .forbidden(message)
         case 404: return .notFound(message)
-        case 422: return .validation(message, body?.errors ?? [:])
+        case 422:
+            // O `code` do servidor (exists, expired, unavailable...) vai junto dos erros, em APIError.codeKey.
+            var errors = body?.errors ?? [:]
+            if let code = body?.code {
+                errors[APIError.codeKey] = [code]
+            }
+            return .validation(message, errors)
         case 429: return .rateLimited(message)
         default: return .server(status, status >= 500 ? "O servidor não respondeu como esperado. Tente de novo em instantes." : message)
         }

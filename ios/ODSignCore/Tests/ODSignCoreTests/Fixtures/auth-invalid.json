@@ -1,0 +1,8 @@
+{
+    "message": "E-mail ou senha incorretos.",
+    "errors": {
+        "email": [
+            "E-mail ou senha incorretos."
+        ]
+    }
+}

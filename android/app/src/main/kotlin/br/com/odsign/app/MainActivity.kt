@@ -5,8 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,21 +19,19 @@ import br.com.odsign.app.design.IncomingFiles
 import br.com.odsign.app.design.OdsTheme
 import br.com.odsign.app.design.WebPages
 import br.com.odsign.app.features.root.RootScreen
-import br.com.odsign.core.auth.AppLogin
 import br.com.odsign.core.auth.DeepLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * A única Activity: tela do app, volta do login (odsign://entrar), App Links do app.odsign.com.br, arquivos do
- * "Compartilhar"/"Abrir com" e o toque nas notificações. FragmentActivity por causa do pedido de biometria.
+ * A única Activity: tela do app (o login é nativo, com o Google pelo Credential Manager), App Links do app.odsign.com.br,
+ * arquivos do "Compartilhar"/"Abrir com" e o toque nas notificações. FragmentActivity por causa do pedido de biometria.
  */
 class MainActivity : FragmentActivity() {
     private val application get() = getApplication() as ODSignApplication
     private val model get() = application.model
-    private var awaitingLogin = false
-    private val main = Handler(Looper.getMainLooper())
+    private val google by lazy { CredentialManagerGoogleSignIn(this) }
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         model.pushPermissionResult(granted)
@@ -51,7 +47,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             val app = model
             OdsTheme {
-                RootScreen(app, onSignIn = ::signIn, onUnlock = ::unlock)
+                RootScreen(app, google = google, onUnlock = ::unlock)
             }
             LaunchedEffect(app) { app.start() }
             LaunchedEffect(app.pushPermissionRequest) {
@@ -67,33 +63,10 @@ class MainActivity : FragmentActivity() {
         handle(intent)
     }
 
-    override fun onResume() {
-        super.onResume()
-        // Voltou do navegador sem o odsign:// (a pessoa fechou a guia do login): libera o botão Entrar.
-        if (awaitingLogin) {
-            main.postDelayed({
-                if (awaitingLogin) {
-                    awaitingLogin = false
-                    model.signInInterrupted()
-                }
-            }, 1_200)
-        }
-    }
-
-    private fun signIn() {
-        val url = model.beginSignIn() ?: return
-        awaitingLogin = true
-        WebPages.open(this, url)
-    }
-
     private fun handle(intent: Intent?) {
         intent ?: return
         val data = intent.data
         when {
-            data?.scheme == AppLogin.CALLBACK_SCHEME -> {
-                awaitingLogin = false
-                lifecycleScope.launch { model.completeSignIn(data.toString()) }
-            }
             intent.action == Intent.ACTION_VIEW && data?.scheme == "https" -> {
                 val link = DeepLink.fromUrl(data.toString())
                 // Endereço do app.odsign.com.br que o app não abre (downloads, documentos): segue no navegador.

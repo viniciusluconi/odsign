@@ -8,14 +8,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import br.com.odsign.core.api.ApiClient
 import br.com.odsign.core.api.ApiError
-import br.com.odsign.core.auth.AppLogin
+import br.com.odsign.app.features.auth.AuthModel
 import br.com.odsign.core.auth.DeepLink
-import br.com.odsign.core.auth.Pkce
 import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.mock.SampleData
 import br.com.odsign.core.models.DeviceUpdate
 import br.com.odsign.core.models.Me
 import br.com.odsign.core.models.NotificationSummary
+import br.com.odsign.core.models.SessionResponse
 import br.com.odsign.core.models.UploadFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -75,6 +75,18 @@ interface Platform {
     val biometryName: String
 }
 
+/** Resultado do Continuar com o Google: o ID token, a pessoa fechou a janela (sem erro) ou uma falha com o texto. */
+sealed class GoogleSignInResult {
+    data class Token(val idToken: String) : GoogleSignInResult()
+    data object Cancelled : GoogleSignInResult()
+    data class Failed(val message: String) : GoogleSignInResult()
+}
+
+/** Continuar com o Google: o Credential Manager no app (CredentialManagerGoogleSignIn), um falso nos testes. */
+fun interface GoogleSignIn {
+    suspend fun idToken(serverClientId: String): GoogleSignInResult
+}
+
 /** Estado do app: sessão, quem está logado, contadores, navegação entre abas e links que abrem uma tela. */
 class AppModel(
     val api: ApiClient,
@@ -83,7 +95,7 @@ class AppModel(
     private val prefs: Preferences,
     private val tokens: TokenStore,
     private val platform: Platform,
-    private val baseUrl: String,
+    val baseUrl: String,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     var state by mutableStateOf<SessionState>(SessionState.Launching)
@@ -98,8 +110,9 @@ class AppModel(
     var newEnvelope by mutableStateOf<NewEnvelopeRequest?>(null)
     var preview by mutableStateOf<PreviewDocument?>(null)
 
-    var signingIn by mutableStateOf(false)
-    var loginError by mutableStateOf<String?>(null)
+    /** Telas de login, cadastro e senha nova (sem navegador); a entrada termina em [signedIn]. */
+    val auth = AuthModel(api, { platform.deviceUpdate }, ::signedIn)
+
     var toast by mutableStateOf<Toast?>(null)
 
     var isLocked by mutableStateOf(false)
@@ -160,54 +173,14 @@ class AppModel(
         }
     }
 
-    /**
-     * Começa o login: gera o PKCE, guarda o verificador (o Android pode fechar o app enquanto o navegador está aberto)
-     * e devolve o endereço para abrir na guia do navegador (Custom Tab). A volta é por odsign://entrar.
-     */
-    fun beginSignIn(): String? {
-        if (signingIn) return null
-        val pkce = Pkce.random()
-        prefs.set(VERIFIER_KEY, pkce.verifier)
-        loginError = null
-        signingIn = true
-        return AppLogin.startUrl(baseUrl, pkce, platform.deviceName)
-    }
-
-    /** Voltou do navegador sem o odsign:// (a pessoa fechou a guia): o botão volta a ficar livre. */
-    fun signInInterrupted() {
-        signingIn = false
-    }
-
-    suspend fun completeSignIn(url: String) {
-        val verifier = prefs.string(VERIFIER_KEY)
-        signingIn = true
-        loginError = null
-        try {
-            when (val callback = AppLogin.parse(url)) {
-                is AppLogin.Callback.Code -> {
-                    if (verifier == null) {
-                        loginError = "Não foi possível concluir o login. Tente de novo."
-                        return
-                    }
-                    val response = api.exchange(callback.code, verifier, platform.deviceUpdate)
-                    prefs.set(VERIFIER_KEY, null)
-                    tokens.save(response.token)
-                    me = response.data
-                    summary = response.data.notifications
-                    state = SessionState.SignedIn
-                    consumePendingLink()
-                    requestPushPermission()
-                }
-                is AppLogin.Callback.Refused -> loginError = AppLogin.refusalMessage(callback.reason)
-                AppLogin.Callback.Invalid -> loginError = "Não foi possível concluir o login. Tente de novo."
-            }
-        } catch (error: ApiError) {
-            loginError = error.message
-        } catch (_: Exception) {
-            loginError = "Não foi possível entrar. Confira a conexão e tente de novo."
-        } finally {
-            signingIn = false
-        }
+    /** Entrou (senha, Google, senha nova ou cadastro): guarda o token no Keystore e abre o app. */
+    private suspend fun signedIn(session: SessionResponse) {
+        tokens.save(session.token)
+        me = session.data
+        summary = session.data.notifications
+        state = SessionState.SignedIn
+        consumePendingLink()
+        requestPushPermission()
     }
 
     suspend fun signOut() {
@@ -226,6 +199,7 @@ class AppModel(
         newEnvelope = null
         preview = null
         isLocked = false
+        auth.reset()
         state = SessionState.SignedOut
         platform.clearNotifications()
     }
@@ -429,7 +403,6 @@ class AppModel(
         const val PLATFORM = "android"
         const val LOCK_KEY = "appLockEnabled"
         const val SENT_KEY = "sentFromApp"
-        const val VERIFIER_KEY = "pendingLoginVerifier"
         const val LOCK_AFTER_MILLIS = 30_000L
     }
 }

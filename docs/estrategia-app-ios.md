@@ -61,8 +61,8 @@ nativas do signatário, ver fotos de documento, IA, widgets e iPad.
 
 | Regra | Risco para o ODSign | Como o app atende |
 |---|---|---|
-| **3.1.1 / 3.1.3** compra no app | O ODSign vende planos pelo Asaas. A 3.1.3(f) ("app grátis complemento de serviço web") foi reescrita em 2025 com **"i.e. VoIP, armazenamento, e-mail ou hospedagem"** e **não cobre mais assinatura eletrônica** ([diretrizes atuais](https://developer.apple.com/app-store/review/guidelines/), [caso de abr/2025](https://developer.apple.com/forums/thread/781935)). Sobra a **3.1.3(c)** (serviço vendido a empresas). | Nenhuma compra, preço, nome de plano, teste grátis ou cadastro no app; mensagens de limite e de conta suspensa sem caminho de contratação ("fale com o administrador"; `MobileApp::neutral`); o app é igual para todos os planos. Nas notas para a revisão, a justificativa da 3.1.3(c) (`ios/metadata/revisao.md`). |
-| **4.8** login de terceiros | Com "Continuar com o Google" no app, a Apple exige uma opção equivalente com privacidade (na prática **Iniciar sessão com a Apple**). | O login aberto pelo app esconde o Google e o cadastro (`LoginController::show`, `AppLogins::pending`). Quem só entra pelo Google cria uma senha em "Esqueci a senha" ou usa o código por SMS. |
+| **3.1.1 / 3.1.3** compra no app | O ODSign vende planos pelo Asaas. A 3.1.3(f) ("app grátis complemento de serviço web") foi reescrita em 2025 com **"i.e. VoIP, armazenamento, e-mail ou hospedagem"** e **não cobre mais assinatura eletrônica** ([diretrizes atuais](https://developer.apple.com/app-store/review/guidelines/), [caso de abr/2025](https://developer.apple.com/forums/thread/781935)). Sobra a **3.1.3(c)** (serviço vendido a empresas). | Nenhuma compra, preço, nome de plano ou teste grátis no app (o cadastro nas telas do app, desde 30/11/2026, cria a conta no plano do cadastro sem dizer qual é; [`modulos/app-login.md`](modulos/app-login.md)); mensagens de limite e de conta suspensa sem caminho de contratação ("fale com o administrador"; `MobileApp::neutral`); o app é igual para todos os planos. Nas notas para a revisão, a justificativa da 3.1.3(c) (`ios/metadata/revisao.md`). |
+| **4.8** login de terceiros | Com "Continuar com o Google" no app, a Apple exige uma opção equivalente com privacidade (na prática **Iniciar sessão com a Apple**). | Desde 30/11/2026 o login é nas telas do app, com **Iniciar sessão com a Apple** junto do Continuar com o Google ([`modulos/app-login.md`](modulos/app-login.md)). O login antigo pelo navegador (versões já publicadas) segue escondendo o Google no iPhone. |
 | **5.1.1(v)** excluir a conta | Exigida até de app sem cadastro ([caso](https://developer.apple.com/forums/thread/801768)); pode ser um pedido atendido pela equipe ([Apple](https://developer.apple.com/support/offering-account-deletion-in-your-app/)). | **Conta › Excluir minha conta**: o pedido avisa a equipe no sino (`platform.account_deletion`), confirma por e-mail e diz o prazo (até 15 dias). |
 | **4.2** funcionalidade mínima | Recusa de "site embrulhado". | App nativo com câmera, Face ID, push, compartilhar, "Abrir com" e telas próprias. |
 | **5.1.1(ix)** setores regulados | Assinatura eletrônica com documento de identidade. | Publicar pela **conta de organização** (a empresa que opera o ODSign, com D-U-N-S), não pessoa física. |
@@ -116,7 +116,8 @@ Tomadas nesta implementação (revisar se discordar):
 1. App nativo, só iPhone, iOS 17+, só modo claro, português.
 2. Login pelo navegador do sistema com PKCE e token por aparelho (não a senha dentro do app): reaproveita o secure.,
    o código por SMS e a recuperação de senha, e o 2FA futuro vale para o app sem mudar nada.
-3. Sem Google e sem cadastro no app (4.8 e 3.1); sem compra no app (3.1.3(c)).
+3. Sem compra no app (3.1.3(c)). Desde 30/11/2026, login, cadastro e nova senha nas telas do app, com Google e Apple
+   (decisão do dono; [`modulos/app-login.md`](modulos/app-login.md)).
 4. **Push = o mesmo aviso do sino**, só os de envelopes, para o aparelho com o push permitido, seguindo a preferência
   "no app" de cada tipo. Não é aviso novo pelo celular no sentido do WhatsApp/SMS (CLAUDE.md), mas vale confirmar.
 5. Exclusão de conta por pedido à equipe (não automática): documentos e trilhas seguem o prazo legal.
@@ -129,5 +130,6 @@ o nome e o texto da página do app, a conta de demonstração, a chave do push (
 - v1.1: enviar a partir de um modelo; corrigir destinatário e estender prazo; extensão de compartilhamento própria
   (hoje o app aparece no "Abrir com" pelos tipos de documento); integração **Apple (push)** em Superadmin ›
   Integrações (hoje a chave vai no `.env`); **Aparelhos conectados** em Meu perfil (desconectar um celular perdido).
-- v1.2: Iniciar sessão com a Apple (aí o Google pode voltar ao login do app), widgets, iPad.
+- v1.2: login, cadastro e nova senha nas telas do app, com Iniciar sessão com a Apple e Continuar com o Google
+  (30/11/2026); depois, widgets e iPad.
 - Android: feito em 30/11/2026 com o mesmo backend, as mesmas telas e regras (`docs/modulos/app-android.md`).

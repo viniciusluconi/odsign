@@ -30,12 +30,13 @@ Criada pelo comando `php artisan ios:review-account` (`App\Services\Mobile\Revie
 ```
 ODSign is a B2B electronic signature service sold to companies (accounts are business accounts with
 multiple users, contracted directly with ODSign under a service agreement). This iOS app is a free
-companion for existing users of those business accounts (guideline 3.1.3(c)): there is no account
-creation, no pricing, no plan information and no purchase flow in the app.
+companion for the users of those business accounts (guideline 3.1.3(c)): there is no pricing, no plan
+information and no purchase flow in the app. "Criar conta" creates a free business account (e-mail,
+name, mobile number confirmed by SMS and password) without any plan or price shown.
 
-Sign-in: tap "Entrar" — the app opens our secure sign-in page in an ASWebAuthenticationSession and
-returns to the app (PKCE). Use the demo credentials provided above. Third-party sign-in (Google) is
-not offered in the app.
+Sign-in: type the demo e-mail and password above on the first screen and tap "Entrar". "Iniciar
+sessão com a Apple" (Sign in with Apple) is offered next to "Continuar com o Google" (guideline 4.8).
+"Esqueci minha senha" sends a 6-digit code by e-mail to create a new password in the app.
 
 Main features to review:
 1. Início (Home): documents waiting for your signature and counters.

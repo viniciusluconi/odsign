@@ -61,6 +61,7 @@ final class AppModel {
 
     var signingIn = false
     var loginError: String?
+    var authOptions: AuthOptions = .fallback
     var toast: Toast?
 
     var isLocked = false
@@ -134,37 +135,41 @@ final class AppModel {
         }
     }
 
-    /// Login pelo navegador do sistema (sessão efêmera) com PKCE; a volta é por odsign://entrar.
-    func signIn(with session: WebAuthenticationSession) async {
-        guard !signingIn else { return }
-        signingIn = true
+    /// O que a tela de login mostra (Google, Apple, cadastro), lido do servidor ao abrir o login.
+    func loadAuthOptions() async {
+        if let options = try? await api.authOptions(platform: "ios") {
+            authOptions = options
+        }
+    }
+
+    /// Entrada concluída nas telas do app (login, Google, Apple, nova senha ou cadastro): guarda o token e abre o app.
+    func finishSignIn(_ session: SessionResponse) async {
+        keychain.save(session.token)
+        tokens.set(session.token)
+        me = session.data
+        summary = session.data.notifications
         loginError = nil
-        defer { signingIn = false }
+        state = .signedIn
+        consumePendingLink()
+        await requestPushPermission()
+    }
+
+    /// E-mail e senha.
+    func login(email: String, password: String) async throws -> AuthResult {
+        try await api.login(email: email.trimmingCharacters(in: .whitespaces), password: password, device: AppConfig.deviceUpdate)
+    }
+
+    /// Continuar com o Google: OAuth com PKCE no navegador do sistema (Client ID do tipo iOS) e o id_token ao ODSign.
+    func googleIdToken(clientId: String, session: WebAuthenticationSession) async throws -> String? {
+        let google = GoogleAuth(clientId: clientId)
         let pkce = PKCE()
-        let url = AppLogin.startURL(base: AppConfig.baseURL, pkce: pkce, deviceName: AppConfig.deviceName)
+        let state = GoogleAuth.randomState()
         do {
-            let callback = try await session.authenticate(using: url, callbackURLScheme: AppLogin.callbackScheme, preferredBrowserSession: .ephemeral)
-            switch AppLogin.parse(callback) {
-            case .code(let code):
-                let response = try await api.exchange(code: code, verifier: pkce.verifier, device: AppConfig.deviceUpdate)
-                keychain.save(response.token)
-                tokens.set(response.token)
-                me = response.data
-                summary = response.data.notifications
-                state = .signedIn
-                consumePendingLink()
-                await requestPushPermission()
-            case .refused(let reason):
-                loginError = AppLogin.refusalMessage(reason)
-            case .invalid:
-                loginError = "Não foi possível concluir o login. Tente de novo."
-            }
+            let callback = try await session.authenticate(using: google.authorizationURL(pkce: pkce, state: state), callbackURLScheme: google.callbackScheme, preferredBrowserSession: .shared)
+            guard let code = google.code(from: callback, state: state) else { return nil }
+            return try await google.idToken(code: code, verifier: pkce.verifier)
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-            // A pessoa fechou a janela do login.
-        } catch let error as APIError {
-            loginError = error.message
-        } catch {
-            loginError = "Não foi possível entrar. Confira a conexão e tente de novo."
+            return nil
         }
     }
 

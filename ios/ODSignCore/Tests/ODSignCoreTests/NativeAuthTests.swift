@@ -1,0 +1,127 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+import XCTest
+@testable import ODSignCore
+
+/// Login, cadastro e nova senha nas telas do app (docs/modulos/app-login.md), com as respostas reais do servidor
+/// (Fixtures, gravadas por tests/Feature/MobileAppFixturesTest.php).
+final class NativeAuthTests: XCTestCase {
+    let base = URL(string: "https://app.odsign.com.br")!
+
+    func fixture(_ name: String) throws -> String {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    func client(status: Int = 200, fixture name: String) throws -> (APIClient, RecordingTransport) {
+        let transport = RecordingTransport(status: status, body: try fixture(name))
+        return (APIClient(baseURL: base, transport: transport, token: { nil }), transport)
+    }
+
+    func testOptionsDecode() async throws {
+        let (api, transport) = try client(fixture: "auth-options")
+        let options = try await api.authOptions()
+        XCTAssertTrue(options.signup)
+        XCTAssertTrue(options.passwordReset)
+        XCTAssertEqual(options.passwordMin, 6)
+        XCTAssertEqual(transport.requests.first?.url?.absoluteString, "https://app.odsign.com.br/api/app/auth/options?platform=ios")
+    }
+
+    func testLoginSendsTheDeviceAndDecodesTheSession() async throws {
+        let (api, transport) = try client(fixture: "auth-signed-in")
+        let result = try await api.login(email: "carla@empresa.test", password: "segredo", device: DeviceUpdate(name: "iPhone"))
+        XCTAssertEqual(result.session?.token, "ods_exemplo_do_app")
+        XCTAssertEqual(result.session?.data.user.email, "carla@empresa.test")
+        let body = try XCTUnwrap(transport.requests.first?.httpBody)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(json["email"] as? String, "carla@empresa.test")
+        XCTAssertEqual((json["device"] as? [String: Any])?["name"] as? String, "iPhone")
+    }
+
+    func testWrongPasswordIsAFieldError() async throws {
+        let (api, _) = try client(status: 422, fixture: "auth-invalid")
+        do {
+            _ = try await api.login(email: "carla@empresa.test", password: "x", device: DeviceUpdate())
+            XCTFail("deveria falhar")
+        } catch let error as APIError {
+            XCTAssertEqual(error.errors(for: "email"), ["E-mail ou senha incorretos."])
+            XCTAssertNil(error.code)
+        }
+    }
+
+    func testSignupCodesTravelWithTheError() async throws {
+        let (api, _) = try client(status: 422, fixture: "signup-exists")
+        do {
+            _ = try await api.startSignup(email: "carla@empresa.test", marketing: false)
+            XCTFail("deveria falhar")
+        } catch let error as APIError {
+            XCTAssertEqual(error.code, "exists")
+            XCTAssertEqual(error.message, "Este e-mail já tem conta no ODSign. Entre com ele.")
+        }
+        let (expired, _) = try client(status: 422, fixture: "signup-expired")
+        do {
+            _ = try await expired.verifySignup(signup: "x", code: "123456", device: DeviceUpdate())
+            XCTFail("deveria falhar")
+        } catch let error as APIError {
+            XCTAssertEqual(error.code, "expired")
+        }
+    }
+
+    func testSignupStepsDecode() async throws {
+        let (start, _) = try client(fixture: "signup-start")
+        let started = try await start.startSignup(email: "bia@empresa.test", marketing: true)
+        XCTAssertEqual(started.email, "bia@empresa.test")
+        XCTAssertFalse(started.identity)
+        let (details, transport) = try client(fixture: "signup-code")
+        let sent = try await details.signupDetails(signup: started.signup, details: SignupDetails(firstName: "Bia", lastName: "Souza", company: nil, phone: "(11) 98765-4321", password: "123456"))
+        XCTAssertEqual(sent.ttl, 10)
+        XCTAssertNotNil(sent.masked)
+        let body = try XCTUnwrap(transport.requests.first?.httpBody)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(json["first_name"] as? String, "Bia")
+        let (code, _) = try client(fixture: "password-code")
+        let reset = try await code.requestPasswordCode(email: "carla@empresa.test")
+        XCTAssertEqual(reset.resendIn, 60)
+    }
+
+    func testConfirmAndSignupResults() throws {
+        let decoder = JSONCoding.decoder()
+        let confirm = try decoder.decode(AuthResult.self, from: Data(#"{"status":"confirm","email":"ana@empresa.com","message":"Digite a senha."}"#.utf8))
+        XCTAssertEqual(confirm, .confirm(email: "ana@empresa.com", message: "Digite a senha."))
+        let signup = try decoder.decode(AuthResult.self, from: Data(#"{"status":"signup","identity":"abc","email":"nova@empresa.com","first_name":"Ana","last_name":"Lima"}"#.utf8))
+        XCTAssertEqual(signup, .signup(SignupIdentity(identity: "abc", email: "nova@empresa.com", firstName: "Ana", lastName: "Lima")))
+    }
+
+    func testGoogleOAuthWithTheIOSClient() throws {
+        let google = GoogleAuth(clientId: "123-abc.apps.googleusercontent.com")
+        XCTAssertEqual(google.callbackScheme, "com.googleusercontent.apps.123-abc")
+        XCTAssertEqual(google.redirectURI, "com.googleusercontent.apps.123-abc:/oauth2redirect")
+        let pkce = PKCE(verifier: String(repeating: "a", count: 43))
+        let url = google.authorizationURL(pkce: pkce, state: "estado")
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items.first { $0.name == "code_challenge" }?.value, pkce.challenge)
+        XCTAssertEqual(items.first { $0.name == "scope" }?.value, "openid email profile")
+        XCTAssertEqual(google.code(from: URL(string: "com.googleusercontent.apps.123-abc:/oauth2redirect?state=estado&code=4/xyz")!, state: "estado"), "4/xyz")
+        XCTAssertNil(google.code(from: URL(string: "com.googleusercontent.apps.123-abc:/oauth2redirect?state=outro&code=4/xyz")!, state: "estado"))
+        XCTAssertNil(google.code(from: URL(string: "com.googleusercontent.apps.123-abc:/oauth2redirect?state=estado&error=access_denied")!, state: "estado"))
+        let body = String(data: google.tokenRequest(code: "4/x+y", verifier: pkce.verifier).httpBody ?? Data(), encoding: .utf8) ?? ""
+        XCTAssertTrue(body.contains("code=4/x%2By"))
+        XCTAssertTrue(body.contains("grant_type=authorization_code"))
+        XCTAssertEqual(GoogleAuth.idToken(from: Data(#"{"id_token":"eyJ.a.b"}"#.utf8)), "eyJ.a.b")
+    }
+
+    func testMockServerAnswersTheAuthScreens() async throws {
+        let api = APIClient(baseURL: base, transport: MockTransport(latency: 0), token: { nil })
+        let options = try await api.authOptions()
+        XCTAssertTrue(options.apple)
+        let result = try await api.login(email: "a@b.com", password: "123456", device: DeviceUpdate())
+        XCTAssertNotNil(result.session)
+        let started = try await api.startSignup(email: "a@b.com", marketing: false)
+        let sent = try await api.signupDetails(signup: started.signup, details: SignupDetails(firstName: "A", lastName: "B", company: nil, phone: "11987654321", password: "123456"))
+        XCTAssertNotNil(sent.masked)
+        let verified = try await api.verifySignup(signup: started.signup, code: "123456", device: DeviceUpdate())
+        XCTAssertNotNil(verified.session)
+    }
+}

@@ -13,7 +13,8 @@ Configuradas em Superadmin › Integrações (tabela `integrations`, coluna `cre
 | Comtele (SMS de reserva; tipo `sms`) | painel (Novo/Antigo), API key, ID da rota, token do webhook (gerado; apagar e salvar gera outro; informado, 20 a 80 letras e números) | lê saldo e rotas; com uma rota só, já a escolhe |
 | GitHub (código-fonte) | token fine-grained (Contents: Read and write), fallback `GITHUB_TOKEN` | `git ls-remote --heads origin` com o token salvo (mesmo com a integração desligada) |
 | FreeTSA (carimbo do tempo RFC 3161) | nenhum (só ativar) | pela fila e pelo limite de 1/s: carimba um resumo de exemplo e confere a resposta |
-| Google (Continuar com o Google; tipo `google`) | Client ID e Client secret de um cliente OAuth do tipo Aplicativo da Web; a tela mostra o endereço de retorno para cadastrar no Google | troca um código inválido no endpoint de token: `invalid_grant` = credenciais aceitas, `invalid_client` = recusadas |
+| Google (Continuar com o Google; tipo `google`) | Client ID e Client secret de um cliente OAuth do tipo Aplicativo da Web (e, para o app do iPhone, o Client ID de um cliente do tipo iOS); a tela mostra o endereço de retorno para cadastrar no Google | troca um código inválido no endpoint de token: `invalid_grant` = credenciais aceitas, `invalid_client` = recusadas |
+| Apple (Iniciar sessão com a Apple no app do iPhone; tipo `apple`) | Team ID (vazio = `IOS_TEAM_ID`), Key ID e a chave .p8 com o serviço Sign in with Apple ([`modulos/app-login.md`](modulos/app-login.md)) | troca um código inválido em `appleid.apple.com/auth/token` com o client_secret assinado: `invalid_grant` = chave aceita, `invalid_client` = recusada |
 | Selo eletrônico ICP-Brasil (tipo `icp_seal`) | CNPJ da operadora; certificado SE-S ou e-CNPJ A1 `.pfx/.p12` + senha no cofre do selo (upload multipart) | sela um PDF de exemplo e verifica (cadeia e LCR conferidas agora) |
 
 ## Asaas

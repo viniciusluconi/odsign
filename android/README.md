@@ -58,6 +58,28 @@ API do app, regrave as fixtures (`ios/README.md`) e rode os testes dos dois núc
 Build de depuração com dados de exemplo, sem rede nem login: abra o app com o extra `ODSignMock` (só no build de
 depuração, `br.com.odsign.app.debug`).
 
+## Continuar com o Google
+
+O login, o cadastro e a senha nova são telas do app (`app/.../features/auth`, API em
+[`docs/modulos/app-login.md`](../docs/modulos/app-login.md)); o Google vem pelo Credential Manager. Para funcionar:
+
+- Superadmin › Integrações › Google: o ID do cliente do tipo **Aplicativo da Web** (o app o recebe de
+  `GET /api/app/auth/options` e o usa como `serverClientId`).
+- Google Cloud, no mesmo projeto: um cliente OAuth do tipo **Android** com o pacote `br.com.odsign.app` e o SHA-1 de cada
+  certificado (assinatura de apps da Play, em Play Console › Integridade do app, e a chave de upload) e outro com o pacote
+  `br.com.odsign.app.debug` e o SHA-1 da chave de depuração.
+
+SHA-1 da chave de upload e da chave de depuração (o `docker-gradle.sh` guarda a de depuração em
+`~/.android-build/gradle/android-user/debug.keystore`, criada no primeiro build, para o SHA-1 não mudar a cada build):
+
+```bash
+docker run --rm -v "$PWD/android/signing":/s eclipse-temurin:21-jdk keytool -list -v -keystore /s/odsign-upload.jks
+```
+
+```bash
+docker run --rm -v ~/.android-build/gradle/android-user:/k eclipse-temurin:21-jdk keytool -list -v -keystore /k/debug.keystore -storepass android
+```
+
 ## Assinatura e Play Store
 
 - `android/signing/` guarda a chave de upload (`odsign-upload.jks`) e as senhas (`keystore.properties`): fica fora do git
@@ -74,12 +96,12 @@ Passo a passo da publicação em `docs/modulos/app-android.md` § 8.
 
 ## Estrutura
 
-- `core/`: Kotlin puro (modelos da API, cliente HTTP, PKCE, regras e textos, telefone igual ao `App\Support\Phone`, dados
+- `core/`: Kotlin puro (modelos da API, cliente HTTP com o login, o cadastro e a senha nova, regras e textos, telefone igual ao `App\Support\Phone`, dados
   de exemplo e servidor falso) e os testes, iguais aos do `ODSignCore` do iPhone.
   Os testes rodam na JVM 21, mas o núcleo vai para o Android 9: só APIs do Java que existem na API 28 (ex.:
   `URLEncoder.encode(texto, "UTF-8")`, nunca com `Charsets.UTF_8`, que é da API 33 e fechava o app no Entrar). O lint do
   Android não confere módulo JVM; o `AndroidCompatibilityTest` barra os casos conhecidos.
-- `app/`: o app (Compose): `design/` (paleta, tipografia, ícones, componentes e barras), `features/` (Login, Início,
-  Envelopes, Enviar, Notificações, Conta), `AppModel` (sessão, navegação, push, bloqueio), serviços do Android e testes.
+- `app/`: o app (Compose): `design/` (paleta, tipografia, ícones, componentes e barras), `features/` (Login e
+  cadastro, Início, Envelopes, Enviar, Notificações, Conta), `AppModel` (sessão, navegação, push, bloqueio), serviços do Android e testes.
 - `scripts/`: Gradle no contêiner e a marca.
 - `metadata/`: textos da página da Play Store, segurança dos dados e notas para a revisão.

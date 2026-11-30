@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Jobs\RevokeAppleSignIn;
 use App\Models\Concerns\LogsActivity;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
@@ -71,6 +72,12 @@ class User extends Authenticatable
             if ($user->wasChanged('account_id')) {
                 app(NotificationCenter::class)->forgetAccount($user);
             }
+        });
+
+        // Usuário excluído com Iniciar sessão com a Apple: revoga o acesso na Apple (App Store, regra 5.1.1(v)).
+        static::deleted(function (User $u) {
+            $u->identities()->where('provider', UserIdentity::APPLE)->whereNotNull('secret')->pluck('id')
+                ->each(fn ($id) => RevokeAppleSignIn::dispatch($id)->afterCommit());
         });
 
         // Número trocado por quem não confirmou o código (admin, Superadmin): precisa ser confirmado de novo.

@@ -37,6 +37,18 @@ public actor MockStore {
         switch (method, parts.first ?? "", parts.count) {
         case ("POST", "sessions", 1):
             return try ok(SessionResponse(token: "ods_exemplo_do_app", data: me()), status: 201)
+        case ("GET", "auth", 2) where parts[1] == "options":
+            return try ok(DataEnvelope(data: AuthOptions(signup: true, google: AuthOptions.Google(clientId: "000-exemplo.apps.googleusercontent.com"), apple: true, termsUrl: "https://odsign.com.br/termos", privacyUrl: "https://odsign.com.br/privacidade")))
+        case ("POST", "auth", 3) where parts[1] == "password" && parts[2] == "code":
+            return try ok(CodeSent(message: "Se o e-mail estiver cadastrado, enviamos para ele um código de 6 dígitos."))
+        case ("POST", "auth", _):
+            return try ok(SignedIn(status: "signed_in", token: "ods_exemplo_do_app", data: me()))
+        case ("POST", "signup", 1):
+            return try ok(SignupStarted(signup: "cadastro-de-exemplo", email: Self.json("email", in: body) ?? "voce@empresa.com.br", identity: Self.json("identity", in: body) != nil))
+        case ("POST", "signup", 2) where parts[1] == "verify":
+            return try ok(SignedIn(status: "signed_in", token: "ods_exemplo_do_app", data: me()))
+        case ("POST", "signup", 2):
+            return try ok(CodeSent(message: "Código enviado por SMS para (11) 9••••-4321.", masked: "(11) 9••••-4321"))
         case ("DELETE", "sessions", 2):
             return (204, Data(), [:])
         case ("GET", "me", 1):
@@ -183,5 +195,20 @@ public struct MockTransport: HTTPTransport {
         let (status, data, headers) = try await store.handle(method: request.httpMethod ?? "GET", path: path, query: query, body: request.httpBody)
         let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
         return (data, response)
+    }
+}
+
+/// Resposta `signed_in` do servidor falso.
+struct SignedIn: Encodable {
+    let status: String
+    let token: String
+    let data: Me
+}
+
+extension MockStore {
+    /// Campo de texto de um corpo JSON.
+    static func json(_ name: String, in body: Data?) -> String? {
+        guard let body, let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
+        return object[name] as? String
     }
 }

@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Services\Auth;
+
+use Firebase\JWT\JWK;
+use Firebase\JWT\JWT;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Confere os id_token que os apps do celular recebem direto do provedor (docs/modulos/app-login.md): Continuar com o
+ * Google (iPhone pelo OAuth com PKCE, Android pelo Credential Manager) e Iniciar sessão com a Apple. Diferente do login
+ * do site, o token chega do aparelho, então a assinatura é conferida com as chaves públicas do provedor (JWKS, em cache
+ * por uma hora), além do emissor, do destinatário e da validade.
+ */
+class IdTokens
+{
+    public const GOOGLE_KEYS = 'https://www.googleapis.com/oauth2/v3/certs';
+
+    public const APPLE_KEYS = 'https://appleid.apple.com/auth/keys';
+
+    public const APPLE_ISSUER = 'https://appleid.apple.com';
+
+    /** Folga de relógio aceita entre o servidor e o provedor. */
+    public const LEEWAY = 60;
+
+    /**
+     * id_token do Google com o destinatário entre os Client IDs do ODSign (o de Aplicativo da Web, que o Android usa como
+     * serverClientId, e o do iOS).
+     *
+     * @param  list<string>  $audiences
+     * @return array<string, mixed>
+     */
+    public function google(string $token, array $audiences): array
+    {
+        $claims = $this->decode($token, self::GOOGLE_KEYS, 'Google');
+        if (! in_array($claims['iss'] ?? null, GoogleOAuth::ISSUERS, true) || ! in_array($claims['aud'] ?? null, array_filter($audiences), true)
+            || empty($claims['sub']) || empty($claims['email'])) {
+            throw new RuntimeException('O Google não confirmou a entrada. Tente de novo.');
+        }
+
+        return $claims;
+    }
+
+    /**
+     * identityToken da Apple para o app (destinatário = Bundle ID).
+     *
+     * @return array<string, mixed>
+     */
+    public function apple(string $token, string $bundleId): array
+    {
+        $claims = $this->decode($token, self::APPLE_KEYS, 'Apple');
+        if (($claims['iss'] ?? null) !== self::APPLE_ISSUER || ($claims['aud'] ?? null) !== $bundleId || empty($claims['sub'])) {
+            throw new RuntimeException('A Apple não confirmou a entrada. Tente de novo.');
+        }
+
+        return $claims;
+    }
+
+    /** @return array<string, mixed> */
+    protected function decode(string $token, string $keysUrl, string $provider): array
+    {
+        $refused = $provider === 'Apple' ? 'A Apple não confirmou a entrada. Tente de novo.' : 'O Google não confirmou a entrada. Tente de novo.';
+        if (substr_count($token, '.') !== 2 || strlen($token) > 8192) {
+            throw new RuntimeException($refused);
+        }
+        foreach ([false, true] as $refresh) {
+            try {
+                $previous = JWT::$leeway;
+                JWT::$leeway = self::LEEWAY;
+                try {
+                    return (array) json_decode((string) json_encode(JWT::decode($token, JWK::parseKeySet($this->keys($keysUrl, $provider, $refresh), 'RS256'))), true);
+                } finally {
+                    JWT::$leeway = $previous;
+                }
+            } catch (RuntimeException $e) {
+                throw $e;
+            } catch (\UnexpectedValueException $e) {
+                // Chave nova do provedor ainda fora do cache: busca as chaves de novo uma vez.
+                if (! $refresh && str_contains($e->getMessage(), '"kid"')) {
+                    continue;
+                }
+
+                throw new RuntimeException($refused);
+            } catch (Throwable) {
+                throw new RuntimeException($refused);
+            }
+        }
+
+        throw new RuntimeException($refused);
+    }
+
+    /** @return array<string, mixed> JWKS do provedor */
+    protected function keys(string $url, string $provider, bool $refresh): array
+    {
+        $key = 'id-tokens:jwks:'.md5($url);
+        if ($refresh) {
+            Cache::forget($key);
+        }
+
+        return Cache::remember($key, 3600, function () use ($url, $provider) {
+            try {
+                $response = Http::acceptJson()->timeout(10)->get($url);
+            } catch (ConnectionException) {
+                throw new RuntimeException($provider === 'Apple' ? 'Não conseguimos falar com a Apple agora. Tente de novo em instantes.' : 'Não conseguimos falar com o Google agora. Tente de novo em instantes.');
+            }
+            $keys = $response->successful() ? $response->json() : null;
+            if (! is_array($keys) || empty($keys['keys'])) {
+                throw new RuntimeException($provider === 'Apple' ? 'Não conseguimos falar com a Apple agora. Tente de novo em instantes.' : 'Não conseguimos falar com o Google agora. Tente de novo em instantes.');
+            }
+
+            return $keys;
+        });
+    }
+}

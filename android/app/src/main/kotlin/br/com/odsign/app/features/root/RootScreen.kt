@@ -12,19 +12,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -44,24 +37,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import br.com.odsign.app.AppModel
 import br.com.odsign.app.AppTab
+import br.com.odsign.app.GoogleSignIn
 import br.com.odsign.app.R
 import br.com.odsign.app.Route
 import br.com.odsign.app.SessionState
 import br.com.odsign.app.design.Icon
-import br.com.odsign.app.design.NoticeBanner
 import br.com.odsign.app.design.PrimaryButton
 import br.com.odsign.app.design.SecondaryButton
 import br.com.odsign.app.design.TabBar
 import br.com.odsign.app.design.TabItem
-import br.com.odsign.app.design.TextButton
 import br.com.odsign.app.design.Theme
 import br.com.odsign.app.design.ToastHost
-import br.com.odsign.app.design.ToneCircle
 import br.com.odsign.app.design.Type
-import br.com.odsign.app.design.WebPages
 import br.com.odsign.app.design.consumeTouches
-import br.com.odsign.app.design.medium
 import br.com.odsign.app.features.account.AccountScreen
+import br.com.odsign.app.features.auth.AuthFlow
 import br.com.odsign.app.features.account.DeleteAccountScreen
 import br.com.odsign.app.features.envelopes.AuditScreen
 import br.com.odsign.app.features.envelopes.EnvelopeDetailScreen
@@ -72,17 +62,16 @@ import br.com.odsign.app.features.home.HomeScreen
 import br.com.odsign.app.features.notifications.NotificationsModel
 import br.com.odsign.app.features.notifications.NotificationsScreen
 import br.com.odsign.app.features.send.NewEnvelopeScreen
-import br.com.odsign.core.domain.Tone
 import kotlinx.coroutines.launch
 
-/** Escolhe a tela pela sessão: abertura, login, conta parada ou o app (com o bloqueio por biometria por cima). */
+/** Escolhe a tela pela sessão: abertura, login (com cadastro e senha nova), conta parada ou o app (com o bloqueio por biometria por cima). */
 @Composable
-fun RootScreen(app: AppModel, onSignIn: () -> Unit, onUnlock: () -> Unit) {
+fun RootScreen(app: AppModel, google: GoogleSignIn, onUnlock: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.White)) {
         Crossfade(app.state, label = "sessao") { state ->
             when (state) {
                 SessionState.Launching -> LaunchScreen()
-                SessionState.SignedOut -> LoginScreen(app, onSignIn)
+                SessionState.SignedOut -> AuthFlow(app.auth, google)
                 is SessionState.Inactive -> InactiveScreen(app, state.message)
                 SessionState.SignedIn -> MainTabs(app)
             }
@@ -98,54 +87,6 @@ fun RootScreen(app: AppModel, onSignIn: () -> Unit, onUnlock: () -> Unit) {
 fun LaunchScreen() {
     Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
         Image(painterResource(R.drawable.brand_symbol), contentDescription = "ODSign", modifier = Modifier.size(72.dp))
-    }
-}
-
-/**
- * Login: abre a página segura do ODSign na guia do navegador (mesmo e-mail e senha da conta, ou código por SMS) e volta
- * ao app. Sem cadastro nem compra no app (regras das lojas; ver docs/estrategia-app-ios.md).
- */
-@Composable
-fun LoginScreen(app: AppModel, onSignIn: () -> Unit) {
-    val context = LocalContext.current
-    Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier.widthIn(max = 520.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(48.dp))
-            Image(painterResource(R.drawable.brand_logo_horizontal), contentDescription = "ODSign", modifier = Modifier.height(40.dp))
-            Spacer(Modifier.height(40.dp))
-            Column(Modifier.padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Seus documentos assinados, onde você estiver", style = Type.largeTitle, color = Theme.ink900, textAlign = TextAlign.Center)
-                Text("Envie para assinatura, acompanhe cada destinatário e compartilhe o documento assinado com a trilha completa.", style = Type.body, color = Theme.ink700, textAlign = TextAlign.Center)
-            }
-            Column(Modifier.fillMaxWidth().padding(top = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Feature("Send", "Envie PDFs e fotos de documentos por e-mail, WhatsApp ou SMS")
-                Feature("Bell", "Saiba na hora quando alguém assinar")
-                Feature("BadgeCheck", "Baixe o documento assinado com a trilha de assinaturas")
-            }
-            Spacer(Modifier.weight(1f).height(24.dp))
-            app.loginError?.let {
-                NoticeBanner(it, modifier = Modifier.padding(bottom = 16.dp))
-            }
-            PrimaryButton("Entrar", onSignIn, loading = app.signingIn, testTag = "login-button")
-            Text(
-                "Você entra pela página segura do ODSign, com o mesmo e-mail e senha da sua conta.",
-                style = Type.footnote.medium(), color = Theme.ink500, textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-            TextButton("Precisa de ajuda para entrar?", { WebPages.open(context, "https://docs.odsign.com.br") }, modifier = Modifier.padding(top = 8.dp))
-        }
-    }
-}
-
-@Composable
-private fun Feature(icon: String, text: String) {
-    Row(verticalAlignment = Alignment.Top) {
-        ToneCircle(icon, Tone.ACCENT, size = 36.dp)
-        Spacer(Modifier.width(12.dp))
-        Text(text, style = Type.subheadline, color = Theme.ink900, modifier = Modifier.weight(1f).padding(top = 7.dp))
     }
 }
 

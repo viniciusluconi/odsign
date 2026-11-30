@@ -1,0 +1,9 @@
+{
+    "message": "O cadastro expirou. Comece de novo.",
+    "code": "expired",
+    "errors": {
+        "signup": [
+            "O cadastro expirou. Comece de novo."
+        ]
+    }
+}

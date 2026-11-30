@@ -8,10 +8,10 @@
 
 Texto para colar (até 500 caracteres):
 
-> Toque em "Entrar": o login abre na página segura do ODSign no navegador. Use o e-mail e a senha abaixo. O app é para
-> empresas que já contrataram o ODSign pelo site; não há cadastro, compra nem preço no app. Envelopes de exemplo e um
-> documento aguardando a sua assinatura (Início › Aguardando a sua assinatura › Assinar agora). Excluir a conta: Conta ›
-> Excluir minha conta.
+> Digite o e-mail e a senha abaixo na tela inicial e toque em "Entrar". O app não tem compra nem preço; o "Criar
+> conta" cria a conta no ODSign, com o celular confirmado por SMS, sem nenhuma cobrança no app. Envelopes de exemplo e
+> um documento aguardando a sua assinatura (Início › Aguardando a sua assinatura › Assinar agora). Excluir a conta:
+> Conta › Excluir minha conta.
 
 O app é igual para todos os planos e não vende nada: as contas são de empresas, contratadas pelo site (as mesmas razões
 da regra 3.1.3(c) da Apple; o Google só exige o faturamento pelo Google Play para conteúdo digital comprado no app).

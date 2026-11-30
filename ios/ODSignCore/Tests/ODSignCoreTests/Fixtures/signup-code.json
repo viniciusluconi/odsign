@@ -1,0 +1,6 @@
+{
+    "message": "Código enviado por SMS para +55 11 •••••-4321.",
+    "masked": "+55 11 •••••-4321",
+    "ttl": 10,
+    "resend_in": 60
+}

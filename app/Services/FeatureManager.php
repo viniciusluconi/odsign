@@ -21,7 +21,7 @@ class FeatureManager
      * valendo o padrão global e os ajustes de conta e de usuário (casos especiais). Documento pessoal e selfie saíram da
      * base em 30/11/2026: o plano gratuito assina só com link pessoal, assinatura manuscrita e código por e-mail.
      */
-    public const BASE = ['envelopes.send', 'contacts', 'login.google', 'login.sms'];
+    public const BASE = ['envelopes.send', 'contacts', 'login.google', 'login.apple', 'login.sms'];
 
     /**
      * Funcionalidades que dependem de outra: só valem com ela ligada (no app, no site e em Plano e cobrança). O envio em
@@ -47,6 +47,8 @@ class FeatureManager
         ['key' => 'bulk_send', 'name' => 'Envio em massa por planilha', 'area' => 'app'],
         // Formas de entrar no login (conferidas depois que a pessoa é identificada; o Superadmin nunca usa).
         ['key' => 'login.google', 'name' => 'Entrar com o Google', 'area' => 'app'],
+        // Só no app do iPhone (docs/modulos/app-login.md), com a integração Apple ligada.
+        ['key' => 'login.apple', 'name' => 'Iniciar sessão com a Apple', 'area' => 'app'],
         ['key' => 'login.sms', 'name' => 'Entrar com código por SMS', 'area' => 'app'],
         // área superadmin
         ['key' => 'superadmin.accounts', 'name' => 'Superadmin: Contas', 'area' => 'superadmin'],

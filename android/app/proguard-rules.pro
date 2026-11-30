@@ -3,3 +3,8 @@
 -keep class br.com.odsign.** { *; }
 -keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
 -dontwarn org.slf4j.**
+# Credential Manager (Continuar com o Google): regra da documentação do androidx.credentials para o R8.
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** {
+  *;
+}

@@ -6,8 +6,9 @@ import br.com.odsign.core.api.HttpTransport
 import br.com.odsign.core.auth.DeepLink
 import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.mock.SampleData
+import br.com.odsign.app.features.auth.AuthStep
 import br.com.odsign.core.models.JsonCoding
-import br.com.odsign.core.models.SessionResponse
+import br.com.odsign.core.models.Me
 import br.com.odsign.core.models.UploadFile
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -18,9 +19,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.URI
 
-/** Estado do app com o servidor falso: sessão, login com PKCE, links que abrem uma tela, o arquivo recebido e o bloqueio. */
+/** Estado do app com o servidor falso: sessão, login nativo (senha, Google, senha nova e cadastro), links que abrem uma tela, o arquivo recebido e o bloqueio. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppModelTest {
     @Test
@@ -87,60 +87,374 @@ class AppModelTest {
         assertNotNull(app.newEnvelope)
     }
 
-    /** Servidor do login: guarda o corpo da troca e responde com o token e a pessoa. */
-    private class LoginServer : HttpTransport {
-        var exchange: String? = null
-        val devices = mutableListOf<String>()
-        override suspend fun send(request: HttpRequest): HttpResponse = when {
-            request.path.endsWith("/sessions") -> {
-                exchange = request.body!!.toString(Charsets.UTF_8)
-                HttpResponse(201, JsonCoding.json.encodeToString(SessionResponse.serializer(), SessionResponse("ods_token_novo", SampleData.me)).toByteArray())
-            }
-            request.path.endsWith("/device") -> {
-                devices += request.body!!.toString(Charsets.UTF_8)
-                HttpResponse(200, """{"data":{"push_enabled":true,"push_registered":true}}""".toByteArray())
-            }
-            else -> HttpResponse(404, """{"message":"x"}""".toByteArray())
+    /** Servidor do login com respostas por rota (em fila): guarda o corpo de cada chamada. */
+    private class AuthServer(private val routes: Map<String, List<Pair<Int, String>>>) : HttpTransport {
+        val calls = mutableListOf<Pair<String, String>>()
+        private val queues = routes.mapValues { it.value.toMutableList() }
+        override suspend fun send(request: HttpRequest): HttpResponse {
+            val route = request.path.substringAfter("/api/app/")
+            calls += route to (request.body?.toString(Charsets.UTF_8) ?: "")
+            if (route == "device") return HttpResponse(200, """{"data":{"push_enabled":true,"push_registered":true}}""".toByteArray())
+            val queue = queues[route] ?: return HttpResponse(404, """{"message":"x"}""".toByteArray())
+            val (status, body) = if (queue.size > 1) queue.removeAt(0) else queue.first()
+            return HttpResponse(status, body.toByteArray())
+        }
+        fun body(route: String): String = calls.last { it.first == route }.second
+    }
+
+    private val signedIn: String by lazy {
+        """{"status":"signed_in","token":"ods_token_novo","data":""" +
+            JsonCoding.json.encodeToString(Me.serializer(), SampleData.me) + "}"
+    }
+    private val options = 200 to """{"data":{"signup":true,"password_reset":true,"google":{"client_id":"web.apps.googleusercontent.com"},"apple":false,"terms_url":"https://odsign.com.br/termos-de-uso","privacy_url":"https://odsign.com.br/privacidade","password_min":6}}"""
+
+    /** Google falso: devolve o resultado combinado e guarda o client_id pedido. */
+    private class FakeGoogle(var result: GoogleSignInResult) : GoogleSignIn {
+        val clientIds = mutableListOf<String>()
+        override suspend fun idToken(serverClientId: String): GoogleSignInResult {
+            clientIds += serverClientId
+            return result
         }
     }
 
     @Test
-    fun signInWithPkceStoresTheDeviceTokenAndRegistersPush() = runTest(UnconfinedTestDispatcher()) {
-        val server = LoginServer()
+    fun passwordLoginStoresTheDeviceTokenAndRegistersPush() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf("auth/options" to listOf(options), "auth/login" to listOf(200 to signedIn)))
         val tokens = MemoryTokens()
-        val prefs = MemoryPreferences()
         val platform = FakePlatform()
-        val app = model(backgroundScope, mock = false, transport = server, tokens = tokens, prefs = prefs, platform = platform)
+        val app = model(backgroundScope, mock = false, transport = server, tokens = tokens, platform = platform)
         app.start()
         assertEquals(SessionState.SignedOut, app.state)
+        app.auth.loadOptions()
+        assertTrue(app.auth.googleAvailable)
+        assertTrue(app.auth.signupAvailable)
 
-        val url = URI(app.beginSignIn()!!)
-        assertEquals("/app/entrar", url.path)
-        assertTrue(url.rawQuery.contains("method=S256"))
-        assertTrue(url.rawQuery.contains("aparelho=Pixel%20de%20Carla"))
-        assertTrue(app.signingIn)
-        val verifier = prefs.string(AppModel.VERIFIER_KEY)!!
-
-        app.completeSignIn("odsign://entrar?code=${"aB3".repeat(16)}")
+        app.auth.email = "carla@odsign.com.br"
+        app.auth.password = "segredo"
+        app.auth.signIn()
         assertEquals(SessionState.SignedIn, app.state)
         assertEquals("ods_token_novo", tokens.token)
-        assertFalse(app.signingIn)
-        assertNull("o verificador é de uso único", prefs.string(AppModel.VERIFIER_KEY))
-        assertTrue(server.exchange!!.contains("\"code_verifier\":\"$verifier\""))
-        assertTrue(server.exchange!!.contains("\"platform\":\"android\""))
+        assertEquals("Carla Dias", app.me?.user?.name)
+        assertEquals("a senha não fica guardada", "", app.auth.password)
+        assertEquals(null, app.auth.busy)
+        val body = server.body("auth/login")
+        assertTrue(body.contains("\"email\":\"carla@odsign.com.br\""))
+        assertTrue(body.contains("\"password\":\"segredo\""))
+        assertTrue(body.contains("\"platform\":\"android\""))
         assertEquals(listOf("token-fcm"), platform.pushTokens)
-        assertTrue(server.devices.any { it.contains("\"push_token\":\"token-fcm\"") && it.contains("\"platform\":\"android\"") })
+        assertTrue(server.calls.any { it.first == "device" && it.second.contains("\"push_token\":\"token-fcm\"") })
     }
 
     @Test
-    fun refusedLoginShowsTheNeutralMessage() = runTest(UnconfinedTestDispatcher()) {
-        val app = model(backgroundScope, mock = false, transport = LoginServer())
+    fun optionsAskForTheAndroidPlatformAndFailSoftly() = runTest(UnconfinedTestDispatcher()) {
+        val requests = mutableListOf<HttpRequest>()
+        val app = model(backgroundScope, mock = false, transport = { request ->
+            requests += request
+            HttpResponse(500, "{}".toByteArray())
+        })
         app.start()
-        app.beginSignIn()
-        app.completeSignIn("odsign://entrar?erro=conta")
+        app.auth.loadOptions()
+        assertEquals("android", requests.single().query["platform"])
+        assertTrue(requests.single().path.endsWith("/api/app/auth/options"))
+        assertNull(app.auth.options)
+        assertFalse("sem as opções, o Google some", app.auth.googleAvailable)
+        assertFalse("sem as opções, o Criar conta some", app.auth.signupAvailable)
+        assertTrue("o e-mail e a senha continuam", app.auth.passwordResetAvailable)
+    }
+
+    @Test
+    fun wrongPasswordShowsTheFieldError() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf("auth/login" to listOf(422 to """{"message":"E-mail ou senha incorretos.","errors":{"email":["E-mail ou senha incorretos."]}}""")))
+        val app = model(backgroundScope, mock = false, transport = server)
+        app.start()
+        app.auth.signIn()
+        assertEquals("o app confere antes de chamar", "Informe o seu e-mail.", app.auth.fieldError("email"))
+        assertEquals("Informe a senha.", app.auth.fieldError("password"))
+        assertTrue(server.calls.isEmpty())
+
+        app.auth.email = "carla@odsign.com.br"
+        app.auth.password = "errada"
+        app.auth.signIn()
         assertEquals(SessionState.SignedOut, app.state)
-        assertTrue(app.loginError!!.contains("usuários das contas do ODSign"))
-        assertFalse(app.signingIn)
+        assertEquals("E-mail ou senha incorretos.", app.auth.fieldError("email"))
+        assertNull(app.auth.fieldError("password"))
+        assertNull(app.auth.error)
+        app.auth.edited("email")
+        assertNull("mexeu no campo, o erro some", app.auth.fieldError("email"))
+    }
+
+    @Test
+    fun refusedAccountShowsTheServerMessageOrTheAppText() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf("auth/login" to listOf(
+            403 to """{"message":"Este usuário está bloqueado. Fale com o administrador da conta.","code":"bloqueado"}""",
+            403 to """{"code":"conta"}""",
+        )))
+        val app = model(backgroundScope, mock = false, transport = server)
+        app.start()
+        app.auth.email = "ana@empresa.com"
+        app.auth.password = "segredo"
+        app.auth.signIn()
+        assertEquals("Este usuário está bloqueado. Fale com o administrador da conta.", app.auth.error)
+        app.auth.signIn()
+        assertTrue(app.auth.error!!.contains("usuários das contas do ODSign"))
+        assertEquals(SessionState.SignedOut, app.state)
+    }
+
+    @Test
+    fun googleConfirmAsksForThePasswordAndRepeatsTheCall() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf(
+            "auth/options" to listOf(options),
+            "auth/google" to listOf(
+                200 to """{"status":"confirm","email":"carla@odsign.com.br","message":"Você já tem uma conta. Digite a senha."}""",
+                422 to """{"message":"Senha incorreta.","errors":{"password":["Senha incorreta."]}}""",
+                200 to signedIn,
+            ),
+        ))
+        val tokens = MemoryTokens()
+        val app = model(backgroundScope, mock = false, transport = server, tokens = tokens)
+        app.start()
+        app.auth.loadOptions()
+        val google = FakeGoogle(GoogleSignInResult.Token("id-token-do-google"))
+
+        app.auth.continueWithGoogle(google)
+        assertEquals(listOf("web.apps.googleusercontent.com"), google.clientIds)
+        assertEquals("carla@odsign.com.br", app.auth.confirm?.email)
+        assertEquals("Você já tem uma conta. Digite a senha.", app.auth.confirm?.message)
+        assertFalse(server.body("auth/google").contains("password"))
+
+        app.auth.confirmGoogle()
+        assertEquals("Informe a senha.", app.auth.confirmError)
+        app.auth.confirmPassword = "errada"
+        app.auth.confirmGoogle()
+        assertEquals("Senha incorreta.", app.auth.confirmError)
+        assertNotNull(app.auth.confirm)
+
+        app.auth.confirmPassword = "certa"
+        app.auth.confirmGoogle()
+        val body = server.body("auth/google")
+        assertTrue("a mesma chamada, com a senha", body.contains("\"id_token\":\"id-token-do-google\"") && body.contains("\"password\":\"certa\""))
+        assertEquals(SessionState.SignedIn, app.state)
+        assertEquals("ods_token_novo", tokens.token)
+        assertNull(app.auth.confirm)
+    }
+
+    @Test
+    fun googleCancelledIsNotAnError() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf("auth/options" to listOf(options)))
+        val app = model(backgroundScope, mock = false, transport = server)
+        app.start()
+        app.auth.continueWithGoogle(FakeGoogle(GoogleSignInResult.Token("x")))
+        assertTrue("sem as opções, o Google não roda", server.calls.isEmpty())
+        app.auth.loadOptions()
+        app.auth.continueWithGoogle(FakeGoogle(GoogleSignInResult.Cancelled))
+        assertNull(app.auth.error)
+        assertNull(app.auth.busy)
+        app.auth.continueWithGoogle(FakeGoogle(GoogleSignInResult.Failed("Não foi possível entrar com o Google.")))
+        assertEquals("Não foi possível entrar com o Google.", app.auth.error)
+        assertFalse(server.calls.any { it.first == "auth/google" })
+    }
+
+    @Test
+    fun googleWithoutAccountOpensTheSignupWithoutPassword() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf(
+            "auth/options" to listOf(options),
+            "auth/google" to listOf(200 to """{"status":"signup","identity":"opaco-123","email":"ana@gmail.com","first_name":"Ana","last_name":"Souza"}"""),
+            "signup" to listOf(200 to """{"signup":"cad-1","email":"ana@gmail.com","identity":true}"""),
+            "signup/details" to listOf(200 to """{"message":"Código enviado.","masked":"(11) 9••••-4321","ttl":10,"resend_in":60}"""),
+            "signup/verify" to listOf(
+                422 to """{"message":"A confirmação do Google expirou.","code":"identity_expired","errors":{"password":["Crie uma senha para continuar."]}}""",
+                200 to signedIn,
+            ),
+        ))
+        val app = model(backgroundScope, mock = false, transport = server)
+        app.start()
+        app.auth.loadOptions()
+        app.auth.continueWithGoogle(FakeGoogle(GoogleSignInResult.Token("tok")))
+        assertEquals(AuthStep.SIGNUP_EMAIL, app.auth.step)
+        assertEquals("ana@gmail.com", app.auth.email)
+        assertEquals("opaco-123", app.auth.identity)
+        assertEquals("Ana", app.auth.firstName)
+
+        app.auth.submitSignupEmail()
+        assertTrue(server.body("signup").contains("\"identity\":\"opaco-123\""))
+        assertEquals(AuthStep.SIGNUP_DETAILS, app.auth.step)
+        assertTrue("a etapa 2 não pede senha", app.auth.withoutPassword)
+
+        app.auth.phone = "(11) 98765-4321"
+        app.auth.submitDetails()
+        assertFalse(server.body("signup/details").contains("password"))
+        assertTrue(server.body("signup/details").contains("\"phone\":\"+5511987654321\""))
+        assertEquals(AuthStep.SIGNUP_CODE, app.auth.step)
+
+        app.auth.code = "123456"
+        app.auth.verifySignup()
+        assertEquals("o Google venceu: volta à etapa 2 pedindo a senha", AuthStep.SIGNUP_DETAILS, app.auth.step)
+        assertFalse(app.auth.withoutPassword)
+        assertEquals("Crie uma senha para continuar.", app.auth.fieldError("password"))
+
+        app.auth.password = "nova-senha"
+        app.auth.submitDetails()
+        assertTrue(server.body("signup/details").contains("\"password\":\"nova-senha\""))
+        app.auth.code = "123456"
+        app.auth.verifySignup()
+        assertEquals(SessionState.SignedIn, app.state)
+    }
+
+    @Test
+    fun signupInThreeSteps() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf(
+            "auth/options" to listOf(options),
+            "signup" to listOf(
+                422 to """{"message":"Já existe uma conta com este e-mail.","code":"exists","errors":{"email":["Já existe uma conta com este e-mail."]}}""",
+                200 to """{"signup":"cad-1","email":"ana@empresa.com","identity":false}""",
+            ),
+            "signup/details" to listOf(200 to """{"message":"Código enviado por SMS para (11) 9••••-4321.","masked":"(11) 9••••-4321","ttl":10,"resend_in":45}"""),
+            "signup/resend" to listOf(200 to """{"message":"Código reenviado.","masked":"(11) 9••••-4321","ttl":10,"resend_in":60}"""),
+            "signup/verify" to listOf(
+                422 to """{"message":"Código inválido.","errors":{"code":["Código inválido."]}}""",
+                200 to signedIn,
+            ),
+        ))
+        val tokens = MemoryTokens()
+        val app = model(backgroundScope, mock = false, transport = server, tokens = tokens)
+        app.start()
+        app.auth.loadOptions()
+        app.auth.startSignup()
+        assertEquals(AuthStep.SIGNUP_EMAIL, app.auth.step)
+
+        app.auth.email = "carla@odsign.com.br"
+        app.auth.submitSignupEmail()
+        assertEquals("Já existe uma conta com este e-mail.", app.auth.existing)
+        app.auth.backToLogin(app.auth.email)
+        assertEquals(AuthStep.LOGIN, app.auth.step)
+        assertEquals("carla@odsign.com.br", app.auth.email)
+
+        app.auth.startSignup()
+        app.auth.email = "ana@empresa.com"
+        app.auth.marketing = true
+        app.auth.submitSignupEmail()
+        assertTrue(server.body("signup").contains("\"marketing\":true"))
+        assertFalse(server.body("signup").contains("identity"))
+        assertEquals(AuthStep.SIGNUP_DETAILS, app.auth.step)
+        assertFalse(app.auth.withoutPassword)
+
+        app.auth.submitDetails()
+        assertEquals("Informe o nome.", app.auth.fieldError("first_name"))
+        assertEquals("Informe o celular com DDD.", app.auth.fieldError("phone"))
+        assertEquals("Crie uma senha.", app.auth.fieldError("password"))
+        app.auth.firstName = "Ana"
+        app.auth.lastName = "Souza"
+        app.auth.phone = "1198765"
+        app.auth.password = "12345"
+        app.auth.submitDetails()
+        assertEquals("Informe um celular válido, com DDD.", app.auth.fieldError("phone"))
+        assertEquals("A senha precisa ter pelo menos 6 caracteres.", app.auth.fieldError("password"))
+        app.auth.phone = "(11) 98765-4321"
+        app.auth.password = "123456"
+        app.auth.submitDetails()
+        val details = server.body("signup/details")
+        assertTrue(details.contains("\"signup\":\"cad-1\"") && details.contains("\"first_name\":\"Ana\"") && details.contains("\"password\":\"123456\""))
+        assertFalse("empresa em branco não vai", details.contains("company"))
+        assertEquals(AuthStep.SIGNUP_CODE, app.auth.step)
+        assertEquals("(11) 9••••-4321", app.auth.masked)
+        assertEquals(45, app.auth.resendIn)
+
+        app.auth.resendSignupCode()
+        assertEquals(60, app.auth.resendIn)
+        assertEquals(2, app.auth.codeRound)
+
+        app.auth.code = "999999"
+        app.auth.verifySignup()
+        assertEquals("Código inválido.", app.auth.fieldError("code"))
+        app.auth.changePhone()
+        assertEquals(AuthStep.SIGNUP_DETAILS, app.auth.step)
+        assertEquals("(11) 98765-4321", app.auth.phone)
+        app.auth.submitDetails()
+        app.auth.code = "123456"
+        app.auth.verifySignup()
+        assertTrue(server.body("signup/verify").contains("\"device\":{"))
+        assertEquals(SessionState.SignedIn, app.state)
+        assertEquals("ods_token_novo", tokens.token)
+    }
+
+    @Test
+    fun expiredSignupGoesBackToTheStart() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf(
+            "signup" to listOf(200 to """{"signup":"cad-1","email":"ana@empresa.com","identity":false}"""),
+            "signup/details" to listOf(422 to """{"message":"O cadastro expirou. Comece de novo.","code":"expired","errors":{"signup":["O cadastro expirou. Comece de novo."]}}"""),
+        ))
+        val app = model(backgroundScope, mock = false, transport = server)
+        app.start()
+        app.auth.startSignup()
+        app.auth.email = "ana@empresa.com"
+        app.auth.submitSignupEmail()
+        app.auth.firstName = "Ana"
+        app.auth.lastName = "Souza"
+        app.auth.phone = "(11) 98765-4321"
+        app.auth.password = "123456"
+        app.auth.submitDetails()
+        assertEquals(AuthStep.SIGNUP_EMAIL, app.auth.step)
+        assertEquals("O cadastro expirou. Comece de novo.", app.auth.error)
+    }
+
+    @Test
+    fun passwordResetSignsIn() = runTest(UnconfinedTestDispatcher()) {
+        val server = AuthServer(mapOf(
+            "auth/password/code" to listOf(200 to """{"message":"Se houver uma conta, enviamos o código.","ttl":10,"resend_in":60}"""),
+            "auth/password/reset" to listOf(
+                422 to """{"message":"Código inválido ou expirado.","errors":{"code":["Código inválido ou expirado."]}}""",
+                200 to signedIn,
+            ),
+        ))
+        val tokens = MemoryTokens()
+        val app = model(backgroundScope, mock = false, transport = server, tokens = tokens)
+        app.start()
+        app.auth.email = "carla@odsign.com.br"
+        app.auth.startPasswordReset()
+        assertEquals(AuthStep.FORGOT_EMAIL, app.auth.step)
+        app.auth.sendResetCode()
+        assertEquals(AuthStep.FORGOT_RESET, app.auth.step)
+        assertEquals("{\"email\":\"carla@odsign.com.br\"}", server.body("auth/password/code"))
+        assertEquals(60, app.auth.resendIn)
+
+        app.auth.code = "12"
+        app.auth.password = "abc"
+        app.auth.resetPassword()
+        assertEquals("Informe o código de 6 dígitos.", app.auth.fieldError("code"))
+        assertEquals("A senha precisa ter pelo menos 6 caracteres.", app.auth.fieldError("password"))
+
+        app.auth.code = "000000"
+        app.auth.password = "nova-senha"
+        app.auth.resetPassword()
+        assertEquals("Código inválido ou expirado.", app.auth.fieldError("code"))
+        app.auth.sendResetCode(resend = true)
+        assertEquals("reenviar limpa o código", "", app.auth.code)
+        assertEquals(AuthStep.FORGOT_RESET, app.auth.step)
+
+        app.auth.code = "123456"
+        app.auth.resetPassword()
+        assertTrue(server.body("auth/password/reset").contains("\"code\":\"123456\""))
+        assertEquals(SessionState.SignedIn, app.state)
+        assertEquals("ods_token_novo", tokens.token)
+        assertEquals(AuthStep.LOGIN, app.auth.step)
+    }
+
+    @Test
+    fun backWalksTheStepsAndSignOutReturnsToTheLogin() = runTest(UnconfinedTestDispatcher()) {
+        val app = model(backgroundScope)
+        app.start()
+        app.auth.startSignup()
+        assertTrue(app.auth.back())
+        assertEquals(AuthStep.LOGIN, app.auth.step)
+        assertFalse("no login, o voltar fecha o app", app.auth.back())
+        app.auth.email = "carla@odsign.com.br"
+        app.auth.startPasswordReset()
+        app.auth.password = "rascunho"
+        app.signOut()
+        assertEquals(SessionState.SignedOut, app.state)
+        assertEquals(AuthStep.LOGIN, app.auth.step)
+        assertEquals("", app.auth.password)
+        assertEquals("o e-mail fica para a próxima entrada", "carla@odsign.com.br", app.auth.email)
     }
 
     @Test

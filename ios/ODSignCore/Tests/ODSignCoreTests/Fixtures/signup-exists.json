@@ -1,0 +1,9 @@
+{
+    "message": "Este e-mail já tem conta no ODSign. Entre com ele.",
+    "code": "exists",
+    "errors": {
+        "email": [
+            "Este e-mail já tem conta no ODSign. Entre com ele."
+        ]
+    }
+}

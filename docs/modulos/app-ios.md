@@ -4,9 +4,13 @@ Como o app iOS funciona por dentro: o login do aparelho, a API do app, o push, o
 o código em `ios/` e o caminho até a App Store sem Mac. Estratégia e regras da Apple:
 [`docs/estrategia-app-ios.md`](../estrategia-app-ios.md). Comandos: [`ios/README.md`](../../ios/README.md).
 
-## 1. Login do app (PKCE + código de uso único)
+## 1. Login do app
 
-O app nunca vê a senha: abre o login de sempre no navegador do sistema e recebe um token próprio do aparelho.
+Desde 30/11/2026, login, cadastro e nova senha são **nas telas do app** (e-mail e senha, Iniciar sessão com a Apple,
+Continuar com o Google), pela API em [`app-login.md`](app-login.md). O login pelo navegador abaixo (PKCE + código de
+uso único) continua no servidor para as versões já publicadas.
+
+O login antigo nunca via a senha: abria o login de sempre no navegador do sistema e recebia um token próprio do aparelho.
 
 ```
 App                          app.odsign.com.br                                              API do app
@@ -119,7 +123,7 @@ links de assinatura (`/assinar`, `ods.li`) **não** abrem no app: o signatário 
 | `ODSignCore/` | Pacote Swift só com Foundation: modelos da API (`Models`), cliente (`API/APIClient`, erros em português, multipart), PKCE e SHA-256 puro (`Auth`), regras e textos (`Domain`: situações, formas de envio e de autenticação, telefone igual ao `App\Support\Phone`, datas em pt-BR), dados de exemplo e servidor falso (`Mock`). Testes com as respostas reais da API em `Tests/ODSignCoreTests/Fixtures`. |
 | `ODSign/App` | Entrada, `AppModel` (sessão, navegação, push, Face ID), Keychain, configuração. |
 | `ODSign/Design` | Paleta, tipografia nativa com Dynamic Type, ícones Bootstrap Icons (`Icon`, com os nomes do app web), componentes (pílula de situação, cartões, botões raio 8, alertas de canto reto), telas do sistema (Safari, compartilhar, scanner, PDF). |
-| `ODSign/Features` | Login, Início, Envelopes (lista, detalhes, anular, histórico), Enviar (documentos, destinatários, contatos), Notificações, Conta (Face ID, notificações, ajuda, sair, excluir). |
+| `ODSign/Features` | Login (`Login/`: entrar, criar conta, nova senha, Apple e Google; `AuthComponents` com os campos), Início, Envelopes (lista, detalhes, anular, histórico), Enviar (documentos, destinatários, contatos), Notificações, Conta (Face ID, notificações, ajuda, sair, excluir). |
 | `ODSign/Resources` | Catálogo (ícone do app claro/escuro/tingido, logotipos, cores e, em `Icons`, os ícones gerados por `scripts/icons/build.mjs`), fontes e licenças OFL, `PrivacyInfo.xcprivacy`. |
 | `ODSign/Supporting` | Entitlements (push e associated domains; Info.plist gerado pelo XcodeGen). |
 | `ODSignTests`, `ODSignUITests` | Testes no simulador (estado do app; telas com os dados de exemplo e as capturas da loja). |

@@ -383,6 +383,38 @@ class Notifier
     }
 
     /**
+     * Código para criar uma nova senha pelo app do celular (Esqueci minha senha nas telas do app,
+     * docs/modulos/app-login.md). Sai na hora: a falha não aparece para a pessoa, que recebe sempre a mesma resposta.
+     *
+     * @param  array<string, string|null>  $values  codigo, nome, minutos
+     */
+    public function passwordCode(string $to, array $values): void
+    {
+        $app = config('app.name');
+        $mail = new EnvelopeNotification(
+            'Código para criar uma nova senha: '.$values['codigo'],
+            'Crie uma nova senha',
+            array_filter([
+                ($values['nome'] ?? null) ? "Olá, {$values['nome']}." : null,
+                'Recebemos no app do '.$app.' um pedido para criar uma nova senha para a sua conta.',
+                'Se você não pediu, ignore este e-mail: sem o código, a sua senha continua a mesma.',
+            ]),
+            note: 'Digite este código só no app do '.$app.'. A equipe do '.$app.' nunca pede este código por telefone, e-mail ou WhatsApp.',
+            icon: 'codigo',
+            lead: 'Digite este código no app para criar a nova senha. Ele vale por '.($values['minutos'] ?? VerificationCodes::TTL_MINUTES).' minutos.',
+            code: (string) $values['codigo'],
+            noteTitle: 'Não compartilhe este código',
+        );
+        try {
+            Mail::to($to)->send($mail);
+        } catch (\Throwable $e) {
+            Log::warning('Falha ao enviar o código de nova senha por e-mail', ['error' => self::safeError($e)]);
+
+            throw new \RuntimeException('Não foi possível enviar o código por e-mail agora. Tente de novo em instantes.');
+        }
+    }
+
+    /**
      * E-mail de teste de Superadmin › Integrações › E-mail, no mesmo layout dos avisos. Sai na hora (não pela fila),
      * com a configuração já aplicada pelo chamador, para o resultado aparecer na tela.
      *

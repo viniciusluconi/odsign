@@ -1,5 +1,40 @@
 # Histórico de versões
 
+## [1.1.9] — 30/11/2026
+
+### Notas da revisão
+
+Esta versão lança o app do ODSign para Android, com login por e-mail e senha ou Google (sem código por SMS) e push pelo Firebase. Quem assina pode passar por várias formas de autenticação em sequência, e a mensagem privada sai do app, dos e-mails e da API.
+
+O Starter fica grátis por um ano, só com envio por e-mail. Documento pessoal e selfie passam aos planos pagos. Há correções em modelos, envios em massa, contatos e lembretes. As Configurações ganham páginas próprias de Assinatura e Segurança, e salvar em Superadmin › Integrações deixa de dar erro 403.
+
+No deploy, rode as migrações, que apagam a mensagem privada e estendem as contas nos dias grátis, e recrie os containers. No .env, defina o FCM_SERVICE_ACCOUNT e, após publicar o app, o ANDROID_CERT_SHA256.
+
+### Alterações realizadas
+
+- Lançamento do app do ODSign para Android (Android 9 ou superior), com as telas e regras do app do iPhone: Início, Envelopes, Enviar, Notificações e Conta
+- Login no app do Android com e-mail e senha ou Google, sem código por SMS, e abertura de links do app pelo /.well-known/assetlinks.json (ANDROID_CERT_SHA256)
+- Push no Android pelo Firebase, desligado até a configuração (FCM_SERVICE_ACCOUNT no servidor)
+- Correção do Entrar, que fechava o app no Android 9 a 12
+- Combinação de várias formas de autenticação por signatário (desenho, documento, selfie e código), feitas em sequência na assinatura
+- Aceite de auth_methods[] e de subject opcional na API
+- Remoção da mensagem privada do destinatário no banco, nos e-mails e na API
+- Starter grátis por 365 dias só com envio por e-mail, sem WhatsApp e SMS, e extensão das contas ainda nos dias grátis
+- Retirada do documento pessoal e da selfie da base, com cadeado nos planos pagos
+- Exigência de conta e documento em modelos e envios em massa, sem criar nem anular o mesmo lote duas vezes
+- Ligação de contatos só à mesma pessoa, vez pendente no Início e nomes de anexos sem caracteres invisíveis
+- Limite de lembretes por vez na ordem, também no Preparar, e correções no envio e nas ações em lote
+- Validade do código por SMS só no celular que o recebeu e busca da conta do Google pelo e-mail sem diferenciar maiúsculas
+- Páginas próprias de Assinatura e de Segurança nas Configurações, separadas do Meu perfil
+- Correção do erro 403 ao salvar em Superadmin › Integrações, com a exclusão no WAF restrita aos campos de segredo
+- Componentes próprios no Superadmin para a situação das integrações, a frase do log de atividades e as ações de salvar
+- Novos componentes no kit de interface (título que abre e fecha, painel de lista e pílula de alternância), cadeado de plano na linha e menu lateral revisado
+- Correções de acessibilidade e de celular apontadas nas revisões de interface de 27/11/2026
+- Liberação do ajuste de design ao vivo (HMR) só para o superadmin em produção, pelo cookie conferido pelo Caddy
+- Prevenção de processos zumbis nos containers PHP (tini como init) e manutenção automática do git sem rodar em segundo plano
+- Atualização dos textos de referência do assistente sobre as telas do app
+- Atualização da documentação de módulos, interface, integrações, instalação e estratégia comercial, com os textos da página na Play Store
+
 ## [1.1.8] — 27/11/2026
 
 ### Notas da revisão

@@ -46,6 +46,31 @@ class GoogleLogin
     /** E-mail sem conta com Entrar com o Google desligado no padrão global: não cria conta pelo Google. */
     public const SIGNUP_OFF = 'Criar a conta com o Google não está disponível. Use o cadastro com e-mail e senha.';
 
+    /** Provedor do vínculo (user_identities.provider). Iniciar sessão com a Apple usa as mesmas regras (AppleLogin). */
+    protected function provider(): string
+    {
+        return UserIdentity::GOOGLE;
+    }
+
+    /** Funcionalidade que libera a forma de entrar. */
+    protected function feature(): string
+    {
+        return 'login.google';
+    }
+
+    /** Textos das recusas, com o nome do provedor. */
+    protected function message(string $key): string
+    {
+        return match ($key) {
+            'unverified' => 'O Google não confirmou este e-mail. Entre com o e-mail e a senha.',
+            'lost' => 'Não encontramos a conta ligada a este Google. Fale com o suporte.',
+            'signup_off' => self::SIGNUP_OFF,
+            'other' => self::OTHER_GOOGLE,
+            'taken' => self::TAKEN,
+            'feature_off' => 'Entrar com o Google não está liberado para a sua conta. Entre com o e-mail e a senha.',
+        };
+    }
+
     /**
      * @param  bool  $retry  dois retornos ao mesmo tempo: quem perde a corrida pelo índice único decide de novo (uma vez)
      * @return array{0: string, 1: User|null, 2: string|null} [resultado, usuário, mensagem da recusa]
@@ -53,13 +78,13 @@ class GoogleLogin
     public function resolve(GoogleProfile $profile, bool $retry = true): array
     {
         if (! $profile->emailVerified) {
-            return [self::REFUSE, null, 'O Google não confirmou este e-mail. Entre com o e-mail e a senha.'];
+            return [self::REFUSE, null, $this->message('unverified')];
         }
-        $identity = UserIdentity::where('provider', UserIdentity::GOOGLE)->where('subject', $profile->subject)->first();
+        $identity = UserIdentity::where('provider', $this->provider())->where('subject', $profile->subject)->first();
         if ($identity) {
             $user = User::find($identity->user_id);
             if (! $user) {
-                return [self::REFUSE, null, 'Não encontramos a conta ligada a este Google. Fale com o suporte.'];
+                return [self::REFUSE, null, $this->message('lost')];
             }
 
             return ($refusal = $this->refusal($user)) ? [self::REFUSE, $user, $refusal] : [self::LOGIN, $user, null];
@@ -72,7 +97,7 @@ class GoogleLogin
             return match (true) {
                 ! app(SignupService::class)->available() => [self::REFUSE, null, 'Não encontramos uma conta com '.$profile->email.'. Fale com o administrador da sua empresa.'],
                 // A conta nova nasce sem ajustes: vale o padrão global da funcionalidade.
-                ! $this->forNewAccounts() => [self::REFUSE, null, self::SIGNUP_OFF],
+                ! $this->forNewAccounts() => [self::REFUSE, null, $this->message('signup_off')],
                 default => [self::SIGNUP, null, null],
             };
         }
@@ -82,14 +107,14 @@ class GoogleLogin
         if ($refusal = $this->refusal($user)) {
             return [self::REFUSE, $user, $refusal];
         }
-        if ($user->identities()->where('provider', UserIdentity::GOOGLE)->exists()) {
-            // Já tem outro Google vinculado: o vínculo antigo continua valendo, este não entra.
-            return [self::REFUSE, $user, self::OTHER_GOOGLE];
+        if ($user->identities()->where('provider', $this->provider())->exists()) {
+            // Já tem outro Google (ou outra Apple) vinculado: o vínculo antigo continua valendo, este não entra.
+            return [self::REFUSE, $user, $this->message('other')];
         }
         if (self::invited($user)) {
             if (! $this->link($user, $profile, fresh: true)) {
                 // Outro retorno gravou o vínculo antes (índice único): decide de novo pelo que ficou gravado.
-                return $retry ? $this->resolve($profile, false) : [self::REFUSE, $user, self::TAKEN];
+                return $retry ? $this->resolve($profile, false) : [self::REFUSE, $user, $this->message('taken')];
             }
 
             return [self::LOGIN, $user, null];
@@ -114,8 +139,8 @@ class GoogleLogin
 
         return match ($this->linkedSubject($user)) {
             $profile->subject => null,
-            null => self::TAKEN,
-            default => self::OTHER_GOOGLE,
+            null => $this->message('taken'),
+            default => $this->message('other'),
         };
     }
 
@@ -133,7 +158,7 @@ class GoogleLogin
     /** Entrar com o Google no padrão global (Superadmin › Funcionalidades): o que vale para a conta que vai nascer. */
     public function forNewAccounts(): bool
     {
-        return app(FeatureManager::class)->enabledForAccount('login.google', null);
+        return app(FeatureManager::class)->enabledForAccount($this->feature(), null);
     }
 
     /**
@@ -148,7 +173,7 @@ class GoogleLogin
 
     protected function linkedSubject(User $user): ?string
     {
-        return $user->identities()->where('provider', UserIdentity::GOOGLE)->value('subject');
+        return $user->identities()->where('provider', $this->provider())->value('subject');
     }
 
     /** Motivo para não entrar (ou null): Superadmin, conta suspensa ou bloqueada, funcionalidade desligada. */
@@ -158,7 +183,7 @@ class GoogleLogin
             (bool) $user->is_superadmin => 'O Superadmin entra só com e-mail e senha.',
             $user->status === 'blocked' => 'Usuário bloqueado.',
             ! $user->canSignIn() => LoginController::NOTICES[$user->signInRefusal() ?? 'suspensa'] ?? LoginController::NOTICES['suspensa'],
-            ! feature('login.google', $user) => 'Entrar com o Google não está liberado para a sua conta. Entre com o e-mail e a senha.',
+            ! feature($this->feature(), $user) => $this->message('feature_off'),
             default => null,
         };
     }
@@ -184,7 +209,7 @@ class GoogleLogin
         return DB::transaction(function () use ($user, $profile, $fresh) {
             $identity = UserIdentity::create([
                 'user_id' => $user->id,
-                'provider' => UserIdentity::GOOGLE,
+                'provider' => $this->provider(),
                 'subject' => $profile->subject,
                 'email' => $profile->email,
                 'hosted_domain' => $profile->hostedDomain,
@@ -197,7 +222,12 @@ class GoogleLogin
                 DB::table('sessions')->where('user_id', $user->id)->delete();
             }
             $user->forceFill($changes)->saveQuietly();
-            ActivityLog::record('google_linked', $user, [], $user->activityLabel().' ('.$profile->email.')', system: true);
+            $label = $user->activityLabel().' ('.$profile->email.')';
+            if ($this->provider() === UserIdentity::APPLE) {
+                ActivityLog::record('apple_linked', $user, [], $label, system: true);
+            } else {
+                ActivityLog::record('google_linked', $user, [], $label, system: true);
+            }
 
             return $identity;
         });
@@ -205,6 +235,6 @@ class GoogleLogin
 
     public function touch(User $user): void
     {
-        $user->identities()->where('provider', UserIdentity::GOOGLE)->update(['last_used_at' => now()]);
+        $user->identities()->where('provider', $this->provider())->update(['last_used_at' => now()]);
     }
 }

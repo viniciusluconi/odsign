@@ -1,6 +1,7 @@
 package br.com.odsign.app
 
 import android.Manifest
+import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -14,7 +15,16 @@ import android.util.Base64
 import androidx.biometric.BiometricManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import br.com.odsign.core.models.DeviceUpdate
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
@@ -108,6 +118,39 @@ class KeystoreTokenStore(context: Context) : TokenStore {
         const val ALIAS = "odsign-device-token"
         const val TOKEN = "token"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
+    }
+}
+
+/**
+ * Continuar com o Google pelo Credential Manager do Android: a janela do Google (com a conta do aparelho) devolve o ID
+ * token emitido para o cliente Web do ODSign (`serverClientId`, de `GET /api/app/auth/options`), que o servidor confere.
+ * No Google Cloud, o cliente Android (pacote e SHA-1 do certificado) libera o app; sem ele, o Google recusa.
+ */
+class CredentialManagerGoogleSignIn(private val activity: Activity) : GoogleSignIn {
+    override suspend fun idToken(serverClientId: String): GoogleSignInResult {
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(GetSignInWithGoogleOption.Builder(serverClientId).build())
+            .build()
+        return try {
+            val credential = CredentialManager.create(activity).getCredential(activity, request).credential
+            if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                GoogleSignInResult.Token(GoogleIdTokenCredential.createFrom(credential.data).idToken)
+            } else {
+                GoogleSignInResult.Failed(FAILED)
+            }
+        } catch (_: GetCredentialCancellationException) {
+            GoogleSignInResult.Cancelled
+        } catch (_: NoCredentialException) {
+            GoogleSignInResult.Failed("Nenhuma conta Google neste aparelho. Adicione uma conta nas configurações do Android ou entre com o e-mail e a senha.")
+        } catch (_: GetCredentialException) {
+            GoogleSignInResult.Failed(FAILED)
+        } catch (_: GoogleIdTokenParsingException) {
+            GoogleSignInResult.Failed(FAILED)
+        }
+    }
+
+    private companion object {
+        const val FAILED = "Não foi possível entrar com o Google. Tente de novo ou entre com o e-mail e a senha."
     }
 }
 

@@ -36,14 +36,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Volta do login (odsign://entrar?code=…): sem o verificador PKCE, o código não serve a mais ninguém. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="odsign" android:host="entrar" />
-            </intent-filter>
-
             <!-- App Links do app.odsign.com.br (o /.well-known/assetlinks.json do servidor libera o app). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />

@@ -26,12 +26,13 @@ import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTextarea from '@/Components/ui/UiTextarea.vue';
 import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
 import IntegrationHealth, { integrationSituation, type IntegrationState } from '@/Components/Superadmin/IntegrationHealth.vue';
 
 interface I { type: string; active: boolean; credentials: Record<string, string | null>; last_tested_at: string | null; last_test_ok: boolean | null; last_error: string | null }
 interface FreeTsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
-const props = defineProps<{ integrations: Record<string, I>; openai: { callback: string; connected: boolean; selected: boolean }; webhookUrl: string; conversionFeeds: { user: string; google: string; microsoft: string; counts: Record<string, Record<string, number>> }; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; oauthClients: OAuthClientRow[] }>();
+const props = defineProps<{ integrations: Record<string, I>; openai: { callback: string; connected: boolean; selected: boolean }; webhookUrl: string; conversionFeeds: { user: string; google: string; microsoft: string; counts: Record<string, Record<string, number>> }; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; apple: { bundle_id: string; team_id: string | null }; oauthClients: OAuthClientRow[] }>();
 
 /** Grupos da visão geral, na ordem em que aparecem. */
 const GROUPS = [
@@ -56,6 +57,7 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'asaas', group: 'platform', name: 'Asaas', title: 'Asaas (cobranças)', description: 'Assinaturas, cobranças avulsas, boleto/PIX e suspensão automática por inadimplência.', icon: CreditCard },
     { type: 's3', group: 'platform', name: 'Armazenamento S3', title: 'Armazenamento S3 / compatível', description: 'Documentos e PDFs assinados em AWS S3, MinIO, Cloudflare R2, Wasabi e similares.', icon: HardDrive },
     { type: 'google', group: 'platform', name: 'Google', title: 'Google (Continuar com o Google)', description: 'Entrar e criar conta com a conta Google, pelo OAuth com PKCE: só nome e e-mail, nenhum token guardado.', icon: LogIn },
+    { type: 'apple', group: 'platform', name: 'Apple', title: 'Apple (Iniciar sessão com a Apple)', description: 'Entrar e criar conta com a Apple ID no app do iPhone: só nome e e-mail; o acesso é revogado na Apple quando a conta é excluída.', icon: LogIn },
     { type: 'freetsa', group: 'proofs', name: 'FreeTSA', title: 'Carimbo do tempo — FreeTSA (RFC 3161)', description: 'Carimbo do tempo independente sobre o PDF final de cada envelope concluído (só o SHA-256 sai do servidor).', icon: Clock },
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
@@ -148,6 +150,7 @@ const OFF_IMPACT: Record<string, string> = {
     microsoft_ads: 'o arquivo de conversões da Microsoft Ads deixa de ser servido e nada novo entra nele.',
     s3: 'os documentos voltam para o disco deste servidor, e os que já estão no S3 ficam inacessíveis pelo ODSign.',
     google: 'o botão Continuar com o Google some do login e do cadastro; quem entrava por ele usa a senha (ou Esqueci minha senha) ou o código por SMS.',
+    apple: 'o botão Iniciar sessão com a Apple some do app do iPhone; quem entrava por ele usa a senha (ou Esqueci minha senha).',
     freetsa: 'os envelopes concluídos a partir de agora saem sem o carimbo do tempo (os já carimbados não mudam).',
     icp_seal: 'os envelopes concluídos a partir de agora saem sem o selo ICP-Brasil da operadora e a trilha diz só "eletronicamente" (os já selados não mudam).',
     webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
@@ -387,6 +390,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                         <template v-else-if="current.type === 'google'">
                             <UiInput id="google-client-id" v-model="forms.google.credentials.client_id" label="Client ID" placeholder="000000000000-abc.apps.googleusercontent.com" autocomplete="off" :error="credError('client_id')" />
                             <UiInput id="google-client-secret" v-model="forms.google.credentials.client_secret" label="Client secret" placeholder="GOCSPX-..." autocomplete="off" :error="credError('client_secret')" />
+                            <UiInput id="google-ios-client-id" v-model="forms.google.credentials.ios_client_id" label="Client ID do app do iPhone (cliente do tipo iOS, opcional)" placeholder="000000000000-ios.apps.googleusercontent.com" autocomplete="off" :error="credError('ios_client_id')" />
                             <div class="space-y-2 rounded-sm border border-ink-100 bg-surface-muted p-3">
                                 <UiCopyField :value="google.redirect_uri" what="Endereço de retorno" label="URI de redirecionamento autorizado (cliente OAuth do tipo Aplicativo da Web)" />
                                 <UiCopyField :value="googleHomepage" what="Endereço" label="Página inicial pública para Google Auth Platform › Branding" />
@@ -394,6 +398,16 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <p class="text-xs text-ink-700">Verifique o domínio <b>{{ google.domain }}</b> no <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer" class="text-accent-600 underline">Search Console</a> com uma conta proprietária ou editora do projeto OAuth. Depois confira a página inicial em <a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer" class="text-accent-600 underline">Branding</a> e reenvie a verificação.</p>
                             </div>
                             <p class="text-xs text-ink-700">Escopos só openid, email e profile (não sensíveis). Para o nome e o logotipo aparecerem na tela do Google, faça a verificação da marca. Com a integração ligada, o botão Continuar com o Google aparece no login e no cadastro.</p>
+                        </template>
+                        <template v-else-if="current.type === 'apple'">
+                            <UiInput id="apple-team-id" v-model="forms.apple.credentials.team_id" label="Team ID" :placeholder="apple.team_id ?? 'ABCDE12345'" autocomplete="off" :help="apple.team_id ? 'Vazio usa o IOS_TEAM_ID do servidor.' : undefined" :error="credError('team_id')" />
+                            <UiInput id="apple-key-id" v-model="forms.apple.credentials.key_id" label="Key ID" placeholder="ABCDE12345" autocomplete="off" :error="credError('key_id')" />
+                            <UiTextarea id="apple-private-key" v-model="forms.apple.credentials.private_key" label="Chave (.p8)" :rows="4" placeholder="-----BEGIN PRIVATE KEY-----" autocomplete="off" :error="credError('private_key')" />
+                            <div class="space-y-2 rounded-sm border border-ink-100 bg-surface-muted p-3">
+                                <UiCopyField :value="apple.bundle_id" what="Bundle ID" label="App (Bundle ID) com a capacidade Sign in with Apple" />
+                                <p class="text-xs text-ink-700">No <a href="https://developer.apple.com/account/resources/identifiers/list" target="_blank" rel="noopener noreferrer" class="text-accent-600 underline">Apple Developer</a>, ligue Sign in with Apple no identificador do app e crie uma chave (Keys) com o serviço Sign in with Apple para este app. Cole aqui o Key ID e o conteúdo do arquivo AuthKey_….p8.</p>
+                            </div>
+                            <p class="text-xs text-ink-700">Só nome e e-mail (às vezes o de retransmissão da Apple). Com a integração ligada, o botão Iniciar sessão com a Apple aparece no login e no cadastro do app do iPhone.</p>
                         </template>
                         <template v-else-if="current.type === 'google_ads' || current.type === 'microsoft_ads'">
                             <p class="text-sm text-ink-700">

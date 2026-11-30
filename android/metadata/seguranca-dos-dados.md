@@ -10,14 +10,15 @@ dados como operador do cliente; prestadores que processam em nome do ODSign não
 **Os dados são criptografados em trânsito?** Sim (só HTTPS; texto puro desligado). **O usuário pode pedir a exclusão?**
 Sim: Conta › Excluir minha conta no app e pela web (link da página de exclusão: `https://odsign.com.br/privacidade`,
 decisão do dono em 30/11/2026; a política precisa explicar o pedido de exclusão também para o Android e pela web).
-**Criação de contas:** o app não permite criar conta; o login usa contas criadas fora dele, por contas profissionais ou
-corporativas.
+**Criação de contas:** o app permite criar conta (desde o login nativo de 30/11/2026: e-mail, nome, sobrenome, celular
+confirmado por SMS, empresa opcional e senha, ou a conta Google) e entrar com e-mail e senha ou com o Google. Revisar
+estas respostas e a Política de privacidade com o dono antes do próximo envio.
 
 | Tipo de dado (categoria do Google) | Coletado | Compartilhado | Opcional | Finalidade |
 |---|---|---|---|---|
 | Informações pessoais › Nome | Sim | Não | Não (é a conta) | Funcionalidade do app, gerenciamento da conta |
 | Informações pessoais › Endereço de e-mail | Sim | Não | Não | Funcionalidade do app, gerenciamento da conta |
-| Informações pessoais › Número de telefone (destinatários com WhatsApp ou SMS) | Sim | Não | Sim | Funcionalidade do app |
+| Informações pessoais › Número de telefone (celular do cadastro, confirmado por SMS; destinatários com WhatsApp ou SMS) | Sim | Não | Não (no cadastro) | Funcionalidade do app, gerenciamento da conta |
 | Fotos e vídeos › Fotos (fotos e digitalizações escolhidas viram o documento enviado) | Sim | Não | Sim | Funcionalidade do app |
 | Arquivos e documentos (documentos enviados para assinatura) | Sim | Não | Não | Funcionalidade do app |
 | IDs do dispositivo ou outros (token do push, só com o push ligado) | Sim | Não | Sim | Funcionalidade do app |

@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\UserDevice;
 use App\Services\Notifications\NotificationCenter;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\LoginHelpers;
 use Tests\TestCase;
 
 /**
@@ -16,6 +17,8 @@ use Tests\TestCase;
  */
 class MobileAppFixturesTest extends TestCase
 {
+    use LoginHelpers;
+
     protected array $written = [];
 
     protected function save(string $name, TestResponse $response): array
@@ -85,6 +88,25 @@ class MobileAppFixturesTest extends TestCase
         $this->assertNotSame($colleague->id, $sender->id);
         if (getenv('MOBILE_FIXTURES_OUT')) {
             $this->assertCount(11, $this->written);
+        }
+    }
+
+    /** Login, cadastro e nova senha nas telas do app (docs/modulos/app-login.md). */
+    public function test_auth_shapes_for_the_apps(): void
+    {
+        $this->signupReady();
+        $this->withHeaders(['Accept' => 'application/json']);
+        $this->save('auth-options', $this->getJson('/api/app/auth/options?platform=ios')->assertOk());
+        User::factory()->create(['name' => 'Carla Dias', 'email' => 'carla@empresa.test']);
+        $this->save('auth-signed-in', $this->postJson('/api/app/auth/login', ['email' => 'carla@empresa.test', 'password' => 'password', 'device' => ['platform' => 'ios', 'name' => 'iPhone']])->assertOk());
+        $this->save('auth-invalid', $this->postJson('/api/app/auth/login', ['email' => 'carla@empresa.test', 'password' => 'errada'])->assertStatus(422));
+        $this->save('password-code', $this->postJson('/api/app/auth/password/code', ['email' => 'carla@empresa.test'])->assertOk());
+        $this->save('signup-exists', $this->postJson('/api/app/signup', ['email' => 'carla@empresa.test'])->assertStatus(422));
+        $start = $this->save('signup-start', $this->postJson('/api/app/signup', ['email' => 'bia@empresa.test'])->assertOk());
+        $this->save('signup-code', $this->postJson('/api/app/signup/details', ['signup' => $start['signup'], 'first_name' => 'Bia', 'last_name' => 'Souza', 'phone' => '(11) 98765-4321', 'password' => '123456'])->assertOk());
+        $this->save('signup-expired', $this->postJson('/api/app/signup/verify', ['signup' => 'vencido', 'code' => '123456'])->assertStatus(422));
+        if (getenv('MOBILE_FIXTURES_OUT')) {
+            $this->assertCount(8, $this->written);
         }
     }
 }

@@ -15,6 +15,7 @@ export const ACTION_LABELS: Record<string, string> = {
     login: 'entrou no sistema',
     logout: 'saiu do sistema',
     google_linked: 'vinculou o Google em',
+    apple_linked: 'vinculou a Apple em',
     google_unlinked: 'desvinculou o Google de',
     user_invited: 'enviou o convite para o',
     password_link_sent: 'enviou o link para criar nova senha ao',
