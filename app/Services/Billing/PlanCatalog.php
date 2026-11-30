@@ -379,8 +379,13 @@ class PlanCatalog
     }
 
     /** "1 dia", "14 dias". */
+    /** Dias em texto; anos inteiros (365, 730...) em anos: "1 ano", como no plano gratuito. */
     public static function days(int $n): string
     {
+        if ($n >= 365 && $n % 365 === 0) {
+            return $n === 365 ? '1 ano' : ($n / 365).' anos';
+        }
+
         return $n === 1 ? '1 dia' : $n.' dias';
     }
 

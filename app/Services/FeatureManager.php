@@ -18,9 +18,10 @@ class FeatureManager
      * Funcionalidades que fazem parte do próprio produto e que todo plano tem (decisão de 14/11/2026): não são ligadas nem
      * desligadas por plano (Superadmin › Planos as mostra fixas e ignora ajuste de plano gravado), não aparecem como
      * diferença entre os planos no site nem em Plano e cobrança, que as listam em "Incluído em todos os planos". Seguem
-     * valendo o padrão global e os ajustes de conta e de usuário (casos especiais).
+     * valendo o padrão global e os ajustes de conta e de usuário (casos especiais). Documento pessoal e selfie saíram da
+     * base em 30/11/2026: o plano gratuito assina só com link pessoal, assinatura manuscrita e código por e-mail.
      */
-    public const BASE = ['envelopes.send', 'contacts', 'auth_document', 'auth_selfie', 'login.google', 'login.sms'];
+    public const BASE = ['envelopes.send', 'contacts', 'login.google', 'login.sms'];
 
     /**
      * Funcionalidades que dependem de outra: só valem com ela ligada (no app, no site e em Plano e cobrança). O envio em

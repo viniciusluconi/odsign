@@ -99,17 +99,17 @@ class PlanPresentationTest extends TestCase
     public function test_superadmin_cannot_switch_base_features_per_plan(): void
     {
         $firma = Plan::where('name', 'Team')->first();
-        FeatureOverride::create(['feature_key' => 'auth_selfie', 'scope' => 'plan', 'scope_id' => $firma->id, 'enabled' => false]);
+        FeatureOverride::create(['feature_key' => 'login.google', 'scope' => 'plan', 'scope_id' => $firma->id, 'enabled' => false]);
         $this->actingAs(User::factory()->superadmin()->create());
 
         $this->get(route('superadmin.plans.index'))->assertInertia(fn (Assert $p) => $p
             ->where('features', fn ($features) => collect($features)->firstWhere('key', 'contacts')['base'] === true && collect($features)->firstWhere('key', 'reports')['base'] === false)
-            ->where('plans', fn ($plans) => ! array_key_exists('auth_selfie', (array) collect($plans)->firstWhere('id', $firma->id)['features'])));
+            ->where('plans', fn ($plans) => ! array_key_exists('login.google', (array) collect($plans)->firstWhere('id', $firma->id)['features'])));
 
         $this->put(route('superadmin.plans.update', $firma), ['name' => 'Team', 'price' => 29.90, 'cycle' => 'monthly', 'active' => true, 'features' => ['contacts' => false, 'reports' => false]])->assertSessionHasNoErrors();
         $saved = FeatureOverride::where(['scope' => 'plan', 'scope_id' => $firma->id])->pluck('enabled', 'feature_key')->all();
         $this->assertArrayNotHasKey('contacts', $saved);
-        $this->assertArrayNotHasKey('auth_selfie', $saved, 'ajuste antigo numa funcionalidade de base é apagado');
+        $this->assertArrayNotHasKey('login.google', $saved, 'ajuste antigo numa funcionalidade de base é apagado');
         $this->assertFalse((bool) $saved['reports']);
     }
 }

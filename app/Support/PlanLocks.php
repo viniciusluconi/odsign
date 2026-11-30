@@ -16,7 +16,7 @@ use App\Services\FeatureManager;
 class PlanLocks
 {
     /** Recursos com cadeado no app (menu, Preparar e envio de arquivos). */
-    public const KEYS = ['templates', 'reports', 'folders', 'bulk_actions', 'access_code', 'signer_attachments', 'docx_conversion', 'bulk_send', 'reminders', 'webhooks'];
+    public const KEYS = ['templates', 'reports', 'folders', 'bulk_actions', 'access_code', 'auth_document', 'auth_selfie', 'signer_attachments', 'docx_conversion', 'bulk_send', 'reminders', 'webhooks'];
 
     /** Nome curto de cada recurso nas frases ("Modelos fazem parte do plano Business."). */
     public const NAMES = [
@@ -25,6 +25,8 @@ class PlanLocks
         'folders' => 'Pastas fazem',
         'bulk_actions' => 'Ações em lote fazem',
         'access_code' => 'O código de acesso faz',
+        'auth_document' => 'A autenticação por documento pessoal faz',
+        'auth_selfie' => 'A autenticação por selfie com documento faz',
         'signer_attachments' => 'Os documentos pedidos a quem assina fazem',
         'docx_conversion' => 'Arquivos do Word fazem',
         'bulk_send' => 'Os envios em massa fazem',

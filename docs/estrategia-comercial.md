@@ -16,16 +16,17 @@ lançamento (seções 3 a 5, guardadas como histórico) foram trocados no Supera
 | Para quem (texto do cartão) | experimentar o ODSign antes de contratar | autônomos, profissionais liberais e MEI | escritórios e pequenas empresas com equipe | empresas com volume alto e integrações | operações com grande volume de documentos |
 | Preço de tabela | grátis | R$ 34,52/mês | R$ 82,14/mês | R$ 177,38/mês | R$ 415,48/mês |
 | Com o desconto do plano (16%) | — | **R$ 29,00/mês** | **R$ 69,00/mês** | **R$ 149,00/mês** | **R$ 349,00/mês** |
-| Ciclo | 30 dias grátis, só no cadastro (`trial_days`) | mensal | mensal | mensal | mensal |
+| Ciclo | 1 ano grátis (365 dias desde 30/11/2026; eram 30), só no cadastro (`trial_days`) | mensal | mensal | mensal | mensal |
 | Envelopes/mês | 10 (eram 5) | 50 (eram 40) | 150 (eram 140) | 400 (eram 300) | 1.000 |
 | Preço por envelope | — | R$ 0,58 | R$ 0,46 | R$ 0,37 | R$ 0,35 |
+| WhatsApp/mês | 0 (só envio por e-mail, 30/11/2026) | ilimitado | ilimitado | ilimitado | ilimitado |
 | SMS/mês | 0 | 0 | 0 | 0 | 0 |
 | Selo e destaques | — | "Suporte com Agente IA" | **Recomendado** | — | "Volume sob medida acima de 1.000 envelopes" |
-| O que acrescenta ao plano anterior | formas de autenticação, contatos, lembretes automáticos, Word → PDF, pastas e documentos pedidos (valem em todos) | modelos e código de acesso | envio em massa por planilha, relatórios e ações em lote | webhooks de saída | volume |
-| Recursos fora do plano | modelos, envio em massa, código de acesso, relatórios, ações em lote, webhooks | envio em massa, relatórios, ações em lote, webhooks | webhooks | — (todos) | — (todos) |
+| O que acrescenta ao plano anterior | link pessoal, assinatura manuscrita e código por e-mail, contatos, lembretes automáticos, Word → PDF, pastas e documentos pedidos (valem em todos) | WhatsApp, modelos, código de acesso, documento pessoal e selfie | envio em massa por planilha, relatórios e ações em lote | webhooks de saída | volume |
+| Recursos fora do plano | WhatsApp e SMS, modelos, envio em massa, código de acesso, documento pessoal, selfie, relatórios, ações em lote, webhooks | envio em massa, relatórios, ações em lote, webhooks | webhooks | — (todos) | — (todos) |
 
-As funcionalidades de base (`FeatureManager::BASE`: envio, contatos, documento pessoal, selfie e as formas de entrar)
-valem em todos os planos; lembretes, Word → PDF, pastas e documentos pedidos também, sem ajuste por plano (o site e
+As funcionalidades de base (`FeatureManager::BASE`: envio, contatos e as formas de entrar; documento pessoal e selfie
+saíram da base em 30/11/2026 para ficar fora do gratuito) valem em todos os planos; lembretes, Word → PDF, pastas e documentos pedidos também, sem ajuste por plano (o site e
 Plano e cobrança os mostram em "Incluído em todos os planos"). O envio em massa depende dos modelos
 (`FeatureManager::REQUIRES`) e fica desligado à parte no Starter e no Team para valer só a partir do Business. Na
 instalação nova, a migration `2026_11_10_211000_apply_launch_plan_catalog` semeia o catálogo de lançamento, a
@@ -57,7 +58,11 @@ lembretes, modelos e webhooks; só o Corporate com tudo.
   R$ 500), Clicksign Avançado e D4Sign Personalizado (sob medida), Assinafy Enterprise (sob consulta) e Autentique
   Corporativo (a partir de R$ 2.000). O do ODSign é contratável online, com preço publicado e 1.000 envelopes; acima
   disso, a equipe combina o volume (limite personalizado em Superadmin › Contas e assinatura definida em Cobranças).
-- **Starter mantido como porta de entrada de 30 dias** (decisão de 13/11/2026), mais útil para decidir: 10 envelopes,
+- **Starter grátis por 1 ano** (decisão de 30/11/2026; antes, porta de entrada de 30 dias, de 13/11/2026): 10 envelopes
+  por mês, só envio por e-mail (WhatsApp e SMS 0) e autenticação só por link pessoal, assinatura manuscrita e código
+  por e-mail (documento pessoal, selfie e código de acesso ficam nos pagos, com cadeado). A migration
+  `2026_11_30_120000_free_plan_one_year` ajusta o Starter e estende as contas ainda nos dias grátis; no fim do ano, sem
+  plano pago, a conta é suspensa até contratar, como antes. O texto abaixo é o de 13/11/2026: 10 envelopes,
   como os planos grátis da Autentique e da Assinafy, e os recursos básicos ligados para enviar documentos de verdade.
   Um plano grátis permanente, como o da ZapSign (3 por mês), o da Autentique e o da Assinafy (10 por mês), mudaria o
   cadastro, os avisos, o site e a central de ajuda (fora deste repositório): fica como decisão do dono.
@@ -161,7 +166,7 @@ Os degraus de upgrade são: **Rubrica → Firma** quando passa de 5 envelopes ou
 1. **Preço fundador:** os preços acima valem como lançamento. A assinatura grava o valor do momento da contratação (`subscriptions.value` e a assinatura no Asaas), então quem assinar agora mantém o preço quando a tabela subir. Tabela sugerida após o lançamento: Firma R$ 39,90 · Selo R$ 89,90 · Chancela R$ 199,90. Para subir, basta editar o preço em Superadmin › Planos.
 2. **Anual em destaque:** a mensagem é "2 meses grátis". O anual melhora o caixa e reduz cancelamento.
 3. **Migração de concorrente:** ofereça o 1º mês do Selo como cortesia (Superadmin › Cobranças, opção cortesia) ou um desconto fixo na assinatura (campo desconto) para quem trouxer uma fatura da ZapSign, Clicksign ou D4Sign.
-4. **Starter como porta de entrada, só por 30 dias (decisão de 13/11/2026):** o cadastro ("Experimente grátis") cai direto no Starter, grátis por 30 dias, uma vez por conta e sem renovação. No fim, ou a conta já contratou um plano pago ou é suspensa até contratar (o administrador entra só em Plano e cobrança; ao pagar, reativa). Aviso 3 dias antes e no fim, pelo sino e por e-mail. Não há volta ao Starter nem teste grátis depois dele.
+4. **Starter como porta de entrada, por 1 ano (decisão de 13/11/2026; 30 dias até 30/11/2026):** o cadastro ("Experimente grátis") cai direto no Starter, grátis por 1 ano (365 dias), uma vez por conta e sem renovação. No fim, ou a conta já contratou um plano pago ou é suspensa até contratar (o administrador entra só em Plano e cobrança; ao pagar, reativa). Aviso 3 dias antes e no fim, pelo sino e por e-mail. Não há volta ao Starter nem teste grátis depois dele.
 5. **Comunicação:** destacar "armazenamento ilimitado", "avisos e códigos pelo WhatsApp inclusos" e "o dobro de envelopes pelo menor preço". Desde 14/11/2026, com usuários e WhatsApp ilimitados em todos os planos à venda, o destaque principal é **"Usuários e WhatsApp ilimitados em todos os planos"** (o site e Plano e cobrança mostram isso sozinhos enquanto valer para todos os planos à venda): Clicksign (5 e 10 usuários, R$ 15 por usuário extra), DocuSign (preço por usuário) e ZapSign (WhatsApp ilimitado só no plano Equipe) cobram por isso.
 6. **Desconto e teste grátis por plano (13/11/2026):** em Superadmin › Planos, cada plano tem **Desconto (%)** e **Teste grátis (dias)**. O desconto aparece no site e no app (selo com o percentual e o preço normal riscado) e vale para quem contratar enquanto ele estiver no plano, em todas as renovações; tirar o desconto depois não muda quem já assina (como o preço fundador). O teste grátis é sem cartão e um por conta: a conta usa o plano na hora, recebe o aviso 3 dias antes do fim e, sem assinar, volta ao Starter se os 30 dias dele ainda valerem; senão, é suspensa até contratar. Com o plano do cadastro (Configurações gerais) num plano com teste, toda conta nova já começa no teste.
 7. **Cupons de desconto (14/11/2026):** em Superadmin › Planos › **Cupons** (mesma permissão de Planos), cada cupom tem código (de 3 a 30 letras, números, hífen ou sublinhado), desconto, descrição interna, validade (início e fim, com hora de Brasília), limite de usos, planos e ciclos (nenhum marcado = todos; plano gratuito e o Interno ficam de fora) e as chaves **Liberar para o assistente** e **Cupom ativo**. A pessoa informa o código na página de pagamento (**Tenho um cupom de desconto**, conferido na hora) ou chega por um link `/contratar/{plano}?cupom=CODIGO`. Regras decididas:

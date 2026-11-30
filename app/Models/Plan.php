@@ -57,8 +57,8 @@ class Plan extends Model
         return round((float) $this->price - $this->discountAmount(), 2);
     }
 
-    /** Duração do plano gratuito quando os dias não foram preenchidos. */
-    public const DEFAULT_FREE_DAYS = 30;
+    /** Duração do plano gratuito quando os dias não foram preenchidos (um ano desde 30/11/2026). */
+    public const DEFAULT_FREE_DAYS = 365;
 
     /**
      * Plano gratuito de entrada (o Starter, "Experimente grátis"): preço zero, menos o Interno (da operação). Vale

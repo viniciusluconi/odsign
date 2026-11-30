@@ -28,6 +28,8 @@ return [
             ['feature' => 'docx_conversion', 'label' => 'Conversão de Word (DOCX) em PDF', 'help' => 'Envie o arquivo do Word e o ODSign converte para PDF.'],
         ],
         'Segurança' => [
+            ['feature' => 'auth_document', 'label' => 'Documento pessoal pela câmera', 'help' => 'Frente e verso de um documento oficial com foto, fotografados pela câmera do navegador.'],
+            ['feature' => 'auth_selfie', 'label' => 'Selfie com documento', 'help' => 'Selfie segurando o documento, com o enquadramento guiado pela câmera frontal.'],
             ['feature' => 'access_code', 'label' => 'Código de acesso para o signatário', 'help' => 'Uma senha combinada com o signatário antes de abrir o documento.'],
         ],
         'Organização e gestão' => [
@@ -76,8 +78,8 @@ return [
             'Autenticação de quem assina' => [
                 ['label' => 'Link pessoal e token por e-mail', 'help' => 'Quem assina confirma só pelo link pessoal recebido ou com um código de 6 dígitos enviado ao e-mail na hora de assinar.'],
                 ['label' => 'Assinatura manuscrita desenhada na tela', 'help' => 'Desenhada com o dedo, o mouse ou uma caneta, vai para a trilha de assinaturas do documento.'],
-                ['feature' => 'auth_document', 'label' => 'Documento pessoal pela câmera', 'help' => 'Frente e verso de um documento oficial com foto, fotografados pela câmera do navegador.'],
-                ['feature' => 'auth_selfie', 'label' => 'Selfie com documento', 'help' => 'Selfie segurando o documento, com o enquadramento guiado pela câmera frontal.'],
+                ['feature' => 'auth_document'],
+                ['feature' => 'auth_selfie'],
                 ['feature' => 'access_code'],
             ],
             'Validade e segurança' => [

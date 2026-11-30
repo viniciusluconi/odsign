@@ -8,11 +8,12 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Catálogo à venda (o mesmo da produção em 23/11/2026; pesquisa e estratégia em docs/estrategia-comercial.md): Starter
- * grátis por alguns dias (Plan::freeDays) e Team, Business, Corporate e Enterprise, só mensais, com 16% de desconto sobre
- * o preço de tabela. Usuários e WhatsApp ilimitados e armazenamento ilimitado em todos; o que muda é o volume de envelopes
- * e os recursos. A migration 2026_11_23_120000_expand_plan_catalog leva o catálogo de 18/11 a este. O plano "Interno"
- * nunca é tocado.
+ * Catálogo à venda (o mesmo da produção em 30/11/2026; pesquisa e estratégia em docs/estrategia-comercial.md): Starter
+ * grátis por um ano (Plan::freeDays), com 10 envelopes por mês, só envio por e-mail (WhatsApp e SMS fora) e autenticação
+ * só por link pessoal, assinatura manuscrita e código por e-mail; e Team, Business, Corporate e Enterprise, só mensais,
+ * com 16% de desconto sobre o preço de tabela. Nos pagos, usuários e WhatsApp ilimitados; armazenamento ilimitado em
+ * todos; o que muda é o volume de envelopes e os recursos. As migrations 2026_11_23_120000_expand_plan_catalog e
+ * 2026_11_30_120000_free_plan_one_year levam o catálogo de 18/11 a este. O plano "Interno" nunca é tocado.
  *
  * Preços, limites e recursos valem a partir do Superadmin › Planos: este seeder só cria o que falta numa instalação
  * nova (run) e nunca desfaz um ajuste. Para trocar o catálogo de uma instalação, mude em Superadmin › Planos.
@@ -45,7 +46,7 @@ class PlanCatalogSeeder extends Seeder
      * e fica desligado à parte para valer só a partir do Business.
      */
     public const OFF = [
-        'Starter' => ['templates', 'bulk_send', 'access_code', 'reports', 'bulk_actions', 'webhooks'],
+        'Starter' => ['templates', 'bulk_send', 'access_code', 'auth_document', 'auth_selfie', 'reports', 'bulk_actions', 'webhooks'],
         'Team' => ['bulk_send', 'reports', 'bulk_actions', 'webhooks'],
         'Business' => ['webhooks'],
     ];
@@ -53,18 +54,19 @@ class PlanCatalogSeeder extends Seeder
     public static function catalog(): array
     {
         $tiers = [
-            // nome, preço de tabela, desconto %, dias grátis, envelopes/mês, SMS/mês (usuários e WhatsApp: ilimitados)
-            ['Starter', 0.00, 0, 30, 10, 0],
-            ['Team', 34.52, 16, 0, 50, 0],
-            ['Business', 82.14, 16, 0, 150, 0],
-            ['Corporate', 177.38, 16, 0, 400, 0],
-            ['Enterprise', 415.48, 16, 0, 1000, 0],
+            // nome, preço de tabela, desconto %, dias grátis, envelopes/mês, WhatsApp/mês (null = ilimitado), SMS/mês
+            // (usuários: ilimitados). O Starter só envia por e-mail: WhatsApp e SMS 0.
+            ['Starter', 0.00, 0, 365, 10, 0, 0],
+            ['Team', 34.52, 16, 0, 50, null, 0],
+            ['Business', 82.14, 16, 0, 150, null, 0],
+            ['Corporate', 177.38, 16, 0, 400, null, 0],
+            ['Enterprise', 415.48, 16, 0, 1000, null, 0],
         ];
         $plans = [];
-        foreach ($tiers as [$name, $price, $discount, $days, $envelopes, $sms]) {
+        foreach ($tiers as [$name, $price, $discount, $days, $envelopes, $whatsapp, $sms]) {
             $plans[] = [
                 'name' => $name, 'price' => $price, 'discount_pct' => $discount, 'trial_days' => $days, 'cycle' => 'monthly',
-                'max_users' => null, 'max_envelopes_month' => $envelopes, 'max_whatsapp_month' => null, 'max_sms_month' => $sms,
+                'max_users' => null, 'max_envelopes_month' => $envelopes, 'max_whatsapp_month' => $whatsapp, 'max_sms_month' => $sms,
                 'active' => true, 'is_public' => true, 'purchasable' => true, 'off' => self::OFF[$name] ?? [],
             ] + (self::SITE[$name] ?? []);
         }

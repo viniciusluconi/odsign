@@ -38,7 +38,8 @@ class FreePlanPeriodTest extends TestCase
         parent::setUp();
         $this->testPlans();
         Carbon::setTestNow('2026-11-13 15:00:00');
-        $this->free = Plan::where('name', 'Starter')->firstOrFail();
+        // As datas destes testes contam 30 dias grátis (o catálogo à venda dá um ano desde 30/11/2026; FreePlanEmailOnlyTest).
+        $this->free = tap(Plan::where('name', 'Starter')->firstOrFail())->update(['trial_days' => 30]);
         $this->firma = Plan::where('name', 'Team')->firstOrFail();
     }
 

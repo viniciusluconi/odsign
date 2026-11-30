@@ -33,7 +33,9 @@ class PlanCatalogTest extends TestCase
         $plans = Plan::whereIn('name', $names)->orderBy('sort_order')->get()->keyBy('name');
         $this->assertSame([10, 50, 150, 400, 1000], $plans->pluck('max_envelopes_month')->values()->all());
         $this->assertSame([0.0, 29.0, 69.0, 149.0, 349.0], $plans->map(fn (Plan $p) => $p->effectivePrice())->values()->all());
-        $this->assertSame([null], $plans->pluck('max_users')->merge($plans->pluck('max_whatsapp_month'))->unique()->values()->all());
+        $this->assertSame([null], $plans->pluck('max_users')->unique()->values()->all());
+        // O gratuito só envia por e-mail (30/11/2026): WhatsApp 0 nele e ilimitado nos pagos.
+        $this->assertSame([0, null, null, null, null], $plans->pluck('max_whatsapp_month')->values()->all());
         $this->assertSame([0], $plans->pluck('max_sms_month')->unique()->values()->all());
 
         $team = $plans['Team'];
@@ -41,7 +43,7 @@ class PlanCatalogTest extends TestCase
         $this->assertSame(['Suporte com Agente IA'], $team->benefits);
         $this->assertSame('Recomendado', $plans['Business']->badge);
         $this->assertSame(['415.48', 16, 0, 'Contratar', true], [$plans['Enterprise']->price, $plans['Enterprise']->discount_pct, $plans['Enterprise']->trial_days, $plans['Enterprise']->cta_label, $plans['Enterprise']->selfServiceAvailable()]);
-        $this->assertSame(30, $plans['Starter']->freeDays());
+        $this->assertSame(365, $plans['Starter']->freeDays());
 
         // Lembretes, Word → PDF, pastas e documentos pedidos em todos; o resto sobe um degrau de cada vez.
         $fm = app(FeatureManager::class);
@@ -49,7 +51,7 @@ class PlanCatalogTest extends TestCase
         foreach (['reminders', 'docx_conversion', 'folders', 'signer_attachments'] as $key) {
             $this->assertSame([true, true, true, true, true], $on($key), $key);
         }
-        foreach (['templates', 'access_code'] as $key) {
+        foreach (['templates', 'access_code', 'auth_document', 'auth_selfie'] as $key) {
             $this->assertSame([false, true, true, true, true], $on($key), $key);
         }
         foreach (['bulk_send', 'reports', 'bulk_actions'] as $key) {
@@ -70,18 +72,23 @@ class PlanCatalogTest extends TestCase
         $offers = collect($catalog['offers'])->keyBy('name');
 
         $this->assertSame(['Starter', 'Team', 'Business', 'Corporate', 'Enterprise'], $offers->keys()->all());
-        $this->assertSame([[], ['Modelos reutilizáveis', 'Código de acesso para o signatário'], ['Relatórios', 'Ações em lote', 'Envio em massa por planilha'], ['Webhooks de saída'], []],
+        $this->assertSame([[], ['Modelos reutilizáveis', 'Código de acesso para o signatário', 'Documento pessoal pela câmera', 'Selfie com documento'], ['Relatórios', 'Ações em lote', 'Envio em massa por planilha'], ['Webhooks de saída'], []],
             $offers->pluck('extras')->values()->all());
         $this->assertSame(['Corporate', ['Volume sob medida acima de 1.000 envelopes'], 349.0, true], [$offers['Enterprise']['previous'], $offers['Enterprise']['benefits'], $offers['Enterprise']['monthly']['price'], $offers['Enterprise']['purchasable']]);
-        $this->assertSame(30, $offers['Starter']['free_days']);
+        $this->assertSame(365, $offers['Starter']['free_days']);
 
         $this->assertSame(['10', '50', '150', '400', '1.000'], $catalog['comparison']['Uso'][0]['values']);
-        $this->assertSame(['users' => true, 'whatsapp' => true], array_intersect_key($catalog['unlimited'], ['users' => 1, 'whatsapp' => 1]));
+        // O gratuito sem WhatsApp (30/11/2026): sai o destaque "WhatsApp ilimitado" e entra a linha do comparativo.
+        $this->assertSame(['users' => true, 'whatsapp' => false], array_intersect_key($catalog['unlimited'], ['users' => 1, 'whatsapp' => 1]));
+        $whatsapp = collect($catalog['comparison']['Uso'])->firstWhere('limit', 'whatsapp');
+        $this->assertSame([false, 'Ilimitado', 'Ilimitado', 'Ilimitado', 'Ilimitado'], $whatsapp['values']);
         $included = collect($catalog['included']['groups'])->flatten(1)->pluck('label')->all();
         foreach (['Lembretes automáticos e validade', 'Conversão de Word (DOCX) em PDF', 'Pastas', 'Documentos pedidos a quem assina'] as $label) {
             $this->assertContains($label, $included);
         }
         $this->assertNotContains('Modelos reutilizáveis', $included);
+        $this->assertNotContains('Documento pessoal pela câmera', $included);
+        $this->assertNotContains('Selfie com documento', $included);
     }
 
     public function test_seeder_renames_legacy_plans_never_changes_values_and_never_touches_interno(): void
