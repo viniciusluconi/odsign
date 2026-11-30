@@ -162,6 +162,7 @@
     "ios": {
         "$comment": "Imagesets por nome e tamanho natural em pontos. icones contém os desenhos específicos do iPhone.",
         "icones": {
+            "Apple": "apple",
             "CircleUser": "person-circle",
             "FileBadge": "journal-bookmark",
             "FilePdf": "file-earmark-pdf",
@@ -177,6 +178,8 @@
         },
         "tamanhos": {
             "AlarmClock": [20],
+            "Apple": [24],
+            "ArrowLeft": [24],
             "Archive": [24],
             "ArchiveRestore": [24],
             "BadgeCheck": [20, 24],
@@ -184,6 +187,7 @@
             "Bell": [20, 24, 40],
             "Camera": [24],
             "CheckCheck": [24],
+            "Check": [16],
             "ChevronRight": [18],
             "CircleAlert": [18, 20, 40],
             "CircleCheck": [16, 20, 48],
@@ -211,7 +215,7 @@
             "ListOrdered": [20],
             "Lock": [20, 48],
             "LogOut": [20],
-            "Mail": [16, 20],
+            "Mail": [16, 20, 24],
             "MailCheck": [24],
             "MailForward": [20],
             "MessageCircle": [20],
@@ -226,7 +230,8 @@
             "Share": [20],
             "ShieldLock": [20],
             "TriangleAlert": [20],
-            "UserPlus": [20]
+            "UserPlus": [20],
+            "X": [24]
         }
     },
     "android": {
@@ -234,6 +239,6 @@
         "icones": {
             "Trash": "trash3"
         },
-        "extras": ["ArrowLeft", "X", "Trash", "ArrowUp", "ArrowDown", "ChevronDown", "Check"]
+        "extras": ["Trash", "ArrowUp", "ArrowDown", "ChevronDown"]
     }
 }

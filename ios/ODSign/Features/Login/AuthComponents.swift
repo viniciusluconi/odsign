@@ -1,8 +1,132 @@
+import AuthenticationServices
 import ODSignCore
 import SwiftUI
+import UIKit
 
-/// Campo das telas de entrar, cadastro e nova senha: rótulo em cima, borda de 1 pt que fica na cor de destaque com o
-/// foco, e o erro do servidor embaixo (o mesmo desenho dos campos do site).
+// MARK: - Moldura das telas de e-mail, login, cadastro e nova senha
+
+/// O botão do canto das telas de e-mail: X fecha, a seta volta à etapa anterior.
+enum AuthLeading { case close, back }
+
+/// Tela branca das entradas por e-mail: botão redondo no canto (X para fechar ou seta para voltar), símbolo do ODSign,
+/// título centrado e, no pé, a linha com o atalho para a outra tela ("Entrar em uma conta existente").
+struct AuthScreen<Content: View, Footer: View>: View {
+    let leading: AuthLeading
+    let action: () -> Void
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let footer: () -> Footer
+
+    init(leading: AuthLeading, action: @escaping () -> Void, @ViewBuilder content: @escaping () -> Content, @ViewBuilder footer: @escaping () -> Footer) {
+        self.leading = leading
+        self.action = action
+        self.content = content
+        self.footer = footer
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                CircleIconButton(icon: leading == .close ? "X" : "ArrowLeft", label: leading == .close ? "Fechar" : "Voltar", action: action)
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            ScrollView {
+                VStack(spacing: 20) {
+                    Image("Symbol")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 56, height: 56)
+                        .accessibilityLabel("ODSign")
+                        .padding(.top, 36)
+                        .padding(.bottom, 4)
+                    content()
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            footer()
+        }
+        .background(Color.white.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden(true)
+    }
+}
+
+extension AuthScreen where Footer == EmptyView {
+    init(leading: AuthLeading, action: @escaping () -> Void, @ViewBuilder content: @escaping () -> Content) {
+        self.init(leading: leading, action: action, content: content, footer: { EmptyView() })
+    }
+}
+
+/// Pé das telas de e-mail: linha fina e o atalho centrado.
+struct AuthFooterLink: View {
+    let title: String
+    var identifier: String?
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Theme.linha).frame(height: 1)
+                .padding(.horizontal, 20)
+            Button(title, action: action)
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(maxWidth: .infinity, minHeight: 64)
+                .accessibilityIdentifier(identifier ?? title)
+        }
+        .padding(.bottom, 8)
+        .background(Color.white)
+    }
+}
+
+/// Botão redondo de 44 pt com borda fina e sombra leve (fechar ou voltar).
+struct CircleIconButton: View {
+    let icon: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Icon(icon, size: 24)
+                .foregroundStyle(Theme.ink900)
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(Color.white))
+                .overlay(Circle().stroke(Theme.linha, lineWidth: 1))
+                .shadow(color: Theme.nanquim.opacity(0.08), radius: 8, y: 2)
+        }
+        .accessibilityLabel(label)
+    }
+}
+
+/// Título centrado e o texto de apoio de cada tela.
+struct AuthHeading: View {
+    let title: String
+    var subtitle: String?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(title)
+                .font(.title.weight(.bold))
+                .foregroundStyle(Theme.ink900)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.body)
+                    .foregroundStyle(Theme.ink700)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 8)
+    }
+}
+
+/// Campo em pílula cinza, sem rótulo por cima: o nome fica dentro do campo e sobe, pequeno, quando há texto. O foco e
+/// o erro ganham a borda; o erro do servidor aparece embaixo.
 struct AuthField: View {
     let label: String
     @Binding var text: String
@@ -31,24 +155,31 @@ struct AuthField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Theme.ink900)
             HStack(spacing: 8) {
-                Group {
-                    if secure && !revealed {
-                        SecureField(placeholder, text: $text)
-                    } else {
-                        TextField(placeholder, text: $text)
-                            .keyboardType(keyboard)
-                            .textInputAutocapitalization(capitalization)
+                VStack(alignment: .leading, spacing: 1) {
+                    if !text.isEmpty {
+                        Text(label)
+                            .font(.caption)
+                            .foregroundStyle(Theme.ink500)
+                            .accessibilityHidden(true)
                     }
+                    Group {
+                        if secure && !revealed {
+                            SecureField("", text: $text, prompt: prompt)
+                        } else {
+                            TextField("", text: $text, prompt: prompt)
+                                .keyboardType(keyboard)
+                                .textInputAutocapitalization(capitalization)
+                        }
+                    }
+                    .textContentType(content)
+                    .autocorrectionDisabled(secure || keyboard == .emailAddress)
+                    .focused($focused)
+                    .font(.body)
+                    .foregroundStyle(Theme.ink900)
+                    .accessibilityLabel(label)
+                    .accessibilityIdentifier(identifier ?? label)
                 }
-                .textContentType(content)
-                .autocorrectionDisabled(secure || keyboard == .emailAddress)
-                .focused($focused)
-                .font(.body)
-                .accessibilityIdentifier(identifier ?? label)
                 if secure {
                     Button {
                         revealed.toggle()
@@ -59,78 +190,285 @@ struct AuthField: View {
                     .accessibilityLabel(revealed ? "Esconder a senha" : "Mostrar a senha")
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 48)
-            .background(RoundedRectangle(cornerRadius: Theme.radiusControl).fill(Color.white))
+            .padding(.horizontal, 20)
+            .frame(minHeight: 58)
+            .background(Capsule().fill(Theme.rascunho))
             .overlay(
-                RoundedRectangle(cornerRadius: Theme.radiusControl)
-                    .stroke(error != nil ? Theme.danger600 : (focused ? Theme.accent : Theme.linha), lineWidth: focused || error != nil ? 1.5 : 1)
+                Capsule().stroke(error != nil ? Theme.danger600 : Theme.accent, lineWidth: 1.5)
+                    .opacity(focused || error != nil ? 1 : 0)
             )
+            .contentShape(Capsule())
+            .onTapGesture { focused = true }
             if let error {
                 Text(error)
                     .font(.footnote)
                     .foregroundStyle(Theme.danger600)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 20)
             }
         }
     }
-}
 
-/// Título e texto de apoio de cada etapa.
-struct AuthHeading: View {
-    let title: String
-    var subtitle: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Theme.ink900)
-            if let subtitle {
-                Text(subtitle)
-                    .font(.body)
-                    .foregroundStyle(Theme.ink700)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    /// O nome do campo dentro dele, como no site em pílula (o `placeholder` antigo não é mais mostrado).
+    private var prompt: Text {
+        Text(label).foregroundStyle(Theme.ink500)
     }
 }
 
-/// Logotipo do ODSign no topo das telas públicas (entrar, criar conta, nova senha e confirmação), em tamanho grande.
-struct AuthLogo: View {
-    var body: some View {
-        Image("LogoHorizontal")
-            .resizable()
-            .scaledToFit()
-            .frame(height: 48)
-            .frame(maxWidth: .infinity)
-            .accessibilityLabel("ODSign")
-            .padding(.top, 8)
-            .padding(.bottom, 4)
-    }
-}
-
-/// Botão principal com o indicador de carregamento.
+/// Botão principal em pílula: cinza e apagado até a tela estar pronta, ultramar quando dá para seguir.
 struct AuthPrimaryButton: View {
     let title: String
+    var enabled = true
     var loading = false
     var identifier: String?
     let action: () -> Void
 
+    init(title: String, enabled: Bool = true, loading: Bool = false, identifier: String? = nil, action: @escaping () -> Void) {
+        self.title = title
+        self.enabled = enabled
+        self.loading = loading
+        self.identifier = identifier
+        self.action = action
+    }
+
     var body: some View {
         Button(action: action) {
-            if loading {
-                ProgressView().tint(.white)
-            } else {
-                Text(title)
+            ZStack {
+                if loading {
+                    ProgressView().tint(.white)
+                } else {
+                    Text(title)
+                }
+            }
+            .font(.headline.weight(.semibold))
+            .foregroundStyle(enabled ? Color.white : Theme.ink300)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(Capsule().fill(enabled ? Theme.accent : Theme.rascunho))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .disabled(!enabled || loading)
+        .accessibilityIdentifier(identifier ?? title)
+    }
+}
+
+/// Só a transparência ao tocar, para os botões desenhados aqui.
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
+/// Link de texto à esquerda ("Esqueceu a senha?").
+struct AuthTextLink: View {
+    let title: String
+    var identifier: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(title, action: action)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(Theme.accent)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4)
+            .accessibilityIdentifier(identifier ?? title)
+    }
+}
+
+/// A caixa das novidades nas telas de começo, com o texto que o servidor guarda como prova do consentimento
+/// (`MarketingConsent::emailText`, o mesmo do cadastro do site e do Android).
+struct MarketingCheckbox: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            HStack(alignment: .center, spacing: 14) {
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(isOn ? Theme.accent : Theme.ink500, lineWidth: 2)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(isOn ? Theme.accent : Color.clear))
+                    .overlay {
+                        if isOn {
+                            Icon("Check", size: 16)
+                                .foregroundStyle(.white)
+                        }
+                    }
+                    .frame(width: 24, height: 24)
+                Text("Quero receber dicas, novidades e ofertas do ODSign por e-mail. Posso cancelar quando quiser.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink900)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityIdentifier("marketing")
+    }
+}
+
+/// "Ao continuar, você concorda com os Termos de uso e reconhece que leu a Política de privacidade." Os dois nomes
+/// abrem a página dentro do app.
+struct TermsText: View {
+    let options: AuthOptions
+    var alignment: TextAlignment = .leading
+    let open: (URL) -> Void
+
+    var body: some View {
+        if let text {
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(Theme.ink500)
+                .tint(Theme.ink900)
+                .multilineTextAlignment(alignment)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: alignment == .center ? .center : .leading)
+                .environment(\.openURL, OpenURLAction { url in
+                    open(url)
+                    return .handled
+                })
+        }
+    }
+
+    private var text: AttributedString? {
+        let terms = options.termsUrl.flatMap { URL(string: $0) }
+        let privacy = options.privacyUrl.flatMap { URL(string: $0) }
+        guard terms != nil || privacy != nil else { return nil }
+        var result = AttributedString("Ao continuar, você concorda com ")
+        if let terms {
+            result += AttributedString("os ") + link("Termos de uso", terms)
+        }
+        if terms != nil && privacy != nil {
+            result += AttributedString(" e reconhece que leu ")
+        }
+        if let privacy {
+            result += AttributedString("a ") + link("Política de privacidade", privacy)
+        }
+        result += AttributedString(".")
+        return result
+    }
+
+    private func link(_ name: String, _ url: URL) -> AttributedString {
+        var part = AttributedString(name)
+        part.link = url
+        part.font = Font.footnote.weight(.semibold)
+        part.underlineStyle = Text.LineStyle.single
+        part.foregroundColor = Theme.ink900
+        return part
+    }
+}
+
+// MARK: - Boas-vindas e opções de entrada
+
+/// O fundo do topo do site (`.s-hero-dark`): nanquim com o brilho ultramar no canto de cima e o luz embaixo.
+struct WelcomeBackground: View {
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            ZStack {
+                Theme.nanquim
+                RadialGradient(colors: [Theme.ultramar.opacity(0.7), Theme.ultramar.opacity(0)], center: UnitPoint(x: 1, y: -0.04), startRadius: 0, endRadius: max(size.width, 360) * 0.95)
+                RadialGradient(colors: [Theme.luz.opacity(0.35), Theme.luz.opacity(0)], center: UnitPoint(x: -0.12, y: 1.04), startRadius: 0, endRadius: max(size.width, 360) * 0.8)
             }
         }
-        .buttonStyle(PillButtonStyle())
+        .ignoresSafeArea()
+    }
+}
+
+/// Botão das opções de entrada: pílula com contorno, o ícone à esquerda e o texto no meio.
+struct AuthProviderButton<Mark: View>: View {
+    let title: String
+    var loading = false
+    var identifier: String?
+    @ViewBuilder let mark: () -> Mark
+    let action: () -> Void
+
+    init(title: String, loading: Bool = false, identifier: String? = nil, @ViewBuilder mark: @escaping () -> Mark, action: @escaping () -> Void) {
+        self.title = title
+        self.loading = loading
+        self.identifier = identifier
+        self.mark = mark
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                HStack {
+                    mark()
+                        .frame(width: 24, height: 24)
+                        .accessibilityHidden(true)
+                    Spacer()
+                }
+                if loading {
+                    ProgressView().tint(Theme.ink900)
+                } else {
+                    Text(title)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(Theme.ink900)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.horizontal, 36)
+                }
+            }
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(Capsule().fill(Color.white))
+            .overlay(Capsule().stroke(Theme.ink300, lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
         .disabled(loading)
         .accessibilityIdentifier(identifier ?? title)
     }
 }
+
+/// Iniciar sessão com a Apple pelo botão desenhado aqui (o mesmo das outras opções), com o pedido do AuthenticationServices.
+@MainActor
+final class AppleAuthorization: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    private var continuation: CheckedContinuation<ASAuthorization, Error>?
+    private var controller: ASAuthorizationController?
+    private var anchor: ASPresentationAnchor?
+
+    func request() async throws -> ASAuthorization {
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        request.requestedScopes = [.fullName, .email]
+        let controller = ASAuthorizationController(authorizationRequests: [request])
+        controller.delegate = self
+        controller.presentationContextProvider = self
+        self.controller = controller
+        anchor = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first { $0.isKeyWindow }
+        return try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            controller.performRequests()
+        }
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        continuation?.resume(returning: authorization)
+        continuation = nil
+        self.controller = nil
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        continuation?.resume(throwing: error)
+        continuation = nil
+        self.controller = nil
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        anchor ?? ASPresentationAnchor()
+    }
+}
+
+// MARK: - Código e erros
 
 /// "Reenviar código" com a contagem regressiva do servidor (`resend_in`).
 struct ResendCodeButton: View {

@@ -2,6 +2,7 @@ package br.com.odsign.app
 
 import android.app.Application
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -17,7 +18,9 @@ import br.com.odsign.app.design.OdsTheme
 import br.com.odsign.app.features.root.RootScreen
 import br.com.odsign.core.domain.Formatting
 import br.com.odsign.core.mock.SampleData
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.MainScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -65,12 +68,27 @@ class ScreensTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
 
+    /** A tela inteira, com a folha (outra janela) por cima. */
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun captureScreen(name: String) {
+        compose.waitForIdle()
+        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    /** Boas-vindas › Já tenho uma conta › Usar e-mail e senha. */
+    private fun openLogin() {
+        waitFor("Já tenho uma conta")
+        compose.onNodeWithTag("welcome-sign-in").performClick()
+        waitFor("Usar e-mail e senha")
+        compose.onNodeWithTag("sheet-email").performClick()
+        waitFor("Entre na sua conta do ODSign")
+    }
+
     @Test
     fun passwordLoginWithTheSampleServer() {
         val app = launch(mock = false)
-        waitFor("Continuar com o Google")
-        compose.onNodeWithTag("login-button").performClick()
-        waitFor("Informe o seu e-mail.")
+        openLogin()
+        compose.onNodeWithTag("login-button").assertIsNotEnabled()
         compose.onNodeWithTag("login-email").performTextInput("carla@odsign.com.br")
         compose.onNodeWithTag("login-password").performTextInput("errada")
         compose.onNodeWithTag("login-button").performClick()
@@ -85,7 +103,8 @@ class ScreensTest {
     @Test
     fun forgotPasswordScreens() {
         val app = launch(mock = false)
-        waitFor("Esqueci minha senha")
+        openLogin()
+        waitFor("Esqueceu a senha?")
         compose.onNodeWithTag("forgot-password").performClick()
         waitFor("Crie uma senha nova")
         compose.onNodeWithTag("forgot-email").performTextInput("carla@odsign.com.br")
@@ -103,12 +122,19 @@ class ScreensTest {
     @Test
     fun signupScreensWithoutPlans() {
         val app = launch(mock = false)
-        waitFor("Criar conta")
-        compose.onNodeWithTag("login-signup").performClick()
-        waitFor("Etapa 1 de 3")
+        waitFor("Primeiros passos")
+        compose.onNodeWithTag("welcome-start").performClick()
+        waitFor("Continuar com um e-mail")
+        compose.onNodeWithTag("sheet-marketing").performClick()
+        captureScreen("00-primeiros-passos")
+        compose.onNodeWithTag("sheet-email").performClick()
+        waitFor("Insira seu e-mail para começar")
+        assertTrue("o aceite marcado na folha segue na tela do e-mail", app.auth.marketing)
+        compose.onNodeWithTag("signup-marketing").performClick()
+        compose.onNodeWithTag("signup-continue").assertIsNotEnabled()
         compose.onNodeWithTag("signup-email").performTextInput(SampleData.me.user.email)
         compose.onNodeWithTag("signup-continue").performClick()
-        waitFor("Já existe uma conta com este e-mail")
+        waitFor("já tem conta no ODSign")
         capture("00-cadastro-1-ja-existe")
         app.auth.email = "ana@empresa.com.br"
         app.auth.edited("email")
@@ -143,8 +169,11 @@ class ScreensTest {
             OdsTheme { RootScreen(app, google = { GoogleSignInResult.Token("token-existente") }, onUnlock = {}) }
             LaunchedEffect(Unit) { app.start() }
         }
-        waitFor("Continuar com o Google")
-        compose.onNodeWithTag("login-google").performClick()
+        waitFor("Já tenho uma conta")
+        compose.onNodeWithTag("welcome-sign-in").performClick()
+        waitFor("Continuar com Google")
+        captureScreen("00-entrar-folha")
+        compose.onNodeWithTag("sheet-google").performClick()
         waitFor("Ligar a sua conta Google")
         compose.onNodeWithTag("confirm-password").performTextInput("segredo")
         capture("00-google-confirmar")
@@ -236,12 +265,12 @@ class ScreensTest {
     @Test
     fun loginInactiveAndLockScreens() {
         val app = launch(mock = false)
-        waitFor("Seus documentos assinados")
-        waitFor("Continuar com o Google")
-        compose.onNodeWithText("Criar conta").assertExists()
-        capture("00-login")
+        waitFor("Do combinado")
+        compose.onNodeWithText("Primeiros passos").assertExists()
+        capture("00-boas-vindas")
         app.auth.error = "O app é para os usuários das contas do ODSign. Entre com o e-mail de um usuário da sua conta."
-        capture("00-login-recusado")
+        waitFor("O app é para os usuários")
+        capture("00-boas-vindas-recusado")
         app.state = SessionState.Inactive("O acesso a esta conta está suspenso no momento. Fale com o administrador da conta.")
         waitFor("Acesso suspenso")
         capture("13-acesso-suspenso")

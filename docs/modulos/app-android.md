@@ -91,6 +91,14 @@ documento que chegarem ao app seguem para o navegador. Os links de assinatura (`
   do navegador). Toda entrada bem-sucedida guarda o token no Keystore e segue como antes (Início, pedido das
   notificações e o link pendente). Cadastro vencido volta ao início (`code: expired`); o Google vencido volta à etapa 2
   pedindo uma senha (`identity_expired`). Nenhum plano, preço ou teste grátis aparece no app.
+- Layout da entrada (30/11/2026, `docs/identidade-visual/10-app-boas-vindas`): a tela inicial sem sessão é a de
+  boas-vindas, com o fundo do topo do site (nanquim com os brilhos de ultramar e luz), o logotipo negativo
+  (`brand_logo_negativo`), "Do combinado / ao assinado.", a arte `welcome_art` e as pílulas **Primeiros passos** e
+  **Já tenho uma conta**. Cada uma abre uma folha (Continuar com Google; Continuar com um e-mail ou Usar e-mail e senha;
+  o aceite das novidades, o mesmo da tela do e-mail; os Termos de uso e a Política de privacidade; Cancelar). As telas
+  brancas (e-mail do cadastro, Entrar, etapas 2 e 3 e senha nova) têm o botão redondo no alto (X volta às boas-vindas,
+  a seta à etapa anterior), o símbolo, o título centrado, campos em pílula cinza e o botão principal cinza até os campos
+  estarem preenchidos. Pela folha, o Google sem conta já começa o cadastro com o `identity` e abre na etapa 2.
 - Continuar com o Google: o Credential Manager (`androidx.credentials` com o `GetSignInWithGoogleOption`, em
   `CredentialManagerGoogleSignIn`) usa como `serverClientId` o `google.client_id` das opções e devolve o ID token, que
   vai para `POST /api/app/auth/google`. `confirm` abre por cima (com o X) a tela da senha da conta e repete a chamada com `password`;

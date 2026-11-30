@@ -11,12 +11,13 @@ struct SignupView: View {
 
     @Environment(AppModel.self) private var app
     let identity: SignupIdentity?
-    /// E-mail que já tem conta: volta ao login com ele preenchido.
+    @Binding var marketing: Bool
+    let close: () -> Void
+    /// E-mail que já tem conta (ou o atalho do pé): vai ao login com ele preenchido.
     let goToLogin: (String) -> Void
 
     @State private var step: Step = .email
     @State private var email: String
-    @State private var marketing = false
     @State private var signup: String?
     @State private var withIdentity = false
     @State private var firstName: String
@@ -32,8 +33,10 @@ struct SignupView: View {
     @State private var resending = false
     @State private var page: WebPage?
 
-    init(initialEmail: String, identity: SignupIdentity?, goToLogin: @escaping (String) -> Void) {
+    init(initialEmail: String, identity: SignupIdentity?, marketing: Binding<Bool>, close: @escaping () -> Void, goToLogin: @escaping (String) -> Void) {
         self.identity = identity
+        _marketing = marketing
+        self.close = close
         self.goToLogin = goToLogin
         _email = State(initialValue: identity?.email ?? initialEmail.trimmingCharacters(in: .whitespaces))
         _firstName = State(initialValue: identity?.firstName ?? "")
@@ -41,34 +44,32 @@ struct SignupView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                AuthLogo()
-                Text("Etapa \(stepNumber) de 3")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let existing {
-                    NoticeBanner(message: "O e-mail \(existing) já tem conta no ODSign.", tone: .info, actionTitle: "Entrar com ele") {
-                        goToLogin(existing)
+        AuthScreen(leading: leading, action: back) {
+            switch step {
+            case .email:
+                if identity != nil {
+                    if signup == nil && (loading || (errors.general == nil && existing == nil)) {
+                        ProgressView()
+                            .padding(.top, 40)
+                    } else {
+                        banners
+                        AuthPrimaryButton(title: "Tentar de novo", identifier: "signup-retry") {
+                            Task { await start() }
+                        }
                     }
-                } else if let message = errors.general {
-                    NoticeBanner(message: message)
+                } else {
+                    emailStep
                 }
-                switch step {
-                case .email: emailStep
-                case .details: detailsStep
-                case .code: codeStep
+            case .details: detailsStep
+            case .code: codeStep
+            }
+        } footer: {
+            if step == .email && identity == nil {
+                AuthFooterLink(title: "Entrar em uma conta existente", identifier: "signup-login") {
+                    goToLogin(email.trimmingCharacters(in: .whitespaces))
                 }
             }
-            .padding(24)
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
         }
-        .scrollDismissesKeyboard(.interactively)
-        .background(Color.white.ignoresSafeArea())
-        .navigationTitle("Criar conta")
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $page) { page in
             SafariView(url: page.url).ignoresSafeArea()
         }
@@ -80,60 +81,95 @@ struct SignupView: View {
         }
     }
 
-    private var stepNumber: Int {
+    private var leading: AuthLeading {
         switch step {
-        case .email: return 1
-        case .details: return 2
-        case .code: return 3
+        case .email: return .close
+        case .details: return identity == nil ? .back : .close
+        case .code: return .back
+        }
+    }
+
+    private func back() {
+        errors = FieldErrors()
+        switch step {
+        case .email: close()
+        case .details: if identity == nil { step = .email } else { close() }
+        case .code: step = .details
+        }
+    }
+
+    private func stepHint(_ number: Int) -> some View {
+        Text("Etapa \(number) de 3")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.accent)
+            .frame(maxWidth: .infinity)
+            .padding(.top, -12)
+    }
+
+    @ViewBuilder
+    private var banners: some View {
+        if let existing {
+            NoticeBanner(message: "O e-mail \(existing) já tem conta no ODSign.", tone: .info, actionTitle: "Entrar com ele") {
+                goToLogin(existing)
+            }
+        } else if let message = errors.general {
+            NoticeBanner(message: message)
         }
     }
 
     private var emailStep: some View {
-        VStack(spacing: 16) {
-            AuthHeading(title: "Experimente o ODSign")
-            AuthField(label: "E-mail", text: $email, placeholder: "voce@empresa.com.br", error: errors["email"], keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "signup-email")
-            Toggle(isOn: $marketing) {
-                Text("Quero receber novidades do ODSign por e-mail")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink700)
-            }
-            .tint(Theme.accent)
-            AuthPrimaryButton(title: "Continuar", loading: loading, identifier: "signup-continue") {
+        VStack(spacing: 20) {
+            AuthHeading(title: "Olá! Boas-vindas ao ODSign", subtitle: "Insira seu e-mail para começar")
+            banners
+            AuthField(label: "E-mail", text: $email, error: errors["email"], keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "signup-email")
+            MarketingCheckbox(isOn: $marketing)
+            AuthPrimaryButton(title: "Continuar", enabled: !email.trimmingCharacters(in: .whitespaces).isEmpty, loading: loading, identifier: "signup-continue") {
                 Task { await start() }
             }
-            terms
+            TermsText(options: app.authOptions) { url in page = WebPage(url: url) }
         }
     }
 
     private var detailsStep: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 20) {
             AuthHeading(title: "Seus dados", subtitle: "Vamos enviar um código por SMS para confirmar o seu celular.")
-            HStack(spacing: 6) {
+            stepHint(2)
+            banners
+            HStack(spacing: 8) {
                 Icon("Mail", size: 16).foregroundStyle(Theme.ink500)
                 Text(email).font(.subheadline).foregroundStyle(Theme.ink700)
-                Spacer()
             }
+            .frame(maxWidth: .infinity)
             AuthField(label: "Nome", text: $firstName, error: errors["first_name"], content: .givenName, capitalization: .words, identifier: "signup-first-name")
             AuthField(label: "Sobrenome", text: $lastName, error: errors["last_name"], content: .familyName, capitalization: .words, identifier: "signup-last-name")
             AuthField(label: "Empresa (opcional)", text: $company, error: errors["company"], content: .organizationName, capitalization: .words, identifier: "signup-company")
-            AuthField(label: "Celular com DDD", text: Binding(get: { phone }, set: { phone = PhoneNumber.typing($0) }), placeholder: "(11) 91234-5678", error: errors["phone"], keyboard: .phonePad, content: .telephoneNumber, identifier: "signup-phone")
+            AuthField(label: "Celular com DDD", text: Binding(get: { phone }, set: { phone = PhoneNumber.typing($0) }), error: errors["phone"], keyboard: .phonePad, content: .telephoneNumber, identifier: "signup-phone")
             if !withIdentity {
-                AuthField(label: "Senha", text: $password, placeholder: "Pelo menos \(app.authOptions.passwordMin) caracteres", secure: true, error: errors["password"], content: .newPassword, identifier: "signup-password")
+                AuthField(label: "Senha (pelo menos \(app.authOptions.passwordMin) caracteres)", text: $password, secure: true, error: errors["password"], content: .newPassword, identifier: "signup-password")
             }
-            AuthPrimaryButton(title: "Enviar código por SMS", loading: loading, identifier: "signup-send-code") {
+            AuthPrimaryButton(title: "Enviar código por SMS", enabled: detailsReady, loading: loading, identifier: "signup-send-code") {
                 Task { await sendDetails() }
             }
-            terms
+            .padding(.top, 8)
+            TermsText(options: app.authOptions) { url in page = WebPage(url: url) }
         }
     }
 
+    private var detailsReady: Bool {
+        let filled = [firstName, lastName, phone].allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        return filled && (withIdentity || !password.isEmpty)
+    }
+
     private var codeStep: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 20) {
             AuthHeading(title: "Confirme o seu celular", subtitle: sent.map { "\($0.message) Ele vale por \($0.ttl) minutos." })
-            AuthField(label: "Código", text: Binding(get: { code }, set: { code = String($0.filter(\.isNumber).prefix(6)) }), placeholder: "000000", error: errors["code"], keyboard: .numberPad, content: .oneTimeCode, identifier: "signup-code")
-            AuthPrimaryButton(title: "Criar conta", loading: loading, identifier: "signup-verify") {
+            stepHint(3)
+            banners
+            AuthField(label: "Código", text: Binding(get: { code }, set: { code = String($0.filter(\.isNumber).prefix(6)) }), error: errors["code"], keyboard: .numberPad, content: .oneTimeCode, identifier: "signup-code")
+            AuthPrimaryButton(title: "Criar conta", enabled: code.count == 6, loading: loading, identifier: "signup-verify") {
                 Task { await verify() }
             }
+            .padding(.top, 8)
             ResendCodeButton(seconds: sent?.resendIn ?? 60, sending: resending) {
                 Task { await resend() }
             }
@@ -143,31 +179,6 @@ struct SignupView: View {
             }
             .font(.subheadline.weight(.medium))
             .foregroundStyle(Theme.accent)
-        }
-    }
-
-    @ViewBuilder
-    private var terms: some View {
-        let options = app.authOptions
-        if options.termsUrl != nil || options.privacyUrl != nil {
-            VStack(spacing: 4) {
-                Text("Ao criar a conta, você concorda com os")
-                HStack(spacing: 4) {
-                    if let terms = options.termsUrl.flatMap({ URL(string: $0) }) {
-                        Button("Termos de uso") { page = WebPage(url: terms) }
-                    }
-                    if options.termsUrl != nil && options.privacyUrl != nil {
-                        Text("e a")
-                    }
-                    if let privacy = options.privacyUrl.flatMap({ URL(string: $0) }) {
-                        Button("Política de privacidade") { page = WebPage(url: privacy) }
-                    }
-                }
-            }
-            .font(.footnote)
-            .foregroundStyle(Theme.ink500)
-            .tint(Theme.accent)
-            .multilineTextAlignment(.center)
         }
     }
 

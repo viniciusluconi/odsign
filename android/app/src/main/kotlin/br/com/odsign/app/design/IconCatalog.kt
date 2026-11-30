@@ -6,6 +6,7 @@ import br.com.odsign.app.R
 /** Ícones do app pelo nome das telas (o mesmo do app web e do iPhone). */
 internal val iconCatalog: Map<String, Int> = mapOf(
     "AlarmClock" to R.drawable.ic_alarm_clock,
+    "Apple" to R.drawable.ic_apple,
     "Archive" to R.drawable.ic_archive,
     "ArchiveRestore" to R.drawable.ic_archive_restore,
     "ArrowDown" to R.drawable.ic_arrow_down,

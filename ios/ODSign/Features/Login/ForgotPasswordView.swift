@@ -5,6 +5,7 @@ import SwiftUI
 /// já entra (POST /api/app/auth/password/code e /reset).
 struct ForgotPasswordView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
     @State private var email: String
     @State private var code = ""
     @State private var password = ""
@@ -18,48 +19,44 @@ struct ForgotPasswordView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                AuthLogo()
-                if let sent {
-                    AuthHeading(title: "Digite o código", subtitle: "\(sent.message) Ele vale por \(sent.ttl) minutos. Confira também a caixa de spam.")
-                    if let message = errors.general {
-                        NoticeBanner(message: message)
-                    }
-                    AuthField(label: "Código", text: Binding(get: { code }, set: { code = String($0.filter(\.isNumber).prefix(6)) }), placeholder: "000000", error: errors["code"], keyboard: .numberPad, content: .oneTimeCode, identifier: "reset-code")
-                    AuthField(label: "Nova senha", text: $password, placeholder: "Pelo menos \(app.authOptions.passwordMin) caracteres", secure: true, error: errors["password"], content: .newPassword, identifier: "reset-password")
-                    AuthPrimaryButton(title: "Criar senha e entrar", loading: loading, identifier: "reset-button") {
-                        Task { await reset() }
-                    }
-                    ResendCodeButton(seconds: sent.resendIn, sending: resending) {
-                        Task { await requestCode(resend: true) }
-                    }
-                    Button("Usar outro e-mail") {
-                        self.sent = nil
-                        code = ""
-                        errors = FieldErrors()
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Theme.accent)
-                } else {
-                    AuthHeading(title: "Esqueceu a senha?", subtitle: "Digite o e-mail da sua conta. Enviamos um código para você criar uma nova senha.")
-                    if let message = errors.general {
-                        NoticeBanner(message: message)
-                    }
-                    AuthField(label: "E-mail", text: $email, placeholder: "voce@empresa.com.br", error: errors["email"], keyboard: .emailAddress, content: .username, capitalization: .never, identifier: "forgot-email")
-                    AuthPrimaryButton(title: "Enviar código", loading: loading, identifier: "forgot-button") {
-                        Task { await requestCode(resend: false) }
-                    }
+        AuthScreen(leading: .back, action: back) {
+            if let sent {
+                AuthHeading(title: "Digite o código", subtitle: "\(sent.message) Ele vale por \(sent.ttl) minutos. Confira também a caixa de spam.")
+                if let message = errors.general {
+                    NoticeBanner(message: message)
                 }
+                AuthField(label: "Código", text: Binding(get: { code }, set: { code = String($0.filter(\.isNumber).prefix(6)) }), error: errors["code"], keyboard: .numberPad, content: .oneTimeCode, identifier: "reset-code")
+                AuthField(label: "Nova senha (pelo menos \(app.authOptions.passwordMin) caracteres)", text: $password, secure: true, error: errors["password"], content: .newPassword, identifier: "reset-password")
+                AuthPrimaryButton(title: "Criar senha e entrar", enabled: code.count == 6 && !password.isEmpty, loading: loading, identifier: "reset-button") {
+                    Task { await reset() }
+                }
+                .padding(.top, 8)
+                ResendCodeButton(seconds: sent.resendIn, sending: resending) {
+                    Task { await requestCode(resend: true) }
+                }
+            } else {
+                AuthHeading(title: "Esqueceu a senha?", subtitle: "Digite o e-mail da sua conta. Enviamos um código para você criar uma nova senha.")
+                if let message = errors.general {
+                    NoticeBanner(message: message)
+                }
+                AuthField(label: "E-mail", text: $email, error: errors["email"], keyboard: .emailAddress, content: .username, capitalization: .never, identifier: "forgot-email")
+                AuthPrimaryButton(title: "Enviar código", enabled: !email.trimmingCharacters(in: .whitespaces).isEmpty, loading: loading, identifier: "forgot-button") {
+                    Task { await requestCode(resend: false) }
+                }
+                .padding(.top, 8)
             }
-            .padding(24)
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
         }
-        .scrollDismissesKeyboard(.interactively)
-        .background(Color.white.ignoresSafeArea())
-        .navigationTitle("Nova senha")
-        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Com o código pedido, a seta volta ao e-mail; antes, ao login.
+    private func back() {
+        if sent != nil {
+            sent = nil
+            code = ""
+            errors = FieldErrors()
+        } else {
+            dismiss()
+        }
     }
 
     private func requestCode(resend: Bool) async {

@@ -1,7 +1,7 @@
 import ODSignCore
 import SwiftUI
 
-/// Escolhe a tela pela sessão: abertura, login, conta parada ou o app (com o bloqueio por Face ID por cima).
+/// Escolhe a tela pela sessão: abertura, boas-vindas (entrar e criar conta), conta parada ou o app (com o bloqueio por Face ID por cima).
 struct RootView: View {
     @Environment(AppModel.self) private var app
 
@@ -12,7 +12,7 @@ struct RootView: View {
             case .launching:
                 LaunchView()
             case .signedOut:
-                LoginView()
+                WelcomeView()
             case .inactive(let message):
                 InactiveView(message: message)
             case .signedIn:

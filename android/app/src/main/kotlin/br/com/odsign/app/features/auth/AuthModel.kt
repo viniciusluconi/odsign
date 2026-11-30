@@ -18,8 +18,11 @@ import br.com.odsign.core.models.DeviceUpdate
 import br.com.odsign.core.models.SessionResponse
 import kotlinx.coroutines.CancellationException
 
-/** Telas da entrada: login, senha nova (e-mail e código) e as três etapas do cadastro, como no site. */
-enum class AuthStep { LOGIN, FORGOT_EMAIL, FORGOT_RESET, SIGNUP_EMAIL, SIGNUP_DETAILS, SIGNUP_CODE }
+/** Telas da entrada: boas-vindas, login, senha nova (e-mail e código) e as três etapas do cadastro, como no site. */
+enum class AuthStep { WELCOME, LOGIN, FORGOT_EMAIL, FORGOT_RESET, SIGNUP_EMAIL, SIGNUP_DETAILS, SIGNUP_CODE }
+
+/** Folha das boas-vindas: "Primeiros passos" (cadastro) ou "Já tenho uma conta" (entrar). */
+enum class AuthSheet { START, SIGN_IN }
 
 /** O que está carregando (o botão mostra o indicador e os outros esperam). */
 enum class AuthBusy { SUBMIT, GOOGLE, RESEND, CONFIRM }
@@ -36,7 +39,11 @@ class AuthModel(
     private val device: () -> DeviceUpdate,
     private val onSignedIn: suspend (SessionResponse) -> Unit,
 ) {
-    var step by mutableStateOf(AuthStep.LOGIN)
+    var step by mutableStateOf(AuthStep.WELCOME)
+        private set
+
+    /** Folha aberta sobre as boas-vindas (some ao trocar de tela). */
+    var sheet by mutableStateOf<AuthSheet?>(null)
         private set
 
     /** Opções da tela de login; nulas quando não carregaram (o login por e-mail e senha continua). */
@@ -101,12 +108,25 @@ class AuthModel(
     val termsUrl: String get() = options?.termsUrl ?: TERMS_URL
     val privacyUrl: String get() = options?.privacyUrl ?: PRIVACY_URL
 
+    /** Os links do aceite como vieram do servidor (a folha esconde a frase sem os dois). */
+    val termsLink: String? get() = options?.termsUrl
+    val privacyLink: String? get() = options?.privacyUrl
+
     fun fieldError(field: String): String? = fieldErrors[field]
 
     /** A pessoa mexeu no campo: o erro dele some. */
     fun edited(field: String) {
         if (field in fieldErrors) fieldErrors = fieldErrors - field
         if (field == "email") existing = null
+    }
+
+    fun openSheet(kind: AuthSheet) {
+        error = null
+        sheet = kind
+    }
+
+    fun dismissSheet() {
+        sheet = null
     }
 
     /** Ao abrir o login: o que mostrar (Google, Criar conta). Falha não impede o e-mail e a senha. */
@@ -219,7 +239,6 @@ class AuthModel(
         identity = null
         withoutPassword = false
         signup = null
-        marketing = false
         password = ""
         code = ""
         go(AuthStep.SIGNUP_EMAIL)
@@ -231,17 +250,20 @@ class AuthModel(
             fieldErrors = mapOf("email" to it)
             return
         }
-        perform(AuthBusy.SUBMIT) {
-            try {
-                val started = api.signup(address, marketing, identity)
-                signup = started.signup
-                email = started.email
-                withoutPassword = started.identity
-                go(AuthStep.SIGNUP_DETAILS)
-            } catch (error: ApiError.Validation) {
-                if (error.code != "exists") throw error
-                existing = error.errors["email"]?.firstOrNull() ?: error.text
-            }
+        perform(AuthBusy.SUBMIT) { startSignupCall(address) }
+    }
+
+    /** Etapa 1 no servidor: o e-mail (e o Google, com `identity`) abre o cadastro; e-mail com conta mostra o aviso. */
+    private suspend fun startSignupCall(address: String) {
+        try {
+            val started = api.signup(address, marketing, identity)
+            signup = started.signup
+            email = started.email
+            withoutPassword = started.identity
+            go(AuthStep.SIGNUP_DETAILS)
+        } catch (error: ApiError.Validation) {
+            if (error.code != "exists") throw error
+            existing = error.errors["email"]?.firstOrNull() ?: error.text
         }
     }
 
@@ -293,11 +315,12 @@ class AuthModel(
 
     // Navegação
 
-    /** Voltar do Android e da barra: a etapa anterior; falso no login (o app fecha). */
+    /** Voltar do Android e do botão redondo: a etapa anterior; falso nas boas-vindas (o app fecha). */
     fun back(): Boolean {
         when (step) {
-            AuthStep.LOGIN -> return false
-            AuthStep.FORGOT_EMAIL, AuthStep.SIGNUP_EMAIL -> backToLogin()
+            AuthStep.WELCOME -> return false
+            AuthStep.LOGIN, AuthStep.SIGNUP_EMAIL -> backToWelcome()
+            AuthStep.FORGOT_EMAIL -> backToLogin()
             AuthStep.FORGOT_RESET -> go(AuthStep.FORGOT_EMAIL)
             AuthStep.SIGNUP_DETAILS -> go(AuthStep.SIGNUP_EMAIL)
             AuthStep.SIGNUP_CODE -> go(AuthStep.SIGNUP_DETAILS)
@@ -308,29 +331,41 @@ class AuthModel(
     /** "Alterar celular" na etapa do código. */
     fun changePhone() = go(AuthStep.SIGNUP_DETAILS)
 
-    /** De volta ao login (com o e-mail já preenchido, no "Entrar" do e-mail já cadastrado). */
+    /** Para o login (com o e-mail já preenchido, no "Entrar com ele" do e-mail já cadastrado). */
     fun backToLogin(email: String? = null) {
         email?.let { this.email = it }
+        clearFlow()
+        go(AuthStep.LOGIN)
+    }
+
+    /** De volta às boas-vindas (o X das telas de e-mail e do login). */
+    fun backToWelcome() {
+        clearFlow()
+        go(AuthStep.WELCOME)
+    }
+
+    /** Saiu da conta: volta às boas-vindas, sem senhas nem códigos guardados (o e-mail fica). */
+    fun reset() {
+        dismissConfirm()
+        backToWelcome()
+        marketing = false
+        error = null
+    }
+
+    // Interno
+
+    private fun clearFlow() {
         identity = null
         withoutPassword = false
         signup = null
         masked = null
         password = ""
         code = ""
-        go(AuthStep.LOGIN)
     }
-
-    /** Saiu da conta: volta ao login, sem senhas nem códigos guardados (o e-mail fica). */
-    fun reset() {
-        dismissConfirm()
-        backToLogin()
-        error = null
-    }
-
-    // Interno
 
     private fun go(next: AuthStep) {
         step = next
+        sheet = null
         error = null
         existing = null
         fieldErrors = emptyMap()
@@ -348,7 +383,8 @@ class AuthModel(
             is AuthResult.SignedIn -> {
                 dismissConfirm()
                 onSignedIn(result.session)
-                backToLogin()
+                backToWelcome()
+                marketing = false
                 firstName = ""
                 lastName = ""
                 company = ""
@@ -362,16 +398,19 @@ class AuthModel(
                 )
                 confirmPassword = ""
                 confirmError = null
+                sheet = null
             }
             is AuthResult.Signup -> {
+                // Sem conta com o e-mail do Google: o cadastro começa sozinho com o `identity` (e o aceite das
+                // novidades marcado na folha) e abre na etapa 2, sem senha; se algo falhar, fica na etapa 1.
                 identity = result.identity
                 email = result.email
                 firstName = result.firstName.orEmpty()
                 lastName = result.lastName.orEmpty()
                 withoutPassword = false
                 signup = null
-                marketing = false
                 go(AuthStep.SIGNUP_EMAIL)
+                startSignupCall(result.email)
             }
         }
     }

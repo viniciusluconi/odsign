@@ -6,6 +6,7 @@ import br.com.odsign.core.api.HttpTransport
 import br.com.odsign.core.auth.DeepLink
 import br.com.odsign.core.domain.EnvelopeFilter
 import br.com.odsign.core.mock.SampleData
+import br.com.odsign.app.features.auth.AuthSheet
 import br.com.odsign.app.features.auth.AuthStep
 import br.com.odsign.core.models.JsonCoding
 import br.com.odsign.core.models.Me
@@ -269,15 +270,16 @@ class AppModelTest {
         val app = model(backgroundScope, mock = false, transport = server)
         app.start()
         app.auth.loadOptions()
+        app.auth.openSheet(AuthSheet.START)
+        app.auth.marketing = true
         app.auth.continueWithGoogle(FakeGoogle(GoogleSignInResult.Token("tok")))
-        assertEquals(AuthStep.SIGNUP_EMAIL, app.auth.step)
+        assertNull("a folha fecha", app.auth.sheet)
         assertEquals("ana@gmail.com", app.auth.email)
         assertEquals("opaco-123", app.auth.identity)
         assertEquals("Ana", app.auth.firstName)
-
-        app.auth.submitSignupEmail()
         assertTrue(server.body("signup").contains("\"identity\":\"opaco-123\""))
-        assertEquals(AuthStep.SIGNUP_DETAILS, app.auth.step)
+        assertTrue("o aceite marcado na folha vai junto", server.body("signup").contains("\"marketing\":true"))
+        assertEquals("o cadastro abre direto na etapa 2", AuthStep.SIGNUP_DETAILS, app.auth.step)
         assertTrue("a etapa 2 não pede senha", app.auth.withoutPassword)
 
         app.auth.phone = "(11) 98765-4321"
@@ -436,23 +438,34 @@ class AppModelTest {
         assertTrue(server.body("auth/password/reset").contains("\"code\":\"123456\""))
         assertEquals(SessionState.SignedIn, app.state)
         assertEquals("ods_token_novo", tokens.token)
-        assertEquals(AuthStep.LOGIN, app.auth.step)
+        assertEquals(AuthStep.WELCOME, app.auth.step)
     }
 
     @Test
-    fun backWalksTheStepsAndSignOutReturnsToTheLogin() = runTest(UnconfinedTestDispatcher()) {
+    fun backWalksTheStepsAndSignOutReturnsToTheWelcome() = runTest(UnconfinedTestDispatcher()) {
         val app = model(backgroundScope)
         app.start()
+        app.auth.openSheet(AuthSheet.START)
+        app.auth.marketing = true
         app.auth.startSignup()
+        assertNull("trocar de tela fecha a folha", app.auth.sheet)
+        assertTrue("o aceite da folha segue na tela do e-mail", app.auth.marketing)
+        assertTrue(app.auth.back())
+        assertEquals(AuthStep.WELCOME, app.auth.step)
+        assertFalse("nas boas-vindas, o voltar fecha o app", app.auth.back())
+        app.auth.backToLogin()
+        app.auth.startPasswordReset()
         assertTrue(app.auth.back())
         assertEquals(AuthStep.LOGIN, app.auth.step)
-        assertFalse("no login, o voltar fecha o app", app.auth.back())
+        assertTrue(app.auth.back())
+        assertEquals(AuthStep.WELCOME, app.auth.step)
         app.auth.email = "carla@odsign.com.br"
         app.auth.startPasswordReset()
         app.auth.password = "rascunho"
         app.signOut()
         assertEquals(SessionState.SignedOut, app.state)
-        assertEquals(AuthStep.LOGIN, app.auth.step)
+        assertEquals(AuthStep.WELCOME, app.auth.step)
+        assertFalse(app.auth.marketing)
         assertEquals("", app.auth.password)
         assertEquals("o e-mail fica para a próxima entrada", "carla@odsign.com.br", app.auth.email)
     }

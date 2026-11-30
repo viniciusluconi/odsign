@@ -10,6 +10,25 @@ continua no servidor para as versões já publicadas dos apps.
 Regras das lojas que continuam valendo: nenhum plano, preço, teste grátis ou compra no app. O cadastro cria a conta no
 plano do cadastro (o mesmo do site), e o app não diz qual é o plano.
 
+## Telas (30/11/2026, aprovadas pelo dono)
+
+As mesmas nos dois apps (`ios/ODSign/Features/Login`, `android/…/features/auth`):
+
+1. **Boas-vindas**: o fundo do topo do site (`.s-hero-dark`: nanquim com o brilho ultramar no canto de cima e o luz
+   embaixo), o logotipo negativo, "Do combinado / ao assinado." (a segunda linha em luz), a ilustração do documento
+   assinado com os avisos "Paolla · Assinou agora" e "Contrato · 2 de 3 assinaram" (`WelcomeArt` no iPhone,
+   `welcome_art` no Android; a origem fica em `docs/identidade-visual/10-app-boas-vindas`) e os botões
+   **Primeiros passos** (branco) e **Já tenho uma conta** (contorno).
+2. **Painel de baixo**: "Primeiros passos" ou "Entrar", com Continuar com Google, Continuar com a Apple (só no
+   iPhone), Continuar com um e-mail (ou "Usar e-mail e senha" no Entrar), a caixa das novidades (o `marketing` do cadastro,
+   com o texto de `MarketingConsent::emailText`), os Termos de uso e a Política de privacidade e Cancelar.
+3. **Telas de e-mail** em tela cheia, brancas, com o botão redondo no canto (X fecha, a seta volta), o símbolo, o título
+   centrado, campos em pílula cinza e o botão principal apagado até dar para seguir: "Olá! Boas-vindas ao ODSign"
+   (cadastro, com "Entrar em uma conta existente" no pé), "Entre na sua conta do ODSign" (login, com "Esqueceu a
+   senha?" e "Crie uma conta nova"), as etapas 2 e 3 do cadastro e a nova senha.
+
+Sem "Continuar com número de telefone" nem "link de acesso por e-mail": o servidor não tem essas entradas.
+
 ## Contrato (`/api/app/auth/*` e `/api/app/signup*`, sem token)
 
 Todas as rotas recebem e devolvem JSON (`Accept: application/json`). Os erros seguem a API do app: `422` com
@@ -125,8 +144,7 @@ Cadastro vencido ou `signup` inválido: `422` com `code: "expired"`, e o app vol
 Situação (30/11/2026): os três passos estão feitos. `APPLE_ID_AUTH` foi ligado no `br.com.odsign.app`, o perfil
 "ODSign App Store" foi gerado de novo (válido até 27/11/2027) e está no secret `IOS_PROFILE_BASE64`. A chave do Sign in
 with Apple está na integração Apple, aceita pela Apple e **ligada** desde 30/11/2026, a pedido do dono (só as versões
-com as telas novas, 1.1.0 em diante, mostram o botão). No login, Apple em pílula preta e Google em pílula clara com o
-"G" colorido (`GoogleLogo`) e o texto em peso regular. No Google Cloud (projeto do cliente Web), foram criados os clientes "ODSign iOS" (Client
+com as telas novas, 1.1.0 em diante, mostram o botão). No Google Cloud (projeto do cliente Web), foram criados os clientes "ODSign iOS" (Client
 ID na integração Google), "ODSign Android (Play)" (SHA-1 da assinatura de apps da Play) e "ODSign Android (upload)"
 (SHA-1 da chave de `android/signing/`). Falta só o cliente da chave de depuração (`br.com.odsign.app.debug`), se
 for preciso testar o Google num build de depuração.
