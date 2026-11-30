@@ -1,5 +1,32 @@
 # Histórico de versões
 
+## [1.1.8] — 27/11/2026
+
+### Notas da revisão
+
+Esta versão leva o login de volta ao próprio app e troca a fonte do ODSign. Entrar, cadastro e recuperação de senha saem do secure.odsign.com.br. O /entrar antigo leva ao /login, e os SMS de código passam a indicar o endereço do app. A Inter substitui a Amazon Ember no app, no Superadmin, na assinatura, nas páginas públicas, nos e-mails e nos PDFs gerados.
+
+No app do iPhone, o Superadmin que tem conta passa a conseguir entrar, e o teste do push em Superadmin › Integrações usa o ambiente de produção.
+
+No deploy, rode as migrações (remove a tabela login_handoffs) e retire o AUTH_DOMAIN do .env. Depois, troque no Google Cloud o endereço de retorno para https://app.odsign.com.br/google/retorno.
+
+### Alterações realizadas
+
+- Remoção do endereço próprio do login (secure.odsign.com.br): entrar, cadastro e recuperação de senha passam a ficar só no app
+- Redirecionamento do /entrar antigo para o /login e retorno do Continuar com o Google em https://app.odsign.com.br/google/retorno, como mostrado em Superadmin › Integrações › Google
+- Indicação do endereço do app no final de todos os SMS de código
+- Remoção da tabela login_handoffs e da configuração AUTH_DOMAIN
+- Troca da Amazon Ember pela Inter no app, no Superadmin, na assinatura, nas páginas públicas e nos e-mails, com a Inter Display nos títulos
+- Uso da Inter em todos os PDFs gerados (trilha, comprovante, teste do selo, carimbo, rubricas, selo e campos), com as entrelinhas recalculadas
+- Remoção dos arquivos da Amazon Ember e da Roboto, e uso da Inter no script dos cabeçalhos do WhatsApp (as imagens atuais seguem até serem regeradas)
+- Liberação do login no app do iPhone para o Superadmin que tem conta, com o token do aparelho preso à conta e sem exigir a confirmação do celular
+- Teste do push em Superadmin › Integrações no ambiente de produção da Apple
+- Restrição do app do iPhone a iPhone, corrigindo a recusa do envio ao TestFlight
+- Registro da publicação do app do iPhone no TestFlight (build 105)
+- Atualização dos textos de referência do assistente sobre as telas do app
+- Atualização da documentação de login, instalação, integrações, SMS e design system
+- Registro da verificação no Search Console e do ajuste da campanha do Google Ads
+
 ## [1.1.7] — 25/11/2026
 
 ### Notas da revisão
