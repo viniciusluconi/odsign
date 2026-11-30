@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Mobile\AssetLinksController;
 use App\Http\Controllers\Mobile\SiteAssociationController;
 use App\Http\Middleware\AppHeaders;
 use App\Http\Middleware\AuthenticateToken;
@@ -13,6 +14,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\PublicHeaders;
 use App\Http\Middleware\ScanUploads;
 use App\Http\Middleware\SetTenant;
+use App\Http\Middleware\SuperadminViteDevServer;
 use App\Models\ApiToken;
 use App\Models\AppLogin;
 use App\Models\OauthAuthorization;
@@ -50,6 +52,8 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::get('/up', HealthCheck::class);
             // Universal Links do app do iPhone (endereços de envelope abrem no app); sem o Team ID, 404.
             Route::get('/.well-known/apple-app-site-association', SiteAssociationController::class)->name('mobile.aasa');
+            // App Links do app Android (o mesmo papel no Android); sem o certificado do app, 404.
+            Route::get('/.well-known/assetlinks.json', AssetLinksController::class)->name('mobile.assetlinks');
             Route::middleware('web')->group(base_path('routes/web.php'));
         },
         commands: __DIR__.'/../routes/console.php',
@@ -67,12 +71,15 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(prepend: [AppHeaders::class], append: [
             EnsureInstalled::class,
             ExpireImpersonation::class,
+            SuperadminViteDevServer::class,
             SetTenant::class,
             HandleInertiaRequests::class,
         ]);
         // O escopo por conta precisa existir antes do route model binding (isolamento entre contas).
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: SetTenant::class);
         $middleware->validateCsrfTokens(except: ['webhooks/*']);
+        // A chave do HMR vai pura no cookie: o Caddy compara o valor (SuperadminViteDevServer).
+        $middleware->encryptCookies(except: [SuperadminViteDevServer::COOKIE]);
         $middleware->alias([
             'superadmin' => EnsureSuperadmin::class,
             'feature' => EnsureFeature::class,

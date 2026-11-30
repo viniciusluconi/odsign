@@ -22,6 +22,8 @@ export default defineConfig({
                 'resources/fonts/web/inter/Inter-Bold.woff2',
             ],
             refresh: true,
+            // Nunca public/hot (valeria para todos): só o superadmin usa o dev server (SuperadminViteDevServer).
+            hotFile: 'storage/framework/vite.hot',
         }),
         vue({
             template: { transformAssetUrls: { base: null, includeAbsolute: false } },

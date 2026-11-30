@@ -4,7 +4,18 @@ app.odsign.com.br {
         max_size 30MB
     }
     header Strict-Transport-Security "max-age=31536000"
-    reverse_proxy waf:8080 {
-        header_up X-ODSign-Client {remote_host}
+    # HMR só para o superadmin (profile hmr): o Laravel põe o cookie ods_hmr com a HMR_KEY e só esses pedidos vão ao
+    # Vite (SuperadminViteDevServer, docs/instalacao.md). Sem o Vite de pé, eles dão 502 e o resto não muda.
+    @vite {
+        path /@vite/* /@id/* /@fs/* /node_modules/* /resources/* /__vite_hmr
+        header_regexp hmr Cookie "(?:^|;\s*)ods_hmr={$HMR_KEY:sem-chave}(?:;|$)"
+    }
+    handle @vite {
+        reverse_proxy vite:5173
+    }
+    handle {
+        reverse_proxy waf:8080 {
+            header_up X-ODSign-Client {remote_host}
+        }
     }
 }

@@ -1,5 +1,6 @@
 # Produção em app.odsign.com.br: Caddy (80/443) é o único exposto; demais serviços só em localhost.
-# Assets compilados em public/build (npm run build); sem Vite/HMR. E-mail pela integração de e-mail do Superadmin.
+# Assets compilados em public/build (npm run build). HMR só para o superadmin pelo profile hmr (serviço vite, abaixo).
+# E-mail pela integração de e-mail do Superadmin.
 # Banco: serviço postgres (docker-compose.yml). Documentos: integração S3 (bucket odsign-s3-storage).
 services:
   app:
@@ -48,7 +49,24 @@ services:
       - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    environment:
+      HMR_KEY: ${HMR_KEY:-}
     depends_on: [app, waf]
+  # Ajuste de design ao vivo (app e Superadmin), só para quem entra como superadmin (docs/instalacao.md):
+  # docker compose --profile hmr up -d vite. Grava storage/framework/vite.hot (nunca public/hot); sem HMR_KEY de 32+
+  # caracteres no .env, não sobe.
+  vite:
+    profiles: [hmr]
+    image: node:22-bookworm-slim
+    init: true
+    working_dir: /app
+    volumes:
+      - ./:/app
+    environment:
+      HMR_KEY: ${HMR_KEY:-}
+      VITE_PUBLIC_ORIGIN: https://app.odsign.com.br
+    command: ["sh", "-c", "[ $${#HMR_KEY} -ge 32 ] || { echo 'HMR_KEY (32+ caracteres) falta no .env'; exit 1; }; exec node node_modules/vite/bin/vite.js"]
+    restart: unless-stopped
 volumes:
   caddy_data:
   caddy_config:

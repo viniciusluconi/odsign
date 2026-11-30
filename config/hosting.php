@@ -13,6 +13,14 @@
 return [
     'mode' => env('HOSTING', 'docker'),
 
+    // HMR só para o superadmin na VPS (docs/instalacao.md): `docker compose --profile hmr up -d vite`. A chave vai no
+    // cookie ods_hmr de quem é superadmin e o Caddy só leva ao Vite os pedidos com ela. Sem a chave (ou com menos de
+    // 32 caracteres), o Vite nem sobe e todos ficam no public/build.
+    'hmr' => [
+        'key' => env('HMR_KEY'),
+        'server' => env('HMR_SERVER', 'vite:5173'),
+    ],
+
     // PHP de linha de comando que o app usa para chamar o artisan (revisões de módulo, testes, lint). No servidor web da
     // Hostinger, PHP_BINARY é o lsphp, que não roda o artisan: informe o do painel (ex.: /opt/alt/php83/usr/bin/php).
     'php' => env('HOSTING_PHP_BIN'),

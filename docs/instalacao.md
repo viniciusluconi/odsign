@@ -42,13 +42,30 @@ cada um termina o job em andamento e o Docker o sobe de novo. Recriar ou reinici
 `queue`, 170 s no `queue-assistant`) fica acima do job mais longo de cada fila. Depois de mudar o `.env`, reinicie
 também o agendador: `docker compose restart scheduler`.
 
-### Modo desenvolvimento com HMR e dados de teste (app.odsign.com.br)
-Hoje o `docker-compose.override.yml` e o `docker/caddy/Caddyfile` são os da produção, sem Vite. Para o HMR, o override
-precisa do serviço `vite` (Node 22, `npm run dev`) e o Caddy, do encaminhamento de `/@vite`, `/resources`,
-`/node_modules` e do WebSocket `/__vite_hmr` para ele (e, com o `docker-compose.dev.yml`, de `/mailpit/` para o Mailpit). Assim o HMR funciona pelo
-próprio domínio HTTPS (`VITE_PUBLIC_ORIGIN`). Enquanto o Vite roda, `public/hot` existe e o Laravel usa o dev server no
-lugar de `public/build`. `.env`: `APP_ENV=local`, `APP_DEBUG=true`. Os workers seguem os do `docker-compose.yml`
-(`queue:work`; o override não os muda) e não recarregam o código sozinhos: depois de mudar o código que roda na fila,
+### Ajuste de design ao vivo (HMR) só para o superadmin (28/11/2026)
+Com a produção no ar, quem entra como superadmin vê o app e o Superadmin pelo Vite, com HMR; todos os outros seguem no
+`public/build`. Liga e desliga sem tocar na produção:
+```bash
+docker compose --profile hmr up -d vite
+docker compose --profile hmr stop vite
+```
+- O serviço `vite` (profile `hmr` do `docker-compose.override.yml`, Node 22) grava `storage/framework/vite.hot`, nunca
+  `public/hot` (que mandaria todos para o dev server), e o apaga ao parar.
+- O `SuperadminViteDevServer` (grupo web) usa esse arquivo só para o superadmin, também durante o "acessar como" que ele
+  abriu, e só se o Vite responder em `HMR_SERVER` (padrão `vite:5173`): um `vite.hot` que sobrou de um Vite parado à
+  força não quebra as telas. Para ele, põe o cookie `ods_hmr` (sem criptografia, só HTTPS, `HttpOnly`) com a `HMR_KEY`.
+- O Caddy só encaminha ao Vite (`/@vite`, `/@id`, `/@fs`, `/node_modules`, `/resources` e o WebSocket `/__vite_hmr`) os
+  pedidos com esse cookie; os outros vão ao WAF como sempre (dão 404, como antes). Sem o Vite de pé, esses pedidos dão
+  502 e nada mais muda.
+- `HMR_KEY` no `.env`, com 32 caracteres ou mais (`openssl rand -hex 32`); sem ela, o `vite` não sobe e ninguém usa o dev
+  server. Nunca com o prefixo `VITE_`: o Vite leva essas variáveis para o navegador. Depois de trocar a chave, recrie o
+  Caddy (`docker compose up -d --no-deps caddy`).
+- Para os clientes, as mudanças só valem depois do `npm run build`.
+
+### Modo desenvolvimento e dados de teste
+Para uma instalação de desenvolvimento, com o HMR para todos e o Mailpit (`docker-compose.dev.yml`), use
+`APP_ENV=local`, `APP_DEBUG=true`. Os workers seguem os do `docker-compose.yml` (`queue:work`; o override não os muda)
+e não recarregam o código sozinhos: depois de mudar o código que roda na fila,
 `docker compose exec -T app php artisan queue:restart`, como acima.
 ```bash
 docker compose up -d
@@ -79,7 +96,7 @@ nos containers do PHP (a revisão pela IA edita a árvore viva), então:
 Ainda fica gravável o resto do código (a revisão pela IA e o assistente de commits dependem disso). Montar o projeto
 inteiro só para leitura, com `storage/` e `bootstrap/cache/` graváveis, fecha o resto, mas exige levar a revisão pela IA
 para fora do container do app: é decisão pendente (`docs/relatorios/2026-11-alinhamento.md`).
-Para voltar a produção: remova o serviço `vite` (e as rotas dele no Caddy), apague `public/hot`, rode `npm run build` e use `APP_ENV=production`, `APP_DEBUG=false`.
+Para voltar a produção: pare o `vite` (`docker compose --profile hmr stop vite`), rode `npm run build` e use `APP_ENV=production`, `APP_DEBUG=false`.
 
 ## Produção atual (app.odsign.com.br, 18/11/2026)
 
@@ -88,7 +105,13 @@ do serviço `app`, que é o **servidor embutido do PHP** (`php -S` com 4 workers
 `artisan serve`, que lê o `.env` a cada requisição), mais PostgreSQL 19, Gotenberg, as duas filas e o agendador. E-mail e
 documentos saem pelas integrações do Superadmin (e-mail pela Hostinger e S3 na AWS); o Mailpit e o S3 de teste não
 sobem mais na produção (na próxima troca de versão, o `up -d --remove-orphans` do agente os remove). Assets de
-`public/build`, sem Vite.
+`public/build`; o Vite só para o superadmin, pelo profile `hmr` (acima).
+
+Os serviços PHP (`app`, filas e agendador) sobem com `init: true` (28/11/2026): o `php -S` e o `schedule:work` como
+PID 1 não recolhem processos órfãos (a manutenção destacada do git, por exemplo), e os zumbis esgotavam o limite de
+processos do container (o Claude Code caía com signal 6 ao fazer commit pelo painel). O `GitRepository` também roda o
+git com `maintenance.autoDetach=false`. Para conferir: `docker exec odsign-hostinger-app-1 cat /sys/fs/cgroup/pids.current`
+(dezenas, não milhares).
 
 O `php -S` não é recomendado para produção (um processo por worker, sem limite de memória por requisição, sem
 reciclagem de processos nem fila de conexões). **Plano para PHP-FPM** (a fazer, numa janela de manutenção):
