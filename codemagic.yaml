@@ -3,9 +3,10 @@
 #
 # No Codemagic (Teams › Integrations e Code signing identities), uma vez:
 # - Developer Portal: a chave da API do App Store Connect com o nome "ODSign App Store Connect";
-# - iOS certificates: o Apple Distribution (.p12, de ios/signing/distribution.cer + distribution-key.pem);
-# - iOS provisioning profiles: o "ODSign App Store" (ios/signing/ODSign_App_Store.mobileprovision, ou "Fetch profiles").
-# O mesmo certificado e o mesmo perfil do GitHub Actions (.github/workflows/ios.yml), criados por ios/scripts/asc.php.
+# - iOS certificates: "odsign_distribution_cm", Apple Distribution gerado pelo próprio Codemagic (a chave fica só lá);
+# - iOS provisioning profiles: "odsign_app_store", buscado da Apple ("Fetch profiles").
+# O perfil "ODSign App Store" leva os dois certificados (o do GitHub Actions e o do Codemagic):
+# php ios/scripts/asc.php profile --extra-certificates=<ID do certificado do Codemagic>, e de novo o secret do GitHub.
 workflows:
   ios-app-store:
     name: iOS › App Store Connect

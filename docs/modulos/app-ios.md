@@ -169,7 +169,10 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
    Orvya, por exceção do dono): app `odsign` ligado ao repositório, workflow `ios-app-store` do `codemagic.yaml`
    (XcodeGen, perfil "ODSign App Store", número do build acima do último do App Store Connect e envio sem mandar
    para a revisão). Credenciais só no Codemagic: integração Developer Portal "ODSign App Store Connect" (chave da
-   API) e, em Code signing identities, o certificado Apple Distribution (.p12) e o perfil.
+   API) e, em Code signing identities, o certificado Apple Distribution `odsign_distribution_cm` (gerado pelo
+   Codemagic, que guarda a chave) e o perfil `odsign_app_store` (buscado da Apple). O perfil "ODSign App Store" leva
+   os dois certificados, o do GitHub Actions e o do Codemagic (`asc.php profile --extra-certificates=6D95LLJ3D9`);
+   ao gerar de novo, atualizar o secret `IOS_PROFILE_BASE64` e buscar o perfil de novo no Codemagic.
 7. **Página do app** com os textos de `ios/metadata/pt-BR`, as capturas, as respostas de privacidade
    (`ios/metadata/privacidade.md`), a classificação etária, a conta de demonstração e as notas de
    `ios/metadata/revisao.md`; **Enviar para revisão**. A conta de demonstração sai de

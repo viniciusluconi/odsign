@@ -6,7 +6,8 @@
  *   php ios/scripts/asc.php check        confere a chave da API e se o app já existe no App Store Connect
  *   php ios/scripts/asc.php bundle       registra o Bundle ID e liga Push Notifications e Associated Domains
  *   php ios/scripts/asc.php certificate  cria a chave privada, o pedido (CSR) e o certificado Apple Distribution
- *   php ios/scripts/asc.php profile      cria o perfil App Store do app com esse certificado
+ *   php ios/scripts/asc.php profile      cria o perfil App Store do app com esse certificado (e outros, com
+ *                                        --extra-certificates=ID,ID, como o gerado pelo Codemagic)
  *   php ios/scripts/asc.php secrets      mostra os valores dos secrets do GitHub Actions (ou grava com --gh)
  *
  * Credenciais (chave de equipe com papel Admin, em App Store Connect › Usuários e acesso › Integrações):
@@ -239,13 +240,15 @@ function profile(array $args, string $dir): void
     if ($certificateId === '') {
         throw new RuntimeException('Crie o certificado antes (comando certificate) ou informe --certificate=<id>.');
     }
+    // Outros certificados no mesmo perfil (--extra-certificates=ID,ID): o do Codemagic, que guarda a própria chave.
+    $certificates = array_values(array_unique(array_filter([$certificateId, ...explode(',', (string) ($args['extra-certificates'] ?? ''))])));
     foreach (api($args, 'GET', '/v1/profiles?filter[name]='.rawurlencode(PROFILE_NAME).'&limit=200')['data'] ?? [] as $old) {
         api($args, 'DELETE', "/v1/profiles/{$old['id']}");
         out('Perfil antigo removido: '.PROFILE_NAME.'.');
     }
     $created = api($args, 'POST', '/v1/profiles', ['data' => ['type' => 'profiles', 'attributes' => ['name' => PROFILE_NAME, 'profileType' => 'IOS_APP_STORE'], 'relationships' => [
         'bundleId' => ['data' => ['type' => 'bundleIds', 'id' => $bundle['id']]],
-        'certificates' => ['data' => [['type' => 'certificates', 'id' => $certificateId]]],
+        'certificates' => ['data' => array_map(fn ($id) => ['type' => 'certificates', 'id' => $id], $certificates)],
     ]]])['data'];
     @mkdir($dir, 0700, true);
     file_put_contents("{$dir}/ODSign_App_Store.mobileprovision", base64_decode((string) $created['attributes']['profileContent']));
