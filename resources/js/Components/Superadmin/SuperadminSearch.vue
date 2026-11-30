@@ -121,9 +121,9 @@ defineExpose({ focus: () => field.value?.focus() });
             @focus="open = true"
         />
         <div v-if="showPanel" id="busca-superadmin" role="listbox" class="absolute inset-x-0 z-40 mt-1 ods-menu max-h-[70vh] overflow-y-auto p-1 md:right-auto md:w-[480px]">
-            <div v-if="loading && !results" class="flex items-center gap-2 px-3 py-3 text-sm text-ink-700"><UiSpinner size="sm" />Pesquisando…</div>
+            <div v-if="loading && !results" role="status" class="flex items-center gap-2 px-3 py-3 text-sm text-ink-700"><UiSpinner size="sm" decorative />Pesquisando…</div>
             <UiSearchError v-else-if="failed" @retry="field?.focus(); retry()" />
-            <p v-else-if="!groups.length && !loading" class="px-3 py-3 text-sm text-ink-700">Nada encontrado para “{{ q.trim() }}”. Busque pelo nome, e-mail, CPF ou CNPJ, celular, ID do Asaas ou do envelope.</p>
+            <p v-else-if="!groups.length && !loading" role="status" class="px-3 py-3 text-sm text-ink-700">Nada encontrado para “{{ q.trim() }}”. Busque pelo nome, e-mail, CPF ou CNPJ, celular, ID do Asaas ou do envelope.</p>
             <div v-for="g in groups" :key="g.key" role="group" :aria-label="g.label" class="py-1">
                 <p class="px-3 pt-1 pb-1 font-sans text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</p>
                 <div

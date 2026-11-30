@@ -11,6 +11,7 @@ import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
+import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import LogOutput from '@/Components/Superadmin/LogOutput.vue';
@@ -163,42 +164,32 @@ watch(
                 <div class="space-y-6 xl:col-span-2">
                     <UiCard title="Rede e identificação" :padded="false">
                         <dl class="divide-y divide-ink-100 text-sm">
-                            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 sm:px-5">
-                                <dt class="shrink-0 text-ink-700">Nome do host</dt>
-                                <dd class="flex min-w-0 items-center gap-1.5">
-                                    <span class="truncate" v-tooltip.truncated="vps.hostname ?? undefined">{{ vps.hostname ?? '—' }}</span>
-                                    <UiButton v-if="vps.hostname" icon size="sm" variant="ghost" class="shrink-0" aria-label="Copiar o nome do host" v-tooltip="'Copiar'" @click="copyText(vps.hostname, 'Nome do host')"><Copy :size="18" /></UiButton>
-                                    <UiTooltip :text="editHint"><UiButton size="sm" variant="ghost" :disabled="!canEdit" @click="openHost"><Pencil :size="18" /> Editar</UiButton></UiTooltip>
-                                </dd>
-                            </div>
-                            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 sm:px-5">
-                                <dt class="shrink-0 text-ink-700">DNS</dt>
-                                <dd class="flex min-w-0 items-center gap-1.5">
-                                    <span v-if="vps.dns.length" class="flex min-w-0 flex-wrap justify-end gap-1">
-                                        <span v-for="s in vps.dns" :key="s" class="rounded-sm bg-ink-050 px-1.5 py-0.5 font-medium tabular-nums text-xs">{{ s }}</span>
-                                    </span>
-                                    <span v-else class="text-ink-500" v-tooltip="agent.installed ? undefined : 'O agente de configuração informa o DNS do host'">indisponível</span>
-                                    <UiTooltip :text="editHint"><UiButton size="sm" variant="ghost" :disabled="!canEdit" @click="openDns"><Pencil :size="18" /> Editar</UiButton></UiTooltip>
-                                </dd>
-                            </div>
-                            <div v-for="ip in [{ k: 'IPv4', v: vps.ipv4 }, { k: 'IPv6', v: vps.ipv6 }].filter((x) => x.v)" :key="ip.k" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 sm:px-5">
-                                <dt class="shrink-0 text-ink-700">{{ ip.k }}</dt>
-                                <dd class="flex min-w-0 items-center gap-1.5">
-                                    <span class="truncate" v-tooltip.truncated="ip.v!">{{ ip.v }}</span>
-                                    <UiButton icon size="sm" variant="ghost" class="shrink-0" :aria-label="`Copiar o ${ip.k}`" v-tooltip="'Copiar'" @click="copyText(ip.v!, ip.k)"><Copy :size="18" /></UiButton>
-                                    <span class="inline-flex w-[76px] items-center justify-center gap-1 text-xs text-ink-500" v-tooltip="'Atribuído pelo provedor da VPS; alterar derrubaria o acesso ao servidor'"><Lock :size="16" /> Provedor</span>
-                                </dd>
-                            </div>
+                            <UiDetail divided label="Nome do host">
+                                <span class="truncate" v-tooltip.truncated="vps.hostname ?? undefined">{{ vps.hostname ?? '—' }}</span>
+                                <UiButton v-if="vps.hostname" icon size="sm" variant="ghost" class="shrink-0" aria-label="Copiar o nome do host" v-tooltip="'Copiar'" @click="copyText(vps.hostname, 'Nome do host')"><Copy :size="18" /></UiButton>
+                                <UiTooltip :text="editHint"><UiButton size="sm" variant="ghost" :disabled="!canEdit" @click="openHost"><Pencil :size="18" /> Editar</UiButton></UiTooltip>
+                            </UiDetail>
+                            <UiDetail divided label="DNS">
+                                <span v-if="vps.dns.length" class="flex min-w-0 flex-wrap justify-end gap-1">
+                                    <span v-for="s in vps.dns" :key="s" class="rounded-sm bg-ink-050 px-1.5 py-0.5 font-medium tabular-nums text-xs">{{ s }}</span>
+                                </span>
+                                <span v-else class="text-ink-500" v-tooltip="agent.installed ? undefined : 'O agente de configuração informa o DNS do host'">indisponível</span>
+                                <UiTooltip :text="editHint"><UiButton size="sm" variant="ghost" :disabled="!canEdit" @click="openDns"><Pencil :size="18" /> Editar</UiButton></UiTooltip>
+                            </UiDetail>
+                            <UiDetail v-for="ip in [{ k: 'IPv4', v: vps.ipv4 }, { k: 'IPv6', v: vps.ipv6 }].filter((x) => x.v)" :key="ip.k" divided :label="ip.k">
+                                <span class="truncate font-medium tabular-nums" v-tooltip.truncated="ip.v!">{{ ip.v }}</span>
+                                <UiButton icon size="sm" variant="ghost" class="shrink-0" :aria-label="`Copiar o ${ip.k}`" v-tooltip="'Copiar'" @click="copyText(ip.v!, ip.k)"><Copy :size="18" /></UiButton>
+                                <span class="inline-flex w-[76px] items-center justify-center gap-1 text-xs text-ink-500" v-tooltip="'Atribuído pelo provedor da VPS; alterar derrubaria o acesso ao servidor'"><Lock :size="16" /> Provedor</span>
+                            </UiDetail>
                         </dl>
                     </UiCard>
 
                     <UiCard title="Sistema" :padded="false">
                         <template #actions><span class="inline-flex items-center gap-1 text-xs text-ink-500"><Lock :size="16" /> Somente leitura</span></template>
                         <dl class="divide-y divide-ink-100 text-sm">
-                            <div v-for="r in systemRows" :key="r.label" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 sm:px-5" v-tooltip="r.hint">
-                                <dt class="shrink-0 text-ink-700">{{ r.label }}</dt>
-                                <dd class="min-w-0 truncate">{{ r.value }}</dd>
-                            </div>
+                            <UiDetail v-for="r in systemRows" :key="r.label" divided :label="r.label" v-tooltip="r.hint">
+                                <span class="truncate">{{ r.value }}</span>
+                            </UiDetail>
                         </dl>
                     </UiCard>
                 </div>

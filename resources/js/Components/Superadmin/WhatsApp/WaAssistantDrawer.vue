@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Link, useForm } from '@inertiajs/vue3';
+import { useForm } from '@inertiajs/vue3';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
@@ -15,7 +15,8 @@ import type { WaAssistant, WaChatStats } from './types';
 /**
  * Ajustes do assistente de IA do Chat: ligar no WhatsApp, o chat do app (painel Ajuda, com a mesma IA), o chat do site
  * e da central de ajuda (com o teto de gasto diário da IA), referência completa no prompt e orientações da equipe (o
- * modelo e a API key ficam em Integrações › Anthropic), com os números e o custo estimado dos últimos 30 dias.
+ * modelo fica em Revisões de IA › Configurações e a chave de API em Integrações), com os números e o custo estimado dos
+ * últimos 30 dias.
  */
 const props = defineProps<{ assistant: WaAssistant; stats: WaChatStats; supportHours: string }>();
 const { has } = useFeature();
@@ -90,9 +91,12 @@ const referenceHelp = computed(
             </div>
             <UiAlert v-if="!assistant.ready" tone="warning" title="Ainda não responde">
                 {{ assistant.issues[0] }}
-                <!-- O Atendimento não dá as Integrações (credenciais): sem o módulo, o link levaria a uma página proibida. -->
-                <Link v-if="has('superadmin.integrations')" :href="route('superadmin.integrations.index', { tab: 'anthropic' })" class="text-accent-600 hover:underline">Abrir Integrações</Link>
-                <template v-else>Peça a quem cuida das Integrações para ajustar.</template>
+                <template v-if="!has('superadmin.integrations')"> Peça a quem cuida das Integrações para ajustar.</template>
+                <!-- O Atendimento não dá as Integrações (credenciais): sem o módulo, o link levaria a uma página proibida. A aba
+                     é a do provedor do modelo em uso (gpt-… na OpenAI), como no Dashboard. -->
+                <template v-if="has('superadmin.integrations')" #action>
+                    <UiButton variant="link" :href="route('superadmin.integrations.index', { tab: assistant.model?.toLowerCase().startsWith('gpt-') ? 'openai' : 'anthropic' })">Abrir Integrações</UiButton>
+                </template>
             </UiAlert>
             <UiSwitch v-model="form.reference_inline" label="Referência completa no prompt" :description="referenceHelp" />
 
@@ -166,8 +170,8 @@ const referenceHelp = computed(
                 help="Valem para todas as conversas. Ex.: uma promoção em vigor ou como tratar um assunto."
             />
             <p class="text-xs text-ink-700">
-                O assistente usa {{ assistant.model }}, escolhido em Integrações. Com a OpenAI, o atendimento usa a chave da API ou a assinatura ChatGPT conectada. Com a Anthropic, usa a chave da API. A quem pede para falar com
-                alguém, ele informa o horário de atendimento da equipe: {{ supportHours }} (Jornadas › Ajustes).
+                O assistente usa {{ assistant.model }}, escolhido em Revisões de IA › Configurações, sempre pela chave de API da plataforma (OpenAI ou Anthropic). A quem pede para falar com alguém, ele informa o horário de
+                atendimento da equipe: {{ supportHours }} (Jornadas › Ajustes).
             </p>
         </form>
         <template #footer>

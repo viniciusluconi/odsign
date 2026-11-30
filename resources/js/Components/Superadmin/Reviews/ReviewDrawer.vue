@@ -182,13 +182,13 @@ const finished = computed(() => !!review.value && !['running', 'queued'].include
                 <span role="alert">Não foi possível carregar a revisão.</span>
                 <UiButton size="sm" @click="load">Tentar de novo</UiButton>
             </template>
-            <span v-else role="status" class="flex items-center gap-2"><UiSpinner size="sm" /> Carregando…</span>
+            <span v-else role="status" class="flex items-center gap-2"><UiSpinner size="sm" decorative /> Carregando…</span>
         </div>
         <div v-else class="space-y-6 text-sm">
             <div class="flex flex-wrap items-center gap-3">
                 <UiBadge :tone="statusTone(review.status)">{{ review.status_label }}</UiBadge>
                 <span v-if="review.status === 'running'" class="flex items-center gap-2 text-ink-700"
-                    ><UiSpinner size="sm" />{{ review.cancel_requested ? 'Cancelando…' : 'A IA está revisando agora' }}</span
+                    ><UiSpinner size="sm" decorative />{{ review.cancel_requested ? 'Cancelando…' : 'A IA está revisando agora' }}</span
                 >
                 <span v-else-if="review.status === 'queued'" class="text-ink-700">{{ review.position === 1 ? 'É a próxima: começa sozinha quando a atual terminar.' : `Posição ${review.position} na fila: começa sozinha quando chegar a vez.` }}</span>
                 <span v-else-if="review.available_at_label" class="text-ink-700">Nova revisão a partir de {{ review.available_at_label }}</span>

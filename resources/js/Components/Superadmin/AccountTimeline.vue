@@ -5,7 +5,8 @@ import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import { formatDate, relativeTime } from '@/lib/format';
 import { TONE_DOT } from '@/lib/tones';
-import { TARGET_LABELS, actionLabel, hidesTarget } from './activityLabels';
+import ActivitySentence from './ActivitySentence.vue';
+import { actionTone } from './activityLabels';
 import type { ActivityItem } from './types';
 
 /** Item da linha do tempo da conta: um registro do log, uma cobrança ou uma conversa de atendimento. */
@@ -13,28 +14,26 @@ export type TimelineItem =
     | ({ kind: 'log'; id: string; at: string | null } & Omit<ActivityItem, 'id'>)
     | { kind: 'payment' | 'conversation'; id: string; at: string | null; title: string; detail: string | null; tone: 'success' | 'danger' | 'warning' | 'neutral'; url?: string | null };
 
-/** Linha do tempo única da conta (log, cobranças e conversas), do mais novo para o mais antigo. */
+/**
+ * Linha do tempo única da conta (log, cobranças e conversas), do mais novo para o mais antigo. A bolinha do registro do
+ * log tem a cor da ação (`actionTone`, a mesma do Log de atividades e da aba Atividade do usuário).
+ */
 defineProps<{ items: TimelineItem[]; empty?: string }>();
-const logDot = (a: string) => TONE_DOT[a === 'deleted' ? 'danger' : a.startsWith('impersonate') ? 'warning' : a === 'created' ? 'success' : 'accent'];
 </script>
 
 <template>
     <ol v-if="items.length" class="relative space-y-4 border-l border-ink-100 pl-5">
         <li v-for="i in items" :key="i.id" class="relative flex items-start gap-3">
             <template v-if="i.kind === 'log'">
-                <span class="absolute top-4 -left-[25px] h-2.5 w-2.5 rounded-full ring-4 ring-white" :class="logDot(i.action)" aria-hidden="true" />
+                <span class="absolute top-4 -left-[25px] h-2.5 w-2.5 rounded-full ring-4 ring-surface" :class="TONE_DOT[actionTone(i.action)]" aria-hidden="true" />
                 <UiAvatar :name="i.user" :src="i.avatar_url" :color-index="i.user_id ?? 0" size="md" />
                 <div class="min-w-0 flex-1">
-                    <p class="text-sm">
-                        <b class="font-medium">{{ i.user }}</b>{{ ` ${actionLabel(i.action)}` }}<template v-if="i.target_type && !hidesTarget(i.action)">{{ ` ${TARGET_LABELS[i.target_type] ?? i.target_type}` }}</template
-                        ><span v-if="i.description && !hidesTarget(i.action)" class="font-medium break-words">{{ ` ${i.description}` }}</span
-                        ><span v-if="i.impersonated" class="ml-1.5 rounded-sm bg-warning-100 px-1.5 text-xs text-warning-600">via “acessar como”</span>
-                    </p>
+                    <ActivitySentence :user="i.user" :action="i.action" :target-type="i.target_type" :description="i.description" :impersonated="i.impersonated" />
                     <p class="mt-0.5 text-xs text-ink-500" v-tooltip="formatDate(i.at)">{{ relativeTime(i.at) }}</p>
                 </div>
             </template>
             <template v-else>
-                <span class="absolute top-4 -left-[25px] h-2.5 w-2.5 rounded-full ring-4 ring-white" :class="TONE_DOT[i.tone]" aria-hidden="true" />
+                <span class="absolute top-4 -left-[25px] h-2.5 w-2.5 rounded-full ring-4 ring-surface" :class="TONE_DOT[i.tone]" aria-hidden="true" />
                 <UiIconAvatar :icon="i.kind === 'payment' ? Receipt : Headset" tone="neutral" />
                 <div class="min-w-0 flex-1">
                     <p class="text-sm break-words">

@@ -12,6 +12,7 @@ import UiProgress from '@/Components/ui/UiProgress.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
+import SaveActions from '../SaveActions.vue';
 import { useConfirm } from '../useConfirm';
 import { formatDate, money } from '@/lib/format';
 import { TEMPLATE_TONE, type WaJourneySend, type WaJourneyStep, type WaJourneys } from './types';
@@ -149,10 +150,7 @@ const STATUS_TONE: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'n
                     <UiInput v-model="form.review_url" type="url" label="Link de avaliação (opcional)" placeholder="Endereço com https" :error="form.errors.review_url" help="Enviado a quem responde &quot;Gostei muito&quot; ou dá 9 ou 10." />
                 </div>
             </form>
-            <template #footer>
-                <span v-if="form.isDirty" class="text-center text-sm text-ink-700">Há alterações não salvas.</span>
-                <UiButton type="submit" form="wa-journeys-form" variant="primary" :loading="form.processing" :disabled="!form.isDirty">Salvar ajustes</UiButton>
-            </template>
+            <template #footer><SaveActions :dirty="form.isDirty" :processing="form.processing" label="Salvar ajustes" form="wa-journeys-form" /></template>
         </UiCard>
 
         <UiCard title="Etapas · últimos 90 dias" :padded="false">

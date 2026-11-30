@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, reactive } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import { useFeature } from '@/composables/useFeature';
+import SaveActions from './SaveActions.vue';
 import type { FeatureRow } from './types';
 
 type Choice = 'inherit' | 'on' | 'off';
@@ -63,9 +63,6 @@ function why(f: FeatureRow): { text: string; href?: string; link?: string } {
                 <div class="w-32 shrink-0"><UiSelect v-model="values[f.key]" size="sm" :aria-label="f.name" :options="OPTIONS" /></div>
             </li>
         </ul>
-        <template #footer>
-            <span v-if="dirty" class="text-sm text-ink-700">Há alterações não salvas.</span>
-            <UiButton variant="primary" :disabled="!dirty" @click="emit('save', { ...values })">Salvar funcionalidades</UiButton>
-        </template>
+        <template #footer><SaveActions :dirty="dirty" label="Salvar funcionalidades" @save="emit('save', { ...values })" /></template>
     </UiCard>
 </template>

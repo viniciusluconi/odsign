@@ -9,6 +9,7 @@ import BillingReminders, { type ReminderSettings } from '@/Components/Superadmin
 import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
 import OneOffDrawer from '@/Components/Superadmin/OneOffDrawer.vue';
 import RemotePicker from '@/Components/Superadmin/RemotePicker.vue';
+import SaveActions from '@/Components/Superadmin/SaveActions.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import SubscriptionDrawer, { type PlanOption, type SubscriptionDraft } from '@/Components/Superadmin/SubscriptionDrawer.vue';
 import { BILLING_TYPES, paymentMenu, type PaymentRow } from '@/Components/Superadmin/paymentActions';
@@ -286,10 +287,7 @@ function clearFilters() {
                         <UiInput id="overdue-days" v-model.number="overdue.overdue_days" type="number" min="0" max="120" label="Dias de atraso para suspender" help="0 desliga a suspensão automática." :error="overdue.errors.overdue_days" />
                     </div>
                     <p class="ods-help mt-4">Contas suspensas à mão e a conta da equipe do Superadmin ficam de fora.</p>
-                    <template #footer>
-                        <span v-if="overdue.isDirty" class="text-sm text-ink-700">Há alterações não salvas.</span>
-                        <UiButton type="submit" variant="primary" :loading="overdue.processing" :disabled="!overdue.isDirty">Salvar</UiButton>
-                    </template>
+                    <template #footer><SaveActions :dirty="overdue.isDirty" :processing="overdue.processing" submit /></template>
                 </UiCard>
             </form>
             <UiCard title="Situação atual">
@@ -307,15 +305,15 @@ function clearFilters() {
             <template v-if="detailMenu.length" #actions><UiRowMenu :items="detailMenu" label="Mais ações da cobrança" /></template>
             <template v-if="payment">
                 <dl class="ods-detail-summary ods-payment-summary">
-                    <div><dt>Cobrança</dt><dd>#{{ payment.id }}</dd></div>
-                    <div><dt>Vencimento</dt><dd>{{ formatDate(payment.due_date, false) }}</dd></div>
-                    <div><dt>Valor</dt><dd class="text-xl font-semibold tabular-nums">{{ money(payment.value) }}</dd></div>
+                    <UiDetail stacked label="Cobrança"><span class="font-medium tabular-nums">#{{ payment.id }}</span></UiDetail>
+                    <UiDetail stacked label="Vencimento"><span class="tabular-nums">{{ formatDate(payment.due_date, false) }}</span></UiDetail>
+                    <UiDetail stacked label="Valor"><span class="font-display text-xl font-semibold tabular-nums">{{ money(payment.value) }}</span></UiDetail>
                 </dl>
                 <dl class="ods-payment-details">
-                    <div><dt>Conta</dt><dd>{{ payment.account ?? '—' }}</dd></div>
-                    <div><dt>Forma de pagamento</dt><dd>{{ typeLabel(payment.billing_type) }}</dd></div>
-                    <div><dt>Situação</dt><dd><UiBadge :tone="tone(payment.status)">{{ payment.status_label }}</UiBadge></dd></div>
-                    <div v-if="payment.description"><dt>Descrição</dt><dd>{{ payment.description }}</dd></div>
+                    <UiDetail stacked label="Conta" :value="payment.account" />
+                    <UiDetail stacked label="Forma de pagamento" :value="typeLabel(payment.billing_type) || null" />
+                    <UiDetail stacked label="Situação"><UiBadge :tone="tone(payment.status)">{{ payment.status_label }}</UiBadge></UiDetail>
+                    <UiDetail v-if="payment.description" stacked label="Descrição" :value="payment.description" />
                 </dl>
             </template>
         </UiModal>

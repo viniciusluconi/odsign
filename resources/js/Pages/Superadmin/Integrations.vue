@@ -3,7 +3,7 @@ import CodexConnection from '@/Components/Superadmin/CodexConnection.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { BarChart3, CircleAlert, CircleCheck, CircleMinus, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, Megaphone, MessageCircle, MessageSquareText, MessagesSquare, Sparkles, Stamp, Webhook } from '@/icons';
+import { BarChart3, CircleAlert, CircleCheck, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, Megaphone, MessageCircle, MessageSquareText, MessagesSquare, Sparkles, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -27,10 +27,9 @@ import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
-import { TONE_TEXT } from '@/lib/tones';
+import IntegrationHealth, { integrationSituation, type IntegrationState } from '@/Components/Superadmin/IntegrationHealth.vue';
 
 interface I { type: string; active: boolean; credentials: Record<string, string | null>; last_tested_at: string | null; last_test_ok: boolean | null; last_error: string | null }
-type Tone = 'success' | 'danger' | 'warning' | 'neutral';
 interface FreeTsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
 const props = defineProps<{ integrations: Record<string, I>; openai: { callback: string; connected: boolean; selected: boolean }; webhookUrl: string; conversionFeeds: { user: string; google: string; microsoft: string; counts: Record<string, Record<string, number>> }; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; oauthClients: OAuthClientRow[] }>();
 
@@ -162,19 +161,14 @@ function offText(t: string): string {
     return `${['freetsa', 'icp_seal', 'webhooks'].includes(t) ? 'Ao desligar,' : 'Sem a configuração no .env deste servidor,'} ${OFF_IMPACT[t] ?? 'ela para de funcionar até você ligar de novo.'}`;
 }
 
-/** Situação resumida (badge, cor e detalhe). */
-function status(i: I): { label: string; tone: Tone; detail: string; icon: Component } {
-    if (!i.active) return props.envFallback[i.type] ? { label: 'Via .env', tone: 'neutral', detail: 'Desligada no painel; usando o .env', icon: CircleMinus } : { label: 'Desligada', tone: 'neutral', detail: 'Sem configuração ativa', icon: CircleMinus };
-    if (i.last_test_ok) return { label: 'Ativa', tone: 'success', detail: `Testada ${relativeTime(i.last_tested_at)}`, icon: CircleCheck };
-    if (i.last_test_ok === false) return { label: 'Com erro', tone: 'danger', detail: i.last_error || 'Falha no último teste', icon: CircleAlert };
-    return { label: 'Não testada', tone: 'warning', detail: 'Ativa, mas ainda sem teste', icon: CircleMinus };
-}
+/** A integração no formato do IntegrationHealth (a mesma situação da aba Conexão do WhatsApp). */
+const stateOf = (i: I): IntegrationState => ({ active: i.active, env: !!props.envFallback[i.type], last_test_ok: i.last_test_ok, last_error: i.last_error, tested_at: i.last_tested_at });
 const source = (i: I) => (i.active ? 'Painel (banco)' : props.envFallback[i.type] ? 'Arquivo .env' : '—');
 const nameOf = (t: string) => CATALOG.find((c) => c.type === t)?.name ?? t;
 /** Último teste em poucas palavras (sob o nome, no celular). */
 const testedLabel = (i: I) => (i.last_tested_at ? `testada ${relativeTime(i.last_tested_at)}` : 'nunca testada');
 
-const list = computed(() => CATALOG.map((c) => ({ ...c, i: props.integrations[c.type], s: status(props.integrations[c.type]) })));
+const list = computed(() => CATALOG.map((c) => ({ ...c, i: props.integrations[c.type], s: integrationSituation(stateOf(props.integrations[c.type])) })));
 const groups = computed(() => GROUPS.map((g) => ({ ...g, items: list.value.filter((x) => x.group === g.key) })).filter((g) => g.items.length));
 /** Colunas da visão geral (o título de cada grupo ocupa todas). */
 const columns = 5;
@@ -397,7 +391,7 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                                 <UiCopyField :value="google.redirect_uri" what="Endereço de retorno" label="URI de redirecionamento autorizado (cliente OAuth do tipo Aplicativo da Web)" />
                                 <UiCopyField :value="googleHomepage" what="Endereço" label="Página inicial pública para Google Auth Platform › Branding" />
                                 <UiCopyField :value="googleHomepage + 'privacidade'" what="Endereço" label="Política de privacidade para o Google" />
-                                <p class="text-xs text-ink-700">Verifique o domínio <b>{{ google.domain }}</b> no <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer" class="underline">Search Console</a> com uma conta proprietária ou editora do projeto OAuth. Depois confira a página inicial em <a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer" class="underline">Branding</a> e reenvie a verificação.</p>
+                                <p class="text-xs text-ink-700">Verifique o domínio <b>{{ google.domain }}</b> no <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer" class="text-accent-600 underline">Search Console</a> com uma conta proprietária ou editora do projeto OAuth. Depois confira a página inicial em <a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer" class="text-accent-600 underline">Branding</a> e reenvie a verificação.</p>
                             </div>
                             <p class="text-xs text-ink-700">Escopos só openid, email e profile (não sensíveis). Para o nome e o logotipo aparecerem na tela do Google, faça a verificação da marca. Com a integração ligada, o botão Continuar com o Google aparece no login e no cadastro.</p>
                         </template>
@@ -447,21 +441,14 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                 <div class="space-y-6">
                     <CodexConnection v-if="current.type === 'openai'" />
                     <UiCard title="Saúde da conexão">
-                        <div class="flex items-start gap-3">
-                            <component :is="current.s.icon" :size="20" class="shrink-0" :class="TONE_TEXT[current.s.tone]" />
-                            <div class="min-w-0">
-                                <p class="text-sm font-medium">{{ current.s.label }}</p>
-                                <p class="text-sm break-words text-ink-700">{{ current.s.detail }}</p>
-                                <p v-if="current.i.last_tested_at" class="mt-1 text-xs text-ink-500">{{ formatDateTime(current.i.last_tested_at) }}</p>
-                            </div>
-                        </div>
+                        <IntegrationHealth :state="stateOf(current.i)" />
                         <div class="mt-4 space-y-3 border-t border-ink-100 pt-4">
                             <UiInput v-if="current.type === 'mail'" v-model="testTo" label="Enviar teste para" type="email" placeholder="seu e-mail (padrão)" size="sm" :error="testToError" />
                             <template v-if="current.type === 'webhooks'">
                                 <UiInput v-model="testUrl" label="URL para teste" type="url" size="sm" :help="testUrl === webhookTestUrl ? 'Receptor de teste do ODSign: confere a assinatura e responde 200.' : 'Envia um evento test.ping para esta URL.'" />
                                 <UiButton v-if="testUrl !== webhookTestUrl" variant="link" @click="testUrl = webhookTestUrl">Usar o receptor de teste do ODSign</UiButton>
                             </template>
-                            <p v-if="current.type === 'freetsa' && freetsa.test_pending" class="flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" label="Teste em andamento" />Teste na fila (limite de 1 requisição por segundo)…</p>
+                            <p v-if="current.type === 'freetsa' && freetsa.test_pending" role="status" class="flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" decorative />Teste na fila (limite de 1 requisição por segundo)…</p>
                             <p v-else-if="current.type === 'freetsa' && current.i.last_test_ok && freetsa.test_result" class="text-xs text-ink-700">{{ freetsa.test_result }}</p>
                             <UiButton variant="secondary" class="w-full" :loading="testing || (current.type === 'freetsa' && freetsa.test_pending)" @click="test(current.type)">{{ current.type === 'icp_seal' ? 'Testar selo' : current.type === 'freetsa' ? 'Testar carimbo' : 'Testar conexão' }}</UiButton>
                             <p v-if="current.type === 'icp_seal'" class="text-xs text-ink-700">Sela um PDF de exemplo com o certificado ativo e verifica o resultado (cadeia e LCR conferidas agora).</p>

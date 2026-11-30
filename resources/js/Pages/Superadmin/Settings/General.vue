@@ -4,6 +4,7 @@ import { Head, useForm } from '@inertiajs/vue3';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import PageTabs from '@/Components/ui/UiPageTabs.vue';
 import LogoUpload from '@/Components/Superadmin/LogoUpload.vue';
+import SaveActions from '@/Components/Superadmin/SaveActions.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiField from '@/Components/ui/UiField.vue';
@@ -167,10 +168,9 @@ function save() {
                 </div>
             </UiCard>
 
-            <div class="flex flex-col-reverse gap-3 border-t border-ink-100 pt-5 sm:flex-row sm:items-center sm:justify-end">
-                <span v-if="form.isDirty" class="text-center text-sm text-ink-700">Há alterações não salvas.</span>
-                <UiButton variant="ghost" :disabled="!form.isDirty || form.processing" @click="(form.reset(), (ownBrand = hasOwnBrand()))">Descartar</UiButton>
-                <UiButton type="submit" variant="primary" :loading="form.processing">Salvar alterações</UiButton>
+            <!-- Um Salvar para os quatro cartões, no fim da página e à direita (no celular, na largura toda). -->
+            <div class="flex flex-col-reverse gap-2 border-t border-ink-100 pt-5 sm:flex-row sm:items-center sm:justify-end sm:gap-3 [&>*]:max-sm:w-full">
+                <SaveActions :dirty="form.isDirty" :processing="form.processing" label="Salvar alterações" submit discard @discard="(form.reset(), (ownBrand = hasOwnBrand()))" />
             </div>
         </form>
 

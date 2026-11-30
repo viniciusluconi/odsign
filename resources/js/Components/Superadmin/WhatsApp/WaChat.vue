@@ -12,6 +12,7 @@ import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import UiTogglePill from '@/Components/ui/UiTogglePill.vue';
 import SearchInput from '@/Components/Superadmin/SearchInput.vue';
 import { formatTime } from '@/lib/format';
 import { http, HttpError } from '@/lib/http';
@@ -29,7 +30,7 @@ import { CHANNEL_LABELS, modeBadge, waDay, type WaChannel, type WaChat, type WaC
  * (convites, códigos, lembretes, jornadas, respostas da IA e da equipe) e recebido. A lista e a conversa aberta se
  * atualizam sozinhas (a cada 10 s e 4 s, com a aba visível); a equipe assume a conversa da IA e devolve quando terminar.
  * Nova conversa: a agenda (contatos e cadastros com celular) ou um número, começando por um modelo aprovado. As conversas
- * do chat do app (painel Ajuda) e do site entram na mesma lista, com o selo do canal. Triagem em pílulas: Todas ·
+ * do chat do app (painel Ajuda) e do site entram na mesma lista, com o selo do canal. Triagem em pílulas (UiTogglePill): Todas ·
  * Aguardando equipe · Comigo · Não lidas (com os contadores e ?fila= no endereço), mais o filtro de canal. Conversa ligada
  * a um usuário: o resumo da conta (WaAccountSummary) numa terceira coluna a partir do 2xl e, abaixo dele, numa gaveta
  * aberta pelo botão Resumo da conta do cabeçalho da conversa.
@@ -349,17 +350,9 @@ function when(iso: string | null) {
                     <SearchInput v-model="q" pill placeholder="Nome, celular, e-mail" width="w-full" />
                     <!-- Triagem: as filas em pílulas, com os contadores, e o canal no fim da linha. -->
                     <div class="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar conversas">
-                        <button
-                            v-for="f in QUEUES"
-                            :key="f.label"
-                            type="button"
-                            class="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap transition-colors"
-                            :class="queue === f.key ? 'bg-accent-100 font-medium text-accent-600' : 'bg-ink-050 text-ink-700 hover:bg-ink-100'"
-                            :aria-pressed="queue === f.key"
-                            @click="queue = f.key"
-                        >
+                        <UiTogglePill v-for="f in QUEUES" :key="f.label" :pressed="queue === f.key" @click="queue = f.key">
                             {{ f.label }}<span v-if="f.count" class="text-xs font-semibold tabular-nums" :class="f.key === 'aguardando' && queue !== f.key ? 'text-warning-600' : ''">{{ f.count }}</span>
-                        </button>
+                        </UiTogglePill>
                         <UiFilterMenu v-model="channel" label="Canal" pill :options="CHANNELS" placeholder="Canais" />
                     </div>
                 </div>

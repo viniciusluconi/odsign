@@ -42,7 +42,7 @@ const groups = computed(() => GROUPS.map((g) => ({ ...g, items: items.value.filt
 <template>
     <UiDrawer v-model:open="open" :title="feature ? `Ajustes próprios · ${feature.name}` : 'Ajustes próprios'">
         <p class="mb-4 text-sm text-ink-700">Estes valem sobre o padrão global: pessoa &gt; conta &gt; plano.</p>
-        <div v-if="loading" class="flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" />Carregando…</div>
+        <div v-if="loading" role="status" class="flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" decorative />Carregando…</div>
         <div v-else-if="failed" class="space-y-3">
             <p class="text-sm text-danger-600">Não foi possível carregar os ajustes.</p>
             <UiButton size="sm" @click="load">Tentar de novo</UiButton>

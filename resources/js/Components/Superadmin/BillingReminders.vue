@@ -6,7 +6,9 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTogglePill from '@/Components/ui/UiTogglePill.vue';
 import { useFeature } from '@/composables/useFeature';
+import SaveActions from './SaveActions.vue';
 
 /**
  * Superadmin › Cobranças › Lembretes por SMS: dias antes do vencimento (exceto assinaturas no cartão, cobradas
@@ -51,17 +53,7 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
                         <div v-if="form.before_enabled">
                             <p class="ods-label">Dias antes do vencimento</p>
                             <div class="flex flex-wrap gap-2" role="group" aria-label="Dias antes do vencimento">
-                                <button
-                                    v-for="d in beforeOptions"
-                                    :key="d"
-                                    type="button"
-                                    :aria-pressed="form.before_days.includes(d)"
-                                    class="h-9 rounded-full border px-3 text-sm tabular-nums"
-                                    :class="form.before_days.includes(d) ? 'border-accent-600 bg-accent-100 font-medium text-accent-600' : 'border-ink-100 text-ink-700 hover:bg-ink-050'"
-                                    @click="toggle(form.before_days, d, 5)"
-                                >
-                                    {{ d }} dia{{ d > 1 ? 's' : '' }}
-                                </button>
+                                <UiTogglePill v-for="d in beforeOptions" :key="d" class="tabular-nums" :pressed="form.before_days.includes(d)" @click="toggle(form.before_days, d, 5)">{{ d }} dia{{ d > 1 ? 's' : '' }}</UiTogglePill>
                             </div>
                             <p class="ods-help mt-2">Até 5 lembretes por fatura. Ex.: 3 e 1 dia antes.</p>
                             <p v-if="form.errors.before_days" class="ods-error">{{ form.errors.before_days }}</p>
@@ -72,27 +64,14 @@ const issue = (s: { ready: boolean; issues: string[] }) => (s.ready ? null : (s.
                         <div v-if="form.overdue_enabled">
                             <p class="ods-label">Dias de atraso</p>
                             <div class="flex flex-wrap gap-2" role="group" aria-label="Dias de atraso">
-                                <button
-                                    v-for="d in afterOptions"
-                                    :key="d"
-                                    type="button"
-                                    :aria-pressed="form.overdue_days.includes(d)"
-                                    class="h-9 rounded-full border px-3 text-sm tabular-nums"
-                                    :class="form.overdue_days.includes(d) ? 'border-accent-600 bg-accent-100 font-medium text-accent-600' : 'border-ink-100 text-ink-700 hover:bg-ink-050'"
-                                    @click="toggle(form.overdue_days, d, 6)"
-                                >
-                                    {{ d }} dia{{ d > 1 ? 's' : '' }}
-                                </button>
+                                <UiTogglePill v-for="d in afterOptions" :key="d" class="tabular-nums" :pressed="form.overdue_days.includes(d)" @click="toggle(form.overdue_days, d, 6)">{{ d }} dia{{ d > 1 ? 's' : '' }}</UiTogglePill>
                             </div>
                             <p class="ods-help mt-2">Até 6 avisos por fatura, enquanto ela estiver em aberto. Ex.: 1, 3 e 7 dias depois do vencimento.</p>
                             <p v-if="form.errors.overdue_days" class="ods-error">{{ form.errors.overdue_days }}</p>
                         </div>
                     </section>
                 </div>
-                <template #footer>
-                    <span v-if="form.isDirty" class="text-sm text-ink-700">Há alterações não salvas.</span>
-                    <UiButton type="submit" variant="primary" :loading="form.processing" :disabled="!form.isDirty">Salvar</UiButton>
-                </template>
+                <template #footer><SaveActions :dirty="form.isDirty" :processing="form.processing" submit /></template>
             </UiCard>
         </form>
 

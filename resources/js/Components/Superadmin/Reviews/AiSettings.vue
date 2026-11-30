@@ -3,6 +3,7 @@ import { useForm } from '@inertiajs/vue3';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
+import SaveActions from '../SaveActions.vue';
 
 type Area = 'reviews' | 'support';
 type Provider = 'openai' | 'anthropic';
@@ -37,9 +38,8 @@ function select(key: Area, connection: string | number | boolean | null | undefi
             <UiButton v-if="section.key === 'reviews' && form.reviews.connection === 'codex'" variant="link" class="mt-2" :href="route('superadmin.integrations.index', { tab: 'openai' })">Conectar minha assinatura Codex</UiButton>
         </UiCard>
         <!-- A ação da aba: um Salvar para as duas áreas, à direita, como o rodapé dos cartões (no celular, na largura toda). -->
-        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
-            <span v-if="form.isDirty" class="text-center text-sm text-ink-700">Há alterações não salvas.</span>
-            <UiButton type="submit" variant="primary" class="max-sm:w-full" :loading="form.processing" :disabled="!form.isDirty">Salvar configurações</UiButton>
+        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3 [&>*]:max-sm:w-full">
+            <SaveActions :dirty="form.isDirty" :processing="form.processing" label="Salvar configurações" submit />
         </div>
     </form>
 </template>

@@ -189,7 +189,7 @@ onMounted(() => {
                         </div>
                         <template v-else>
                             <UiSearchInput v-model="search" placeholder="Buscar usuário por nome ou e-mail" label="Buscar usuário" />
-                            <p v-if="loading" role="status" class="mt-2 flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" />Buscando usuários…</p>
+                            <p v-if="loading" role="status" class="mt-2 flex items-center gap-2 text-sm text-ink-700"><UiSpinner size="sm" decorative />Buscando usuários…</p>
                             <UiSearchError v-else-if="failed" @retry="retry" />
                             <ul v-else-if="results?.length" class="mt-2 divide-y divide-ink-100 rounded-md border border-ink-100">
                                 <li v-for="c in results" :key="c.id">

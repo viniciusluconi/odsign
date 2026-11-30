@@ -166,7 +166,8 @@ const discounted = computed(() => {
 });
 const paid = computed(() => Number(form.price) > 0);
 const per = (cycle: string) => (cycle === 'yearly' ? 'ano' : 'mês');
-const days = (n: number) => (n === 1 ? '1 dia' : `${n} dias`);
+/** Dias em texto; anos inteiros em anos ("1 ano", como no plano gratuito). */
+const days = (n: number) => (n >= 365 && n % 365 === 0 ? (n === 365 ? '1 ano' : `${n / 365} anos`) : n === 1 ? '1 dia' : `${n} dias`);
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
 /** Limites do plano em texto (vazio = ilimitado; 0 em WhatsApp e SMS = não incluído). */
 const limits = (p: P) => [

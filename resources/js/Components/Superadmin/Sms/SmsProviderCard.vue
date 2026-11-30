@@ -9,6 +9,7 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
 import { TONE_TEXT } from '@/lib/tones';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import { formatDateTime, relativeTime } from '@/lib/format';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import { useConfirm } from '../useConfirm';
@@ -99,11 +100,13 @@ const docs = computed(() => (props.provider.key === 'smsmais' ? 'https://www.sms
                     <p class="text-xs text-ink-700">{{ provider.webhook.last_event_at ? `Último aviso ${relativeTime(provider.webhook.last_event_at)} (${formatDateTime(provider.webhook.last_event_at)}).` : 'Nenhum aviso recebido ainda.' }}</p>
                 </template>
                 <p v-else class="text-sm text-ink-700">O Painel Antigo da Comtele não envia a situação de entrega: o histórico mostra só se o SMS foi aceito.</p>
-                <a :href="docs" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm text-accent-600 hover:underline">Documentação da {{ provider.label }}<ExternalLink :size="16" /></a>
+                <UiButton variant="link" :href="docs" external target="_blank" rel="noopener">Documentação da {{ provider.label }}<ExternalLink :size="16" aria-hidden="true" /></UiButton>
             </section>
         </div>
         <template #footer>
-            <UiButton :loading="testing" :disabled="form.isDirty" @click="test">Testar conexão</UiButton>
+            <UiTooltip :text="form.isDirty ? 'Salve antes de testar: o teste usa as credenciais salvas.' : null">
+                <UiButton class="max-sm:w-full" :loading="testing" :disabled="form.isDirty" @click="test">Testar conexão</UiButton>
+            </UiTooltip>
             <UiButton variant="primary" type="submit" :form="formId" :loading="form.processing">Salvar</UiButton>
         </template>
 

@@ -3,7 +3,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronDown, Plus, Building2 } from '@/icons';
+import { ChevronDown, Plus, Building2, History, LayoutDashboard, Receipt, ToggleRight, Users } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -14,7 +14,7 @@ import UiCard from '@/Components/ui/UiCard.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiDropdown from '@/Components/ui/UiDropdown.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
-import UiTabs from '@/Components/ui/UiTabs.vue';
+import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import AccountTimeline, { type TimelineItem } from '@/Components/Superadmin/AccountTimeline.vue';
 import AccountFormDrawer from '@/Components/Superadmin/AccountFormDrawer.vue';
 import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
@@ -57,11 +57,11 @@ const me = computed(() => usePage().props.auth.user?.id);
 const tab = useTabUrl(props.tab, ['overview', 'users', 'features', 'billing', 'activity']);
 const activeUsers = computed(() => props.users.filter((u) => !u.deleted));
 const tabs = computed(() => [
-    { key: 'overview', label: 'Visão geral' },
-    { key: 'users', label: 'Usuários', count: activeUsers.value.length },
-    { key: 'features', label: 'Funcionalidades' },
-    { key: 'billing', label: 'Cobranças', count: props.payments.length },
-    { key: 'activity', label: 'Atividade' },
+    { key: 'overview', label: 'Visão geral', icon: LayoutDashboard },
+    { key: 'users', label: 'Usuários', icon: Users, count: activeUsers.value.length },
+    { key: 'features', label: 'Funcionalidades', icon: ToggleRight },
+    { key: 'billing', label: 'Cobranças', icon: Receipt, count: props.payments.length },
+    { key: 'activity', label: 'Atividade', icon: History },
 ]);
 const { request: confirmRequest, ask } = useConfirm();
 const editOpen = ref(false);
@@ -169,7 +169,7 @@ const logUrl = computed(() => route('superadmin.activity', { account: props.acco
             </template>
         </DetailHeader>
 
-        <UiTabs v-model="tab" :tabs="tabs" label="Seções da conta" class="mb-6" />
+        <UiPageTabs v-model="tab" :tabs="tabs" label="Seções da conta" class="mb-6" />
 
         <template v-if="tab === 'overview'">
             <div class="mb-6 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-5">

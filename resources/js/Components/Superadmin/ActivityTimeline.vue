@@ -1,29 +1,27 @@
 <script setup lang="ts">
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import { formatDate, relativeTime } from '@/lib/format';
-import { TARGET_LABELS as TYPES, actionLabel, hidesTarget } from './activityLabels';
+import { TONE_DOT } from '@/lib/tones';
+import ActivitySentence from './ActivitySentence.vue';
+import { actionTone } from './activityLabels';
 import type { ActivityItem } from './types';
 
-/** Linha do tempo de auditoria (activity_log) com rótulos legíveis. */
+/**
+ * Linha do tempo de auditoria (activity_log) com rótulos legíveis, na aba Atividade do usuário. A bolinha de cada registro
+ * tem a cor da ação (`actionTone`, a mesma da pílula do Log de atividades e da linha do tempo da conta).
+ */
 defineProps<{ items: ActivityItem[]; empty?: string }>();
-
-const dot = (a: string) => (a === 'deleted' ? 'bg-danger-600' : a.startsWith('impersonate') ? 'bg-warning-600' : a === 'created' ? 'bg-success-600' : 'bg-accent-600');
 </script>
 
 <template>
     <ol v-if="items.length" class="relative space-y-4 border-l border-ink-100 pl-5">
         <li v-for="l in items" :key="l.id" class="relative flex items-start gap-3">
-            <span class="absolute top-4 -left-[25px] h-2.5 w-2.5 rounded-full ring-4 ring-white" :class="dot(l.action)" aria-hidden="true" />
+            <span class="absolute top-4 -left-[25px] h-2.5 w-2.5 rounded-full ring-4 ring-surface" :class="TONE_DOT[actionTone(l.action)]" aria-hidden="true" />
             <UiAvatar :name="l.user" :src="l.avatar_url" :color-index="l.user_id ?? 0" size="md" />
             <div class="min-w-0 flex-1">
-                <!-- Espaços dentro das interpolações: o Vue descarta o espaço entre o fim de uma linha e o elemento seguinte ("envelopeContrato"). -->
-                <p class="text-sm">
-                    <b class="font-medium">{{ l.user }}</b>{{ ` ${actionLabel(l.action)}` }}<template v-if="l.target_type && !hidesTarget(l.action)">{{ ` ${TYPES[l.target_type] ?? l.target_type}` }}</template
-                    ><span v-if="l.description && !hidesTarget(l.action)" class="font-medium break-words">{{ ` ${l.description}` }}</span
-                    ><span v-if="l.impersonated" class="ml-1.5 rounded-sm bg-warning-100 px-1.5 text-xs text-warning-600">via “acessar como”</span>
-                </p>
+                <ActivitySentence :user="l.user" :action="l.action" :target-type="l.target_type" :description="l.description" :impersonated="l.impersonated" />
                 <p v-if="l.changes && l.action === 'updated'" class="mt-0.5 truncate font-mono text-xs text-ink-700" v-tooltip="JSON.stringify(l.changes)">{{ Object.keys(l.changes).join(', ') }}</p>
-                <p class="mt-0.5 text-xs text-ink-500" v-tooltip="formatDate(l.created_at)">{{ relativeTime(l.created_at) }}<template v-if="l.ip"> · {{ l.ip }}</template></p>
+                <p class="mt-0.5 text-xs text-ink-500" v-tooltip="formatDate(l.created_at)">{{ relativeTime(l.created_at) }}<template v-if="l.ip"> · <span class="tabular-nums">{{ l.ip }}</span></template></p>
             </div>
         </li>
     </ol>

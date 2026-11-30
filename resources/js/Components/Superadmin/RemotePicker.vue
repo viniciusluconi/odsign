@@ -159,9 +159,9 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                     <span v-else class="text-accent-600">{{ allLabel }}</span>
                 </li>
             </ul>
-            <p v-if="loading" class="flex items-center gap-2 px-2 py-2 text-sm text-ink-700"><UiSpinner size="sm" />Buscando…</p>
+            <p v-if="loading" role="status" class="flex items-center gap-2 px-2 py-2 text-sm text-ink-700"><UiSpinner size="sm" decorative />Buscando…</p>
             <UiSearchError v-else-if="failed" @retry="field?.focus(); retry()" />
-            <p v-else-if="hint" class="px-2 py-2 text-xs text-ink-700">{{ hint }}</p>
+            <p v-else-if="hint" role="status" class="px-2 py-2 text-xs text-ink-700">{{ hint }}</p>
         </div>
     </div>
 
@@ -213,9 +213,9 @@ const hint = computed(() => (loading.value ? null : ready.value ? (items.value.l
                         <span v-if="o.detail" class="block truncate text-xs text-ink-700">{{ o.detail }}</span>
                     </li>
                 </ul>
-                <p v-if="loading" class="flex items-center gap-2 px-3 py-2 text-sm text-ink-700"><UiSpinner size="sm" />Buscando…</p>
+                <p v-if="loading" role="status" class="flex items-center gap-2 px-3 py-2 text-sm text-ink-700"><UiSpinner size="sm" decorative />Buscando…</p>
                 <UiSearchError v-else-if="failed" @retry="field?.focus(); retry()" />
-                <p v-else-if="hint" class="px-3 py-2 text-xs text-ink-700">{{ hint }}</p>
+                <p v-else-if="hint" role="status" class="px-3 py-2 text-xs text-ink-700">{{ hint }}</p>
             </div>
         </div>
     </UiField>

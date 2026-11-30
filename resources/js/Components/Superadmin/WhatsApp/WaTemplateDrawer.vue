@@ -9,6 +9,7 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import WaPreview from './WaPreview.vue';
 import type { WaCategory, WaFormButton, WaPreviewData, WaTemplate, WaVariable } from './types';
 
@@ -283,7 +284,9 @@ const headerModes = [
                         <UiButton icon variant="ghost" class="mt-6" :aria-label="`Remover o botão ${i + 1}`" @click="form.buttons.splice(i, 1)"><X :size="24" /></UiButton>
                     </div>
                     <p v-if="buttonError" class="text-xs text-danger-600">{{ buttonError }}</p>
-                    <UiButton size="sm" :disabled="form.buttons.length >= 3" @click="addButton"><Plus :size="18" />Adicionar botão</UiButton>
+                    <UiTooltip :text="form.buttons.length >= 3 ? 'A Meta aceita até 3 botões por modelo.' : null">
+                        <UiButton size="sm" :disabled="form.buttons.length >= 3" @click="addButton"><Plus :size="18" />Adicionar botão</UiButton>
+                    </UiTooltip>
                     <p class="flex items-start gap-1.5 text-xs break-all text-ink-700">
                         <Link2 :size="16" class="shrink-0" />
                         <span>Acompanhamento: {{ trackBase }}<b v-text="'{{1}}'" /> (conta o clique e leva ao destino da etapa). Link pessoal: {{ linkBase }}<b v-text="'{{1}}'" />. Respostas rápidas aparecem depois dos links.</span>

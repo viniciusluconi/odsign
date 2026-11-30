@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
-import { ChevronDown, CircleAlert, CircleCheck, CircleMinus, Webhook } from '@/icons';
+import { ChevronDown, CircleAlert, CircleCheck, Webhook } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
@@ -11,7 +11,7 @@ import { formatDateTime, relativeTime } from '@/lib/format';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import { useConfirm } from '../useConfirm';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
-import { TONE_TEXT, type Tone } from '@/lib/tones';
+import IntegrationHealth from '../IntegrationHealth.vue';
 import type { WaConnection } from './types';
 
 /**
@@ -58,13 +58,6 @@ const activeHelp = computed(() =>
 
 const testing = ref(false);
 const test = () => router.post(route('superadmin.integrations.test', 'whatsapp'), {}, { preserveScroll: true, onStart: () => (testing.value = true), onFinish: () => (testing.value = false) });
-const health = computed((): { label: string; tone: Tone; detail: string; icon: typeof CircleCheck } => {
-    const c = props.connection;
-    if (!c.active) return c.env ? { label: 'Via .env', tone: 'neutral', detail: 'Desligada no painel; usando o .env', icon: CircleMinus } : { label: 'Desligada', tone: 'neutral', detail: 'Sem configuração ativa', icon: CircleMinus };
-    if (c.last_test_ok) return { label: 'Ativa', tone: 'success', detail: `Testada ${relativeTime(c.tested_at)}`, icon: CircleCheck };
-    if (c.last_test_ok === false) return { label: 'Com erro', tone: 'danger', detail: c.last_error || 'Falha no último teste', icon: CircleAlert };
-    return { label: 'Não testada', tone: 'warning', detail: 'Ativa, mas ainda sem teste', icon: CircleMinus };
-});
 
 // ---------------------------------------------------------------- webhook
 const webhookOk = computed(() => !!props.connection.webhook.last_event_at);
@@ -120,16 +113,11 @@ const showFields = ref(false);
 
         <div class="space-y-6">
             <UiCard title="Saúde da conexão">
-                <div class="flex items-start gap-3">
-                    <component :is="health.icon" :size="20" class="shrink-0" :class="TONE_TEXT[health.tone]" />
-                    <div class="min-w-0">
-                        <p class="text-sm font-medium">{{ health.label }}</p>
-                        <p class="text-sm break-words text-ink-700">{{ health.detail }}</p>
-                        <p v-if="connection.tested_at" class="mt-1 text-xs text-ink-500">{{ formatDateTime(connection.tested_at) }}</p>
-                    </div>
-                </div>
+                <IntegrationHealth :state="connection" />
                 <div class="mt-4 space-y-2 border-t border-ink-100 pt-4">
-                    <UiButton variant="secondary" class="w-full" :loading="testing" :disabled="form.isDirty" @click="test">Testar conexão</UiButton>
+                    <UiTooltip :text="form.isDirty ? 'Salve antes de testar: o teste usa as credenciais salvas.' : null" class="w-full">
+                        <UiButton variant="secondary" class="w-full" :loading="testing" :disabled="form.isDirty" @click="test">Testar conexão</UiButton>
+                    </UiTooltip>
                     <p class="text-xs text-ink-700">{{ form.isDirty ? 'Salve antes de testar: o teste usa as credenciais salvas.' : 'Confere o token, a conta e o número e relê os números e os modelos na Meta.' }}</p>
                 </div>
             </UiCard>

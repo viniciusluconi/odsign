@@ -7,6 +7,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiDrawer from '@/Components/ui/UiDrawer.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiTextarea from '@/Components/ui/UiTextarea.vue';
+import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import TestSend from '../TestSend.vue';
 import { asciiSms, measureSms, renderSms, smsVariables } from '@/lib/sms';
 import type { SmsAction, SmsVariable } from './types';
@@ -46,6 +47,10 @@ const used = computed(() => smsVariables(form.body));
 const missing = computed(() => (props.action?.required ?? []).filter((v) => !used.value.includes(v)));
 const unknown = computed(() => used.value.filter((v) => !props.action?.variables.includes(v)));
 const isDefault = computed(() => form.body.trim() === props.action?.default.trim());
+/** Por que o Salvar está desabilitado (UiTooltip): o mesmo que os erros embaixo do texto dizem. */
+const saveHint = computed(() =>
+    unknown.value.length ? `Tire do texto ${unknown.value.map(tag).join(', ')}: esta ação não oferece.` : form.active && missing.value.length ? `Inclua no texto ${missing.value.map(tag).join(', ')}.` : null,
+);
 
 function insert(key: string) {
     const el = document.getElementById('sms-body') as HTMLTextAreaElement | null;
@@ -127,7 +132,9 @@ function sendTest() {
         </div>
         <template #footer>
             <UiButton variant="ghost" @click="open = false">Cancelar</UiButton>
-            <UiButton variant="primary" :loading="form.processing" :disabled="!!unknown.length || (form.active && !!missing.length)" @click="save">Salvar</UiButton>
+            <UiTooltip :text="saveHint">
+                <UiButton variant="primary" class="max-sm:w-full" :loading="form.processing" :disabled="!!saveHint" @click="save">Salvar</UiButton>
+            </UiTooltip>
         </template>
     </UiDrawer>
 </template>

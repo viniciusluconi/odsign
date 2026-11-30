@@ -12,7 +12,8 @@ class SuperadminActivityTest extends TestCase
 {
     public function test_team_actor_and_account_filters(): void
     {
-        $sa = User::factory()->superadmin()->create(['name' => 'Equipe Ana']);
+        // E-mail fixo: o aleatório podia conter "bia" (fabiana@…) e, com a equipe primeiro, a busca por "Bia" o trazia antes.
+        $sa = User::factory()->superadmin()->create(['name' => 'Equipe Ana', 'email' => 'equipe.ana@teste.test']);
         $acc = Account::factory()->create(['name' => 'Conta Filtrada']);
         $client = User::factory()->create(['account_id' => $acc->id, 'name' => 'Cliente Bia']);
 

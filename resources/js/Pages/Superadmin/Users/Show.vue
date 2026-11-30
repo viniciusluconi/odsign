@@ -3,7 +3,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { LogIn, Pencil } from '@/icons';
+import { History, LogIn, MonitorSmartphone, Pencil, ToggleRight } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -12,7 +12,7 @@ import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
-import UiTabs from '@/Components/ui/UiTabs.vue';
+import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import ActivityTimeline from '@/Components/Superadmin/ActivityTimeline.vue';
 import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
 import FeatureOverrides from '@/Components/Superadmin/FeatureOverrides.vue';
@@ -107,7 +107,15 @@ const os = (ua: string) => (/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) 
                 </UiCard>
             </div>
             <div class="min-w-0 lg:col-span-2">
-                <UiTabs v-model="tab" label="Seções do usuário" :tabs="[{ key: 'activity', label: 'Atividade' }, { key: 'sessions', label: 'Sessões', count: stats.sessions }, { key: 'features', label: 'Funcionalidades' }]" class="mb-4" />
+                <UiPageTabs
+                    v-model="tab"
+                    label="Seções do usuário"
+                    :tabs="[
+                        { key: 'activity', label: 'Atividade', icon: History },
+                        { key: 'sessions', label: 'Sessões', icon: MonitorSmartphone, count: stats.sessions },
+                        { key: 'features', label: 'Funcionalidades', icon: ToggleRight },
+                    ]"
+                />
                 <UiCard v-if="tab === 'activity'"><ActivityTimeline :items="activity" empty="Este usuário ainda não tem atividade registrada." /></UiCard>
                 <template v-else-if="tab === 'sessions'">
                     <div v-if="sessions.length" class="flex flex-wrap items-center justify-between gap-3">

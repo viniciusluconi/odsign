@@ -40,7 +40,7 @@ const since = computed(() => {
                 <UiIconAvatar :icon="itemIcon(running.key, items[running.key]?.category ?? '')" />
                 <div class="min-w-0">
                     <p class="flex flex-wrap items-center gap-x-2 text-xs font-medium text-accent-600">
-                        <UiSpinner size="sm" label="Revisão em andamento" />{{ running.cancel_requested ? 'Cancelando…' : 'Revisando agora' }}
+                        <UiSpinner size="sm" decorative />{{ running.cancel_requested ? 'Cancelando…' : 'Revisando agora' }}
                     </p>
                     <p class="truncate font-medium" v-tooltip.truncated="nameOf(running.key)">{{ nameOf(running.key) }}</p>
                     <p class="text-xs text-ink-700">
@@ -55,7 +55,7 @@ const since = computed(() => {
                 <span class="font-medium">Fila parada.</span>
                 <span class="text-ink-700">Resolva os pré-requisitos do aviso acima: a próxima revisão começa sozinha depois.</span>
             </template>
-            <template v-else><UiSpinner size="sm" label="Começando a próxima revisão" /><span class="text-ink-700">Começando a próxima revisão…</span></template>
+            <template v-else><UiSpinner size="sm" decorative /><span role="status" class="text-ink-700">Começando a próxima revisão…</span></template>
         </div>
 
         <div v-if="waiting.length" class="border-t border-ink-100 px-4 pt-3 pb-2 sm:px-5">

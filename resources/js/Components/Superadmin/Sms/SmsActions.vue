@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, CircleMinus, KeyRound, MessageSquareText, Power, Receipt } from '@/icons';
+import { KeyRound, MessageSquareText, Power, Receipt } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
@@ -25,10 +25,10 @@ const groups = computed(() => {
     return out;
 });
 const icon = (a: SmsAction) => (a.variables.includes('codigo') ? KeyRound : a.group === 'billing' ? Receipt : MessageSquareText);
-function state(a: SmsAction): { label: string; tone: 'success' | 'warning' | 'neutral' | 'danger'; icon: typeof CircleCheck; detail: string } {
-    if (a.ready) return { label: 'Enviando', tone: 'success', icon: CircleCheck, detail: 'Pronta' };
-    if (!a.active) return { label: a.fallback ? `Usa "${a.fallback}"` : 'Desligada', tone: 'neutral', icon: CircleMinus, detail: a.fallback ? 'Desligada: envia com o texto da outra ação, quando ela estiver ligada.' : 'Ligue para enviar' };
-    return { label: 'Pendente', tone: a.issues.some((i) => i.includes('Integrações') || i.includes('rota') || i.includes('provedor')) ? 'warning' : 'danger', icon: CircleAlert, detail: a.issues[0] ?? '' };
+function state(a: SmsAction): { label: string; tone: 'success' | 'warning' | 'neutral' | 'danger'; detail: string } {
+    if (a.ready) return { label: 'Enviando', tone: 'success', detail: 'Pronta' };
+    if (!a.active) return { label: a.fallback ? `Usa "${a.fallback}"` : 'Desligada', tone: 'neutral', detail: a.fallback ? 'Desligada: envia com o texto da outra ação, quando ela estiver ligada.' : 'Ligue para enviar' };
+    return { label: 'Pendente', tone: a.issues.some((i) => i.includes('Integrações') || i.includes('rota') || i.includes('provedor')) ? 'warning' : 'danger', detail: a.issues[0] ?? '' };
 }
 function toggle(a: SmsAction, value: boolean) {
     router.put(route('superadmin.sms.actions.update', a.key), { active: value, body: a.body }, { preserveScroll: true });
@@ -69,7 +69,7 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
                                     <span class="block font-medium hover:underline">{{ a.label }}</span>
                                     <span class="hidden max-w-md text-xs text-ink-700 sm:block">{{ a.description }}</span>
                                     <!-- Sob o nome, o que as colunas escondidas mostrariam: situação (celular), tamanho do texto e envios do mês. -->
-                                    <span class="mt-1 block sm:hidden"><UiBadge :tone="state(a).tone" class="whitespace-nowrap"><component :is="state(a).icon" :size="16" class="shrink-0" />{{ state(a).label }}</UiBadge></span>
+                                    <span class="mt-1 block sm:hidden"><UiBadge :tone="state(a).tone" class="whitespace-nowrap">{{ state(a).label }}</UiBadge></span>
                                     <span class="mt-0.5 block text-xs text-ink-500 xl:hidden">{{ a.measure.chars }} caracteres · {{ parts(a.measure.segments) }}{{ a.body ? ' · texto próprio' : '' }} · {{ a.sent_month }} no mês</span>
                                     <span v-if="a.length_note" class="mt-0.5 block text-xs text-warning-600 xl:hidden">{{ a.length_note }}</span>
                                 </span>
@@ -83,9 +83,9 @@ const enableAll = () => router.post(route('superadmin.sms.actions.enable'), {}, 
                         </td>
                         <td class="hidden sm:table-cell">
                             <UiTooltip v-if="state(a).detail" :text="state(a).detail">
-                                <UiBadge :tone="state(a).tone" class="whitespace-nowrap"><component :is="state(a).icon" :size="16" class="shrink-0" />{{ state(a).label }}</UiBadge>
+                                <UiBadge :tone="state(a).tone" class="whitespace-nowrap">{{ state(a).label }}</UiBadge>
                             </UiTooltip>
-                            <UiBadge v-else :tone="state(a).tone" class="whitespace-nowrap"><component :is="state(a).icon" :size="16" class="shrink-0" />{{ state(a).label }}</UiBadge>
+                            <UiBadge v-else :tone="state(a).tone" class="whitespace-nowrap">{{ state(a).label }}</UiBadge>
                             <span v-if="!a.quota" class="mt-1 block text-xs whitespace-nowrap text-ink-500">não conta na cota</span>
                         </td>
                         <td class="hidden tabular-nums xl:table-cell">{{ a.sent_month }}</td>
