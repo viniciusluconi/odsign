@@ -124,8 +124,9 @@ Cadastro vencido ou `signup` inválido: `422` com `code: "expired"`, e o app vol
 
 Situação (30/11/2026): os três passos estão feitos. `APPLE_ID_AUTH` foi ligado no `br.com.odsign.app`, o perfil
 "ODSign App Store" foi gerado de novo (válido até 27/11/2027) e está no secret `IOS_PROFILE_BASE64`. A chave do Sign in
-with Apple está na integração Apple, aceita pela Apple e ainda **desligada**: só ligar quando o build do iPhone com as
-telas novas estiver publicado. No Google Cloud (projeto do cliente Web), foram criados os clientes "ODSign iOS" (Client
+with Apple está na integração Apple, aceita pela Apple e **ligada** desde 30/11/2026, a pedido do dono (só as versões
+com as telas novas, 1.1.0 em diante, mostram o botão). No login, Apple em pílula preta e Google em pílula clara com o
+"G" colorido (`GoogleLogo`) e o texto em peso regular. No Google Cloud (projeto do cliente Web), foram criados os clientes "ODSign iOS" (Client
 ID na integração Google), "ODSign Android (Play)" (SHA-1 da assinatura de apps da Play) e "ODSign Android (upload)"
 (SHA-1 da chave de `android/signing/`). Falta só o cliente da chave de depuração (`br.com.odsign.app.debug`), se
 for preciso testar o Google num build de depuração.

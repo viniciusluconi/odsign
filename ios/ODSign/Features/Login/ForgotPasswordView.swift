@@ -19,7 +19,8 @@ struct ForgotPasswordView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            VStack(spacing: 16) {
+                AuthLogo()
                 if let sent {
                     AuthHeading(title: "Digite o código", subtitle: "\(sent.message) Ele vale por \(sent.ttl) minutos. Confira também a caixa de spam.")
                     if let message = errors.general {

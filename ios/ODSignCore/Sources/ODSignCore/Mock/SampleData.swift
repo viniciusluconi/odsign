@@ -17,7 +17,7 @@ public enum SampleData {
             maxFileMb: 25
         ),
         notifications: NotificationSummary(unseen: 2, unread: 3),
-        links: AppLinks(web: "https://app.odsign.com.br", help: "https://docs.odsign.com.br", terms: "https://odsign.com.br/termos-de-uso", privacy: "https://odsign.com.br/privacidade")
+        links: AppLinks(web: "https://app.odsign.com.br", help: "https://odsign.com.br/ajuda", terms: "https://odsign.com.br/termos-de-uso", privacy: "https://odsign.com.br/privacidade")
     )
 
     struct Seed {

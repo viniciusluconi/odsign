@@ -42,7 +42,8 @@ struct SignupView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            VStack(spacing: 16) {
+                AuthLogo()
                 Text("Etapa \(stepNumber) de 3")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.accent)
@@ -88,8 +89,8 @@ struct SignupView: View {
     }
 
     private var emailStep: some View {
-        VStack(spacing: 20) {
-            AuthHeading(title: "Experimente o ODSign", subtitle: "Comece com o seu e-mail de trabalho.")
+        VStack(spacing: 16) {
+            AuthHeading(title: "Experimente o ODSign")
             AuthField(label: "E-mail", text: $email, placeholder: "voce@empresa.com.br", error: errors["email"], keyboard: .emailAddress, content: .emailAddress, capitalization: .never, identifier: "signup-email")
             Toggle(isOn: $marketing) {
                 Text("Quero receber novidades do ODSign por e-mail")
@@ -105,7 +106,7 @@ struct SignupView: View {
     }
 
     private var detailsStep: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
             AuthHeading(title: "Seus dados", subtitle: "Vamos enviar um código por SMS para confirmar o seu celular.")
             HStack(spacing: 6) {
                 Icon("Mail", size: 16).foregroundStyle(Theme.ink500)
@@ -127,7 +128,7 @@ struct SignupView: View {
     }
 
     private var codeStep: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
             AuthHeading(title: "Confirme o seu celular", subtitle: sent.map { "\($0.message) Ele vale por \($0.ttl) minutos." })
             AuthField(label: "Código", text: Binding(get: { code }, set: { code = String($0.filter(\.isNumber).prefix(6)) }), placeholder: "000000", error: errors["code"], keyboard: .numberPad, content: .oneTimeCode, identifier: "signup-code")
             AuthPrimaryButton(title: "Criar conta", loading: loading, identifier: "signup-verify") {

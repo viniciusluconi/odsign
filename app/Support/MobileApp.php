@@ -68,7 +68,7 @@ class MobileApp
 
         return [
             'web' => rtrim((string) config('app.url'), '/'),
-            'help' => 'https://'.config('site.docs_domain'),
+            'help' => $site.'/ajuda',
             'terms' => $site.'/termos-de-uso',
             'privacy' => $site.'/privacidade',
         ];

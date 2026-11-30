@@ -568,4 +568,4 @@ private fun AuthField(
 /** O mesmo texto gravado como prova do aceite no servidor (MarketingConsent::emailText). */
 const val MARKETING_TEXT = "Quero receber dicas, novidades e ofertas do ODSign por e-mail. Posso cancelar quando quiser."
 
-private const val HELP_URL = "https://docs.odsign.com.br"
+private const val HELP_URL = "https://odsign.com.br/ajuda"

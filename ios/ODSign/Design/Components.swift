@@ -37,6 +37,44 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
+// MARK: - Botões em pílula (login e telas públicas): Liquid Glass no iOS 26; antes dele, a mesma pílula preenchida
+
+struct PillButtonStyle: ButtonStyle {
+    enum Kind { case prominent, secondary }
+
+    var kind: Kind = .prominent
+    var tone: Color = Theme.accent
+    var weight: Font.Weight = .semibold
+    @Environment(\.isEnabled) var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let label = configuration.label
+            .font(.headline.weight(weight))
+            .foregroundStyle(kind == .prominent ? Color.white : Theme.ink900.opacity(isEnabled ? 1 : 0.45))
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .padding(.horizontal, 20)
+            .contentShape(Capsule())
+        return Group {
+            if #available(iOS 26.0, *) {
+                if kind == .prominent {
+                    label.glassEffect(.regular.tint(tone.opacity(isEnabled ? 1 : 0.45)).interactive(), in: Capsule())
+                } else {
+                    label
+                        .glassEffect(.regular.interactive(), in: Capsule())
+                        .overlay(Capsule().stroke(Theme.linha, lineWidth: 1))
+                }
+            } else if kind == .prominent {
+                label.background(Capsule().fill(tone.opacity(isEnabled ? 1 : 0.45)))
+            } else {
+                label
+                    .background(Capsule().fill(Color.white))
+                    .overlay(Capsule().stroke(Theme.linha, lineWidth: 1))
+            }
+        }
+        .opacity(configuration.isPressed ? 0.85 : 1)
+    }
+}
+
 // MARK: - Situação em pílula (Concluído em selo, Rascunho/Anulado em rascunho, em curso em névoa)
 
 struct StatusPill: View {

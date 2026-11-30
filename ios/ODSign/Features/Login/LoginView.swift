@@ -24,15 +24,9 @@ struct LoginView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(spacing: 20) {
-                    Image("LogoHorizontal")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(height: 36)
-                        .accessibilityLabel("ODSign")
-                        .padding(.top, 24)
-                        .padding(.bottom, 8)
-                    AuthHeading(title: "Entre no ODSign", subtitle: "Envie documentos para assinatura e acompanhe cada destinatário.")
+                VStack(spacing: 16) {
+                    AuthLogo()
+                    AuthHeading(title: "Entre no ODSign")
                     if let message = errors.general ?? app.loginError {
                         NoticeBanner(message: message)
                     }
@@ -65,7 +59,7 @@ struct LoginView: View {
                         .font(.subheadline)
                     }
                     Button("Precisa de ajuda para entrar?") {
-                        page = WebPage(url: URL(string: "https://docs.odsign.com.br")!)
+                        page = WebPage(url: URL(string: "https://odsign.com.br/ajuda")!)
                     }
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Theme.accent)
@@ -121,16 +115,23 @@ struct LoginView: View {
             }
             .signInWithAppleButtonStyle(.black)
             .frame(height: 50)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusControl))
+            .clipShape(Capsule())
             .accessibilityIdentifier("apple-button")
         }
         if let google = app.authOptions.google {
             Button {
                 Task { await googleSignIn(clientId: google.clientId) }
             } label: {
-                Text("Continuar com o Google")
+                HStack(spacing: 10) {
+                    Image("GoogleLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 20, height: 20)
+                        .accessibilityHidden(true)
+                    Text("Continuar com o Google")
+                }
             }
-            .buttonStyle(SecondaryButtonStyle())
+            .buttonStyle(PillButtonStyle(kind: .secondary, weight: .regular))
             .disabled(loading)
             .accessibilityIdentifier("google-button")
         }
@@ -236,7 +237,8 @@ struct LinkPasswordView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 20) {
+            VStack(spacing: 16) {
+                AuthLogo()
                 AuthHeading(title: "Confirme que é você", subtitle: confirmation.message)
                 if let message = errors.general {
                     NoticeBanner(message: message)
@@ -298,11 +300,11 @@ struct InactiveView: View {
             } label: {
                 if retrying { ProgressView().tint(.white) } else { Text("Tentar de novo") }
             }
-            .buttonStyle(PrimaryButtonStyle())
+            .buttonStyle(PillButtonStyle())
             Button("Sair desta conta") {
                 Task { await app.signOut() }
             }
-            .buttonStyle(SecondaryButtonStyle())
+            .buttonStyle(PillButtonStyle(kind: .secondary))
         }
         .padding(24)
         .background(Color.white.ignoresSafeArea())
@@ -332,7 +334,7 @@ struct LockView: View {
             Button("Desbloquear") {
                 Task { await app.unlock() }
             }
-            .buttonStyle(PrimaryButtonStyle())
+            .buttonStyle(PillButtonStyle())
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

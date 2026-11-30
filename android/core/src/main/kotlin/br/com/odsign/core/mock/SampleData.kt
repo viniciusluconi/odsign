@@ -42,7 +42,7 @@ object SampleData {
             maxFileMb = 25,
         ),
         notifications = NotificationSummary(unseen = 2, unread = 3),
-        links = AppLinks("https://app.odsign.com.br", "https://docs.odsign.com.br", "https://odsign.com.br/termos-de-uso", "https://odsign.com.br/privacidade"),
+        links = AppLinks("https://app.odsign.com.br", "https://odsign.com.br/ajuda", "https://odsign.com.br/termos-de-uso", "https://odsign.com.br/privacidade"),
     )
 
     data class SeedPerson(val name: String, val email: String, val status: RecipientStatus, val channel: Channel, val auth: AuthMethod)

@@ -97,6 +97,20 @@ struct AuthHeading: View {
     }
 }
 
+/// Logotipo do ODSign no topo das telas públicas (entrar, criar conta, nova senha e confirmação), em tamanho grande.
+struct AuthLogo: View {
+    var body: some View {
+        Image("LogoHorizontal")
+            .resizable()
+            .scaledToFit()
+            .frame(height: 48)
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel("ODSign")
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+    }
+}
+
 /// Botão principal com o indicador de carregamento.
 struct AuthPrimaryButton: View {
     let title: String
@@ -112,7 +126,7 @@ struct AuthPrimaryButton: View {
                 Text(title)
             }
         }
-        .buttonStyle(PrimaryButtonStyle())
+        .buttonStyle(PillButtonStyle())
         .disabled(loading)
         .accessibilityIdentifier(identifier ?? title)
     }
