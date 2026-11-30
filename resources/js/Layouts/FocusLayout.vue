@@ -18,7 +18,8 @@ const emit = defineEmits<{ close: [] }>();
 </script>
 
 <template>
-    <div class="ods-workspace flex h-dvh flex-col">
+    <!-- Celular com a barra de ações embaixo: a altura dela (--ods-bottom-bar) leva os avisos rápidos para cima dela. -->
+    <div class="ods-workspace flex h-dvh flex-col overflow-hidden" :class="{ 'max-sm:[--ods-bottom-bar:calc(3.625rem_+_max(0.75rem,env(safe-area-inset-bottom)))]': $slots.actions }">
         <header class="ods-workspace-header z-30 flex min-h-(--header-h) shrink-0 items-center gap-3 px-4">
             <button type="button" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Guardar e fechar" v-tooltip="'Guardar e fechar'" @click="emit('close')"><X :size="24" /></button>
             <a v-if="backHref" :href="backHref" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Voltar"><ArrowLeft :size="24" /></a>
@@ -27,8 +28,10 @@ const emit = defineEmits<{ close: [] }>();
             <UiStepper v-else :steps="steps" :current="current" />
             <div class="ml-auto flex items-center gap-2 max-sm:hidden"><slot name="actions" /></div>
         </header>
-        <!-- Região principal (o leitor de tela pula para ela pelas regiões, como no app). -->
-        <main id="conteudo" tabindex="-1" class="min-h-0 flex-1"><slot /></main>
+        <!-- Região principal (o leitor de tela pula para ela pelas regiões, como no app). É a única que rola (28/11/2026): o
+             `relative` prende nela o que tem posição absoluta (os textos sr-only dos contadores esticavam a página e davam uma
+             segunda barra de rolagem), e o quadro inteiro fica na altura da janela, sem rolar. -->
+        <main id="conteudo" tabindex="-1" class="relative min-h-0 flex-1 overflow-y-auto"><slot /></main>
         <!-- Celular: as ações do fluxo numa barra fixa compacta embaixo, na zona do polegar (a principal por último, a mais larga). -->
         <div v-if="$slots.actions" class="flex shrink-0 items-center gap-2 border-t border-panel-edge bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden [&>*:last-child]:flex-1">
             <slot name="actions" />

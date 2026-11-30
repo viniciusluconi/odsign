@@ -228,5 +228,12 @@
             "TriangleAlert": [20],
             "UserPlus": [20]
         }
+    },
+    "android": {
+        "$comment": "Vetores do app Android (android/app/src/main/res/drawable/ic_*.xml): todos os nomes de ios.tamanhos (com os desenhos de ios.icones) mais os extras, com os desenhos de icones ou do app.",
+        "icones": {
+            "Trash": "trash3"
+        },
+        "extras": ["ArrowLeft", "X", "Trash", "ArrowUp", "ArrowDown", "ChevronDown", "Check"]
     }
 }

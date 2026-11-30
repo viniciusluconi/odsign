@@ -80,7 +80,7 @@ const planLine = computed(() => {
     const envelopes = p.max_envelopes_month === null ? 'envelopes ilimitados' : `${count(p.max_envelopes_month, 'envelope', 'envelopes')} por mês`;
     // Plano do cadastro com teste grátis: a conta já começa nele, pelos dias do teste.
     // Plano de entrada (o Starter): grátis pelos dias dele, só no cadastro.
-    const free = p.free_days ? `grátis por ${count(p.free_days, 'dia', 'dias')}` : 'grátis';
+    const free = p.free_days ? `grátis por ${p.free_days % 365 === 0 ? count(p.free_days / 365, 'ano', 'anos') : count(p.free_days, 'dia', 'dias')}` : 'grátis';
     return `Plano ${p.name} ${free}: ${envelopes}${p.max_users ? `, ${count(p.max_users, 'usuário', 'usuários')}` : ''}.`;
 });
 
@@ -190,7 +190,8 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
         <!-- 2/3 e 3/3: cartão de duas colunas sobre o app desfocado -->
         <template v-else>
             <SignupBackdrop :app-name="appName" :name="details?.first_name" />
-            <div class="relative z-10 flex min-h-screen items-center justify-center p-4 sm:p-8">
+            <!-- Região principal, como na primeira etapa e nas outras páginas públicas (AuthLayout). -->
+            <main class="relative z-10 flex min-h-screen items-center justify-center p-4 sm:p-8">
                 <div role="dialog" aria-modal="true" aria-labelledby="signup-title" class="grid grid-cols-1 w-full max-w-4xl overflow-hidden rounded-lg bg-white shadow-modal md:grid-cols-2">
                     <div class="flex min-h-[520px] flex-col p-6 sm:p-10">
                         <!-- Etapa 2 ou 3 de 3: a barra mostra o quanto falta -->
@@ -236,7 +237,7 @@ const stepNumber = computed(() => (props.step === 'details' ? 2 : 3));
                     </div>
                     <SignupIllustration class="hidden md:flex" :variant="step" :app-name="appName" :ttl="ttl" :masked="masked" :plan="plan" />
                 </div>
-            </div>
+            </main>
         </template>
         <UiToaster />
     </div>

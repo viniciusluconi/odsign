@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { Bot, Building2, ChevronDown, CircleCheck, FileText, MessageSquareText, Plug, Server, TriangleAlert, Users } from '@/icons';
+import { Bot, Building2, ChevronDown, CircleCheck, Copy, FileText, MessageSquareText, Plug, Plus, Server, TriangleAlert, Users } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ResourceCard from '@/Components/ResourceCard.vue';
 import StatCard from '@/Components/StatCard.vue';
@@ -24,6 +24,8 @@ import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiStatus from '@/Components/ui/UiStatus.vue';
 import UiChip from '@/Components/ui/UiChip.vue';
+import UiCollapse from '@/Components/ui/UiCollapse.vue';
+import UiCollapseHeading from '@/Components/ui/UiCollapseHeading.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiTabs from '@/Components/ui/UiTabs.vue';
@@ -46,6 +48,7 @@ import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiPagination from '@/Components/ui/UiPagination.vue';
 import UiStepper from '@/Components/ui/UiStepper.vue';
 import UiSegmented from '@/Components/ui/UiSegmented.vue';
+import UiTogglePill from '@/Components/ui/UiTogglePill.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import UiCodeInput from '@/Components/ui/UiCodeInput.vue';
 import UiCodeSubmit from '@/Components/ui/UiCodeSubmit.vue';
@@ -68,12 +71,14 @@ const sel = ref<string | number | null>('a');
 const chk = ref(true);
 const rows = ref<number[]>([1]);
 const cycle = ref('yearly');
+const days = ref<number[]>([3]);
 const rad = ref<string | number | null>('1');
 const sw = ref(true);
 const tab = ref('a');
 const period = ref<string | number | null | (string | number)[] | undefined>('30');
 const situations = ref<string | number | null | (string | number)[] | undefined>(['sent']);
 const modal = ref(false);
+const sectionOpen = ref(true);
 const drawer = ref(false);
 const code = ref('');
 const { wait, restart } = useCountdown(() => 30);
@@ -150,6 +155,15 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                     <UiDropdown :items="rowMenu" label="Menu de exemplo"><UiButton>Menu <ChevronDown :size="20" aria-hidden="true" /></UiButton></UiDropdown>
                     <UiRowMenu :items="rowMenu" label="Ações para Ana Souza" />
                 </UiFilterBar>
+                <!-- UiTogglePill: escolhas rápidas lado a lado (aria-pressed), num grupo com nome. -->
+                <div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Dias antes do vencimento">
+                    <UiTogglePill v-for="d in [1, 3, 7]" :key="d" class="tabular-nums" :pressed="days.includes(d)" @click="days = days.includes(d) ? days.filter((x) => x !== d) : [...days, d]">{{ d }} dia{{ d > 1 ? 's' : '' }}</UiTogglePill>
+                </div>
+                <!-- UiChip sem o X: a sugestão que entra com um clique (documentos pedidos em Preparar). -->
+                <div class="mt-4 flex flex-wrap gap-2"><UiChip><Plus :size="16" aria-hidden="true" />RG ou CNH</UiChip><UiChip><Plus :size="16" aria-hidden="true" />Comprovante de residência</UiChip></div>
+                <!-- UiCollapseHeading: o botão dentro do título, para a seção logo abaixo (Preparar, Plano e cobrança). -->
+                <UiCollapseHeading v-model:open="sectionOpen" class="mt-2" title="Adicionar mensagem" controls="vitrine-secao" />
+                <UiCollapse id="vitrine-secao" :open="sectionOpen"><p class="pb-2 text-sm text-ink-700">Conteúdo da seção.</p></UiCollapse>
             </UiCard>
             <UiCard title="Estados e rótulos">
                 <div class="flex flex-wrap items-center gap-4">
@@ -186,6 +200,17 @@ const cpu = [10, 24, 18, 32, 28, 41, 37].map((v, i) => ({ t: 1_763_600_000 + i *
                         <UiDetail stacked label="Enviado" value="17/11/2026 às 21:22" />
                         <UiDetail stacked label="Categoria" value="Contratos" />
                         <UiDetail stacked class="sm:col-span-2" label="Identificador"><span class="text-xs leading-5 font-medium break-all tabular-nums">9F2C1E7A-4B6D-8E0F-3A5C-7B9D1E3F5A7C</span></UiDetail>
+                    </dl>
+                    <!-- Linhas com divisória (divided), na largura do cartão: o valor com as ações da linha; sem espaço, desce. -->
+                    <dl class="-mx-4 mt-4 divide-y divide-ink-100 border-t border-linha-tabela text-sm sm:-mx-5">
+                        <UiDetail divided label="IPv4">
+                            <span class="truncate font-medium tabular-nums">203.0.113.42</span>
+                            <UiButton icon size="sm" variant="ghost" class="shrink-0" aria-label="Copiar o IPv4" v-tooltip="'Copiar'"><Copy :size="18" /></UiButton>
+                        </UiDetail>
+                        <UiDetail divided label="Fila">
+                            <span class="truncate">2 jobs aguardando</span>
+                            <span class="h-2 w-2 shrink-0 rounded-full bg-success-600" aria-hidden="true" /><span class="sr-only">(funcionando)</span>
+                        </UiDetail>
                     </dl>
                 </UiCard>
                 <UiCard title="Valor para copiar">

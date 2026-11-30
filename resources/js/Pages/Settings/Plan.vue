@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Check, ChevronDown, Clock, CreditCard, ExternalLink } from '@/icons';
+import { Check, Clock, CreditCard, ExternalLink } from '@/icons';
 import SettingsLayout from '@/Layouts/SettingsLayout.vue';
 import PlanCompare from '@/Components/Plans/PlanCompare.vue';
 import PlanIncluded from '@/Components/Plans/PlanIncluded.vue';
@@ -12,6 +12,7 @@ import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
 import UiCollapse from '@/Components/ui/UiCollapse.vue';
+import UiCollapseHeading from '@/Components/ui/UiCollapseHeading.vue';
 import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiSegmented from '@/Components/ui/UiSegmented.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
@@ -99,7 +100,8 @@ const isSelected = (o: Offer) => !!props.selected && [o.monthly?.plan_id, o.year
 const paidNow = computed(() => !!props.plan && !props.plan.free && !buysCurrent.value);
 /** Dias de teste grátis que a conta pode usar neste cartão (0 = sem teste ou já usado). */
 const trialFor = (o: Offer) => (props.trialAvailable && o.purchasable && !o.free && !isCurrent(o) ? (planFor(o)?.trial_days ?? 0) : 0);
-const days = (n: number) => (n === 1 ? '1 dia' : `${n} dias`);
+/** Dias em texto; anos inteiros em anos ("1 ano", como no plano gratuito). */
+const days = (n: number) => (n >= 365 && n % 365 === 0 ? (n === 365 ? '1 ano' : `${n / 365} anos`) : n === 1 ? '1 dia' : `${n} dias`);
 
 // Teste grátis: confirmação antes de começar (é um por conta).
 const trialOffer = ref<Offer | null>(null);
@@ -163,6 +165,7 @@ const comparePlans = computed(() => offers.value.map((o) => ({ key: o.key, name:
 // "Incluído em todos os planos" fica recolhido (é igual em todos e não muda a escolha); o link do cartão abre e leva até ele.
 const includedOpen = ref(false);
 const includedCount = computed(() => (included.value ? included.value.highlights.length + Object.values(included.value.groups).reduce((n, items) => n + items.length, 0) : 0));
+const includedText = computed(() => `O que vem em qualquer plano: ${includedCount.value === 1 ? '1 recurso' : `${includedCount.value} recursos`}.`);
 function showIncluded() {
     includedOpen.value = true;
     scrollToElement(document.getElementById('incluido-planos'), 'start');
@@ -356,7 +359,7 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                         <div class="mt-4 min-h-24">
                             <template v-if="o.free">
                                 <p class="font-display text-2xl font-semibold xl:text-[26px]">Grátis</p>
-                                <p class="text-xs text-ink-700">por {{ days(o.free_days ?? 30) }}, só no cadastro</p>
+                                <p class="text-xs text-ink-700">por {{ days(o.free_days ?? 365) }}, só no cadastro</p>
                             </template>
                             <template v-else-if="cycle === 'yearly' && o.yearly">
                                 <p v-if="o.yearly.discount_pct" class="mb-1"><UiBadge tone="success">{{ o.yearly.discount_pct }}% de desconto</UiBadge></p>
@@ -422,30 +425,21 @@ const subscriptionTone = computed(() => billingTone(props.subscription?.status))
                 <!-- O que é igual em todos os planos e o comparativo: recolhidos, cada um abre no próprio cabeçalho. -->
                 <div v-if="(hasIncluded && included) || hasComparison" class="mt-6 grid grid-cols-1 gap-4">
                     <UiCard v-if="hasIncluded && included" id="incluido-planos" class="scroll-mt-24" :padded="false">
-                        <h3 class="text-base font-semibold">
-                            <button type="button" class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5" :aria-expanded="includedOpen" aria-controls="incluido-conteudo" @click="includedOpen = !includedOpen">
-                                <span class="min-w-0">
-                                    <span class="block">Incluído em todos os planos</span>
-                                    <span class="block font-sans text-sm font-normal text-ink-700">O que vem em qualquer plano: {{ includedCount === 1 ? '1 recurso' : `${includedCount} recursos` }}.</span>
-                                </span>
-                                <ChevronDown :size="20" class="shrink-0 text-ink-500 transition-transform duration-200" :class="{ 'rotate-180': includedOpen }" aria-hidden="true" />
-                            </button>
-                        </h3>
+                        <UiCollapseHeading
+                            v-model:open="includedOpen"
+                            as="h3"
+                            variant="card"
+                            title="Incluído em todos os planos"
+                            :description="includedText"
+                            controls="incluido-conteudo"
+                        />
                         <UiCollapse id="incluido-conteudo" :open="includedOpen">
                             <div class="border-t border-ink-100 p-4 sm:p-5"><PlanIncluded :included="included" /></div>
                         </UiCollapse>
                     </UiCard>
 
                     <UiCard v-if="hasComparison" :padded="false">
-                        <h3 class="text-base font-semibold">
-                            <button type="button" class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5" :aria-expanded="compareOpen" aria-controls="comparativo-planos" @click="compareOpen = !compareOpen">
-                                <span class="min-w-0">
-                                    <span class="block">Compare os planos</span>
-                                    <span class="block font-sans text-sm font-normal text-ink-700">Só o que muda de um plano para outro.</span>
-                                </span>
-                                <ChevronDown :size="20" class="shrink-0 text-ink-500 transition-transform duration-200" :class="{ 'rotate-180': compareOpen }" aria-hidden="true" />
-                            </button>
-                        </h3>
+                        <UiCollapseHeading v-model:open="compareOpen" as="h3" variant="card" title="Compare os planos" description="Só o que muda de um plano para outro." controls="comparativo-planos" />
                         <UiCollapse id="comparativo-planos" :open="compareOpen">
                             <div class="border-t border-ink-100"><PlanCompare :plans="comparePlans" :comparison="comparison" /></div>
                         </UiCollapse>

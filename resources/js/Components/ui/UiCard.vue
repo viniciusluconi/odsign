@@ -17,7 +17,7 @@ withDefaults(defineProps<{ title?: string; description?: string; padded?: boolea
             <slot name="actions" />
         </header>
         <div :class="padded ? 'p-4 sm:p-5' : ''"><slot /></div>
-        <footer v-if="$slots.footer" class="flex flex-col-reverse gap-2 rounded-b-lg border-t border-linha-tabela bg-workspace px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:px-5 [&>*]:max-sm:w-full">
+        <footer v-if="$slots.footer" class="flex flex-col-reverse gap-2 rounded-b-lg border-t border-linha-tabela bg-surface px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:px-5 [&>*]:max-sm:w-full">
             <slot name="footer" />
         </footer>
     </section>

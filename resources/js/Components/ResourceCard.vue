@@ -98,7 +98,7 @@ function time(t: number): string {
                 </svg>
                 <span
                     v-if="marker"
-                    class="pointer-events-none absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white"
+                    class="pointer-events-none absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface"
                     :class="tone.dot"
                     :style="{ left: `${(marker.x / W) * 100}%`, top: `${(marker.y / H) * 100}%` }"
                 />

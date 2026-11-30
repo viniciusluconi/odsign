@@ -183,7 +183,7 @@ onBeforeUnmount(() => {
             <Bell :size="20" />
             <span
                 v-if="summary.unseen"
-                class="absolute top-1 right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent-600 px-1 text-[11px] leading-none font-semibold text-white ring-2 ring-white"
+                class="absolute top-1 right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent-600 px-1 text-[11px] leading-none font-semibold text-white ring-2 ring-surface"
                 aria-hidden="true"
                 >{{ badgeLabel(summary.unseen) }}</span
             >

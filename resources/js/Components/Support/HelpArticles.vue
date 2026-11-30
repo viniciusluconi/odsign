@@ -4,6 +4,7 @@ import { ExternalLink } from '@/icons';
 import UiSearchInput from '@/Components/ui/UiSearchInput.vue';
 import UiSearchError from '@/Components/ui/UiSearchError.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
+import UiButton from '@/Components/ui/UiButton.vue';
 import { searchArticles, type HelpArticle } from '@/lib/support';
 
 /**
@@ -66,7 +67,7 @@ onBeforeUnmount(() => {
             </ul>
         </div>
         <div v-if="state.home" class="shrink-0 border-t border-ink-100 px-4 py-3 text-center">
-            <a :href="state.home" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm font-medium text-accent-600 hover:underline">Abrir a central de ajuda<ExternalLink :size="16" aria-hidden="true" /><span class="sr-only"> (abre em outra aba)</span></a>
+            <UiButton variant="link" external :href="state.home" target="_blank" rel="noopener">Abrir a central de ajuda<ExternalLink :size="16" /><span class="sr-only"> (abre em outra aba)</span></UiButton>
         </div>
     </div>
 </template>

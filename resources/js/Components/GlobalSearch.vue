@@ -127,6 +127,14 @@ function onKey(e: KeyboardEvent) {
             go(item.hit.url, item.kind, item.hit);
             e.preventDefault();
         }
+    } else if (e.key === 'Delete' && !ready.value && active.value >= 0) {
+        // Teclado: Delete tira o recente ativo (o ✕ da linha fica fora do Tab, dentro da lista).
+        const item = flat.value[active.value];
+        if (item) {
+            forget(item.hit as Recent);
+            active.value = Math.min(active.value, flat.value.length - 1);
+            e.preventDefault();
+        }
     }
 }
 
@@ -173,9 +181,9 @@ onBeforeUnmount(() => {
         />
         <!-- Do tablet para cima, o painel é mais largo que o campo: o nome do envelope cabe ao lado da situação. -->
         <div v-if="showPanel" id="busca-global" role="listbox" class="absolute inset-x-0 z-40 mt-1 ods-menu max-h-[70vh] overflow-y-auto p-1 md:right-auto md:w-[480px]">
-            <div v-if="ready && loading && !results" class="flex items-center gap-2 px-3 py-3 text-sm text-ink-700"><UiSpinner size="sm" />Pesquisando…</div>
+            <div v-if="ready && loading && !results" role="status" class="flex items-center gap-2 px-3 py-3 text-sm text-ink-700"><UiSpinner size="sm" decorative />Pesquisando…</div>
             <UiSearchError v-else-if="failed" @retry="field?.focus(); retry()" />
-            <p v-else-if="ready && !groups.length && !loading" class="px-3 py-3 text-sm text-ink-700">Nenhum resultado para “{{ q.trim() }}”.</p>
+            <p v-else-if="ready && !groups.length && !loading" role="status" class="px-3 py-3 text-sm text-ink-700">Nenhum resultado para “{{ q.trim() }}”.</p>
             <div v-for="g in groups" :key="g.key" role="group" :aria-label="g.label" class="py-1">
                 <div class="flex items-center justify-between px-3 pt-1 pb-1">
                     <span class="text-xs font-semibold tracking-wide text-ink-700 uppercase">{{ g.label }}</span>
@@ -187,6 +195,7 @@ onBeforeUnmount(() => {
                     :key="`${g.key}-${h.id}`"
                     role="option"
                     :aria-selected="indexOf(h) === active"
+                    :aria-keyshortcuts="g.key === 'recent' ? 'Delete' : undefined"
                     class="group ods-menu-item hover:bg-surface-tint"
                     :class="{ 'bg-surface-tint': indexOf(h) === active }"
                     @mousedown.prevent

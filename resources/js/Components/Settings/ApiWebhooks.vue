@@ -75,7 +75,6 @@ const links = computed(() =>
 <template>
     <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div class="min-w-0 space-y-4 xl:col-span-2">
-            <p class="text-sm text-ink-700">Os webhooks valem para toda a conta: cada um recebe só os eventos escolhidos, como envelope enviado, assinado ou concluído.</p>
             <UiAlert v-if="newSecret" tone="success" title="Copie o segredo do webhook agora">
                 <p class="mt-1">Ele não será exibido de novo. Use-o para conferir a assinatura <code>X-Signature</code> das entregas.</p>
                 <UiCopyField class="mt-3" :value="newSecret" what="Segredo" />

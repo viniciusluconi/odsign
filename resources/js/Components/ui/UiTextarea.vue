@@ -16,7 +16,8 @@ const slots = useSlots();
 const attrs = useAttrs();
 const uid = useId();
 const fieldId = computed(() => props.id ?? `campo-${uid}`);
-const describedBy = computed(() => fieldDescription(fieldId.value, props.error, props.help, attrs['aria-describedby']));
+// Com `counter`, o limite também vai para a descrição do campo ("Até 500 caracteres."): a contagem "12/500" é só visual.
+const describedBy = computed(() => [fieldDescription(fieldId.value, props.error, props.help, attrs['aria-describedby']), props.counter ? `${fieldId.value}-limite` : null].filter(Boolean).join(' ') || undefined);
 const el = ref<HTMLTextAreaElement | null>(null);
 
 function grow() {
@@ -60,6 +61,6 @@ defineExpose({ focus: () => el.value?.focus(), el });
             <div v-if="slots.prepend" class="absolute flex items-center gap-1" :class="pill ? 'bottom-2 left-2' : 'bottom-[5px] left-[5px]'"><slot name="prepend" /></div>
             <div v-if="slots.append" class="absolute flex items-center" :class="pill ? 'right-2 bottom-2' : 'right-[5px] bottom-[5px]'"><slot name="append" /></div>
         </div>
-        <p v-if="counter" class="ods-help text-right tabular-nums">{{ (model ?? '').length }}/{{ counter }}</p>
+        <p v-if="counter" class="ods-help text-right tabular-nums"><span aria-hidden="true">{{ (model ?? '').length }}/{{ counter }}</span><span :id="`${fieldId}-limite`" class="sr-only">Até {{ counter }} caracteres.</span></p>
     </UiField>
 </template>

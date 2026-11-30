@@ -32,12 +32,11 @@ const props = defineProps<{
     plan?: { name: string; status: string; until: string | null; used: number; limit: number | null } | null;
 }>();
 const page = usePage();
-const { has, locked } = useFeature();
+const { has, locked, openLocked } = useFeature();
 // Criar o envelope e Assinar: o carregamento no botão e um clique só (o duplo criava dois rascunhos).
 const { busy, run } = useBusyAction();
 const start = () => run('start', route('envelopes.store'));
 const canSend = computed(() => has('envelopes.send') && page.props.auth.user?.role !== 'viewer');
-const admin = computed(() => page.props.auth.user?.role === 'admin');
 // Saudação curta com o primeiro nome (o nome inteiro quebrava em duas linhas no celular).
 const firstName = computed(() => (page.props.auth.user?.name ?? '').trim().split(/\s+/)[0] ?? '');
 // Os números abrem a lista com o mesmo filtro: o que você enviou ou recebeu (sender=me).
@@ -61,10 +60,21 @@ function upload(files: FileList | File[] | null | undefined) {
         if (fileInput.value) fileInput.value.value = '';
         return;
     }
+    // O mesmo limite de Preparar, antes de subir: acima dele o proxy recusa o corpo (413) e o aviso seria uma página de erro.
+    const tooBig = list.filter((f) => f.size > 25 * 1024 * 1024);
+    if (tooBig.length) {
+        tooBig.forEach((f) => toast(`${f.name}: arquivo acima de 25 MB.`, 'error'));
+        if (fileInput.value) fileInput.value.value = '';
+        return;
+    }
     router.post(route('envelopes.store'), { files: list }, {
         forceFormData: true,
         onStart: () => (uploading.value = true),
-        onFinish: () => (uploading.value = false),
+        // Limpa o seletor: depois de um erro, escolher o mesmo arquivo de novo (já salvo como PDF) volta a enviar.
+        onFinish: () => {
+            uploading.value = false;
+            if (fileInput.value) fileInput.value.value = '';
+        },
         onError: (e) => toast((Object.values(e)[0] as string) ?? 'Não foi possível enviar o arquivo.', 'error'),
     });
 }
@@ -81,7 +91,7 @@ function onDragOver(ev: DragEvent) {
 // ---------------------------------------------------------------- primeiros passos
 const STEPS = {
     send: { title: 'Envie seu primeiro documento', text: 'Pode ser para você mesmo, para ver como chega a quem assina.', action: 'Enviar para assinatura', href: null as string | null },
-    signature: { title: 'Guarde a sua assinatura', text: 'Desenhe uma vez e use em todos os documentos que você assinar.', action: 'Abrir Perfil e assinatura', href: route('settings.profile') },
+    signature: { title: 'Guarde a sua assinatura', text: 'Desenhe uma vez e use em todos os documentos que você assinar.', action: 'Abrir Assinatura', href: route('settings.signature') },
     team: { title: 'Chame a sua equipe', text: 'Os usuários são ilimitados: cada pessoa envia e acompanha os seus envelopes.', action: 'Convidar usuário', href: route('settings.users') },
     company: { title: 'Complete os dados da empresa', text: 'O CNPJ e o nome da empresa aparecem para quem assina.', action: 'Abrir dados da empresa', href: route('settings.account') },
     about: { title: 'Conte sobre você (opcional)', text: 'O seu ramo e como conheceu o ODSign: duas perguntas, para mostrarmos o que mais serve para você.', action: 'Responder', href: null },
@@ -110,9 +120,8 @@ function saveAbout() {
 }
 const steps = computed(() => (props.onboarding?.steps ?? []).map((s) => ({ ...s, ...STEPS[s.key] })));
 const doneCount = computed(() => steps.value.filter((s) => s.done).length);
-function dismiss() {
-    router.post(route('home.onboarding.dismiss'), {}, { preserveScroll: true });
-}
+/** Dispensar: o carregamento no link e um clique só, como as outras ações de um clique da página. */
+const dismiss = () => run('dismiss', route('home.onboarding.dismiss'), {}, { preserveScroll: true });
 
 // ---------------------------------------------------------------- linha do plano (administrador)
 const planLine = computed(() => {
@@ -129,19 +138,20 @@ const planLine = computed(() => {
     const head = parts[p.status] ?? `Plano ${p.name}`;
     return { text: [head, usage].filter(Boolean).join(' · '), warn: ['free_ended', 'overdue'].includes(p.status) || (p.limit !== null && p.used >= p.limit), action: p.status === 'overdue' ? 'Ver cobrança' : 'Ver planos' };
 });
-/** Modelos fora do plano: o atalho fica com cadeado e leva o administrador a Plano e cobrança. */
+/** Modelos fora do plano: o atalho fica com cadeado e leva o administrador a Plano e cobrança (o mesmo do menu lateral). */
 const templatesLock = computed(() => locked('templates'));
-function lockedTemplates() {
-    if (admin.value) router.visit(route('settings.plan'));
-    else toast(`Modelos fazem parte do plano ${templatesLock.value}. Fale com o administrador da conta.`, 'info');
-}
+const lockedTemplates = () => openLocked('templates', 'Modelos');
 </script>
 
 <template>
     <Head title="Início" />
     <AppLayout>
         <div class="ods-page ods-home" @dragover="onDragOver" @dragleave.self="dragging = false" @drop.prevent="onDrop">
-            <h1 class="ods-greeting">Boas-vindas<template v-if="firstName">, <span class="text-accent-600">{{ firstName }}</span></template></h1>
+            <!-- Saudação e, à direita na mesma linha, "Enviar para assinatura" (28/11/2026), como no topo de Envelopes. -->
+            <div class="ods-greeting-row">
+                <h1 class="ods-greeting">Boas-vindas<template v-if="firstName">, <span class="text-accent-600">{{ firstName }}</span></template></h1>
+                <UiButton v-if="canSend" variant="primary" :loading="busy === 'start'" :disabled="uploading" @click="start">Enviar para assinatura</UiButton>
+            </div>
             <div class="ods-home-grid">
                 <div class="ods-home-column">
                     <section v-if="canSend || has('templates')" class="ods-action-band" aria-labelledby="enviar-documentos">
@@ -217,14 +227,14 @@ function lockedTemplates() {
                     </UiCard>
                     <UiCard title="Acesso rápido">
                         <div class="ods-quick-links">
-                            <Link :href="route('settings.profile')"><span><PenLine :size="20" /></span>Minha assinatura</Link>
+                            <Link :href="route('settings.signature')"><span><PenLine :size="20" /></span>Minha assinatura</Link>
                             <Link :href="route('notifications.index')"><span><Bell :size="20" /></span>Notificações</Link>
                             <a href="/verificar"><span><ShieldCheck :size="20" /></span>Verificar</a>
                         </div>
                     </UiCard>
                     <UiCard v-if="steps.length" title="Primeiros passos" :description="`${doneCount} de ${steps.length} concluídos`" :padded="false" class="min-w-0">
                         <template v-if="onboarding?.dismissible" #actions>
-                            <UiButton variant="link" @click="dismiss">Dispensar</UiButton>
+                            <UiButton variant="link" :loading="busy === 'dismiss'" @click="dismiss">Dispensar</UiButton>
                         </template>
                         <ul class="divide-y divide-ink-100">
                             <li v-for="(s, i) in steps" :key="s.key" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 sm:px-5">

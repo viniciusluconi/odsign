@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Building2, ChevronDown, CreditCard, Menu, Power, Search, Settings, ShieldCheck, UserRound, X } from '@/icons';
+import { ArrowLeft, Bell, Building2, ChevronDown, CreditCard, Menu, PenLine, Power, Search, Settings, ShieldCheck, UserRound, X } from '@/icons';
 import AppLogo from '@/Components/AppLogo.vue';
 import GlobalSearch from '@/Components/GlobalSearch.vue';
 import SuperadminSearch from '@/Components/Superadmin/SuperadminSearch.vue';
@@ -43,12 +43,21 @@ watch(() => page.url, () => { searchOpen.value = false; });
 const profile = () => router.visit(route('settings.profile'));
 const profileItem = { label: 'Meu perfil', icon: UserRound, action: profile };
 const accountItem = { label: 'Dados da empresa', icon: Building2, action: () => router.visit(route('settings.account')) };
+const planItem = { label: 'Plano e cobrança', icon: CreditCard, action: () => router.visit(route('settings.plan')) };
+const go = (label: string, icon: typeof UserRound, name: string) => ({ label, icon, action: () => router.visit(route(name)) });
 const backItem = { label: 'Voltar ao app', icon: ArrowLeft, action: () => router.visit(route('home')) };
 const isAccountAdmin = computed(() => user.value?.role === 'admin' && !!user.value.account);
 const settingsUrl = computed(() => props.superadmin && has('superadmin.system') ? route('superadmin.settings.general') : route('settings.profile'));
+// Menu do avatar (28/11/2026): Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações e Plano e cobrança, na
+// ordem das Configurações; os da empresa só para o administrador da conta e, no Superadmin, o Voltar ao app no fim.
 const menu = computed(() => [
     profileItem,
-    ...(props.superadmin ? [backItem] : isAccountAdmin.value ? [accountItem] : []),
+    go('Assinatura', PenLine, 'settings.signature'),
+    go('Segurança', ShieldCheck, 'settings.security'),
+    ...(!props.superadmin && isAccountAdmin.value ? [accountItem] : []),
+    go('Notificações', Bell, 'settings.notifications'),
+    ...(!props.superadmin && isAccountAdmin.value ? [planItem] : []),
+    ...(props.superadmin ? [backItem] : []),
     { divider: true, label: '' },
     { label: 'Sair', icon: Power, action: () => router.post(route('logout')) },
 ]);
@@ -57,7 +66,7 @@ const accountMenu = computed(() => {
         ...(has('superadmin.system') ? [{ label: 'Configurações', icon: Settings, action: () => router.visit(settingsUrl.value) }] : []),
         backItem,
     ];
-    if (isAccountAdmin.value) return [accountItem, { label: 'Plano e cobrança', icon: CreditCard, action: () => router.visit(route('settings.plan')) }];
+    if (isAccountAdmin.value) return [accountItem, planItem];
     return [profileItem];
 });
 const contextTitle = computed(() => props.superadmin ? 'Superadmin' : user.value?.account?.name || user.value?.name || page.props.app.name);
@@ -104,7 +113,7 @@ function toggleNav() {
             <aside id="menu-principal" ref="rail" class="ods-rail" :data-open="mobileOpen" :style="{ '--nav-top': navTop + 'px' }">
                 <UiDropdown v-if="user" align="left" :label="superadmin ? 'Área administrativa' : 'Minha conta'" :items="accountMenu" class="ods-account-menu">
                     <template #default="{ open }">
-                        <button type="button" class="ods-account-switch" :aria-expanded="open" :aria-label="contextTitle" v-tooltip.right="mini ? contextTitle : null">
+                        <button type="button" class="ods-account-switch" :aria-expanded="open" :aria-label="mini ? contextTitle : undefined" v-tooltip.right="mini ? contextTitle : null">
                             <span class="ods-account-icon"><component :is="superadmin ? ShieldCheck : Building2" :size="20" /></span>
                             <span v-if="!mini" class="min-w-0 flex-1 text-left"><strong class="block truncate">{{ contextTitle }}</strong><span class="block truncate">{{ contextDetail }}</span></span>
                             <ChevronDown v-if="!mini" :size="16" :class="{ 'rotate-180': open }" />

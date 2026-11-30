@@ -18,7 +18,10 @@ export interface PageTab {
 }
 
 /**
- * Abas de seção do aplicativo e do Superadmin: ícone, rótulo, contador ou bolinha de situação. Sem espaço (celular), a
+ * Abas de toda página do aplicativo e do Superadmin (desde 28/11/2026, também as que eram sublinhadas): aba em pasta com
+ * ícone, rótulo, contador ou bolinha de situação. Seguida de UiFilterBar, UiDataTable ou UiListPanel, vira um painel só
+ * com eles (workspace.css). O slot `end` fica à direita na linha das abas (uma contagem, um limite do plano), sem
+ * separar as abas da lista. Sem espaço (celular), a
  * linha rola de lado: a aba ativa entra na tela ao abrir e a borda direita esmaece enquanto houver abas escondidas.
  */
 defineProps<{ tabs: PageTab[]; label: string }>();
@@ -77,5 +80,6 @@ watch(model, () =>
             <UiCount v-if="t.count !== undefined" :value="t.count" tone="neutral" />
             <template v-if="t.tone"><span class="h-2 w-2 rounded-full" :class="TONE_DOT[t.tone]" aria-hidden="true" /><span class="sr-only">({{ t.toneLabel ?? TONE_LABEL[t.tone] }})</span></template>
         </component>
+        <div v-if="$slots.end" class="ml-auto flex flex-none items-center pl-4"><slot name="end" /></div>
     </nav>
 </template>

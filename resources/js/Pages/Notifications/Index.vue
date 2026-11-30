@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
-import { Archive, CheckCheck, Settings } from '@/icons';
+import { Archive, Bell, CheckCheck, Mail, Settings } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
-import UiTabs from '@/Components/ui/UiTabs.vue';
-import UiCard from '@/Components/ui/UiCard.vue';
+import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
+import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
+import UiListPanel from '@/Components/ui/UiListPanel.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiFilterMenu from '@/Components/ui/UiFilterMenu.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
@@ -15,7 +16,8 @@ import { archiveRead, markAllRead, markSeen, summary, useNotificationFeed, type 
 
 /**
  * Página "Notificações": a caixa de entrada completa do sino, com Todas, Não lidas e Arquivadas, filtro por categoria,
- * "Marcar todas como lidas" e "Arquivar lidas" (com Desfazer). A aba e a categoria ficam no endereço.
+ * "Marcar todas como lidas" e "Arquivar lidas" (com Desfazer). A aba e a categoria ficam no endereço. Abas, filtro e
+ * lista num painel só, como em Envelopes (UiPageTabs → UiFilterBar → UiListPanel).
  */
 const props = defineProps<{ categories: { key: string; label: string }[]; filter: NotificationFilter; category: string | null }>();
 const page = usePage();
@@ -25,9 +27,9 @@ const category = ref<string | null>(props.category);
 const { state: feed, load, more } = useNotificationFeed(props.filter, props.category, 25);
 
 const tabs = computed(() => [
-    { key: 'all', label: 'Todas' },
-    { key: 'unread', label: 'Não lidas', count: summary.unread },
-    { key: 'archived', label: 'Arquivadas' },
+    { key: 'all', label: 'Todas', icon: Bell },
+    { key: 'unread', label: 'Não lidas', icon: Mail, count: summary.unread || undefined },
+    { key: 'archived', label: 'Arquivadas', icon: Archive },
 ]);
 const categoryOptions = computed(() => [{ value: null, label: 'Todas as categorias' }, ...props.categories.map((c) => ({ value: c.key, label: c.label }))]);
 
@@ -56,23 +58,21 @@ onMounted(() => {
             <UiPageHeader title="Notificações">
                 <UiButton size="sm" variant="ghost" :href="route('settings.notifications')"><Settings :size="18" />Preferências</UiButton>
             </UiPageHeader>
-            <div class="mt-6">
-                <UiTabs v-model="filter" :tabs="tabs" label="Filtrar notificações" />
-                <div v-if="categories.length > 1 || !readonly" class="mt-4 flex flex-wrap items-center gap-2">
-                    <UiFilterMenu v-if="categories.length > 1" v-model="category" label="Categoria" :options="categoryOptions" placeholder="Todas as categorias" />
-                    <div v-if="!readonly" class="ml-auto flex flex-wrap items-center gap-1">
-                        <UiTooltip :text="summary.unread ? null : 'Nenhuma notificação não lida.'">
-                            <UiButton size="sm" variant="ghost" :disabled="!summary.unread" @click="markAllRead(category)"><CheckCheck :size="18" />Marcar todas como lidas</UiButton>
-                        </UiTooltip>
-                        <UiButton v-if="filter !== 'archived'" size="sm" variant="ghost" @click="archiveRead(category)"><Archive :size="18" />Arquivar lidas</UiButton>
-                    </div>
+            <UiAlert v-if="readonly" tone="info" class="mt-6">No "acessar como" as notificações ficam só para leitura: nada é marcado como lido ou arquivado.</UiAlert>
+            <UiPageTabs v-model="filter" class="mt-6" :tabs="tabs" label="Filtrar notificações" />
+            <UiFilterBar v-if="categories.length > 1 || !readonly">
+                <UiFilterMenu v-if="categories.length > 1" v-model="category" label="Categoria" :options="categoryOptions" placeholder="Todas as categorias" />
+                <div v-if="!readonly" class="ml-auto flex flex-wrap items-center gap-1">
+                    <UiTooltip :text="summary.unread ? null : 'Nenhuma notificação não lida.'">
+                        <UiButton size="sm" variant="ghost" :disabled="!summary.unread" @click="markAllRead(category)"><CheckCheck :size="18" />Marcar todas como lidas</UiButton>
+                    </UiTooltip>
+                    <UiButton v-if="filter !== 'archived'" size="sm" variant="ghost" @click="archiveRead(category)"><Archive :size="18" />Arquivar lidas</UiButton>
                 </div>
-                <UiAlert v-if="readonly" tone="info" class="mt-4">No "acessar como" as notificações ficam só para leitura: nada é marcado como lido ou arquivado.</UiAlert>
-                <UiCard :padded="false" class="mt-4 py-1">
-                    <NotificationList :feed="feed" :readonly="readonly" show-category @retry="load()" @more="more()" />
-                </UiCard>
-                <p class="mt-3 text-xs text-ink-700">As notificações ficam disponíveis por 90 dias. O histórico completo de cada envelope continua na trilha de auditoria.</p>
-            </div>
+            </UiFilterBar>
+            <UiListPanel class="py-1">
+                <NotificationList :feed="feed" :readonly="readonly" show-category @retry="load()" @more="more()" />
+            </UiListPanel>
+            <p class="mt-3 text-xs text-ink-700">As notificações ficam disponíveis por 90 dias. O histórico completo de cada envelope continua na trilha de auditoria.</p>
         </div>
     </AppLayout>
 </template>

@@ -2,7 +2,8 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 /**
- * Abas da página (role tab), com o v-model na chave da aba ativa e `count` entre parênteses. Sem espaço (celular), a
+ * Abas sublinhadas (role tab), só onde a aba em pasta do UiPageTabs não cabe: janela, menu do sino, painel de ajuda e a
+ * adoção da assinatura (desde 28/11/2026, as páginas usam o UiPageTabs), com o v-model na chave da aba ativa e `count` entre parênteses. Sem espaço (celular), a
  * linha rola de lado: a aba ativa entra na tela ao abrir e a borda direita esmaece enquanto houver abas escondidas (como
  * as abas de página, UiPageTabs). Teclado: só a aba ativa entra no Tab; ← → Home End mudam de aba. `label`
  * (obrigatório, como no UiPageTabs): o nome do grupo de abas para o leitor de tela ("Seções do envelope").

@@ -10,7 +10,7 @@ export function envelopeMenu(
     e: { id: string; status: string; deleted?: boolean },
     opts: {
         canManage: boolean;
-        /** Pode criar envelopes (Duplicar): quem envia, fora do Visualizador. */
+        /** Pode criar e enviar envelopes (Duplicar, Corrigir): quem envia, fora do Visualizador. */
         canSend?: boolean;
         templates: boolean;
         onVoid: () => void;
@@ -29,7 +29,8 @@ export function envelopeMenu(
         { label: 'Continuar editando', icon: Pencil, action: () => router.visit(route('envelopes.prepare', e.id)), hidden: e.status !== 'created' || !opts.canManage },
         { label: 'Continuar correção', icon: FilePen, action: () => router.visit(route('envelopes.prepare', e.id)), hidden: e.status !== 'correct' || !opts.canManage },
         { label: 'Reenviar', icon: Send, action: post('envelopes.resend'), hidden: !inProgress || e.status === 'correct' || !opts.canManage },
-        { label: 'Corrigir', icon: FilePen, action: opts.onCorrect ?? post('envelopes.correct'), hidden: !inProgress || e.status === 'correct' || !opts.canManage },
+        // Corrigir pausa as assinaturas e só quem envia manda as correções (o servidor exige o mesmo).
+        { label: 'Corrigir', icon: FilePen, action: opts.onCorrect ?? post('envelopes.correct'), hidden: !inProgress || e.status === 'correct' || !opts.canManage || !canSend },
         { label: 'Baixar documento', icon: Download, action: () => (window.location.href = route('envelopes.download', [e.id, e.status === 'completed' ? 'signed' : 'original'])) },
         { label: 'Mover para pasta', icon: Folder, action: () => opts.onMove?.(), hidden: !opts.onMove || !opts.canManage },
         { label: 'Duplicar', icon: Copy, action: post('envelopes.duplicate'), hidden: !canSend },

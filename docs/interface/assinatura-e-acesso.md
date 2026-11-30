@@ -44,6 +44,8 @@ principalmente no celular de 390 px.
 | E-mail dentro de uma frase | `[overflow-wrap:anywhere]` (nunca `break-all`) | quebra só quando o endereço não cabe na linha: aviso da assinatura, telas de código, confirmação do Google, cadastro e o "Bem-vindo(a) de volta" |
 | Link pequeno fora do kit | `.ods-hit` de `resources/css/app.css` | o "termo de uso" do aviso e da barra da assinatura, os links do rodapé da assinatura, o "Experimente o ODSign grátis" da página final e o "conheça a plataforma" de Verificar: 40 px de toque sem mudar o desenho |
 | Câmera fora do vídeo | `Components/Signing/CaptureCard.vue`, `DocTypeChoice.vue`, `CaptureTips.vue` (novos) | introdução, conclusão, erro e continuar no celular do documento pessoal e da selfie, com o mesmo visual de antes |
+| Foco das câmeras | `composables/useDialogFocus.ts` (o mesmo do `UiModal`) em `Components/Signing/IdDocumentCapture.vue` e `SelfieCapture.vue` (desde 27/11/2026) | a janela de tela cheia leva o foco ao abrir, gira o Tab dentro dela, guarda o foco a cada passo (introdução, câmera, conclusão) e devolve o foco a quem abriu; a câmera que termina de abrir depois de a janela fechar é desligada na hora |
+| Espaço da barra fixa | `Pages/Signing/Show.vue` (`ResizeObserver`, desde 27/11/2026) | o fim da página reserva a altura medida da barra de baixo (a frase dos passos, a do termo e o CPF), para ela nunca cobrir o fim do documento nem o rodapé; até medir, a reserva fixa de antes (`pb-44 sm:pb-36`) |
 | Rubrica | `Components/Signing/InitialsNote.vue` | na janela final de cada forma de autenticação, nunca num passo à parte |
 | Situação | `Components/ui/UiBadge.vue` | "Assinado" da ilustração do cadastro; o plano na autorização de aplicativo |
 | Datas | `resources/js/lib/format.ts` | `formatDateTime` na lista de detalhes de Verificar e no "até" do plano em OAuth |
@@ -57,6 +59,63 @@ botão principal fica só nela; o documento pessoal só pela câmera da página;
 "Comprovante" no glossário.
 
 ## Integridade
+
+### Revisão de 27/11/2026 22:53
+
+**Status: íntegro.**
+
+**Achados**
+
+1. Acessibilidade das câmeras: as janelas de tela cheia do documento pessoal (`IdDocumentCapture.vue`) e da selfie
+   (`SelfieCapture.vue`) se declaravam `role="dialog"` com `aria-modal`, mas não levavam o foco ao abrir, não prendiam o
+   Tab (pelo teclado se chegava ao cabeçalho e ao documento por trás) e não devolviam o foco ao Assinar ao fechar; a cada
+   passo (Abrir a câmera, Tirar de novo, Fotografar o verso) o botão usado sumia e o foco caía no início da página.
+2. Celular de 390 px: a barra fixa de baixo da assinatura reservava um espaço fixo (`pb-44`, 176 px). Com a frase dos
+   passos longa (documentos pedidos, CPF, rubrica e código), a frase do termo e a linha do CPF, a barra passa disso e
+   cobria o fim do último documento e o rodapé (Verificar documento, Privacidade).
+3. Envio em dobro: o Enter repetido no código da janela de assinar (ou o toque duplo no botão final) mandava a conclusão
+   duas vezes; o carregamento aparecia, mas nada impedia o segundo envio.
+4. Câmera ligada sem tela: fechar a janela (Fechar ou Esc) enquanto a câmera ainda abria (Abrir a câmera, Tirar de novo,
+   Fotografar de novo) deixava a câmera chegar depois, ligada, sem ninguém para desligá-la.
+5. Detalhes: as mensagens de reserva do envio do código pelo WhatsApp e por SMS antes do documento ("Não foi possível
+   enviar o código.") não diziam o que fazer; o "Verificar documento" do rodapé da assinatura com o caminho escrito à mão
+   (`/verificar`) no lugar da rota; a página de erro da conexão de aplicativo (`OAuth/Error.vue`) com a única saída
+   ("Ir para o início") como botão secundário.
+
+**Correções**
+
+- Câmeras: o `useDialogFocus` do kit (o mesmo do `UiModal`) na janela, com `tabindex="-1"` e o Tab preso no `keydown`;
+  a cada passo, o foco volta para a janela quando o botão usado some; a câmera que termina de abrir com a janela já
+  fechada é desligada na hora. O vídeo, a moldura, as mensagens e o visual das duas câmeras não mudaram (o foco na
+  própria janela não mostra o halo, pela regra `[role='dialog'][tabindex='-1']` do `app.css`).
+- `Signing/Show.vue`: a altura da barra de baixo medida por `ResizeObserver` e reservada no fim da página (a reserva fixa
+  fica só até a primeira medida); `submitFinish` ignora um segundo envio enquanto o primeiro não termina; "Tente de novo
+  em instantes." nas duas mensagens de reserva; `route('verify.show')` no rodapé.
+- `OAuth/Error.vue`: "Ir para o início" como ação principal, como o "Receber outro link" do link vencido da senha.
+
+Conferido sem mudança: o termo aceito ao selecionar Assinar (sem a janela "Antes de começar"), com a frase e o link ao
+lado do botão; a frase do aviso e da barra com tudo o que vem depois; os passos que só abrem quando faltam e seguem
+sozinhos (documentos pedidos → CPF → forma de autenticação) até a confirmação final com a rubrica; a barra compacta com o
+botão principal só nela no celular; o nome de quem enviou e o assunto no cabeçalho em todas as situações; as janelas como
+folha no celular com [Cancelar] [Principal]; os botões desabilitados com a dica; o `LoginAlternatives` com o Google
+(`UiButton external`) e o código por SMS conforme as funcionalidades; os links para outro endereço por `<a>` ou
+`UiButton external`; o `UiCodeSubmit` nas seis telas de código; o glossário. A tela, a moldura e as mensagens do
+documento pessoal seguem como na decisão de 16/11/2026.
+
+**Verificações executadas** — `vue_tsc`, `eslint` e `build` passaram; `php_tests` e `pint` rodam na conclusão. Nenhum
+arquivo PHP, rota, prop do Inertia, permissão, texto jurídico nem regra de negócio mudou. A responsividade em 390 px e em
+1534 × 694 foi conferida pelo código; teclado virtual, câmera física e o iPhone com a barra de gestos seguem pedindo
+conferência no aparelho.
+
+**Para decidir**
+
+- **Aviso de conclusão para o leitor de tela**: depois de assinar, a página troca para a situação final ("Pronto! Você
+  concluiu sua parte.") e o foco cai no início da página, sem anunciar o resultado. Levar o foco ao título (ou anunciar
+  numa região viva já presente) muda o comportamento de todas as situações finais.
+- Seguem os itens anteriores: o foco com halo contínuo na página de assinatura (fora do `.ods-auth`), a moldura dos
+  passos (`SigningGate`, `CaptureCard` e o cartão do `AuthLayout`), o `viewport-fit=cover` (também para os controles de
+  baixo das câmeras), a `.ods-hit` de 40 px contra os 44 px pedidos na assinatura, Iniciar/Próximo dos envelopes antigos,
+  o tamanho do escudo do veredito de Verificar, "Guardar e fechar" e os campos do documento em 9–10 px.
 
 ### Revisão de 25/11/2026 09:09
 

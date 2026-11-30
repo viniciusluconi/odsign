@@ -8,6 +8,7 @@ import { dismiss, hold, release, toast, toasts } from '@/lib/toast';
  * Avisos rápidos (toasts) no canto inferior esquerdo, um por layout (app, Superadmin, assinatura): o `toast()` de
  * `@/lib/toast` e o flash do servidor (`success`, `error` e `undo`, que vira o "Desfazer" de Excluir). Sucesso com o
  * ícone em success, informação em info e erro com a borda e o ícone em danger; o toast igual substitui o anterior.
+ * Fica acima das barras fixas de baixo (ações em lote, Assinar, fluxo de Preparar no celular): `.ods-toaster` (app.css).
  */
 const page = usePage();
 
@@ -29,7 +30,7 @@ watch(
 <template>
     <!-- Uma região viva só (os avisos dentro dela sem role próprio: a região dentro de outra fazia o leitor de tela ler duas
          vezes). O aviso não some enquanto o mouse ou o foco estão nele (hold/release). -->
-    <div class="pointer-events-none fixed right-4 bottom-4 left-4 z-[60] flex max-w-md flex-col gap-2 sm:right-auto" aria-live="polite" aria-relevant="additions">
+    <div class="ods-toaster pointer-events-none fixed right-4 left-4 z-[60] flex max-w-md flex-col gap-2 sm:right-auto" aria-live="polite" aria-relevant="additions">
         <TransitionGroup enter-from-class="translate-y-2 opacity-0" leave-to-class="opacity-0" enter-active-class="transition duration-200" leave-active-class="transition duration-150">
             <div
                 v-for="t in toasts"

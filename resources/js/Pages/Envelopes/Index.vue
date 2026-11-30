@@ -156,8 +156,16 @@ function rowMenu(e: EnvelopeRow) {
         onMove: has('folders') ? () => ((moveIds.value = [e.id]), (moveOpen.value = true)) : undefined,
     });
 }
+/** Excluir e Restaurar em lote: um clique só até a resposta (o segundo pedido avisava "0" e o aviso perdia o Desfazer). */
+const bulking = ref(false);
 function bulk(action: 'delete' | 'restore') {
-    router.post(route('envelopes.bulk'), { action, ids: selected.value }, { preserveScroll: true, onSuccess: () => (selected.value = []) });
+    if (bulking.value) return;
+    router.post(route('envelopes.bulk'), { action, ids: selected.value }, {
+        preserveScroll: true,
+        onStart: () => (bulking.value = true),
+        onSuccess: () => (selected.value = []),
+        onFinish: () => (bulking.value = false),
+    });
 }
 const exportUrl = computed(() => route('envelopes.export', { ...props.filters }));
 /** Limpar mantém a aba e a ordenação, inclusive quando a lista está vazia. */
@@ -218,11 +226,11 @@ const showSender = computed(() => user.value.role !== 'sender');
 
                 <UiBulkBar v-if="bulkEnabled && selected.length" :label="selectedText" @clear="selected = []">
                     <template v-if="filters.folder === 'deleted'">
-                        <UiButton size="sm" variant="secondary" @click="bulk('restore')"><RotateCcw :size="18" />Restaurar</UiButton>
+                        <UiButton size="sm" variant="secondary" :disabled="bulking" @click="bulk('restore')"><RotateCcw :size="18" />Restaurar</UiButton>
                     </template>
                     <template v-else>
                         <UiButton v-if="has('folders')" size="sm" variant="secondary" @click="((moveIds = [...selected]), (moveOpen = true))"><Folder :size="18" />Mover para pasta</UiButton>
-                        <UiButton size="sm" variant="secondary-danger" @click="bulk('delete')"><Trash2 :size="18" />Excluir</UiButton>
+                        <UiButton size="sm" variant="secondary-danger" :disabled="bulking" @click="bulk('delete')"><Trash2 :size="18" />Excluir</UiButton>
                     </template>
                 </UiBulkBar>
 

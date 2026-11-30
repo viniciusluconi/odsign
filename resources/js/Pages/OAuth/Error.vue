@@ -14,7 +14,8 @@ defineProps<{ message: string }>();
     <Head title="Não foi possível conectar" />
     <AuthLayout title="Não foi possível conectar" :subtitle="message">
         <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-            <UiButton variant="secondary" :href="route('home')">Ir para o início</UiButton>
+            <!-- A única saída da página é a ação principal (como o "Receber outro link" do link vencido da senha). -->
+            <UiButton variant="primary" :href="route('home')">Ir para o início</UiButton>
         </div>
     </AuthLayout>
 </template>

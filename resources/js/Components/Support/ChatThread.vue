@@ -111,7 +111,7 @@ defineExpose({ focus: () => composer.value?.focus() });
                 </li>
             </ul>
             <div aria-live="polite">
-                <p v-if="showTyping" class="mt-3 flex items-center gap-2 text-xs text-ink-700"><UiSpinner size="sm" aria-hidden="true" />{{ typingLabel }}</p>
+                <p v-if="showTyping" class="mt-3 flex items-center gap-2 text-xs text-ink-700"><UiSpinner size="sm" decorative />{{ typingLabel }}</p>
             </div>
             <div v-if="thread.awaitingRating" class="mt-4 rounded-canto border border-ink-100 p-3 text-center">
                 <p class="text-sm font-semibold text-ink-900">Como foi o atendimento?</p>

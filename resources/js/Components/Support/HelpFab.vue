@@ -46,7 +46,7 @@ const label = computed(() => {
         </Transition>
         <span
             v-if="unread && !open"
-            class="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-900 px-1 text-[11px] leading-none font-semibold text-white ring-2 ring-white"
+            class="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-900 px-1 text-[11px] leading-none font-semibold text-white ring-2 ring-surface"
             aria-hidden="true"
             >{{ badgeLabel(unread) }}</span
         >

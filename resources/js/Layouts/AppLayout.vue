@@ -21,7 +21,6 @@ import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCount from '@/Components/ui/UiCount.vue';
 import UiNavGroup from '@/Components/ui/UiNavGroup.vue';
-import { toast } from '@/lib/toast';
 import { useFeature } from '@/composables/useFeature';
 import WorkspaceLayout from './WorkspaceLayout.vue';
 import { formatTime } from '@/lib/format';
@@ -50,7 +49,8 @@ interface NavItem {
 const page = usePage();
 const user = computed(() => page.props.auth.user);
 const imp = computed(() => page.props.auth.impersonating);
-const { has, locked } = useFeature();
+// Recurso fora do plano (openLocked): o administrador vai a Plano e cobrança; os outros, um aviso de quem pode contratar.
+const { has, locked, openLocked } = useFeature();
 const pathname = computed(() => page.url.split('?')[0]);
 const query = computed(() => new URLSearchParams(page.url.split('?')[1] ?? ''));
 const isRoute = (r: string) => pathname.value === new URL(route(r)).pathname;
@@ -101,31 +101,28 @@ const items = computed<NavItem[]>(() => {
                 icon: Settings,
                 href: route('settings.profile'),
                 active: pathname.value.startsWith('/configuracoes'),
-                // Primeiro as páginas de cada um; depois as da conta inteira, só para os administradores (sem títulos de bloco).
+                // Ordem de 28/11/2026: Meu perfil, Assinatura, Segurança, Dados da empresa, Notificações, Plano e cobrança, Usuários e
+                // API e automações; as da conta inteira só para os administradores (sem títulos de bloco).
                 children: [
-                    settings('settings.profile', 'Perfil e assinatura'),
+                    settings('settings.profile', 'Meu perfil'),
+                    settings('settings.signature', 'Assinatura'),
+                    settings('settings.security', 'Segurança'),
+                    ...(admin.value ? [settings('settings.account', 'Dados da empresa')] : []),
                     settings('settings.notifications', 'Notificações'),
-                    ...(admin.value ? [settings('settings.account', 'Dados da empresa'), settings('settings.users', 'Usuários'), settings('settings.plan', 'Plano e cobrança'), settings('settings.api', 'API')] : []),
+                    ...(admin.value ? [settings('settings.plan', 'Plano e cobrança'), settings('settings.users', 'Usuários'), settings('settings.api', 'API e automações')] : []),
                 ],
             },
         ] as NavItem[]
     ).filter((i) => !i.hidden);
 });
 
-/** Recurso fora do plano: o administrador vai a Plano e cobrança; os outros, um aviso de quem pode contratar. */
-function openLocked(i: NavItem) {
-    if (admin.value) router.visit(route('settings.plan'));
-    else toast(`${i.label} fazem parte do plano ${i.locked}. Fale com o administrador da conta.`, 'info');
-}
 
 // Apenas um item expansível aberto por vez; começa no grupo da página atual.
 const expanded = ref<string | null>(items.value.find((i) => i.children && i.active)?.key ?? null);
 const folderActive = computed(() => pathname.value === '/envelopes' && /^f\d+$/.test(query.value.get('folder') ?? ''));
-const foldersOpen = ref(folderActive.value);
 watch(() => page.url, () => {
     const group = items.value.find((i) => i.children && i.active);
     if (group) expanded.value = group.key;
-    if (folderActive.value) foldersOpen.value = true;
 });
 
 // Ajuda (botão flutuante com o chat do atendimento e a central de ajuda): null para Superadmin e no "acessar como".
@@ -157,7 +154,7 @@ const folderModal = ref(false);
                         class="ods-nav-item"
                         :aria-label="`${i.label} (no plano ${i.locked})`"
                         v-tooltip.right="`No plano ${i.locked}`"
-                        @click="openLocked(i)"
+                        @click="openLocked(i.key, i.label)"
                     >
                         <component :is="i.icon" :size="20" class="shrink-0" />
                         <template v-if="!mini"><span class="flex-1">{{ i.label }}</span><Lock :size="16" class="shrink-0 text-ink-500" aria-hidden="true" /></template>
@@ -186,11 +183,12 @@ const folderModal = ref(false);
                         <Link v-for="c in i.children" :key="c.key" :href="c.href" class="ods-nav-item ods-subnav-item" :aria-current="c.active ? 'page' : undefined">
                             <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
                         </Link>
-                        <UiNavGroup v-if="i.key === 'envelopes' && has('folders')" v-model:open="foldersOpen" label="Pastas" nested :active="folderActive">
+                        <!-- Pastas direto sob Envelopes (30/11/2026): Todos os envelopes, as pastas e Nova pasta, sem o grupo Pastas. -->
+                        <template v-if="i.key === 'envelopes' && has('folders')">
                             <Link v-for="f in folders" :key="f.id" :href="route('envelopes.index', { folder: `f${f.id}` })" class="ods-nav-item ods-subnav-item"
-                                :aria-current="folderActive && query.get('folder') === `f${f.id}` ? 'page' : undefined"><span class="truncate">{{ f.name }}</span></Link>
-                            <button type="button" class="ods-nav-item ods-subnav-item w-full text-left" @click="folderModal = true"><FolderPlus :size="18" />Nova pasta</button>
-                        </UiNavGroup>
+                                :aria-current="folderActive && query.get('folder') === `f${f.id}` ? 'page' : undefined"><span class="min-w-0 flex-1 truncate">{{ f.name }}</span></Link>
+                            <button type="button" class="ods-nav-item ods-subnav-item ods-subnav-action w-full text-left" @click="folderModal = true"><FolderPlus :size="18" class="shrink-0" />Nova pasta</button>
+                        </template>
                     </UiNavGroup>
                 </template>
             </nav>

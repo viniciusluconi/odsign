@@ -16,6 +16,7 @@ import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
+import UiInfoTip from '@/Components/ui/UiInfoTip.vue';
 import { formatDate, formatDateTime } from '@/lib/format';
 
 /**
@@ -124,10 +125,9 @@ function actions(u: U) {
             <UiButton v-else variant="primary" @click="open()">Convidar usuário</UiButton>
         </template>
         <!-- Todos · Lixeira nas abas de página, como nas outras listas; à direita, quantos usuários o plano permite. -->
-        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <UiPageTabs :tabs="views" :model-value="deleted ? 'deleted' : 'all'" label="Visões dos usuários" class="min-w-0" />
-            <span class="text-sm text-ink-700" :class="{ 'font-medium text-warning-600': atLimit }">{{ countLabel }}</span>
-        </div>
+        <UiPageTabs :tabs="views" :model-value="deleted ? 'deleted' : 'all'" label="Visões dos usuários">
+            <template #end><span class="text-sm whitespace-nowrap text-ink-700" :class="{ 'font-medium text-warning-600': atLimit }">{{ countLabel }}</span></template>
+        </UiPageTabs>
         <UiDataTable>
             <UiEmptyState v-if="!users.length" :title="deleted ? 'A lixeira está vazia' : 'Nenhum usuário'" :description="deleted ? 'Os usuários excluídos ficam aqui e podem ser restaurados.' : 'Convide as pessoas da sua equipe que vão usar a conta.'">
                 <template #icon><UsersIcon :size="28" /></template>
@@ -154,13 +154,17 @@ function actions(u: U) {
                                     </p>
                                     <!-- Celular: papel e situação abaixo do nome (as colunas ficam escondidas). -->
                                     <p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-700 md:hidden">
-                                        {{ roles[u.role] }}<UiBadge v-tooltip="status(u).tip" class="sm:hidden" :tone="status(u).tone">{{ status(u).label }}</UiBadge>
+                                        {{ roles[u.role] }}
+                                        <span class="inline-flex items-center gap-1 sm:hidden"><UiBadge :tone="status(u).tone">{{ status(u).label }}</UiBadge><UiInfoTip v-if="status(u).tip" :label="`Sobre a situação de ${u.name}`" :text="status(u).tip!" /></span>
                                     </p>
                                 </div>
                             </div>
                         </td>
                         <td class="hidden md:table-cell">{{ roles[u.role] }}</td>
-                        <td class="hidden whitespace-nowrap sm:table-cell"><UiBadge v-tooltip="status(u).tip" :tone="status(u).tone">{{ status(u).label }}</UiBadge></td>
+                        <!-- A dica da situação no ⓘ ao lado (foco e leitor de tela); antes ficava no selo, só com o mouse. -->
+                        <td class="hidden whitespace-nowrap sm:table-cell">
+                            <span class="inline-flex items-center gap-1"><UiBadge :tone="status(u).tone">{{ status(u).label }}</UiBadge><UiInfoTip v-if="status(u).tip" :label="`Sobre a situação de ${u.name}`" :text="status(u).tip!" /></span>
+                        </td>
                         <td class="hidden whitespace-nowrap lg:table-cell" :class="{ 'text-ink-700': !u.last_login_at }">{{ u.last_login_at ? formatDate(u.last_login_at) : 'Nunca entrou' }}</td>
                         <td>
                             <UiRowMenu :items="actions(u)" :label="`Ações para ${u.name}`" />

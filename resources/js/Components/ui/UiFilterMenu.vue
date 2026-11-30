@@ -11,7 +11,14 @@ export interface FilterOption {
     short?: string;
 }
 
-/** Filtro com rótulo e opções. Use multiple para selecionar várias opções e pill para o controle compacto. */
+/**
+ * Filtro das listagens, dentro do UiFilterBar: o rótulo de 12 px em cima e o campo com a escolha atual, que abre o menu
+ * de opções (UiDropdown com a marca ✓ e aria-checked). `v-model` é o `value` da opção escolhida (`null` = todas, com o
+ * `placeholder`); com `multiple`, a lista dos escolhidos, com "Marcar todos" no topo e "N selecionados" no campo. Cada
+ * opção pode ter a contagem (`count`, entre parênteses) e um texto mais curto para o campo (`short`). `pill`: o chip
+ * compacto de 32 px, sem rótulo em cima (visões do Chat do Superadmin). O nome do botão para o leitor de tela diz o
+ * filtro e a escolha ("Últimos 6 meses, Período").
+ */
 const props = withDefaults(defineProps<{ label: string; options: FilterOption[]; multiple?: boolean; placeholder?: string; pill?: boolean }>(), {
     multiple: false,
     placeholder: 'Todos',

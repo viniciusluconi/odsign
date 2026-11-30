@@ -448,7 +448,7 @@ const appName = computed(() => usePage().props.app.name);
                 <!-- Pix gerado -->
                 <UiCard v-else-if="order?.state === 'awaiting' && order.method === 'pix'" title="Pague com Pix">
                     <template #actions>
-                        <span class="inline-flex items-center gap-2 text-sm text-ink-700" aria-live="polite"><UiSpinner size="sm" label="Aguardando" />Aguardando pagamento</span>
+                        <span class="inline-flex items-center gap-2 text-sm text-ink-700" aria-live="polite"><UiSpinner size="sm" decorative />Aguardando pagamento</span>
                     </template>
                     <div v-if="order.pix" class="grid grid-cols-1 gap-6 sm:grid-cols-[200px_minmax(0,1fr)]">
                         <img v-if="order.pix.image" :src="`data:image/png;base64,${order.pix.image}`" alt="QR Code Pix" class="mx-auto size-[200px] rounded-sm border border-ink-100" />

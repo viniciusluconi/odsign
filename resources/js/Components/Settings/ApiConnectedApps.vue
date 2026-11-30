@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import { Plug } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
-import UiCard from '@/Components/ui/UiCard.vue';
+import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
@@ -41,10 +41,7 @@ const count = computed(() => props.connections.length);
 
 <template>
     <div class="space-y-4">
-        <p class="text-sm text-ink-700">
-            Aplicativos que um administrador conectou à conta pelo próprio aplicativo, com o botão "Conectar com o {{ appName }}". Cada um age em nome de quem autorizou e só com as permissões aceitas.
-        </p>
-        <UiCard :padded="false">
+        <UiDataTable class="mt-0">
             <UiEmptyState v-if="!count" title="Nenhum aplicativo conectado" :description="`Para conectar, use o botão Conectar com o ${appName} dentro do próprio aplicativo.`">
                 <template #icon><Plug :size="28" /></template>
             </UiEmptyState>
@@ -87,7 +84,7 @@ const count = computed(() => props.connections.length);
                     </tbody>
                 </table>
             </div>
-        </UiCard>
+        </UiDataTable>
         <UiModal v-model:open="open" :title="`Desconectar ${target?.app.name ?? ''}?`" size="sm">
             <p class="text-sm text-ink-700">
                 O {{ target?.app.name }} perde o acesso à conta na hora e é avisado. Os envelopes e documentos continuam no {{ appName }}. Para voltar a usar, um administrador conecta de novo pelo próprio aplicativo.

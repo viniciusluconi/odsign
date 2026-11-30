@@ -34,11 +34,15 @@ sem cortes). As regras estão no `CLAUDE.md` (Celular, Foco, Cursor, Tooltips).
 | Código do país do celular | `Components/ui/UiPhoneInput.vue` | "Brasil (+55). Para outro país, comece com +" também em `sr-only`, na descrição do campo (o "+55" é visual e a dica só abre com o mouse) |
 | Escolher na lista com o mouse | `GlobalSearch`, `SuperadminSearch`, `Superadmin/RemotePicker`, `WaChatComposer` (como no `UiAutocomplete`) | `@mousedown.prevent` (o campo não perde o foco) e a escolha no `@click`, que também chega pelo leitor de tela; opções com 40 px no `RemotePicker` |
 | Janela da Ajuda no celular | `Components/Support/ChatWindow.vue` + `trapTabWithin` (`composables/useDialogFocus.ts`) | na tela cheia do celular, `aria-modal`, o foco entra no painel ao abrir (sem abrir o teclado), o Tab gira dentro e, ao fechar, volta ao botão flutuante (`HelpPanel`, depois da renderização) |
-| Região principal | `Layouts/FocusLayout.vue` | Preparar com `<main id="conteudo" tabindex="-1">`, como o app, o Superadmin, a assinatura e o acesso |
+| Região principal | `Layouts/FocusLayout.vue`, `Pages/Auth/Signup.vue` | Preparar com `<main id="conteudo" tabindex="-1">`, como o app, o Superadmin, a assinatura e o acesso; as etapas 2 e 3 do cadastro também num `<main>` (só a primeira tinha) |
 | ⓘ ao lado do rótulo | `Components/ui/UiInfoTip.vue` (novo) | o ícone de 16 com a explicação no `UiTooltip`, área de toque de 40 e o nome em `label` (Preparar: Papel, Forma de autenticação, Código de acesso) |
 | Dica | `lib/tooltip.ts` (`v-tooltip`) e `Components/ui/UiTooltip.vue` | Esc fecha com o foco em qualquer lugar (WCAG 1.4.13); a dica que só repete o nome do controle não vira descrição; aberta pelo foco, a `v-tooltip` descreve o controle focado, também quando a diretiva está num invólucro (campos sobre o PDF da assinatura); no `UiTooltip`, o texto também em `sr-only` ligado ao controle por aria-describedby (o motivo do botão desabilitado é lido); o cursor "não permitido" do invólucro vem do `app.css` (`data-disabled-hint`) |
-| Avisos rápidos | `Components/ui/UiToaster.vue` + `lib/toast.ts` (`hold`/`release`) | uma região viva só (`aria-live="polite"`), "Erro:" em `sr-only` no aviso de erro, o tempo parado com o mouse ou o foco no aviso (o "Desfazer" pelo teclado não some no meio, WCAG 2.2.1) |
-| Carregando | `Components/ui/UiSpinner.vue` | `role="status"` com o texto em `sr-only` (o `aria-label` numa região vazia não era anunciado) |
+| Avisos rápidos | `Components/ui/UiToaster.vue` + `lib/toast.ts` (`hold`/`release`) + `.ods-toaster` (`app.css`) | uma região viva só (`aria-live="polite"`), "Erro:" em `sr-only` no aviso de erro, o tempo parado com o mouse ou o foco no aviso (o "Desfazer" pelo teclado não some no meio, WCAG 2.2.1); acima das barras fixas de baixo: ações em lote (`--ods-selection-height`, do `UiBulkBar`), barra do Assinar (`Pages/Signing/Show.vue`) e barra do fluxo de Preparar no celular (`Layouts/FocusLayout.vue`), as duas por `--ods-bottom-bar` |
+| Carregando | `Components/ui/UiSpinner.vue` | `role="status"` com o texto em `sr-only` (o `aria-label` numa região vazia não era anunciado); `decorative` quando o texto ao lado já diz o que carrega: só o anel `aria-hidden`, e a região viva (`role="status"`) fica no texto, em quem usa |
+| Limite de caracteres | `Components/ui/UiInput.vue`, `UiTextarea.vue` (`counter`) | a contagem "12/80" é visual (`aria-hidden`); "Até 80 caracteres." em `sr-only` na descrição do campo (`<id>-limite`) |
+| Campos sobre o PDF da assinatura | `Pages/Signing/Show.vue` | assinatura e rubrica preenchidas dizem "Assinatura aplicada. Trocar a assinatura" (antes, "Assinar aqui" mesmo feitas); contorno dos campos de texto opcionais ou preenchidos em `ink-500` (o `ink-300` ficava abaixo dos 3:1 de um controle) |
+| Recentes da busca | `Components/GlobalSearch.vue` | Delete tira o recente ativo (`aria-keyshortcuts`); o ✕ segue para o mouse, fora do Tab |
+| Seletor de conta do menu | `Layouts/WorkspaceLayout.vue` | aberto, o nome é o texto visível (a conta e o papel, "Administrador"); recolhido, o `aria-label` com o nome da conta |
 | Lista de opções | `Components/ui/UiSelect.vue` | a lista cabe na tela (no máximo a largura da tela menos 16 px, volta para a esquerda quando passaria da borda; no celular as opções quebram a linha) |
 | Filtro em chip | `Components/ui/UiFilterMenu.vue` | o botão diz a escolha e o filtro ("Últimos 6 meses, Período") |
 | Busca do celular | `AppLayout`/`SuperadminLayout` | o botão com `aria-controls="busca-celular"` e o nome "Fechar a pesquisa" quando aberta |
@@ -48,6 +52,87 @@ sem cortes). As regras estão no `CLAUDE.md` (Celular, Foco, Cursor, Tooltips).
 | Celular | `CLAUDE.md` › Celular | grades com `grid-cols-1` na base, tabelas no `UiDataTable` (`relative overflow-x-auto`), rolagem lateral só em container `relative` (agora também no `UiPills`) |
 
 ## Integridade
+
+### Revisão de 27/11/2026 23:02
+
+**Status: íntegro.** Revisão por código dos layouts (`AppLayout`, `SuperadminLayout`, `WorkspaceLayout`, `SettingsLayout`,
+`FocusLayout`, `AuthLayout`), de todo o kit (`Components/ui`), de `useMobileNav`, `useSidebar`, `useDialogFocus`,
+`useAnchoredPopover`, `useRemoteSearch`, `useWorkspaceAppearance`, `app.css`, `workspace.css` e `lib/tooltip.ts`, do
+cabeçalho (sino, busca global e do Superadmin, menu do usuário, aparência) e das telas que usam o kit, com atenção à
+assinatura (`Pages/Signing/Show.vue`), ao cadastro e às buscas remotas.
+
+**Achados**
+
+1. Leitor de tela:
+   - o `UiSpinner` é sempre uma região viva com "Carregando...": ao lado de um texto que já dizia o que carregava, o
+     leitor lia duas vezes ("Carregando... Pesquisando…", "Aguardando Aguardando pagamento") e, em quatro lugares, havia
+     uma região viva dentro de outra ("Finalizando a sua assinatura…", "Buscando usuários…", o carregar da revisão de IA, o
+     Pix aguardando). Uma tela já escondia o spinner à mão (`aria-hidden` no "digitando" da Ajuda);
+   - "Pesquisando…", "Buscando…" e "Nenhum resultado" das buscas (global, do Superadmin e o `RemotePicker`) apareciam sem
+     ser anunciados;
+   - na assinatura, os campos de assinatura e de rubrica seguiam com o nome "Assinar aqui"/"Rubricar aqui" depois de
+     preenchidos (o `aria-label` encobria a imagem "Assinatura aplicada");
+   - o seletor de conta do menu lateral tinha o `aria-label` com só o nome da conta: o papel exibido embaixo
+     ("Administrador", "Administração da plataforma") não chegava ao leitor de tela;
+   - o limite de caracteres dos campos com `counter` (`UiInput`, `UiTextarea`) era só visual ("12/80");
+   - as etapas 2 e 3 do cadastro sem região principal (`<main>`).
+2. Teclado: o ✕ que tira um item dos recentes da busca global só funcionava com o mouse (fica fora do Tab, dentro da
+   lista).
+3. Celular e contraste:
+   - os avisos rápidos ficavam fixos a 16 px da base e cobriam, por 6 a 8 s, a barra do **Assinar**, a barra do fluxo de
+     Preparar no celular e a faixa das ações em lote (o erro e o "Desfazer" caíam por cima da ação principal; o botão da
+     Ajuda já subia acima da faixa de seleção);
+   - os campos de texto opcionais ou preenchidos sobre o PDF da assinatura com o contorno em `ink-300` (cerca de 1,8:1,
+     abaixo dos 3:1 de um controle).
+
+**Correções**
+
+- `Components/ui/UiSpinner.vue`: `decorative` (só o anel, `aria-hidden`, sem região viva própria). Usado com a região
+  viva no texto (`role="status"` em quem usa) em `GlobalSearch`, `Superadmin/SuperadminSearch`, `Superadmin/RemotePicker`
+  (as duas formas, com a dica também anunciada), `Superadmin/CouponUsesDrawer`, `Superadmin/FeatureOverridesDrawer`,
+  `Superadmin/Reviews/ReviewDrawer`, `Superadmin/Reviews/ReviewQueue`, `Pages/Settings/Checkout.vue` (Pix),
+  `Pages/Superadmin/Integrations.vue` (teste da FreeTSA), `Pages/Superadmin/Team/Index.vue`, `Pages/Signing/Show.vue`
+  (Finalizando) e `Support/ChatThread.vue` (no lugar do `aria-hidden` à mão). Spinner sozinho, dentro de botão com nome
+  próprio (fila de revisões, foto do perfil) ou no `loading` do `UiButton` segue como estava.
+- `resources/css/app.css`: `.ods-toaster`, a distância da base pela maior barra fixa (`--ods-selection-height` do
+  `UiBulkBar` ou `--ods-bottom-bar`); `UiToaster` com ela; `Pages/Signing/Show.vue` define `--ods-bottom-bar` com a
+  altura medida da barra e `Layouts/FocusLayout.vue` com a da barra do celular (só abaixo de 640 px e com ações).
+- `Pages/Signing/Show.vue`: nome "Assinatura aplicada. Trocar a assinatura" (ou "Rubrica aplicada. Trocar a rubrica";
+  sem o "Trocar" quando o toque não troca) e o contorno dos campos de texto em `ink-500`.
+- `Layouts/WorkspaceLayout.vue`: o `aria-label` do seletor de conta só no menu recolhido.
+- `UiInput` e `UiTextarea`: a contagem `aria-hidden` e "Até N caracteres." em `sr-only`, ligada ao campo por
+  aria-describedby (`<id>-limite`).
+- `Components/GlobalSearch.vue`: Delete tira o recente ativo, com `aria-keyshortcuts="Delete"` nas opções dos recentes.
+- `Pages/Auth/Signup.vue`: etapas 2 e 3 num `<main>`.
+- Documentação: `docs/design-system.md` (Input, Toast e Loader) e `docs/interface/componentes-e-design-system.md`
+  (Toast e Carregando).
+
+Conferido e já de acordo (sem mudança): "Pular para o conteúdo" e `inert` com o menu do celular; o foco do menu do
+celular, do sino, das janelas e gavetas (Esc, foco preso e devolvido, folha no celular); `UiDropdown`, `UiSelect`,
+`UiAutocomplete`, `UiDateInput`, período dos envelopes, `UiSegmented` e `UiTabs` pelo teclado; nomes de todos os botões
+só de ícone; `alt` em todas as imagens; nenhum `title` como dica, `focus:`, `outline-none` nem `cursor-pointer`; nenhum
+texto em `ink-300` ou `ink-400`; rolagem lateral só em `relative overflow-x-auto`; grades de 2 colunas na base só em
+indicadores e pares curtos; larguras mínimas de 12rem ao lado dos botões; linhas clicáveis com um botão na linha;
+movimento reduzido global (também o pulso do botão da Ajuda).
+
+**Verificações executadas**: `vue-tsc --noEmit`, `eslint resources/js` e `vite build` passaram durante e no fim do
+trabalho. A conclusão roda todas outra vez (`php artisan test`, `vendor/bin/pint --test`). Nenhum arquivo PHP, rota,
+prop do Inertia, permissão, texto jurídico nem regra de negócio mudou; nas câmeras da assinatura (documento pessoal e
+selfie), nada mudou (a tela e as mensagens dependem de decisão). A leitura por voz e as medidas de 390 px e 1534 × 694
+não foram feitas num navegador.
+
+**Para decidir**
+
+- **Abas sem painel ligado** (`UiTabs`): as abas não apontam o conteúdo (`aria-controls` e `role="tabpanel"`), que cada
+  tela desenha. Ligar pede uma prop com o id do painel em cada uso (detalhe do envelope, conta e usuário do Superadmin,
+  sino, adoção da assinatura): decidir se vale o padrão.
+- **Região viva dentro de outra nas câmeras** (`Signing/IdDocumentCapture.vue`, `SelfieCapture.vue`): o "conferindo" tem
+  `role="status"` em volta do spinner (que já é status). Mexer exige a decisão do documento pessoal (16/11/2026); com
+  ela, basta o `decorative`.
+- Seguem as das revisões anteriores: botão desabilitado fora do Tab (`aria-disabled`), "A+" e "A−" (WCAG 2.5.3), ícone do
+  modo escuro fora dos Bootstrap Icons (o catálogo de `@/icons` segue sem `moon` e o gerador é somente leitura), "Ver
+  todos" da busca global pelo teclado, anunciar a página nova, contraste do `ink-500`, rodapé em 10 px e "Guardar e
+  fechar".
 
 ### Revisão de 25/11/2026 09:20
 

@@ -41,7 +41,10 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
 | Janela e gaveta | `Components/ui/UiModal.vue`, `UiDrawer.vue` | rodapé [Cancelar] [Principal]; folha no celular |
 | Vazio | `Components/ui/UiEmptyState.vue` | todas as listas, com a próxima ação |
 | Cópia | `Components/ui/UiCopyField.vue` e `resources/js/lib/clipboard.ts` (`copyText`) | tokens, segredos, link de assinatura, ID do envelope, Pix e boleto |
-| Recurso fora do plano | `useFeature().locked` | menu, Início (Usar modelo), Preparar (Word, documentos pedidos, código de acesso, lembretes) |
+| Recurso fora do plano | `useFeature().locked` e `openLocked` (`resources/js/composables/useFeature.ts`), `Components/Plans/PlanLock.vue` (`inline` desde 27/11) | menu e Início (Usar modelo) com `openLocked`; Preparar (documentos pedidos, código de acesso, lembretes) com o `PlanLock inline` e "Ver planos" em outra aba; Modelos, Dados da empresa e API com o `PlanLock`; o Word segue na dica da área de envio |
+| Título que abre e fecha | `Components/ui/UiCollapseHeading.vue` (novo em 27/11) + `UiCollapse.vue` | as três seções de Preparar e, em Plano e cobrança, Incluído em todos os planos e Compare os planos |
+| Rótulo estático e sugestão | `Components/ui/UiBadge.vue` (neutro) e `Components/ui/UiChip.vue` (sem o X) | resumo de "Mais opções" e documentos pedidos (Preparar), funções (Modelos), eventos (webhooks); sugestões de documentos pedidos |
+| Dica de um selo ou texto | `Components/ui/UiInfoTip.vue` | situação dos Usuários (convite enviado ou vencido) e "Assinado, não muda" em Preparar (antes só no mouse) |
 | Datas | `resources/js/lib/format.ts` | `formatDate` com a barra só em tabela; `formatDateTime` nas frases e nas listas de detalhes |
 | Data e hora em tabela | `Components/ui/UiDateCell.vue` (novo em 20/11) | Última alteração de Envelopes e Modelos e a Data de Envios em massa (data em cima, hora embaixo) |
 | Link de texto | `Components/ui/UiButton.vue` com `variant="link"` | "Ver todos", "Dispensar", "Ver detalhes", "Ver todas as notificações", "Pagar", "Abrir", "Remover" (cupom), "ou contratar agora" |
@@ -53,6 +56,42 @@ interface (UI/UX) transversal ao produto: tudo o que o cliente usa depois de ent
 | Botão desabilitado com o motivo | `Components/ui/UiTooltip.vue` | Filtrar e Aplicar filtros (período inválido), Salvar de "Conte sobre você", Anular (envelope e envio em massa) sem motivo, Marcar todas como lidas |
 
 ## Integridade
+
+### Revisão de 27/11/2026 22:38
+
+**Status: íntegro.** A responsividade em 390 px e 1534 × 694 foi conferida pelo código (classes, quebras e contêineres), sem medição em navegador. Os fluxos do escopo (enviar pelo Início e por Preparar, acompanhar e lembrar, corrigir, modelo e envio em massa, busca e abas, contatos, relatórios, configurações e plano) seguem com uma ação principal por tela, os extras em Mais opções com o resumo e o rodapé [Cancelar] [Principal] nas janelas; os achados abaixo são o que ainda fugia do kit ou da acessibilidade.
+
+**Achados**
+
+1. Títulos de seção que sumiam para o leitor de tela (o mais grave). Em Preparar, Adicionar documentos, Adicionar destinatários e Adicionar mensagem eram um `<h2>` dentro do `<button>` que abre e fecha a seção. O botão anula a semântica do que tem dentro, e as três seções saíam da lista de títulos: quem navega por títulos não achava as etapas do envio. Em Plano e cobrança, os dois cartões que abrem e fecham estavam certos (o botão dentro do `h3`), mas escritos à mão, um igual ao outro.
+2. Cadeado de plano copiado à mão. Em Preparar, três linhas ("Pedir documentos a quem assina…", "O código de acesso…" e a dos lembretes na janela) repetiam o `PlanLock` à mão, sem o caminho para o administrador resolver, e a da janela sem a cor do ícone. O clique no atalho com cadeado (o administrador vai a Plano e cobrança, os outros recebem o aviso) estava copiado no `AppLayout` (menu lateral) e no Início (Usar modelo).
+3. Rótulos e sugestões fora do kit em Preparar. O resumo de "Mais opções" ("Pede CPF", "Rubrica"…) e os documentos pedidos eram `span`/`li` com `rounded-sm bg-ink-050` à mão, enquanto Modelos e os webhooks já usam o `UiBadge` neutro para rótulos. As sugestões de documentos pedidos eram botões de 32 px à mão, sem a área de toque de 40 px, a 6 px uma da outra.
+4. Dica que o teclado não alcançava:
+   - "Assinado, não muda" (documento de uma correção com assinaturas) explicava o motivo só no `v-tooltip` de um parágrafo;
+   - a situação dos Usuários ("Convite enviado", "Convite vencido") explicava o prazo e o que fazer só no selo (já registrado como "Para decidir");
+   - a ordem de quem já assinou, em Preparar, era um número solto para o leitor de tela.
+5. Áreas de toque sobrepostas: subir, descer e excluir documento em Preparar ficavam colados (`gap-0`), e as áreas de 40 px dos botões de 36 se cobriam.
+6. Estado e kit:
+   - "Dispensar" dos Primeiros passos era um `router.post` solto, sem carregamento nem trava;
+   - os links da Ajuda ("Abrir a central de ajuda") e os de Configurações › API (`HelpLinks`) eram `<a class="text-accent-600 hover:underline">` fora de frase, sem a área de toque do link do kit.
+
+**Correções**
+
+- **Novo `resources/js/Components/ui/UiCollapseHeading.vue`.** O botão fica dentro do título (`as` h2 ou h3, `aria-expanded` e `aria-controls`), com as formas `section` e `card`. Ele substitui as três seções de Preparar e os dois cartões de Plano e cobrança, com o mesmo desenho. A vitrine (`Pages/Dev/Ui.vue`) ganhou o exemplo.
+- **`Components/Plans/PlanLock.vue` com `inline`.** Mostra o cadeado, a frase do slot (com o `plan` no escopo) e, para o administrador, "Ver planos" em outra aba, para o rascunho ficar onde está (o mesmo caminho do aviso de limite do mês). As três linhas de Preparar passaram a usá-lo. **`useFeature().openLocked(chave, nome)`** reúne o clique do menu lateral e o do Usar modelo do Início. A referência do assistente (`resources/assistant/referencia/envelope-preparar.md`) acompanha.
+- **Rótulos e sugestões:** o resumo de "Mais opções" e os documentos pedidos usam o `UiBadge` neutro (o "(opcional)" sem negrito). As sugestões usam o `UiChip` sem o X, a 8 px uma da outra. O botão do `UiChip` passou a `inline-flex` com `gap-1`, para o ícone antes do texto, sem mudar o chip do filtro de Envelopes.
+- **Dicas pelo teclado:** "Assinado, não muda" e a situação dos Usuários ganharam o ⓘ do `UiInfoTip`, com o nome do documento ou da pessoa. A ordem de quem já assinou ganhou "Ordem de assinatura:" em `sr-only`.
+- **Toque:** `gap-2` entre subir, descer e excluir documento.
+- **Estado e kit:** "Dispensar" usa o `useBusyAction`, com o carregamento no link. "Abrir a central de ajuda" (`Components/Support/HelpArticles.vue`) e os `Components/Settings/HelpLinks.vue` passaram a `UiButton variant="link" external`, com o aviso de outra aba.
+- **`docs/design-system.md`:** novas linhas Título que abre e fecha, Recurso fora do plano e Rótulo estático na tabela de componentes.
+
+**Verificações executadas:** `vue_tsc`, `eslint`, `build` e `php_tests` (842 aprovados, 1 ignorado, 13.847 asserções), todos passando, e `pint` na conclusão. Nenhuma rota, prop do Inertia, permissão, controller, texto jurídico ou regra de negócio mudou. A única mudança de comportamento é o "Ver planos" ao lado dos três cadeados de Preparar, só para o administrador e em outra aba, igual ao do aviso de limite.
+
+**Para decidir**
+
+- **Escolher numa lista dentro da janela:** "Mover para pasta" (`MoveDialog`) e "Novo envio em massa" (escolha do modelo em `Pages/Batches/Index.vue`) repetem a mesma opção à mão (`rounded-sm px-3 py-2.5 hover:bg-ink-050`), que age no clique e fica sem o rodapé [Cancelar] [Principal]. Um componente de lista de escolha depende da decisão já registrada (manter o clique único ou passar a escolher e confirmar).
+- **Várias ações principais na mesma tela:** no Início (Aguardando você) e na lista de Envelopes, cada linha "Assinar" é um botão principal. Hoje é intencional, porque é a ação da vez de quem assina, mas pede a regra de qual principal vale numa lista.
+- Seguem os itens das revisões anteriores: "Ver todos" da busca global pelo teclado (12 px, `tabindex="-1"`), o cabeçalho de detalhe (`UiDetailHeader`), o contraste do `ink-500` em metadados e Restaurar na linha da Lixeira de Contatos e Usuários. A central de ajuda continua fora deste repositório e pode citar o "Ver planos" novo dos cadeados de Preparar. Saíram desta lista, por terem sido resolvidos hoje, as linhas de cadeado em Preparar, o tom "etiqueta" (o `UiBadge` neutro já servia) e a dica dos Usuários.
 
 ### Revisão de 25/11/2026 08:54
 
@@ -288,7 +327,7 @@ Inertia, permissão ou regra de negócio mudou.
   depende de escolher o padrão.
 - **Contraste do `ink-500` em texto**: segue em metadados pequenos (canal "WhatsApp"/"SMS" sob o celular na página do
   envelope, categoria dos artigos da Ajuda); trocar o token ou os textos é decisão de identidade, como registrado antes.
-- A caixa de entrada usa `UiTabs` para trocar o feed. As listas do servidor usam `UiPageTabs` e cada visão conserva seu endereço, inclusive quando a navegação parte da visão geral.
+- A caixa de entrada usa o `UiPageTabs` para trocar o feed (desde 28/11/2026; antes o `UiTabs` sublinhado), com o filtro e a lista no mesmo painel branco (`UiFilterBar` e `UiListPanel`); o menu do sino segue com o `UiTabs`. As listas do servidor usam `UiPageTabs` e cada visão conserva seu endereço, inclusive quando a navegação parte da visão geral.
 - **Restaurar na Lixeira de Contatos**: em Envelopes e Modelos o Restaurar é o botão da linha; em Contatos e Usuários fica
   só no ⋮ (e na seleção em lote). Trazer o botão para a linha muda a coluna de ações dessas tabelas.
 - **Escolher pasta sem rodapé**: "Mover para pasta" (`MoveDialog`) é uma lista de opções que age no clique, sem o rodapé

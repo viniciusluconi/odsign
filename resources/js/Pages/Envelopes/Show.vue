@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { WhatsApp as WhatsAppIcon, Copy, Download, Printer, FileText, ShieldCheck, MessageSquareText, Link2, Users, FileSignature, FilePlus2, Eye, BadgeCheck, Trash2 } from '@/icons';
+import { WhatsApp as WhatsAppIcon, Copy, Download, Printer, FileText, ShieldCheck, MessageSquareText, Link2, Users, FileSignature, FilePlus2, Eye, BadgeCheck, History, Info } from '@/icons';
 import { AUTH_ICONS } from '@/lib/authMethodIcons';
 import { bytes } from '@/lib/format';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
-import UiTabs from '@/Components/ui/UiTabs.vue';
+import UiPageTabs from '@/Components/ui/UiPageTabs.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
@@ -183,7 +183,7 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
                 <div class="min-w-[12rem] flex-1">
                     <!-- Situação em pílula, como na lista e no Início. -->
                     <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-700">
-                        <UiBadge v-if="e.deleted_at" tone="rascunho"><Trash2 :size="16" class="shrink-0" aria-hidden="true" />{{ headerStatus }}</UiBadge>
+                        <UiBadge v-if="e.deleted_at" tone="rascunho">{{ headerStatus }}</UiBadge>
                         <UiStatus v-else :status="e.status" :label="headerStatus" />
                         <span v-if="missingText" class="min-w-0"><template v-if="waiting && waiting.total_count > 1">{{ waiting.signed_count }} de {{ waiting.total_count }} · </template>{{ missingText }}</span>
                         <span v-if="inProgress && e.expires_at">{{ missingText ? '· ' : '' }}Expira em {{ formatDate(e.expires_at, false) }}</span>
@@ -226,20 +226,22 @@ const recipientState = (r: EnvelopeInfo['recipients'][number]) => {
 
             <div class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_280px]">
                 <div class="min-w-0">
-                    <UiTabs
+                    <UiPageTabs
                         v-model="tab"
+                        class="mb-0"
                         label="Seções do envelope"
                         :tabs="[
-                            { key: 'recipients', label: 'Destinatários', count: e.recipients.length },
-                            { key: 'details', label: 'Detalhes' },
-                            { key: 'history', label: 'Histórico' },
+                            { key: 'recipients', label: 'Destinatários', icon: Users, count: e.recipients.length },
+                            { key: 'details', label: 'Detalhes', icon: Info },
+                            { key: 'history', label: 'Histórico', icon: History },
                         ]"
                     />
                     <div v-if="tab === 'recipients'" class="mt-4">
                         <p v-if="e.signing_order_enabled" class="mb-3 text-sm text-ink-700">Ordem de assinatura ativada</p>
-                        <ol class="divide-y divide-ink-100">
+                        <!-- Um bloco branco por destinatário (28/11/2026), como os painéis da página. -->
+                        <ol class="space-y-3">
                             <!-- Ícone e texto alinhados no topo: a linha longa quebra no texto, não embaixo do ícone -->
-                            <li v-for="r in e.recipients" :key="r.id" class="flex items-start gap-x-4 py-4">
+                            <li v-for="r in e.recipients" :key="r.id" class="ods-panel flex items-start gap-x-4 p-4 sm:p-5">
                                 <span v-if="e.signing_order_enabled" class="mt-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-canto-sm bg-ultramar text-xs font-bold text-white">{{ r.routing_order }}</span>
                                 <UiAvatar :name="r.name" :color-index="r.color_index" />
                                 <div class="min-w-0 flex-1 space-y-0.5 text-sm text-ink-700">

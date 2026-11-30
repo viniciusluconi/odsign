@@ -153,6 +153,13 @@ body {
         transform: none;
     }
 
+    /* Avisos rápidos (UiToaster): acima de qualquer barra fixa de baixo, para o aviso (o erro, o "Desfazer") não cobrir a
+       ação principal: a faixa das ações em lote (--ods-selection-height, do UiBulkBar), a barra do Assinar e a do fluxo de
+       Preparar no celular (--ods-bottom-bar, de quem tem a barra). Sem barra, 16 px da base, como antes. */
+    .ods-toaster {
+        bottom: calc(max(var(--ods-selection-height, 0px), var(--ods-bottom-bar, 0px)) + 1rem);
+    }
+
     /*
      * Área de toque de 40 px sem mudar o desenho: controles de 32 px (botão sm, pílulas, chips, paginação, campo sm) ganham
      * uma área invisível de no mínimo 40 × 40 centrada neles. Fica na camada components: um `absolute`/`fixed`/`sticky` da

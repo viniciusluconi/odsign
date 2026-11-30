@@ -27,7 +27,9 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 | Tabela | `ui/UiDataTable.vue`, `ui/UiPagination.vue`, `ui/UiSortHeader.vue`, `.ods-table` (`app.css`) | célula principal encolhe, secundárias `hidden md:table-cell`, essencial repetido sob a primeira coluna; ordenação com a seta e aria-sort; linha que abre detalhe com `data-clickable` e um botão na linha |
 | Cartão | `ui/UiCard.vue` | raio 10, título 16/600, `description` numa linha, ações no `footer` |
 | Indicador | `StatCard.vue`, `ResourceCard.vue` sobre `ui/UiMetricCard.vue` | 2 colunas no celular; número em `font-display` 600 tabular; `tone` com os nomes do kit (sem tom = nanquim, `accent`, `success`, `warning`, `danger`, `neutral` = grafite; os antigos `default` e `muted` saíram em 20/11/2026) |
-| Lista de detalhes | `ui/UiDetail.vue` | dentro de `<dl>`: rótulo em grafite à esquerda, valor à direita (quebra alinhado à direita); `inherit` nas linhas de recibo (revisão "App dos clientes"); `stacked` (20/11/2026) na grade de detalhes, com o rótulo de 12 px em cima e o valor embaixo |
+| Lista de detalhes | `ui/UiDetail.vue` | dentro de `<dl>`: rótulo em grafite à esquerda, valor à direita (quebra alinhado à direita); `inherit` nas linhas de recibo (revisão "App dos clientes"); `stacked` (20/11/2026) na grade de detalhes, com o rótulo de 12 px em cima e o valor embaixo (também os detalhes da cobrança do Superadmin, 27/11/2026); `divided` (27/11/2026) nas linhas com divisória na largura do cartão (`divide-y`), com as ações da linha ao lado do valor: Sistema e Integrações do Dashboard, Rede e Sistema da VPS |
+| Situação da integração | `Superadmin/IntegrationHealth.vue` (27/11/2026) | `integrationSituation` dá rótulo, tom, detalhe e ícone (Desligada, Via .env, Ativa, Com erro, Não testada) à lista e ao detalhe de Integrações e à aba Conexão do WhatsApp; o componente é o topo do cartão "Saúde da conexão" nas duas telas |
+| Frase do log | `Superadmin/ActivitySentence.vue` (27/11/2026) | "{quem} {ação} {alvo} {descrição}" nas linhas do tempo da conta e do usuário, com a pílula `UiBadge warning` "via “acessar como”"; a bolinha usa o `actionTone` de `Superadmin/activityLabels.ts`, o mesmo da pílula do Log de atividades |
 | Cabeçalho de detalhe | `Superadmin/DetailHeader.vue` (revisão "Painel Superadmin") | conta, usuário e integração; no app (envelope, envio em massa) segue em "Para decidir" |
 | Voltar | `ui/UiBackLink.vue` (revisão "App dos clientes") | topo das páginas de detalhe do app e do `SuperadminLayout` com `back` |
 | Controle segmentado | `ui/UiSegmented.vue` | `hint` na opção (vantagem em verde); Anual · Mensal de Plano e cobrança e do pagamento |
@@ -40,9 +42,9 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 | Situação → cor | `lib/tones.ts` | `TONE_TEXT` (ícone e texto de situação, também o ícone do `UiAlert`), `TONE_DOT` (bolinha, com texto ou `sr-only`; também o preenchimento do `UiProgress`), `TONE_SOFT` (círculo), `billingTone` (cobrança e assinatura, a mesma no app e no Superadmin) e `usageTone` (consumo valor/limite, 25/11/2026) |
 | Aviso | `ui/UiAlert.vue` | canto reto; danger/warning com role alert, os demais role status; `icon` troca o ícone da situação pelo do canal (SMS, WhatsApp, Google) na caixa de destaque das telas de código (revisão "Assinatura e acesso") |
 | Código de 6 dígitos | `ui/UiCodeInput.vue`, `ui/UiResendButton.vue` e `composables/useCountdown.ts` (revisão "Assinatura e acesso") | o campo só aceita números, com teclado numérico e `one-time-code`; o "Reenviar em N s" / "Enviando…" / "Reenviar código" como link do kit (`UiButton variant="link"`) de 44 px; o cronômetro desce a cada segundo e recomeça com o valor do servidor; o botão de confirmar desabilitado leva a dica `codeHint` (`lib/validation.ts`) pelo `UiTooltip` (revisão de 20/11/2026); desde 25/11/2026 o botão, a dica e a linha do reenviar com o link ao lado (slot `aside`) são o `ui/UiCodeSubmit.vue`, nas seis telas com o código no formulário (o código na hora de assinar segue na janela, com o botão no rodapé) |
-| Toast | `ui/UiToaster.vue` + `lib/toast.ts` | sucesso, informação (ícone Info) e erro; "Desfazer" do flash `undo`; o tempo para com o mouse ou o foco no aviso (revisão "Celular e acessibilidade") |
+| Toast | `ui/UiToaster.vue` + `lib/toast.ts` | sucesso, informação (ícone Info) e erro; "Desfazer" do flash `undo`; o tempo para com o mouse ou o foco no aviso (revisão "Celular e acessibilidade"); acima das barras fixas de baixo pela `.ods-toaster` (`app.css`, 27/11/2026) |
 | Vazio | `ui/UiEmptyState.vue` | ícone 28 no círculo 56, título, frase e a ação; `compact` nos painéis (sino) |
-| Carregando | `ui/UiSpinner.vue` | sm 16 · md 24 · lg 48, com `role="status"` |
+| Carregando | `ui/UiSpinner.vue` | sm 16 · md 24 · lg 48, com `role="status"`; `decorative` quando o texto ao lado já diz o que carrega (a região viva fica no texto; revisão "Celular e acessibilidade" de 27/11/2026) |
 | Janela e gaveta | `ui/UiModal.vue`, `ui/UiDrawer.vue`, `composables/useDialogFocus.ts` (novo) | rodapé [Cancelar] [Principal]; folha no celular; foco entra, gira no Tab e volta a quem abriu; Esc fecha |
 | Confirmação do Superadmin | `Superadmin/ConfirmDialog.vue` + `useConfirm.ts` | impacto em frases curtas, dados do alvo com `UiDetail` |
 | Abas | `ui/UiTabs.vue`, `ui/UiPageTabs.vue` | rolam de lado no celular; UiTabs com ← → Home End e só a ativa no Tab; bolinha do PageTabs com o texto em `sr-only`; `label` obrigatório nos dois (desde 25/11/2026, revisão "Celular e acessibilidade") |
@@ -54,6 +56,106 @@ globais, e todas as telas que os usam (app, Superadmin, assinatura e acesso).
 | Datas | `lib/format.ts` | `formatDate` com a barra " \| " só em tabela; dentro de frase, `formatDateTime` ("em 17/11/2026 às 21:22") |
 
 ## Integridade
+
+### Revisão de 27/11/2026 22:07
+
+**Status: íntegro.** A revisão foi feita pelo código: classes, componentes, estados e textos. Não houve medição em
+navegador a 390 px e 1534 × 694. As trocas mantêm as medidas, com duas exceções descritas abaixo. Em 390 px, as linhas
+com divisória passaram a quebrar o valor para a linha de baixo, em vez de espremê-lo.
+
+**O que foi conferido.** Foram conferidos:
+- os 53 componentes do kit, `StatCard`, `ResourceCard`, `ViewPills`, `SearchInput` e `ConfirmDialog` + `useConfirm`;
+- os tokens (`tokens.css`, `theme.css` e `tokens.json`, este com as cores conferidas contra as misturas do CSS);
+- `app.css`, `components.css`, `workspace.css`, `lib/format.ts`, `lib/tooltip.ts`, `lib/tones.ts` e a vitrine.
+
+As buscas em `resources/js` não acharam nada disto:
+- hex solto, exceto o "G" do `GoogleIcon`, que é exceção;
+- `bg-[#…]`, `cursor-pointer`, `focus:`/`focus-visible:`/`outline-none` em classe;
+- atributo `title` em elemento nativo, ícone fora da escala `IconSize`, ⋮ fora do `UiRowMenu`, spinner escrito à mão ou
+  componente do kit sem uso.
+
+O `font-mono` aparece só em código: chaves, arquivos, modelos, o registro da revisão e os campos alterados do log.
+
+**Achados**
+
+1. **Situação da integração copiada.** A regra que dá rótulo, tom, detalhe e ícone de uma integração estava escrita
+   duas vezes, igual, em `Pages/Superadmin/Integrations.vue` (`status`) e em
+   `Components/Superadmin/WhatsApp/WaConnection.vue` (`health`). O topo do cartão "Saúde da conexão" (ícone, situação,
+   detalhe e data do teste) também estava escrito à mão nas duas telas, com o ícone sem `aria-hidden`.
+2. **Três mapas ação → cor para o mesmo log.** O Log de atividades usa o `actionTone` de `activityLabels.ts`.
+   `ActivityTimeline.vue` (aba Atividade do usuário) tinha classes próprias, e `AccountTimeline.vue` (linha do tempo da
+   conta) tinha um terceiro mapa. Nos dois, só quatro ações tinham cor própria e o resto ficava em ultramar. Assim, a
+   mesma ação (por exemplo, "restaurou" ou "cancelou o plano") aparecia com uma cor no log e outra na linha do tempo.
+   - As duas linhas do tempo repetiam a frase do registro inteira.
+   - Elas também repetiam a marca "via “acessar como”", escrita à mão (`rounded-sm bg-warning-100 text-warning-600`). O
+     Log de atividades usa o `UiBadge warning`, com o texto em `warning-ink`, de melhor contraste.
+3. **Linhas rótulo/valor com divisória escritas à mão.** Era o item "Para decidir" de 20/11/2026: quatro cartões
+   (Sistema e Integrações do Dashboard em `SystemPanel.vue`; Rede e identificação e Sistema da VPS em
+   `Pages/Superadmin/Settings/Vps.vue`) montavam o `dt`/`dd` com recuos diferentes.
+   - No Dashboard eram `px-5` sem quebra, que espremia o valor a 390 px.
+   - Na VPS eram `px-4 py-3 sm:px-5` com quebra.
+4. **Detalhes da cobrança fora do `UiDetail`.** A janela "Detalhes da cobrança" (`Pages/Superadmin/Billing/Index.vue`)
+   usava `dt`/`dd` crus, estilizados por duas regras próprias no `workspace.css`.
+   - O código da cobrança e o vencimento estavam sem `tabular-nums`.
+   - O valor de 20 px estava sem `font-display`, que é a fonte dos números grandes.
+5. **Branco escrito à mão no lugar da superfície.** O anel das bolinhas das linhas do tempo, o ponto do minigráfico do
+   `ResourceCard`, a divisória do X do `UiChip`, o anel das bolhas do sino e da Ajuda e a borda do ponto verde do
+   `ChatIdentity` usavam `ring-white`/`border-white`. No tema escuro, isso desenhava um anel branco sobre o painel escuro.
+6. **Comentários desatualizados ou curtos.** O do `UiInput` dava 40/32 px, mas os campos têm 48/36 px no app e 42/34 px
+   nas páginas públicas. O do `UiFilterMenu` não dizia como usar o `v-model`, o `multiple`, o `count`, o `short` nem o
+   `pill`. O do `UiDateInput` não dizia o `label` obrigatório, a ajuda, o erro nem o que o `disabled` faz.
+
+**Correções**
+
+- **Situação da integração.** Novo `resources/js/Components/Superadmin/IntegrationHealth.vue`, com a função
+  `integrationSituation` exportada. As duas cópias foram trocadas: a pílula da tabela e do cabeçalho de Integrações e o
+  topo dos dois cartões "Saúde da conexão". Os textos não mudaram. A data do teste ganhou `tabular-nums`, e o ícone, o
+  `aria-hidden`.
+- **Frase do log.** Novo `resources/js/Components/Superadmin/ActivitySentence.vue`, com a frase e o `UiBadge warning`
+  "via “acessar como”". As duas linhas do tempo usam a frase nova e pintam a bolinha com o `TONE_DOT[actionTone(...)]`.
+  Os mapas próprios saíram, e o IP do registro ganhou `tabular-nums`. As ações sem cor de destaque passam do ultramar
+  ao azul de informação, como no log (é a primeira exceção do status).
+- **Linhas com divisória.** O `ui/UiDetail.vue` ganhou a forma `divided`, com 10 px de respiro, `px-4 sm:px-5` (o
+  recuo do `UiCard`), as ações ao lado do valor e a quebra para a linha de baixo quando o valor não cabe. Os quatro
+  cartões passaram a usá-la. Os IPs da VPS ganharam `font-medium tabular-nums`. A VPS fica 2 px mais densa por linha:
+  as linhas com o botão Editar seguem com 56 px (é a segunda exceção).
+- **Detalhes da cobrança.** A janela usa o `UiDetail stacked`. As duas regras de `dt`/`dd` saíram do `workspace.css`, e
+  a grade (`.ods-payment-summary`, `.ods-payment-details`) ficou. O "—" vale também para a forma de pagamento
+  desconhecida.
+- **Superfície.** Os anéis e as divisórias passaram a usar `ring-surface`/`border-surface`. No tema claro, nada muda.
+- **Comentários.** Os do `UiInput`, do `UiFilterMenu` e do `UiDateInput` foram reescritos.
+- **Vitrine.** `resources/js/Pages/Dev/Ui.vue` ganhou as linhas `divided` (IPv4 com o Copiar e a fila com a bolinha) no
+  cartão de detalhes.
+- **Documentos.** `docs/design-system.md` ganhou as formas `divided` e `stacked` na cobrança, na linha "Lista de
+  detalhes". `docs/superadmin.md` registra a situação das integrações em Integrações e o `actionTone` e o
+  `ActivitySentence` no Log de atividades.
+
+**Verificações executadas**
+- `vue_tsc`, `eslint` e `build` passaram depois da última mudança no frontend.
+- `php_tests` teve 842 testes aprovados, 1 ignorado e 13.847 asserções.
+- `pint` passou nos 543 arquivos.
+- Nenhum arquivo PHP, rota, prop do Inertia, permissão ou regra de negócio mudou.
+
+**Para decidir**
+
+- **Limite de cor do `ResourceCard`.** CPU, memória e disco do Dashboard ficam em aviso a partir de 75% e em perigo a
+  partir de 90%. O consumo valor/limite (`usageTone`) usa 70% e 90%. Unificar muda quando o cartão fica amarelo.
+- **Bolha sobre ícone.** O sino tem 18 px em ultramar e a Ajuda tem 20 px em nanquim, os dois em `text-[11px]`. Unir as
+  duas segue pendente da escolha do tamanho.
+- **Linhas rótulo/valor ainda à mão.** Seguem assim a grade `auto 1fr` do registro da revisão (`ReviewDrawer.vue`), a
+  grade com a coluna do rótulo da verificação de documento (`Pages/Verify.vue`), as frases do carimbo e do selo em
+  `Proofs/ProofStatus.vue` e os números da conta (`Accounts/Show.vue`). As linhas com divisória deixaram de ser
+  pendência.
+- **Fechar das janelas.** O X do `UiModal`, do `UiDrawer`, do sino, da Ajuda e do toast usa a mesma marcação à mão, com
+  três tamanhos (24/40, 20/32 e 18/26). Um botão de fechar do kit pede escolher se o do painel lateral segue menor.
+- Seguem as pendências anteriores:
+  - os valores de 26 px no Plano e cobrança;
+  - a ação principal "Ações ▾" do cabeçalho da conta e o cabeçalho de detalhe do app;
+  - o contraste do ink-500 em texto de 12 px;
+  - os raios `xl/2xl/3xl` do Tailwind (Chat e `UiTextarea pill`);
+  - as sombras do Chat em `rgba`;
+  - os vazios de uma linha nos cartões do Superadmin;
+  - a medição da referência do assistente com `count_tokens`.
 
 ### Revisão de 25/11/2026 08:22
 

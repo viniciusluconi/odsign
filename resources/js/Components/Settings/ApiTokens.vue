@@ -5,6 +5,7 @@ import { KeyRound, Plus } from '@/icons';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
+import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
 import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
@@ -69,12 +70,11 @@ defineExpose({ openCreate });
 <template>
     <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div class="min-w-0 space-y-4 xl:col-span-2">
-            <p class="text-sm text-ink-700">Os tokens são pessoais: cada um age em seu nome, com o seu papel, e aqui aparecem só os que você criou.</p>
             <UiAlert v-if="newToken" tone="success" title="Copie seu token agora">
                 <p class="mt-1">Ele não será exibido de novo, nem para a equipe do {{ appName }}. Guarde-o no cofre de segredos do sistema que vai usar a API.</p>
                 <UiCopyField class="mt-3" :value="newToken" what="Token" />
             </UiAlert>
-            <UiCard :padded="false">
+            <UiDataTable class="mt-0">
                 <UiEmptyState v-if="!tokens.length" title="Nenhum token" description="Crie um token para cada sistema que vai usar a API, como o ERP ou o portal do cliente.">
                     <template #icon><KeyRound :size="28" /></template>
                     <UiButton variant="secondary" @click="openCreate"><Plus :size="20" />Novo token</UiButton>
@@ -108,7 +108,7 @@ defineExpose({ openCreate });
                         </tbody>
                     </table>
                 </div>
-            </UiCard>
+            </UiDataTable>
         </div>
 
         <UiCard title="Como conectar" class="self-start">
@@ -119,11 +119,6 @@ defineExpose({ openCreate });
                     <p class="text-ink-700">Envie o token em todas as chamadas, no cabeçalho:</p>
                     <code class="mt-2 block rounded-sm bg-ink-050 px-3 py-2 font-mono text-xs break-all">Authorization: Bearer ods_...</code>
                 </div>
-                <ul class="list-disc space-y-1 pl-5 text-ink-700">
-                    <li>O token tem o mesmo alcance de quem o criou: o de um administrador chega a todos os envelopes da conta.</li>
-                    <li>Use-o só no servidor do seu sistema, nunca em páginas web ou aplicativos de celular.</li>
-                    <li>Se um token vazar, revogue-o e crie outro.</li>
-                </ul>
                 <HelpLinks v-if="links.length" :links="links" />
             </div>
         </UiCard>

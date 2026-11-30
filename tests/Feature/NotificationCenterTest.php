@@ -399,7 +399,7 @@ class NotificationCenterTest extends TestCase
         Carbon::setTestNow('2026-11-13 15:00:00');
         try {
             $plan = Plan::factory()->create(['name' => 'Firma Teste', 'price' => 29.9, 'trial_days' => 14, 'active' => true, 'is_public' => true, 'purchasable' => true]);
-            $free = Plan::factory()->create(['name' => 'Gratuito', 'price' => 0, 'active' => true]);
+            $free = Plan::factory()->create(['name' => 'Gratuito', 'price' => 0, 'active' => true, 'trial_days' => 30]);
             $admin = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $free->id])->id]);
             $muted = User::factory()->create(['account_id' => $admin->account_id, 'notification_preferences' => ['email' => ['billing:trial_ending' => false, 'billing:trial_ended' => false]]]);
             $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
@@ -435,7 +435,7 @@ class NotificationCenterTest extends TestCase
     {
         Carbon::setTestNow('2026-11-13 15:00:00');
         try {
-            $free = Plan::factory()->create(['name' => 'Gratuito', 'price' => 0, 'active' => true]);
+            $free = Plan::factory()->create(['name' => 'Gratuito', 'price' => 0, 'active' => true, 'trial_days' => 30]);
             $admin = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $free->id])->id]);
             $muted = User::factory()->create(['account_id' => $admin->account_id, 'notification_preferences' => ['email' => ['billing:free_ending' => false, 'billing:free_ended' => false]]]);
             $sender = User::factory()->role('sender')->create(['account_id' => $admin->account_id]);
