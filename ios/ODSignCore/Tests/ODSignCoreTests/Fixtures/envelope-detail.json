@@ -79,6 +79,9 @@
                 "whatsapp_auth": false,
                 "sms_auth": false,
                 "auth_method": "signature",
+                "auth_methods": [
+                    "signature"
+                ],
                 "auth_label": "Assinatura manuscrita",
                 "require_tax_id": false,
                 "tax_id": null,
@@ -88,7 +91,6 @@
                 "initials": false,
                 "initialed_at": null,
                 "attachment_requests": [],
-                "private_message": null,
                 "color_index": 0,
                 "sent_at": "2026-11-17T02:48:59+00:00",
                 "delivered_at": null,
@@ -112,6 +114,9 @@
                 "whatsapp_auth": false,
                 "sms_auth": false,
                 "auth_method": "link",
+                "auth_methods": [
+                    "link"
+                ],
                 "auth_label": "Link pessoal",
                 "require_tax_id": true,
                 "tax_id": null,
@@ -121,7 +126,6 @@
                 "initials": false,
                 "initialed_at": null,
                 "attachment_requests": [],
-                "private_message": null,
                 "color_index": 1,
                 "sent_at": null,
                 "delivered_at": null,
@@ -145,6 +149,7 @@
                 "whatsapp_auth": false,
                 "sms_auth": false,
                 "auth_method": null,
+                "auth_methods": null,
                 "auth_label": null,
                 "require_tax_id": null,
                 "tax_id": null,
@@ -154,7 +159,6 @@
                 "initials": false,
                 "initialed_at": null,
                 "attachment_requests": [],
-                "private_message": null,
                 "color_index": 2,
                 "sent_at": null,
                 "delivered_at": null,

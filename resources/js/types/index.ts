@@ -69,6 +69,8 @@ export interface RecipientInfo {
     sms_auth: boolean;
     /** Forma de autenticação na assinatura (null: quem não assina ou destinatário anterior à opção, que assina pelos campos). */
     auth_method: AuthMethod | null;
+    /** Todas as formas, na ordem das etapas (várias desde 28/11/2026); auth_method é a primeira. */
+    auth_methods?: AuthMethod[] | null;
     auth_label: string | null;
     /** CPF ou CNPJ pedido antes de assinar (null: quem não assina ou destinatário anterior à opção) e o número informado. */
     require_tax_id: boolean | null;
@@ -96,7 +98,6 @@ export interface RecipientInfo {
     save_contact?: boolean | null;
     /** Fotos aceitas do documento pessoal (só para quem gerencia o envelope, na página de detalhes). */
     identity_documents?: IdentityDocumentInfo[];
-    private_message: string | null;
     color_index: number;
     sent_at: string | null;
     delivered_at: string | null;

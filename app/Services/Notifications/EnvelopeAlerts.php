@@ -150,7 +150,7 @@ class EnvelopeAlerts
                     'self' => $u->id === $e->sender_id,
                     'viewer' => $r->type === 'viewer',
                     'corrected' => $corrected,
-                    'message' => $r->private_message ?: $e->message,
+                    'message' => $e->message,
                     'expires_at' => $e->expires_at ? Dates::local($e->expires_at)->toDateString() : null,
                 ], 'envelope', $e->id, "action:{$e->id}");
             }

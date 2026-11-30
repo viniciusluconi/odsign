@@ -192,8 +192,13 @@ class EnvelopeController extends Controller
         $contact = $request->filled('contact_id') ? Contact::query()->where('account_id', $request->user()->account_id)->find($request->integer('contact_id')) : null;
         $envelope = $this->service->createDraft($request->user(), contact: $contact);
         foreach ($files as $file) {
+            // Conversão do Word que falhou ou PDF que não se lê (ValidationException de addDocument) e armazenamento fora do
+            // ar: o rascunho já existe, então a pessoa segue para ele com o erro (e os arquivos que entraram), em vez de
+            // voltar ao Início com um rascunho pela metade escondido nos Rascunhos.
             try {
                 $this->service->addDocument($envelope, $file);
+            } catch (ValidationException $e) {
+                return redirect()->route('envelopes.prepare', $envelope)->with('error', collect($e->errors())->flatten()->first());
             } catch (\RuntimeException $e) {
                 return redirect()->route('envelopes.prepare', $envelope)->with('error', $e->getMessage());
             }
@@ -299,6 +304,8 @@ class EnvelopeController extends Controller
             // SMS da plataforma (Comtele): idem, com a cota de SMS do plano.
             'sms' => app(SmsService::class)->senderOptions($envelope->account),
             'remindersEnabled' => feature('reminders'),
+            // Teto de lembretes automáticos de cada vez na ordem (recomeça na vez seguinte e nas correções enviadas).
+            'reminderMax' => (int) $envelope->reminder_max,
             'docxEnabled' => feature('docx_conversion'),
             // Papéis ("assinar como"), documentos pedidos a quem assina e a correção com assinaturas (documentos travados).
             'signAsOptions' => collect(Recipient::SIGN_AS)->map(fn ($o, $key) => ['value' => $key, 'label' => $o['label'], 'kind' => $o['kind']])->values(),
@@ -372,12 +379,14 @@ class EnvelopeController extends Controller
             'recipients.*.role_name' => ['nullable', 'string', 'max:100'],
             'recipients.*.routing_order' => ['nullable', 'integer', 'min:1', 'max:50'],
             'recipients.*.access_code' => ['nullable', 'string', 'max:50'],
-            'recipients.*.private_message' => ['nullable', 'string', 'max:1000'],
             'recipients.*.phone' => ['nullable', 'string', 'max:30', Phone::rule()],
             'recipients.*.whatsapp_auth' => ['nullable', 'boolean'],
             'recipients.*.sms_auth' => ['nullable', 'boolean'],
             'recipients.*.channel' => ['nullable', Rule::in(array_keys(Recipient::CHANNELS))],
             'recipients.*.auth_method' => ['nullable', Rule::in(array_keys(Recipient::AUTH_METHODS))],
+            // Várias formas de autenticação (28/11/2026): a lista; a combinação passa por Recipient::normalizeAuth.
+            'recipients.*.auth_methods' => ['nullable', 'array', 'max:'.count(Recipient::AUTH_METHODS)],
+            'recipients.*.auth_methods.*' => ['string', Rule::in(array_keys(Recipient::AUTH_METHODS))],
             'recipients.*.require_tax_id' => ['nullable', 'boolean'],
             'recipients.*.contact_id' => ['nullable', 'integer'],
             'recipients.*.save_contact' => ['nullable', 'boolean'],
@@ -614,7 +623,7 @@ class EnvelopeController extends Controller
     }
 
     /**
-     * Ações em lote nos envelopes selecionados (funcionalidade `bulk_actions`): eliminar (com Desfazer), restaurar e mover
+     * Ações em lote nos envelopes selecionados (funcionalidade `bulk_actions`): excluir (com Desfazer), restaurar e mover
      * para uma pasta (ou tirar da pasta). Mesma regra de `authorizeManage`: quem não é administrador só altera o que enviou;
      * os demais selecionados são ignorados.
      */
@@ -633,7 +642,7 @@ class EnvelopeController extends Controller
         if ($folderId) {
             // Pôr numa pasta é das Pastas (a tela só mostra "Mover para pasta" com elas); tirar da pasta segue permitido.
             abort_unless(feature('folders'), 403, 'Funcionalidade não disponível no seu plano.');
-            // Pasta eliminada, de outra pessoa ou inexistente: nada muda (antes, os envelopes saíam da pasta em que estavam).
+            // Pasta excluída, de outra pessoa ou inexistente: nada muda (antes, os envelopes saíam da pasta em que estavam).
             if (! Folder::whereKey($folderId)->where('user_id', $u->id)->exists()) {
                 return back()->with('error', 'A pasta escolhida não existe mais. Atualize a página e tente de novo.');
             }
@@ -656,14 +665,18 @@ class EnvelopeController extends Controller
                 $skipped++;
             }
         }
-        // O Desfazer restaura só o que este pedido eliminou (não os selecionados que já estavam em Eliminados).
+        // Nada alterado (só envelopes de colegas, ou já alterados em outra aba): erro, e não o sucesso "0 envelope(s)".
+        if (! $done && ! $skipped) {
+            return back()->with('error', 'Nenhum envelope foi alterado: só quem enviou o envelope ou um administrador da conta pode alterá-lo. Atualize a página e confira.');
+        }
+        // O Desfazer restaura só o que este pedido excluiu (não os selecionados que já estavam na Lixeira).
         $undo = $data['action'] === 'delete' && $done ? ['url' => route('envelopes.bulk'), 'label' => 'Desfazer', 'data' => ['action' => 'restore', 'ids' => $done]] : null;
         $done = count($done);
         $msg = match ($data['action']) {
             'delete' => "{$done} envelope(s) excluído(s).", 'restore' => "{$done} envelope(s) restaurado(s).", 'move' => "{$done} envelope(s) movido(s)."
         };
         if ($skipped) {
-            $msg .= " {$skipped} em curso não foram alterados (anule antes).";
+            $msg .= $skipped === 1 ? ' 1 em curso não foi alterado (anule antes).' : " {$skipped} em curso não foram alterados (anule antes).";
         }
 
         return back()->with('success', $msg)->with('undo', $undo);

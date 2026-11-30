@@ -80,6 +80,24 @@ class ApiReferenceTest extends TestCase
         $this->assertDatabaseHas('envelopes', ['id' => $id, 'status' => 'created', 'sent_at' => null]);
     }
 
+    public function test_envelope_without_subject_takes_the_first_document_name_without_extension(): void
+    {
+        [, $token] = ApiToken::issue(User::factory()->create(), 'ERP');
+        $this->withToken($token)->withHeader('Accept', 'application/json');
+
+        $this->post('/api/v1/envelopes', [
+            'files' => [$this->fixturePdf('Acordo 0011691 Maria.pdf'), $this->fixturePdf('anexo.pdf')],
+            'recipients' => [['name' => 'Maria', 'email' => 'maria@teste.test', 'auth_method' => 'link']],
+        ])->assertCreated()->assertJsonPath('data.subject', 'Acordo 0011691 Maria');
+
+        // Com o subject, vale o que veio.
+        $this->post('/api/v1/envelopes', [
+            'subject' => 'Contrato',
+            'files' => [$this->fixturePdf()],
+            'recipients' => [['name' => 'Maria', 'email' => 'maria@teste.test', 'auth_method' => 'link']],
+        ])->assertCreated()->assertJsonPath('data.subject', 'Contrato');
+    }
+
     public function test_contract_downloads(): void
     {
         // A referência interativa fica na central de ajuda (no site, fora do app), que lê este contrato.

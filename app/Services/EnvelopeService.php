@@ -20,6 +20,7 @@ use App\Services\Storage\DocumentStorage;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\WhatsApp\WhatsAppService;
 use App\Support\Phone;
+use App\Support\PlanLocks;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -143,8 +144,9 @@ class EnvelopeService
     }
 
     /**
-     * Sincroniza destinatários. Cada item: id?, type, name, email, role_name, routing_order, access_code?, private_message?,
-     * phone?, channel?, auth_method? (forma de autenticação: só para quem assina; ausente mantém a atual),
+     * Sincroniza destinatários. Cada item: id?, type, name, email, role_name, routing_order, access_code?,
+     * phone?, channel?, auth_method? ou auth_methods? (forma de autenticação, ou várias desde 28/11/2026: só para quem
+     * assina; ausente mantém a atual; a combinação passa por Recipient::normalizeAuth),
      * require_tax_id? (pedir o CPF ou CNPJ antes de assinar: só para quem assina; ausente mantém a atual e, em quem
      * entra agora, fica sem decisão: não é perguntado; Preparar sempre manda, marcado por padrão), contact_id? (contato
      * da agenda escolhido nas sugestões de Preparar; só um contato da conta do envelope) e save_contact? ("Adicionar aos
@@ -170,7 +172,6 @@ class EnvelopeService
                     'email' => isset($item['email']) ? mb_strtolower(trim($item['email'])) : null,
                     'role_name' => $item['role_name'] ?? null,
                     'routing_order' => $signingOrder ? max($floor, (int) ($item['routing_order'] ?? $i + 1)) : 1,
-                    'private_message' => $item['private_message'] ?? null,
                     'color_index' => $i % 6,
                 ];
                 // Código de acesso: sempre o texto digitado (nunca um hash pronto vindo de fora), guardado só como hash.
@@ -195,10 +196,17 @@ class EnvelopeService
                         $data['sms_auth'] = false;
                     }
                 }
-                // Forma de autenticação (link pessoal, assinatura manuscrita, token por e-mail, SMS ou WhatsApp, documento pessoal): só quem assina.
-                if (array_key_exists('auth_method', $item)) {
-                    $method = is_string($item['auth_method']) && isset(Recipient::AUTH_METHODS[$item['auth_method']]) ? $item['auth_method'] : 'signature';
-                    $data['auth_method'] = in_array($data['type'], Recipient::SIGNER_TYPES, true) ? $method : null;
+                // Formas de autenticação (link pessoal, assinatura manuscrita, token por e-mail, SMS ou WhatsApp, documento pessoal,
+                // selfie): só quem assina. auth_method guarda a principal (a primeira etapa) e auth_methods, a lista quando há
+                // mais de uma; sem nenhuma válida, a assinatura manuscrita.
+                if (array_key_exists('auth_methods', $item) || array_key_exists('auth_method', $item)) {
+                    $list = is_array($item['auth_methods'] ?? null) ? $item['auth_methods'] : [$item['auth_method'] ?? null];
+                    $methods = Recipient::normalizeAuth($list) ?: ['signature'];
+                    $isSigner = in_array($data['type'], Recipient::SIGNER_TYPES, true);
+                    $data['auth_method'] = $isSigner ? $methods[0] : null;
+                    if (Recipient::storesAuthList()) {
+                        $data['auth_methods'] = $isSigner && count($methods) > 1 ? $methods : null;
+                    }
                 }
                 // Contato da agenda (Preparar): o escolhido nas sugestões e a opção "Adicionar aos contatos" (nula: sem decisão).
                 if (array_key_exists('contact_id', $item)) {
@@ -210,6 +218,11 @@ class EnvelopeService
                 }
                 $signer = in_array($data['type'], Recipient::SIGNER_TYPES, true);
                 $recipient = ! empty($item['id']) ? $envelope->recipients()->whereKey($item['id'])->first() : null;
+                // O mesmo código digitado de novo (ou remover quem não tem código) não é mudança: o hash fica, a liberação
+                // de quem já informou o código continua valendo e a correção não registra troca na trilha.
+                if ($recipient && array_key_exists('access_code', $data) && $this->sameAccessCode($recipient, $item['access_code'])) {
+                    unset($data['access_code']);
+                }
                 // Papéis na assinatura ("assinar como"): só quem assina; "Outro" leva o texto livre. Ausente mantém o atual.
                 $roles = $recipient && $signer ? $recipient->signAs() : [];
                 if (array_key_exists('sign_as', $item)) {
@@ -260,7 +273,7 @@ class EnvelopeService
                     // Fotos do documento pessoal e a selfie só valem para a pessoa e a forma de autenticação em que foram
                     // tiradas (trocar documento por selfie, ou o contrário, também descarta).
                     if ($recipient->identityDocuments()->exists() && ($reset
-                        || (array_key_exists('auth_method', $data) && $data['auth_method'] !== $recipient->authMethod()))) {
+                        || (array_key_exists('auth_method', $data) && self::photoMethods($data) !== array_values(array_intersect($recipient->authMethods(), Recipient::PHOTO_METHODS))))) {
                         app(IdDocumentService::class)->forget($recipient);
                     }
                     // CPF ou CNPJ digitado vale para a mesma pessoa: sai quando ela é reiniciada ou o remetente deixa de pedir.
@@ -303,6 +316,20 @@ class EnvelopeService
             $removed->delete();
             $envelope->update(['signing_order_enabled' => $signingOrder]);
         });
+    }
+
+    /** O código pedido (texto digitado; vazio/nulo = sem código) é o que o destinatário já tem. */
+    protected function sameAccessCode(Recipient $recipient, mixed $code): bool
+    {
+        $code = is_string($code) ? trim($code) : '';
+        if (! $recipient->access_code || $code === '') {
+            return ! $recipient->access_code && $code === '';
+        }
+        try {
+            return Hash::check($code, $recipient->access_code);
+        } catch (\RuntimeException) {
+            return false; // valor gravado fora do formato bcrypt: o novo código substitui
+        }
     }
 
     /**
@@ -394,7 +421,7 @@ class EnvelopeService
         // Sem forma de autenticação (destinatário criado pela API sem auth_method ou anterior a ela): assina pelo campo
         // posicionado no documento, como antes. Com ela, a assinatura vai para a trilha de assinaturas (sem campos).
         foreach ($envelope->recipients->whereIn('type', Recipient::SIGNER_TYPES) as $r) {
-            if (! $r->isDone() && ! $r->authMethod() && $r->fields->where('type', 'signature')->isEmpty()) {
+            if (! $r->isDone() && ! $r->authMethods() && $r->fields->where('type', 'signature')->isEmpty()) {
                 $errors[] = "Escolha a forma de autenticação de {$r->name}.";
             }
         }
@@ -403,10 +430,10 @@ class EnvelopeService
             $errors[] = "Informe o celular de {$r->name} para o token de assinatura.";
         }
         // Token por e-mail: vai para o e-mail da forma de envio (quem recebe pelo celular não tem e-mail no envelope).
-        foreach ($pending->filter(fn (Recipient $r) => $r->authMethod() === 'email' && ($r->channel() !== 'email' || ! $r->email)) as $r) {
+        foreach ($pending->filter(fn (Recipient $r) => $r->hasAuth('email') && ($r->channel() !== 'email' || ! $r->email)) as $r) {
             $errors[] = "O token por e-mail de {$r->name} exige o e-mail como forma de envio.";
         }
-        $methods = $pending->toBase()->map(fn (Recipient $r) => $r->authMethod())->intersect(['sms', 'whatsapp', 'document', 'selfie'])->unique();
+        $methods = $pending->toBase()->flatMap(fn (Recipient $r) => $r->authMethods())->intersect(['sms', 'whatsapp', 'document', 'selfie'])->unique();
         $auth = $methods->isNotEmpty() ? $this->authOptions($envelope->account) : [];
         foreach (['sms' => 'O token por SMS', 'whatsapp' => 'O token pelo WhatsApp', 'document' => 'A autenticação por documento pessoal', 'selfie' => 'A autenticação por selfie com documento'] as $method => $name) {
             if ($methods->contains($method) && ! $auth[$method]['available']) {
@@ -457,13 +484,31 @@ class EnvelopeService
                 default => ['available' => true, 'reason' => null],
             };
         };
+        // Documento pessoal e selfie seguem o plano (fora do gratuito desde 30/11/2026): fora do plano, o motivo diz o plano
+        // mais barato que tem (PlanLocks); desligadas pelo Superadmin na conta ou no usuário, não fala em plano. Sem
+        // ninguém logado (fila, envio em massa), vale o que a conta tem.
+        $user = auth()->user();
+        $photo = function (string $key) use ($user, $account): ?string {
+            $fm = app(FeatureManager::class);
+            if ($user ? $fm->enabled($key, $user) : $fm->enabledForAccount($key, $account)) {
+                return null;
+            }
+            $plan = $user ? (PlanLocks::for($user)[$key] ?? null) : null;
+            $level = $fm->explain($key, $user ?? $account)['level'];
+
+            return match (true) {
+                $plan !== null => "faz parte do plano {$plan}.",
+                $level === 'plan' => 'não está incluída no seu plano.',
+                default => 'não está liberada para a sua conta.',
+            };
+        };
         $document = match (true) {
             // Sem dependência no servidor: desde 16/11/2026 qualquer foto é aceita, sem o reconhecimento pelo texto (OCR).
-            ! feature('auth_document') => ['available' => false, 'reason' => 'não está incluída no seu plano.'],
+            ($why = $photo('auth_document')) !== null => ['available' => false, 'reason' => $why],
             default => ['available' => true, 'reason' => null],
         };
         $selfie = match (true) {
-            ! feature('auth_selfie') => ['available' => false, 'reason' => 'não está incluída no seu plano.'],
+            ($why = $photo('auth_selfie')) !== null => ['available' => false, 'reason' => $why],
             ! app(IdDocumentService::class)->selfieAvailable() => ['available' => false, 'reason' => 'a detecção de rosto não está instalada no servidor.'],
             default => ['available' => true, 'reason' => null],
         };
@@ -557,7 +602,10 @@ class EnvelopeService
         }
 
         $order = $pending->min('routing_order');
-        $envelope->update(['current_routing_order' => $order]);
+        // Vez de outra ordem ou correções enviadas: o teto de lembretes automáticos (reminder_max) recomeça para quem
+        // passa a estar na vez. Antes, a primeira ordem podia gastar todos e a seguinte não recebia nenhum.
+        $newTurn = $corrected || (int) $order !== (int) $envelope->current_routing_order;
+        $envelope->update(['current_routing_order' => $order] + ($newTurn ? ['reminders_sent' => 0] : []));
 
         foreach ($pending->where('routing_order', $order) as $r) {
             // Na correção, "Corrigido:" só para quem já tinha recebido o convite; destinatário novo (ou com o e-mail
@@ -682,6 +730,18 @@ class EnvelopeService
         $this->audit->log($envelope, 'correction_started', (auth()->user()?->name ?? 'O remetente').' abriu o envelope para correção');
     }
 
+    /**
+     * As formas com fotos (documento pessoal, selfie) de um destinatário a gravar: trocar esse conjunto descarta as
+     * fotos já tiradas.
+     *
+     * @param  array<string, mixed>  $data
+     * @return list<string>
+     */
+    protected static function photoMethods(array $data): array
+    {
+        return array_values(array_intersect(Recipient::normalizeAuth($data['auth_methods'] ?? [$data['auth_method'] ?? null]), Recipient::PHOTO_METHODS));
+    }
+
     /** Já há assinatura no envelope (em correção, os documentos ficam travados). */
     public function hasSignatures(Envelope $envelope): bool
     {
@@ -710,8 +770,11 @@ class EnvelopeService
         if (array_key_exists('channel', $data) && $r->channel() !== $data['channel']) {
             $changes[] = 'forma de envio de '.Recipient::CHANNELS[$r->channel()].' para '.(Recipient::CHANNELS[$data['channel']] ?? $data['channel']);
         }
-        if (array_key_exists('auth_method', $data) && $data['auth_method'] && $r->authMethod() !== $data['auth_method']) {
-            $changes[] = 'forma de autenticação de '.($r->authLabel() ?? '—').' para '.Recipient::AUTH_METHODS[$data['auth_method']];
+        if (array_key_exists('auth_method', $data) && $data['auth_method']) {
+            $new = Recipient::normalizeAuth($data['auth_methods'] ?? [$data['auth_method']]);
+            if ($new !== $r->authMethods()) {
+                $changes[] = 'forma de autenticação de '.($r->authLabel() ?? '—').' para '.implode(' + ', array_map(fn ($m) => Recipient::AUTH_METHODS[$m], $new));
+            }
         }
         if ($r->type !== $data['type']) {
             $changes[] = 'participação de “'.(Recipient::TYPES[$r->type] ?? $r->type).'” para “'.(Recipient::TYPES[$data['type']] ?? $data['type']).'”';
@@ -741,10 +804,7 @@ class EnvelopeService
             $changes[] = $data['require_tax_id'] ? 'passou a pedir o CPF ou CNPJ' : 'deixou de pedir o CPF ou CNPJ';
         }
         if (array_key_exists('access_code', $data)) {
-            $changes[] = $data['access_code'] ? 'código de acesso definido' : 'código de acesso removido';
-        }
-        if (array_key_exists('private_message', $data) && $text($data['private_message']) !== $text($r->private_message)) {
-            $changes[] = 'mensagem privada alterada';
+            $changes[] = $data['access_code'] ? ($r->access_code ? 'código de acesso trocado' : 'código de acesso definido') : 'código de acesso removido';
         }
         if ($changes) {
             $this->audit->log($envelope, 'recipient_corrected', 'Correção: '.(auth()->user()?->name ?? 'O remetente')." alterou {$r->name}: ".implode('; ', $changes), $r);
@@ -866,11 +926,11 @@ class EnvelopeService
                     'name' => $r->name,
                     'email' => $r->email,
                     'routing_order' => $r->routing_order,
-                    'private_message' => $r->private_message,
                     'access_code' => $r->access_code,
                     'phone' => $r->phone,
                     'channel' => $r->getAttributes()['channel'] ?? null,
                     'auth_method' => $r->getAttributes()['auth_method'] ?? null,
+                    ...(Recipient::storesAuthList() ? ['auth_methods' => $r->auth_methods] : []),
                     // A opção do CPF ou CNPJ vai junto; o número digitado por quem assinou o original, nunca.
                     'require_tax_id' => $r->getAttributes()['require_tax_id'] ?? null,
                     // Papéis, rubrica e documentos pedidos seguem na cópia; os arquivos enviados, nunca.
@@ -898,9 +958,9 @@ class EnvelopeService
                 ]);
             }
 
+            // Usar não altera o modelo: a "Última alteração" da lista (updated_at) fica como estava.
             if ($fromTemplate) {
-                $source->increment('template_use_count');
-                $source->update(['template_last_used_at' => now()]);
+                Envelope::withoutTimestamps(fn () => $source->increment('template_use_count', 1, ['template_last_used_at' => now()]));
             }
 
             return $copy->fresh();

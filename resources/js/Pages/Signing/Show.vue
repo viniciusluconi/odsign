@@ -52,6 +52,8 @@ const props = defineProps<{
     /** Forma de autenticação escolhida pelo remetente (null: envelope antigo, assinatura pelos campos). */
     auth?: {
         method: AuthMethod;
+        /** Todas as formas, na ordem das etapas (várias desde 28/11/2026); method é a primeira. */
+        methods?: AuthMethod[];
         label: string;
         token?: { channel: 'email' | 'sms' | 'whatsapp'; masked: string; sent: boolean; resend_in: number; ttl: number };
         document?: {
@@ -77,7 +79,7 @@ const props = defineProps<{
     /** Documentos pedidos pelo remetente, com os arquivos já enviados. */
     attachments?: SignerRequestInfo[];
     envelope: { id: string; subject: string; message: string | null; sender: { name: string; email: string }; status: string; void_reason: string | null; has_final: boolean; final_url?: string | null; expires_at: string | null; proofs?: { package: boolean; timestamp_issued: boolean } | null };
-    recipient: { id: number; name: string; email: string; type: string; initials: string; private_message: string | null; has_signature: boolean; signature_type?: string | null; signature_image?: string | null; initials_image?: string | null };
+    recipient: { id: number; name: string; email: string; type: string; initials: string; has_signature: boolean; signature_type?: string | null; signature_image?: string | null; initials_image?: string | null };
     documents: DocumentInfo[];
     fields: FieldInfo[];
     savedSignature: { full_name: string; initials: string; type: string; font: string | null } | null;
@@ -157,7 +159,7 @@ function sendWhatsAppCode() {
     router.post(route('signing.whatsapp.send', props.token), {}, {
         preserveScroll: true,
         onStart: () => ((waSending.value = true), (waError.value = null)),
-        onError: (e) => (waError.value = (e.whatsapp as string) ?? 'Não foi possível enviar o código.'),
+        onError: (e) => (waError.value = (e.whatsapp as string) ?? 'Não foi possível enviar o código. Tente de novo em instantes.'),
         onFinish: () => (waSending.value = false),
     });
 }
@@ -170,7 +172,7 @@ function sendSmsCode() {
     router.post(route('signing.sms.send', props.token), {}, {
         preserveScroll: true,
         onStart: () => ((smsSending.value = true), (smsError.value = null)),
-        onError: (e) => (smsError.value = (e.sms as string) ?? 'Não foi possível enviar o código.'),
+        onError: (e) => (smsError.value = (e.sms as string) ?? 'Não foi possível enviar o código. Tente de novo em instantes.'),
         onFinish: () => (smsSending.value = false),
     });
 }
@@ -189,6 +191,15 @@ const declineForm = useForm({ reason: '' });
 const hasSignature = ref(props.recipient.has_signature);
 // ---------------------------------------------------------------- forma de autenticação
 const method = computed<AuthMethod | null>(() => props.auth?.method ?? null);
+/** Todas as formas pedidas, na ordem das etapas (várias desde 28/11/2026): desenho, documento, selfie e código. */
+const methods = computed<AuthMethod[]>(() => props.auth?.methods ?? (props.auth?.method ? [props.auth.method] : []));
+const has = (m: AuthMethod) => methods.value.includes(m);
+const multi = computed(() => methods.value.length > 1);
+/** Fotos aceitas nesta visita (o estado da página só é recarregado depois). */
+const docDone = ref(false);
+const selfieDone = ref(false);
+const docOk = computed(() => docDone.value || !!(props.auth?.document?.front && props.auth.document.back));
+const selfieOk = computed(() => selfieDone.value || !!props.auth?.selfie?.photo);
 /** Assinatura manuscrita já desenhada nesta sessão (ou antes, pelo mesmo link). */
 const drawn = ref(props.recipient.has_signature && props.recipient.signature_type === 'draw');
 /** O desenho foi aberto pelo botão Assinar: ao adotar, a assinatura é concluída em seguida. */
@@ -221,8 +232,28 @@ const tokenError = ref<string | null>(null);
 const tokenSending = ref(false);
 const tokenSent = ref(!!props.auth?.token?.sent);
 const { wait: tokenWait, restart: restartTokenWait } = useCountdown(() => props.auth?.token?.resend_in);
-const tokenVia = computed(() => (method.value === 'email' ? 'por e-mail' : method.value === 'sms' ? 'por SMS' : 'pelo WhatsApp'));
-const usesToken = computed(() => method.value === 'email' || method.value === 'sms' || method.value === 'whatsapp');
+/** O código da assinatura (e-mail, SMS ou WhatsApp), quando uma das formas pede: é sempre a última etapa. */
+const tokenMethod = computed(() => props.auth?.token?.channel ?? null);
+const tokenVia = computed(() => (tokenMethod.value === 'email' ? 'por e-mail' : tokenMethod.value === 'sms' ? 'por SMS' : 'pelo WhatsApp'));
+const usesToken = computed(() => !!tokenMethod.value);
+/** A etapa que conclui: o código, senão a última câmera (que mostra a rubrica e o botão final), senão a confirmação. */
+const finalStep = computed(() => (usesToken.value ? 'token' : has('selfie') ? 'selfie' : has('document') ? 'document' : 'confirm'));
+/** O que cada forma pede de quem assina, para as frases da página. */
+const methodSteps = computed(() =>
+    methods.value
+        .map((m) =>
+            m === 'signature'
+                ? 'desenha sua assinatura'
+                : m === 'document'
+                  ? 'fotografa seu documento pessoal'
+                  : m === 'selfie'
+                    ? 'tira uma selfie com seu documento'
+                    : m === 'link'
+                      ? 'confirma'
+                      : `confirma com o código que enviaremos ${tokenVia.value}`,
+        ),
+);
+const joinSteps = (steps: string[]) => (steps.length > 1 ? `${steps.slice(0, -1).join(', ')} e ${steps[steps.length - 1]}` : (steps[0] ?? ''));
 /** Link pessoal: a assinatura só pede a confirmação na tela. */
 const linkConfirmOpen = ref(false);
 async function sendToken() {
@@ -249,16 +280,24 @@ function onCaptureClose() {
     // celular, da nova situação, com os downloads).
     router.reload({ only: ['auth', 'state', 'envelope'] });
 }
-function onCaptureDone() {
+/** Câmera concluída: na última etapa, assina; senão, segue para a próxima (a selfie, o código). */
+function onDocDone() {
     captureOpen.value = false;
+    docDone.value = true;
+    if (finalStep.value === 'document') submitFinish();
+    else finish();
+}
+function onSelfieDone() {
     selfieOpen.value = false;
-    submitFinish();
+    selfieDone.value = true;
+    if (finalStep.value === 'selfie') submitFinish();
+    else finish();
 }
 const hasFields = computed(() => fields.value.length > 0);
 // Termo da janela de assinatura: as iniciais só entram quando a janela as pede (envelopes com campos) ou quando o
 // documento tem campo Rubricar desta pessoa; na assinatura manuscrita só desenhada, não há iniciais.
 const adoptTerms = computed(() =>
-    method.value !== 'signature' || fields.value.some((f) => f.type === 'initials')
+    !has('signature') || fields.value.some((f) => f.type === 'initials')
         ? 'concordo que a assinatura e as iniciais sejam a representação eletrônica da minha assinatura e iniciais para todos os fins em que eu as utilizar em documentos, inclusive contratos juridicamente vinculativos.'
         : 'concordo que a assinatura desenhada seja a representação eletrônica da minha assinatura para todos os fins em que eu a utilizar em documentos, inclusive contratos juridicamente vinculativos.',
 );
@@ -310,6 +349,7 @@ const readyTitle = computed(() => {
 });
 const howText = computed(() => {
     const a = actionLabel.value;
+    if (multi.value) return `Leia o documento e selecione ${a}. Depois, você ${joinSteps(methodSteps.value)}.`;
     switch (method.value) {
         case 'link':
             return `Leia o documento e selecione ${a} para confirmar.`;
@@ -376,6 +416,10 @@ const stepsText = computed(() => {
     if (props.taxId && !taxIdValue.value) steps.push('digita seu CPF');
     if (initialsPending.value) steps.push(props.initials!.pages === 1 ? 'rubrica a página' : `rubrica as ${props.initials!.pages} páginas`);
     if (!steps.length) return howText.value;
+    if (multi.value) {
+        steps.push(...methodSteps.value);
+        return `Leia o documento e selecione ${a}. Depois, você ${joinSteps(steps)}.`;
+    }
     switch (method.value) {
         case 'link':
             steps.push('confirma');
@@ -417,6 +461,26 @@ const pending = computed(() => fields.value.filter((f) => f.required && !f.read_
 const ready = computed(() => pending.value.length === 0);
 /** Barra "Pronto para assinar?" no rodapé (com ela, no celular, o botão do cabeçalho some). */
 const barVisible = computed(() => ready.value && (started.value || !hasFields.value) && !locked.value && !doneInfo.value);
+/**
+ * Altura da barra de baixo, medida: o fim da página reserva o mesmo espaço, para a barra nunca cobrir o fim do documento
+ * nem o rodapé (no celular, a frase dos passos, a do termo e o CPF podem somar quatro ou cinco linhas). Até medir, a
+ * reserva fixa de antes.
+ */
+const bar = ref<HTMLElement | null>(null);
+const barHeight = ref(0);
+let barObserver: ResizeObserver | undefined;
+watch(
+    bar,
+    (el) => {
+        barObserver?.disconnect();
+        barHeight.value = 0;
+        if (!el || typeof ResizeObserver === 'undefined') return;
+        barObserver = new ResizeObserver(() => (barHeight.value = el.offsetHeight));
+        barObserver.observe(el);
+    },
+    { flush: 'post' },
+);
+onBeforeUnmount(() => barObserver?.disconnect());
 
 async function save(f: FieldInfo, value: string | null) {
     f.value = value;
@@ -452,7 +516,9 @@ async function adopt() {
         initialsPreview.value = sig.initials_image;
         if (finishAfterAdopt.value && ready.value) {
             finishAfterAdopt.value = false;
-            submitFinish();
+            // Com outras formas depois do desenho (documento, selfie, código), segue para a próxima etapa.
+            if (multi.value) finish();
+            else submitFinish();
         } else nextTick(goNext);
     } catch (e) {
         toast((e as Error).message, 'error');
@@ -476,29 +542,28 @@ function finish() {
         taxIdOpen.value = true;
         return;
     }
-    if (method.value === 'signature' && !drawn.value) {
+    // As formas na ordem das etapas (uma ou várias): desenho, documento, selfie e, por último, o código.
+    if (has('signature') && !drawn.value) {
         finishAfterAdopt.value = true;
         adoptOpen.value = true;
         return;
     }
-    if (usesToken.value) return openToken();
-    if (method.value === 'link') {
-        linkConfirmOpen.value = true;
+    // Fotos já aceitas (janela fechada antes de concluir, ou tiradas no celular): se esta câmera é a última etapa e a
+    // rubrica está pendente, ela abre em "aceita", com as iniciais junto do botão final; a rubrica nunca é confirmada sem
+    // aparecer.
+    if (has('document') && (!docOk.value || (finalStep.value === 'document' && initialsPending.value && !docDone.value))) {
+        if (!docOk.value && !props.auth?.document?.available) return toast('A verificação de documentos está indisponível no momento. Tente de novo mais tarde.', 'error');
+        captureOpen.value = true;
         return;
     }
-    if (method.value === 'document') {
-        const photosReady = !!(props.auth?.document?.front && props.auth.document.back);
-        if (!photosReady && !props.auth?.document?.available) return toast('A verificação de documentos está indisponível no momento. Tente de novo mais tarde.', 'error');
-        if (!photosReady || initialsPending.value) {
-            captureOpen.value = true;
-            return;
-        }
-    }
-    // Selfie já aceita (janela fechada antes de concluir, ou tirada no celular): com a rubrica pendente, a câmera abre
-    // em "Selfie aceita", que mostra as iniciais junto do botão final; a rubrica nunca é confirmada sem aparecer.
-    if (method.value === 'selfie' && (!props.auth?.selfie?.photo || initialsPending.value)) {
-        if (!props.auth?.selfie?.photo && !props.auth?.selfie?.available) return toast('A verificação da selfie está indisponível no momento. Tente de novo mais tarde.', 'error');
+    if (has('selfie') && (!selfieOk.value || (finalStep.value === 'selfie' && initialsPending.value && !selfieDone.value))) {
+        if (!selfieOk.value && !props.auth?.selfie?.available) return toast('A verificação da selfie está indisponível no momento. Tente de novo mais tarde.', 'error');
         selfieOpen.value = true;
+        return;
+    }
+    if (usesToken.value) return openToken();
+    if (has('link')) {
+        linkConfirmOpen.value = true;
         return;
     }
     if (initialsPending.value) {
@@ -508,6 +573,8 @@ function finish() {
     submitFinish();
 }
 function submitFinish(code?: string) {
+    // Um envio por vez: o Enter repetido no código ou o toque duplo no botão final não mandam a assinatura duas vezes.
+    if (finishing.value) return;
     finishing.value = true;
     // A rubrica (quando pedida) vai na mesma confirmação: a janela final mostrou as iniciais.
     router.post(route('signing.finish', props.token), { ...(code ? { code } : {}), ...(initialsPending.value ? { initials: true } : {}) }, {
@@ -551,7 +618,7 @@ const doneInfo = computed(() => {
 });
 const fieldStyle = (f: FieldInfo, scale: number) => ({ left: `${f.x * scale}px`, top: `${f.y * scale}px`, width: `${f.width * scale}px`, height: `${f.height * scale}px`, fontSize: `${Math.max(9, f.font_size * scale)}px` });
 /** Ajuda do campo do token: validade e, no e-mail, a caixa de spam. */
-const tokenHelp = computed(() => `O código vale por ${props.auth?.token?.ttl ?? 10} minutos.${method.value === 'email' ? ' Não chegou? Confira também a caixa de spam.' : ''}`);
+const tokenHelp = computed(() => `O código vale por ${props.auth?.token?.ttl ?? 10} minutos.${tokenMethod.value === 'email' ? ' Não chegou? Confira também a caixa de spam.' : ''}`);
 /**
  * Botão final das câmeras (documento pessoal e selfie): "Concluir assinatura", ou o da confirmação quando ela muda
  * ("Rubricar e assinar" com a rubrica junto, "Confirmar e aprovar" em outro papel).
@@ -561,8 +628,8 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
 
 <template>
     <Head :title="envelope.subject" />
-    <!-- Com a barra fixa de baixo, o espaço dela no fim da página: o rodapé (Verificar, Privacidade) não fica escondido -->
-    <div class="flex min-h-screen flex-col bg-surface-muted" :class="{ 'pb-44 sm:pb-36': barVisible }">
+    <!-- Com a barra fixa de baixo, o espaço dela no fim da página (a altura medida): o rodapé (Verificar, Privacidade) não fica escondido -->
+    <div class="flex min-h-screen flex-col bg-surface-muted" :class="{ 'pb-44 sm:pb-36': barVisible && !barHeight }" :style="barVisible && barHeight ? { paddingBottom: `${barHeight}px`, '--ods-bottom-bar': `${barHeight}px` } : undefined">
         <header class="sticky top-0 z-30 flex h-[70px] items-center gap-3 bg-brand-950 px-4 text-white sm:gap-4 sm:px-5">
             <AppLogo dark name="" />
             <div class="min-w-0 flex-1">
@@ -662,7 +729,6 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                         <template v-if="envelope.expires_at"><span aria-hidden="true">·</span><span>Expira em {{ formatDate(envelope.expires_at, false) }}</span></template>
                     </p>
                     <p v-if="envelope.message" class="mt-3 border-l-2 border-ink-100 pl-3 text-sm whitespace-pre-line text-ink-700">{{ envelope.message }}</p>
-                    <p v-if="recipient.private_message" class="mt-3 border-l-2 border-accent-300 pl-3 text-sm text-ink-700"><b class="font-semibold text-ink-900">Mensagem para você:</b> {{ recipient.private_message }}</p>
                     <!-- Com a barra de baixo à vista, a frase do termo fica só lá, ao lado do botão -->
                     <p v-if="!consented && !barVisible" class="mt-3 text-xs text-ink-700">
                         Ao continuar, você aceita o <button type="button" class="ods-hit text-accent-600 underline" @click="termOpen = true">termo de uso de assinatura eletrônica</button>.
@@ -708,7 +774,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                                 type="button"
                                 class="flex h-full w-full flex-col items-center justify-center rounded-[2px] text-[10px] font-semibold transition"
                                 :class="filled(f) ? 'border-l-2 border-accent-600 bg-transparent' : 'bg-accent-600 text-white hover:bg-accent-700'"
-                                :aria-label="f.type === 'signature' ? 'Assinar aqui' : 'Rubricar aqui'"
+                                :aria-label="filled(f) ? (f.type === 'signature' ? 'Assinatura aplicada' : 'Rubrica aplicada') + (hasSignature ? (f.type === 'signature' ? '. Trocar a assinatura' : '. Trocar a rubrica') : '') : f.type === 'signature' ? 'Assinar aqui' : 'Rubricar aqui'"
                                 @click="clickSignature(f)"
                             >
                                 <template v-if="filled(f)">
@@ -751,7 +817,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                             <input
                                 v-else
                                 class="h-full w-full rounded-[2px] border bg-accent-100/70 px-1"
-                                :class="f.required && !filled(f) ? 'border-accent-600' : 'border-ink-300'"
+                                :class="f.required && !filled(f) ? 'border-accent-600' : 'border-ink-500'"
                                 :value="f.value ?? ''"
                                 :readonly="f.read_only"
                                 :maxlength="f.max_length"
@@ -766,7 +832,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             </div>
 
             <!-- Barra de baixo: no celular, compacta (a frase e o botão na largura toda) para o documento continuar à vista -->
-            <div v-if="barVisible" class="fixed inset-x-0 bottom-0 z-20 border-t border-ink-100 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-modal sm:px-6 sm:py-4">
+            <div v-if="barVisible" ref="bar" class="fixed inset-x-0 bottom-0 z-20 border-t border-ink-100 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-modal sm:px-6 sm:py-4">
                 <div class="mx-auto flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6" :style="alignStyle">
                     <div class="flex items-start gap-3 sm:min-w-0 sm:flex-1 sm:items-center">
                         <UiIconAvatar v-if="method" :icon="AUTH_ICONS[method]" tone="accent" size="lg" class="max-sm:hidden" />
@@ -788,7 +854,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         </main>
 
         <footer class="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-t border-ink-100 bg-white px-4 py-3 text-xs text-ink-700 sm:px-6">
-            <a v-if="siteUrl" :href="siteUrl" target="_blank" rel="noopener" class="ods-hit hover:underline">Tecnologia {{ appName }}<span class="sr-only"> (abre em outra aba)</span></a><span v-else>Tecnologia {{ appName }}</span><a href="/verificar" class="ods-hit hover:underline">Verificar documento</a><a v-if="legal?.privacy_url" :href="legal.privacy_url" target="_blank" rel="noopener" class="ods-hit hover:underline">Privacidade<span class="sr-only"> (abre em outra aba)</span></a><span class="w-full sm:ml-auto sm:w-auto">Assinatura eletrônica · Lei 14.063/2020</span>
+            <a v-if="siteUrl" :href="siteUrl" target="_blank" rel="noopener" class="ods-hit hover:underline">Tecnologia {{ appName }}<span class="sr-only"> (abre em outra aba)</span></a><span v-else>Tecnologia {{ appName }}</span><a :href="route('verify.show')" class="ods-hit hover:underline">Verificar documento</a><a v-if="legal?.privacy_url" :href="legal.privacy_url" target="_blank" rel="noopener" class="ods-hit hover:underline">Privacidade<span class="sr-only"> (abre em outra aba)</span></a><span class="w-full sm:ml-auto sm:w-auto">Assinatura eletrônica · Lei 14.063/2020</span>
         </footer>
 
         <!-- Consentimento -->
@@ -799,11 +865,11 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 <p class="mb-2 font-semibold text-ink-900">Termo de uso de assinatura eletrônica</p>
                 <p>Ao continuar, você concorda em receber e assinar este documento em formato eletrônico e admite como válida a assinatura eletrônica feita nesta plataforma, como meio de comprovar a autoria e a integridade do documento (art. 10, § 2º, da MP nº 2.200-2/2001).</p>
                 <p class="mt-2">Registraremos seu e-mail, endereço IP, navegador, data e hora de cada ação e o resumo criptográfico (SHA-256) do documento, que constarão no certificado de conclusão.</p>
-                <p v-if="method === 'link'" class="mt-2">Este link é pessoal: o acesso por ele e a sua confirmação na tela registram a assinatura, que será incluída na trilha de assinaturas anexada ao fim do documento.</p>
-                <p v-else-if="method === 'signature'" class="mt-2">Você vai desenhar sua assinatura na tela; ela será incluída na trilha de assinaturas anexada ao fim do documento.</p>
-                <p v-else-if="usesToken" class="mt-2">Para confirmar a assinatura, enviaremos um código de 6 dígitos {{ tokenVia }} para {{ auth?.token?.masked }}.</p>
-                <p v-else-if="method === 'document'" class="mt-2">Para confirmar a assinatura, você vai fotografar a frente e o verso de um documento pessoal com foto pela câmera deste aparelho. As fotos ficam guardadas com segurança e são anexadas à trilha de assinaturas do documento assinado, que as partes recebem.</p>
-                <p v-else-if="method === 'selfie'" class="mt-2">Para confirmar a assinatura, você vai tirar uma selfie segurando um documento pessoal com foto, pela câmera da frente deste aparelho. A foto fica guardada com segurança e é anexada à trilha de assinaturas do documento assinado, que as partes recebem.</p>
+                <p v-if="has('link')" class="mt-2">Este link é pessoal: o acesso por ele e a sua confirmação na tela registram a assinatura, que será incluída na trilha de assinaturas anexada ao fim do documento.</p>
+                <p v-if="has('signature')" class="mt-2">Você vai desenhar sua assinatura na tela; ela será incluída na trilha de assinaturas anexada ao fim do documento.</p>
+                <p v-if="usesToken" class="mt-2">Para confirmar a assinatura, enviaremos um código de 6 dígitos {{ tokenVia }} para {{ auth?.token?.masked }}.</p>
+                <p v-if="has('document')" class="mt-2">Para confirmar a assinatura, você vai fotografar a frente e o verso de um documento pessoal com foto pela câmera deste aparelho. As fotos ficam guardadas com segurança e são anexadas à trilha de assinaturas do documento assinado, que as partes recebem.</p>
+                <p v-if="has('selfie')" class="mt-2">Para confirmar a assinatura, você vai tirar uma selfie segurando um documento pessoal com foto, pela câmera da frente deste aparelho. A foto fica guardada com segurança e é anexada à trilha de assinaturas do documento assinado, que as partes recebem.</p>
                 <p v-if="taxId" class="mt-2">Antes de assinar, você vai digitar o seu CPF (ou o CNPJ, se assinar por uma empresa), que constará na trilha de assinaturas.</p>
                 <p v-if="consentExtras" class="mt-2">{{ consentExtras }}</p>
                 <p class="mt-2">Você pode recusar a assinatura a qualquer momento pelo menu "Outras ações" e solicitar uma cópia em papel ao remetente.</p>
@@ -818,7 +884,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
         </UiModal>
 
         <!-- Adotar assinatura (aberta pelo Assinar: o botão já conclui a assinatura, com a rubrica junto quando pedida) -->
-        <UiModal v-model:open="adoptOpen" :title="method === 'signature' ? 'Assinatura manuscrita' : 'Adotar sua assinatura'" size="lg" @update:open="(v) => !v && (finishAfterAdopt = false)">
+        <UiModal v-model:open="adoptOpen" :title="has('signature') ? 'Assinatura manuscrita' : 'Adotar sua assinatura'" size="lg" @update:open="(v) => !v && (finishAfterAdopt = false)">
             <SignatureAdopt ref="adopter" :name="savedSignature?.full_name || recipient.name" :initials="savedSignature?.initials || recipient.initials" :preferred="savedSignature" :modes="method === 'signature' ? ['draw'] : undefined" />
             <InitialsNote v-if="finishAfterAdopt && initialsPending && initials" class="mt-4" :text="initials.text" :pages="initials.pages" :date="initials.date" />
             <p class="mt-4 text-xs text-ink-700">Ao selecionar {{ adoptButton }}, {{ adoptTerms }}</p>
@@ -852,7 +918,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
                 <UiResendButton class="mt-1" :wait="tokenWait" :sending="tokenSending" :sent="tokenSent" @resend="sendToken" />
             </form>
             <InitialsNote v-if="initialsPending && initials" class="mt-4" :text="initials.text" :pages="initials.pages" :date="initials.date" />
-            <p class="mt-4 border-t border-ink-100 pt-3 text-xs break-words text-ink-700">Não reconhece {{ method === 'email' ? 'este e-mail' : 'este número' }}? Fale com {{ envelope.sender.name }} ({{ envelope.sender.email }}).</p>
+            <p class="mt-4 border-t border-ink-100 pt-3 text-xs break-words text-ink-700">Não reconhece {{ tokenMethod === 'email' ? 'este e-mail' : 'este número' }}? Fale com {{ envelope.sender.name }} ({{ envelope.sender.email }}).</p>
             <template #footer>
                 <UiButton variant="ghost" @click="tokenOpen = false">Cancelar</UiButton>
                 <UiTooltip :text="codeHint(tokenCode)">
@@ -870,10 +936,10 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             :front="auth.document.front"
             :back="auth.document.back"
             :handoff-url="auth.document.handoff_url"
-            :confirm-label="captureConfirm"
-            :initials="initialsPending ? initials : null"
+            :confirm-label="finalStep === 'document' ? captureConfirm : 'Continuar'"
+            :initials="initialsPending && finalStep === 'document' ? initials : null"
             @close="onCaptureClose"
-            @done="onCaptureDone"
+            @done="onDocDone"
         />
 
         <!-- Selfie com documento: câmera frontal, rosto na moldura oval e documento ao lado -->
@@ -884,10 +950,10 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             :types="auth.selfie.types"
             :photo="auth.selfie.photo"
             :handoff-url="auth.selfie.handoff_url"
-            :confirm-label="captureConfirm"
-            :initials="initialsPending ? initials : null"
+            :confirm-label="finalStep === 'selfie' ? captureConfirm : 'Continuar'"
+            :initials="initialsPending && finalStep === 'selfie' ? initials : null"
             @close="onCaptureClose"
-            @done="onCaptureDone"
+            @done="onSelfieDone"
         />
 
         <!-- Documentos pedidos pelo remetente: enviados antes de assinar; aberta pelo botão de assinar, segue para a assinatura -->
@@ -917,7 +983,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             </template>
         </UiModal>
         <div v-if="finishing" class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-white/80" role="status">
-            <UiSpinner size="lg" />
+            <UiSpinner size="lg" decorative />
             <p class="font-medium text-ink-900">Finalizando a sua assinatura…</p>
         </div>
         <UiToaster />

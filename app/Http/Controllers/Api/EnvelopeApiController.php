@@ -64,9 +64,11 @@ class EnvelopeApiController extends Controller
     }
 
     /**
-     * Cria um envelope (multipart): files[], subject, message, recipients[i][name|email|type|routing_order|phone|channel|auth_method|require_tax_id|whatsapp_auth|sms_auth],
+     * Cria um envelope (multipart): files[], subject (opcional: sem ele, o nome do primeiro documento sem a extensão, como
+     * na tela Preparar), message, recipients[i][name|email|type|routing_order|phone|channel|auth_method|require_tax_id|whatsapp_auth|sms_auth],
      * fields[i][recipient_index|document_index|type|page|x|y|width|height|required]; send=true envia em seguida.
-     * auth_method (link|signature|email|sms|whatsapp|document|selfie): assinatura na trilha de assinaturas, sem campos; sem ele, cada
+     * auth_method (link|signature|email|sms|whatsapp|document|selfie), ou auth_methods[] com várias (link só sozinho, um código
+     * por pessoa): assinatura na trilha de assinaturas, sem campos; sem eles, cada
      * signatário precisa de um campo de assinatura (como antes). require_tax_id=1: o signatário digita o CPF ou o CNPJ
      * antes de assinar (sem ele, não é perguntado; na tela Preparar a opção vem marcada). sign_as[] (códigos de
      * Recipient::SIGN_AS; "other" com sign_as_label): papel na assinatura; initials=1: rubricar todas as páginas;
@@ -80,7 +82,7 @@ class EnvelopeApiController extends Controller
         $types = feature('docx_conversion', $request->user()) ? [...self::FILE_TYPES, 'doc', 'docx'] : self::FILE_TYPES;
         $unsupported = 'Formato não suportado. Use: '.implode(', ', $types).'.';
         $data = $request->validate([
-            'subject' => ['required', 'string', 'max:100'],
+            'subject' => ['nullable', 'string', 'max:100'],
             'message' => ['nullable', 'string', 'max:10000'],
             'signing_order' => ['boolean'],
             'files' => ['required', 'array', 'min:1', 'max:10'],
@@ -88,14 +90,18 @@ class EnvelopeApiController extends Controller
             'recipients' => ['required', 'array', 'min:1', 'max:50'],
             'recipients.*.name' => ['required', 'string', 'max:150'],
             // E-mail só para quem recebe por e-mail (o padrão): pelo WhatsApp ou SMS basta o celular, como na tela Preparar.
-            'recipients.*.email' => ['nullable', 'required_unless:recipients.*.channel,whatsapp,sms', 'email'],
+            // Mesmos limites da tela Preparar e do app (sem eles, um e-mail longo ou uma ordem fora do inteiro do banco
+            // viravam erro 500 em vez da mensagem de validação).
+            'recipients.*.email' => ['nullable', 'required_unless:recipients.*.channel,whatsapp,sms', 'email', 'max:190'],
             'recipients.*.type' => ['nullable', Rule::in(array_keys(Recipient::TYPES))],
-            'recipients.*.routing_order' => ['nullable', 'integer', 'min:1'],
+            'recipients.*.routing_order' => ['nullable', 'integer', 'min:1', 'max:50'],
             'recipients.*.phone' => ['nullable', 'required_if:recipients.*.channel,whatsapp,sms', 'string', 'max:30', Phone::rule()],
             'recipients.*.whatsapp_auth' => ['nullable', 'boolean'],
             'recipients.*.sms_auth' => ['nullable', 'boolean'],
             'recipients.*.channel' => ['nullable', 'in:email,whatsapp,sms'],
             'recipients.*.auth_method' => ['nullable', Rule::in(array_keys(Recipient::AUTH_METHODS))],
+            'recipients.*.auth_methods' => ['nullable', 'array', 'max:'.count(Recipient::AUTH_METHODS)],
+            'recipients.*.auth_methods.*' => ['string', Rule::in(array_keys(Recipient::AUTH_METHODS))],
             'recipients.*.require_tax_id' => ['nullable', 'boolean'],
             'recipients.*.sign_as' => ['nullable', 'array', 'max:'.Recipient::MAX_SIGN_AS],
             'recipients.*.sign_as.*' => ['string', Rule::in(array_keys(Recipient::SIGN_AS))],
@@ -126,10 +132,11 @@ class EnvelopeApiController extends Controller
 
         $e = $this->service->createDraft($request->user());
         try {
-            $e->update(['subject' => $data['subject'], 'message' => $data['message'] ?? null]);
+            // Sem subject, o addDocument dá ao envelope o nome do primeiro documento, sem a extensão.
+            $e->update(['subject' => $data['subject'] ?? null, 'message' => $data['message'] ?? null]);
             $docs = collect($request->file('files'))->map(fn ($f) => $this->service->addDocument($e, $f))->values();
             $this->service->syncRecipients($e, collect($data['recipients'])->map(fn ($r, $i) => ['type' => $r['type'] ?? 'signer', 'name' => $r['name'], 'email' => $r['email'] ?? null, 'routing_order' => $r['routing_order'] ?? $i + 1, 'phone' => $r['phone'] ?? null, 'whatsapp_auth' => (bool) ($r['whatsapp_auth'] ?? false), 'sms_auth' => (bool) ($r['sms_auth'] ?? false)]
-                + (isset($r['channel']) ? ['channel' => $r['channel']] : []) + (isset($r['auth_method']) ? ['auth_method' => $r['auth_method']] : []) + (isset($r['require_tax_id']) ? ['require_tax_id' => $r['require_tax_id']] : [])
+                + (isset($r['channel']) ? ['channel' => $r['channel']] : []) + (isset($r['auth_methods']) ? ['auth_methods' => $r['auth_methods']] : (isset($r['auth_method']) ? ['auth_method' => $r['auth_method']] : [])) + (isset($r['require_tax_id']) ? ['require_tax_id' => $r['require_tax_id']] : [])
                 // Papel na assinatura, rubrica e documentos pedidos (documentos só com a funcionalidade do plano).
                 + (isset($r['sign_as']) ? ['sign_as' => $r['sign_as'], 'sign_as_label' => $r['sign_as_label'] ?? null] : []) + (isset($r['initials']) ? ['initials' => $r['initials']] : [])
                 + (isset($r['attachment_requests']) && feature('signer_attachments') ? ['attachment_requests' => $r['attachment_requests']] : []))->all(), (bool) ($data['signing_order'] ?? false));

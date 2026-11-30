@@ -88,7 +88,7 @@ class MailNotificationTest extends TestCase
     {
         $sender = User::factory()->create(['name' => 'Rita Remetente']);
         $env = $this->sentEnvelope($sender, [
-            ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1, 'private_message' => 'Só para você'],
+            ['type' => 'signer', 'name' => 'Um', 'email' => 'um@teste.test', 'routing_order' => 1],
             ['type' => 'signer', 'name' => 'Dois', 'email' => 'dois@teste.test', 'routing_order' => 2],
             ['type' => 'cc', 'name' => 'Cópia', 'email' => 'copia@teste.test', 'routing_order' => 3],
         ]);
@@ -99,7 +99,6 @@ class MailNotificationTest extends TestCase
         $this->assertSame('Contrato de e-mail', $m->mailSubject);
         $this->assertSame('Rita Remetente enviou um documento para você assinar', $m->heading);
         $this->assertContains('Rita Remetente enviou “Contrato de e-mail” para você assinar.', $m->lines);
-        $this->assertContains(['label' => 'Mensagem para você', 'text' => 'Só para você'], $m->messages);
         $this->assertSame(['Rita Remetente', $sender->email, 'assinar'], [$m->fromName, $m->fromEmail, $m->icon]);
         $this->assertSame('Revisar e assinar', $m->actionText);
         $this->assertTrue($m->hasReplyTo($sender->email));
@@ -109,13 +108,12 @@ class MailNotificationTest extends TestCase
         $this->assertCount(0, $this->mailsTo('copia@teste.test'), 'a cópia só recebe na conclusão');
         $this->assertCount(0, $this->mailsTo($sender->email));
 
-        // Primeiro assina pelo link do e-mail → convite do segundo, com o token dele (sem a mensagem privada do primeiro).
+        // Primeiro assina pelo link do e-mail → convite do segundo, com o token dele.
         auth()->logout();
         $this->sign($this->tokenFrom($m), 'Um');
         $second = $this->mailsTo('dois@teste.test');
         $this->assertCount(1, $second);
         $this->assertSame($env->recipients->firstWhere('email', 'dois@teste.test')->id, Recipient::findByToken($this->tokenFrom($second[0]))?->id);
-        $this->assertSame([], array_filter($second[0]->messages, fn ($msg) => $msg['label'] === 'Mensagem para você'));
         $this->assertCount(1, $this->mailsTo('um@teste.test', 'Contrato'), 'quem já assinou não recebe outro convite');
     }
 

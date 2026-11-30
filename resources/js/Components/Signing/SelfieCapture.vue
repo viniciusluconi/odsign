@@ -10,6 +10,7 @@ import CaptureHandoff from '@/Components/Signing/CaptureHandoff.vue';
 import CaptureTips from '@/Components/Signing/CaptureTips.vue';
 import DocTypeChoice from '@/Components/Signing/DocTypeChoice.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
+import { useDialogFocus } from '@/composables/useDialogFocus';
 import { http } from '@/lib/http';
 import { CameraError, isMobileDevice, listCameras, openCamera, stopCamera, type CameraErrorKind, type CameraHandle } from '@/lib/idCapture';
 import { SelfieAnalyzer, VIDEO_POS_Y, captureSelfie, displayRect, selfieGuidance, selfieGuides, type CardSide, type SelfieReport } from '@/lib/selfieCapture';
@@ -43,6 +44,13 @@ const step = ref<Step>(props.photo ? 'done' : 'intro');
 const docType = ref<string>(props.photo?.type ?? 'rg');
 const taken = ref<(Captured & { preview?: string }) | null>(props.photo);
 const mobile = isMobileDevice();
+
+/** Janela de tela cheia, com o foco do kit (useDialogFocus), como o documento pessoal (IdDocumentCapture). */
+const root = ref<HTMLElement | null>(null);
+const { trapTab } = useDialogFocus(root, ref(true));
+watch(step, () => nextTick(() => root.value && !root.value.contains(document.activeElement) && root.value.focus({ preventScroll: true })));
+/** Fechada enquanto a câmera abria: a câmera que chegar depois é desligada na hora. */
+let unmounted = false;
 
 // ---------------------------------------------------------------- câmera
 const video = ref<HTMLVideoElement | null>(null);
@@ -90,6 +98,7 @@ async function start(deviceId?: string | null) {
     try {
         stopCamera(camera.value);
         const [handle, loaded] = await Promise.all([openCamera(deviceId, 'user'), analyzer.ready ? Promise.resolve(true) : analyzer.load()]);
+        if (unmounted) return stopCamera(handle);
         camera.value = handle;
         detector.value = loaded;
         cameras.value = await listCameras();
@@ -261,8 +270,13 @@ watch(step, (s) => {
 watch(
     () => props.photo,
     (p) => {
-        // Selfie tirada no celular: a página do computador recebe o resultado pela atualização periódica.
-        if (p && !taken.value) taken.value = p;
+        // Selfie tirada no celular: a página do computador recebe o resultado pela atualização periódica. Uma selfie nova
+        // (outra data) substitui a mostrada, inclusive a miniatura de uma tirada antes neste computador, que o servidor
+        // já trocou pela do celular.
+        if (p && p.captured_at !== taken.value?.captured_at) {
+            if (taken.value?.preview) URL.revokeObjectURL(taken.value.preview);
+            taken.value = p;
+        }
         if (p && step.value === 'handoff') step.value = 'done';
     },
 );
@@ -284,6 +298,7 @@ onMounted(() => {
     void analyzer.load().then((ok) => (detector.value = ok));
 });
 onBeforeUnmount(() => {
+    unmounted = true;
     stop();
     clearInterval(poll);
     clearInterval(clock);
@@ -311,7 +326,7 @@ const below = computed(() => Math.max(guides.value.face.y + guides.value.face.h,
 </script>
 
 <template>
-    <div class="fixed inset-0 z-[70] flex flex-col bg-brand-950 text-white" role="dialog" aria-modal="true" aria-label="Tirar a selfie com o documento">
+    <div ref="root" class="fixed inset-0 z-[70] flex flex-col bg-brand-950 text-white" role="dialog" aria-modal="true" aria-label="Tirar a selfie com o documento" tabindex="-1" @keydown="trapTab">
         <!-- Introdução, conclusão, erro da câmera e continuar no celular -->
         <CaptureCard v-if="step === 'intro' || step === 'done' || step === 'error' || step === 'handoff'" @close="close">
                 <template v-if="step === 'intro'">

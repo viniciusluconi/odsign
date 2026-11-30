@@ -146,7 +146,7 @@ class Notifier
             },
             fromName: $sender->name,
             fromEmail: $sender->email,
-            messages: [...self::message('Mensagem do remetente', $e->message), ...self::message('Mensagem para você', $r->private_message)],
+            messages: self::message('Mensagem do remetente', $e->message),
             details: self::details($e, $viewer ? 'Aguardando sua visualização' : ($verb === 'assinar' ? 'Aguardando sua assinatura' : 'Aguardando você '.$verb), null,
                 [...$extra, ...($e->expires_at ? [['label' => 'Disponível até', 'value' => Dates::date($e->expires_at)]] : [])]),
         ));

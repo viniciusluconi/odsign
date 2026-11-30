@@ -8,6 +8,7 @@ use App\Models\ApiToken;
 use App\Models\AuditEvent;
 use App\Models\EmailCode;
 use App\Models\Envelope;
+use App\Models\FeatureOverride;
 use App\Models\IdentityDocument;
 use App\Models\Integration;
 use App\Models\Plan;
@@ -16,6 +17,7 @@ use App\Models\SmsAction;
 use App\Models\SmsMessage;
 use App\Models\User;
 use App\Services\EnvelopeService;
+use App\Services\FeatureManager;
 use App\Services\Identity\IdDocumentClassifier;
 use App\Services\Identity\IdDocumentService;
 use App\Services\Identity\ImageAnalyzer;
@@ -33,6 +35,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 /**
@@ -334,6 +337,55 @@ class AuthMethodTest extends TestCase
         $this->assertStringContainsString('token enviado por SMS', $r->fresh()->methodLabel());
     }
 
+    public function test_auth_combination_rules(): void
+    {
+        $this->assertSame(['signature', 'document', 'sms'], Recipient::normalizeAuth(['sms', 'link', 'document', 'signature', 'sms']), 'na ordem das etapas, sem o link e sem repetir');
+        $this->assertSame(['selfie', 'email'], Recipient::normalizeAuth(['whatsapp', 'email', 'selfie']), 'um código por pessoa: o primeiro da ordem');
+        $this->assertSame(['link'], Recipient::normalizeAuth(['link']), 'o link vale sozinho');
+        $this->assertSame([], Recipient::normalizeAuth(['inventada', null]));
+    }
+
+    public function test_several_auth_methods_run_in_order_and_all_are_checked_before_signing(): void
+    {
+        $this->smsReady();
+        $plan = Plan::factory()->create(['max_sms_month' => 10]);
+        $sender = User::factory()->create(['account_id' => Account::factory()->create(['plan_id' => $plan->id])->id]);
+        $env = $this->draft($sender);
+        // A tela manda a lista; o link pessoal com outras formas sai e o desenho vira a primeira etapa.
+        $this->sendFromPrepare($env, [$this->signer(['auth_methods' => ['sms', 'document', 'link', 'signature'], 'phone' => '(11) 99234-5678'])])->assertSessionHasNoErrors();
+        $r = $env->recipients()->first();
+        $this->assertSame(['signature', 'document', 'sms'], $r->authMethods());
+        $this->assertSame('signature', $r->authMethod());
+        $this->assertSame('Assinatura manuscrita + Documento pessoal + Código por SMS', $r->authLabel());
+        $this->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->where('envelope.recipients.0.auth_methods', ['signature', 'document', 'sms']));
+
+        $t = $r->issueToken();
+        auth()->logout();
+        $this->get(route('signing.show', $t))->assertInertia(fn ($p) => $p->where('auth.method', 'signature')->where('auth.methods', ['signature', 'document', 'sms'])
+            ->where('auth.token.channel', 'sms')->where('auth.document.front', null));
+        $this->post(route('signing.consent', $t));
+        // O servidor confere todas, na ordem: desenho, documento e o código.
+        $this->post(route('signing.finish', $t))->assertSessionHasErrors('signature');
+        $this->postJson(route('signing.adopt', $t), ['type' => 'style', 'full_name' => 'Maria Teste', 'initials' => 'MT', 'signature' => self::PNG, 'font' => 'Allura'])->assertStatus(422);
+        $this->postJson(route('signing.adopt', $t), ['type' => 'draw', 'full_name' => 'Maria Teste', 'initials' => 'MT', 'signature' => self::PNG, 'initials_image' => self::PNG])->assertOk();
+        $this->post(route('signing.finish', $t))->assertSessionHasErrors('document');
+        $this->capture($t, 'selfie', $this->cardPhoto('front'))->assertStatus(422);
+        $this->capture($t, 'front', $this->cardPhoto('front'))->assertOk()->assertJson(['accepted' => true]);
+        $this->capture($t, 'back', $this->cardPhoto('back', 2))->assertOk()->assertJson(['accepted' => true]);
+        $this->post(route('signing.finish', $t))->assertSessionHasErrors('code');
+        $this->postJson(route('signing.token.send', $t))->assertOk();
+        $this->post(route('signing.finish', $t), ['code' => $this->lastSmsCode()])->assertRedirect(route('signing.show', $t));
+
+        $this->assertSame('completed', $env->fresh()->status);
+        $r->refresh();
+        $evidence = (string) $r->authEvidence();
+        foreach (['Assinatura manuscrita desenhada na tela', 'Documento pessoal', 'Token de 6 dígitos enviado por SMS'] as $text) {
+            $this->assertStringContainsString($text, $evidence);
+        }
+        $this->assertSame('Assinatura desenhada na tela + Documento pessoal fotografado + Código por SMS', Trail::sealMethod($r, true));
+        $this->assertSame(['signature', 'document', 'sms'], AuditEvent::where('envelope_id', $env->id)->where('action', 'signed')->value('meta')['auth_methods']);
+    }
+
     public function test_email_token_is_sent_by_email_at_signing_and_confirms_the_signature(): void
     {
         Mail::fake();
@@ -598,6 +650,87 @@ class AuthMethodTest extends TestCase
         $this->get(route('envelopes.show', $env))->assertInertia(fn ($p) => $p->has('envelope.recipients.0.identity_documents', 1));
         $this->get(route('envelopes.identity', [$env, $doc]))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
         $this->assertSame(1, $viewed());
+    }
+
+    public function test_document_is_unavailable_when_switched_off_for_the_account_without_blaming_the_plan(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('authMethods.document.available', true)->where('authMethods.document.reason', null));
+
+        // Funcionalidade de base (em todos os planos): só o Superadmin a desliga, para a conta ou para a pessoa. O motivo
+        // não pode mandar o cliente trocar de plano.
+        FeatureOverride::create(['feature_key' => 'auth_document', 'scope' => 'account', 'scope_id' => $sender->account_id, 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('authMethods.document.available', false)->where('authMethods.document.reason', 'não está liberada para a sua conta.'));
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasErrors('envelope');
+        $this->assertStringContainsString('A autenticação por documento pessoal está indisponível: não está liberada para a sua conta. Escolha outra forma de autenticação.', session('errors')->get('envelope')[0]);
+        $this->assertSame('created', $env->fresh()->status);
+    }
+
+    public function test_identity_capture_and_qr_code_only_while_the_document_signer_can_still_sign(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document']), $this->signer(['name' => 'João Teste', 'email' => 'joao@teste.test'])])->assertSessionHasNoErrors();
+        $maria = $env->recipients()->where('email', 'maria@teste.test')->first();
+        $joao = $env->recipients()->where('email', 'joao@teste.test')->first();
+        [$tm, $tj] = [$maria->issueToken(), $joao->issueToken()];
+        auth()->logout();
+
+        // Quem assina de outra forma (manuscrita) não tem câmera do documento nem QR Code.
+        $this->post(route('signing.consent', $tj));
+        $this->capture($tj, 'front', $this->cardPhoto('front'))->assertNotFound();
+        $this->get(route('signing.qrcode', $tj))->assertNotFound();
+        $this->assertSame(0, IdentityDocument::count());
+
+        $this->post(route('signing.consent', $tm));
+        $this->capture($tm, 'front', $this->cardPhoto('front'))->assertOk()->assertJson(['accepted' => true]);
+        $this->capture($tm, 'back', $this->cardPhoto('back', 2))->assertOk()->assertJson(['accepted' => true]);
+        $this->post(route('signing.finish', $tm))->assertRedirect(route('signing.show', $tm));
+        $this->assertSame('signed', $maria->fresh()->status);
+        $front = IdentityDocument::where('recipient_id', $maria->id)->where('side', 'front')->sole();
+
+        // Depois de assinar, as fotos que autenticaram a assinatura não mudam mais, e o QR Code sai do ar.
+        $this->capture($tm, 'front', $this->cardPhoto('back', 4))->assertStatus(422)->assertJsonValidationErrors('envelope');
+        $this->assertSame([$front->id, $front->sha256], [IdentityDocument::where('recipient_id', $maria->id)->where('side', 'front')->sole()->id, $front->fresh()->sha256]);
+        $this->get(route('signing.qrcode', $tm))->assertNotFound();
+        $this->assertSame(2, AuditEvent::where('envelope_id', $env->id)->where('action', 'identity_document_captured')->count());
+    }
+
+    public function test_identity_photo_is_served_only_through_its_own_envelope(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
+        $t = $env->recipients()->first()->issueToken();
+        $this->post(route('signing.consent', $t));
+        $this->capture($t, 'front', $this->cardPhoto('front'))->assertJson(['accepted' => true]);
+        $doc = IdentityDocument::sole();
+
+        // Outro envelope do mesmo remetente (que ele gerencia): a foto não sai por ele, e nada entra na trilha.
+        $other = $this->draft($sender);
+        $this->get(route('envelopes.identity', [$other, $doc]))->assertNotFound();
+        $this->assertSame(0, AuditEvent::where('action', 'identity_document_viewed')->count());
+    }
+
+    public function test_document_attempts_are_limited_per_signer(): void
+    {
+        $sender = User::factory()->create();
+        $env = $this->draft($sender);
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'document'])])->assertSessionHasNoErrors();
+        $r = $env->recipients()->first();
+        $t = $r->issueToken();
+        auth()->logout();
+        $this->post(route('signing.consent', $t));
+
+        for ($i = 0; $i < IdDocumentService::MAX_ATTEMPTS; $i++) {
+            RateLimiter::hit("identity-capture:{$r->id}", 3600);
+        }
+        $this->capture($t, 'front', $this->cardPhoto('front'))->assertOk()->assertJson(['accepted' => false, 'side' => 'front', 'reason' => 'rate_limit'])
+            ->assertJsonPath('message', fn ($m) => str_starts_with($m, 'Muitas tentativas seguidas.'));
+        $this->assertSame(0, IdentityDocument::count(), 'nada guardado além do limite');
+        $this->assertSame(0, AuditEvent::where('envelope_id', $env->id)->where('action', 'identity_document_captured')->count());
     }
 
     // ---------------------------------------------------------------- downloads do envelope concluído

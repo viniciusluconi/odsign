@@ -55,7 +55,7 @@
     // Falha do armazenamento (S3 fora do ar) interrompe a geração com DocumentStorageException: a conclusão é refeita
     // depois (envelopes:process-schedules), em vez de gravar o documento assinado sem a assinatura desenhada.
     $signature = function ($r) use ($envelope, $storage) {
-        $drawn = $r->signature_path && $r->type !== 'viewer' && ($r->authMethod() === null || $r->authMethod() === 'signature' || $envelope->fields->where('recipient_id', $r->id)->whereIn('type', ['signature', 'initials'])->isNotEmpty());
+        $drawn = $r->signature_path && $r->type !== 'viewer' && ($r->authMethod() === null || $r->hasAuth('signature') || $envelope->fields->where('recipient_id', $r->id)->whereIn('type', ['signature', 'initials'])->isNotEmpty());
         if (! $drawn) {
             return null;
         }
@@ -442,7 +442,7 @@
             @endforeach
             @if ($sig)
                 @php
-                    [$what, $how] = match ($r->authMethod() === 'signature' ? 'draw' : $r->signature_type) {
+                    [$what, $how] = match ($r->hasAuth('signature') ? 'draw' : $r->signature_type) {
                         'style' => ['Assinatura adotada', 'Estilo pré-selecionado, adotado em'],
                         'upload' => ['Assinatura carregada', 'Imagem carregada em'],
                         default => ['Assinatura desenhada', 'Desenhada na tela em'],

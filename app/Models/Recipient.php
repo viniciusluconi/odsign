@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class Recipient extends Model
@@ -100,6 +101,7 @@ class Recipient extends Model
         'sms_auth' => 'boolean',
         'require_tax_id' => 'boolean',
         'sign_as' => 'array',
+        'auth_methods' => 'array',
         'initials' => 'boolean',
         'initialed_at' => 'datetime',
         'attachment_requests' => 'array',
@@ -164,6 +166,12 @@ class Recipient extends Model
         'selfie' => 'Selfie com documento',
     ];
 
+    /**
+     * Ordem das etapas na assinatura quando há várias formas (28/11/2026): desenhar, fotografar o documento, a selfie e,
+     * por último, o código (que conclui). O link pessoal vale sozinho.
+     */
+    public const AUTH_ORDER = ['signature', 'document', 'selfie', 'email', 'sms', 'whatsapp', 'link'];
+
     /** Formas que guardam fotos (identity_documents): frente e verso do documento, ou a selfie com o documento. */
     public const PHOTO_METHODS = ['document', 'selfie'];
 
@@ -218,7 +226,7 @@ class Recipient extends Model
             $this->sms_auth ? 'confirmação por código por SMS' : null,
             $this->access_code ? 'código de acesso' : null,
         ]);
-        $auth = match ($this->authMethod()) {
+        $auth = implode('; ', array_map(fn ($m) => match ($m) {
             'link' => 'assinatura confirmada pelo link pessoal',
             'signature' => 'assinatura manuscrita desenhada na tela',
             'email' => 'assinatura confirmada por token enviado por e-mail',
@@ -226,8 +234,7 @@ class Recipient extends Model
             'whatsapp' => 'assinatura confirmada por token enviado pelo WhatsApp',
             'document' => 'documento pessoal (frente e verso) fotografado pela câmera',
             'selfie' => 'selfie com o documento pessoal fotografada pela câmera frontal',
-            default => null,
-        };
+        }, $this->authMethods())) ?: null;
         if ($this->requiresTaxId() && $this->tax_id) {
             $auth = ($auth ? $auth.'; ' : '').TaxId::label($this->tax_id).' informado antes de assinar';
         }
@@ -241,9 +248,82 @@ class Recipient extends Model
      */
     public function authMethod(): ?string
     {
-        $method = $this->attributes['auth_method'] ?? null;
+        return $this->authMethods()[0] ?? null;
+    }
 
-        return $this->signs() && is_string($method) && isset(self::AUTH_METHODS[$method]) ? $method : null;
+    /**
+     * Formas de autenticação do signatário, na ordem das etapas (AUTH_ORDER). Destinatário anterior à lista: só a
+     * principal (auth_method). Vazio: quem não assina ou quem assina pelos campos posicionados (fluxo antigo).
+     *
+     * @return list<string>
+     */
+    public function authMethods(): array
+    {
+        if (! $this->signs()) {
+            return [];
+        }
+        $list = $this->auth_methods;
+        if (! is_array($list) || ! $list) {
+            $list = [$this->attributes['auth_method'] ?? null];
+        }
+
+        return self::normalizeAuth($list);
+    }
+
+    public function hasAuth(string $method): bool
+    {
+        return in_array($method, $this->authMethods(), true);
+    }
+
+    /**
+     * Combinação válida, na ordem das etapas: só formas conhecidas, sem repetir; o link pessoal só vale sozinho (com outra
+     * forma, sai); um código por pessoa (o primeiro da ordem: e-mail, SMS, WhatsApp).
+     *
+     * @param  array<int, mixed>  $methods
+     * @return list<string>
+     */
+    public static function normalizeAuth(array $methods): array
+    {
+        $picked = array_values(array_filter(self::AUTH_ORDER, fn ($m) => in_array($m, $methods, true)));
+        if (count($picked) > 1) {
+            $picked = array_values(array_diff($picked, ['link']));
+        }
+        $token = null;
+
+        return array_values(array_filter($picked, function ($m) use (&$token) {
+            if (! isset(self::TOKEN_METHODS[$m])) {
+                return true;
+            }
+            if ($token) {
+                return false;
+            }
+            $token = $m;
+
+            return true;
+        }));
+    }
+
+    /**
+     * A coluna auth_methods já existe (migração de 28/11/2026). Até a migração rodar, gravar só a forma principal: o
+     * código novo não pode quebrar o salvar enquanto o banco não tem a coluna.
+     */
+    public static function storesAuthList(): bool
+    {
+        static $has = null;
+
+        return $has ??= Schema::hasColumn('recipients', 'auth_methods');
+    }
+
+    /** O código de 6 dígitos da assinatura (e-mail, SMS ou WhatsApp), quando uma das formas pede. */
+    public function tokenMethod(): ?string
+    {
+        foreach ($this->authMethods() as $m) {
+            if (isset(self::TOKEN_METHODS[$m])) {
+                return $m;
+            }
+        }
+
+        return null;
     }
 
     public function signs(): bool
@@ -364,13 +444,13 @@ class Recipient extends Model
     /** Token de 6 dígitos pedido na hora de assinar: por e-mail ou pelo celular (SMS ou WhatsApp). */
     public function usesToken(): bool
     {
-        return isset(self::TOKEN_METHODS[(string) $this->authMethod()]);
+        return $this->tokenMethod() !== null;
     }
 
     /** Token pelo celular (SMS ou WhatsApp): exige o celular do destinatário. */
     public function usesMobileToken(): bool
     {
-        return in_array($this->authMethod(), ['sms', 'whatsapp'], true);
+        return in_array($this->tokenMethod(), ['sms', 'whatsapp'], true);
     }
 
     /** Para onde vai o token de assinatura: o e-mail (token por e-mail) ou o celular (SMS e WhatsApp). */
@@ -380,13 +460,13 @@ class Recipient extends Model
             return null;
         }
 
-        return $this->authMethod() === 'email' ? ($this->email ?: null) : ($this->phone ?: null);
+        return $this->tokenMethod() === 'email' ? ($this->email ?: null) : ($this->phone ?: null);
     }
 
     /** Destino do token parcialmente oculto, para a tela de assinatura e a trilha. */
     public function tokenDestinationMasked(): string
     {
-        return $this->authMethod() === 'email' ? self::maskEmail($this->email) : Phone::mask($this->phone);
+        return $this->tokenMethod() === 'email' ? self::maskEmail($this->email) : Phone::mask($this->phone);
     }
 
     /** "ma***@empresa.com.br": as duas primeiras letras do usuário e o domínio. */
@@ -400,17 +480,21 @@ class Recipient extends Model
         return mb_substr($user, 0, min(2, max(1, mb_strlen($user) - 1))).'***@'.$domain;
     }
 
+    /** "Assinatura manuscrita", ou as formas juntas: "Assinatura manuscrita + Selfie com documento + Código por SMS". */
     public function authLabel(): ?string
     {
-        $method = $this->authMethod();
-
-        return $method ? self::AUTH_METHODS[$method] : null;
+        return implode(' + ', array_map(fn ($m) => self::AUTH_METHODS[$m], $this->authMethods())) ?: null;
     }
 
-    /** Como a assinatura foi autenticada, para a trilha de assinaturas e o comprovante. */
+    /** Como a assinatura foi autenticada, para a trilha de assinaturas e o comprovante (as formas, separadas por ";"). */
     public function authEvidence(): ?string
     {
-        return match ($this->authMethod()) {
+        return implode('; ', array_filter(array_map(fn ($m) => $this->authEvidenceFor($m), $this->authMethods()))) ?: null;
+    }
+
+    protected function authEvidenceFor(string $method): ?string
+    {
+        return match ($method) {
             'link' => 'Acesso pelo link pessoal enviado por '.$this->channelLabel().' e assinatura confirmada na tela',
             'signature' => 'Assinatura manuscrita desenhada na tela',
             'email' => 'Token de 6 dígitos enviado por e-mail para '.self::maskEmail($this->email).' e confirmado na assinatura',

@@ -206,7 +206,10 @@ class OpenApiSpec
                         **Forma de autenticação.** Com `auth_method`, a assinatura vai para a trilha de assinaturas
                         anexada ao fim do PDF assinado e não é preciso posicionar campos. Sem `auth_method`, cada
                         signatário (`signer` ou `in_person_signer`) precisa de pelo menos um campo `signature` em
-                        `fields` (fluxo por campos).
+                        `fields` (fluxo por campos). Para combinar formas, use `auth_methods[]` no lugar de
+                        `auth_method` (ex.: `recipients[0][auth_methods][]=signature` e
+                        `recipients[0][auth_methods][]=selfie`): quem assina passa por todas, na ordem desenho, documento,
+                        selfie e código. O link pessoal vale só sozinho e há um código por pessoa (e-mail, SMS ou WhatsApp).
 
                         **CPF ou CNPJ.** Com `require_tax_id=1`, o signatário digita o CPF (ou o CNPJ, se assina por
                         uma empresa) antes de assinar; os dígitos verificadores são conferidos e o número sai em
@@ -595,7 +598,8 @@ class OpenApiSpec
                     'channel' => ['$ref' => '#/components/schemas/Channel'],
                     'whatsapp_auth' => ['type' => 'boolean', 'description' => 'Código pelo WhatsApp para **abrir** o documento (opção antiga; prefira `auth_method`).'],
                     'sms_auth' => ['type' => 'boolean', 'description' => 'Código por SMS para **abrir** o documento (opção antiga; prefira `auth_method`).'],
-                    'auth_method' => ['oneOf' => [['$ref' => '#/components/schemas/AuthMethod'], ['type' => 'null']], 'description' => '`null` para quem não assina (cc, viewer) e para quem assina pelos campos.'],
+                    'auth_method' => ['oneOf' => [['$ref' => '#/components/schemas/AuthMethod'], ['type' => 'null']], 'description' => 'A primeira forma de autenticação (a primeira etapa). `null` para quem não assina (cc, viewer) e para quem assina pelos campos.'],
+                    'auth_methods' => ['type' => ['array', 'null'], 'items' => ['$ref' => '#/components/schemas/AuthMethod'], 'description' => 'Todas as formas de autenticação, na ordem das etapas (desenho, documento, selfie, código). `null` para quem não assina e para quem assina pelos campos.'],
                     'auth_label' => ['type' => ['string', 'null'], 'description' => 'Nome da forma de autenticação ('.implode(', ', Recipient::AUTH_METHODS).').'],
                     'require_tax_id' => ['type' => ['boolean', 'null'], 'description' => 'Pede o CPF ou o CNPJ antes de assinar. `null` para quem não assina e para quem foi criado sem a opção (não é perguntado).'],
                     'tax_id' => ['type' => ['string', 'null'], 'description' => 'CPF ou CNPJ informado pelo signatário, com a pontuação (`123.456.789-09`, `12.345.678/0001-95` ou o CNPJ alfanumérico `12.ABC.345/01DE-35`).'],
@@ -605,7 +609,6 @@ class OpenApiSpec
                     'initials' => ['type' => 'boolean', 'description' => 'Rubrica todas as páginas (um clique antes de assinar; as iniciais saem no canto de cada página do documento assinado).'],
                     'initialed_at' => $date('Quando rubricou as páginas.'),
                     'attachment_requests' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/AttachmentRequest'], 'description' => 'Documentos pedidos a quem assina, enviados antes de assinar. Os arquivos ficam no app, com quem gerencia o envelope; a trilha lista o nome e o SHA-256 de cada um.'],
-                    'private_message' => ['type' => ['string', 'null']],
                     'color_index' => ['type' => ['integer', 'null'], 'description' => 'Cor do destinatário no app.'],
                     'sent_at' => $date('Convite enviado.'),
                     'delivered_at' => $date('Primeira abertura.'),
@@ -687,9 +690,9 @@ class OpenApiSpec
             ],
             'CreateEnvelopeRequest' => [
                 'type' => 'object',
-                'required' => ['subject', 'files[]', 'recipients'],
+                'required' => ['files[]', 'recipients'],
                 'properties' => [
-                    'subject' => ['type' => 'string', 'maxLength' => 100, 'description' => 'Assunto do envelope (vai no convite).'],
+                    'subject' => ['type' => 'string', 'maxLength' => 100, 'description' => 'Assunto do envelope (vai no convite). Sem ele, o nome do primeiro documento, sem a extensão (como na tela Preparar).'],
                     'message' => ['type' => 'string', 'maxLength' => 10000, 'description' => 'Mensagem para todos os destinatários.'],
                     'signing_order' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 0, 'description' => '`1` segue a ordem de `routing_order` (um de cada vez); `0` envia a todos ao mesmo tempo.'],
                     'files[]' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 10, 'items' => ['type' => 'string', 'format' => 'binary'], 'description' => 'De 1 a 10 arquivos PDF, JPG, PNG, DOC ou DOCX, até 25 MB cada. Imagens viram páginas em PDF; DOC e DOCX são convertidos para PDF só quando a conversão está incluída no plano da conta (sem ela, 422).'],
@@ -703,12 +706,13 @@ class OpenApiSpec
                 'required' => ['name'],
                 'properties' => [
                     'name' => ['type' => 'string', 'maxLength' => 150],
-                    'email' => ['type' => 'string', 'format' => 'email', 'description' => 'Obrigatório para quem recebe por e-mail (`channel=email`, o padrão). Quem recebe pelo WhatsApp ou SMS (`channel=whatsapp` ou `sms`) dispensa o e-mail.'],
+                    'email' => ['type' => 'string', 'format' => 'email', 'maxLength' => 190, 'description' => 'Obrigatório para quem recebe por e-mail (`channel=email`, o padrão). Quem recebe pelo WhatsApp ou SMS (`channel=whatsapp` ou `sms`) dispensa o e-mail.'],
                     'type' => ['$ref' => '#/components/schemas/RecipientType'],
-                    'routing_order' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Ordem de assinatura (padrão: a posição na lista). Vale com `signing_order=1`.'],
+                    'routing_order' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'description' => 'Ordem de assinatura (padrão: a posição na lista). Vale com `signing_order=1`.'],
                     'phone' => ['type' => 'string', 'maxLength' => 30, 'description' => 'Celular com DDD (`11987654321`); fora do Brasil, `+` e o código do país. Obrigatório com `channel=whatsapp` ou `sms`.'],
                     'channel' => ['$ref' => '#/components/schemas/Channel'],
                     'auth_method' => ['$ref' => '#/components/schemas/AuthMethod'],
+                    'auth_methods' => ['type' => 'array', 'maxItems' => count(Recipient::AUTH_METHODS), 'items' => ['$ref' => '#/components/schemas/AuthMethod'], 'description' => 'Várias formas de autenticação, no lugar de `auth_method` (ex.: `recipients[0][auth_methods][]=signature`). O link pessoal vale só sozinho e há um código por pessoa.'],
                     'require_tax_id' => ['type' => 'integer', 'enum' => [0, 1], 'default' => 0, 'description' => '`1`: o signatário digita o CPF ou o CNPJ (com conferência dos dígitos) antes de assinar, e o número vai para a trilha de assinaturas. Na tela Preparar do app a opção vem marcada.'],
                     'sign_as' => ['type' => 'array', 'maxItems' => Recipient::MAX_SIGN_AS, 'items' => ['$ref' => '#/components/schemas/SignAs'], 'description' => 'Papéis na assinatura, como `recipients[0][sign_as][]=party` e `recipients[0][sign_as][]=surety` (parte e fiador). Até '.Recipient::MAX_SIGN_AS.' qualificações, ou uma ação sozinha (`approve`, `ratify`, `receipt`). `witness` sempre pede o CPF.'],
                     'sign_as_label' => ['type' => 'string', 'maxLength' => 60, 'description' => 'Texto do papel `other` (ex.: `Síndico`).'],
@@ -929,7 +933,7 @@ class OpenApiSpec
                 'name' => 'Maria Souza', 'email' => 'maria@exemplo.com.br', 'routing_order' => 1,
                 'status' => $delivered ? 'delivered' : 'sent', 'status_label' => Recipient::STATUS_LABELS[$delivered ? 'delivered' : 'sent'],
                 'has_access_code' => false, 'phone' => null, 'channel' => 'email', 'whatsapp_auth' => false, 'sms_auth' => false,
-                'auth_method' => 'email', 'auth_label' => Recipient::AUTH_METHODS['email'], 'require_tax_id' => true, 'tax_id' => null, 'sign_as' => ['party'], 'sign_as_label' => null, 'sign_as_text' => 'Parte', 'initials' => false, 'initialed_at' => null, 'attachment_requests' => [], 'private_message' => null, 'color_index' => 0,
+                'auth_method' => 'email', 'auth_methods' => ['email'], 'auth_label' => Recipient::AUTH_METHODS['email'], 'require_tax_id' => true, 'tax_id' => null, 'sign_as' => ['party'], 'sign_as_label' => null, 'sign_as_text' => 'Parte', 'initials' => false, 'initialed_at' => null, 'attachment_requests' => [], 'color_index' => 0,
                 'sent_at' => '2026-11-11T13:05:12+00:00', 'delivered_at' => $delivered ? '2026-11-11T13:40:02+00:00' : null,
                 'signed_at' => null, 'declined_at' => null, 'decline_reason' => null,
             ]],

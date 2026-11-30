@@ -30,7 +30,7 @@ oferecem a foto do rosto com o documento; a orientação de captura segue o padr
 | `IdDocumentService::selfieAvailable()` | Só o detector (o OCR é extra). |
 | `SigningController::identityCapture` | Mesma rota (`signing.identity.store`): para `selfie`, `side` precisa ser `selfie`; para `document`, frente ou verso. Termo aceito antes (mensagem própria da selfie); mesma validação do arquivo. `qrCode` vale para as duas formas (continuar no celular). |
 | `SigningService` | `authenticate()`: `selfie` exige a selfie aceita (erro em `selfie`). `authState()`: `selfie` com `available`, `types`, `photo` (tipo, rótulo e data) e `handoff_url`. |
-| `EnvelopeService` | `authOptions()`: `selfie` indisponível sem `feature('auth_selfie')` ("não está incluída no seu plano.") ou sem o detector ("a detecção de rosto não está instalada no servidor."); `sendErrors` barra o envio ("A autenticação por selfie com documento está indisponível: …"). `syncRecipients`: as fotos valem para a pessoa e a forma em que foram tiradas (trocar documento por selfie, ou o contrário, também apaga). |
+| `EnvelopeService` | `authOptions()`: `selfie` indisponível sem `feature('auth_selfie')` (segue o plano desde 30/11/2026, fora do Starter: "faz parte do plano Team." com o cadeado de `PlanLocks`; ajuste da conta ou do usuário: "não está liberada para a sua conta.") ou sem o detector ("a detecção de rosto não está instalada no servidor."); `sendErrors` barra o envio ("A autenticação por selfie com documento está indisponível: …"). `syncRecipients`: as fotos valem para a pessoa e a forma em que foram tiradas (trocar documento por selfie, ou o contrário, também apaga). |
 | `Recipient` | `authEvidence()` (`selfieEvidence`: tipo reconhecido "… reconhecido pelo texto impresso" ou o escolhido, "rosto e documento fotografados juntos pela câmera frontal do navegador, com o rosto detectado na moldura e o documento ao lado") e `methodLabel()` ("selfie com o documento pessoal fotografada pela câmera frontal"). |
 | `resources/views/pdf/certificate.blade.php` | Selo com o método "Selfie com documento pessoal"; em **Anexos de autenticação**, "Selfie com documento · Nome" e "Tirada pela câmera frontal do navegador em …", com a foto num quadro alto, "Selfie · TIPO", "Rosto detectado na moldura e documento ao lado" e o SHA-256 abreviado. |
 | `EnvelopeController::show`/`identityDocument` | A selfie aparece em `identity_documents` (lado "Selfie com documento"); a visualização registra "… visualizou a selfie com o documento pessoal de …" e o arquivo sai como `selfie-com-documento.jpg`. Mesmas regras: só remetente ou administrador, nunca no "acessar como". |
@@ -72,7 +72,8 @@ oferecem a foto do rosto com o documento; a orientação de captura segue o padr
   no lado maior, com `guides` (rosto e cartão em frações da foto, já no sentido da foto) e as medidas em `meta`.
 - Reaproveitado do documento pessoal: `CameraErrorPanel.vue` (erros da câmera e como permitir), `CaptureHandoff.vue`
   (QR Code e link pessoal, atualização a cada 4 s), o fechamento por Esc, a câmera parada com a aba escondida e a
-  reabertura pelo **Tentar de novo**.
+  reabertura pelo **Tentar de novo**. A selfie que chega pela atualização (tirada no celular) com outra data substitui
+  a mostrada em **Selfie aceita**, inclusive a miniatura de uma tirada antes no computador.
 
 ## Regras importantes
 
@@ -112,9 +113,53 @@ vazia), selfie aceita, cifrada, nos Anexos, vista pelo remetente com registro (c
 (sem rosto, rosto pequeno, sem documento, escura) sem guardar nem registrar, aceita sem OCR e sem a moldura informada,
 só o signatário da selfie envia a selfie (documento pessoal: 422 em `side`; link pessoal: 404), moldura e `meta`
 malformados ignorados, nada muda depois de assinar (422 `envelope`), limite de 30 tentativas por hora (`rate_limit`, nada
-guardado nem registrado), troca selfie → documento na correção descarta a foto, funcionalidade desligada.
+guardado nem registrado), troca selfie → documento na correção descarta a foto, funcionalidade desligada (padrão
+global) e funcionalidade do plano (desde 30/11/2026: fora do plano, cadeado com o plano mais barato; ajuste da conta desliga em Preparar, no envio e no
+`GET /api/v1/account`, com o motivo "não está liberada para a sua conta.").
 
 ## Integridade
+
+### Revisão do módulo (28/11/2026 01:46)
+
+Revisados: `FeatureManager` (`BASE`, `enabled`, `enabledForAccount`, `forPlan`), `EnvelopeService` (`authOptions`,
+`sendErrors`, `syncRecipients`, `duplicate`), `SendingCapabilities` (app do iPhone e `GET /api/v1/account`),
+`SigningController::identityCapture`/`qrCode` e as rotas (`throttle`), `IdDocumentService` (`captureSelfie`,
+`findCard`, `hintRect`, `store`, `forget`, `reject`), `FaceDetector`, `SigningService` (`finish`, `authenticate`,
+`authState`, `assertCanAct`), `EnvelopeController` (`show`/`identityDocument`), `IdentityDocument`, `Recipient`
+(`selfieEvidence`), `Trail` (`sealMethod`, `photo`), `pdf/certificate.blade.php` e, no frontend, `SelfieCapture.vue`,
+`selfieCapture.ts`, `faceDetect.ts`, `Signing/Show.vue` (`finish`, `submitFinish`), `Envelopes/Show.vue` e
+`Envelopes/Prepare.vue`.
+
+Achados e correções:
+
+1. **Miniatura antiga em "Selfie aceita"** (baixa, corrigido): depois de uma selfie aceita no computador, **Tirar de
+   novo** com a câmera falhando levava a **Continuar no celular**. Quando a selfie nova chegava do celular, a janela
+   voltava para **Selfie aceita** com a miniatura e o tipo da foto anterior, que o servidor já tinha substituído. O
+   watcher de `photo` em `SelfieCapture.vue` só copiava a foto do servidor quando não havia nenhuma. Agora uma selfie
+   com outra data substitui a mostrada e libera a miniatura antiga.
+2. **Regra de funcionalidade de base sem teste** (baixa, corrigido): nenhum teste conferia que o ajuste de plano não
+   desliga a selfie e que o ajuste da conta desliga em Preparar, no envio e no `GET /api/v1/account`, com o motivo que
+   não fala em plano. Novo teste `test_selfie_is_a_base_feature_the_plan_never_switches_off_but_the_account_can`.
+
+Observações sem correção (sem falha ativa):
+
+- `EnvelopeService::authOptions()` confere `auth_selfie` pelo usuário logado (`feature()`), e não pelo usuário passado a
+  `SendingCapabilities::forUser()`. Hoje todos os chamadores (página, API v1, app do iPhone, envio em massa) deixam
+  esse usuário logado antes, então o resultado é o mesmo. Um chamador novo sem usuário logado veria só o padrão
+  global.
+- Com uma webcam de 640 × 480 numa tela grande, a moldura do rosto limitada a 500 px na tela pode gerar um recorte
+  menor que os 360 px que o servidor exige (`small`). A câmera é pedida em 1920 × 1440, e o log de produção não foi
+  consultado nesta revisão. Fica para conferir pelas recusas `small` do log antes de mudar a captura.
+
+Sem problema encontrado: autorização e isolamento (link pessoal com `assertCanAct`, termo antes de guardar, fotos só
+para o remetente ou um administrador, a foto presa ao próprio envelope, nunca no "acessar como", fora da API e dos
+webhooks), modelos e duplicação sem copiar as fotos, validação do arquivo e da moldura enviada pelo navegador,
+recusas fora da trilha, log só com medidas e a substituição sob trava.
+
+Verificações executadas: `php artisan test` (848 passando, 1 ignorado; `TaxIdAndSelfieTest` com 14 testes),
+`vue-tsc --noEmit`, `eslint resources/js`, `vendor/bin/pint --test` e `vite build`, todas passando.
+
+Status: **íntegro**.
 
 ### Revisão do módulo (15/11/2026 14:24)
 

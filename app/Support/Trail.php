@@ -275,6 +275,11 @@ final class Trail
             return 'Visualização com link pessoal';
         }
 
+        // Várias formas (28/11/2026): os nomes juntos, na ordem das etapas.
+        if (count($r->authMethods()) > 1) {
+            return implode(' + ', array_map(fn ($m) => self::sealMethodName($m), $r->authMethods()));
+        }
+
         return match ($r->authMethod()) {
             'sms' => 'Código por SMS',
             'whatsapp' => 'Código por WhatsApp',
@@ -288,6 +293,19 @@ final class Trail
                 'upload' => 'Imagem de assinatura carregada',
                 default => 'Assinatura desenhada na tela',
             } : 'Assinatura nos campos do documento',
+        };
+    }
+
+    protected static function sealMethodName(string $method): string
+    {
+        return match ($method) {
+            'sms' => 'Código por SMS',
+            'whatsapp' => 'Código por WhatsApp',
+            'email' => 'Código por e-mail',
+            'document' => 'Documento pessoal fotografado',
+            'selfie' => 'Selfie com documento pessoal',
+            'signature' => 'Assinatura desenhada na tela',
+            default => 'Link pessoal e confirmação na tela',
         };
     }
 

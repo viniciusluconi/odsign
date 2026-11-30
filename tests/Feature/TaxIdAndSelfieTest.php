@@ -6,6 +6,7 @@ use App\Models\ApiToken;
 use App\Models\AuditEvent;
 use App\Models\Envelope;
 use App\Models\Feature;
+use App\Models\FeatureOverride;
 use App\Models\IdentityDocument;
 use App\Models\Recipient;
 use App\Models\User;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\RateLimiter;
+use Tests\Concerns\TestPlans;
 use Tests\TestCase;
 
 /**
@@ -29,6 +31,8 @@ use Tests\TestCase;
  */
 class TaxIdAndSelfieTest extends TestCase
 {
+    use TestPlans;
+
     protected const CNH_FRONT = "REPÚBLICA FEDERATIVA DO BRASIL\nMINISTÉRIO DA INFRAESTRUTURA\nDEPARTAMENTO NACIONAL DE TRÂNSITO\nCARTEIRA NACIONAL DE HABILITAÇÃO\nNOME\nMARIA DA SILVA\nCPF 123.456.789-09\nDATA NASCIMENTO 04/05/1985";
 
     /** Selfie desenhada: 640 × 450, como o recorte das molduras que a página envia (rosto à direita, documento à esquerda). */
@@ -460,8 +464,40 @@ class TaxIdAndSelfieTest extends TestCase
         app(FeatureManager::class)->flush();
         $sender = User::factory()->create();
         $env = $this->draft($sender);
-        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('authMethods.selfie.available', false)->where('authMethods.selfie.reason', 'não está incluída no seu plano.'));
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('authMethods.selfie.available', false)->where('authMethods.selfie.reason', 'não está liberada para a sua conta.'));
         $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'selfie'])])->assertSessionHasErrors('envelope');
         $this->assertStringContainsString('A autenticação por selfie com documento está indisponível', session('errors')->get('envelope')[0]);
+    }
+
+    public function test_selfie_follows_the_plan_with_the_cheapest_plan_that_has_it_and_the_account_can_switch_it_off(): void
+    {
+        $plans = $this->testPlans();
+        $sender = User::factory()->create();
+        $sender->account->update(['plan_id' => $plans['Team']->id]);
+        $env = $this->draft($sender->fresh());
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('authMethods.selfie.available', true)->where('authMethods.selfie.reason', null));
+
+        // Fora do plano (30/11/2026, como no gratuito): cadeado com o plano mais barato que tem, e o envio barrado.
+        FeatureOverride::create(['feature_key' => 'auth_selfie', 'scope' => 'plan', 'scope_id' => $plans['Team']->id, 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('authMethods.selfie.available', false)
+            ->where('authMethods.selfie.reason', 'faz parte do plano Business.')->where('locked.auth_selfie', 'Business'));
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'selfie'])])->assertSessionHasErrors('envelope');
+        FeatureOverride::where(['feature_key' => 'auth_selfie', 'scope' => 'plan'])->delete();
+        app(FeatureManager::class)->flush();
+
+        // Caso especial da conta (Superadmin): desliga, com o motivo que não manda trocar de plano, e barra o envio.
+        FeatureOverride::create(['feature_key' => 'auth_selfie', 'scope' => 'account', 'scope_id' => $sender->account_id, 'enabled' => false]);
+        app(FeatureManager::class)->flush();
+        $this->get(route('envelopes.prepare', $env))->assertInertia(fn ($p) => $p->where('authMethods.selfie.available', false)->where('authMethods.selfie.reason', 'não está liberada para a sua conta.'));
+        $this->sendFromPrepare($env, [$this->signer(['auth_method' => 'selfie', 'require_tax_id' => false])])->assertSessionHasErrors('envelope');
+        $this->assertStringContainsString('A autenticação por selfie com documento está indisponível: não está liberada para a sua conta. Escolha outra forma de autenticação.', session('errors')->get('envelope')[0]);
+        $this->assertSame('created', $env->fresh()->status);
+
+        // A mesma regra no GET /api/v1/account (aplicativos conectados), com o motivo de verdade.
+        [, $token] = ApiToken::issue($sender->fresh(), 'teste');
+        $this->getJson('/api/v1/account', ['Authorization' => "Bearer {$token}"])->assertOk()
+            ->assertJsonPath('data.capabilities.auth_methods', fn ($methods) => collect($methods)->firstWhere('key', 'selfie')['available'] === false
+                && collect($methods)->firstWhere('key', 'selfie')['reason'] === 'Não está liberada para a sua conta.');
     }
 }

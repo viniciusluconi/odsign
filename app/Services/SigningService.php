@@ -193,6 +193,8 @@ class SigningService
 
     public function consent(Recipient $r): void
     {
+        // O aceite vai para a trilha e o comprovante: só de quem já passou pelo código de acesso (ou pelo celular).
+        $this->assertUnlocked($r);
         if (! $r->consent_at) {
             $r->update(['consent_at' => now()]);
             $this->audit->log($r->envelope, 'consented', "{$r->name} aceitou o termo de uso de assinatura eletrônica", $r);
@@ -265,7 +267,7 @@ class SigningService
     {
         $this->assertCanAct($r);
         // Assinatura manuscrita: só o desenho feito na tela (sem estilo pronto nem imagem carregada).
-        if ($r->authMethod() === 'signature' && $type !== 'draw') {
+        if ($r->hasAuth('signature') && $type !== 'draw') {
             throw ValidationException::withMessages(['signature' => 'Desenhe sua assinatura no quadro com o dedo, o mouse ou uma caneta.']);
         }
         $base = "envelopes/{$r->envelope->account_id}/{$r->envelope_id}/signatures/{$r->id}-".Str::random(8);
@@ -389,7 +391,7 @@ class SigningService
             $this->audit->log($e, 'initialed', "{$r->name} rubricou ".($pages === 1 ? 'a página' : "as {$pages} páginas").' do documento (iniciais '.$r->initialsText().')', $r, ['pages' => $pages]);
         }
         $how = $r->authLabel() ? ' ('.mb_strtolower($r->authLabel()).')' : '';
-        $this->audit->log($e, 'signed', "{$r->name} {$r->signedSentence()}{$how}", $r, array_filter(['signature_type' => $r->signature_type, 'auth_method' => $r->authMethod(), 'sign_as' => $r->signAs() ?: null]));
+        $this->audit->log($e, 'signed', "{$r->name} {$r->signedSentence()}{$how}", $r, array_filter(['signature_type' => $r->signature_type, 'auth_method' => $r->authMethod(), 'auth_methods' => count($r->authMethods()) > 1 ? $r->authMethods() : null, 'sign_as' => $r->signAs() ?: null]));
         $this->webhooks->envelope($e, 'recipient.signed', $r);
         try {
             $this->envelopes->activateRoutingOrder($e->fresh(), deferCompletion: true);
@@ -425,13 +427,21 @@ class SigningService
     }
 
     /**
-     * Confere a forma de autenticação antes de concluir.
+     * Confere as formas de autenticação antes de concluir: todas as escolhidas pelo remetente, na ordem das etapas.
      *
      * @throws ValidationException
      */
     protected function authenticate(Recipient $r, ?string $code): void
     {
-        switch ($r->authMethod()) {
+        foreach ($r->authMethods() as $method) {
+            $this->authenticateOne($r, $method, $code);
+        }
+    }
+
+    /** @throws ValidationException */
+    protected function authenticateOne(Recipient $r, string $method, ?string $code): void
+    {
+        switch ($method) {
             case 'signature':
                 if (! $r->signature_path || $r->signature_type !== 'draw') {
                     throw ValidationException::withMessages(['signature' => 'Desenhe sua assinatura para concluir.']);
@@ -440,7 +450,6 @@ class SigningService
             case 'email':
             case 'sms':
             case 'whatsapp':
-                $method = $r->authMethod();
                 $digits = (string) preg_replace('/\D+/', '', (string) $code);
                 if ($digits === '') {
                     throw ValidationException::withMessages(['code' => $method === 'email' ? 'Informe o código de 6 dígitos enviado ao seu e-mail.' : 'Informe o código de 6 dígitos enviado ao seu celular.']);
@@ -471,7 +480,7 @@ class SigningService
     /** Códigos do canal do token (e-mail, SMS ou WhatsApp); no celular, os mesmos do código do signatário. */
     public function tokenCodes(Recipient $r): VerificationCodes
     {
-        return match ($r->authMethod()) {
+        return match ($r->tokenMethod()) {
             'email' => app(EmailCodes::class),
             'sms' => app(SmsCodes::class),
             default => app(WhatsAppCodes::class),
@@ -500,7 +509,7 @@ class SigningService
             throw new RuntimeException('Este documento não usa token de assinatura.');
         }
         $e = $r->envelope;
-        $method = (string) $r->authMethod();
+        $method = (string) $r->tokenMethod();
         $sms = $method === 'sms';
         $this->tokenCodes($r)->send('signing', $r, $to, ['account_id' => $e->account_id, 'recipient_id' => $r->id, 'envelope_id' => $r->envelope_id], array_filter([
             'nome' => $sms ? SmsService::firstName($r->name) : null, 'remetente' => $e->sender?->name, 'empresa' => $e->account?->name, 'documento' => $e->subject,
@@ -519,18 +528,19 @@ class SigningService
         if (! $method) {
             return null;
         }
-        $state = ['method' => $method, 'label' => $r->authLabel()];
+        // method: a principal (a primeira etapa); methods: todas, na ordem das etapas (várias formas, 28/11/2026).
+        $state = ['method' => $method, 'methods' => $r->authMethods(), 'label' => $r->authLabel()];
         if ($r->usesToken()) {
             $codes = $this->tokenCodes($r);
             $state['token'] = [
-                'channel' => $method,
+                'channel' => $r->tokenMethod(),
                 'masked' => $r->tokenDestinationMasked(),
                 'sent' => (bool) $codes->pending('signing', $r),
                 'resend_in' => $codes->cooldown('signing', $r),
                 'ttl' => VerificationCodes::TTL_MINUTES,
             ];
         }
-        if ($method === 'document') {
+        if ($r->hasAuth('document')) {
             $docs = $r->identityDocuments()->get()->keyBy('side');
             $state['document'] = [
                 // Sempre disponível (qualquer foto é aceita, sem nada a instalar no servidor); a tela ainda confere o campo.
@@ -542,7 +552,7 @@ class SigningService
                 'handoff_url' => ShortLink::signing($token),
             ];
         }
-        if ($method === 'selfie') {
+        if ($r->hasAuth('selfie')) {
             $selfie = $r->identityDocuments()->where('side', 'selfie')->first();
             $state['selfie'] = [
                 'available' => app(IdDocumentService::class)->selfieAvailable(),
@@ -581,6 +591,12 @@ class SigningService
         if ($this->state($r) !== 'sign') {
             throw ValidationException::withMessages(['envelope' => 'Este documento não está disponível para assinatura.']);
         }
+        $this->assertUnlocked($r);
+    }
+
+    /** Documento liberado: código de acesso e código pelo celular (WhatsApp ou SMS) já informados nesta sessão. */
+    public function assertUnlocked(Recipient $r): void
+    {
         if ($this->needsAccessCode($r)) {
             throw ValidationException::withMessages(['access_code' => 'Informe o código de acesso.']);
         }

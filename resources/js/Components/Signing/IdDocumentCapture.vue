@@ -10,6 +10,7 @@ import CaptureTips from '@/Components/Signing/CaptureTips.vue';
 import DocTypeChoice from '@/Components/Signing/DocTypeChoice.vue';
 import InitialsNote from '@/Components/Signing/InitialsNote.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
+import { useDialogFocus } from '@/composables/useDialogFocus';
 import { http } from '@/lib/http';
 import {
     CameraError,
@@ -58,6 +59,16 @@ const docType = ref<string>(props.front?.type ?? props.back?.type ?? 'rg');
 const sides = reactive<Record<Side, (Captured & { preview?: string }) | null>>({ front: props.front, back: props.back });
 const mobile = isMobileDevice();
 
+/**
+ * Janela de tela cheia: o foco entra nela ao abrir, o Tab gira dentro dela e o foco volta para quem abriu (o Assinar);
+ * a cada passo (intro → câmera → conclusão), o botão usado some e o foco fica na janela, não no início da página.
+ */
+const root = ref<HTMLElement | null>(null);
+const { trapTab } = useDialogFocus(root, ref(true));
+watch(step, () => nextTick(() => root.value && !root.value.contains(document.activeElement) && root.value.focus({ preventScroll: true })));
+/** Fechada enquanto a câmera abria: a câmera que chegar depois é desligada na hora. */
+let unmounted = false;
+
 // ---------------------------------------------------------------- câmera
 const video = ref<HTMLVideoElement | null>(null);
 const stage = ref<HTMLElement | null>(null);
@@ -90,7 +101,9 @@ async function start(deviceId?: string | null) {
     rejection.value = null;
     try {
         stopCamera(camera.value);
-        camera.value = await openCamera(deviceId);
+        const handle = await openCamera(deviceId);
+        if (unmounted) return stopCamera(handle);
+        camera.value = handle;
         cameras.value = await listCameras();
         step.value = 'camera';
         await nextTick();
@@ -277,6 +290,7 @@ onMounted(() => {
     clock = setInterval(() => (now.value = Date.now()), 500);
 });
 onBeforeUnmount(() => {
+    unmounted = true;
     stop();
     clearInterval(poll);
     clearInterval(clock);
@@ -299,7 +313,7 @@ const TIPS = [
 </script>
 
 <template>
-    <div class="fixed inset-0 z-[70] flex flex-col bg-brand-950 text-white" role="dialog" aria-modal="true" aria-label="Fotografar o documento pessoal">
+    <div ref="root" class="fixed inset-0 z-[70] flex flex-col bg-brand-950 text-white" role="dialog" aria-modal="true" aria-label="Fotografar o documento pessoal" tabindex="-1" @keydown="trapTab">
         <!-- Introdução: tipo do documento e orientações -->
         <CaptureCard v-if="step === 'intro' || step === 'done' || step === 'error' || step === 'handoff'" @close="close">
                 <template v-if="step === 'intro'">

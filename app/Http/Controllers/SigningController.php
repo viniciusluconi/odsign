@@ -104,7 +104,6 @@ class SigningController extends Controller
                 'email' => $r->email,
                 'type' => $r->type,
                 'initials' => mb_strtoupper(collect(preg_split('/\s+/', trim((string) $r->name)))->filter()->map(fn ($p) => mb_substr($p, 0, 1))->take(3)->implode('')),
-                'private_message' => $r->private_message,
                 'has_signature' => (bool) $r->signature_path,
                 'signature_type' => $r->signature_type,
                 // Imagens da assinatura só depois de liberar o documento (código de acesso/celular).
@@ -370,8 +369,9 @@ class SigningController extends Controller
     public function identityCapture(Request $request, string $token, IdDocumentService $docs)
     {
         $r = $this->signing->resolve($token);
-        abort_unless(in_array($r->authMethod(), Recipient::PHOTO_METHODS, true), 404);
-        $selfie = $r->authMethod() === 'selfie';
+        abort_unless((bool) array_intersect($r->authMethods(), Recipient::PHOTO_METHODS), 404);
+        // Documento e selfie podem vir juntos (várias formas): o lado enviado diz qual é, e só vale o que foi pedido.
+        $selfie = $r->hasAuth('selfie') && (! $r->hasAuth('document') || $request->input('side') === 'selfie');
         $data = $request->validate([
             // Documento pessoal: frente ou verso; selfie com documento: a foto única.
             'side' => ['required', Rule::in($selfie ? ['selfie'] : IdentityDocument::DOCUMENT_SIDES)],
@@ -398,7 +398,7 @@ class SigningController extends Controller
     public function qrCode(string $token)
     {
         $r = $this->signing->resolve($token);
-        abort_unless(in_array($r->authMethod(), Recipient::PHOTO_METHODS, true) && $this->signing->state($r) === 'sign' && ! $this->signing->locked($r), 404);
+        abort_unless((bool) array_intersect($r->authMethods(), Recipient::PHOTO_METHODS) && $this->signing->state($r) === 'sign' && ! $this->signing->locked($r), 404);
         $svg = (new \TCPDF2DBarcode(ShortLink::signing($token), 'QRCODE,M'))->getBarcodeSVGcode(5, 5, '#0E132F');
 
         return response($svg, 200, ['Content-Type' => 'image/svg+xml', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);

@@ -268,7 +268,10 @@ paths:
         **Forma de autenticação.** Com `auth_method`, a assinatura vai para a trilha de assinaturas
         anexada ao fim do PDF assinado e não é preciso posicionar campos. Sem `auth_method`, cada
         signatário (`signer` ou `in_person_signer`) precisa de pelo menos um campo `signature` em
-        `fields` (fluxo por campos).
+        `fields` (fluxo por campos). Para combinar formas, use `auth_methods[]` no lugar de
+        `auth_method` (ex.: `recipients[0][auth_methods][]=signature` e
+        `recipients[0][auth_methods][]=selfie`): quem assina passa por todas, na ordem desenho, documento,
+        selfie e código. O link pessoal vale só sozinho e há um código por pessoa (e-mail, SMS ou WhatsApp).
 
         **CPF ou CNPJ.** Com `require_tax_id=1`, o signatário digita o CPF (ou o CNPJ, se assina por
         uma empresa) antes de assinar; os dígitos verificadores são conferidos e o número sai em
@@ -379,6 +382,8 @@ paths:
                       whatsapp_auth: false
                       sms_auth: false
                       auth_method: "email"
+                      auth_methods:
+                        - "email"
                       auth_label: "Código por e-mail"
                       require_tax_id: true
                       tax_id: null
@@ -389,7 +394,6 @@ paths:
                       initials: false
                       initialed_at: null
                       attachment_requests: []
-                      private_message: null
                       color_index: 0
                       sent_at: "2026-11-11T13:05:12+00:00"
                       delivered_at: null
@@ -537,6 +541,8 @@ paths:
                       whatsapp_auth: false
                       sms_auth: false
                       auth_method: "email"
+                      auth_methods:
+                        - "email"
                       auth_label: "Código por e-mail"
                       require_tax_id: true
                       tax_id: null
@@ -547,7 +553,6 @@ paths:
                       initials: false
                       initialed_at: null
                       attachment_requests: []
-                      private_message: null
                       color_index: 0
                       sent_at: "2026-11-11T13:05:12+00:00"
                       delivered_at: "2026-11-11T13:40:02+00:00"
@@ -675,6 +680,8 @@ paths:
                       whatsapp_auth: false
                       sms_auth: false
                       auth_method: "email"
+                      auth_methods:
+                        - "email"
                       auth_label: "Código por e-mail"
                       require_tax_id: true
                       tax_id: null
@@ -685,7 +692,6 @@ paths:
                       initials: false
                       initialed_at: null
                       attachment_requests: []
-                      private_message: null
                       color_index: 0
                       sent_at: "2026-11-11T13:05:12+00:00"
                       delivered_at: null
@@ -879,6 +885,8 @@ paths:
                       whatsapp_auth: false
                       sms_auth: false
                       auth_method: "email"
+                      auth_methods:
+                        - "email"
                       auth_label: "Código por e-mail"
                       require_tax_id: true
                       tax_id: null
@@ -889,7 +897,6 @@ paths:
                       initials: false
                       initialed_at: null
                       attachment_requests: []
-                      private_message: null
                       color_index: 0
                       sent_at: "2026-11-11T13:05:12+00:00"
                       delivered_at: "2026-11-11T13:40:02+00:00"
@@ -2212,7 +2219,14 @@ components:
           oneOf:
             - "$ref": "#/components/schemas/AuthMethod"
             - type: "null"
-          description: "`null` para quem não assina (cc, viewer) e para quem assina pelos campos."
+          description: "A primeira forma de autenticação (a primeira etapa). `null` para quem não assina (cc, viewer) e para quem assina pelos campos."
+        auth_methods:
+          type:
+            - "array"
+            - "null"
+          items:
+            "$ref": "#/components/schemas/AuthMethod"
+          description: "Todas as formas de autenticação, na ordem das etapas (desenho, documento, selfie, código). `null` para quem não assina e para quem assina pelos campos."
         auth_label:
           type:
             - "string"
@@ -2257,10 +2271,6 @@ components:
           items:
             "$ref": "#/components/schemas/AttachmentRequest"
           description: "Documentos pedidos a quem assina, enviados antes de assinar. Os arquivos ficam no app, com quem gerencia o envelope; a trilha lista o nome e o SHA-256 de cada um."
-        private_message:
-          type:
-            - "string"
-            - "null"
         color_index:
           type:
             - "integer"
@@ -2557,14 +2567,13 @@ components:
     CreateEnvelopeRequest:
       type: "object"
       required:
-        - "subject"
         - "files[]"
         - "recipients"
       properties:
         subject:
           type: "string"
           maxLength: 100
-          description: "Assunto do envelope (vai no convite)."
+          description: "Assunto do envelope (vai no convite). Sem ele, o nome do primeiro documento, sem a extensão (como na tela Preparar)."
         message:
           type: "string"
           maxLength: 10000
@@ -2614,12 +2623,14 @@ components:
         email:
           type: "string"
           format: "email"
+          maxLength: 190
           description: "Obrigatório para quem recebe por e-mail (`channel=email`, o padrão). Quem recebe pelo WhatsApp ou SMS (`channel=whatsapp` ou `sms`) dispensa o e-mail."
         type:
           "$ref": "#/components/schemas/RecipientType"
         routing_order:
           type: "integer"
           minimum: 1
+          maximum: 50
           description: "Ordem de assinatura (padrão: a posição na lista). Vale com `signing_order=1`."
         phone:
           type: "string"
@@ -2629,6 +2640,12 @@ components:
           "$ref": "#/components/schemas/Channel"
         auth_method:
           "$ref": "#/components/schemas/AuthMethod"
+        auth_methods:
+          type: "array"
+          maxItems: 7
+          items:
+            "$ref": "#/components/schemas/AuthMethod"
+          description: "Várias formas de autenticação, no lugar de `auth_method` (ex.: `recipients[0][auth_methods][]=signature`). O link pessoal vale só sozinho e há um código por pessoa."
         require_tax_id:
           type: "integer"
           enum:
