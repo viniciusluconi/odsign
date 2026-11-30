@@ -47,24 +47,25 @@ struct HomeView: View {
                         ProgressView()
                             .frame(maxWidth: .infinity, minHeight: 200)
                     }
-                    if app.me?.user.canSend ?? false {
-                        Button {
-                            app.startNewEnvelope()
-                        } label: {
-                            Label {
-                                Text("Enviar documento para assinatura")
-                            } icon: {
-                                Icon("Send", size: 20)
-                            }
-                        }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .accessibilityIdentifier("home-send")
-                    }
                 }
                 .padding(16)
             }
             .background(Theme.background)
             .navigationTitle("Início")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    HeaderBrandPill()
+                }
+                if app.me?.user.canSend ?? false {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        HeaderPillButton(title: "Enviar") {
+                            app.startNewEnvelope()
+                        }
+                        .accessibilityLabel("Enviar documento para assinatura")
+                        .accessibilityIdentifier("home-send")
+                    }
+                }
+            }
             .refreshable { await model.load(app) }
             .task {
                 if model.data == nil {
@@ -159,6 +160,52 @@ struct HomeView: View {
                 }
                 .card(padding: 0)
             }
+        }
+    }
+}
+
+/// Botão de texto em pílula no cabeçalho, sem ícone: Liquid Glass na cor da marca no iOS 26 e, antes dele, a pílula
+/// preenchida do sistema na mesma cor.
+struct HeaderPillButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            Button(action: action) {
+                Text(title).fontWeight(.semibold)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(Theme.accent)
+        } else {
+            Button(action: action) {
+                Text(title).fontWeight(.semibold)
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .tint(Theme.accent)
+        }
+    }
+}
+
+/// Emblema do ODSign numa pílula à esquerda do cabeçalho. No iOS 26 a barra põe a pílula de Liquid Glass sozinha;
+/// antes dele, a pílula é branca com a borda da linha.
+struct HeaderBrandPill: View {
+    var body: some View {
+        let symbol = Image("Symbol")
+            .resizable()
+            .scaledToFit()
+            .frame(width: 24, height: 24)
+            .accessibilityLabel("ODSign")
+        if #available(iOS 26.0, *) {
+            symbol
+                .padding(.horizontal, 4)
+        } else {
+            symbol
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(Theme.branco))
+                .overlay(Capsule().stroke(Theme.linha, lineWidth: 1))
         }
     }
 }

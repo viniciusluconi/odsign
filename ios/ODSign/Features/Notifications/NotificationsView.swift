@@ -206,7 +206,7 @@ struct NotificationRow: View {
                 .background(Circle().fill(colors.background))
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title)
-                    .font(item.read ? .subheadline : .subheadline.weight(.semibold))
+                    .font(.subheadline.weight(.bold))
                     .foregroundStyle(Theme.ink900)
                     .multilineTextAlignment(.leading)
                 if let detail = item.body {
