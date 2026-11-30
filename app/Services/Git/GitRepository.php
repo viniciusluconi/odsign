@@ -58,7 +58,9 @@ class GitRepository
      */
     public function run(array $args, bool $auth = false, int $timeout = 60, bool $check = true): ProcessResult
     {
-        $base = ['git', '-c', 'safe.directory=*', '-c', 'core.quotePath=false', '-c', 'credential.helper='];
+        // Manutenção automática (git >= 2.47, depois de fetch, commit e merge) sem --detach: o processo destacado
+        // fica órfão e, sem um init que o recolha, vira zumbi até esgotar o limite de processos do container.
+        $base = ['git', '-c', 'safe.directory=*', '-c', 'core.quotePath=false', '-c', 'credential.helper=', '-c', 'maintenance.autoDetach=false', '-c', 'gc.autoDetach=false'];
         // Caminhos sempre literais: um arquivo chamado "*.txt" ou ":(exclude)x" não vira padrão de pathspec.
         $env = ['GIT_TERMINAL_PROMPT' => '0', 'LC_ALL' => 'C', 'GIT_LITERAL_PATHSPECS' => '1'];
         if ($auth && $this->token) {
