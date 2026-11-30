@@ -1,0 +1,63 @@
+# Página do app na Play Store (pt-BR)
+
+Textos para colar em Play Console › ODSign › Presença na loja › Página principal da loja › Português (Brasil). Limites do
+Google entre parênteses. Nada de preço, plano, "grátis" ou chamada para contratar (as mesmas regras do iPhone;
+ver `docs/estrategia-app-ios.md`).
+
+## Nome do app (30)
+
+ODSign
+
+## Descrição breve (80)
+
+Envie documentos para assinatura e acompanhe cada destinatário pelo celular.
+
+## Descrição completa (4.000)
+
+O ODSign leva a assinatura eletrônica da sua empresa para o Android. Use a mesma conta do ODSign para enviar documentos, acompanhar cada destinatário e baixar o documento assinado, onde você estiver.
+
+ENVIE DE ONDE O DOCUMENTO ESTIVER
+• PDF, Word ou fotos, dos seus arquivos, da galeria ou de outros apps pelo Compartilhar (WhatsApp, Gmail, Arquivos)
+• Digitalize um documento em papel com a câmera e envie como PDF
+• Escolha os destinatários dos seus contatos ou dos últimos envelopes
+
+CADA DESTINATÁRIO DO SEU JEITO
+• Convite por e-mail, WhatsApp ou SMS
+• Autenticação por link pessoal, assinatura manuscrita, código por e-mail, SMS ou WhatsApp, documento pessoal ou selfie com documento
+• CPF ou CNPJ antes de assinar e ordem de assinatura
+
+ACOMPANHE EM TEMPO REAL
+• Notificações quando alguém abre, assina ou recusa
+• Quem já assinou, quem falta e o histórico completo de cada envelope
+• Reenvie o convite ou anule o envelope com um toque
+
+ASSINE A SUA PARTE
+• Quando chega a sua vez, assine sem sair do app, pela página segura do ODSign
+
+DOCUMENTO ASSINADO COM VALIDADE
+• Baixe e compartilhe o documento assinado com a trilha de assinaturas, o original e o pacote com as provas de integridade
+• Carimbo do tempo e SHA-256 em cada documento concluído
+
+SEGURANÇA
+• Login pela página segura do ODSign, com o mesmo e-mail e senha da sua conta
+• Bloqueio com a biometria ou o bloqueio de tela
+• Nenhum rastreamento e nenhuma publicidade
+
+O app é para os usuários das contas do ODSign. Para criar uma conta e configurar a empresa, acesse odsign.com.br pelo computador.
+
+## Notas da versão (500)
+
+Primeira versão do ODSign para Android: envie documentos para assinatura, acompanhe cada destinatário, receba notificações e compartilhe o documento assinado.
+
+## Categoria e contato
+
+- Categoria: Empresas (Aplicativo). Tags: Assinatura eletrônica, Produtividade.
+- E-mail de contato: o do suporte do ODSign. Site: https://odsign.com.br
+- Política de privacidade: https://odsign.com.br/privacidade
+
+## Imagens
+
+- Ícone (512 × 512, PNG): `android/metadata/imagens/icone-512.png`.
+- Imagem de destaque (1.024 × 500): `android/metadata/imagens/destaque-1024x500.png`.
+- Capturas do celular (de 2 a 8, 9:16): `android/app/build/outputs/roborazzi/` (01-inicio, 02-envelopes, 03-envelope,
+  04-notificacoes, 05-enviar), geradas por `android/scripts/docker-gradle.sh :app:recordRoborazziDebug`.

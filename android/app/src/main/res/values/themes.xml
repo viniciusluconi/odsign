@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Só o modo claro, como o app do iPhone; a abertura é o símbolo sobre branco. -->
+    <style name="Theme.ODSign" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/branco</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorAccent">@color/ultramar</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+    </style>
+
+    <style name="Theme.ODSign.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/branco</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.ODSign</item>
+    </style>
+</resources>

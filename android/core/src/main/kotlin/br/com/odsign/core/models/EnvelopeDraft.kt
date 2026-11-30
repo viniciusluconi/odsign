@@ -1,0 +1,182 @@
+package br.com.odsign.core.models
+
+import br.com.odsign.core.api.MultipartForm
+import br.com.odsign.core.domain.AuthMethod
+import br.com.odsign.core.domain.Channel
+import br.com.odsign.core.domain.EmailAddress
+import br.com.odsign.core.domain.PhoneNumber
+import br.com.odsign.core.domain.RecipientKind
+import java.util.UUID
+
+/** Arquivo escolhido para o envelope (PDF, imagem ou Word, como no site). */
+data class UploadFile(
+    val id: String = UUID.randomUUID().toString(),
+    val filename: String,
+    val mimeType: String,
+    val data: ByteArray,
+    val pages: Int? = null,
+) {
+    val fileExtension: String get() = filename.substringAfterLast('.', "").lowercase()
+
+    /** Nome sem a extensão, para sugerir o assunto do envelope. */
+    val baseName: String get() = if (filename.contains('.')) filename.substringBeforeLast('.') else filename
+
+    override fun equals(other: Any?): Boolean = other is UploadFile && other.id == id
+    override fun hashCode(): Int = id.hashCode()
+
+    companion object {
+        fun mimeType(extension: String): String = when (extension.lowercase()) {
+            "pdf" -> "application/pdf"
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "doc" -> "application/msword"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            else -> "application/octet-stream"
+        }
+
+        /** Extensão a partir do tipo, para arquivos que chegam sem nome (Compartilhar de outros apps). */
+        fun extension(mimeType: String?): String? = when (mimeType?.lowercase()) {
+            "application/pdf" -> "pdf"
+            "image/jpeg", "image/jpg" -> "jpg"
+            "image/png" -> "png"
+            "application/msword" -> "doc"
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
+            else -> null
+        }
+    }
+}
+
+/** Destinatário do novo envelope. */
+data class DraftRecipient(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String = "",
+    val email: String = "",
+    val phone: String = "",
+    val kind: RecipientKind = RecipientKind.SIGNER,
+    val channel: Channel = Channel.EMAIL,
+    val authMethod: AuthMethod = AuthMethod.LINK,
+    val requireTaxId: Boolean = true,
+) {
+    val normalizedPhone: String? get() = PhoneNumber.normalize(phone)
+
+    /** Problemas deste destinatário, com as mesmas regras do servidor (o servidor confere de novo). */
+    fun problems(capabilities: Capabilities?): List<String> {
+        val problems = mutableListOf<String>()
+        val who = if (name.isBlank()) "o destinatário" else name
+        if (name.isBlank()) {
+            problems += "Informe o nome do destinatário."
+        }
+        if (channel == Channel.EMAIL || email.isNotBlank()) {
+            if (!EmailAddress.isValid(email)) {
+                problems += if (channel == Channel.EMAIL) "Informe um e-mail válido para $who." else "Confira o e-mail de $who."
+            }
+        }
+        if (channel.needsPhone || (kind.signs && (authMethod == AuthMethod.SMS || authMethod == AuthMethod.WHATSAPP))) {
+            if (normalizedPhone == null) {
+                problems += "Informe um celular válido com DDD para $who."
+            }
+        }
+        if (capabilities != null && !capabilities.isAvailable(channel)) {
+            problems += capabilities.option(channel)?.reason ?: "O envio por ${channel.label} não está disponível."
+        }
+        if (kind.signs) {
+            authMethod.problem(channel, hasPhone = normalizedPhone != null)?.let { problems += it }
+            if (capabilities != null && !capabilities.isAvailable(authMethod)) {
+                problems += "${authMethod.label}: ${capabilities.option(authMethod)?.reason ?: "indisponível."}"
+            }
+        }
+        return problems
+    }
+
+    companion object {
+        fun fromRecent(recent: RecentRecipient): DraftRecipient {
+            val phone = recent.phone.orEmpty()
+            return DraftRecipient(
+                name = recent.name,
+                email = recent.email.orEmpty(),
+                phone = PhoneNumber.typing(if (phone.startsWith("55")) phone.drop(2) else phone),
+                channel = Channel.from(recent.channel ?: "email") ?: Channel.EMAIL,
+                authMethod = AuthMethod.from(recent.authMethod ?: "link") ?: AuthMethod.LINK,
+            )
+        }
+    }
+}
+
+/** Novo envelope montado no app: documentos, destinatários e mensagem (sem campos, como a tela Preparar do site). */
+data class EnvelopeDraft(
+    val subject: String = "",
+    val message: String = "",
+    val signingOrder: Boolean = false,
+    val files: List<UploadFile> = emptyList(),
+    val recipients: List<DraftRecipient> = emptyList(),
+) {
+    /** Problemas do envelope inteiro (vazio = pronto para enviar). */
+    fun problems(capabilities: Capabilities?): List<String> {
+        val problems = mutableListOf<String>()
+        if (files.isEmpty()) {
+            problems += "Adicione pelo menos um documento."
+        }
+        if (capabilities != null) {
+            if (files.size > capabilities.maxFiles) {
+                problems += "Envie até ${capabilities.maxFiles} documentos por envelope."
+            }
+            for (file in files) {
+                if (file.data.size > capabilities.maxFileBytes) {
+                    problems += "${file.filename} passa de ${capabilities.maxFileMb} MB."
+                }
+            }
+            for (file in files) {
+                if (file.fileExtension !in capabilities.fileTypes) {
+                    problems += "${file.filename}: formato não aceito (${capabilities.fileTypes.joinToString(", ") { it.uppercase() }})."
+                }
+            }
+        }
+        val trimmed = subject.trim()
+        if (trimmed.isEmpty()) {
+            problems += "Dê um assunto ao envelope."
+        } else if (subject.length > 100) {
+            problems += "O assunto pode ter até 100 caracteres."
+        }
+        if (recipients.isEmpty()) {
+            problems += "Adicione pelo menos um destinatário."
+        } else if (recipients.none { it.kind.signs }) {
+            problems += "Adicione pelo menos uma pessoa que assina."
+        }
+        for (recipient in recipients) {
+            problems += recipient.problems(capabilities)
+        }
+        return problems
+    }
+
+    /** Formulário do POST /api/app/envelopes (o envio sai junto: send=1). */
+    fun multipartForm(boundary: String = "ODSign-${UUID.randomUUID()}"): MultipartForm {
+        val form = MultipartForm(boundary)
+        form.add("subject", subject.trim())
+        val text = message.trim()
+        if (text.isNotEmpty()) {
+            form.add("message", text)
+        }
+        form.add("signing_order", if (signingOrder) "1" else "0")
+        form.add("send", "1")
+        recipients.forEachIndexed { index, recipient ->
+            val prefix = "recipients[$index]"
+            form.add("$prefix[name]", recipient.name.trim())
+            form.add("$prefix[type]", recipient.kind.raw)
+            form.add("$prefix[channel]", recipient.channel.raw)
+            form.add("$prefix[routing_order]", (if (signingOrder) index + 1 else 1).toString())
+            val email = recipient.email.trim()
+            if (email.isNotEmpty()) {
+                form.add("$prefix[email]", email)
+            }
+            recipient.normalizedPhone?.let { form.add("$prefix[phone]", "+$it") }
+            if (recipient.kind.signs) {
+                form.add("$prefix[auth_method]", recipient.authMethod.raw)
+                form.add("$prefix[require_tax_id]", if (recipient.requireTaxId) "1" else "0")
+            }
+        }
+        files.forEachIndexed { index, file ->
+            form.addFile("files[$index]", file.data, file.filename, file.mimeType)
+        }
+        return form
+    }
+}

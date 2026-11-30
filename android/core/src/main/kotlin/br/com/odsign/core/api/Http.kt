@@ -1,0 +1,135 @@
+package br.com.odsign.core.api
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.HttpURLConnection
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.URI
+import java.net.UnknownHostException
+import java.util.UUID
+
+/** Requisição HTTP do cliente da API (o transporte decide como enviar). */
+data class HttpRequest(
+    val method: String,
+    val url: String,
+    val headers: Map<String, String>,
+    val body: ByteArray? = null,
+    val timeoutMillis: Int = 30_000,
+) {
+    fun header(name: String): String? = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+    val path: String get() = URI(url).rawPath
+    val query: Map<String, String>
+        get() = URI(url).rawQuery?.split("&")?.filter { it.isNotEmpty() }?.associate { pair ->
+            val key = pair.substringBefore("=")
+            val value = pair.substringAfter("=", "")
+            java.net.URLDecoder.decode(key, "UTF-8") to java.net.URLDecoder.decode(value, "UTF-8")
+        } ?: emptyMap()
+}
+
+data class HttpResponse(val status: Int, val body: ByteArray, val headers: Map<String, String> = emptyMap()) {
+    fun header(name: String): String? = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+}
+
+/** Quem faz a requisição HTTP: o HttpURLConnection no app; um falso nos testes, nas prévias e nas capturas da loja. */
+fun interface HttpTransport {
+    suspend fun send(request: HttpRequest): HttpResponse
+}
+
+/** Falha de rede (sem conexão, servidor fora): o cliente da API traduz para [ApiError.Offline]. */
+class NetworkException(message: String, val offline: Boolean, cause: Throwable? = null) : IOException(message, cause)
+
+class UrlConnectionTransport : HttpTransport {
+    override suspend fun send(request: HttpRequest): HttpResponse = withContext(Dispatchers.IO) {
+        val connection = try {
+            URI(request.url).toURL().openConnection() as HttpURLConnection
+        } catch (error: Exception) {
+            throw NetworkException("Endereço inválido", offline = false, cause = error)
+        }
+        try {
+            connection.requestMethod = request.method
+            connection.connectTimeout = 15_000
+            connection.readTimeout = request.timeoutMillis
+            connection.instanceFollowRedirects = true
+            connection.useCaches = false
+            request.headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+            val body = request.body
+            if (body != null) {
+                connection.doOutput = true
+                connection.setFixedLengthStreamingMode(body.size)
+                connection.outputStream.use { it.write(body) }
+            }
+            val status = connection.responseCode
+            val stream = if (status >= 400) connection.errorStream else connection.inputStream
+            val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
+            val headers = connection.headerFields.filterKeys { it != null }.mapValues { it.value.joinToString(", ") }
+            HttpResponse(status, bytes, headers)
+        } catch (error: IOException) {
+            val offline = error is UnknownHostException || error is ConnectException || error is SocketTimeoutException ||
+                error is NoRouteToHostException || error is InterruptedIOException
+            throw NetworkException(error.message ?: "Falha de rede", offline, error)
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+/** Erro da API do app, com o texto para a pessoa (as mensagens do servidor já vêm em português). */
+sealed class ApiError(override val message: String) : Exception(message) {
+    /** Token inválido ou revogado: o app volta para o login. */
+    data object Unauthorized : ApiError("Sua sessão terminou. Entre de novo.")
+
+    /** Conta ou usuário parado: o aparelho continua conectado e o app mostra o aviso. */
+    data class Inactive(val text: String) : ApiError(text)
+    data class Forbidden(val text: String) : ApiError(text)
+    data class NotFound(val text: String) : ApiError(text)
+    data class Validation(val text: String, val errors: Map<String, List<String>>) :
+        ApiError(errors.values.firstOrNull()?.firstOrNull() ?: text)
+    data class RateLimited(val text: String) : ApiError(text)
+    data class Server(val status: Int, val text: String) : ApiError(text)
+    data object Offline : ApiError("Sem conexão com a internet. Confira a rede e tente de novo.")
+    data class Decoding(val detail: String) :
+        ApiError("Não foi possível ler a resposta do servidor. Atualize o app ou tente mais tarde.")
+
+    /** Erros de um campo do formulário (ex.: "recipients.0.phone"). */
+    fun errors(field: String): List<String> = (this as? Validation)?.errors?.get(field).orEmpty()
+}
+
+/** Corpo multipart/form-data, como o formulário do site (arquivos e campos com colchetes, ex.: recipients[0][name]). */
+class MultipartForm(val boundary: String = "ODSign-${UUID.randomUUID()}") {
+    private val body = ByteArrayOutputStream()
+
+    val contentType: String get() = "multipart/form-data; boundary=$boundary"
+
+    fun add(name: String, value: String) {
+        write("--$boundary\r\n")
+        write("Content-Disposition: form-data; name=\"${escape(name)}\"\r\n\r\n")
+        write(value)
+        write("\r\n")
+    }
+
+    fun addFile(name: String, data: ByteArray, filename: String, mimeType: String) {
+        write("--$boundary\r\n")
+        write("Content-Disposition: form-data; name=\"${escape(name)}\"; filename=\"${escape(filename)}\"\r\n")
+        write("Content-Type: $mimeType\r\n\r\n")
+        body.write(data)
+        write("\r\n")
+    }
+
+    fun finished(): ByteArray {
+        val out = ByteArrayOutputStream()
+        body.writeTo(out)
+        out.write("--$boundary--\r\n".toByteArray(Charsets.UTF_8))
+        return out.toByteArray()
+    }
+
+    private fun write(text: String) = body.write(text.toByteArray(Charsets.UTF_8))
+
+    companion object {
+        fun escape(text: String): String = text.replace("\"", "%22").replace("\r", "").replace("\n", "")
+    }
+}

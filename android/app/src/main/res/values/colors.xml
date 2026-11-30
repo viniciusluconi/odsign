@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paleta oficial (resources/css/tokens.css; a mesma do Theme.swift do iPhone). As telas usam design/Theme.kt. -->
+<resources>
+    <color name="launcher_background">#FFFFFFFF</color>
+    <color name="ultramar">#FF2F4BE3</color>
+    <color name="branco">#FFFFFFFF</color>
+</resources>

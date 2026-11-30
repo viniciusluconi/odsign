@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ODSign</string>
+    <string name="notification_channel_envelopes">Envelopes</string>
+    <string name="notification_channel_envelopes_description">Assinaturas, recusas e prazos dos seus envelopes.</string>
+</resources>

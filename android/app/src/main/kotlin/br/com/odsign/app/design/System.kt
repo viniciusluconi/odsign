@@ -1,0 +1,118 @@
+package br.com.odsign.app.design
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.content.FileProvider
+import androidx.core.net.toUri
+import br.com.odsign.core.models.UploadFile
+import com.google.android.play.core.review.ReviewManagerFactory
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+/** Página da web numa guia do navegador dentro do app (assinatura da própria pessoa, central de ajuda, termos). */
+object WebPages {
+    fun open(context: Context, url: String) {
+        val intent = CustomTabsIntent.Builder()
+            .setDefaultColorSchemeParams(CustomTabColorSchemeParams.Builder().setToolbarColor(0xFFFFFFFF.toInt()).build())
+            .setShowTitle(true)
+            .setUrlBarHidingEnabled(false)
+            .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+            .build()
+        try {
+            intent.launchUrl(context, url.toUri())
+        } catch (_: ActivityNotFoundException) {
+            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}
+
+/** Arquivo temporário para a prévia ou para compartilhar, com um nome legível. */
+object TemporaryFiles {
+    fun write(context: Context, data: ByteArray, filename: String): File {
+        val folder = File(context.cacheDir, "shared").apply { mkdirs() }
+        val safe = filename.replace("/", "-").replace(":", "-").replace("\\", "-").ifBlank { "documento.pdf" }
+        val file = File(folder, safe)
+        file.writeBytes(data)
+        return file
+    }
+
+    /** Compartilhar ou salvar um arquivo (documento assinado, original, pacote .zip) pelo seletor do Android. */
+    fun share(context: Context, file: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val mime = UploadFile.mimeType(file.extension).takeIf { it != "application/octet-stream" }
+            ?: if (file.extension.equals("zip", ignoreCase = true)) "application/zip" else "application/octet-stream"
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TITLE, file.name)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send, file.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    }
+}
+
+/** Arquivos que chegam ao app: seletor de arquivos, "Compartilhar"/"Abrir com" de outros apps, fotos e digitalização. */
+object IncomingFiles {
+    fun read(context: Context, uri: Uri, fallbackName: String? = null): UploadFile? = runCatching {
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri)
+        var name: String? = null
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) name = cursor.getString(0)
+        }
+        val data = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        var filename = name ?: fallbackName ?: uri.lastPathSegment?.substringAfterLast('/') ?: "documento"
+        if (!filename.contains('.')) {
+            UploadFile.extension(mime)?.let { filename = "$filename.$it" }
+        }
+        val ext = filename.substringAfterLast('.', "").lowercase()
+        val type = UploadFile.mimeType(ext).takeIf { it != "application/octet-stream" } ?: mime ?: "application/octet-stream"
+        UploadFile(filename = filename, mimeType = type, data = data, pages = if (ext == "pdf") PdfPages.count(context, data) else null)
+    }.getOrNull()
+
+    /** Foto escolhida: JPEG de qualidade 85, já de pé (como o iPhone faz com as Fotos). */
+    fun photo(context: Context, uri: Uri, filename: String): UploadFile? = runCatching {
+        val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, _, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        UploadFile(filename = filename, mimeType = "image/jpeg", data = out.toByteArray())
+    }.getOrNull()
+}
+
+object PdfPages {
+    fun count(context: Context, data: ByteArray): Int? = runCatching {
+        val file = File.createTempFile("pages", ".pdf", context.cacheDir)
+        try {
+            file.writeBytes(data)
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                PdfRenderer(descriptor).use { it.pageCount }
+            }
+        } finally {
+            file.delete()
+        }
+    }.getOrNull()
+}
+
+/** Pedido de avaliação da Play Store (o Google decide se mostra; nunca atrapalha o uso). */
+object StoreReview {
+    fun request(activity: Activity) {
+        val manager = ReviewManagerFactory.create(activity)
+        manager.requestReviewFlow().addOnCompleteListener { request ->
+            if (request.isSuccessful) {
+                manager.launchReviewFlow(activity, request.result)
+            }
+        }
+    }
+}

@@ -1,0 +1,136 @@
+package br.com.odsign.core
+
+import br.com.odsign.core.api.ApiClient
+import br.com.odsign.core.api.ApiError
+import br.com.odsign.core.api.decodeApi
+import br.com.odsign.core.domain.AuthMethod
+import br.com.odsign.core.domain.Channel
+import br.com.odsign.core.domain.EnvelopeStatus
+import br.com.odsign.core.domain.RecipientKind
+import br.com.odsign.core.domain.Tone
+import br.com.odsign.core.models.AppNotification
+import br.com.odsign.core.models.AuditEvent
+import br.com.odsign.core.models.DataEnvelope
+import br.com.odsign.core.models.DeviceState
+import br.com.odsign.core.models.EnvelopeDetail
+import br.com.odsign.core.models.EnvelopeRow
+import br.com.odsign.core.models.HomeData
+import br.com.odsign.core.models.JsonCoding
+import br.com.odsign.core.models.Me
+import br.com.odsign.core.models.MessageResponse
+import br.com.odsign.core.models.NotificationPage
+import br.com.odsign.core.models.NotificationSummary
+import br.com.odsign.core.models.Page
+import br.com.odsign.core.models.RecentRecipient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * As respostas reais da API do app (geradas pelo MobileAppFixturesTest do Laravel) decodificam nos modelos do app. São
+ * as mesmas fixtures do núcleo do iPhone (`ios/ODSignCore/Tests/ODSignCoreTests/Fixtures`).
+ */
+class DecodingTest {
+    private fun fixture(name: String): String = File(System.getProperty("odsign.fixtures"), "$name.json").readText()
+
+    @Test
+    fun me() {
+        val me = decodeApi<DataEnvelope<Me>>(fixture("me")).data
+        assertEquals("Carla Dias", me.user.name)
+        assertTrue(me.user.isAdmin)
+        assertTrue(me.user.canSend)
+        assertEquals("CD", me.user.initials)
+        assertEquals(listOf("email", "whatsapp", "sms"), me.capabilities.channels.map { it.key })
+        assertTrue(me.capabilities.isAvailable(Channel.EMAIL))
+        assertTrue(me.capabilities.isAvailable(AuthMethod.LINK))
+        assertEquals(AuthMethod.entries.size, me.capabilities.authMethods.size)
+        assertEquals(25, me.capabilities.maxFileMb)
+        assertFalse("o app não fala de plano", fixture("me").lowercase().contains("plano"))
+        assertTrue(me.links.privacy.endsWith("/privacidade"))
+    }
+
+    @Test
+    fun envelopeListAndHome() {
+        val page = decodeApi<Page<EnvelopeRow>>(fixture("envelopes"))
+        assertEquals(1, page.meta.total)
+        assertFalse(page.meta.hasMore)
+        val row = page.data.first()
+        assertEquals("Contrato de locação", row.subject)
+        assertEquals(EnvelopeStatus.SENT, row.envelopeStatus)
+        assertEquals("Bruno Lima", row.waitingFor)
+        assertNotNull(row.updatedAt)
+        assertNotNull(row.expiresAt)
+
+        val home = decodeApi<DataEnvelope<HomeData>>(fixture("home")).data
+        assertEquals(1, home.overview.waiting)
+        assertEquals(row.id, home.recent.first().id)
+    }
+
+    @Test
+    fun envelopeDetail() {
+        val detail = decodeApi<DataEnvelope<EnvelopeDetail>>(fixture("envelope-detail")).data
+        assertEquals(EnvelopeStatus.SENT, detail.envelopeStatus)
+        assertTrue(detail.signingOrderEnabled)
+        assertTrue(detail.permissions.manage)
+        assertTrue(detail.permissions.void)
+        assertFalse(detail.permissions.sign)
+        assertEquals(listOf("original"), detail.files)
+        assertEquals(2, detail.documents.first().pages)
+        assertEquals(3, detail.recipients.size)
+        assertEquals(AuthMethod.SIGNATURE, detail.recipients[0].authentication)
+        assertEquals(true, detail.recipients[1].requireTaxId)
+        assertEquals(RecipientKind.CC, detail.recipients[2].kind)
+        assertEquals(2, detail.actionableRecipients.size)
+        assertEquals(0.0, detail.progress, 0.0)
+    }
+
+    @Test
+    fun notificationsAuditAndSmallResponses() {
+        val page = decodeApi<NotificationPage>(fixture("notifications"))
+        assertEquals(NotificationSummary(unseen = 1, unread = 1), page.summary)
+        val signed = page.data.first { it.type == "envelope.signed" }
+        assertEquals("PenLine", signed.iconName)
+        // Nome do site que o catálogo do app não tem (o Trash2 do pedido de exclusão): o aviso usa Info.
+        val deletion = AppNotification(9, "platform.account_deletion", "account", null, "Trash2", "neutral", null, "Pedido de exclusão", null, null, read = false, seen = false)
+        assertEquals("Info", deletion.iconName)
+        assertEquals(Tone.ACCENT, signed.notificationTone)
+        assertEquals(36, signed.envelopeId?.length)
+        assertFalse(signed.read)
+
+        val audit = decodeApi<DataEnvelope<List<AuditEvent>>>(fixture("audit-events")).data
+        assertEquals("created", audit.first().action)
+        assertNotNull(audit.first().createdAt)
+
+        assertEquals(DeviceState(pushEnabled = true, pushRegistered = true), decodeApi<DataEnvelope<DeviceState>>(fixture("device")).data)
+        val recipients = decodeApi<DataEnvelope<List<RecentRecipient>>>(fixture("recipients")).data
+        assertEquals("ana@externo.test", recipients.first { it.name == "Ana Souza" }.subtitle)
+        assertTrue(decodeApi<MessageResponse>(fixture("account-deletion")).message.contains("15 dias"))
+    }
+
+    @Test
+    fun serverErrorsBecomeMessagesForThePerson() {
+        val validation = ApiClient.error(422, fixture("validation-error").toByteArray())
+        assertEquals(1, validation.errors("reason").size)
+        assertTrue(validation is ApiError.Validation)
+
+        assertEquals(ApiError.NotFound("Não há assinatura sua aguardando neste envelope."), ApiClient.error(404, fixture("sign-unavailable").toByteArray()))
+        assertEquals(ApiError.Unauthorized, ApiClient.error(401, ByteArray(0)))
+        assertEquals(ApiError.Inactive("Suspenso."), ApiClient.error(403, """{"message":"Suspenso.","code":"inactive"}""".toByteArray()))
+        assertEquals(ApiError.Forbidden("Sem acesso."), ApiClient.error(403, """{"message":"Sem acesso."}""".toByteArray()))
+        val server = ApiClient.error(500, "<html>".toByteArray())
+        assertTrue(server is ApiError.Server && server.status == 500 && server.message.contains("servidor"))
+    }
+
+    @Test
+    fun datesWithOffsetAndFractions() {
+        assertNotNull(JsonCoding.parseDate("2026-11-13T23:38:31+00:00"))
+        assertNotNull(JsonCoding.parseDate("2026-11-13T20:38:31-03:00"))
+        assertNotNull(JsonCoding.parseDate("2026-11-13T23:38:31.123456Z"))
+        assertEquals(JsonCoding.parseDate("2026-11-13T23:38:31+00:00"), JsonCoding.parseDate("2026-11-13T20:38:31-03:00"))
+        assertNull(JsonCoding.parseDate("13/11/2026"))
+    }
+}

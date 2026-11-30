@@ -1,0 +1,12 @@
+.gradle/
+build/
+local.properties
+.kotlin/
+*.iml
+.idea/
+captures/
+# Chave de upload da Play Store e senhas: nunca no git (como ios/signing).
+signing/
+# Configuração do Firebase (push), lida pelo build quando existir.
+firebase.properties
+google-services.json

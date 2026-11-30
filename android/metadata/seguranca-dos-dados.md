@@ -1,0 +1,31 @@
+# Segurança dos dados (Play Console › Conteúdo do app › Segurança dos dados)
+
+Respostas do formulário, iguais às da privacidade do iPhone (`ios/metadata/privacidade.md`) e ao que o app faz. Revisar
+com o encarregado (DPO) e com a Política de privacidade antes de enviar: ela ainda fala só do app para iPhone (seção
+3.1) e precisa da seção do Android (e do Google como suboperador, se o push for ligado).
+
+**O app coleta ou compartilha dados do usuário?** Sim (coleta). **Compartilha com terceiros?** Não (o ODSign trata os
+dados como operador do cliente; prestadores que processam em nome do ODSign não contam como compartilhamento).
+
+**Os dados são criptografados em trânsito?** Sim (só HTTPS; texto puro desligado). **O usuário pode pedir a exclusão?**
+Sim: Conta › Excluir minha conta no app e pela web (link da página de exclusão: a central de ajuda ou o formulário do
+site, a definir antes do envio).
+
+| Tipo de dado (categoria do Google) | Coletado | Compartilhado | Opcional | Finalidade |
+|---|---|---|---|---|
+| Informações pessoais › Nome | Sim | Não | Não (é a conta) | Funcionalidade do app, gerenciamento da conta |
+| Informações pessoais › Endereço de e-mail | Sim | Não | Não | Funcionalidade do app, gerenciamento da conta |
+| Informações pessoais › Número de telefone (destinatários com WhatsApp ou SMS) | Sim | Não | Sim | Funcionalidade do app |
+| Fotos e vídeos › Fotos (fotos e digitalizações escolhidas viram o documento enviado) | Sim | Não | Sim | Funcionalidade do app |
+| Arquivos e documentos (documentos enviados para assinatura) | Sim | Não | Não | Funcionalidade do app |
+| IDs do dispositivo ou outros (token do push, só com o push ligado) | Sim | Não | Sim | Funcionalidade do app |
+
+Não coletados: localização, contatos (o seletor do Android entrega só o e-mail ou o celular escolhido, que vira
+destinatário), histórico de navegação, informações financeiras, saúde, mensagens, áudio, atividade no app para análise,
+diagnóstico e identificadores de publicidade. O app não tem anúncios nem SDK de análise; o Firebase só é iniciado com o
+push ligado e só para as notificações.
+
+**Outras declarações:** sem anúncios; público-alvo 18 anos ou mais; app não destinado a crianças; sem compras no app; não
+é app de governo nem financeiro; permissões: internet, notificações e biometria (o desbloqueio fica no aparelho).
+**Classificação do conteúdo (IARC):** Utilitários/produtividade, sem violência, sexo, linguagem, drogas, apostas,
+interação entre usuários nem compartilhamento de localização: classificação Livre.

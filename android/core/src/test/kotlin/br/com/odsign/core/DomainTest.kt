@@ -1,0 +1,145 @@
+package br.com.odsign.core
+
+import br.com.odsign.core.domain.AuthMethod
+import br.com.odsign.core.domain.Channel
+import br.com.odsign.core.domain.EmailAddress
+import br.com.odsign.core.domain.EnvelopeStatus
+import br.com.odsign.core.domain.Formatting
+import br.com.odsign.core.domain.PhoneNumber
+import br.com.odsign.core.domain.RecipientKind
+import br.com.odsign.core.domain.RecipientStatus
+import br.com.odsign.core.domain.Tone
+import br.com.odsign.core.mock.SampleData
+import br.com.odsign.core.models.Capabilities
+import br.com.odsign.core.models.CapabilityOption
+import br.com.odsign.core.models.DraftRecipient
+import br.com.odsign.core.models.EnvelopeDraft
+import br.com.odsign.core.models.JsonCoding
+import br.com.odsign.core.models.RecentRecipient
+import br.com.odsign.core.models.UploadFile
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Duration
+import java.time.ZoneId
+
+/** Telefone (as regras de App\Support\Phone), formatação em português e as regras do novo envelope. */
+class DomainTest {
+    @Test
+    fun phoneNormalizeLikeTheServer() {
+        assertEquals("5511987654321", PhoneNumber.normalize("(11) 98765-4321"))
+        assertEquals("5511987654321", PhoneNumber.normalize("011 98765-4321"))
+        assertEquals("5511987654321", PhoneNumber.normalize("+55 11 98765-4321"))
+        assertEquals("556133334444", PhoneNumber.normalize("61 3333-4444"))
+        assertEquals("351912345678", PhoneNumber.normalize("+351 912 345 678"))
+        assertEquals("442079460958", PhoneNumber.normalize("0044 20 7946 0958"))
+        assertNull("celular com 9 dígitos começa com 9", PhoneNumber.normalize("11 8765-43210"))
+        assertNull("DDD inválido", PhoneNumber.normalize("(10) 98765-4321"))
+        assertEquals("o 0 da frente é a discagem nacional, como no servidor", "551987654321", PhoneNumber.normalize("01 98765-4321"))
+        assertNull(PhoneNumber.normalize("12345"))
+        assertNull(PhoneNumber.normalize(""))
+    }
+
+    @Test
+    fun phoneFormatting() {
+        assertEquals("+55 11 98765-4321", PhoneNumber.format("5511987654321"))
+        assertEquals("+55 61 3333-4444", PhoneNumber.format("556133334444"))
+        assertEquals("+351912345678", PhoneNumber.format("351912345678"))
+        assertEquals("(11) 9876-5", PhoneNumber.typing("1198765"))
+        assertEquals("(11) 98765-4321", PhoneNumber.typing("11987654321"))
+        assertEquals("+35191", PhoneNumber.typing("+351 91"))
+    }
+
+    @Test
+    fun email() {
+        assertTrue(EmailAddress.isValid("ana@externo.com.br"))
+        assertFalse(EmailAddress.isValid("ana@externo"))
+        assertFalse(EmailAddress.isValid("ana externo@x.com"))
+        assertFalse(EmailAddress.isValid("@x.com"))
+    }
+
+    @Test
+    fun relativeDatesAndExpiry() {
+        Formatting.zone = ZoneId.of("America/Sao_Paulo")
+        val now = JsonCoding.parseDate("2026-11-13T15:00:00-03:00")!!
+        assertEquals("agora", Formatting.relative(now.minusSeconds(30), now))
+        assertEquals("há 5 min", Formatting.relative(now.minusSeconds(5 * 60), now))
+        assertEquals("há 3 h", Formatting.relative(now.minusSeconds(3 * 3600), now))
+        assertEquals("ontem", Formatting.relative(now.minusSeconds(20 * 3600), now))
+        assertEquals("há 3 dias", Formatting.relative(now.minus(Duration.ofDays(3)), now))
+        assertEquals("01/10/2026", Formatting.relative(JsonCoding.parseDate("2026-10-01T10:00:00-03:00"), now))
+        assertEquals("13/11/2026 às 15:00", Formatting.dateTime(now))
+        assertEquals("Expira hoje", Formatting.expiry(now.plusSeconds(3600), now))
+        assertEquals("Expira amanhã", Formatting.expiry(now.plus(Duration.ofDays(1)), now))
+        assertEquals("Expira em 3 dias", Formatting.expiry(now.plus(Duration.ofDays(3)), now))
+        assertEquals("Expirou em 12/11/2026", Formatting.expiry(now.minus(Duration.ofDays(1)), now))
+        assertTrue(Formatting.isExpiringSoon(now.plus(Duration.ofDays(2)), now))
+        assertFalse(Formatting.isExpiringSoon(now.plus(Duration.ofDays(20)), now))
+    }
+
+    @Test
+    fun sizesPagesAndBadges() {
+        assertEquals("280 KB", Formatting.fileSize(286_720))
+        assertEquals("1,2 MB", Formatting.fileSize(1_258_291))
+        assertEquals("1 página", Formatting.pages(1))
+        assertEquals("4 páginas", Formatting.pages(4))
+        assertNull(Formatting.badge(0))
+        assertEquals("99+", Formatting.badge(150))
+    }
+
+    @Test
+    fun statusesKeepTheSiteNames() {
+        assertEquals("Em curso", EnvelopeStatus.DELIVERED.label)
+        assertEquals(Tone.SUCCESS, EnvelopeStatus.COMPLETED.tone)
+        assertEquals("Anulado", EnvelopeStatus.VOIDED.label)
+        assertTrue(EnvelopeStatus.CORRECT.isInProgress)
+        assertEquals("Recusou", RecipientStatus.DECLINED.label)
+        assertTrue(RecipientStatus.COMPLETED.isDone)
+    }
+
+    @Test
+    fun draftRules() {
+        val caps = SampleData.me.capabilities
+        var draft = EnvelopeDraft()
+        assertEquals("Adicione pelo menos um documento.", draft.problems(caps).first())
+
+        draft = draft.copy(
+            files = listOf(UploadFile(filename = "Contrato.pdf", mimeType = "application/pdf", data = SampleData.pdf)),
+            subject = "Contrato",
+            recipients = listOf(DraftRecipient(name = "Ana", channel = Channel.WHATSAPP, authMethod = AuthMethod.EMAIL)),
+        )
+        val problems = draft.problems(caps)
+        assertTrue(problems.contains("Informe um celular válido com DDD para Ana."))
+        assertTrue(problems.contains("O código por e-mail só funciona com o envio por e-mail."))
+
+        draft = draft.copy(recipients = listOf(DraftRecipient(name = "Ana", phone = "(11) 98765-4321", channel = Channel.WHATSAPP, authMethod = AuthMethod.WHATSAPP)))
+        assertEquals(emptyList<String>(), draft.problems(caps))
+
+        draft = draft.copy(recipients = listOf(DraftRecipient(name = "Diego", email = "diego@x.com.br", kind = RecipientKind.CC)))
+        assertEquals(listOf("Adicione pelo menos uma pessoa que assina."), draft.problems(caps))
+
+        val noWhatsApp = caps.channels.toMutableList()
+        noWhatsApp[1] = CapabilityOption("whatsapp", "WhatsApp", false, "O envio pelo WhatsApp não está disponível para esta conta.")
+        val limited = Capabilities(caps.authMethods, noWhatsApp, listOf("pdf"), maxFiles = 1, maxFileMb = 1)
+        draft = draft.copy(
+            recipients = listOf(DraftRecipient(name = "Ana", phone = "(11) 98765-4321", channel = Channel.WHATSAPP)),
+            files = draft.files + UploadFile(filename = "foto.heic", mimeType = "image/heic", data = ByteArray(2 * 1024 * 1024)),
+        )
+        val more = draft.problems(limited)
+        assertTrue(more.contains("O envio pelo WhatsApp não está disponível para esta conta."))
+        assertTrue(more.contains("Envie até 1 documentos por envelope."))
+        assertTrue(more.contains("foto.heic passa de 1 MB."))
+        assertTrue(more.any { it.startsWith("foto.heic: formato não aceito") })
+    }
+
+    @Test
+    fun recentRecipientFillsTheForm() {
+        val recipient = DraftRecipient.fromRecent(RecentRecipient("Ana Souza", null, "5511987654321", "whatsapp", "selfie"))
+        assertEquals("(11) 98765-4321", recipient.phone)
+        assertEquals("5511987654321", recipient.normalizedPhone)
+        assertEquals(Channel.WHATSAPP, recipient.channel)
+        assertEquals(AuthMethod.SELFIE, recipient.authMethod)
+    }
+}

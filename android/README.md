@@ -1,0 +1,85 @@
+# ODSign para Android
+
+App nativo (Kotlin + Jetpack Compose, Android 9+, celular) de quem envia documentos para assinatura: as mesmas telas,
+funções e regras do app do iPhone (`ios/`), com o design system dele. Funcionamento e diferenças de plataforma em
+[`docs/modulos/app-android.md`](../docs/modulos/app-android.md); estratégia e regras das lojas em
+[`docs/estrategia-app-ios.md`](../docs/estrategia-app-ios.md) (valem para o Android, com as notas do módulo).
+
+## Tudo roda aqui (Linux)
+
+Compilar, testar (inclusive as telas, pelo Robolectric, sem emulador), assinar e gerar o APK e o AAB da Play Store.
+Nada vai para o GitHub Actions. O Gradle roda num contêiner com memória limitada (a VPS divide a RAM com a produção);
+o SDK do Android e o cache ficam em `~/.android-build` (fora do repositório).
+
+Primeira vez (SDK do Android, só das fontes oficiais do Google):
+
+```bash
+mkdir -p ~/.android-build/sdk/cmdline-tools && cd ~/.android-build && curl -LO https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip
+```
+
+```bash
+docker run --rm -v ~/.android-build:/b -w /b/sdk/cmdline-tools eclipse-temurin:21-jdk sh -c 'jar xf /b/commandlinetools-linux-16111833_latest.zip && mv cmdline-tools latest && chmod +x latest/bin/*'
+```
+
+```bash
+docker run --rm -v ~/.android-build:/b eclipse-temurin:21-jdk /b/sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=/b/sdk "platforms;android-36" "platforms;android-37.1" "build-tools;37.0.0"
+```
+
+Testes do núcleo e do app, com as imagens de cada tela em `android/app/build/outputs/roborazzi/`:
+
+```bash
+android/scripts/docker-gradle.sh :core:test :app:recordRoborazziDebug
+```
+
+APK assinado (para instalar direto) e AAB (para a Play Store):
+
+```bash
+android/scripts/docker-gradle.sh :app:assembleRelease :app:bundleRelease
+```
+
+Saem em `android/app/build/outputs/apk/release/app-release.apk` e `android/app/build/outputs/bundle/release/app-release.aab`.
+Lint do Android: `android/scripts/docker-gradle.sh :app:lintRelease`.
+
+Ícones (Bootstrap Icons, os mesmos do app web e do iPhone), depois de mudar `scripts/icons/map.json` (`ios` e `android`):
+
+```bash
+node scripts/icons/build.mjs
+```
+
+Marca (logotipo, símbolo, ícone adaptativo e ícone das notificações), a partir de `public/brand`:
+
+```bash
+node android/scripts/brand.mjs
+```
+
+O núcleo usa as mesmas fixtures da API do app que o iPhone (`ios/ODSignCore/Tests/ODSignCoreTests/Fixtures`): mudou a
+API do app, regrave as fixtures (`ios/README.md`) e rode os testes dos dois núcleos.
+
+Build de depuração com dados de exemplo, sem rede nem login: abra o app com o extra `ODSignMock` (só no build de
+depuração, `br.com.odsign.app.debug`).
+
+## Assinatura e Play Store
+
+- `android/signing/` guarda a chave de upload (`odsign-upload.jks`) e as senhas (`keystore.properties`): fica fora do git
+  (`.gitignore`) e não deve sair daqui a não ser para um cofre de senhas. Perder a chave de upload obriga a pedir a troca
+  ao suporte do Google; a chave que assina o app na loja fica com o Google (assinatura de apps da Play).
+- Sem `android/signing/keystore.properties`, o release sai sem assinatura.
+- Push: sem `android/firebase.properties` (`projectId`, `appId`, `apiKey`, `senderId` do app Android no projeto do
+  Firebase), o app sai com o push desligado. No servidor, a conta de serviço vai em `FCM_SERVICE_ACCOUNT` (`.env`).
+- App Links: depois da primeira publicação, o SHA-256 do certificado de assinatura de apps (Play Console › Integridade do
+  app) e o do upload vão em `ANDROID_CERT_SHA256` no `.env` (separados por vírgula): o servidor passa a responder o
+  `/.well-known/assetlinks.json`.
+
+Passo a passo da publicação em `docs/modulos/app-android.md` § 8.
+
+## Estrutura
+
+- `core/`: Kotlin puro (modelos da API, cliente HTTP, PKCE, regras e textos, telefone igual ao `App\Support\Phone`, dados
+  de exemplo e servidor falso) e os testes, iguais aos do `ODSignCore` do iPhone.
+  Os testes rodam na JVM 21, mas o núcleo vai para o Android 9: só APIs do Java que existem na API 28 (ex.:
+  `URLEncoder.encode(texto, "UTF-8")`, nunca com `Charsets.UTF_8`, que é da API 33 e fechava o app no Entrar). O lint do
+  Android não confere módulo JVM; o `AndroidCompatibilityTest` barra os casos conhecidos.
+- `app/`: o app (Compose): `design/` (paleta, tipografia, ícones, componentes e barras), `features/` (Login, Início,
+  Envelopes, Enviar, Notificações, Conta), `AppModel` (sessão, navegação, push, bloqueio), serviços do Android e testes.
+- `scripts/`: Gradle no contêiner e a marca.
+- `metadata/`: textos da página da Play Store, segurança dos dados e notas para a revisão.
