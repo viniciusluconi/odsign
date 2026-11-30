@@ -1,75 +1,85 @@
-# API: tokens de acesso e webhooks de saída
+# API e automações
 
-## Onde fica e quem pode usar
+Acesse **Configurações** › **API**. A página **API e automações** é exclusiva de administradores da conta. Remetentes e visualizadores não têm acesso a essa área.
 
-Acesse **Configurações** › **API**. A página é exclusiva do **administrador** da conta. Remetentes e visualizadores não podem gerenciar as integrações por aqui.
+## Qual aba usar?
 
-Cada aba mostra a quantidade de itens e atende a uma necessidade diferente:
+| Aba | Para que serve | Disponibilidade |
+|---|---|---|
+| **Tokens** | Permite que seu sistema use a API para criar, enviar e acompanhar envelopes em seu nome. Você vê apenas os tokens que criou. | Em qualquer plano. É a aba inicial. |
+| **Webhooks** | Envia avisos do ODSign para seu sistema quando acontecem os eventos que você escolheu. Os webhooks valem para toda a conta. | Somente quando o plano inclui o recurso. |
+| **Aplicativos conectados** | Mostra os aplicativos que um administrador autorizou a acessar a conta e permite desconectá-los. | Em qualquer plano. |
 
-- **Tokens**: use quando um sistema da empresa, como o ERP, precisar criar, enviar ou acompanhar envelopes pela API REST. É a aba inicial e mostra somente os tokens pessoais que você criou.
-- **Webhooks**: use quando o ODSign precisar avisar seu sistema de que algo aconteceu com um envelope ou destinatário. Os webhooks valem para toda a conta. Se o plano não incluir o recurso, **Webhooks** aparece bloqueado no cabeçalho, a aba não é exibida e um link para ela abre **Tokens**.
-- **Aplicativos conectados**: consulte os aplicativos autorizados a acessar a conta. A aba está disponível em qualquer plano. A conexão começa no próprio aplicativo, não nesta página.
+Cada aba mostra a quantidade de itens. Se o plano não incluir webhooks, **Webhooks** aparece com indicação de bloqueio no cabeçalho, mas não como aba. Nesse caso, um link para essa aba abre **Tokens**.
 
-## Tokens: criar e conectar um sistema
+## Tokens: criar e conectar seu sistema
 
-1. Na aba **Tokens**, selecione **Novo token**. Se a lista estiver vazia, o mesmo botão aparece em **Nenhum token**, com a orientação: **Crie um token para cada sistema que vai usar a API, como o ERP ou o portal do cliente.**
-2. Na janela **Novo token**, preencha **Nome do token**. O nome é obrigatório, aceita até 60 caracteres e deve identificar o sistema, por exemplo, ERP ou Portal do cliente. Se o campo indicar erro, confira o preenchimento e o tamanho do nome.
-3. Selecione **Criar token**. A janela fecha e a página volta ao topo. **Cancelar** fecha a janela sem criar o token.
-4. Ao ver **Token criado. Copie agora: ele não será exibido de novo.**, use **Copiar** no aviso **Copie seu token agora**. A orientação é: **Ele não será exibido de novo, nem para a equipe do ODSign. Guarde-o no cofre de segredos do sistema que vai usar a API.**
+1. Em **Tokens**, selecione **Novo token** no cabeçalho. Se a lista estiver vazia, o mesmo botão aparece em **Nenhum token**, com a orientação: **Crie um token para cada sistema que vai usar a API, como o ERP ou o portal do cliente.**
+2. Preencha **Nome do token**. O campo é obrigatório, aceita até 60 caracteres e deve identificar o sistema, como ERP ou Portal do cliente.
+3. Selecione **Criar token**. Para sair sem criar, use **Cancelar**. Ao criar, a janela fecha e a página volta ao topo com a mensagem **Token criado. Copie agora: ele não será exibido de novo.**
+4. No aviso **Copie seu token agora**, use **Copiar**. A orientação é: **Ele não será exibido de novo, nem para a equipe do ODSign. Guarde-o no cofre de segredos do sistema que vai usar a API.**
 
-No cartão **Como conectar**, copie o **Endereço da API**. Em **Autenticação**, a tela orienta a enviar o token em todas as chamadas, no cabeçalho **Authorization**, como credencial **Bearer**. Use-o somente no servidor do seu sistema, nunca em páginas web ou aplicativos de celular.
+No cartão **Como conectar**, copie o **Endereço da API**. Em **Autenticação**, a tela orienta a enviar o token no cabeçalho de autorização, como Bearer, em todas as chamadas. Use-o somente no servidor do seu sistema, nunca em uma página web ou em um aplicativo de celular.
 
-O token age em seu nome e com o seu papel: o de um administrador alcança todos os envelopes da conta. Quando disponíveis, os links **Referência da API**, **Início rápido da API** e **Criar e usar um token de API** abrem em outra aba.
+**Qual é o alcance do token?** Ele tem as mesmas permissões de quem o criou. O token de um administrador alcança todos os envelopes da conta, embora a lista **Tokens** mostre apenas os tokens pessoais desse administrador.
 
-## Tokens: consultar, revogar ou substituir
+Quando disponíveis, **Referência da API**, **Início rápido da API** e **Criar e usar um token de API** abrem a ajuda em outra aba.
 
-A lista mostra **Nome**, **Criado em** e **Último uso**. **Nunca usado** indica que o token ainda não foi utilizado. No celular, as datas aparecem abaixo do nome. A lista não permite consultar novamente o valor do token nem revogar tokens de outra pessoa.
+## Tokens: consultar e revogar
 
-- **Para revogar:** selecione **Revogar** na linha do sistema. A janela **Revogar token** avisa, com o nome escolhido: **O token [nome] deixa de funcionar na hora: os sistemas que o usam passam a receber o erro 401 da API. Não é possível desfazer.**
-- **Para confirmar ou desistir:** **Cancelar** mantém o token funcionando; **Revogar token** encerra o acesso imediatamente. A confirmação é **Token "[nome]" revogado. Ele não acessa mais a API.**
-- **Se você perdeu o valor ou houve vazamento:** não é possível recuperar o token. Revogue o antigo, crie outro e atualize a credencial no sistema que usa a API.
+- A lista mostra **Nome**, **Criado em** e **Último uso**. **Nunca usado** indica que ainda não houve uso registrado. No celular, as datas aparecem abaixo do nome.
+- Para interromper o acesso de um sistema, selecione **Revogar** ao lado do token. A janela **Revogar token** avisa: **O token [nome] deixa de funcionar na hora: os sistemas que o usam passam a receber o erro 401 da API. Não é possível desfazer.**
+- **Cancelar** mantém o token funcionando. **Revogar token** confirma a ação e exibe **Token "[nome]" revogado. Ele não acessa mais a API.**
+- **Perdi o token ou ele vazou.** Não é possível consultá-lo novamente. Revogue o token, crie outro e atualize o sistema que o utiliza.
 
-## Webhooks: criar e escolher os eventos
+## Webhooks: escolher o destino e os eventos
 
-1. Na aba **Webhooks**, selecione **Novo webhook** no cabeçalho. Se aparecer **Nenhum webhook**, o botão também está nesse cartão, com a orientação: **Crie um para notificar seu sistema quando envelopes forem assinados.**
-2. Em **URL**, informe o endereço público que receberá os avisos. O campo é obrigatório, aceita até 255 caracteres e exige HTTP ou HTTPS. Se houver erro, confira o formato e o tamanho, use um destino público e não inclua usuário ou senha no endereço. Endereços internos não são aceitos.
-3. Em **Eventos**, marque pelo menos uma opção da lista, sem repetições. As opções estão agrupadas em **Envelope** e **Destinatário**, com a descrição do evento quando disponível. **envelope.completed**, que indica a conclusão do envelope, já vem marcado. Cada webhook recebe somente os eventos escolhidos. Se a seleção indicar erro, revise as opções antes de salvar.
-4. Selecione **Salvar**. O painel fecha, o webhook é criado como **Ativo** e a página volta ao topo. **Cancelar** fecha sem criar.
-5. A confirmação é **Webhook criado. Copie o segredo agora: ele não será exibido de novo.** No aviso **Copie o segredo do webhook agora**, use **Copiar** e guarde o valor para o sistema que receberá as entregas. A tela orienta: **Ele não será exibido de novo. Use-o para conferir a assinatura X-Signature das entregas.**
-
-O segredo do webhook não substitui um token de API: o token autoriza seu sistema a fazer chamadas ao ODSign; o segredo permite conferir a assinatura dos avisos enviados pelo ODSign. A edição do webhook não exibe o segredo de novo.
+1. Na aba **Webhooks**, selecione **Novo webhook**. Se não houver nenhum, o botão também aparece em **Nenhum webhook**, com a orientação **Crie um para notificar seu sistema quando envelopes forem assinados.**
+2. Em **URL**, informe o endereço público do seu sistema que receberá os avisos. O campo é obrigatório, aceita até 255 caracteres e exige HTTP ou HTTPS. Endereços internos ou com usuário e senha não são aceitos.
+3. Em **Eventos**, marque pelo menos uma opção. Os eventos disponíveis estão divididos em **Envelope** e **Destinatário**, com descrição quando disponível. Em um novo webhook, **envelope.completed** (envelope concluído) já vem marcado. O webhook só recebe os eventos escolhidos.
+4. Selecione **Salvar**. Se houver erro em **URL** ou **Eventos**, corrija o campo indicado e salve novamente. **Cancelar** fecha o formulário sem salvar.
+5. O novo webhook fica **Ativo**. A página volta ao topo da aba com a mensagem **Webhook criado. Copie o segredo agora: ele não será exibido de novo.** No aviso **Copie o segredo do webhook agora**, copie e guarde o segredo. A orientação é: **Ele não será exibido de novo. Use-o para conferir a assinatura X-Signature das entregas.**
 
 ## Webhooks: testar e entender as entregas
 
-Cada cartão mostra a URL, a situação **Ativo** ou **Inativo** e os eventos selecionados. Em **Como funciona**, a tela explica que o ODSign envia um **POST** à URL com os dados do evento em JSON. **X-Event** informa o nome do evento; **X-Signature** traz a assinatura HMAC-SHA256 do corpo, calculada com o segredo do webhook.
+Cada webhook mostra a URL, o estado **Ativo** ou **Inativo** e os eventos escolhidos. Em **Como funciona**, você encontra as regras para o sistema que recebe os avisos:
 
-**O que conta como entrega bem-sucedida?** O sistema de destino precisa responder com um código HTTP 2xx dentro do prazo em segundos indicado em **Como funciona**. Sem essa resposta, a entrega é repetida, até o total de três tentativas.
+- O ODSign envia um POST para a URL com os dados do evento em JSON. **X-Event** identifica o evento; **X-Signature** permite conferir a assinatura HMAC-SHA256 do conteúdo com o segredo do webhook.
+- O destino deve responder com um código HTTP 2xx dentro do prazo em segundos indicado em **Como funciona**. Sem essa resposta no prazo, a entrega é repetida, com **até 3 tentativas no total**.
+- **Testar** envia imediatamente um evento **test.ping**, assinado da mesma forma que os demais. Você não precisa aguardar um envelope ser assinado para verificar a integração.
 
-- **Testar** envia imediatamente um evento **test.ping**, assinado da mesma forma que uma entrega normal. Não é necessário esperar que um envelope mude de situação.
-- Em caso de sucesso, aparece **Teste entregue (HTTP [código]).** Em caso de falha, aparece **Falha no teste: [erro]** ou **Falha no teste: sem resposta**. Confira a URL, consulte o erro da entrega e verifique se o sistema de destino responde com 2xx no prazo indicado. Depois, use **Testar** novamente.
-- **Últimas entregas** mostra até dez entregas por webhook. Consulte **Quando**, **Evento**, **Situação**, **HTTP**, **Tentativas** e **Erro**. As situações são **Entregue**, **Falhou** e **Pendente**. Quando não há código HTTP, aparece **—**. Em telas menores, o evento pode aparecer sob a data; o erro e a contagem de tentativas, quando há mais de uma, podem aparecer sob a situação.
-- Se o histórico estiver vazio, a orientação é **Nenhuma entrega ainda. Use Testar para enviar um evento test.ping agora.**
+| Resultado do teste | O que fazer |
+|---|---|
+| **Teste entregue (HTTP [código]).** | O destino respondeu com sucesso. O código recebido aparece na mensagem. |
+| **Falha no teste: [motivo]** | Consulte o motivo exibido e os dados em **Últimas entregas**. Confira a **URL** e corrija o destino para que responda com HTTP 2xx no prazo indicado. Depois, selecione **Testar** novamente. |
+| **Falha no teste: sem resposta** | Confira se o endereço público está acessível e se o sistema responde dentro do prazo. Depois, teste novamente. |
 
-Quando disponíveis, **Webhooks de saída**, **Validar a assinatura dos webhooks** e **Eventos na referência da API** abrem em outra aba.
+**Últimas entregas** mostra até 10 entregas por webhook. Sem histórico, aparece **Nenhuma entrega ainda. Use Testar para enviar um evento test.ping agora.**
+
+- **Quando** e **Evento** identificam a entrega. **Situação** indica **Entregue**, **Falhou** ou **Pendente**. Uma entrega pendente ainda não tem confirmação de entrega nem erro registrado.
+- **HTTP** mostra o código de resposta, ou **—** quando não há código. **Tentativas** mostra a contagem e **Erro** traz o motivo, quando disponível.
+- Em telas menores, o evento pode aparecer abaixo da data; o erro e a contagem, quando há mais de uma tentativa, aparecem abaixo da situação.
+
+Quando disponíveis, **Webhooks de saída**, **Validar a assinatura dos webhooks** e **Eventos na referência da API** abrem a ajuda em outra aba.
 
 ## Webhooks: editar, desativar ou excluir
 
-- **Para alterar a configuração**, abra o menu **⋮** do cartão e selecione **Editar**. Em **Editar webhook**, é possível mudar a **URL** e os **Eventos**. O controle **Ativo** aparece somente na edição: desligue-o para deixar o webhook **Inativo** sem excluí-lo, ou ligue-o para reativar.
-- **Salvar** aplica as alterações e mostra **Webhook atualizado.** **Cancelar** fecha o painel sem aplicar as mudanças.
-- **Excluir**, no menu **⋮**, remove o webhook e mostra **Webhook excluído.** Se excluiu por engano, selecione **Desfazer** nesse aviso. A confirmação é **Webhook restaurado.** Essa possibilidade de desfazer não se aplica à revogação de tokens nem à desconexão de aplicativos.
+- **Editar:** abra o menu **⋮** do webhook e selecione **Editar**. Em **Editar webhook**, você pode alterar **URL** e **Eventos**. O controle **Ativo** aparece somente na edição: desligue-o para deixar o webhook **Inativo** sem excluí-lo, ou ligue-o para reativar. **Salvar** aplica a mudança e exibe **Webhook atualizado.** **Cancelar** mantém a configuração anterior. A edição não exibe novamente o segredo.
+- **Excluir:** no mesmo menu, selecione **Excluir**. O webhook sai da lista e aparece **Webhook excluído.** Para recuperá-lo, selecione **Desfazer** no aviso. A confirmação é **Webhook restaurado.** Essa opção de desfazer não existe para a revogação de tokens.
 
-## Aplicativos conectados: consultar e encerrar o acesso
+## Aplicativos conectados
 
-Para conectar um aplicativo, um administrador usa **Conectar com o ODSign** dentro do próprio aplicativo. Se não houver conexões, a aba mostra **Nenhum aplicativo conectado** e **Para conectar, use o botão Conectar com o ODSign dentro do próprio aplicativo.**
+**Para conectar**, um administrador deve usar **Conectar com o ODSign** dentro do próprio aplicativo, não nesta página. Cada aplicativo age em nome de quem autorizou e somente com as permissões aceitas. Se a lista estiver vazia, aparece **Nenhum aplicativo conectado**, com a orientação **Para conectar, use o botão Conectar com o ODSign dentro do próprio aplicativo.**
 
-- A lista mostra **Aplicativo**, a data e a hora em **Conectado em**, **Conectado por**, **Permissões** e **Último uso**. **Nunca usado** indica que ainda não houve uso; **—** em **Conectado por** indica que o nome não está disponível. Em telas menores, os detalhes podem aparecer abaixo do nome do aplicativo.
-- Cada aplicativo age em nome de quem autorizou e somente com as permissões aceitas. O acesso depende de a conexão continuar ativa e de quem autorizou continuar sendo administrador da conta.
-- Para encerrar o acesso, selecione **Desconectar**. A janela **Desconectar [nome do aplicativo]?** avisa: **O [nome do aplicativo] perde o acesso à conta na hora e é avisado. Os envelopes e documentos continuam no ODSign. Para voltar a usar, um administrador conecta de novo pelo próprio aplicativo.**
-- **Cancelar** mantém a conexão. Confirmar em **Desconectar** invalida imediatamente as credenciais do aplicativo e mostra **[nome do aplicativo] desconectado. Ele não acessa mais a conta.** Não há **Desfazer**.
+- **Consultar:** em **Aplicativo**, veja o nome e a data e hora em **Conectado em**. **Conectado por** identifica quem autorizou; **Permissões** lista o acesso concedido; **Último uso** mostra a data ou **Nunca usado**. Em telas menores, essas informações podem aparecer abaixo do nome.
+- **Desconectar:** selecione **Desconectar** na linha do aplicativo. A janela **Desconectar [nome do aplicativo]?** avisa: **O [nome do aplicativo] perde o acesso à conta na hora e é avisado. Os envelopes e documentos continuam no ODSign. Para voltar a usar, um administrador conecta de novo pelo próprio aplicativo.**
+- **Cancelar** mantém a conexão. Confirmar em **Desconectar** retira o aplicativo da lista, interrompe o acesso imediatamente e exibe **[Nome do aplicativo] desconectado. Ele não acessa mais a conta.** Não há **Desfazer**.
 
-## Mensagens de acesso da API
+## Mensagens de acesso: como resolver
 
-- **401 — Não autenticado.** Para um token pessoal, confira se a credencial correta está sendo enviada e se o usuário e a conta estão ativos. Um token revogado não volta a funcionar: substitua-o no sistema. Para um aplicativo conectado, confira se a autorização continua ativa; uma credencial inválida, vencida ou revogada também recebe essa resposta.
-- **403 — A conta está aguardando a contratação de um plano no ODSign. Um administrador da conta precisa contratar um plano para voltar a usar a API.** Essa resposta pode aparecer para um aplicativo conectado. A contratação deve ser feita pelo administrador.
-- **403 — O acesso a esta conta está suspenso no momento. Fale com um administrador da conta.** Peça ao administrador que verifique a situação do acesso. A suspensão ou a espera por um plano não desfaz, por si só, a conexão do aplicativo.
-- **403 — A API e os webhooks pertencem a uma conta.** Para usar a área, acesse o ODSign com um usuário administrador vinculado à conta.
+| Mensagem | Orientação |
+|---|---|
+| **A API e os webhooks pertencem a uma conta.** | Acesse a área com um usuário administrador vinculado à conta. |
+| **Não autenticado.** (401) | Em uma integração pessoal, confira se o sistema envia o token correto em todas as chamadas e se o usuário e a conta estão ativos. Se o token foi revogado, substitua-o por um novo. Para um aplicativo conectado, confira se a autorização continua válida e se quem autorizou ainda é administrador; se necessário, conecte novamente pelo próprio aplicativo. |
+| **A conta está aguardando a contratação de um plano no ODSign. Um administrador da conta precisa contratar um plano para voltar a usar a API.** (403) | O aplicativo conectado não pode usar a API enquanto a conta aguarda a contratação. Um administrador deve contratar o plano; esse bloqueio não desfaz a conexão. |
+| **O acesso a esta conta está suspenso no momento. Fale com um administrador da conta.** (403) | Peça ao administrador que verifique a situação da conta e do usuário que autorizou o aplicativo. A suspensão impede o uso, mas não desconecta o aplicativo. |

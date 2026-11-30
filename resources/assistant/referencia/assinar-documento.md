@@ -2,201 +2,192 @@
 
 ## Onde fica e quem pode usar
 
-Abra o **link pessoal** que você recebeu do remetente. Não é preciso entrar na conta do ODSign nem procurar a página em um menu. Para retomar, use o mesmo link. Não o compartilhe.
+Abra o **link pessoal recebido do remetente**. Não é preciso entrar em uma conta nem procurar a página em um menu. Use esse mesmo link para retomar o preenchimento ou consultar o documento depois. Não o compartilhe.
 
-- **Se você vai assinar**, o convite informa a ação que o remetente pediu: **Assinar**, **Aprovar**, **Homologar** ou **Acusar recebimento**. Também pode indicar em que papel você assina, por exemplo, como testemunha.
-- **Se foi convidado para visualizar**, o aviso diz que o documento foi enviado para você **visualizar**. Visualizar não é o mesmo que assinar como testemunha, aprovar ou acusar recebimento.
-- **Administrador, remetente e visualizador da conta:** não há menu nem comandos administrativos por perfil nesta página. O que você pode fazer pelo link depende do seu papel **neste convite** e da situação do documento. A página não indica restrição de plano para o destinatário.
+- No cabeçalho aparecem o assunto e **Enviado por [nome do remetente]**. Antes do documento, você vê para que ele foi enviado, o e-mail de contato e, quando houver, a mensagem do remetente e **Expira em [data]**.
+- O convite define sua participação. Você pode ser chamado a **Assinar**, inclusive em um papel como testemunha, **Aprovar**, **Homologar** ou **Acusar recebimento**. Para o visualizador, o aviso informa que o documento foi enviado para **visualizar**, não para assinar; os campos obrigatórios de assinatura não são exigidos para concluir sua participação.
+- Esta página não apresenta restrição de plano nem ações especiais para o administrador da conta. O remetente define o que pede a cada destinatário. A primeira abertura do documento liberado fica registrada, e o remetente pode receber um aviso conforme suas preferências.
 
-Nos exemplos abaixo, os trechos entre colchetes representam informações que mudam na tela, como o nome do remetente, o documento pedido ou o tempo de espera.
+Nos textos abaixo, os trechos entre colchetes representam informações que variam na tela, como nome, data ou quantidade.
 
 ## Abrir o documento: qual código usar?
 
-O remetente pode pedir uma confirmação **antes de deixar você ler o documento**. Ela também pode ser necessária para acessar os arquivos depois da conclusão. Esse passo é diferente do código que pode ser pedido **na hora de assinar**.
+O **código para abrir** libera a leitura e os downloads protegidos. O **código para assinar**, quando pedido, só vem na confirmação final. Validar o primeiro não conclui a assinatura.
 
-1. **Código de acesso:** digite em **Código** o código combinado com o remetente e selecione **Validar**. O campo é obrigatório e aceita até 50 caracteres. A orientação é **Não tem o código? Fale com [nome] ([e-mail]).** Se o remetente mudou o código em uma correção, use o novo.
-2. **Confirme que é você:** confira o número parcialmente oculto. Se o código ainda não foi enviado, selecione **Enviar código pelo WhatsApp** ou **Enviar código por SMS**. Digite os 6 dígitos recebidos e selecione **Validar**. A tela informa **O código vale por [quantidade] minutos.** Se necessário, solicite o reenvio quando a espera terminar.
-3. Se forem pedidos o código combinado e o código pelo celular, **valide primeiro o código de acesso**. Quando não houver mais confirmações de acesso pendentes, aparece o documento ou a situação atual dele.
+1. **Código de acesso** — digite em **Código** o código combinado com o remetente, de até 50 caracteres, e selecione **Validar**. Se também houver confirmação pelo celular, ela aparece em seguida. Se o remetente trocar o código em uma correção, será preciso informar o novo.
+2. **Confirme que é você** — confira o número parcialmente oculto. Se o código ainda não foi enviado, selecione **Enviar código pelo WhatsApp** ou **Enviar código por SMS**. Digite os 6 dígitos recebidos e selecione **Validar**. A tela informa **O código vale por [quantidade] minutos.** Se precisar de outro, aguarde a liberação do reenvio.
 
-**Se não conseguir abrir:**
+| Se aparecer | O que fazer |
+|---|---|
+| **Não tem o código? Fale com [nome] ([e-mail]).** ou **Código de acesso incorreto.** | Confira com o remetente o código combinado. Ele não é necessariamente o código enviado ao celular. |
+| **Muitas tentativas incorretas. Tente de novo em [quantidade] min.** | Aguarde o tempo indicado antes de tentar novamente. |
+| **Informe primeiro o código de acesso.** ou **Informe o código de acesso.** | Volte a **Código de acesso** e use **Validar**. |
+| **Confirme o código enviado pelo WhatsApp.** ou **Confirme o código enviado por SMS.** | Informe o código recebido no canal indicado. Se estiver vencido, solicite o reenvio quando disponível. |
+| **Não reconhece este número? Fale com [nome] ([e-mail]).** | Fale com o remetente pelo contato exibido. |
+| **Não foi possível enviar o código. Tente de novo em instantes.** | Aguarde e tente o envio novamente. |
+| **Link inválido.** ou **Este link expirou. Peça ao remetente para reenviar.** | Confira se abriu o link que recebeu. Se ele for inválido ou tiver expirado, peça o reenvio ao remetente. |
 
-- **Link inválido.** — confira se abriu o link recebido. Se ele não funcionar, fale com o remetente.
-- **Este link expirou. Peça ao remetente para reenviar.** — peça o reenvio do link. Isso é diferente de o prazo do próprio documento ter terminado.
-- **Código de acesso incorreto.** — confira o código combinado com o remetente. **Muitas tentativas incorretas. Tente de novo em [quantidade] min.** — aguarde o tempo exibido antes de tentar novamente.
-- **Informe o código de acesso.** ou **Informe primeiro o código de acesso.** — volte ao campo **Código** e selecione **Validar**.
-- **Confirme o código enviado pelo WhatsApp.** ou **Confirme o código enviado por SMS.** — valide o código recebido pelo canal indicado.
-- **Não foi possível enviar o código.** — confira o destino indicado e tente o envio novamente quando estiver disponível. Se o número não for seu, siga **Não reconhece este número? Fale com [nome] ([e-mail]).**
+## Ler e preencher os campos
 
-## Ler o convite e preencher os campos
+Leia o documento antes de confirmar. Se houver mais de um, cada um aparece como **Documento [posição] de [total] · [nome]**, com sua quantidade de páginas.
 
-O cabeçalho mostra o assunto e **Enviado por [nome]**. Antes do documento, confira a finalidade do convite, o e-mail do remetente e, quando houver, **Expira em [data]**, a mensagem geral e a **Mensagem para você:**. Se houver vários documentos, cada um é identificado por **Documento [posição] de [total] · [nome]** e pela quantidade de páginas.
+- **Iniciar** leva ao primeiro campo obrigatório pendente. Depois, **Próximo** leva ao seguinte; se o próximo for de assinatura, o atalho diz **Assinar**. Se você usar o botão de conclusão enquanto faltar um campo, a página leva ao campo em vez de concluir.
+- Cada campo pode ter uma orientação do remetente ou a indicação **Obrigatório** ou **Opcional**. Você preenche os campos destinados a você. Campos somente para leitura não podem ser alterados.
+- **Texto**, **Número**, **Empresa**, **Cargo**, **Data** e **Nota** recebem o conteúdo pedido. O rótulo pode ser personalizado. **Caixa de seleção** permite marcar ou desmarcar; em **Lista**, use **Selecione** para escolher uma opção. As alterações são salvas à medida que você preenche. O limite geral de texto é de 4.000 caracteres, e um campo pode ter limite menor.
+- Nome, **E-mail** e **Data da assinatura**, quando automáticos, não exigem digitação. A data é preenchida na conclusão.
+- Nos campos **Assinar** e **Rubricar**, a janela **Adotar sua assinatura** permite aplicar a assinatura e as iniciais. **Adotar e assinar** preenche os seus campos de assinatura e rubrica e leva ao próximo obrigatório. Antes de concluir, você pode tocar na assinatura ou rubrica que adotou para trocá-la. **Cancelar** fecha a janela sem aplicar a troca.
 
-A primeira abertura do documento liberado fica registrada. O remetente pode ser avisado da visualização conforme as preferências dele. **Abrir e ler não conclui a assinatura.**
+**Se um campo não for aceito:**
 
-- **Iniciar** leva ao primeiro campo obrigatório pendente. Depois, use **Próximo** ou **Assinar**, quando o próximo campo for de assinatura. Se você selecionar a ação final antes de preencher tudo, a página leva ao campo que falta.
-- Cada campo pode ter uma orientação do remetente ou a indicação **Obrigatório** ou **Opcional**. Preencha apenas os campos editáveis. Nome, e-mail do destinatário e **Data da assinatura** são automáticos; a data é preenchida na conclusão.
-- Pode haver **Texto**, **Número**, **Empresa**, **Cargo**, **Data**, **Nota**, **Caixa de seleção** ou **Lista**, com rótulos escolhidos pelo remetente. Para uma lista, toque em **Selecione** e escolha uma opção. Se uma caixa de seleção for obrigatória, marque-a para prosseguir. Os campos de escrita podem ter limite próprio, até 4.000 caracteres.
-- Nos campos **Assinar** e **Rubricar**, toque para adotar a assinatura ou as iniciais. As alterações nos campos são salvas durante o preenchimento. Se houver erro ao salvar, corrija o campo antes de concluir.
+| Mensagem | Como corrigir |
+|---|---|
+| **Preencha os campos obrigatórios: [campos].** | Volte aos campos listados e complete cada um. |
+| **Informe um e-mail válido.** | Confira o endereço digitado. |
+| **Informe apenas números.** | Remova letras e outros caracteres indevidos. Em valores decimais, pode usar vírgula ou ponto. |
+| **Informe apenas letras.** | Use letras e espaços, sem números. |
+| **Use o formato dd/mm/aaaa.** | Digite dia e mês com dois dígitos e ano com quatro. |
+| **CPF inválido.** | Confira os 11 números do CPF. Nesse campo do documento, ele pode ser informado com ou sem a pontuação usual. |
 
-**Avisos de preenchimento:**
+## O que acontece ao selecionar a ação principal
 
-- **Preencha os campos obrigatórios: [campos].** — complete os campos listados.
-- **Informe um e-mail válido.** — confira o endereço digitado.
-- **Informe apenas números.** — use um valor numérico; para decimais, pode usar vírgula.
-- **Informe apenas letras.** — retire números e símbolos; espaços são aceitos.
-- **Use o formato dd/mm/aaaa.** — informe dia, mês e ano nesse formato.
-- **CPF inválido.** — confira os 11 números do CPF no campo do documento. A identificação pedida antes de assinar tem uma janela própria, descrita abaixo.
+Quando não há campos a preencher, você pode ler e seguir direto para o botão. Quando termina o preenchimento, a barra inferior mostra **Pronto para assinar?**, **Pronto para aprovar?**, **Pronto para homologar?** ou **Pronto para confirmar o recebimento?**. No celular, quando a barra está visível, use o botão no fim da tela. Em documentos concluídos pelo preenchimento dos campos, aparecem **Pronto para terminar?**, **Você preencheu os campos obrigatórios. Revise e selecione Concluir.** e **Concluir**.
 
-## Adotar uma assinatura nos campos
+A página indica **somente as etapas pedidas para você**. Primeiro vêm os documentos obrigatórios a enviar e o CPF ou CNPJ, se solicitados. Quando há várias formas de confirmação, a sequência é desenho da assinatura, foto do documento, selfie e, por último, código. A rubrica de todas as páginas é confirmada junto com a ação final.
 
-Em **Adotar sua assinatura**, você pode usar um estilo, desenhar ou carregar uma imagem. Quando houver nome completo e iniciais, os limites são de 150 e 10 caracteres, respectivamente. Se o remetente exigiu **Assinatura manuscrita**, só é aceito o desenho feito na tela.
+**Aceite do termo.** Os links **termo de uso de assinatura eletrônica** e **termo de uso** abrem o **Termo de uso de assinatura eletrônica** para leitura; **Fechar** volta ao documento. Não há caixa de concordância separada. O aviso é **Ao continuar, você aceita o termo de uso de assinatura eletrônica.** ou **Ao selecionar [ação], você aceita o termo de uso.** O aceite também vale ao prosseguir para enviar os documentos pedidos ou ao adotar a assinatura, e fica registrado na trilha de assinaturas.
 
-- **Adotar e assinar** aplica a assinatura e as iniciais aos seus campos correspondentes e leva ao próximo obrigatório. Você pode voltar a um desses campos e trocar a assinatura adotada antes de concluir. **Cancelar** fecha a janela sem aplicar a alteração.
-- Ao adotar, você concorda que a assinatura e, quando aplicável, as iniciais sejam sua representação eletrônica nos documentos. Se estiver na sua própria conta, com o mesmo e-mail do convite, a assinatura padrão pode ser reaproveitada, e a assinatura adotada fica como padrão.
-- **Imagem de assinatura inválida (máx. 3 MB).** — use uma imagem válida de até 3 MB. **Imagem de assinatura inválida.** — refaça a assinatura ou escolha outra imagem válida, se esse método permitir.
-- **Desenhe sua assinatura no quadro com o dedo, o mouse ou uma caneta.** ou **Desenhe sua assinatura para concluir.** — faça o desenho no quadro; estilo pronto e imagem carregada não substituem uma assinatura manuscrita.
+O termo explica o uso da assinatura eletrônica e o registro do e-mail, endereço IP, navegador, data e hora das ações e resumo criptográfico do documento no certificado de conclusão. Também explica quais dados ou fotos integram a trilha. Você pode pedir uma cópia em papel ao remetente. Quando disponíveis, **Termos de uso** e **Política de privacidade** abrem em outra aba.
 
-## Revisar e aceitar o termo
+## Enviar documentos pedidos pelo remetente
 
-Quando não há campos obrigatórios pendentes, aparece a barra de conclusão. Se houver campos, use **Iniciar** para percorrê-los; se não houver, a barra já pode aparecer ao abrir. No celular, quando a barra está visível, use o botão na parte de baixo.
+Se houver pendências, o aviso **Antes de [ação], envie: [nomes dos documentos].** traz **Enviar agora**. Você também pode deixar para enviar ao selecionar a ação principal. A janela será **Envie o documento pedido** ou **Envie os documentos pedidos**.
 
-Conforme o convite, o título é **Pronto para assinar?**, **Pronto para aprovar?**, **Pronto para homologar?** ou **Pronto para confirmar o recebimento?**. Em documentos com conclusão pelos campos, aparece **Pronto para terminar?**, com a orientação **Você preencheu os campos obrigatórios. Revise e selecione Concluir.**
+- Confira o nome e a orientação de cada pedido. Os não obrigatórios trazem **(opcional)**. Cada pedido obrigatório precisa de pelo menos um arquivo.
+- Use **Enviar arquivo** para escolher um ou mais arquivos. São aceitos **PDF, JPG ou PNG, até 10 MB por arquivo e até 5 arquivos por documento pedido**. No celular, o seletor pode oferecer câmera ou galeria.
+- Depois do envio, aparecem **Enviado**, o nome e o tamanho do arquivo. Use **Enviar mais um** para adicionar outro, ou **Retirar** para remover um arquivo antes de assinar. Para substituir, retire o arquivo incorreto e envie o correto.
+- Se abriu a janela pelo aviso, use **Fechar** para voltar. Se chegou ao envio pela ação principal, **Continuar** só fica disponível quando a operação termina e todos os pedidos obrigatórios têm arquivo. **Cancelar** volta sem prosseguir para a assinatura.
+- Quando não falta nenhum obrigatório, o aviso muda para **Documentos pedidos enviados.** ou **Você pode enviar documentos opcionais.** Use **Ver ou trocar** para rever a lista.
 
-- Para ler antes de prosseguir, toque em **termo de uso de assinatura eletrônica** no aviso ou em **termo de uso** junto ao botão. A janela **Termo de uso de assinatura eletrônica** é de leitura; **Fechar** volta ao documento. **Não há uma caixa de concordância para marcar.**
-- O aceite ocorre ao seguir com a ação indicada ou com o envio dos documentos pedidos e fica registrado na trilha de assinaturas. O termo explica o uso da assinatura eletrônica e o registro de e-mail, endereço IP, navegador, data e hora das ações e resumo criptográfico do documento no certificado de conclusão.
-- O termo informa a forma de confirmação, o papel, a rubrica e os documentos pedidos, quando aplicáveis. O remetente é responsável pelo documento e pelos dados solicitados. Quando disponíveis, **Termos de uso** e **Política de privacidade** abrem em outra aba. Você também pode solicitar uma cópia em papel ao remetente.
+**Quem vê esses arquivos?** Só o remetente abre os arquivos enviados por esse pedido. Isso é diferente das **fotos de confirmação de identidade**: as fotos do documento pessoal e a selfie são anexadas à trilha do documento assinado que as partes recebem.
 
-Ao prosseguir, a página orienta você pelo que falta: **documentos obrigatórios pedidos pelo remetente, CPF ou CNPJ e confirmação da assinatura**. Se houver rubrica em todas as páginas, ela vai na mesma confirmação final.
-
-## Enviar os documentos pedidos pelo remetente
-
-Esses arquivos são anexos do pedido: **só o remetente os abre**. Não os confunda com as fotos usadas para confirmar a identidade, que entram na trilha de assinaturas recebida pelas partes.
-
-1. No aviso **Antes de [ação], envie: [documentos].**, selecione **Enviar agora**. Se preferir, prossiga com a assinatura: a janela **Envie o documento pedido** ou **Envie os documentos pedidos** abre se faltar algum obrigatório.
-2. Confira o nome e a orientação de cada pedido. Os não obrigatórios têm a indicação **(opcional)**. Use **Enviar arquivo** para o primeiro e **Enviar mais um** para acrescentar outros. Você pode selecionar vários arquivos; no celular, pode usar as opções de câmera ou galeria oferecidas pelo aparelho.
-3. Envie **PDF, JPG ou PNG, até 10 MB por arquivo e até 5 arquivos por documento pedido**. A lista mostra o nome e o tamanho de cada arquivo. Antes de assinar, use **Retirar** para remover um arquivo e, se precisar, enviar outro.
-4. Se entrou por **Enviar agora**, use **Fechar** para voltar. Se a janela abriu durante a assinatura, **Continuar** retoma a próxima etapa; **Cancelar** volta sem concluir. É preciso ter pelo menos um arquivo em cada pedido obrigatório e esperar a operação em andamento terminar.
-5. Depois, o aviso pode mostrar **Documentos pedidos enviados.** ou **Você pode enviar documentos opcionais.** Use **Ver ou trocar** para voltar à lista.
-
-**Avisos de envio e como resolver:**
-
-- **[nome do arquivo]: o arquivo passa de 10 MB.** ou **O arquivo passa de 10 MB. Envie um arquivo menor (fotos do celular costumam ter 2 a 5 MB).** — selecione uma versão menor.
-- **Envie o documento em PDF, JPG ou PNG.** — escolha um arquivo em um desses formatos.
-- **Não foi possível receber o arquivo. Tente de novo; o limite é de 10 MB.** — confira o tamanho e repita o envio.
-- **Envie no máximo 5 arquivos para cada documento.** — retire um arquivo antes de acrescentar outro ao mesmo pedido.
-- **Espere o envio do arquivo terminar.** — aguarde antes de selecionar **Continuar**.
-- **Envie [nomes] para continuar.**, **Envie o documento pedido: [nome].** ou **Envie os documentos pedidos: [nomes].** — a janela volta aos pedidos; envie o que estiver faltando.
-- **Aceite o termo de uso de assinatura eletrônica antes de enviar documentos.** — volte ao convite e prossiga por **Enviar agora** ou pela ação de assinatura para registrar o aceite. Outros erros de envio podem vir precedidos do nome do arquivo; siga a orientação exibida para ele.
+| Aviso ou erro | Como resolver |
+|---|---|
+| **Espere o envio do arquivo terminar.** | Aguarde antes de selecionar **Continuar**. |
+| **Envie [nomes] para continuar.**, **Envie o documento pedido: [nome].** ou **Envie os documentos pedidos: [nomes].** | Envie ao menos um arquivo para cada pedido listado. Se faltar algum na conclusão, a janela de envio volta a abrir. |
+| **[nome do arquivo]: o arquivo passa de 10 MB.** ou **O arquivo passa de 10 MB. Envie um arquivo menor (fotos do celular costumam ter 2 a 5 MB).** | Escolha uma versão de até 10 MB. |
+| **Envie no máximo 5 arquivos para cada documento.** | Mantenha até cinco naquele pedido. Use **Retirar** se precisar substituir um deles. |
+| **Envie o documento em PDF, JPG ou PNG.** | Escolha um arquivo em um dos formatos aceitos. |
+| **Não foi possível receber o arquivo. Tente de novo; o limite é de 10 MB.** | Confira o tamanho e envie de novo. |
+| **Aceite o termo de uso de assinatura eletrônica antes de enviar documentos.** | Retorne ao documento e prossiga por **Enviar agora** ou pela ação principal, junto ao aviso de aceite. |
 
 ## Informar CPF ou CNPJ
 
-A janela **Digite seu CPF** só faz parte do fluxo quando o remetente pede essa identificação. **Se estiver assinando por uma empresa, digite o CNPJ no mesmo campo.** O número fica registrado na trilha de assinaturas.
+Se aparecer **Digite seu CPF**, informe seu **CPF** ou, se estiver assinando por uma empresa, o **CNPJ**. É o mesmo campo: ele passa a **CNPJ** a partir do 12º número. O CPF tem 11 números; o CNPJ, 14 caracteres.
 
-- **CPF** tem 11 números. Ao digitar mais de 11, o campo passa a **CNPJ**, com 14 caracteres. Não é preciso inserir a pontuação: **Os pontos e o traço aparecem sozinhos**.
-- Para CNPJ alfanumérico, use **O CNPJ tem letras? Usar o teclado com letras**. Para desfazer a troca, use **Voltar ao teclado de números**.
-- Durante o preenchimento, a tela indica quanto falta. **CPF conferido** ou **CNPJ conferido** indica que o número passou na conferência. Selecione **Continuar** para salvar e, se entrou durante a assinatura, seguir ao próximo passo. **Cancelar** fecha sem salvar a alteração. Antes de concluir, o número salvo aparece na barra com **Alterar**.
+- **Os pontos e o traço aparecem sozinhos**. Enquanto você digita, a tela indica quantos números ou caracteres faltam. Se precisar digitar letras, use **O CNPJ tem letras? Usar o teclado com letras**. Para desfazer a troca, use **Voltar ao teclado de números**.
+- Com **CPF conferido** ou **CNPJ conferido**, selecione **Continuar**. Se veio pela ação principal, a próxima etapa abre em seguida. **Cancelar** fecha sem confirmar. Se o número já estiver informado, ele aparece na barra inferior com **Alterar**, para correção antes de concluir.
+- O número fica registrado na trilha de assinaturas do documento.
 
-**Se não conseguir continuar:**
-
-- **Digite seu CPF ou CNPJ.**, **Informe seu CPF ou CNPJ para assinar.**, **Digite o CPF completo para continuar.** ou **Digite o CNPJ completo para continuar.** — preencha o campo inteiro.
-- **O CPF tem 11 números. Confira e digite de novo.** ou **O CNPJ tem 14 caracteres. Confira e digite de novo.** — ajuste a quantidade indicada.
-- **CPF inválido. Confira os números e digite de novo.** ou **CNPJ inválido. Confira os números e digite de novo.** — confira o conteúdo, mesmo que o tamanho esteja correto.
-- **Não foi possível conferir o número. Tente de novo.** — tente a conferência novamente.
-- **Aceite o termo de uso de assinatura eletrônica antes de informar o CPF ou CNPJ.** — volte à ação de assinatura e prossiga pelo aviso do termo.
-- **Este documento não pede CPF ou CNPJ.** — volte ao convite e siga as etapas que ele indicar.
-
-## Confirmar a assinatura e a rubrica
-
-O método é escolhido pelo remetente. Você não precisa executar todos os métodos abaixo.
-
-| O que aparece | O que fazer |
+| Mensagem | Como resolver |
 |---|---|
-| **Confirmar assinatura**, **Confirmar aprovação**, **Confirmar homologação** ou **Confirmar recebimento** | No link pessoal, confira o assunto, o seu nome e o papel indicado. Use **Confirmar e assinar**, **Confirmar e aprovar**, **Confirmar e homologar** ou **Confirmar e acusar recebimento**. O registro vai para a trilha no fim do documento. **Cancelar** volta sem confirmar. |
-| **Assinatura manuscrita** | Desenhe a assinatura. Quando a janela é aberta pela ação final, o botão **Assinar** ou o correspondente ao seu papel já conclui sua parte. O desenho entra na trilha de assinaturas. |
-| **Assinar com código por e-mail**, **Assinar com código por SMS** ou **Assinar com código pelo WhatsApp** | O título usa a ação do seu convite. Ao abrir, a página solicita o código se ainda não houver um enviado. Confira o destino parcialmente oculto e digite os **6 dígitos** para habilitar a confirmação. **Cancelar** fecha sem confirmar. |
-| **Fotografe seu documento pessoal** ou **Tire uma selfie com seu documento** | Use a câmera da própria página, conforme as instruções abaixo. Uma foto aceita não substitui a confirmação final. |
-| **Concluir** | Em documentos com assinatura pelos campos, revise o preenchimento e selecione **Concluir**. Não é necessário procurar uma etapa de código se ela não foi pedida. |
+| **Digite seu CPF ou CNPJ.**, **Digite o CPF completo para continuar.**, **Digite o CNPJ completo para continuar.** ou **Informe seu CPF ou CNPJ para assinar.** | Complete o campo e selecione **Continuar**. A janela volta a abrir se o número faltar na conclusão. |
+| **CPF inválido. Confira os números e digite de novo.** ou **O CPF tem 11 números. Confira e digite de novo.** | Confira o CPF completo. |
+| **CNPJ inválido. Confira os números e digite de novo.** ou **O CNPJ tem 14 caracteres. Confira e digite de novo.** | Confira o CNPJ completo e use o teclado com letras, se necessário. |
+| **Não foi possível conferir o número. Tente de novo.** | Tente confirmar o número novamente. |
+| **Aceite o termo de uso de assinatura eletrônica antes de informar o CPF ou CNPJ.** | Volte à ação principal para prosseguir com o aceite. |
+| **Este documento não pede CPF ou CNPJ.** | Siga as etapas indicadas no documento; esse dado não é solicitado. |
 
-**Quando há rubrica em todas as páginas:** a confirmação mostra as iniciais, **Rubrica · [data]** e a quantidade de páginas. As iniciais e a data saem no canto de cada página do documento assinado. Não é preciso tocar página por página: use **Rubricar e assinar**, ou o botão de rubrica com a ação do seu papel. Isso é diferente de preencher um campo individual **Rubricar**.
+## Confirmar por link, desenho ou rubrica
 
-**Se houver uma pendência na confirmação:**
+- **Pelo link pessoal:** a janela pode se chamar **Confirmar assinatura**, **Confirmar aprovação**, **Confirmar homologação** ou **Confirmar recebimento**. Confira o assunto, em nome de quem está agindo e o papel, se indicado. Use **Confirmar e assinar**, **Confirmar e aprovar**, **Confirmar e homologar** ou **Confirmar e acusar recebimento**. O registro vai para a trilha no fim do documento. **Cancelar** volta sem confirmar.
+- **Por desenho:** em **Assinatura manuscrita**, desenhe no quadro com o dedo, o mouse ou uma caneta. Nesse caso, não vale usar estilo pronto ou carregar imagem. Em **Adotar sua assinatura**, quando o desenho não é exigido, a assinatura pode ser feita por estilo, desenho ou imagem. O nome completo admite até 150 caracteres e as iniciais, até 10. Se estiver em uma conta com o mesmo e-mail do convite, a assinatura padrão pode ser usada como preferência, e a assinatura adotada fica como padrão para reutilização.
+- **Efeito de adotar:** a janela explica que o desenho, ou a assinatura e as iniciais, representam sua assinatura eletrônica. Se abriu pelo campo, **Adotar e assinar** aplica a assinatura aos campos. Se abriu pela ação principal, o botão, por exemplo **Assinar**, conclui sua parte ou leva à próxima confirmação pedida.
+- **Rubrica de todas as páginas:** não é preciso tocar em cada folha. A confirmação mostra as iniciais, **Rubrica · [data]** e a quantidade de páginas. O botão passa a **Rubricar e assinar**, ou usa a ação correspondente ao seu papel. As iniciais e a data ficam no canto de cada página; essa rubrica é registrada junto com a assinatura.
 
-- **Informe o código de 6 dígitos enviado ao seu e-mail.** ou **Informe o código de 6 dígitos enviado ao seu celular.** — use o código recebido no destino indicado. A validade aparece em **O código vale por [quantidade] minutos.** Por e-mail, a ajuda acrescenta **Não chegou? Confira também a caixa de spam.**
-- Se o código estiver incorreto ou expirado, a janela continua aberta. Confira o código ou solicite o reenvio quando a espera terminar. Se o destino não for seu, siga **Não reconhece este e-mail? Fale com [nome] ([e-mail]).** ou **Não reconhece este número? Fale com [nome] ([e-mail]).**
-- **Este documento não usa token de assinatura.** — siga a forma de confirmação indicada no convite, em vez de solicitar um código.
+**Se não concluir:**
+- **Desenhe sua assinatura no quadro com o dedo, o mouse ou uma caneta.** ou **Desenhe sua assinatura para concluir.** — volte ao quadro e faça o desenho.
+- **Imagem de assinatura inválida (máx. 3 MB).** ou **Imagem de assinatura inválida.** — refaça a assinatura ou, se essa opção estiver disponível, escolha uma imagem válida de até 3 MB.
 - **Confirme a rubrica das páginas para assinar.** — confira a prévia e use o botão que começa com **Rubricar**.
-- **Aceite o termo de uso de assinatura eletrônica antes de assinar.** — volte à ação de assinatura e prossiga pelo aviso do termo.
-- **Este documento não está disponível para assinatura.** — consulte a situação no mesmo link. Ele pode estar aguardando sua vez, em correção ou já encerrado.
+- **Aceite o termo de uso de assinatura eletrônica antes de assinar.** — retorne à ação principal, onde aparece o aviso de aceite.
 
-## Fotografar a frente e o verso
+## Fotografar a frente e o verso do documento pessoal
 
-1. Em **Fotografe seu documento pessoal**, escolha uma das opções de **Qual documento você vai usar?** e selecione **Abrir a câmera**. Essa etapa pede um documento oficial com foto; não oferece envio pela galeria.
-2. Siga **Dicas para a foto sair na primeira**: use o original fora do plástico, em lugar iluminado e sem reflexo. Apoie-o sobre uma superfície escura e enquadre-o inteiro.
-3. Em **Frente do documento**, alinhe a frente na moldura e toque em **Tirar a foto**. A moldura verde ajuda a enquadrar; **a foto não é automática**. Aguarde **Verificando o documento…**.
-4. Ao aparecer **Frente reconhecida** e **Agora vire o documento para fotografar o verso.**, vire o documento. Toque em **Fotografar o verso** ou aguarde a passagem para **Verso do documento**. Enquadre e tire a segunda foto.
-5. Em **Documento reconhecido**, confira **Frente** e **Verso**. **Fotografar de novo** permite substituir apenas o lado escolhido. Se estiver tudo certo, selecione **Concluir assinatura** ou a confirmação indicada para a sua rubrica ou papel.
+1. Em **Fotografe seu documento pessoal**, escolha uma das opções de **Qual documento você vai usar?** e selecione **Abrir a câmera**. Essa foto é tirada pela câmera do navegador; não é um envio pela galeria.
+2. Em **Frente do documento**, siga **Dicas para a foto sair na primeira**: tire o documento original do plástico, use uma superfície escura e boa iluminação, sem reflexos. Encaixe o documento inteiro na moldura. O verde orienta o enquadramento; a foto **não é automática**. Toque em **Tirar a foto**.
+3. Aguarde **Verificando o documento…**. Com **Frente reconhecida**, aparece **Agora vire o documento para fotografar o verso.** A tela avança para **Verso do documento**; você também pode selecionar **Fotografar o verso**. Enquadre e fotografe o outro lado.
+4. Em **Documento reconhecido**, confira **Frente** e **Verso**, o tipo reconhecido e as prévias, quando disponíveis. **Fotografar de novo** substitui apenas o lado escolhido. Se retomar a captura, **Frente reconhecida** ou **Verso reconhecido** indica o lado já aceito.
+5. Use **Continuar** se houver outra verificação. Se for a última, use **Concluir assinatura** ou o botão correspondente à rubrica ou ao seu papel.
 
-Você pode usar **Trocar de câmera** se houver mais de uma e **Ligar a lanterna** ou **Desligar a lanterna** se o aparelho oferecer o recurso. **Fechar a câmera** sai da captura. Os lados já aceitos são conservados; ao retomar, a página pode indicar **Frente reconhecida** ou **Verso reconhecido**.
+**Trocar de câmera** fica disponível com duas ou mais câmeras. **Ligar a lanterna** e **Desligar a lanterna** dependem do aparelho. **Fechar a câmera** interrompe a captura; não conclui a assinatura.
 
-## Tirar a selfie com o documento
+## Tirar uma selfie com o documento
 
-1. Em **Tire uma selfie com seu documento**, escolha uma opção em **Qual documento você vai segurar?** e toque em **Abrir a câmera**. A foto é feita pela câmera frontal da página, não pela galeria.
-2. Siga **Dicas para a selfie sair na primeira**: fique com a luz à sua frente, retire boné e óculos escuros e olhe para a câmera. Segure o celular à frente, com o braço um pouco dobrado. Segure o documento fora do plástico, ao lado do rosto, com a foto voltada para a câmera e sem cobrir o rosto.
-3. Em **Selfie com documento**, encaixe **Seu rosto** na moldura oval e **Documento** no retângulo. As molduras podem trocar de lado conforme sua posição. Para ajustar manualmente, use **Trocar o lado do documento**, com a dica **Documento do outro lado**. **Trocar de câmera** fica disponível se houver outra câmera.
-4. Toque em **Tirar a foto** e aguarde **Verificando a selfie…**. Em **Selfie aceita**, a orientação é **Encontramos seu rosto e o documento na foto. Conclua para registrar sua assinatura.** Use **Tirar de novo** para substituir a foto ou **Concluir assinatura** para prosseguir. Se houver rubrica ou outro papel, use a confirmação indicada.
+1. Em **Tire uma selfie com seu documento**, responda a **Qual documento você vai segurar?** e escolha **Abrir a câmera**. A página usa a câmera frontal e mostra **Selfie com documento**.
+2. Siga **Dicas para a selfie sair na primeira**: fique com a luz à sua frente, tire boné e óculos escuros e olhe para a câmera. Segure o celular à frente do rosto, com o braço um pouco dobrado. Tire o documento do plástico e segure-o ao lado do rosto, com a foto voltada para a câmera, sem cobrir seu rosto.
+3. Encaixe **Seu rosto** na moldura oval e **Documento** no retângulo. As molduras podem trocar de lado conforme sua posição. Para ajustar manualmente, use **Trocar o lado do documento**, com a dica **Documento do outro lado**. Também há **Trocar de câmera** se houver outra câmera.
+4. Toque em **Tirar a foto** e aguarde **Verificando a selfie…**. Em **Selfie aceita**, aparece **Encontramos seu rosto e o documento na foto. Conclua para registrar sua assinatura.** Confira a prévia, quando disponível. **Tirar de novo** permite substituir a foto.
+5. Use **Continuar** para outra etapa ou **Concluir assinatura** se for a última, observando o botão de rubrica ou de confirmação do seu papel, quando houver. **Selfie aceita** não significa, por si só, que a assinatura terminou.
 
-**Quem recebe as fotos?** Tanto a selfie quanto as fotos de frente e verso usadas para confirmar a assinatura são anexadas à trilha de assinaturas do documento assinado, que as partes recebem. A regra de acesso exclusivo do remetente vale para os **arquivos pedidos como anexos**, não para essas fotos.
+## Usar o celular ou resolver problemas de câmera
 
-## Continuar no celular ou resolver falhas de câmera
+No computador, **Continuar no celular** abre **Continue pelo celular**. Leia o QR Code com a câmera do celular ou abra nele o link exibido. **Este link é pessoal: não compartilhe.** Faça a foto ou selfie por lá e mantenha essa tela aberta no computador: ela se atualiza quando recebe o resultado. Para voltar, selecione **Usar a câmera deste computador**. As fotos já aceitas são aproveitadas.
 
-No computador, selecione **Continuar no celular**. Em **Continue pelo celular**, aponte a câmera do celular para o QR Code ou abra nele o link pessoal exibido. Faça a captura por lá; a página do computador se atualiza para mostrar o resultado. Para voltar, use **Usar a câmera deste computador**. O aviso é **Este link é pessoal: não compartilhe.**
-
-| Aviso | Como resolver |
+| Aviso | O que fazer |
 |---|---|
-| **Permita o acesso à câmera** | No iPhone: **Ajustes › Safari › Câmera › Permitir** e recarregue a página. No Android: toque no cadeado ao lado do endereço e siga **Permissões › Câmera › Permitir**. No computador, clique no ícone de câmera na barra de endereço e permita o acesso. Depois, use **Tentar de novo**. |
+| **Permita o acesso à câmera** | No iPhone: **Ajustes › Safari › Câmera › Permitir**, e recarregue a página. No Android: toque no cadeado ao lado do endereço e siga **Permissões › Câmera › Permitir**. No computador: clique no ícone de câmera na barra de endereço e permita. Use **Tentar de novo**. |
 | **A câmera está em uso** | **Feche outros aplicativos ou abas que estejam usando a câmera e tente de novo.** |
-| **Conexão não segura**, **Câmera indisponível neste navegador**, **Nenhuma câmera encontrada** ou **Não foi possível abrir a câmera** | Siga a explicação exibida e use **Tentar de novo**. Se não houver uma câmera disponível, use **Continuar no celular** quando oferecido. Essa alternativa também aparece no celular quando nenhuma câmera é encontrada. |
-| **Não foi possível enviar a foto. Tente de novo.** | Selecione **Tentar de novo** e refaça a captura. Se a foto for recusada com uma orientação específica, corrija o enquadramento ou a condição indicada antes de fotografar novamente. |
-| **A foto enviada tem resolução maior que a aceita. Fotografe de novo pela câmera desta página.** ou **A foto enviada tem resolução maior que a aceita. Tire a selfie de novo pela câmera desta página.** | Refaça a foto na própria página. O limite da foto de identificação é de 8 MB e até 4.000 pixels por lado; não é o limite de 10 MB dos anexos pedidos. |
-| **A verificação de documentos está indisponível no momento. Tente de novo mais tarde.** ou **A verificação da selfie está indisponível no momento. Tente de novo mais tarde.** | Retome mais tarde pelo mesmo link. |
-| **Fotografe a frente e o verso do seu documento pessoal para concluir.** ou **Tire a selfie segurando o seu documento para concluir.** | Complete a captura que a página reabrir e confirme a conclusão. |
-| **Aceite o termo de uso de assinatura eletrônica antes de fotografar o documento.** ou **Aceite o termo de uso de assinatura eletrônica antes de tirar a selfie.** | Volte ao convite, prossiga pela ação de assinatura para registrar o aceite e só então faça a captura. |
+| **Conexão não segura**, **Câmera indisponível neste navegador**, **Nenhuma câmera encontrada** ou **Não foi possível abrir a câmera** | Leia a orientação exibida e use **Tentar de novo**. No computador, há a alternativa **Continuar no celular**. Ela também aparece no celular se nenhuma câmera for encontrada. |
+| **Não foi possível enviar a foto. Tente de novo.** ou uma orientação de foto não aceita | Siga o motivo exibido, ajuste a foto e use **Tentar de novo**. |
+| **A foto enviada tem resolução maior que a aceita. Fotografe de novo pela câmera desta página.** ou **A foto enviada tem resolução maior que a aceita. Tire a selfie de novo pela câmera desta página.** | Refaça a captura na própria página. |
+| **A verificação de documentos está indisponível no momento. Tente de novo mais tarde.** ou **A verificação da selfie está indisponível no momento. Tente de novo mais tarde.** | Retome pelo mesmo link mais tarde. |
+| **Aceite o termo de uso de assinatura eletrônica antes de fotografar o documento.** ou **Aceite o termo de uso de assinatura eletrônica antes de tirar a selfie.** | Volte à ação principal para prosseguir com o aceite antes da câmera. |
+| **Fotografe a frente e o verso do seu documento pessoal para concluir.** ou **Tire a selfie segurando o seu documento para concluir.** | Complete a captura pedida. Se ela faltar na conclusão, a página volta à câmera correspondente. |
 
-## Terminar mais tarde ou recusar
+## Confirmar com código na hora de assinar
 
-Enquanto o documento estiver liberado para sua ação, abra **Outras ações** no cabeçalho.
+A janela pode se chamar **Assinar com código por e-mail**, **Assinar com código por SMS** ou **Assinar com código pelo WhatsApp**, com o verbo correspondente ao seu papel. Se o código ainda não foi enviado, o envio começa ao abrir a janela.
 
-- **Terminar mais tarde** não recusa nem conclui. A mensagem é **Seu progresso foi salvo. Para continuar, abra o mesmo link que você recebeu.**
-- **Recusar assinatura** abre a janela de decisão. O aviso é **O remetente e os demais destinatários serão avisados e o documento não poderá mais ser assinado.** Preencha **Motivo**, obrigatório, com até 500 caracteres. A ajuda informa: **O remetente recebe o motivo junto com o aviso da recusa.**
-- **Escreva o motivo para recusar.** ou **Informe o motivo da recusa.** — escreva o motivo; apenas espaços não habilitam **Recusar**.
-- **Cancelar** fecha a janela sem recusar. **Recusar** encerra a assinatura do documento para todos. O remetente recebe o motivo, e os demais destinatários que já haviam sido notificados recebem aviso da recusa.
+- Confira o destino parcialmente oculto. Digite os **6 dígitos**; o botão final só fica disponível com o código completo. Use **Confirmar e assinar**, **Rubricar e assinar** ou a confirmação do seu papel. **Cancelar** fecha sem confirmar.
+- Observe **O código vale por [quantidade] minutos.** No e-mail, a ajuda acrescenta **Não chegou? Confira também a caixa de spam.** Se necessário, solicite outro código depois da espera indicada.
+- **Informe o código de 6 dígitos enviado ao seu e-mail.** ou **Informe o código de 6 dígitos enviado ao seu celular.** — use o código recebido no canal desta etapa. Se houver erro ou ele tiver expirado, a janela permanece aberta para corrigir ou solicitar o reenvio.
+- **Não reconhece este e-mail? Fale com [nome] ([e-mail]).** ou **Não reconhece este número? Fale com [nome] ([e-mail]).** — entre em contato com o remetente.
+- **Este documento não usa token de assinatura.** — siga a forma de confirmação indicada no documento; não há código de assinatura a solicitar.
 
-## Entender a situação do documento
+Ao enviar a confirmação final, aparece **Finalizando a sua assinatura…**. Aguarde a mensagem de conclusão da sua parte.
 
-Depois de confirmar, aguarde **Finalizando a sua assinatura…**. Concluir **a sua parte** não significa que a versão assinada por todos já está disponível. O cartão de situação identifica o documento e o remetente, com o e-mail de contato quando disponível.
+## Terminar depois ou recusar
+
+Com o documento liberado e disponível para sua ação, abra **Outras ações**:
+
+- **Terminar mais tarde** mostra **Seu progresso foi salvo. Para continuar, abra o mesmo link que você recebeu.** Use essa opção se só precisa de mais tempo; ela não recusa o documento.
+- **Recusar assinatura** abre o aviso **O remetente e os demais destinatários serão avisados e o documento não poderá mais ser assinado.** Preencha **Motivo**, obrigatório, com até 500 caracteres. A ajuda informa **O remetente recebe o motivo junto com o aviso da recusa.**
+- **Escreva o motivo para recusar.** ou **Informe o motivo da recusa.** — digite o motivo; apenas espaços não habilitam **Recusar**. **Cancelar** volta sem recusar. **Recusar** encerra a possibilidade de assinatura do documento para todos. O remetente recebe o motivo, e os demais destinatários já notificados recebem o aviso.
+
+## Situação do documento e downloads
+
+O link mostra o assunto e o contato do remetente junto da situação. **Concluir a sua parte não significa que o arquivo assinado já está pronto.**
 
 | Situação | O que significa e o que fazer |
 |---|---|
-| **Ainda não é a sua vez** | **Você receberá um aviso quando o documento estiver pronto para você.** Aguarde sua vez. |
+| **Ainda não é a sua vez** | **Você receberá um aviso quando o documento estiver pronto para você.** Aguarde sua vez na ordem de assinatura. |
 | **Documento em correção** | **O remetente está corrigindo o documento. Você receberá um novo aviso quando ele terminar.** |
-| **Pronto! Você concluiu sua parte.** | **Quando todos concluírem, você receberá o documento assinado.** Não é preciso assinar novamente. Se disponível, já pode baixar o original. |
-| **Finalizando o documento…** | **Todos assinaram. Estamos gerando o documento assinado; ele aparece aqui em instantes.** A página se atualiza sozinha enquanto aguarda a geração. |
-| **Finalizando o documento** | **Está demorando mais que o normal. Você receberá o documento assinado assim que ele ficar pronto.** Não refaça a assinatura. |
-| **Documento concluído** | Pode aparecer **Todos assinaram. Baixe o documento assinado ou confira abaixo.**, **Todos assinaram. Baixe o documento assinado.** ou **Todos assinaram.**, conforme a disponibilidade do arquivo. Quando há visualização, o PDF aparece abaixo do cartão. |
+| **Pronto! Você concluiu sua parte.** | **Quando todos concluírem, você receberá o documento assinado.** Enquanto isso, se disponível, pode baixar **Documento original**. |
+| **Finalizando o documento…** | **Todos assinaram. Estamos gerando o documento assinado; ele aparece aqui em instantes.** A página se atualiza sozinha. O **Documento original** pode estar disponível. |
+| **Finalizando o documento** | **Está demorando mais que o normal. Você receberá o documento assinado assim que ele ficar pronto.** Não é necessário assinar de novo. |
+| **Documento concluído** | A mensagem pode ser **Todos assinaram. Baixe o documento assinado ou confira abaixo.**, **Todos assinaram. Baixe o documento assinado.** ou **Todos assinaram.** Quando disponível, a versão final também aparece para leitura na própria página. |
 | **Documento recusado** | **Este documento foi recusado e não pode mais ser assinado.** |
-| **Documento anulado** | **O remetente anulou este documento.** Se houver justificativa, aparece **O remetente anulou este documento. Motivo: [motivo]**. |
-| **Documento expirado** | **O prazo para assinatura terminou. Fale com o remetente.** Aqui, o prazo encerrado é o do documento, não apenas o do link. |
+| **Documento anulado** | **O remetente anulou este documento.** Se ele informou o motivo, aparece **O remetente anulou este documento. Motivo: [motivo]**. |
+| **Documento expirado** | **O prazo para assinatura terminou. Fale com o remetente.** Diferentemente de um link expirado, aqui o prazo do próprio documento terminou. |
+| **Este documento não está disponível para assinatura.** | Consulte a situação pelo link e siga o aviso exibido. Se precisar de orientação sobre o documento, fale com o remetente. |
 
-## Baixar os arquivos e usar os links do rodapé
+Com a versão final disponível, há três opções de download:
 
-Se você já concluiu sua parte, mas faltam outras pessoas ou o arquivo final ainda está sendo gerado, a opção disponível é **Documento original**, com a descrição **Como foi enviado, para você guardar**. **Esse arquivo não é a versão assinada.**
-
-Quando o documento está concluído e a versão final está disponível, escolha:
-
-- **Documento assinado** — **O documento com a trilha de assinaturas no final**. É a opção em destaque.
+- **Documento assinado** — **O documento com a trilha de assinaturas no final**.
 - **Documento original** — **O documento como foi enviado, antes das assinaturas**.
 - **Trilha completa (.zip)** — **Documento assinado, original, comprovante e provas de integridade**.
 
-Depois de concluir sua parte, quem não está com uma conta aberta pode ver **Também precisa colher assinaturas?** e **Experimente o ODSign grátis**, quando o cadastro público estiver disponível. Esse convite não é necessário para baixar os arquivos.
+Se o acesso estiver protegido, valide os códigos pedidos também para consultar ou baixar o documento final. Depois de concluir sua parte, quem não está em uma conta pode ver **Também precisa colher assinaturas?** e **Experimente o ODSign grátis**, quando o cadastro público estiver disponível. Esse convite não é necessário para receber o documento.
 
-No rodapé, **Verificar documento** leva à verificação. **Tecnologia ODSign** abre o site em outra aba quando há um site associado; caso contrário, é apenas uma identificação. **Privacidade**, quando disponível, também abre em outra aba. O rodapé exibe **Assinatura eletrônica · Lei 14.063/2020**.
+## Rodapé
+
+**Verificar documento** abre a área de verificação. **Privacidade**, quando disponível, abre em outra aba. **Tecnologia ODSign** pode levar ao site, também em outra aba. O rodapé informa **Assinatura eletrônica · Lei 14.063/2020**.
