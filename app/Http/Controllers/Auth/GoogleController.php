@@ -39,6 +39,9 @@ class GoogleController extends Controller
 
     public const PENDING_MINUTES = 10;
 
+    /** Google sem conta do ODSign no login do app (sem caminho de cadastro nem de contratação, como MobileApp::refusalMessage). */
+    public const APP_WITHOUT_ACCOUNT = 'Não há um usuário do ODSign com este e-mail do Google. O app é para os usuários das contas do ODSign: entre com o e-mail de um usuário da sua conta.';
+
     public function __construct(protected GoogleOAuth $google, protected GoogleLogin $logins, protected LoginHandoffs $handoffs) {}
 
     /** GET /google: vai ao Google. ?para=cadastro volta ao cadastro quando a recusa for lá. */
@@ -48,9 +51,10 @@ class GoogleController extends Controller
         if (! $this->google->configured()) {
             return redirect()->route($from)->with('error', 'Entrar com o Google não está disponível no momento.');
         }
-        // Login aberto pelo app do celular: o Google não aparece lá (regra 4.8 da App Store) e o endereço direto também
-        // não leva ao Google.
-        if (app(AppLogins::class)->pending($request)) {
+        // Login aberto pelo app do iPhone: o Google não aparece lá (regra 4.8 da App Store) e o endereço direto também
+        // não leva ao Google. No app do Android, o Google vale (docs/modulos/app-android.md).
+        $platform = app(AppLogins::class)->pendingPlatform($request);
+        if ($platform !== null && $platform !== 'android') {
             return redirect()->route('login')->with('error', 'Entrar com o Google não está disponível no app. Entre com o e-mail e a senha.');
         }
         $state = Str::random(32);
@@ -79,6 +83,10 @@ class GoogleController extends Controller
             return redirect()->route($from)->with('error', $e->getMessage());
         }
         [$result, $user, $message] = $this->logins->resolve($profile);
+        // No app não há cadastro: e-mail do Google sem conta do ODSign volta ao login com a explicação neutra.
+        if (app(AppLogins::class)->pending($request) && ($result === GoogleLogin::SIGNUP || $message === GoogleLogin::SIGNUP_OFF)) {
+            return redirect()->route('login')->with('error', self::APP_WITHOUT_ACCOUNT);
+        }
 
         return match ($result) {
             GoogleLogin::LOGIN => $this->enter($request, $user),
@@ -149,7 +157,12 @@ class GoogleController extends Controller
             if (! $this->smsAvailable($user, $sms)) {
                 throw new RuntimeException('O código por SMS não está disponível para esta conta. Use a senha.');
             }
-            $codes->verify('login', $user, (string) $request->input('code'));
+            $row = $codes->verify('login', $user, (string) $request->input('code'));
+            // Como no login por código (LoginController::verifyCode): o código vale só no celular que o recebeu. Trocado
+            // o celular depois do envio, o código que foi para o número antigo não confirma o vínculo.
+            if ((string) $row->getAttribute('phone') !== (string) $user->phone) {
+                throw new RuntimeException('O celular da conta mudou depois do envio. Peça um novo código.');
+            }
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['code' => $e->getMessage()]);
         }
@@ -211,8 +224,13 @@ class GoogleController extends Controller
     }
 
     /** O código por SMS confirma só quando ele mesmo valeria para entrar (LoginController::smsAllowed, com login.sms). */
+    /** O código por SMS confirma o vínculo, menos no login do app do Android (que não tem o código por SMS). */
     protected function smsAvailable(User $user, SmsService $sms): bool
     {
+        if (app(AppLogins::class)->pendingPlatform(request()) === 'android') {
+            return false;
+        }
+
         return LoginController::smsAllowed($user, $sms);
     }
 }

@@ -38,6 +38,14 @@ class AppLogins
     /** Estado do login do app nesta sessão. */
     public const SESSION = 'login.app';
 
+    /**
+     * Plataforma do app que abriu o login (ios ou android). No iPhone o login não tem o Google (regra 4.8 da App Store);
+     * no Android tem o Google e não tem o código por SMS (docs/modulos/app-android.md).
+     */
+    public const PLATFORM_SESSION = 'login.app_platform';
+
+    public const PLATFORMS = ['ios', 'android'];
+
     /** Recusas que voltam ao app em ?erro= (o app mostra o texto dele, sem chamar para contratação). */
     public const REFUSALS = ['conta', 'bloqueado', 'suspensa', 'plano', 'celular'];
 
@@ -69,7 +77,7 @@ class AppLogins
     }
 
     /** /app/entrar: grava o pedido do app e devolve a tela de login a abrir, com o estado. */
-    public function start(Request $request, string $challenge, ?string $device): string
+    public function start(Request $request, string $challenge, ?string $device, string $platform = 'ios'): string
     {
         $state = Str::random(40);
         $device = is_string($device) ? trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $device) ?? '') : '';
@@ -82,8 +90,20 @@ class AppLogins
             'expires_at' => now()->addMinutes(self::REQUEST_MINUTES),
         ]);
         $request->session()->put(self::SESSION, $state);
+        $request->session()->put(self::PLATFORM_SESSION, in_array($platform, self::PLATFORMS, true) ? $platform : 'ios');
 
         return route('login');
+    }
+
+    /** Plataforma do login do app em andamento nesta sessão, ou null quando o login é o do site. */
+    public function pendingPlatform(Request $request): ?string
+    {
+        if (! $this->pending($request)) {
+            return null;
+        }
+        $platform = $request->session()->get(self::PLATFORM_SESSION);
+
+        return in_array($platform, self::PLATFORMS, true) ? $platform : 'ios';
     }
 
     /** O login em andamento nesta sessão é do app? */

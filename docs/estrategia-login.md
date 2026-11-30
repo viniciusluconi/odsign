@@ -183,8 +183,9 @@ basta, e "Encerrar sessões" e o bloqueio continuam como estão.
 | Situação | O que acontece |
 |---|---|
 | `sub` do Google já vinculado | Entra no usuário do vínculo. O `sub` não muda, e um e-mail trocado no Google não muda o do ODSign. |
+| Sem vínculo (todas as linhas abaixo) | O usuário é achado pelo e-mail sem diferenciar maiúsculas e minúsculas (28/11/2026): o e-mail do ODSign pode ter maiúsculas, o do Google chega em minúsculas. |
 | Sem vínculo, e-mail confirmado pelo Google e usuário com esse e-mail **que nunca entrou e sem celular confirmado** (convite de administrador) | Vincula e troca a senha por uma aleatória, para que só o dono do e-mail tenha acesso. |
-| Sem vínculo, e-mail confirmado e usuário **que já entrou** ou **com celular confirmado** (desde 16/11/2026: o cadastro público em que o repasse ao app não foi seguido também nunca entrou) | Pede uma vez a senha atual ou o código por SMS no celular confirmado (só quando o código por SMS vale para entrar, `login.sms`), e só então vincula. Quem não tem nem uma coisa nem outra fala com o suporte, porque o e-mail pode ter sido cadastrado por outra pessoa. |
+| Sem vínculo, e-mail confirmado e usuário **que já entrou** ou **com celular confirmado** (desde 16/11/2026: o cadastro público em que o repasse ao app não foi seguido também nunca entrou) | Pede uma vez a senha atual ou o código por SMS no celular confirmado (só quando o código por SMS vale para entrar, `login.sms`, e só no celular que recebeu o código), e só então vincula. Quem não tem nem uma coisa nem outra fala com o suporte, porque o e-mail pode ter sido cadastrado por outra pessoa. |
 | Sem usuário com esse e-mail | Vai ao cadastro com nome e e-mail preenchidos (e-mail travado e `email_verified_at` gravado), só com `login.google` ligada no padrão global (a conta nova não tem ajustes). Celular e código por SMS continuam obrigatórios. A senha não é pedida: fica aleatória, e dá para criar uma em **Esqueci minha senha**. |
 | E-mail não confirmado pelo Google | Recusa. |
 | Superadmin | Recusa: o Superadmin entra só com e-mail e senha. |

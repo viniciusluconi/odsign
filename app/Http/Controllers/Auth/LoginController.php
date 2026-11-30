@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\FeatureOverride;
 use App\Models\User;
 use App\Services\Auth\AppLogins;
 use App\Services\Auth\GoogleLogin;
 use App\Services\Auth\LoginHandoffs;
+use App\Services\FeatureManager;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\SignupService;
@@ -58,9 +60,11 @@ class LoginController extends Controller
         $flashed = $request->session()->pull('error');
         $text ??= is_string($flashed) && $flashed !== '' ? $flashed : null;
 
-        // Login aberto pelo app do celular (AppLogins): sem o cadastro e sem o Google (no app, a regra 4.8 da App Store
-        // pediria também "Iniciar sessão com a Apple"; ver docs/estrategia-app-ios.md).
-        $fromApp = app(AppLogins::class)->pending($request) !== null;
+        // Login aberto pelo app do celular (AppLogins): sem o cadastro. No iPhone, sem o Google (a regra 4.8 da App Store
+        // pediria também "Iniciar sessão com a Apple"; ver docs/estrategia-app-ios.md); no Android, com o Google e sem o
+        // código por SMS (docs/modulos/app-android.md).
+        $platform = app(AppLogins::class)->pendingPlatform($request);
+        $fromApp = $platform !== null;
 
         return Inertia::render('Auth/Login', [
             'status' => session('status'),
@@ -69,8 +73,8 @@ class LoginController extends Controller
             // Cadastro público disponível: o login mostra o "Experimente grátis".
             'signup' => ! $fromApp && app(SignupService::class)->available(),
             // Outras formas de entrar, quando prontas (cada conta ainda passa pelas funcionalidades login.google e login.sms).
-            'google' => ! $fromApp && app(GoogleLogin::class)->offered(),
-            'sms' => app(SmsService::class)->ready('login_code'),
+            'google' => ($platform === null || $platform === 'android') && app(GoogleLogin::class)->offered(),
+            'sms' => $platform !== 'android' && self::smsOffered(app(SmsService::class)),
         ]);
     }
 
@@ -102,6 +106,9 @@ class LoginController extends Controller
     public function sendSms(Request $request, SmsService $sms, SmsCodes $codes): RedirectResponse
     {
         $data = $request->validate(['email' => ['required', 'email']], [], ['email' => 'e-mail']);
+        if (app(AppLogins::class)->pendingPlatform($request) === 'android') {
+            throw ValidationException::withMessages(['email' => 'O código por SMS não está disponível no app. Entre com a senha ou com o Google.']);
+        }
         $key = 'login-sms:'.($request->ip() ?: 'sem-ip');
         if (RateLimiter::tooManyAttempts($key, self::SMS_PER_IP_HOUR)) {
             throw ValidationException::withMessages(['email' => 'Muitos códigos pedidos a partir desta conexão. Tente de novo em uma hora ou entre com a senha.']);
@@ -146,7 +153,12 @@ class LoginController extends Controller
             if (! $user || ! self::smsAllowed($user, $sms)) {
                 throw new RuntimeException('invalid');
             }
-            $codes->verify('login', $user, (string) $request->input('code'));
+            $row = $codes->verify('login', $user, (string) $request->input('code'));
+            // O código vale só no celular que o recebeu: trocado o celular depois do envio (chip perdido, outro número
+            // confirmado), o código que foi para o número antigo não entra.
+            if ((string) $row->getAttribute('phone') !== (string) $user->phone) {
+                throw new RuntimeException('invalid');
+            }
         } catch (RuntimeException) {
             return back()->withErrors(['code' => 'Código incorreto ou expirado. Confira o código ou peça um novo.']);
         }
@@ -160,6 +172,16 @@ class LoginController extends Controller
     {
         return ! $user->is_superadmin && $user->canSignIn() && $user->phone && $user->phone_verified_at
             && feature('login.sms', $user) && $sms->ready('login_code');
+    }
+
+    /**
+     * Botão Receber código por SMS na tela de entrada (ninguém identificado ainda): ação pronta e a funcionalidade ligada
+     * no padrão global ou em alguma conta ou usuário, como o Continuar com o Google (GoogleLogin::offered).
+     */
+    public static function smsOffered(SmsService $sms): bool
+    {
+        return $sms->ready('login_code') && (app(FeatureManager::class)->enabledForAccount('login.sms', null)
+            || FeatureOverride::where('feature_key', 'login.sms')->whereIn('scope', ['account', 'user'])->where('enabled', true)->exists());
     }
 
     /** @return array{email: string, remember: bool, at: int}|null */

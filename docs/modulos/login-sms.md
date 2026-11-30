@@ -11,10 +11,10 @@ atividades), como no login com senha. Plano e decisões em `docs/estrategia-logi
 
 | Onde | O quê |
 |---|---|
-| `Pages/Auth/Login.vue` + `Components/Auth/LoginAlternatives.vue` | Botão **Receber código por SMS** (só com a prop `sms`, que é `SmsService::ready('login_code')`), leva o e-mail e o **Manter conectado** do formulário; erro de validação ou de limite aparece no campo E-mail. |
+| `Pages/Auth/Login.vue` + `Components/Auth/LoginAlternatives.vue` | Botão **Receber código por SMS** (só com a prop `sms`, que é `LoginController::smsOffered`: ação `login_code` pronta e `login.sms` ligada no padrão global ou em alguma conta ou usuário, como o `GoogleLogin::offered`), leva o e-mail e o **Manter conectado** do formulário; erro de validação ou de limite aparece no campo E-mail. |
 | `POST /login/sms` → `LoginController::sendSms` (`login.sms`, `throttle:login`) | Valida o e-mail, limite de 10 pedidos por conexão e hora (`SMS_PER_IP_HOUR`, chave `login-sms:{ip}`, para todos), guarda na sessão (`SMS_SESSION`) o e-mail, o "Manter conectado" e a hora, e só envia (`SmsCodes::send('login', ...)`) quando `smsAllowed`. Resposta sempre a mesma (vai à tela do código). |
 | `GET /login/codigo` → `LoginController::codeForm` (`login.code`) | Tela `Pages/Auth/LoginCode.vue` só com pedido recente (até `TTL_MINUTES + 5` min); sem ele, volta ao login. O texto não revela se o e-mail existe. |
-| `POST /login/codigo` → `LoginController::verifyCode` (`login.code.verify`, `throttle:10,1`) | Confere de novo `smsAllowed` e o código (`VerificationCodes::verify`); erro sempre "Código incorreto ou expirado. Confira o código ou peça um novo."; certo, limpa a sessão do pedido e segue para `LoginHandoffs::complete`. |
+| `POST /login/codigo` → `LoginController::verifyCode` (`login.code.verify`, `throttle:10,1`) | Confere de novo `smsAllowed`, o código (`VerificationCodes::verify`) e se o celular atual da pessoa é o que recebeu o código; erro sempre "Código incorreto ou expirado. Confira o código ou peça um novo."; certo, limpa a sessão do pedido e segue para `LoginHandoffs::complete`. |
 | `LoginController::smsAllowed` | Regra única: não é Superadmin, `canSignIn()`, celular preenchido e confirmado, `feature('login.sms', $user)` e ação pronta. Usada também por `SettingsController` (cartão Formas de entrar). |
 | `App\Services\Sms\SmsCodes` (finalidade `login`, ação `login_code`) | Código só como HMAC, 10 min, 5 tentativas, reenvio a cada 60 s, 5 por hora por pessoa; SMS termina com `@host #código` do app (`SmsCodes::origin`), mascarado no histórico; fora da cota do plano. |
 | `routes/auth.php` | As rotas do login, no app. |
@@ -30,6 +30,10 @@ atividades), como no login com senha. Plano e decisões em `docs/estrategia-logi
   ficam no histórico do Superadmin e a tela segue igual. O limite por conexão aparece no campo do código.
 - **Vencimento**: o pedido guardado na sessão vale 15 min (`TTL_MINUTES + 5`); depois disso, a tela volta ao login e
   o código não entra.
+- **Celular trocado**: o código só entra no celular que o recebeu. Se outro número for confirmado depois do envio (chip
+  perdido, troca em Meu perfil), o código mandado ao número antigo dá o mesmo erro de código incorreto.
+- **Botão no login**: com `login.sms` desligada no padrão global e nenhuma conta ou usuário liberado, o botão não
+  aparece (ninguém receberia o código); com um ajuste ligado, aparece para todos e só quem pode recebe.
 - O app do iPhone (`AppLogins`) também aceita a entrada por código (sem Google e sem cadastro).
 
 ## Testes
@@ -38,10 +42,46 @@ atividades), como no login com senha. Plano e decisões em `docs/estrategia-logi
   código mascarado no histórico); resposta igual para e-mail desconhecido, sem celular, não confirmado e Superadmin;
   funcionalidade desligada (usuário e conta), bloqueado e conta suspensa; reenvio que mantém o "Manter conectado" e
   invalida o código anterior; tela do código sem pedido e com o pedido vencido; limite por conexão; Superadmin sem
-  recuperação pelo SMS; linha do domínio só quando cabe.
+  recuperação pelo SMS; linha do domínio só quando cabe; botão com o padrão global desligado e os ajustes
+  (`test_with_the_global_default_off_the_button_follows_the_overrides`); código enviado ao celular anterior
+  (`test_a_code_sent_to_the_previous_phone_does_not_sign_in`).
 - `tests/Feature/LoginMethodsTest.php`: o código entra direto no app.
 
 ## Integridade
+
+### Revisão de 28/11/2026 02:46 — status: íntegro
+
+**Achados**
+
+1. (média) O código de entrada ficava preso só ao usuário, não ao celular para onde foi: trocado e confirmado outro
+   celular depois do envio (chip perdido ou roubado, troca em Meu perfil ou pelo administrador), o código mandado ao
+   número antigo ainda entrava por até 10 minutos.
+2. (baixa) O botão **Receber código por SMS** aparecia sempre que a ação `login_code` estava pronta, mesmo com
+   `login.sms` desligada no padrão global e sem nenhuma conta ou usuário liberado: quem clicava ia à tela do código e
+   nunca recebia nada. O Continuar com o Google já seguia os ajustes (`GoogleLogin::offered`).
+3. (observação, fora do módulo) A confirmação única do Google (`GoogleController::confirmCode`, `login-google.md`) e a
+   recuperação de senha pelo celular (`PasswordController::verifyCode`) usam códigos que também não conferem o celular
+   que os recebeu. Ficam como estão nesta revisão (outros módulos) e registradas aqui; a correção é a mesma
+   comparação de `$row->phone` com o celular atual. A conferência não pode ir para `VerificationCodes::verify`, porque
+   a confirmação de um celular novo (finalidade `phone`) usa justamente um número diferente do gravado.
+4. (observação) O envio do SMS é feito na hora (`SmsService::sendNow`), como na recuperação de senha, porque a pessoa
+   espera o código na tela; a diferença de tempo entre um e-mail com e sem celular confirmado é a mesma da recuperação
+   de senha e segue aceita.
+
+**Correções**
+
+- `LoginController::verifyCode`: depois do código certo, confere se o celular gravado no código é o celular atual da
+  pessoa; se não for, o mesmo erro "Código incorreto ou expirado".
+- `LoginController::smsOffered` (novo) e prop `sms` do login: ação pronta e `login.sms` ligada no padrão global ou em
+  alguma conta ou usuário.
+- Testes novos em `tests/Feature/SmsLoginTest.php`: `test_with_the_global_default_off_the_button_follows_the_overrides`
+  e `test_a_code_sent_to_the_previous_phone_does_not_sign_in`.
+- `docs/integracoes/sms.md`: o código vale só no celular que o recebeu e o botão segue a funcionalidade.
+
+**Verificações executadas**: `php artisan test` (860 passando, 1 ignorado), `vendor/bin/pint --test`,
+`npx vue-tsc --noEmit`, `npx eslint resources/js`, `vite build`.
+
+**Status**: íntegro.
 
 ### Revisão de 16/11/2026 19:39 — status: íntegro
 

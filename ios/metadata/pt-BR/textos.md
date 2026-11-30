@@ -5,7 +5,7 @@ Nada de preço, plano, "grátis" ou chamada para contratar (regra 3.1.3; ver `do
 
 ## Nome (30)
 
-ODSign: Assinatura Eletrônica
+ODSign
 
 ## Subtítulo (30)
 
@@ -58,7 +58,7 @@ Primeira versão do ODSign para iPhone: envie documentos para assinatura, acompa
 
 ## Endereços
 
-- Suporte: https://docs.odsign.com.br
+- Suporte: https://odsign.com.br/ajuda
 - Marketing: https://odsign.com.br
 - Política de privacidade: https://odsign.com.br/privacidade
 

@@ -15,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 /**
  * Sessão do app do celular: a troca do código do login (com o verificador PKCE) pelo token do aparelho e a saída, que
@@ -28,6 +29,7 @@ class SessionController extends Controller
             'code' => ['required', 'string', 'max:64'],
             'code_verifier' => ['required', 'string', 'max:128'],
             'device' => ['nullable', 'array'],
+            'device.platform' => ['nullable', Rule::in(UserDevice::PLATFORMS)],
             'device.name' => ['nullable', 'string', 'max:100'],
             'device.model' => ['nullable', 'string', 'max:50'],
             'device.os_version' => ['nullable', 'string', 'max:20'],
@@ -45,12 +47,13 @@ class SessionController extends Controller
         Auth::setUser($user);
         Tenant::set($user->account_id);
         $device = $data['device'] ?? [];
-        $name = trim((string) ($device['name'] ?? '')) ?: ($login->device_name ?: 'iPhone');
+        $platform = $device['platform'] ?? 'ios';
+        $name = trim((string) ($device['name'] ?? '')) ?: ($login->device_name ?: ($platform === 'android' ? 'Android' : 'iPhone'));
         [$token, $plain] = ApiToken::issue($user, mb_substr("App do celular ({$name})", 0, 120), 'device');
         UserDevice::create([
             'user_id' => $user->id,
             'api_token_id' => $token->id,
-            'platform' => 'ios',
+            'platform' => $platform,
             'name' => mb_substr($name, 0, 100),
             'model' => $device['model'] ?? null,
             'os_version' => $device['os_version'] ?? null,

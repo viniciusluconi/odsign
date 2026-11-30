@@ -8,8 +8,10 @@ com o encarregado (DPO) e com a Política de privacidade antes de enviar: ela ai
 dados como operador do cliente; prestadores que processam em nome do ODSign não contam como compartilhamento).
 
 **Os dados são criptografados em trânsito?** Sim (só HTTPS; texto puro desligado). **O usuário pode pedir a exclusão?**
-Sim: Conta › Excluir minha conta no app e pela web (link da página de exclusão: a central de ajuda ou o formulário do
-site, a definir antes do envio).
+Sim: Conta › Excluir minha conta no app e pela web (link da página de exclusão: `https://odsign.com.br/privacidade`,
+decisão do dono em 30/11/2026; a política precisa explicar o pedido de exclusão também para o Android e pela web).
+**Criação de contas:** o app não permite criar conta; o login usa contas criadas fora dele, por contas profissionais ou
+corporativas.
 
 | Tipo de dado (categoria do Google) | Coletado | Compartilhado | Opcional | Finalidade |
 |---|---|---|---|---|

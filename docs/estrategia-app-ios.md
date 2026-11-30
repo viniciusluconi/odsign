@@ -130,4 +130,4 @@ o nome e o texto da página do app, a conta de demonstração, a chave do push (
   (hoje o app aparece no "Abrir com" pelos tipos de documento); integração **Apple (push)** em Superadmin ›
   Integrações (hoje a chave vai no `.env`); **Aparelhos conectados** em Meu perfil (desconectar um celular perdido).
 - v1.2: Iniciar sessão com a Apple (aí o Google pode voltar ao login do app), widgets, iPad.
-- Android: o mesmo backend serve; decidir depois do iOS.
+- Android: feito em 30/11/2026 com o mesmo backend, as mesmas telas e regras (`docs/modulos/app-android.md`).

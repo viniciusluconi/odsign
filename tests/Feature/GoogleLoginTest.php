@@ -5,11 +5,14 @@ namespace Tests\Feature;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Models\ActivityLog;
+use App\Models\AppLogin;
 use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Models\Integration;
 use App\Models\User;
+use App\Models\UserDevice;
 use App\Models\UserIdentity;
+use App\Services\Auth\AppLogins;
 use App\Services\Auth\GoogleLogin;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Auth\GoogleProfile;
@@ -19,6 +22,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\LoginHelpers;
 use Tests\TestCase;
@@ -109,6 +113,47 @@ class GoogleLoginTest extends TestCase
 
             return str_contains($r->url(), 'oauth2.googleapis.com/token') && $form['grant_type'] === 'authorization_code' && strlen($form['code_verifier']) === 64 && $form['redirect_uri'] === GoogleOAuth::redirectUri();
         });
+    }
+
+    public function test_the_android_app_login_offers_google_without_the_sms_code_and_returns_to_the_app(): void
+    {
+        $this->googleReady();
+        $user = User::factory()->create();
+        UserIdentity::create(['user_id' => $user->id, 'provider' => 'google', 'subject' => 'sub-android', 'email' => $user->email, 'linked_at' => now()]);
+        $verifier = Str::random(64);
+        $this->get(route('mobile.login', ['challenge' => AppLogins::challengeFor($verifier), 'method' => 'S256', 'aparelho' => 'Pixel', 'plataforma' => 'android']))
+            ->assertRedirect(route('login'));
+        $this->get(route('login'))->assertInertia(fn ($p) => $p->where('google', true)->where('sms', false)->where('signup', false));
+        $this->post(route('login.sms'), ['email' => $user->email])->assertSessionHasErrors('email');
+
+        $go = $this->get(route('google.redirect'))->assertRedirect()->headers->get('Location');
+        $this->assertStringStartsWith(GoogleOAuth::AUTH_URL.'?', $go);
+        parse_str((string) parse_url($go, PHP_URL_QUERY), $q);
+        $this->claims = ['sub' => 'sub-android', 'email' => $user->email, 'iss' => 'https://accounts.google.com', 'aud' => self::CLIENT, 'exp' => now()->addHour()->getTimestamp(), 'email_verified' => true];
+        $callback = (string) $this->get(route('google.callback', ['state' => $q['state'], 'code' => '4/codigo-do-google']))->headers->get('Location');
+        $this->assertStringStartsWith(AppLogins::CALLBACK.'?code=', $callback);
+        $this->assertGuest();
+        parse_str((string) parse_url($callback, PHP_URL_QUERY), $back);
+        $this->postJson('/api/app/sessions', ['code' => $back['code'], 'code_verifier' => $verifier, 'device' => ['platform' => 'android']])->assertCreated();
+        $this->assertSame('android', UserDevice::sole()->platform);
+        $this->assertSame('google', AppLogin::sole()->method);
+    }
+
+    public function test_a_google_email_without_an_odsign_user_gets_the_neutral_message_in_the_android_app(): void
+    {
+        $this->googleReady();
+        $this->get(route('mobile.login', ['challenge' => AppLogins::challengeFor(Str::random(64)), 'method' => 'S256', 'plataforma' => 'android']));
+        $go = $this->get(route('google.redirect'))->headers->get('Location');
+        parse_str((string) parse_url($go, PHP_URL_QUERY), $q);
+        $this->claims = ['sub' => 'sub-novo', 'email' => 'ninguem@gmail.com', 'iss' => 'https://accounts.google.com', 'aud' => self::CLIENT, 'exp' => now()->addHour()->getTimestamp(), 'email_verified' => true];
+        $this->get(route('google.callback', ['state' => $q['state'], 'code' => '4/codigo']))->assertRedirect(route('login'));
+        $error = mb_strtolower((string) session('error'));
+        $this->assertNotSame('', $error);
+        foreach (['cadastr', 'grátis', 'plano', 'contrat'] as $word) {
+            $this->assertStringNotContainsString($word, $error, 'sem caminho de cadastro nem de contratação no app');
+        }
+        $this->assertNull(session(GoogleController::SIGNUP), 'o app não leva ao cadastro');
+        $this->assertSame(0, User::where('email', 'ninguem@gmail.com')->count());
     }
 
     public function test_a_linked_google_account_enters_through_the_app_without_storing_tokens(): void
@@ -227,12 +272,12 @@ class GoogleLoginTest extends TestCase
         $this->get(route('google.callback', ['state' => $q['state'], 'error' => 'access_denied']))->assertSessionHas('error', 'Entrada com o Google cancelada.');
     }
 
-    public function test_the_profile_shows_and_unlinks_the_google_account(): void
+    public function test_security_shows_and_unlinks_the_google_account(): void
     {
         $this->googleReady();
         $user = User::factory()->create(['phone_verified_at' => now()]);
         UserIdentity::create(['user_id' => $user->id, 'provider' => 'google', 'subject' => 'sub-9', 'email' => 'eu@gmail.com', 'linked_at' => now()]);
-        $this->actingAs($user)->get($this->appUrl('/configuracoes/perfil'))->assertInertia(fn ($p) => $p->where('logins.google.email', 'eu@gmail.com')->where('logins.superadmin', false));
+        $this->actingAs($user)->get($this->appUrl('/configuracoes/seguranca'))->assertInertia(fn ($p) => $p->component('Settings/Security')->where('logins.google.email', 'eu@gmail.com')->where('logins.superadmin', false));
         $this->delete($this->appUrl('/configuracoes/perfil/google'))->assertSessionHas('success');
         $this->assertSame(0, UserIdentity::count());
         $this->assertTrue(ActivityLog::where('action', 'google_unlinked')->exists());
@@ -527,6 +572,44 @@ class GoogleLoginTest extends TestCase
         $this->get(route('google.confirm'))->assertInertia(fn ($p) => $p->where('sms', '+55 11 •••••-4321'));
         $this->post(route('google.confirm.sms'))->assertSessionHas('success');
         $this->assertCount(1, $this->smsTexts());
+    }
+
+    public function test_a_login_email_with_capitals_is_found_by_the_google_email(): void
+    {
+        // Meu perfil troca só a caixa do e-mail na hora; o Google manda o e-mail em minúsculas. A conta existente é achada
+        // (confirmação ou convite), sem virar cadastro duplicado.
+        $this->googleReady();
+        $this->signupReady();
+        $ana = User::factory()->create(['email' => 'Ana.Souza@Empresa.test', 'password' => '123456', 'last_login_at' => now()->subWeek()]);
+        $this->viaGoogle(['sub' => 'sub-ana', 'email' => 'ana.souza@empresa.test'], 'signup')->assertRedirect(route('google.confirm'));
+        $this->assertNull(session(GoogleController::SIGNUP), 'não vira cadastro');
+        $this->get(route('google.confirm'))->assertInertia(fn ($p) => $p->where('email', 'Ana.Souza@Empresa.test'));
+        $this->entered($this->inertiaPost(route('google.confirm.password'), ['password' => '123456']));
+        $this->assertAuthenticatedAs($ana);
+        $this->assertSame($ana->id, UserIdentity::where('subject', 'sub-ana')->sole()->user_id);
+        $this->post($this->appUrl('/logout'));
+
+        $convidada = User::factory()->create(['email' => 'Convidada@Empresa.test', 'last_login_at' => null]);
+        $this->travel(1)->seconds();
+        $this->entered($this->viaGoogle(['sub' => 'sub-conv', 'email' => 'convidada@empresa.test']));
+        $this->assertAuthenticatedAs($convidada);
+        $this->assertSame(2, User::whereRaw('lower(email) in (?, ?)', ['ana.souza@empresa.test', 'convidada@empresa.test'])->count());
+    }
+
+    public function test_a_code_sent_to_the_previous_phone_does_not_confirm_the_link(): void
+    {
+        $this->googleReady();
+        $this->smsReady(['login_code']);
+        $user = User::factory()->create(['email' => 'ana@empresa.test', 'password' => '123456', 'last_login_at' => now()->subWeek(), 'phone' => '5511987654321', 'phone_verified_at' => now()]);
+        $this->viaGoogle(['sub' => 'sub-3', 'email' => 'ana@empresa.test'])->assertRedirect(route('google.confirm'));
+        $this->post(route('google.confirm.sms'))->assertSessionHas('success');
+        $code = $this->lastSmsCode();
+
+        // Outro celular confirmado depois do envio (chip perdido): o código do número antigo não liga o Google.
+        $user->forceFill(['phone' => '5511912345678', 'phone_verified_at' => now()])->save();
+        $this->inertiaPost(route('google.confirm.code'), ['code' => $code])->assertSessionHasErrors('code');
+        $this->assertSame(0, UserIdentity::count());
+        $this->assertGuest();
     }
 
     public function test_unlinking_is_refused_while_impersonating(): void

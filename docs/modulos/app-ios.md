@@ -55,7 +55,7 @@ Rotas em `routes/api.php` (nomes `mobile.*`, **fora do contrato público da API 
 | `POST /api/app/sessions` | Troca o código e o verificador pelo token (20/min) |
 | `DELETE /api/app/sessions/current` | Sai do app |
 | `GET /api/app/me` | Pessoa, conta, formas de envio e de autenticação disponíveis, formatos, contadores, links |
-| `PUT /api/app/device` | Dados do aparelho e token do push (o mesmo token em outro aparelho é retirado de lá) |
+| `PUT /api/app/device` | Dados do aparelho, plataforma (`ios` ou `android`) e token do push (o mesmo token em outro aparelho é retirado de lá) |
 | `GET /api/app/home` | Números do Início (`MobileEnvelopes::overview`), o que aguarda a pessoa e o recente |
 | `GET /api/app/recipients` | Destinatários dos últimos envelopes (um por e-mail ou celular) |
 | `POST /api/app/account-deletion` | Pedido de exclusão (um por dia vale como o mesmo; 5/min) |
@@ -77,6 +77,9 @@ A forma de envio por destinatário segue as regras do site: e-mail pede e-mail; 
 por e-mail só com o envio por e-mail. O app confere antes (`DraftRecipient.problems`) e o servidor de novo.
 
 ## 3. Push (APNs)
+
+No app do Android o mesmo aviso sai pelo Firebase Cloud Messaging, sempre só com o tipo do aviso
+([`docs/modulos/app-android.md`](app-android.md) § 3); `PushNotifications::deliver` escolhe pela plataforma do aparelho.
 
 - `App\Services\Push\ApnsClient`: chave .p8 com JWT ES256 (Team ID e Key ID, renovado a cada 50 min), HTTP/2
   (`api.push.apple.com` ou sandbox conforme o aparelho), tópico = Bundle ID. Credenciais lidas **na hora do envio**:

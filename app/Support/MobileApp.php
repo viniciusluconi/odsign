@@ -83,6 +83,29 @@ class MobileApp
     }
 
     /**
+     * assetlinks.json do app.odsign.com.br: o app Android (pacote e certificados) pode abrir os endereços que o manifesto
+     * dele declara (envelopes e central de notificações). Sem o certificado, não há arquivo (404).
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public static function assetLinks(): ?array
+    {
+        $package = trim((string) config('mobile.android.package'));
+        $fingerprints = collect(explode(',', (string) config('mobile.android.cert_sha256')))
+            ->map(fn ($value) => strtoupper(trim($value)))
+            ->filter(fn ($value) => preg_match('/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/', $value))
+            ->unique()->values()->all();
+        if ($package === '' || $fingerprints === []) {
+            return null;
+        }
+
+        return [[
+            'relation' => ['delegate_permission/common.handle_all_urls', 'delegate_permission/common.get_login_creds'],
+            'target' => ['namespace' => 'android_app', 'package_name' => $package, 'sha256_cert_fingerprints' => $fingerprints],
+        ]];
+    }
+
+    /**
      * apple-app-site-association do app.odsign.com.br: os endereços de envelope e da central de notificações abrem no
      * app (quando instalado); downloads seguem no navegador. Sem o Team ID, não há arquivo (404).
      *

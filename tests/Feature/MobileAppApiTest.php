@@ -13,6 +13,7 @@ use App\Models\UserNotification;
 use App\Services\Auth\AppLogins;
 use App\Services\Notifications\NotificationCenter;
 use App\Services\Push\ApnsClient;
+use App\Services\Push\FcmClient;
 use App\Support\Dates;
 use App\Support\LegalInfo;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -23,9 +24,9 @@ use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
- * API do app do celular (docs/modulos/app-ios.md): login, envelopes (enviar sem campos, listas,
+ * API do app do celular (docs/modulos/app-ios.md e app-android.md): login, envelopes (enviar sem campos, listas,
  * detalhes, assinar agora, reenviar, anular), central de notificações só com os avisos de envelopes, push pela Apple e
- * o arquivo dos Universal Links.
+ * pelo Firebase (Android) e os arquivos dos Universal Links e dos App Links.
  */
 class MobileAppApiTest extends TestCase
 {
@@ -210,6 +211,126 @@ class MobileAppApiTest extends TestCase
         // À meia-noite de Brasília do dia publicado, o texto completo passa a ir.
         $this->travelTo(Carbon::parse(LegalInfo::APPLE_SUBPROCESSOR_FROM.' 00:00:00', Dates::tz()));
         $this->assertTrue(LegalInfo::appleSubprocessor());
+    }
+
+    public function test_android_devices_get_the_push_through_firebase_with_only_the_notice_type(): void
+    {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+        openssl_pkey_export($key, $pem);
+        $public = openssl_pkey_get_details($key)['key'];
+        $account = ['type' => 'service_account', 'project_id' => 'odsign-app', 'client_email' => 'push@odsign-app.iam.gserviceaccount.com', 'private_key' => $pem];
+        config(['mobile.fcm.service_account' => base64_encode(json_encode($account))]);
+        $this->assertTrue(app(FcmClient::class)->configured(), 'o JSON da conta de serviço em base64 no .env vale');
+
+        $user = User::factory()->create();
+        $token = $this->device($user);
+        $fcmToken = 'dXk9_Zt:APA91bH-'.str_repeat('Ab3', 40);
+        $this->as($token)->putJson('/api/app/device', ['platform' => 'android', 'push_token' => $fcmToken, 'push_environment' => 'production', 'push_enabled' => true])
+            ->assertOk()->assertJsonPath('data.push_registered', true);
+        $this->assertSame('android', UserDevice::sole()->platform);
+        $this->assertSame($fcmToken, UserDevice::sole()->push_token, 'o token do Firebase diferencia maiúsculas e minúsculas');
+        $this->as($token)->putJson('/api/app/device', ['push_token' => 'tem espaço e é inválido '.str_repeat('x', 40)])->assertUnprocessable();
+
+        Http::fake([
+            'oauth2.googleapis.com/*' => Http::response(['access_token' => 'ya29.teste', 'expires_in' => 3600]),
+            'fcm.googleapis.com/*' => Http::sequence()
+                ->push(['name' => 'projects/odsign-app/messages/1'])
+                ->push(['error' => ['code' => 404, 'status' => 'NOT_FOUND', 'details' => [['@type' => 'type.googleapis.com/google.firebase.fcm.v1.FcmError', 'errorCode' => 'UNREGISTERED']]]], 404),
+        ]);
+        $center = app(NotificationCenter::class);
+        $envelopeId = (string) Str::uuid();
+        $center->send($user, 'envelope.signed', ['envelope' => 'Contrato Sigiloso', 'actor' => 'Ana Souza', 'pending' => ['Bruno Lima']], 'envelope', $envelopeId);
+
+        Http::assertSent(function (HttpRequest $request) use ($public) {
+            if (! str_starts_with($request->url(), FcmClient::TOKEN_URI)) {
+                return false;
+            }
+            [$header, $claims, $signature] = explode('.', (string) $request['assertion']);
+            $decode = fn (string $v) => base64_decode(strtr($v, '-_', '+/'));
+            $payload = json_decode($decode($claims), true);
+
+            return openssl_verify("{$header}.{$claims}", $decode($signature), $public, OPENSSL_ALGO_SHA256) === 1
+                && $payload['iss'] === 'push@odsign-app.iam.gserviceaccount.com'
+                && $payload['scope'] === FcmClient::SCOPE
+                && $request['grant_type'] === 'urn:ietf:params:oauth:grant-type:jwt-bearer';
+        });
+        Http::assertSent(fn (HttpRequest $request) => $request->url() === 'https://fcm.googleapis.com/v1/projects/odsign-app/messages:send'
+            && $request->header('Authorization')[0] === 'Bearer ya29.teste'
+            && $request['message']['token'] === $fcmToken
+            && $request['message']['notification'] === ['title' => 'Destinatário assinou', 'body' => 'Toque para ver no ODSign.']
+            && $request['message']['data']['envelope_id'] === $envelopeId
+            && $request['message']['android']['notification']['channel_id'] === 'envelopes'
+            && ! str_contains($request->body(), 'Contrato Sigiloso') && ! str_contains($request->body(), 'Ana Souza'));
+
+        // App apagado: o Firebase responde UNREGISTERED e o token sai do aparelho.
+        $center->send($user, 'envelope.declined', ['envelope' => 'Outro', 'actor' => 'Ana Souza', 'reason' => 'Valor'], 'envelope', (string) Str::uuid());
+        $this->assertNull(UserDevice::sole()->push_token);
+        $this->assertNotNull(UserDevice::sole()->push_failed_at);
+        Http::assertSentCount(3);
+    }
+
+    public function test_without_firebase_credentials_nothing_goes_to_google(): void
+    {
+        config(['mobile.fcm.service_account' => '', 'mobile.fcm.service_account_path' => '']);
+        $user = User::factory()->create();
+        $token = $this->device($user, ['platform' => 'android']);
+        $this->as($token)->putJson('/api/app/device', ['push_token' => 'cAbC:APA91b'.str_repeat('z', 40)])->assertOk();
+        Http::fake();
+        app(NotificationCenter::class)->send($user, 'envelope.completed', ['envelope' => 'Contrato'], 'envelope', (string) Str::uuid());
+        Http::assertNothingSent();
+    }
+
+    public function test_a_refused_firebase_credential_does_not_stop_the_iphone_push(): void
+    {
+        $this->travelTo(Carbon::parse(LegalInfo::APPLE_SUBPROCESSOR_FROM.' 00:00:00', Dates::tz()));
+        $ec = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+        openssl_pkey_export($ec, $p8);
+        $rsa = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+        openssl_pkey_export($rsa, $pem);
+        config([
+            'mobile.ios.team_id' => 'ABCDE12345', 'mobile.ios.bundle_id' => 'br.com.odsign.app', 'mobile.apns.key_id' => 'KEY1234567', 'mobile.apns.key' => $p8,
+            'mobile.fcm.service_account' => json_encode(['project_id' => 'odsign-app', 'client_email' => 'push@odsign-app.iam.gserviceaccount.com', 'private_key' => $pem]),
+        ]);
+        $user = User::factory()->create();
+        $this->as($this->device($user, ['platform' => 'android']))->putJson('/api/app/device', ['push_token' => 'aBc:APA91b'.str_repeat('q', 40)])->assertOk();
+        $this->as($this->device($user))->putJson('/api/app/device', ['push_token' => str_repeat('ef', 32), 'push_environment' => 'production'])->assertOk();
+        Http::fake([
+            'oauth2.googleapis.com/*' => Http::response(['error' => 'invalid_grant'], 400),
+            'api.push.apple.com/*' => Http::response('', 200, ['apns-id' => 'A1']),
+        ]);
+        app(NotificationCenter::class)->send($user, 'envelope.completed', ['envelope' => 'Contrato'], 'envelope', (string) Str::uuid());
+        Http::assertSent(fn (HttpRequest $request) => str_contains($request->url(), 'api.push.apple.com/3/device/'.str_repeat('ef', 32)));
+        $this->assertNotNull(UserDevice::where('platform', 'android')->sole()->push_failed_at);
+        $this->assertNotNull(UserDevice::where('platform', 'android')->sole()->push_token, 'falha da credencial não apaga o token do aparelho');
+    }
+
+    public function test_android_login_registers_an_android_device(): void
+    {
+        $user = User::factory()->create(['password' => '123456']);
+        $verifier = Str::random(64);
+        $this->get('/app/entrar?method=S256&aparelho=Pixel+de+Carla&challenge='.AppLogins::challengeFor($verifier));
+        $callback = (string) $this->post(route('login'), ['email' => $user->email, 'password' => '123456'])->headers->get('Location');
+        parse_str((string) parse_url($callback, PHP_URL_QUERY), $q);
+        $this->postJson('/api/app/sessions', ['code' => $q['code'], 'code_verifier' => $verifier, 'device' => ['platform' => 'android', 'model' => 'Google Pixel 9', 'os_version' => '16', 'app_version' => '1.0.0 (1)']])
+            ->assertCreated();
+        $device = UserDevice::sole();
+        $this->assertSame('android', $device->platform);
+        $this->assertSame('Pixel de Carla', $device->name);
+        $this->assertSame('Google Pixel 9', $device->model);
+    }
+
+    public function test_asset_links_let_the_android_app_open_the_envelope_addresses(): void
+    {
+        config(['mobile.android.cert_sha256' => '']);
+        $this->get('/.well-known/assetlinks.json')->assertNotFound();
+
+        $fingerprint = implode(':', str_split(strtoupper(hash('sha256', 'certificado')), 2));
+        config(['mobile.android.package' => 'br.com.odsign.app', 'mobile.android.cert_sha256' => strtolower($fingerprint).', inválido']);
+        $this->get('/.well-known/assetlinks.json')->assertOk()
+            ->assertJsonPath('0.target.namespace', 'android_app')
+            ->assertJsonPath('0.target.package_name', 'br.com.odsign.app')
+            ->assertJsonPath('0.target.sha256_cert_fingerprints', [$fingerprint])
+            ->assertJsonPath('0.relation.0', 'delegate_permission/common.handle_all_urls');
     }
 
     public function test_account_deletion_request_recent_recipients_and_no_plan_talk(): void

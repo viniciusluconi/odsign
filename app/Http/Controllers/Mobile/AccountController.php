@@ -60,11 +60,18 @@ class AccountController extends Controller
         ];
     }
 
-    /** Aparelho do token: dados do app e o token do push (o mesmo aparelho em outra conta perde o token antigo). */
+    /**
+     * Aparelho do token: dados do app e o token do push (o mesmo aparelho em outra conta perde o token antigo). O token da
+     * Apple é hexadecimal; o do Firebase (Android) tem letras, números, ":", "-" e "_".
+     */
     public function device(Request $request): JsonResponse
     {
+        /** @var ApiToken $token */
+        $token = $request->attributes->get('api_token');
+        $platform = $request->input('platform') ?: (UserDevice::where('api_token_id', $token->id)->value('platform') ?? 'ios');
         $data = $request->validate([
-            'push_token' => ['nullable', 'string', 'regex:/^[0-9a-fA-F]{32,200}$/'],
+            'platform' => ['nullable', Rule::in(UserDevice::PLATFORMS)],
+            'push_token' => ['nullable', 'string', $platform === 'android' ? 'regex:/^[A-Za-z0-9_:\-]{32,200}$/' : 'regex:/^[0-9a-fA-F]{32,200}$/'],
             'push_environment' => ['nullable', Rule::in(UserDevice::ENVIRONMENTS)],
             'push_enabled' => ['nullable', 'boolean'],
             'name' => ['nullable', 'string', 'max:100'],
@@ -72,11 +79,13 @@ class AccountController extends Controller
             'os_version' => ['nullable', 'string', 'max:20'],
             'app_version' => ['nullable', 'string', 'max:20'],
         ]);
-        /** @var ApiToken $token */
-        $token = $request->attributes->get('api_token');
         $device = UserDevice::firstOrNew(['api_token_id' => $token->id], ['user_id' => $token->user_id, 'platform' => 'ios']);
+        if (in_array($platform, UserDevice::PLATFORMS, true)) {
+            $device->platform = $platform;
+        }
         if (array_key_exists('push_token', $data)) {
-            $push = $data['push_token'] ? strtolower($data['push_token']) : null;
+            // O token da Apple vai em minúsculas; o do Firebase diferencia maiúsculas e minúsculas.
+            $push = $data['push_token'] ? ($device->platform === 'android' ? $data['push_token'] : strtolower($data['push_token'])) : null;
             if ($push) {
                 UserDevice::where('push_token', $push)->where('api_token_id', '!=', $token->id)->update(['push_token' => null]);
             }

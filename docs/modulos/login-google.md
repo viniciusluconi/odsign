@@ -13,7 +13,7 @@ no Google Cloud e a revisão de 14/11/2026: `docs/integracoes/google.md`; plano 
 
 | Onde | O quê |
 |---|---|
-| `GET /google` → `GoogleController::redirect` (`google.redirect`, `login.state:login`, `throttle:20,1`) | Guarda `state`, verificador do PKCE e a origem (`?para=cadastro`) na sessão (`GoogleController::OAUTH`) e vai ao Google; recusa sem a integração e no login aberto pelo app do iPhone (`AppLogins::pending`). |
+| `GET /google` → `GoogleController::redirect` (`google.redirect`, grupo `guest` de `routes/auth.php`, `throttle:20,1`) | Guarda `state`, verificador do PKCE e a origem (`?para=cadastro`) na sessão (`GoogleController::OAUTH`) e vai ao Google; recusa sem a integração e no login aberto pelo app do iPhone (`AppLogins::pending`). |
 | `GET /google/retorno` → `GoogleController::callback` (`google.callback`, `throttle:20,1`) | `state` de uso único (`pull`, `hash_equals`, 10 min), erro/cancelamento do Google, troca do código (`GoogleOAuth::profile`) e decisão (`GoogleLogin::resolve`): entrar, confirmar, cadastrar ou recusar. |
 | `/google/vincular` (`google.confirm`, `.password`, `.sms`, `.code`, `.cancel`) | Confirmação única do vínculo numa conta já usada: senha atual (`throttle:login`) ou código por SMS (`login_code`, `throttle:10,1`), pendência de 10 min na sessão (`GoogleController::PENDING`). Tela `Pages/Auth/GoogleConfirm.vue`. |
 | `App\Services\Auth\GoogleOAuth` | Credenciais da integração `google` (lidas na hora), `redirectUri`, `authorizationUrl`, `profile` (emissor, `aud`, `exp`, `sub` e e-mail), `test` do Superadmin. |
@@ -28,12 +28,16 @@ no Google Cloud e a revisão de 14/11/2026: `docs/integracoes/google.md`; plano 
 
 - **Vínculo só pelo `sub`**: o e-mail trocado no Google não muda o do ODSign; outro `sub` com o mesmo e-mail é recusado
   (`GoogleLogin::OTHER_GOOGLE`), e o mesmo `sub` em dois usuários é barrado pelo índice único (`TAKEN`).
+- **E-mail sem caixa** (28/11/2026): sem vínculo, o usuário é achado pelo e-mail do Google (em minúsculas) sem diferenciar
+  maiúsculas e minúsculas, com preferência pelo igual exato. Meu perfil troca só a caixa do e-mail na hora, e a conta
+  existente não pode passar por "e-mail sem conta" (cadastro duplicado).
 - **Convite** (`GoogleLogin::invited`): usuário que nunca entrou **e** sem celular confirmado. Vincula sem confirmação,
   troca a senha por uma aleatória e encerra as sessões. Celular confirmado sem nunca ter entrado é o cadastro público
   em que a pessoa ainda não entrou no app: vai para a confirmação, como a conta já usada (pré-sequestro).
 - **Confirmação** (conta já usada ou com celular confirmado): senha atual ou código por SMS, este só quando ele mesmo
   vale para entrar (`LoginController::smsAllowed`: `login.sms`, celular confirmado, conta que pode entrar, ação pronta),
-  no envio e na conferência do código. Depois dela, `GoogleLogin::confirm` confere tudo de novo antes de vincular.
+  no envio e na conferência do código; o código só confirma no celular que o recebeu (como `LoginController::verifyCode`).
+  Depois dela, `GoogleLogin::confirm` confere tudo de novo antes de vincular.
 - **Recusas** (mensagem fixa na tela de entrada, nenhuma sessão): e-mail não confirmado pelo Google, Superadmin,
   bloqueado, excluído, conta suspensa (na conta aguardando plano, só o administrador entra), `login.google` desligada
   para o usuário (usuário > conta > global), outro Google já vinculado, e-mail sem conta sem cadastro público ou com a
@@ -49,11 +53,66 @@ no Google Cloud e a revisão de 14/11/2026: `docs/integracoes/google.md`; plano 
   inválido, falhas do Google, `state` de uso único e vencido, conta suspensa, aguardando plano, excluído, outro Google,
   corridas nos índices únicos, cadastro vencido, desvincular (também no "acessar como") e o teste do Superadmin; desde
   16/11/2026, o cadastro nunca usado com celular confirmado, o padrão global desligado (botões, cadastro e ajuste de
-  conta) e a confirmação por SMS presa a `login.sms`.
+  conta) e a confirmação por SMS presa a `login.sms`; desde 28/11/2026, o e-mail com maiúsculas
+  (`test_a_login_email_with_capitals_is_found_by_the_google_email`) e o código enviado ao celular anterior
+  (`test_a_code_sent_to_the_previous_phone_does_not_confirm_the_link`).
 - `tests/Feature/LoginMethodsTest.php` e `tests/Feature/MobileAppLoginTest.php` (app do iPhone, sem
   Google, também pelo endereço direto).
 
 ## Integridade
+
+### Revisão de 28/11/2026 02:57 — status: íntegro
+
+Conferidos: `routes/auth.php` (grupo `guest`, limites) e `routes/web.php` (Desvincular), `GoogleController` (ida, volta,
+confirmação por senha e por SMS, cancelamento), `GoogleOAuth` (credenciais lidas na hora, PKCE S256, `state`, conferência
+do `id_token`, teste do Superadmin), `GoogleProfile`, `GoogleLogin` (vínculo, convite, confirmação, recusas, índices
+únicos, botões), `LoginController` (`smsAllowed`, `verifyCode`, `show`), `LoginHandoffs::complete`, `AppLogins`,
+`SignupController` (cadastro pelo Google e o vencido), `SettingsController` (Formas de entrar, Desvincular e o "acessar
+como"), `VerificationCodes`/`SmsCodes`, a migração de `user_identities`, as telas `LoginAlternatives`, `GoogleConfirm`,
+`Login`, `Signup` e `Profile`, os testes e `docs/integracoes/google.md` e `docs/estrategia-login.md` (4.3).
+
+**Achados**
+
+1. (média) **E-mail com maiúsculas não era achado**: `GoogleLogin::resolve` procurava o usuário pelo e-mail com
+   comparação exata, e o Google manda o e-mail em minúsculas. Meu perfil troca só a caixa do e-mail na hora (e o
+   administrador grava o e-mail como digitado), então "Ana@Empresa.test" passava por e-mail sem conta. Com o cadastro
+   público ligado, virava **cadastro pelo Google**, e `SignupService::complete` criava um segundo usuário com o mesmo
+   e-mail (o índice único também diferencia caixa). Sem o cadastro, a pessoa era recusada com "Não encontramos uma
+   conta". O convite também não entrava direto.
+2. (baixa) **Código do celular anterior confirmava o vínculo**: `GoogleController::confirmCode` não conferia se o código
+   tinha ido para o celular atual da conta, ao contrário do login por código (`LoginController::verifyCode`). Trocado o
+   celular confirmado depois do envio (chip perdido), o código que chegou ao número antigo ainda ligava o Google à conta.
+3. (baixa, documentação) A tabela de pontos de entrada citava o middleware `login.state:login` em `GET /google`, que saiu
+   com o endereço próprio do login (26/11/2026); a rota fica só no grupo `guest` com `throttle:20,1`.
+
+**Correções**
+
+1. `GoogleLogin::resolve`: sem vínculo, procura primeiro o e-mail exato e, sem ele, `lower(email)` igual ao e-mail do
+   Google. A conta existente segue para a confirmação ou o convite; nada de cadastro duplicado.
+2. `GoogleController::confirmCode`: o código conferido precisa ter ido ao celular atual da conta; se não, "O celular da
+   conta mudou depois do envio. Peça um novo código." no campo do código, sem vínculo.
+3. Documentação: tabela de pontos de entrada e regras deste arquivo; linhas novas nas tabelas de
+   `docs/integracoes/google.md` e `docs/estrategia-login.md` (4.3).
+4. Testes novos em `GoogleLoginTest`: `test_a_login_email_with_capitals_is_found_by_the_google_email` (conta já usada
+   com maiúsculas vai à confirmação mesmo vinda do cadastro, e o convite com maiúsculas entra direto, sem usuário
+   duplicado) e `test_a_code_sent_to_the_previous_phone_does_not_confirm_the_link`.
+
+**Verificações executadas**: `php artisan test` (862 passando, 1 ignorado; `GoogleLoginTest` com 19 testes),
+`vendor/bin/pint --test`, `npx vue-tsc --noEmit`, `npx eslint resources/js` e `vite build`, todos passando. Nenhuma
+chamada ao Google real.
+
+**Observações (fora do módulo)**
+
+- O cadastro com e-mail e senha (`SignupController::start` e `SignupService::complete`) e o login com senha também comparam
+  o e-mail com diferença de caixa. Pelo cadastro comum, alguém pode criar "ana@empresa.test" ao lado de um
+  "Ana@Empresa.test" já existente. Vale uma revisão do módulo de cadastro/login (comparar por `lower(email)` ou gravar
+  sempre em minúsculas, inclusive em `updateProfile` e `updateUser`).
+- Continua a observação de 16/11/2026: `App\Services\Review\IntegrationReviewCatalog` (mecanismo de revisão, somente
+  leitura) ainda descreve o convite como "usuário que nunca entrou"; o certo é "nunca entrou e sem celular confirmado".
+- Continuam as pendências de `docs/integracoes/google.md` (verificação da marca e público Em produção no Google Cloud;
+  RISC).
+
+**Status**: íntegro.
 
 ### Revisão de 16/11/2026 20:31 — status: íntegro
 
@@ -107,3 +166,9 @@ chamada ao Google real.
   RISC).
 
 **Status**: íntegro.
+
+## App do Android
+
+No login aberto pelo app do Android (`/app/entrar?plataforma=android`), o Continuar com o Google aparece e o código por
+SMS não (decisão de 30/11/2026); no app do iPhone o Google continua fora (regra 4.8 da App Store). Detalhes em
+`docs/modulos/app-android.md` § 5.

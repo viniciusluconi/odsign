@@ -11,17 +11,19 @@ use App\Support\Brand;
 use App\Support\LegalInfo;
 use App\Support\MobileApp;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Push do app do celular: o mesmo aviso da central de notificações (texto do NotificationCatalog), só para os tipos que
  * o app lista (MobileApp::NOTIFICATION_TYPES) e para os aparelhos da pessoa com o push permitido. Sai pela fila, depois
- * de gravado o aviso; o número no ícone do app é o de não lidas que o app mostra. O texto passa pela Apple (APNs): até
- * a Apple valer como suboperadora (LegalInfo::appleSubprocessor, aviso de 30 dias do Acordo de tratamento de dados),
- * vai só o tipo do aviso, sem o assunto do envelope nem os nomes; o app mostra o resto ao abrir.
+ * de gravado o aviso; o número no ícone do app é o de não lidas que o app mostra. No iPhone o texto passa pela Apple
+ * (APNs): até a Apple valer como suboperadora (LegalInfo::appleSubprocessor, aviso de 30 dias do Acordo de tratamento de
+ * dados), vai só o tipo do aviso, sem o assunto do envelope nem os nomes; o app mostra o resto ao abrir. No Android o
+ * texto passa pelo Google (Firebase Cloud Messaging), que ainda não está no Acordo: vai sempre só o tipo do aviso.
  */
 class PushNotifications
 {
-    public function __construct(protected ApnsClient $apns) {}
+    public function __construct(protected ApnsClient $apns, protected FcmClient $fcm) {}
 
     /** Agenda o push do aviso (sem aparelho com push, nada vai para a fila). */
     public static function queue(UserNotification $notification): void
@@ -40,17 +42,24 @@ class PushNotifications
     public function deliver(UserNotification $notification): int
     {
         $user = $notification->user;
-        if (! $user || $user->status !== 'active' || $notification->read_at || ! $this->apns->configured()) {
+        if (! $user || $user->status !== 'active' || $notification->read_at) {
+            return 0;
+        }
+        $apple = $this->apns->configured();
+        $google = $this->fcm->configured();
+        if (! $apple && ! $google) {
             return 0;
         }
         $text = NotificationCatalog::present($notification);
         $envelopeId = MobileApp::envelopeIdFromUrl($text['url'] ?? null);
+        $badge = app(NotificationCenter::class)->summary($user, MobileApp::NOTIFICATION_TYPES)['unread'];
+        $thread = $envelopeId ? "envelope-{$envelopeId}" : $notification->type;
         $payload = [
             'aps' => [
                 'alert' => self::alert($notification, $text),
                 'sound' => 'default',
-                'badge' => app(NotificationCenter::class)->summary($user, MobileApp::NOTIFICATION_TYPES)['unread'],
-                'thread-id' => $envelopeId ? "envelope-{$envelopeId}" : $notification->type,
+                'badge' => $badge,
+                'thread-id' => $thread,
             ],
             'notification_id' => $notification->id,
             'type' => $notification->type,
@@ -58,23 +67,67 @@ class PushNotifications
         ];
         $sent = 0;
         foreach (UserDevice::where('user_id', $user->id)->where('push_enabled', true)->whereNotNull('push_token')->get() as $device) {
-            $result = $this->apns->send((string) $device->push_token, $device->push_environment ?: 'production', $payload, ['apns-collapse-id' => 'n'.$notification->id]);
+            $android = $device->platform === 'android';
+            if ($android ? ! $google : ! $apple) {
+                continue;
+            }
+            try {
+                $result = $android
+                    ? $this->fcm->send((string) $device->push_token, self::androidMessage($notification, $envelopeId, $thread, $badge))
+                    : $this->apns->send((string) $device->push_token, $device->push_environment ?: 'production', $payload, ['apns-collapse-id' => 'n'.$notification->id]);
+            } catch (Throwable $e) {
+                // Falha de um aparelho (credencial recusada, rede) não impede os outros nem trava a fila.
+                $result = ['status' => 0, 'reason' => 'erro: '.class_basename($e), 'id' => null];
+            }
             if ($result['status'] === 200) {
                 $sent++;
                 $device->forceFill(['push_failed_at' => null])->saveQuietly();
 
                 continue;
             }
-            if (in_array($result['reason'], ApnsClient::DEAD_TOKEN_REASONS, true)) {
+            if (in_array($result['reason'], $android ? FcmClient::DEAD_TOKEN_REASONS : ApnsClient::DEAD_TOKEN_REASONS, true)) {
                 // O app foi apagado ou o token é de outro ambiente: o app manda um novo quando voltar a abrir.
                 $device->forceFill(['push_token' => null, 'push_failed_at' => now()])->saveQuietly();
             } else {
                 $device->forceFill(['push_failed_at' => now()])->saveQuietly();
-                Log::warning('Push da Apple recusado.', ['device' => $device->id, 'status' => $result['status'], 'reason' => $result['reason']]);
+                Log::warning($android ? 'Push do Android recusado.' : 'Push da Apple recusado.', ['device' => $device->id, 'status' => $result['status'], 'reason' => $result['reason']]);
             }
         }
 
         return $sent;
+    }
+
+    /**
+     * Mensagem do Firebase para o Android: só o tipo do aviso (o Google não está no Acordo de tratamento de dados), os
+     * dados que abrem o envelope ao tocar e o agrupamento por envelope. Os valores de `data` são sempre texto.
+     *
+     * @return array<string, mixed>
+     */
+    public static function androidMessage(UserNotification $notification, ?string $envelopeId, string $thread, int $badge): array
+    {
+        $alert = self::neutralAlert($notification);
+
+        return [
+            'notification' => $alert,
+            'data' => array_filter([
+                'notification_id' => (string) $notification->id,
+                'type' => $notification->type,
+                'envelope_id' => $envelopeId,
+                'title' => $alert['title'],
+                'body' => $alert['body'],
+            ], fn ($value) => $value !== null),
+            'android' => [
+                'priority' => 'high',
+                'collapse_key' => 'n'.$notification->id,
+                'notification' => ['channel_id' => 'envelopes', 'tag' => $thread, 'notification_count' => $badge],
+            ],
+        ];
+    }
+
+    /** @return array{title: string, body: string} */
+    public static function neutralAlert(UserNotification $notification): array
+    {
+        return ['title' => NotificationCatalog::definition($notification->type)['label'], 'body' => 'Toque para ver no '.Brand::name().'.'];
     }
 
     /**
@@ -89,6 +142,6 @@ class PushNotifications
             return array_filter(['title' => $text['title'], 'body' => $text['body'] ?? null]);
         }
 
-        return ['title' => NotificationCatalog::definition($notification->type)['label'], 'body' => 'Toque para ver no '.Brand::name().'.'];
+        return self::neutralAlert($notification);
     }
 }

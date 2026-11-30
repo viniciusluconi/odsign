@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Controllers\Auth\LoginController;
 use App\Models\Account;
 use App\Models\ActivityLog;
+use App\Models\Feature;
 use App\Models\FeatureOverride;
 use App\Models\SmsMessage;
 use App\Models\User;
@@ -124,6 +125,49 @@ class SmsLoginTest extends TestCase
         $this->get(route('login.code'))->assertRedirect(route('login'));
         $this->inertiaPost(route('login.code.verify'), ['code' => $code])->assertSessionHasErrors('code');
         $this->assertGuest();
+    }
+
+    public function test_with_the_global_default_off_the_button_follows_the_overrides(): void
+    {
+        $this->smsReady(['login_code']);
+        app(FeatureManager::class)->sync();
+        Feature::where('key', 'login.sms')->update(['default_enabled' => false]);
+        app(FeatureManager::class)->flush();
+        // Ninguém pode usar: o botão não aparece (a tela do código nunca mandaria nada).
+        $this->get(route('login'))->assertInertia(fn ($p) => $p->where('sms', false));
+
+        // Uma conta liberada: o botão volta e só ela recebe o código.
+        $on = $this->person();
+        $off = $this->person(['phone' => '5511912345678']);
+        FeatureOverride::create(['scope' => 'account', 'scope_id' => $on->account_id, 'feature_key' => 'login.sms', 'enabled' => true]);
+        app(FeatureManager::class)->flush();
+        $this->get(route('login'))->assertInertia(fn ($p) => $p->where('sms', true));
+        $this->inertiaPost(route('login.sms'), ['email' => $off->email])->assertRedirect(route('login.code'))->assertSessionHasNoErrors();
+        $this->assertSame([], $this->smsTexts());
+        $this->inertiaPost(route('login.sms'), ['email' => $on->email])->assertRedirect(route('login.code'));
+        $this->inertiaPost(route('login.code.verify'), ['code' => $this->lastSmsCode()])->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($on);
+    }
+
+    public function test_a_code_sent_to_the_previous_phone_does_not_sign_in(): void
+    {
+        $this->smsReady(['login_code']);
+        $user = $this->person();
+        $this->inertiaPost(route('login.sms'), ['email' => $user->email])->assertRedirect(route('login.code'));
+        $code = $this->lastSmsCode();
+
+        // Outro celular confirmado depois do envio (chip perdido): o código que foi para o número antigo não entra.
+        $this->travel(VerificationCodes::RESEND_SECONDS + 1)->seconds();
+        $user->forceFill(['phone' => '5511900001111', 'phone_verified_at' => now()])->save();
+        $this->assertTrue(LoginController::smsAllowed($user->refresh(), app(SmsService::class)), 'o celular novo está confirmado');
+        $this->inertiaPost(route('login.code.verify'), ['code' => $code])->assertSessionHasErrors(['code' => 'Código incorreto ou expirado. Confira o código ou peça um novo.']);
+        $this->assertGuest();
+
+        // Um código novo vai ao celular atual e entra.
+        $this->inertiaPost(route('login.sms'), ['email' => $user->email])->assertRedirect(route('login.code'));
+        $this->assertCount(2, $this->smsTexts());
+        $this->inertiaPost(route('login.code.verify'), ['code' => $this->lastSmsCode()])->assertSessionHasNoErrors()->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($user);
     }
 
     public function test_requests_per_connection_are_limited_for_everyone(): void
