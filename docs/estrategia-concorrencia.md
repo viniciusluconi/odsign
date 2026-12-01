@@ -626,8 +626,8 @@ neste documento são os preços com 50 documentos (comparativo da Signatura, 30/
   (prevenção à fraude e segurança do titular, art. 11, II, "g"), RIPD, retenção curta, contrato com o provedor e a
   Política de privacidade e o Acordo de tratamento atualizados. Antecedentes criminais (ZapSign) pedem ainda mais
   cuidado: fora do escopo sem análise jurídica.
-- **IA sobre o conteúdo dos documentos** só depois de 13/12/2026 (aviso de 30 dias do Acordo de tratamento,
-  `LegalInfo::anthropicSubprocessor()`), com a opção ligada pela conta, sem treinar modelo e com o aviso de que o resumo
+- **IA sobre o conteúdo dos documentos** só com um suboperador novo publicado com o aviso de 30 dias do Acordo de
+  tratamento (a Anthropic saiu da lista em 01/12/2026, junto com o assistente), com a opção ligada pela conta, sem treinar modelo e com o aviso de que o resumo
   não substitui a leitura nem é orientação jurídica. O MCP leva dados ao assistente que o próprio cliente escolheu: o
   Acordo de tratamento precisa dizer isso.
 - **ICP-Brasil de quem assina** muda a regra atual do produto ("participantes nunca assinam com ICP-Brasil"). O A1 deve

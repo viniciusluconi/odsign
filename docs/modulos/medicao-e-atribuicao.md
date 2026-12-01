@@ -91,6 +91,5 @@ guardados na origem e aparecem no relatório, sem sair do ODSign.
 
 ## Pendente (decisão ou credencial)
 
-- Política de privacidade 2.11 (rascunho em `docs/legal/privacidade-2.11.md`) antes de ligar `marketing.click_ids`. O
-  rascunho ainda descreve o envio de conversões às plataformas de anúncio, que saiu em 01/12/2026: revisar antes de
-  publicar.
+- Política de privacidade 2.11 (rascunho em `docs/legal/privacidade-2.11.md`, revisto em 01/12/2026 sem o envio de
+  conversões) publicada no site antes de ligar `marketing.click_ids`.

@@ -34,7 +34,7 @@ class PlanCatalogSeeder extends Seeder
     /** Site e contratação (Superadmin › Planos › Site e contratação): ordem, para quem é cada faixa, selo e botão. */
     public const SITE = [
         'Starter' => ['sort_order' => 0, 'description' => 'Para experimentar o ODSign antes de contratar.'],
-        'Team' => ['sort_order' => 30, 'description' => 'Para autônomos, profissionais liberais e MEI.', 'benefits' => ['Suporte com Agente IA'], 'cta_label' => 'Contratar'],
+        'Team' => ['sort_order' => 30, 'description' => 'Para autônomos, profissionais liberais e MEI.', 'benefits' => [], 'cta_label' => 'Contratar'],
         'Business' => ['sort_order' => 40, 'description' => 'Para escritórios e pequenas empresas com equipe.', 'badge' => 'Recomendado', 'cta_label' => 'Contratar'],
         'Corporate' => ['sort_order' => 50, 'description' => 'Para empresas com volume alto e integrações.', 'cta_label' => 'Contratar'],
         'Enterprise' => ['sort_order' => 60, 'description' => 'Para operações com grande volume de documentos.', 'benefits' => ['Volume sob medida acima de 1.000 envelopes'], 'cta_label' => 'Contratar'],

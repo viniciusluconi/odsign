@@ -21,24 +21,11 @@ class LegalInfo
     public const EFFECTIVE = '16/11/2026';
 
     /**
-     * Suboperador novo com o aviso prévio de 30 dias do Acordo de tratamento de dados (item 7.2): a Anthropic, para o
-     * atendimento pelo assistente virtual, publicada em 13/11/2026. Até essa data o assistente não manda à API dados
-     * de envelopes e destinatários (Dados do Cliente): as ferramentas mascaram assuntos, nomes e empresas.
-     */
-    public const ANTHROPIC_SUBPROCESSOR_FROM = '2026-12-13';
-
-    /**
      * Suboperador novo, com o mesmo aviso de 30 dias: a Apple, pelo serviço de notificações (APNs) do app para iPhone,
      * publicada em 14/11/2026. Até essa data o push não leva Dados do Cliente: só o tipo do aviso, sem o assunto do
      * envelope nem os nomes (PushNotifications).
      */
     public const APPLE_SUBPROCESSOR_FROM = '2026-12-14';
-
-    /** A Anthropic já vale como suboperadora dos Dados do Cliente (passou o aviso de 30 dias)? */
-    public static function anthropicSubprocessor(): bool
-    {
-        return self::reached(self::ANTHROPIC_SUBPROCESSOR_FROM);
-    }
 
     /** A Apple já vale como suboperadora (o push pode levar o assunto e os nomes)? */
     public static function appleSubprocessor(): bool
