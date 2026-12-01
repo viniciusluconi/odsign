@@ -11,8 +11,8 @@ use Illuminate\Support\Carbon;
 /**
  * Conversa do atendimento (Superadmin › Atendimento) pelo WhatsApp da plataforma: todas as mensagens trocadas com um
  * número, enviadas (WhatsappMessage: convites, códigos, jornadas, respostas) e recebidas (WhatsappReply). A tabela se
- * chamava whatsapp_conversations até 13/11/2026 (migração 2026_11_13_100000). Os canais do app e do site (channel "app"
- * e "site") e o assistente de IA saíram em 01/12/2026: channel fica sempre "whatsapp".
+ * chamava whatsapp_conversations até 13/11/2026 (migração 2026_11_13_100000). Os canais do app e do site e o assistente
+ * de IA saíram em 01/12/2026, com as colunas deles (migração 2026_12_01_150000).
  *
  * - wa_id: o número no formato da Cloud API (chave da conversa); bsuid: o identificador da pessoa no portfólio, que a
  *   Meta manda sempre e, de quem usa nome de usuário no WhatsApp, às vezes sem o número. Conversa só com o BSUID não tem
@@ -21,8 +21,7 @@ use Illuminate\Support\Carbon;
  * - mode "ai": as respostas automáticas atendem (o valor ficou do tempo do assistente de IA); "human": a equipe atende
  *   (assigned_to: quem assumiu, e nada automático é enviado; vazio: aguardando alguém assumir, com as respostas
  *   automáticas).
- * - user_id: cadastro com o mesmo celular, só uma pista (verified_user_id: a identidade confirmada pelo código no e-mail,
- *   nas conversas antigas, VERIFIED_HOURS).
+ * - user_id: cadastro com o mesmo celular, só uma pista (a identidade não é confirmada no atendimento).
  * - Contato: name é o nome do perfil do WhatsApp; contact_name é o nome completo, salvo pela equipe (contact_source
  *   "manual") ou o do cadastro público não concluído ("signup") ou do signatário ("recipient") com o mesmo número. A
  *   conversa sem mensagens é só um contato (não aparece na lista do Chat).
@@ -34,14 +33,9 @@ class SupportConversation extends Model
 
     public const WINDOW_HOURS = 24;
 
-    public const VERIFIED_HOURS = 24;
+    protected $fillable = ['wa_id', 'bsuid', 'phone', 'name', 'contact_name', 'contact_source', 'user_id', 'account_id', 'phone_number_id', 'mode', 'assigned_to', 'last_inbound_at', 'last_message_at', 'last_preview', 'last_direction', 'unread', 'marketing_stopped_at'];
 
-    /** Sem canal informado, a conversa é do WhatsApp (o padrão da coluna, já no objeto antes de gravar). */
-    protected $attributes = ['channel' => 'whatsapp'];
-
-    protected $fillable = ['channel', 'wa_id', 'bsuid', 'phone', 'name', 'contact_name', 'contact_source', 'user_id', 'account_id', 'phone_number_id', 'mode', 'assigned_to', 'handoff_reason', 'verified_user_id', 'verified_at', 'last_inbound_at', 'last_message_at', 'last_preview', 'last_direction', 'unread', 'answered_reply_id', 'opened_at', 'nudged_at', 'rating_requested_at', 'closed_at', 'rating', 'contact_id', 'marketing_stopped_at'];
-
-    protected $casts = ['verified_at' => 'datetime', 'last_inbound_at' => 'datetime', 'last_message_at' => 'datetime', 'unread' => 'integer', 'answered_reply_id' => 'integer', 'opened_at' => 'datetime', 'nudged_at' => 'datetime', 'rating_requested_at' => 'datetime', 'closed_at' => 'datetime', 'rating' => 'integer', 'marketing_stopped_at' => 'datetime'];
+    protected $casts = ['last_inbound_at' => 'datetime', 'last_message_at' => 'datetime', 'unread' => 'integer', 'marketing_stopped_at' => 'datetime'];
 
     public function user(): BelongsTo
     {
@@ -56,11 +50,6 @@ class SupportConversation extends Model
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_to')->withTrashed();
-    }
-
-    public function verifiedUser(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'verified_user_id');
     }
 
     public function messages(): HasMany
@@ -82,16 +71,6 @@ class SupportConversation extends Model
     public function windowOpen(): bool
     {
         return (bool) $this->windowEndsAt()?->isFuture();
-    }
-
-    /** Usuário com a identidade confirmada pelo código no e-mail (conversas antigas), ainda dentro do prazo. */
-    public function verified(): ?User
-    {
-        if (! $this->verified_user_id || ! $this->verified_at || $this->verified_at->lt(now()->subHours(self::VERIFIED_HOURS))) {
-            return null;
-        }
-
-        return $this->verifiedUser;
     }
 
     /**

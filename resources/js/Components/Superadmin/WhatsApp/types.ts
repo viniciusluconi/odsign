@@ -237,7 +237,6 @@ export interface WaChatRow {
     assignee: { id: number; name: string } | null;
     /** Mensagem livre da equipe agora (a janela de 24 h). */
     window_open: boolean;
-    verified: boolean;
     account: string | null;
     has_inbound: boolean;
 }
@@ -251,7 +250,6 @@ export interface WaChatDetail extends WaChatRow {
     contact_name: string | null;
     user: { id: number; name: string; email: string; phone_verified: boolean; superadmin: boolean } | null;
     account_info: { id: number; name: string; plan: string | null; status: string } | null;
-    verified_user: { id: number; name: string; email: string; at: string | null } | null;
     window_ends_at: string | null;
     number: string | null;
 }
@@ -315,8 +313,6 @@ export interface WaChatSummary {
         name: string;
         email: string;
         last_login_at: string | null;
-        /** session: logado no app; verified: código no e-mail; hint: só o mesmo celular (não confirmado). */
-        identity: 'session' | 'verified' | 'hint';
         can_impersonate: boolean;
     };
     /** status: a situação do plano (AccountUsage::status: active, trial, free, free_ended, canceled, overdue, awaiting_plan, suspended) ou deleted. */

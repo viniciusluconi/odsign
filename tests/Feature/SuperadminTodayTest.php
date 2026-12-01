@@ -48,7 +48,7 @@ class SuperadminTodayTest extends TestCase
         Subscription::create(['account_id' => Account::factory()->create()->id, 'plan_id' => $monthly->id, 'status' => 'courtesy', 'courtesy' => true, 'value' => 100]);
         Subscription::create(['account_id' => Account::factory()->create()->id, 'plan_id' => $monthly->id, 'status' => 'trial', 'value' => 100, 'trial_ends_at' => Carbon::parse(Dates::today())->addDay()->toDateString()]);
         Payment::create(['account_id' => $b->id, 'value' => 1200, 'due_date' => now()->subDays(5)->toDateString(), 'status' => 'overdue']);
-        SupportConversation::create(['channel' => 'whatsapp', 'wa_id' => '5511900000001', 'mode' => 'human', 'last_message_at' => now()]);
+        SupportConversation::create(['wa_id' => '5511900000001', 'mode' => 'human', 'last_message_at' => now()]);
 
         $all = User::factory()->superadmin()->create();
         $kpis = collect($this->actingAs($all)->get(route('superadmin.dashboard'))->viewData('page')['props']['kpis'])->keyBy('key');

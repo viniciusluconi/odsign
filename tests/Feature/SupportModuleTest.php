@@ -174,7 +174,7 @@ class SupportModuleTest extends TestCase
 
         $all = $this->member(array_keys(TeamController::MODULES));
         $summary = $this->actingAs($all)->getJson(route('superadmin.whatsapp.chat.show', $c))->assertOk()->json('summary');
-        $this->assertSame(['id' => $maria->id, 'name' => 'Maria Souza', 'email' => $maria->email, 'last_login_at' => now()->subDays(2)->toIso8601String(), 'identity' => 'hint', 'can_impersonate' => true], $summary['user']);
+        $this->assertSame(['id' => $maria->id, 'name' => 'Maria Souza', 'email' => $maria->email, 'last_login_at' => now()->subDays(2)->toIso8601String(), 'can_impersonate' => true], $summary['user']);
         $this->assertSame(['id' => $account->id, 'name' => 'Souza Advocacia', 'active' => true, 'plan' => 'Profissional', 'status' => 'active', 'status_label' => 'Ativo', 'envelopes' => ['used' => 0, 'limit' => 50]], $summary['account']);
         $this->assertSame(['account_id' => $account->id, 'overdue_count' => 2, 'overdue_total' => 199.8, 'oldest_due' => '2026-11-05', 'days' => 12], $summary['billing']);
 

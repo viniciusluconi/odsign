@@ -75,7 +75,7 @@ class SuperadminSearchTest extends TestCase
         $acc = Account::factory()->create(['name' => 'Cartório Central', 'document' => '11.222.333/0001-81']);
         $client = User::factory()->create(['account_id' => $acc->id, 'name' => 'Cláudia Central']);
         Payment::create(['account_id' => $acc->id, 'value' => 99, 'due_date' => now()->toDateString(), 'status' => 'pending', 'asaas_payment_id' => 'pay_central123']);
-        $conv = SupportConversation::create(['channel' => 'whatsapp', 'wa_id' => '5511912345678', 'phone' => '5511912345678', 'name' => 'Central Contato', 'mode' => 'ai', 'last_message_at' => now()]);
+        $conv = SupportConversation::create(['wa_id' => '5511912345678', 'phone' => '5511912345678', 'name' => 'Central Contato', 'mode' => 'ai', 'last_message_at' => now()]);
 
         // Conversas: módulo próprio do Atendimento (superadmin.support).
         $this->actingAs($this->member(['superadmin.accounts', 'superadmin.users', 'superadmin.billing', 'superadmin.support']));

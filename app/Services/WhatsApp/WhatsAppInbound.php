@@ -271,13 +271,12 @@ class WhatsAppInbound
         $settings = JourneyService::settings();
         $hours = $settings['support_hours'];
         $text = match ($reply->intent) {
-            // Quem tem cadastro volta em Meu perfil; quem só conversou pelo chat do site, no próprio chat.
+            // Quem tem cadastro volta em Meu perfil.
             'optout' => 'Pronto, você não vai mais receber dicas e ofertas do *ODSign* por aqui.'.($reply->user || $this->consent->usersByWhatsapp((string) $reply->from)->isNotEmpty() ? ' Para voltar, acesse Meu perfil › Comunicações.' : ''),
             'help' => "Recebemos o seu pedido de ajuda. Nossa equipe vai entrar em contato com você em {$hours}.",
             'negative' => 'Sentimos muito. Conte o que aconteceu respondendo esta mensagem: nossa equipe vai entrar em contato com você.',
             'positive' => 'Que bom! Obrigado por usar o *ODSign*.'.($settings['review_url'] !== '' ? ' Se puder, deixe a sua avaliação: '.$settings['review_url'] : ''),
             'neutral' => 'Obrigado! O que faltou para ser ótimo? Responda com uma frase.',
-            'rating' => 'Obrigado pela avaliação!',
             default => ! $failed && $this->acknowledgedRecently($reply) ? null : "Recebemos a sua mensagem. Nossa equipe vai entrar em contato com você em {$hours}.",
         };
         if (in_array($reply->intent, ['help', 'negative', 'text'], true) || $failed) {

@@ -12,7 +12,6 @@ use App\Models\Setting;
 use App\Models\SmsMessage;
 use App\Models\Subscription;
 use App\Models\SupportContact;
-use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
@@ -642,15 +641,13 @@ class JourneyService
         return null;
     }
 
-    /** Teto, intervalo, capacidade e horário do contato e, com uma conversa do site em andamento, 12 h depois dela. */
+    /** Teto, intervalo, capacidade e horário do contato. */
     protected function leadWait(SupportContact $contact, array $step, Carbon $now): ?Carbon
     {
         $recent = JourneySend::where('contact_id', $contact->id)->where('status', 'sent')->whereIn('step', JourneySteps::marketingSteps())
             ->where('sent_at', '>=', $now->copy()->subDays(30))->pluck('sent_at')->map(fn ($d) => Carbon::parse($d))->values();
-        $talking = SupportConversation::where('contact_id', $contact->id)->whereNull('closed_at')->where('last_message_at', '>=', $now->copy()->subHours(12))->max('last_message_at');
-        $paused = $talking ? Carbon::parse($talking)->addHours(12) : null;
 
-        return $this->waitFor($recent, $paused, $step, $now);
+        return $this->waitFor($recent, null, $step, $now);
     }
 
     /** @return array<string, string> variáveis das etapas lead_* (WhatsAppActions::VARIABLES) */

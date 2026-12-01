@@ -27,8 +27,7 @@ export function focusNear(el: HTMLElement) {
 
 /**
  * Prende o Tab dentro de `el` (no keydown do painel): Tab no último volta ao primeiro, Shift+Tab no primeiro (ou no
- * próprio painel) vai ao último. Ignora o que não recebe o foco pelo Tab (`tabbables`). Também usado pela janela da
- * Ajuda no celular (ChatWindow), que ocupa a tela inteira.
+ * próprio painel) vai ao último. Ignora o que não recebe o foco pelo Tab (`tabbables`).
  */
 export function trapTabWithin(el: HTMLElement, e: KeyboardEvent) {
     if (e.key !== 'Tab') return;

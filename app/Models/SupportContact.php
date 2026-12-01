@@ -5,7 +5,6 @@ namespace App\Models;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Pessoa que escreveu pelo chat do site ou da central de ajuda: um contato por celular (o WhatsApp informado no chat),
@@ -27,11 +26,6 @@ class SupportContact extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class)->withTrashed();
-    }
-
-    public function conversations(): HasMany
-    {
-        return $this->hasMany(SupportConversation::class, 'contact_id');
     }
 
     /**

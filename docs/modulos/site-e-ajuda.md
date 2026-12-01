@@ -11,7 +11,7 @@ O site e a central de ajuda são hospedados fora do app. As rotas em `routes/api
 
 `SiteApiKey` compara `X-Site-Key` com `SITE_API_KEY` usando `hash_equals`. Chave ausente ou incorreta recebe 401. Integração sem chave configurada recebe 503. As respostas protegidas usam `no-store`. O site repassa o visitante em `X-Visitor-Ip` e `X-Visitor-Agent` para os limites e o registro do aceite.
 
-`PlanCatalog` monta ofertas com os planos públicos ativos de Superadmin › Planos. O comparativo apresenta as diferenças entre as ofertas. `HelpCenter` lê `https://{DOCS_DOMAIN}/artigos.json` (o assistente e o painel Ajuda, que usavam os artigos, saíram em 01/12/2026; hoje o app só usa `HelpCenter::url` nos links). Conserva os artigos por uma hora em cache e guarda a última cópia válida no disco local. Se a central estiver indisponível e faltar a cópia, a consulta retorna vazia e o cache expira em cinco minutos.
+`PlanCatalog` monta ofertas com os planos públicos ativos de Superadmin › Planos. O comparativo apresenta as diferenças entre as ofertas. `HelpCenter` só monta o endereço da central (`HelpCenter::url`, nos links das jornadas e do OAuth): a leitura do `artigos.json`, que servia ao assistente e ao painel Ajuda, saiu em 01/12/2026.
 
 ## Integridade
 

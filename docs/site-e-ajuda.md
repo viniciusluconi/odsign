@@ -23,11 +23,9 @@ O comparativo de planos mostra somente as linhas cujos valores diferem entre as 
 
 ## O que este app lê do site
 
-- **Artigos da central**: `https://{DOCS_DOMAIN}/artigos.json` (os consumidores, o assistente de IA e o painel Ajuda do app, saíram em 01/12/2026; hoje o app só usa `HelpCenter::url` nos links, e a leitura dos artigos fica sem uso)
-  (`App\Services\Help\HelpCenter`: lista, busca com a mesma pontuação de antes e o artigo em Markdown; cache de 1 h e
-  cópia em `storage/app/help-center/artigos.json` para quando a central não responde). Formato:
-  `{"categories":[{slug,title,description,url,articles:[{slug,title,description,url,category}]}],"articles":[{slug,title,description,url,category,category_title,keywords,headings,text,markdown}]}`.
-  Os testes usam a cópia em `tests/Fixtures/artigos.json`.
+- **Artigos da central**: o app não lê mais o `artigos.json` da central (01/12/2026: os consumidores, o assistente de IA
+  e o painel Ajuda do app, saíram, e o `HelpCenter` ficou só com o endereço da central, `HelpCenter::url`). O site
+  pode continuar publicando o arquivo; nada daqui depende dele.
 - **Links**: termos e privacidade do cadastro (`SiteLinks`), Fale conosco da privacidade (`LegalInfo`), site nos e-mails,
   na assinatura e na verificação, central nos links do app, das jornadas e do OAuth (`HelpCenter::url`).
 

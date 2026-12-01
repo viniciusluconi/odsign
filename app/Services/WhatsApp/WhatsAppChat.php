@@ -302,7 +302,7 @@ class WhatsAppChat
 
     public function handBack(SupportConversation $c, ?User $by = null, ?string $why = null): SupportConversation
     {
-        $c->update(['mode' => 'ai', 'assigned_to' => null, 'handoff_reason' => null]);
+        $c->update(['mode' => 'ai', 'assigned_to' => null]);
         // Sem $by, é a volta automática (equipe sem responder): sem autor.
         ActivityLog::record('whatsapp_handback', $c, $why ? ['motivo' => $why] : [], null, $by === null);
 
@@ -890,7 +890,6 @@ class WhatsAppChat
             'assignee' => $c->assignee ? ['id' => $c->assignee->id, 'name' => $c->assignee->name] : null,
             // Mensagem livre da equipe agora: a janela de 24 h.
             'window_open' => $c->windowOpen(),
-            'verified' => $c->verified_user_id && $c->verified_at?->gt(now()->subHours(SupportConversation::VERIFIED_HOURS)),
             'account' => $c->account?->name,
             'has_inbound' => (bool) $c->last_inbound_at,
         ];
@@ -899,8 +898,7 @@ class WhatsAppChat
     /** @return array<string, mixed> cabeçalho da conversa aberta: cadastro, conta, identidade, janela e número */
     public function detail(SupportConversation $c): array
     {
-        $c->loadMissing(['user', 'account.plan', 'assignee:id,name', 'verifiedUser']);
-        $verified = $c->verified();
+        $c->loadMissing(['user', 'account.plan', 'assignee:id,name']);
         $number = collect(app(WhatsAppService::class)->snapshot()['numbers'] ?? [])->first(fn ($n) => $c->phone_number_id && (string) ($n['id'] ?? '') === (string) $c->phone_number_id);
 
         return $this->row($c) + [
@@ -910,7 +908,6 @@ class WhatsAppChat
             'contact_name' => $c->contact_source === 'manual' ? $c->contact_name : null,
             'user' => $c->user ? ['id' => $c->user->id, 'name' => $c->user->name, 'email' => $c->user->email, 'phone_verified' => (bool) $c->user->phone_verified_at, 'superadmin' => (bool) $c->user->is_superadmin] : null,
             'account_info' => $c->account ? ['id' => $c->account->id, 'name' => $c->account->name, 'plan' => $c->account->plan?->name, 'status' => $c->account->status] : null,
-            'verified_user' => $verified ? ['id' => $verified->id, 'name' => $verified->name, 'email' => $verified->email, 'at' => $c->verified_at?->toIso8601String()] : null,
             'window_ends_at' => $c->windowEndsAt()?->toIso8601String(),
             'number' => $number['display_phone_number'] ?? null,
         ];
@@ -934,7 +931,7 @@ class WhatsAppChat
     protected function buildSummary(SupportConversation $c, User $viewer): ?array
     {
         $c->loadMissing(['user.account.plan', 'account.plan']);
-        $user = $c->verified() ?? $c->user;
+        $user = $c->user;
         if (! $user) {
             return null;
         }
@@ -945,8 +942,6 @@ class WhatsAppChat
                 'name' => $user->name,
                 'email' => $user->email,
                 'last_login_at' => $user->last_login_at?->toIso8601String(),
-                // Identidade: o código no e-mail (conversas antigas) ou só o mesmo celular (uma pista).
-                'identity' => $c->verified()?->is($user) ? 'verified' : 'hint',
                 'can_impersonate' => ! $user->trashed() && $user->status === 'active' && ! $user->is_superadmin && $user->id !== $viewer->id,
             ],
             'account' => null,

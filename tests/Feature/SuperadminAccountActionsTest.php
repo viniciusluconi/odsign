@@ -42,7 +42,7 @@ class SuperadminAccountActionsTest extends TestCase
         $admin = User::factory()->create(['account_id' => $acc->id, 'role' => 'admin', 'last_login_at' => now()->subHour()]);
         Subscription::create(['account_id' => $acc->id, 'plan_id' => $plan->id, 'status' => 'overdue', 'value' => 1200, 'discount' => 120, 'next_due_date' => $this->day(-20)]);
         Payment::create(['account_id' => $acc->id, 'value' => 1080, 'due_date' => $this->day(-20), 'status' => 'overdue']);
-        SupportConversation::create(['channel' => 'app', 'user_id' => $admin->id, 'account_id' => $acc->id, 'mode' => 'human', 'last_message_at' => now()]);
+        SupportConversation::create(['wa_id' => '5511911119999', 'user_id' => $admin->id, 'account_id' => $acc->id, 'mode' => 'human', 'last_message_at' => now()]);
         app(BillingService::class)->suspendOverdue(10);
 
         $this->get(route('superadmin.accounts.show', $acc))->assertInertia(fn ($p) => $p

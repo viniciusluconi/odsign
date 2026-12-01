@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { Building2, CircleAlert, CircleCheck, Clock, Eye, ShieldCheck, UserRound } from '@/icons';
+import { Building2, CircleAlert, CircleCheck, Clock, Eye, UserRound } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiProgress from '@/Components/ui/UiProgress.vue';
@@ -21,7 +21,6 @@ const { has } = useFeature();
 const user = computed(() => props.summary.user);
 const account = computed(() => props.summary.account);
 const billing = computed(() => props.summary.billing);
-const IDENTITY = { session: 'Logado no app', verified: 'Identidade confirmada pelo código no e-mail', hint: 'Cadastro com o mesmo celular, identidade não confirmada' } as const;
 const envelopes = computed(() => account.value?.envelopes ?? null);
 const pct = computed(() => (envelopes.value?.limit ? Math.min(100, Math.round((envelopes.value.used / envelopes.value.limit) * 100)) : 0));
 const usageText = computed(() => {
@@ -58,8 +57,8 @@ const statusTone = computed(() => {
                     <span class="block truncate text-xs text-ink-700" v-tooltip.truncated="user.email">{{ user.email }}</span>
                 </span>
             </p>
-            <p class="mt-2 flex items-start gap-2 text-xs" :class="user.identity === 'hint' ? 'text-ink-700' : 'text-success-600'">
-                <component :is="user.identity === 'hint' ? CircleAlert : ShieldCheck" :size="16" class="mt-px shrink-0" />{{ IDENTITY[user.identity] }}
+            <p class="mt-2 flex items-start gap-2 text-xs text-ink-700">
+                <CircleAlert :size="16" class="mt-px shrink-0" />Cadastro com o mesmo celular, identidade não confirmada
             </p>
             <p class="mt-2 flex items-start gap-2 text-xs text-ink-700">
                 <Clock :size="16" class="mt-px shrink-0" />

@@ -49,7 +49,7 @@ Chat do WhatsApp (Superadmin › **Atendimento**, item próprio do menu lateral 
 
 ## Chat do app e chat do site
 
-Saíram em 01/12/2026: o painel Ajuda do app (`HelpFab`, `HelpPanel`, rotas `/ajuda/*`, `AppSupport`, `support_messages`), com a aba de artigos da central, e o chat do site e da central de ajuda (`SiteSupport`, rotas `/api/public/site/chat*`). O `/api/public/site` continua devolvendo `chat: {enabled: false}` para o site esconder o botão (`docs/site-e-ajuda.md`).
+Saíram em 01/12/2026: o painel Ajuda do app (`HelpFab`, `HelpPanel`, rotas `/ajuda/*`, `AppSupport`, `support_messages`), com a aba de artigos da central, e o chat do site e da central de ajuda (`SiteSupport`, rotas `/api/public/site/chat*`). O `/api/public/site` continua devolvendo `chat: {enabled: false}` para o site esconder o botão (`docs/site-e-ajuda.md`). No mesmo dia saíram as colunas que só a IA e os chats usavam (`channel`, o ciclo do atendimento com `opened_at`, `nudged_at`, `rating_requested_at`, `closed_at` e `rating`, `answered_reply_id`, `handoff_reason`, a identidade confirmada `verified_user_id`/`verified_at` e o `contact_id` do site; migração `2026_12_01_150000`): o resumo da conta mostra sempre o cadastro com o mesmo celular como pista, sem identidade confirmada. A leitura dos artigos da central (`HelpCenter`, cache e cópia do `artigos.json`) também saiu; fica só `HelpCenter::url`.
 
 ## Integridade
 

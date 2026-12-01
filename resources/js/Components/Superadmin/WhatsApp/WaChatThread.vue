@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { ArrowLeft, Ban, Bot, Building2, Check, CheckCheck, CircleAlert, Clock, FileText, Headset, IdCard, Maximize2, Minimize2, Pencil, SendHorizontal, ShieldCheck, UserPlus, UserRound, Zap } from '@/icons';
+import { ArrowLeft, Ban, Bot, Building2, Check, CheckCheck, CircleAlert, Clock, FileText, Headset, IdCard, Maximize2, Minimize2, Pencil, SendHorizontal, UserPlus, UserRound, Zap } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -152,8 +152,7 @@ const windowText = computed(() => {
         </header>
 
         <div class="flex flex-wrap gap-x-5 gap-y-1 border-b border-ink-100 px-4 py-2 text-xs text-ink-700">
-            <span v-if="c.verified_user" class="inline-flex items-center gap-1 text-success-600"><ShieldCheck :size="16" class="shrink-0" />Identidade confirmada: {{ c.verified_user.name }} · {{ c.verified_user.email }}</span>
-            <span v-else-if="c.user" class="inline-flex items-center gap-1">
+            <span v-if="c.user" class="inline-flex items-center gap-1">
                 <UserRound :size="16" class="shrink-0" />Celular do cadastro de
                 <Link v-if="has('superadmin.users')" :href="route('superadmin.users.show', c.user.id)" class="text-accent-600 hover:underline">{{ c.user.name }}</Link>
                 <template v-else>{{ c.user.name }}</template>

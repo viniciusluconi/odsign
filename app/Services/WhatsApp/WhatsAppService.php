@@ -456,8 +456,8 @@ class WhatsAppService
 
     /**
      * Resposta em texto livre (dentro da janela de atendimento), pelo número que recebeu a mensagem. Fica no histórico
-     * como "Resposta automática" ou, no Chat, como resposta da equipe (chat_reply, com quem escreveu em sender_id) ou da
-     * IA (chat_ai). Nunca lança: devolve null quando não saiu (o erro da Meta fica no registro).
+     * como "Resposta automática" ou, no Chat, como resposta da equipe (chat_reply, com quem escreveu em sender_id). As
+     * antigas do assistente de IA ficaram como chat_ai. Nunca lança: devolve null quando não saiu (o erro da Meta fica no registro).
      *
      * @param  array{account_id?: int|null, user_id?: int|null, sender_id?: int|null}  $context
      */
