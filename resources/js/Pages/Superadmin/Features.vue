@@ -22,7 +22,6 @@ import ViewPills from '@/Components/Superadmin/ViewPills.vue';
 import { useTabUrl } from '@/Components/Superadmin/useTabUrl';
 
 interface F { key: string; name: string; area: string; enabled: boolean; overrides: Record<string, number> }
-// As revisões pela IA (antes o botão Revisar módulo, a coluna Últ. revisão e a aba Outros módulos) ficam em Revisões de IA.
 const props = defineProps<{ features: F[]; tab: string; can: { app: boolean; superadmin: boolean } }>();
 const tab = useTabUrl(props.tab, ['app', 'superadmin']);
 const q = ref('');

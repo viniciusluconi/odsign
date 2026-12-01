@@ -78,7 +78,7 @@ class GitRepository
             // no fetch quando o token fino não inclui o repositório ou não tem Contents).
             if ($auth && $this->token && preg_match('/not granted|error: 403|returned error: 403/i', $out)) {
                 $repo = preg_replace('#^https://github\.com/|\.git$#', '', (string) $this->remoteUrl());
-                throw new RuntimeException('git '.$this->command($args).": o token do GitHub não tem acesso ao repositório {$repo}. Inclua o repositório no token, com permissão Contents de leitura e escrita, e salve-o em Integrações › GitHub.");
+                throw new RuntimeException('git '.$this->command($args).": o token do GitHub não tem acesso ao repositório {$repo}. Inclua o repositório no token, com permissão Contents de leitura, e salve-o em Integrações › GitHub.");
             }
             throw new RuntimeException('git '.$this->command($args).': '.$this->clean($out));
         }
@@ -297,10 +297,10 @@ class GitRepository
             return $s['error'];
         }
         if ($s['pending'] > 0) {
-            return "Há {$s['pending']} alteração(ões) sem commit. Use \"Fazer commit\" antes de alterar a versão.";
+            return "Há {$s['pending']} alteração(ões) sem commit. Faça o commit no servidor antes de alterar a versão.";
         }
         if ($s['behind'] > 0 || $s['ahead'] > 0 || ! $s['remote']) {
-            return 'O código local não está sincronizado com o GitHub. Use "Push GitHub" antes de alterar a versão.';
+            return 'O código local não está sincronizado com o GitHub. Faça o push no servidor antes de alterar a versão.';
         }
 
         return null;

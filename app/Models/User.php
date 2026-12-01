@@ -39,8 +39,6 @@ class User extends Authenticatable
             'invited_at' => 'datetime',
             // Troca do e-mail de login aguardando o link enviado ao endereço novo (App\Services\Auth\EmailChanges).
             'pending_email_at' => 'datetime',
-            // Oposição ao envio das conversões às plataformas de anúncio (ConversionTracker).
-            'ad_tracking_opt_out_at' => 'datetime',
             'password' => 'hashed',
             'phone_verified_at' => 'datetime',
             'is_superadmin' => 'boolean',

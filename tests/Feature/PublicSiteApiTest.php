@@ -3,9 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mail\EnvelopeNotification;
-use App\Models\SupportConversation;
 use App\Models\User;
-use App\Services\Support\SiteSupport;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -14,8 +12,8 @@ use Tests\TestCase;
 
 /**
  * API pública que o site e a central de ajuda (fora deste app) consomem: os dados das páginas e o contrato OpenAPI,
- * abertos; o Fale conosco, o chat do atendimento e a medição, só com a chave do site (X-Site-Key), com o IP e o navegador
- * de quem está no site repassados.
+ * abertos; o Fale conosco e a medição, só com a chave do site (X-Site-Key), com o IP e o navegador de quem está no site
+ * repassados.
  */
 class PublicSiteApiTest extends TestCase
 {
@@ -83,24 +81,9 @@ class PublicSiteApiTest extends TestCase
         Mail::assertQueued(EnvelopeNotification::class, fn ($m) => $m->hasTo('equipe@odsign.test') && $m->replyToEmail === 'ana@example.com');
     }
 
-    public function test_chat_starts_with_the_forwarded_visitor_and_continues_by_token(): void
+    public function test_the_site_chat_no_longer_exists(): void
     {
-        $form = ['nome' => 'Ana Lima', 'celular' => '(11) 98765-4321', 'mensagem' => 'Quanto custa?', 'pagina' => 'https://odsign.com.br/planos', '_hp' => '', '_t' => time() - 20];
-        $this->postJson('/api/public/site/chat/start', $form, $this->site())->assertStatus(403);
-
-        SiteSupport::save(['enabled' => true, 'daily_budget_usd' => 5.0]);
-        $this->postJson('/api/public/site/chat/start', ['_t' => time()] + $form, $this->site())->assertStatus(422);
-        $start = $this->postJson('/api/public/site/chat/start', $form, $this->site())->assertStatus(201);
-        $token = (string) $start->json('token');
-        $this->assertSame(SiteSupport::TOKEN_LENGTH, strlen($token));
-        $c = SupportConversation::where('channel', 'site')->sole();
-        $this->assertSame('odsign.com.br/planos', $c->origin['page'] ?? null);
-
-        $this->getJson('/api/public/site/chat', $this->site(['X-Chat-Token' => str_repeat('a', 40)]))->assertStatus(404);
-        $this->getJson('/api/public/site/chat', $this->site(['X-Chat-Token' => $token]))->assertOk()->assertJsonStructure(['messages']);
-        $this->postJson('/api/public/site/chat', ['text' => ''], $this->site(['X-Chat-Token' => $token]))->assertStatus(422);
-        $this->postJson('/api/public/site/chat', ['intent' => 'human', 'pagina' => 'https://docs.odsign.com.br/primeiros-passos'], $this->site(['X-Chat-Token' => $token]))->assertOk();
-        $this->postJson('/api/public/site/chat/rate', ['nota' => 5], $this->site(['X-Chat-Token' => $token]))->assertStatus(422);
+        $this->postJson('/api/public/site/chat/start', ['nome' => 'Ana Lima', 'mensagem' => 'Quanto custa?'], $this->site())->assertNotFound();
     }
 
     public function test_metrics_ignore_an_invalid_url_without_recording_a_visit(): void

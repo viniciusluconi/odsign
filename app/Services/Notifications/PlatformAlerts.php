@@ -6,16 +6,13 @@ use App\Models\Account;
 use App\Models\AppRelease;
 use App\Models\Coupon;
 use App\Models\EnvelopeProof;
-use App\Models\ModuleReview;
 use App\Models\Plan;
 use App\Models\SealCertificate;
 use App\Models\Setting;
 use App\Models\Subscription;
-use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\WhatsappReply;
 use App\Models\WhatsappTemplate;
-use App\Services\Review\ReviewTarget;
 use App\Services\Sms\SmsProviders;
 use App\Support\Phone;
 use App\Support\SignupOrigin;
@@ -25,7 +22,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Avisos da plataforma no sino da equipe do Superadmin (cada tipo só para quem tem o módulo do painel): novas contas,
  * planos contratados, suspensões, atendimento pelo WhatsApp, Fale conosco, saúde das integrações (SMS, modelos do
- * WhatsApp, certificado do selo) e o fim das revisões e trocas de versão pedidas pela própria pessoa.
+ * WhatsApp, certificado do selo) e o fim das trocas de versão pedidas pela própria pessoa.
  */
 class PlatformAlerts
 {
@@ -117,19 +114,6 @@ class PlatformAlerts
         });
     }
 
-    /** Chat do app: pedido para falar com a equipe ou mensagem que o atendimento automático passou para ela. */
-    public function supportApp(SupportConversation $conversation, ?string $text, string $label): void
-    {
-        $site = $conversation->isSite();
-        NotificationCenter::safely(fn () => $this->center->send($this->team(), 'platform.support_app', [
-            // No site, o nome informado nesta conversa (o do contato pode ser de outra conversa do mesmo e-mail).
-            'actor' => ($site ? $conversation->name : $conversation->user?->name) ?: ($conversation->name ?: 'Alguém'),
-            'text' => $text,
-            'label' => $label,
-            // Sem o canal (avisos antigos e o app), o texto diz "no chat do app".
-        ] + ($site ? ['channel' => 'site'] : []), 'conversation', $conversation->id, 'support-app:'.$conversation->id));
-    }
-
     /** @param  array{name: string, email: string, message: string}  $data */
     public function contact(array $data, string $subject): void
     {
@@ -202,24 +186,6 @@ class PlatformAlerts
         return $sent;
     }
 
-    /** Revisão terminada (íntegro, não íntegro ou erro): para quem pediu. Cancelada pela própria pessoa não avisa. */
-    public function reviewFinished(ModuleReview $review): void
-    {
-        NotificationCenter::safely(function () use ($review) {
-            if (! in_array($review->status, ['integro', 'nao_integro', 'error'], true) || ! ($user = User::find($review->requested_by))) {
-                return;
-            }
-            $target = ReviewTarget::find($review->feature_key);
-            $this->center->send($user, 'platform.review_finished', [
-                'name' => $target?->name ?? $review->feature_key,
-                'status' => $review->status,
-                'status_label' => ModuleReview::STATUSES[$review->status] ?? $review->status,
-                'summary' => $review->summary,
-                'category' => ReviewTarget::category($review->feature_key),
-            ], 'module_review', $review->id, "review:{$review->id}", once: true);
-        });
-    }
-
     /** Troca de versão publicada ou que falhou (revertida): para quem pediu. */
     public function releaseFinished(AppRelease $release): void
     {
@@ -276,5 +242,17 @@ class PlatformAlerts
     protected function team(): Collection
     {
         return User::where('is_superadmin', true)->where('status', 'active')->get();
+    }
+
+    /**
+     * E-mails da equipe que atende (Superadmins ativos com o módulo Atendimento): os avisos de conversa por e-mail vão só
+     * para quem pode abrir o Chat, como os do sino.
+     *
+     * @return Collection<int, string>
+     */
+    public static function supportEmails(): Collection
+    {
+        return User::where('is_superadmin', true)->where('status', 'active')->get()
+            ->filter(fn (User $u) => feature('superadmin.support', $u))->pluck('email')->filter()->unique()->values();
     }
 }

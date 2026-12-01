@@ -14,7 +14,6 @@ use App\Models\UserNotification;
 use App\Models\WhatsappReply;
 use App\Services\FeatureManager;
 use App\Services\Notifications\PlatformAlerts;
-use App\Services\Support\AppSupport;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -77,14 +76,12 @@ class SupportModuleTest extends TestCase
         $agent = $this->member(['superadmin.accounts', 'superadmin.users', 'superadmin.support']);
         $this->actingAs($agent)->get(route('superadmin.support.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/Support/Index')->where('support_waiting', 1));
         $this->getJson(route('superadmin.whatsapp.chat.show', $c))->assertOk();
-        $this->put(route('superadmin.whatsapp.assistant.update'), ['enabled' => false])->assertSessionHasNoErrors();
         $this->get(route('superadmin.integrations.index'))->assertForbidden();
         $this->get(route('superadmin.whatsapp.index'))->assertForbidden();
 
         $ops = $this->member(['superadmin.integrations', 'superadmin.system']);
         $this->actingAs($ops)->get(route('superadmin.support.index'))->assertForbidden();
         $this->getJson(route('superadmin.whatsapp.chat.index'))->assertForbidden();
-        $this->put(route('superadmin.whatsapp.assistant.update'), ['enabled' => false])->assertForbidden();
         // Sem o módulo, o menu nem recebe o número.
         $this->get(route('superadmin.whatsapp.index'))->assertOk()->assertInertia(fn ($p) => $p->where('support_waiting', null)->where('features', fn ($f) => collect($f)->get('superadmin.support') === false));
     }
@@ -94,12 +91,13 @@ class SupportModuleTest extends TestCase
         $agent = $this->member(['superadmin.support'], ['email' => 'atende@sa.test']);
         $finance = $this->member(['superadmin.billing'], ['email' => 'financeiro@sa.test']);
         $maria = User::factory()->create(['name' => 'Maria Souza']);
-        $c = SupportConversation::create(['channel' => 'app', 'user_id' => $maria->id, 'account_id' => $maria->account_id, 'name' => 'Maria Souza']);
+        $c = SupportConversation::create(['wa_id' => '5511987654321', 'phone' => '5511987654321', 'user_id' => $maria->id, 'account_id' => $maria->account_id, 'name' => 'Maria Souza']);
+        $reply = WhatsappReply::create(['wamid' => 'wamid.S1', 'from' => '5511987654321', 'conversation_id' => $c->id, 'user_id' => $maria->id, 'type' => 'text', 'text' => 'Preciso de ajuda', 'intent' => 'help']);
 
-        app(PlatformAlerts::class)->supportApp($c, 'Preciso de ajuda', 'Pedido para falar com a equipe');
-        $this->assertSame(1, UserNotification::where('user_id', $agent->id)->where('type', 'platform.support_app')->count());
+        app(PlatformAlerts::class)->whatsappSupport($reply);
+        $this->assertSame(1, UserNotification::where('user_id', $agent->id)->where('type', 'platform.whatsapp_support')->count());
         $this->assertSame(0, UserNotification::where('user_id', $finance->id)->where('type', '!=', 'platform.security')->count(), 'sem o módulo Atendimento');
-        $this->assertSame(['atende@sa.test'], AppSupport::teamEmails()->all());
+        $this->assertSame(['atende@sa.test'], PlatformAlerts::supportEmails()->all());
     }
 
     public function test_triage_queues_filter_the_list_and_keep_the_counters(): void

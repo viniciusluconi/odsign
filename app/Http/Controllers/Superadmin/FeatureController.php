@@ -12,7 +12,6 @@ use App\Models\Plan;
 use App\Models\User;
 use App\Services\FeatureManager;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -21,12 +20,8 @@ class FeatureController extends Controller
 {
     use AppliesFeatureOverrides;
 
-    public function index(Request $request, FeatureManager $fm): Response|RedirectResponse
+    public function index(Request $request, FeatureManager $fm): Response
     {
-        // A antiga aba Outros módulos (só revisão pela IA) mudou para Revisões de IA.
-        if ($request->input('tab') === 'others' && feature('superadmin.system', $request->user())) {
-            return redirect()->route('superadmin.reviews.index', ['tab' => 'others']);
-        }
         $fm->sync();
         $counts = FeatureOverride::selectRaw('feature_key, scope, count(*) as c')->groupBy('feature_key', 'scope')->get()->groupBy('feature_key');
 

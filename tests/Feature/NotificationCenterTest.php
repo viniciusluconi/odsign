@@ -11,7 +11,6 @@ use App\Models\EnvelopeBatch;
 use App\Models\EnvelopeProof;
 use App\Models\FeatureOverride;
 use App\Models\Integration;
-use App\Models\ModuleReview;
 use App\Models\OauthClient;
 use App\Models\OauthConnection;
 use App\Models\Payment;
@@ -19,7 +18,6 @@ use App\Models\Plan;
 use App\Models\Recipient;
 use App\Models\SmsMessage;
 use App\Models\Subscription;
-use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\WhatsappMessage;
@@ -585,15 +583,6 @@ class NotificationCenterTest extends TestCase
         $this->assertSame('Versão 9.9.9 publicada', $this->presented($accounts, 'platform.release_finished')['title']);
         $this->assertSame(0, UserNotification::where('user_id', $noAccounts->id)->where('type', 'platform.release_finished')->count(), 'só quem pediu');
 
-        $review = ModuleReview::create(['feature_key' => 'contacts', 'status' => 'running', 'requested_by' => $noAccounts->id, 'started_at' => now()]);
-        $review->update(['status' => 'nao_integro', 'summary' => 'Falta validar o telefone.']);
-        $done = $this->presented($noAccounts, 'platform.review_finished');
-        $this->assertSame('danger', $done['tone']);
-        $this->assertSame('Falta validar o telefone.', $done['body']);
-        $this->assertSame('Revisão de Contatos: não íntegro', $done['title']);
-        // Abre a própria revisão em Superadmin › Revisões de IA.
-        $this->assertSame(route('superadmin.reviews.index', ['revisao' => $review->id], false), $done['url']);
-
         $contact = ['name' => 'Visitante', 'email' => 'visitante@site.test', 'message' => 'Quero uma demonstração do produto.'];
         app(PlatformAlerts::class)->contact($contact, 'Comercial');
         $mail = $this->presented($accounts, 'platform.contact');
@@ -609,36 +598,6 @@ class NotificationCenterTest extends TestCase
         $this->assertSame(route('superadmin.accounts.show', $customer->account_id, false), $deletion['url']);
         $this->assertSame('danger', $deletion['tone']);
         $this->assertSame(0, UserNotification::where('user_id', $noAccounts->id)->where('type', 'platform.account_deletion')->count(), 'sem o módulo Contas');
-    }
-
-    public function test_support_chat_notices_reach_the_team_and_the_person(): void
-    {
-        $team = User::factory()->superadmin()->create();
-        $noSupport = User::factory()->superadmin()->create();
-        FeatureOverride::create(['feature_key' => 'superadmin.support', 'scope' => 'user', 'scope_id' => $noSupport->id, 'enabled' => false]);
-        app(FeatureManager::class)->flush();
-        $maria = User::factory()->create(['name' => 'Maria Souza']);
-        $conversation = SupportConversation::create(['channel' => 'app', 'user_id' => $maria->id, 'account_id' => $maria->account_id, 'name' => 'Maria Souza']);
-
-        // Equipe (módulo Atendimento): pedido para falar com a equipe no painel Ajuda.
-        app(PlatformAlerts::class)->supportApp($conversation, 'Quero falar com alguém sobre a cobrança', 'Pedido para falar com a equipe');
-        $notice = $this->presented($team, 'platform.support_app');
-        $this->assertSame('Maria Souza pediu para falar com a equipe no chat do app', $notice['title']);
-        $this->assertSame('“Quero falar com alguém sobre a cobrança”', $notice['body']);
-        $this->assertSame(route('superadmin.support.index', ['conversa' => $conversation->id], false), $notice['url']);
-        $this->assertSame(0, UserNotification::where('user_id', $noSupport->id)->where('type', '!=', 'platform.security')->count(), 'sem o módulo Atendimento');
-        app(PlatformAlerts::class)->supportApp($conversation, 'Alguém aí?', 'Mensagem para a equipe');
-        $this->assertSame('Maria Souza mandou 2 mensagens no chat do app', $this->presented($team, 'platform.support_app')['title'], 'junta o não lido da mesma conversa');
-
-        // A própria pessoa: resposta da equipe no painel (nunca para Superadmin), com a opção de e-mail nas preferências.
-        app(NotificationCenter::class)->send([$maria, $team], 'support.reply', ['actor' => 'Ana', 'text' => 'Oi, Maria! Aqui é a Ana.'], 'conversation', $conversation->id, 'support-reply:'.$conversation->id);
-        $reply = $this->presented($maria, 'support.reply');
-        $this->assertSame('Ana respondeu no painel Ajuda', $reply['title']);
-        $this->assertSame(route('home', ['ajuda' => 1], false), $reply['url']);
-        $this->assertSame(0, UserNotification::where('user_id', $team->id)->where('type', 'support.reply')->count());
-        $this->assertTrue(NotificationCatalog::wants($maria, 'support.reply', 'email'));
-        $this->actingAs($maria)->put(route('settings.notifications.update'), ['app' => ['support.reply' => true], 'email' => ['support.reply' => false]])->assertSessionHasNoErrors();
-        $this->assertFalse(NotificationCatalog::wants($maria->fresh(), 'support.reply', 'email'));
     }
 
     public function test_coupon_notices_reach_the_plans_team_once_per_limit(): void

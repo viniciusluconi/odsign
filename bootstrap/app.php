@@ -99,11 +99,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('whatsapp:sync')->hourly();
         // Jornadas de relacionamento (boas-vindas, ativação, limite do plano, pedido): descobre e envia as etapas vencidas.
         $schedule->command('whatsapp:journeys')->everyFiveMinutes()->withoutOverlapping();
-        // Assistente do WhatsApp: lembrete único de inatividade e encerramento dos atendimentos parados; de madrugada, a
-        // referência do produto refeita a partir do código (só as áreas que mudaram).
-        // Em segundo plano: cada lembrete chama o modelo (até ~1 min) e não pode segurar as outras tarefas do minuto.
-        $schedule->command('whatsapp:assistant-followups')->everyFiveMinutes()->withoutOverlapping(30)->runInBackground();
-        $schedule->command('assistant:reference')->dailyAt('05:00')->withoutOverlapping()->runInBackground();
         // Lembretes de cobrança por SMS às 09:00 de Brasília (12:00 UTC); de hora em hora, saldo dos provedores de SMS
         // e, na SMS Mais, as situações que não chegaram pelo webhook e as respostas.
         $schedule->command('billing:sms-reminders')->dailyAt('12:00');
@@ -128,7 +123,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Hospedagem compartilhada (HOSTING=shared, docs/hostinger.md): sem workers permanentes nem agentes do systemd,
         // o cron da hospedagem chama este agendador a cada minuto e ele roda as filas (cada execução por até
         // hosting.queue_max_time segundos; a seguinte só começa quando a anterior termina): dois workers da default
-        // (avisos, para um lote de e-mails não segurar os outros), um da slow (App\Support\Queues) e um da IA. Roda
+        // (avisos, para um lote de e-mails não segurar os outros) e um da slow (App\Support\Queues). Roda
         // também o agente da hospedagem (troca de versão) e o backup diário do banco às 06:00 UTC (03:00 de Brasília),
         // como na VPS.
         if (Hosting::shared()) {
@@ -137,7 +132,6 @@ return Application::configure(basePath: dirname(__DIR__))
                 $schedule->command('queue:work', ['--queue=default', '--name='.$name, '--tries=3', '--sleep=1', $max])->everyMinute()->withoutOverlapping(10)->runInBackground();
             }
             $schedule->command('queue:work', ['--queue='.Queues::SLOW, '--tries=3', '--timeout=200', '--sleep=2', $max])->everyMinute()->withoutOverlapping(10)->runInBackground();
-            $schedule->command('queue:work', ['--queue=assistant', '--tries=2', '--timeout=160', '--sleep=1', $max])->everyMinute()->withoutOverlapping(10)->runInBackground();
             $schedule->exec('bash '.escapeshellarg(base_path('scripts/hostinger/agent.sh')))->everyMinute()->withoutOverlapping(60)->runInBackground();
             $schedule->exec('bash '.escapeshellarg(base_path('scripts/hostinger/backup-db.sh')))->dailyAt('06:00')->withoutOverlapping(60)->runInBackground();
         }

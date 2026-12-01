@@ -11,20 +11,18 @@ O mesmo app da VPS, com todos os módulos, numa hospedagem compartilhada da Host
 |---|---|---|
 | Servidor web e HTTPS | Caddy (`docker/caddy/Caddyfile`) | LiteSpeed com o `public/.htaccess` (HSTS, arquivos ocultos bloqueados, cache longo de CSS/JS) e o SSL do hPanel |
 | PHP | `php -S` no container `app` | PHP 8.3 do painel; linha de comando em `HOSTING_PHP_BIN` (ex.: `/opt/alt/php83/usr/bin/php`), usado pelo app para chamar o artisan |
-| Filas `default`, `slow` e `assistant` (`App\Support\Queues`) | containers `queue` (`default,slow`, nessa prioridade) e `queue-assistant` (`queue:work` permanente) | o agendador roda `queue:work --max-time=55` a cada minuto: dois workers da `default` (e-mails, WhatsApp, SMS, push), um da `slow` (selo, carimbo, webhooks, mídia, lotes, jornadas, conversões) e um da `assistant`, cada um sem sobrepor a execução anterior (`withoutOverlapping`). Entre um ciclo e outro, o job espera poucos segundos |
+| Filas `default` e `slow` (`App\Support\Queues`; a `assistant` saiu em 01/12/2026) | container `queue` (`default,slow`, nessa prioridade, `queue:work` permanente) | o agendador roda `queue:work --max-time=55` a cada minuto: dois workers da `default` (e-mails, WhatsApp, SMS, push) e um da `slow` (selo, carimbo, webhooks, mídia, lotes, jornadas), cada um sem sobrepor a execução anterior (`withoutOverlapping`). Entre um ciclo e outro, o job espera poucos segundos |
 | Agendador | container `scheduler` (`schedule:work`) | cron do hPanel a cada minuto: `php artisan schedule:run` |
 | Banco | PostgreSQL 19 no container | MySQL da Hostinger (`localhost`, nome e usuário com o prefixo da conta) |
 | Troca de versão (Superadmin › Sistema) | `scripts/deploy-agent.sh` (root, systemd, recria os containers) | `scripts/hostinger/agent.sh`, pelo agendador: `composer install`, build do frontend (com o Node configurado), migrações, `optimize` e `queue:restart`, no mesmo protocolo de pedidos e status; volta a versão em falha |
-| Verificações da revisão de módulo | `scripts/check-agent.sh` (root, Node em container) | o app roda `vue-tsc`, `eslint` e o build direto com o Node da pasta do usuário (`HOSTING_NODE_BIN`; `npm ci` na primeira vez) |
 | Nome do host e DNS (Configurações › VPS) | `scripts/host-agent.sh` (root) | da Hostinger: a tela fica só para leitura e os pedidos são recusados |
 | Backup do banco | `scripts/backup-db.sh` pelo timer da VPS (destino em `docs/backup.md`) | `scripts/hostinger/backup-db.sh`, pelo agendador às 06:00 UTC: dump conferido e cópia do `.env` em `~/odsign-backups` (14 dias), levados também pelos backups da própria Hostinger |
 | qpdf | pacote do sistema | binário oficial em `~/.local/opt/qpdf` (`QPDF_BINARY`) |
 | DOCX, ODT, RTF e TXT → PDF | Gotenberg (container) | LibreOffice na pasta do usuário (`LIBREOFFICE_BINARY`, com `--libreoffice`) ou um Gotenberg externo (`GOTENBERG_URL`) |
 | OCR do documento pessoal | Tesseract (pacote) | opcional (`TESSERACT_BINARY`): sem ele, a selfie com documento segue igual (o OCR só registra o tipo do documento quando lê) |
-| Claude Code (Anthropic pela assinatura e revisões) | na imagem | instalador oficial em `~/.local/bin` (`CLAUDE_CODE_BIN`, com `--claude`) |
 | Domínios (`app.`, `ods.li`) | Caddy atende apenas `app.odsign.com.br` | um site ou subdomínio no hPanel por domínio, com o `public_html` apontando para a mesma pasta `public` (ver abaixo) |
 
-Funções que dependem de `proc_open`/`exec` (qpdf, openssl das provas, filas, revisões) precisam delas ligadas no PHP
+Funções que dependem de `proc_open`/`exec` (qpdf, openssl das provas, filas, build) precisam delas ligadas no PHP
 do painel; o `install.sh` avisa se faltar alguma.
 
 ## Estrutura no servidor
@@ -54,9 +52,9 @@ do painel; o `install.sh` avisa se faltar alguma.
    bash install.sh --package odsign-hostinger.tar.gz --env env-inicial --domain odsign.io --node
    ```
 
-   `--node` instala o Node.js 22 (revisões de IA e build na troca de versão), `--claude` o Claude Code e
+   `--node` instala o Node.js 22 (build na troca de versão) e
    `--libreoffice` o LibreOffice (cerca de 600 MB; sem ele, use `GOTENBERG_URL` ou envie PDF). O script mostra no fim a
-   linha do cron.
+   linha do cron. O `--claude` (Claude Code) saiu em 01/12/2026: é aceito e ignorado.
 6. **Cron** (hPanel › Avançado › Cron Jobs, a cada minuto, ou a API `POST .../cron-jobs`):
 
    ```text
@@ -64,28 +62,27 @@ do painel; o `install.sh` avisa se faltar alguma.
    ```
 
 7. Abra `https://odsign.io/instalar`, crie a empresa e o Superadmin e configure as integrações (e-mail pelo SMTP da
-   Hostinger, S3 ou documentos no próprio servidor com `DOCUMENTS_DISK=local`, Asaas, WhatsApp, SMS, Google, Anthropic
-   e GitHub). Webhooks dos provedores apontam para o novo endereço (ex.: `https://odsign.io/webhooks/asaas`).
+   Hostinger, S3 ou documentos no próprio servidor com `DOCUMENTS_DISK=local`, Asaas, WhatsApp, SMS, Google e
+   GitHub). Webhooks dos provedores apontam para o novo endereço (ex.: `https://odsign.io/webhooks/asaas`).
 
 ## Atualização
 
 - **Pelo painel**, como na VPS: Superadmin › Sistema › Código-fonte e **Alterar versão**; o agente da hospedagem faz o
   resto no minuto seguinte. **Verificar GitHub** busca o remoto e mostra se o servidor está atrás, à frente ou em dia;
-  **Pull remote** traz para o servidor o que está no GitHub, sem enviar nada (avanço rápido, ou merge com os conflitos
-  resolvidos pela IA quando há commits daqui); **Push GitHub** integra e envia. Depois de um pull, use Alterar versão
-  para o composer, o build e as migrações.
+  com `RELEASE_REQUIRE_GIT=true`, a troca só é aceita com a árvore limpa e em dia com o `origin`. O commit, o push e o
+  pull são feitos no servidor, pelo SSH (**Pull remote**, **Push GitHub** e **Fazer commit**, que usavam a IA, saíram do
+  painel em 01/12/2026). Depois de um pull, use Alterar versão para o composer, o build e as migrações.
 - O build roda com poucas threads (`RAYON_NUM_THREADS`, `TOKIO_WORKER_THREADS`, `UV_THREADPOOL_SIZE` em
   `scripts/hostinger/lib.sh` e `Hosting::nodeEnv`): o rolldown do Vite abre uma thread por CPU do servidor, e as
   threads contam no limite de processos da conta (120). Sem isso, o build aborta com "The global thread pool has not
   been initialized" e a troca de versão volta para a anterior.
 - O token de Integrações › GitHub precisa incluir o repositório do servidor (hoje `viniciusluconi/odsign-hostinger`) com
-  Contents de leitura e escrita; sem ele, o GitHub responde 403 até no fetch.
+  Contents de leitura (o painel só faz o fetch); sem ele, o GitHub responde 403 até no fetch.
 - **Pelo GitHub Actions** (`.github/workflows/hostinger.yml`): monta o pacote e roda o `install.sh` pelo SSH, mantendo
   `.env`, `storage/` e `node_modules` (a pasta anterior fica em `~/odsign-backups/app-<data>`). Precisa do secret
   `HOSTINGER_SSH_PASSWORD` (ou `HOSTINGER_SSH_KEY`) e confere a impressão digital ED25519 do servidor mostrada no hPanel
   (`SHA256:aXijZf+iWwqlHkzNXYBVrvpPTeQUp9PZA5NQ83224F8`). Dispara à mão ou por uma tag `hostinger-*`. Como troca o
-  código pelo do commit, não use com alterações locais pendentes (revisões de IA sem push).
-- As revisões de IA só rodam no branch `main` (`ModuleReviewService::BRANCH`): mantenha o servidor nele.
+  código pelo do commit, não use com alterações locais pendentes (commits sem push).
 
 ## Domínios do login e dos links curtos
 

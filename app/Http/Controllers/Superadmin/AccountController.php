@@ -191,8 +191,8 @@ class AccountController extends Controller
             ->each(function (SupportConversation $c) use (&$items, $support) {
                 $items[] = [
                     'kind' => 'conversation', 'id' => 'conv-'.$c->id, 'at' => $c->last_message_at?->toIso8601String(),
-                    'title' => 'Atendimento '.(['whatsapp' => 'pelo WhatsApp', 'app' => 'no chat do app', 'site' => 'no chat do site'][$c->channel] ?? '').': '.$c->title(),
-                    'detail' => $c->mode === 'human' ? 'com a equipe' : 'com o assistente',
+                    'title' => 'Atendimento pelo WhatsApp: '.$c->title(),
+                    'detail' => $c->mode === 'human' ? ($c->assigned_to ? 'com a equipe' : 'aguardando a equipe') : 'respostas automáticas',
                     'tone' => $c->mode === 'human' && ! $c->assigned_to ? 'warning' : 'neutral',
                     'url' => $support ? route('superadmin.support.index', ['conversa' => $c->id]) : null,
                 ];

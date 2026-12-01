@@ -4,7 +4,6 @@ namespace App\Support;
 
 use App\Models\Coupon;
 use App\Models\Setting;
-use App\Services\Support\SiteSupport;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 
@@ -86,7 +85,7 @@ final class SignupOrigin
             // Entrada direta no app (anúncio para /cadastro ou /contratar): a página de entrada é esta.
             $lp = self::path($request->getHost().$request->getPathInfo());
             $ts ??= now()->utc()->format('Y-m-d\TH:i:s\Z');
-            $src ??= self::domain((string) SiteSupport::referrer($request->headers->get('referer')));
+            $src ??= self::domain((string) self::referrer($request->headers->get('referer')));
         }
         $query += array_filter(['lp' => $lp, 'src' => $src, 'ts' => $ts]);
         if ($ref = self::ref($request)) {
@@ -301,12 +300,12 @@ final class SignupOrigin
 
     /**
      * De onde a pessoa chegou: o ref da URL (já limpo numa etapa anterior) ou o Referer do navegador, só domínio e
-     * caminho (SiteSupport::referrer). O próprio app não conta: são a navegação dentro do próprio cadastro.
+     * caminho (self::referrer). O próprio app não conta: são a navegação dentro do próprio cadastro.
      */
     public static function ref(Request $request): ?string
     {
         $ref = $request->query('ref');
-        $value = is_string($ref) && $ref !== '' ? self::refValue($ref) : SiteSupport::referrer($request->headers->get('referer'));
+        $value = is_string($ref) && $ref !== '' ? self::refValue($ref) : self::referrer($request->headers->get('referer'));
         if (! $value) {
             return null;
         }
@@ -315,10 +314,26 @@ final class SignupOrigin
         return in_array(explode('/', $value)[0], $own, true) ? null : $value;
     }
 
+    /**
+     * De onde a pessoa veio (o Referer): só o domínio e o caminho, sem a consulta (que pode ter dados pessoais ou
+     * tokens de outros sites).
+     */
+    public static function referrer(?string $value): ?string
+    {
+        $parts = parse_url(trim((string) $value));
+        $domain = mb_strtolower((string) ($parts['host'] ?? ''));
+        if ($domain === '' || ! in_array($parts['scheme'] ?? '', ['http', 'https'], true) || ! preg_match('/^[a-z0-9.\-]+$/', $domain)) {
+            return null;
+        }
+        $path = (string) ($parts['path'] ?? '');
+
+        return mb_substr($domain.(preg_match('#^/[A-Za-z0-9/_.\-]*$#', $path) && $path !== '/' ? rtrim($path, '/') : ''), 0, 190);
+    }
+
     /** O ref como ele viaja ("dominio/caminho", sem esquema), limpo pela mesma regra do Referer. */
     protected static function refValue(string $ref): ?string
     {
-        return SiteSupport::referrer('https://'.ltrim((string) preg_replace('#^[a-z][a-z0-9+.\-]*://#i', '', trim($ref)), '/'));
+        return self::referrer('https://'.ltrim((string) preg_replace('#^[a-z][a-z0-9+.\-]*://#i', '', trim($ref)), '/'));
     }
 
     /** Resumo para as telas: "google · cpc · contadores-sp · clique do Google · de google.com" (só o que existir). */

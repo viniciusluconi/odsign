@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, Headset, SearchCheck } from '@/icons';
+import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, Headset } from '@/icons';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiNavGroup from '@/Components/ui/UiNavGroup.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
@@ -20,9 +20,8 @@ const { has } = useFeature();
 const home = computed(() => route(has('superadmin.system') ? 'superadmin.system.dashboard' : 'superadmin.dashboard'));
 interface NavItem { label: string; route: string; prefix: string | string[]; icon: unknown; show?: boolean }
 // Lista única, sem divisórias nem títulos (aberto ou recolhido), como no app (decisão de 17/11/2026). "Clientes" une
-// contas e usuários (abas). "Atendimento" é o Chat dos três canais (WhatsApp, app e site), com o módulo próprio
-// (superadmin.support) e o número de conversas aguardando. "Revisões de IA" junta todas as revisões pela IA (interface,
-// funcionalidades, módulos, integrações, fila e histórico) e, como a revisão altera o código local, exige o módulo Sistema.
+// contas e usuários (abas). "Atendimento" é o Chat do WhatsApp, com o módulo próprio (superadmin.support) e o número de
+// conversas aguardando.
 // "Dashboard" é a antiga aba Configurações › Sistema (uso da VPS, saúde, versões, jobs e provas; módulo Sistema), no lugar
 // do antigo item Hoje. WhatsApp e SMS não têm item próprio: abrem pelos atalhos de Integrações, que fica aceso neles.
 const items = computed(() => {
@@ -35,7 +34,6 @@ const items = computed(() => {
         { label: 'Cobranças', route: 'superadmin.billing.index', prefix: ['/superadmin/cobrancas', '/superadmin/origem'], icon: Receipt, show: has('superadmin.billing') },
         { label: 'Funcionalidades', route: 'superadmin.features.index', prefix: '/superadmin/funcionalidades', icon: ToggleRight },
         { label: 'Integrações', route: 'superadmin.integrations.index', prefix: ['/superadmin/integracoes', '/superadmin/whatsapp', '/superadmin/sms'], icon: Plug, show: has('superadmin.integrations') },
-        { label: 'Revisões de IA', route: 'superadmin.reviews.index', prefix: '/superadmin/revisoes', icon: SearchCheck, show: has('superadmin.system') },
         { label: 'Equipe Superadmin', route: 'superadmin.team.index', prefix: '/superadmin/equipe', icon: ShieldCheck, show: has('superadmin.team') },
         { label: 'Log de atividades', route: 'superadmin.activity', prefix: '/superadmin/atividades', icon: History },
         { label: 'Configurações', route: 'superadmin.settings.general', prefix: '/superadmin/configuracoes', icon: Settings, show: has('superadmin.system') },

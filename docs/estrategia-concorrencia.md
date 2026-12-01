@@ -289,7 +289,7 @@ prioridade.
 - **Como:** tabelas `account_credits` (tipo: envelope, sms, biometria, icp, ia; quantidade; validade; origem compra,
   cortesia ou plano) e `credit_usages`. Compra avulsa por Pix ou cartão no Asaas, em Plano e cobrança.
   `Account::limit()` soma o saldo ao limite do mês. Os avisos de 80% e 100% do limite (sino e jornada) ganham **Comprar
-  envelopes**, e o assistente de IA passa a oferecer.
+  envelopes** (o assistente de IA, que também ofereceria, saiu em 01/12/2026).
 
 #### 1.7 Ajustes rápidos na assinatura · P cada · todos os planos
 - **Leitura obrigatória** (Autentique; a D4Sign tem a "assinatura guiada", que obriga a revisar as cláusulas
@@ -416,7 +416,7 @@ prioridade.
 - **Como:** MCP remoto (Streamable HTTP) em `/mcp`, com OAuth 2.1 e PKCE (o modelo é o `AppLogins` do app do iPhone) e
   escopos por permissão. Ferramentas sobre a API: buscar envelopes, ver a situação e quem falta, lembrar, criar a partir
   de modelo e enviar (com confirmação), baixar. Cada chamada vai para o log de atividades como "via MCP". O
-  `ReviewMcpServer` interno serve de base técnica. Publicar nos diretórios de conectores do Claude e do ChatGPT. Depois,
+  `ReviewMcpServer` interno, que serviria de base técnica, saiu com as Revisões de IA em 01/12/2026. Publicar nos diretórios de conectores do Claude e do ChatGPT. Depois,
   Zapier (gatilhos = webhooks, ações = API), Make, nó do n8n e Pluga (a Clicksign usa a Pluga para RD Station, Agendor,
   Pipefy e Google Drive).
 
@@ -502,8 +502,8 @@ prioridade.
 - **Como (depois de 13/12/2026, com a opção ligada pela conta):** resumo em Preparar (partes, objeto, valores, datas,
   multas, foro) e sugestão do título e da mensagem; **Entenda este documento** na página de assinatura (opcional por
   envelope, com o aviso); extração dos dados do contrato para a 3.2, conferidos por quem envia antes de salvar;
-  perguntas ao documento; ajuda na detecção de campos (2.10). `App\Services\Ai` já fala com a Anthropic com tempo limite
-  e medição (`AssistantUsageMeter`): o mesmo medidor conta os créditos. Extrair dados e responder perguntas é onde dá
+  perguntas ao documento; ajuda na detecção de campos (2.10). `App\Services\Ai` e o `AssistantUsageMeter`, que falavam com a
+  Anthropic com tempo limite e medição, saíram em 01/12/2026: a IA aqui pede uma integração nova. Extrair dados e responder perguntas é onde dá
   para passar a Clicksign.
 
 #### 3.4 Pix como autenticação · M · crédito

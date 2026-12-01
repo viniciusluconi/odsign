@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import CodexConnection from '@/Components/Superadmin/CodexConnection.vue';
 import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { BarChart3, CircleAlert, CircleCheck, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, Megaphone, MessageCircle, MessageSquareText, MessagesSquare, Sparkles, Stamp, Webhook } from '@/icons';
+import { CircleAlert, CircleCheck, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, MessagesSquare, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -21,7 +20,6 @@ import UiDetail from '@/Components/ui/UiDetail.vue';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
 import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiInput from '@/Components/ui/UiInput.vue';
-import UiRadio from '@/Components/ui/UiRadio.vue';
 import UiRowMenu from '@/Components/ui/UiRowMenu.vue';
 import UiSelect from '@/Components/ui/UiSelect.vue';
 import UiSpinner from '@/Components/ui/UiSpinner.vue';
@@ -32,22 +30,21 @@ import IntegrationHealth, { integrationSituation, type IntegrationState } from '
 
 interface I { type: string; active: boolean; credentials: Record<string, string | null>; last_tested_at: string | null; last_test_ok: boolean | null; last_error: string | null }
 interface FreeTsaInfo { url: string; ca_fingerprint: string | null; tsa_fingerprint: string | null; test_pending: boolean; test_result: string | null; tries: number; min_interval_ms: number }
-const props = defineProps<{ integrations: Record<string, I>; openai: { callback: string; connected: boolean; selected: boolean }; webhookUrl: string; conversionFeeds: { user: string; google: string; microsoft: string; counts: Record<string, Record<string, number>> }; webhookTestUrl: string; envFallback: Record<string, boolean>; anthropicModels: { value: string; label: string }[]; anthropicEfforts: { value: string; label: string }[]; anthropicModes: { value: string; label: string; description?: string }[]; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; apple: { bundle_id: string; team_id: string | null }; oauthClients: OAuthClientRow[] }>();
+const props = defineProps<{ integrations: Record<string, I>; webhookUrl: string; webhookTestUrl: string; envFallback: Record<string, boolean>; gitRemote: { url: string | null; branch: string } | null; tab: string; freetsa: FreeTsaInfo; seal: SealInfo; google: { redirect_uri: string; origin: string; domain: string }; apple: { bundle_id: string; team_id: string | null }; oauthClients: OAuthClientRow[] }>();
 
 /** Grupos da visão geral, na ordem em que aparecem. */
 const GROUPS = [
     { key: 'messages', label: 'Mensagens' },
     { key: 'platform', label: 'Cobrança, arquivos e login' },
     { key: 'proofs', label: 'Provas do envelope' },
-    { key: 'dev', label: 'API, código e IA' },
-    { key: 'ads', label: 'Anúncios e conversões' },
+    { key: 'dev', label: 'API e código' },
 ] as const;
 type GroupKey = (typeof GROUPS)[number]['key'];
 
 /**
  * Catálogo exibido: grupo, nome, descrição e ícone de cada integração (na ordem dos grupos). Com `page`, a integração tem
  * a página no próprio canal (WhatsApp e SMS, aba Conexão, com credenciais, teste e webhook): aqui ficam só a situação, o
- * teste e o liga/desliga, e Configurar leva para lá. A revisão pela IA de cada integração fica em Revisões de IA.
+ * teste e o liga/desliga, e Configurar leva para lá.
  */
 const CATALOG: { type: string; group: GroupKey; name: string; title: string; description: string; icon: Component; page?: string }[] = [
     { type: 'mail', group: 'messages', name: 'E-mail', title: 'E-mail (SMTP ou SES)', description: 'Convites de assinatura, lembretes, redefinição de senha e notificações.', icon: Mail },
@@ -61,28 +58,12 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'freetsa', group: 'proofs', name: 'FreeTSA', title: 'Carimbo do tempo — FreeTSA (RFC 3161)', description: 'Carimbo do tempo independente sobre o PDF final de cada envelope concluído (só o SHA-256 sai do servidor).', icon: Clock },
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
-    { type: 'github', group: 'dev', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Push do código pelo painel antes da troca de versão, com sincronização do remoto.', icon: GitBranch },
-    { type: 'google_ads', group: 'ads', name: 'Google Ads', title: 'Google Ads (conversões offline)', description: 'Cadastros, ativações e pagamentos de quem clicou num anúncio (gclid), pelo arquivo de importação programada. Desligado até a Política de privacidade 2.11.', icon: BarChart3 },
-    { type: 'meta_ads', group: 'ads', name: 'Meta', title: 'Meta (Conversions API)', description: 'Os mesmos marcos para o conjunto de dados do ODSign, pelo servidor, sem pixel: e-mail e celular só em SHA-256. Desligado até a Política de privacidade 2.11.', icon: Megaphone },
-    { type: 'microsoft_ads', group: 'ads', name: 'Microsoft Ads', title: 'Microsoft Ads (conversões offline)', description: 'Os marcos de quem clicou num anúncio da Microsoft (msclkid), pelo arquivo de importação. Desligado até a Política de privacidade 2.11.', icon: BarChart3 },
-    { type: 'openai', group: 'dev', name: 'OpenAI', title: 'OpenAI e ChatGPT', description: 'API da plataforma e assinatura pessoal do superadmin para notas de versão e operações de Git.', icon: Sparkles },
-    { type: 'anthropic', group: 'dev', name: 'Anthropic', title: 'Anthropic (Claude)', description: 'IA no Superadmin (textos e commits da troca de versão, Revisões de IA), pela API key ou pela sua assinatura Claude; o assistente do Chat do WhatsApp usa só a API key.', icon: Sparkles },
+    { type: 'github', group: 'dev', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Consulta do repositório no GitHub (commits a enviar e a receber) antes da troca de versão.', icon: GitBranch },
 ];
 
 /** Valores iniciais de campos com padrão (SMS: Painel Novo da Comtele). */
 const withDefaults = (k: string, credentials: Record<string, string | null>) =>
-    k === 'openai' ? { ...credentials, mode: 'api', model: credentials.model || 'gpt-6.2-sol', effort: credentials.effort || 'medium' } : k === 'sms' && !credentials.api ? { ...credentials, api: 'v4' } : k === 'meta_ads' && credentials.only_meta === null ? { ...credentials, only_meta: true as never } : { ...credentials };
-/** Marcos que podem ir às plataformas de anúncio, com o nome sugerido da conversão (igual ao criado lá). */
-const AD_EVENTS = [
-    { key: 'cadastro', label: 'Cadastro', placeholder: 'ODSign - Cadastro' },
-    { key: 'ativacao', label: '1º envio a outra pessoa', placeholder: 'ODSign - Ativação' },
-    { key: 'teste_iniciado', label: 'Teste grátis iniciado', placeholder: 'ODSign - Teste' },
-    { key: 'checkout_iniciado', label: 'Contratação iniciada', placeholder: 'ODSign - Pedido' },
-    { key: 'pagamento_1', label: '1º pagamento (com o valor)', placeholder: 'ODSign - Pagamento' },
-    { key: 'renovacao', label: 'Renovação (com o valor)', placeholder: 'ODSign - Renovação' },
-];
-const onlyMeta = computed(() => ![false, 0, '0', 'false'].includes(forms.meta_ads?.credentials.only_meta as never));
-const feedCounts = (d: string) => props.conversionFeeds.counts[d] ?? {};
+    k === 'sms' && !credentials.api ? { ...credentials, api: 'v4' } : { ...credentials };
 const forms = reactive<Record<string, { active: boolean; credentials: Record<string, string | null> }>>(Object.fromEntries(Object.entries(props.integrations).map(([k, v]) => [k, { active: v.active, credentials: withDefaults(k, v.credentials) }])));
 watch(
     () => props.integrations,
@@ -96,7 +77,6 @@ const credError = (f: string) => ((page.props.errors ?? {}) as Record<string, st
 /** Erro do destinatário do e-mail de teste. */
 const testToError = computed(() => ((page.props.errors ?? {}) as Record<string, string>).to);
 
-const anthropicMode = computed(() => forms.anthropic?.credentials.mode || 'api');
 const icpBrand = computed(() => [true, 1, '1', 'true'].includes(forms.icp_seal?.credentials.icp_brand as never));
 
 // Lista → página da integração: cada troca entra no histórico (Voltar volta à lista). WhatsApp e SMS abrem no próprio canal.
@@ -145,18 +125,13 @@ const OFF_IMPACT: Record<string, string> = {
     smsmais: 'os SMS saem só pela Comtele, se ela estiver pronta; sem ela, nenhum SMS da plataforma sai.',
     sms: 'a Comtele deixa de ser a reserva: se a SMS Mais recusar ou sair do ar, os SMS não saem.',
     asaas: 'param as cobranças, os links de pagamento, a contratação online e a suspensão por inadimplência.',
-    google_ads: 'o arquivo de conversões do Google Ads passa a pedir autenticação e nada novo entra nele.',
-    meta_ads: 'nenhuma conversão nova vai para a Meta; as que estão na fila param.',
-    microsoft_ads: 'o arquivo de conversões da Microsoft Ads deixa de ser servido e nada novo entra nele.',
     s3: 'os documentos voltam para o disco deste servidor, e os que já estão no S3 ficam inacessíveis pelo ODSign.',
     google: 'o botão Continuar com o Google some do login e do cadastro; quem entrava por ele usa a senha (ou Esqueci minha senha) ou o código por SMS.',
     apple: 'o botão Iniciar sessão com a Apple some do app do iPhone; quem entrava por ele usa a senha (ou Esqueci minha senha).',
     freetsa: 'os envelopes concluídos a partir de agora saem sem o carimbo do tempo (os já carimbados não mudam).',
     icp_seal: 'os envelopes concluídos a partir de agora saem sem o selo ICP-Brasil da operadora e a trilha diz só "eletronicamente" (os já selados não mudam).',
     webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
-    github: 'o push do código para o GitHub pelo painel (antes da troca de versão) para de funcionar.',
-    openai: 'o sistema volta a usar a integração Anthropic configurada.',
-    anthropic: 'param a IA do Superadmin (notas da versão, commits e Revisões de IA) e o assistente do Atendimento, que volta às respostas automáticas.',
+    github: 'a consulta do repositório no GitHub pelo painel (antes da troca de versão) para de funcionar.',
 };
 function offText(t: string): string {
     if (t === 'mail' && props.envFallback.mail) return 'Os e-mails da plataforma (convites, lembretes, códigos e redefinição de senha) passam a sair pela configuração do .env deste servidor. Confira se ela entrega de verdade antes de desligar.';
@@ -317,53 +292,11 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <p class="text-xs text-ink-700">O remetente definido em Configurações gerais › E-mails, quando preenchido, tem prioridade sobre este.</p>
                         </template>
                         <template v-else-if="current.type === 'github'">
-                            <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read and write no repositório. Só é enviado para o github.com (origin por HTTPS)." />
+                            <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read-only no repositório (o painel só consulta). Só é enviado para o github.com (origin por HTTPS)." />
                             <dl class="grid grid-cols-1 gap-3 rounded-sm border border-ink-100 bg-surface-muted p-3 text-sm sm:grid-cols-2">
                                 <UiDetail stacked label="Repositório (origin)"><span class="text-xs font-medium break-all tabular-nums">{{ gitRemote?.url ?? 'sem remote origin' }}</span></UiDetail>
                                 <UiDetail stacked label="Branch atual"><span class="text-xs font-medium tabular-nums">{{ gitRemote?.branch ?? '—' }}</span></UiDetail>
                             </dl>
-                        </template>
-                        <template v-else-if="current.type === 'openai'">
-                            <UiInput v-model="forms.openai.credentials.api_key" type="password" label="Chave da API da plataforma" autocomplete="new-password" :error="credError('api_key')" />
-
-                            <template v-if="integrations.openai.credentials.client_id">
-                                <UiInput v-model="forms.openai.credentials.client_id" label="Client ID do parceiro SIWC" />
-                                <UiCopyField :value="openai.callback" label="URI de retorno SIWC" what="Endereço" />
-                                <UiButton v-if="!openai.connected" type="button" @click="router.post(route('superadmin.integrations.openai.connect'))">Continuar com ChatGPT (SIWC)</UiButton>
-                                <UiButton v-if="openai.selected" type="button" @click="router.delete(route('superadmin.integrations.openai.disconnect'))">Desconectar SIWC</UiButton>
-                            </template>
-                            <UiSelect v-model="forms.openai.credentials.model" label="Modelo" :options="[{ value: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' }, { value: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' }]" />
-                            <UiSelect v-model="forms.openai.credentials.effort" label="Esforço" :options="[{ value: 'low', label: 'Baixo' }, { value: 'medium', label: 'Médio' }, { value: 'high', label: 'Alto' }]" />
-                        </template>
-                        <template v-else-if="current.type === 'anthropic'">
-                            <!-- O título do grupo é o nome do radiogroup (o <label> do UiField não tinha campo a que se ligar). -->
-                            <div class="ods-field-group">
-                                <p id="anthropic-mode-label" class="ods-label">Conexão usada</p>
-                                <UiRadio v-model="forms.anthropic.credentials.mode" name="anthropic-mode" :options="anthropicModes" aria-labelledby="anthropic-mode-label" />
-                            </div>
-                            <div class="rounded-sm border border-ink-100 p-3" :class="{ 'bg-surface-muted': anthropicMode !== 'api' }">
-                                <UiInput
-                                    v-model="forms.anthropic.credentials.api_key"
-                                    label="API key"
-                                    placeholder="sk-ant-..."
-                                    autocomplete="off"
-                                    help="Crie a chave em console.anthropic.com › API keys. Cobrança por uso, na conta da API. O assistente do Chat do WhatsApp usa sempre a API key."
-                                />
-                            </div>
-                            <div class="space-y-3 rounded-sm border border-ink-100 p-3" :class="{ 'bg-surface-muted': anthropicMode !== 'subscription' }">
-                                <p class="text-sm font-medium">Assinatura Claude (Pro ou Max)</p>
-                                <ol class="list-decimal space-y-1 pl-4 text-xs text-ink-700">
-                                    <li>No seu computador (ou no servidor), com o Claude Code instalado, rode <code>claude setup-token</code>.</li>
-                                    <li>O navegador abre o login da sua conta Claude; autorize o acesso.</li>
-                                    <li>Copie o token exibido no terminal (começa com <code>sk-ant-oat</code>) e cole abaixo.</li>
-                                </ol>
-                                <UiInput v-model="forms.anthropic.credentials.oauth_token" label="Token da assinatura" placeholder="sk-ant-oat..." autocomplete="off" help="As chamadas rodam pelo Claude Code instalado no servidor e usam os limites da sua assinatura." />
-                            </div>
-                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <UiSelect v-model="forms.anthropic.credentials.model" label="Modelo" :options="anthropicModels" placeholder="Claude Opus 5.5 (recomendado)" />
-                                <UiSelect v-model="forms.anthropic.credentials.effort" label="Esforço (effort)" :options="anthropicEfforts" placeholder="Médio (recomendado)" />
-                            </div>
-                            <p class="text-xs text-ink-700">Usados para gerar as Notas da revisão, as Alterações realizadas e os commits da troca de versão, e nas Revisões de IA (que usam no mínimo o esforço alto). Mais esforço = textos mais cuidadosos, porém mais lentos e caros.</p>
                         </template>
                         <template v-else-if="current.type === 'freetsa'">
                             <p class="text-sm text-ink-700">Depois que o PDF final de um envelope é gravado, o ODSign envia à FreeTSA uma requisição RFC 3161 só com o SHA-256 dos bytes do arquivo (nunca o documento), confere a resposta (situação, algoritmo, resumo, nonce, assinatura e cadeia da FreeTSA) e guarda o .tsr. Não há credenciais: basta ativar.</p>
@@ -409,36 +342,6 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             </div>
                             <p class="text-xs text-ink-700">Só nome e e-mail (às vezes o de retransmissão da Apple). Com a integração ligada, o botão Iniciar sessão com a Apple aparece no login e no cadastro do app do iPhone.</p>
                         </template>
-                        <template v-else-if="current.type === 'google_ads' || current.type === 'microsoft_ads'">
-                            <p class="text-sm text-ink-700">
-                                Só os marcos de quem chegou por um clique {{ current.type === 'google_ads' ? 'do Google Ads (gclid)' : 'da Microsoft Ads (msclkid)' }}, até 90 dias depois do clique, com o identificador guardado
-                                (Cobranças › Origem dos clientes, Identificadores de clique). Deixe em branco o que não deve ir.
-                            </p>
-                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <UiInput v-for="e in AD_EVENTS" :id="`${current.type}-name-${e.key}`" :key="e.key" v-model="forms[current.type].credentials[`name_${e.key}`]" :label="e.label" :placeholder="e.placeholder" help="Nome da conversão, igual ao criado na plataforma." :error="credError(`name_${e.key}`)" />
-                            </div>
-                            <div class="space-y-2 rounded-sm border border-ink-100 bg-surface-muted p-3">
-                                <UiCopyField :value="current.type === 'google_ads' ? conversionFeeds.google : conversionFeeds.microsoft" what="Endereço do arquivo" label="Arquivo de importação (HTTPS)" />
-                                <p class="text-xs text-ink-700">Usuário <b class="font-medium">{{ conversionFeeds.user }}</b> e a senha do campo abaixo (gerada ao salvar). {{ current.type === 'google_ads' ? 'No Google Ads: Metas › Conversões › Importar › importação programada por HTTPS, todo dia.' : 'Na Microsoft Ads, baixe o arquivo em Cobranças › Origem dos clientes e envie em Conversões offline.' }}</p>
-                                <p class="text-xs text-ink-700">Na fila: {{ feedCounts(current.type === 'google_ads' ? 'google' : 'microsoft').pending ?? 0 }} · já exportadas: {{ feedCounts(current.type === 'google_ads' ? 'google' : 'microsoft').exported ?? 0 }} · sem envio por oposição: {{ feedCounts(current.type === 'google_ads' ? 'google' : 'microsoft').skipped ?? 0 }}</p>
-                            </div>
-                            <UiInput :id="`${current.type}-feed-password`" v-model="forms[current.type].credentials.feed_password" label="Senha do arquivo" autocomplete="off" help="Gerada ao salvar; para trocar, apague e salve." :error="credError('feed_password')" />
-                        </template>
-                        <template v-else-if="current.type === 'meta_ads'">
-                            <UiInput id="meta-dataset" v-model="forms.meta_ads.credentials.dataset_id" label="ID do conjunto de dados" placeholder="123456789012345" autocomplete="off" help="O conjunto de dados próprio do ODSign (Gerenciador de Eventos)." :error="credError('dataset_id')" />
-                            <UiInput id="meta-token" v-model="forms.meta_ads.credentials.access_token" label="Token da Conversions API" autocomplete="off" :error="credError('access_token')" />
-                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <UiInput id="meta-version" v-model="forms.meta_ads.credentials.api_version" label="Versão da Graph API" placeholder="v27.0" :error="credError('api_version')" />
-                                <UiInput id="meta-test-code" v-model="forms.meta_ads.credentials.test_event_code" label="Código de teste (opcional)" placeholder="TEST12345" help="Com ele, os eventos vão só para Testar eventos." :error="credError('test_event_code')" />
-                            </div>
-                            <UiSwitch
-                                :model-value="onlyMeta"
-                                label="Só contas que vieram da Meta"
-                                description="Com o fbclid ou a campanha (utm_source) facebook, instagram ou meta. Desligado, vão os marcos de todas as contas (o e-mail e o celular sempre em SHA-256)."
-                                @update:model-value="(v) => (forms.meta_ads.credentials.only_meta = (v ? true : false) as never)"
-                            />
-                            <p class="text-xs text-ink-700">Eventos: Cadastro → CompleteRegistration, 1º envio → ActivateAccount, Teste → StartTrial, Pedido → InitiateCheckout, 1º pagamento → Purchase, Renovação → Subscribe. Na fila: {{ feedCounts('meta').pending ?? 0 }} · enviados: {{ feedCounts('meta').sent ?? 0 }} · com falha: {{ feedCounts('meta').failed ?? 0 }}</p>
-                        </template>
                         <template v-else>
                             <p class="text-sm text-ink-700">Os webhooks de cada conta são cadastrados pelo cliente em Configurações › API, na aba Webhooks. Aqui fica apenas o tempo limite global.</p>
                             <div class="max-w-xs">
@@ -453,7 +356,6 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                 </UiCard>
 
                 <div class="space-y-6">
-                    <CodexConnection v-if="current.type === 'openai'" />
                     <UiCard title="Saúde da conexão">
                         <IntegrationHealth :state="stateOf(current.i)" />
                         <div class="mt-4 space-y-3 border-t border-ink-100 pt-4">

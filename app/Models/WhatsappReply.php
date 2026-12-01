@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Mensagem recebida no WhatsApp da plataforma (toque num botão de resposta rápida ou texto livre), com a intenção
  * reconhecida: saída (SAIR), pedido de ajuda, avaliação positiva, neutra ou negativa, nota do atendimento (1 a 5,
- * pedida pela IA ao encerrar) ou texto. from: o número de quem escreveu; vazio quando a Meta manda só o BSUID (bsuid),
+ * das conversas antigas, quando a IA pedia ao encerrar) ou texto. from: o número de quem escreveu; vazio quando a Meta manda só o BSUID (bsuid),
  * de quem usa nome de usuário no WhatsApp.
  */
 class WhatsappReply extends Model

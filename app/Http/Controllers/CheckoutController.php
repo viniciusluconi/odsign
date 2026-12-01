@@ -58,7 +58,7 @@ class CheckoutController extends Controller
 
     /**
      * GET /contratar/{plan}: decide o caminho e guarda a escolha para depois do cadastro. Com ?cupom=CODIGO (links da
-     * equipe ou do assistente), o código segue até a página de pagamento, que confere e aplica.
+     * equipe), o código segue até a página de pagamento, que confere e aplica.
      */
     public function start(Request $request, Plan $plan): RedirectResponse
     {

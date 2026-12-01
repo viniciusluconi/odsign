@@ -10,19 +10,12 @@ use App\Models\FeatureOverride;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
-use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\Billing\PlanCancellation;
-use App\Services\Billing\PlanCatalog;
 use App\Services\Billing\TrialService;
-use App\Services\Docs\ProductReference;
 use App\Services\FeatureManager;
-use App\Services\Help\HelpCenter;
 use App\Services\Notifications\NotificationCatalog;
-use App\Services\Verification\EmailCodes;
-use App\Services\WhatsApp\SupportTools;
-use App\Services\WhatsApp\WhatsAppChat;
 use App\Support\Dates;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Carbon;
@@ -199,10 +192,10 @@ class CouponTest extends TestCase
 
         $this->post(route('superadmin.coupons.store'), [
             'code' => ' bemvindo-10 ', 'discount_pct' => 10, 'description' => 'Oferecer a quem achar o preço alto.', 'starts_at' => '2026-11-20T00:00', 'ends_at' => '2026-12-31T23:59',
-            'max_redemptions' => 5, 'plan_ids' => [$this->firma->id], 'cycles' => [], 'assistant' => true, 'active' => true,
+            'max_redemptions' => 5, 'plan_ids' => [$this->firma->id], 'cycles' => [], 'active' => true,
         ])->assertSessionHasNoErrors()->assertSessionHas('success', 'Cupom BEMVINDO-10 criado.');
         $coupon = Coupon::sole();
-        $this->assertSame(['BEMVINDO-10', 10, 5, [$this->firma->id], null, true, true, $sa->id], [$coupon->code, $coupon->discount_pct, $coupon->max_redemptions, $coupon->plan_ids, $coupon->cycles, $coupon->assistant, $coupon->active, $coupon->created_by]);
+        $this->assertSame(['BEMVINDO-10', 10, 5, [$this->firma->id], null, true, $sa->id], [$coupon->code, $coupon->discount_pct, $coupon->max_redemptions, $coupon->plan_ids, $coupon->cycles, $coupon->active, $coupon->created_by]);
         // Horário de Brasília (GMT-3), com o minuto final inteiro.
         $this->assertSame(['2026-11-20 03:00:00', '2027-01-01 02:59:59'], [$coupon->starts_at->utc()->toDateTimeString(), $coupon->ends_at->utc()->toDateTimeString()]);
         $this->post(route('superadmin.coupons.store'), ['code' => 'BemVindo-10', 'discount_pct' => 20])->assertSessionHasErrors(['code' => 'Já existe um cupom com este código (confira também a lixeira).']);
@@ -476,33 +469,5 @@ class CouponTest extends TestCase
         $this->checkout($admin, $this->seloAnual, null)->assertOk()->assertJsonPath('order.coupon', null)->assertJsonPath('order.value', 699);
         $this->checkout($admin, $this->seloAnual, 'BEMVINDO10')->assertStatus(422)->assertJsonPath('errors.coupon.0', 'Sua conta já usou este cupom.');
         $this->assertSame(1, CouponRedemption::count());
-    }
-
-    // ---------------------------------------------------------------- assistente de IA
-
-    public function test_assistant_offers_only_the_coupons_released_to_it(): void
-    {
-        $this->coupon(['code' => 'ANUAL15', 'discount_pct' => 15, 'assistant' => true, 'cycles' => ['yearly'], 'plan_ids' => [$this->firma->id], 'description' => 'Só para quem achar o preço alto.', 'ends_at' => Carbon::parse('2027-01-01 02:59:59')]);
-        $this->coupon(['code' => 'INTERNO', 'assistant' => false]);
-        $this->coupon(['code' => 'VENCIDO', 'assistant' => true, 'ends_at' => now()->subDay()]);
-        $full = $this->coupon(['code' => 'CHEIO', 'assistant' => true, 'max_redemptions' => 1]);
-        CouponRedemption::create(['coupon_id' => $full->id, 'account_id' => Account::factory()->create()->id, 'discount' => 1, 'value' => 1, 'redeemed_at' => now()]);
-
-        $tools = new SupportTools(SupportConversation::create(['wa_id' => '5511992345678', 'phone' => '5511992345678']), null, app(WhatsAppChat::class), app(HelpCenter::class), app(PlanCatalog::class), app(EmailCodes::class), app(ProductReference::class));
-        [$out] = $tools->run('ver_planos', []);
-        $plans = collect(json_decode($out, true));
-        $firma = $plans->firstWhere('plano', 'Team');
-        $this->assertSame(['codigo' => 'ANUAL15', 'desconto' => '15%', 'preco_com_cupom' => 'R$ 254,15', 'valido_ate' => '31/12/2026 às 23:59', 'quando_oferecer' => 'Só para quem achar o preço alto.', 'contratar_com_cupom' => rtrim((string) config('app.url'), '/').'/contratar/'.$this->firmaAnual->id.'?cupom=ANUAL15'],
-            array_diff_key($firma['anual']['cupons_liberados'][0], ['regras' => 1]));
-        $this->assertCount(1, $firma['anual']['cupons_liberados']);
-        $this->assertArrayNotHasKey('cupons_liberados', $firma['mensal'], 'o cupom vale só no anual');
-        $this->assertArrayNotHasKey('cupons_liberados', $plans->firstWhere('plano', 'Business')['anual']);
-        $this->assertStringNotContainsString('INTERNO', $out);
-        $this->assertStringNotContainsString('VENCIDO', $out);
-        $this->assertStringNotContainsString('CHEIO', $out);
-
-        // Sem nenhum liberado, a lista de planos sai como antes (sem a chave).
-        Coupon::query()->update(['assistant' => false]);
-        $this->assertStringNotContainsString('cupons_liberados', $tools->run('ver_planos', [])[0]);
     }
 }

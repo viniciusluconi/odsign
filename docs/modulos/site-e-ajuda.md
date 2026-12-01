@@ -1,19 +1,17 @@
 # API pública do site e da central de ajuda
 
-O site e a central de ajuda são hospedados fora do app. As rotas em `routes/api.php` chegam ao `PublicSiteController` e atendem às páginas públicas, ao Fale conosco, ao atendimento pelo chat e à medição agregada de visitas e cliques.
+O site e a central de ajuda são hospedados fora do app. As rotas em `routes/api.php` chegam ao `PublicSiteController` e atendem às páginas públicas, ao Fale conosco e à medição agregada de visitas e cliques.
 
 | Entrada | Contrato |
 |---|---|
-| `GET /api/public/site` | Marca, links, dados legais públicos, planos, eventos de webhook, referência da API e disponibilidade do chat. Cache público de 60 segundos. |
+| `GET /api/public/site` | Marca, links, dados legais públicos, planos, eventos de webhook, referência da API e `chat: {enabled: false}` (o chat do site saiu em 01/12/2026; o campo fica para o site esconder o botão). Cache público de 60 segundos. |
 | `GET /api/openapi.json` e `GET /api/openapi.yaml` | Contrato de `OpenApiSpec`, com leitura entre origens e cache público de 300 segundos. |
 | `POST /api/public/site/contact` | Envia o contato aos superadmins ativos. Limite de cinco pedidos em dez minutos por IP de visitante. |
-| `POST /api/public/site/chat/start` | Abre uma conversa do canal site. Há limites por IP, celular e total diário. |
-| `GET` e `POST /api/public/site/chat`, `POST /api/public/site/chat/rate` e `POST /api/public/site/chat/offers` | Consultam a conversa, enviam mensagens, registram nota ou preferência de ofertas. A conversa é identificada por `X-Chat-Token`. |
 | `POST /api/public/site/metrics` | Soma visitas e cliques nos domínios configurados do site e da central. |
 
 `SiteApiKey` compara `X-Site-Key` com `SITE_API_KEY` usando `hash_equals`. Chave ausente ou incorreta recebe 401. Integração sem chave configurada recebe 503. As respostas protegidas usam `no-store`. O site repassa o visitante em `X-Visitor-Ip` e `X-Visitor-Agent` para os limites e o registro do aceite.
 
-`PlanCatalog` monta ofertas com os planos públicos ativos de Superadmin › Planos. O comparativo apresenta as diferenças entre as ofertas. `HelpCenter` lê `https://{DOCS_DOMAIN}/artigos.json` para o assistente e o painel Ajuda. Conserva os artigos por uma hora em cache e guarda a última cópia válida no disco local. Se a central estiver indisponível e faltar a cópia, a consulta retorna vazia e o cache expira em cinco minutos.
+`PlanCatalog` monta ofertas com os planos públicos ativos de Superadmin › Planos. O comparativo apresenta as diferenças entre as ofertas. `HelpCenter` lê `https://{DOCS_DOMAIN}/artigos.json` (o assistente e o painel Ajuda, que usavam os artigos, saíram em 01/12/2026; hoje o app só usa `HelpCenter::url` nos links). Conserva os artigos por uma hora em cache e guarda a última cópia válida no disco local. Se a central estiver indisponível e faltar a cópia, a consulta retorna vazia e o cache expira em cinco minutos.
 
 ## Integridade
 

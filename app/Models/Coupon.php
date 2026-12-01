@@ -16,8 +16,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * em % (1 a 95) sobre o preço já com o desconto do plano. Os dois não mudam depois de criar: a assinatura guarda o
  * desconto da época, e mudar o cupom nunca altera quem já assina. starts_at / ends_at: vigência (nulo = sem limite).
  * max_redemptions: usos confirmados permitidos (nulo = sem limite; cada conta usa o cupom uma vez). plan_ids: planos base
- * (o mensal, que leva junto o anual ligado a ele) e cycles (monthly, yearly); nulo ou vazio = todos. assistant: liberado
- * para o assistente de IA oferecer, seguindo a descrição.
+ * (o mensal, que leva junto o anual ligado a ele) e cycles (monthly, yearly); nulo ou vazio = todos.
  */
 class Coupon extends Model
 {
@@ -28,11 +27,11 @@ class Coupon extends Model
     /** Formato do código (validado antes de normalizar para maiúsculas). */
     public const CODE_PATTERN = '/^[A-Za-z0-9_-]{3,30}$/';
 
-    protected $fillable = ['code', 'discount_pct', 'description', 'starts_at', 'ends_at', 'max_redemptions', 'plan_ids', 'cycles', 'assistant', 'active', 'created_by'];
+    protected $fillable = ['code', 'discount_pct', 'description', 'starts_at', 'ends_at', 'max_redemptions', 'plan_ids', 'cycles', 'active', 'created_by'];
 
     protected $casts = [
         'discount_pct' => 'integer', 'starts_at' => 'datetime', 'ends_at' => 'datetime', 'max_redemptions' => 'integer',
-        'plan_ids' => 'array', 'cycles' => 'array', 'assistant' => 'boolean', 'active' => 'boolean',
+        'plan_ids' => 'array', 'cycles' => 'array', 'active' => 'boolean',
     ];
 
     public function redemptions(): HasMany

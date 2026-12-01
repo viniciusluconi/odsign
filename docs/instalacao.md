@@ -31,15 +31,15 @@ docker build -t postgres:19.0 'https://github.com/docker-library/postgres.git#86
 Acesse `http://SEU_IP:8000/instalar` → crie empresa + Superadmin (uma única vez; depois a rota retorna 404).
 Serviços: app :8000 · Gotenberg :3000 e, só no desenvolvimento (`docker-compose.dev.yml`), Mailpit (e-mails de teste)
 :8025 e S3 de teste (s3mock) :9090. Sem porta:
-`queue` (fila `default`: e-mails, envios, webhooks, provas), `queue-assistant` (fila `assistant`: respostas às
-mensagens recebidas no WhatsApp, pela IA ou automáticas, sem esperar a fila `default`) e `scheduler` (agendador).
+`queue` (filas `default` e `slow`: e-mails, envios, respostas automáticas do WhatsApp, webhooks, provas) e `scheduler`
+(agendador). O `queue-assistant` (fila `assistant`, das respostas pela IA) saiu em 01/12/2026.
 
-Os workers (`queue` e `queue-assistant`, os dois com `queue:work`) carregam o código, o `.env` e as integrações ao
-iniciar. Depois de mudar o código que roda na fila (jobs, notificações, a IA) ou credenciais de integração, reinicie os
-dois com `docker compose exec -T app php artisan queue:restart` (ou Superadmin › Painel › Sistema › Reiniciar workers):
-cada um termina o job em andamento e o Docker o sobe de novo. Recriar ou reiniciar os containers (`docker compose up -d`,
-`docker compose restart queue queue-assistant`) também espera o job em andamento: o `stop_grace_period` (190 s no
-`queue`, 170 s no `queue-assistant`) fica acima do job mais longo de cada fila. Depois de mudar o `.env`, reinicie
+O worker (`queue`, com `queue:work`) carrega o código, o `.env` e as integrações ao
+iniciar. Depois de mudar o código que roda na fila (jobs, notificações) ou credenciais de integração, reinicie-o
+com `docker compose exec -T app php artisan queue:restart` (ou Superadmin › Painel › Sistema › Reiniciar workers):
+ele termina o job em andamento e o Docker o sobe de novo. Recriar ou reiniciar os containers (`docker compose up -d`,
+`docker compose restart queue`) também espera o job em andamento: o `stop_grace_period` (190 s) fica acima do job
+mais longo. Depois de mudar o `.env`, reinicie
 também o agendador: `docker compose restart scheduler`.
 
 ### Ajuste de design ao vivo (HMR) só para o superadmin (28/11/2026)
@@ -76,12 +76,12 @@ Logins do DemoSeeder (senha `password`): `superadmin@odsign.test`, `admin@demo.t
 `leitor@demo.test` (visualizador), `admin@acme.test`. Envelope "Procuração para representação" usa código de acesso `1234`.
 Troca de versão pelo painel (Superadmin > Painel > Sistema): instale o agente de redeploy uma vez, como root, com `scripts/install-deploy-agent.sh` (detalhes em `docs/superadmin.md`).
 Nome do host e DNS pelo painel (Superadmin > Configurações > Detalhes da VPS): instale o agente de host uma vez, como root, com `scripts/install-host-agent.sh`.
-Revisões de IA (Superadmin > Revisões de IA): instale o agente de verificações uma vez, como root, com `scripts/install-check-agent.sh`.
+O agente de verificações das Revisões de IA (`scripts/install-check-agent.sh`, systemd `odsign-checks.path`) saiu com elas em 01/12/2026; num servidor que o tinha, desligue a unidade (`systemctl disable --now odsign-checks.path`).
 
 ### Agentes do host e o que os containers podem alterar
 
-Os quatro agentes (redeploy, host, verificações e backup) rodam como root. O código do projeto é montado com escrita
-nos containers do PHP (a revisão pela IA edita a árvore viva), então:
+Os três agentes (redeploy, host e backup) rodam como root. O código do projeto é montado com escrita
+nos containers do PHP, então:
 
 - os instaladores copiam o script para `/usr/local/lib/odsign/` (dono root, 0700) e a unidade do systemd roda essa
   cópia, com `ODSIGN_ROOT` apontando para o projeto. **Depois de mudar um script de `scripts/`, rode o instalador de
@@ -93,9 +93,9 @@ nos containers do PHP (a revisão pela IA edita a árvore viva), então:
   comuns, criam as respostas como arquivos novos (`mktemp` + `mv`) e guardam as travas em `/run/lock/odsign` e as cópias
   de `/etc` do agente de host em `/var/lib/odsign/host-backup`, fora do alcance do app.
 
-Ainda fica gravável o resto do código (a revisão pela IA e o assistente de commits dependem disso). Montar o projeto
-inteiro só para leitura, com `storage/` e `bootstrap/cache/` graváveis, fecha o resto, mas exige levar a revisão pela IA
-para fora do container do app: é decisão pendente (`docs/relatorios/2026-11-alinhamento.md`).
+Ainda fica gravável o resto do código. A revisão pela IA e o assistente de commits, que dependiam disso, saíram em
+01/12/2026; montar o projeto inteiro só para leitura, com `storage/` e `bootstrap/cache/` graváveis, fecha o resto e
+segue como decisão pendente (`docs/relatorios/2026-11-alinhamento.md`).
 Para voltar a produção: pare o `vite` (`docker compose --profile hmr stop vite`), rode `npm run build` e use `APP_ENV=production`, `APP_DEBUG=false`.
 
 ## Produção atual (app.odsign.com.br, 18/11/2026)
@@ -109,14 +109,14 @@ sobem mais na produção (na próxima troca de versão, o `up -d --remove-orphan
 
 Os serviços PHP (`app`, filas e agendador) sobem com `init: true` (28/11/2026): o `php -S` e o `schedule:work` como
 PID 1 não recolhem processos órfãos (a manutenção destacada do git, por exemplo), e os zumbis esgotavam o limite de
-processos do container (o Claude Code caía com signal 6 ao fazer commit pelo painel). O `GitRepository` também roda o
+processos do container (o Claude Code, que saiu da imagem em 01/12/2026, caía com signal 6 ao fazer commit pelo painel). O `GitRepository` também roda o
 git com `maintenance.autoDetach=false`. Para conferir: `docker exec odsign-hostinger-app-1 cat /sys/fs/cgroup/pids.current`
 (dezenas, não milhares).
 
 O `php -S` não é recomendado para produção (um processo por worker, sem limite de memória por requisição, sem
 reciclagem de processos nem fila de conexões). **Plano para PHP-FPM** (a fazer, numa janela de manutenção):
 
-1. Imagem com `php:8.3-fpm` (as mesmas extensões, o Tesseract e o Claude Code do `docker/php/Dockerfile`), com
+1. Imagem com `php:8.3-fpm` (as mesmas extensões e o Tesseract do `docker/php/Dockerfile`), com
    OPcache ligado e `pm = dynamic` (comece com `pm.max_children = 12`, `pm.max_requests = 500`).
 2. Serviço `app` com `php-fpm` (porta 9000 só na rede interna) e o Caddy com `root * /var/www/html/public`,
    `php_fastcgi app:9000` e `file_server` (o Caddy precisa montar `public/` só para leitura).
@@ -130,9 +130,8 @@ reciclagem de processos nem fila de conexões). **Plano para PHP-FPM** (a fazer,
 2. `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://seu-dominio`, `DB_CONNECTION=pgsql` (+ credenciais), `QUEUE_CONNECTION=database` (ou redis), `DOCUMENTS_DISK=s3` (+ `AWS_*`), SMTP real.
 3. `php artisan key:generate && php artisan migrate --force --seed && php artisan optimize`
 4. Nginx apontando para `public/`; HTTPS (certbot).
-5. Dois workers de fila (systemd/supervisor): `php artisan queue:work --tries=3` (fila `default`) e
-   `php artisan queue:work --queue=assistant --tries=2 --timeout=160 --sleep=1` (respostas às mensagens recebidas no
-   WhatsApp, pela IA ou automáticas; sem ele, nenhuma é respondida). No supervisor, `stopwaitsecs` acima do job mais
+5. Worker de fila (systemd/supervisor): `php artisan queue:work --queue=default,slow --tries=3` (inclui as respostas
+   automáticas às mensagens recebidas no WhatsApp; sem ele, nenhuma é respondida). No supervisor, `stopwaitsecs` acima do job mais
    longo (180 s).
    Depois de atualizar o código: `php artisan queue:restart`.
 6. Cron: `* * * * * cd /caminho && php artisan schedule:run >> /dev/null 2>&1` (lembretes/expiração de hora em hora; suspensão por inadimplência diária).
@@ -140,12 +139,7 @@ reciclagem de processos nem fila de conexões). **Plano para PHP-FPM** (a fazer,
 
 Credenciais de S3, e-mail e Asaas podem ser cadastradas pelo Superadmin › Integrações (ficam cifradas no banco e têm prioridade sobre o `.env`). Webhook do Asaas: `https://seu-dominio/webhooks/asaas` com o token definido na integração.
 
-### Anthropic pela assinatura Claude (opcional)
-A integração Anthropic aceita a API key e/ou a assinatura Claude (Pro/Max) do operador, com um seletor de qual conexão usar. A assinatura roda pelo **Claude Code CLI** no servidor: a imagem Docker (`docker/php/Dockerfile`) já o instala; fora do Docker, instale com `curl -fsSL https://claude.ai/install.sh | bash` e deixe o `claude` no PATH do usuário do PHP (ou informe o caminho em `CLAUDE_CODE_BIN`).
-1. Em qualquer máquina com o Claude Code, rode `claude setup-token`: o navegador abre o login da conta Claude e o terminal mostra um token (válido por 1 ano).
-2. Cole o token em Superadmin › Integrações › Anthropic, escolha **Assinatura Claude** e clique em Testar conexão. Pelo `.env`: `ANTHROPIC_MODE=subscription` e `CLAUDE_CODE_OAUTH_TOKEN=...`.
-
-É para uso próprio do operador (funções do Superadmin): a política da Anthropic não permite rotear pedidos de outros usuários pela assinatura. A assinatura serve para tudo, inclusive a revisão de módulos: o Claude Code roda só com as ferramentas do servidor MCP do próprio ODSign (`php artisan odsign:review-mcp`), iniciado por ele mesmo.
+A integração Anthropic (API key e assinatura Claude pelo Claude Code CLI) e a OpenAI saíram em 01/12/2026: a imagem não traz mais o Claude Code, e `ANTHROPIC_*`, `CLAUDE_CODE_*` e `ODSIGN_CODEX_BIN` não são mais lidos (podem sair do `.env`).
 
 ## Opção C — Hostinger (hospedagem compartilhada)
 Sem Docker nem root: `HOSTING=shared` no `.env`, o cron do hPanel chamando o agendador a cada minuto (que roda as filas,
@@ -158,8 +152,8 @@ O site e a central de ajuda ficam fora deste repositório e desta VPS (na Hostin
 (`docs/site-e-ajuda.md`). Aqui só é preciso:
 
 1. `.env`: `SITE_DOMAIN` e `DOCS_DOMAIN` (os domínios do site e da central) e `SITE_API_KEY` (`openssl rand -hex 32`; a
-   mesma chave vai na configuração do site). Depois, `php artisan config:clear` e `optimize`, e reinicie `queue`,
-   `queue-assistant` e `scheduler`.
+   mesma chave vai na configuração do site). Depois, `php artisan config:clear` e `optimize`, e reinicie `queue` e
+   `scheduler`.
 2. Prestador nos documentos legais do site e no rodapé dos e-mails: `LEGAL_COMPANY`, `LEGAL_CNPJ`, `LEGAL_ADDRESS`,
    `LEGAL_DPO_NAME` e `LEGAL_DPO_EMAIL` (`config/legal.php`, `App\Support\LegalInfo`). Sem razão social e CNPJ, valem os
    do certificado do selo ICP-Brasil ativo. Preencha o encarregado (DPO): a LGPD exige nome e contato públicos.

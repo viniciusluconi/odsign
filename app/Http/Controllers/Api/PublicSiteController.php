@@ -7,7 +7,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\SiteApiKey;
 use App\Models\Plan;
 use App\Models\Setting;
-use App\Models\SupportConversation;
 use App\Models\User;
 use App\Models\Webhook;
 use App\Services\Billing\PlanCatalog;
@@ -16,43 +15,25 @@ use App\Services\Marketing\SiteMetrics;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
 use App\Services\SignupService;
-use App\Services\Support\SiteSupport;
 use App\Support\Brand;
 use App\Support\Branding;
 use App\Support\LegalInfo;
-use App\Support\Phone;
 use App\Support\SignupOrigin;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 /**
  * API pública que o site e a central de ajuda consomem (eles ficam fora deste app): os dados das páginas (marca, planos,
- * dados legais, eventos e referência da API), o contrato OpenAPI e, com a chave do site (SiteApiKey), o Fale conosco, o
- * chat do atendimento (canal "site", SiteSupport; o token da conversa vem no cabeçalho X-Chat-Token, guardado pelo site
- * num cookie dele) e a medição das páginas (SiteMetrics). O IP e o navegador de quem está no site vêm em X-Visitor-Ip e
- * X-Visitor-Agent.
+ * dados legais, eventos e referência da API), o contrato OpenAPI e, com a chave do site (SiteApiKey), o Fale conosco e a
+ * medição das páginas (SiteMetrics). O IP e o navegador de quem está no site vêm em X-Visitor-Ip e X-Visitor-Agent.
  */
 class PublicSiteController extends Controller
 {
     public const CONTACT_SUBJECTS = ['comercial' => 'Planos e contratação', 'suporte' => 'Suporte no uso do app', 'cobranca' => 'Cobrança e pagamento', 'parcerias' => 'Parcerias e integrações', 'privacidade' => 'Privacidade e proteção de dados (LGPD)', 'outro' => 'Outro assunto'];
-
-    /**
-     * Conversas começadas por IP na hora e no dia, no total do dia e por celular na hora: [máximo, segundos] (os mesmos
-     * números de antes, quando o chat respondia pelo próprio domínio do site).
-     */
-    public const START_LIMITS = [
-        'ip' => [10, 3600],
-        'ip-day' => [40, 86400],
-        'all' => [300, 86400],
-        'phone' => [3, 3600],
-    ];
 
     /** Tudo o que as páginas do site e da central precisam do app, numa leitura só (o site guarda em cache). */
     public function site(PlanCatalog $catalog): JsonResponse
@@ -98,7 +79,8 @@ class PublicSiteController extends Controller
                 'examples' => collect(array_keys(OpenApiSpec::EVENT_DESCRIPTIONS))->mapWithKeys(fn (string $e) => [$e => OpenApiSpec::exampleWebhook($e)])->all(),
                 'response_refs' => OpenApiSpec::RESPONSE_REFS,
             ],
-            'chat' => ['enabled' => SiteSupport::enabled()],
+            // O chat do site saiu do app (01/12/2026): sempre desligado, para o site esconder o botão.
+            'chat' => ['enabled' => false],
         ], 200, ['Cache-Control' => 'public, max-age=60'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
@@ -161,112 +143,6 @@ class PublicSiteController extends Controller
     }
 
     /**
-     * Fim do roteiro do chat (a pergunta, o nome e o WhatsApp): a conversa e o token dela, que o site guarda no cookie
-     * dele. Erros de nome e de celular voltam no campo de cada um, para o roteiro perguntar de novo.
-     */
-    public function chatStart(Request $request, SiteSupport $support): JsonResponse
-    {
-        $this->chatOn();
-        $validator = Validator::make($request->all(), [
-            'nome' => ['required', 'string', 'max:120'],
-            'celular' => ['required', 'string', 'max:30', Phone::rule()],
-            'mensagem' => ['required', 'string', 'max:'.SiteSupport::MAX_LENGTH],
-            'pagina' => ['nullable', 'string', 'max:500'],
-            'referencia' => ['nullable', 'string', 'max:500'],
-            'utm' => ['nullable', 'array'],
-            '_hp' => ['nullable', 'max:0'],
-            '_t' => ['required', 'integer'],
-        ], ['celular.required' => 'Informe o seu WhatsApp com DDD.'], ['nome' => 'nome', 'celular' => 'WhatsApp', 'mensagem' => 'mensagem']);
-        $errors = $validator->errors();
-        if ($errors->hasAny(['_hp', '_t']) || SiteSupport::tooFast($request->input('_t'))) {
-            return $this->json(['message' => 'Não foi possível enviar. Atualize a página e tente de novo.', 'errors' => (object) []], 422);
-        }
-        $data = $validator->validate();
-        if (SiteSupport::cleanName((string) $data['nome']) === '' || trim((string) $data['mensagem']) === '') {
-            throw ValidationException::withMessages(array_filter([
-                'nome' => SiteSupport::cleanName((string) $data['nome']) === '' ? 'Informe o seu nome.' : null,
-                'mensagem' => trim((string) $data['mensagem']) === '' ? 'Escreva a mensagem.' : null,
-            ]));
-        }
-        $ip = SiteApiKey::visitorIp($request);
-        $keys = [
-            'ip' => 'site-chat-start:'.$ip,
-            'ip-day' => 'site-chat-start-day:'.$ip,
-            'all' => 'site-chat-start-all',
-            'phone' => 'site-chat-start-phone:'.sha1((string) Phone::normalize((string) $data['celular'])),
-        ];
-        foreach ($keys as $limit => $key) {
-            if (RateLimiter::tooManyAttempts($key, self::START_LIMITS[$limit][0])) {
-                return $this->json(['message' => $limit === 'phone'
-                    ? 'Muitas conversas começadas com este WhatsApp na última hora. Tente de novo mais tarde.'
-                    : 'Muitas conversas começadas agora. Tente de novo mais tarde ou escreva pelo formulário de contato.'], 429);
-            }
-        }
-        foreach ($keys as $limit => $key) {
-            RateLimiter::hit($key, self::START_LIMITS[$limit][1]);
-        }
-
-        [$token, $c] = $support->start($data, [
-            'page' => SiteSupport::page($data['pagina'] ?? null, (string) config('site.domain')),
-            'referrer' => SiteSupport::referrer($data['referencia'] ?? null),
-            'utm' => SiteSupport::utm($data['utm'] ?? null),
-        ]);
-
-        return $this->json(['thread' => $support->thread($c), 'token' => $token], 201);
-    }
-
-    /** Mensagens (com depois, só as novas), quem está escrevendo e o andamento. Com o chat aberto, conta como visto. */
-    public function chatShow(Request $request, SiteSupport $support): JsonResponse
-    {
-        $c = $this->conversation($request, $support);
-        $data = $request->validate(['depois' => ['nullable', 'integer', 'min:0'], 'aberto' => ['nullable', 'boolean']]);
-
-        return $this->json($support->thread($c, (int) ($data['depois'] ?? 0), $request->boolean('aberto', true)));
-    }
-
-    /** Mensagem da pessoa (ou o botão Falar com a equipe, intent "human"), com a página em que ela está. */
-    public function chatSend(Request $request, SiteSupport $support): JsonResponse
-    {
-        $c = $this->conversation($request, $support);
-        $data = $request->validate([
-            'text' => ['nullable', 'required_unless:intent,human', 'string', 'max:'.SiteSupport::MAX_LENGTH],
-            'intent' => ['nullable', 'in:text,human'],
-            'pagina' => ['nullable', 'string', 'max:500'],
-            'depois' => ['nullable', 'integer', 'min:0'],
-        ], [], ['text' => 'mensagem']);
-        $human = ($data['intent'] ?? 'text') === 'human';
-        $text = $human ? 'Falar com a equipe' : trim((string) $data['text']);
-        if ($text === '') {
-            throw ValidationException::withMessages(['text' => 'Escreva a mensagem.']);
-        }
-        $support->receiveSite($c, $text, $human ? 'human' : 'text', SiteSupport::page($data['pagina'] ?? null, (string) config('site.domain')));
-
-        return $this->json($support->thread($c->refresh(), (int) ($data['depois'] ?? 0)));
-    }
-
-    /** Resposta à pergunta das dicas e ofertas pelo WhatsApp: a prova do aceite leva o IP e o navegador de quem está no site. */
-    public function chatOffers(Request $request, SiteSupport $support): JsonResponse
-    {
-        $c = $this->conversation($request, $support);
-        $data = $request->validate(['aceite' => ['required', 'boolean']], [], ['aceite' => 'resposta']);
-        $support->offers($c, (bool) $data['aceite'], SiteApiKey::visitorIp($request), SiteApiKey::visitorAgent($request));
-
-        return $this->json($support->thread($c->refresh(), (int) $request->integer('depois')));
-    }
-
-    /** Nota de 1 a 5 do atendimento (os botões que aparecem depois que a IA encerra). */
-    public function chatRate(Request $request, SiteSupport $support): JsonResponse
-    {
-        $c = $this->conversation($request, $support);
-        $data = $request->validate(['nota' => ['required', 'integer', 'min:1', 'max:5']], [], ['nota' => 'nota']);
-        if (! $support->rate($c, (int) $data['nota'])) {
-            throw ValidationException::withMessages(['nota' => 'Este atendimento não está esperando uma nota.']);
-        }
-
-        return $this->json($support->thread($c->refresh()));
-    }
-
-    /**
      * Página vista (kind "view") ou clique num botão de chamada ("click") no site: as somas sem cookie de SiteMetrics,
      * com o endereço, o Referer e o navegador que o site repassou. Nunca falha para o site.
      */
@@ -308,26 +184,6 @@ class PublicSiteController extends Controller
         }
 
         return response()->noContent()->header('Cache-Control', 'no-store');
-    }
-
-    /** Chat desligado: 403 (o site esconde o botão quando /api/public/site diz que está desligado). */
-    protected function chatOn(): void
-    {
-        if (! SiteSupport::enabled()) {
-            throw new HttpResponseException($this->json(['message' => 'O chat do atendimento não está disponível agora.'], 403));
-        }
-    }
-
-    /** A conversa do token (X-Chat-Token); sem ela, 404 (o site apaga o cookie dele). */
-    protected function conversation(Request $request, SiteSupport $support): SupportConversation
-    {
-        $this->chatOn();
-        $c = $support->conversationByToken((string) $request->header('X-Chat-Token'));
-        if (! $c) {
-            throw new HttpResponseException($this->json(['message' => 'Conversa não encontrada.'], 404));
-        }
-
-        return $c;
     }
 
     /** @param  array<string, mixed>  $data */

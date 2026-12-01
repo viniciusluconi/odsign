@@ -9,7 +9,6 @@ use App\Http\Controllers\BatchController;
 use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ContactController;
-use App\Http\Controllers\ConversionFeedController;
 use App\Http\Controllers\DevUiController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EnvelopeController;
@@ -28,7 +27,6 @@ use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SigningController;
 use App\Http\Controllers\SmsWebhookController;
 use App\Http\Controllers\Superadmin;
-use App\Http\Controllers\SupportChatController;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\VerifyController;
 use App\Http\Controllers\WebhookTestController;
@@ -109,10 +107,6 @@ Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])-
 Route::post('/webhooks/sms/{token}', SmsWebhookController::class)->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.sms');
 Route::post('/webhooks/smsmais/{token}', [SmsWebhookController::class, 'smsMais'])->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:240,1')->name('webhooks.smsmais');
 
-// Conversões offline para as plataformas de anúncio (Google Ads lê pela importação programada; a Microsoft Ads é por
-// arquivo): usuário e senha da integração, só com ela ligada (ConversionFeeds).
-Route::get('/conversoes/{destination}.csv', [ConversionFeedController::class, 'show'])->whereIn('destination', ['google', 'microsoft'])->middleware('throttle:30,1')->name('conversions.feed');
-
 // Link de confirmação do e-mail novo (Meu perfil › E-mail): vale sem estar logado; assinado, 24 h e de uso único.
 Route::get('/confirmar-email/{user}/{stamp}', [EmailChangeController::class, 'confirm'])->whereNumber('user')->where('stamp', '[a-f0-9]{32}')->middleware('throttle:20,1')->name('email.confirm');
 
@@ -121,16 +115,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/confirmar-celular', [PhoneVerificationController::class, 'show'])->name('phone.show');
     Route::post('/confirmar-celular/enviar', [PhoneVerificationController::class, 'send'])->middleware('throttle:10,1')->name('phone.send');
     Route::post('/confirmar-celular', [PhoneVerificationController::class, 'verify'])->middleware('throttle:10,1')->name('phone.verify');
-});
-
-// ---------------------------------------------------------------- painel Ajuda (chat do atendimento e central de ajuda)
-// Fora do phone.verified: quem ainda não confirmou o celular também pode pedir ajuda. A conversa é da própria pessoa:
-// Superadmin e "acessar como" recebem 403 (AppSupport::availableFor). Limitadores próprios (AppServiceProvider).
-Route::middleware('auth')->prefix('ajuda')->name('support.')->group(function () {
-    Route::get('/conversa', [SupportChatController::class, 'show'])->middleware('throttle:support-poll')->name('chat.show');
-    Route::post('/conversa', [SupportChatController::class, 'send'])->middleware('throttle:support-send')->name('chat.send');
-    Route::post('/conversa/nota', [SupportChatController::class, 'rate'])->middleware('throttle:support-send')->name('chat.rate');
-    Route::get('/artigos', [SupportChatController::class, 'articles'])->middleware('throttle:support-poll')->name('articles');
 });
 
 // ---------------------------------------------------------------- app autenticado
@@ -360,14 +344,13 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::get('/origem', [Superadmin\OriginController::class, 'index'])->name('origin.index');
             Route::get('/origem/exportar', [Superadmin\OriginController::class, 'export'])->name('origin.export');
             Route::put('/origem/gasto', [Superadmin\OriginController::class, 'spend'])->name('origin.spend');
-            // Guardar os identificadores de clique (desligado até a Política de privacidade 2.11) e o arquivo de cada destino.
+            // Guardar os identificadores de clique (desligado até a Política de privacidade 2.11).
             Route::put('/origem/identificadores', [Superadmin\OriginController::class, 'clickIds'])->name('origin.click-ids');
-            Route::get('/origem/conversoes/{destination}.csv', [Superadmin\OriginController::class, 'feed'])->whereIn('destination', ['google', 'microsoft'])->name('origin.feed');
         });
         Route::get('/funcionalidades', [Superadmin\FeatureController::class, 'index'])->name('features.index');
         Route::put('/funcionalidades', [Superadmin\FeatureController::class, 'update'])->name('features.update');
-        // Atendimento (módulo próprio, superadmin:support, sem as credenciais das Integrações): conversas dos três canais
-        // (convites, códigos, jornadas e respostas), resposta da equipe, assumir/devolver e assistente de IA. Antes era a aba
+        // Atendimento (módulo próprio, superadmin:support, sem as credenciais das Integrações): conversas do WhatsApp
+        // (convites, códigos, jornadas e respostas), resposta da equipe e assumir/devolver. Antes era a aba
         // Chat de WhatsApp (que redireciona para cá); as chamadas da tela seguem em /whatsapp/chat.
         Route::middleware('superadmin:support')->group(function () {
             Route::get('/atendimento', [Superadmin\WhatsAppChatController::class, 'page'])->name('support.index');
@@ -386,18 +369,9 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/whatsapp/chat/{conversation}/digitando', [Superadmin\WhatsAppChatController::class, 'typing'])->middleware('throttle:10,1')->name('whatsapp.chat.typing');
             Route::post('/whatsapp/chat/{conversation}/assumir', [Superadmin\WhatsAppChatController::class, 'take'])->name('whatsapp.chat.take');
             Route::post('/whatsapp/chat/{conversation}/devolver', [Superadmin\WhatsAppChatController::class, 'release'])->name('whatsapp.chat.release');
-            Route::put('/whatsapp/assistente', [Superadmin\WhatsAppChatController::class, 'assistant'])->name('whatsapp.assistant.update');
         });
         Route::middleware('superadmin:integrations')->group(function () {
             Route::get('/integracoes', [Superadmin\IntegrationController::class, 'index'])->name('integrations.index');
-            Route::get('/integracoes/openai/codex', [Superadmin\CodexConnectionController::class, 'status'])->name('integrations.codex.status');
-            Route::post('/integracoes/openai/codex', [Superadmin\CodexConnectionController::class, 'connect'])->middleware('throttle:10,1')->name('integrations.codex.connect');
-            Route::delete('/integracoes/openai/codex', [Superadmin\CodexConnectionController::class, 'disconnect'])->middleware('throttle:10,1')->name('integrations.codex.disconnect');
-            Route::post('/integracoes/openai/codex/testar', [Superadmin\CodexConnectionController::class, 'test'])->middleware('throttle:10,1')->name('integrations.codex.test');
-            Route::post('/integracoes/openai/conectar', [Superadmin\OpenAiConnectionController::class, 'connect'])->middleware('throttle:10,1')->name('integrations.openai.connect');
-            Route::get('/integracoes/openai/retorno', [Superadmin\OpenAiConnectionController::class, 'callback'])->middleware('throttle:30,1')->name('integrations.openai.callback');
-            Route::post('/integracoes/openai/assinatura/testar', [Superadmin\OpenAiConnectionController::class, 'test'])->middleware('throttle:10,1')->name('integrations.openai.test');
-            Route::delete('/integracoes/openai/conexao', [Superadmin\OpenAiConnectionController::class, 'disconnect'])->name('integrations.openai.disconnect');
             Route::put('/integracoes/{type}', [Superadmin\IntegrationController::class, 'update'])->name('integrations.update');
             Route::post('/integracoes/oauth/{oauthClient}/ativo', [Superadmin\OAuthClientController::class, 'toggle'])->name('integrations.oauth.toggle');
             Route::post('/integracoes/{type}/testar', [Superadmin\IntegrationController::class, 'test'])->middleware('throttle:30,1')->name('integrations.test');
@@ -438,13 +412,6 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::middleware('superadmin:system')->group(function () {
             Route::get('/sistema', [Superadmin\SystemController::class, 'index'])->name('system.index');
             Route::post('/sistema/acao/{action}', [Superadmin\SystemController::class, 'action'])->name('system.action');
-            // Revisões de IA: interface, funcionalidades, módulos do Superadmin, outros módulos e integrações, com a fila.
-            Route::get('/revisoes', [Superadmin\ModuleReviewController::class, 'index'])->name('reviews.index');
-            Route::put('/revisoes/configuracoes', [Superadmin\ModuleReviewController::class, 'settings'])->name('reviews.settings');
-            Route::post('/revisoes', [Superadmin\ModuleReviewController::class, 'store'])->middleware('throttle:10,1')->name('reviews.store');
-            Route::delete('/revisoes/fila', [Superadmin\ModuleReviewController::class, 'clearQueue'])->name('reviews.queue.clear');
-            Route::get('/revisoes/{review}', [Superadmin\ModuleReviewController::class, 'show'])->whereNumber('review')->name('reviews.show');
-            Route::post('/revisoes/{review}/cancelar', [Superadmin\ModuleReviewController::class, 'cancel'])->whereNumber('review')->name('reviews.cancel');
             Route::delete('/sistema/erros', [Superadmin\SystemController::class, 'clearErrors'])->name('system.errors.clear');
             Route::post('/sistema/configuracoes', [Superadmin\SystemController::class, 'settings'])->name('system.settings');
             Route::get('/configuracoes', [Superadmin\SettingsController::class, 'index'])->name('settings.index');
@@ -456,10 +423,6 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/configuracoes/vps/dns', [Superadmin\SettingsController::class, 'dns'])->middleware('throttle:10,1')->name('settings.vps.dns');
             Route::post('/sistema/versoes', [Superadmin\ReleaseController::class, 'store'])->name('system.releases.store');
             Route::get('/sistema/git', [Superadmin\ReleaseController::class, 'git'])->name('system.git');
-            Route::post('/sistema/git/commit', [Superadmin\ReleaseController::class, 'commit'])->middleware('throttle:10,1')->name('system.git.commit');
-            Route::post('/sistema/git/push', [Superadmin\ReleaseController::class, 'push'])->middleware('throttle:10,1')->name('system.git.push');
-            Route::post('/sistema/git/pull', [Superadmin\ReleaseController::class, 'pull'])->middleware('throttle:10,1')->name('system.git.pull');
-            Route::post('/sistema/versoes/gerar', [Superadmin\ReleaseController::class, 'generate'])->middleware('throttle:20,1')->name('system.releases.generate');
             Route::post('/sistema/versoes/{release}/cancelar', [Superadmin\ReleaseController::class, 'cancel'])->name('system.releases.cancel');
             Route::get('/sistema/versoes/status', [Superadmin\ReleaseController::class, 'status'])->name('system.releases.status');
         });

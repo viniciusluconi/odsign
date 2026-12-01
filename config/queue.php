@@ -41,9 +41,8 @@ return [
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
             // Segundos até um job reservado ser dado como perdido e voltar para a fila: acima do maior tempo limite
-            // de job (SealCompletionCertificate, 180 s; a IA, AnswerWhatsAppReply, 150 s; o worker queue-assistant,
-            // 160 s), como o Laravel recomenda. Abaixo disso, um job ainda em execução roda de novo em outro worker
-            // (a IA responderia duas vezes). Job com tempo limite maior sobe este valor (AssistantQueueTest confere).
+            // de job (SealCompletionCertificate, 180 s), como o Laravel recomenda. Abaixo disso, um job ainda em execução
+            // roda de novo em outro worker. Job com tempo limite maior sobe este valor.
             'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 210),
             'after_commit' => false,
         ],

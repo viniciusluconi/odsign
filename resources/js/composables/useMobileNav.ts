@@ -1,11 +1,11 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
 import { usePage } from '@inertiajs/vue3';
-import { PANEL_EVENT } from '@/lib/support';
+import { PANEL_EVENT } from '@/lib/panels';
 
 /**
  * Menu do celular (abaixo de lg) nos layouts do app e do Superadmin. Ocupa a tela abaixo do cabeçalho. O topo é a linha de baixo do cabeçalho,
  * medida ao abrir (o aviso do "acessar como" fica acima dele). Fecha ao navegar, com Esc (o foco volta ao botão do
- * menu), quando outro painel abre (sino, Ajuda: o mesmo PANEL_EVENT) e ao passar para o computador; enquanto está
+ * menu), quando outro painel abre (o sino: o mesmo PANEL_EVENT) e ao passar para o computador; enquanto está
  * aberto, a página não rola.
  *
  * Teclado e leitor de tela: com `menu` (o <aside> do menu), o foco entra no primeiro item ao abrir. O layout deixa o resto da página `inert`

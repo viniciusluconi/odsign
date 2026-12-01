@@ -4,7 +4,7 @@
 # docker-compose.dev.yml, para desenvolvimento.
 services:
   app:
-    # init (tini como PID 1): recolhe os processos órfãos (git, claude, qpdf); sem ele viram zumbis e esgotam o
+    # init (tini como PID 1): recolhe os processos órfãos (git, qpdf); sem ele viram zumbis e esgotam o
     # limite de processos do container ("Failed to start thread: EAGAIN", signal 6).
     init: true
     labels:
@@ -67,7 +67,7 @@ services:
   # ordem de prioridade. stop_grace_period acima do job mais longo (SealCompletionCertificate, 180 s): recriar ou
   # reiniciar o container espera o job em andamento terminar.
   queue:
-    # init (tini como PID 1): recolhe os processos órfãos (git, claude, qpdf); sem ele viram zumbis e esgotam o
+    # init (tini como PID 1): recolhe os processos órfãos (git, qpdf); sem ele viram zumbis e esgotam o
     # limite de processos do container ("Failed to start thread: EAGAIN", signal 6).
     init: true
     labels:
@@ -89,35 +89,8 @@ services:
     depends_on: [app]
     restart: unless-stopped
 
-  # Worker só da fila "assistant" (AnswerWhatsAppReply: respostas do WhatsApp e a IA), para e-mails e envios (serviço
-  # queue) não esperarem a IA. --timeout acima do tempo limite do job (150 s) e abaixo do retry_after (config/queue.php);
-  # stop_grace_period acima dos dois deixa a resposta em andamento terminar quando o container é recriado ou reiniciado
-  # (com o padrão de 10 s, ela seria cortada).
-  queue-assistant:
-    # init (tini como PID 1): recolhe os processos órfãos (git, claude, qpdf); sem ele viram zumbis e esgotam o
-    # limite de processos do container ("Failed to start thread: EAGAIN", signal 6).
-    init: true
-    labels:
-      com.odsign.version: "${APP_VERSION:-dev}"
-    image: odsign-php:${APP_VERSION:-dev}
-    working_dir: /var/www/html
-    volumes:
-      - ./:/var/www/html
-      # Somente leitura dentro do container: os agentes do host (root) usam estes arquivos (compose, Dockerfile e os
-      # próprios scripts), então o app não pode alterá-los (scripts/install-*-agent.sh, docs/instalacao.md).
-      - ./scripts:/var/www/html/scripts:ro
-      - ./docker:/var/www/html/docker:ro
-      - ./docker-compose.yml:/var/www/html/docker-compose.yml:ro
-      - ./docker-compose.override.yml:/var/www/html/docker-compose.override.yml:ro
-    command: php artisan queue:work --queue=assistant --tries=2 --timeout=160 --sleep=1
-    stop_grace_period: 170s
-    environment:
-      GOTENBERG_URL: http://gotenberg:3000
-    depends_on: [app]
-    restart: unless-stopped
-
   scheduler:
-    # init (tini como PID 1): recolhe os processos órfãos (git, claude, qpdf); sem ele viram zumbis e esgotam o
+    # init (tini como PID 1): recolhe os processos órfãos (git, qpdf); sem ele viram zumbis e esgotam o
     # limite de processos do container ("Failed to start thread: EAGAIN", signal 6).
     init: true
     labels:

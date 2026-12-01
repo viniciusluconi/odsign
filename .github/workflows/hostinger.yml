@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       extras:
-        description: 'Opcionais do install.sh, como --node --claude --libreoffice'
+        description: 'Opcionais do install.sh, como --node --libreoffice'
         type: string
         default: '--node'
 

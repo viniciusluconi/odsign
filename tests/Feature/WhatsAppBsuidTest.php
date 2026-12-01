@@ -13,12 +13,9 @@ use App\Models\WhatsappAction;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
 use App\Models\WhatsappTemplate;
-use App\Services\Ai\AnthropicService;
 use App\Services\Consent\MarketingConsent;
-use App\Services\Help\HelpCenter;
 use App\Services\IntegrationConfigurator;
 use App\Services\WhatsApp\MetaClient;
-use App\Services\WhatsApp\SupportAssistant;
 use App\Services\WhatsApp\TemplateBuilder;
 use App\Services\WhatsApp\TemplateSchema;
 use App\Services\WhatsApp\WhatsAppActions;
@@ -35,9 +32,9 @@ use Tests\TestCase;
 /**
  * Mensagens do WhatsApp sem o número: quem ativou nome de usuário pode chegar só com o BSUID (from_user_id e
  * contacts.user_id, exemplos oficiais da Meta). A mensagem entra na conversa do BSUID, o número entra nela quando vier
- * junto, as respostas (automática, da IA e da equipe, inclusive arquivo e modelo) vão para o BSUID em "recipient" e os
+ * junto, as respostas (automática e da equipe, inclusive arquivo e modelo) vão para o BSUID em "recipient" e os
  * modelos de autenticação só para número; a situação das enviadas casa pelo wamid e ensina o BSUID à conversa. E o
- * pedido para falar com alguém avisa a equipe também com a IA atendendo. Nunca chama a Meta nem a Anthropic de verdade.
+ * pedido para falar com alguém avisa a equipe. Nunca chama a Meta de verdade.
  */
 class WhatsAppBsuidTest extends TestCase
 {
@@ -136,30 +133,6 @@ class WhatsAppBsuidTest extends TestCase
         $account = Account::factory()->create(['plan_id' => $plan->id, 'name' => 'Imobiliária Exemplo']);
 
         return User::factory()->create(['account_id' => $account->id, 'name' => 'Maria Souza', 'email' => 'maria@exemplo.com', 'phone' => '5511987654321', 'phone_verified_at' => now()]);
-    }
-
-    /** Assistente ligado com o modelo roteirizado (cada turno é o texto final ou uma exceção). */
-    protected function assistant(array $turns): void
-    {
-        $fake = new class(new AnthropicService('sk-ant-x'), app(WhatsAppService::class), app(WhatsAppChat::class), app(HelpCenter::class), $turns) extends SupportAssistant
-        {
-            public function __construct(AnthropicService $ai, WhatsAppService $w, WhatsAppChat $c, HelpCenter $d, public array $turns)
-            {
-                parent::__construct($ai, $w, $c, $d);
-            }
-
-            protected function callModel(string $system, array $messages): array
-            {
-                $turn = array_shift($this->turns);
-                if ($turn instanceof \Throwable) {
-                    throw $turn;
-                }
-
-                return ['content' => [['type' => 'text', 'text' => (string) $turn]], 'stop' => 'end_turn', 'tools' => [], 'text' => (string) $turn];
-            }
-        };
-        $this->app->instance(SupportAssistant::class, $fake);
-        SupportAssistant::save(['enabled' => true]);
     }
 
     // ---------------------------------------------------------------- recebida sem número
@@ -427,41 +400,21 @@ class WhatsAppBsuidTest extends TestCase
 
     // ---------------------------------------------------------------- pedido para falar com alguém
 
-    public function test_asking_for_a_person_with_the_assistant_on_alerts_the_team_while_the_ai_answers(): void
+    public function test_asking_for_a_person_alerts_the_team_and_the_confirmation_goes_to_the_bsuid(): void
     {
         $this->whatsappReady();
         $this->fakeMeta();
         $sa = User::factory()->superadmin()->create(['email' => 'suporte@odsign.com.br']);
-        $this->assistant(['Oi! Aqui é o assistente virtual do ODSign. A equipe atende pelo formulário em https://odsign.com.br/contato; enquanto isso, posso ajudar por aqui?', 'Combinado!']);
-
-        $this->message('wamid.H1', ['type' => 'interactive', 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => 'falar', 'title' => 'Falar com alguém']]]);
-
-        $reply = WhatsappReply::sole();
-        $this->assertSame(['help', true], [$reply->intent, $reply->answered]);
-        $this->assertSame(self::BSUID, WhatsappMessage::where('action', 'chat_ai')->sole()->to, 'a IA responde para o BSUID');
-        $this->assertSame('ai', SupportConversation::sole()->mode, 'a conversa continua com a IA');
-        Mail::assertQueued(EnvelopeNotification::class, fn (EnvelopeNotification $m) => $m->hasTo('suporte@odsign.com.br') && $m->mailSubject === 'WhatsApp: Pediu ajuda'
-            && str_contains((string) $m->lead, 'A IA continua atendendo') && $m->actionText === 'Responder no Chat'
-            && collect($m->details)->firstWhere('label', 'Celular')['value'] === self::NO_NUMBER);
-        $this->assertTrue(UserNotification::where('user_id', $sa->id)->where('type', 'platform.whatsapp_support')->exists(), 'aviso no sino da equipe');
-
-        // Texto livre com a IA atendendo: ela resolve sem avisar a equipe.
-        $this->message('wamid.H2', $this->text('Tá bom, obrigada'));
-        $this->assertSame(2, WhatsappMessage::where('action', 'chat_ai')->count());
-        Mail::assertQueued(EnvelopeNotification::class, 1);
-    }
-
-    public function test_ai_failure_on_a_help_request_alerts_the_team_once(): void
-    {
-        $this->whatsappReady();
-        $this->fakeMeta();
-        User::factory()->superadmin()->create(['email' => 'suporte@odsign.com.br']);
-        $this->assistant([new RuntimeException('API indisponível')]);
 
         $this->message('wamid.H1', ['type' => 'button', 'button' => ['payload' => 'Quero ajuda', 'text' => 'Quero ajuda']]);
 
+        $reply = WhatsappReply::sole();
+        $this->assertSame(['help', true], [$reply->intent, $reply->answered]);
         Mail::assertQueued(EnvelopeNotification::class, 1);
-        Mail::assertQueued(EnvelopeNotification::class, fn (EnvelopeNotification $m) => str_contains((string) $m->lead, 'Mensagem recebida no WhatsApp'));
+        Mail::assertQueued(EnvelopeNotification::class, fn (EnvelopeNotification $m) => $m->hasTo('suporte@odsign.com.br') && $m->mailSubject === 'WhatsApp: Pediu ajuda'
+            && str_contains((string) $m->lead, 'Mensagem recebida no WhatsApp') && $m->actionText === 'Responder no Chat'
+            && collect($m->details)->firstWhere('label', 'Celular')['value'] === self::NO_NUMBER);
+        $this->assertTrue(UserNotification::where('user_id', $sa->id)->where('type', 'platform.whatsapp_support')->exists(), 'aviso no sino da equipe');
         $auto = collect($this->sent('text'))->last();
         $this->assertSame(self::BSUID, $auto['recipient']);
         $this->assertStringContainsString('Recebemos o seu pedido de ajuda', $auto['text']['body']);

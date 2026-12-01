@@ -61,12 +61,13 @@ veio antes diz "Agora é a sua vez.".
 | `platform.whatsapp_template` | Plataforma / Superadmin com Integrações | Modelo REJECTED, PAUSED ou DISABLED (webhook ou sincronização) | Evento `updated` de `WhatsappTemplate` |
 | `platform.whatsapp_quality` | Plataforma / Superadmin com Integrações | A classificação de qualidade de um número caiu (alta → média ou baixa, média → baixa) | Na leitura dos números (`WhatsAppService::watchQuality`: Sincronizar, Testar conexão e `whatsapp:sync`, de hora em hora), porque o webhook `phone_number_quality_update` não traz a classificação; um por número, classificação e dia |
 | `platform.seal_expiring` | Plataforma / Superadmin com Integrações | Certificado do selo a 30, 7 e 1 dia do vencimento | Na varredura; um por marco |
-| `platform.review_finished` | Plataforma / quem pediu (Sistema) | Revisão de módulo terminou (íntegro, não íntegro, erro) | Evento `updated` de `ModuleReview`; cancelada não avisa |
 | `platform.release_finished` | Plataforma / quem pediu (Sistema) | Troca de versão publicada ou revertida | Evento `updated` de `AppRelease` |
 
 Ficaram de fora de propósito: lembretes automáticos enviados (ruído), cada convite reenviado, avisos que o
 destinatário externo já recebe por e-mail (ele não usa o app), novidades de versão para clientes e qualquer aviso novo
 pelo celular (regra do WhatsApp/SMS: só o essencial, decisão de produto).
+
+Saíram em 01/12/2026, com os módulos que os geravam: `platform.review_finished` (Revisões de IA), `platform.support_app` (pedido de equipe no chat do app) e `support.reply` (resposta da equipe no painel Ajuda); a migração `2026_12_01_120000_remove_ai_modules` apaga os que estavam no sino.
 
 ## Modelo de dados
 

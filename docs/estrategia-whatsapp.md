@@ -6,7 +6,7 @@ Objetivo: estar presente no WhatsApp de quem se cadastrou no ODSign ("quem não 
 
 ## Resumo
 
-- **Público:** quem se cadastrou no app (usuários das contas) e, desde 13/11/2026, quem conversou pelo chat do site ou da central de ajuda e deixou o WhatsApp, enquanto não se cadastra (seção 12; desde 16/11/2026, sem precisar aceitar as ofertas ali, só não pode ter respondido "Agora não"). Signatários e destinatários de envelopes continuam recebendo só o essencial (convite, lembrete, código, concluído), como hoje.
+- **Público:** quem se cadastrou no app (usuários das contas) e, desde 13/11/2026, quem conversou pelo chat do site ou da central de ajuda (até 01/12/2026, quando ele saiu) e deixou o WhatsApp, enquanto não se cadastra (seção 12; desde 16/11/2026, sem precisar aceitar as ofertas ali, só não pode ter respondido "Agora não"). Signatários e destinatários de envelopes continuam recebendo só o essencial (convite, lembrete, código, concluído), como hoje.
 - **Boas-vindas para todo novo cadastro** (modelo de **Utilidade**, sem promoção): sai na hora, com plano, primeiros passos e canal de ajuda. Os demais avisos da conta (pedido pendente, plano ativado) também são Utilidade.
 - **Marketing para todos, menos quem pediu para parar** (decisão de 16/11/2026; antes, só com aceite): saída em um toque (botão "Parar promoções" ou responder SAIR), em Meu perfil e no "Agora não" das perguntas de ofertas. O e-mail continua só com aceite (caixa desmarcada no cadastro e Meu perfil).
 - **18 modelos e 2 variantes:** 9 na fase 1 (boas-vindas, ativação, uso do limite, pedido e plano), 5 recorrentes na fase 2 (resumo do mês, NPS, reativação, anual, aniversário) e 4 de campanha (novidade, fim do preço de lançamento, retrospectiva, começo de ano), mais cartão recusado e preço garantido.
@@ -475,7 +475,7 @@ Responder a qualquer modelo abre uma janela de atendimento de 24 h: nela vão me
 | "Foi ok" ou "7 ou 8" | "O que faltou para ser ótimo? Responda com uma frase." |
 | texto livre | confirmação de recebimento e e-mail ao suporte; fora do horário, informa quando a resposta vem |
 
-Fase 1: as respostas chegam ao suporte por e-mail, como o Fale conosco. Desde 11/11/2026 elas também ficam no Chat (hoje Superadmin › Atendimento), onde a equipe responde dentro da janela de 24 h. Com o assistente de IA ligado, ele responde aos pedidos de ajuda e ao texto livre (as avaliações e o SAIR seguem a tabela acima) e, desde 12/11/2026, resolve o atendimento sem transferir a conversa. A quem pede para falar com alguém, a IA mostra o formulário Fale conosco (odsign.com.br/contato) e o prazo da equipe (resposta por e-mail, no horário de Jornadas › Ajustes), o caminho claro para uma pessoa que a política do WhatsApp Business de 23/09/2026 exige. Quando a pessoa toca em "Falar com alguém" ou "Quero ajuda" (ou digita exatamente esse texto, sem diferença de maiúsculas e acentos), a equipe também recebe o aviso no sino e por e-mail e pode assumir a conversa pelo Chat; o pedido em outras palavras ("quero falar com um atendente") recebe o mesmo caminho, sem aviso à equipe (`docs/integracoes/whatsapp.md`, "Chat e assistente de IA", e `docs/estrategia-suporte-ia.md`, seção 7).
+Fase 1: as respostas chegam ao suporte por e-mail, como o Fale conosco. Desde 11/11/2026 elas também ficam no Chat (hoje Superadmin › Atendimento), onde a equipe responde dentro da janela de 24 h. Desde 01/12/2026 não há mais assistente de IA: pedido de ajuda, reclamação e texto livre recebem a resposta automática, avisam a equipe no sino e por e-mail e põem a conversa em Aguardando equipe até alguém assumir (`docs/modulos/superadmin-support.md`). Até lá, com o assistente de IA ligado, ele respondia aos pedidos de ajuda e ao texto livre (as avaliações e o SAIR seguem a tabela acima) e, desde 12/11/2026, resolvia o atendimento sem transferir a conversa. A quem pedia para falar com alguém, a IA mostrava o formulário Fale conosco (odsign.com.br/contato) e o prazo da equipe (resposta por e-mail, no horário de Jornadas › Ajustes), o caminho claro para uma pessoa que a política do WhatsApp Business de 23/09/2026 exige. Quando a pessoa tocava em "Falar com alguém" ou "Quero ajuda" (ou digitava exatamente esse texto, sem diferença de maiúsculas e acentos), a equipe também recebia o aviso no sino e por e-mail e podia assumir a conversa pelo Chat; o pedido em outras palavras ("quero falar com um atendente") recebia o mesmo caminho, sem aviso à equipe (hoje, como texto livre, ele também avisa a equipe) (`docs/integracoes/whatsapp.md`, "Chat", e `docs/estrategia-suporte-ia.md`, seção 7, este como histórico).
 
 ## 7. Custos e orçamento
 
@@ -554,6 +554,8 @@ Situação em 11/11/2026: fase 1 **pronta** (código, testes, modelos na Meta, w
 
 ## 12. Contatos do chat do site (quem conversou e não se cadastrou)
 
+> **01/12/2026:** o chat do site e da central de ajuda saiu, com a ação **Resposta da equipe no chat do site** (`support_reply`). Os contatos que ele já criou (`support_contacts`) ficam, com o consentimento, na agenda do Chat e nas jornadas `lead_*`; novos contatos do site não chegam mais por ele. O resto desta seção é o desenho de 13/11/2026.
+
 **Pedido de 13/11/2026.** O chat do site e da central de ajuda passou a pedir só o nome e o WhatsApp, na própria
 conversa (o assistente pergunta como pode ajudar, o nome e o número, num roteiro fixo, sem a IA). Cada pessoa vira um
 contato (`support_contacts`, um por celular) que aparece na agenda do Chat do WhatsApp e, com o aceite, recebe uma
@@ -597,7 +599,7 @@ Criados pelo botão da aba Jornadas (como os demais), todos de marketing, com a 
 
 - `odsign_lead_retorno`: *Oi, {{nome}}! Aqui é do \*ODSign\*. Você conversou com a gente no chat do site: conseguiu
   resolver o que precisava? Se quiser testar, criar a conta é grátis e leva um minuto.* Botões: **Criar conta grátis**
-  (cadastro), **Tenho uma dúvida** (a IA do WhatsApp atende) e **Parar promoções**.
+  (cadastro), **Tenho uma dúvida** (até 01/12/2026 a IA do WhatsApp atendia; hoje, a resposta automática e a equipe) e **Parar promoções**.
 - `odsign_lead_como_funciona`: *Oi, {{nome}}! Com o \*ODSign\*, você manda contratos e documentos para assinar por
   e-mail, WhatsApp ou SMS, e quem assina não precisa de conta nem de aplicativo. Cada assinatura fica registrada na
   trilha do documento, com data, hora e IP.* Botões: **Ver como funciona** (artigo O que é o ODSign), **Criar conta
@@ -606,7 +608,7 @@ Criados pelo botão da aba Jornadas (como os demais), todos de marketing, com a 
   precisar. Os planos pagos começam em {{preco_inicial}} por mês.* Botões: **Ver planos**, **Criar conta grátis** e
   **Parar promoções**.
 
-E um de utilidade, criado pelo **Criar modelos recomendados** da aba Modelos: `odsign_resposta_atendimento` (ação
+E um de utilidade (até 01/12/2026, quando a ação saiu), criado pelo **Criar modelos recomendados** da aba Modelos: `odsign_resposta_atendimento` (ação
 **Resposta da equipe no chat do site**), que leva a resposta da equipe ao WhatsApp de quem saiu do chat (*Olá,
 {{nome}}! A equipe do \*ODSign\* respondeu a sua mensagem no chat do site: {{resposta}} Para continuar a conversa, é só
 responder por aqui.*), no máximo um a cada 30 minutos por conversa.

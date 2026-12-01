@@ -5,12 +5,8 @@ namespace App\Providers;
 use App\Http\Middleware\SiteApiKey;
 use App\Models\ActivityLog;
 use App\Models\Envelope;
-use App\Models\Integration;
 use App\Models\Signup;
 use App\Models\User;
-use App\Services\Ai\AiProvider;
-use App\Services\Ai\AnthropicService;
-use App\Services\Ai\OpenAiService;
 use App\Services\Auth\LoginHandoffs;
 use App\Services\Billing\AsaasClient;
 use App\Services\FeatureManager;
@@ -34,12 +30,6 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(FeatureManager::class);
-        $this->app->bind(AnthropicService::class, fn () => AnthropicService::fromIntegration());
-        $this->app->bind(AiProvider::class, function () {
-            $openai = Integration::active('openai');
-
-            return $openai && $openai->credential('mode') !== 'subscription' ? new OpenAiService($openai->credentials ?? []) : app(AnthropicService::class);
-        });
         $this->app->bind(GitRepository::class, fn () => GitRepository::fromIntegration());
         // Sem este binding o container montaria AsaasClient sem chave (BillingService injetado nunca falaria com o Asaas).
         $this->app->bind(AsaasClient::class, fn () => AsaasClient::fromConfig());
@@ -65,34 +55,8 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', fn (Request $r) => Limit::perMinute(120)->by(($c = OAuthServer::connectionIdFor($r)) ? 'oauth:'.$c : ($r->user()?->id ?: $r->ip())));
         // Troca de código, renovação e revogação do OAuth: por aplicativo e IP.
         RateLimiter::for('oauth-token', fn (Request $r) => Limit::perMinute(60)->by('oauth-token:'.mb_substr((string) ($r->getUser() ?: $r->input('client_id')), 0, 64).'|'.$r->ip()));
-        // Painel Ajuda: a consulta da conversa (a cada 2 s esperando a IA) e o envio, em baldes próprios por pessoa.
-        RateLimiter::for('support-poll', fn (Request $r) => Limit::perMinute(90)->by('support-poll:'.($r->user()?->id ?: $r->ip())));
-        RateLimiter::for('support-send', fn (Request $r) => [
-            Limit::perMinute(10)->by('support-send:'.($r->user()?->id ?: $r->ip())),
-            Limit::perHour(60)->by('support-send-hour:'.($r->user()?->id ?: $r->ip())),
-        ]);
-        // Chat do site (sem login, SiteSupport), pela API pública que o site (fora deste app) chama com a chave dele: pedidos
-        // por minuto (as conversas começadas por IP, por celular e no total do dia ficam em PublicSiteController::START_LIMITS);
-        // consultar e escrever, por conversa (o X-Chat-Token) e por quem está no site (o X-Visitor-Ip repassado; o IP do
-        // pedido é o do servidor do site). Mensagem em português para o chat.
-        $siteChat = fn (Limit $limit) => $limit->response(fn (Request $r, array $headers) => response()->json(
-            ['message' => 'Muitas tentativas seguidas. Espere um pouco e tente de novo.'], 429, $headers + ['Cache-Control' => 'no-store, private'],
-        ));
+        // Fale conosco pelo site (pela API pública, com o IP repassado pelo site): 5 a cada 10 minutos por quem está no site.
         $visitor = fn (Request $r) => SiteApiKey::visitorIp($r);
-        $apiToken = fn (Request $r) => is_string($t = $r->header('X-Chat-Token')) && $t !== '' ? 'conversa:'.sha1($t) : 'ip:'.$visitor($r);
-        RateLimiter::for('site-api-chat-start', fn (Request $r) => array_map($siteChat, [
-            Limit::perMinute(10)->by('site-chat-form:'.$visitor($r)),
-        ]));
-        RateLimiter::for('site-api-chat-poll', fn (Request $r) => array_map($siteChat, [
-            Limit::perMinute(90)->by('site-chat-poll:'.$apiToken($r)),
-            Limit::perMinute(240)->by('site-chat-poll-ip:'.$visitor($r)),
-        ]));
-        RateLimiter::for('site-api-chat-send', fn (Request $r) => array_map($siteChat, [
-            Limit::perMinute(10)->by('site-chat-send:'.$apiToken($r)),
-            Limit::perHour(60)->by('site-chat-send-hour:'.$apiToken($r)),
-            Limit::perMinute(30)->by('site-chat-send-ip:'.$visitor($r)),
-        ]));
-        // Fale conosco pelo site: 5 a cada 10 minutos por quem está no site.
         RateLimiter::for('site-api-contact', fn (Request $r) => Limit::perMinutes(10, 5)->by('site-contact:'.$visitor($r))->response(fn (Request $r, array $headers) => response()->json(
             ['message' => 'Muitas mensagens seguidas. Espere alguns minutos e tente de novo.'], 429, $headers + ['Cache-Control' => 'no-store, private'],
         )));

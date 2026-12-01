@@ -187,10 +187,7 @@ class WhatsAppIntegrationTest extends TestCase
         ]);
 
         $this->actingAs($sa)->post(route('superadmin.whatsapp.templates.recommended'))->assertSessionHas('success');
-        $this->assertSame(5, WhatsappTemplate::count(), 'código, convite, lembrete, concluído e a resposta da equipe no chat do site');
-        // A resposta da equipe a quem saiu do chat do site: utilidade, com o nome e a resposta, ligada à ação dela.
-        $this->assertSame(['UTILITY', ['body.1' => 'nome', 'body.2' => 'resposta']], [WhatsappTemplate::where('name', 'odsign_resposta_atendimento')->first()->category, WhatsappTemplate::where('name', 'odsign_resposta_atendimento')->first()->variables]);
-        $this->assertSame('odsign_resposta_atendimento', WhatsappAction::with('template')->find('support_reply')->template->name);
+        $this->assertSame(4, WhatsappTemplate::count(), 'código, convite, lembrete e concluído');
         $this->assertSame(['body.1' => 'nome', 'body.2' => 'documento', 'body.3' => 'remetente', 'button.0' => 'link'], WhatsappTemplate::where('name', 'odsign_convite')->first()->variables);
         $invite = WhatsappAction::find('signing_invite');
         $this->assertTrue($invite->active);
@@ -201,7 +198,7 @@ class WhatsAppIntegrationTest extends TestCase
         $this->assertFalse($wa->ready('signing_invite'));
         $this->assertStringContainsString('ainda não está aprovado', $wa->status('signing_invite')['issues'][0]);
 
-        $this->get(route('superadmin.whatsapp.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/WhatsApp/Index')->has('templates', 5)->has('actions', count(WhatsAppActions::ACTIONS))->where('kpis.approved', 1));
+        $this->get(route('superadmin.whatsapp.index'))->assertOk()->assertInertia(fn ($p) => $p->component('Superadmin/WhatsApp/Index')->has('templates', 4)->has('actions', count(WhatsAppActions::ACTIONS))->where('kpis.approved', 1));
     }
 
     public function test_template_form_rejects_meta_rule_violations_and_shows_meta_errors(): void

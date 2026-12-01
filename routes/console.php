@@ -1,14 +1,12 @@
 <?php
 
 use App\Models\OauthClient;
-use App\Services\Ai\AiProvider;
 use App\Services\Billing\BillingReminders;
 use App\Services\Billing\BillingService;
 use App\Services\Billing\FreePlanService;
 use App\Services\Billing\PlanCancellation;
 use App\Services\Billing\TrialService;
 use App\Services\Docs\OpenApiSpec;
-use App\Services\Docs\ProductReference;
 use App\Services\Journeys\JourneyService;
 use App\Services\Mobile\ReviewAccount;
 use App\Services\Notifications\EnvelopeAlerts;
@@ -21,7 +19,6 @@ use App\Services\Proofs\SealService;
 use App\Services\SignupService;
 use App\Services\Sms\SmsProviders;
 use App\Services\Sms\SmsService;
-use App\Services\WhatsApp\SupportAssistant;
 use App\Services\WhatsApp\WhatsAppService;
 use Illuminate\Support\Facades\Artisan;
 
@@ -49,22 +46,6 @@ Artisan::command('whatsapp:journeys', function (JourneyService $journeys) {
     $r = $journeys->run();
     $this->info("Jornadas: {$r['found']} nova(s) etapa(s) · {$r['sent']} enviada(s) · {$r['control']} no grupo de controle · {$r['skipped']} descartada(s) · {$r['deferred']} adiada(s).");
 })->purpose('Jornadas de relacionamento pelo WhatsApp: descobre as etapas por tempo e por uso e envia as vencidas');
-
-Artisan::command('assistant:reference {area?*} {--force}', function (ProductReference $reference) {
-    $only = $this->argument('area') ?: null;
-    if (! $only && ! $this->option('force') && ! $reference->stale()) {
-        $this->info('Referência do produto em dia.');
-
-        return;
-    }
-    $done = $reference->build(app(AiProvider::class), $only, (bool) $this->option('force'), fn (string $m) => $this->line($m));
-    $this->info(count($done).' área(s) gerada(s): '.implode(', ', $done));
-})->purpose('Gera, a partir do código, a referência do produto usada pelo assistente do WhatsApp (sem argumentos: só as áreas que mudaram)');
-
-Artisan::command('whatsapp:assistant-followups', function (SupportAssistant $assistant) {
-    $r = $assistant->followUps();
-    $this->info("Assistente do WhatsApp: {$r['nudged']} lembrete(s) de inatividade, {$r['closed']} atendimento(s) encerrado(s).");
-})->purpose('Assistente do WhatsApp: um lembrete quando a pessoa para de responder e o encerramento dos atendimentos parados');
 
 Artisan::command('billing:trials', function (TrialService $trials) {
     $r = $trials->sweep();

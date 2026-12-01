@@ -4,18 +4,18 @@
 # montado por scripts/hostinger/build-release.sh:
 #
 #   bash install.sh --package odsign-hostinger.tar.gz [--env env-inicial] [--domain odsign.io] [--app-dir ~/odsign]
-#                   [--node] [--claude] [--libreoffice] [--docroot link|copy]
+#                   [--node] [--libreoffice] [--docroot link|copy]
 #
 # Primeira instalação (a pasta do app não existe): extrai o pacote, põe o .env (o --env dado ou o modelo
 # scripts/hostinger/env.example) e gera a APP_KEY. Atualização (a pasta existe): troca o código pelo do pacote e mantém
 # .env, storage/ e node_modules (a pasta anterior fica em ~/odsign-backups/app-<data> para voltar). Nos dois casos:
-# composer e qpdf na pasta do usuário (e, se pedidos, Node.js, Claude Code e LibreOffice), migrações e dados de base,
+# composer e qpdf na pasta do usuário (e, se pedidos, Node.js e LibreOffice), migrações e dados de base,
 # cache, o public_html do domínio apontando para a pasta public do app (o conteúdo anterior vai para ~/odsign-backups) e,
 # no fim, a linha do cron do agendador. Pode ser rodado de novo sem estragar nada.
 set -euo pipefail
 
 PACKAGE=""; ENV_FILE=""; DOMAIN="odsign.io"; APP_DIR="$HOME/odsign"; DOCROOT_MODE="link"
-WITH_NODE=0; WITH_CLAUDE=0; WITH_LIBREOFFICE=0
+WITH_NODE=0; WITH_LIBREOFFICE=0
 LIBREOFFICE_URL="${LIBREOFFICE_URL:-https://appimages.libreitalia.org/LibreOffice-still.basic-x86_64.AppImage}"
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -25,7 +25,8 @@ while [[ $# -gt 0 ]]; do
         --app-dir) APP_DIR="$2"; shift 2 ;;
         --docroot) DOCROOT_MODE="$2"; shift 2 ;;
         --node) WITH_NODE=1; shift ;;
-        --claude) WITH_CLAUDE=1; shift ;;
+        # --claude instalava o Claude Code das revisões de IA (removidas em 01/12/2026): aceito e ignorado.
+        --claude) echo "AVISO: --claude não é mais usado (sem as revisões de IA)."; shift ;;
         --libreoffice) WITH_LIBREOFFICE=1; shift ;;
         *) echo "Opção desconhecida: $1" >&2; exit 2 ;;
     esac
@@ -166,7 +167,7 @@ fi
 [[ -n "$QPDF" ]] && "$QPDF" --version | head -1
 
 if [[ $WITH_NODE -eq 1 ]]; then
-    step "Node.js 22 (verificações da revisão de módulo e build na troca de versão)"
+    step "Node.js 22 (build na troca de versão)"
     NODE="$(env_get HOSTING_NODE_BIN)"
     if [[ -z "$NODE" || ! -x "$NODE" ]] || ! "$NODE" -v >/dev/null 2>&1; then
         file="$(curl -fsSL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep -o 'node-v[0-9.]*-linux-x64\.tar\.gz' | head -1)"
@@ -176,17 +177,6 @@ if [[ $WITH_NODE -eq 1 ]]; then
         if "$NODE" -v >/dev/null 2>&1; then set_env HOSTING_NODE_BIN "$NODE"; else echo "AVISO: o Node.js 22 não roda neste servidor (glibc: $(ldd --version 2>&1 | head -1))."; NODE=""; fi
     fi
     [[ -n "$NODE" ]] && echo "Node $("$NODE" -v)"
-fi
-
-if [[ $WITH_CLAUDE -eq 1 ]]; then
-    step "Claude Code (integração Anthropic pela assinatura e revisões de módulo)"
-    if [[ ! -x "$LOCAL/bin/claude" ]]; then
-        DISABLE_AUTOUPDATER=1 bash -c "$(curl -fsSL https://claude.ai/install.sh)" -- stable || echo "AVISO: o instalador do Claude Code falhou."
-    fi
-    if [[ -x "$LOCAL/bin/claude" ]] && "$LOCAL/bin/claude" --version >/dev/null 2>&1; then
-        set_env CLAUDE_CODE_BIN "$(readlink -f "$LOCAL/bin/claude")"
-        "$LOCAL/bin/claude" --version
-    fi
 fi
 
 if [[ $WITH_LIBREOFFICE -eq 1 ]]; then

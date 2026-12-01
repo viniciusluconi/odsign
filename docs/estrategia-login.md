@@ -283,7 +283,7 @@ Recomendações que acompanham as fases:
   (`LegalInfo::VERSION`). A política precisa estar no domínio autorizado no Google e ter link na página inicial.
 - **Central de ajuda:** artigo novo **Formas de entrar** (senha, Google, código por SMS e o endereço
   `secure.odsign.com.br`) e ajustes em `primeiros-passos/criar-conta.md` e `conta/meu-perfil.md`.
-- **Referência da IA:** rodar `php artisan assistant:reference` depois de cada fase.
+- **Referência da IA:** rodar `php artisan assistant:reference` depois de cada fase (o comando saiu com o assistente em 01/12/2026).
 - **Documentação do projeto:** atualizar CLAUDE.md, `docs/instalacao.md` (DNS e Caddy) e `docs/integracoes/sms.md`
   (ação nova), e criar `docs/integracoes/google.md`.
 

@@ -5,11 +5,10 @@
 #
 # Troca de versão: o painel Superadmin › Sistema grava storage/app/deploy/requests/<id>.version (+ <id>.changelog.md);
 # aqui a versão é trocada (VERSION e APP_VERSION), as dependências e o build do frontend são refeitos sobre o código
-# que já está na pasta (o mesmo da VPS: o painel integra o GitHub antes, com Push GitHub), as migrações rodam e o cache
+# que já está na pasta (o mesmo da VPS: o commit e o push são feitos no servidor antes), as migrações rodam e o cache
 # é refeito; status/log voltam em storage/app/deploy/status/<id>.{status,log}. Em falha, volta à versão anterior.
 #
-# As verificações da revisão de módulo (vue-tsc, eslint, build) não passam por aqui: na hospedagem compartilhada o app
-# as roda direto com o Node da pasta do usuário (App\Services\Review\CheckRunner). Nome do host e DNS são da Hostinger.
+# Nome do host e DNS são da Hostinger.
 #
 # Variáveis: DEPLOY_DRY_RUN=1 (só mostra os comandos), HEALTH_URL (padrão: APP_URL/up).
 set -uo pipefail

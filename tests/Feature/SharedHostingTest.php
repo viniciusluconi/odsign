@@ -2,13 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Models\ModuleReview;
 use App\Models\User;
 use App\Services\Host\HostAgent;
 use App\Services\Pdf\DocumentConverter;
 use App\Services\Pdf\PdfService;
-use App\Services\Review\CheckRunner;
-use App\Services\Review\ModuleReviewService;
 use App\Support\Hosting;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\File;
@@ -56,18 +53,17 @@ class SharedHostingTest extends TestCase
         return array_map(fn ($event) => (string) $event->command, app(Schedule::class)->events());
     }
 
-    public function test_shared_hosting_runs_both_queues_the_agent_and_the_backup_from_the_scheduler(): void
+    public function test_shared_hosting_runs_the_queues_the_agent_and_the_backup_from_the_scheduler(): void
     {
         config(['hosting.mode' => 'shared', 'hosting.queue_max_time' => 50]);
         $commands = $this->scheduledCommands();
 
-        $default = array_filter($commands, fn ($c) => str_contains($c, 'queue:work') && ! str_contains($c, '--queue=assistant'));
-        $assistant = array_filter($commands, fn ($c) => str_contains($c, 'queue:work') && str_contains($c, '--queue=assistant'));
+        $default = array_filter($commands, fn ($c) => str_contains($c, 'queue:work') && str_contains($c, '--queue=default'));
         $this->assertNotEmpty($default);
-        $this->assertNotEmpty($assistant);
+        $this->assertNotEmpty(array_filter($commands, fn ($c) => str_contains($c, 'queue:work') && str_contains($c, '--queue=slow')));
+        $this->assertEmpty(array_filter($commands, fn ($c) => str_contains($c, '--queue=assistant')), 'a fila da IA saiu');
         $this->assertStringContainsString('--max-time=50', reset($default));
         $this->assertStringContainsString('--tries=3', reset($default));
-        $this->assertStringContainsString('--timeout=160', reset($assistant));
         $this->assertNotEmpty(array_filter($commands, fn ($c) => str_contains($c, 'scripts/hostinger/agent.sh')));
         $this->assertNotEmpty(array_filter($commands, fn ($c) => str_contains($c, 'scripts/hostinger/backup-db.sh')));
     }
@@ -139,59 +135,6 @@ class SharedHostingTest extends TestCase
         $this->assertSame($soffice, $converter->binary());
         config(['services.libreoffice.binary' => "{$this->tmp}/bin/sem-libreoffice"]);
         $this->assertNull($converter->binary());
-    }
-
-    public function test_frontend_checks_run_here_with_the_node_of_the_hosting(): void
-    {
-        config(['hosting.mode' => 'shared', 'hosting.node' => $node = $this->fakeBinary('node')]);
-        File::ensureDirectoryExists("{$this->tmp}/app/node_modules");
-        Process::fake(['*' => Process::result('ok')]);
-        $checks = new CheckRunner("{$this->tmp}/app", "{$this->tmp}/review");
-
-        $this->assertTrue($checks->hostAgentInstalled());
-        $this->assertTrue($checks->run('eslint')['ok']);
-
-        Process::assertRan(fn ($p) => in_array('eslint', (array) $p->command, true)
-            && in_array('PATH='.dirname($node).':'.(getenv('PATH') ?: '/usr/local/bin:/usr/bin:/bin'), (array) $p->command, true));
-        // nada de pedido ao agente do host
-        $this->assertSame([], glob("{$this->tmp}/review/checks/*") ?: []);
-    }
-
-    public function test_frontend_checks_install_the_dependencies_once_when_node_modules_is_missing(): void
-    {
-        config(['hosting.mode' => 'shared', 'hosting.node' => $this->fakeBinary('node')]);
-        File::ensureDirectoryExists("{$this->tmp}/app");
-        Process::fake(['*' => Process::result('ok')]);
-
-        (new CheckRunner("{$this->tmp}/app", "{$this->tmp}/review"))->run('vue_tsc');
-
-        Process::assertRan(fn ($p) => in_array('ci', (array) $p->command, true) && in_array('npm', (array) $p->command, true));
-        Process::assertRan(fn ($p) => in_array('vue-tsc', (array) $p->command, true));
-    }
-
-    public function test_without_node_the_review_blocker_explains_the_shared_hosting_setup(): void
-    {
-        config(['hosting.mode' => 'shared', 'hosting.node' => "{$this->tmp}/bin/sem-node"]);
-        $checks = new CheckRunner("{$this->tmp}/app", "{$this->tmp}/review");
-        $this->assertFalse($checks->hostAgentInstalled());
-        $this->app->instance(CheckRunner::class, $checks);
-
-        $blockers = implode("\n", app(ModuleReviewService::class)->blockers());
-        $this->assertStringContainsString('HOSTING_NODE_BIN', $blockers);
-        $this->assertStringNotContainsString('install-check-agent.sh', $blockers);
-    }
-
-    public function test_review_is_launched_with_the_php_cli_of_the_hosting(): void
-    {
-        config(['hosting.php' => '/opt/alt/php83/usr/bin/php']);
-        Process::fake(['*odsign:review-module*' => Process::result()]);
-        $review = ModuleReview::create(['feature_key' => 'contacts', 'status' => 'queued', 'requested_by' => User::factory()->superadmin()->create()->id]);
-
-        app(ModuleReviewService::class)->launch($review);
-
-        Process::assertRan(fn ($p) => str_contains($command = implode(' ', (array) $p->command), "odsign:review-module {$review->id}")
-            && str_contains($command, "'/opt/alt/php83/usr/bin/php' artisan")
-            && str_contains($command, 'command -v setsid'));
     }
 
     public function test_host_name_and_dns_belong_to_the_hosting_company(): void

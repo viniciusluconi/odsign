@@ -1,7 +1,7 @@
 /**
  * Formatação de chat em HTML seguro (*negrito*, _itálico_, ~riscado~ e quebras de linha), para v-html: o texto é
- * escapado antes. links: endereços https viram links (abrem em outra aba). É o formato do WhatsApp, usado também pelo
- * chat do app (painel Ajuda) e pelo Chat do Superadmin.
+ * escapado antes. links: endereços https viram links (abrem em outra aba). É o formato do WhatsApp, usado pelo Chat do
+ * Superadmin.
  */
 export function waFormat(text: string | null | undefined, links = false): string {
     const safe = String(text ?? '')

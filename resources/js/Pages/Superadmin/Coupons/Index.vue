@@ -40,7 +40,6 @@ interface Coupon {
     plan_ids: number[];
     plan_names: string[];
     cycles: string[];
-    assistant: boolean;
     active: boolean;
     // Usos confirmados (pagamentos) e pedidos aguardando pagamento que seguram vaga no limite.
     used: number;
@@ -97,7 +96,6 @@ const form = useForm({
     max_redemptions: '' as number | string,
     plan_ids: [] as number[],
     cycles: [] as string[],
-    assistant: false,
     active: true,
 });
 function open(c?: Coupon) {
@@ -111,7 +109,6 @@ function open(c?: Coupon) {
         max_redemptions: c?.max_redemptions ?? '',
         plan_ids: [...(c?.plan_ids ?? [])],
         cycles: [...(c?.cycles ?? [])],
-        assistant: c?.assistant ?? false,
         active: c?.active ?? true,
     });
     form.reset();
@@ -135,7 +132,6 @@ function submit() {
         max_redemptions: d.max_redemptions === '' ? null : Number(d.max_redemptions),
         plan_ids: d.plan_ids,
         cycles: d.cycles,
-        assistant: d.assistant,
         active: d.active,
     }));
     if (editing.value) form.put(route('superadmin.coupons.update', editing.value.id), o);
@@ -209,8 +205,7 @@ const menu = (c: Coupon) =>
                                     <!-- Até o computador largo: o que as colunas escondidas mostram (a validade entra só no xl) -->
                                     <span class="block text-xs text-ink-700 xl:hidden"
                                         ><span class="sm:hidden">{{ c.discount_pct }}% · </span><span class="md:hidden">{{ plansLabel(c) }} · </span>{{ until(c) }}<span class="md:hidden"> · {{ usesText(c) }}</span
-                                        ><span v-if="c.assistant && !c.deleted" class="sm:hidden"> · assistente</span></span
-                                    >
+                                    ></span>
                                 </span>
                             </button>
                         </td>
@@ -230,10 +225,7 @@ const menu = (c: Coupon) =>
                             </button>
                         </td>
                         <td class="whitespace-nowrap">
-                            <div class="flex flex-col items-start gap-1">
-                                <UiBadge :tone="STATUS[c.status].tone">{{ STATUS[c.status].label }}</UiBadge>
-                                <span v-if="c.assistant && !c.deleted" class="hidden sm:block"><UiBadge tone="accent">Assistente</UiBadge></span>
-                            </div>
+                            <UiBadge :tone="STATUS[c.status].tone">{{ STATUS[c.status].label }}</UiBadge>
                         </td>
                         <td>
                             <UiRowMenu :items="menu(c)" :label="`Ações para o cupom ${c.code}`" />
@@ -250,7 +242,7 @@ const menu = (c: Coupon) =>
             O uso conta quando o pagamento é confirmado; um pedido aguardando pagamento segura a vaga do limite por até 7 dias. Desativar, mudar a validade ou excluir não muda quem já assina com o cupom.
         </p>
 
-        <!-- Cadastro do cupom em seções: o desconto, onde vale, quando vale e o assistente. -->
+        <!-- Cadastro do cupom em seções: o desconto, onde vale, quando vale e o uso. -->
         <UiDrawer v-model:open="drawer" :title="editing ? `Editar cupom · ${editing.code}` : 'Novo cupom'" wide>
             <form id="coupon-form" class="space-y-6" novalidate @submit.prevent="submit">
                 <section class="space-y-5" aria-labelledby="coupon-sec-discount">
@@ -333,8 +325,7 @@ const menu = (c: Coupon) =>
 
                 <section class="space-y-5 border-t border-ink-100 pt-6" aria-labelledby="coupon-sec-use">
                     <h3 id="coupon-sec-use" class="text-base font-semibold">Uso</h3>
-                    <UiInput id="coupon-description" v-model="form.description" label="Descrição" maxlength="200" :error="form.errors.description" help="Uso interno; também orienta o assistente quando o cupom é liberado para ele." />
-                    <UiSwitch v-model="form.assistant" label="Liberar para o assistente" description="O assistente de IA (WhatsApp, chat do app e do site) pode oferecer este cupom, seguindo a descrição." />
+                    <UiInput id="coupon-description" v-model="form.description" label="Descrição" maxlength="200" :error="form.errors.description" help="Uso interno." />
                     <UiSwitch v-model="form.active" label="Cupom ativo" description="Desligado, não vale para novas contratações. Quem já usou continua com o desconto." />
                 </section>
             </form>

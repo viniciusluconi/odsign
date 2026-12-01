@@ -34,7 +34,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
   sem o par do `HOSTING=shared` (filas, agendador e agentes pelo cron do agendador); binário externo por caminho no
   `.env` (`Hosting::binary`) e o PHP de linha de comando por `Hosting::php()`, nunca `'php'` solto num `Process`.
 
-- Revisões de IA › Configurações seleciona conexão e modelo por área, e o esforço das revisões. As ações de Git e versão (commit, push, pull e textos da versão) seguem a conexão e o modelo das revisões (`AiRouting::operator`), com o esforço da integração; com Codex, a assinatura de quem pede. O atendimento usa API da plataforma (`docs/superadmin.md`, `docs/integracoes.md`).
+- Sem IA no produto (01/12/2026): saíram as Revisões de IA, as integrações OpenAI, Anthropic, Google Ads, Meta e Microsoft Ads, o chat do app (painel Ajuda), o chat do site e o assistente de IA do atendimento. O Atendimento é só o WhatsApp com a equipe e as respostas automáticas; o commit e o push da troca de versão são feitos no servidor (`docs/superadmin.md`, migração `2026_12_01_120000_remove_ai_modules`).
 
 - Na VPS, o Caddy termina o TLS e encaminha ao WAF. O aplicativo verifica uploads pelo socket local do ClamAV. Operação, alertas e recuperação em `docs/instalacao.md` e `docs/backup.md`.
 
@@ -59,6 +59,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 30/11/2026 | Plano gratuito (Starter) por 1 ano, com 10 envelopes por mês, só envio por e-mail e autenticação só por link pessoal, assinatura manuscrita e código por e-mail (documento pessoal e selfie deixam de ser de base) | `docs/estrategia-comercial.md`, `docs/modulos/contratacao-online.md` |
 | 30/11/2026 | Login, cadastro e nova senha nas telas dos apps do iPhone e do Android, sem abrir o navegador; Iniciar sessão com a Apple e Continuar com o Google no iPhone; nenhum plano, preço ou compra no app; boas-vindas com o fundo do topo do site, painel de opções e telas de e-mail em pílula, iguais nos dois apps | `docs/modulos/app-login.md` |
 | 30/11/2026 | App do Android (Kotlin + Compose) com as telas, regras e o design system do app do iPhone, compilado, testado e assinado no Linux; login no Android com e-mail e senha ou Google, sem o código por SMS; push pelo Firebase desligado até a configuração e sempre só com o tipo do aviso; App Links pelo `assetlinks.json` | `docs/modulos/app-android.md`, `android/README.md` |
+| 01/12/2026 | Fim das Revisões de IA, das integrações OpenAI, Anthropic, Google Ads, Meta e Microsoft Ads, do chat do app, do chat do site e do assistente de IA; Atendimento só pelo WhatsApp com a equipe; commit e push fora do painel | `docs/superadmin.md`, `docs/modulos/superadmin-support.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |
@@ -69,13 +70,13 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | Planos, contratação, cupons, parceiros, teste grátis, cancelamento e cadeados | `docs/modulos/contratacao-online.md`, `docs/estrategia-comercial.md`, `docs/integracoes/asaas.md` |
 | Login, cadastro, senha, Google e código por SMS | `docs/estrategia-login.md`, `docs/modulos/login-google.md`, `login-sms.md` |
 | Contatos e central de notificações | `docs/modulos/contacts.md`, `central-de-notificacoes.md` |
-| Atendimento: chat do WhatsApp, do app e do site, assistente de IA | `docs/modulos/superadmin-support.md`, `docs/estrategia-suporte-ia.md` |
+| Atendimento: chat do WhatsApp com a equipe | `docs/modulos/superadmin-support.md` |
 | WhatsApp e SMS da plataforma | `docs/integracoes/whatsapp.md`, `docs/estrategia-whatsapp.md`, `docs/integracoes/sms.md` |
 | API v1, webhooks e aplicativos conectados | `docs/integracoes.md`, `docs/integracoes/webhooks.md`, `oauth.md` |
 | API pública do site e da central de ajuda (que ficam fora daqui) | `docs/site-e-ajuda.md` |
-| Medição e atribuição: origem, visitas, funil, relatório Origem e conversões | `docs/modulos/medicao-e-atribuicao.md` |
+| Medição e atribuição: origem, visitas, funil e relatório Origem | `docs/modulos/medicao-e-atribuicao.md` |
 | Cores, marca, tipografia, ícones, e-mails, celular e componentes | `docs/design-system.md`, `docs/interface/README.md`, `docs/identidade-visual` |
-| Superadmin e Revisões de IA | `docs/superadmin.md` |
+| Superadmin | `docs/superadmin.md` |
 | App do iPhone | `docs/modulos/app-ios.md`, `docs/estrategia-app-ios.md`, `ios/README.md` |
 | Login, cadastro e senha nos apps; Google e Apple nos apps | `docs/modulos/app-login.md` |
 | App do Android | `docs/modulos/app-android.md`, `android/README.md`, `android/metadata` |

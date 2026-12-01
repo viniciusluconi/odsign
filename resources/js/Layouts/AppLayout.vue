@@ -13,9 +13,6 @@ import {
     ShieldCheck,
     UserRound,
 } from '@/icons';
-import HelpFab from '@/Components/Support/HelpFab.vue';
-import HelpPanel from '@/Components/Support/HelpPanel.vue';
-import { support, toggleSupport } from '@/lib/support';
 import FolderNameDialog from '@/Components/FolderNameDialog.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -125,8 +122,6 @@ watch(() => page.url, () => {
     if (group) expanded.value = group.key;
 });
 
-// Ajuda (botão flutuante com o chat do atendimento e a central de ajuda): null para Superadmin e no "acessar como".
-const help = computed(() => page.props.support);
 // Aviso de aceite (uma vez): "Quero receber" liga WhatsApp e e-mail; "Agora não" não pergunta de novo.
 const prompting = ref(false);
 function answerPrompt(accept: boolean) {
@@ -217,8 +212,7 @@ const folderModal = ref(false);
         <slot />
         <template #footer>
             <footer
-                class="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-xs text-ink-700"
-                :class="help ? 'pr-20 sm:pr-24' : 'pr-4 sm:pr-6'"
+                class="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 pr-4 text-xs text-ink-700 sm:pr-6"
             >
                 <span>{{ page.props.app.name }} v{{ page.props.app.version }}</span>
                 <a href="/verificar" class="hover:underline">Verificar autenticidade</a>
@@ -226,8 +220,6 @@ const folderModal = ref(false);
         </template>
         <template #overlays>
             <FolderNameDialog v-model:open="folderModal" />
-            <HelpPanel v-if="user && help" />
-            <HelpFab v-if="user && help" :open="support.open" :unread="support.unread" controls="painel-ajuda" @toggle="toggleSupport()" />
         </template>
     </WorkspaceLayout>
 </template>

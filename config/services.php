@@ -25,16 +25,6 @@ return [
         'require_sync' => (bool) env('RELEASE_REQUIRE_GIT', true),
     ],
 
-    'anthropic' => [
-        'key' => env('ANTHROPIC_API_KEY'),
-        'model' => env('ANTHROPIC_MODEL', 'claude-opus-5-5'),
-        'effort' => env('ANTHROPIC_EFFORT', 'medium'),
-        // "api" (API key) ou "subscription" (assinatura Claude pelo Claude Code CLI, token do `claude setup-token`).
-        'mode' => env('ANTHROPIC_MODE', 'api'),
-        'oauth_token' => env('CLAUDE_CODE_OAUTH_TOKEN'),
-        'claude_bin' => env('CLAUDE_CODE_BIN', 'claude'),
-    ],
-
     'ses' => [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
-import { Building2, Headset, History, ChevronDown, CloudDownload, CloudUpload, GitCommitHorizontal, RefreshCw, Rocket, Sparkles } from '@/icons';
+import { Building2, Headset, History, ChevronDown, RefreshCw, Rocket } from '@/icons';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -66,7 +66,6 @@ export interface SystemData {
     actions: Record<string, string>;
     maintenanceSecret: string | null;
     deployAgent: boolean;
-    ai: { configured: boolean; model: string; effort: string };
     releases: Release[];
 }
 const props = defineProps<{ data: SystemData }>();
@@ -124,7 +123,7 @@ const infoRows = computed(() => [
 
 // ---------------------------------------------------------------- integrações
 const { has } = useFeature();
-const integrationNames: Record<string, string> = { asaas: 'Asaas', s3: 'Armazenamento S3', mail: 'E-mail', webhooks: 'Webhooks', github: 'GitHub', anthropic: 'Anthropic', openai: 'OpenAI e ChatGPT', whatsapp: 'WhatsApp', smsmais: 'SMS Mais', sms: 'Comtele (SMS)', freetsa: 'FreeTSA (carimbo do tempo)', icp_seal: 'Selo ICP-Brasil', google: 'Google (login)', google_ads: 'Google Ads (conversões)', meta_ads: 'Meta (conversões)', microsoft_ads: 'Microsoft Ads (conversões)' };
+const integrationNames: Record<string, string> = { asaas: 'Asaas', s3: 'Armazenamento S3', mail: 'E-mail', webhooks: 'Webhooks', github: 'GitHub', whatsapp: 'WhatsApp', smsmais: 'SMS Mais', sms: 'Comtele (SMS)', freetsa: 'FreeTSA (carimbo do tempo)', icp_seal: 'Selo ICP-Brasil', google: 'Google (login)' };
 const integrations = computed(() =>
     d.value.integrations.map((i) => {
         let note: string;
@@ -207,13 +206,12 @@ const releaseForm = useForm({
 function openRelease() {
     releaseForm.reset();
     releaseForm.clearErrors();
-    generateError.value = null;
     releaseForm.version = nextPatch(d.value.details.app_version);
     gitMessage.value = null;
     releaseOpen.value = true;
     loadGit();
 }
-/** Código-fonte: commit e push obrigatórios antes da troca de versão (feitos pela IA). */
+/** Código-fonte: commit e push obrigatórios antes da troca de versão (feitos no servidor, fora do painel). */
 interface GitStatus {
     repo: boolean;
     branch?: string;
@@ -229,12 +227,10 @@ interface GitStatus {
     error?: string | null;
     token?: boolean;
     required: boolean;
-    ai: boolean;
 }
 const git = ref<GitStatus | null>(null);
 const gitLoading = ref(false);
-const gitBusy = ref<'commit' | 'push' | 'pull' | null>(null);
-const gitMessage = ref<{ tone: 'success' | 'danger'; text: string; items?: string[] } | null>(null);
+const gitMessage = ref<{ tone: 'success' | 'danger'; text: string } | null>(null);
 async function loadGit() {
     gitLoading.value = true;
     try {
@@ -247,10 +243,6 @@ async function loadGit() {
 }
 const gitSynced = computed(() => !!git.value?.repo && !git.value.error && git.value.pending === 0 && git.value.ahead === 0 && git.value.behind === 0 && !!git.value.remote);
 const gitReady = computed(() => !!git.value && (!git.value.required || gitSynced.value));
-const canCommit = computed(() => !!git.value?.repo && (git.value.pending ?? 0) > 0 && git.value.ai);
-const canPush = computed(() => !!git.value?.repo && git.value.pending === 0 && !!git.value.token && !gitSynced.value);
-// Pull remote: só traz o que está no GitHub e não está aqui (sem enviar), com tudo commitado.
-const canPull = computed(() => !!git.value?.repo && git.value.pending === 0 && !!git.value.token && !!git.value.remote && (git.value.behind ?? 0) > 0);
 /** Situação do servidor em relação ao GitHub, na última consulta. */
 const remoteState = computed<{ tone: 'success' | 'warning' | 'neutral'; text: string } | null>(() => {
     const g = git.value;
@@ -262,96 +254,6 @@ const remoteState = computed<{ tone: 'success' | 'warning' | 'neutral'; text: st
     return { tone: 'success', text: 'Em dia com o GitHub' };
 });
 const checkedAt = computed(() => (git.value?.checked_at ? new Date(git.value.checked_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null));
-/** Por que o botão do código-fonte está desabilitado (UiTooltip); null quando está livre. */
-function gitHint(kind: 'commit' | 'push' | 'pull' | 'check'): string | null {
-    const g = git.value;
-    if (gitBusy.value) return 'Aguarde a operação em andamento terminar.';
-    if (kind === 'check' || !g?.repo) return null;
-    if (kind === 'commit') return canCommit.value ? null : !g.ai ? 'Configure o provedor de IA em Integrações para fazer o commit.' : 'Nenhuma alteração sem commit.';
-    if ((g.pending ?? 0) > 0) return kind === 'push' ? 'Faça o commit das alterações antes do push.' : 'Faça o commit das alterações antes de trazer o código do GitHub.';
-    if (!g.token) return 'Configure o token do GitHub em Integrações.';
-    if (kind === 'push') return canPush.value ? null : 'O código já está em dia com o GitHub.';
-    if (!g.remote) return 'A branch ainda não existe no GitHub.';
-    return canPull.value ? null : 'Nada novo no GitHub para trazer.';
-}
-/** Pull e push mexem no repositório (e o push, no GitHub): confirmam no ConfirmDialog com o que acontece. */
-function gitAction(kind: 'commit' | 'push' | 'pull') {
-    const g = git.value!;
-    if (kind === 'commit') return runGit(kind);
-    const body =
-        kind === 'pull'
-            ? [
-                  `${plural(g.behind ?? 0, 'commit', 'commits')} do GitHub (origin/${g.branch}) ${(g.behind ?? 0) === 1 ? 'vem' : 'vêm'} para o servidor${g.ahead ? ', juntando com os commits daqui (conflitos resolvidos pela IA)' : ''}. Nada é enviado ao GitHub.`,
-                  'Depois, use "Alterar versão" para instalar as dependências, refazer o build e rodar as migrações.',
-              ]
-            : g.behind
-              ? [`O GitHub tem ${plural(g.behind, 'commit que não está aqui. Ele será integrado', 'commits que não estão aqui. Eles serão integrados')} (conflitos resolvidos pela IA) e o resultado vai para origin/${g.branch}.`]
-              : [`${g.ahead ? plural(g.ahead, 'commit vai', 'commits vão') : 'Os commits vão'} para origin/${g.branch}.`];
-    ask({
-        title: kind === 'pull' ? 'Trazer o código do GitHub?' : 'Enviar para o GitHub?',
-        body,
-        confirm: kind === 'pull' ? 'Pull remote' : 'Push GitHub',
-        // A janela fecha na hora: o andamento aparece no próprio modal da versão.
-        run: (done) => {
-            done();
-            runGit(kind);
-        },
-    });
-}
-async function runGit(kind: 'commit' | 'push' | 'pull') {
-    gitBusy.value = kind;
-    gitMessage.value = null;
-    try {
-        if (kind === 'commit') {
-            const res = await http<{ message: string; commits: { sha: string; message: string; files: number }[] }>(route('superadmin.system.git.commit'), 'POST');
-            gitMessage.value = { tone: 'success', text: res.message, items: res.commits.map((c) => `${c.sha} ${c.message} (${plural(c.files, 'arquivo', 'arquivos')})`) };
-        } else {
-            const res = await http<{ message: string; resolved: { path: string; summary: string }[] }>(route(kind === 'pull' ? 'superadmin.system.git.pull' : 'superadmin.system.git.push'), 'POST');
-            gitMessage.value = { tone: 'success', text: res.message, items: res.resolved.map((r) => `${r.path}: ${r.summary}`) };
-        }
-    } catch (e) {
-        gitMessage.value = { tone: 'danger', text: e instanceof HttpError ? e.message : 'A operação falhou.' };
-    } finally {
-        gitBusy.value = null;
-        await loadGit();
-    }
-}
-
-/** Textos do modal gerados pela integração Anthropic, a partir do que mudou desde a última versão. */
-const generating = ref<'notes' | 'changes' | null>(null);
-const generateError = ref<string | null>(null);
-const generateHint = computed(() => (!d.value.ai.configured ? 'Configure a OpenAI ou a Anthropic em Integrações para gerar o texto.' : generating.value ? 'Aguarde o texto em geração.' : null));
-/** Com texto no campo, confirma antes de substituir (no ConfirmDialog, como o resto do painel). */
-function generate(kind: 'notes' | 'changes') {
-    if (!releaseForm[kind].trim()) return void runGenerate(kind);
-    ask({
-        title: kind === 'notes' ? 'Substituir as notas da revisão?' : 'Substituir as alterações realizadas?',
-        body: ['O texto que está no campo dá lugar ao texto gerado pela IA.'],
-        confirm: 'Substituir',
-        run: (done) => {
-            done();
-            runGenerate(kind);
-        },
-    });
-}
-async function runGenerate(kind: 'notes' | 'changes') {
-    generating.value = kind;
-    generateError.value = null;
-    try {
-        const res = await http<{ text: string }>(route('superadmin.system.releases.generate'), 'POST', {
-            kind,
-            version: releaseForm.version,
-            notes: releaseForm.notes,
-            changes: releaseForm.changes,
-        });
-        releaseForm[kind] = res.text;
-        releaseForm.clearErrors(kind);
-    } catch (e) {
-        generateError.value = e instanceof HttpError ? e.message : 'Não foi possível gerar o texto.';
-    } finally {
-        generating.value = null;
-    }
-}
 function submitRelease() {
     releaseForm.post(route('superadmin.system.releases.store'), {
         preserveScroll: true,
@@ -560,9 +462,7 @@ const showGitFiles = ref(false);
                         <UiBadge v-if="git?.branch" tone="neutral">{{ git.branch }}</UiBadge>
                         <UiBadge v-if="git?.required" :tone="gitSynced ? 'success' : 'warning'">{{ gitSynced ? 'Sincronizado com o GitHub' : 'Commit e push obrigatórios' }}</UiBadge>
                         <UiBadge v-if="remoteState" :tone="remoteState.tone">{{ remoteState.text }}</UiBadge>
-                        <UiTooltip :text="gitHint('check')" class="ml-auto">
-                            <UiButton size="sm" variant="ghost" :loading="gitLoading" :disabled="!!gitBusy" @click="loadGit"><RefreshCw :size="18" /> Verificar GitHub</UiButton>
-                        </UiTooltip>
+                        <UiButton size="sm" variant="ghost" class="ml-auto" :loading="gitLoading" @click="loadGit"><RefreshCw :size="18" /> Verificar GitHub</UiButton>
                     </div>
                     <p v-if="!git && gitLoading" class="mt-2 text-sm text-ink-700">Consultando o repositório e o GitHub…</p>
                     <template v-else-if="git">
@@ -588,38 +488,15 @@ const showGitFiles = ref(false);
                                     </ul>
                                 </UiCollapse>
                             </div>
-                            <div class="mt-3 flex flex-wrap gap-2">
-                                <!-- Desabilitado diz o motivo (UiTooltip); o que está rodando mostra o spinner no próprio botão. -->
-                                <UiTooltip :text="gitBusy === 'commit' ? null : gitHint('commit')">
-                                    <UiButton size="sm" :disabled="!canCommit || !!gitBusy" :loading="gitBusy === 'commit'" @click="gitAction('commit')"><GitCommitHorizontal :size="18" /> Fazer commit</UiButton>
-                                </UiTooltip>
-                                <UiTooltip :text="gitBusy === 'pull' ? null : gitHint('pull')">
-                                    <UiButton size="sm" :disabled="!canPull || !!gitBusy" :loading="gitBusy === 'pull'" @click="gitAction('pull')"><CloudDownload :size="18" /> Pull remote</UiButton>
-                                </UiTooltip>
-                                <UiTooltip :text="gitBusy === 'push' ? null : gitHint('push')">
-                                    <UiButton size="sm" :disabled="!canPush || !!gitBusy" :loading="gitBusy === 'push'" @click="gitAction('push')"><CloudUpload :size="18" /> Push GitHub</UiButton>
-                                </UiTooltip>
-                            </div>
-                            <p v-if="gitBusy" class="mt-2 text-xs text-ink-700">{{ gitBusy === 'commit' ? 'A IA está organizando as alterações em commits…' : gitBusy === 'pull' ? 'Trazendo o código do GitHub…' : 'Sincronizando com o GitHub…' }} Isso pode levar alguns minutos.</p>
-                            <p v-if="!git.ai || !git.token" class="mt-2 text-xs text-ink-700">
-                                Configure em
-                                <Link v-if="has('superadmin.integrations')" :href="route('superadmin.integrations.index', { tab: !git.ai ? 'anthropic' : 'github' })" class="text-accent-600 hover:underline">Integrações</Link
-                                ><template v-else>Integrações</template>: {{ [!git.ai ? 'Provedor de IA (commits)' : '', !git.token ? 'GitHub (push)' : ''].filter(Boolean).join(' e ') }}.
-                            </p>
+                            <p v-if="git.required && !gitSynced" class="mt-2 text-xs text-ink-700">Faça o commit e o push no servidor e clique em Verificar GitHub.</p>
                         </template>
                     </template>
-                    <UiAlert v-if="gitMessage" :tone="gitMessage.tone" class="mt-3">
-                        {{ gitMessage.text }}
-                        <ul v-if="gitMessage.items?.length" class="mt-1 list-disc pl-4 text-xs">
-                            <li v-for="i in gitMessage.items" :key="i">{{ i }}</li>
-                        </ul>
-                    </UiAlert>
+                    <UiAlert v-if="gitMessage" :tone="gitMessage.tone" class="mt-3">{{ gitMessage.text }}</UiAlert>
                 </section>
                 <div class="grid grid-cols-2 gap-3">
                     <UiInput :model-value="d.details.app_version" label="Versão atual" disabled />
                     <UiInput v-model="releaseForm.version" label="Nova versão" required placeholder="1.0.1" :error="releaseForm.errors.version" help="Formato MAIOR.MENOR.CORREÇÃO" />
                 </div>
-                <UiAlert v-if="generateError" tone="danger">{{ generateError }}</UiAlert>
                 <UiTextarea
                     v-model="releaseForm.notes"
                     label="Notas da revisão"
@@ -628,11 +505,6 @@ const showGitFiles = ref(false);
                     :error="releaseForm.errors.notes"
                     placeholder="Resumo da versão: objetivo, impacto para os usuários, observações."
                 />
-                <div class="-mt-2 flex flex-wrap items-center gap-2">
-                    <UiTooltip :text="generating === 'notes' ? null : generateHint">
-                        <UiButton size="sm" :disabled="!d.ai.configured || !!generating" :loading="generating === 'notes'" @click="generate('notes')"><Sparkles :size="18" /> Gerar Notas da revisão</UiButton>
-                    </UiTooltip>
-                </div>
                 <UiTextarea
                     v-model="releaseForm.changes"
                     label="Alterações realizadas"
@@ -642,26 +514,13 @@ const showGitFiles = ref(false);
                     help="Uma alteração por linha. Vai para o CHANGELOG.md e o histórico."
                     placeholder="Logotipo do sistema por upload (PNG/SVG)&#10;Correção no envio de e-mails"
                 />
-                <div class="-mt-2 flex flex-wrap items-center gap-2">
-                    <UiTooltip :text="generating === 'changes' ? null : generateHint">
-                        <UiButton size="sm" :disabled="!d.ai.configured || !!generating" :loading="generating === 'changes'" @click="generate('changes')"><Sparkles :size="18" /> Gerar Alterações realizadas</UiButton>
-                    </UiTooltip>
-                </div>
-                <p class="text-xs text-ink-700">
-                    <template v-if="d.ai.configured">Textos gerados com {{ d.ai.model }} (esforço {{ d.ai.effort }}) a partir dos commits e alterações desde a última versão. Revise antes de confirmar.</template>
-                    <template v-else
-                        >Para gerar os textos com IA, configure a OpenAI ou a Anthropic em
-                        <Link v-if="has('superadmin.integrations')" :href="route('superadmin.integrations.index', { tab: d.ai.model?.toLowerCase().startsWith('gpt-') ? 'openai' : 'anthropic' })" class="text-accent-600 hover:underline">Integrações</Link
-                        ><template v-else>Integrações</template>.</template
-                    >
-                </p>
             </form>
             <template #footer>
                 <UiButton variant="ghost" @click="releaseOpen = false">Cancelar</UiButton>
-                <UiTooltip :text="gitReady ? null : 'Faça commit e push antes de alterar a versão'"><UiButton type="submit" form="release-form" variant="primary" class="max-sm:w-full" :loading="releaseForm.processing" :disabled="!gitReady || !!gitBusy"><Rocket :size="20" /> Alterar versão e fazer redeploy</UiButton></UiTooltip>
+                <UiTooltip :text="gitReady ? null : 'Faça commit e push no servidor antes de alterar a versão'"><UiButton type="submit" form="release-form" variant="primary" class="max-sm:w-full" :loading="releaseForm.processing" :disabled="!gitReady"><Rocket :size="20" /> Alterar versão e fazer redeploy</UiButton></UiTooltip>
             </template>
         </UiModal>
-        <!-- Depois do modal da versão: a confirmação do pull, do push e de substituir o texto abre por cima dele. -->
+        <!-- Depois do modal da versão: as confirmações abrem por cima dele. -->
         <ConfirmDialog v-model:request="confirmRequest" />
     </section>
 </template>

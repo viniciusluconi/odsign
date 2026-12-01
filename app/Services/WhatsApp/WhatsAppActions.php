@@ -20,10 +20,7 @@ use App\Support\ShortLink;
  * (boas-vindas, primeiro envio, limite do plano, pedido e plano), e para quem conversou pelo chat do site e não se
  * cadastrou (as etapas lead_*). As de marketing não vão para quem pediu para parar (MarketingConsent); nenhuma conta
  * na cota do plano.
- *
- * Atendimento: a resposta da equipe no chat do site vai pelo WhatsApp informado no chat quando a pessoa saiu dele
- * (support_reply, utilidade).
- */
+ * */
 final class WhatsAppActions
 {
     /** @var array<string, array{label: string, example: string, button?: bool, media?: bool}> */
@@ -56,7 +53,7 @@ final class WhatsAppActions
         'parceiro' => ['label' => 'Parceiro que indicou a conta', 'example' => 'Contabilidade Exemplo'],
     ];
 
-    public const GROUPS = ['account' => 'Conta e acesso', 'signing' => 'Destinatários do documento', 'support' => 'Atendimento', 'relationship' => 'Relacionamento com clientes'];
+    public const GROUPS = ['account' => 'Conta e acesso', 'signing' => 'Destinatários do documento', 'relationship' => 'Relacionamento com clientes'];
 
     /** Mensagens fora das ações (respostas automáticas e as do Chat: equipe, modelo enviado pela equipe e IA). */
     public const OTHER_LABELS = ['relationship_reply' => 'Resposta automática', 'chat_reply' => 'Resposta da equipe', 'chat_template' => 'Modelo enviado pela equipe', 'chat_ai' => 'Resposta da IA'];
@@ -153,16 +150,6 @@ final class WhatsAppActions
             'recommended' => 'odsign_concluido',
             'keywords' => ['concluido', 'completed'],
             'avoid' => ['sender', 'remetente', 'primeira_conclusao'],
-        ],
-        'support_reply' => [
-            'group' => 'support',
-            'label' => 'Resposta da equipe no chat do site',
-            'description' => 'Quando a equipe responde no chat do site e a pessoa não está com ele aberto, a resposta vai para o WhatsApp que ela informou no chat (no máximo um aviso a cada 30 minutos por conversa). Se ela responder, a conversa continua pelo WhatsApp.',
-            'category' => 'UTILITY',
-            'variables' => ['nome', 'resposta'],
-            'quota' => false,
-            'recommended' => 'odsign_resposta_atendimento',
-            'keywords' => ['resposta_atendimento', 'atendimento'],
         ],
         'welcome' => [
             'group' => 'relationship',
@@ -423,11 +410,6 @@ final class WhatsAppActions
                 'body' => "Olá, {{nome}}. O documento *{{documento}}* foi assinado por todos os participantes no {$app}. Toque no botão abaixo para baixar a via assinada e o certificado de conclusão.",
                 'footer' => $footer,
                 'button_text' => 'Baixar documento',
-            ],
-            'odsign_resposta_atendimento' => [
-                'label' => 'Resposta da equipe no chat do site',
-                'category' => 'UTILITY',
-                'body' => "Olá, {{nome}}! A equipe do *{$app}* respondeu a sua mensagem no chat do site:\n\n{{resposta}}\n\nPara continuar a conversa, é só responder por aqui.",
             ],
         ];
     }

@@ -1,5 +1,7 @@
 # Suporte por IA em todos os canais (proposta de 12/11/2026)
 
+> **Histórico.** Em 01/12/2026, por decisão do dono, saíram o assistente de IA (WhatsApp, app e site), o chat do app (painel Ajuda) e o chat do site e da central de ajuda. O Atendimento ficou só com o WhatsApp, com a equipe e as respostas automáticas, sem IA (`docs/modulos/superadmin-support.md`). Este documento fica como registro da proposta e do que foi feito até lá; nada do que ele descreve vale para o código atual.
+
 Proposta para melhorar o assistente de IA do WhatsApp e levar a mesma IA para o site, a central de ajuda e o app,
 com todas as conversas no mesmo Chat do Superadmin. Só a fase 0 foi implementada (13/11/2026, seção 9); o resto é o
 estudo, com o que o código permitia em 12/11/2026, o que os outros SaaS fazem e as decisões que ficam com você

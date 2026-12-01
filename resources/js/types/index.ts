@@ -24,11 +24,6 @@ export interface SharedProps {
     notifications: { unseen: number; unread: number } | null;
     /** WhatsApp da plataforma: celular obrigatório nos cadastros quando a confirmação pelo WhatsApp é exigida. */
     platform: { phone_required: boolean } | null;
-    /**
-     * Painel Ajuda: chat com o atendimento (só para quem pode usar), mensagens ainda não vistas e a central de ajuda (o
-     * site ligado). Null para visitante, Superadmin e no "acessar como".
-     */
-    support: { chat: boolean; unread: number; docs: boolean } | null;
     /** Superadmin › Atendimento: conversas aguardando a equipe (null sem o módulo superadmin.support). */
     support_waiting?: number | null;
     flash: {

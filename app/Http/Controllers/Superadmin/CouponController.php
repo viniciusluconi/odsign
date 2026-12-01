@@ -56,7 +56,6 @@ class CouponController extends Controller
                 'plan_ids' => array_values(array_map('intval', $c->plan_ids ?? [])),
                 'plan_names' => collect($c->plan_ids ?? [])->map(fn ($id) => $names[(int) $id] ?? null)->filter()->values(),
                 'cycles' => array_values($c->cycles ?? []),
-                'assistant' => $c->assistant,
                 'active' => $c->active,
                 'used' => (int) $c->redemptions_count,
                 'held' => (int) $c->held_count,
@@ -142,7 +141,6 @@ class CouponController extends Controller
             'plan_ids.*' => ['integer', Rule::in($planIds)],
             'cycles' => ['sometimes', 'nullable', 'array'],
             'cycles.*' => [Rule::in(array_keys(Coupon::CYCLES))],
-            'assistant' => ['sometimes', 'boolean'],
             'active' => ['sometimes', 'boolean'],
         ];
         if (! $coupon) {
@@ -191,7 +189,7 @@ class CouponController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
-        $coupon = Coupon::create($data + ['active' => true, 'assistant' => false, 'created_by' => $request->user()->id]);
+        $coupon = Coupon::create($data + ['active' => true, 'created_by' => $request->user()->id]);
 
         return back()->with('success', 'Cupom '.$coupon->code.' criado.');
     }

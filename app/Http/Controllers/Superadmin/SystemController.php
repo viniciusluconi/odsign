@@ -7,8 +7,6 @@ use App\Mail\EnvelopeNotification;
 use App\Models\ActivityLog;
 use App\Models\AppRelease;
 use App\Models\Setting;
-use App\Services\Ai\AiRouting;
-use App\Services\Ai\AnthropicService;
 use App\Services\Deploy\ReleaseService;
 use App\Services\Storage\DocumentStorageException;
 use App\Services\SystemInfo;
@@ -66,11 +64,6 @@ class SystemController extends Controller
             'actions' => self::ACTIONS,
             'maintenanceSecret' => session('maintenanceSecret'),
             'deployAgent' => $releases->agentInstalled(),
-            'ai' => (function () {
-                $ai = AiRouting::operator(request()->user()->id);
-
-                return ['configured' => $ai->configured(), 'model' => AnthropicService::MODELS[$ai->model()] ?? $ai->model(), 'effort' => $ai->effort()];
-            })(),
             'releases' => AppRelease::with('requester:id,name')->latest('id')->limit(20)->get()->map(fn (AppRelease $r) => [
                 'id' => $r->id,
                 'version' => $r->version,

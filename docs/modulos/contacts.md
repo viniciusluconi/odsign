@@ -24,7 +24,7 @@ se completa sozinha no envio pela tela Preparar e depois da assinatura.
 | `resources/js/Pages/Contacts/Index.vue` | Tabela (avatar, nome, e-mail, celular, CPF ou CNPJ, empresa; colunas secundárias escondidas no celular), pesquisa, abas **Todos** e **Lixeira** (a pesquisa segue na troca), seleção em lote, gaveta **Adicionar/Editar contato** e, no menu da linha, **Enviar documento**, **Ver envelopes** (a lista de Envelopes pelo e-mail ou pelo nome, em qualquer data), **Editar** e **Excluir** (na Lixeira, só **Restaurar**). |
 | `resources/js/Pages/Envelopes/Prepare.vue` + `UiAutocomplete` | Sugestões do campo **Nome** (**Contato** / **Envio recente**), ligação do destinatário (`linked`, `autoLink` ao sair do campo) e **Adicionar aos contatos** em **Mais opções**. |
 | `resources/js/Layouts/AppLayout.vue`, `GlobalSearch.vue` | Item **Contatos** do menu (com a funcionalidade e com conta) e grupo da busca global. |
-| Ajuda e assistente | artigo `organizacao/contatos` da central (no site, fora deste repositório); referência do assistente `resources/assistant/referencia/contatos.md` (`ProductReference`, área `contatos`). |
+| Ajuda | artigo `organizacao/contatos` da central (no site, fora deste repositório). A referência do assistente (`resources/assistant/referencia/contatos.md`, `ProductReference`) saiu com o assistente em 01/12/2026. |
 
 ## Regras importantes
 

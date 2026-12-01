@@ -203,8 +203,8 @@ class WhatsAppJourneyTest extends TestCase
         $this->assertSame('rastreio', WhatsappTemplate::where('name', 'odsign_ajuda')->first()->variables['button.0']);
         // Cada ação de relacionamento já fica com o seu modelo (espera a Meta aprovar).
         $this->assertSame('odsign_limite_atingido', app(WhatsAppService::class)->action('limit_reached')->template->name);
-        // O "Criar modelos recomendados" continua só com os 4 de assinatura e a resposta da equipe no chat do site.
-        $this->assertCount(5, WhatsAppActions::recommended());
+        // O "Criar modelos recomendados" continua só com os 4 de assinatura.
+        $this->assertCount(4, WhatsAppActions::recommended());
     }
 
     // ---------------------------------------------------------------- aceite e boas-vindas

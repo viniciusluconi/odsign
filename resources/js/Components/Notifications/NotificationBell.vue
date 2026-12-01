@@ -8,7 +8,7 @@ import UiTooltip from '@/Components/ui/UiTooltip.vue';
 import NotificationList from './NotificationList.vue';
 import { applySummary, markAllRead, markSeen, refreshSummary, summary, titleWithCount, useNotificationFeed, type NotificationFilter } from '@/lib/notifications';
 import { badgeLabel } from '@/lib/format';
-import { PANEL_EVENT } from '@/lib/support';
+import { PANEL_EVENT } from '@/lib/panels';
 
 /**
  * Sino do cabeçalho (app e Superadmin). O contador mostra as novas desde a última abertura ("9+" a partir de 10) e zera

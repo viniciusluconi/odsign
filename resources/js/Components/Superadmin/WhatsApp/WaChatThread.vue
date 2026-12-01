@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { ArrowLeft, Ban, Bot, Building2, Check, CheckCheck, CircleAlert, CircleCheck, CircleHelp, Clock, FileText, Globe, Headset, IdCard, Mail, Maximize2, Minimize2, Pencil, SendHorizontal, ShieldCheck, Smartphone, Star, UserPlus, UserRound, Zap } from '@/icons';
-import UiAlert from '@/Components/ui/UiAlert.vue';
+import { ArrowLeft, Ban, Bot, Building2, Check, CheckCheck, CircleAlert, Clock, FileText, Headset, IdCard, Maximize2, Minimize2, Pencil, SendHorizontal, ShieldCheck, UserPlus, UserRound, Zap } from '@/icons';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
 import UiBadge from '@/Components/ui/UiBadge.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
@@ -13,18 +12,17 @@ import { useFeature } from '@/composables/useFeature';
 import { formatDate, formatDateTime, formatTime } from '@/lib/format';
 import WaChatComposer from './WaChatComposer.vue';
 import WaChatMedia from './WaChatMedia.vue';
-import { CHANNEL_LABELS, modeBadge, waDay, waFormat, type WaChatItem, type WaChatThread, type WaMediaRules, type WaQuickReply } from './types';
+import { modeBadge, waDay, waFormat, type WaChatItem, type WaChatThread, type WaMediaRules, type WaQuickReply } from './types';
 
 /**
- * Conversa aberta no Chat: quem é (contato, cadastro, conta, identidade confirmada), quem atende (IA ou equipe, com os
- * botões Assumir e Devolver para a IA), as mensagens com os arquivos e a situação de entrega, e a resposta da equipe:
- * texto, emoji e arquivo só dentro da janela de 24 h da Meta; fora dela (e para começar a conversa), um modelo
- * aprovado. Arquivo arrastado para a conversa vai para a caixa de mensagem. Os dados e as ações ficam no WaChat.
- * Chat do app (painel Ajuda): sem janela, só texto; o cabeçalho mostra a tela de onde a pessoa escreveu e se ela está
- * com o painel aberto. Conversa ligada a um usuário (qualquer canal): o resumo da conta, com o "Acessar como", fica ao
+ * Conversa aberta no Chat: quem é (contato, cadastro, conta, identidade confirmada), quem atende (as respostas
+ * automáticas ou a equipe, com os botões Assumir e Devolver para o automático), as mensagens com os arquivos e a situação
+ * de entrega, e a resposta da equipe: texto, emoji e arquivo só dentro da janela de 24 h da Meta; fora dela (e para
+ * começar a conversa), um modelo aprovado. Arquivo arrastado para a conversa vai para a caixa de mensagem. Os dados e as
+ * ações ficam no WaChat. Conversa ligada a um usuário: o resumo da conta, com o "Acessar como", fica ao
  * lado (no WaChat, a partir do 2xl) ou no botão Resumo da conta do cabeçalho (emite `summary`).
  */
-const props = defineProps<{ thread: WaChatThread; assistantActive: boolean; me: number; busy: string | null; error: string | null; loadingOlder: boolean; full: boolean; replies: WaQuickReply[]; media: WaMediaRules }>();
+const props = defineProps<{ thread: WaChatThread; me: number; busy: string | null; error: string | null; loadingOlder: boolean; full: boolean; replies: WaQuickReply[]; media: WaMediaRules }>();
 const emit = defineEmits<{
     back: [];
     send: [string];
@@ -42,19 +40,7 @@ const emit = defineEmits<{
 const { has } = useFeature();
 
 const c = computed(() => props.thread.conversation);
-const isApp = computed(() => c.value.channel === 'app');
-const isSite = computed(() => c.value.channel === 'site');
-/** App e site: o chat da própria plataforma (só texto, a qualquer hora, sem modelos nem janela de 24 h). */
-const isPanel = computed(() => isApp.value || isSite.value);
-const site = computed(() => c.value.site);
-/** Origem da conversa do site: página, referência e UTM. */
-const siteOrigin = computed(() => {
-    const s = site.value;
-    if (!s) return [];
-    const utm = s.utm ? [s.utm.source, s.utm.medium, s.utm.campaign].filter(Boolean).join(' / ') : '';
-    return [s.page && `Começou em ${s.page}`, s.referrer && `veio de ${s.referrer}`, utm && `UTM ${utm}`].filter(Boolean) as string[];
-});
-const badge = computed(() => modeBadge(c.value, props.assistantActive, props.me));
+const badge = computed(() => modeBadge(c.value, props.me));
 // Sem nome, o título é o próprio número (ou "Sem número…" de quem só tem o BSUID), igual ao campo phone.
 const hasName = computed(() => !c.value.title.startsWith('+') && c.value.title !== c.value.phone);
 const firstName = computed(() => (hasName.value ? c.value.title.trim().split(/\s+/)[0] : null));
@@ -90,9 +76,9 @@ const dragging = ref(false);
 function onDrop(e: DragEvent) {
     dragging.value = false;
     const file = e.dataTransfer?.files?.[0];
-    if (file && c.value.window_open && !isPanel.value) composer.value?.attach(file);
+    if (file && c.value.window_open) composer.value?.attach(file);
 }
-const onDragOver = (e: DragEvent) => (dragging.value = c.value.window_open && !isPanel.value && !!e.dataTransfer?.types.includes('Files'));
+const onDragOver = (e: DragEvent) => (dragging.value = c.value.window_open && !!e.dataTransfer?.types.includes('Files'));
 function onDragLeave(e: DragEvent) {
     if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) dragging.value = false;
 }
@@ -133,8 +119,6 @@ const statusColor = (it: WaChatItem) => (it.status === 'read' ? 'text-accent-600
 const SHADOW = 'shadow-[0_1px_0.5px_rgba(14,19,47,0.13)]';
 
 const windowText = computed(() => {
-    if (isApp.value) return c.value.online ? 'Com o painel Ajuda aberto agora' : c.value.last_seen_at ? `Viu o painel pela última vez em ${formatDateTime(c.value.last_seen_at)}` : 'Chat do app';
-    if (isSite.value) return c.value.online ? 'Com o chat do site aberto agora' : c.value.last_seen_at ? `Viu o chat do site pela última vez em ${formatDateTime(c.value.last_seen_at)}` : 'Chat do site';
     if (!c.value.has_inbound) return 'Esta pessoa ainda não escreveu: aqui fica o histórico do que foi enviado.';
     if (c.value.window_open) return `Janela de 24 h aberta até ${formatDateTime(c.value.window_ends_at)}`;
     return `Janela de 24 h fechada desde ${formatDateTime(c.value.window_ends_at)}`;
@@ -155,39 +139,20 @@ const windowText = computed(() => {
                     </UiButton>
                 </p>
                 <p class="truncate text-xs text-ink-700">
-                    <template v-if="isPanel">{{ c.phone }} · {{ CHANNEL_LABELS[c.channel] }}</template>
-                    <template v-else>{{ c.phone }}<template v-if="c.profile_name"> · ~{{ c.profile_name }}</template><template v-if="c.number"> · pelo número {{ c.number }}</template></template>
+                    {{ c.phone }}<template v-if="c.profile_name"> · ~{{ c.profile_name }}</template><template v-if="c.number"> · pelo número {{ c.number }}</template>
                 </p>
             </div>
-            <span v-if="c.rating" class="inline-flex items-center gap-0.5 text-sm text-ink-700" v-tooltip="'Nota do último atendimento'"><Star :size="16" class="shrink-0 text-warning-600" aria-hidden="true" />{{ c.rating }}</span>
-            <UiBadge v-if="c.closed && c.has_inbound" tone="neutral">Atendimento encerrado</UiBadge>
-            <UiBadge v-else :tone="badge.tone">{{ badge.label }}</UiBadge>
+            <UiBadge :tone="badge.tone">{{ badge.label }}</UiBadge>
             <UiButton v-if="thread.summary" icon size="sm" variant="ghost" class="2xl:hidden" aria-label="Resumo da conta" v-tooltip="'Resumo da conta'" @click="emit('summary')"><IdCard :size="20" /></UiButton>
             <!-- Aguardando a equipe (com a equipe, sem ninguém): assumir ou devolver; com alguém, só devolver. -->
             <UiButton v-if="c.mode === 'ai' || !c.assignee" size="sm" variant="primary" :loading="busy === 'take'" @click="emit('take')"><Headset :size="18" />Assumir conversa</UiButton>
-            <UiButton v-if="c.mode !== 'ai'" size="sm" :loading="busy === 'release'" @click="emit('release')"><Bot :size="18" />{{ assistantActive ? 'Devolver para a IA' : 'Devolver para o automático' }}</UiButton>
+            <UiButton v-if="c.mode !== 'ai'" size="sm" :loading="busy === 'release'" @click="emit('release')"><Zap :size="18" />Devolver para o automático</UiButton>
             <!-- Celular: com a conversa aberta a lista some, então a tela cheia também fica aqui. -->
             <UiButton icon size="sm" variant="ghost" class="lg:hidden" :aria-label="full ? 'Sair da tela cheia' : 'Tela cheia'" @click="emit('fullscreen')"><component :is="full ? Minimize2 : Maximize2" :size="20" /></UiButton>
         </header>
 
         <div class="flex flex-wrap gap-x-5 gap-y-1 border-b border-ink-100 px-4 py-2 text-xs text-ink-700">
-            <span v-if="isApp && c.verified_user" class="inline-flex items-center gap-1 text-success-600"><ShieldCheck :size="16" class="shrink-0" />Logado no app: {{ c.verified_user.name }} · {{ c.verified_user.email }}</span>
-            <span v-else-if="c.verified_user" class="inline-flex items-center gap-1 text-success-600"><ShieldCheck :size="16" class="shrink-0" />Identidade confirmada: {{ c.verified_user.name }} · {{ c.verified_user.email }}</span>
-            <!-- Site: o nome e o WhatsApp do chat só valem depois do código; o cadastro do mesmo celular aparece como pista. -->
-            <span v-else-if="isSite && c.user" class="inline-flex items-center gap-1">
-                <UserRound :size="16" class="shrink-0" />WhatsApp do cadastro de
-                <Link v-if="has('superadmin.users')" :href="route('superadmin.users.show', c.user.id)" class="text-accent-600 hover:underline">{{ c.user.name }}</Link>
-                <template v-else>{{ c.user.name }}</template>
-                (identidade não confirmada)
-            </span>
-            <span v-else-if="isSite && site?.contact_user" class="inline-flex items-center gap-1">
-                <UserRound :size="16" class="shrink-0" />Contato do cadastro de
-                <Link v-if="has('superadmin.users')" :href="route('superadmin.users.show', site.contact_user.id)" class="text-accent-600 hover:underline">{{ site.contact_user.name }}</Link>
-                <template v-else>{{ site.contact_user.name }}</template>
-                (não confirmado nesta conversa)
-            </span>
-            <span v-else-if="isSite && site?.phone" class="inline-flex items-center gap-1"><Smartphone :size="16" class="shrink-0" />Nome e WhatsApp informados no chat, não confirmados</span>
-            <span v-else-if="isSite" class="inline-flex items-center gap-1"><Mail :size="16" class="shrink-0" />E-mail do formulário, não confirmado</span>
+            <span v-if="c.verified_user" class="inline-flex items-center gap-1 text-success-600"><ShieldCheck :size="16" class="shrink-0" />Identidade confirmada: {{ c.verified_user.name }} · {{ c.verified_user.email }}</span>
             <span v-else-if="c.user" class="inline-flex items-center gap-1">
                 <UserRound :size="16" class="shrink-0" />Celular do cadastro de
                 <Link v-if="has('superadmin.users')" :href="route('superadmin.users.show', c.user.id)" class="text-accent-600 hover:underline">{{ c.user.name }}</Link>
@@ -201,22 +166,8 @@ const windowText = computed(() => {
                 <template v-if="c.account_info.plan"> · {{ c.account_info.plan }}</template>
                 <template v-if="c.account_info.status !== 'active'"> · suspensa</template>
             </span>
-            <span v-if="isApp && c.screen" class="inline-flex items-center gap-1"><CircleHelp :size="16" class="shrink-0" />Tela: {{ c.screen }}</span>
-            <template v-if="isSite && site">
-                <span v-if="site.phone" class="inline-flex items-center gap-1"><Smartphone :size="16" class="shrink-0" />{{ site.phone }}</span>
-                <span v-if="site.email" class="inline-flex items-center gap-1"><Mail :size="16" class="shrink-0" />{{ site.email }}</span>
-                <span v-if="site.company" class="inline-flex items-center gap-1"><Building2 :size="16" class="shrink-0" />{{ site.company }}</span>
-                <span v-if="site.offers === 'accepted'" class="inline-flex items-center gap-1 text-success-600"><CircleCheck :size="16" class="shrink-0" />Aceitou ofertas pelo WhatsApp</span>
-                <span v-else-if="site.offers === 'declined'" class="inline-flex items-center gap-1"><Ban :size="16" class="shrink-0" />Não quer ofertas</span>
-                <span v-if="site.reply_notice === 'none'" class="inline-flex items-center gap-1 text-warning-600" v-tooltip="'Aprove o modelo da ação Resposta da equipe no chat do site (Superadmin › WhatsApp › Mensagens).'"><CircleAlert :size="16" class="shrink-0" />Fora do chat, a pessoa não é avisada da resposta</span>
-                <span v-else class="inline-flex items-center gap-1"><SendHorizontal :size="16" class="shrink-0" />Fora do chat, a resposta vai {{ site.reply_notice === 'whatsapp' ? 'pelo WhatsApp' : 'por e-mail' }}</span>
-                <span v-if="siteOrigin.length" class="inline-flex min-w-0 items-center gap-1"><Globe :size="16" class="shrink-0" /><span class="truncate" v-tooltip.truncated="siteOrigin.join(' · ')">{{ siteOrigin.join(' · ') }}</span></span>
-                <span v-if="site.conversations > 1">{{ site.conversations }} conversas {{ site.phone ? 'com este WhatsApp' : 'com este e-mail' }}</span>
-            </template>
             <span class="inline-flex items-center gap-1"><Clock :size="16" class="shrink-0" />{{ windowText }}</span>
         </div>
-
-        <UiAlert v-if="c.handoff_reason && c.mode === 'human' && !c.assignee" tone="warning" title="Aguardando a equipe" class="mx-4 mt-3">{{ c.handoff_reason }}</UiAlert>
 
         <!--
             Conversa no formato do WhatsApp para computador: fundo liso (sem os desenhos), balões com o "rabinho" no primeiro
@@ -252,9 +203,8 @@ const windowText = computed(() => {
                             <component :is="SOURCE_ICON[it.source ?? 'template']" :size="16" class="shrink-0" aria-hidden="true" />{{ it.label }}<template v-if="it.account"> · {{ it.account }}</template
                             ><template v-if="it.source === 'team' && it.template"> · modelo {{ it.template }}</template>
                         </p>
-                        <!-- O rótulo do botão só quando difere do texto (no app, Falar com a equipe já é o próprio texto). -->
+                        <!-- O rótulo do botão só quando difere do texto. -->
                         <p v-else-if="(it.intent && it.intent !== it.text) || (!it.intent && it.type_label && !it.media)" class="text-[13px] leading-[22px] font-medium text-ink-700">{{ it.intent ?? it.type_label }}</p>
-                        <p v-if="it.kind === 'in' && (it.screen || it.page)" class="text-[11px] leading-4 text-ink-500">{{ it.screen ?? it.page }}</p>
                         <WaChatMedia v-if="it.media" :media="it.media" />
                         <!-- A hora fica na última linha do texto quando cabe; senão, desce para uma linha própria, à direita. -->
                         <div class="flow-root break-words text-ink-900">
@@ -290,7 +240,6 @@ const windowText = computed(() => {
                 :replies="replies"
                 :media="media"
                 :first-name="firstName"
-                :text-only="isPanel"
                 @send="(t) => emit('send', t)"
                 @media="(m) => emit('media', m)"
                 @template="emit('template')"

@@ -53,7 +53,7 @@ class FeatureManager
         // área superadmin
         ['key' => 'superadmin.accounts', 'name' => 'Superadmin: Contas', 'area' => 'superadmin'],
         ['key' => 'superadmin.users', 'name' => 'Superadmin: Usuários', 'area' => 'superadmin'],
-        // Atendimento: conversas do WhatsApp, do app e do site e o assistente de IA, sem as credenciais das Integrações.
+        // Atendimento: conversas do WhatsApp, sem as credenciais das Integrações.
         ['key' => 'superadmin.support', 'name' => 'Superadmin: Atendimento', 'area' => 'superadmin'],
         ['key' => 'superadmin.plans', 'name' => 'Superadmin: Planos', 'area' => 'superadmin'],
         ['key' => 'superadmin.billing', 'name' => 'Superadmin: Cobranças', 'area' => 'superadmin'],

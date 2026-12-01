@@ -1,16 +1,10 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3';
 import { X, ArrowLeft } from '@/icons';
 import { useWorkspaceAppearance } from '@/composables/useWorkspaceAppearance';
 import UiStepper from '@/Components/ui/UiStepper.vue';
 import UiToaster from '@/Components/ui/UiToaster.vue';
-import HelpFab from '@/Components/Support/HelpFab.vue';
-import HelpPanel from '@/Components/Support/HelpPanel.vue';
-import { support, toggleSupport } from '@/lib/support';
 
-// Preparar: o botão flutuante da Ajuda só no computador (no celular ele cobriria os botões do fluxo). No celular, as ações
-// (slot `actions`) saem do cabeçalho e vão para a barra de baixo, ao alcance do polegar.
-const page = usePage();
+// Preparar: no celular, as ações (slot `actions`) saem do cabeçalho e vão para a barra de baixo, ao alcance do polegar.
 useWorkspaceAppearance();
 
 defineProps<{ steps: { label: string; href?: string }[]; current: number; backHref?: string }>();
@@ -36,8 +30,6 @@ const emit = defineEmits<{ close: [] }>();
         <div v-if="$slots.actions" class="flex shrink-0 items-center gap-2 border-t border-panel-edge bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden [&>*:last-child]:flex-1">
             <slot name="actions" />
         </div>
-        <HelpPanel v-if="page.props.support" />
-        <HelpFab v-if="page.props.support" :open="support.open" :unread="support.unread" controls="painel-ajuda" class="max-lg:hidden" @toggle="toggleSupport()" />
         <UiToaster />
     </div>
 </template>

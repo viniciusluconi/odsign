@@ -12,11 +12,9 @@ use App\Services\Consent\MarketingConsent;
 use App\Services\Journeys\JourneyService;
 use App\Services\Notifications\PlatformAlerts;
 use App\Services\Notifier;
-use App\Services\Support\AppSupport;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -36,12 +34,6 @@ use Illuminate\Support\Str;
  * equipe responde em Superadmin › Atendimento. Quem ativou nome de usuário no WhatsApp pode chegar sem o número, só
  * com o BSUID (from_user_id): a mensagem entra na conversa do BSUID e as respostas vão para ele.
  *
- * - Assistente de IA ligado (SupportAssistant) e conversa com a IA: pedidos de ajuda, texto livre e a nota do
- *   atendimento vão para a IA, que resolve o atendimento sem passar para a equipe; se ela falhar (erro, recusa, sem
- *   texto ou a Meta não aceitou a resposta), sai a confirmação automática e a equipe recebe o aviso por e-mail (pode
- *   assumir pelo Chat). Conversa travada por outra resposta ou pelo lembrete: a fila tenta de novo e, se desistir, sai
- *   a confirmação com o aviso (giveUp). Quem pede para falar com alguém ("Quero ajuda", "Falar com alguém") recebe a
- *   resposta da IA e a equipe recebe o aviso no sino e por e-mail ("a IA continua atendendo" só quando ela respondeu).
  * - Conversa com a equipe (alguém assumiu): nada automático sai, só a confirmação do SAIR.
  */
 class WhatsAppInbound
@@ -180,11 +172,7 @@ class WhatsAppInbound
             $conversation->forceFill(['marketing_stopped_at' => now()])->save();
         }
         if (! in_array($type, self::SILENT, true)) {
-            // Com a IA, espera alguns segundos: quem manda várias mensagens seguidas recebe uma resposta só.
-            $job = AnswerWhatsAppReply::dispatch($reply->id);
-            if (app(SupportAssistant::class)->handles($conversation, $intent)) {
-                $job->delay(now()->addSeconds(SupportAssistant::DEBOUNCE_SECONDS));
-            }
+            AnswerWhatsAppReply::dispatch($reply->id);
         }
         if (! empty($media['id'])) {
             try {
@@ -233,57 +221,23 @@ class WhatsAppInbound
         };
     }
 
-    /**
-     * Resposta (IA ou automática) e aviso ao suporte (chamado pela fila). Com a conversa travada pela IA (outra
-     * resposta ou o lembrete), lança AssistantBusyException sem marcar a mensagem: a fila tenta de novo.
-     */
+    /** Resposta automática e aviso ao suporte (chamado pela fila). */
     public function answer(WhatsappReply $reply): void
     {
         if ($reply->answered) {
             return;
         }
-        $conversation = $reply->conversation;
-        $assistant = app(SupportAssistant::class);
-        $aiFailed = false;
-        if ($this->teamAttending($reply, $assistant)) {
+        if ($this->teamAttending($reply)) {
             $reply->update(['answered' => true]);
 
             return;
         }
-        if ($conversation && $assistant->handles($conversation, (string) $reply->intent)) {
-            $outcome = $assistant->answer($reply);
-            if ($outcome === SupportAssistant::BUSY) {
-                throw new AssistantBusyException($reply->id);
-            }
-            if ($outcome !== SupportAssistant::FAILED) {
-                // Pediu para falar com alguém ("Quero ajuda", "Falar com alguém"): a equipe recebe o aviso no sino e
-                // por e-mail (pode assumir pelo Chat), dizendo que a IA continua atendendo só quando a resposta da IA
-                // saiu (esta ou a que considerou esta mensagem). Sem resposta da IA (limite por hora), o aviso comum;
-                // com a equipe já atendendo (assumiu enquanto a IA escrevia), nada.
-                if ($reply->intent === 'help') {
-                    $conversation->refresh();
-                    $aiAnswered = $outcome === SupportAssistant::SENT || (int) $conversation->answered_reply_id >= $reply->id;
-                    // Um aviso por resposta da IA: dois pedidos (o botão e a mesma frase digitada) cobertos pela mesma
-                    // resposta não mandam dois e-mails.
-                    $first = ! $aiAnswered || Cache::add('whatsapp-help-notice:'.$conversation->id.':'.(int) $conversation->answered_reply_id, true, now()->addHour());
-                    if (($aiAnswered || $conversation->mode === 'ai') && $first) {
-                        $this->notifySupport($reply, $aiAnswered);
-                    }
-                }
-                $reply->update(['answered' => true]);
-
-                return;
-            }
-            // A IA não conseguiu responder: confirmação automática e aviso técnico à equipe (que pode assumir pelo Chat).
-            $aiFailed = true;
-        }
-        $this->automatic($reply, $aiFailed);
+        $this->automatic($reply);
     }
 
     /**
-     * A fila desistiu da resposta (AnswerWhatsAppReply: erro, tempo esgotado ou a conversa travada demais): se a
-     * mensagem ainda está sem resposta, sai a confirmação automática e a equipe recebe o aviso, uma vez. Já respondida
-     * (também pela resposta da IA que considerou esta mensagem) ou com a equipe atendendo, nada sai.
+     * A fila desistiu da resposta (AnswerWhatsAppReply: erro ou tempo esgotado): se a mensagem ainda está sem resposta,
+     * sai a confirmação automática e a equipe recebe o aviso, uma vez. Já respondida ou com a equipe atendendo, nada sai.
      */
     public function giveUp(WhatsappReply $reply): void
     {
@@ -291,29 +245,27 @@ class WhatsAppInbound
         if ($reply->answered) {
             return;
         }
-        $conversation = $reply->conversation;
-        $assistant = app(SupportAssistant::class);
-        if (($conversation && (int) $conversation->answered_reply_id >= $reply->id) || $this->teamAttending($reply, $assistant)) {
+        if ($this->teamAttending($reply)) {
             $reply->update(['answered' => true]);
 
             return;
         }
-        $this->automatic($reply, $assistant->handles($conversation, (string) $reply->intent));
+        $this->automatic($reply, true);
     }
 
-    /** Equipe atendendo (alguém assumiu, ou a IA passou a conversa): nada automático, só a confirmação do SAIR. */
-    protected function teamAttending(WhatsappReply $reply, SupportAssistant $assistant): bool
+    /** Equipe atendendo (alguém assumiu a conversa): nada automático, só a confirmação do SAIR. */
+    protected function teamAttending(WhatsappReply $reply): bool
     {
         $c = $reply->conversation;
 
-        return $c && $c->mode === 'human' && $reply->intent !== 'optout' && ($c->assigned_to || $assistant->active());
+        return $c && $c->assigned_to && $reply->intent !== 'optout';
     }
 
     /**
-     * Resposta automática pelo número que recebeu a mensagem e aviso ao suporte. $aiFailed: a IA devia responder e não
-     * conseguiu (a confirmação sai sempre e a equipe recebe o aviso).
+     * Resposta automática pelo número que recebeu a mensagem e aviso ao suporte. $failed: a fila desistiu da resposta
+     * (a confirmação sai sempre e a equipe recebe o aviso).
      */
-    protected function automatic(WhatsappReply $reply, bool $aiFailed): void
+    protected function automatic(WhatsappReply $reply, bool $failed = false): void
     {
         $conversation = $reply->conversation;
         $settings = JourneyService::settings();
@@ -326,15 +278,15 @@ class WhatsAppInbound
             'positive' => 'Que bom! Obrigado por usar o *ODSign*.'.($settings['review_url'] !== '' ? ' Se puder, deixe a sua avaliação: '.$settings['review_url'] : ''),
             'neutral' => 'Obrigado! O que faltou para ser ótimo? Responda com uma frase.',
             'rating' => 'Obrigado pela avaliação!',
-            default => ! $aiFailed && $this->acknowledgedRecently($reply) ? null : "Recebemos a sua mensagem. Nossa equipe vai entrar em contato com você em {$hours}.",
+            default => ! $failed && $this->acknowledgedRecently($reply) ? null : "Recebemos a sua mensagem. Nossa equipe vai entrar em contato com você em {$hours}.",
         };
-        if (in_array($reply->intent, ['help', 'negative', 'text'], true) || $aiFailed) {
+        if (in_array($reply->intent, ['help', 'negative', 'text'], true) || $failed) {
             $this->notifySupport($reply);
         }
         // Para a conversa: o número ou, de quem usa nome de usuário e não mandou o número, o BSUID.
         $to = $conversation?->address() ?: (string) $reply->from;
         // No máximo 3 respostas automáticas por hora para a mesma pessoa (proteção contra conversa em loop com robôs):
-        // contam só as que saíram, não as mensagens que a IA respondeu (a confirmação de falha da IA sai sempre).
+        // contam só as que saíram.
         $sentLastHour = WhatsappMessage::where('action', 'relationship_reply')->where('created_at', '>=', now()->subHour())
             ->when($conversation, fn ($q) => $q->where('conversation_id', $conversation->id), fn ($q) => $q->where('to', $to))->count();
         if ($text && $to !== '' && ($sentLastHour < 3 || $reply->intent === 'optout')) {
@@ -355,11 +307,8 @@ class WhatsAppInbound
         return $reply->conversation_id ? WhatsappReply::where('conversation_id', $reply->conversation_id) : WhatsappReply::where('from', (string) $reply->from);
     }
 
-    /**
-     * E-mail aos Superadmins ativos com quem escreveu, a conta e a mensagem, com o botão para responder pelo Chat.
-     * $aiAnswering: pedido para falar com alguém em conversa que continua com a IA (a equipe pode assumir).
-     */
-    public function notifySupport(WhatsappReply $reply, bool $aiAnswering = false): void
+    /** E-mail aos Superadmins ativos com quem escreveu, a conta e a mensagem, com o botão para responder pelo Chat. */
+    public function notifySupport(WhatsappReply $reply): void
     {
         $user = $reply->user;
         $conversation = $reply->conversation;
@@ -376,14 +325,12 @@ class WhatsAppInbound
         // Sino da equipe (módulo Atendimento): junta as mensagens da mesma conversa enquanto ninguém abre o aviso. O e-mail
         // vai para as mesmas pessoas (quem pode abrir o Chat).
         app(PlatformAlerts::class)->whatsappSupport($reply);
-        $team = AppSupport::teamEmails();
+        $team = PlatformAlerts::supportEmails();
         foreach ($team as $to) {
             app(Notifier::class)->plain($to, 'WhatsApp: '.$label.($user ? ' de '.$user->name : ''), $label.' pelo WhatsApp', [], $url ? 'Responder no Chat' : null, $url, null, [
                 'icon' => 'lembrete',
                 'illustration' => 'atendimento',
-                'lead' => $aiAnswering
-                    ? 'A pessoa pediu para falar com alguém no WhatsApp da plataforma. A IA continua atendendo; para falar você com a pessoa, assuma a conversa em Superadmin › Atendimento (dentro de 24 h da última mensagem da pessoa).'
-                    : 'Mensagem recebida no WhatsApp da plataforma. Responda em Superadmin › Atendimento (dentro de 24 h da última mensagem da pessoa) ou pelo e-mail.',
+                'lead' => 'Mensagem recebida no WhatsApp da plataforma. Responda em Superadmin › Atendimento (dentro de 24 h da última mensagem da pessoa) ou pelo e-mail.',
                 'replyToEmail' => $user?->email,
                 'details' => $details,
                 'messages' => $messages,

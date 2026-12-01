@@ -180,22 +180,6 @@ class Coupons
         return $redemption;
     }
 
-    /**
-     * Cupons que o assistente de IA pode oferecer agora (liberados, ativos, valendo e com vaga), com a descrição como
-     * orientação de quando oferecer.
-     *
-     * @return list<Coupon>
-     */
-    public function forAssistant(): array
-    {
-        return Coupon::where('assistant', true)->where('active', true)
-            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
-            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
-            ->orderBy('code')->get()
-            ->filter(fn (Coupon $c) => $c->max_redemptions === null || $this->used($c) + $this->held($c) < $c->max_redemptions)
-            ->values()->all();
-    }
-
     /** "31/12/2026 às 23:59" no fuso de exibição. */
     public static function when(CarbonInterface $at): string
     {

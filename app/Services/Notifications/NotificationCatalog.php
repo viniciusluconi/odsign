@@ -44,8 +44,6 @@ class NotificationCatalog
     public const TYPES = [
         'envelope.action_required' => ['category' => 'action', 'audience' => 'recipient', 'icon' => 'FilePen', 'tone' => 'accent',
             'label' => 'Documento para você assinar', 'description' => 'Quando chega a sua vez de assinar ou visualizar um envelope da conta. O aviso sai das não lidas quando você assina.'],
-        'support.reply' => ['category' => 'action', 'audience' => 'user', 'icon' => 'MessageCircle', 'tone' => 'accent', 'email' => true,
-            'label' => 'Resposta da equipe no painel Ajuda', 'description' => 'Quando alguém da equipe do ODSign responde à sua conversa no painel Ajuda. Por e-mail, só se você não estiver com o painel aberto.'],
         'envelope.viewed' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'Eye', 'tone' => 'neutral', 'silent' => true, 'email' => true,
             'label' => 'Destinatário abriu o documento', 'description' => 'A primeira vez que cada destinatário abre o envelope. Informativo: entra na lista já lido, sem acender o sino.'],
         'envelope.signed' => ['category' => 'envelopes', 'audience' => 'sender', 'icon' => 'PenLine', 'tone' => 'accent',
@@ -110,8 +108,6 @@ class NotificationCatalog
             'label' => 'Conta suspensa por inadimplência', 'description' => 'A suspensão automática por cobrança vencida.'],
         'platform.whatsapp_support' => ['category' => 'platform', 'audience' => 'team', 'module' => 'support', 'icon' => 'MessageCircle', 'tone' => 'accent',
             'label' => 'Mensagem no WhatsApp para a equipe', 'description' => 'Pedidos de ajuda e mensagens que o atendimento automático passou para a equipe.'],
-        'platform.support_app' => ['category' => 'platform', 'audience' => 'team', 'module' => 'support', 'icon' => 'MessageCircle', 'tone' => 'accent',
-            'label' => 'Mensagem no chat do app ou do site para a equipe', 'description' => 'Pedidos para falar com a equipe no painel Ajuda do app e no chat do site, e mensagens que o atendimento automático passou para a equipe.'],
         'platform.contact' => ['category' => 'platform', 'audience' => 'team', 'icon' => 'Mail', 'tone' => 'accent',
             'label' => 'Mensagem pelo Fale conosco', 'description' => 'Cada mensagem enviada pelo formulário do site.'],
         'platform.account_deletion' => ['category' => 'platform', 'audience' => 'team', 'module' => 'accounts', 'icon' => 'Trash2', 'tone' => 'danger',
@@ -124,8 +120,6 @@ class NotificationCatalog
             'label' => 'Qualidade do número de WhatsApp em queda', 'description' => 'A Meta baixou a classificação de qualidade de um número da plataforma (de alta para média ou baixa). Com a qualidade baixa, a Meta pode limitar os envios.'],
         'platform.seal_expiring' => ['category' => 'platform', 'audience' => 'team', 'module' => 'integrations', 'icon' => 'FileKey', 'tone' => 'warning',
             'label' => 'Certificado do selo vencendo', 'description' => 'O certificado ICP-Brasil do selo vence em 30, 7 e 1 dia.'],
-        'platform.review_finished' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'SearchCheck', 'tone' => 'neutral',
-            'label' => 'Revisão de IA terminada', 'description' => 'A revisão pela IA que você pediu terminou.'],
         'platform.release_finished' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'Rocket', 'tone' => 'neutral',
             'label' => 'Troca de versão terminada', 'description' => 'A troca de versão que você pediu foi publicada ou falhou.'],
         'platform.proof_failed' => ['category' => 'platform', 'audience' => 'team', 'module' => 'system', 'icon' => 'FileKey', 'tone' => 'danger',
@@ -452,18 +446,6 @@ class NotificationCatalog
                 'body' => ! empty($v['text']) ? '“'.self::clip((string) $v['text'], 160).'”' : ($v['label'] ?? null),
                 'url' => $subjectId ? self::path('superadmin.support.index', ['conversa' => $subjectId]) : self::path('superadmin.support.index'),
             ],
-            'platform.support_app' => [
-                'actor' => $who ?: null,
-                'title' => ($who ?: 'Alguém').' '.((int) ($v['count'] ?? 1) > 1 ? 'mandou '.(int) $v['count'].' mensagens' : (($v['label'] ?? '') === 'Pedido para falar com a equipe' ? 'pediu para falar com a equipe' : 'escreveu')).(($v['channel'] ?? null) === 'site' ? ' no chat do site' : ' no chat do app'),
-                'body' => ! empty($v['text']) ? '“'.self::clip((string) $v['text'], 160).'”' : ($v['label'] ?? null),
-                'url' => $subjectId ? self::path('superadmin.support.index', ['conversa' => $subjectId]) : self::path('superadmin.support.index'),
-            ],
-            'support.reply' => [
-                'actor' => $who ?: null,
-                'title' => ($who ?: 'A equipe').' respondeu no painel Ajuda',
-                'body' => ! empty($v['text']) ? '“'.self::clip((string) $v['text'], 160).'”' : null,
-                'url' => self::path('home', ['ajuda' => 1]),
-            ],
             'platform.account_deletion' => [
                 'actor' => $v['actor'] ?? null,
                 'title' => ($v['actor'] ?? 'Um usuário').' pediu pelo app a exclusão da conta',
@@ -506,17 +488,6 @@ class NotificationCatalog
                 'title' => 'O certificado do selo vence em '.(Dates::date((string) ($v['not_after'] ?? '')) ?? '—'),
                 'body' => self::join([! empty($v['subject']) ? 'Certificado de '.$v['subject'].'.' : null, 'Instale o novo certificado em Integrações › Selo ICP-Brasil antes do vencimento.']),
                 'url' => self::path('superadmin.integrations.index', ['tab' => 'icp_seal']),
-            ],
-            'platform.review_finished' => [
-                'title' => 'Revisão de '.($v['name'] ?? 'módulo').': '.mb_strtolower((string) ($v['status_label'] ?? 'terminada')),
-                'body' => ! empty($v['summary']) ? self::clip((string) $v['summary'], 180) : null,
-                // Abre a própria revisão em Revisões de IA (a gaveta, pelo ?revisao=).
-                'url' => $subjectId ? self::path('superadmin.reviews.index', ['revisao' => $subjectId]) : self::path('superadmin.reviews.index'),
-                'tone' => match ($v['status'] ?? null) {
-                    'integro' => 'success',
-                    'nao_integro', 'error' => 'danger',
-                    default => 'neutral',
-                },
             ],
             'platform.release_finished' => [
                 'title' => ($v['status'] ?? '') === 'success' ? 'Versão '.($v['version'] ?? '').' publicada' : 'A troca para a versão '.($v['version'] ?? '').' falhou',

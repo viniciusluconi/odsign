@@ -9,7 +9,6 @@ use App\Models\Setting;
 use App\Models\Signup;
 use App\Models\SupportContact;
 use App\Models\SupportConversation;
-use App\Models\SupportMessage;
 use App\Models\User;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
@@ -17,7 +16,6 @@ use App\Models\WhatsappTemplate;
 use App\Services\Billing\AccountUsage;
 use App\Services\Consent\MarketingConsent;
 use App\Services\Storage\DocumentStorage;
-use App\Services\Support\AppSupport;
 use App\Support\Dates;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,32 +30,30 @@ use RuntimeException;
 
 /**
  * Chat do WhatsApp (Superadmin › Atendimento): uma conversa por número, com tudo o que a plataforma enviou
- * (convites, códigos, lembretes, jornadas, respostas) e recebeu, quem atende (IA ou equipe) e os registros de cada
- * troca de atendimento no log de atividades (ActivityLog, alvo SupportConversation).
+ * (convites, códigos, lembretes, jornadas, respostas) e recebeu, quem atende (as respostas automáticas ou a equipe) e
+ * os registros de cada troca de atendimento no log de atividades (ActivityLog, alvo SupportConversation).
  *
  * - Nome de usuário do WhatsApp: a Meta pode mandar só o BSUID, sem o número. A conversa fica pelo BSUID (sem número,
  *   "Sem número (nome de usuário do WhatsApp)" nas telas e fora da agenda) e as respostas vão para ele; quando o número
  *   vier junto (numa mensagem ou na situação de uma enviada), ele entra na conversa, se nenhuma outra já for dele.
  *
- * - Assumir: a equipe atende e nada automático sai; devolver: a IA (ou as respostas automáticas) volta a atender.
- *   A equipe que ficou HUMAN_IDLE_HOURS sem responder devolve sozinha quando a pessoa escreve de novo. A IA nunca
- *   passa a conversa para a equipe: ela resolve o atendimento do começo ao fim.
- * - Atendimento: abre quando a pessoa escreve, termina encerrado (pela nota de 1 a 5 ou sem resposta, ver
- *   SupportAssistant::followUps) e reabre se ela escrever de novo. Notas, encerramentos e reaberturas ficam no log de
- *   atividades e alimentam os números do Chat (stats).
+ * - Assumir: a equipe atende e nada automático sai; devolver: as respostas automáticas voltam a atender. A equipe
+ *   que ficou HUMAN_IDLE_HOURS sem responder devolve sozinha quando a pessoa escreve de novo.
+ * - Aguardando a equipe (mode "human" sem ninguém em assigned_to): a pessoa pediu ajuda, reclamou ou escreveu texto
+ *   livre e ninguém assumiu; as respostas automáticas continuam até alguém assumir.
  * - Mensagem livre (texto, emoji e arquivo) só dentro da janela de 24 h da Meta, pelo número que recebeu a última
  *   mensagem; fora dela, ou para começar uma conversa com um número ou contato, a equipe envia um modelo aprovado.
  * - Contatos: o nome completo do cadastro com o mesmo número (usuário, cadastro público, signatário) ou o salvo pela
  *   equipe; a agenda da "Nova conversa" (contacts) lê os cadastros na hora, sem cópia dos dados.
  * - Arquivos: a cópia cifrada de cada arquivo enviado ou recebido fica no disco de documentos (os recebidos, baixados
  *   da Meta pela fila assim que chegam: ela só os guarda por 7 dias).
- * - Canal do app (painel Ajuda, AppSupport): a mesma lista, conversa, quem atende e atendimento, com as mensagens em
- *   SupportMessage. Sem janela de 24 h, modelos, arquivos nem número: a equipe responde com texto a qualquer hora e a
- *   pessoa vê no painel, com o aviso no sino (e por e-mail, se não estiver online).
  */
 class WhatsAppChat
 {
     public const HUMAN_IDLE_HOURS = 24;
+
+    /** Mensagens que põem a conversa sem ninguém em "aguardando a equipe" (as mesmas que avisam a equipe). */
+    public const WAITING_INTENTS = ['help', 'negative', 'text'];
 
     /**
      * Arquivos que a Meta aceita no Chat (rótulo, tamanho máximo em MB e formatos). O documento fica no limite de envio
@@ -264,14 +260,13 @@ class WhatsAppChat
 
     /**
      * Mensagem recebida: conversa do número (ou do BSUID, de quem chega sem o número), nome do perfil, cadastro com o
-     * mesmo celular, a janela de 24 h e o atendimento (abre um novo depois de encerrado; a nota pedida pela IA, mesmo
-     * depois do encerramento, é registrada e a mensagem fica com a intenção "rating").
+     * mesmo celular, a janela de 24 h e, com pedido de ajuda, reclamação ou texto livre, a conversa passa a aguardar a
+     * equipe (até alguém assumir).
      */
     public function received(WhatsappReply $r, ?string $profileName = null, ?User $user = null): SupportConversation
     {
         $c = $this->conversation((string) $r->from, $r->bsuid);
         $r->update(['conversation_id' => $c->id]);
-        $rating = $c->rating_requested_at ? self::parseRating($r->text) : null;
         $profileName = trim((string) $profileName);
         $c->fill(array_filter([
             'phone' => $c->phone ?: Phone::fromWaId($r->from),
@@ -284,19 +279,12 @@ class WhatsAppChat
             $this->remember($c);
         }
 
-        if ($rating !== null) {
-            $r->update(['intent' => 'rating']);
-            $this->rate($c, $rating);
-
-            return $c;
-        }
-        if ($c->closed_at || ! $c->opened_at) {
-            $this->open($c);
-        }
-
-        // Equipe sem responder há HUMAN_IDLE_HOURS: a pessoa voltou a escrever, a IA volta a atender.
+        // Equipe sem responder há HUMAN_IDLE_HOURS: a pessoa voltou a escrever, as respostas automáticas voltam.
         if ($c->mode === 'human' && $this->lastTeamActivity($c)?->lt(now()->subHours(self::HUMAN_IDLE_HOURS))) {
             $this->handBack($c, null, 'A equipe ficou '.self::HUMAN_IDLE_HOURS.' h sem responder');
+        }
+        if (in_array($r->intent, self::WAITING_INTENTS, true) && ! $c->assigned_to && $c->mode !== 'human') {
+            $c->update(['mode' => 'human']);
         }
 
         return $c;
@@ -315,94 +303,16 @@ class WhatsAppChat
     public function handBack(SupportConversation $c, ?User $by = null, ?string $why = null): SupportConversation
     {
         $c->update(['mode' => 'ai', 'assigned_to' => null, 'handoff_reason' => null]);
-        // Sem $by, é a volta automática (equipe sem responder): sem autor, também quando roda na sessão de quem escreveu
-        // no chat do app.
+        // Sem $by, é a volta automática (equipe sem responder): sem autor.
         ActivityLog::record('whatsapp_handback', $c, $why ? ['motivo' => $why] : [], null, $by === null);
 
         return $c;
     }
 
-    // ---------------------------------------------------------------- atendimento
-
-    /** Novo atendimento (primeira mensagem ou depois de encerrado): sem lembrete nem pedido de nota. */
-    public function open(SupportConversation $c): void
-    {
-        $closed = $c->closed_at;
-        $c->update(['opened_at' => now(), 'nudged_at' => null, 'rating_requested_at' => null, 'closed_at' => null]);
-        if ($closed) {
-            ActivityLog::record('whatsapp_reopened', $c, ['horas' => (int) floor($closed->diffInMinutes(now()) / 60)]);
-        }
-    }
-
-    /** A IA perguntou se pode encerrar e pediu a nota; o atendimento encerra com a nota (ou sem resposta). */
-    public function requestRating(SupportConversation $c): void
-    {
-        $c->update(['rating_requested_at' => now()]);
-    }
-
-    public function rate(SupportConversation $c, int $rating, ?string $comment = null): void
-    {
-        $rating = max(1, min(5, $rating));
-        $c->update(['rating' => $rating, 'rating_requested_at' => null]);
-        ActivityLog::record('whatsapp_rating', $c, array_filter(['nota' => $rating, 'comentario' => $comment ? mb_substr(trim($comment), 0, 300) : null]));
-        $this->close($c, 'nota');
-    }
-
-    /** Encerra o atendimento; "resolvido pela IA" quando ninguém da equipe assumiu durante ele. */
-    public function close(SupportConversation $c, string $reason): void
-    {
-        if ($c->closed_at) {
-            return;
-        }
-        $teamJoined = ActivityLog::where('target_type', class_basename($c))->where('target_id', (string) $c->id)->where('action', 'whatsapp_takeover')
-            ->where('created_at', '>=', $c->opened_at ?? $c->created_at)->exists();
-        $c->update(['closed_at' => now()]);
-        ActivityLog::record('whatsapp_closed', $c, ['motivo' => $reason, 'resolvida_pela_ia' => ! $teamJoined]);
-    }
-
-    /** Nota de 1 a 5 escrita pela pessoa: "5", "nota 4", "4/5", "5 estrelas" ou só as estrelas (⭐⭐⭐). */
-    public static function parseRating(?string $text): ?int
-    {
-        $t = trim((string) $text);
-        $stars = preg_match_all('/[⭐★]/u', $t);
-        if ($stars >= 1 && $stars <= 5 && trim((string) preg_replace('/[⭐★\x{FE0F}\s]+/u', '', $t)) === '') {
-            return $stars;
-        }
-        $t = trim((string) preg_replace('/[!.,]+$/', '', mb_strtolower(Str::ascii($t))));
-
-        return preg_match('/^(nota\s*)?([1-5])(\s*(\/|de)\s*5)?(\s*estrelas?)?$/', $t, $m) ? (int) $m[2] : null;
-    }
-
-    /**
-     * Números do Chat nos últimos $days dias, de todos os canais ou só de $channel: atendimentos encerrados, resolvidos pela
-     * IA, notas (média e 4 ou 5) e pessoas que voltaram até 24 h depois do encerramento.
-     *
-     * @return array{closed: int, resolved_by_ai: int, ratings: int, rating_avg: float|null, rating_good: int, reopened_24h: int}
-     */
-    public function stats(int $days = 30, ?string $channel = null): array
-    {
-        $events = ActivityLog::where('target_type', 'SupportConversation')->whereIn('action', ['whatsapp_closed', 'whatsapp_rating', 'whatsapp_reopened'])
-            ->when($channel, fn ($q) => $q->whereIn('target_id', SupportConversation::where('channel', $channel)->pluck('id')->map(fn ($id) => (string) $id)))
-            ->where('created_at', '>=', now()->subDays($days))->get(['action', 'changes']);
-        $closed = $events->where('action', 'whatsapp_closed');
-        $ratings = $events->where('action', 'whatsapp_rating')->map(fn (ActivityLog $e) => (int) ($e->changes['nota'] ?? 0))->filter();
-
-        return [
-            'closed' => $closed->count(),
-            'resolved_by_ai' => $closed->filter(fn (ActivityLog $e) => ! empty($e->changes['resolvida_pela_ia']))->count(),
-            'ratings' => $ratings->count(),
-            'rating_avg' => $ratings->count() ? round((float) $ratings->avg(), 1) : null,
-            'rating_good' => $ratings->filter(fn (int $n) => $n >= 4)->count(),
-            'reopened_24h' => $events->where('action', 'whatsapp_reopened')->filter(fn (ActivityLog $e) => (int) ($e->changes['horas'] ?? 99) < 24)->count(),
-        ];
-    }
-
-    /** Último sinal da equipe na conversa: mensagem enviada, quando alguém assumiu ou quando a IA passou para ela. */
+    /** Último sinal da equipe na conversa: mensagem enviada ou quando alguém assumiu. */
     public function lastTeamActivity(SupportConversation $c): ?Carbon
     {
-        $sent = $c->usesPanel()
-            ? SupportMessage::where('conversation_id', $c->id)->where('direction', 'out')->where('source', 'team')->max('created_at')
-            : WhatsappMessage::where('conversation_id', $c->id)->whereIn('action', ['chat_reply', 'chat_template'])->max('created_at');
+        $sent = WhatsappMessage::where('conversation_id', $c->id)->whereIn('action', ['chat_reply', 'chat_template'])->max('created_at');
         $took = ActivityLog::where('target_type', class_basename($c))->where('target_id', (string) $c->id)->whereIn('action', ['whatsapp_takeover', 'whatsapp_handoff'])->max('created_at');
 
         return collect([$sent, $took])->filter()->map(fn ($d) => Carbon::parse($d))->max();
@@ -411,22 +321,14 @@ class WhatsAppChat
     // ---------------------------------------------------------------- envio pela equipe
 
     /**
-     * Mensagem da equipe. Com a IA atendendo, quem escreve assume a conversa antes (a IA para de responder).
-     * Lança RuntimeException com a mensagem para a tela (janela fechada, WhatsApp desligado, recusa da Meta). No app e
-     * no site, a mensagem vai para o chat da pessoa (AppSupport::teamReply, com o aviso no sino ou por e-mail).
+     * Mensagem da equipe. Quem escreve assume a conversa antes (as respostas automáticas param). Lança RuntimeException
+     * com a mensagem para a tela (janela fechada, WhatsApp desligado, recusa da Meta).
      */
-    public function send(SupportConversation $c, User $by, string $text): WhatsappMessage|SupportMessage
+    public function send(SupportConversation $c, User $by, string $text): WhatsappMessage
     {
         $text = trim($text);
         if ($text === '') {
             throw new RuntimeException('Escreva a mensagem.');
-        }
-        if ($c->usesPanel()) {
-            if ($c->mode !== 'human' || (int) $c->assigned_to !== $by->id) {
-                $this->takeOver($c, $by);
-            }
-
-            return app(AppSupport::class)->teamReply($c, $by, $text);
         }
         $whatsapp = $this->claim($c, $by);
         $before = (int) WhatsappMessage::max('id');
@@ -442,14 +344,10 @@ class WhatsAppChat
 
     /**
      * Antes de a equipe enviar: para onde (número ou, de quem usa nome de usuário, o BSUID), janela de 24 h aberta
-     * (mensagem livre e arquivo), WhatsApp conectado e a conversa com quem escreve (com a IA atendendo, ela deixa de
-     * responder nesta conversa).
+     * (mensagem livre e arquivo), WhatsApp conectado e a conversa com quem escreve (as respostas automáticas param).
      */
     protected function claim(SupportConversation $c, User $by, bool $window = true): WhatsAppService
     {
-        if ($c->usesPanel()) {
-            throw new RuntimeException('No chat do app e do site a equipe responde só com texto: arquivos e modelos são do WhatsApp.');
-        }
         if ($c->address() === '') {
             throw new RuntimeException('Esta conversa não tem número nem nome de usuário do WhatsApp para receber a mensagem.');
         }
@@ -787,15 +685,6 @@ class WhatsAppChat
     /** ✓✓ azuis para a pessoa (ao abrir a conversa) e, com $typing, "digitando…" enquanto a equipe escreve. Nunca lança. */
     public function markRead(SupportConversation $c, bool $typing = false): void
     {
-        if ($c->usesPanel()) {
-            // No app e no site, só o "digitando…" da IA no chat da pessoa, por até 25 s ou até a mensagem chegar (o da
-            // equipe é teamTyping).
-            if ($typing) {
-                $this->appTyping($c, 'ai');
-            }
-
-            return;
-        }
         try {
             $whatsapp = app(WhatsAppService::class);
             $last = $c->windowOpen() && $whatsapp->configured() ? WhatsappReply::where('conversation_id', $c->id)->whereNotNull('wamid')->latest('id')->first() : null;
@@ -804,43 +693,6 @@ class WhatsAppChat
             }
         } catch (\Throwable $e) {
             Log::info('WhatsApp: não foi possível marcar a conversa como lida', ['conversation_id' => $c->id, 'error' => $e->getMessage()]);
-        }
-    }
-
-    /** "Digitando…" da equipe no chat do app ou do site (a caixa de mensagem do Chat pede no máximo a cada 20 s). */
-    public function teamTyping(SupportConversation $c): void
-    {
-        if ($c->usesPanel()) {
-            $this->appTyping($c, 'team');
-        }
-    }
-
-    /** Quem está escrevendo no painel do app agora (ai | team), enquanto vale o typing_until. */
-    public static function typingBy(SupportConversation $c): ?string
-    {
-        return $c->typing_until?->isFuture() ? (Cache::get('support-typing-by:'.$c->id) ?: 'ai') : null;
-    }
-
-    protected function appTyping(SupportConversation $c, string $by): void
-    {
-        try {
-            $c->forceFill(['typing_until' => now()->addSeconds(25)])->saveQuietly();
-            Cache::put('support-typing-by:'.$c->id, $by, now()->addSeconds(30));
-        } catch (\Throwable $e) {
-            Log::info('Chat do app: não foi possível mostrar o digitando', ['conversation_id' => $c->id, 'error' => $e->getMessage()]);
-        }
-    }
-
-    /** Tira o "digitando…" do painel do app (a resposta saiu, foi descartada ou falhou). Nunca lança. */
-    public function stopTyping(SupportConversation $c): void
-    {
-        try {
-            if ($c->usesPanel() && $c->typing_until) {
-                $c->forceFill(['typing_until' => null])->saveQuietly();
-                Cache::forget('support-typing-by:'.$c->id);
-            }
-        } catch (\Throwable $e) {
-            Log::info('Chat do app: não foi possível tirar o digitando', ['conversation_id' => $c->id, 'error' => $e->getMessage()]);
         }
     }
 
@@ -960,15 +812,14 @@ class WhatsAppChat
 
     /**
      * Lista única (Todas): toda conversa do número, inclusive os envios sem resposta (convites, códigos), a mais recente
-     * primeiro, de todos os canais ou só de $channel (whatsapp | app | site) e de todas as filas ou só de $queue (QUEUES).
+     * primeiro, de todas as filas ou só de $queue (QUEUES).
      *
      * @return array{conversations: list<array<string, mixed>>, more: bool, counts: array<string, int>}
      */
-    public function listing(User $me, string $search = '', int $limit = 40, ?string $channel = null, ?string $queue = null): array
+    public function listing(User $me, string $search = '', int $limit = 40, ?string $queue = null): array
     {
         // Conversa sem mensagens é só um contato da agenda (Nova conversa).
-        $q = SupportConversation::with(['user:id,name,email,avatar_path', 'account:id,name', 'assignee:id,name', 'contact:id,name,email,phone'])->whereNotNull('last_message_at')
-            ->when($channel, fn ($q) => $q->where('channel', $channel));
+        $q = SupportConversation::with(['user:id,name,email,avatar_path', 'account:id,name', 'assignee:id,name'])->whereNotNull('last_message_at');
         $this->queue($q, $queue, $me);
         if (($search = trim($search)) !== '') {
             $digits = (string) preg_replace('/\D+/', '', $search);
@@ -976,7 +827,6 @@ class WhatsAppChat
             $q->where(fn ($w) => $w->whereLike('name', $like)->orWhereLike('contact_name', $like)
                 ->when(strlen($digits) >= 4, fn ($w) => $w->orWhereLike('phone', "%{$digits}%")->orWhereLike('wa_id', "%{$digits}%"))
                 ->orWhereHas('user', fn ($u) => $u->whereLike('name', $like)->orWhereLike('email', $like))
-                ->orWhereHas('contact', fn ($k) => $k->whereLike('name', $like)->orWhereLike('email', $like)->when(strlen($digits) >= 4, fn ($k) => $k->orWhereLike('phone', "%{$digits}%")))
                 ->orWhereHas('account', fn ($a) => $a->whereLike('name', $like)));
         }
         $rows = $q->orderByDesc('last_message_at')->orderByDesc('id')->limit($limit + 1)->get();
@@ -1002,7 +852,7 @@ class WhatsAppChat
         ];
     }
 
-    /** Conversas aguardando a equipe (pedido para falar com ela, sem ninguém que assumiu): o número do item do menu. */
+    /** Conversas aguardando a equipe (a pessoa pediu ajuda ou escreveu e ninguém assumiu): o número do item do menu. */
     public static function waitingCount(): int
     {
         return SupportConversation::whereNotNull('last_message_at')->where('mode', 'human')->whereNull('assigned_to')->count();
@@ -1038,23 +888,18 @@ class WhatsAppChat
             'unread' => $c->unread,
             'mode' => $c->mode,
             'assignee' => $c->assignee ? ['id' => $c->assignee->id, 'name' => $c->assignee->name] : null,
-            'channel' => $c->channel,
-            // Mensagem livre da equipe agora (no WhatsApp, a janela de 24 h; no app, sempre).
-            'can_reply' => $c->canReply(),
-            'window_open' => $c->canReply(),
-            'online' => $c->online(),
+            // Mensagem livre da equipe agora: a janela de 24 h.
+            'window_open' => $c->windowOpen(),
             'verified' => $c->verified_user_id && $c->verified_at?->gt(now()->subHours(SupportConversation::VERIFIED_HOURS)),
             'account' => $c->account?->name,
             'has_inbound' => (bool) $c->last_inbound_at,
-            'rating' => $c->rating,
-            'closed' => (bool) $c->closed_at,
         ];
     }
 
     /** @return array<string, mixed> cabeçalho da conversa aberta: cadastro, conta, identidade, janela e número */
     public function detail(SupportConversation $c): array
     {
-        $c->loadMissing(['user', 'account.plan', 'assignee:id,name', 'verifiedUser', 'contact']);
+        $c->loadMissing(['user', 'account.plan', 'assignee:id,name', 'verifiedUser']);
         $verified = $c->verified();
         $number = collect(app(WhatsAppService::class)->snapshot()['numbers'] ?? [])->first(fn ($n) => $c->phone_number_id && (string) ($n['id'] ?? '') === (string) $c->phone_number_id);
 
@@ -1067,22 +912,12 @@ class WhatsAppChat
             'account_info' => $c->account ? ['id' => $c->account->id, 'name' => $c->account->name, 'plan' => $c->account->plan?->name, 'status' => $c->account->status] : null,
             'verified_user' => $verified ? ['id' => $verified->id, 'name' => $verified->name, 'email' => $verified->email, 'at' => $c->verified_at?->toIso8601String()] : null,
             'window_ends_at' => $c->windowEndsAt()?->toIso8601String(),
-            'handoff_reason' => $c->mode === 'human' ? $c->handoff_reason : null,
-            'opened_at' => $c->opened_at?->toIso8601String(),
-            'closed_at' => $c->closed_at?->toIso8601String(),
-            'awaiting_rating' => (bool) $c->rating_requested_at,
             'number' => $number['display_phone_number'] ?? null,
-            // App: a tela de onde a pessoa escreveu; app e site: a última consulta do chat.
-            'screen' => $c->isApp() ? AppSupport::screenLabel($c->screen) : null,
-            'last_seen_at' => $c->usesPanel() ? $c->last_seen_at?->toIso8601String() : null,
-            // Site: o nome e o WhatsApp informados no chat, a resposta às ofertas, como a resposta chega a quem saiu do chat
-            // e de onde a conversa começou.
-            'site' => $c->isSite() ? $this->siteInfo($c) : null,
         ];
     }
 
     /**
-     * Resumo da conta ao lado da conversa, em qualquer canal ligado a um usuário: quem é (a identidade confirmada ou, sem
+     * Resumo da conta ao lado da conversa ligada a um usuário: quem é (a identidade confirmada ou, sem
      * ela, o cadastro com o mesmo celular), o último acesso e o "Acessar como" (as regras do perfil do usuário: ativo, sem
      * ser da equipe nem a própria pessoa); a conta, o plano e o uso do mês de envelopes só para quem tem o módulo Contas; a
      * cobrança vencida (valor e há quantos dias) só com o módulo Cobranças. Null: a conversa não é de nenhum usuário. A
@@ -1098,9 +933,8 @@ class WhatsAppChat
     /** @return array<string, mixed>|null */
     protected function buildSummary(SupportConversation $c, User $viewer): ?array
     {
-        $c->loadMissing(['user.account.plan', 'account.plan', 'contact']);
-        // No site, também o cadastro a que o contato já foi ligado (pelo código no e-mail, nesta conversa ou em outra).
-        $user = $c->verified() ?? $c->user ?? ($c->isSite() && $c->contact?->user_id ? User::withTrashed()->find($c->contact->user_id) : null);
+        $c->loadMissing(['user.account.plan', 'account.plan']);
+        $user = $c->verified() ?? $c->user;
         if (! $user) {
             return null;
         }
@@ -1111,8 +945,8 @@ class WhatsAppChat
                 'name' => $user->name,
                 'email' => $user->email,
                 'last_login_at' => $user->last_login_at?->toIso8601String(),
-                // Identidade: a sessão (dono da conversa do app), o código no e-mail ou só o mesmo celular (uma pista).
-                'identity' => $c->isApp() ? 'session' : ($c->verified()?->is($user) ? 'verified' : 'hint'),
+                // Identidade: o código no e-mail (conversas antigas) ou só o mesmo celular (uma pista).
+                'identity' => $c->verified()?->is($user) ? 'verified' : 'hint',
                 'can_impersonate' => ! $user->trashed() && $user->status === 'active' && ! $user->is_superadmin && $user->id !== $viewer->id,
             ],
             'account' => null,
@@ -1148,47 +982,6 @@ class WhatsAppChat
         return $summary;
     }
 
-    /**
-     * @return array<string, mixed> contato (nome e WhatsApp informados no chat; nas conversas antigas, o e-mail, o
-     *                              celular e a empresa do formulário), resposta às ofertas, como a resposta da equipe chega
-     *                              a quem saiu do chat e de onde a conversa começou
-     */
-    protected function siteInfo(SupportConversation $c): array
-    {
-        $contact = $c->contact;
-        $origin = (array) ($c->origin ?? []);
-        $form = (array) ($origin['form'] ?? []);
-        $linked = $contact?->user_id ? User::withTrashed()->find($contact->user_id) : null;
-        $phone = $contact?->phone ?: ($form['phone'] ?? null);
-
-        return [
-            'name' => $c->name,
-            'email' => $contact?->email,
-            'phone' => $phone ? Phone::format((string) $phone) : null,
-            'company' => $form['company'] ?? $contact?->company,
-            // A identidade já foi confirmada pelo código no e-mail como de um usuário (em outra conversa ou nesta).
-            'contact_user' => $linked ? ['id' => $linked->id, 'name' => $linked->name, 'email' => $linked->email, 'at' => $contact->verified_at?->toIso8601String()] : null,
-            // Ofertas pelo WhatsApp: aceitou, pediu para parar ("Agora não", SAIR...) ou não respondeu (recebe).
-            'offers' => match (true) {
-                (bool) $contact?->marketing_whatsapp_stopped_at => 'declined',
-                (bool) $contact?->marketing_whatsapp_at => 'accepted',
-                default => null,
-            },
-            'offers_at' => ($contact?->marketing_whatsapp_stopped_at ?? $contact?->marketing_whatsapp_at)?->toIso8601String(),
-            // Fora do chat, a resposta da equipe vai pelo WhatsApp (modelo pronto), pelo e-mail (conversas antigas) ou não chega.
-            'reply_notice' => match (true) {
-                (bool) $contact?->phone => app(WhatsAppService::class)->ready('support_reply') ? 'whatsapp' : 'none',
-                (bool) $contact?->email => 'email',
-                default => 'none',
-            },
-            'conversations' => $contact ? $contact->conversations()->whereNotNull('last_message_at')->count() : 1,
-            'page' => $origin['page'] ?? null,
-            'referrer' => $origin['referrer'] ?? null,
-            'utm' => ($origin['utm'] ?? null) ?: null,
-            'started_at' => $c->created_at?->toIso8601String(),
-        ];
-    }
-
     // ---------------------------------------------------------------- linha do tempo
 
     /**
@@ -1201,9 +994,6 @@ class WhatsAppChat
     public function items(SupportConversation $c, ?Carbon $before = null, int $limit = 60): array
     {
         $scope = fn (Builder $q, string $column = 'created_at') => $before ? $q->where($column, '<=', $before) : $q;
-        if ($c->usesPanel()) {
-            return $this->appItems($c, $scope, $limit);
-        }
         $out = $scope(WhatsappMessage::with(['sender:id,name', 'account:id,name'])->where('conversation_id', $c->id))->latest('created_at')->latest('id')->limit($limit + 1)->get();
         $in = $scope(WhatsappReply::where('conversation_id', $c->id))->latest('created_at')->latest('id')->limit($limit + 1)->get();
         $events = $scope(ActivityLog::with('user:id,name')->where('target_type', class_basename($c))->where('target_id', (string) $c->id)->whereIn('action', self::EVENTS))->latest('created_at')->latest('id')->limit($limit + 1)->get();
@@ -1215,57 +1005,6 @@ class WhatsAppChat
         $more = $items->count() > $limit;
 
         return ['items' => $items->slice(-$limit)->map(fn ($i) => array_diff_key($i, ['order' => true, 'seq' => true]))->values()->all(), 'has_more' => $more];
-    }
-
-    /**
-     * Linha do tempo do app: as mensagens do painel e os registros de atendimento, no formato dos itens do WhatsApp.
-     *
-     * @param  \Closure(Builder, string=): Builder  $scope
-     * @return array{items: list<array<string, mixed>>, has_more: bool}
-     */
-    protected function appItems(SupportConversation $c, \Closure $scope, int $limit): array
-    {
-        $messages = $scope(SupportMessage::with('user:id,name')->where('conversation_id', $c->id))->latest('created_at')->latest('id')->limit($limit + 1)->get();
-        $events = $scope(ActivityLog::with('user:id,name')->where('target_type', class_basename($c))->where('target_id', (string) $c->id)->whereIn('action', self::EVENTS))->latest('created_at')->latest('id')->limit($limit + 1)->get();
-        $items = $messages->map(fn (SupportMessage $m) => $this->appItem($m))
-            ->concat($events->map(fn (ActivityLog $l) => $this->eventItem($l)))
-            ->sortBy([['at', 'asc'], ['order', 'asc'], ['seq', 'asc']])->values();
-        $more = $items->count() > $limit;
-
-        return ['items' => $items->slice(-$limit)->map(fn ($i) => array_diff_key($i, ['order' => true, 'seq' => true]))->values()->all(), 'has_more' => $more];
-    }
-
-    /** @return array<string, mixed> mensagem do painel do app como item da conversa */
-    protected function appItem(SupportMessage $m): array
-    {
-        $at = $m->created_at?->toIso8601String();
-        if ($m->inbound()) {
-            return [
-                'key' => 'in-'.$m->id, 'kind' => 'in', 'at' => $at, 'order' => 0, 'seq' => $m->id, 'id' => $m->id,
-                'text' => $m->body, 'type' => 'text', 'type_label' => null, 'media' => null,
-                'intent' => SupportMessage::INTENT_LABELS[$m->intent] ?? null,
-                'screen' => AppSupport::screenLabel($m->screen),
-                // Site: a página em que a pessoa estava.
-                'page' => $m->page,
-            ];
-        }
-        $source = in_array($m->source, ['ai', 'team', 'auto'], true) ? $m->source : 'auto';
-
-        return [
-            'key' => 'out-'.$m->id, 'kind' => 'out', 'at' => $at, 'order' => 1, 'seq' => $m->id,
-            'text' => $m->body,
-            'source' => $source,
-            'label' => match ($source) {
-                'ai' => 'IA',
-                'team' => $m->user?->name ?? 'Equipe',
-                default => 'Resposta automática',
-            },
-            'template' => null, 'envelope_notice' => false, 'account' => null, 'counts_quota' => false, 'buttons' => [], 'media' => null, 'type_label' => null,
-            // No app, "lida" é a pessoa ter visto no painel.
-            'status' => $m->read_at ? 'read' : 'delivered',
-            'status_label' => $m->read_at ? 'Vista no painel' : 'No painel',
-            'error' => null,
-        ];
     }
 
     /** @return array<string, mixed> */
@@ -1341,7 +1080,7 @@ class WhatsAppChat
             'action' => $l->action,
             'text' => match ($l->action) {
                 'whatsapp_takeover' => ($who ?? 'A equipe').' assumiu a conversa',
-                'whatsapp_handback' => ($who ? "{$who} devolveu a conversa para a IA" : 'A conversa voltou para a IA').($why ? " ({$why})" : ''),
+                'whatsapp_handback' => ($who ? "{$who} devolveu a conversa" : 'A conversa voltou para as respostas automáticas').($why ? " ({$why})" : ''),
                 'whatsapp_handoff' => 'A IA passou a conversa para a equipe'.($why ? ": {$why}" : ''),
                 'whatsapp_verified' => 'Identidade confirmada pelo código no e-mail'.($detail ? ": {$detail}" : ''),
                 'whatsapp_identity_code' => 'Código de confirmação de identidade enviado por e-mail'.($detail ? " ({$detail})" : ''),

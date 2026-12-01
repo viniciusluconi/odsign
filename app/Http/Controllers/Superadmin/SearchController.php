@@ -155,15 +155,14 @@ class SearchController extends Controller
         $like = '%'.self::escape($s).'%';
         $digits = (string) preg_replace('/\D+/', '', $s);
 
-        return SupportConversation::with(['user:id,name,email', 'contact:id,name,email,phone'])->whereNotNull('last_message_at')
+        return SupportConversation::with(['user:id,name,email'])->whereNotNull('last_message_at')
             ->where(fn ($w) => $w->whereLike('name', $like)->orWhereLike('contact_name', $like)
                 ->when(strlen($digits) >= 4, fn ($w) => $w->orWhereLike('phone', '%'.$digits.'%')->orWhereLike('wa_id', '%'.$digits.'%'))
-                ->orWhereHas('user', fn ($u) => $u->whereLike('name', $like)->orWhereLike('email', $like))
-                ->orWhereHas('contact', fn ($k) => $k->whereLike('name', $like)->when(strlen($digits) >= 4, fn ($k) => $k->orWhereLike('phone', '%'.$digits.'%'))))
+                ->orWhereHas('user', fn ($u) => $u->whereLike('name', $like)->orWhereLike('email', $like)))
             ->orderByDesc('last_message_at')->limit(self::LIMIT)->get()
             ->map(fn (SupportConversation $c) => [
                 'id' => $c->id, 'title' => $c->title(),
-                'subtitle' => implode(' · ', array_filter([$c->numberLabel(), ['whatsapp' => 'WhatsApp', 'app' => 'Chat do app', 'site' => 'Chat do site'][$c->channel] ?? null])),
+                'subtitle' => $c->numberLabel().' · WhatsApp',
                 'url' => route('superadmin.support.index', ['conversa' => $c->id]),
             ])->all();
     }
