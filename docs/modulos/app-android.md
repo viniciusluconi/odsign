@@ -159,7 +159,8 @@ documento que chegarem ao app seguem para o navegador. Os links de assinatura (`
 Situação (30/11/2026): app **ODSign** (`br.com.odsign.app`) criado no Play Console da Orvya Digital, gratuito, categoria
 Empresa, contato `contato@odsign.com.br`, classificação Livre (IARC), público de 18 anos ou mais, sem anúncios nem ID de
 publicidade, termos `https://odsign.com.br/termos-de-uso`, privacidade e exclusão `https://odsign.com.br/privacidade`.
-A versão 1 (1.0.0) foi enviada direto para Produção (Brasil), sem os testes internos, e está em análise no Google. A
+A versão 1 (1.0.0) foi enviada direto para Produção (Brasil), sem os testes internos; ainda em análise, foi trocada
+pela versão 2 (1.1.0, login nas telas do app), que reiniciou a análise no Google (30/11/2026). A
 conta de revisão é a da Apple (`ios:review-account`), com a senha digitada pelo dono no Play Console. O `ANDROID_CERT_SHA256` já tem o SHA-256 da
 assinatura de apps da Play e o da chave de upload, e o Google Cloud tem um cliente Android para cada SHA-1
 (`docs/modulos/app-login.md`).

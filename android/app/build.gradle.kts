@@ -30,8 +30,8 @@ android {
         applicationId = "br.com.odsign.app"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         buildConfigField("String", "BASE_URL", "\"${providers.gradleProperty("odsign.baseUrl").getOrElse("https://app.odsign.com.br")}\"")
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${firebase.getProperty("projectId", "")}\"")
         buildConfigField("String", "FIREBASE_APP_ID", "\"${firebase.getProperty("appId", "")}\"")
