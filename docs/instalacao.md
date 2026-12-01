@@ -119,6 +119,11 @@ O que muda em relação ao resto deste documento:
   roda com `ODSIGN_HOST_FIREWALL=none` (drop-in `firewall.conf` da `odsign-security@monitor`, 01/12/2026): no lugar do
   `ufw`, confere que nenhuma porta de container do ODSign está publicada fora de `127.0.0.1`, além do ClamAV, do WAF, do
   backup e do WAL. A `odsign-verify-reboot`, que confere o `ufw`, segue desligada até ser adaptada.
+- **Node do host:** o 26 LTS em `/usr/local/lib/nodejs/node26` (tarball oficial conferido pelo SHA-256), com `node`,
+  `npm`, `npx` e `corepack` em `/usr/local/bin` apontando para ele (01/12/2026; antes eram links quebrados para
+  `/opt/orvya-node22` e valia o Node 18 do apt, que não roda o `npm run build`). O pacote `nodejs` do apt continua
+  instalado, sem uso; nenhum serviço do host nem do Orvya depende do Node do host. Para atualizar, extraia a versão
+  nova ao lado e troque o link `node26`.
 - ClamAV, o backup do banco (`odsign-backup-db.timer`), a varredura e a auditoria de segurança e os agentes de deploy e do
   host seguem como no resto deste documento.
 
