@@ -82,9 +82,8 @@ class SettingsController extends Controller
         $google = $u->identities()->where('provider', UserIdentity::GOOGLE)->first();
 
         return [
-            'google' => $google || (! $u->is_superadmin && app(GoogleOAuth::class)->configured() && feature('login.google', $u)) ? ['email' => $google?->email, 'linked_at' => $google?->linked_at?->toIso8601String()] : null,
+            'google' => $google || (app(GoogleOAuth::class)->configured() && feature('login.google', $u)) ? ['email' => $google?->email, 'linked_at' => $google?->linked_at?->toIso8601String()] : null,
             'sms' => LoginController::smsAllowed($u, app(SmsService::class)) ? Phone::mask($u->phone) : null,
-            'superadmin' => (bool) $u->is_superadmin,
         ];
     }
 

@@ -27,7 +27,7 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
  * Entrar com e-mail e senha ou com código por SMS (no celular confirmado da conta do e-mail digitado). A sessão é aberta
- * pelo LoginHandoffs. O Superadmin entra só com e-mail e senha.
+ * pelo LoginHandoffs. O código por SMS não vale para o Superadmin (Google e Apple valem, pelo GoogleLogin).
  */
 class LoginController extends Controller
 {

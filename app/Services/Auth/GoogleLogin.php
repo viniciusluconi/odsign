@@ -25,7 +25,8 @@ use Illuminate\Support\Str;
  *   (mesmo e-mail, outro "sub");
  * - sem usuário com o e-mail: cadastro com nome e e-mail preenchidos (celular e código por SMS continuam), só com a
  *   funcionalidade ligada no padrão global;
- * - e-mail não confirmado pelo Google, Superadmin, conta suspensa e Entrar com o Google desligado: recusa.
+ * - e-mail não confirmado pelo Google, conta suspensa e Entrar com o Google desligado: recusa. O Superadmin segue as
+ *   mesmas regras (desde 01/12/2026; antes só entrava com e-mail e senha).
  */
 class GoogleLogin
 {
@@ -176,11 +177,10 @@ class GoogleLogin
         return $user->identities()->where('provider', $this->provider())->value('subject');
     }
 
-    /** Motivo para não entrar (ou null): Superadmin, conta suspensa ou bloqueada, funcionalidade desligada. */
+    /** Motivo para não entrar (ou null): conta suspensa ou bloqueada, funcionalidade desligada. */
     public function refusal(User $user): ?string
     {
         return match (true) {
-            (bool) $user->is_superadmin => 'O Superadmin entra só com e-mail e senha.',
             $user->status === 'blocked' => 'Usuário bloqueado.',
             ! $user->canSignIn() => LoginController::NOTICES[$user->signInRefusal() ?? 'suspensa'] ?? LoginController::NOTICES['suspensa'],
             ! feature($this->feature(), $user) => $this->message('feature_off'),

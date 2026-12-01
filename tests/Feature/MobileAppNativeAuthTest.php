@@ -254,6 +254,16 @@ class MobileAppNativeAuthTest extends TestCase
         $this->assertNull($identity->fresh()->secret);
     }
 
+    public function test_the_superadmin_with_an_account_signs_in_with_apple_after_the_password(): void
+    {
+        $this->appleReady();
+        $sa = User::factory()->superadmin()->create(['email' => 'equipe@odsign.test', 'last_login_at' => now()->subDay(), 'phone' => '5511987654321', 'phone_verified_at' => now()]);
+        $this->postJson(route('mobile.auth.apple'), ['identity_token' => $this->appleToken('equipe@odsign.test', 'apple-sa'), 'authorization_code' => 'c.apple'])
+            ->assertOk()->assertJsonPath('status', 'confirm');
+        $this->assertSignedIn($this->postJson(route('mobile.auth.apple'), ['identity_token' => $this->appleToken('equipe@odsign.test', 'apple-sa'), 'authorization_code' => 'c.apple', 'password' => 'password', 'device' => self::DEVICE]), $sa);
+        $this->assertSame('apple-sa', $sa->identities()->where('provider', 'apple')->value('subject'));
+    }
+
     public function test_apple_is_off_until_the_integration_is_on_and_only_for_the_iphone(): void
     {
         $this->usedUser();

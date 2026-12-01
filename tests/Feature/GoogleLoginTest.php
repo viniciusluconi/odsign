@@ -218,6 +218,25 @@ class GoogleLoginTest extends TestCase
         $this->assertSame('sub-4', UserIdentity::sole()->subject);
     }
 
+    public function test_the_superadmin_enters_with_google_under_the_same_rules(): void
+    {
+        $this->googleReady();
+        $sa = User::factory()->superadmin()->create(['email' => 'equipe@odsign.test', 'password' => '123456', 'last_login_at' => now()->subWeek()]);
+
+        // Conta já usada: confirma uma vez com a senha (o código por SMS não vale para o Superadmin).
+        $this->viaGoogle(['sub' => 'sub-sa', 'email' => 'equipe@odsign.test'])->assertRedirect(route('google.confirm'));
+        $this->get(route('google.confirm'))->assertInertia(fn ($p) => $p->where('sms', null));
+        $this->entered($this->inertiaPost(route('google.confirm.password'), ['password' => '123456']));
+        $this->assertAuthenticatedAs($sa);
+        $this->assertSame([$sa->id, 'sub-sa'], [UserIdentity::sole()->user_id, UserIdentity::sole()->subject]);
+
+        // Da segunda vez em diante, entra direto; o vínculo aparece em Segurança.
+        $this->post($this->appUrl('/logout'));
+        $this->entered($this->viaGoogle(['sub' => 'sub-sa', 'email' => 'equipe@odsign.test']));
+        $this->assertAuthenticatedAs($sa);
+        $this->get($this->appUrl('/configuracoes/seguranca'))->assertInertia(fn ($p) => $p->where('logins.google.email', 'equipe@odsign.test'));
+    }
+
     public function test_an_unknown_email_signs_up_with_the_google_data_and_the_sms_code(): void
     {
         $this->googleReady();
@@ -244,10 +263,6 @@ class GoogleLoginTest extends TestCase
     {
         $this->googleReady();
         $this->viaGoogle(['sub' => 'x', 'email' => 'a@b.test', 'email_verified' => false])->assertRedirect(route('login'))->assertSessionHas('error', 'O Google não confirmou este e-mail. Entre com o e-mail e a senha.');
-
-        $sa = User::factory()->superadmin()->create(['last_login_at' => null]);
-        $this->viaGoogle(['sub' => 'sa', 'email' => $sa->email])->assertSessionHas('error', 'O Superadmin entra só com e-mail e senha.');
-        $this->assertSame(0, UserIdentity::count());
 
         $blocked = User::factory()->create(['status' => 'blocked']);
         $this->viaGoogle(['sub' => 'b', 'email' => $blocked->email])->assertSessionHas('error', 'Usuário bloqueado.');
@@ -277,7 +292,7 @@ class GoogleLoginTest extends TestCase
         $this->googleReady();
         $user = User::factory()->create(['phone_verified_at' => now()]);
         UserIdentity::create(['user_id' => $user->id, 'provider' => 'google', 'subject' => 'sub-9', 'email' => 'eu@gmail.com', 'linked_at' => now()]);
-        $this->actingAs($user)->get($this->appUrl('/configuracoes/seguranca'))->assertInertia(fn ($p) => $p->component('Settings/Security')->where('logins.google.email', 'eu@gmail.com')->where('logins.superadmin', false));
+        $this->actingAs($user)->get($this->appUrl('/configuracoes/seguranca'))->assertInertia(fn ($p) => $p->component('Settings/Security')->where('logins.google.email', 'eu@gmail.com')->missing('logins.superadmin'));
         $this->delete($this->appUrl('/configuracoes/perfil/google'))->assertSessionHas('success');
         $this->assertSame(0, UserIdentity::count());
         $this->assertTrue(ActivityLog::where('action', 'google_unlinked')->exists());

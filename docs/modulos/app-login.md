@@ -118,7 +118,7 @@ Cadastro vencido ou `signup` inválido: `422` com `code: "expired"`, e o app vol
 | `Mobile\SignupController` | As três etapas do cadastro do site (`SignupService`, `SmsCodes`), com o andamento num `signup` cifrado em vez da sessão. |
 | `Mobile\DeviceSessions` | Fim de toda entrada dos apps: token do aparelho, `user_devices` e log (também o do login antigo, `SessionController`). |
 | `Auth\IdTokens` | Confere o `id_token` do Google e o `identityToken` da Apple pelas chaves públicas (JWKS em cache por uma hora), o emissor, o destinatário e a validade. |
-| `Auth\GoogleLogin` / `Auth\AppleLogin` | As regras de vínculo do site (pelo `sub`; conta já usada confirma com a senha; Superadmin recusado), com o provedor `google` ou `apple` em `user_identities`. |
+| `Auth\GoogleLogin` / `Auth\AppleLogin` | As regras de vínculo do site (pelo `sub`; conta já usada confirma com a senha; o Superadmin também entra, desde 01/12/2026), com o provedor `google` ou `apple` em `user_identities`. |
 | `Auth\AppleSignIn` | Integração `apple` (Superadmin › Integrações › Apple: Team ID, Key ID e a chave .p8 do serviço Sign in with Apple). Troca o `authorizationCode` pelo refresh token (cifrado em `user_identities.secret`) e o revoga quando o usuário é excluído (`RevokeAppleSignIn`, na fila; App Store 5.1.1(v)). Nasce desligada. |
 
 - A funcionalidade `login.apple` é de base, como a `login.google`, e o botão só aparece com a integração ligada.

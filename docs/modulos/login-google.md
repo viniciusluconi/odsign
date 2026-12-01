@@ -38,7 +38,7 @@ no Google Cloud e a revisão de 14/11/2026: `docs/integracoes/google.md`; plano 
   vale para entrar (`LoginController::smsAllowed`: `login.sms`, celular confirmado, conta que pode entrar, ação pronta),
   no envio e na conferência do código; o código só confirma no celular que o recebeu (como `LoginController::verifyCode`).
   Depois dela, `GoogleLogin::confirm` confere tudo de novo antes de vincular.
-- **Recusas** (mensagem fixa na tela de entrada, nenhuma sessão): e-mail não confirmado pelo Google, Superadmin,
+- **Recusas** (mensagem fixa na tela de entrada, nenhuma sessão): e-mail não confirmado pelo Google,
   bloqueado, excluído, conta suspensa (na conta aguardando plano, só o administrador entra), `login.google` desligada
   para o usuário (usuário > conta > global), outro Google já vinculado, e-mail sem conta sem cadastro público ou com a
   funcionalidade desligada no padrão global (`GoogleLogin::SIGNUP_OFF`).
@@ -172,3 +172,6 @@ chamada ao Google real.
 No login aberto pelo app do Android (`/app/entrar?plataforma=android`), o Continuar com o Google aparece e o código por
 SMS não (decisão de 30/11/2026); no app do iPhone o Google continua fora (regra 4.8 da App Store). Detalhes em
 `docs/modulos/app-android.md` § 5.
+
+Superadmin (01/12/2026): entra com o Google pelas mesmas regras de todo usuário (antes era recusado); na confirmação
+da conta já usada, só com a senha, porque o código por SMS não vale para ele.

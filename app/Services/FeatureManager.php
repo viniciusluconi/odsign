@@ -45,7 +45,7 @@ class FeatureManager
         ['key' => 'folders', 'name' => 'Pastas', 'area' => 'app'],
         ['key' => 'signer_attachments', 'name' => 'Documentos pedidos a quem assina', 'area' => 'app'],
         ['key' => 'bulk_send', 'name' => 'Envio em massa por planilha', 'area' => 'app'],
-        // Formas de entrar no login (conferidas depois que a pessoa é identificada; o Superadmin nunca usa).
+        // Formas de entrar no login (conferidas depois que a pessoa é identificada; valem também para o Superadmin).
         ['key' => 'login.google', 'name' => 'Entrar com o Google', 'area' => 'app'],
         // Só no app do iPhone (docs/modulos/app-login.md), com a integração Apple ligada.
         ['key' => 'login.apple', 'name' => 'Iniciar sessão com a Apple', 'area' => 'app'],

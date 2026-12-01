@@ -16,7 +16,7 @@ const props = defineProps<{
     email: string;
     impersonating: boolean;
     /** Formas de entrar: Google (null sem a integração e sem vínculo) e código por SMS (celular mascarado, quando vale). */
-    logins: { google: { email: string | null; linked_at: string | null } | null; sms: string | null; superadmin: boolean };
+    logins: { google: { email: string | null; linked_at: string | null } | null; sms: string | null };
 }>();
 
 const page = usePage();
@@ -80,7 +80,6 @@ function sendPasswordLink() {
                     </div>
                 </li>
             </ul>
-            <p v-if="logins.superadmin" class="mt-4 text-xs text-ink-700">O Superadmin entra só com e-mail e senha.</p>
         </UiCard>
 
         <UiModal v-model:open="pwOpen" title="Alterar senha" size="sm">
