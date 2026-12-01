@@ -1,4 +1,5 @@
-# Produção em app.odsign.com.br: Caddy (80/443) é o único exposto; demais serviços só em localhost.
+# Produção em app.odsign.com.br, no servidor da Orvya Digital (01/12/2026): o nginx do host termina o TLS (80/443) e
+# encaminha ao WAF em 127.0.0.1:8090; o Caddy fica desligado (profile caddy). Demais serviços só em localhost.
 # Assets compilados em public/build (npm run build). HMR só para o superadmin pelo profile hmr (serviço vite, abaixo).
 # E-mail pela integração de e-mail do Superadmin.
 # Banco: serviço postgres (docker-compose.yml). Documentos: integração S3 (bucket odsign-s3-storage).
@@ -28,6 +29,8 @@ services:
       MODSEC_RESP_BODY_ACCESS: "Off"
       MODSEC_AUDIT_ENGINE: "Off"
       ALLOWED_METHODS: "GET HEAD POST PUT PATCH DELETE OPTIONS"
+    ports:
+      - "127.0.0.1:8090:8080"
     volumes:
       - ./docker/waf/site.conf.template:/etc/nginx/templates/conf.d/default.conf.template:ro
       - ./docker/waf/odsign-exclusions-before.conf:/etc/modsecurity.d/owasp-crs/plugins/odsign-exclusions-before.conf:ro
@@ -37,6 +40,7 @@ services:
       timeout: 5s
       retries: 3
   caddy:
+    profiles: [caddy]
     labels:
       com.odsign.version: "${APP_VERSION:-dev}"
     image: caddy:2
@@ -65,6 +69,8 @@ services:
     environment:
       HMR_KEY: ${HMR_KEY:-}
       VITE_PUBLIC_ORIGIN: https://app.odsign.com.br
+    ports:
+      - "127.0.0.1:5173:5173"
     command: ["sh", "-c", "[ $${#HMR_KEY} -ge 32 ] || { echo 'HMR_KEY (32+ caracteres) falta no .env'; exit 1; }; exec node node_modules/vite/bin/vite.js"]
     restart: unless-stopped
 volumes:

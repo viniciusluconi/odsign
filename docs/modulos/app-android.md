@@ -140,8 +140,8 @@ documento que chegarem ao app seguem para o navegador. Os links de assinatura (`
 
 ## 8. Publicação (passo a passo)
 
-1. Conta de desenvolvedor do Google Play: a da organização Orvya Digital (exceção do dono à independência do Orvya,
-   30/11/2026; o ODSign aparece na loja como app da Orvya Digital).
+1. Conta de desenvolvedor do Google Play: a da organização Orvya Digital (30/11/2026; a empresa
+   dos dois produtos; o ODSign aparece na loja como app da Orvya Digital).
 2. Play Console › Criar app: nome "ODSign", português (Brasil), app, gratuito; declarações (sem anúncios, público adulto,
    app de empresa).
 3. Ficha da loja com `android/metadata/pt-BR/textos.md`, ícone 512 px e imagem de destaque (`android/metadata/imagens`)

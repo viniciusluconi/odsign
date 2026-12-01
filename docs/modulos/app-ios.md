@@ -166,7 +166,7 @@ Mudou um campo da API do app: rode com a variável e os testes do núcleo.
 6. **GitHub Actions** › iOS › Run workflow › `testes`: confere a compilação, os testes e baixa as capturas (artefato
    `capturas-app-store`). Depois `testflight`: o build aparece no TestFlight em 5–30 min; instalar no iPhone e testar.
    **Codemagic** (alternativa ao `testflight`, desde 30/11/2026, na conta pessoal do Codemagic, ao lado do app do
-   Orvya, por exceção do dono): app `odsign` ligado ao repositório, workflow `ios-app-store` do `codemagic.yaml`
+   Orvya, da mesma empresa): app `odsign` ligado ao repositório, workflow `ios-app-store` do `codemagic.yaml`
    (XcodeGen, perfil "ODSign App Store", número do build acima do último do App Store Connect e envio sem mandar
    para a revisão). Credenciais só no Codemagic: integração Developer Portal "ODSign App Store Connect" (chave da
    API) e, em Code signing identities, o certificado Apple Distribution `odsign_distribution_cm` (gerado pelo

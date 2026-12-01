@@ -2,8 +2,8 @@
 
 Análise e configuração pedidas pelo dono em 25/11/2026. Decisões dele nesta rodada:
 
-- a campanha do ODSign roda na conta Google Ads **404-317-3603**, a mesma do Orvya (exceção à independência do Orvya,
-  só nesta conta de anúncios; nada mais é compartilhado);
+- a campanha do ODSign roda na conta Google Ads **404-317-3603**, a mesma do Orvya (os dois são da Orvya Digital;
+  a regra de independência saiu em 01/12/2026);
 - as conversões ficam preparadas e só ligam depois da Política de privacidade 2.11 publicada (a 2.10, no ar, diz que a
   origem não vai a plataformas de anúncio);
 - o telefone do ODSign é **(45) 3189-0029** (o do Perfil da Empresa).

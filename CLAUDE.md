@@ -27,7 +27,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 - Planos, preços e limites só pelo Superadmin › Planos; o plano Interno nunca é alterado; testes de plano usam `Tests\Concerns\TestPlans`.
 - Textos legais ficam no site (fora deste repositório; os dados do prestador vêm de `App\Support\LegalInfo` pela API pública) e só vão ao ar com a revisão do dono; dado novo do cadastro ou da origem pede Política de privacidade nova.
 - Origem da visita só pela URL (`SignupOrigin`), sem cookie nem armazenamento no navegador; somas do site (pela API pública, com a chave do site) sem IP, navegador nem pessoa (`SiteMetrics`); marcos do funil só por `ConversionTracker::safely`.
-- Independência do Orvya (18/11/2026): nenhuma ligação visual, de texto, técnica, de infraestrutura ou de credenciais; a única é a conexão OAuth 2.0 + API v1 + webhooks, em que ele é um aplicativo conectado como os outros; exceções do dono: a campanha do ODSign roda na conta Google Ads do Orvya (25/11/2026, `docs/relatorios/2026-11-google-ads.md`) o app do Android sai pela conta de desenvolvedor Orvya Digital no Google Play (30/11/2026, `docs/modulos/app-android.md`) e o build do iPhone roda no Codemagic da conta pessoal, ao lado do app do Orvya (30/11/2026, `codemagic.yaml`, `docs/modulos/app-ios.md`). Dados da pessoa jurídica só pelo `LegalInfo` (`docs/identidade-visual/README.md`).
+- ODSign e Orvya (01/12/2026): produtos independentes da mesma empresa, a Orvya Digital, sem regra de separação entre eles; podem dividir servidor, infraestrutura e contas (Google Ads, Google Play, Codemagic). A marca continua só **ODSign**. Dados da pessoa jurídica só pelo `LegalInfo` (`docs/identidade-visual/README.md`).
 - O app leva `X-Robots-Tag: noindex` fora de `AppHeaders::INDEXABLE`. Site e central de ajuda: nada deles volta para este repositório; o contrato com eles é só a API pública (`PublicSiteController`, chave `SITE_API_KEY`); da central, o app só monta os links (`App\Services\Help\HelpCenter::url`).
 - Em placeholders de templates Vue, nada de `//` literal (quebra o vue-tsc). Data pura ("aaaa-mm-dd") por `Dates::date`.
 - Hospedagem compartilhada (18/11/2026, `docs/hostinger.md`): nada que dependa de processo permanente, Docker ou root
@@ -36,7 +36,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 
 - Sem IA no produto (01/12/2026): saíram as Revisões de IA, as integrações OpenAI, Anthropic, Google Ads, Meta e Microsoft Ads, o chat do app (painel Ajuda), o chat do site e o assistente de IA do atendimento. O Atendimento é só o WhatsApp com a equipe e as respostas automáticas; o commit e o push da troca de versão são feitos no servidor (`docs/superadmin.md`, migração `2026_12_01_120000_remove_ai_modules`).
 
-- Na VPS, o Caddy termina o TLS e encaminha ao WAF. O aplicativo verifica uploads pelo socket local do ClamAV. Operação, alertas e recuperação em `docs/instalacao.md` e `docs/backup.md`.
+- Produção (01/12/2026) no servidor da Orvya Digital (`179.198.98.94`): o nginx do host termina o TLS de `app.odsign.com.br` (`docker/nginx/odsign-app.conf`, certbot) e encaminha ao WAF em `127.0.0.1:8090`; o Caddy fica desligado (profile `caddy`) e nada do ODSign mexe no nginx, no firewall ou nos containers do Orvya. O aplicativo verifica uploads pelo socket local do ClamAV. Operação, alertas e recuperação em `docs/instalacao.md` e `docs/backup.md`.
 
 ## Decisões de produto
 | Data | Decisão | Onde |
@@ -60,6 +60,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 30/11/2026 | Login, cadastro e nova senha nas telas dos apps do iPhone e do Android, sem abrir o navegador; Iniciar sessão com a Apple e Continuar com o Google no iPhone; nenhum plano, preço ou compra no app; boas-vindas com o fundo do topo do site, painel de opções e telas de e-mail em pílula, iguais nos dois apps | `docs/modulos/app-login.md` |
 | 30/11/2026 | App do Android (Kotlin + Compose) com as telas, regras e o design system do app do iPhone, compilado, testado e assinado no Linux; login no Android com e-mail e senha ou Google, sem o código por SMS; push pelo Firebase desligado até a configuração e sempre só com o tipo do aviso; App Links pelo `assetlinks.json` | `docs/modulos/app-android.md`, `android/README.md` |
 | 01/12/2026 | Fim das Revisões de IA, das integrações OpenAI, Anthropic, Google Ads, Meta e Microsoft Ads, do chat do app, do chat do site e do assistente de IA; Atendimento só pelo WhatsApp com a equipe; commit e push fora do painel | `docs/superadmin.md`, `docs/modulos/superadmin-support.md` |
+| 01/12/2026 | Fim da regra de independência do Orvya: os dois são produtos da Orvya Digital e podem dividir servidor, infraestrutura e contas | `docs/identidade-visual/README.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |

@@ -98,6 +98,27 @@ Ainda fica gravável o resto do código. A revisão pela IA e o assistente de co
 segue como decisão pendente (`docs/relatorios/2026-11-alinhamento.md`).
 Para voltar a produção: pare o `vite` (`docker compose --profile hmr stop vite`), rode `npm run build` e use `APP_ENV=production`, `APP_DEBUG=false`.
 
+## Servidor da produção (01/12/2026)
+
+Desde 01/12/2026 a produção roda no servidor da Orvya Digital (`179.198.98.94`, Ubuntu 24.04), ao lado do Orvya, na
+mesma pasta `/root/odsign-hostinger`; a VPS antiga (`191.252.208.73`, Kinghost) ficou parada em manutenção como reserva.
+O que muda em relação ao resto deste documento:
+
+- **TLS pelo nginx do host**, que já atende o Orvya nas portas 80 e 443: o site `/etc/nginx/sites-available/10-odsign-app`
+  (modelo em `docker/nginx/odsign-app.conf`, com a `HMR_KEY` do `.env` no lugar de `__HMR_KEY__`) responde só por
+  `app.odsign.com.br`, redireciona o HTTP com 308, põe o HSTS e o limite de 30 MB e encaminha ao WAF em `127.0.0.1:8090`
+  com o IP de quem acessa em `X-ODSign-Client`, como o Caddy fazia. O HMR do superadmin vai ao Vite em `127.0.0.1:5173`
+  pelo mesmo cookie `ods_hmr`. Mudou o arquivo: `nginx -t` e `systemctl reload nginx`.
+- **Certificado pelo certbot** (`--cert-name odsign-app`, webroot `/var/www/html`), renovado pelo `certbot.timer` do
+  host, com o gancho que recarrega o nginx.
+- **Caddy desligado** pelo `profiles: [caddy]` no `docker-compose.override.yml`; o WAF e o Vite publicam só em
+  `127.0.0.1`. O `Caddyfile` fica para uma VPS só do ODSign.
+- **Firewall:** o `ufw` do servidor e a unidade `odsign-docker-firewall` não são usados (as regras valeriam também para
+  os containers do Orvya); nenhum serviço do ODSign publica porta fora de `127.0.0.1`. Por isso o timer
+  `odsign-security-monitor` e a `odsign-verify-reboot`, que conferem o `ufw`, ficam desligados até serem adaptados.
+- ClamAV, o backup do banco (`odsign-backup-db.timer`), a varredura e a auditoria de segurança e os agentes de deploy e do
+  host seguem como no resto deste documento.
+
 ## Produção atual (app.odsign.com.br, 18/11/2026)
 
 A produção roda a Opção A, com o `docker-compose.override.yml` da produção: Caddy (80/443, HTTPS automático) na frente

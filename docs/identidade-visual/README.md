@@ -16,11 +16,11 @@ Logotipos, ícones, modelos de e-mail e de PDF, campanhas e o handoff para o có
 | `11-assinatura-e-evidencias` | o modelo A4 da trilha de assinaturas e do comprovante |
 | `12-handoff-claude-code` | o handoff para o código (tokens e referências) |
 
-## Independência da marca (decisão de 18/11/2026)
+## ODSign e Orvya (decisão de 01/12/2026)
 
-O ODSign é um produto independente: nada dele (logotipo, cores, textos, vídeos, narração, perfis, contas de anúncio,
-infraestrutura ou credenciais) se apoia em outro produto da empresa, e nenhum material de marca cita outro produto.
-A única ligação com o Orvya é a conexão técnica (OAuth 2.0, API v1 e webhooks), em que ele é um aplicativo conectado
-como qualquer outro. Os dados legais da pessoa jurídica (razão social, CNPJ e endereço) aparecem só onde a lei pede
+O ODSign e o Orvya são produtos independentes da mesma empresa, a Orvya Digital. Não há regra de separação entre eles
+(a de 18/11/2026 saiu): podem dividir servidor, infraestrutura e contas (Google Ads, Google Play, Codemagic). A marca
+do ODSign continua própria (logotipos de `public/brand`). No produto, o Orvya segue como um aplicativo conectado pela
+conexão OAuth 2.0, API v1 e webhooks, como qualquer outro. Os dados legais da pessoa jurídica (razão social, CNPJ e endereço) aparecem só onde a lei pede
 (documentos legais, rodapé do site, titular do selo ICP-Brasil e vendedor da App Store), lidos de `App\Support\LegalInfo`,
 nunca escritos nos modelos e materiais de marca, que usam "[Razão social da empresa responsável]" ou o nome do produto.
