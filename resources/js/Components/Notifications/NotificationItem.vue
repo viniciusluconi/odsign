@@ -32,7 +32,7 @@ function open() {
 </script>
 
 <template>
-    <li class="group relative flex gap-3 px-4 py-3 transition-colors hover:bg-surface-tint" :class="{ 'bg-workspace': !n.read, 'ods-feed-item': compact }">
+    <li class="group relative mx-1.5 flex gap-3 rounded-xl px-2.5 py-3 transition-colors hover:bg-surface-tint" :class="{ 'bg-workspace': !n.read, 'ods-feed-item': compact }">
         <UiIconAvatar v-if="!compact" :icon="icon" :tone="n.tone in TONE_SOFT ? n.tone : 'neutral'" />
         <div class="min-w-0 flex-1">
             <component
@@ -56,7 +56,7 @@ function open() {
         <div v-if="!readonly" class="relative z-10 -mr-1.5 flex shrink-0 items-start gap-0.5" :class="{ 'flex-col': compact }">
             <button
                 type="button"
-                class="flex h-[26px] w-[26px] items-center justify-center rounded-sm hover:bg-ink-100 [@media(hover:none)]:h-10 [@media(hover:none)]:w-10"
+                class="flex h-[26px] w-[26px] items-center justify-center rounded-full hover:bg-ink-100 [@media(hover:none)]:h-10 [@media(hover:none)]:w-10"
                 role="checkbox" :aria-checked="n.read" aria-label="Marcar como lida"
                 v-tooltip="n.read ? 'Marcar como não lida' : 'Marcar como lida'"
                 @click="toggleRead(n)"
@@ -67,7 +67,7 @@ function open() {
             </button>
             <button
                 type="button"
-                class="flex h-[26px] w-[26px] items-center justify-center rounded-sm text-ink-700 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-ink-100 hover:text-ink-900 [@media(hover:none)]:h-10 [@media(hover:none)]:w-10 [@media(hover:none)]:opacity-100"
+                class="flex h-[26px] w-[26px] items-center justify-center rounded-full text-ink-700 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-ink-100 hover:text-ink-900 [@media(hover:none)]:h-10 [@media(hover:none)]:w-10 [@media(hover:none)]:opacity-100"
                 :aria-label="n.archived ? 'Devolver à caixa de entrada' : 'Arquivar'"
                 v-tooltip="n.archived ? 'Devolver à caixa de entrada' : 'Arquivar'"
                 @click="setArchived(n, !n.archived)"

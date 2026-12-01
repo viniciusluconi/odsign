@@ -630,24 +630,23 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
     <Head :title="envelope.subject" />
     <!-- Com a barra fixa de baixo, o espaço dela no fim da página (a altura medida): o rodapé (Verificar, Privacidade) não fica escondido -->
     <div class="flex min-h-screen flex-col bg-surface-muted" :class="{ 'pb-44 sm:pb-36': barVisible && !barHeight }" :style="barVisible && barHeight ? { paddingBottom: `${barHeight}px`, '--ods-bottom-bar': `${barHeight}px` } : undefined">
-        <header class="sticky top-0 z-30 flex h-[70px] items-center gap-3 bg-brand-950 px-4 text-white sm:gap-4 sm:px-5">
-            <AppLogo dark name="" />
+        <header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur sm:gap-4 sm:px-5">
+            <AppLogo name="" />
             <div class="min-w-0 flex-1">
-                <h1 v-tooltip.truncated.bottom="envelope.subject" class="truncate text-lg font-semibold sm:text-xl">{{ envelope.subject }}</h1>
-                <p v-if="envelope.sender.name" v-tooltip.truncated.bottom="envelope.sender.name" class="truncate text-xs text-white/80">Enviado por {{ envelope.sender.name }}</p>
+                <h1 v-tooltip.truncated.bottom="envelope.subject" class="truncate text-base font-medium sm:text-lg">{{ envelope.subject }}</h1>
+                <p v-if="envelope.sender.name" v-tooltip.truncated.bottom="envelope.sender.name" class="truncate text-xs text-muted-foreground">Enviado por {{ envelope.sender.name }}</p>
             </div>
             <div v-if="state === 'sign' && !locked" class="ml-auto flex shrink-0 items-center gap-2">
                 <!-- No celular, o botão fica só na barra de baixo (ao alcance do polegar) quando ela aparece. Com campos
-                     pendentes, o contorno branco sobre o cabeçalho escuro (o fundo do secundário é branco); pronto, o ultramar. -->
+                     pendentes, o secundário do cabeçalho claro (Luma, 01/12/2026); pronto, o primary. -->
                 <UiButton
                     :variant="ready ? 'accent' : 'secondary'"
-                    :class="{ '!border-white/70 !bg-transparent !text-white hover:!bg-white/10': !ready, 'max-sm:hidden': barVisible }"
+                    :class="{ 'max-sm:hidden': barVisible }"
                     :loading="signBusy"
                     @click="finish"
                     >{{ actionLabel }}</UiButton
                 >
                 <UiRowMenu
-                    inverse
                     label="Outras ações"
                     :items="[{ label: 'Terminar mais tarde', action: () => toast('Seu progresso foi salvo. Para continuar, abra o mesmo link que você recebeu.', 'info') }, { label: 'Recusar assinatura', action: () => (declineOpen = true), danger: true }]"
                 />
@@ -747,7 +746,7 @@ const captureConfirm = computed(() => (initialsPending.value || (props.signAs &&
             <button
                 v-if="hasFields && (!ready || !started)"
                 type="button"
-                class="fixed top-[120px] left-4 z-20 flex h-12 items-center gap-1 bg-brand-900 pr-6 pl-5 font-medium text-white [clip-path:polygon(0_0,85%_0,100%_50%,85%_100%,0_100%)]"
+                class="fixed top-[120px] left-4 z-20 flex h-12 items-center gap-1 bg-primary pr-6 pl-5 font-medium text-primary-foreground [clip-path:polygon(0_0,85%_0,100%_50%,85%_100%,0_100%)]"
                 @click="goNext"
             >
                 {{ !started ? 'Iniciar' : pending[0]?.type === 'signature' ? 'Assinar' : 'Próximo' }}<ChevronRight :size="20" />

@@ -180,7 +180,7 @@ const checkable = () => props.items.some((i) => i.checked !== undefined);
                         @click="run(i)"
                     >
                         <span v-if="kind === 'multiple'" class="ods-check-mark" :data-checked="i.checked" aria-hidden="true">
-                            <Minus v-if="i.checked === 'mixed'" :size="16" /><Check v-else-if="i.checked" :size="16" />
+                            <Minus v-if="i.checked === 'mixed'" :size="16" class="size-3" /><Check v-else-if="i.checked" :size="16" class="size-3" />
                         </span>
                         <span v-else-if="kind === 'actions' && checkable()" class="flex w-[18px] shrink-0 justify-center text-accent-600"><Check v-if="i.checked" :size="18" /></span>
                         <component :is="i.icon" v-if="i.icon" :size="18" class="shrink-0" aria-hidden="true" />

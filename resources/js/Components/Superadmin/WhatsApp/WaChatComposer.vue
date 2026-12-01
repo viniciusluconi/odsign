@@ -203,16 +203,16 @@ const fieldError = computed(() => problem.value ?? (sent.value === 'send' ? prop
 <template>
     <form class="relative" @submit.prevent="submit">
         <!-- Menu do "+" e emojis abrem acima da caixa, como no WhatsApp. -->
-        <div v-if="menuOpen" ref="menu" class="absolute bottom-full left-0 z-20 mb-2 w-60 overflow-hidden rounded-xl border border-ink-100 bg-surface py-1.5 shadow-menu" role="menu" aria-label="Anexar">
-            <button v-for="m in MENU" :key="m.label" type="button" role="menuitem" class="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-ink-900 hover:bg-ink-050" @click="m.run">
+        <div v-if="menuOpen" ref="menu" class="absolute bottom-full left-0 z-20 mb-2 w-60 overflow-hidden rounded-2xl border border-border bg-popover p-1 shadow-menu" role="menu" aria-label="Anexar">
+            <button v-for="m in MENU" :key="m.label" type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium text-ink-900 hover:bg-accent" @click="m.run">
                 <component :is="m.icon" :size="20" class="shrink-0 text-ink-700" aria-hidden="true" />{{ m.label }}
                 <kbd v-if="'hint' in m" class="ml-auto rounded-sm border border-ink-100 px-1.5 font-sans text-xs text-ink-700" v-tooltip="'Digite / na caixa de mensagem'">{{ m.hint }}</kbd>
             </button>
         </div>
         <WaEmojiPicker v-if="emojiOpen" class="absolute bottom-full left-0 z-20 mb-2" @pick="insert" @close="emojiOpen = false" />
-        <ul v-if="suggestions.length" class="absolute right-0 bottom-full left-0 z-20 mb-2 max-h-72 overflow-y-auto rounded-xl border border-ink-100 bg-surface py-1.5 shadow-menu" role="listbox" aria-label="Respostas rápidas">
+        <ul v-if="suggestions.length" class="absolute right-0 bottom-full left-0 z-20 mb-2 max-h-72 overflow-y-auto rounded-2xl border border-border bg-popover p-1 shadow-menu" role="listbox" aria-label="Respostas rápidas">
             <li v-for="(r, i) in suggestions" :key="r.shortcut" role="option" :aria-selected="i === highlighted">
-                <button type="button" class="block w-full px-4 py-2 text-left" :class="i === highlighted ? 'bg-ink-050' : 'hover:bg-ink-050'" @mousedown.prevent @click="fill(r)" @mouseenter="highlighted = i">
+                <button type="button" class="block w-full rounded-xl px-3 py-2 text-left" :class="i === highlighted ? 'bg-accent' : 'hover:bg-accent'" @mousedown.prevent @click="fill(r)" @mouseenter="highlighted = i">
                     <span class="block text-sm font-medium text-ink-900">/{{ r.shortcut }}</span>
                     <span class="block truncate text-sm text-ink-700">{{ r.text }}</span>
                 </button>
@@ -264,7 +264,7 @@ const fieldError = computed(() => problem.value ?? (sent.value === 'send' ? prop
                 <button
                     type="submit"
                     class="flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-100"
-                    :class="text.trim() ? 'bg-selo text-white hover:bg-selo/90' : 'text-ink-500'"
+                    :class="text.trim() ? 'bg-primary text-primary-foreground hover:bg-primary/80' : 'text-ink-500'"
                     :disabled="!text.trim() || busy === 'send'"
                     aria-label="Enviar"
                 >

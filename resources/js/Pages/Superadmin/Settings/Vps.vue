@@ -16,6 +16,7 @@ import UiInput from '@/Components/ui/UiInput.vue';
 import UiModal from '@/Components/ui/UiModal.vue';
 import LogOutput from '@/Components/Superadmin/LogOutput.vue';
 import { settingsTabs } from '@/Components/Superadmin/settingsTabs';
+import { useFeature } from '@/composables/useFeature';
 import { formatDate, relativeTime } from '@/lib/format';
 import { http } from '@/lib/http';
 
@@ -43,6 +44,7 @@ interface HostRequest {
     log: string | null;
 }
 const props = defineProps<{ vps: Vps; agent: { installed: boolean; max_dns: number; shared?: boolean }; requests: HostRequest[] }>();
+const { has } = useFeature();
 
 // Valores ao vivo: enquanto houver pedido em andamento, consulta o status a cada 3 s.
 const vps = ref<Vps>(props.vps);
@@ -146,7 +148,7 @@ watch(
 <template>
     <Head title="Detalhes da VPS" />
     <SuperadminLayout title="Configurações">
-        <PageTabs model-value="vps" :tabs="settingsTabs()" label="Configurações" />
+        <PageTabs model-value="vps" :tabs="settingsTabs(has)" label="Configurações" />
 
         <div class="space-y-6">
             <UiAlert v-if="agent.shared" tone="info" title="Hospedagem compartilhada (Hostinger)"

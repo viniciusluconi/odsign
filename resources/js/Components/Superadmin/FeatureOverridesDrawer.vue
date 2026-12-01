@@ -34,7 +34,7 @@ watch(() => props.feature?.key, load);
 const GROUPS: { scope: Item['scope']; label: string; hint: string }[] = [
     { scope: 'plan', label: 'Planos', hint: 'Mude em Planos, na gaveta do plano.' },
     { scope: 'account', label: 'Contas', hint: 'Mude na aba Funcionalidades da conta.' },
-    { scope: 'user', label: 'Pessoas', hint: 'Mude no perfil da pessoa (membros da equipe, em Equipe Superadmin).' },
+    { scope: 'user', label: 'Pessoas', hint: 'Mude no perfil da pessoa (membros da equipe, em Configurações › Equipe Superadmin).' },
 ];
 const groups = computed(() => GROUPS.map((g) => ({ ...g, items: items.value.filter((i) => i.scope === g.scope) })).filter((g) => g.items.length));
 </script>

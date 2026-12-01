@@ -3,7 +3,7 @@
  * Só existem as cores da paleta oficial (resources/css/tokens.css), mais as cores de feedback (success/danger/warning/info): a paleta padrão do Tailwind
  * é removida, então classes como bg-red-500 ou text-gray-600 não geram CSS.
  */
-@theme {
+@theme inline {
     --font-*: initial;
     --font-sans: var(--ods-font-family);
     --font-display: var(--ods-font-display);

@@ -32,7 +32,7 @@ function move(e: KeyboardEvent, i: number) {
 </script>
 
 <template>
-    <div class="flex border border-panel-edge bg-workspace p-0.5" :class="size === 'sm' ? 'shrink-0 rounded-sm' : 'rounded-md'" role="radiogroup" :aria-label="label" :aria-labelledby="labelledby">
+    <div class="flex rounded-full bg-muted p-1" :class="{ 'shrink-0': size === 'sm' }" role="radiogroup" :aria-label="label" :aria-labelledby="labelledby">
         <button
             v-for="(o, i) in options"
             :key="o.value"
@@ -42,8 +42,8 @@ function move(e: KeyboardEvent, i: number) {
             :aria-checked="model === o.value"
             :tabindex="model === o.value || (!options.some((x) => x.value === model) && i === 0) ? 0 : -1"
             :class="[
-                size === 'sm' ? 'ods-hit rounded-sm px-2.5 py-1 text-xs' : 'ods-hit flex h-9 flex-1 items-center justify-center gap-2 rounded-md px-3 text-sm',
-                model === o.value ? ['bg-surface font-semibold text-accent-600', size === 'md' ? 'shadow-sm' : ''] : 'text-ink-700 hover:text-ink-900',
+                size === 'sm' ? 'ods-hit rounded-full px-2.5 py-1 text-xs font-medium' : 'ods-hit flex h-9 flex-1 items-center justify-center gap-2 rounded-full px-3 text-sm font-medium',
+                model === o.value ? 'bg-background text-foreground shadow-sm' : 'text-foreground/60 hover:text-foreground',
             ]"
             @click="model = o.value"
             @keydown="move($event, i)"

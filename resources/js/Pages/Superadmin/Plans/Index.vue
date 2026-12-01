@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
-import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Package, Plus } from '@/icons';
@@ -218,63 +217,51 @@ const FEATURE_OPTS = [
 
         <UiFilterBar><ViewPills v-model="view" :views="views" /></UiFilterBar>
 
-        <UiDataTable>
-            <table v-if="plans.length" class="ods-table">
-                <thead><tr><th>Plano</th><th class="text-right">Preço</th><th class="hidden xl:table-cell">Limites</th><th class="hidden xl:table-cell">Funcionalidades</th><th class="hidden text-right md:table-cell">Contas</th><th class="hidden sm:table-cell">Situação</th><th class="w-12"><span class="sr-only">Ações</span></th></tr></thead>
-                <tbody>
-                    <tr v-for="p in plans" :key="p.id" :class="{ 'opacity-60': p.deleted }">
-                        <!-- O nome encolhe em qualquer largura: com 7 colunas no xl e o menu lateral aberto, a tabela cabe sem rolar. -->
-                        <td class="w-full max-w-0">
-                            <button type="button" class="flex w-full min-w-0 items-center gap-3 text-left" :disabled="p.deleted" @click="open(p)">
-                                <UiIconAvatar :icon="Package" :color-index="p.id" size="md" />
-                                <span class="min-w-0">
-                                    <span class="block truncate font-medium hover:underline">{{ p.name }}</span>
-                                    <span class="block text-xs text-ink-700">{{ p.cycle === 'yearly' ? 'Anual' : 'Mensal' }}</span>
-                                    <!-- Celular: a situação em pílula sob o nome, como nas outras tabelas (a coluna fica escondida). -->
-                                    <UiBadge :tone="situation(p).tone" class="mt-1 sm:hidden">{{ situation(p).label }}</UiBadge>
-                                </span>
-                            </button>
-                        </td>
-                        <td class="text-right whitespace-nowrap">
-                            <template v-if="p.free_days">
-                                <span class="font-medium">Grátis</span>
-                                <span class="block text-xs text-ink-500">por {{ days(p.free_days) }}</span>
-                            </template>
-                            <template v-else>
-                                <span class="font-medium tabular-nums">{{ money(p.discount_pct ? p.effective : p.price) }}</span><span class="text-xs text-ink-700">/{{ per(p.cycle) }}</span>
-                                <span v-if="p.discount_pct" class="block text-xs text-ink-500 tabular-nums"><s>{{ money(p.price) }}</s> · −{{ p.discount_pct }}%</span>
-                                <span v-if="p.cycle === 'yearly'" class="block text-xs text-ink-500 tabular-nums">≈ {{ money(p.monthly) }}/mês</span>
-                                <span v-if="p.trial_days && Number(p.price) > 0" class="block text-xs text-ink-500">teste grátis de {{ days(p.trial_days) }}</span>
-                            </template>
-                        </td>
-                        <td class="hidden xl:table-cell">
-                            <ul class="space-y-0.5 text-xs whitespace-nowrap text-ink-700">
-                                <li v-for="l in limits(p)" :key="l">{{ l }}</li>
-                            </ul>
-                        </td>
-                        <td class="hidden xl:table-cell">
-                            <div class="max-w-xs space-y-0.5 text-xs text-ink-700">
-                                <p v-if="included(p).length"><span class="text-ink-500">Inclui:</span> {{ included(p).join(', ') }}</p>
-                                <p v-if="excluded(p).length"><span class="text-ink-500">Sem:</span> {{ excluded(p).join(', ') }}</p>
-                                <p v-if="!included(p).length && !excluded(p).length" class="text-ink-500">Padrão</p>
-                            </div>
-                        </td>
-                        <td class="hidden text-right whitespace-nowrap tabular-nums md:table-cell">
-                            <Link v-if="has('superadmin.accounts') && p.accounts_count" :href="route('superadmin.accounts.index', { plan: p.id })" class="hover:underline">{{ p.accounts_count }}</Link>
-                            <span v-else>{{ p.accounts_count }}</span>
-                        </td>
-                        <td class="hidden whitespace-nowrap sm:table-cell">
-                            <UiBadge :tone="situation(p).tone">{{ situation(p).label }}</UiBadge>
-                            <span v-if="siteNote(p)" class="mt-1 block text-xs whitespace-nowrap text-ink-700">{{ siteNote(p) }}</span>
-                        </td>
-                        <td><UiRowMenu :items="menu(p)" :label="`Ações para ${p.name}`" /></td>
-                    </tr>
-                </tbody>
-            </table>
-            <UiEmptyState v-else :title="view === 'deleted' ? 'A lixeira está vazia' : 'Nenhum plano aqui'" :description="view === 'deleted' ? 'Planos excluídos ficam aqui e podem ser restaurados.' : 'Crie planos com preço, ciclo, limites e funcionalidades.'">
+        <!-- Planos em cartões de preço (01/12/2026; antes uma tabela): nome, ciclo e ações no topo; o preço em destaque; os
+             limites e as funcionalidades; no pé, a situação, a nota do site e as contas no plano. -->
+        <ul v-if="plans.length" class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            <li v-for="p in plans" :key="p.id" class="ods-panel relative flex flex-col gap-4 p-5 transition-shadow" :class="p.deleted ? 'opacity-60' : 'hover:shadow-menu'">
+                <div class="flex items-start gap-3">
+                    <UiIconAvatar :icon="Package" :color-index="p.id" size="md" />
+                    <div class="min-w-0 flex-1">
+                        <button type="button" class="block max-w-full truncate text-left font-medium after:absolute after:inset-0 after:rounded-[inherit] enabled:hover:underline" :disabled="p.deleted" @click="open(p)">{{ p.name }}</button>
+                        <p class="text-xs text-ink-700">{{ p.cycle === 'yearly' ? 'Anual' : 'Mensal' }}</p>
+                    </div>
+                    <div class="relative z-10 -mt-1 -mr-1"><UiRowMenu :items="menu(p)" :label="`Ações para ${p.name}`" /></div>
+                </div>
+                <div>
+                    <template v-if="p.free_days">
+                        <p class="text-2xl font-semibold">Grátis</p>
+                        <p class="text-xs text-ink-700">por {{ days(p.free_days) }}</p>
+                    </template>
+                    <template v-else>
+                        <p><span class="text-2xl font-semibold tabular-nums">{{ money(p.discount_pct ? p.effective : p.price) }}</span><span class="text-sm text-ink-700">/{{ per(p.cycle) }}</span></p>
+                        <p v-if="p.discount_pct" class="text-xs text-ink-700 tabular-nums"><s>{{ money(p.price) }}</s> · −{{ p.discount_pct }}%</p>
+                        <p v-if="p.cycle === 'yearly'" class="text-xs text-ink-700 tabular-nums">≈ {{ money(p.monthly) }}/mês</p>
+                        <p v-if="p.trial_days && Number(p.price) > 0" class="text-xs text-ink-700">teste grátis de {{ days(p.trial_days) }}</p>
+                    </template>
+                </div>
+                <div class="space-y-2 text-xs text-ink-700">
+                    <ul class="space-y-0.5">
+                        <li v-for="l in limits(p)" :key="l">{{ l }}</li>
+                    </ul>
+                    <p v-if="included(p).length"><span class="text-ink-500">Inclui:</span> {{ included(p).join(', ') }}</p>
+                    <p v-if="excluded(p).length"><span class="text-ink-500">Sem:</span> {{ excluded(p).join(', ') }}</p>
+                    <p v-if="!included(p).length && !excluded(p).length" class="text-ink-500">Funcionalidades padrão</p>
+                </div>
+                <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3 text-xs text-ink-700">
+                    <UiBadge :tone="situation(p).tone">{{ situation(p).label }}</UiBadge>
+                    <span v-if="siteNote(p)">{{ siteNote(p) }}</span>
+                    <Link v-if="has('superadmin.accounts') && p.accounts_count" :href="route('superadmin.accounts.index', { plan: p.id })" class="relative z-10 ml-auto tabular-nums hover:underline">{{ count(p.accounts_count, 'conta', 'contas') }}</Link>
+                    <span v-else class="ml-auto tabular-nums">{{ count(p.accounts_count, 'conta', 'contas') }}</span>
+                </div>
+            </li>
+        </ul>
+        <div v-else class="ods-panel mt-4">
+            <UiEmptyState :title="view === 'deleted' ? 'A lixeira está vazia' : 'Nenhum plano aqui'" :description="view === 'deleted' ? 'Planos excluídos ficam aqui e podem ser restaurados.' : 'Crie planos com preço, ciclo, limites e funcionalidades.'">
                 <UiButton v-if="view !== 'deleted'" variant="primary" @click="open()"><Plus :size="20" />Novo plano</UiButton>
             </UiEmptyState>
-        </UiDataTable>
+        </div>
         <p v-if="plans.length" class="mt-3 text-xs text-ink-700">Planos fora de venda continuam valendo para as contas que já os usam.</p>
 
         <!-- Cadastro do plano em quatro seções: preço, limites, funcionalidades e venda/site (os textos do cartão só com "Exibir no site"). -->

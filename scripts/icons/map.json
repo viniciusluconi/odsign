@@ -144,6 +144,13 @@
         "Zap": "lightning",
         "WhatsApp": "whatsapp"
     },
+    "web": {
+        "$comment": "Telas web (app, Superadmin e assinatura, desde 01/12/2026): Lucide do preset shadcn-vue, com o mesmo nome do app. Aqui só os nomes que mudam no Lucide; os de 'bootstrap' seguem no Bootstrap Icons (marcas, que o Lucide não tem). E-mails, PDFs e os apps continuam no Bootstrap.",
+        "lucide": {
+            "Dialpad": "Grid3x3"
+        },
+        "bootstrap": ["WhatsApp"]
+    },
     "mail": {
         "assinar": "PenLine",
         "cancelado": "Ban",

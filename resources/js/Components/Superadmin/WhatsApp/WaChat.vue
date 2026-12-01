@@ -285,11 +285,12 @@ function when(iso: string | null) {
 
 <template>
     <div class="space-y-4">
-        <!-- Tela cheia: da linha de baixo do cabeçalho (h-16) até o fim da tela e da borda da barra lateral (aberta ou
-             recolhida) até a direita; o cabeçalho com o sino e o menu do usuário continua aparecendo. -->
+        <!-- Tela cheia (layout inset, 01/12/2026): dentro do painel do conteúdo, da linha de baixo do cabeçalho (8 px de
+             margem + 1 px de borda + o cabeçalho e a linha dele) até a base, e da borda do menu lateral (aberto ou recolhido)
+             até a direita, com o canto de baixo do painel; no celular, abaixo do cabeçalho, na largura toda. -->
         <div
             class="grid grid-cols-1 overflow-hidden bg-surface lg:grid-cols-[340px_1fr]"
-            :class="[full ? 'fixed top-(--header-h) right-0 bottom-0 left-0 z-20 lg:left-[calc(max(var(--frame-gutter),(100%_-_var(--frame-width))/2)_+_var(--sidebar-w)_+_var(--column-gap))]' : 'h-[72vh] min-h-[560px] rounded-lg border border-ink-100', thread?.summary ? '2xl:grid-cols-[340px_1fr_300px]' : '']"
+            :class="[full ? 'fixed inset-x-0 bottom-0 top-[calc(var(--header-h)+1px)] z-20 lg:top-[calc(0.5rem+2px+var(--header-h))] lg:right-[calc(0.5rem+1px)] lg:bottom-[calc(0.5rem+1px)] lg:left-[calc(var(--sidebar-w)+1px)] lg:rounded-b-[calc(var(--radius)*1.8-1px)]' : 'h-[72vh] min-h-[560px] rounded-lg border border-ink-100', thread?.summary ? '2xl:grid-cols-[340px_1fr_300px]' : '']"
         >
             <aside class="min-h-0 flex-col border-ink-100 lg:flex lg:border-r" :class="thread ? 'hidden' : 'flex'" aria-label="Conversas">
                 <WaChatContacts v-if="panel === 'new'" @back="panel = 'list'" @open="(id) => ((panel = 'list'), open(id))" @opened="opened" />
@@ -319,15 +320,15 @@ function when(iso: string | null) {
                     <li v-for="c in list" :key="c.id">
                         <button
                             type="button"
-                            class="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left"
-                            :class="thread?.conversation.id === c.id ? 'bg-ink-050' : 'hover:bg-ink-050/60'"
+                            class="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition-colors"
+                            :class="thread?.conversation.id === c.id ? 'bg-muted' : 'hover:bg-muted/50'"
                             :aria-current="thread?.conversation.id === c.id ? 'true' : undefined"
                             @click="open(c.id)"
                         >
                             <UiAvatar class="shrink-0" :name="c.title" :src="c.avatar_url" :color-index="c.id" />
                             <span class="min-w-0 flex-1">
                                 <span class="flex items-baseline gap-2">
-                                    <span class="truncate text-sm font-semibold text-ink-900">{{ c.title }}</span>
+                                    <span class="truncate text-sm font-medium text-ink-900">{{ c.title }}</span>
                                     <span class="ml-auto shrink-0 text-xs" :class="c.unread ? 'font-medium text-selo' : 'text-ink-700'">{{ when(c.last_message_at) }}</span>
                                 </span>
                                 <span class="mt-0.5 flex items-center gap-2">
@@ -384,11 +385,11 @@ function when(iso: string | null) {
             />
             <!-- Tela larga: o resumo da conta numa terceira coluna, ao lado da conversa. -->
             <aside v-if="thread.summary" class="hidden min-h-0 overflow-y-auto border-l border-ink-100 bg-surface p-4 2xl:block" aria-label="Resumo da conta">
-                <h2 class="mb-4 text-base font-semibold">Resumo da conta</h2>
+                <h2 class="mb-4 text-base font-medium">Resumo da conta</h2>
                 <WaAccountSummary :summary="thread.summary" />
             </aside>
             </template>
-            <div v-else class="hidden items-center justify-center bg-ink-050 lg:flex">
+            <div v-else class="hidden items-center justify-center bg-background lg:flex">
                 <UiSpinner v-if="opening" />
                 <UiEmptyState v-else title="Escolha uma conversa" description="Aqui ficam as mensagens trocadas com a pessoa, quem está atendendo e a resposta da equipe.">
                     <template #icon><MessagesSquare :size="28" /></template>

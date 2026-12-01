@@ -216,10 +216,10 @@ onBeforeUnmount(() => {
                     <div class="flex shrink-0 items-end gap-2 border-b border-panel-edge px-4 pt-2">
                         <UiTabs v-model="filter" :tabs="tabs" label="Filtrar notificações" class="min-w-0 flex-1 border-b-0!" />
                         <div class="flex shrink-0 items-center gap-2 pb-2">
-                            <Link :href="route('settings.notifications')" class="ods-hit rounded-sm p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Preferências de notificação" v-tooltip.bottom="'Preferências'">
+                            <Link :href="route('settings.notifications')" class="ods-hit rounded-full p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Preferências de notificação" v-tooltip.bottom="'Preferências'">
                                 <Settings :size="20" />
                             </Link>
-                            <button type="button" class="ods-hit rounded-sm p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Fechar notificações" v-tooltip.bottom="'Fechar'" @click="hide(true)"><X :size="20" /></button>
+                            <button type="button" class="ods-hit rounded-full p-1.5 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Fechar notificações" v-tooltip.bottom="'Fechar'" @click="hide(true)"><X :size="20" /></button>
                         </div>
                     </div>
                     <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-2">

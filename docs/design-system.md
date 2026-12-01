@@ -25,6 +25,90 @@ As capturas do Efí Empresas fornecidas em 19/11/2026 orientam a disposição da
 
 O quadro, os painéis e os estados usam os tokens de `resources/css/tokens.css`, os componentes de `resources/js/Components/ui` e os estilos da área autenticada em `resources/css/workspace.css`. O catálogo de componentes fica em `/dev/ui` no ambiente local.
 
+## Design system do preset shadcn-vue (01/12/2026)
+
+Desde 01/12/2026 o app, o Superadmin, a assinatura e as páginas públicas usam o design system do preset shadcn-vue
+`a3yk6PkB` (estilo Luma, base Reka UI, Inter). Onde as seções abaixo falam em Ultramar, Névoa, Nanquim, raio 8/11/16 ou
+Bootstrap Icons nas telas web, vale o que está aqui; e-mails e PDFs seguem com a paleta de `tokens.json` e os Bootstrap
+Icons.
+
+- **Cores do preset.** As variáveis do shadcn (`--primary`, `--foreground`, `--muted`, `--border`, `--ring`, `--destructive`
+  etc., claro e escuro) ficam no fim de `resources/css/app.css`. Em `resources/css/preset.css`, os nomes do ODSign
+  apontam para elas: `ultramar`/`accent-600` → primary (índigo), `ink-900` → foreground, `ink-700`/`grafite` →
+  muted-foreground, `nevoa`/`surface-tint` → muted/accent, `linha`/`ink-100` → border, `danger-600` → destructive,
+  `focus-ring` → ring. As classes de sempre (`bg-accent-600`, `text-ink-700`…) continuam valendo e já saem nas cores do
+  preset; nada de hex solto. Selo e as cores de aviso, sucesso e informação seguem os tons de antes (o preset não tem).
+  O tema escuro do app (`data-ods-workspace='dark'`) usa o `.dark` do preset, e a variante `dark:` vale nos dois.
+- **Formas do Luma.** Botões e campos em pílula (`--ui-radius-control`, rounded-4xl), raios em camadas, o de dentro
+  nunca maior que o de fora: painel do conteúdo 25 px, cartões e painéis 20 px (`--ui-radius-panel`), blocos dentro deles,
+  itens de menu e da navegação 14 px, janelas soltas 36 px; campos preenchidos (`input` a 50%) sem borda
+  visível até o foco, com a borda no `--ring` e o anel de 3 px (`--field-halo`); cartão com shadow-md, menu shadow-lg e
+  janela shadow-xl; rótulo do botão com peso 500.
+- **Abas, tabelas e janelas (etapa 2).** `UiPageTabs` na trilha em pílula do Tabs do Luma (fundo muted, 4 px de
+  respiro, aba ativa em background com shadow-sm), acima do painel da lista e separada dele por 16 px: o painel tem os
+  quatro cantos arredondados (filtros, seleção em lote e lista continuam um painel só, com a sombra do cartão nas partes,
+  recortada na emenda por `clip-path`). `UiTabs` na variante "line"
+  (texto em foreground a 60%, ativa em foreground com o sublinhado). Tabelas com cabeçalho de 48 px em foreground 14/500 sem fundo,
+  células com 12 px de respiro e 14 px (título da linha 14/500, detalhe 12 px em muted-foreground), linhas de no mínimo
+  48 px, divisórias na `--border` e hover em muted/50. As listas com divisórias nos cartões sem respiro (`UiCard :padded="false"`,
+  `UiListPanel`) usam as mesmas margens laterais da tabela, com as linhas no respiro das células (12 px). Janelas com o fundo preto a 30% e desfoque de 4 px, contorno
+  foreground/5, shadow-xl e o Fechar em pílula `--secondary`. Sem canto reto: `rounded-canto*` tem o mesmo raio nos quatro
+  cantos (alertas como o rounded-2xl do Luma). Selos com peso 500; dicas com rounded-xl.
+- **Navegação (etapa 3).** Layout "inset" do Sidebar (`WorkspaceLayout`): no computador, o menu lateral (`--sidebar`, de 224 a
+  256 px) na altura toda com o logotipo no topo, centralizado e com 36 px de altura (só o símbolo no menu recolhido) e o conteúdo num painel arredondado
+  (`--background`, borda de 1 px em `--border`, raio de 25 px e shadow-sm) com o cabeçalho dentro: o botão de recolher (ícone do painel
+  lateral), um divisor, a busca e as ferramentas. A janela não rola: o painel tem a altura dela e só o corpo rola
+  (`scroll-region`, para o Inertia guardar a posição), com o cabeçalho parado e as bordas sempre à vista; no celular, o cabeçalho no topo com o logotipo e o menu abrindo abaixo
+  dele. Os menus (`.ods-menu`: seletores, listas, calendário, buscas, sino e menus de ação) seguem o tema da página, com
+  o fundo `--popover` e a shadow-lg (`menuColor` "default" no `components.json`). Ferramentas e o botão de recolher em
+  pílula com hover muted; o grupo de tamanho do texto na trilha em pílula. Itens do menu lateral com 36 px (subitens
+  28 px, com a linha vertical do SidebarMenuSub em `--sidebar-border` no centro do ícone do grupo), hover em
+  `--sidebar-accent`; o ativo no mesmo fundo com o texto e o ícone no primary (`accent-600`), sem a barra vertical (num
+  grupo aberto, o ativo é o subitem e o grupo fica no foreground). Subitens e o "Nova pasta" em muted-foreground (o
+  foreground no hover). No topo do menu lateral do app, o botão primário
+  "Enviar para assinatura", com 16 px acima e abaixo (só o ícone no menu recolhido; só para quem envia); o bloco da empresa (ou do Superadmin), com
+  48 px, sem fundo (`--sidebar-accent` no hover e aberto) e o ícone num quadrado `--sidebar-primary`, fica no rodapé, com a lista abrindo para cima na largura do botão; o
+  link do Superadmin fica no menu do perfil do cabeçalho (fora do "acessar como"). Painel lateral (`UiDrawer`) com o fundo desfocado e o fechar em pílula;
+  avisos (`UiToaster`) com raio 16, fundo `--popover` e, no erro, texto e borda em destructive. Páginas de entrar e
+  cadastro (`.ods-auth`) com fundo muted e o cartão branco. A assinatura tem o cabeçalho claro (background a 90% com
+  desfoque e borda embaixo), sem o bloco escuro.
+- **Tamanhos.** Botão e campo h-9 (36 px), pequeno 32 px e grande 40 px (`--control-*`); cabeçalho 64 px; abas de página
+  28 px na trilha de 36; linhas de tabela 48 px; o mínimo de 44 px no toque (`pointer: coarse`) continua.
+- **Cores neutras nos detalhes.** O primary fica para a ação principal, os links, o escolhido (aba, caixa, dia) e o foco;
+  ícones de listas, resumos e menus de ação em muted-foreground, os dos atalhos em foreground. Rótulos de campos e filtros
+  como o Label do Luma (14/500 em foreground, sem mudar de cor no foco); títulos de cartão (`.ods-section-title`), de
+  janela e de painel em 500. No Início (sem o "Enviar para assinatura" ao lado da saudação), a faixa Documentos (sem o bloco: só os atalhos, com o
+  título em `sr-only`) traz também Contatos e Relatórios (com o cadeado fora do plano), com os atalhos no primary bem claro (8%; 14% e a sombra do cartão no hover) e o ícone no primary, e o círculo do Acesso rápido fica no primary no hover. Paginação e ações da linha em pílula ghost; barra em lote translúcida; calendário como o Calendar do Luma (dias de 32
+  px em pílula, dias da semana em 12 px muted-foreground, hoje em muted, escolhido no primary) e o botão do campo de data
+  sem fundo, com o ícone em muted-foreground.
+- **Controles (etapa 4).** Caixas de seleção com canto de 6 px, marcadas no primary com o traço do Lucide (a borda
+  desmarcada continua no `ink-500`); opção com o ponto no primary. `UiSegmented` na trilha em pílula (muted, escolhida em
+  background com shadow-sm), `UiChip` e `UiTogglePill` em pílula (ligada em primary), `UiEmptyState` com o ícone num
+  quadrado arredondado muted, `UiCount` e `UiStepper` em peso 500, e os botões do cabeçalho do Preparar em pílula.
+- **Foco.** O contorno e o anel do foco usam o `--primary` (o `--ring` cinza do preset não chega a 3:1 com o fundo).
+  O interruptor desligado continua no `ink-500` (o `input` do Luma deixaria a bolinha sem contraste).
+- **Cartões no Superadmin.** Integrações (com os aplicativos OAuth em seguida, na mesma grade e sem os títulos dos
+  grupos), Funcionalidades e Planos em cartões (`ods-panel`, 1, 2 e 3 colunas), no lugar das tabelas: o cartão inteiro
+  abre o item e o menu de ações fica por cima. Os indicadores (`UiMetricCard`/`StatCard`) seguem os atalhos do Início:
+  primary bem claro, sem borda nem sombra, cantos de 14 px e, como link, a sombra no hover.
+- **Atendimento (chat).** O chat do Superadmin segue os componentes de chat do Luma (`Item`, `Message`, `Bubble`,
+  `InputGroup`), adaptados nos `Wa*`: conversas com cantos de 16 px (aberta em muted, nome 14/500); balões de 24 px com
+  14 × 10 px de respiro, sem o "rabinho", recebidas em muted e enviadas no primary bem claro ("tinted"); datas e eventos em
+  pílulas muted; fundo do tema; caixa de mensagem preenchida com o enviar no primary. Em tela cheia, o chat ocupa o painel
+  do conteúdo abaixo do cabeçalho (layout inset).
+- **Ícones Lucide nas telas.** `@/icons` (gerado por `node scripts/icons/build.mjs`) exporta os componentes do
+  `@lucide/vue` com os mesmos nomes e a prop `size` da escala `IconSize`; as marcas (`map.web.bootstrap` em
+  `scripts/icons/map.json`, hoje o WhatsApp) seguem no Bootstrap Icons, e `map.web.lucide` guarda os nomes que mudam
+  (`Dialpad` → `Grid3x3`). E-mails, PDFs, iPhone e Android continuam lendo o Bootstrap Icons pelo mesmo mapa. Nunca
+  importe o `@lucide/vue` direto numa tela.
+- **Componentes.** As telas usam os `Ui*` de `resources/js/Components/ui`. Os do shadcn-vue
+  (`npx shadcn-vue@latest add <nome>`, em `@/components/ui`; `cn` em `resources/js/lib/utils.ts`) servem de base para
+  um `Ui*` novo ou refeito, nunca direto numa tela; foco, cursor e tooltips continuam os definidos aqui (sem `focus:`,
+  `cursor-pointer` nem `title`).
+- **Fonte.** A Inter servida pelo app (`fonts.css`), sem o Google Fonts. Rodar o `init` de novo (ou trocar de preset)
+  pede revisar o diff do `app.css`: tirar o `@import` do Google Fonts, o `--font-sans`, os `--radius-*` e o `@apply` em
+  `body` e `*`, e manter o `:root[data-ods-workspace='dark']` junto do `.dark`.
+
 ## Medições históricas de referência
 
 As tabelas de cores, dimensões e layout a seguir registram o estudo inicial de novembro. Os papéis atuais estão na seção de interface compartilhada e nos tokens.
@@ -135,7 +219,7 @@ Fontes de assinatura: referência usa 8 fontes cursivas próprias ("1_DocuSign"�
 | Pular para o conteúdo | `UiSkipLink` (classe `.ods-skip` do `app.css`): primeiro item do Tab no `AppLayout` e no `SuperadminLayout`, escondido até o foco, leva ao `<main id="conteudo" tabindex="-1">` (sem o halo, que é só dos controles) |
 | Movimento | Com `prefers-reduced-motion`, `app.css` torna as transições e animações instantâneas e reduz a velocidade do spinner. Para levar um destino à vista, `scrollToElement` em `resources/js/lib/scroll.ts` consulta a preferência a cada chamada e usa rolagem suave apenas quando o navegador permite movimento. |
 | Alert/Banner | faixa roxo-claro com ícone e CTA ("Rever sugestões") |
-| Tabs | toda página usa a aba em pasta do `UiPageTabs`, com ícone (desde 28/11/2026: Notificações, detalhe do envelope e do envio em massa, Configurações › API e os detalhes da conta e do usuário no Superadmin deixaram as sublinhadas); o `UiTabs` sublinhado (2–3 px) fica só onde a pasta não cabe: janela, menu do sino, painel de ajuda e adoção da assinatura (abas maiúsculas); os dois com `label` obrigatório, o nome do grupo para o leitor de tela ("Seções do envelope", "Seções da conta"; desde 25/11/2026) |
+| Tabs | (desde 01/12/2026 em pílula, veja "Design system do preset shadcn-vue") toda página usa a aba do `UiPageTabs`, com ícone (desde 28/11/2026: Notificações, detalhe do envelope e do envio em massa, Configurações › API e os detalhes da conta e do usuário no Superadmin deixaram as sublinhadas); o `UiTabs` sublinhado (2–3 px) fica só onde a pasta não cabe: janela, menu do sino, painel de ajuda e adoção da assinatura (abas maiúsculas); os dois com `label` obrigatório, o nome do grupo para o leitor de tela ("Seções do envelope", "Seções da conta"; desde 25/11/2026) |
 | Empty state | ícone + título 20 px + frase |
 | Loader | progressbar / spinner roxo 48 px; nosso `UiSpinner` é uma região viva (`role="status"` com o `label` em `sr-only`) e, com `decorative` (desde 27/11/2026, revisão "Celular e acessibilidade"), só o anel escondido do leitor de tela, quando o texto ao lado já diz o que carrega ("Pesquisando…", "Buscando…", "Finalizando a sua assinatura…"): a região viva fica no texto (`role="status"` em quem usa), nunca uma região dentro da outra nem a leitura dupla ("Carregando... Pesquisando…") |
 | Stepper | trilho "Configurar envelope > Adicionar campos"; assistente Adicionar utilizador |

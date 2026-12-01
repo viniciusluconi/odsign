@@ -3,9 +3,8 @@ import { ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { CircleAlert, CircleCheck, Plug } from '@/icons';
 import UiBadge from '@/Components/ui/UiBadge.vue';
-import UiCard from '@/Components/ui/UiCard.vue';
 import UiCopyField from '@/Components/ui/UiCopyField.vue';
-import UiEmptyState from '@/Components/ui/UiEmptyState.vue';
+import UiIconAvatar from '@/Components/ui/UiIconAvatar.vue';
 import UiSwitch from '@/Components/ui/UiSwitch.vue';
 import { formatDate, relativeTime } from '@/lib/format';
 import ConfirmDialog from './ConfirmDialog.vue';
@@ -48,41 +47,47 @@ function toggle(c: OAuthClientRow) {
 </script>
 
 <template>
-    <UiCard title="Aplicativos OAuth" description="Sistemas que se conectam às contas pelo botão Conectar com ODSign (aplicativos conectados). Cadastro e troca do segredo: php artisan oauth:client." class="mt-6">
-        <UiEmptyState v-if="!clients.length" title="Nenhum aplicativo cadastrado" description="Cadastre com php artisan oauth:client: o segredo aparece uma única vez.">
-            <template #icon><Plug :size="28" /></template>
-        </UiEmptyState>
-        <ul v-else class="divide-y divide-ink-100">
-            <li v-for="c in clients" :key="c.id" class="py-4 first:pt-0 last:pb-0">
-                <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <p class="font-medium">{{ c.name }}</p>
-                            <UiBadge :tone="c.active ? 'success' : 'neutral'">{{ c.active ? 'Ativo' : 'Desativado' }}</UiBadge>
-                            <span class="text-sm text-ink-700">{{ c.active_connections }} {{ c.active_connections === 1 ? 'conta conectada' : 'contas conectadas' }}</span>
-                        </div>
-                        <p class="mt-1 text-xs text-ink-700">Escopos: {{ c.scopes.join(', ') }}</p>
-                    </div>
-                    <UiSwitch :model-value="c.active" :label="c.active ? 'Ativo' : 'Desativado'" :disabled="busy === c.id" @update:model-value="toggle(c)" />
-                </div>
-                <div class="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
-                    <UiCopyField label="client_id" :value="c.client_id" what="client_id" compact />
-                    <UiCopyField v-for="(uri, i) in c.redirect_uris" :key="uri" :label="i === 0 ? 'Endereço de retorno' : `Endereço de retorno ${i + 1}`" :value="uri" what="Endereço" compact />
-                </div>
-                <div class="mt-3 text-sm">
-                    <p v-if="!c.events_url" class="text-ink-700">Sem eventos do aplicativo.</p>
-                    <template v-else>
-                        <p class="break-all text-ink-700">Eventos em {{ c.events_url }}</p>
-                        <p v-if="c.last_event" v-tooltip="formatDate(c.last_event.at)" class="mt-1 flex items-center gap-1.5">
-                            <component :is="c.last_event.ok ? CircleCheck : CircleAlert" :size="16" :class="c.last_event.ok ? 'text-success-600' : 'text-danger-600'" />
-                            Último evento {{ c.last_event.event }} {{ relativeTime(c.last_event.at) }}{{ c.last_event.ok ? '' : `: ${c.last_event.error ?? 'sem resposta'}` }}
-                        </p>
-                        <p v-else class="mt-1 text-ink-700">Nenhum evento enviado ainda.</p>
-                        <p v-if="c.failures_24h" class="mt-1 text-danger-600">{{ c.failures_24h }} {{ c.failures_24h === 1 ? 'entrega falhou' : 'entregas falharam' }} nas últimas 24 h, depois das 3 tentativas.</p>
-                    </template>
-                </div>
-            </li>
-        </ul>
-        <ConfirmDialog v-model:request="confirmRequest" />
-    </UiCard>
+    <!-- Aplicativos OAuth em cartões (01/12/2026), na mesma grade das integrações (o pai é o <ul>): um por aplicativo, com
+         o interruptor, as contas conectadas, os escopos, o client_id e os endereços de retorno para copiar e os eventos. -->
+    <li v-if="!clients.length" class="ods-panel flex flex-col gap-4 p-5">
+        <div class="flex items-start gap-3">
+            <UiIconAvatar :icon="Plug" tone="accent" />
+            <div class="min-w-0 flex-1">
+                <p class="font-medium">Aplicativos OAuth</p>
+                <p class="mt-0.5 text-sm text-ink-700">Sistemas que se conectam às contas pelo botão Conectar com ODSign. Nenhum aplicativo cadastrado.</p>
+            </div>
+        </div>
+        <p class="mt-auto text-xs text-ink-700">Cadastre com <code>php artisan oauth:client</code>: o segredo aparece uma única vez.</p>
+    </li>
+    <li v-for="c in clients" :key="c.id" class="ods-panel flex flex-col gap-4 p-5">
+        <div class="flex items-start gap-3">
+            <UiIconAvatar :icon="Plug" :tone="c.active ? 'accent' : 'neutral'" />
+            <div class="min-w-0 flex-1">
+                <p class="truncate font-medium" v-tooltip.truncated="c.name">{{ c.name }}</p>
+                <p class="mt-0.5 text-sm text-ink-700">Aplicativo OAuth · {{ c.active_connections }} {{ c.active_connections === 1 ? 'conta conectada' : 'contas conectadas' }}</p>
+            </div>
+            <UiSwitch :model-value="c.active" :aria-label="c.active ? `Desativar ${c.name}` : `Ativar ${c.name}`" :disabled="busy === c.id" @update:model-value="toggle(c)" />
+        </div>
+        <p class="text-xs text-ink-700">Escopos: {{ c.scopes.join(', ') }}</p>
+        <div class="grid grid-cols-1 gap-3">
+            <UiCopyField label="client_id" :value="c.client_id" what="client_id" compact />
+            <UiCopyField v-for="(uri, i) in c.redirect_uris" :key="uri" :label="i === 0 ? 'Endereço de retorno' : `Endereço de retorno ${i + 1}`" :value="uri" what="Endereço" compact />
+        </div>
+        <div class="mt-auto space-y-1 border-t border-border pt-3 text-xs text-ink-700">
+            <div class="flex flex-wrap items-center gap-2">
+                <UiBadge :tone="c.active ? 'success' : 'neutral'">{{ c.active ? 'Ativo' : 'Desativado' }}</UiBadge>
+                <span v-if="!c.events_url">Sem eventos do aplicativo.</span>
+                <span v-else class="min-w-0 break-all">Eventos em {{ c.events_url }}</span>
+            </div>
+            <template v-if="c.events_url">
+                <p v-if="c.last_event" v-tooltip="formatDate(c.last_event.at)" class="flex items-center gap-1.5">
+                    <component :is="c.last_event.ok ? CircleCheck : CircleAlert" :size="16" :class="c.last_event.ok ? 'text-success-600' : 'text-danger-600'" />
+                    Último evento {{ c.last_event.event }} {{ relativeTime(c.last_event.at) }}{{ c.last_event.ok ? '' : `: ${c.last_event.error ?? 'sem resposta'}` }}
+                </p>
+                <p v-else>Nenhum evento enviado ainda.</p>
+                <p v-if="c.failures_24h" class="text-danger-600">{{ c.failures_24h }} {{ c.failures_24h === 1 ? 'entrega falhou' : 'entregas falharam' }} nas últimas 24 h, depois das 3 tentativas.</p>
+            </template>
+        </div>
+    </li>
+    <ConfirmDialog v-model:request="confirmRequest" />
 </template>

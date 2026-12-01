@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import UiFilterBar from '@/Components/ui/UiFilterBar.vue';
-import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import { LayoutGrid, ShieldCheck, ToggleRight } from '@/icons';
@@ -108,50 +107,36 @@ const label = (f: { name: string }) => f.name.replace('Superadmin: ', '');
             <ViewPills v-model="state" :views="pillViews" />
         </UiFilterBar>
 
-        <UiDataTable>
-            <table v-if="rows.length" class="ods-table">
-                <thead>
-                    <tr>
-                        <th>Funcionalidade</th>
-                        <th class="hidden md:table-cell">Ajustes específicos</th>
-                        <th class="sm:w-40">Padrão global</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="f in rows" :key="f.key">
-                        <td class="w-full max-w-0">
-                            <div class="flex items-center gap-3">
-                                <UiIconAvatar :icon="f.area === 'superadmin' ? ShieldCheck : ToggleRight" :tone="f.enabled ? 'accent' : 'neutral'" />
-                                <div class="min-w-0">
-                                    <p class="font-medium">{{ label(f) }}</p>
-                                    <p class="truncate font-mono text-xs text-ink-700">{{ f.key }}</p>
-                                    <!-- Sob o nome, o que a coluna escondida mostraria: os ajustes por plano e conta. -->
-                                    <button v-if="Object.keys(f.overrides ?? {}).length" type="button" class="mt-1 flex flex-wrap gap-1 text-left md:hidden" :aria-label="`Ver os ajustes próprios de ${label(f)}`" @click="overridesOf = f">
-                                        <UiBadge v-for="(n, s) in f.overrides" :key="s" tone="info">{{ n }} por {{ SCOPE[s] ?? s }}</UiBadge>
-                                    </button>
-                                </div>
-                            </div>
-                        </td>
-                        <td class="hidden md:table-cell">
-                            <button v-if="Object.keys(f.overrides ?? {}).length" type="button" class="flex flex-wrap gap-1 text-left" :aria-label="`Ver os ajustes próprios de ${label(f)}`" v-tooltip="'Ver quem tem ajuste próprio'" @click="overridesOf = f">
-                                <UiBadge v-for="(n, s) in f.overrides" :key="s" tone="info">{{ n }} por {{ SCOPE[s] ?? s }}</UiBadge>
-                            </button>
-                            <span v-else class="text-xs text-ink-500">nenhum</span>
-                        </td>
-                        <td>
-                            <UiSwitch v-if="canChange(f)" :model-value="f.enabled" :aria-label="f.name" @update:model-value="(v) => toggle(f, !!v)"><span class="sr-only sm:not-sr-only sm:whitespace-nowrap">{{ f.enabled ? 'Ligada' : 'Desligada' }}</span></UiSwitch>
-                            <UiTooltip v-else :text="lockedReason(f)">
-                                <UiSwitch :model-value="f.enabled" :aria-label="f.name" disabled><span class="sr-only sm:not-sr-only sm:whitespace-nowrap">{{ f.enabled ? 'Ligada' : 'Desligada' }}</span></UiSwitch>
-                            </UiTooltip>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-            <UiEmptyState v-else title="Nenhuma funcionalidade encontrada" :description="filtered ? 'Ajuste a busca ou a situação para ver outros resultados.' : undefined">
+        <!-- Funcionalidades em cartões (01/12/2026; antes uma tabela): nome, chave e o padrão global no topo; os ajustes
+             próprios por plano e por conta no pé (abrem a lista de quem tem). -->
+        <ul v-if="rows.length" class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <li v-for="f in rows" :key="f.key" class="ods-panel flex flex-col gap-4 p-5">
+                <div class="flex items-start gap-3">
+                    <UiIconAvatar :icon="f.area === 'superadmin' ? ShieldCheck : ToggleRight" :tone="f.enabled ? 'accent' : 'neutral'" />
+                    <div class="min-w-0 flex-1">
+                        <p class="font-medium">{{ label(f) }}</p>
+                        <p class="truncate font-mono text-xs text-ink-700" v-tooltip.truncated="f.key">{{ f.key }}</p>
+                    </div>
+                    <UiSwitch v-if="canChange(f)" :model-value="f.enabled" :aria-label="f.name" @update:model-value="(v) => toggle(f, !!v)" />
+                    <UiTooltip v-else :text="lockedReason(f)">
+                        <UiSwitch :model-value="f.enabled" :aria-label="f.name" disabled />
+                    </UiTooltip>
+                </div>
+                <div class="mt-auto flex flex-wrap items-center gap-2 text-xs text-ink-700">
+                    <span>{{ f.enabled ? 'Ligada' : 'Desligada' }} no padrão global</span>
+                    <button v-if="Object.keys(f.overrides ?? {}).length" type="button" class="flex flex-wrap gap-1 text-left" :aria-label="`Ver os ajustes próprios de ${label(f)}`" v-tooltip="'Ver quem tem ajuste próprio'" @click="overridesOf = f">
+                        <UiBadge v-for="(n, sc) in f.overrides" :key="sc" tone="info">{{ n }} por {{ SCOPE[sc] ?? sc }}</UiBadge>
+                    </button>
+                    <span v-else class="text-ink-500">· sem ajustes próprios</span>
+                </div>
+            </li>
+        </ul>
+        <div v-else class="ods-panel mt-4">
+            <UiEmptyState title="Nenhuma funcionalidade encontrada" :description="filtered ? 'Ajuste a busca ou a situação para ver outros resultados.' : undefined">
                 <UiButton v-if="filtered" @click="clearFilters">Limpar filtros</UiButton>
             </UiEmptyState>
-        </UiDataTable>
-        <p v-if="tab === 'superadmin'" class="mt-3 text-xs text-ink-700">Para dar ou tirar módulos de um membro específico, use Equipe Superadmin › Permissões.</p>
+        </div>
+        <p v-if="tab === 'superadmin'" class="mt-3 text-xs text-ink-700">Para dar ou tirar módulos de um membro específico, use Configurações › Equipe Superadmin › Permissões.</p>
         <p v-if="tab === 'app' && !can.app" class="mt-3 text-xs text-ink-700">As funcionalidades do app mudam só com o módulo Planos.</p>
 
         <ConfirmDialog v-model:request="confirmRequest" />

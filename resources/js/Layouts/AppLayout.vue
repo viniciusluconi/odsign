@@ -3,6 +3,7 @@ import { computed, ref, watch, type Component } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     BarChart3,
+    FilePlus2,
     FolderPlus,
     House,
     LayoutTemplate,
@@ -10,7 +11,6 @@ import {
     Mail,
     MessageCircle,
     Settings,
-    ShieldCheck,
     UserRound,
 } from '@/icons';
 import FolderNameDialog from '@/Components/FolderNameDialog.vue';
@@ -18,6 +18,7 @@ import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCount from '@/Components/ui/UiCount.vue';
 import UiNavGroup from '@/Components/ui/UiNavGroup.vue';
+import { useBusyAction } from '@/composables/useBusyAction';
 import { useFeature } from '@/composables/useFeature';
 import WorkspaceLayout from './WorkspaceLayout.vue';
 import { formatTime } from '@/lib/format';
@@ -48,6 +49,10 @@ const user = computed(() => page.props.auth.user);
 const imp = computed(() => page.props.auth.impersonating);
 // Recurso fora do plano (openLocked): o administrador vai a Plano e cobrança; os outros, um aviso de quem pode contratar.
 const { has, locked, openLocked } = useFeature();
+// "Enviar para assinatura" no topo do menu lateral (01/12/2026): cria o envelope, como o botão do Início e de Envelopes.
+const canSend = computed(() => has('envelopes.send') && user.value?.role !== 'viewer');
+const { busy, run } = useBusyAction();
+const start = () => run('start', route('envelopes.store'));
 const pathname = computed(() => page.url.split('?')[0]);
 const query = computed(() => new URLSearchParams(page.url.split('?')[1] ?? ''));
 const isRoute = (r: string) => pathname.value === new URL(route(r)).pathname;
@@ -188,14 +193,17 @@ const folderModal = ref(false);
                 </template>
             </nav>
         </template>
-        <template #rail-footer="{ mini }">
-            <div v-if="user?.is_superadmin && !imp" class="ods-rail-footer shrink-0 border-t border-ink-100">
-                <Link
-                    :href="route(has('superadmin.system') ? 'superadmin.system.dashboard' : 'superadmin.dashboard')"
-                    class="ods-nav-item"
-                    :aria-label="mini ? 'Superadmin' : undefined"
-                    v-tooltip.right="mini ? 'Superadmin' : null"
-                    ><ShieldCheck :size="20" class="shrink-0" /><template v-if="!mini">Superadmin</template></Link
+        <template #rail-top="{ mini }">
+            <div v-if="canSend" class="ods-rail-send">
+                <UiButton
+                    variant="primary"
+                    :block="!mini"
+                    :icon="mini"
+                    :loading="busy === 'start'"
+                    :aria-label="mini ? 'Enviar para assinatura' : undefined"
+                    v-tooltip.right="mini ? 'Enviar para assinatura' : null"
+                    @click="start"
+                    ><FilePlus2 :size="18" aria-hidden="true" /><template v-if="!mini">Enviar para assinatura</template></UiButton
                 >
             </div>
         </template>

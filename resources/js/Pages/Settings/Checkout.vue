@@ -348,7 +348,7 @@ const appName = computed(() => usePage().props.app.name);
 
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
             <!-- Resumo do pedido: primeiro no celular, fixo ao lado no computador -->
-            <aside class="lg:sticky lg:top-24 lg:order-2" aria-labelledby="resumo-titulo">
+            <aside class="lg:sticky lg:top-6 lg:order-2" aria-labelledby="resumo-titulo">
                 <section class="ods-panel">
                     <div class="border-b border-ink-100 p-5">
                         <p id="resumo-titulo" class="text-xs font-semibold tracking-wide text-ink-700 uppercase">Resumo do pedido</p>

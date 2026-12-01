@@ -94,7 +94,7 @@ function save() {
 <template>
     <Head title="Configurações gerais" />
     <SuperadminLayout title="Configurações">
-        <PageTabs model-value="general" :tabs="settingsTabs()" label="Configurações" />
+        <PageTabs model-value="general" :tabs="settingsTabs(has)" label="Configurações" />
         <form class="space-y-6" @submit.prevent="save">
             <UiCard title="Aplicativo">
                 <div class="space-y-5">

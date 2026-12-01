@@ -47,7 +47,7 @@ const shown = computed(() => {
                     <tbody>
                         <tr v-for="b in batches.data" :key="b.id">
                             <td class="w-full max-w-0 md:w-auto md:max-w-none">
-                                <Link :href="route('batches.show', b.id)" class="block truncate text-base hover:underline" v-tooltip.truncated="b.name">{{ b.name }}</Link>
+                                <Link :href="route('batches.show', b.id)" class="block truncate text-sm font-medium hover:underline" v-tooltip.truncated="b.name">{{ b.name }}</Link>
                                 <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-700 md:hidden">
                                     <BatchStatus :batch="b" /><span class="tabular-nums">{{ b.sent }} de {{ b.total }}</span><span>{{ formatDate(b.created_at) }}</span>
                                 </p>

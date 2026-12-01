@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, ShieldCheck, Settings, Headset } from '@/icons';
+import { LayoutDashboard, Building2, Package, Receipt, ToggleRight, Plug, ArrowLeft, History, Settings, Headset } from '@/icons';
 import UiPageHeader from '@/Components/ui/UiPageHeader.vue';
 import UiNavGroup from '@/Components/ui/UiNavGroup.vue';
 import UiBackLink from '@/Components/ui/UiBackLink.vue';
@@ -34,9 +34,9 @@ const items = computed(() => {
         { label: 'Cobranças', route: 'superadmin.billing.index', prefix: ['/superadmin/cobrancas', '/superadmin/origem'], icon: Receipt, show: has('superadmin.billing') },
         { label: 'Funcionalidades', route: 'superadmin.features.index', prefix: '/superadmin/funcionalidades', icon: ToggleRight },
         { label: 'Integrações', route: 'superadmin.integrations.index', prefix: ['/superadmin/integracoes', '/superadmin/whatsapp', '/superadmin/sms'], icon: Plug, show: has('superadmin.integrations') },
-        { label: 'Equipe Superadmin', route: 'superadmin.team.index', prefix: '/superadmin/equipe', icon: ShieldCheck, show: has('superadmin.team') },
         { label: 'Log de atividades', route: 'superadmin.activity', prefix: '/superadmin/atividades', icon: History },
-        { label: 'Configurações', route: 'superadmin.settings.general', prefix: '/superadmin/configuracoes', icon: Settings, show: has('superadmin.system') },
+        // Configurações reúne as gerais, a VPS e, desde 01/12/2026, a Equipe Superadmin (abas); sem o módulo Sistema, abre na Equipe.
+        { label: 'Configurações', route: has('superadmin.system') ? 'superadmin.settings.general' : 'superadmin.team.index', prefix: ['/superadmin/configuracoes', '/superadmin/equipe'], icon: Settings, show: has('superadmin.system') || has('superadmin.team') },
     ];
     return all.filter((i) => i.show !== false);
 });

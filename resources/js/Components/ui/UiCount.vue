@@ -16,7 +16,7 @@ const text = computed(() => (props.max !== undefined && props.value > props.max 
 
 <template>
     <span
-        class="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-2 text-xs font-semibold tabular-nums"
+        class="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-2 text-xs font-medium tabular-nums"
         :class="{ accent: 'bg-accent-100 text-accent-600', neutral: 'bg-ink-050', selo: 'bg-selo text-white' }[tone]"
         >{{ text }}<span v-if="label" class="sr-only"> {{ label }}</span></span
     >

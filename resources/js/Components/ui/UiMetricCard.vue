@@ -12,7 +12,7 @@ defineProps<{ label: string; href?: string; icon?: Component }>();
 </script>
 
 <template>
-    <component :is="href ? Link : 'div'" :href="href" class="ods-panel @container block p-3.5 sm:p-4">
+    <component :is="href ? Link : 'div'" :href="href" class="ods-panel ods-metric-card @container block p-3.5 sm:p-4">
         <div class="ods-metric-head">
             <span v-if="icon" class="ods-metric-icon" aria-hidden="true"><component :is="icon" :size="18" /></span>
             <span class="ods-metric-label flex-1">{{ label }}</span>

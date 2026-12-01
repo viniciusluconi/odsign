@@ -24,7 +24,7 @@ function onKey(e: KeyboardEvent) {
 <template>
     <Teleport to="body">
         <Transition enter-from-class="opacity-0" leave-to-class="opacity-0" enter-active-class="transition duration-150" leave-active-class="transition duration-150">
-            <div v-if="open" class="fixed inset-0 z-40 bg-brand-950/30 backdrop-blur-[2px]" @mousedown.self="open = false">
+            <div v-if="open" class="fixed inset-0 z-40 bg-nanquim/30 backdrop-blur-sm" @mousedown.self="open = false">
                 <aside
                     ref="panel"
                     role="dialog"
@@ -36,8 +36,8 @@ function onKey(e: KeyboardEvent) {
                     @keydown="onKey"
                 >
                     <header class="flex items-center justify-between gap-3 border-b border-ink-100 px-4 py-4 sm:px-6">
-                        <h2 class="text-xl font-semibold">{{ title }}</h2>
-                        <button type="button" class="-m-2 shrink-0 rounded-sm p-2 hover:bg-ink-050" aria-label="Fechar" @click="open = false"><X :size="24" /></button>
+                        <h2 class="text-base font-medium">{{ title }}</h2>
+                        <button type="button" class="grid size-9 shrink-0 place-items-center rounded-full bg-secondary hover:bg-muted" aria-label="Fechar" @click="open = false"><X :size="18" /></button>
                     </header>
                     <div class="flex-1 overflow-y-auto px-4 py-5 sm:px-6"><slot /></div>
                     <!-- Celular: botões empilhados na largura toda, a ação principal (a última) em cima. -->

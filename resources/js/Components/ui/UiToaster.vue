@@ -35,8 +35,8 @@ watch(
             <div
                 v-for="t in toasts"
                 :key="t.id"
-                class="pointer-events-auto flex items-start gap-3 rounded-sm border bg-surface px-4 py-3 text-sm shadow-menu"
-                :class="t.kind === 'error' ? 'border-danger-600' : 'border-ink-100'"
+                class="pointer-events-auto flex items-start gap-3 rounded-2xl border bg-popover px-4 py-3 text-sm text-popover-foreground shadow-menu"
+                :class="t.kind === 'error' ? 'border-destructive/40 text-destructive' : 'border-border'"
                 @mouseenter="hold(t.id)"
                 @mouseleave="release(t.id)"
                 @focusin="hold(t.id)"
@@ -48,7 +48,7 @@ watch(
                 <!-- A situação não fica só na cor do ícone: o erro começa com "Erro:" para o leitor de tela. -->
                 <p class="flex-1"><span v-if="t.kind === 'error'" class="sr-only">Erro: </span>{{ t.message }}</p>
                 <button v-if="t.action" type="button" class="ods-hit font-semibold text-accent-600 hover:underline" @click="t.action.run(); dismiss(t.id)">{{ t.action.label }}</button>
-                <button type="button" class="ods-hit -m-1 shrink-0 rounded-sm p-1 text-ink-700 hover:bg-ink-050 hover:text-ink-900" aria-label="Fechar o aviso" @click="dismiss(t.id)"><X :size="18" /></button>
+                <button type="button" class="ods-hit -m-1 shrink-0 rounded-full p-1 text-ink-700 hover:bg-muted hover:text-foreground" aria-label="Fechar o aviso" @click="dismiss(t.id)"><X :size="18" /></button>
             </div>
         </TransitionGroup>
     </div>

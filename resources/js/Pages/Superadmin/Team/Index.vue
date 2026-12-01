@@ -7,6 +7,9 @@ import UiSpinner from '@/Components/ui/UiSpinner.vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { History, MonitorSmartphone, Plus, ShieldCheck } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
+import PageTabs from '@/Components/ui/UiPageTabs.vue';
+import { settingsTabs } from '@/Components/Superadmin/settingsTabs';
+import { useFeature } from '@/composables/useFeature';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
 import UiAvatar from '@/Components/ui/UiAvatar.vue';
@@ -28,6 +31,7 @@ import { PASSWORD_MIN } from '@/lib/validation';
 interface Member { id: number; name: string; email: string; avatar_url: string | null; status: string; account: string | null; last_login_at: string | null; created_at: string | null; sessions: number; me: boolean; modules: Record<string, boolean> }
 interface Module { key: string; name: string; description: string }
 interface Candidate { id: number; name: string; email: string; avatar_url: string | null; account: string | null }
+const { has } = useFeature();
 const props = defineProps<{ members: Member[]; modules: Module[]; stats: { members: number; active_7d: number; impersonations_30d: number }; selected: number | null }>();
 
 /**
@@ -113,8 +117,9 @@ onMounted(() => {
 
 <template>
     <Head title="Equipe Superadmin" />
-    <SuperadminLayout title="Equipe Superadmin">
+    <SuperadminLayout title="Configurações">
         <template #actions><UiButton variant="primary" @click="openAdd"><Plus :size="20" />Adicionar membro</UiButton></template>
+        <PageTabs model-value="team" :tabs="settingsTabs(has)" label="Configurações" />
         <StatGrid :columns="3">
             <StatCard label="Membros da equipe" :value="stats.members" :icon="ShieldCheck" tone="accent" />
             <StatCard label="Ativos em 7 dias" :value="stats.active_7d" :detail="`de ${plural(stats.members, 'membro', 'membros')}`" />

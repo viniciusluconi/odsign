@@ -251,8 +251,8 @@ const showSender = computed(() => user.value.role !== 'sender');
                                 <td v-if="bulkEnabled"><UiCheckbox v-model="selected" :value="e.id" :aria-label="`Selecionar ${e.subject}`" /></td>
                                 <!-- O nome encolhe e corta com "…": a tabela cabe na largura de notebooks com o menu lateral aberto. -->
                                 <td class="w-full max-w-0">
-                                    <Link :href="route('envelopes.show', e.id)" class="block truncate text-base hover:underline">{{ e.subject }}</Link>
-                                    <span class="block truncate text-xs font-medium text-ink-700">
+                                    <Link :href="route('envelopes.show', e.id)" class="block truncate text-sm font-medium hover:underline">{{ e.subject }}</Link>
+                                    <span class="block truncate text-xs text-muted-foreground">
                                         <template v-if="showSender && e.sender_id !== user.id && e.sender">De: {{ e.sender }} · </template>Para: {{ e.recipients || '—' }}<span class="xl:hidden"> · {{ relativeTime(e.updated_at) }}</span>
                                     </span>
                                     <!-- Celular: a situação vai abaixo do nome (a coluna fica escondida) e, quando é a sua vez, o botão Assinar. -->

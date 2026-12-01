@@ -115,8 +115,6 @@ function statusIcon(it: WaChatItem) {
     return ({ queued: Clock, accepted: Check, sent: Check, delivered: CheckCheck, read: CheckCheck, failed: CircleAlert, skipped: Ban } as const)[it.status ?? ''] ?? Clock;
 }
 const statusColor = (it: WaChatItem) => (it.status === 'read' ? 'text-accent-600' : it.status === 'failed' ? 'text-danger-600' : it.status === 'skipped' ? 'text-warning-600' : 'text-ink-500');
-// Sombra curta dos balões e selos do WhatsApp (1px para baixo), em nanquim.
-const SHADOW = 'shadow-[0_1px_0.5px_rgba(14,19,47,0.13)]';
 
 const windowText = computed(() => {
     if (!c.value.has_inbound) return 'Esta pessoa ainda não escreveu: aqui fica o histórico do que foi enviado.';
@@ -169,35 +167,27 @@ const windowText = computed(() => {
         </div>
 
         <!--
-            Conversa no formato do WhatsApp para computador: fundo liso (sem os desenhos), balões com o "rabinho" no primeiro
-            da sequência, hora e confirmação de leitura dentro do balão e selos de data no centro.
+            Conversa com o Message e o Bubble do preset shadcn-vue (Luma, 01/12/2026): fundo do tema, balões de cantos de 24 px
+            (recebidas em muted; enviadas na variante "tinted", o primary bem claro), hora e confirmação de leitura dentro do
+            balão e as datas e os eventos em pílulas muted no centro.
         -->
-        <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto bg-chat-wallpaper px-4 pt-1 pb-3 sm:px-6" aria-live="polite">
+        <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto bg-background px-4 pt-1 pb-3 sm:px-6" aria-live="polite">
             <div v-if="thread.has_more" class="pt-2 text-center">
                 <UiButton size="sm" variant="ghost" :loading="loadingOlder" @click="emit('older')">Mensagens anteriores</UiButton>
             </div>
             <p v-if="!thread.items.length" class="py-10 text-center text-sm text-ink-700">Nenhuma mensagem nesta conversa.</p>
             <template v-for="(it, i) in thread.items" :key="it.key">
                 <div v-if="dayChanged(i)" class="flex justify-center pt-3 pb-1">
-                    <span class="rounded-md bg-surface px-3 py-[5px] text-xs leading-4 text-ink-700" :class="SHADOW">{{ waDay(it.at) }}</span>
+                    <span class="rounded-full bg-muted px-3 py-1 text-xs leading-4 font-medium text-muted-foreground">{{ waDay(it.at) }}</span>
                 </div>
                 <p v-if="it.kind === 'event'" class="flex justify-center" :class="dayChanged(i) ? 'mt-1.5' : 'mt-3'">
-                    <span class="max-w-xl rounded-md bg-surface px-3 py-[5px] text-center text-xs leading-4 text-ink-700" :class="SHADOW">{{ it.text }} · {{ time(it.at) }}</span>
+                    <span class="max-w-xl rounded-full bg-muted px-3 py-1 text-center text-xs leading-4 text-muted-foreground">{{ it.text }} · {{ time(it.at) }}</span>
                 </p>
                 <div v-else class="flex" :class="[it.kind === 'out' ? 'justify-end' : 'justify-start', dayChanged(i) ? 'mt-1.5' : starts(i) ? 'mt-3' : 'mt-1']">
                     <div
-                        class="relative max-w-[85%] rounded-md pt-1.5 pr-[7px] pb-2 pl-[9px] text-sm leading-[19px] md:max-w-[65%]"
-                        :class="[SHADOW, it.kind === 'out' ? 'bg-chat-outgoing' : 'bg-surface', starts(i) ? (it.kind === 'out' ? 'rounded-tr-none' : 'rounded-tl-none') : '']"
+                        class="relative max-w-[85%] rounded-3xl px-3.5 pt-2.5 pb-2 text-sm leading-relaxed md:max-w-[65%]"
+                        :class="it.kind === 'out' ? 'bg-[color-mix(in_oklab,var(--primary)_12%,var(--background))]' : 'bg-muted'"
                     >
-                        <svg
-                            v-if="starts(i)"
-                            viewBox="0 0 8 13"
-                            class="absolute top-0 h-[13px] w-2 drop-shadow-[0_1px_0.5px_rgba(14,19,47,0.13)]"
-                            :class="it.kind === 'out' ? '-right-2 -scale-x-100 text-chat-outgoing' : '-left-2 text-surface'"
-                            aria-hidden="true"
-                        >
-                            <path fill="currentColor" d="M8 0H1.6C.4 0-.1 1.5.7 2.5L8 11.6V0Z" />
-                        </svg>
                         <p v-if="it.kind === 'out' && starts(i)" class="flex items-center gap-1 text-[13px] leading-[22px] font-medium" :class="it.source === 'ai' ? 'text-accent-600' : 'text-ink-700'">
                             <component :is="SOURCE_ICON[it.source ?? 'template']" :size="16" class="shrink-0" aria-hidden="true" />{{ it.label }}<template v-if="it.account"> · {{ it.account }}</template
                             ><template v-if="it.source === 'team' && it.template"> · modelo {{ it.template }}</template>
@@ -220,7 +210,7 @@ const windowText = computed(() => {
                         </div>
                         <p v-if="it.error && (it.status === 'failed' || it.status === 'skipped')" class="mt-1 text-xs text-danger-600">{{ it.status_label }}: {{ it.error }}</p>
                         <!-- Botões do modelo: linhas no pé do balão, separadas por um fio, como no WhatsApp. -->
-                        <div v-if="it.buttons?.length" class="-mr-[7px] -mb-2 -ml-[9px] mt-1.5 divide-y divide-nanquim/10 border-t border-nanquim/10">
+                        <div v-if="it.buttons?.length" class="-mx-3.5 -mb-2 mt-2 divide-y divide-foreground/10 border-t border-foreground/10">
                             <span v-for="b in it.buttons" :key="b" class="block px-3 py-2 text-center text-sm font-medium text-accent-600">{{ b }}</span>
                         </div>
                     </div>
@@ -228,8 +218,8 @@ const windowText = computed(() => {
             </template>
         </div>
 
-        <footer class="bg-chat-wallpaper px-3 pt-1 pb-3 sm:px-4">
-            <!-- Caixa de mensagem do WhatsApp: pílula branca sobre o fundo da conversa, com anexos, emojis e o enviar dentro. -->
+        <footer class="bg-background px-3 pt-1 pb-3 sm:px-4">
+            <!-- Caixa de mensagem como o InputGroup do Luma: preenchida, com anexos, emojis e o enviar dentro. -->
             <WaChatComposer
                 v-if="c.window_open"
                 ref="composer"
@@ -245,7 +235,7 @@ const windowText = computed(() => {
                 @replies="emit('replies')"
                 @typing="emit('typing')"
             />
-            <div v-else class="flex flex-wrap items-center gap-3 rounded-lg bg-surface px-4 py-3 shadow-sm">
+            <div v-else class="flex flex-wrap items-center gap-3 rounded-3xl border border-border bg-background px-4 py-3">
                 <Clock :size="20" class="shrink-0 text-ink-500" aria-hidden="true" />
                 <p class="min-w-[12rem] flex-1 text-sm text-ink-700">
                     <strong class="font-medium text-ink-900">{{ c.has_inbound ? 'Janela de 24 h fechada.' : 'Conversa ainda não aberta.' }}</strong>

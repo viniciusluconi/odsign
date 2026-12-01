@@ -1,8 +1,16 @@
-import { SlidersHorizontal, Server } from '@/icons';
+import { SlidersHorizontal, Server, ShieldCheck } from '@/icons';
 import type { PageTab } from '@/Components/ui/UiPageTabs.vue';
 
-/** Abas de Superadmin > Configurações (cada uma com rota própria). A antiga aba Sistema virou o Dashboard, item do menu. */
-export const settingsTabs = (): PageTab[] => [
-    { key: 'general', label: 'Configurações gerais', icon: SlidersHorizontal, href: route('superadmin.settings.general') },
-    { key: 'vps', label: 'Detalhes da VPS', icon: Server, href: route('superadmin.settings.vps') },
+/**
+ * Abas de Superadmin > Configurações (cada uma com rota própria): as gerais e a VPS com o módulo Sistema e, desde
+ * 01/12/2026, a Equipe Superadmin (antes item do menu) com o módulo Equipe. A antiga aba Sistema virou o Dashboard.
+ */
+export const settingsTabs = (has: (key: string) => boolean): PageTab[] => [
+    ...(has('superadmin.system')
+        ? [
+              { key: 'general', label: 'Configurações gerais', icon: SlidersHorizontal, href: route('superadmin.settings.general') },
+              { key: 'vps', label: 'Detalhes da VPS', icon: Server, href: route('superadmin.settings.vps') },
+          ]
+        : []),
+    ...(has('superadmin.team') ? [{ key: 'team', label: 'Equipe Superadmin', icon: ShieldCheck, href: route('superadmin.team.index') }] : []),
 ];

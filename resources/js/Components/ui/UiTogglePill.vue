@@ -12,7 +12,7 @@ defineProps<{ pressed: boolean }>();
     <button
         type="button"
         class="ods-hit inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap transition-colors"
-        :class="pressed ? 'bg-accent-100 font-medium text-accent-600' : 'bg-ink-050 text-ink-700 hover:bg-ink-100'"
+        :class="pressed ? 'bg-primary font-medium text-primary-foreground' : 'bg-muted font-medium text-foreground/70 hover:text-foreground'"
         :aria-pressed="pressed"
     >
         <slot />

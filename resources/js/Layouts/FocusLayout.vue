@@ -15,8 +15,8 @@ const emit = defineEmits<{ close: [] }>();
     <!-- Celular com a barra de ações embaixo: a altura dela (--ods-bottom-bar) leva os avisos rápidos para cima dela. -->
     <div class="ods-workspace flex h-dvh flex-col overflow-hidden" :class="{ 'max-sm:[--ods-bottom-bar:calc(3.625rem_+_max(0.75rem,env(safe-area-inset-bottom)))]': $slots.actions }">
         <header class="ods-workspace-header z-30 flex min-h-(--header-h) shrink-0 items-center gap-3 px-4">
-            <button type="button" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Guardar e fechar" v-tooltip="'Guardar e fechar'" @click="emit('close')"><X :size="24" /></button>
-            <a v-if="backHref" :href="backHref" class="rounded-sm p-2 hover:bg-ink-050" aria-label="Voltar"><ArrowLeft :size="24" /></a>
+            <button type="button" class="rounded-full p-2 hover:bg-muted" aria-label="Guardar e fechar" v-tooltip="'Guardar e fechar'" @click="emit('close')"><X :size="24" /></button>
+            <a v-if="backHref" :href="backHref" class="rounded-full p-2 hover:bg-muted" aria-label="Voltar"><ArrowLeft :size="24" /></a>
             <span class="h-8 w-px bg-ink-100" aria-hidden="true" />
             <h1 v-if="steps.length === 1" class="min-w-0 text-sm font-medium text-ink-900">{{ steps[0].label }}</h1>
             <UiStepper v-else :steps="steps" :current="current" />

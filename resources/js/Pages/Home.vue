@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { Bell, ChevronRight, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, FilePlus2, Lock, PenLine, LayoutTemplate, Mail } from '@/icons';
+import { BarChart3, Bell, ChevronRight, ShieldCheck, CircleCheck, Clock, AlarmClock, FilePen, FileCheck, CloudUpload, FilePlus2, Lock, PenLine, LayoutTemplate, Mail, UserRound } from '@/icons';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCard from '@/Components/ui/UiCard.vue';
@@ -141,21 +141,25 @@ const planLine = computed(() => {
 /** Modelos fora do plano: o atalho fica com cadeado e leva o administrador a Plano e cobrança (o mesmo do menu lateral). */
 const templatesLock = computed(() => locked('templates'));
 const lockedTemplates = () => openLocked('templates', 'Modelos');
+// Atalhos de Contatos e Relatórios na faixa (01/12/2026), com as regras do menu lateral: Contatos com o recurso e uma
+// conta; Relatórios fora do plano com o cadeado e o plano mais barato.
+const canContacts = computed(() => has('contacts') && !!page.props.auth.user?.account);
+const reportsLock = computed(() => locked('reports'));
+const lockedReports = () => openLocked('reports', 'Relatórios');
 </script>
 
 <template>
     <Head title="Início" />
     <AppLayout>
         <div class="ods-page ods-home" @dragover="onDragOver" @dragleave.self="dragging = false" @drop.prevent="onDrop">
-            <!-- Saudação e, à direita na mesma linha, "Enviar para assinatura" (28/11/2026), como no topo de Envelopes. -->
+            <!-- Saudação; desde 01/12/2026 sem o "Enviar para assinatura" ao lado (ele fica no topo do menu lateral e na faixa). -->
             <div class="ods-greeting-row">
                 <h1 class="ods-greeting">Boas-vindas<template v-if="firstName">, <span class="text-accent-600">{{ firstName }}</span></template></h1>
-                <UiButton v-if="canSend" variant="primary" :loading="busy === 'start'" :disabled="uploading" @click="start">Enviar para assinatura</UiButton>
             </div>
             <div class="ods-home-grid">
                 <div class="ods-home-column">
-                    <section v-if="canSend || has('templates')" class="ods-action-band" aria-labelledby="enviar-documentos">
-                        <h2 id="enviar-documentos" class="ods-section-title">Documentos</h2>
+                    <section v-if="canSend || has('templates') || canContacts || has('reports') || reportsLock" class="ods-action-band" aria-labelledby="enviar-documentos">
+                        <h2 id="enviar-documentos" class="sr-only">Documentos</h2>
                         <div class="ods-action-tiles">
                             <button v-if="canSend" type="button" class="ods-action-tile" :disabled="busy === 'start' || uploading" :aria-busy="busy === 'start' || undefined" @click="start">
                                 <UiSpinner v-if="busy === 'start'" size="sm" /><FilePlus2 v-else :size="20" />Enviar para assinatura
@@ -168,6 +172,11 @@ const lockedTemplates = () => openLocked('templates', 'Modelos');
                             <button v-if="canSend" class="ods-action-tile" type="button" :disabled="uploading" :data-dragging="dragging" @click="fileInput?.click()">
                                 <CloudUpload :size="20" />
                                 <span>{{ uploading ? 'Enviando arquivo…' : dragging ? 'Solte o arquivo aqui' : 'Escolher arquivo' }}<small v-if="!dragging && !uploading" class="block text-xs font-normal text-ink-700 [@media(hover:none)]:hidden">ou arraste até aqui</small></span>
+                            </button>
+                            <Link v-if="canContacts" :href="route('contacts.index')" class="ods-action-tile"><UserRound :size="20" />Contatos</Link>
+                            <Link v-if="has('reports')" :href="route('reports.index')" class="ods-action-tile"><BarChart3 :size="20" />Relatórios</Link>
+                            <button v-else-if="reportsLock" type="button" class="ods-action-tile" :aria-label="`Relatórios (no plano ${reportsLock})`" v-tooltip="`No plano ${reportsLock}`" @click="lockedReports">
+                                <BarChart3 :size="20" /><span class="min-w-0 flex-1">Relatórios</span><Lock :size="16" class="text-ink-500!" aria-hidden="true" />
                             </button>
                         </div>
                         <input ref="fileInput" type="file" class="sr-only" multiple :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="upload(($event.target as HTMLInputElement).files)" />

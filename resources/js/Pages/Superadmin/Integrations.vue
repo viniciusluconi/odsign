@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import UiDataTable from '@/Components/ui/UiDataTable.vue';
 import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { CircleAlert, CircleCheck, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, MessagesSquare, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
-import TableGroupRow from '@/Components/Superadmin/TableGroupRow.vue';
 import ConfirmDialog from '@/Components/Superadmin/ConfirmDialog.vue';
 import DetailHeader from '@/Components/Superadmin/DetailHeader.vue';
 import OAuthClients, { type OAuthClientRow } from '@/Components/Superadmin/OAuthClients.vue';
@@ -87,7 +85,10 @@ function configure(t: string) {
     else tab.value = t;
 }
 // Da lista para a integração (e de volta) a página troca inteira: volta ao topo, como numa página nova.
-watch(tab, () => window.scrollTo(0, 0));
+watch(tab, () => {
+    window.scrollTo(0, 0);
+    document.querySelector('[scroll-region]')?.scrollTo(0, 0);
+});
 
 const testTo = ref('');
 // Pré-preenchida com o receptor de teste do próprio sistema; troque pela URL do cliente para testar outro endpoint.
@@ -148,8 +149,6 @@ const testedLabel = (i: I) => (i.last_tested_at ? `testada ${relativeTime(i.last
 
 const list = computed(() => CATALOG.map((c) => ({ ...c, i: props.integrations[c.type], s: integrationSituation(stateOf(props.integrations[c.type])) })));
 const groups = computed(() => GROUPS.map((g) => ({ ...g, items: list.value.filter((x) => x.group === g.key) })).filter((g) => g.items.length));
-/** Colunas da visão geral (o título de cada grupo ocupa todas). */
-const columns = 5;
 const kpis = computed(() => {
     const all = list.value;
     const tested = all.map((x) => x.i.last_tested_at).filter(Boolean).sort().reverse()[0] ?? null;
@@ -204,46 +203,28 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                 <StatCard label="Último teste" :value="kpis.tested ? relativeTime(kpis.tested) : 'nunca'" :detail="kpis.tested ? formatDateTime(kpis.tested) : 'teste cada integração após configurar'" />
             </StatGrid>
 
-            <UiDataTable class="!mt-0">
-                <table class="ods-table">
-                    <thead>
-                        <tr>
-                            <th>Integração</th>
-                            <th class="hidden sm:table-cell">Situação</th>
-                            <th class="hidden xl:table-cell">Fonte</th>
-                            <th class="hidden md:table-cell">Último teste</th>
-                            <th class="w-12"><span class="sr-only">Ações</span></th>
-                        </tr>
-                    </thead>
-                    <tbody v-for="(g, gi) in groups" :key="g.key">
-                        <TableGroupRow :label="g.label" :colspan="columns" :first="gi === 0" />
-                        <tr v-for="x in g.items" :key="x.type">
-                            <!-- Célula principal encolhe (w-full max-w-0): com o menu lateral aberto, a área do conteúdo fica mais
-                                 estreita no lg do que no md. A fonte sai da própria situação (Ativa/Via .env/Desligada). -->
-                            <td class="w-full max-w-0">
-                                <button type="button" class="flex w-full items-center gap-3 text-left" @click="configure(x.type)">
-                                    <UiIconAvatar :icon="x.icon" tone="accent" />
-                                    <span class="min-w-0">
-                                        <span class="block font-medium hover:underline">{{ x.name }}</span>
-                                        <span class="block truncate text-xs text-ink-700">{{ x.description }}</span>
-                                        <!-- Sob o nome, o que as colunas escondidas mostrariam: situação (celular) e último teste. -->
-                                        <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-700 md:hidden">
-                                            <UiBadge :tone="x.s.tone" class="sm:hidden">{{ x.s.label }}</UiBadge>
-                                            <span>{{ testedLabel(x.i) }}</span>
-                                        </span>
-                                    </span>
-                                </button>
-                            </td>
-                            <td class="hidden sm:table-cell"><UiBadge :tone="x.s.tone" class="whitespace-nowrap">{{ x.s.label }}</UiBadge></td>
-                            <td class="hidden whitespace-nowrap text-ink-700 xl:table-cell">{{ source(x.i) }}</td>
-                            <td class="hidden whitespace-nowrap text-ink-700 md:table-cell" v-tooltip="formatDate(x.i.last_tested_at)">{{ x.i.last_tested_at ? relativeTime(x.i.last_tested_at) : 'nunca' }}</td>
-                            <td><UiRowMenu :items="rowMenu(x.type)" :label="`Ações para ${x.name}`" /></td>
-                        </tr>
-                    </tbody>
-                </table>
-            </UiDataTable>
+            <!-- Integrações em cartões numa grade só, na ordem dos grupos e sem os títulos deles (01/12/2026; antes uma tabela):
+                 o cartão inteiro abre a página da integração, o menu de ações fica por cima, e o pé traz a situação, a fonte e
+                 o último teste. Os aplicativos OAuth vêm em seguida, cada um num cartão. -->
+            <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <li v-for="x in groups.flatMap((g) => g.items)" :key="x.type" class="ods-panel relative flex flex-col gap-4 p-5 transition-shadow hover:shadow-menu">
+                    <div class="flex items-start gap-3">
+                        <UiIconAvatar :icon="x.icon" tone="accent" />
+                        <div class="min-w-0 flex-1">
+                            <button type="button" class="text-left font-medium after:absolute after:inset-0 after:rounded-[inherit] hover:underline" @click="configure(x.type)">{{ x.name }}</button>
+                            <p class="mt-0.5 line-clamp-2 text-sm text-ink-700">{{ x.description }}</p>
+                        </div>
+                        <div class="relative z-10 -mt-1 -mr-1"><UiRowMenu :items="rowMenu(x.type)" :label="`Ações para ${x.name}`" /></div>
+                    </div>
+                    <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-700">
+                        <UiBadge :tone="x.s.tone" class="whitespace-nowrap">{{ x.s.label }}</UiBadge>
+                        <span v-if="source(x.i) !== '—'">{{ source(x.i) }} ·</span>
+                        <span v-tooltip="x.i.last_tested_at ? formatDate(x.i.last_tested_at) : null">{{ testedLabel(x.i) }}</span>
+                    </div>
+                </li>
+                <OAuthClients :clients="oauthClients" />
+            </ul>
             <p class="mt-3 text-xs text-ink-700">Credenciais ficam cifradas no banco e aparecem mascaradas. Quando ativas no painel, têm prioridade sobre o <code>.env</code>.</p>
-            <OAuthClients :clients="oauthClients" />
         </template>
 
         <!-- Página de uma integração -->

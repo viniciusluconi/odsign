@@ -39,7 +39,7 @@ defineExpose({ focus: () => el.value?.focus(), el });
 <template>
     <UiField :label="label" :error="error" :help="help" :required="required" :for="fieldId">
         <!-- Na pílula a sombra fica no invólucro: no campo ela tomaria o lugar do halo de foco. -->
-        <div :class="pill ? 'relative rounded-3xl bg-surface shadow-sm' : slots.append || slots.prepend ? 'relative' : undefined">
+        <div :class="pill ? 'relative rounded-3xl' : slots.append || slots.prepend ? 'relative' : undefined">
             <textarea
                 :id="fieldId"
                 ref="el"
@@ -51,10 +51,10 @@ defineExpose({ focus: () => el.value?.focus(), el });
                 :aria-describedby="describedBy"
                 class="ods-field w-full border bg-surface text-ink-900"
                 :class="[
-                    pill ? 'rounded-3xl py-[13px]' : 'rounded-md py-2',
+                    pill ? 'rounded-3xl py-[13px]' : 'rounded-2xl py-2.5',
                     error ? 'border-danger-600' : pill ? 'border-transparent' : 'border-control-edge',
-                    slots.append ? (pill ? 'block pr-14' : 'block pr-12') : pill ? 'pr-5' : 'pr-3',
-                    slots.prepend ? (pill ? 'pl-[5.75rem]' : 'pl-20') : pill ? 'pl-5' : 'pl-3',
+                    slots.append ? (pill ? 'block pr-14' : 'block pr-12') : pill ? 'pr-5' : 'pr-3.5',
+                    slots.prepend ? (pill ? 'pl-[5.75rem]' : 'pl-20') : pill ? 'pl-5' : 'pl-3.5',
                     autoGrow ? 'resize-none' : '',
                 ]"
             />
