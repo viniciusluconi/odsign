@@ -11,6 +11,19 @@ report() {
     logger -p authpriv.warning -t odsign-security "ODSign: $event"
     "${compose[@]}" exec -T app php artisan odsign:security-alert "$event" && touch "$stamp"
 }
+# Com ODSIGN_HOST_FIREWALL=none (servidor dividido com o Orvya, sem o ufw; docs/instalacao.md), a proteção conferida é
+# nenhuma porta de container do ODSign publicada fora de 127.0.0.1.
+firewall_ok() {
+    if [[ ${ODSIGN_HOST_FIREWALL:-ufw} == ufw ]]; then
+        ufw status | grep -qx 'Status: active'
+        return
+    fi
+    local ids
+    ids=$("${compose[@]}" ps -q) && [[ -n $ids ]] || return 1
+    # shellcheck disable=SC2086
+    ! docker inspect -f '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{.HostIp}}{{"\n"}}{{end}}{{end}}' $ids |
+        grep -v '^$' | grep -qvx '127.0.0.1'
+}
 case "${1:-monitor}" in
     scan)
         result=0
@@ -35,7 +48,7 @@ case "${1:-monitor}" in
         if ((failures >= 5)); then report ssh; fi
         web=$(curl -sS -o /dev/null --max-time 8 -w '%{http_code}' -H 'X-ODSign-WAF-Check: verify-block' https://app.odsign.com.br/up || true)
         if ! systemctl is-active --quiet clamav-daemon || ! systemctl is-active --quiet clamav-freshclam ||
-            ! ufw status | grep -qx 'Status: active' || [[ $web != 403 ]] ||
+            ! firewall_ok || [[ $web != 403 ]] ||
             ! curl -fsS -o /dev/null --max-time 8 https://app.odsign.com.br/up; then
             report protection
         else
@@ -43,7 +56,11 @@ case "${1:-monitor}" in
         fi
         if systemctl is-failed --quiet odsign-backup-db.service ||
             [[ -z $(find /var/backups/odsign -maxdepth 1 -type f -name .last-remote-success -mmin -1800 -print -quit) ]] ||
-            [[ -z $(find /var/backups/odsign -maxdepth 1 -type f -name 'odsign-*.tar.gz' -mmin -1800 -print -quit) ]]; then
+            [[ -z $(find /var/backups/odsign -maxdepth 1 -type f -name 'odsign-*.tar.gz' -mmin -1800 -print -quit) ]] ||
+            [[ -z $(find /var/backups/odsign -maxdepth 1 -type f -name .last-wal-base-success -mmin -1800 -print -quit) ]] ||
+            [[ $("${compose[@]}" exec -T -u postgres postgres psql -Atc \
+                "select coalesce(last_failed_time > coalesce(last_archived_time, 'epoch'), false) from pg_stat_archiver" \
+                2>/dev/null) != f ]]; then
             report backup
         else
             rm -f "$state/alert-backup"

@@ -47,6 +47,14 @@ compose exec -T postgres sh -c 'exec pg_dump --no-owner --no-acl --username="$PO
 
 gzip -t "$DUMP" || falhou "arquivo do dump corrompido"
 
+# Backup base do wal-g (ponto de partida da recuperação a qualquer momento com o WAL contínuo; docs/backup.md).
+# A retenção é a do ciclo de vida do bucket: a credencial do wal-g não apaga.
+if [[ "${ODSIGN_WAL_BACKUP:-0}" == 1 ]]; then
+    compose exec -T -u postgres postgres sh -c 'exec wal-g backup-push "$PGDATA"' \
+        || falhou "backup base do wal-g falhou"
+    [[ -z "${ODSIGN_BACKUP_LOCAL_DIR:-}" ]] || touch "$ODSIGN_BACKUP_LOCAL_DIR/.last-wal-base-success"
+fi
+
 [[ -f "$ROOT/.env" && ! -L "$ROOT/.env" ]] || falhou ".env ausente ou link simbólico"
 if [[ -n "${ODSIGN_BACKUP_LOCAL_DIR:-}" ]]; then
     install -d -m 0700 "$ODSIGN_BACKUP_LOCAL_DIR"
@@ -56,7 +64,13 @@ if [[ -n "${ODSIGN_BACKUP_LOCAL_DIR:-}" ]]; then
     mv -- "$archive" "$ODSIGN_BACKUP_LOCAL_DIR/odsign-$STAMP.tar.gz"
     find "$ODSIGN_BACKUP_LOCAL_DIR" -maxdepth 1 -type f -name 'odsign-*.tar.gz' -mmin +20160 -delete
     if [[ "${ODSIGN_VPS_S3_BACKUP:-0}" == 1 ]]; then
-        /usr/local/lib/odsign/backup-vps-s3.py "$ODSIGN_BACKUP_LOCAL_DIR/odsign-$STAMP.tar.gz" \
+        # Perfil que só grava no bucket (não lista, não lê, não apaga); a conta dona é conferida no envio.
+        export AWS_PROFILE="${AWS_PROFILE:-odsign-backup}"
+        owner="$(aws sts get-caller-identity --query Account --output text)" \
+            || falhou "cópia local concluída, credencial do bucket de backup recusada"
+        aws s3api put-object --bucket "$BACKUP_BUCKET" --key "postgresql/odsign-vps-$STAMP.tar.gz" \
+            --body "$ODSIGN_BACKUP_LOCAL_DIR/odsign-$STAMP.tar.gz" --server-side-encryption AES256 \
+            --checksum-algorithm SHA256 --expected-bucket-owner "$owner" >/dev/null \
             || falhou "cópia local concluída, envio ao bucket de backup falhou"
         touch "$ODSIGN_BACKUP_LOCAL_DIR/.last-remote-success"
     fi

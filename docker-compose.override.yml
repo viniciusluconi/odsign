@@ -11,6 +11,25 @@ services:
       - /run/clamav:/run/clamav:ro
     ports: !override
       - "127.0.0.1:8000:8000"
+  # WAL contínuo no S3 pelo wal-g (docs/backup.md): cada segmento vai para s3://odsign-backup-db/wal-g/pg19 em até 60 s
+  # e o timer odsign-backup-db faz o backup base diário. Binário e credencial ficam no host (scripts/install-wal-g.sh);
+  # a imagem do postgres não traz certificados de CA, por isso o pacote do host é montado.
+  postgres:
+    command:
+      - postgres
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=/usr/local/bin/wal-g wal-push %p
+      - -c
+      - archive_timeout=60
+    env_file:
+      - path: /etc/odsign/wal-g.env
+        required: true
+    volumes:
+      - /usr/local/lib/odsign/wal-g:/usr/local/bin/wal-g:ro
+      - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
+    stop_grace_period: 2m
   gotenberg:
     ports: !override
       - "127.0.0.1:3000:3000"

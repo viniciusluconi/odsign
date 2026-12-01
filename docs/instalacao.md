@@ -101,7 +101,8 @@ Para voltar a produção: pare o `vite` (`docker compose --profile hmr stop vite
 ## Servidor da produção (01/12/2026)
 
 Desde 01/12/2026 a produção roda no servidor da Orvya Digital (`179.198.98.94`, Ubuntu 24.04), ao lado do Orvya, na
-mesma pasta `/root/odsign-hostinger`; a VPS antiga (`191.252.208.73`, Kinghost) ficou parada em manutenção como reserva.
+pasta `/opt/odsign` (até 01/12/2026, `/root/odsign-hostinger`; o `.env` fixa `COMPOSE_PROJECT_NAME=odsign-hostinger`
+para manter o volume do banco e os nomes dos containers, e as units `odsign-*` do systemd usam `ODSIGN_ROOT=/opt/odsign`); a VPS antiga (`191.252.208.73`, Kinghost) ficou parada em manutenção como reserva.
 O que muda em relação ao resto deste documento:
 
 - **TLS pelo nginx do host**, que já atende o Orvya nas portas 80 e 443: o site `/etc/nginx/sites-available/10-odsign-app`
@@ -114,8 +115,10 @@ O que muda em relação ao resto deste documento:
 - **Caddy desligado** pelo `profiles: [caddy]` no `docker-compose.override.yml`; o WAF e o Vite publicam só em
   `127.0.0.1`. O `Caddyfile` fica para uma VPS só do ODSign.
 - **Firewall:** o `ufw` do servidor e a unidade `odsign-docker-firewall` não são usados (as regras valeriam também para
-  os containers do Orvya); nenhum serviço do ODSign publica porta fora de `127.0.0.1`. Por isso o timer
-  `odsign-security-monitor` e a `odsign-verify-reboot`, que conferem o `ufw`, ficam desligados até serem adaptados.
+  os containers do Orvya); nenhum serviço do ODSign publica porta fora de `127.0.0.1`. O timer `odsign-security-monitor`
+  roda com `ODSIGN_HOST_FIREWALL=none` (drop-in `firewall.conf` da `odsign-security@monitor`, 01/12/2026): no lugar do
+  `ufw`, confere que nenhuma porta de container do ODSign está publicada fora de `127.0.0.1`, além do ClamAV, do WAF, do
+  backup e do WAL. A `odsign-verify-reboot`, que confere o `ufw`, segue desligada até ser adaptada.
 - ClamAV, o backup do banco (`odsign-backup-db.timer`), a varredura e a auditoria de segurança e os agentes de deploy e do
   host seguem como no resto deste documento.
 
