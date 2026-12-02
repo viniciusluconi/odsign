@@ -34,6 +34,12 @@ resolvidos depois foram levados ao `CHANGELOG.md` em 18/11/2026.
   integrações; conferir lá o qpdf, o Node, o `proc_open` e o `public_html` como link; decidir se a CDN da Hostinger
   fica ligada; depois do merge, deixar o checkout do servidor no `main`.
 
+### Chat de ajuda do app com IA (02/12/2026, `docs/modulos/chat-de-ajuda.md`)
+
+- [ ] Política de privacidade e Acordo de tratamento de dados com a Anthropic como suboperadora (nome, e-mail, assuntos e
+  destinatários vão à API nos EUA), com a revisão do dono, antes de ativar a integração Anthropic para os clientes.
+- [ ] Aviso no sino (e por e-mail) quando a equipe responde no chat do app com a janela fechada.
+
 ### Interrompido no meio (retomar na VPS)
 
 1. **Teste das integrações pelo painel** (S3 via s3mock, e-mail via Mailpit) — estava rodando quando foi pausado; o código está pronto, falta executar e ver o resultado em Superadmin › Integrações. O S3 foi revisado em 10/11/2026 e 11/11/2026 22:55 (`docs/integracoes/s3.md`) e coberto com `Storage::fake` (desde 11/11/2026 o `phpunit.xml` força `DOCUMENTS_DISK=local` e `AWS_*` vazios: a suíte nunca usa o bucket do `.env` da produção); falta o teste contra o s3mock/bucket real.

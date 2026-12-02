@@ -12,6 +12,8 @@ use App\Services\Auth\LoginHandoffs;
 use App\Services\Billing\AsaasClient;
 use App\Services\FeatureManager;
 use App\Services\Git\GitRepository;
+use App\Services\HelpChat\HelpAgent;
+use App\Services\HelpChat\HelpAgentGateway;
 use App\Services\IntegrationConfigurator;
 use App\Services\Journeys\JourneyService;
 use App\Services\Mail\HostingerMailClient;
@@ -37,6 +39,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(FeatureManager::class);
+        $this->app->bind(HelpAgentGateway::class, HelpAgent::class);
         $this->app->bind(GitRepository::class, fn () => GitRepository::fromIntegration());
         // Sem este binding o container montaria AsaasClient sem chave (BillingService injetado nunca falaria com o Asaas).
         $this->app->bind(AsaasClient::class, fn () => AsaasClient::fromConfig());

@@ -26,6 +26,8 @@ export interface SharedProps {
     platform: { phone_required: boolean } | null;
     /** Superadmin › Atendimento: conversas aguardando a equipe (null sem o módulo superadmin.support). */
     support_waiting?: number | null;
+    /** Chat de ajuda do app web (botão no canto): null fora do app ou sem o chat para a pessoa. */
+    help_chat?: { unread: number } | null;
     flash: {
         success: string | null;
         error: string | null;

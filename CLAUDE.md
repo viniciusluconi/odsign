@@ -34,7 +34,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
   sem o par do `HOSTING=shared` (filas, agendador e agentes pelo cron do agendador); binário externo por caminho no
   `.env` (`Hosting::binary`) e o PHP de linha de comando por `Hosting::php()`, nunca `'php'` solto num `Process`.
 
-- Sem IA no produto (01/12/2026): saíram as Revisões de IA, as integrações OpenAI, Anthropic, Google Ads, Meta e Microsoft Ads, o chat do app (painel Ajuda), o chat do site e o assistente de IA do atendimento. O Atendimento é só o WhatsApp com a equipe e as respostas automáticas; o commit e o push da troca de versão são feitos no servidor (`docs/superadmin.md`, migração `2026_12_01_120000_remove_ai_modules`).
+- IA no produto só no chat de ajuda do app web (02/12/2026, revê o 01/12/2026): assistente nos Managed Agents da Anthropic (`App\Services\HelpChat`, integração Anthropic do Superadmin, `php artisan help:agent`), com ferramentas próprias que agem só como a própria pessoa e nunca excluem, anulam nem mexem em plano, cobrança ou login; a equipe assume em Atendimento › Chat do app (`docs/modulos/chat-de-ajuda.md`). Nada de IA no WhatsApp, no site, na central, nos apps do celular nem na assinatura; seguem fora as Revisões de IA, OpenAI, Google Ads, Meta e Microsoft Ads; o commit e o push da troca de versão são feitos no servidor (`docs/superadmin.md`).
 
 - Produção (01/12/2026) no servidor da Orvya Digital (`179.198.98.94`): o nginx do host termina o TLS de `app.odsign.com.br` e `verificar.odsign.com.br` (`docker/nginx/odsign-app.conf`, certbot) e encaminha ao WAF em `127.0.0.1:8090`; o Caddy fica desligado (profile `caddy`) e nada do ODSign mexe no nginx, no firewall ou nos containers do Orvya. O aplicativo verifica uploads pelo socket local do ClamAV. Operação, alertas e recuperação em `docs/instalacao.md` e `docs/backup.md`.
 
@@ -72,6 +72,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | 02/12/2026 | Plano gratuito (Starter) com 30 mensagens de WhatsApp por mês (estava ilimitado na produção; a decisão de 30/11/2026 era 0) | `docs/estrategia-comercial.md` |
 | 02/12/2026 | Início com a faixa do plano na largura toda (site) e os **Últimos envelopes** (os 5 mais recentes enviados ou assinados) no site e nos apps; nos apps, só o uso do mês, sem plano; painel Super Administrador nativo só no iPhone, para o Superadmin com todos os módulos (sem dinheiro nem exclusão) | `docs/design-system.md`, `docs/modulos/app-ios.md` |
 | 02/12/2026 | Indique e ganhe: link de indicação por conta (Configurações, `?indicacao=`) e 1 mês grátis para quem indicou e para o indicado no primeiro pagamento real do indicado (próxima mensalidade pelo Asaas, na fila; no anual, 1/12 da anuidade), sem a mesma pessoa ou empresa e sem estorno; funcionalidade `referral` desligada até o dono ligar | `docs/modulos/contratacao-online.md`, `docs/estrategia-comercial.md` |
+| 02/12/2026 | Chat de ajuda no app web no formato dos mensageiros de atendimento (botão no canto, Início, Mensagens e Ajuda com a central), atendido por um agente de IA (Managed Agents da Anthropic) que diagnostica e resolve como a própria pessoa (reenviar, link, reprocessar prova), sem excluir nem mexer em cobrança; equipe em Atendimento › Chat do app | `docs/modulos/chat-de-ajuda.md` |
 
 ## Antes de mexer em X, leia Y
 | Assunto | Leia |
@@ -82,7 +83,7 @@ Ao mudar uma regra, atualize esta linha e o documento do assunto no mesmo commit
 | Planos, contratação, cupons, parceiros, indicação, teste grátis, cancelamento e cadeados | `docs/modulos/contratacao-online.md`, `docs/estrategia-comercial.md`, `docs/integracoes/asaas.md` |
 | Login, cadastro, senha, Google e código por SMS | `docs/estrategia-login.md`, `docs/modulos/login-google.md`, `login-sms.md` |
 | Contatos e central de notificações | `docs/modulos/contacts.md`, `central-de-notificacoes.md` |
-| Atendimento: chat do WhatsApp com a equipe | `docs/modulos/superadmin-support.md` |
+| Atendimento: chat do WhatsApp com a equipe e o chat de ajuda do app (assistente de IA) | `docs/modulos/superadmin-support.md`, `chat-de-ajuda.md` |
 | WhatsApp e SMS da plataforma | `docs/integracoes/whatsapp.md`, `docs/estrategia-whatsapp.md`, `docs/integracoes/sms.md` |
 | API v1, webhooks e aplicativos conectados | `docs/integracoes.md`, `docs/integracoes/webhooks.md`, `oauth.md` |
 | API pública do site e da central de ajuda (que ficam fora daqui) | `docs/site-e-ajuda.md` |

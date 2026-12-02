@@ -23,9 +23,9 @@ O comparativo de planos mostra somente as linhas cujos valores diferem entre as 
 
 ## O que este app lê do site
 
-- **Artigos da central**: o app não lê mais o `artigos.json` da central (01/12/2026: os consumidores, o assistente de IA
-  e o painel Ajuda do app, saíram, e o `HelpCenter` ficou só com o endereço da central, `HelpCenter::url`). O site
-  pode continuar publicando o arquivo; nada daqui depende dele.
+- **Artigos da central**: desde 02/12/2026 o app volta a ler o `artigos.json` da central (`HelpCenter`, 1 h de cache e
+  cópia em storage) para o chat de ajuda do app web: busca, categorias e artigo dentro da janela e as ferramentas do
+  assistente (`docs/modulos/chat-de-ajuda.md`). Sem o arquivo, o chat mostra só o link da central.
 - **Links**: termos e privacidade do cadastro (`SiteLinks`), Fale conosco da privacidade (`LegalInfo`), site nos e-mails,
   na assinatura e na verificação, central nos links do app, das jornadas e do OAuth (`HelpCenter::url`).
 

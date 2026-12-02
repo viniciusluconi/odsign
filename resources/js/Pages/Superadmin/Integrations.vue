@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, MessagesSquare, Stamp, Webhook } from '@/icons';
+import { Bot, CircleAlert, CircleCheck, Clock, CreditCard, GitBranch, HardDrive, LogIn, Mail, MessageCircle, MessageSquareText, MessagesSquare, Stamp, Webhook } from '@/icons';
 import SuperadminLayout from '@/Layouts/SuperadminLayout.vue';
 import StatCard from '@/Components/StatCard.vue';
 import StatGrid from '@/Components/Superadmin/StatGrid.vue';
@@ -36,6 +36,7 @@ const GROUPS = [
     { key: 'platform', label: 'Cobrança, arquivos e login' },
     { key: 'proofs', label: 'Provas do envelope' },
     { key: 'dev', label: 'API e código' },
+    { key: 'support', label: 'Atendimento' },
 ] as const;
 type GroupKey = (typeof GROUPS)[number]['key'];
 
@@ -56,6 +57,7 @@ const CATALOG: { type: string; group: GroupKey; name: string; title: string; des
     { type: 'freetsa', group: 'proofs', name: 'FreeTSA', title: 'Carimbo do tempo — FreeTSA (RFC 3161)', description: 'Carimbo do tempo independente sobre o PDF final de cada envelope concluído (só o SHA-256 sai do servidor).', icon: Clock },
     { type: 'icp_seal', group: 'proofs', name: 'Selo ICP-Brasil', title: 'Selo eletrônico ICP-Brasil do ODSign', description: 'Assinatura digital da empresa operadora (certificado SE-S ou e-CNPJ A1) sobre o documento assinado e o comprovante de conclusão, em PAdES.', icon: Stamp },
     { type: 'webhooks', group: 'dev', name: 'Webhooks', title: 'Webhooks de saída', description: 'Tempo limite global das chamadas enviadas aos sistemas dos clientes.', icon: Webhook },
+    { type: 'anthropic', group: 'support', name: 'Anthropic', title: 'Anthropic (chat de ajuda com IA)', description: 'Assistente de IA do chat de ajuda do app web, nos Managed Agents da Anthropic: tira dúvidas, diagnostica e resolve problemas da conta.', icon: Bot },
     { type: 'github', group: 'dev', name: 'GitHub', title: 'GitHub (código-fonte)', description: 'Consulta do repositório no GitHub (commits a enviar e a receber) antes da troca de versão.', icon: GitBranch },
 ];
 
@@ -133,6 +135,7 @@ const OFF_IMPACT: Record<string, string> = {
     icp_seal: 'os envelopes concluídos a partir de agora saem sem o selo ICP-Brasil da operadora e a trilha diz só "eletronicamente" (os já selados não mudam).',
     webhooks: 'o tempo limite das chamadas aos webhooks dos clientes volta ao padrão do servidor (10 s).',
     github: 'a consulta do repositório no GitHub pelo painel (antes da troca de versão) para de funcionar.',
+    anthropic: 'o botão do chat de ajuda some do app para os clientes; as conversas ficam em Atendimento › Chat do app.',
 };
 function offText(t: string): string {
     if (t === 'mail' && props.envFallback.mail) return 'Os e-mails da plataforma (convites, lembretes, códigos e redefinição de senha) passam a sair pela configuração do .env deste servidor. Confira se ela entrega de verdade antes de desligar.';
@@ -272,6 +275,11 @@ onBeforeUnmount(() => clearInterval(tsaPoll));
                             <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-3"><UiInput v-model="forms.mail.credentials.key" label="Key" autocomplete="off" /><UiInput v-model="forms.mail.credentials.secret" label="Secret" autocomplete="off" /><UiInput v-model="forms.mail.credentials.region" label="Região" placeholder="us-east-1" /></div>
                             <div class="grid grid-cols-1 gap-3 border-t border-ink-100 pt-4 sm:grid-cols-2"><UiInput v-model="forms.mail.credentials.from_address" label="Remetente (e-mail)" type="email" :error="credError('from_address')" /><UiInput v-model="forms.mail.credentials.from_name" label="Remetente (nome)" :error="credError('from_name')" /></div>
                             <p class="text-xs text-ink-700">O remetente definido em Configurações gerais › E-mails, quando preenchido, tem prioridade sobre este.</p>
+                        </template>
+                        <template v-else-if="current.type === 'anthropic'">
+                            <UiInput v-model="forms.anthropic.credentials.api_key" label="API key" placeholder="sk-ant-api03-..." autocomplete="off" :error="credError('api_key')" help="Chave do Console da Anthropic (platform.claude.com › Chaves de API). Fica cifrada no banco e nunca aparece de novo." />
+                            <UiSelect v-model="forms.anthropic.credentials.model" label="Modelo" class="sm:max-w-xs" :options="[{ value: '', label: 'Padrão (Claude Opus 5.5)' }, { value: 'claude-opus-5-5', label: 'Claude Opus 5.5' }, { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' }, { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' }]" :error="credError('model')" />
+                            <p class="text-xs text-ink-700">Salve a chave e clique em <b>Testar</b>: o ODSign cria (ou atualiza) o agente e o ambiente nos Managed Agents da Anthropic, com o prompt e as ferramentas do código. Enquanto desligada, só o Superadmin vê o botão no app (para testar); ative para ligar o chat para os clientes. Cada conversa tem um teto de gasto de US$ 3.</p>
                         </template>
                         <template v-else-if="current.type === 'github'">
                             <UiInput v-model="forms.github.credentials.token" label="Token de acesso" placeholder="github_pat_..." autocomplete="off" help="Token fine-grained com permissão Contents: Read-only no repositório (o painel só consulta). Só é enviado para o github.com (origin por HTTPS)." />

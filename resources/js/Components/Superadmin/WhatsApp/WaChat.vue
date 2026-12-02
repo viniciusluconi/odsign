@@ -316,6 +316,7 @@ function when(iso: string | null) {
                 <!-- Lista no formato do WhatsApp para computador: título e Nova conversa no topo, busca em pílula, sem
                      divisórias, conversa aberta destacada em cinza. -->
                 <template v-else>
+                <slot name="channel" />
                 <div class="flex items-center gap-3 px-4 pt-3">
                     <p class="min-w-0 flex-1 font-medium">Conversas</p>
                     <div class="-mr-2 flex shrink-0">

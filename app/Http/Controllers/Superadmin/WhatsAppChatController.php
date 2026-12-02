@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Models\HelpConversation;
 use App\Models\SupportConversation;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappReply;
@@ -34,10 +35,16 @@ class WhatsAppChatController extends Controller
     /** GET /superadmin/atendimento: a tela do Chat (com ?conversa=, abre essa conversa; com ?fila=, só essa fila). */
     public function page(Request $request): InertiaResponse
     {
+        $app = $request->input('canal') === 'app';
+
         return Inertia::render('Superadmin/Support/Index', [
-            'chat' => $this->screen($request),
+            'chat' => $this->screen($request->merge($app ? ['conversa' => null] : [])),
             // Sem o WhatsApp conectado, a Nova conversa fica desligada (só ele começa conversa).
             'configured' => app(WhatsAppService::class)->configured(),
+            // Chat de ajuda do app web (HelpInboxController): o canal do link e a conversa pedida.
+            'channel' => $app ? 'app' : 'whatsapp',
+            'helpOpen' => $app ? ($request->integer('conversa') ?: null) : null,
+            'helpWaiting' => HelpConversation::where('status', 'open')->where('mode', 'human')->whereNull('assigned_to')->count(),
         ]);
     }
 

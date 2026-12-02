@@ -13,6 +13,7 @@ use App\Services\Auth\AppleSignIn;
 use App\Services\Auth\GoogleOAuth;
 use App\Services\Billing\AsaasClient;
 use App\Services\Git\GitRepository;
+use App\Services\HelpChat\HelpAgent;
 use App\Services\IntegrationConfigurator;
 use App\Services\Notifier;
 use App\Services\Proofs\Seal\ChainValidator;
@@ -48,6 +49,9 @@ class IntegrationController extends Controller
         'mail' => ['driver', 'host', 'port', 'username', 'password', 'encryption', 'key', 'secret', 'region', 'from_address', 'from_name'],
         'webhooks' => ['timeout'],
         'github' => ['token'],
+        // Chat de ajuda do app (assistente de IA nos Managed Agents da Anthropic, docs/modulos/chat-de-ajuda.md): a API
+        // key e o modelo. O Testar cria ou atualiza o agente e o ambiente (HelpAgent::sync), que guardam os ids aqui.
+        'anthropic' => ['api_key', 'model'],
         // WhatsApp da plataforma (Cloud API da Meta): exclusivo do Superadmin; contas e usuários não conectam o próprio.
         'whatsapp' => ['app_id', 'app_secret', 'waba_id', 'phone_number_id', 'token', 'verify_token', 'api_version'],
         // SMS da plataforma (exclusivo do Superadmin): SMS Mais (principal) e Comtele ("sms", reserva); ordem e
@@ -140,7 +144,7 @@ class IntegrationController extends Controller
     public static function envFallback(): array
     {
         // S3 pelo .env só vale para documentos com DOCUMENTS_DISK=s3 (só AWS_BUCKET não muda o disco).
-        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'sms' => (bool) config('services.sms.api_key'), 'smsmais' => (bool) config('services.smsmais.token'), 'freetsa' => false, 'icp_seal' => false, 'google' => false, 'apple' => false];
+        return ['s3' => env('DOCUMENTS_DISK') === 's3' && (bool) env('AWS_BUCKET'), 'mail' => config('mail.default') !== 'log', 'asaas' => (bool) env('ASAAS_API_KEY'), 'webhooks' => false, 'github' => (bool) config('services.github.token'), 'whatsapp' => (bool) (env('WHATSAPP_TOKEN') && env('WHATSAPP_WABA_ID') && env('WHATSAPP_PHONE_NUMBER_ID')), 'sms' => (bool) config('services.sms.api_key'), 'smsmais' => (bool) config('services.smsmais.token'), 'freetsa' => false, 'icp_seal' => false, 'google' => false, 'apple' => false, 'anthropic' => false];
     }
 
     /** Servidor embutido do PHP atendendo uma requisição por vez (o processo `php -S` só recebe a variável com mais de um worker). */
@@ -228,6 +232,10 @@ class IntegrationController extends Controller
                 'credentials.client_id' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9._-]*$/'],
                 'credentials.client_secret' => ['nullable', 'string', 'max:255'],
                 'credentials.ios_client_id' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9._-]*$/'],
+            ],
+            'anthropic' => [
+                'credentials.api_key' => ['nullable', 'string', 'max:255'],
+                'credentials.model' => ['nullable', 'in:'.implode(',', array_keys(HelpAgent::MODELS))],
             ],
             'apple' => [
                 'credentials.team_id' => ['nullable', 'string', 'regex:/^[A-Z0-9]{0,10}$/'],
@@ -497,6 +505,14 @@ class IntegrationController extends Controller
                         $i->credentials = $c;
                         $i->active = true;
                     }
+                    break;
+                case 'anthropic':
+                    // Confere a API key criando ou atualizando o agente e o ambiente nos Managed Agents.
+                    abort_unless($i->exists && ! empty($c['api_key']), 422, 'Informe e salve a API key antes de testar.');
+                    $agent = app(HelpAgent::class)->sync();
+                    $i->refresh();
+                    $ok = true;
+                    $msg = ($agent['created'] ? 'Agente criado' : 'Agente atualizado').": {$agent['agent_id']} (versão {$agent['agent_version']}).";
                     break;
                 case 'github':
                     // Testa o token salvo (mesmo com a integração desligada), no repositório do aplicativo.

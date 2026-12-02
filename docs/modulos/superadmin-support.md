@@ -1,5 +1,8 @@
 # Atendimento: Chat do WhatsApp (`superadmin.support`)
 
+> Desde 02/12/2026 a página tem dois canais no topo da lista: **WhatsApp** (este documento) e **Chat do app**, o chat de
+> ajuda do app web atendido por um agente de IA ([chat-de-ajuda.md](chat-de-ajuda.md)). O WhatsApp continua sem IA.
+
 Superadmin › Atendimento reúne as conversas do WhatsApp da plataforma, atendidas pela equipe e pelas respostas
 automáticas, sem IA. Saíram em 01/12/2026, por decisão do dono: o chat do app (painel Ajuda), o chat do site e da central
 de ajuda e o assistente de IA que respondia nos três canais (as conversas do app e do site foram apagadas pela migração

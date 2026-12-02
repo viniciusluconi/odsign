@@ -14,6 +14,7 @@ import {
     UserRound,
 } from '@/icons';
 import FolderNameDialog from '@/Components/FolderNameDialog.vue';
+import HelpMessenger from '@/Components/HelpChat/HelpMessenger.vue';
 import UiAlert from '@/Components/ui/UiAlert.vue';
 import UiButton from '@/Components/ui/UiButton.vue';
 import UiCount from '@/Components/ui/UiCount.vue';
@@ -229,6 +230,7 @@ const folderModal = ref(false);
         </template>
         <template #overlays>
             <FolderNameDialog v-model:open="folderModal" />
+            <HelpMessenger v-if="page.props.help_chat" />
         </template>
     </WorkspaceLayout>
 </template>

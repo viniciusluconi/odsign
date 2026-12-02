@@ -13,6 +13,7 @@ use App\Http\Controllers\DevUiController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EnvelopeController;
 use App\Http\Controllers\FolderController;
+use App\Http\Controllers\HelpChatController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\InstallController;
@@ -143,6 +144,18 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
         Route::get('/notificacoes/resumo', [NotificationController::class, 'summary'])->name('notifications.summary');
         Route::post('/notificacoes/vistas', [NotificationController::class, 'seen'])->name('notifications.seen');
         Route::post('/notificacoes/marcar', [NotificationController::class, 'update'])->name('notifications.update');
+    });
+
+    // Chat de ajuda do app web (botão no canto): assistente de IA, equipe e central de ajuda na janela.
+    Route::prefix('ajuda/chat')->name('help-chat.')->middleware('throttle:120,1')->group(function () {
+        Route::get('/', [HelpChatController::class, 'home'])->name('home');
+        Route::get('/artigos', [HelpChatController::class, 'articles'])->name('articles');
+        Route::get('/artigos/{slug}', [HelpChatController::class, 'article'])->where('slug', '[a-z0-9-]+')->name('article');
+        Route::post('/conversas', [HelpChatController::class, 'start'])->middleware('throttle:20,1')->name('start');
+        Route::get('/conversas/{conversation}', [HelpChatController::class, 'show'])->name('show');
+        Route::post('/conversas/{conversation}/mensagens', [HelpChatController::class, 'send'])->middleware('throttle:30,1')->name('send');
+        Route::post('/conversas/{conversation}/nota', [HelpChatController::class, 'rate'])->name('rate');
+        Route::post('/conversas/{conversation}/encerrar', [HelpChatController::class, 'close'])->name('close');
     });
 
     // Envelopes
@@ -368,6 +381,14 @@ Route::middleware(['auth', 'phone.verified'])->group(function () {
             Route::post('/whatsapp/chat/{conversation}/digitando', [Superadmin\WhatsAppChatController::class, 'typing'])->middleware('throttle:10,1')->name('whatsapp.chat.typing');
             Route::post('/whatsapp/chat/{conversation}/assumir', [Superadmin\WhatsAppChatController::class, 'take'])->name('whatsapp.chat.take');
             Route::post('/whatsapp/chat/{conversation}/devolver', [Superadmin\WhatsAppChatController::class, 'release'])->name('whatsapp.chat.release');
+
+            // Chat de ajuda do app (assistente de IA): conversas, resposta da equipe, assumir, devolver e encerrar.
+            Route::get('/atendimento/app', [Superadmin\HelpInboxController::class, 'index'])->name('help-inbox.index');
+            Route::get('/atendimento/app/{conversation}', [Superadmin\HelpInboxController::class, 'show'])->name('help-inbox.show');
+            Route::post('/atendimento/app/{conversation}/mensagens', [Superadmin\HelpInboxController::class, 'send'])->middleware('throttle:60,1')->name('help-inbox.send');
+            Route::post('/atendimento/app/{conversation}/assumir', [Superadmin\HelpInboxController::class, 'take'])->name('help-inbox.take');
+            Route::post('/atendimento/app/{conversation}/devolver', [Superadmin\HelpInboxController::class, 'release'])->name('help-inbox.release');
+            Route::post('/atendimento/app/{conversation}/encerrar', [Superadmin\HelpInboxController::class, 'close'])->name('help-inbox.close');
 
             // E-mail: a caixa da plataforma pela Mail API da Hostinger (Superadmin › E-mail).
             Route::get('/email', [Superadmin\EmailController::class, 'page'])->name('email.index');

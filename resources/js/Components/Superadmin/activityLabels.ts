@@ -32,6 +32,8 @@ export const ACTION_LABELS: Record<string, string> = {
     host_dns: 'alterou o DNS da VPS para',
     signup: 'criou a conta pelo cadastro público',
     signup_plan_changed: 'mudou o plano das novas contas do cadastro para',
+    'help_chat.reply': 'respondeu no chat de ajuda do app na',
+    'help_chat.problem': 'registrou pelo assistente de IA um defeito na',
     whatsapp_takeover: 'assumiu a',
     whatsapp_handback: 'devolveu para a IA a',
     whatsapp_handoff: 'passou para a equipe a',
